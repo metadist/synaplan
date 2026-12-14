@@ -65,11 +65,13 @@ use App\Repository\SubscriptionRepository;
 use App\Repository\TopupRepository;
 use App\Repository\UserRepository;
 use App\Repository\WidgetRepository;
+use App\Service\Api\OpenAiChatProviderOptions;
 use App\Service\Api\OpenAiEmbeddingsRequest;
 use App\Service\Api\OpenAiEmbeddingsService;
 use App\Service\Api\OpenAiGatewayModels;
 use App\Service\Api\OpenAiImageGenerationRequest;
 use App\Service\Api\OpenAiImageGenerationService;
+use App\Service\Api\OpenAiModelList;
 use App\Service\Api\OpenAiToolCallingGate;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PlanLimitEnforcement;
@@ -96,6 +98,8 @@ use App\Service\File\TextChunker;
 use App\Service\File\ThumbnailService;
 use App\Service\File\UserUploadPathBuilder;
 use App\Service\File\VectorizationService;
+use App\Service\Iam\Policy\GroupPolicyService;
+use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\Infrastructure\CircuitBreaker;
 use App\Service\Infrastructure\DatabaseConnectionRelease;
 use App\Service\Infrastructure\PerfTimer;
@@ -140,6 +144,7 @@ use App\Service\Widget\WidgetService;
 use App\Service\Widget\WidgetSessionResolver;
 use App\Service\Widget\WidgetSessionService;
 use App\Service\Widget\WidgetVisitorIdentity;
+use App\Tests\Support\CostBudgetDoubles;
 use App\Tests\Support\MediaGenerationHandlerFactory;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\DBAL\Connection;
@@ -179,6 +184,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 final class AiPathHarness
 {
+    use CostBudgetDoubles;
+
     public const SECRET = 'test-provider-key-secret';
     private const USER_ID = 7;
     private const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==';
@@ -656,7 +663,7 @@ final class AiPathHarness
 
         $service = new OpenAiEmbeddingsService(
             $facade,
-            new OpenAiGatewayModels($modelRepo, $modelConfig),
+            new OpenAiGatewayModels($modelRepo, $modelConfig, $this->openAllowList()),
             $limits,
             new NullLogger(),
         );
@@ -684,7 +691,7 @@ final class AiPathHarness
 
         $service = new OpenAiImageGenerationService(
             $facade,
-            new OpenAiGatewayModels($modelRepo, $modelConfig),
+            new OpenAiGatewayModels($modelRepo, $modelConfig, $this->openAllowList()),
             $limits,
             $http->client(),
             new NullLogger(),
@@ -1421,8 +1428,7 @@ final class AiPathHarness
             $logger,
             new PlanLimitEnforcement($billing, $this->createStub(ConfigRepository::class)),
             $costs,
-            $subscriptions,
-            $topups,
+            $this->costBudgetCalculator($subscriptions, $topups),
         );
     }
 
@@ -1868,15 +1874,18 @@ final class AiPathHarness
         $gate = $this->createStub(OpenAiToolCallingGate::class);
         $gate->method('allows')->willReturn(false);
 
+        $policy = $this->createStub(GroupPolicyService::class);
+        $policy->method('filterModelsByAllowList')->willReturnArgument(1);
+
         return new OpenAICompatibleController(
             $facade,
-            $modelRepo,
-            $modelConfig,
+            new OpenAiGatewayModels($modelRepo, $modelConfig, $this->openAllowList()),
+            new OpenAiModelList($modelRepo, new ModelAllowListGuard($policy, $modelConfig), $gate),
             $limits,
             $gwConfig,
             $bus,
             new NullLogger(),
-            $gate,
+            new OpenAiChatProviderOptions($gate, 'test-secret'),
             $this->createStub(OpenAiGatewayToolLoop::class),
         );
     }
@@ -1996,6 +2005,14 @@ final class AiPathHarness
         });
 
         return $data;
+    }
+
+    private function openAllowList(): ModelAllowListGuard
+    {
+        $policy = $this->createStub(GroupPolicyService::class);
+        $policy->method('isModelAllowed')->willReturn(true);
+
+        return new ModelAllowListGuard($policy, $this->createStub(ModelConfigService::class));
     }
 
     /**

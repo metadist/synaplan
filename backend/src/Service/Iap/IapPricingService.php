@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Iap;
 
+use App\Model\AccountLevel;
 use App\Service\Billing\BillingService;
 
 /**
@@ -19,6 +20,12 @@ use App\Service\Billing\BillingService;
  * assumption is documented in `docs/PAYMENTS_CHANNELS.md` so finance can reason
  * about net revenue; this service owns the product-id ↔ tier mapping and the
  * ASC/Play catalogue prices used as the in-app display fallback.
+ *
+ * The store product "Pro" (`IAP_PRODUCT_PRO`, `IAP_STORE_PRICE_PRO`) was
+ * created before the seats and still exists in both stores. It grants Legacy
+ * Pro (LPRO), which is what its buyers have. Mapping it to the PRO seat would
+ * sell that seat at the old store price. EDU, CORE and PRO have no store
+ * product yet.
  *
  * Product IDs and store price points are injected from env (configured once the
  * store products exist, Epic 5.5). A tier without a product ID is simply not
@@ -87,7 +94,7 @@ final readonly class IapPricingService
     public function appPriceForTier(string $tier, float $webPrice): float
     {
         $fixed = match ($tier) {
-            'PRO' => $this->storePricePro,
+            AccountLevel::LEGACY_PRO => $this->storePricePro,
             'TEAM' => $this->storePriceTeam,
             'BUSINESS' => $this->storePriceBusiness,
             default => 0.0,
@@ -112,7 +119,7 @@ final readonly class IapPricingService
      * Returns 'NEW' (no entitlement) for an unknown / empty product so an
      * unexpected receipt can never silently grant a paid tier.
      *
-     * @return 'NEW'|'PRO'|'TEAM'|'BUSINESS'
+     * @return 'NEW'|'LPRO'|'TEAM'|'BUSINESS'
      */
     public function mapProductIdToLevel(?string $productId): string
     {
@@ -121,7 +128,7 @@ final readonly class IapPricingService
         }
 
         return match ($productId) {
-            $this->iapProductPro => 'PRO',
+            $this->iapProductPro => AccountLevel::LEGACY_PRO,
             $this->iapProductTeam => 'TEAM',
             $this->iapProductBusiness => 'BUSINESS',
             default => 'NEW',
@@ -135,7 +142,7 @@ final readonly class IapPricingService
     public function productIdForTier(string $tier): ?string
     {
         $productId = match ($tier) {
-            'PRO' => $this->iapProductPro,
+            AccountLevel::LEGACY_PRO => $this->iapProductPro,
             'TEAM' => $this->iapProductTeam,
             'BUSINESS' => $this->iapProductBusiness,
             default => '',
@@ -154,7 +161,7 @@ final readonly class IapPricingService
     public function productCatalogue(): array
     {
         return array_filter([
-            'PRO' => $this->iapProductPro,
+            AccountLevel::LEGACY_PRO => $this->iapProductPro,
             'TEAM' => $this->iapProductTeam,
             'BUSINESS' => $this->iapProductBusiness,
         ], static fn (string $productId): bool => '' !== $productId);

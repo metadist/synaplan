@@ -10,11 +10,13 @@ use App\Controller\OpenAICompatibleController;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Repository\ModelRepository;
+use App\Service\Api\OpenAiChatProviderOptions;
 use App\Service\Api\OpenAiToolCallingGate;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\Usage\RecordedUsage;
+use App\Tests\Support\OpenAiGatewayDoubles;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -25,6 +27,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 class OpenAICompatibleControllerTest extends TestCase
 {
+    use OpenAiGatewayDoubles;
+
     // Intersection types so PHPStan sees both the collaborator API and PHPUnit's
     // mock API (`method()`/`expects()`) — avoids method.notFound baseline churn
     // every time a test stubs another method.
@@ -53,13 +57,13 @@ class OpenAICompatibleControllerTest extends TestCase
 
         $this->controller = new OpenAICompatibleController(
             $this->aiFacade,
-            $this->modelRepository,
-            $this->modelConfigService,
+            $this->gatewayModels($this->modelRepository, $this->modelConfigService),
+            $this->modelList($this->modelRepository, $this->toolCallingGate),
             $this->rateLimitService,
             $this->messagesGatewayConfig,
             $this->messageBus,
             $this->logger,
-            $this->toolCallingGate,
+            new OpenAiChatProviderOptions($this->toolCallingGate, 'test-secret'),
             $this->toolLoop,
         );
     }
@@ -112,14 +116,15 @@ class OpenAICompatibleControllerTest extends TestCase
         $this->rateLimitService->method('checkLimit')->willReturn(['allowed' => true]);
         $this->rateLimitService->method('checkCostBudget')->willReturn(['allowed' => true]);
 
-        // A resolvable model must exist — the controller no longer falls back
-        // to a hardcoded gpt-4o (#1320). Resolve via the CHAT default.
+        // The named model resolves to an active chat row; an unknown name is a
+        // 404 and never falls back to the default model.
         $model = $this->createMock(Model::class);
+        $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn('chat');
         $model->method('getService')->willReturn('OpenAI');
         $model->method('getProviderId')->willReturn('gpt-4o');
         $model->method('getId')->willReturn(5);
-        $this->modelConfigService->method('getDefaultModel')->willReturn(5);
-        $this->modelRepository->method('find')->willReturn($model);
+        $this->modelRepository->method('findActiveByTagAndIdentity')->willReturnCallback(static fn (string $tag, string $identity): ?Model => 'chat' === $tag && 'gpt-4o' === $identity ? $model : null);
 
         $this->aiFacade->method('chat')->willReturn([
             'content' => 'Hello! How can I help?',
@@ -212,14 +217,14 @@ class OpenAICompatibleControllerTest extends TestCase
         $user = $this->createMockUser();
 
         $model = $this->createMock(Model::class);
+        $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn('chat');
         $model->method('getProviderId')->willReturn('gpt-4o');
         $model->method('getName')->willReturn('GPT-4o');
         $model->method('getService')->willReturn('OpenAI');
 
-        $this->modelRepository->expects($this->once())
-            ->method('findBy')
-            ->with(['active' => 1])
-            ->willReturn([$model]);
+        $this->modelRepository->method('findActiveByTag')
+            ->willReturnCallback(static fn (string $tag): array => 'chat' === $tag ? [$model] : []);
 
         $response = $this->controller->listModels($user);
 
@@ -245,6 +250,8 @@ class OpenAICompatibleControllerTest extends TestCase
         // Resolve a model so the request reaches the provider call that throws
         // (the point of this test) rather than short-circuiting on model lookup.
         $model = $this->createMock(Model::class);
+        $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn('chat');
         $model->method('getService')->willReturn('OpenAI');
         $model->method('getProviderId')->willReturn('gpt-4o');
         $model->method('getId')->willReturn(5);
@@ -305,6 +312,8 @@ class OpenAICompatibleControllerTest extends TestCase
         $this->rateLimitService->method('checkCostBudget')->willReturn(['allowed' => true]);
 
         $configuredModel = $this->createMock(Model::class);
+        $configuredModel->method('getActive')->willReturn(1);
+        $configuredModel->method('getTag')->willReturn('chat');
         $configuredModel->method('getService')->willReturn('OpenAICompatible');
         $configuredModel->method('getTag')->willReturn('chat');
         $configuredModel->method('getProviderId')->willReturn('gpt-oss-120b');
@@ -312,6 +321,8 @@ class OpenAICompatibleControllerTest extends TestCase
         $configuredModel->method('getId')->willReturn(500);
 
         $catalogDuplicate = $this->createMock(Model::class);
+        $catalogDuplicate->method('getActive')->willReturn(1);
+        $catalogDuplicate->method('getTag')->willReturn('chat');
         $catalogDuplicate->method('getService')->willReturn('Cerebras');
         $catalogDuplicate->method('getProviderId')->willReturn('gpt-oss-120b');
         $catalogDuplicate->method('getId')->willReturn(385);
@@ -410,6 +421,7 @@ class OpenAICompatibleControllerTest extends TestCase
         $request = Request::create('/v1/chat/completions', 'POST', [], [], [], [], (string) json_encode([
             'model' => 'qwen-3.8-27b',
             'messages' => [['role' => 'user', 'content' => 'Hello']],
+            'synaplan_tools' => ['web_search'],
             'tools' => [[
                 'type' => 'function',
                 'function' => [
@@ -426,7 +438,23 @@ class OpenAICompatibleControllerTest extends TestCase
         $this->assertIsArray($capturedOptions);
         $this->assertSame('cerebras', $capturedOptions['provider']);
         $this->assertSame('qwen-3.8-27b', $capturedOptions['model']);
+        $this->assertSame(['web_search'], $capturedOptions[OpenAiGatewayToolLoop::SERVER_TOOLS]);
         $this->assertSame(383, $meteredModelId);
+    }
+
+    public function testToolsWithoutSynaplanToolsSkipTheServerToolLoop(): void
+    {
+        $this->allowChat();
+        $this->toolCallingGate->method('allows')->willReturn(true);
+        $this->toolLoop->expects($this->never())->method('complete');
+
+        $response = $this->controller->chatCompletions($this->completionRequest([
+            'model' => 'echo',
+            'messages' => [['role' => 'user', 'content' => 'Hello']],
+            'tools' => [['type' => 'function', 'function' => ['name' => 'get_weather']]],
+        ]), $this->createMockUser());
+
+        $this->assertSame(200, $response->getStatusCode());
     }
 
     public function testIncognitoCompletionDoesNotEnqueueSessionSummary(): void
@@ -549,6 +577,8 @@ class OpenAICompatibleControllerTest extends TestCase
     private function modelStub(int $id, string $providerId, string $tag, string $service): Model&MockObject
     {
         $model = $this->createMock(Model::class);
+        $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn('chat');
         $model->method('getId')->willReturn($id);
         $model->method('getProviderId')->willReturn($providerId);
         $model->method('getName')->willReturn($providerId);

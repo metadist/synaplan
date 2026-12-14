@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Message\FileAnalysis;
 
 use App\AI\Service\AiFacade;
+use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\ModelConfigService;
 use Psr\Log\LoggerInterface;
 
@@ -21,6 +22,7 @@ final readonly class VoiceMessageReply
         private AiFacade $aiFacade,
         private ModelConfigService $modelConfigService,
         private LoggerInterface $logger,
+        private ?GroupPolicyService $groupPolicy = null,
     ) {
     }
 
@@ -36,7 +38,7 @@ final readonly class VoiceMessageReply
         $prompts = $this->prompts($audioFiles, $context->message->getText());
         $prompts['system'] .= $context->languageDirective();
 
-        $model = AnalysisModel::choose($this->modelConfigService, $context, 'CHAT');
+        $model = AnalysisModel::choose($this->modelConfigService, $this->groupPolicy, $context, 'CHAT');
         // The transcript length, not the system prompt: the "do NOT describe
         // the recording" boilerplate would overstate the user's content.
         $this->logger->info('FileAnalysisHandler: Replying to voice message', $model->logContext($context) + [

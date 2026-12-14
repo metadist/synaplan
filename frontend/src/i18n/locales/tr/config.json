@@ -684,6 +684,34 @@
         "mcp": "MCP",
         "copy": "{label} kopyala"
       },
+      "models": {
+        "title": "Model kimlikleri",
+        "intro": "API anahtarınla yaptığın bir isteğin model alanına bu kimliklerden birini yaz. Bazı istemciler listeyi /v1/models adresinden yüklemez ve kimliği yazmanı ister. Bir kimliğin altındaki etiketler orada neyi işaretleyeceğini gösterir.",
+        "loading": "Model kimlikleri yükleniyor…",
+        "loadError": "Model kimlikleri yüklenemedi. Yeniden denemek için sayfayı yenile.",
+        "empty": "Hesabın için kullanılabilir model yok.",
+        "search": "Kimlik, ad veya sağlayıcı ara",
+        "kindFilter": "Tür",
+        "allKinds": "Tüm türler",
+        "count": "{total} kimlikten {shown} tanesi",
+        "noMatch": "Aramanla eşleşen model kimliği yok.",
+        "copy": "{id} kopyala",
+        "context": "{tokens} token bağlam",
+        "kinds": {
+          "chat": "Sohbet",
+          "embedding": "Embedding",
+          "image": "Görsel",
+          "video": "Video",
+          "speech": "Konuşma",
+          "transcription": "Transkripsiyon",
+          "assistant": "Asistan"
+        },
+        "flags": {
+          "reasoning": "Akıl yürütme",
+          "vision": "Görsel girişi",
+          "tools": "Araç çağrıları"
+        }
+      },
       "docsTitle": "API Dokümantasyonu",
       "docsDesc": "Tüm mevcut uç noktaları, istek formatlarını ve kimlik doğrulama yöntemlerini inceleyin.",
       "createKey": "API Anahtarı Oluştur",
@@ -734,7 +762,11 @@
       "planRequired": "API anahtarları ücretli bir plana dahildir.",
       "seePlans": "Planları gör",
       "scopes": {
-        "hint": "Tam erişim için işaretlemeyin. Kullanıcılar kutusu bu anahtarı sınırlar. Dosya işi, betik çalıştırabilmek için sohbet ve dosya kapsamları ekler — yönetici erişimi vermez. Hub hiçbir zaman tam erişimin parçası değildir: aşağıdan seçin.",
+        "hint": "Bu anahtarın nelere erişebileceğini seçin. API erişimi (chat completions, modeller, embeddings, görseller ve mesajlar) önceden seçilidir; işaretlediğiniz her alan buna eklenir. Dosya işi, betik çalıştırabilmek için sohbet ve dosya kapsamları ekler — yönetici erişimi vermez. Hiçbir API anahtarı API anahtarı oluşturamaz, değiştiremez veya silemez.",
+        "api": "API erişimi — chat completions, modeller, embeddings, görseller ve mesajlar",
+        "fullAccess": "Tam erişim — hesabınızın yapabildiği her şey",
+        "fullAccessWarning": "Bu anahtar, erişebildiğiniz yönetici alanları ve hub dahil hesabınızdaki her şeyi okuyabilir ve değiştirebilir. Yalnızca anahtar yönetimi oturum açmayı gerektirmeye devam eder. Yalnızca daha dar bir anahtar yetmediğinde seçin.",
+        "noneChosen": "Bu anahtar için en az bir alan seçin.",
         "iamRead": "Kullanıcılar — grupları görüntüle",
         "iamManage": "Kullanıcılar — grupları yönet",
         "computeRun": "Dosya işi — dosyalarınızın kopyalarında kısa betikler çalıştır",
@@ -745,7 +777,11 @@
           "read": "Yalnızca okuma",
           "write": "Okuma ve yazma"
         },
-        "hubHint": "Yalnızca hub seçimiyle anahtar hub'a ulaşır, başka hiçbir şeye ulaşmaz. Aynı MCP bağlantısında Synaplan'ın kendi araçlarını kullanmak için MCP sunucusunu da ekleyin."
+        "hubHint": "Yalnızca hub'a ulaşan bir anahtar için API erişimi işaretini kaldırın. Aynı MCP bağlantısında Synaplan'ın kendi araçlarını kullanmak için MCP sunucusunu da ekleyin."
+      },
+      "legacy": {
+        "badge": "Eski",
+        "hint": "Eski anahtarlar, anahtarların izinleri olmadan önce oluşturuldu. API anahtarlarını yönetmek dışında sahip oldukları tam erişimi korurlar. Bunu yalnızca uygulamasının ihtiyaç duyduğu izinlere sahip yeni bir anahtarla değiştirin, ardından eskisini silin."
       }
     },
     "desktop": {
@@ -1026,6 +1062,13 @@
     "embeddingSwitch": {
       "scopes": {
         "search": "Smart Search dizini"
+      },
+      "premium": {
+        "title": "Premium özellik",
+        "body": "Embedding modelini değiştirmek ücretli bir plana dahildir. Mevcut seviyeniz: {level}.",
+        "upgradeCta": "Planınızı yükseltin",
+        "badge": "Premium",
+        "lockTooltip": "Embedding modelini değiştirmek için ücretli bir plan gerekir."
       }
     },
     "aiSettings": {

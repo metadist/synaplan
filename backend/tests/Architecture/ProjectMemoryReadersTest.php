@@ -65,6 +65,7 @@ final class ProjectMemoryReadersTest extends TestCase
         'src/Service/Message/Handler/Media/MediaTurnMemory.php' => 'src/Service/Memory/PendingMemoryExtraction.php',
         'src/Service/Memory/MemoryExtractionDispatcher.php' => 'src/Service/Memory/PendingMemoryExtraction.php',
         'src/Service/Chat/Stream/StreamTurnFinisher.php' => 'src/Service/Memory/PendingMemoryExtraction.php',
+        'src/Service/Chat/Loop/ChatRunMemory.php' => 'src/Service/Memory/PendingMemoryExtraction.php',
         'src/Message/ExtractMemoriesCommand.php' => 'src/Service/Memory/PendingMemoryExtraction.php',
         'src/MessageHandler/ExtractMemoriesCommandHandler.php' => 'src/MessageHandler/ExtractMemoriesCommandHandler.php',
         'src/Service/Memory/MemoryExtractionService.php' => 'src/MessageHandler/ExtractMemoriesCommandHandler.php',

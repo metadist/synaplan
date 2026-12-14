@@ -7,6 +7,7 @@ namespace App\Service\Project;
 use App\Entity\Chat;
 use App\Entity\Project;
 use App\Repository\ChatRepository;
+use App\Service\Project\Brief\ProjectBriefDispatcher;
 
 /**
  * Moves a chat into a project or out of it. Moving out removes the access to
@@ -21,6 +22,7 @@ final readonly class ProjectChatMembership
         private ProjectService $projects,
         private ProjectsAccess $access,
         private ChatRepository $chats,
+        private ProjectBriefDispatcher $brief,
     ) {
     }
 
@@ -45,9 +47,11 @@ final readonly class ProjectChatMembership
      */
     public function move(Chat $chat, ?string $projectUuid): void
     {
+        $left = $chat->getProjectId();
         if (null === $projectUuid || '' === $projectUuid) {
             $chat->setProjectId(null);
             $this->chats->save($chat);
+            $this->leftProject($left, $chat);
 
             return;
         }
@@ -60,5 +64,16 @@ final readonly class ProjectChatMembership
         $project = $this->projects->get($projectUuid, $chat->getUserId());
         $chat->setProjectId((int) $project->getId());
         $this->chats->save($chat);
+        if ($left !== $chat->getProjectId()) {
+            $this->leftProject($left, $chat);
+        }
+    }
+
+    /** What the chat said must not stay in the brief of the project it left. */
+    private function leftProject(?int $projectId, Chat $chat): void
+    {
+        if (null !== $projectId) {
+            $this->brief->afterChatLeft($projectId, $chat->getUserId());
+        }
     }
 }

@@ -6,3 +6,9 @@ approval:
     failed_generic: '%preview% çalıştırılamadı. Hiçbir şey gönderilmedi.'
     rejected: 'Tamam, çalıştırmadım. Hiçbir şey gönderilmedi.'
     unsupported: '%preview% onayınızdan sonra henüz çalıştırılamıyor. Hiçbir şey gönderilmedi.'
+  refusal:
+    admin_off: 'Bunu yapamam. Bir yönetici bunu kapattı.'
+    node_block: 'Bunu yapamam. Bu adım, bu aracı hiçbir zaman çalıştırmayacak şekilde ayarlandı.'
+    connection_block: 'Bunu yapamam. "%tool%" aracı bu bağlantının izinlerinde engellendi.'
+    approvals_off: 'Bunu yapamam. "%tool%" aracı onay gerektiriyor ve bu sunucuda onaylar kapalı.'
+    change_permission: 'İzni değiştir'

@@ -162,11 +162,11 @@ class InboundEmailHandlerController extends AbstractController
         // Email filter configuration
         $emailFilterMode = $data['emailFilterMode'] ?? 'new';
 
-        // PRO+ required for historical emails, unless the install sells no plans
+        // A paid level is required for historical emails, unless the install sells no plans
         if ('historical' === $emailFilterMode && !$this->premiumFeatureGate->isUnlockedForLevel($user->getUserLevel())) {
             return $this->json([
                 'success' => false,
-                'error' => 'Historical email processing is only available for PRO users and above',
+                'error' => 'Historical email processing is only available on a paid plan',
             ], Response::HTTP_FORBIDDEN);
         }
 
@@ -403,11 +403,11 @@ class InboundEmailHandlerController extends AbstractController
 
         // Update email filter configuration
         if (isset($data['emailFilterMode'])) {
-            // PRO+ required for historical emails, unless the install sells no plans
+            // A paid level is required for historical emails, unless the install sells no plans
             if ('historical' === $data['emailFilterMode'] && !$this->premiumFeatureGate->isUnlockedForLevel($user->getUserLevel())) {
                 return $this->json([
                     'success' => false,
-                    'error' => 'Historical email processing is only available for PRO users and above',
+                    'error' => 'Historical email processing is only available on a paid plan',
                 ], Response::HTTP_FORBIDDEN);
             }
 

@@ -37,6 +37,7 @@ use App\Service\Message\PerfPipelineFlag;
 use App\Service\Message\Routing\RoutingToolset;
 use App\Service\ModelConfigService;
 use App\Service\Project\ProjectMemoryWall;
+use App\Service\Project\ProjectOverviewBlock;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\PromptService;
 use App\Service\Prompt\TimeContextBuilder;
@@ -122,6 +123,69 @@ final class ProjectChatKeepsToTheProjectTest extends TestCase
         self::assertStringContainsString(self::MARKER.' tail', $request);
         self::assertCount(1, array_filter($this->queued), 'a plain turn queues its memory extraction');
         self::assertStringNotContainsString(ChatPromptBlocks::projectMemoryNote(), $this->systemPrompt($this->modelRequests[0]));
+    }
+
+    /**
+     * §0 #173: a project chat is told what its project is on every turn,
+     * with or without instructions; a plain chat is told nothing of it.
+     */
+    public function testAProjectTurnWithoutInstructionsCarriesTheOverview(): void
+    {
+        $overview = ProjectOverviewBlock::render('Kitchen', 'New kitchen for the flat.', 3, ['Offers'], ['hob-offer.pdf'], ['Which hob?']);
+        $options = ['project_name' => 'Kitchen', 'project_instructions' => null, 'project_overview' => $overview];
+        $handler = $this->handler(ProjectWallStub::closed());
+        $this->expectNoReadOfThePersonsOwnStores();
+
+        $handler->handle($this->prompt(1, ''), [], ['topic' => 'CHAT', 'language' => 'en'], null, $options);
+        $handler->handleStream($this->prompt(2, ''), [], ['topic' => 'CHAT', 'language' => 'en'], static function (): void {
+        }, null, $options);
+
+        self::assertCount(2, $this->modelRequests);
+        foreach ($this->modelRequests as $request) {
+            $system = $this->systemPrompt($request);
+            self::assertSame(1, substr_count($system, $overview));
+            self::assertStringNotContainsString('Instructions from the owner', $system);
+        }
+    }
+
+    public function testAProjectTurnWithInstructionsCarriesBothBlocks(): void
+    {
+        $overview = ProjectOverviewBlock::render('Kitchen', null, 0, [], [], []);
+        $instructions = ChatPromptBlocks::projectInstructions('Kitchen', 'Answer in metric units.');
+
+        $handler = $this->handler(ProjectWallStub::closed());
+        $this->expectNoReadOfThePersonsOwnStores();
+
+        $handler->handle($this->prompt(1, ''), [], ['topic' => 'CHAT', 'language' => 'en'], null, [
+            'project_name' => 'Kitchen',
+            'project_instructions' => 'Answer in metric units.',
+            'project_overview' => $overview,
+        ]);
+
+        $system = $this->systemPrompt($this->modelRequests[0]);
+        self::assertStringContainsString($instructions.$overview, $system, 'the instructions come first: they change less often');
+    }
+
+    public function testAPlainChatCarriesNoProjectBlock(): void
+    {
+        $handler = $this->handler(ProjectWallStub::open());
+        $this->memories->expects(self::atLeastOnce())->method('searchMemoriesByVector');
+        $this->qdrant->expects(self::once())->method('searchDigests');
+        $this->tail->expects(self::once())->method('findRecentOtherChatTail');
+
+        $handler->handle($this->prompt(1, ''), [], ['topic' => 'CHAT', 'language' => 'en']);
+
+        $system = $this->systemPrompt($this->modelRequests[0]);
+        self::assertStringNotContainsString(ProjectOverviewBlock::OPEN, $system);
+        self::assertStringNotContainsString('belongs to a project', $system);
+    }
+
+    private function expectNoReadOfThePersonsOwnStores(): void
+    {
+        $this->memories->expects(self::never())->method('searchMemoriesByVector');
+        $this->memories->expects(self::never())->method('searchRelevantMemories');
+        $this->qdrant->expects(self::never())->method('searchDigests');
+        $this->tail->expects(self::never())->method('findRecentOtherChatTail');
     }
 
     /**

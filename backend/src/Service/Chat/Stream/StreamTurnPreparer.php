@@ -7,6 +7,9 @@ namespace App\Service\Chat\Stream;
 use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Service\Chat\Loop\ChatLoopGate;
+use App\Service\Chat\Loop\ChatRunMessageAnswer;
+use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Message\MessageForwardingService;
 use App\Service\Project\File\ProjectChatFullNotice;
 use App\Service\Project\File\ProjectFileIntake;
@@ -36,6 +39,7 @@ final readonly class StreamTurnPreparer
         private ProjectChatScope $projects,
         private StreamAttachmentGate $attachments,
         private ProjectFileIntake $projectFiles,
+        private ChatRunMessageAnswer $messageAnswers,
     ) {
     }
 
@@ -49,6 +53,7 @@ final readonly class StreamTurnPreparer
         }
 
         $state->quotedMessageId = $this->provenQuoteSource($turn);
+        $this->answerOpenQuestions($turn, $state);
         $this->createIncoming($turn, $state);
 
         // #1024: the operator's prompt goes to WhatsApp before the answer, so
@@ -120,6 +125,10 @@ final readonly class StreamTurnPreparer
             $processingOptions['disable_knowledge'] = true;
         }
 
+        if (null !== $state->answeredQuestions) {
+            $processingOptions[ChatRunQuestions::TURN_OPTION] = $state->answeredQuestions;
+        }
+
         if ($turn->incognito) {
             // Persistence is guarded throughout the pipeline while memory,
             // knowledge and feedback reads stay on — not `disable_memories`.
@@ -127,6 +136,10 @@ final readonly class StreamTurnPreparer
             $processingOptions['incognito'] = true;
             $processingOptions['incognito_history'] = $turn->incognitoHistory;
             $processingOptions['force_inline_media'] = true;
+            if (null !== $turn->incognitoSession) {
+                // The tab's session lets the turn run on the loop; without it the turn takes today's path.
+                $processingOptions[ChatLoopGate::INCOGNITO_SESSION] = $turn->incognitoSession;
+            }
         }
 
         return $this->withProject($this->withModelAndPrompt($processingOptions, $turn), $turn, $state);
@@ -152,6 +165,28 @@ final readonly class StreamTurnPreparer
         }
 
         return true;
+    }
+
+    /**
+     * A message written while a run of this chat waits with its questions
+     * answers them: that run ends, and this turn knows what was asked. The
+     * chat is the caller's own (see {@see loadChat()}), and only a run they
+     * started is closed; in incognito, only a run of their own session. A failure here never keeps the message from its turn.
+     */
+    private function answerOpenQuestions(StreamTurnRequest $turn, StreamTurnState $state): void
+    {
+        $caller = $turn->caller;
+        $incognito = $turn->incognito ? $turn->incognitoSession : null;
+        if ((null === $state->chat && null === $incognito) || $caller->isWidget() || $caller->isGuest() || $turn->input->continueMessageId) {
+            return;
+        }
+        try {
+            $state->answeredQuestions = null !== $incognito
+                ? $this->messageAnswers->takeIncognito($incognito, (int) $caller->user->getId())
+                : $this->messageAnswers->take((int) $state->chat->getId(), (int) $caller->user->getId());
+        } catch (\Throwable $e) {
+            $this->logger->warning('The open questions of a chat run were not closed by the new message', ['chat_id' => $state->chat?->getId(), 'exception' => $e]);
+        }
     }
 
     private function loadContinued(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state): bool
@@ -434,6 +469,7 @@ final readonly class StreamTurnPreparer
         $processingOptions['rag_group_key'] = $project->groupKey;
         $processingOptions['project_instructions'] = $project->instructions;
         $processingOptions['project_name'] = $project->name;
+        $processingOptions['project_overview'] = $project->overview;
         $processingOptions[ProjectTurnContext::TURN_OPTION] = true;
 
         return $processingOptions;

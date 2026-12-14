@@ -232,10 +232,11 @@
               "
             >
               <RunStoppedRow
-                v-if="stoppedSilent(message)"
+                v-if="stepsOnly(message) && !approvalsByMessage.has(message.id)"
                 :message-id="message.id"
                 :stored-message-id="message.backendMessageId"
                 :chat-id="chatsStore.activeChatId"
+                :streaming="message.isStreaming === true"
                 :provider="message.provider"
               />
               <ChatMessage
@@ -798,6 +799,7 @@ import {
 } from '@/composables/usePinnedAssistant'
 import { newChatOpening, openNewChat } from '@/composables/useNewChatOpening'
 import IncognitoToggle from '@/components/IncognitoToggle.vue'
+import { useIncognitoTab } from '@/composables/useIncognitoTab'
 import ModelMixControl from '@/components/chat/ModelMixControl.vue'
 import ModelMixPanel from '@/components/chat/ModelMixPanel.vue'
 import ServiceReadinessPill from '@/components/chat/ServiceReadinessPill.vue'
@@ -974,7 +976,7 @@ const isDragging = ref(false)
 const dragCounter = ref(0)
 const historyStore = useHistoryStore()
 const chatsStore = useChatsStore()
-const { working: runWorking, stop: stopRun, answerParts, stoppedSilent } = useChatRunView()
+const { working: runWorking, stop: stopRun, answerParts, stepsOnly } = useChatRunView()
 const chatRunsStore = useChatRunsStore()
 const sharedConversationLocked = computed(() =>
   isSharedConversationLocked(chatsStore.conversationAccess, incognitoStore.active)
@@ -1168,6 +1170,7 @@ const memoriesStore = useMemoriesStore()
 const feedbackStore = useFeedbackStore()
 const messageDigestsStore = useMessageDigestsStore()
 const incognitoStore = useIncognitoStore()
+const incognitoTab = useIncognitoTab()
 const researchStore = useResearchStore()
 const incognitoHasMessages = computed(() => historyStore.messages.length > 0)
 
@@ -1745,6 +1748,20 @@ const isStreaming = computed(() => {
   return historyStore.messages.some((m) => m.isStreaming === true) || isAudioStreaming.value
 })
 
+/**
+ * Memories and feedbacks load in the background (not awaited): the Memories
+ * button stays disabled until they are there, and the feedbacks render the
+ * message badges.
+ */
+function loadBadgesInBackground(): void {
+  memoriesStore.fetchMemories().catch((err) => {
+    console.warn('⚠️ Failed to load memories in background:', err)
+  })
+  feedbackStore.fetchFeedbacks({ silent: true }).catch((err) => {
+    console.warn('⚠️ Failed to load feedbacks in background:', err)
+  })
+}
+
 // Init on mount
 onMounted(async () => {
   initChatShortcuts()
@@ -1820,21 +1837,15 @@ onMounted(async () => {
   // Models config is needed for Again functionality
   const modelsLoaded = Promise.all([aiConfigStore.loadModels(), aiConfigStore.loadDefaults()])
 
-  // Start loading memories in background (don't await - non-blocking!)
-  // Memories button will be disabled until loaded
-  memoriesStore.fetchMemories().catch((err) => {
-    console.warn('⚠️ Failed to load memories in background:', err)
-  })
-
-  // Also load feedbacks in background for badge rendering
-  feedbackStore.fetchFeedbacks({ silent: true }).catch((err) => {
-    console.warn('⚠️ Failed to load feedbacks in background:', err)
-  })
+  loadBadgesInBackground()
 
   await Promise.all([chatsLoaded, modelsLoaded])
   // The user may already have left the chat. route.query would then be the
   // page they are on, and router.replace would rewrite it. The same leftover
   // boot is what warns that the composer ref is gone.
+  if (isViewUnmounted) return
+  // A reload of an incognito tab brings its chat back while the server keeps it.
+  await incognitoTab.restore()
   if (isViewUnmounted) return
 
   // Deep link: /?chat=<id> opens that thread (Saved Tasks). Without it the
@@ -3340,6 +3351,7 @@ function memberStreamRequest(
     trackId: turn.trackId,
     chatId: turn.chatId,
     incognito,
+    incognitoSession: incognito ? incognitoStore.secret : null,
     history: incognito ? incognitoHistory(historyStore.messages) : [],
     disableMemories: incognito && !incognitoStore.useSavedContext,
     disableKnowledge: incognito && !incognitoStore.useSavedContext,
@@ -3423,6 +3435,7 @@ const streamAIResponse = async (userMessage: string, options?: StreamTurnOptions
     return
   }
 
+  if (!options?.attach) chatRunsStore.messageSent(chatsStore.activeChatId, incognitoStore.active)
   const messageId = historyStore.addStreamingMessage('assistant', provider, modelLabel)
   const canvas = streamCanvasFor(
     messageId,

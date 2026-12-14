@@ -6,6 +6,7 @@ namespace App\Service\Message;
 
 use App\AI\Service\AiFacade;
 use App\Entity\Message;
+use App\Model\FileCategory;
 use App\Service\File\FileTypeResolver;
 use Psr\Log\LoggerInterface;
 
@@ -115,14 +116,14 @@ final readonly class AttachmentSearchContextResolver
     {
         foreach ($message->getFiles() as $file) {
             $path = $file->getFilePath();
-            if ('' !== $path && 'image' === FileTypeResolver::resolveCategory($file->getFileType() ?: '', $file->getFileName(), $path)) {
+            if ('' !== $path && FileCategory::Image === FileTypeResolver::resolveCategory($file->getFileType() ?: '', $file->getFileName(), $path)) {
                 return $path;
             }
         }
 
         $legacyPath = (string) $message->getFilePath();
         if ($message->getFile() > 0 && '' !== $legacyPath
-            && 'image' === FileTypeResolver::resolveCategory($message->getFileType() ?: '', '', $legacyPath)) {
+            && FileCategory::Image === FileTypeResolver::resolveCategory($message->getFileType() ?: '', '', $legacyPath)) {
             return $legacyPath;
         }
 

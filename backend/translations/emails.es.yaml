@@ -53,6 +53,15 @@ email:
     subject: 'Tu espacio de trabajo se eliminará pronto'
     body: "Tu espacio de trabajo de Synaplan lleva tiempo sin usarse y se eliminará en %days% días, junto con los archivos que la IA creó para ti. Ábrelo antes para conservarlo:\n\n%url%\n\nSi no haces nada, los archivos se eliminarán sin posibilidad de recuperarlos."
 
+  approval_request:
+    subject: 'Esperando tu aprobación'
+    unnamed_tool: 'Una herramienta'
+    body: "%tool% está esperando tu aprobación.\n\nTodavía no se ha enviado nada. Abre Aprobaciones para aprobar o rechazar:\n%url%"
+
+  approval_digest:
+    subject: '{1} 1 acción espera tu aprobación|]1,Inf[ %count% acciones esperan tu aprobación'
+    body: "Estas acciones siguen esperando:\n\n%list%\n\nAbrir Aprobaciones:\n%url%"
+
   paid_account:
     or_copy: 'O copia este enlace en tu navegador:'
     ready:

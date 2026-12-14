@@ -7,16 +7,19 @@ namespace App\Tests\Unit;
 use App\Entity\ApiKey;
 use App\Entity\User;
 use App\Exception\ApiKeyPlanRequiredException;
+use App\Exception\InvalidApiKeyInputException;
 use App\Repository\ApiKeyRepository;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\UserRepository;
 use App\Service\Admin\AdminUserProvisioningService;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Iam\UserLifecycleService;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
@@ -161,15 +164,39 @@ final class AdminUserProvisioningServiceTest extends TestCase
         self::assertSame($user, $service->findByExternalIdentity('nextcloud', 'alice'));
     }
 
-    public function testMintApiKeyDefaultsToWildcardScope(): void
+    public function testMintApiKeyNamesTheIntegrationWhenNoNameIsSent(): void
     {
         $this->em->method('wrapInTransaction')->willReturnCallback(static fn (callable $fn) => $fn());
         $this->apiKeyRepository->method('save');
 
-        $result = $this->service->mintApiKeyForUser($this->userWithId(150), '', []);
+        $result = $this->service->mintApiKeyForUser($this->userWithId(150), '', [' chat ', 'files', 'chat']);
 
-        $this->assertSame(['*'], $result['entity']->getScopes());
+        $this->assertSame(['chat', 'files'], $result['entity']->getScopes());
         $this->assertSame('external-integration', $result['entity']->getName());
+    }
+
+    /**
+     * @param array<mixed> $scopes
+     */
+    #[DataProvider('refusedScopeLists')]
+    public function testMintApiKeyHasNoFullAccessDefault(array $scopes): void
+    {
+        $this->apiKeyRepository->expects($this->never())->method('save');
+
+        $this->expectException(InvalidApiKeyInputException::class);
+
+        $this->service->mintApiKeyForUser($this->userWithId(150), 'nc-alice', $scopes);
+    }
+
+    /**
+     * @return iterable<string, array{0: array<mixed>}>
+     */
+    public static function refusedScopeLists(): iterable
+    {
+        yield 'none' => [[]];
+        yield 'unknown' => [['chat', 'admin']];
+        yield 'not a string' => [[['chat']]];
+        yield 'demo only' => [['freeapi']];
     }
 
     public function testMintApiKeyRejectsAFreeAccountWhenBillingIsOn(): void
@@ -181,17 +208,17 @@ final class AdminUserProvisioningServiceTest extends TestCase
             $this->userLifecycle,
             new NullLogger(),
             $this->createStub(ExternalIdentityRepository::class),
-            new PremiumFeatureGate(new BillingService('sk_test_suite', 'price_1TestSuitePro')),
+            new PremiumFeatureGate(new BillingService('sk_test_suite', new StripePriceMap(['PRO' => 'price_1TestSuitePro']))),
         );
 
         $this->expectException(ApiKeyPlanRequiredException::class);
 
-        $service->mintApiKeyForUser($this->userWithId(150), 'Bot', []);
+        $service->mintApiKeyForUser($this->userWithId(150), 'Bot', ['chat']);
     }
 
     private static function openGate(): PremiumFeatureGate
     {
-        return new PremiumFeatureGate(new BillingService('', ''));
+        return new PremiumFeatureGate(new BillingService('', new StripePriceMap([])));
     }
 
     private function userWithId(int $id): User

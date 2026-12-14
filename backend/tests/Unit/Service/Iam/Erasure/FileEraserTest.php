@@ -9,6 +9,7 @@ use App\Repository\CloudDeliveryRepository;
 use App\Repository\CloudPickupFileRepository;
 use App\Repository\CloudPickupRepository;
 use App\Repository\DocumentRevisionRepository;
+use App\Repository\FileLinkRepository;
 use App\Repository\FileRepository;
 use App\Service\File\FileStorageService;
 use App\Service\Iam\Erasure\FileEraser;
@@ -48,6 +49,11 @@ final class FileEraserTest extends TestCase
             ->willReturnCallback(static function () use (&$order): void {
                 $order[] = 'revisions';
             });
+        $links = $this->createMock(FileLinkRepository::class);
+        $links->expects(self::once())->method('deleteForUser')->with(42)
+            ->willReturnCallback(static function () use (&$order): void {
+                $order[] = 'public links';
+            });
         $files = $this->createStub(FileRepository::class);
         $files->method('findBy')->willReturn([$file]);
         $filters = $this->createMock(FilterCollection::class);
@@ -65,12 +71,12 @@ final class FileEraserTest extends TestCase
         });
 
         $erasure = new UserErasure(42, 'ada@example.test');
-        (new FileEraser($em, $files, $revisions, $deliveries, $pickups, $pickupFiles, $storage, new NullLogger()))->erase($erasure);
+        (new FileEraser($em, $files, $revisions, $deliveries, $pickups, $pickupFiles, $links, $storage, new NullLogger()))->erase($erasure);
 
-        self::assertSame(['deliveries', 'pickups', 'pickup files', 'revisions', 'file row'], $order, 'No byte may be deleted before the commit.');
+        self::assertSame(['deliveries', 'pickups', 'pickup files', 'revisions', 'public links', 'file row'], $order, 'No byte may be deleted before the commit.');
         foreach ($erasure->pendingCleanups() as $cleanup) {
             $cleanup();
         }
-        self::assertSame(['deliveries', 'pickups', 'pickup files', 'revisions', 'file row', 'bytes 42/2026/10/report.pdf'], $order);
+        self::assertSame(['deliveries', 'pickups', 'pickup files', 'revisions', 'public links', 'file row', 'bytes 42/2026/10/report.pdf'], $order);
     }
 }

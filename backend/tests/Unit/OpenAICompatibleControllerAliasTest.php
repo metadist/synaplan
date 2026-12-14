@@ -10,16 +10,20 @@ use App\Controller\OpenAICompatibleController;
 use App\Entity\User;
 use App\Repository\ModelRepository;
 use App\Service\Agent\AssistantAliasResolver;
+use App\Service\Api\OpenAiChatProviderOptions;
 use App\Service\Api\OpenAiToolCallingGate;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
+use App\Tests\Support\OpenAiGatewayDoubles;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 final class OpenAICompatibleControllerAliasTest extends TestCase
 {
+    use OpenAiGatewayDoubles;
+
     public function testListModelsAppendsAssistantAlias(): void
     {
         $user = $this->createMock(User::class);
@@ -36,17 +40,17 @@ final class OpenAICompatibleControllerAliasTest extends TestCase
         ]);
 
         $models = $this->createMock(ModelRepository::class);
-        $models->method('findBy')->willReturn([]);
+        $models->method('findActiveByTag')->willReturn([]);
 
         $controller = new OpenAICompatibleController(
             $this->createMock(AiFacade::class),
-            $models,
-            $this->createMock(ModelConfigService::class),
+            $this->gatewayModels($models, $this->createMock(ModelConfigService::class)),
+            $this->modelList($models, $this->createMock(OpenAiToolCallingGate::class)),
             $this->createMock(RateLimitService::class),
             $this->createMock(MessagesGatewayConfig::class),
             $this->createMock(MessageBusInterface::class),
             $this->createMock(LoggerInterface::class),
-            $this->createMock(OpenAiToolCallingGate::class),
+            new OpenAiChatProviderOptions($this->createMock(OpenAiToolCallingGate::class), 'test-secret'),
             $this->createMock(OpenAiGatewayToolLoop::class),
             $aliases,
         );

@@ -107,7 +107,7 @@ final class AdminGroupControllerTest extends WebTestCase
     {
         $this->enableFlag();
         $admin = $this->createAdmin('iam-admin-legacy-key@synaplan.internal');
-        $key = $this->createApiKey($admin, []);
+        $key = $this->createApiKey($admin, [ApiKeyScope::LEGACY]);
 
         $this->client->request('GET', '/api/v1/admin/groups', server: [
             'HTTP_X_API_KEY' => $key,

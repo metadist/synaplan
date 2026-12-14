@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\File;
 
+use App\Model\FileCategory;
+use App\Model\FileExtraction;
+use App\Model\FileTypes;
 use App\Service\File\FileStorageService;
 use App\Service\File\FileTypeResolver;
-use App\Service\Message\MessagePreProcessor;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -56,28 +58,30 @@ final class FileTypeResolverTest extends TestCase
      */
     public function testResolveCategoryForGeneratedGenericKinds(): void
     {
-        self::assertSame('audio', FileTypeResolver::resolveCategory('audio', 'tts_1.mp3'));
-        self::assertSame('audio', FileTypeResolver::resolveCategory('audio', 'voice')); // → mp3
-        self::assertSame('video', FileTypeResolver::resolveCategory('video', 'render.mp4'));
-        self::assertSame('document', FileTypeResolver::resolveCategory('document', 'out.pdf'));
-        self::assertSame('image', FileTypeResolver::resolveCategory('image', 'gen.png'));
+        self::assertSame(FileCategory::Audio, FileTypeResolver::resolveCategory('audio', 'tts_1.mp3'));
+        self::assertSame(FileCategory::Audio, FileTypeResolver::resolveCategory('audio', 'voice')); // → mp3
+        self::assertSame(FileCategory::Video, FileTypeResolver::resolveCategory('video', 'render.mp4'));
+        self::assertSame(FileCategory::Document, FileTypeResolver::resolveCategory('document', 'out.pdf'));
+        self::assertSame(FileCategory::Image, FileTypeResolver::resolveCategory('image', 'gen.png'));
     }
 
     public function testResolveCategoryForConcreteExtensions(): void
     {
-        self::assertSame('document', FileTypeResolver::resolveCategory('pdf', 'a.pdf'));
-        self::assertSame('image', FileTypeResolver::resolveCategory('png', 'a.png'));
-        self::assertSame('document', FileTypeResolver::resolveCategory('ics', 'invite.ics'));
-        self::assertSame('document', FileTypeResolver::resolveCategory('odt', 'notes.odt'));
-        self::assertSame('document', FileTypeResolver::resolveCategory('ods', 'sheet.ods'));
-        self::assertSame('document', FileTypeResolver::resolveCategory('odp', 'deck.odp'));
-        self::assertSame('document', FileTypeResolver::resolveCategory('odg', 'draw.odg'));
-        self::assertSame('document', FileTypeResolver::resolveCategory('odf', 'formula.odf'));
-        self::assertSame('document', FileTypeResolver::resolveCategory('rtf', 'letter.rtf'));
-        self::assertSame('document', FileTypeResolver::resolveCategory('pages', 'essay.pages'));
-        self::assertSame('document', FileTypeResolver::resolveCategory('numbers', 'budget.numbers'));
-        self::assertSame('document', FileTypeResolver::resolveCategory('key', 'talk.key'));
-        self::assertSame('', FileTypeResolver::resolveCategory('xyz', 'a.xyz'));
+        self::assertSame(FileCategory::Document, FileTypeResolver::resolveCategory('pdf', 'a.pdf'));
+        self::assertSame(FileCategory::Image, FileTypeResolver::resolveCategory('png', 'a.png'));
+        self::assertSame(FileCategory::Document, FileTypeResolver::resolveCategory('ics', 'invite.ics'));
+        self::assertSame(FileCategory::Document, FileTypeResolver::resolveCategory('odt', 'notes.odt'));
+        self::assertSame(FileCategory::Document, FileTypeResolver::resolveCategory('ods', 'sheet.ods'));
+        self::assertSame(FileCategory::Document, FileTypeResolver::resolveCategory('odp', 'deck.odp'));
+        self::assertSame(FileCategory::Document, FileTypeResolver::resolveCategory('odg', 'draw.odg'));
+        self::assertSame(FileCategory::Document, FileTypeResolver::resolveCategory('odf', 'formula.odf'));
+        self::assertSame(FileCategory::Document, FileTypeResolver::resolveCategory('rtf', 'letter.rtf'));
+        self::assertSame(FileCategory::Document, FileTypeResolver::resolveCategory('pages', 'essay.pages'));
+        self::assertSame(FileCategory::Document, FileTypeResolver::resolveCategory('numbers', 'budget.numbers'));
+        self::assertSame(FileCategory::Document, FileTypeResolver::resolveCategory('key', 'talk.key'));
+        self::assertNull(FileTypeResolver::resolveCategory('xyz', 'a.xyz'));
+        self::assertNull(FileTypeResolver::resolveCategory('heic', 'photo.heic'));
+        self::assertNull(FileTypeResolver::resolveCategory('jar', 'mod.jar'));
     }
 
     /**
@@ -87,25 +91,20 @@ final class FileTypeResolverTest extends TestCase
      */
     public function testEveryAllowedNonMediaExtensionIsADocument(): void
     {
-        $media = array_merge(
-            MessagePreProcessor::IMAGE_EXTENSIONS,
-            MessagePreProcessor::AUDIO_EXTENSIONS,
-            MessagePreProcessor::VIDEO_EXTENSIONS,
-            ['heic', 'heif'],
-            FileStorageService::STORE_ONLY_EXTENSIONS,
-        );
-
-        foreach (FileStorageService::ALLOWED_EXTENSIONS as $ext) {
-            if (in_array($ext, $media, true)) {
+        foreach (FileStorageService::getAllowedExtensions() as $ext) {
+            if (FileTypes::isStoreOnly($ext) || FileTypes::isHeic($ext) || FileTypes::isRagMedia($ext)) {
+                continue;
+            }
+            if (FileTypes::is($ext, FileCategory::Audio) || FileTypes::is($ext, FileCategory::Video)) {
                 continue;
             }
 
-            self::assertContains(
-                $ext,
-                MessagePreProcessor::DOCUMENT_EXTENSIONS,
+            self::assertSame(
+                FileCategory::Document,
+                FileTypeResolver::resolveCategory($ext, 'file.'.$ext),
                 $ext.' is allowed to upload but is never extracted on the chat path',
             );
-            self::assertSame('document', FileTypeResolver::resolveCategory($ext, 'file.'.$ext));
+            self::assertTrue(FileExtraction::Native === FileTypes::extraction($ext) || FileExtraction::Office === FileTypes::extraction($ext));
         }
     }
 }

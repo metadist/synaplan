@@ -19,6 +19,8 @@
     "state_saving": "Kaydediliyor",
     "state_starting": "Başlıyor",
     "admin": "Ayarlar",
+    "settings_elsewhere": "Yöneticiler ayarları Yönetim › Toplantı notları altında değiştirir.",
+    "settings_open": "Ayarları aç",
     "offer": "Synaplan, Jitsi ve OpenTalk için altyazı yazar. Nextcloud Talk ve BigBlueButton ardından gelir. Her toplantı yazılımının kendi küçük hizmeti vardır. Konuşmayı bir kez ayarlayın, sonra kullandığınız yazılımı açın.",
     "nav_speech": "Konuşma",
     "nav_jitsi": "Jitsi",

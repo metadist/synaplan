@@ -306,7 +306,7 @@ final class DesktopMcpCheckinTest extends WebTestCase
             ->setKey($key)
             ->setStatus('active')
             ->setName('Desktop MCP Test')
-            ->setScopes($scoped ? ApiKeyScope::pairingScopes() : []);
+            ->setScopes($scoped ? ApiKeyScope::pairingScopes() : [ApiKeyScope::LEGACY]);
         $this->em->persist($apiKey);
         $this->em->flush();
 

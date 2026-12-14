@@ -37,9 +37,6 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * key is sent as `Authorization: Bearer` (`SCALEWAY_API_KEY`, the same
  * value as Scaleway's `SCW_SECRET_KEY`).
  *
- * gpt-oss-120b advertises tools, but Scaleway's Chat Completions path
- * does not run them. That row is chat only.
- *
  * @see https://www.scaleway.com/en/developers/api/generative-apis
  */
 #[AsAiProvider]

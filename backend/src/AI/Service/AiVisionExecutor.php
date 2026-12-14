@@ -17,6 +17,7 @@ use App\AI\Pipeline\AiCallSource;
 use App\AI\Pipeline\AiCapability;
 use App\AI\Pipeline\AiUsage;
 use App\AI\Vision\VisionReply;
+use App\Service\Billing\SeatVisionCall;
 use App\Service\ModelConfigService;
 use App\Service\Usage\VisionUsageMeter;
 use Psr\Log\LoggerInterface;
@@ -27,6 +28,12 @@ use Psr\Log\LoggerInterface;
  *
  * Every call that answers is metered ({@see VisionUsageMeter}); the result
  * carries `facade_charged_cost` the same way {@see AiFacade::chat()} does.
+ *
+ * A provider further down the chain is called with the model it picks by
+ * itself. For an account on a seat with model classes each candidate is
+ * asked about before its call ({@see SeatVisionCall}), and one the seat
+ * does not reach is passed over. When the seat reaches none of them, the
+ * analysis ends as a refused call does, and no provider is called.
  */
 final readonly class AiVisionExecutor
 {
@@ -36,19 +43,27 @@ final readonly class AiVisionExecutor
         private AiCallPipeline $pipeline,
         private LoggerInterface $logger,
         private ?VisionUsageMeter $usageMeter = null,
+        private ?SeatVisionCall $seat = null,
     ) {
     }
 
     /**
+     * Reads the picture with the first candidate that answers.
+     *
      * @param array<string, mixed> $options
      *
      * @return array<string, mixed>
+     *
+     * @throws AiCallRefusedException when a hook refuses the call, or the seat of the account reaches no candidate
+     * @throws ProviderException      when every candidate that was called failed
      */
     public function analyzeImage(string $imagePath, string $prompt, ?int $userId = null, array $options = []): array
     {
         [$candidates, $modelOwnerProvider] = $this->resolveCandidates($imagePath, $userId, $options);
         $attempted = [];
         $lastException = null;
+        $notInPlan = null;
+        $called = false;
 
         foreach ($candidates as $candidate) {
             $candidateName = $candidate['name'];
@@ -77,6 +92,14 @@ final readonly class AiVisionExecutor
                 unset($candidateOptions['model']);
             }
 
+            // The seat of the account is asked about the model this call would use.
+            $refusal = $this->seat?->refusal($userId, $provider->getName(), self::reportedModel($provider->getDefaultModels(), $candidateOptions, 'vision'));
+            if (null !== $refusal) {
+                $notInPlan = new AiCallRefusedException('policy', $refusal->getMessage(), $provider->getName(), $refusal);
+                continue;
+            }
+
+            $called = true;
             try {
                 return $this->attemptCandidate($provider, $imagePath, $prompt, $userId, $candidateOptions);
             } catch (AiCallRefusedException $refused) {
@@ -100,6 +123,11 @@ final readonly class AiVisionExecutor
                     $e,
                 );
             }
+        }
+
+        // No provider was called because the seat reaches none of their models: that is the answer.
+        if (null !== $notInPlan && !$called) {
+            throw $notInPlan;
         }
 
         $this->logger->error('AI vision failed after exhausting providers', [

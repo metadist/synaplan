@@ -6,147 +6,168 @@ namespace App\Tests\Service\Seed;
 
 use App\Seed\SubscriptionPlanSeeder;
 use Doctrine\DBAL\Connection;
-use PHPUnit\Framework\TestCase;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * Tests for the BSUBSCRIPTIONS plan seeder.
+ * The plan seeder against the test database, inside a transaction that is
+ * rolled back.
  *
- * The seeder's contract:
- * - Inserts missing plan rows once (fresh install) with the reference display
- *   prices, so the public plans endpoint has operator-editable data.
- * - Never updates prices of existing rows (operator owns pricing after seed).
- * - Fills in zero-valued budget columns independently so an operator who
- *   customised only one of the two budget columns keeps their override.
+ * What it must do: insert the row of a level it sells when that row is
+ * missing, and nothing else. It runs at every start of the backend, so
+ * anything it wrote into an existing row would undo an operator's setting at
+ * the next deploy. A budget of 0 means "no limit" and has to stay 0.
  */
-final class SubscriptionPlanSeederTest extends TestCase
+final class SubscriptionPlanSeederTest extends KernelTestCase
 {
-    public function testFillsZeroBudgetsOnLegacyRows(): void
+    private Connection $connection;
+    private SubscriptionPlanSeeder $seeder;
+
+    protected function setUp(): void
     {
-        $existing = [
-            'PRO' => ['BID' => 1, 'BCOST_BUDGET_MONTHLY' => '0.00', 'BCOST_BUDGET_YEARLY' => '0.00'],
-            'TEAM' => ['BID' => 2, 'BCOST_BUDGET_MONTHLY' => '0.00', 'BCOST_BUDGET_YEARLY' => '0.00'],
-            'BUSINESS' => ['BID' => 3, 'BCOST_BUDGET_MONTHLY' => '0.00', 'BCOST_BUDGET_YEARLY' => '0.00'],
-        ];
-        /** @var list<array{sql: string, params: array<string, mixed>}> $updates */
-        $updates = [];
-
-        $connection = $this->createMock(Connection::class);
-        $connection->method('fetchAssociative')->willReturnCallback(
-            static function (string $sql, array $params = []) use ($existing): array|false {
-                return $existing[$params['level']] ?? false;
-            }
-        );
-        $connection->method('executeStatement')->willReturnCallback(
-            static function (string $sql, array $params = []) use (&$updates): int {
-                $updates[] = ['sql' => $sql, 'params' => $params];
-
-                return 1;
-            }
-        );
-
-        $seeder = new SubscriptionPlanSeeder($connection);
-        $result = $seeder->seed();
-
-        self::assertSame(0, $result->inserted);
-        self::assertSame(3, $result->updated, 'All three legacy zero-budget plans get updated');
-        self::assertCount(3, $updates);
+        self::bootKernel();
+        $this->connection = self::getContainer()->get(Connection::class);
+        $this->seeder = self::getContainer()->get(SubscriptionPlanSeeder::class);
+        $this->connection->beginTransaction();
+        $this->connection->executeStatement('DELETE FROM BSUBSCRIPTIONS');
     }
 
-    public function testPreservesOperatorCustomisedBudgetsIndependently(): void
+    protected function tearDown(): void
     {
-        // PRO: monthly zero, yearly customised → only monthly gets filled.
-        // TEAM: both customised → skipped entirely.
-        $existing = [
-            'PRO' => ['BID' => 1, 'BCOST_BUDGET_MONTHLY' => '0.00', 'BCOST_BUDGET_YEARLY' => '200.00'],
-            'TEAM' => ['BID' => 2, 'BCOST_BUDGET_MONTHLY' => '25.00', 'BCOST_BUDGET_YEARLY' => '300.00'],
-            'BUSINESS' => ['BID' => 3, 'BCOST_BUDGET_MONTHLY' => '5.00', 'BCOST_BUDGET_YEARLY' => '60.00'],
-        ];
-        /** @var list<array{sql: string, params: array<string, mixed>}> $updates */
-        $updates = [];
-
-        $connection = $this->createMock(Connection::class);
-        $connection->method('fetchAssociative')->willReturnCallback(
-            static function (string $sql, array $params = []) use ($existing): array|false {
-                return $existing[$params['level']] ?? false;
-            }
-        );
-        $connection->method('executeStatement')->willReturnCallback(
-            static function (string $sql, array $params = []) use (&$updates): int {
-                $updates[] = ['sql' => $sql, 'params' => $params];
-
-                return 1;
-            }
-        );
-
-        $seeder = new SubscriptionPlanSeeder($connection);
-        $result = $seeder->seed();
-
-        self::assertSame(0, $result->inserted);
-        self::assertSame(1, $result->updated, 'Only PRO (with zero monthly) gets updated');
-        self::assertSame(2, $result->skipped, 'TEAM and BUSINESS (both non-zero) skipped');
-        self::assertCount(1, $updates);
-
-        // Only monthly budget is updated, yearly is preserved.
-        self::assertStringContainsString('BCOST_BUDGET_MONTHLY', $updates[0]['sql']);
-        self::assertStringNotContainsString('BCOST_BUDGET_YEARLY', $updates[0]['sql']);
-        self::assertSame('10.00', $updates[0]['params']['budget_monthly']);
-    }
-
-    public function testInsertsMissingPlansWithReferencePrices(): void
-    {
-        // Empty database — no plans exist → all three get inserted once.
-        /** @var list<array{sql: string, params: array<string, mixed>}> $statements */
-        $statements = [];
-
-        $connection = $this->createMock(Connection::class);
-        $connection->method('fetchAssociative')->willReturn(false);
-        $connection->method('executeStatement')->willReturnCallback(
-            static function (string $sql, array $params = []) use (&$statements): int {
-                $statements[] = ['sql' => $sql, 'params' => $params];
-
-                return 1;
-            }
-        );
-
-        $seeder = new SubscriptionPlanSeeder($connection);
-        $result = $seeder->seed();
-
-        self::assertSame(3, $result->inserted);
-        self::assertSame(0, $result->updated);
-        self::assertSame(0, $result->skipped);
-        self::assertCount(3, $statements);
-
-        foreach ($statements as $statement) {
-            self::assertStringContainsString('INSERT INTO BSUBSCRIPTIONS', $statement['sql']);
-            self::assertSame('EUR', $statement['params']['currency']);
+        if ($this->connection->isTransactionActive()) {
+            $this->connection->rollBack();
         }
-        self::assertSame('19.95', $statements[0]['params']['price_monthly']);
-        self::assertSame('49.95', $statements[1]['params']['price_monthly']);
-        self::assertSame('99.95', $statements[2]['params']['price_monthly']);
+
+        parent::tearDown();
     }
 
-    public function testNeverTouchesPricesOfExistingRows(): void
+    public function testAnEmptyTableGetsTheSeatsAndTheTwoOlderPlansAndNoLegacyPro(): void
     {
-        // Existing rows with customised budgets: nothing at all is written.
-        $existing = [
-            'PRO' => ['BID' => 1, 'BCOST_BUDGET_MONTHLY' => '11.00', 'BCOST_BUDGET_YEARLY' => '110.00'],
-            'TEAM' => ['BID' => 2, 'BCOST_BUDGET_MONTHLY' => '22.00', 'BCOST_BUDGET_YEARLY' => '220.00'],
-            'BUSINESS' => ['BID' => 3, 'BCOST_BUDGET_MONTHLY' => '33.00', 'BCOST_BUDGET_YEARLY' => '330.00'],
-        ];
+        $result = $this->seeder->seed();
 
-        $connection = $this->createMock(Connection::class);
-        $connection->method('fetchAssociative')->willReturnCallback(
-            static function (string $sql, array $params = []) use ($existing): array|false {
-                return $existing[$params['level']] ?? false;
-            }
+        self::assertSame(5, $result->inserted);
+        self::assertSame(0, $result->updated);
+        self::assertSame(
+            [
+                'EDU' => ['EDU', '10.00', '0.00', '3.00', '36.00', 1, 'EUR'],
+                'CORE' => ['CORE', '30.00', '0.00', '10.00', '120.00', 1, 'EUR'],
+                'PRO' => ['PRO', '50.00', '0.00', '20.00', '240.00', 1, 'EUR'],
+                'TEAM' => ['Team', '49.95', '499.50', '30.00', '360.00', 1, 'EUR'],
+                'BUSINESS' => ['Business', '99.95', '999.50', '60.00', '720.00', 1, 'EUR'],
+            ],
+            $this->plans(),
         );
-        $connection->expects(self::never())->method('executeStatement');
+    }
 
-        $seeder = new SubscriptionPlanSeeder($connection);
-        $result = $seeder->seed();
+    public function testASecondRunInsertsNothing(): void
+    {
+        $this->seeder->seed();
+        $rows = $this->rows();
+
+        $result = $this->seeder->seed();
 
         self::assertSame(0, $result->inserted);
         self::assertSame(0, $result->updated);
-        self::assertSame(3, $result->skipped);
+        self::assertSame(5, $result->skipped);
+        self::assertSame($rows, $this->rows());
+    }
+
+    /**
+     * The table of an install that was migrated: the legacy plan and all
+     * five the seeder knows. Nothing is added and no row is written to.
+     */
+    public function testATableThatHoldsLegacyProGetsNothing(): void
+    {
+        $this->insertPlan('Legacy Pro', 'LPRO', '19.95', '10.00', '120.00');
+        $this->insertPlan('EDU', 'EDU', '12.00', '4.00', '48.00');
+        $this->insertPlan('CORE', 'CORE', '30.00', '10.00', '120.00');
+        $this->insertPlan('PRO', 'PRO', '50.00', '20.00', '240.00');
+        $this->insertPlan('Team', 'TEAM', '49.95', '30.00', '360.00');
+        $this->insertPlan('Business', 'BUSINESS', '99.95', '60.00', '720.00');
+        $rows = $this->rows();
+
+        $result = $this->seeder->seed();
+
+        self::assertSame(0, $result->inserted);
+        self::assertSame(0, $result->updated);
+        self::assertSame($rows, $this->rows());
+    }
+
+    /**
+     * Zero means no limit. The seeder used to write the default budget into
+     * such a row at every start.
+     */
+    public function testABudgetOfZeroStaysZero(): void
+    {
+        $this->insertPlan('Legacy Pro', 'LPRO', '19.95', '0.00', '0.00');
+        $this->insertPlan('PRO', 'PRO', '50.00', '0.00', '0.00');
+        $this->insertPlan('Team', 'TEAM', '49.95', '0.00', '360.00');
+        $this->insertPlan('Business', 'BUSINESS', '99.95', '2500.00', '0.00');
+
+        $result = $this->seeder->seed();
+
+        self::assertSame(0, $result->updated);
+        $plans = $this->plans();
+        self::assertSame(['0.00', '0.00'], [$plans['LPRO'][3], $plans['LPRO'][4]]);
+        self::assertSame(['0.00', '0.00'], [$plans['PRO'][3], $plans['PRO'][4]]);
+        self::assertSame(['0.00', '360.00'], [$plans['TEAM'][3], $plans['TEAM'][4]], 'A yearly budget is not completed either');
+        self::assertSame(['2500.00', '0.00'], [$plans['BUSINESS'][3], $plans['BUSINESS'][4]]);
+    }
+
+    public function testAnExistingRowKeepsItsPriceNameAndState(): void
+    {
+        $this->insertPlan('Starter', 'EDU', '12.00', '4.00', '48.00', 0);
+
+        $result = $this->seeder->seed();
+
+        self::assertSame(4, $result->inserted, 'The four other levels were missing');
+        self::assertSame(['Starter', '12.00', '0.00', '4.00', '48.00', 0, 'EUR'], $this->plans()['EDU']);
+    }
+
+    private function insertPlan(string $name, string $level, string $price, string $budget, string $budgetYearly, int $active = 1): void
+    {
+        $this->connection->insert('BSUBSCRIPTIONS', [
+            'BNAME' => $name,
+            'BLEVEL' => $level,
+            'BPRICE_MONTHLY' => $price,
+            'BPRICE_YEARLY' => '0.00',
+            'BCURRENCY' => 'EUR',
+            'BDESCRIPTION' => $name.' plan',
+            'BACTIVE' => $active,
+            'BCOST_BUDGET_MONTHLY' => $budget,
+            'BCOST_BUDGET_YEARLY' => $budgetYearly,
+        ]);
+    }
+
+    /**
+     * Every plan row in the order it was written: level, then name, price a
+     * month and a year, budget a month and a year, active, currency.
+     *
+     * @return array<string, array{string, string, string, string, string, int, string}>
+     */
+    private function plans(): array
+    {
+        $plans = [];
+        foreach ($this->rows() as $row) {
+            self::assertArrayNotHasKey((string) $row['BLEVEL'], $plans, 'One row per level');
+            $plans[(string) $row['BLEVEL']] = [
+                (string) $row['BNAME'],
+                (string) $row['BPRICE_MONTHLY'],
+                (string) $row['BPRICE_YEARLY'],
+                (string) $row['BCOST_BUDGET_MONTHLY'],
+                (string) $row['BCOST_BUDGET_YEARLY'],
+                (int) $row['BACTIVE'],
+                (string) $row['BCURRENCY'],
+            ];
+        }
+
+        return $plans;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function rows(): array
+    {
+        return $this->connection->fetchAllAssociative('SELECT * FROM BSUBSCRIPTIONS ORDER BY BID');
     }
 }

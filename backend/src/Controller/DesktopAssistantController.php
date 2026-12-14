@@ -113,7 +113,12 @@ final class DesktopAssistantController extends AbstractController
 
         $row = $this->lister->oneRunnable($user, $id);
         if (null === $row) {
-            return new JsonResponse(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
+            return new JsonResponse(['error' => [
+                'message' => 'That assistant was not found.',
+                'type' => 'invalid_request_error',
+                'param' => 'id',
+                'code' => 'not_found',
+            ]], Response::HTTP_NOT_FOUND);
         }
 
         return new JsonResponse($row);

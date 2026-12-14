@@ -1261,13 +1261,11 @@
       :file="selectedFile"
       @close="closeModal"
     />
-    <ShareModal
+    <FileShareDialog
       :is-open="isShareModalOpen"
       :file-id="shareFileId"
       :filename="shareFileName"
       @close="closeShareModal"
-      @shared="handleShared"
-      @unshared="handleUnshared"
     />
     <ShareDialog
       :is-open="iamShareOpen"
@@ -1376,7 +1374,7 @@ import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import MainLayout from '@/components/MainLayout.vue'
 import FileContentModal from '@/components/FileContentModal.vue'
-import ShareModal from '@/components/ShareModal.vue'
+import FileShareDialog from '@/components/files/FileShareDialog.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import StorageQuotaWidget from '@/components/StorageQuotaWidget.vue'
 import FilesIntegrationsBanner from '@/components/FilesIntegrationsBanner.vue'
@@ -2024,7 +2022,7 @@ const onFolderDrop = async (event: DragEvent, folderName: string) => {
 // so both surfaces stay consistent (no divergent second icon map).
 const getFileIcon = (filename: string): string => previewIconForName(filename)
 
-// Canonical file-row actions (chat → preview → download → delete), shared by
+// Canonical file-row actions (chat → preview → download → Notion → share → delete), shared by
 // the mobile card and the desktop table via FileRowActions (U9/U12).
 const notionPush = useNotionFilePush()
 
@@ -2059,6 +2057,14 @@ const rowActions = (file: FileItem): FileRowAction[] => {
       testid: `btn-notion-push-${file.id}`,
       disabled: notionPush.busyId.value === file.id,
       onSelect: () => notionPush.pushFile(file.id, displayName(file)),
+    })
+  }
+  if (openSharedFolder.value === null) {
+    actions.push({
+      id: 'share',
+      title: t('files.share.action'),
+      testid: `btn-file-share-${file.id}`,
+      onSelect: () => openShareDialog(file),
     })
   }
   if (canChangeOpenFolder.value) {
@@ -2639,14 +2645,10 @@ const closeShareModal = () => {
   shareFileName.value = ''
 }
 
-const handleShared = async () => {
-  showSuccess('File is now publicly accessible')
-  await loadFiles()
-}
-
-const handleUnshared = async () => {
-  showSuccess('Public access revoked')
-  await loadFiles()
+const openShareDialog = (file: FileItem) => {
+  shareFileId.value = file.id
+  shareFileName.value = displayName(file)
+  isShareModalOpen.value = true
 }
 
 const nextPage = () => {

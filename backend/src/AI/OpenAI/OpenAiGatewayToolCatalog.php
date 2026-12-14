@@ -18,14 +18,13 @@ use App\Service\Runtime\RuntimeProfile;
 /**
  * OpenAI Chat Completions policy for Synaplan-owned tools.
  *
- * Deliberately different from {@see GatewayToolCatalog}:
- * - MCP is injected when {@see McpClientConfig::isClientEnabled()} and the
- *   user has at least one connected server — not when
- *   MESSAGES_GATEWAY.MCP_TOOLS_ENABLED is on (that default is off).
- * - MCP is injected even when the client already sent tools.
- * - web_search is injected whenever Brave is available and
- *   WEB_SEARCH_MODE is not `off` — the client does not need an Anthropic
- *   server-tool declaration.
+ * A call does what an OpenAI call does unless the client asks for more: a
+ * Synaplan tool is declared only when the request names it in
+ * `synaplan_tools` ({@see self::SERVER_TOOLS}). Then:
+ * - `mcp`: the user's read-only MCP tools, when
+ *   {@see McpClientConfig::isClientEnabled()} and a server is connected.
+ * - `web_search`: when Brave is available and WEB_SEARCH_MODE is not `off`.
+ * - `code_execution`: when the caller holds the compute grant.
  *
  * Name collision: a Synaplan declaration whose function name is already in
  * the client's tools[] is skipped (the client owns that name).
@@ -38,6 +37,13 @@ use App\Service\Runtime\RuntimeProfile;
  */
 final readonly class OpenAiGatewayToolCatalog
 {
+    public const WEB_SEARCH = 'web_search';
+    public const MCP = 'mcp';
+    public const CODE_EXECUTION = 'code_execution';
+
+    /** The names a client may list in `synaplan_tools`. */
+    public const SERVER_TOOLS = [self::WEB_SEARCH, self::MCP, self::CODE_EXECUTION];
+
     public function __construct(
         private McpToolCatalogAdapter $mcpCatalogAdapter,
         private McpClientConfig $mcpClientConfig,
@@ -50,16 +56,19 @@ final readonly class OpenAiGatewayToolCatalog
 
     /**
      * @param list<array<string, mixed>> $clientTools OpenAI function declarations
+     * @param list<string>               $requested   names from {@see self::SERVER_TOOLS} the client opted into
      *
      * @return CatalogSnapshot
      */
-    public function build(User $user, array $clientTools, ?RuntimeProfile $assistant = null): array
+    public function build(User $user, array $clientTools, array $requested, ?RuntimeProfile $assistant = null): array
     {
         $taken = $this->clientFunctionNames($clientTools);
         $tools = [];
         $dispatch = [];
+        $wants = array_fill_keys($requested, true);
 
-        foreach ($this->mcpDeclarations((int) $user->getId()) as $row) {
+        $mcp = isset($wants[self::MCP]) ? $this->mcpDeclarations((int) $user->getId()) : [];
+        foreach ($mcp as $row) {
             $name = $row['tool']['name'];
             if (isset($taken[$name]) || isset($dispatch[$name])) {
                 continue;
@@ -69,13 +78,13 @@ final readonly class OpenAiGatewayToolCatalog
             $taken[$name] = true;
         }
 
-        $web = $this->webSearchDeclaration($user, $taken);
+        $web = isset($wants[self::WEB_SEARCH]) ? $this->webSearchDeclaration($user, $taken) : null;
         if (null !== $web) {
             $tools[] = $web['openai'];
             $dispatch[WebSearchTool::NAME] = $web['dispatch'];
         }
 
-        $code = $this->codeExecutionDeclaration($user, $taken, $assistant);
+        $code = isset($wants[self::CODE_EXECUTION]) ? $this->codeExecutionDeclaration($user, $taken, $assistant) : null;
         if (null !== $code) {
             $tools[] = $code['openai'];
             $dispatch[CodeExecutionTool::NAME] = $code['dispatch'];

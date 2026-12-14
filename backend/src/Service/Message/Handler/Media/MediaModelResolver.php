@@ -3,6 +3,7 @@
 namespace App\Service\Message\Handler\Media;
 
 use App\Entity\Message;
+use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\ModelConfigService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -13,6 +14,10 @@ use Psr\Log\LoggerInterface;
  * install's default for the request (text or image to picture, video or
  * sound). A retired model follows its successor. Without a media type the
  * turn asks the user which media they want.
+ *
+ * A media row has no model class, so the seat of the account reaches it.
+ * A named row that has one (a chat or a vision model) is taken only when
+ * the seat reaches it; otherwise the default answers.
  */
 final readonly class MediaModelResolver
 {
@@ -20,6 +25,7 @@ final readonly class MediaModelResolver
         private ModelConfigService $modelConfigService,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
+        private ?GroupPolicyService $groupPolicy = null,
     ) {
     }
 
@@ -55,7 +61,7 @@ final readonly class MediaModelResolver
             ? (int) $promptMetadata['aiModel']
             : null;
 
-        if (isset($classification['model_id']) && $classification['model_id']) {
+        if (isset($classification['model_id']) && $classification['model_id'] && $this->seatTakes($message, (int) $classification['model_id'])) {
             $modelId = (int) $classification['model_id'];
             $this->logger->info('MediaGenerationHandler: Using classification override model', [
                 'model_id' => $modelId,
@@ -64,7 +70,7 @@ final readonly class MediaModelResolver
             return $this->picked($modelId, $isSlashCommand, $mediaType, $prompt->references);
         }
 
-        if ($promptAiModel) {
+        if ($promptAiModel && $this->seatTakes($message, $promptAiModel)) {
             $this->logger->info('MediaGenerationHandler: Using task-prompt aiModel override', [
                 'model_id' => $promptAiModel,
             ]);
@@ -73,6 +79,12 @@ final readonly class MediaModelResolver
         }
 
         return $this->byDefault($message, $mediaType, $isSlashCommand, $prompt);
+    }
+
+    /** Whether the seat of the sender reaches a named row. True while the seat rule does not act. */
+    private function seatTakes(Message $message, int $modelId): bool
+    {
+        return null === $this->groupPolicy || $this->groupPolicy->seatReaches($message->getUserId(), $modelId);
     }
 
     /**

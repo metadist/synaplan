@@ -24,7 +24,8 @@ use App\AI\StructuredOutput\StructuredOutputDialect;
  * Models under `llmtr/` run on servers in Turkey. The same key also reaches
  * global providers; the catalog rows here are the Turkey-hosted ones.
  * Gemma 4 reads images only as base64 data URLs (local uploads already
- * are). Trendyol Asure does not call tools, so tool use stays on the row.
+ * are). Tool use stays on the row: the retired Trendyol Asure 12B did not
+ * call tools.
  *
  * Prices from GET /v1/models on 2026-11-21.
  *
@@ -52,14 +53,14 @@ class LlmtrProvider extends AbstractChatCompletionsCloudProvider
                 validation: ProviderKeyValidation::bearer(self::BASE_URI.'/models'),
                 listOrder: 17,
                 modelListing: ModelListing::Lists,
-                fieldDescription: 'LLMTR API key — models hosted in Turkey (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Create it at https://llmtr.com/',
+                fieldDescription: 'LLMTR API key — models hosted in Turkey (Gemma 4, Qwen 3.8 27B, Muse Glimmer). Create it at https://llmtr.com/',
                 configSection: ProviderKeyPresentation::SECTION_CLOUD,
                 configOrder: 13,
             ),
             dialects: new ProviderDialects(
                 structuredOutput: StructuredOutputDialect::OPENAI_JSON_SCHEMA,
-                // Trendyol Asure 12B does not accept tools. Tool use is the
-                // row's `tool_use` feature; Qwen 3.8 27B is the schema default.
+                // The retired Trendyol Asure 12B did not accept tools. Tool use is
+                // the row's `tool_use` feature; Qwen 3.8 27B is the schema default.
                 catalogToolUse: false,
             ),
             defaults: new ProviderDefaults(bindings: [

@@ -21,6 +21,9 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class MediaJobDetach
 {
+    /** Result metadata key: nothing started because the account already runs as many jobs as it may. */
+    public const AT_CEILING = 'media_job_ceiling';
+
     public function __construct(
         private MediaJobConfig $mediaJobConfig,
         private MediaJobService $mediaJobService,
@@ -34,7 +37,8 @@ final readonly class MediaJobDetach
     /**
      * The async backbone is the default. `options['force_inline_media']` is only
      * for a turn that must not queue (incognito). A multitask node another step
-     * needs still detaches; the plan continues when the job ends.
+     * needs still detaches; the plan continues when the job ends. A chat run
+     * always detaches, whatever the account's setting.
      */
     public function allowed(MediaTurnRequest $request): bool
     {
@@ -102,7 +106,8 @@ final readonly class MediaJobDetach
             'inputRef' => $inputRef,
             'options' => $mediaOptions
                 + ['planMessageId' => $message->getId()]
-                + (is_array($options['plan_resume'] ?? null) ? ['plan_resume' => $options['plan_resume']] : []),
+                + (is_array($options['plan_resume'] ?? null) ? ['plan_resume' => $options['plan_resume']] : [])
+                + (is_array($options[MediaJob::OPT_CHAT_RUN] ?? null) ? [MediaJob::OPT_CHAT_RUN => $options[MediaJob::OPT_CHAT_RUN]] : []),
         ]);
 
         if (!$this->mediaJobDispatcher->dispatch($job)) {
@@ -167,6 +172,7 @@ final readonly class MediaJobDetach
                 'media_prompt' => $request->prompt,
                 'media_type' => $type,
                 'error' => $limitMessage,
+                self::AT_CEILING => true,
             ],
         ];
     }
@@ -229,6 +235,10 @@ final readonly class MediaJobDetach
     {
         if (!empty($options['force_inline_media'])) {
             return false;
+        }
+        // A chat run never waits on a render in its own step: it parks and the job wakes it.
+        if (is_array($options[MediaJob::OPT_CHAT_RUN] ?? null)) {
+            return true;
         }
 
         return $this->mediaJobConfig->isAsyncJobsEnabled($effectiveUserId);

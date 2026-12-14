@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Model\AccountLevel;
 use App\Repository\SignupCodeRepository;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -27,8 +28,14 @@ class SignupCode
     public const LENGTH = 12;
     public const PREFIX_LENGTH = 4;
 
-    public const LEVEL_MEMBER = 'NEW';
-    public const LEVELS = [self::LEVEL_MEMBER, 'PRO', 'TEAM', 'BUSINESS'];
+    public const LEVEL_MEMBER = AccountLevel::FREE;
+
+    /**
+     * The levels a new code may carry: NEW and the levels that are sold. A
+     * code from before the seats may hold Legacy Pro; it is read from its
+     * row and honoured, but no new code can promise it.
+     */
+    public const LEVELS = AccountLevel::FOR_NEW_CODES;
 
     #[ORM\Id]
     #[ORM\GeneratedValue]

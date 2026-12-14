@@ -26,6 +26,7 @@ use App\AI\Provider\GoogleProvider;
 use App\AI\Stream\StreamTextCapture;
 use App\AI\StructuredOutput\StructuredOutputRecovery;
 use App\AI\StructuredOutput\StructuredOutputSchema;
+use App\AI\Tool\StreamedToolCalls;
 use App\Service\Email\InternalEmailService;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\File\FileHelper;
@@ -85,11 +86,11 @@ class AiFacade
     }
 
     #[Required]
-    public function setPipeline(AiCallPipeline $pipeline): void
+    public function setPipeline(AiCallPipeline $pipeline, ?AiVisionExecutor $vision = null): void
     {
         $this->pipeline = $pipeline;
         $this->embeddings = null;
-        $this->vision = null;
+        $this->vision = $vision; // The container hands over the one that asks the seat of the account.
     }
 
     public function pipeline(): AiCallPipeline
@@ -370,7 +371,8 @@ class AiFacade
                 $call,
                 function (AiCall $c, callable $onChunk) use ($provider, $answer): mixed {
                     $this->logger->info('🟢 AiFacade: Calling provider chatStream');
-                    $res = $provider->chatStream($c->payload->messages, $onChunk, array_diff_key($c->options->providerOptions, ['_bill_to' => true]));
+                    $tools = StreamedToolCalls::open($c->payload->messages, $c->options->providerOptions);
+                    $res = $tools->run(static fn (array $m, callable $on, array $o): mixed => $provider->chatStream($m, $on, array_diff_key($o, ['_bill_to' => true])), $onChunk);
                     $this->logger->info('🔵 AiFacade: Provider chatStream completed');
                     $res['content'] = $answer->text();
 

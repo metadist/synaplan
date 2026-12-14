@@ -135,6 +135,7 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
     {
         return [
             'chat' => 'mistral-medium-latest',
+            'vision' => self::DEFAULT_VISION_MODEL,
             'speech_to_text' => self::DEFAULT_TRANSCRIBE_MODEL,
             'text_to_speech' => self::DEFAULT_TTS_MODEL,
         ];
@@ -697,6 +698,7 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
         if (isset($options['temperature'])) {
             $requestOptions['temperature'] = $options['temperature'];
         }
+        $requestOptions += ChatSamplingFields::mistral($options);
 
         // Thinking off. Only models that accept the parameter get it —
         // mistral-large-2512 returns 400 "reasoning_effort is not enabled".

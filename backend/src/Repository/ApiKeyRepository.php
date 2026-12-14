@@ -46,6 +46,18 @@ class ApiKeyRepository extends ServiceEntityRepository
             ->getResult();
     }
 
+    public function countActiveByOwner(int $ownerId): int
+    {
+        return (int) $this->createQueryBuilder('a')
+            ->select('COUNT(a.id)')
+            ->where('a.ownerId = :ownerId')
+            ->andWhere('a.status = :status')
+            ->setParameter('ownerId', $ownerId)
+            ->setParameter('status', 'active')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
     /**
      * Record that this key authenticated a request.
      *

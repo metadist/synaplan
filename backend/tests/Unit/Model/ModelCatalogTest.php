@@ -342,6 +342,32 @@ class ModelCatalogTest extends TestCase
         ModelCatalog::upsert($connection, $model);
     }
 
+    /**
+     * The seeder and every key lookup find a model by provider, provider
+     * model id and task. Two catalog rows with the same three would be one
+     * model to them.
+     */
+    public function testNoTwoCatalogRowsAreTheSameModel(): void
+    {
+        $ids = [];
+        foreach (ModelCatalog::all() as $row) {
+            $ids[ModelCatalog::identity($row)][] = $row['id'];
+        }
+
+        $this->assertSame([], array_filter($ids, static fn (array $rows): bool => count($rows) > 1));
+    }
+
+    public function testIdentityIgnoresTheIdAndTheSpellingOfTheProvider(): void
+    {
+        $row = ['id' => 1, 'service' => 'Groq', 'providerId' => 'openai/GPT-oss-120b', 'tag' => 'chat'];
+
+        $this->assertSame(
+            ModelCatalog::identity($row),
+            ModelCatalog::identity(['id' => 99, 'service' => ' groq ', 'providerId' => 'openai/gpt-oss-120b', 'tag' => 'CHAT']),
+        );
+        $this->assertNotSame(ModelCatalog::identity($row), ModelCatalog::identity(array_merge($row, ['tag' => 'pic2text'])));
+    }
+
     public function testEnableInsertsMissingModel(): void
     {
         $connection = $this->createMock(Connection::class);
@@ -404,7 +430,8 @@ class ModelCatalogTest extends TestCase
     public function testDisableInsertsMissingRowSoTheDeactivationSurvivesReseed(): void
     {
         $connection = $this->createMock(Connection::class);
-        $connection->method('fetchOne')->willReturn(false);
+        // Not there, id free, then there after the insert.
+        $connection->method('fetchOne')->willReturnOnConsecutiveCalls(false, false, '42');
         $model = ModelCatalog::find('groq:qwen/qwen3.6-27b:chat')[0];
 
         $statements = [];
@@ -727,6 +754,37 @@ class ModelCatalogTest extends TestCase
     }
 
     /**
+     * GPT-6.3 Astra: $8/$40 per 1M, cached input $0.40/1M, >272k tier
+     * (16 / 60, cache 0.80). The API rejects reasoning effort `none`.
+     */
+    public function testGpt63AstraModelsAreAvailableWithExpectedApiIds(): void
+    {
+        $astra = ModelCatalog::find('openai:gpt-6.3-astra');
+
+        $this->assertCount(2, $astra, 'Expected gpt-6.3-astra chat + vision variants');
+        $this->assertSame(['chat', 'pic2text'], array_column($astra, 'tag'));
+        $this->assertNotNull(ModelCatalog::findBidByKey('openai:gpt-6.3-astra:chat'));
+        $this->assertNotNull(ModelCatalog::findBidByKey('openai:gpt-6.3-astra:pic2text'));
+
+        foreach ($astra as $variant) {
+            $this->assertSame('OpenAI', $variant['service']);
+            $this->assertSame('gpt-6.3-astra', $variant['providerId']);
+            $this->assertSame('gpt-6.3-astra', $variant['json']['params']['model'] ?? null);
+            $this->assertEqualsWithDelta(8.0, (float) $variant['priceIn'], 1e-9);
+            $this->assertEqualsWithDelta(40.0, (float) $variant['priceOut'], 1e-9);
+            $this->assertEqualsWithDelta(0.40, (float) ($variant['json']['cache_read_price_per_1M'] ?? 0.0), 1e-9);
+            $this->assertSame('responses', $variant['json']['meta']['api'] ?? null);
+        }
+
+        $tier = ModelCatalog::contextPricing('gpt-6.3-astra');
+        $this->assertNotNull($tier);
+        $this->assertSame(272000, $tier['threshold_tokens']);
+        $this->assertEqualsWithDelta(16.0, $tier['price_in_above'], 1e-9);
+        $this->assertEqualsWithDelta(60.0, $tier['price_out_above'], 1e-9);
+        $this->assertEqualsWithDelta(0.80, $tier['cache_price_in_above'] ?? 0.0, 1e-9);
+    }
+
+    /**
      * GPT-6.2 Astra: $8/$40 per 1M, cached input $0.40/1M, >272k tier
      * (16 / 60, cache 0.80). The API rejects reasoning effort `none`.
      */
@@ -839,6 +897,7 @@ class ModelCatalogTest extends TestCase
             'gpt-6-sol' => ['openai:gpt-6-sol', 0.20],
             'gpt-6.1-sol' => ['openai:gpt-6.1-sol', 0.10],
             'gpt-6.1-terra' => ['openai:gpt-6.1-terra', 0.05],
+            'gpt-6.3-astra' => ['openai:gpt-6.3-astra', 0.40],
             'gpt-6.2-astra' => ['openai:gpt-6.2-astra', 0.40],
             'gpt-6.2-sol' => ['openai:gpt-6.2-sol', 0.10],
             'gpt-6-luna' => ['openai:gpt-6-luna', 0.01],
@@ -936,7 +995,7 @@ class ModelCatalogTest extends TestCase
      */
     public function testCacheWriteMultiplierIsAuthoredOnlyForChargingFamilies(): void
     {
-        $charging = ['gpt-6-astra', 'gpt-6-sol', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-luna'];
+        $charging = ['gpt-6-astra', 'gpt-6-sol', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-luna'];
 
         foreach (ModelCatalog::all() as $row) {
             $authored = $row['json']['cache_write_multiplier'] ?? null;
@@ -1116,10 +1175,13 @@ class ModelCatalogTest extends TestCase
 
     /**
      * TrustedTokens (TNG, Germany) — chat + vision rows from
-     * https://trustedtokens.eu/api/billing/models (re-verified 2026-09-17;
-     * prices unchanged from the 2026-08-29 snapshot except BIDs 335–337 retired;
-     * BID 309 (GLM-5.2) retired 2026-11-26).
-     * Provider ids keep the upstream org/name form. Prices are USD/1M.
+     * https://trustedtokens.eu/api/public/models (read 2026-12-09; BIDs
+     * 335–337 retired; BID 309 (GLM-5.2) retired 2026-11-26).
+     * Provider ids keep the upstream org/name form. TrustedTokens publishes
+     * EUR per 1M; the live rows hold USD per 1M at 1 EUR = 1.1165 USD. The
+     * retired rows keep the figures they were last sold at. The context
+     * windows are `providers[].max_total_tokens` of the same JSON (read
+     * 2026-12-10).
      */
     public function testTrustedTokensModelsAreAvailableWithExpectedApiIds(): void
     {
@@ -1181,35 +1243,48 @@ class ModelCatalogTest extends TestCase
 
         $this->assertEqualsWithDelta(1.50, (float) $glm[0]['priceIn'], 1e-9);
         $this->assertEqualsWithDelta(4.50, (float) $glm[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(1.50, (float) $glm53[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(4.50, (float) $glm53[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(0.15, (float) $glm53Flash[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(0.30, (float) $glm53Flash[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(0.15, (float) $glm53FlashVision[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(0.30, (float) $glm53FlashVision[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(1.00, (float) $chimera[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(3.00, (float) $chimera[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(1.6748, (float) $glm53[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(5.0243, (float) $glm53[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(0.3350, (float) $glm53Flash[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(0.6699, (float) $glm53Flash[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(0.3350, (float) $glm53FlashVision[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(0.6699, (float) $glm53FlashVision[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(1.1165, (float) $chimera[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(3.3495, (float) $chimera[0]['priceOut'], 1e-9);
         $this->assertEqualsWithDelta(0.15, (float) $v4Flash[0]['priceIn'], 1e-9);
         $this->assertEqualsWithDelta(0.30, (float) $v4Flash[0]['priceOut'], 1e-9);
         $this->assertEqualsWithDelta(0.15, (float) $v4Flash0731[0]['priceIn'], 1e-9);
         $this->assertEqualsWithDelta(0.30, (float) $v4Flash0731[0]['priceOut'], 1e-9);
         $this->assertEqualsWithDelta(2.25, (float) $v4Pro[0]['priceIn'], 1e-9);
         $this->assertEqualsWithDelta(6.75, (float) $v4Pro[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(0.25, (float) $qwenChat[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(1.50, (float) $qwenChat[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(0.15, (float) $gptOss[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(0.60, (float) $gptOss[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(0.2791, (float) $qwenChat[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(1.6748, (float) $qwenChat[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(0.2791, (float) $qwenVision[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(1.6748, (float) $qwenVision[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(0.1675, (float) $gptOss[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(0.6699, (float) $gptOss[0]['priceOut'], 1e-9);
 
-        // Cache-read pricing for EVERY new row — a drift in any of them would
-        // silently mischarge cached tokens (Chimera's 0.20 is the only
-        // distinct value and the most drift-prone).
-        $this->assertEqualsWithDelta(0.30, (float) ($glm53[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
-        $this->assertEqualsWithDelta(0.03, (float) ($glm53Flash[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
-        $this->assertEqualsWithDelta(0.03, (float) ($glm53FlashVision[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
-        $this->assertEqualsWithDelta(0.20, (float) ($chimera[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+        // Cache-read pricing for EVERY row — a drift in any of them would
+        // silently mischarge cached tokens.
+        $this->assertEqualsWithDelta(0.3350, (float) ($glm53[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+        $this->assertEqualsWithDelta(0.0670, (float) ($glm53Flash[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+        $this->assertEqualsWithDelta(0.0670, (float) ($glm53FlashVision[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+        $this->assertEqualsWithDelta(0.2233, (float) ($chimera[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+        $this->assertEqualsWithDelta(0.0558, (float) ($qwenChat[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+        $this->assertEqualsWithDelta(0.0558, (float) ($qwenVision[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+        $this->assertEqualsWithDelta(0.0558, (float) ($gptOss[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
         $this->assertEqualsWithDelta(0.03, (float) ($v4Flash[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
         $this->assertEqualsWithDelta(0.03, (float) ($v4Flash0731[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
         $this->assertEqualsWithDelta(0.45, (float) ($v4Pro[0]['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+
+        // The window sizes how much attachment text goes out and when a chat
+        // run folds its transcript. A value above the provider's lets a
+        // request grow past what the provider accepts.
+        $this->assertSame('230000', $glm53[0]['json']['meta']['context_window'] ?? null);
+        $this->assertSame('1048576', $glm53Flash[0]['json']['meta']['context_window'] ?? null);
+        $this->assertSame('65536', $chimera[0]['json']['meta']['context_window'] ?? null);
+        $this->assertSame('262144', $qwenChat[0]['json']['meta']['context_window'] ?? null);
+        $this->assertSame('131072', $gptOss[0]['json']['meta']['context_window'] ?? null);
 
         $rows = [
             $glm[0], $glm53[0], $glm53Flash[0], $glm53FlashVision[0],
@@ -1994,7 +2069,12 @@ class ModelCatalogTest extends TestCase
         $this->assertCount(1, $stt);
         $this->assertSame(360, $stt[0]['id']);
         $this->assertSame('per_second', $stt[0]['json']['pricing_mode'] ?? null);
+        // Google bills the audio ($0.003/min) and the transcript ($0.002/min).
+        // Both are billed on the audio duration, so both are per minute.
         $this->assertEqualsWithDelta(0.003, (float) $stt[0]['priceIn'], 1e-9);
+        $this->assertSame('permin', $stt[0]['inUnit']);
+        $this->assertEqualsWithDelta(0.002, (float) $stt[0]['priceOut'], 1e-9);
+        $this->assertSame('permin', $stt[0]['outUnit']);
     }
 
     /**

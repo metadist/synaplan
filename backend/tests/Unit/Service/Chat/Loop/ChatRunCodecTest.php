@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Chat\Loop;
 
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatRunCodec;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunFileTools;
@@ -29,9 +30,12 @@ final class ChatRunCodecTest extends TestCase
         $state->nudges = 1;
         $state->modelFailures = 1;
         $state->retried = true;
+        $state->remembers = true;
         $state->replyMessageId = 31;
         $state->opened = ['notion-search', 'custom_order'];
         $state->analyzed = [4711, 4712];
+        $state->made = [91, 92];
+        $state->changed = [91 => ['to' => 92, 'step' => 3]];
         $state->said = "Let me look.\n\nFound it.";
         $state->note = "---\n\nNot backed.";
         $state->waitForApproval();
@@ -48,9 +52,12 @@ final class ChatRunCodecTest extends TestCase
         self::assertSame(ChatRunState::WAIT_APPROVAL, $read->waitReason);
         self::assertSame([ChatRunState::MODE_FINISH, 3, 4_200, 1, 1], [$read->mode, $read->steps, $read->costMicro, $read->nudges, $read->modelFailures]);
         self::assertTrue($read->retried);
+        self::assertTrue($read->remembers, 'the memory step survives a wait for approval');
         self::assertSame(31, $read->replyMessageId);
         self::assertSame(['notion-search', 'custom_order'], $read->opened);
         self::assertSame([4711, 4712], $read->analyzed);
+        self::assertSame([91, 92], $read->made);
+        self::assertSame([91 => ['to' => 92, 'step' => 3]], $read->changed);
         self::assertSame("Let me look.\n\nFound it.", $read->said);
         self::assertSame("---\n\nNot backed.", $read->note);
         self::assertSame([4, 3, 200, 9_999], [$read->expectedSeq(), $read->checkpointSeq(), $read->updatedAt(), $read->expiresAt()]);
@@ -166,15 +173,64 @@ final class ChatRunCodecTest extends TestCase
         self::assertSame(\array_slice($names, 0, ConnectedToolCatalog::MAX_OPEN), $read->opened);
     }
 
-    public function testForgedPicturesAreDroppedAndCapped(): void
+    public function testAnIncognitoRunKeepsItsSessionAndShownFilesButNoChat(): void
     {
-        $stored = json_encode(['kind' => 'chat', 'runId' => self::RUN_ID, 'userId' => 7, 'chatId' => 11, 'status' => 'running', 'messages' => [], 'basePrompt' => '', 'locale' => 'en',
-            'analyzed' => ['4', -1, 0, 1, 1, 2, 3, 4, 5, 6, 7, 8]], \JSON_THROW_ON_ERROR);
+        $hash = str_repeat('b', 64);
+        $state = new ChatRunState(self::RUN_ID, 7, 0, null, null, null, 'en', '', [], 1);
+        $state->incognito = $hash;
+        $state->shown = [41, 42];
+        $state->startedAt = 1_797_000_000;
+
+        $read = (new ChatRunCodec())->decode($state->stored(1, 0, 5, null));
+
+        self::assertInstanceOf(ChatRunState::class, $read);
+        self::assertSame($hash, $read->incognito);
+        self::assertSame([41, 42], $read->shown);
+        self::assertSame(1_797_000_000, $read->startedAt);
+        self::assertSame(0, $read->chatId);
+        self::assertSame(IncognitoSessions::LIFETIME_SECONDS, $read->lifetimeSeconds());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function forgedIncognitoRuns(): iterable
+    {
+        $base = ['kind' => 'chat', 'runId' => self::RUN_ID, 'userId' => 7, 'status' => 'running', 'messages' => [], 'basePrompt' => '', 'locale' => 'en'];
+        yield 'incognito in a chat' => [[...$base, 'chatId' => 11, 'incognito' => str_repeat('b', 64)]];
+        yield 'no chat and no session' => [[...$base, 'chatId' => 0]];
+        yield 'no chat and a session that is no hash' => [[...$base, 'chatId' => 0, 'incognito' => 'secret']];
+    }
+
+    /**
+     * @param array<string, mixed> $stored
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('forgedIncognitoRuns')]
+    public function testARunBelongsToAChatOrToASessionNeverBothNorNone(array $stored): void
+    {
+        self::assertNull((new ChatRunCodec())->decode(json_encode($stored, \JSON_THROW_ON_ERROR)));
+    }
+
+    public function testAStoredChatRunShowsNoIncognitoFiles(): void
+    {
+        $stored = json_encode(['kind' => 'chat', 'runId' => self::RUN_ID, 'userId' => 7, 'chatId' => 11, 'status' => 'running', 'messages' => [], 'basePrompt' => '', 'locale' => 'en', 'shown' => [41]], \JSON_THROW_ON_ERROR);
 
         $read = (new ChatRunCodec())->decode($stored);
 
         self::assertInstanceOf(ChatRunState::class, $read);
-        self::assertSame([1, 2, 3, 4, 5, 6], $read->analyzed);
+        self::assertSame([], $read->shown);
+        self::assertNull($read->lifetimeSeconds(), 'a stored chat run keeps the usual retention');
+    }
+
+    public function testForgedPicturesAreDroppedAndCapped(): void
+    {
+        $stored = json_encode(['kind' => 'chat', 'runId' => self::RUN_ID, 'userId' => 7, 'chatId' => 11, 'status' => 'running', 'messages' => [], 'basePrompt' => '', 'locale' => 'en',
+            'analyzed' => ['4', -1, 0, 1, 1, ...range(2, 20)]], \JSON_THROW_ON_ERROR);
+
+        $read = (new ChatRunCodec())->decode($stored);
+
+        self::assertInstanceOf(ChatRunState::class, $read);
+        self::assertSame(range(1, ChatRunFileTools::MAX_PICTURES), $read->analyzed);
         self::assertCount(ChatRunFileTools::MAX_PICTURES, $read->analyzed);
     }
 

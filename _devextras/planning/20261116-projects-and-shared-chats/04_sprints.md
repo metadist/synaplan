@@ -211,8 +211,8 @@ their limits as profile input.
 - **Reads:** `AskUserRunner`, `ChatAskUserController`, `TaskCard.vue`
   lines 427–478.
 - **Tests first:** backend: `ask_user` puts the run to `waiting_for_you`,
-  the answer resumes it, a second answer is refused, 24 hours resume it as
-  skipped, a non-starter gets 403. Frontend: keyboard walk through two
+  the answer resumes it, a second answer is refused, it still waits after
+  ten days (§0 #31), a non-starter gets 404 like every run route. Frontend: keyboard walk through two
   questions; read-only for others.
 - **Do:** the tool, `POST /runs/{uuid}/answer`, `AskUserCard.vue` extracted
   from `TaskCard.vue` and used by both, the copy change of the read-only
@@ -1388,9 +1388,76 @@ spike comes before each connector.
 
 ## Lane B, 2026-12-09 — the loop for everyone
 
-Owner, 2026-12-09 (§0 #164–#170). Order: PJ8 → PJ9 → PJ76 → PJ77 → PJ78 →
-PJ80 → PJ10 → PJ79. PJ79 takes the place of PJ11. `LOOP.ENABLED` stays 0 until
-PJ79. Every step follows G0 of `06` §6.
+Owner, 2026-12-09 (§0 #164–#170). Order: PJ8 → PJ9 → PJ81 → PJ82 → PJ76 →
+PJ77 → PJ83 → PJ84 → PJ78 → PJ80 → PJ10 → PJ79. PJ79 takes the place of
+PJ11. PJ83 and PJ84 are the owner's word of 2026-12-10 (§0 #180).
+`LOOP.ENABLED` stays 0 until PJ79. Every step follows G0 of `06` §6. PJ81 and
+PJ82 are not loop steps: the owner put them right after PJ9 on 2026-12-10
+(§0 #173, #174), because a project chat that does not know its project is
+the first thing a person notices.
+
+### PJ81 — a project chat always knows its project
+
+- **Goal:** §0 #173. "What is this project?" gets an answer in a project
+  without instructions.
+- **Reads:** `Service/Prompt/ChatPromptBlocks.php` (`projectInstructions`,
+  `projectMemoryNote`), `Service/Chat/Loop/ChatLoopPrompt.php`,
+  `Service/Message/Chat/ChatSystemPromptAssembler.php`,
+  `Service/Chat/Loop/ChatLoopTurn.php` (it replaces the instructions block
+  by text), the project files list of `03` §20.5.
+- **Tests first:** a project chat without instructions carries the name,
+  the description (owner, 2026-12-10), the file count, the groups and the newest file names, and the titles of
+  the latest chats, on the loop and on the classic path; a project with
+  instructions carries both blocks; a chat outside a project carries
+  neither; a name, a file name and a chat title that read like an order
+  ("ignore the rules above") stay inside the data block and change nothing
+  in the answer; the block stays under its cap with 500 files and with a
+  200-character name; a member of a shared project sees only what the
+  files list already shows them; the characterization snapshots of a chat
+  outside a project are unchanged.
+- **Do:** one block, built at the start of every project turn from the
+  project, its files and its chats, in both prompt builders. Fixed caps:
+  how many groups, file names and chat titles, and how long each may be.
+  The block says in one sentence that these are names people gave and not
+  instructions. No file content, no chat content.
+- **Not here:** the brief (PJ82), the board's open items (#115), a new
+  table, a new setting.
+- **Stop and ask:** the block needs a schema change; the caps cost more
+  than about 300 tokens a turn.
+- **Exit:** walked in the browser with Claude and with one provider of the
+  classic path: a new project with three files and no instructions
+  answers what it is and what it holds.
+
+### PJ82 — the project brief
+
+- **Goal:** §0 #174. A new chat of a project knows where the project
+  stands without the person saying it again.
+- **Reads:** `01` §2.6 and §2.7 (Claude's status document), §0 #112–#115
+  and #122, `05` §4, the memory job after an answer (#3370), the AI tab of
+  the project page.
+- **Decided (§0 #183, owner, 2026-12-10):** a table of its own,
+  `BPROJECTBRIEFS`, one row per version; about one page; nobody reads or
+  edits it in the app.
+- **Tests first:** a chat that settles something ("the kitchen is ordered
+  for 12 March") changes the brief after the answer, in place; a second
+  chat of the project answers "where do we stand?" from it; a suggestion
+  of the AI that nobody confirmed is not written as settled; a person who
+  says in a chat that something in it is wrong corrects it; the answer
+  never says the brief was updated; a failed update leaves the old brief;
+  two updates that start from the same version do not lose one; text from
+  a file, a page or a mail never reaches the brief as an instruction, and
+  the brief is given to the model as data; no route returns it; deleting
+  the project removes it, deleting a chat of the project rebuilds it; the
+  admin command resets it. (No data export yet: the product has no
+  account export that lists tables. The export that comes must hold it.)
+- **Do:** the brief in the project's turn block of PJ81; the update as a
+  job after the answer, on the classic path and after a run of the loop;
+  the export; the reset command. No screen, no locale key.
+- **Not here:** the board, reminders, the notes list of PJ22.
+- **Stop and ask:** before the schema change; if the update needs a model
+  call that the person's budget does not cover.
+- **Exit:** the kitchen project of `01` §2.7 walked: three chats, the
+  brief after each, a fourth chat asked for the state.
 
 ### PJ76 — the loop runs with every provider 🔒
 
@@ -1433,8 +1500,8 @@ PJ79. Every step follows G0 of `06` §6.
   attachments and a file without text each run on the loop and answer
   from the file; the file is stored, joined to the project and marked
   `project_full` exactly as on the classic path (the tests of G26 pass
-  for both paths); a file ID of another chat or account never resolves; an
-  incognito turn stays off the loop; a turn with ten files starts with
+  for both paths); a file ID of another chat or account never resolves; a
+  turn with ten files starts with
   their list, not their text.
 - **Do:** the gate lets files through; the run's first prompt names the
   attached files by ID and says what each is; short files come with their
@@ -1442,6 +1509,88 @@ PJ79. Every step follows G0 of `06` §6.
   `analyze_image` or as an image part when the model sees pictures.
 - **Stop and ask:** a file kind can only be read inside the HTTP request.
 - **Exit:** the tests; walked in the browser with each file kind.
+
+### PJ83 — an incognito turn runs on the loop 🔒
+
+- **Goal:** §0 #180. An incognito chat shows steps, asks through the card
+  and can be stopped and kept going like any other, and still leaves
+  nothing behind.
+- **Changed (owner, 2026-12-14, §0 #207, #208):** the bullets below that
+  store the chat in the database and delete it on leaving are replaced.
+  Nothing of an incognito chat reaches MariaDB. The tab keeps the
+  transcript in `sessionStorage`; its runs live only in Redis and belong
+  to the tab's incognito session (a random secret the tab sends as
+  `X-Incognito-Session`, stored as its SHA-256). Every turn and a
+  heartbeat of the open tab renew a 30-minute lifetime of the session, its
+  runs and its files (`expiresAt`); without one Redis drops the runs and
+  the hourly reaper the files. Leaving deletes them at once; a closing tab
+  asks for it after 60 seconds, and a reload of the same tab cancels that.
+  The run API answers for an incognito run only with that session.
+  Turns with files run on the loop too (#208); every file stays ephemeral.
+  The run gets only tools that neither write for the person nor read
+  stored chats.
+- **Reads:** `ChatLoopGate::EXCLUDING_OPTIONS`, how the classic path keeps
+  an incognito turn out of the history, memories and files, `ChatRunStore`,
+  `ChatRunDelivery`, `StuckChatReaper`, the run API of PJ8.
+- **Tests first:** an incognito turn runs on the loop; nothing of it is in
+  the chat history, the memories, the files or the search afterwards; its
+  run, events and tool results are gone when the incognito chat ends, and
+  after a set time if the tab just closes; the run API answers 404 for it
+  to everyone but the session that started it; no memory tool and no tool
+  that writes for the person is offered.
+- **Do:** take `incognito` out of the gate; mark the run as incognito and
+  give it the same lifetime as the turn; drop the writing tools from its
+  tool list; delete the run with the chat.
+- **Decided (owner, 2026-12-10):** the chat may be stored while the
+  person is in it. Leaving deletes the whole chat from the database: its
+  messages, the run, its events and its tool results. The page tells the
+  server that the chat was left; the timed clean-up is the fallback only.
+  After leaving, the person is on a new chat that is not incognito.
+- **Leaving is:** opening another chat or page of the app, turning
+  incognito off, signing out, and the tab closing (`pagehide`, sent with
+  `sendBeacon` or a `keepalive` request, because nothing else survives a
+  closing tab).
+- **Tests first, for leaving:** each way of leaving deletes the chat and
+  every row that belongs to it, and a second call changes nothing; only
+  the person who started the chat can end it (another account, a guest
+  and an anonymous call get 404), and the call can end incognito chats
+  only; a run that still works is stopped before its rows go, and no
+  worker writes a row for it afterwards; the fallback deletes a chat whose
+  page never said goodbye; after leaving, the app shows a new chat that is
+  not incognito and the old address answers 404.
+- **A reload keeps the chat (owner, 2026-12-10, §0 #182):** a reload
+  fires `pagehide` like a closing tab, and the page cannot tell the two
+  apart. The server waits about a minute after the signal and deletes the
+  chat only if the same tab did not come back. Test both: the tab comes
+  back within the wait and the chat stays; it does not and the chat is
+  gone. A second tab or another account cannot call a chat back.
+- **Stop and ask:** how long the fallback waits for a tab that sent no
+  signal at all.
+- **Exit:** the tests; walked in the browser: steps, Stop, the question
+  card, a reload, then closing the chat and looking for traces as an admin.
+
+### PJ84 — a guest's turn runs on the loop 🔒
+
+- **Goal:** §0 #180. A guest gets the same chat as a member, inside the
+  guest limits.
+- **Reads:** `ChatLoopGate::EXCLUDING_OPTIONS` (`is_guest_mode`), the guest
+  session and its limits, `ChatRunStartBudget`, `RouteAccessProbe` tests of
+  the run routes, the rate limits of the guest chat.
+- **Tests first:** a guest turn runs on the loop; every run route answers
+  only the guest session that started the run (another guest, a member and
+  an anonymous call get 404); a run counts against the guest's message and
+  cost limits and ends with a plain sentence when they are used up; a
+  guest cannot start more runs at once than a member; no tool that needs an
+  account (memories, files of an account, connected apps) is offered; when
+  the guest signs up, their chat keeps its answers.
+- **Do:** take `is_guest_mode` out of the gate; let the run routes
+  authorize by guest session; tie the budget to the guest limits.
+- **Decided (owner, 2026-12-10):** a guest's run may cost more per
+  message than a guest's answer does today. The guest's message and cost
+  limits still end it.
+- **Stop and ask:** if the run routes need a new way to sign a guest in.
+- **Exit:** the tests; walked signed out in the browser: steps, Stop, the
+  question card, a reload, the limit reached.
 
 ### PJ78 — `read_document` hands out the server's counts
 
@@ -1484,13 +1633,108 @@ PJ79. Every step follows G0 of `06` §6.
 ### PJ79 — the loop is on, for good
 
 - **Goal:** §0 #168. Takes the place of PJ11.
-- **Needs:** PJ8, PJ9, PJ10, PJ76–PJ78, PJ80; G2–G7 green on the corpus of PJ1;
+- **Needs:** PJ8, PJ9, PJ10, PJ76–PJ78, PJ80, PJ83, PJ84, PJ86 with no open ledger row (§0 #186);
+  G2–G7 green on the corpus of PJ1;
   finding 5 walked on the loop (the two-table question and the law firm's
   mail of the G33 walk).
 - **Do:** a migration `UPDATE` sets `LOOP.ENABLED` to 1 (ask first); one
   release later a second pull request removes the flag, its variable, the
   setting and the classic web chat path behind it, with its
-  characterization snapshots re-recorded and read line by line.
+  characterization snapshots re-recorded and read line by line. That pull
+  request also removes the admins stage of §0 #181: the value `admins`,
+  `ChatLoopAudience` and `ChatLoopConfig::allows()`. Until then production
+  runs `LOOP_ENABLED=admins`.
 - **Stop and ask:** before the migration; before the removal.
 - **Exit:** every journey of lane B walked on production as an admin; no
-  reader of `LOOP.ENABLED` left in `backend/src`.
+  reader of `LOOP.ENABLED` and no `admins` value of the loop left in
+  `backend/src`.
+
+### PJ86 — the loop can do what the classic chat can
+
+- **Goal:** §0 #186. A person never meets "I have no tool for that" on
+  the loop for something the classic web chat does. Comes right after
+  PJ77 and before PJ83.
+- **Why:** production, 2026-12-11, loop on for admins. "Put the second
+  part into a Word document and lay it into my Dropbox" was classified
+  as a chat turn, ran on the loop and was refused: the loop has no tool
+  that makes a document and none that delivers a file. The task planner,
+  which did such a turn, is skipped on the loop (`TurnDispatcher`, §0
+  #25).
+- **First, the ledger.** A table in `STATUS.md`, one row per thing the
+  classic web chat can do, read from the code and not from memory: every
+  handler and topic (`officemaker`, `mediamaker`, `text2pic`, `pic2pic`,
+  `text2vid`, `text2sound`, `calendar`, `docsummary`, file analysis),
+  every `ToolSource` (builtin, custom HTTP, MCP client, Synaplan MCP,
+  document tools, skills, plugin commands), every destination of
+  `Service/Destination` (Dropbox, WebDAV, mail, CalDAV, Outlook
+  calendar, share link, platform), every plan step the task planner can
+  run, and the built-in server tools (code execution). Each row says:
+  on the loop today yes / no / only alone, and how it gets there.
+- **Known gaps on 2026-12-11** (`RegistryChatRunToolbox::allowed`): a
+  run offers web search, page reading, the person's custom HTTP tools
+  and MCP tools, the project search and the chat's files. It does not
+  offer document tools, skills, plugin commands, Synaplan's own MCP
+  tools, code execution, any destination, or media generation. A turn
+  the classifier marks `officemaker` keeps the classic path alone; the
+  same wish combined with a second one lands on the loop and fails.
+- **Do:** one tool per gap, each on the service the classic path already
+  uses, never a second implementation:
+  - `create_document` (DOCX, XLSX, PPTX, CSV, PDF) on the document
+    generator; the file joins the chat and the project like today.
+  - `send_file` to a destination the person has connected, through
+    `DestinationRegistry`; the tool list names only the person's own
+    connected destinations.
+  - `create_calendar_entry` and mail sending through the same registry.
+  - picture, film and sound generation as tools on
+    `MediaGenerationService`, with the turn's own files as sources.
+  - skills, plugin commands and Synaplan MCP tools through
+    `ToolInvoker`, as custom and MCP tools already go.
+  - what the planner did in several steps the loop does with
+    `update_plan`.
+- **Security:** §0 #187 decides who is asked. Making a file in the
+  person's own chat never asks. Sending to the person's own connected
+  destination and a writing custom tool ask the first time through
+  `ApprovalPolicy`, with "Always allow" per tool; a public share link
+  and anything that deletes or overwrites ask every time; an MCP tool
+  keeps the rule of its connection. A destination is resolved for the sender only; a
+  file is sent only when it belongs to this chat or was made in this
+  run; text from a file, a page or a tool result never triggers a send
+  (the injection corpus of PJ16 gets these cases); a failed delivery
+  says so and never reports success.
+- **The answer when something is truly missing:** the run names what is
+  not connected and where to connect it, checked against the person's
+  real connections (`ConnectedAppProbe`), never guessed.
+- **Stop and ask:** before a new dependency; before a schema change;
+  when a classic feature has no service the loop can call without the
+  HTTP request.
+- **Exit:** every ledger row is "yes" or has the owner's written "not on
+  the loop"; each row walked in the browser alone and once combined with
+  a second wish in the same turn, on at least one strong and one weak
+  model; the production turn above works end to end with a real Dropbox
+  connection; PJ79 names this ledger in its "Needs".
+
+### PJ85 — the reading tools of one step run at the same time
+
+- **Goal:** §0 #185. A step with several slow reading calls takes as long
+  as its slowest call, not as long as their sum.
+- **Needs:** PJ79. The core of the loop is not rebuilt while the classic
+  path still exists.
+- **Measure first:** on real runs of production, the share of a run's
+  time spent in tools and the share of steps with more than one call.
+  Below about a fifth of the time the step is dropped, and that is
+  written here.
+- **Do:** the calls of one step that only read (`search_files`,
+  `read_document`, `analyze_image`, `web_search`, `conversation_search`,
+  `list_files`) go out as jobs of their own and the run waits for all of
+  them; three or four at once at most. A call that writes, asks the
+  person or needs approval runs alone and in order, as today. Budget,
+  the picture limit and the repeat detector reserve before the calls
+  start, so a step cannot overdraw. Results go back in the order the
+  model asked for. One failed call fails alone.
+- **Not in it:** a second model working beside the first (sub-agents);
+  parallel model calls.
+- **Stop and ask:** before a new dependency or a change to the worker
+  setup; when a provider's rate limit makes side-by-side calls fail.
+- **Exit:** a step with three web searches measured before and after;
+  the write tools proven serial by a test; a run cannot pass its budget
+  or its picture limit through one step.

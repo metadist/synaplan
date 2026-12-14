@@ -9,6 +9,7 @@ use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
 use App\Security\ExplicitCredential;
 use App\Service\Embedding\Exception\PremiumRequiredException;
+use App\Service\Iam\Policy\ModelNotInPlanException;
 use App\Service\Message\InferenceRouter;
 use App\Service\Message\MessageClassifier;
 use App\Service\Message\MessagePreProcessor;
@@ -460,14 +461,10 @@ class LegacyApiController extends AbstractController
                         $this->modelEligibilityValidator->assertMetadataAllowed($user, $metadata);
                     } catch (InvalidPromptModelException $e) {
                         return $this->error($e->getMessage(), 400);
+                    } catch (ModelNotInPlanException $e) {
+                        return new JsonResponse(['success' => false, 'error' => $e->getMessage(), 'code' => $e->errorCode()], Response::HTTP_FORBIDDEN);
                     } catch (PremiumRequiredException $e) {
-                        return new JsonResponse([
-                            'success' => false,
-                            'error' => 'requires_premium',
-                            'capability' => 'VECTORIZE',
-                            'message' => $e->getMessage(),
-                            'currentLevel' => $e->currentLevel,
-                        ], Response::HTTP_FORBIDDEN);
+                        return new JsonResponse(['success' => false, 'error' => 'requires_premium', 'capability' => 'VECTORIZE', 'message' => $e->getMessage(), 'currentLevel' => $e->currentLevel], Response::HTTP_FORBIDDEN);
                     }
                 }
 

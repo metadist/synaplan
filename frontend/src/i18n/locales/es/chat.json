@@ -85,10 +85,21 @@
     "run": {
       "working": "Trabajando",
       "needsYou": "Te está esperando",
+      "makingMedia": "Creando imágenes, vídeos o audio",
       "stopFailed": "No se pudo detener la ejecución. Inténtalo de nuevo.",
       "keepGoing": "Continuar",
       "keepGoingFailed": "No se pudo continuar la respuesta. Inténtalo de nuevo.",
       "keepGoingGone": "Esta respuesta ya no se puede continuar. Envía un mensaje nuevo.",
+      "question": {
+        "position": "{current} de {total}",
+        "previous": "Pregunta anterior",
+        "forward": "Pregunta siguiente",
+        "next": "Siguiente",
+        "leftToAi": "Se dejó a la IA",
+        "byMessage": "Respondido con un mensaje",
+        "failed": "No se pudieron enviar tus respuestas. Inténtalo de nuevo.",
+        "gone": "Esta pregunta ya no está abierta."
+      },
       "summarized": "Conversación resumida",
       "plan": "Plan",
       "planState": {
@@ -657,8 +668,8 @@
     "visitor": "Visitante",
     "response": "Respuesta",
     "noSentimentMessages": "No hay mensajes en esta categoría",
-    "teamRequired": "Plan Team requerido",
-    "teamRequiredDescription": "Los resúmenes e insights de conversaciones impulsados por IA están disponibles para los planes Team y Business. Actualiza para desbloquear esta función.",
+    "teamRequired": "Se requiere un plan de pago",
+    "teamRequiredDescription": "Los resúmenes e insights de conversaciones impulsados por IA forman parte de un plan de pago. Mejora tu plan para desbloquear esta función.",
     "upgrade": "Actualizar plan",
     "modelNotConfigured": "No hay modelo de IA configurado. Selecciona un modelo en Configuración → Prompts de IA → Prompt de Resumen.",
     "generateError": "No se pudo generar el análisis",
@@ -813,6 +824,9 @@
     "recommended": "Recomendado",
     "askSubmit": "Enviar",
     "askSkip": "Omitir",
+    "askOwnAnswer": "Otra cosa…",
+    "askOwnPlaceholder": "Escribe tu respuesta…",
+    "askSeveral": "Puedes elegir más de una.",
     "askNeedAnswer": "Elige una opción o escribe una respuesta.",
     "researchContinues": "Puedes cerrar esta ventana. La investigación sigue, y el informe aparece en este chat. El siguiente paso empieza cuando el informe está listo.",
     "askFailed": "La ejecución no pudo continuar. Envía un mensaje nuevo.",
@@ -1452,6 +1466,13 @@
     },
     "menu": {
       "label": "Menú del proyecto: {name}"
+    }
+  },
+  "promoTips": {
+    "upgradePro": {
+      "title": "Desbloquea más con un plan de pago",
+      "description": "Obtén más uso cada mes y funciones como claves API, fuentes externas para tus widgets y resúmenes de chat.",
+      "action": "Ver planes"
     }
   }
 }

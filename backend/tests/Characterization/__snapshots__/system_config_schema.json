@@ -700,6 +700,17 @@
                 "tab": "routing",
                 "type": "number"
             },
+            "COST_BUDGET_GATE_ENABLED": {
+                "dbGroup": "SYSTEM_FLAGS",
+                "dbKey": "COST_BUDGET_GATE_ENABLED",
+                "default": "true",
+                "description": "Stop chat, media and live voice once an account has used its monthly cost budget. Takes effect only when Stripe billing is set up. A saved value here replaces the COST_BUDGET_GATE_ENABLED environment variable. Takes effect immediately, no restart.",
+                "section": "access",
+                "sensitive": false,
+                "source": "database",
+                "tab": "auth",
+                "type": "boolean"
+            },
             "DIGEST_BATCH_SIZE": {
                 "dbGroup": "DIGEST",
                 "dbKey": "BATCH_SIZE",
@@ -1349,7 +1360,7 @@
             },
             "LLMTR_API_KEY": {
                 "default": "",
-                "description": "LLMTR API key — models hosted in Turkey (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Create it at https://llmtr.com/",
+                "description": "LLMTR API key — models hosted in Turkey (Gemma 4, Qwen 3.8 27B, Muse Glimmer). Create it at https://llmtr.com/",
                 "managedBy": "ai-infrastructure",
                 "section": "cloud",
                 "sensitive": true,
@@ -1729,6 +1740,16 @@
                 "tab": "ai",
                 "type": "password"
             },
+            "OPENROUTER_API_KEY": {
+                "default": "",
+                "description": "OpenRouter API key — one key for models of many labs; OpenRouter picks the host per request among those it lists as keeping no prompt data. Set \"ZDR only\" in the account's privacy settings to also exclude hosts that keep prompts for abuse checks. Hosts may be outside the EU. Create it at https://openrouter.ai/settings/keys",
+                "managedBy": "ai-infrastructure",
+                "section": "cloud",
+                "sensitive": true,
+                "source": "database",
+                "tab": "ai",
+                "type": "password"
+            },
             "PLAN_LIMITS_WITHOUT_BILLING": {
                 "dbGroup": "SYSTEM_FLAGS",
                 "dbKey": "PLAN_LIMITS_WITHOUT_BILLING",
@@ -2003,6 +2024,16 @@
                 "tab": "channels",
                 "type": "url"
             },
+            "TENSORX_API_KEY": {
+                "default": "",
+                "description": "TensorX API key — models hosted in the EU (GLM, DeepSeek, Kimi, MiniMax, Qwen); TensorX says it keeps no prompt data. 60 requests per minute per key. Create it at https://app.tensorx.ai",
+                "managedBy": "ai-infrastructure",
+                "section": "cloud",
+                "sensitive": true,
+                "source": "database",
+                "tab": "ai",
+                "type": "password"
+            },
             "THEHIVE_API_KEY": {
                 "default": "",
                 "description": "TheHive API key — Flux Schnell and SDXL image generation",
@@ -2259,6 +2290,8 @@
                             "HUGGINGFACE_API_KEY",
                             "SCALEWAY_API_KEY",
                             "LLMTR_API_KEY",
+                            "TENSORX_API_KEY",
+                            "OPENROUTER_API_KEY",
                             "GOOGLE_VERTEX_ACCESS_TOKEN"
                         ],
                         "id": "cloud",
@@ -2427,6 +2460,7 @@
                             "REGISTRATION_MODE",
                             "GUEST_CHAT_ENABLED",
                             "PLAN_LIMITS_WITHOUT_BILLING",
+                            "COST_BUDGET_GATE_ENABLED",
                             "SIGNUP_PAUSED"
                         ],
                         "id": "access",
@@ -3269,6 +3303,12 @@
                 "locked": false,
                 "value": "3"
             },
+            "COST_BUDGET_GATE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "DIGEST_BATCH_SIZE": {
                 "isMasked": false,
                 "isSet": false,
@@ -3850,6 +3890,12 @@
                 "keySource": "none",
                 "value": ""
             },
+            "OPENROUTER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "PLAN_LIMITS_WITHOUT_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -4003,6 +4049,12 @@
             "TELEGRAM_WEBHOOK_BASE_URL": {
                 "isMasked": false,
                 "isSet": false,
+                "value": ""
+            },
+            "TENSORX_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
                 "value": ""
             },
             "THEHIVE_API_KEY": {
@@ -4517,6 +4569,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "3"
+            },
+            "COST_BUDGET_GATE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
             },
             "DIGEST_BATCH_SIZE": {
                 "isMasked": false,
@@ -5192,6 +5250,12 @@
                 "keySource": "none",
                 "value": ""
             },
+            "OPENROUTER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "PLAN_LIMITS_WITHOUT_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -5348,6 +5412,12 @@
             "TELEGRAM_WEBHOOK_BASE_URL": {
                 "isMasked": false,
                 "isSet": false,
+                "value": ""
+            },
+            "TENSORX_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
                 "value": ""
             },
             "THEHIVE_API_KEY": {
@@ -6176,6 +6246,17 @@
                 "tab": "routing",
                 "type": "number"
             },
+            "COST_BUDGET_GATE_ENABLED": {
+                "dbGroup": "SYSTEM_FLAGS",
+                "dbKey": "COST_BUDGET_GATE_ENABLED",
+                "default": "true",
+                "description": "Stop chat, media and live voice once an account has used its monthly cost budget. Takes effect only when Stripe billing is set up. A saved value here replaces the COST_BUDGET_GATE_ENABLED environment variable. Takes effect immediately, no restart.",
+                "section": "access",
+                "sensitive": false,
+                "source": "database",
+                "tab": "auth",
+                "type": "boolean"
+            },
             "DIGEST_BATCH_SIZE": {
                 "dbGroup": "DIGEST",
                 "dbKey": "BATCH_SIZE",
@@ -6979,7 +7060,7 @@
             },
             "LLMTR_API_KEY": {
                 "default": "",
-                "description": "LLMTR API key — models hosted in Turkey (Gemma 4, Qwen 3.8 27B, Trendyol Asure, Muse Glimmer). Create it at https://llmtr.com/",
+                "description": "LLMTR API key — models hosted in Turkey (Gemma 4, Qwen 3.8 27B, Muse Glimmer). Create it at https://llmtr.com/",
                 "managedBy": "ai-infrastructure",
                 "section": "cloud",
                 "sensitive": true,
@@ -7359,6 +7440,16 @@
                 "tab": "ai",
                 "type": "password"
             },
+            "OPENROUTER_API_KEY": {
+                "default": "",
+                "description": "OpenRouter API key — one key for models of many labs; OpenRouter picks the host per request among those it lists as keeping no prompt data. Set \"ZDR only\" in the account's privacy settings to also exclude hosts that keep prompts for abuse checks. Hosts may be outside the EU. Create it at https://openrouter.ai/settings/keys",
+                "managedBy": "ai-infrastructure",
+                "section": "cloud",
+                "sensitive": true,
+                "source": "database",
+                "tab": "ai",
+                "type": "password"
+            },
             "PLAN_LIMITS_WITHOUT_BILLING": {
                 "dbGroup": "SYSTEM_FLAGS",
                 "dbKey": "PLAN_LIMITS_WITHOUT_BILLING",
@@ -7633,6 +7724,16 @@
                 "tab": "channels",
                 "type": "url"
             },
+            "TENSORX_API_KEY": {
+                "default": "",
+                "description": "TensorX API key — models hosted in the EU (GLM, DeepSeek, Kimi, MiniMax, Qwen); TensorX says it keeps no prompt data. 60 requests per minute per key. Create it at https://app.tensorx.ai",
+                "managedBy": "ai-infrastructure",
+                "section": "cloud",
+                "sensitive": true,
+                "source": "database",
+                "tab": "ai",
+                "type": "password"
+            },
             "THEHIVE_API_KEY": {
                 "default": "",
                 "description": "TheHive API key — Flux Schnell and SDXL image generation",
@@ -7889,6 +7990,8 @@
                             "HUGGINGFACE_API_KEY",
                             "SCALEWAY_API_KEY",
                             "LLMTR_API_KEY",
+                            "TENSORX_API_KEY",
+                            "OPENROUTER_API_KEY",
                             "GOOGLE_VERTEX_ACCESS_TOKEN"
                         ],
                         "id": "cloud",
@@ -8057,6 +8160,7 @@
                             "REGISTRATION_MODE",
                             "GUEST_CHAT_ENABLED",
                             "PLAN_LIMITS_WITHOUT_BILLING",
+                            "COST_BUDGET_GATE_ENABLED",
                             "SIGNUP_PAUSED"
                         ],
                         "id": "access",
@@ -8919,6 +9023,12 @@
                 "locked": false,
                 "value": "3"
             },
+            "COST_BUDGET_GATE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
+            },
             "DIGEST_BATCH_SIZE": {
                 "isMasked": false,
                 "isSet": false,
@@ -9584,6 +9694,12 @@
                 "keySource": "none",
                 "value": ""
             },
+            "OPENROUTER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "PLAN_LIMITS_WITHOUT_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -9737,6 +9853,12 @@
             "TELEGRAM_WEBHOOK_BASE_URL": {
                 "isMasked": false,
                 "isSet": false,
+                "value": ""
+            },
+            "TENSORX_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
                 "value": ""
             },
             "THEHIVE_API_KEY": {
@@ -10248,6 +10370,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "3"
+            },
+            "COST_BUDGET_GATE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
             },
             "DIGEST_BATCH_SIZE": {
                 "isMasked": false,
@@ -10830,6 +10958,12 @@
                 "keySource": "db",
                 "value": "••••••••"
             },
+            "OPENROUTER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "PLAN_LIMITS_WITHOUT_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -10983,6 +11117,12 @@
             "TELEGRAM_WEBHOOK_BASE_URL": {
                 "isMasked": false,
                 "isSet": false,
+                "value": ""
+            },
+            "TENSORX_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
                 "value": ""
             },
             "THEHIVE_API_KEY": {
@@ -11512,6 +11652,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "3"
+            },
+            "COST_BUDGET_GATE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
             },
             "DIGEST_BATCH_SIZE": {
                 "isMasked": false,
@@ -12094,6 +12240,12 @@
                 "keySource": "none",
                 "value": ""
             },
+            "OPENROUTER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "PLAN_LIMITS_WITHOUT_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -12247,6 +12399,12 @@
             "TELEGRAM_WEBHOOK_BASE_URL": {
                 "isMasked": false,
                 "isSet": false,
+                "value": ""
+            },
+            "TENSORX_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
                 "value": ""
             },
             "THEHIVE_API_KEY": {
@@ -12758,6 +12916,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "3"
+            },
+            "COST_BUDGET_GATE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
             },
             "DIGEST_BATCH_SIZE": {
                 "isMasked": false,
@@ -13424,6 +13588,12 @@
                 "keySource": "none",
                 "value": ""
             },
+            "OPENROUTER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "PLAN_LIMITS_WITHOUT_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -13577,6 +13747,12 @@
             "TELEGRAM_WEBHOOK_BASE_URL": {
                 "isMasked": false,
                 "isSet": false,
+                "value": ""
+            },
+            "TENSORX_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
                 "value": ""
             },
             "THEHIVE_API_KEY": {
@@ -14088,6 +14264,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "3"
+            },
+            "COST_BUDGET_GATE_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "true"
             },
             "DIGEST_BATCH_SIZE": {
                 "isMasked": false,
@@ -14754,6 +14936,12 @@
                 "keySource": "none",
                 "value": ""
             },
+            "OPENROUTER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "PLAN_LIMITS_WITHOUT_BILLING": {
                 "isMasked": false,
                 "isSet": false,
@@ -14907,6 +15095,12 @@
             "TELEGRAM_WEBHOOK_BASE_URL": {
                 "isMasked": false,
                 "isSet": false,
+                "value": ""
+            },
+            "TENSORX_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
                 "value": ""
             },
             "THEHIVE_API_KEY": {

@@ -22,7 +22,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
  *
  * A *restricted* key that reaches a path its scopes do not cover gets a stable
  * `403 insufficient_scope` — never a 401, because the key itself is valid.
- * Unrestricted (legacy / `*`) keys skip every check (C1 grandfather).
+ * A `*` key skips the path map, but never reaches a session-only path.
  */
 final class ApiKeyScopeSubscriber implements EventSubscriberInterface
 {
@@ -81,22 +81,22 @@ final class ApiKeyScopeSubscriber implements EventSubscriberInterface
         $path = $request->getPathInfo();
         $method = $request->getMethod();
 
-        // Pinning a turn is signed-in only. A legacy or `*` key is refused too.
+        // A key may always revoke itself (Synamail sign-out): a leaked key can
+        // only destroy itself, never the owner's other keys.
+        if (ApiKeyScope::isSelfRevoke($method, $path, (int) $apiKey->getId())) {
+            return;
+        }
+
+        // Key management, consent and pinning are signed-in only. A `*` key
+        // is refused too.
         if (ApiKeyScope::isSessionOnly($method, $path)) {
             $this->deny($event, $apiKey, $path, $method, $scopes);
 
             return;
         }
 
-        // Grandfathered keys (empty / legacy-webhook-only / `*`) keep full
-        // access — this listener is a no-op for them.
+        // Only a `*` key skips the path map.
         if (!ApiKeyScope::isRestricted($scopes)) {
-            return;
-        }
-
-        // A key may always revoke itself (Synamail sign-out): a leaked key can
-        // only destroy itself, never the owner's other keys.
-        if (ApiKeyScope::isSelfRevoke($method, $path, (int) $apiKey->getId())) {
             return;
         }
 

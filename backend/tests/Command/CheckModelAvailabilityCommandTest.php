@@ -17,6 +17,7 @@ use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
 use App\Repository\UserRepository;
 use App\Service\Notification\DiscordNotificationService;
+use App\Tests\Support\CatalogKeyModels;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -165,7 +166,7 @@ final class CheckModelAvailabilityCommandTest extends TestCase
         $checker = new ModelAvailabilityChecker(
             $inventory,
             $modelRepository,
-            new ProviderDefaultsService($this->createStub(ConfigRepository::class), new ArrayAdapter(), new NullLogger(), new ProviderKeyCatalog(ProviderCatalog::builtIn()), ProviderCatalog::builtIn()),
+            new ProviderDefaultsService($this->createStub(ConfigRepository::class), new ArrayAdapter(), new NullLogger(), new ProviderKeyCatalog(ProviderCatalog::builtIn()), ProviderCatalog::builtIn(), CatalogKeyModels::seeded($modelRepository)),
         );
 
         $webhookClient = new MockHttpClient(function (string $method, string $url): MockResponse {

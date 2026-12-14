@@ -81,6 +81,16 @@ class ModelCatalog
     public const FINGERPRINT_KEY = '__catalog_fingerprint';
 
     /**
+     * BJSON key on a row that sits under another id than the catalog names:
+     * the catalog entry it was written from, as the id the catalog gives that
+     * entry. It is the entry's handle in the catalog, not the row's id, and it
+     * stays with the row when an administrator renames the model
+     * ({@see localId()}). A row at its own id carries no mark. Not part of
+     * the fingerprint.
+     */
+    public const ORIGIN_KEY = '__catalog_id';
+
+    /**
      * Every model this catalog has ever retired, keyed by its BID.
      *
      * A provider shutdown used to mean writing a migration by hand, and three of
@@ -254,8 +264,8 @@ class ModelCatalog
         128 => [
             'providerId' => 'Qwen/Qwen2.5-Coder-32B-Instruct',
             'retiredOn' => '2026-07-28',
-            'successor' => 'huggingface:moonshotai/kimi-k2.7-code-deepinfra:chat',
-            'reason' => 'Dropped from the HuggingFace inference catalog.',
+            'successor' => 'huggingface:moonshotai/kimi-k2.6-deepinfra:chat',
+            'reason' => 'Dropped from the HuggingFace inference catalog. Its first successor Kimi K2.7 Code was itself retired on 2026-12-10; migrate to Kimi K2.6.',
         ],
         126 => [
             'providerId' => 'stabilityai/stable-diffusion-xl-base-1.0',
@@ -376,8 +386,9 @@ class ModelCatalog
         // --- 2026-09-17 (TrustedTokens dropped remaining DeepSeek V4 ids) ---
         // Hourly health check confirmed Gone (provider catalog 404/400) at
         // 2026-09-17 12:16 UTC for Flash-0731 and V4 Pro. No same-family
-        // DeepSeek V4 replacement remains; GLM-5.3-Flash matches the Flash
-        // price ($0.15/$0.30), GLM-5.3 is the remaining TrustedTokens flagship.
+        // DeepSeek V4 replacement remains; GLM-5.3-Flash matched the Flash
+        // list price of that day (0.15 / 0.30), GLM-5.3 is the remaining
+        // TrustedTokens flagship.
         336 => [
             'providerId' => 'deepseek-ai/DeepSeek-V4-Flash-0731',
             'retiredOn' => '2026-09-17',
@@ -478,8 +489,8 @@ class ModelCatalog
         // --- 2026-11-26 (TrustedTokens dropped GLM-5.2) ---
         // TrustedTokens no longer serves zai-org/GLM-5.2. GLM-5.3 (BID 331) is
         // the same family on the same provider and key, at the same price
-        // ($1.50 / $4.50, cache $0.30), with reasoning and tools and a larger
-        // context window (1M vs 230K).
+        // (€1.50 / €4.50, cache €0.30), with reasoning and tools and the same
+        // 230K context window.
         309 => [
             'providerId' => 'zai-org/GLM-5.2',
             'retiredOn' => '2026-11-26',
@@ -763,6 +774,62 @@ class ModelCatalog
             'successor' => 'google:gemini-4-carbon:pic2text',
             'reason' => 'Deprecated by Google; from 2026-12-15 requests route to gemini-4-carbon. Migrate to Gemini 4 Carbon.',
         ],
+
+        // --- 2026-12-10 (LLMTR shut down Trendyol Asure 12B on 2026-11-30) ---
+        // LLMTR's model page states the retirement date, that requests answer
+        // 410 model_retired and are not routed to another model, and that
+        // there is no direct successor; it points to the active catalog:
+        // https://llmtr.com/docs/en/gateway/llmtr-trendyol/
+        // The id is gone from GET https://llmtr.com/v1/models, and
+        // GET /v1/models/llmtr/trendyol-asure-12b answers 404. All read on
+        // 2026-12-10. The 410 is LLMTR's statement; it was not measured.
+        // Gemma 4 (BID 441) is the closest catalog row on the same key: hosted
+        // in Turkey, reads images, and at $2 / $5 the lowest LLMTR chat price
+        // in the catalog (Asure was $0.10 / $0.50). Muse Glimmer 30B costs the
+        // same, but its reasoning stays on. Without a successor a stored
+        // binding falls to the capability default, which can cost more still
+        // or run outside Turkey.
+        444 => [
+            'providerId' => 'llmtr/trendyol-asure-12b',
+            'retiredOn' => '2026-11-30',
+            'successor' => 'llmtr:llmtr/gemma-4:chat',
+            'reason' => 'Shut down by LLMTR on 2026-11-30 (https://llmtr.com/docs/en/gateway/llmtr-trendyol/, read 2026-12-10; the id left GET /v1/models). LLMTR names no direct successor; migrate to Gemma 4, the closest LLMTR model hosted in Turkey.',
+        ],
+
+        // --- 2026-12-10 (Kimi K2.5 and K2.7 Code left the DeepInfra route) ---
+        // Both models are pinned to DeepInfra on the HuggingFace router, which
+        // rejects every request to them; each `reason` names the provider
+        // sources and the day they were read. Kimi K2.6 (BIDs 202/203) takes
+        // over both: same router, key and pin, vision, reasoning, tools and
+        // the 262K context. It is not an equal swap: K2.6 costs $0.75 / $3.50
+        // against $0.45 / $2.25 for K2.5 ($0.74 / $3.50 for K2.7 Code), and
+        // its output limit is 16,384 tokens against 32,768 for K2.7 Code. It
+        // is still the cheapest live Kimi row. Kimi K3 costs $2.85 / $14.25,
+        // so stored bindings do not move there on their own.
+        200 => [
+            'providerId' => 'moonshotai/Kimi-K2.5:deepinfra',
+            'retiredOn' => '2026-12-10',
+            'successor' => 'huggingface:moonshotai/kimi-k2.6-deepinfra:chat',
+            'reason' => 'A request to the DeepInfra pin with a valid key answers HTTP 400 model_not_supported, and the HuggingFace router no longer lists DeepInfra as a partner for the model (https://router.huggingface.co/v1/models, read 2026-12-10). DeepInfra marks Kimi-K2.5 deprecated since 2026-09-07 and names Kimi-K2.6 as the replacement (https://api.deepinfra.com/models/moonshotai/Kimi-K2.5, read 2026-12-10). Migrate to Kimi K2.6, which costs $0.75 / $3.50 per 1M tokens against $0.45 / $2.25.',
+        ],
+        201 => [
+            'providerId' => 'moonshotai/Kimi-K2.5:deepinfra',
+            'retiredOn' => '2026-12-10',
+            'successor' => 'huggingface:moonshotai/kimi-k2.6-deepinfra:pic2text',
+            'reason' => 'A request to the DeepInfra pin with a valid key answers HTTP 400 model_not_supported, and the HuggingFace router no longer lists DeepInfra as a partner for the model (https://router.huggingface.co/v1/models, read 2026-12-10). DeepInfra marks Kimi-K2.5 deprecated since 2026-09-07 and names Kimi-K2.6 as the replacement (https://api.deepinfra.com/models/moonshotai/Kimi-K2.5, read 2026-12-10). Migrate to Kimi K2.6, which costs $0.75 / $3.50 per 1M tokens against $0.45 / $2.25.',
+        ],
+        242 => [
+            'providerId' => 'moonshotai/Kimi-K2.7-Code:deepinfra',
+            'retiredOn' => '2026-12-10',
+            'successor' => 'huggingface:moonshotai/kimi-k2.6-deepinfra:chat',
+            'reason' => 'A request to the DeepInfra pin with a valid key answers HTTP 400 model_not_supported, and the HuggingFace router no longer lists DeepInfra as a partner for the model (https://router.huggingface.co/v1/models, read 2026-12-10). DeepInfra marks Kimi-K2.7-Code deprecated since 2026-09-29 and names Kimi-K3 as the replacement (https://api.deepinfra.com/models/moonshotai/Kimi-K2.7-Code, read 2026-12-10). Migrate to Kimi K2.6, priced like K2.7 Code with half its output limit (16,384 tokens); Kimi K3 costs about four times as much.',
+        ],
+        243 => [
+            'providerId' => 'moonshotai/Kimi-K2.7-Code:deepinfra',
+            'retiredOn' => '2026-12-10',
+            'successor' => 'huggingface:moonshotai/kimi-k2.6-deepinfra:pic2text',
+            'reason' => 'A request to the DeepInfra pin with a valid key answers HTTP 400 model_not_supported, and the HuggingFace router no longer lists DeepInfra as a partner for the model (https://router.huggingface.co/v1/models, read 2026-12-10). DeepInfra marks Kimi-K2.7-Code deprecated since 2026-09-29 and names Kimi-K3 as the replacement (https://api.deepinfra.com/models/moonshotai/Kimi-K2.7-Code, read 2026-12-10). Migrate to Kimi K2.6, priced like K2.7 Code; Kimi K3 costs about four times as much.',
+        ],
     ];
 
     /**
@@ -821,6 +888,9 @@ class ModelCatalog
         // Official OpenAI pricing 2026-11-27: base $1/$5, cache $0.05; >272k is
         // 2x input and cache, 1.5x output (https://developers.openai.com/api/docs/models/gpt-6.1-terra).
         'gpt-6.1-terra' => ['threshold_tokens' => 272000, 'price_in_above' => 2.0, 'price_out_above' => 7.5, 'cache_price_in_above' => 0.10],
+        // Official OpenAI pricing 2026-12-14: base $8/$40, cache $0.40; >272k is
+        // 2x input and cache, 1.5x output (https://developers.openai.com/api/docs/models/gpt-6.3-astra).
+        'gpt-6.3-astra' => ['threshold_tokens' => 272000, 'price_in_above' => 16.0, 'price_out_above' => 60.0, 'cache_price_in_above' => 0.80],
         // Official OpenAI pricing 2026-11-18: base $8/$40, cache $0.40; >272k is
         // 2x input and cache, 1.5x output (https://developers.openai.com/api/docs/models/gpt-6.2-astra).
         'gpt-6.2-astra' => ['threshold_tokens' => 272000, 'price_in_above' => 16.0, 'price_out_above' => 60.0, 'cache_price_in_above' => 0.80],
@@ -1044,11 +1114,23 @@ class ModelCatalog
      *   - 1 → row was inserted
      *   - 2 → existing row was updated (values differed)
      *   - 0 → existing row was unchanged (values identical)
+     *
+     * A row with `'id' => null` is inserted under the next free id: the way
+     * a catalog model is written when another model holds the id the catalog
+     * names ({@see localId()}). `'catalogId'` then names the catalog entry,
+     * and the row is marked with it ({@see ORIGIN_KEY}).
      */
     public static function upsert(Connection $connection, array $model, bool $system = false): int
     {
         $json = is_array($model['json'] ?? null) ? $model['json'] : [];
         $json[self::FINGERPRINT_KEY] = self::fingerprint($model);
+        // Only a row that sits under another id than the catalog names is
+        // marked. A row at its own id needs no mark, and BJSON of an install
+        // without such a row stays exactly what it was.
+        $origin = $model['catalogId'] ?? null;
+        if (null !== $origin && $origin !== $model['id']) {
+            $json[self::ORIGIN_KEY] = (int) $origin;
+        }
 
         return (int) $connection->executeStatement(
             'INSERT INTO BMODELS (BID, BSERVICE, BNAME, BTAG, BSELECTABLE, BACTIVE, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, BISDEFAULT, BSHOWWHENFREE, BJSON)
@@ -1089,7 +1171,7 @@ class ModelCatalog
     public static function fingerprint(array $row): string
     {
         $json = is_array($row['json'] ?? null) ? $row['json'] : [];
-        unset($json[self::FINGERPRINT_KEY]);
+        unset($json[self::FINGERPRINT_KEY], $json[self::ORIGIN_KEY]);
 
         $payload = [
             'service' => (string) ($row['service'] ?? ''),
@@ -1113,16 +1195,191 @@ class ModelCatalog
 
     /**
      * Resolve a catalog key like `service:providerId:tag` (or `service:providerId`
-     * for unambiguous keys) to the BMODELS BID. Returns null if no unique match exists.
+     * for unambiguous keys) to the id the catalog names for it. Returns null if
+     * no unique match exists.
      *
-     * Used by seed code that needs to bind config to a specific catalog entry without
-     * hard-coding numeric IDs.
+     * That id is where the row is written on an install whose id is free. It
+     * is NOT a promise about a given database: another model may hold it there
+     * ({@see localId()}). Code that reads or writes BMODELS resolves the key
+     * through {@see \App\Repository\ModelRepository::findIdByCatalogKey()}
+     * (services) or {@see localIdByKey()} (seeders); this method is for code
+     * that only asks whether the catalog knows a key.
      */
     public static function findBidByKey(string $key): ?int
     {
         $matches = self::find($key);
 
         return 1 === count($matches) ? (int) $matches[0]['id'] : null;
+    }
+
+    /**
+     * What makes two rows the same model: provider, provider model id and
+     * task. The numeric id is not part of it.
+     *
+     * @param array<string, mixed> $row catalog or DB-shaped row
+     */
+    public static function identity(array $row): string
+    {
+        return self::normalizeProvider((string) ($row['service'] ?? ''))
+            .'|'.strtolower((string) ($row['providerId'] ?? ''))
+            .'|'.strtolower((string) ($row['tag'] ?? ''));
+    }
+
+    /**
+     * The id of this database's row for a catalog model.
+     *
+     * A catalog row names an id, and on almost every install the model sits
+     * there. But BMODELS also takes rows made at runtime (an administrator's
+     * "Add model", an endpoint import), and one of them may hold that id
+     * before the catalog model arrives. ModelSeeder then writes the catalog
+     * model under the next free id and marks the row with the catalog entry
+     * it came from ({@see ORIGIN_KEY}). The rule, in this order:
+     *
+     *   1. The row at the catalog's id has no mark, and it is the same model
+     *      or carries a fingerprint (only the seeder writes one, so the row
+     *      was seeded from this entry and perhaps edited since) → that id.
+     *   2. A row under another id is marked as this entry → its id. A row
+     *      added there before marks existed (fingerprint, no mark, the same
+     *      model) counts until the next seed run marks it.
+     *   3. The catalog's id is free → that id (the model is not seeded yet
+     *      and will land there).
+     *   4. Another model holds the id → null.
+     *
+     * A row marked as a different entry is never this model, whatever its id.
+     *
+     * @param array<string, mixed> $model a catalog row
+     */
+    public static function localId(Connection $connection, array $model): ?int
+    {
+        $id = (int) $model['id'];
+        $held = $connection->fetchAssociative(
+            'SELECT BSERVICE, BPROVID, BTAG, JSON_VALUE(BJSON, :origin) AS BORIGIN, JSON_EXISTS(BJSON, :fingerprint) AS BSEEDED FROM BMODELS WHERE BID = :id',
+            ['origin' => '$.'.self::ORIGIN_KEY, 'fingerprint' => '$.'.self::FINGERPRINT_KEY, 'id' => $id],
+        );
+
+        if (false !== $held && self::holdsEntry($model, [
+            'service' => $held['BSERVICE'],
+            'providerId' => $held['BPROVID'],
+            'tag' => $held['BTAG'],
+            'json' => array_filter([
+                self::ORIGIN_KEY => $held['BORIGIN'] ?? null,
+                self::FINGERPRINT_KEY => 1 === (int) ($held['BSEEDED'] ?? 0) ? 'set' : null,
+            ], static fn (mixed $value): bool => null !== $value),
+        ])) {
+            return $id;
+        }
+
+        $elsewhere = self::markedId($connection, $id) ?? self::unmarkedIdElsewhere($connection, $model);
+        if (null !== $elsewhere) {
+            return $elsewhere;
+        }
+
+        return false === $held ? $id : null;
+    }
+
+    /**
+     * The row under another id that is marked as a catalog entry.
+     */
+    private static function markedId(Connection $connection, int $entry): ?int
+    {
+        $ids = $connection->fetchFirstColumn(
+            'SELECT BID FROM BMODELS WHERE JSON_VALUE(BJSON, :origin) = :entry AND BID <> :id ORDER BY BID LIMIT 1',
+            ['origin' => '$.'.self::ORIGIN_KEY, 'entry' => (string) $entry, 'id' => $entry],
+        );
+
+        return [] === $ids ? null : (int) $ids[0];
+    }
+
+    /**
+     * A row the seeder added under another id before marks existed: it has a
+     * fingerprint, no mark, and it is the same model. The next seed run marks
+     * it ({@see \App\Seed\ModelSeeder}); until then this keeps its key
+     * resolving. Rows that sit on a catalog entry's own id are that entry's.
+     *
+     * @param array<string, mixed> $model a catalog row
+     */
+    private static function unmarkedIdElsewhere(Connection $connection, array $model): ?int
+    {
+        $rows = $connection->fetchAllAssociative(
+            'SELECT BID, BSERVICE FROM BMODELS WHERE BPROVID = :providerId AND BTAG = :tag AND BID <> :id'
+            .' AND JSON_EXISTS(BJSON, :fingerprint) AND NOT JSON_EXISTS(BJSON, :origin) ORDER BY BID',
+            [
+                'providerId' => (string) $model['providerId'],
+                'tag' => (string) $model['tag'],
+                'id' => (int) $model['id'],
+                'fingerprint' => '$.'.self::FINGERPRINT_KEY,
+                'origin' => '$.'.self::ORIGIN_KEY,
+            ],
+        );
+        $service = self::normalizeProvider((string) $model['service']);
+        $catalogIds = array_flip(array_column(self::rows(), 'id'));
+        foreach ($rows as $row) {
+            if (!isset($catalogIds[(int) $row['BID']]) && self::normalizeProvider((string) $row['BSERVICE']) === $service) {
+                return (int) $row['BID'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether the row at a catalog entry's id is that entry's row (rule 1 of
+     * {@see localId()}). ModelSeeder places rows by the same rule.
+     *
+     * @param array<string, mixed> $model a catalog row
+     * @param array<string, mixed> $held  the row at the catalog's id, in catalog shape
+     */
+    public static function holdsEntry(array $model, array $held): bool
+    {
+        $origin = self::origin($held);
+        if (null !== $origin) {
+            return $origin === (int) $model['id'];
+        }
+
+        return self::identity($model) === self::identity($held)
+            || is_string($held['json'][self::FINGERPRINT_KEY] ?? null);
+    }
+
+    /**
+     * The catalog entry a row is marked with, or null for a row without a mark.
+     *
+     * @param array<string, mixed> $row a row in catalog shape
+     */
+    public static function origin(array $row): ?int
+    {
+        $origin = $row['json'][self::ORIGIN_KEY] ?? null;
+
+        return is_numeric($origin) ? (int) $origin : null;
+    }
+
+    /**
+     * {@see localId()} for a catalog entry named by the id the catalog gives
+     * it. For an id the catalog no longer lists, the row marked with it, else
+     * the row with that id.
+     */
+    public static function localIdOfEntry(Connection $connection, int $catalogId): ?int
+    {
+        foreach (self::rows() as $row) {
+            if ((int) $row['id'] === $catalogId) {
+                return self::localId($connection, $row);
+            }
+        }
+
+        // The catalog no longer lists the entry, but a row may still be
+        // marked with it.
+        return self::markedId($connection, $catalogId) ?? $catalogId;
+    }
+
+    /**
+     * {@see localId()} for a catalog key. Null when the key does not name
+     * exactly one catalog model, or when this database has no row for it and
+     * another model holds its id.
+     */
+    public static function localIdByKey(Connection $connection, string $key): ?int
+    {
+        $matches = self::find($key);
+
+        return 1 === count($matches) ? self::localId($connection, $matches[0]) : null;
     }
 
     /**
@@ -1133,15 +1390,16 @@ class ModelCatalog
      */
     public static function enable(Connection $connection, array $model, bool $system = false): void
     {
-        if (!self::existsInDatabase($connection, $model)) {
-            self::upsert($connection, $model, $system);
+        $id = self::seededId($connection, $model);
+        if (null === $id) {
+            self::upsert($connection, self::forInsert($connection, $model), $system);
 
             return;
         }
 
         $connection->executeStatement(
             'UPDATE BMODELS SET BACTIVE = ?, BSELECTABLE = ? WHERE BID = ?',
-            [$model['active'], $model['selectable'], $model['id']]
+            [$model['active'], $model['selectable'], $id]
         );
     }
 
@@ -1156,19 +1414,50 @@ class ModelCatalog
      */
     public static function disable(Connection $connection, array $model): void
     {
-        if (!self::existsInDatabase($connection, $model)) {
-            self::upsert($connection, $model);
+        $id = self::seededId($connection, $model);
+        if (null === $id) {
+            self::upsert($connection, self::forInsert($connection, $model));
+            $id = self::seededId($connection, $model);
+        }
+        if (null === $id) {
+            return;
         }
 
         $connection->executeStatement(
             'UPDATE BMODELS SET BACTIVE = 0, BSELECTABLE = 0 WHERE BID = ?',
-            [$model['id']]
+            [$id]
         );
     }
 
-    private static function existsInDatabase(Connection $connection, array $model): bool
+    /**
+     * The id of the row this database holds for a catalog model, or null
+     * while it holds none.
+     *
+     * @param array<string, mixed> $model a catalog row
+     */
+    private static function seededId(Connection $connection, array $model): ?int
     {
-        return false !== $connection->fetchOne('SELECT BID FROM BMODELS WHERE BID = ?', [$model['id']]);
+        $id = self::localId($connection, $model);
+        if (null === $id) {
+            return null;
+        }
+
+        return false !== $connection->fetchOne('SELECT BID FROM BMODELS WHERE BID = ?', [$id]) ? $id : null;
+    }
+
+    /**
+     * The catalog row as it is inserted here: under the catalog's id while
+     * that is free, under the next free id when another model holds it.
+     *
+     * @param array<string, mixed> $model a catalog row
+     *
+     * @return array<string, mixed>
+     */
+    public static function forInsert(Connection $connection, array $model): array
+    {
+        $taken = false !== $connection->fetchOne('SELECT BID FROM BMODELS WHERE BID = ?', [$model['id']]);
+
+        return $taken ? array_merge($model, ['id' => null, 'catalogId' => (int) $model['id']]) : $model;
     }
 
     /**
@@ -2231,6 +2520,80 @@ class ModelCatalog
                     'context_window' => '1050000',
                     'max_output' => '128000',
                     'knowledge_cutoff' => '2026-06-01',
+                ],
+            ],
+        ],
+        // ----------------------------------------------------------------
+        // GPT-6.3 Astra — OpenAI's flagship reasoning model for complex
+        // coding, visual design and research. Responses API (Chat
+        // Completions is also offered upstream); image input; reasoning.effort
+        // low / medium / high / xhigh / max (no `none`). Pricing per 1M tokens
+        // from https://developers.openai.com/api/docs/models/gpt-6.3-astra and
+        // https://developers.openai.com/api/docs/pricing (verified 2026-12-14):
+        // $8 in / $40 out, cached input $0.40, 30-minute cache writes $10
+        // (1.25x). Long-context (>272k) in CONTEXT_PRICING.
+        // ----------------------------------------------------------------
+        [
+            'id' => 467,
+            'service' => 'OpenAI',
+            'name' => 'GPT-6.3 Astra',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'gpt-6.3-astra',
+            'priceIn' => 8,
+            'inUnit' => 'per1M',
+            'priceOut' => 40,
+            'outUnit' => 'per1M',
+            'quality' => 10,
+            'rating' => 1,
+            'json' => [
+                'description' => 'OpenAI GPT-6.3 Astra - OpenAI\'s flagship model for your hardest projects: complex coding, visual design and research. Very large context window and configurable thinking depth.',
+                'max_tokens' => 128000,
+                'params' => ['model' => 'gpt-6.3-astra'],
+                'features' => ['reasoning', 'vision', 'tool_use'],
+                // Official cached-input rate is $0.40/1M (0.05x); without it the
+                // non-Anthropic CostCalculationService fallback bills 50%.
+                'cache_read_price_per_1M' => 0.40,
+                'cache_write_multiplier' => 1.25,
+                'meta' => [
+                    'family' => 'openai',
+                    'jurisdiction' => 'US',
+                    'api' => 'responses',
+                    'context_window' => '1050000',
+                    'max_output' => '128000',
+                    'knowledge_cutoff' => '2026-05-18',
+                    'reasoning_effort_default' => 'medium',
+                ],
+            ],
+        ],
+        [
+            'id' => 468,
+            'service' => 'OpenAI',
+            'name' => 'GPT-6.3 Astra (Vision)',
+            'tag' => 'pic2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'gpt-6.3-astra',
+            'priceIn' => 8,
+            'inUnit' => 'per1M',
+            'priceOut' => 40,
+            'outUnit' => 'per1M',
+            'quality' => 10,
+            'rating' => 1,
+            'json' => [
+                'description' => 'OpenAI GPT-6.3 Astra for image analysis and vision tasks.',
+                'prompt' => 'Describe the image in detail. Extract any text you see.',
+                'params' => ['model' => 'gpt-6.3-astra'],
+                'features' => ['reasoning', 'vision'],
+                'cache_read_price_per_1M' => 0.40,
+                'cache_write_multiplier' => 1.25,
+                'meta' => [
+                    'api' => 'responses',
+                    'supports_images' => true,
+                    'context_window' => '1050000',
+                    'max_output' => '128000',
+                    'knowledge_cutoff' => '2026-05-18',
                 ],
             ],
         ],
@@ -3312,6 +3675,29 @@ class ModelCatalog
             ],
         ],
         [
+            'id' => 460,
+            'service' => 'Google',
+            'name' => 'Nano Banana 3',
+            'tag' => 'text2pic',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'gemini-nano-banana-3',
+            'priceIn' => 0,
+            'inUnit' => 'perImage',
+            'priceOut' => 0.0336,
+            'outUnit' => 'perImage',
+            'quality' => 10,
+            'rating' => 1,
+            'json' => [
+                'description' => 'Google Nano Banana 3 (gemini-nano-banana-3) - current Gemini image model for generation and editing, with enhanced text rendering and transparent PNG output. 1K image is $0.0336; 2K $0.0504; 4K $0.113; 8K $0.3402.',
+                'pricing_mode' => 'per_image',
+                'mode_prices' => ['output_cost_per_image' => 0.0336],
+                'params' => ['model' => 'gemini-nano-banana-3'],
+                'features' => ['image', 'pic2pic', 'text_rendering'],
+                'meta' => ['max_reference_images' => 14],
+            ],
+        ],
+        [
             // Retired: Google redirects this id to gemini-3.5-flash-lite on
             // 2026-12-01. See ModelCatalog::RETIREMENTS[170]. A chat that
             // still points here follows that successor.
@@ -3713,8 +4099,8 @@ class ModelCatalog
                 // through 2026-12-31, $18/1M from 2027-01-01; 25 tokens/sec).
                 // The TTS path meters INPUT characters, so the rate is converted
                 // per character: ~25 audio tok/sec ÷ ~15 chars/sec of speech ×
-                // $9/1M = $0.000015/char. Re-check on 2027-01-01, see
-                // docs/PRICING_MAINTENANCE.md "Time-boxed / reminders".
+                // $9/1M = $0.000015/char. ScheduledPriceSteps doubles it to
+                // $0.00003/char on 2027-01-01 (text input doubles too).
                 'description' => 'Google Gemini 3.8 Flash TTS - flagship speech generation in 130 languages with 30 prebuilt voices, expressive audio tags and natural prosody.',
                 'pricing_mode' => 'per_character',
                 'mode_prices' => ['input_cost_per_character' => 0.000015],
@@ -3741,8 +4127,8 @@ class ModelCatalog
                 // through 2026-12-31, $12/1M from 2027-01-01; 25 tokens/sec).
                 // The TTS path meters INPUT characters, so the rate is converted
                 // per character: ~25 audio tok/sec ÷ ~15 chars/sec of speech ×
-                // $6/1M = $0.00001/char. Re-check on 2027-01-01, see
-                // docs/PRICING_MAINTENANCE.md "Time-boxed / reminders".
+                // $6/1M = $0.00001/char. ScheduledPriceSteps doubles it to
+                // $0.00002/char on 2027-01-01 (text input doubles too).
                 'description' => 'Google Gemini 3.8 Flash-Lite TTS - cost-efficient speech generation in 101 languages with the same voices and API as 3.8 Flash TTS.',
                 'pricing_mode' => 'per_character',
                 'mode_prices' => ['input_cost_per_character' => 0.00001],
@@ -4285,16 +4671,21 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'gemini-3.5-transcribe',
-            // Official blended rate ~$0.005/min; input audio is $0.003/min
-            // ($2.00/1M audio tokens at 25 tok/s). Billed on duration.
+            // Google bills the audio and the transcript: $2.00 / 1M audio
+            // tokens (25 tokens/s, $0.003/min) and $12.00 / 1M text tokens,
+            // which it publishes as $0.002/min (175 tokens/min), ~$0.005/min
+            // together. https://aistudio.google.com/docs/pricing (read
+            // 2026-12-10). A `per_second` row bills priceIn and priceOut on
+            // the audio duration, so both are authored per minute; a
+            // per-token priceOut would count seconds as tokens.
             'priceIn' => 0.003,
             'inUnit' => 'permin',
-            'priceOut' => 0,
-            'outUnit' => '-',
+            'priceOut' => 0.002,
+            'outUnit' => 'permin',
             'quality' => 9,
             'rating' => 1,
             'json' => [
-                'description' => 'Google Gemini 3.5 Transcribe - speech-to-text. ~$0.003/min of audio.',
+                'description' => 'Google Gemini 3.5 Transcribe - speech-to-text. ~$0.005/min of audio.',
                 'pricing_mode' => 'per_second',
                 'params' => ['model' => 'gemini-3.5-transcribe'],
                 'features' => [],
@@ -4305,8 +4696,9 @@ class ModelCatalog
             'service' => 'HuggingFace',
             'name' => 'Kimi K2.5',
             'tag' => 'chat',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: the HuggingFace router rejects the DeepInfra pin. See ModelCatalog::RETIREMENTS[200].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'moonshotai/Kimi-K2.5:deepinfra',
             'priceIn' => 0.45,
             'inUnit' => 'per1M',
@@ -4318,7 +4710,7 @@ class ModelCatalog
                 // Pinned to DeepInfra via HF router (:deepinfra suffix) so the
                 // billed price is deterministic and matches this catalog rate.
                 // Auto-routing (:fastest) would pick a variable provider and
-                // break resale billing (raw cost + 10% markup). DeepInfra runs
+                // break resale billing (raw cost + markup). DeepInfra runs
                 // the model's native FP4 weights, so no quality loss.
                 'description' => 'Kimi K2.5 via HuggingFace - multimodal MoE model with 256K context, native vision, and thinking/non-thinking modes. Pinned to DeepInfra.',
                 'max_tokens' => 16384,
@@ -4332,8 +4724,9 @@ class ModelCatalog
             'service' => 'HuggingFace',
             'name' => 'Kimi K2.5 (Vision)',
             'tag' => 'pic2text',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: the HuggingFace router rejects the DeepInfra pin. See ModelCatalog::RETIREMENTS[201].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'moonshotai/Kimi-K2.5:deepinfra',
             'priceIn' => 0.45,
             'inUnit' => 'per1M',
@@ -4399,8 +4792,9 @@ class ModelCatalog
             'service' => 'HuggingFace',
             'name' => 'Kimi K2.7 Code',
             'tag' => 'chat',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: the HuggingFace router rejects the DeepInfra pin. See ModelCatalog::RETIREMENTS[242].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'moonshotai/Kimi-K2.7-Code:deepinfra',
             'priceIn' => 0.74,
             'inUnit' => 'per1M',
@@ -4421,8 +4815,9 @@ class ModelCatalog
             'service' => 'HuggingFace',
             'name' => 'Kimi K2.7 Code (Vision)',
             'tag' => 'pic2text',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: the HuggingFace router rejects the DeepInfra pin. See ModelCatalog::RETIREMENTS[243].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'moonshotai/Kimi-K2.7-Code:deepinfra',
             'priceIn' => 0.74,
             'inUnit' => 'per1M',
@@ -5175,12 +5570,20 @@ class ModelCatalog
             ],
         ],
         // ==================== TRUSTEDTOKENS (TNG, Germany) ====================
-        // Snapshot 2026-08-29 from https://trustedtokens.eu/api/billing/models
-        // (USD per token → catalog per1M). Hosted on German sovereign GPU infra;
-        // OpenAI-compatible API at https://api.trustedtokens.eu/v1.
-        // Not covered by LiteLLM sync — verify manually against that endpoint.
+        // Read 2026-12-09 from https://trustedtokens.eu/api/public/models and
+        // https://trustedtokens.eu/models. TrustedTokens publishes EUR per 1M
+        // tokens (the JSON carries EUR per token and no currency field). The
+        // catalog holds the USD conversion at the ECB rate of 2026-11-06,
+        // 1 EUR = 1.1165 USD, the rate the Scaleway rows use. Hosted on German
+        // sovereign GPU infra; OpenAI-compatible API at
+        // https://api.trustedtokens.eu/v1.
+        // Not covered by LiteLLM sync — verify manually against the two URLs
+        // above.
+        // `meta.context_window` is `providers[].max_total_tokens` of that JSON
+        // (read 2026-12-10). It sizes what the app sends, so a value above the
+        // provider's lets a request grow past what the provider accepts.
         // GLM-5.3 / GLM-5.3-Flash / DeepSeek V4 + Chimera added 2026-08-29
-        // (BIDs 331–337). Existing 309–312 prices unchanged vs the 07-27 snapshot.
+        // (BIDs 331–337).
         // BID 335 retired 2026-09-08; BIDs 336 and 337 retired 2026-09-17;
         // BID 309 retired 2026-11-26.
         // See ModelCatalog::RETIREMENTS[309], [335], [336], [337].
@@ -5222,9 +5625,11 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'Qwen/Qwen3.6-35B-A3B-FP8',
-            'priceIn' => 0.25,
+            // €0.25 in / €1.50 out / €0.05 cached per 1M, converted at the
+            // rate in the section comment.
+            'priceIn' => 0.2791,
             'inUnit' => 'per1M',
-            'priceOut' => 1.50,
+            'priceOut' => 1.6748,
             'outUnit' => 'per1M',
             'quality' => 9,
             'rating' => 1,
@@ -5233,7 +5638,7 @@ class ModelCatalog
                 'max_tokens' => 32768,
                 'params' => ['model' => 'Qwen/Qwen3.6-35B-A3B-FP8'],
                 'features' => ['reasoning', 'tool_use', 'vision', 'multilingual'],
-                'cache_read_price_per_1M' => 0.05,
+                'cache_read_price_per_1M' => 0.0558,
                 'meta' => [
                     'family' => 'alibaba',
                     'context_window' => '262144',
@@ -5251,9 +5656,11 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'Qwen/Qwen3.6-35B-A3B-FP8',
-            'priceIn' => 0.25,
+            // €0.25 in / €1.50 out / €0.05 cached per 1M, converted at the
+            // rate in the section comment.
+            'priceIn' => 0.2791,
             'inUnit' => 'per1M',
-            'priceOut' => 1.50,
+            'priceOut' => 1.6748,
             'outUnit' => 'per1M',
             'quality' => 9,
             'rating' => 1,
@@ -5262,7 +5669,7 @@ class ModelCatalog
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 'params' => ['model' => 'Qwen/Qwen3.6-35B-A3B-FP8'],
                 'features' => ['vision', 'ocr', 'multilingual'],
-                'cache_read_price_per_1M' => 0.05,
+                'cache_read_price_per_1M' => 0.0558,
                 'meta' => [
                     'supports_images' => true,
                     'host' => 'trustedtokens.eu',
@@ -5278,9 +5685,11 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'openai/gpt-oss-120b',
-            'priceIn' => 0.15,
+            // €0.15 in / €0.60 out / €0.05 cached per 1M, converted at the
+            // rate in the section comment.
+            'priceIn' => 0.1675,
             'inUnit' => 'per1M',
-            'priceOut' => 0.60,
+            'priceOut' => 0.6699,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
@@ -5289,7 +5698,7 @@ class ModelCatalog
                 'max_tokens' => 16384,
                 'params' => ['model' => 'openai/gpt-oss-120b'],
                 'features' => ['reasoning', 'tool_use', 'code', 'multilingual'],
-                'cache_read_price_per_1M' => 0.05,
+                'cache_read_price_per_1M' => 0.0558,
                 'meta' => [
                     'family' => 'openai',
                     'context_window' => '131072',
@@ -5307,21 +5716,23 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'zai-org/GLM-5.3',
-            'priceIn' => 1.50,
+            // €1.50 in / €4.50 out / €0.30 cached per 1M, converted at the
+            // rate in the section comment.
+            'priceIn' => 1.6748,
             'inUnit' => 'per1M',
-            'priceOut' => 4.50,
+            'priceOut' => 5.0243,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
             'json' => [
-                'description' => 'Z.ai GLM-5.3 via TrustedTokens (Germany) — experimental flagship for coding. Reasoning + tools. ~1M context.',
+                'description' => 'Z.ai GLM-5.3 via TrustedTokens (Germany) — experimental flagship for coding. Reasoning + tools. ~230K context.',
                 'max_tokens' => 32768,
                 'params' => ['model' => 'zai-org/GLM-5.3'],
                 'features' => ['reasoning', 'tool_use', 'code', 'multilingual'],
-                'cache_read_price_per_1M' => 0.30,
+                'cache_read_price_per_1M' => 0.3350,
                 'meta' => [
                     'family' => 'zhipu',
-                    'context_window' => '1048576',
+                    'context_window' => '230000',
                     'max_output' => '32768',
                     'host' => 'trustedtokens.eu',
                     'jurisdiction' => 'DE',
@@ -5336,9 +5747,11 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'zai-org/GLM-5.3-Flash',
-            'priceIn' => 0.15,
+            // €0.30 in / €0.60 out / €0.06 cached per 1M, converted at the
+            // rate in the section comment.
+            'priceIn' => 0.3350,
             'inUnit' => 'per1M',
-            'priceOut' => 0.30,
+            'priceOut' => 0.6699,
             'outUnit' => 'per1M',
             'quality' => 9,
             'rating' => 1,
@@ -5347,7 +5760,7 @@ class ModelCatalog
                 'max_tokens' => 32768,
                 'params' => ['model' => 'zai-org/GLM-5.3-Flash'],
                 'features' => ['reasoning', 'tool_use', 'vision', 'code', 'multilingual'],
-                'cache_read_price_per_1M' => 0.03,
+                'cache_read_price_per_1M' => 0.0670,
                 'meta' => [
                     'family' => 'zhipu',
                     'context_window' => '1048576',
@@ -5365,9 +5778,11 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'zai-org/GLM-5.3-Flash',
-            'priceIn' => 0.15,
+            // €0.30 in / €0.60 out / €0.06 cached per 1M, converted at the
+            // rate in the section comment.
+            'priceIn' => 0.3350,
             'inUnit' => 'per1M',
-            'priceOut' => 0.30,
+            'priceOut' => 0.6699,
             'outUnit' => 'per1M',
             'quality' => 9,
             'rating' => 1,
@@ -5376,7 +5791,7 @@ class ModelCatalog
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 'params' => ['model' => 'zai-org/GLM-5.3-Flash'],
                 'features' => ['vision', 'ocr', 'multilingual'],
-                'cache_read_price_per_1M' => 0.03,
+                'cache_read_price_per_1M' => 0.0670,
                 'meta' => [
                     'supports_images' => true,
                     'host' => 'trustedtokens.eu',
@@ -5392,20 +5807,22 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'tngtech/DeepSeek-TNG-R1T2-Chimera',
-            'priceIn' => 1.00,
+            // €1.00 in / €3.00 out / €0.20 cached per 1M, converted at the
+            // rate in the section comment.
+            'priceIn' => 1.1165,
             'inUnit' => 'per1M',
-            'priceOut' => 3.00,
+            'priceOut' => 3.3495,
             'outUnit' => 'per1M',
             'quality' => 9,
             'rating' => 1,
             'json' => [
-                'description' => 'TNG DeepSeek R1T2 Chimera via TrustedTokens (Germany) — production-stable merge of DeepSeek-R1, R1-0528 and V3-0324 for complex coding. Reasoning + tools. ~164K context.',
+                'description' => 'TNG DeepSeek R1T2 Chimera via TrustedTokens (Germany) — production-stable merge of DeepSeek-R1, R1-0528 and V3-0324 for complex coding. Reasoning + tools. ~65K context.',
                 'max_tokens' => 32768,
                 'params' => ['model' => 'tngtech/DeepSeek-TNG-R1T2-Chimera'],
                 'features' => ['reasoning', 'tool_use', 'code', 'multilingual'],
-                'cache_read_price_per_1M' => 0.20,
+                'cache_read_price_per_1M' => 0.2233,
                 'meta' => [
-                    'context_window' => '163840',
+                    'context_window' => '65536',
                     'max_output' => '32768',
                     'host' => 'trustedtokens.eu',
                     'jurisdiction' => 'DE',
@@ -6884,8 +7301,9 @@ class ModelCatalog
         // First catalog, 2026-11-09, from the Scaleway console model list.
         // EUR per 1M (or per audio minute) converted to USD at the ECB rate
         // of 2026-11-06: 1 EUR = 1.1165 USD. glm-5.2 is on that list as
-        // DEPRECATED and is not seeded. gpt-oss-120b has no tool_use: Scaleway
-        // Chat Completions does not run its tools.
+        // DEPRECATED and is not seeded. gpt-oss-120b returns its tool calls on
+        // Chat Completions since at least 2026-12-10 (six of six runs of
+        // three steps); offered as text it answers empty four times in ten.
         // https://www.scaleway.com/en/developers/api/generative-apis
         // https://www.scaleway.com/en/docs/generative-apis/reference-content/supported-models/
         [
@@ -7324,10 +7742,10 @@ class ModelCatalog
             'quality' => 8,
             'rating' => 1,
             'json' => [
-                'description' => 'GPT OSS 120B on Scaleway (Paris). Text chat. Scaleway Chat Completions does not run this model\'s tools, so it is not offered for tool use. 128k context.',
+                'description' => 'GPT OSS 120B on Scaleway (Paris). Text chat and tools. 128k context.',
                 'max_tokens' => 32768,
                 'params' => ['model' => 'gpt-oss-120b'],
-                'features' => ['reasoning', 'multilingual'],
+                'features' => ['reasoning', 'tool_use', 'multilingual'],
                 'meta' => ['context_window' => '131072', 'max_output' => '32768', 'host' => 'api.scaleway.ai', 'jurisdiction' => 'FR'],
             ],
         ],
@@ -7403,7 +7821,8 @@ class ModelCatalog
         // First-party rows under llmtr/, hosted in Turkey. Prices from
         // GET https://llmtr.com/v1/models on 2026-11-21 (USD per token → per1M).
         // The same key also lists global providers (moonshot/, zai/, …); those
-        // are not seeded here. Trendyol Asure does not accept tools.
+        // are not seeded here. Trendyol Asure did not accept tools; LLMTR shut
+        // it down on 2026-11-30. See ModelCatalog::RETIREMENTS[444].
         // https://llmtr.com/docs/en/gateway/llmtr-gemma/
         [
             'id' => 441,
@@ -7479,8 +7898,10 @@ class ModelCatalog
             'service' => 'LLMTR',
             'name' => 'Trendyol Asure 12B',
             'tag' => 'chat',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: LLMTR shut the model down. See
+            // ModelCatalog::RETIREMENTS[444].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'llmtr/trendyol-asure-12b',
             'priceIn' => 0.10,
             'inUnit' => 'per1M',
@@ -7518,6 +7939,161 @@ class ModelCatalog
                 'features' => ['vision', 'reasoning', 'tool_use', 'multilingual'],
                 'cache_read_price_per_1M' => 0.50,
                 'meta' => ['context_window' => '131072', 'max_output' => '16384', 'host' => 'llmtr.com', 'jurisdiction' => 'TR'],
+            ],
+        ],
+        // ==================== TENSORX (EU) ====================
+        // Hosted in the EU; TensorX says it keeps no prompt data. Prices from
+        // GET https://api.tensorx.ai/v1/models on 2026-12-10 (USD per million;
+        // reasoning tokens bill as output). The same key lists eight more chat
+        // models (DeepSeek, Kimi, MiniMax, Qwen); they are not seeded here.
+        // `strict: true` is accepted and not enforced. 60 requests per minute
+        // per key. https://docs.tensorx.ai/
+        [
+            'id' => 461,
+            'service' => 'TensorX',
+            'name' => 'GLM 5.3',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'z-ai/glm-5.3',
+            'priceIn' => 1.75,
+            'inUnit' => 'per1M',
+            'priceOut' => 4.50,
+            'outUnit' => 'per1M',
+            'quality' => 9,
+            'rating' => 1,
+            'json' => [
+                'description' => 'GLM 5.3 on TensorX, hosted in the EU with no prompt data kept — agents, code and long documents. Tools and reasoning. Text only. 1M context. $1.75 / $4.50 per million tokens; cached input is $0.4375.',
+                'max_tokens' => 64000,
+                'params' => ['model' => 'z-ai/glm-5.3'],
+                'features' => ['reasoning', 'tool_use', 'code', 'multilingual'],
+                'cache_read_price_per_1M' => 0.4375,
+                'meta' => ['context_window' => '1048576', 'max_output' => '64000', 'host' => 'api.tensorx.ai', 'jurisdiction' => 'EU'],
+            ],
+        ],
+        [
+            'id' => 462,
+            'service' => 'TensorX',
+            'name' => 'GLM 5.3 Flash',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'z-ai/glm-5.3-flash',
+            'priceIn' => 0.20,
+            'inUnit' => 'per1M',
+            'priceOut' => 0.50,
+            'outUnit' => 'per1M',
+            'quality' => 7,
+            'rating' => 1,
+            'json' => [
+                'description' => 'GLM 5.3 Flash on TensorX, hosted in the EU with no prompt data kept — the fast, low-cost model for everyday chat and summaries. Tools, reasoning and images. 1M context. $0.20 / $0.50 per million tokens; cached input is $0.05.',
+                'max_tokens' => 64000,
+                'params' => ['model' => 'z-ai/glm-5.3-flash'],
+                'features' => ['vision', 'reasoning', 'tool_use', 'multilingual'],
+                'cache_read_price_per_1M' => 0.05,
+                'meta' => ['context_window' => '1048576', 'max_output' => '64000', 'host' => 'api.tensorx.ai', 'jurisdiction' => 'EU'],
+            ],
+        ],
+        [
+            'id' => 463,
+            'service' => 'TensorX',
+            'name' => 'GLM 5.3 Flash (Vision)',
+            'tag' => 'pic2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'z-ai/glm-5.3-flash',
+            'priceIn' => 0.20,
+            'inUnit' => 'per1M',
+            'priceOut' => 0.50,
+            'outUnit' => 'per1M',
+            'quality' => 7,
+            'rating' => 1,
+            'json' => [
+                'description' => 'GLM 5.3 Flash on TensorX — image understanding, hosted in the EU with no prompt data kept.',
+                'prompt' => 'Describe the image in detail. Extract any text you see.',
+                'params' => ['model' => 'z-ai/glm-5.3-flash'],
+                'features' => ['vision', 'ocr', 'multilingual'],
+                'cache_read_price_per_1M' => 0.05,
+                'meta' => ['supports_images' => true, 'host' => 'api.tensorx.ai', 'jurisdiction' => 'EU'],
+            ],
+        ],
+        // ==================== OPENROUTER ====================
+        // OpenRouter picks the host per request among those it lists as
+        // keeping no prompt data (OpenRouterProvider::routingPolicy()), so no
+        // row names a jurisdiction. A row's price is the highest any such
+        // host listed on 2026-12-10 (GET /api/v1/endpoints/zdr, USD per
+        // million): a cheaper host may answer, a dearer one never does while
+        // the list holds. Cache prices differ per host, so the cache-read
+        // price is the input price: without one, cached input would bill at
+        // the default half rate. Every other OpenRouter model reaches people
+        // through the model library.
+        [
+            'id' => 464,
+            'service' => 'OpenRouter',
+            'name' => 'GLM 5.4',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'z-ai/glm-5.4',
+            'priceIn' => 1.40,
+            'inUnit' => 'per1M',
+            'priceOut' => 4.40,
+            'outUnit' => 'per1M',
+            'quality' => 9,
+            'rating' => 1,
+            'json' => [
+                'description' => 'GLM 5.4 via OpenRouter — agents, code and long documents. Tools, reasoning and images. 1M context. OpenRouter picks a host that keeps no prompt data; hosts may be outside the EU. Up to $1.40 / $4.40 per million tokens.',
+                'max_tokens' => 64000,
+                'params' => ['model' => 'z-ai/glm-5.4'],
+                'features' => ['vision', 'reasoning', 'tool_use', 'code', 'multilingual'],
+                'cache_read_price_per_1M' => 1.40,
+                'meta' => ['context_window' => '1048576', 'max_output' => '64000', 'host' => 'openrouter.ai'],
+            ],
+        ],
+        [
+            'id' => 465,
+            'service' => 'OpenRouter',
+            'name' => 'DeepSeek V4.1 Flash',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'deepseek/deepseek-v4.1-flash',
+            'priceIn' => 0.58,
+            'inUnit' => 'per1M',
+            'priceOut' => 2.40,
+            'outUnit' => 'per1M',
+            'quality' => 7,
+            'rating' => 1,
+            'json' => [
+                'description' => 'DeepSeek V4.1 Flash via OpenRouter — the fast, low-cost model for everyday chat, served by many hosts. Tools, reasoning and images. 1M context. OpenRouter picks a host that keeps no prompt data; hosts may be outside the EU. Up to $0.58 / $2.40 per million tokens.',
+                'max_tokens' => 64000,
+                'params' => ['model' => 'deepseek/deepseek-v4.1-flash'],
+                'features' => ['vision', 'reasoning', 'tool_use', 'multilingual'],
+                'cache_read_price_per_1M' => 0.58,
+                'meta' => ['context_window' => '1048576', 'max_output' => '64000', 'host' => 'openrouter.ai'],
+            ],
+        ],
+        [
+            'id' => 466,
+            'service' => 'OpenRouter',
+            'name' => 'GLM 5.4 (Vision)',
+            'tag' => 'pic2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'z-ai/glm-5.4',
+            'priceIn' => 1.40,
+            'inUnit' => 'per1M',
+            'priceOut' => 4.40,
+            'outUnit' => 'per1M',
+            'quality' => 9,
+            'rating' => 1,
+            'json' => [
+                'description' => 'GLM 5.4 via OpenRouter — image understanding. OpenRouter picks a host that keeps no prompt data; hosts may be outside the EU.',
+                'prompt' => 'Describe the image in detail. Extract any text you see.',
+                'params' => ['model' => 'z-ai/glm-5.4'],
+                'features' => ['vision', 'ocr', 'multilingual'],
+                'cache_read_price_per_1M' => 1.40,
+                'meta' => ['supports_images' => true, 'host' => 'openrouter.ai'],
             ],
         ],
     ];

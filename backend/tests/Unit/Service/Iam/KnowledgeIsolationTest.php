@@ -15,6 +15,7 @@ use App\Repository\ChatRepository;
 use App\Repository\FileRepository;
 use App\Repository\GroupMemberRepository;
 use App\Repository\MessageRepository;
+use App\Repository\ProjectRepository;
 use App\Repository\PromptRepository;
 use App\Repository\ShareRepository;
 use App\Service\Iam\IamConfig;
@@ -64,6 +65,64 @@ final class KnowledgeIsolationTest extends TestCase
         self::assertCount(1, $scopes);
         self::assertSame(3, $scopes[0]->ownerId);
         self::assertNull($scopes[0]->groupKey);
+    }
+
+    public function testOutsideAProjectTheOwnSliceLeavesTheProjectFoldersOut(): void
+    {
+        $this->iamConfig->method('isSharingEnabled')->willReturn(false);
+        $resolver = $this->resolverWithProjects(['project:11111111-1111-1111-1111-111111111111']);
+
+        $scopes = $resolver->resolve(3, null);
+
+        self::assertCount(1, $scopes);
+        self::assertNull($scopes[0]->groupKey);
+        self::assertSame(['project:11111111-1111-1111-1111-111111111111'], $scopes[0]->exceptGroupKeys);
+    }
+
+    public function testInsideAProjectItsFolderIsSearched(): void
+    {
+        $this->iamConfig->method('isSharingEnabled')->willReturn(false);
+        $key = 'project:11111111-1111-1111-1111-111111111111';
+
+        $scopes = $this->resolverWithProjects([$key])->resolve(3, $key);
+
+        self::assertCount(1, $scopes);
+        self::assertSame($key, $scopes[0]->groupKey);
+        self::assertSame([], $scopes[0]->exceptGroupKeys);
+    }
+
+    public function testANamedOrdinaryFolderIsNotNarrowed(): void
+    {
+        $this->iamConfig->method('isSharingEnabled')->willReturn(false);
+
+        $scopes = $this->resolverWithProjects(['project:11111111-1111-1111-1111-111111111111'])->resolve(3, 'notes');
+
+        self::assertSame('notes', $scopes[0]->groupKey);
+        self::assertSame([], $scopes[0]->exceptGroupKeys);
+    }
+
+    /**
+     * @param list<string> $projectFolders
+     */
+    private function resolverWithProjects(array $projectFolders): RagScopeResolver
+    {
+        $members = $this->createMock(GroupMemberRepository::class);
+        $members->method('findByUserId')->willReturn([]);
+        $projects = $this->createMock(ProjectRepository::class);
+        $projects->method('groupKeysByOwner')->with(3)->willReturn($projectFolders);
+
+        return new RagScopeResolver(
+            $this->iamConfig,
+            $this->shares,
+            $members,
+            $this->createMock(ChatRepository::class),
+            $this->createMock(MessageRepository::class),
+            $this->createMock(FileRepository::class),
+            $this->createMock(PromptRepository::class),
+            $this->createMock(AgentRepository::class),
+            $this->createMock(AgentVersionRepository::class),
+            $projects,
+        );
     }
 
     public function testReadOnlyFolderShareDoesNotAddScope(): void

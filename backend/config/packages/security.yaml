@@ -196,6 +196,10 @@ security:
         # Public file uploads endpoint (controller handles auth internally)
         - { path: ^/api/v1/files/uploads/, roles: PUBLIC_ACCESS }
 
+        # A public link to one file: the 64-character token is the credential
+        # (FilePublicLinks); an unknown or ended link answers 404.
+        - { path: '^/api/v1/public/files/[0-9a-f]{64}$', methods: [GET, HEAD], roles: PUBLIC_ACCESS }
+
         # File download for <img>/<video>/<audio>. Those elements cannot send
         # an Authorization header, so the native shell identifies the owner
         # with a read-only media_token query param. The controller still

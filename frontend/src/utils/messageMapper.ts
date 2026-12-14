@@ -11,7 +11,8 @@ import { isTaskCardKind, isTaskCardState } from '@/stores/history'
 import { cardTraceFrom, type CardTraceWire } from '@/utils/cardTrace'
 import { extractBTextPayload } from '@/utils/jsonResponse'
 import { parseAIResponse } from '@/utils/responseParser'
-import { normalizeMediaUrl } from '@/utils/urlHelper'
+import { mediaUrlKey, normalizeMediaUrl } from '@/utils/urlHelper'
+import { showRunMediaInAnswer } from '@/utils/runAnswerMedia'
 import { generatePartId, isMediaPartType } from '@/utils/mediaParts'
 import { isChannelSource } from '@/utils/channelSource'
 import { collapseApiToolTurn } from '@/utils/apiToolTurn'
@@ -474,6 +475,8 @@ export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
     })
   }
 
+  const listed = role === 'assistant' ? showRunMediaInAnswer(parts, files) : files
+
   // Rebuild task plan cards from persisted render state (issue #1070 DAG reload).
   // The card urls are added to a dedup set so we don't also emit them as plain
   // media parts in the bubble (same dedup logic as reconcileLocalMessage).
@@ -587,7 +590,7 @@ export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
     quotedText: m.quotedText ?? null,
     quotedMessageId: m.quotedMessageId ?? null,
     agentId: m.agentId && m.agentId > 0 ? m.agentId : null,
-    files: files.length > 0 ? files : undefined,
+    files: listed.length > 0 ? listed : undefined,
     aiModels: m.aiModels || null,
     webSearch: m.webSearch || null,
     searchResults: m.searchResults || null,
@@ -684,20 +687,6 @@ export function mapInProgressTurn(turn: ApiInProgressTurn): Message {
       replyNode: turn.reply_node,
       cards,
     },
-  }
-}
-
-/**
- * Comparison key for media URLs: the path component, ignoring origin and
- * query string. The live SSE event and the persisted row may differ in
- * absolute-vs-relative form or cache-buster params, but the upload path
- * itself is identical.
- */
-function mediaUrlKey(url: string): string {
-  try {
-    return new URL(url, 'http://localhost').pathname
-  } catch {
-    return url
   }
 }
 

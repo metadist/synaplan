@@ -16,6 +16,7 @@ use App\Repository\ChatRepository;
 use App\Repository\FileRepository;
 use App\Repository\GroupMemberRepository;
 use App\Repository\MessageRepository;
+use App\Repository\ProjectRepository;
 use App\Repository\PromptRepository;
 use App\Repository\ShareRepository;
 use App\Service\Agent\AgentKnowledgeFolders;
@@ -30,6 +31,10 @@ use App\Service\RAG\VectorStorage\DTO\RagScope;
 
 /**
  * Own files plus knowledge that is shared with this user at "Can use" or higher.
+ *
+ * With no folder named the own slice is the library: every own folder but
+ * those of the account's projects. What a project holds is searched only
+ * from inside it, where the caller names the project's folder.
  */
 final readonly class RagScopeResolver
 {
@@ -46,6 +51,7 @@ final readonly class RagScopeResolver
         private PromptRepository $promptRepository,
         private AgentRepository $agentRepository,
         private AgentVersionRepository $agentVersionRepository,
+        private ?ProjectRepository $projectRepository = null,
     ) {
     }
 
@@ -59,13 +65,13 @@ final readonly class RagScopeResolver
             if (!$this->iamConfig->isSharingEnabled($userId)
                 || !$this->canUseFolder($userId, $picker[0], $picker[1])
             ) {
-                return [new RagScope($userId, null)];
+                return [$this->ownLibrary($userId)];
             }
 
             return [new RagScope($picker[0], $picker[1])];
         }
 
-        $own = new RagScope($userId, $groupKey);
+        $own = null === $groupKey ? $this->ownLibrary($userId) : new RagScope($userId, $groupKey);
         if (!$this->iamConfig->isSharingEnabled($userId)) {
             return [$own];
         }
@@ -82,6 +88,14 @@ final readonly class RagScopeResolver
         }
 
         return $this->dedupe($scopes);
+    }
+
+    /**
+     * The account's own files outside its projects.
+     */
+    public function ownLibrary(int $userId): RagScope
+    {
+        return new RagScope($userId, null, [], $this->projectRepository?->groupKeysByOwner($userId) ?? []);
     }
 
     /**
@@ -360,7 +374,7 @@ final readonly class RagScopeResolver
         $seen = [];
         $out = [];
         foreach ($scopes as $scope) {
-            $key = $scope->ownerId.'|'.($scope->groupKey ?? '').'|'.implode(',', $scope->fileIds);
+            $key = $scope->ownerId.'|'.($scope->groupKey ?? '').'|'.implode(',', $scope->fileIds).'|'.implode(',', $scope->exceptGroupKeys);
             if (isset($seen[$key])) {
                 continue;
             }

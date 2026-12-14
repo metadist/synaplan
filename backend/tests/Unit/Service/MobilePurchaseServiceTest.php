@@ -47,13 +47,13 @@ final class MobilePurchaseServiceTest extends TestCase
 
         $this->assertTrue($result->granted);
         $this->assertFalse($result->pending);
-        $this->assertSame('PRO', $result->tier);
+        $this->assertSame('LPRO', $result->tier);
         $this->assertSame('apple', $result->source);
-        $this->assertSame('PRO', $user->getUserLevel());
+        $this->assertSame('LPRO', $user->getUserLevel());
 
         $sub = $user->getPaymentDetails()['subscription'];
         $this->assertSame('apple', $sub['source']);
-        $this->assertSame('PRO', $sub['plan']);
+        $this->assertSame('LPRO', $sub['plan']);
         $this->assertSame(self::APPLE_TX, $sub['original_transaction_id']);
     }
 
@@ -112,6 +112,61 @@ final class MobilePurchaseServiceTest extends TestCase
 
         $this->expectException(IapConflictException::class);
         $service->redeem($user, IapPlatform::APPLE, 'signed-jws');
+    }
+
+    /**
+     * Stripe still collects the invoice of a subscription in these states, or
+     * can still resume it, so a store purchase would be a second payer.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function stripeStatesThatStillHoldTheAccount(): iterable
+    {
+        yield 'trialing' => ['trialing'];
+        yield 'past_due' => ['past_due'];
+        yield 'unpaid' => ['unpaid'];
+        yield 'incomplete' => ['incomplete'];
+        yield 'paused' => ['paused'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('stripeStatesThatStillHoldTheAccount')]
+    public function testBlockCrossWhileStripeStillHoldsTheSubscription(string $status): void
+    {
+        $apple = new FakeAppleVerifier($this->entitlement(IapPlatform::APPLE, 'app.pro', self::APPLE_TX));
+        $service = $this->service(apple: $apple);
+        $user = $this->makeUser(4, 'PRO', [
+            'subscription' => [
+                'source' => 'stripe',
+                'status' => $status,
+                'subscription_end' => time() + 3600,
+                'stripe_subscription_id' => 'sub_open_invoice',
+            ],
+        ]);
+
+        try {
+            $service->redeem($user, IapPlatform::APPLE, 'signed-jws');
+            $this->fail('Expected IapConflictException');
+        } catch (IapConflictException) {
+        }
+        $this->assertSame('sub_open_invoice', $user->getSubscriptionData()['stripe_subscription_id'] ?? null, 'the Stripe record must stay');
+    }
+
+    public function testAnEndedStripeSubscriptionLetsTheStoreSell(): void
+    {
+        $apple = new FakeAppleVerifier($this->entitlement(IapPlatform::APPLE, 'app.pro', self::APPLE_TX));
+        $service = $this->service(apple: $apple);
+        $user = $this->makeUser(4, 'NEW', [
+            'subscription' => [
+                'source' => 'stripe',
+                'status' => 'canceled',
+                'subscription_end' => time() - 3600,
+                'stripe_subscription_id' => 'sub_ended',
+            ],
+        ]);
+
+        $service->redeem($user, IapPlatform::APPLE, 'signed-jws');
+
+        $this->assertSame('apple', $user->getSubscriptionSource());
     }
 
     public function testSameChannelParallelSubscriptionIsRejected(): void
@@ -183,7 +238,7 @@ final class MobilePurchaseServiceTest extends TestCase
         $result = $service->redeem($user, IapPlatform::APPLE, 'signed-jws');
 
         $this->assertTrue($result->granted);
-        $this->assertSame('PRO', $user->getUserLevel());
+        $this->assertSame('LPRO', $user->getUserLevel());
         $this->assertSame(self::APPLE_TX, $user->getPaymentDetails()['subscription']['original_transaction_id']);
     }
 
@@ -206,7 +261,7 @@ final class MobilePurchaseServiceTest extends TestCase
         $result = $service->redeem($user, IapPlatform::APPLE, 'signed-jws');
 
         $this->assertTrue($result->granted);
-        $this->assertSame('PRO', $user->getUserLevel());
+        $this->assertSame('LPRO', $user->getUserLevel());
     }
 
     public function testNotConfiguredPropagates(): void
@@ -250,7 +305,7 @@ final class MobilePurchaseServiceTest extends TestCase
 
     public function testNotificationGracePeriodKeepsAccess(): void
     {
-        $user = $this->makeUser(10, 'PRO', [
+        $user = $this->makeUser(10, 'LPRO', [
             'subscription' => ['source' => 'apple', 'status' => 'active', 'original_transaction_id' => self::APPLE_TX],
         ]);
         $service = $this->service(ownerByPurchaseId: $user);
@@ -258,7 +313,7 @@ final class MobilePurchaseServiceTest extends TestCase
         $entitlement = $this->entitlement(IapPlatform::APPLE, 'app.pro', self::APPLE_TX, IapEntitlementState::GRACE_PERIOD);
         $service->applyNotification($entitlement);
 
-        $this->assertSame('PRO', $user->getUserLevel(), 'grace period keeps access');
+        $this->assertSame('LPRO', $user->getUserLevel(), 'grace period keeps access');
         $this->assertSame('grace_period', $user->getPaymentDetails()['subscription']['status']);
     }
 
@@ -325,7 +380,7 @@ final class MobilePurchaseServiceTest extends TestCase
         $result = $this->service(apple: $apple, ownerByPurchaseId: $user)->redeem($user, IapPlatform::APPLE, 'signed-jws');
 
         $this->assertTrue($result->granted);
-        $this->assertSame('PRO', $user->getUserLevel());
+        $this->assertSame('LPRO', $user->getUserLevel());
     }
 
     /**

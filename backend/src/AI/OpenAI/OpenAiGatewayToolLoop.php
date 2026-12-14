@@ -31,6 +31,7 @@ use App\Service\Tool\Execution\ToolLimits;
 use App\Service\Tool\Execution\ToolOutcomeKind;
 use App\Service\Tool\Execution\ToolUsageRecorder;
 use App\Service\Tool\Loop\AgentToolLoop;
+use App\Service\Tool\Loop\SpendGuard;
 use App\Service\Tool\Loop\ToolLoopLimits;
 use App\Service\Tool\Loop\ToolLoopStop;
 use App\Service\Tool\Policy\PolicyContext;
@@ -56,7 +57,10 @@ use Symfony\Contracts\Service\Attribute\Required;
  * re-prompt. Locked by OpenAiGatewayToolLoopTest.
  *
  * Does not change /v1/messages defaults. tool_choice: none skips inject
- * and the loop.
+ * and the loop. Only the tools named in {@see self::SERVER_TOOLS} are
+ * declared. A forced tool_choice (`required` or a named function) holds for
+ * the first round only; later rounds use `auto`, so a forced server tool
+ * runs once and the model then answers with finish_reason `stop`.
  *
  * @phpstan-type DispatchEntry array{kind: string, serverId: int, tool: string, annotations: array<string, mixed>}
  */
@@ -67,6 +71,12 @@ final readonly class OpenAiGatewayToolLoop
      * waived the shared hourly MESSAGES cap. Removed before a provider sees it.
      */
     public const DEMO_HOURLY_CAP_WAIVED = 'demo_hourly_cap_waived';
+
+    /**
+     * Chat option carrying the `synaplan_tools` the client opted into.
+     * Removed before a provider sees it.
+     */
+    public const SERVER_TOOLS = 'synaplan_server_tools';
 
     private ToolInvokerSlot $toolInvoker;
 
@@ -106,6 +116,7 @@ final readonly class OpenAiGatewayToolLoop
     public function complete(User $user, array $messages, array $options): array
     {
         $demoHourlyCapWaived = $this->pullDemoHourlyCapWaiver($options);
+        $requested = $this->pullServerTools($options);
         if ('none' === ($options['tool_choice'] ?? null)) {
             return $this->aiFacade->chat($messages, $user->getId(), $options);
         }
@@ -113,7 +124,7 @@ final readonly class OpenAiGatewayToolLoop
         $clientTools = isset($options['tools']) && is_array($options['tools']) ? $options['tools'] : [];
         $assistant = $options['runtime_profile'] ?? null;
         $assistant = $assistant instanceof RuntimeProfile ? $assistant : null;
-        $snapshot = $this->catalog->build($user, $clientTools, $assistant);
+        $snapshot = $this->catalog->build($user, $clientTools, $requested, $assistant);
         $merged = $this->mergeTools($snapshot['tools'], $clientTools);
         if ([] === $merged) {
             return $this->aiFacade->chat($messages, $user->getId(), $options);
@@ -124,14 +135,14 @@ final readonly class OpenAiGatewayToolLoop
         $notes = [];
         $adapter = $this->adapter(
             $messages,
-            fn (array $turn): array => $this->aiFacade->chat($turn, $user->getId(), $options),
+            $this->roundCaller($options, fn (array $turn, array $round): array => $this->aiFacade->chat($turn, $user->getId(), $round)),
             $snapshot['dispatch'],
             $user,
             $notes,
             $assistant,
             $demoHourlyCapWaived,
         );
-        $stop = $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter)->stop;
+        $stop = $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter, new SpendGuard($this->rateLimitService, $user))->stop;
 
         // Every exit reports the usage and the facade charge of all rounds,
         // not only of the last one.
@@ -140,6 +151,13 @@ final readonly class OpenAiGatewayToolLoop
             $last['tool_calls'] = $adapter->clientCalls();
             $last['content'] = '';
             $last['finish_reason'] = 'tool_calls';
+        } elseif (ToolLoopStop::Budget === $stop) {
+            // The last round asked for Synaplan's own tools, which will not
+            // run now and which the client cannot run: answer with why.
+            unset($last['tool_calls']);
+            $last['finish_reason'] = 'stop';
+            $content = \is_string($last['content'] ?? null) ? $last['content'] : '';
+            $last['content'] = trim($content."\n\n".SpendGuard::BUDGET_NOTE);
         }
 
         return $last;
@@ -157,6 +175,7 @@ final readonly class OpenAiGatewayToolLoop
     public function stream(User $user, array $messages, callable $callback, array $options): array
     {
         $demoHourlyCapWaived = $this->pullDemoHourlyCapWaiver($options);
+        $requested = $this->pullServerTools($options);
         $forwardText = static function (mixed $chunk) use ($callback): void {
             if (!\is_string($chunk) && !\is_array($chunk)) {
                 return;
@@ -177,7 +196,7 @@ final readonly class OpenAiGatewayToolLoop
         $clientTools = isset($options['tools']) && is_array($options['tools']) ? $options['tools'] : [];
         $assistant = $options['runtime_profile'] ?? null;
         $assistant = $assistant instanceof RuntimeProfile ? $assistant : null;
-        $snapshot = $this->catalog->build($user, $clientTools, $assistant);
+        $snapshot = $this->catalog->build($user, $clientTools, $requested, $assistant);
         $merged = $this->mergeTools($snapshot['tools'], $clientTools);
         if ([] === $merged) {
             $result = $this->aiFacade->chatStream($messages, $forwardText, $user->getId(), $options);
@@ -190,20 +209,23 @@ final readonly class OpenAiGatewayToolLoop
         $notes = [];
         $adapter = $this->adapter(
             $messages,
-            fn (array $turn): array => $this->aiFacade->chatStream($turn, $forwardText, $user->getId(), $options),
+            $this->roundCaller($options, fn (array $turn, array $round): array => $this->aiFacade->chatStream($turn, $forwardText, $user->getId(), $round)),
             $snapshot['dispatch'],
             $user,
             $notes,
             $assistant,
             $demoHourlyCapWaived,
         );
-        $stop = $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter)->stop;
+        $stop = $this->loop->run(ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())), $adapter, new SpendGuard($this->rateLimitService, $user))->stop;
 
         $finish = $adapter->finishReason();
         if (ToolLoopStop::ClientTools === $stop) {
             $this->emitClientToolDeltas($adapter->clientCalls(), $callback);
             $finish = 'tool_calls';
         } elseif ($stop->isLimit()) {
+            if (ToolLoopStop::Budget === $stop) {
+                $callback("\n\n".SpendGuard::BUDGET_NOTE);
+            }
             $finish = 'stop';
         }
         $callback(['type' => 'finish', 'finish_reason' => '' !== $finish ? $finish : 'stop']);
@@ -371,6 +393,48 @@ final readonly class OpenAiGatewayToolLoop
     }
 
     /**
+     * Calls the model with the client's tool_choice on the first round and
+     * `auto` after it, so a forced tool does not repeat until the cap.
+     *
+     * @param array<string, mixed>                                                             $options
+     * @param \Closure(list<array<string, mixed>>, array<string, mixed>): array<string, mixed> $call
+     *
+     * @return \Closure(list<array<string, mixed>>): array<string, mixed>
+     */
+    private function roundCaller(array $options, \Closure $call): \Closure
+    {
+        $later = $options;
+        $choice = $options['tool_choice'] ?? null;
+        if ('required' === $choice || \is_array($choice)) {
+            $later['tool_choice'] = 'auto';
+        }
+        $first = true;
+
+        return static function (array $turn) use ($call, $options, $later, &$first): array {
+            $round = $first ? $options : $later;
+            $first = false;
+
+            return $call($turn, $round);
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     *
+     * @return list<string>
+     */
+    private function pullServerTools(array &$options): array
+    {
+        $raw = $options[self::SERVER_TOOLS] ?? [];
+        unset($options[self::SERVER_TOOLS]);
+        if (!\is_array($raw)) {
+            return [];
+        }
+
+        return array_values(array_intersect(OpenAiGatewayToolCatalog::SERVER_TOOLS, $raw));
+    }
+
+    /**
      * @param array<string, mixed> $options
      */
     private function pullDemoHourlyCapWaiver(array &$options): bool
@@ -521,7 +585,10 @@ final readonly class OpenAiGatewayToolLoop
             default => ToolSource::Mcp,
         };
 
-        return new ToolDescriptor($name, $entry['tool'], '', [], SideEffect::Read, $source, $userId, null, [
+        // A tool that says it is not read-only (code execution) counts as a write.
+        $effect = false === ($entry['annotations']['readOnlyHint'] ?? true) ? SideEffect::Write : SideEffect::Read;
+
+        return new ToolDescriptor($name, $entry['tool'], '', [], $effect, $source, $userId, null, [
             'serverId' => $entry['serverId'],
             'tool' => $entry['tool'],
         ]);

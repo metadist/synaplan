@@ -37,3 +37,6 @@ freeapi:
   recovery:
     admin: 'Para seguir chateando ahora, añade tu propio proveedor de IA en la configuración de IA.'
     user: 'Para seguir chateando ahora, pide a tu administrador que añada un proveedor de IA.'
+
+plan:
+  no_model: 'Ahora mismo no hay ningún modelo de tu plan disponible en esta instalación, así que no se generó ninguna respuesta.'

@@ -28,7 +28,7 @@ describe('UnsavedChangesBar', () => {
     expect(onSave).toHaveBeenCalledOnce()
   })
 
-  it('returns to Save Changes after a failed save while the bar stays open', async () => {
+  it('returns to Save changes after a failed save while the bar stays open', async () => {
     let calls = 0
     const wrapper = mount(UnsavedChangesBar, {
       props: {
@@ -44,7 +44,7 @@ describe('UnsavedChangesBar', () => {
     await save.trigger('click')
     await flushPromises()
 
-    expect(save.text()).toContain('Save Changes')
+    expect(save.text()).toContain('Save changes')
     expect(
       wrapper.get('[data-testid="btn-unsaved-discard"]').attributes('disabled')
     ).toBeUndefined()
@@ -72,7 +72,7 @@ describe('UnsavedChangesBar', () => {
     await pending
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="btn-unsaved-save"]').text()).toContain('Save Changes')
+    expect(wrapper.get('[data-testid="btn-unsaved-save"]').text()).toContain('Save changes')
   })
 
   it('should emit discard event on discard button click', async () => {

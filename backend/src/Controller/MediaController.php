@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\AI\Exception\ProviderException;
 use App\Entity\User;
+use App\Service\Exception\BudgetExhaustedException;
 use App\Service\Exception\NoModelAvailableException;
 use App\Service\Exception\RateLimitExceededException;
 use App\Service\Media\MediaGenerationServiceInterface;
@@ -113,8 +114,8 @@ final class MediaController extends AbstractController
             return $this->json($result);
         } catch (\InvalidArgumentException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
-        } catch (RateLimitExceededException $e) {
-            return $this->json(['error' => $e->getMessage()], Response::HTTP_TOO_MANY_REQUESTS);
+        } catch (RateLimitExceededException|BudgetExhaustedException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_TOO_MANY_REQUESTS, $e instanceof RateLimitExceededException ? $e->headers() : []);
         } catch (NoModelAvailableException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         } catch (ProviderException $e) {
@@ -288,8 +289,8 @@ final class MediaController extends AbstractController
             return $this->json($answer['body'], $answer['status']);
         } catch (\InvalidArgumentException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
-        } catch (RateLimitExceededException $e) {
-            return $this->json(['error' => $e->getMessage()], Response::HTTP_TOO_MANY_REQUESTS);
+        } catch (RateLimitExceededException|BudgetExhaustedException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_TOO_MANY_REQUESTS, $e instanceof RateLimitExceededException ? $e->headers() : []);
         } catch (NoModelAvailableException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         } catch (ProviderException $e) {
@@ -376,8 +377,8 @@ final class MediaController extends AbstractController
             return $this->json($result, Response::HTTP_ACCEPTED);
         } catch (\InvalidArgumentException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
-        } catch (RateLimitExceededException $e) {
-            return $this->json(['error' => $e->getMessage()], Response::HTTP_TOO_MANY_REQUESTS);
+        } catch (RateLimitExceededException|BudgetExhaustedException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_TOO_MANY_REQUESTS, $e instanceof RateLimitExceededException ? $e->headers() : []);
         } catch (NoModelAvailableException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         } catch (ProviderException $e) {

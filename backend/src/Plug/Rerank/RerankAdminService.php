@@ -145,21 +145,16 @@ final readonly class RerankAdminService
             return $model;
         }
 
-        $bid = RerankCatalog::bidByKey($modelKey);
-        if (null === $bid) {
+        $rows = ModelCatalog::find($modelKey);
+        if (1 !== count($rows) || 'rerank' !== ($rows[0]['tag'] ?? '')) {
             return null;
         }
 
-        foreach (ModelCatalog::all() as $row) {
-            if ((int) $row['id'] !== $bid || 'rerank' !== ($row['tag'] ?? '')) {
-                continue;
-            }
-            ModelCatalog::upsert($this->em->getConnection(), $row);
+        $connection = $this->em->getConnection();
+        ModelCatalog::upsert($connection, ModelCatalog::forInsert($connection, $rows[0]));
+        $bid = $this->models->findIdByCatalogKey($modelKey);
 
-            return $this->models->find($bid);
-        }
-
-        return null;
+        return null === $bid ? null : $this->models->find($bid);
     }
 
     /**

@@ -43,6 +43,35 @@ describe('MessageCode', () => {
     expect(wrapper.text()).toContain('test.ts')
   })
 
+  it.each(['text', 'markdown', 'Plaintext', undefined])(
+    'wraps long lines of prose blocks (%s) instead of scrolling',
+    (language) => {
+      const wrapper = mount(MessageCode, { props: { content: 'a long sentence', language } })
+      const body = wrapper.get('[data-testid="code-block-body"]')
+
+      expect(body.attributes('data-wrap')).toBe('true')
+      expect(body.classes()).toEqual(
+        expect.arrayContaining(['whitespace-pre-wrap', 'wrap-break-word'])
+      )
+    }
+  )
+
+  it('keeps the lines of real code and scrolls them', () => {
+    const wrapper = mount(MessageCode, { props: { content: 'x = 1', language: 'python' } })
+    const body = wrapper.get('[data-testid="code-block-body"]')
+
+    expect(body.attributes('data-wrap')).toBe('false')
+    expect(body.classes()).toContain('overflow-x-auto')
+    expect(body.classes()).not.toContain('whitespace-pre-wrap')
+  })
+
+  it('puts no whitespace around the code inside <pre>', () => {
+    const wrapper = mount(MessageCode, { props: { content: 'ROLE', language: 'text' } })
+    const pre = wrapper.get('[data-testid="code-block-body"]').element
+
+    expect(pre.textContent).toBe('ROLE')
+  })
+
   it('should have copy button', () => {
     const wrapper = mount(MessageCode, {
       props: {

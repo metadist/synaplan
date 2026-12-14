@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Service\AgentTemplate;
 
 use App\Entity\Model;
-use App\Model\ModelCatalog;
 use App\Repository\ModelRepository;
 use App\Service\ModelConfigService;
 
@@ -71,7 +70,7 @@ final readonly class AgentTemplateModelBinder
         $key = strtolower($model->getService())
             .':'.strtolower(str_replace(':', '-', $model->getProviderId()))
             .':'.strtolower($model->getTag());
-        if (ModelCatalog::findBidByKey($key) !== $id) {
+        if ($this->models->findIdByCatalogKey($key) !== $id) {
             return null;
         }
 

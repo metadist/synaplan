@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Entity\PlatformInstance;
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\PlatformInstanceRepository;
 use App\Repository\UserRepository;
 use App\Service\Admin\AdminUserProvisioningService;
@@ -56,7 +57,7 @@ final class AdminUserProvisioningController extends AbstractController
                 new OA\Property(property: 'external_id', type: 'string', example: 'nc-instance-42:alice'),
                 new OA\Property(property: 'email', type: 'string', example: 'alice@example.com'),
                 new OA\Property(property: 'display_name', type: 'string', nullable: true, example: 'Alice Example'),
-                new OA\Property(property: 'level', type: 'string', enum: ['NEW', 'PRO', 'TEAM', 'BUSINESS'], example: 'NEW'),
+                new OA\Property(property: 'level', type: 'string', enum: AccountLevel::ASSIGNABLE, example: 'NEW'),
                 new OA\Property(property: 'password', type: 'string', format: 'password', nullable: true, minLength: 8, description: 'Optional. When set at creation, the user can also sign in via the regular email/password login (used e.g. by test tooling). Ignored on idempotent hits.', example: 'SecurePass123!'),
             ]
         )
@@ -126,16 +127,18 @@ final class AdminUserProvisioningController extends AbstractController
         tags: ['Admin User Provisioning']
     )]
     #[OA\RequestBody(
-        required: false,
+        required: true,
         content: new OA\JsonContent(
+            required: ['scopes'],
             properties: [
-                new OA\Property(property: 'name', type: 'string', example: 'nextcloud-alice'),
+                new OA\Property(property: 'name', type: 'string', maxLength: 128, example: 'nextcloud-alice'),
                 new OA\Property(property: 'instance_id', type: 'string', nullable: true, description: 'The cloud\'s OAuth client id, as at provisioning.'),
-                new OA\Property(property: 'scopes', type: 'array', items: new OA\Items(type: 'string'), example: ['chat', 'files', 'rag', 'cloud:watch']),
+                new OA\Property(property: 'scopes', type: 'array', description: 'Known scopes, at least one. There is no full-access default.', items: new OA\Items(type: 'string'), example: ['chat', 'files', 'rag', 'cloud:watch']),
             ]
         )
     )]
     #[OA\Response(response: 201, description: 'API key minted (plaintext returned once)')]
+    #[OA\Response(response: 400, description: 'Missing or unknown scopes, or an invalid name')]
     #[OA\Response(response: 403, description: 'Admin access required')]
     #[OA\Response(response: 404, description: 'User not found')]
     public function mintKey(int $id, Request $request, #[CurrentUser] ?User $user): JsonResponse
@@ -167,8 +170,8 @@ final class AdminUserProvisioningController extends AbstractController
         try {
             $minted = $this->provisioning->mintApiKeyForUser(
                 $target,
-                (string) ($data['name'] ?? 'external-integration'),
-                is_array($data['scopes'] ?? null) ? array_map('strval', $data['scopes']) : [],
+                \is_string($data['name'] ?? null) ? $data['name'] : '',
+                is_array($data['scopes'] ?? null) ? $data['scopes'] : [],
                 $instance,
             );
         } catch (\InvalidArgumentException $e) {

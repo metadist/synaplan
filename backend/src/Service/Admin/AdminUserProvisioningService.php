@@ -8,9 +8,11 @@ use App\Entity\ApiKey;
 use App\Entity\ExternalIdentity;
 use App\Entity\PlatformInstance;
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\ApiKeyRepository;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\UserRepository;
+use App\Service\ApiKey\ApiKeyInput;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Iam\UserLifecycleService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -32,9 +34,6 @@ use Psr\Log\LoggerInterface;
  */
 final class AdminUserProvisioningService
 {
-    /** Levels an integration may assign. ADMIN and ANONYMOUS are deliberately excluded. */
-    private const ASSIGNABLE_LEVELS = ['NEW', 'PRO', 'TEAM', 'BUSINESS'];
-
     public const PROVIDER_ID = 'external';
 
     public function __construct(
@@ -109,8 +108,9 @@ final class AdminUserProvisioningService
         if ('' === $email || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new \InvalidArgumentException('A valid email is required');
         }
-        if (!in_array($level, self::ASSIGNABLE_LEVELS, true)) {
-            throw new \InvalidArgumentException('level must be one of: '.implode(', ', self::ASSIGNABLE_LEVELS));
+        // An integration never assigns ADMIN or ANONYMOUS.
+        if (!in_array($level, AccountLevel::ASSIGNABLE, true)) {
+            throw new \InvalidArgumentException('level must be one of: '.implode(', ', AccountLevel::ASSIGNABLE));
         }
         if (null !== $plainPassword && strlen($plainPassword) < 8) {
             throw new \InvalidArgumentException('password must be at least 8 characters');
@@ -286,9 +286,11 @@ final class AdminUserProvisioningService
      * returned ONCE — the caller must store it; only a prefix is persisted for
      * display.
      *
-     * @param string[] $scopes
+     * @param array<mixed> $scopes known scopes, at least one
      *
      * @return array{entity: ApiKey, plainKey: string}
+     *
+     * @throws \App\Exception\InvalidApiKeyInputException when the name or scopes are invalid
      */
     public function mintApiKeyForUser(User $user, string $name, array $scopes, ?PlatformInstance $instance = null): array
     {
@@ -297,9 +299,10 @@ final class AdminUserProvisioningService
         $apiKey = new ApiKey();
         $apiKey->setOwner($user);
         $apiKey->setKey($plainKey);
-        $apiKey->setName('' !== trim($name) ? trim($name) : 'external-integration');
+        $apiKey->setName(ApiKeyInput::name('' !== trim($name) ? $name : 'external-integration'));
         $apiKey->setStatus('active');
-        $apiKey->setScopes([] !== $scopes ? array_values($scopes) : ['*']);
+        // The partner names what the key may do; there is no full-access default.
+        $apiKey->setScopes(ApiKeyInput::scopes(array_values($scopes)));
 
         if (null !== $instance) {
             $this->requireIdentityOnInstance($user, $instance);

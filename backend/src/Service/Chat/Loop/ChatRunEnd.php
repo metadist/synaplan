@@ -6,8 +6,8 @@ namespace App\Service\Chat\Loop;
 
 /**
  * Why a chat run ended, and the one true sentence the chat shows for it when
- * the run has no answer of its own to deliver. A run its person stopped says
- * nothing more: it has no sentence.
+ * the run has no answer of its own to deliver. A run its person stopped, or
+ * answered with a chat message, says nothing more: it has no sentence.
  */
 enum ChatRunEnd: string
 {
@@ -107,6 +107,9 @@ enum ChatRunEnd: string
     case Circling = 'circling';
     case ContextFull = 'context_full';
     case StoppedByUser = 'stopped_by_user';
+
+    /** The run had asked its person, and they answered with a chat message: that message's turn goes on. */
+    case AnsweredInChat = 'answered_in_chat';
     case LoopOff = 'loop_off';
     case BudgetUsed = 'budget_used';
     case AccountGone = 'account_gone';
@@ -117,7 +120,7 @@ enum ChatRunEnd: string
     public function status(): ChatRunStatus
     {
         return match ($this) {
-            self::Answered, self::Finished, self::NoProgress, self::FinishFallback, self::Circling, self::ContextFull => ChatRunStatus::Completed,
+            self::Answered, self::Finished, self::NoProgress, self::FinishFallback, self::Circling, self::ContextFull, self::AnsweredInChat => ChatRunStatus::Completed,
             self::StoppedByUser, self::LoopOff => ChatRunStatus::Stopped,
             self::BudgetUsed, self::CostLimit, self::PayerEmpty => ChatRunStatus::BudgetUsed,
             self::AccountGone, self::ChatGone, self::WorkerLost => ChatRunStatus::Interrupted,

@@ -4,16 +4,13 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
-use App\AI\ToolCalling\ToolCallingCapability;
+use App\AI\Tool\TextToolProtocol;
 use App\AI\ToolCalling\ToolCallParser;
 use App\Entity\Chat;
 use App\Entity\Message;
-use App\Entity\User;
-use App\Repository\UserRepository;
 use App\Service\Message\Chat\ChatModelChoice;
 use App\Service\Message\Chat\ChatReply;
 use App\Service\Message\Chat\ChatTurn;
-use App\Service\Project\ProjectChatScope;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\TurnContextBlock;
 use Doctrine\ORM\EntityManagerInterface;
@@ -36,10 +33,9 @@ final readonly class ChatLoopTurn
 
     public function __construct(
         private ChatLoopGate $gate,
-        private ToolCallingCapability $capability,
+        private ChatLoopModels $loopModels,
         private ToolCallParser $parser,
-        private UserRepository $users,
-        private ProjectChatScope $projects,
+        private ChatLoopScopes $scopes,
         private ChatRunToolbox $tools,
         private ChatRunStarter $starter,
         private ChatRunTail $tail,
@@ -59,11 +55,11 @@ final readonly class ChatLoopTurn
     {
         $system = $messages[0] ?? null;
         if (!$this->gate->forTurn($turn->message, $options, $turn->classification)
-            || null === $model->provider || !$this->capability->supports($model->provider, $model->modelName, true)
+            || null === $model->provider
             || 'system' !== ($system['role'] ?? null) || !\is_string($system['content'] ?? null)) {
             return null;
         }
-        $scope = $this->scope($turn->message, $turn->personal->user);
+        $scope = $this->scopes->forTurn($turn->message, $turn->personal->user, $options);
         if (null === $scope) {
             return null;
         }
@@ -77,9 +73,12 @@ final readonly class ChatLoopTurn
             return new ChatLoopCall($messages, $aiOptions, $basePrompt, $transcript, $scope);
         }
 
-        $messages[0]['content'] = rtrim($system['content'])."\n\n".ChatLoopPrompt::rules();
-        $aiOptions['tools'] = [...$this->tools->declarations($scope), ChatLoopTools::updatePlan()];
+        $messages[0]['content'] = rtrim(ChatLoopPrompt::withFileRule($system['content']))."\n\n".ChatLoopPrompt::rules();
+        $aiOptions['tools'] = [...$this->tools->declarations($scope), ChatLoopTools::updatePlan(), ChatRunQuestions::declaration()];
         $aiOptions['tool_choice'] = 'auto';
+        if (!$this->loopModels->sendsTools($model->provider, $model->modelName)) {
+            $aiOptions[TextToolProtocol::OPTION] = true;
+        }
         // The run sends the whole transcript; a stored provider response would skip it.
         unset($aiOptions['previous_response_id']);
 
@@ -87,37 +86,70 @@ final readonly class ChatLoopTurn
     }
 
     /**
+     * Whether the vision model looks at this turn's pictures through
+     * `analyze_image` (owner, 2026-12-11): on every loop turn, when a vision
+     * model is set. The chosen model answers and gets no picture itself.
+     *
+     * @param array<string, mixed> $options
+     */
+    public function picturesByTool(ChatTurn $turn, array $options): bool
+    {
+        return $this->gate->picturesByTool($turn->message, $options, $turn->classification);
+    }
+
+    /**
+     * The files of a loop turn's message as its first prompt names them, or
+     * null when the turn keeps today's path or has no files.
+     *
+     * @param array<string, mixed> $options
+     */
+    public function attachedFiles(ChatTurn $turn, ChatModelChoice $model, array $options): ?string
+    {
+        return $turn->message->hasFiles() && $this->gate->forTurn($turn->message, $options, $turn->classification)
+            ? ChatLoopAttachments::block($turn->message, $model->includeImages)
+            : null;
+    }
+
+    /**
      * Hands a first answer with tool calls to a new run and follows it.
+     *
+     * @param bool $remembers whether the turn's answer would queue the memory step; the run runs it once it has answered
      *
      * @return array<string, mixed> the metadata that marks the turn as handed over
      */
-    public function handOver(ChatLoopCall $call, ChatTurn $turn, ChatModelChoice $model, ChatReply $reply, callable $streamCallback, ?callable $progressCallback): array
+    public function handOver(ChatLoopCall $call, ChatTurn $turn, ChatModelChoice $model, ChatReply $reply, callable $streamCallback, ?callable $progressCallback, bool $remembers = false): array
     {
         $message = $turn->message;
         $preamble = \is_string($reply->content) ? $reply->content : '';
-        $row = $this->replyRow($turn, $call->scope->chat, $preamble);
+        $scope = $call->scope;
+        // An incognito run writes no row: the tab keeps the answer, the run lives in Redis only.
+        $row = null === $scope->chat || $scope->isIncognito() ? null : $this->replyRow($turn, $scope->chat, $preamble);
         try {
             $start = $this->starter->start(new ChatRunRequest(
-                (int) $call->scope->user->getId(),
-                (int) $call->scope->user->getId(),
-                (int) $call->scope->chat->getId(),
+                (int) $scope->user->getId(),
+                (int) $scope->user->getId(),
+                $scope->chatId(),
                 $message->getId(),
-                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), $model->model?->getContextWindowTokens()),
-                mb_substr($message->getText(), 0, 500),
-                'chat-turn-'.$message->getId(),
+                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), $model->model?->getContextWindowTokens(), $remembers && !$scope->isIncognito(), $scope->incognito),
+                $scope->isIncognito() ? '' : mb_substr($message->getText(), 0, 500),
+                self::idempotencyKey($message, $turn, $scope),
                 new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null)),
-                $row->getId(),
+                $row?->getId(),
             ));
         } catch (\Throwable $e) {
-            $this->em->remove($row);
-            $this->em->flush();
+            if (null !== $row) {
+                $this->em->remove($row);
+                $this->em->flush();
+            }
 
             throw $e;
         }
 
-        // The row names its run from the start, so the card finds it after a reload.
-        $row->setMeta(ChatRunDelivery::META, $start->runId);
-        $this->em->flush();
+        if (null !== $row) {
+            // The row names its run from the start, so the card finds it after a reload.
+            $row->setMeta(ChatRunDelivery::META, $start->runId);
+            $this->em->flush();
+        }
 
         // The tail replays the run's log from the start, its `started` event included.
         $state = $this->tail->follow($start->runId, (string) ($turn->options['track_id'] ?? ''), $streamCallback, $progressCallback);
@@ -130,24 +162,28 @@ final readonly class ChatLoopTurn
             }
         }
 
+        if (null === $row) {
+            return [ChatRunDelivery::META => $start->runId];
+        }
+
         return [self::REPLY_ID => $row->getId(), ChatRunDelivery::META => $start->runId];
     }
 
-    private function scope(Message $message, ?User $user): ?ChatRunScope
+    /** One run per turn, also when the turn is retried: an incognito message has no ID, so its stream's track names it. */
+    private static function idempotencyKey(Message $message, ChatTurn $turn, ChatRunScope $scope): ?string
     {
-        $user ??= $this->users->find($message->getUserId());
-        $chat = $message->getChat();
-        if (!$user instanceof User || !$user->isActive() || !$chat instanceof Chat || $chat->getUserId() !== $user->getId()) {
-            return null;
+        if (!$scope->isIncognito()) {
+            return 'chat-turn-'.$message->getId();
         }
+        $track = $turn->options['track_id'] ?? null;
 
-        return new ChatRunScope($user, $chat, $this->projects->forChat($chat));
+        return \is_scalar($track) && 1 === preg_match('/^[A-Za-z0-9_-]{1,40}$/D', (string) $track) ? 'chat-incognito-'.$track : null;
     }
 
     /**
      * The chat's system prompt as every unit starts from it: the project's
-     * instructions are left out, because a unit adds them only while the
-     * chat is still in the project.
+     * instructions and overview are left out, because a unit adds them only
+     * while the chat is still in the project, as they are then.
      *
      * @param array<string, mixed> $options
      */
@@ -159,6 +195,11 @@ final readonly class ChatLoopTurn
         $instructions = $options['project_instructions'] ?? null;
         if (\is_string($instructions) && '' !== trim($instructions)) {
             $system = str_replace(ChatPromptBlocks::projectInstructions(\is_string($options['project_name'] ?? null) ? $options['project_name'] : '', $instructions), '', $system);
+        }
+
+        $overview = $options['project_overview'] ?? null;
+        if (\is_string($overview) && '' !== $overview) {
+            $system = str_replace($overview, '', $system);
         }
 
         return $system;

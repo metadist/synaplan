@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\File;
 use App\Entity\Message;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -76,6 +77,75 @@ final class ChatFileRepository extends ServiceEntityRepository
             ->getOneOrNullResult();
 
         return $file instanceof File ? $file : null;
+    }
+
+    /**
+     * The files of an incognito session, newest first: the person's own
+     * ephemeral files among $fileIds, which only the session lists.
+     *
+     * @param list<int> $fileIds
+     *
+     * @return list<File>
+     */
+    public function pageIncognito(int $userId, array $fileIds, int $offset, int $limit): array
+    {
+        if ([] === $fileIds) {
+            return [];
+        }
+
+        /** @var list<File> $files */
+        $files = $this->incognito($userId, $fileIds)
+            ->orderBy('f.createdAt', 'DESC')
+            ->addOrderBy('f.id', 'DESC')
+            ->setFirstResult(max(0, $offset))
+            ->setMaxResults(max(1, $limit))
+            ->getQuery()
+            ->getResult();
+
+        return $files;
+    }
+
+    /** @param list<int> $fileIds */
+    public function totalIncognito(int $userId, array $fileIds): int
+    {
+        if ([] === $fileIds) {
+            return 0;
+        }
+
+        return (int) $this->incognito($userId, $fileIds)
+            ->select('COUNT(f.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * The file with this ID when it is one of the incognito session's files.
+     *
+     * @param list<int> $fileIds
+     */
+    public function findIncognito(int $userId, array $fileIds, int $fileId): ?File
+    {
+        if ($fileId <= 0 || !\in_array($fileId, $fileIds, true)) {
+            return null;
+        }
+
+        $file = $this->incognito($userId, [$fileId])
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $file instanceof File ? $file : null;
+    }
+
+    /** @param list<int> $fileIds */
+    private function incognito(int $userId, array $fileIds): QueryBuilder
+    {
+        return $this->createQueryBuilder('f')
+            ->where('f.userId = :userId')
+            ->andWhere('f.ephemeral = true')
+            ->andWhere('f.id IN (:ids)')
+            ->setParameter('userId', $userId)
+            ->setParameter('ids', $fileIds, ArrayParameterType::INTEGER);
     }
 
     private function scoped(int $userId, int $chatId, ?string $groupKey): QueryBuilder

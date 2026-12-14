@@ -17,6 +17,12 @@ final class ScheduledPriceStepsTest extends TestCase
     private const INTRO = ['priceIn' => 2.0, 'priceOut' => 10.0, 'cacheRead' => 0.10, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
     private const REGULAR = ['priceIn' => 4.0, 'priceOut' => 20.0, 'cacheRead' => 0.20, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
 
+    /** Per-character TTS rates through 2026-12-31 and from 2027-01-01. */
+    private const TTS = [
+        'gemini-3.8-flash-tts' => [0.000015, 0.00003],
+        'gemini-3.8-flash-lite-tts' => [0.00001, 0.00002],
+    ];
+
     protected function tearDown(): void
     {
         Clock::set(new NativeClock());
@@ -82,6 +88,53 @@ final class ScheduledPriceStepsTest extends TestCase
             self::assertEqualsWithDelta(7.50, $after['priceOut'], 1e-9);
             self::assertEqualsWithDelta(0.15, (float) $after['cacheRead'], 1e-9);
         }
+    }
+
+    public function testTtsCharacterRateDoublesWithTheNewYear(): void
+    {
+        foreach (self::TTS as $providerId => [$before, $after]) {
+            $stored = ['priceIn' => $before, 'priceOut' => 0.0, 'cacheRead' => null, 'inUnit' => 'perChar', 'outUnit' => 'perChar'];
+
+            $december = ScheduledPriceSteps::priceAt('Google', $providerId, $stored, self::utc('2026-12-31 23:59:59'));
+            $january = ScheduledPriceSteps::priceAt('Google', $providerId, $stored, self::utc('2027-01-01 00:00:00'));
+
+            self::assertNotNull($december, $providerId);
+            self::assertNotNull($january, $providerId);
+            self::assertEqualsWithDelta($before, $december['priceIn'], 1e-12, $providerId);
+            self::assertEqualsWithDelta($after, $january['priceIn'], 1e-12, $providerId);
+            self::assertEqualsWithDelta(0.0, $january['priceOut'], 1e-12, $providerId);
+            self::assertNull($january['cacheRead'], $providerId);
+            self::assertSame('2027-01-01', $january['effectiveFrom']);
+        }
+    }
+
+    public function testATtsRowStoredAtTheNewRateIsBilledAtTheOldOneBeforeTheDate(): void
+    {
+        $stored = ['priceIn' => 0.00003, 'priceOut' => 0.0, 'cacheRead' => null, 'inUnit' => 'perChar', 'outUnit' => 'perChar'];
+
+        $price = ScheduledPriceSteps::priceAt('Google', 'gemini-3.8-flash-tts', $stored, self::utc('2026-12-31 12:00:00'));
+
+        self::assertNotNull($price);
+        self::assertEqualsWithDelta(0.000015, $price['priceIn'], 1e-12);
+    }
+
+    public function testATtsRateInAnotherUnitOrAnOperatorRateIsLeftAlone(): void
+    {
+        $january = self::utc('2027-01-02 00:00:00');
+        $perThousand = ['priceIn' => 0.015, 'priceOut' => 0.0, 'cacheRead' => null, 'inUnit' => 'per1000chars', 'outUnit' => 'per1000chars'];
+        $perToken = ['priceIn' => 0.000015, 'priceOut' => 0.0, 'cacheRead' => null, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
+        $operator = ['priceIn' => 0.00002, 'priceOut' => 0.0, 'cacheRead' => null, 'inUnit' => 'perChar', 'outUnit' => 'perChar'];
+
+        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-3.8-flash-tts', $perThousand, $january));
+        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-3.8-flash-tts', $perToken, $january));
+        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-3.8-flash-tts', $operator, $january));
+    }
+
+    public function testAPerCharacterPriceIsNotMovedByAPerTokenStep(): void
+    {
+        $perChar = ['priceIn' => 2.0, 'priceOut' => 10.0, 'cacheRead' => 0.10, 'inUnit' => 'perChar', 'outUnit' => 'perChar'];
+
+        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-4-carbon', $perChar, self::utc('2026-12-02 00:00:00')));
     }
 
     public function testAPriceThatIsNeitherSideOfTheStepIsLeftAlone(): void
@@ -160,6 +213,20 @@ final class ScheduledPriceStepsTest extends TestCase
         }
     }
 
+    public function testCatalogHandsOutTheTtsRateInForceWithItsModePrice(): void
+    {
+        foreach (['2026-12-31 23:59:59' => 0, '2027-01-01 00:00:00' => 1] as $at => $side) {
+            Clock::set(new MockClock(self::utc($at)));
+            foreach (self::TTS as $providerId => $rates) {
+                $rows = ModelCatalog::find('google:'.$providerId.':text2sound');
+                self::assertCount(1, $rows, $providerId);
+                self::assertEqualsWithDelta($rates[$side], (float) $rows[0]['priceIn'], 1e-12, $providerId.' at '.$at);
+                self::assertEqualsWithDelta($rates[$side], (float) $rows[0]['json']['mode_prices']['input_cost_per_character'], 1e-12, $providerId.' at '.$at);
+                self::assertSame('perChar', $rows[0]['inUnit']);
+            }
+        }
+    }
+
     public function testAStepChangesTheSeedFingerprintSoTheSeederWritesIt(): void
     {
         Clock::set(new MockClock(self::utc('2026-11-30 23:59:59')));
@@ -167,6 +234,14 @@ final class ScheduledPriceStepsTest extends TestCase
 
         Clock::set(new MockClock(self::utc('2026-12-01 00:00:00')));
         $after = ModelCatalog::fingerprint(ModelCatalog::find('google:gemini-4-carbon:chat')[0]);
+
+        self::assertNotSame($before, $after);
+
+        Clock::set(new MockClock(self::utc('2026-12-31 23:59:59')));
+        $before = ModelCatalog::fingerprint(ModelCatalog::find('google:gemini-3.8-flash-tts:text2sound')[0]);
+
+        Clock::set(new MockClock(self::utc('2027-01-01 00:00:00')));
+        $after = ModelCatalog::fingerprint(ModelCatalog::find('google:gemini-3.8-flash-tts:text2sound')[0]);
 
         self::assertNotSame($before, $after);
     }
@@ -190,11 +265,19 @@ final class ScheduledPriceStepsTest extends TestCase
 
             foreach ($live as $row) {
                 $label = sprintf('%s BID %d', $key, $row['id']);
-                self::assertSame('per1m', strtolower((string) $row['inUnit']), $label);
-                self::assertSame('per1m', strtolower((string) $row['outUnit']), $label);
-                self::assertEqualsWithDelta($step['before']['priceIn'], (float) $row['priceIn'], 1e-9, $label);
-                self::assertEqualsWithDelta($step['before']['priceOut'], (float) $row['priceOut'], 1e-9, $label);
-                self::assertEqualsWithDelta($step['before']['cacheRead'], (float) ($row['json']['cache_read_price_per_1M'] ?? -1.0), 1e-9, $label);
+                self::assertSame(strtolower($step['unit']), strtolower((string) $row['inUnit']), $label);
+                self::assertSame(strtolower($step['unit']), strtolower((string) $row['outUnit']), $label);
+                self::assertEqualsWithDelta($step['before']['priceIn'], (float) $row['priceIn'], 1e-12, $label);
+                self::assertEqualsWithDelta($step['before']['priceOut'], (float) $row['priceOut'], 1e-12, $label);
+                if (null === $step['before']['cacheRead']) {
+                    self::assertArrayNotHasKey('cache_read_price_per_1M', $row['json'], $label);
+                    self::assertNull($step['after']['cacheRead'], $label);
+                } else {
+                    self::assertEqualsWithDelta($step['before']['cacheRead'], (float) ($row['json']['cache_read_price_per_1M'] ?? -1.0), 1e-9, $label);
+                }
+                if ('perChar' === $step['unit']) {
+                    self::assertEqualsWithDelta($step['before']['priceIn'], (float) ($row['json']['mode_prices']['input_cost_per_character'] ?? -1.0), 1e-12, $label);
+                }
             }
         }
     }

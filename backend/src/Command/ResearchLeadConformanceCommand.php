@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command;
 
-use App\Model\ModelCatalog;
+use App\Repository\ModelRepository;
 use App\Service\Research\Run\Lead\LeadConformance;
 use App\Service\Research\Run\Lead\ModelLeadCatalog;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -29,6 +29,7 @@ final class ResearchLeadConformanceCommand extends Command
     public function __construct(
         private readonly LeadConformance $suite,
         private readonly ModelLeadCatalog $catalog,
+        private readonly ModelRepository $models,
     ) {
         parent::__construct();
     }
@@ -50,7 +51,7 @@ final class ResearchLeadConformanceCommand extends Command
 
             return Command::FAILURE;
         }
-        $modelId = ModelCatalog::findBidByKey($key);
+        $modelId = $this->models->findIdByCatalogKey($key);
         if (null === $modelId || $key !== $this->catalog->key($modelId)) {
             $io->error('No installed model has the catalog key '.$key.'. Use service:providerId:tag. Nothing was sent.');
 

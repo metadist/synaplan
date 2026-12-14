@@ -149,11 +149,17 @@ jobs:
           )"
 
           for id in $failed; do
-            reason="$(
+            # A change set AWS lists but cannot find has no reason to read; it
+            # is still reported as rejected. Any other error stops the run.
+            err="${RUNNER_TEMP}/describe-change-set.err"
+            if ! reason="$(
               aws marketplace-catalog describe-change-set \
                 --catalog AWSMarketplace --change-set-id "$id" \
-                --query 'ChangeSet[].ErrorDetailList' --output json
-            )"
+                --query 'ChangeSet[].ErrorDetailList' --output json 2>"$err"
+            )"; then
+              grep -q ResourceNotFoundException "$err" || { cat "$err" >&2; exit 1; }
+              reason='AWS lists it but cannot find it'
+            fi
             echo "::error::AWS rejected change set ${id}: ${reason}"
             echo "AWS rejected change set \`${id}\`: ${reason}" >> "$GITHUB_STEP_SUMMARY"
           done
@@ -200,6 +206,26 @@ jobs:
 
           attempted='[]'
           for id in $ids; do
+            # AWS can list a change set and then answer that it does not exist
+            # (ResourceNotFoundException), for the same id on every run. Such a
+            # change set has nothing to read, so it is skipped with a warning,
+            # and every other error still stops the run. If it held a version,
+            # that version can be sent again; AWS answers that submission like
+            # any other, and the next run reports a rejection.
+            err="${RUNNER_TEMP}/describe-change-set.err"
+            if ! doc="$(
+              aws marketplace-catalog describe-change-set \
+                --catalog AWSMarketplace --change-set-id "$id" --output json 2>"$err"
+            )"; then
+              if grep -q ResourceNotFoundException "$err"; then
+                echo "::warning::AWS lists change set ${id} but cannot find it; it is skipped."
+                echo "AWS lists change set \`${id}\` but cannot find it; it is skipped." >> "$GITHUB_STEP_SUMMARY"
+                continue
+              fi
+              cat "$err" >&2
+              exit 1
+            fi
+
             # Every title anywhere in the document, for the same reason as
             # above, and because DetailsDocument is an object for some change
             # types and an array for others — a fixed path breaks on the ones it
@@ -208,8 +234,7 @@ jobs:
             # VALIDATE change sets are on record too, from before this stopped
             # sending them, and they created nothing that could collide.
             titles="$(
-              aws marketplace-catalog describe-change-set \
-                --catalog AWSMarketplace --change-set-id "$id" --output json |
+              printf '%s' "$doc" |
                 jq -c 'if .Intent == "APPLY" then [.. | objects | .VersionTitle? // empty] else [] end'
             )"
             attempted="$(printf '%s' "$attempted" | jq -c --argjson t "$titles" '. + $t')"

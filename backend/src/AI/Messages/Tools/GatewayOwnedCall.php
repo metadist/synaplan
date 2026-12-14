@@ -219,7 +219,10 @@ final readonly class GatewayOwnedCall
         };
         $toolId = $entry['annotations']['toolId'] ?? null;
 
-        return new ToolDescriptor($name, $entry['tool'], '', [], SideEffect::Read, $source, $userId, null, [
+        // A tool that says it is not read-only (code execution) counts as a write.
+        $effect = false === ($entry['annotations']['readOnlyHint'] ?? true) ? SideEffect::Write : SideEffect::Read;
+
+        return new ToolDescriptor($name, $entry['tool'], '', [], $effect, $source, $userId, null, [
             'serverId' => $entry['serverId'],
             'tool' => $entry['tool'],
             'toolId' => is_numeric($toolId) ? (int) $toolId : null,

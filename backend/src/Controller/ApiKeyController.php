@@ -4,8 +4,11 @@ namespace App\Controller;
 
 use App\Entity\ApiKey;
 use App\Entity\User;
+use App\Exception\ApiKeyLimitReachedException;
 use App\Exception\ApiKeyPlanRequiredException;
+use App\Exception\InvalidApiKeyInputException;
 use App\Repository\ApiKeyRepository;
+use App\Service\ApiKey\ManualApiKeyService;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\PlatformLink\PlatformLinkExchangeService;
 use OpenApi\Attributes as OA;
@@ -28,6 +31,7 @@ class ApiKeyController extends AbstractController
         private ApiKeyRepository $apiKeyRepository,
         private PlatformLinkExchangeService $platformLinkExchangeService,
         private PremiumFeatureGate $premiumFeatureGate,
+        private ManualApiKeyService $manualApiKeyService,
     ) {
     }
 
@@ -111,8 +115,8 @@ class ApiKeyController extends AbstractController
      *
      * POST /api/v1/apikeys
      * Body: {
-     *   "name": "Email Integration",
-     *   "scopes": ["webhooks:email", "webhooks:whatsapp"]
+     *   "name": "News batch jobs",
+     *   "scopes": ["api"]
      * }
      */
     #[Route('', name: 'create', methods: ['POST'])]
@@ -124,12 +128,13 @@ class ApiKeyController extends AbstractController
             content: new OA\JsonContent(
                 required: ['name'],
                 properties: [
-                    new OA\Property(property: 'name', type: 'string', example: 'Email Integration'),
+                    new OA\Property(property: 'name', type: 'string', maxLength: 128, example: 'News batch jobs'),
                     new OA\Property(
                         property: 'scopes',
                         type: 'array',
+                        description: 'Known scopes only, at least one. Omitted: ["api"], the model gateway (/v1/chat/completions, /v1/models, /v1/embeddings, /v1/images/generations, /v1/messages). "*" is full access to the account; no key manages keys.',
                         items: new OA\Items(type: 'string'),
-                        example: ['webhooks:email', 'webhooks:whatsapp']
+                        example: ['api']
                     ),
                 ]
             )
@@ -157,8 +162,31 @@ class ApiKeyController extends AbstractController
                     ]
                 )
             ),
-            new OA\Response(response: 400, description: 'Invalid input'),
+            new OA\Response(
+                response: 400,
+                description: 'Invalid name or scopes',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'success', type: 'boolean', example: false),
+                        new OA\Property(property: 'error', type: 'string', example: 'Unknown scope "admin".'),
+                        new OA\Property(property: 'code', type: 'string', example: 'INVALID_INPUT'),
+                        new OA\Property(property: 'param', type: 'string', example: 'scopes'),
+                    ]
+                )
+            ),
             new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(
+                response: 409,
+                description: 'The account already has the maximum number of active keys',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'success', type: 'boolean', example: false),
+                        new OA\Property(property: 'error', type: 'string'),
+                        new OA\Property(property: 'code', type: 'string', example: 'API_KEY_LIMIT_REACHED'),
+                        new OA\Property(property: 'limit', type: 'integer', example: 50),
+                    ]
+                )
+            ),
             new OA\Response(
                 response: 403,
                 description: 'The account is not on a paid plan (API_PLAN_REQUIRED), its email address is not verified yet (API_ADDRESS_UNVERIFIED), or this sign-in started before the address was confirmed (API_SESSION_ENDED)',
@@ -186,32 +214,19 @@ class ApiKeyController extends AbstractController
 
         $data = json_decode($request->getContent(), true);
 
-        if (empty($data['name'])) {
-            return $this->json([
-                'success' => false,
-                'error' => 'Name is required',
-            ], Response::HTTP_BAD_REQUEST);
+        try {
+            $created = $this->manualApiKeyService->create($user, is_array($data) ? $data : []);
+        } catch (InvalidApiKeyInputException|ApiKeyLimitReachedException $e) {
+            return $this->inputError($e);
         }
-
-        // Generate secure API key (max 64 chars total)
-        // sk_ (3) + 58 hex chars = 61 chars (fits in VARCHAR(64))
-        $apiKeyValue = 'sk_'.bin2hex(random_bytes(29));
-
-        $apiKey = new ApiKey();
-        $apiKey->setOwner($user);
-        $apiKey->setKey($apiKeyValue);
-        $apiKey->setName($data['name']);
-        $apiKey->setStatus('active');
-        $apiKey->setScopes($data['scopes'] ?? ['webhooks:*']);
-
-        $this->apiKeyRepository->save($apiKey);
+        $apiKey = $created['entity'];
 
         return $this->json([
             'success' => true,
             'api_key' => [
                 'id' => $apiKey->getId(),
                 'name' => $apiKey->getName(),
-                'key' => $apiKeyValue, // Only shown once!
+                'key' => $created['plainKey'], // Only shown once!
                 'scopes' => $apiKey->getScopes(),
                 'created' => $apiKey->getCreated(),
             ],
@@ -303,27 +318,32 @@ class ApiKeyController extends AbstractController
             return $this->json(ApiKeyPlanRequiredException::responseBody(), Response::HTTP_FORBIDDEN);
         }
 
-        if (isset($data['status'])) {
-            if (!in_array($data['status'], ['active', 'inactive'])) {
-                return $this->json([
-                    'success' => false,
-                    'error' => 'Invalid status. Must be: active, inactive',
-                ], Response::HTTP_BAD_REQUEST);
-            }
-            $apiKey->setStatus($data['status']);
+        try {
+            $this->manualApiKeyService->update($apiKey, $data);
+        } catch (InvalidApiKeyInputException|ApiKeyLimitReachedException $e) {
+            return $this->inputError($e);
         }
-
-        if (isset($data['name'])) {
-            $apiKey->setName($data['name']);
-        }
-
-        if (isset($data['scopes']) && is_array($data['scopes'])) {
-            $apiKey->setScopes($data['scopes']);
-        }
-
-        $this->apiKeyRepository->save($apiKey);
 
         return $this->json(['success' => true, 'api_key' => $this->summary($apiKey)]);
+    }
+
+    private function inputError(InvalidApiKeyInputException|ApiKeyLimitReachedException $e): JsonResponse
+    {
+        if ($e instanceof ApiKeyLimitReachedException) {
+            return $this->json([
+                'success' => false,
+                'error' => $e->getMessage(),
+                'code' => 'API_KEY_LIMIT_REACHED',
+                'limit' => $e->limit,
+            ], Response::HTTP_CONFLICT);
+        }
+
+        return $this->json([
+            'success' => false,
+            'error' => $e->getMessage(),
+            'code' => 'INVALID_INPUT',
+            'param' => $e->param,
+        ], Response::HTTP_BAD_REQUEST);
     }
 
     /**

@@ -125,7 +125,7 @@ final class HealthMonitorControllerTest extends WebTestCase
             $apiKey->setKey(self::API_KEY);
             $apiKey->setStatus('active');
             $apiKey->setName('Health Monitor Test');
-            $apiKey->setScopes([]);
+            $apiKey->setScopes(['*']);
             $this->em->persist($apiKey);
             $this->em->flush();
         }

@@ -2,6 +2,7 @@
 
 namespace App\Service\Stt;
 
+use App\Model\FileTypes;
 use App\Service\Media\FfmpegLocalInput;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -17,8 +18,6 @@ use Symfony\Contracts\Cache\ItemInterface;
  */
 readonly class WhisperService
 {
-    private const SUPPORTED_FORMATS = ['ogg', 'mp3', 'wav', 'm4a', 'opus', 'flac', 'webm', 'aac', 'wma', 'amr', 'mp4', 'avi', 'mov', 'mkv', 'mpeg', 'mpg'];
-
     // Whisper.cpp optimal format: 16kHz, mono, 16-bit PCM WAV
     private const OPTIMAL_SAMPLE_RATE = 16000;
     private const OPTIMAL_CHANNELS = 1;
@@ -58,8 +57,8 @@ readonly class WhisperService
         }
 
         $fileExtension = strtolower(pathinfo($audioPath, PATHINFO_EXTENSION));
-        if (!in_array($fileExtension, self::SUPPORTED_FORMATS)) {
-            throw new \InvalidArgumentException("Unsupported audio format: {$fileExtension}. Supported: ".implode(', ', self::SUPPORTED_FORMATS));
+        if (!FileTypes::transcribes($fileExtension)) {
+            throw new \InvalidArgumentException('Unsupported audio format: '.$fileExtension.'. Supported: '.implode(', ', FileTypes::transcribableExtensions()));
         }
 
         $startTime = microtime(true);
@@ -488,6 +487,6 @@ readonly class WhisperService
      */
     public function getSupportedFormats(): array
     {
-        return self::SUPPORTED_FORMATS;
+        return FileTypes::transcribableExtensions();
     }
 }

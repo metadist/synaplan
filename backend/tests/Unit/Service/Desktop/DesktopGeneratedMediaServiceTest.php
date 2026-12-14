@@ -7,15 +7,20 @@ namespace App\Tests\Unit\Service\Desktop;
 use App\AI\Service\AiFacade;
 use App\Entity\File;
 use App\Entity\User;
+use App\Repository\ModelRepository;
 use App\Service\Desktop\DesktopGeneratedMediaService;
 use App\Service\Media\MediaGenerationServiceInterface;
 use App\Service\RateLimitService;
+use App\Tests\Support\CatalogKeyModels;
+use App\Tests\Support\OpenAiGatewayDoubles;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 use PHPUnit\Framework\TestCase;
 
 final class DesktopGeneratedMediaServiceTest extends TestCase
 {
+    use OpenAiGatewayDoubles;
+
     public function testEmptyCatalogKeyDoesNotResolve(): void
     {
         $svc = $this->service();
@@ -129,6 +134,8 @@ final class DesktopGeneratedMediaServiceTest extends TestCase
         $user->method('getLocale')->willReturn('en');
 
         $model = $this->createMock(\App\Entity\Model::class);
+        $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn('text2sound');
         $model->method('getService')->willReturn('Piper');
         $model->method('getProviderId')->willReturn('piper-multi');
         $model->method('getName')->willReturn('Piper Multi-Language');
@@ -157,6 +164,8 @@ final class DesktopGeneratedMediaServiceTest extends TestCase
             ]);
 
         $rateLimit = $this->createMock(RateLimitService::class);
+
+        $rateLimit->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimit->method('checkLimit')->willReturn(['allowed' => true, 'used' => 0, 'limit' => 100]);
 
         $svc = new DesktopGeneratedMediaService(
@@ -165,6 +174,8 @@ final class DesktopGeneratedMediaServiceTest extends TestCase
             $rateLimit,
             $em,
             '/tmp/uploads',
+            CatalogKeyModels::seeded($this->createStub(ModelRepository::class)),
+            $this->openAllowList(),
         );
 
         $out = $svc->speak($user, 'Guten Morgen', 'piper:piper-multi:text2sound', 'de');
@@ -178,6 +189,8 @@ final class DesktopGeneratedMediaServiceTest extends TestCase
         $user->method('getLocale')->willReturn('fr');
 
         $model = $this->createMock(\App\Entity\Model::class);
+        $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn('text2sound');
         $model->method('getService')->willReturn('Piper');
         $model->method('getProviderId')->willReturn('piper-multi');
         $model->method('getName')->willReturn('Piper Multi-Language');
@@ -205,6 +218,8 @@ final class DesktopGeneratedMediaServiceTest extends TestCase
             ]);
 
         $rateLimit = $this->createMock(RateLimitService::class);
+
+        $rateLimit->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rateLimit->method('checkLimit')->willReturn(['allowed' => true, 'used' => 0, 'limit' => 100]);
 
         $svc = new DesktopGeneratedMediaService(
@@ -213,6 +228,8 @@ final class DesktopGeneratedMediaServiceTest extends TestCase
             $rateLimit,
             $em,
             '/tmp/uploads',
+            CatalogKeyModels::seeded($this->createStub(ModelRepository::class)),
+            $this->openAllowList(),
         );
 
         $out = $svc->speak($user, 'Bonjour', 'piper:piper-multi:text2sound');
@@ -229,6 +246,8 @@ final class DesktopGeneratedMediaServiceTest extends TestCase
             $this->createMock(RateLimitService::class),
             $em ?? $this->createMock(EntityManagerInterface::class),
             '/tmp/uploads',
+            CatalogKeyModels::seeded($this->createStub(ModelRepository::class)),
+            $this->openAllowList(),
         );
     }
 }

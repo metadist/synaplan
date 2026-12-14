@@ -19,6 +19,8 @@
     "state_saving": "Guardando",
     "state_starting": "Iniciando",
     "admin": "Ajustes",
+    "settings_elsewhere": "Los administradores cambian los ajustes en Administración › Notas de la reunión.",
+    "settings_open": "Abrir ajustes",
     "offer": "Synaplan escribe subtítulos para Jitsi y OpenTalk. Nextcloud Talk y BigBlueButton vienen después. Cada aplicación de reuniones necesita su propio servicio pequeño. Configura la voz una vez y activa la aplicación que usas.",
     "nav_speech": "Voz",
     "nav_jitsi": "Jitsi",

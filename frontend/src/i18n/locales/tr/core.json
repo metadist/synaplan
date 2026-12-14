@@ -205,6 +205,7 @@
   "common": {
     "ok": "Tamam",
     "cancel": "İptal",
+    "confirm": "Onayla",
     "delete": "Sil",
     "save": "Kaydet",
     "accountLanguageSaveFailed": "Bu cihazdaki dil değişti, ancak hesabınıza kaydedilemedi. E-postalar ve kanal mesajları önceki dili kullanmaya devam eder.",
@@ -525,6 +526,9 @@
     "createOwn": "Kendi AI destekli sohbetlerinizi oluşturun",
     "user": "Kullanıcı",
     "assistant": "{brand} AI",
+    "answering": "{brand} AI bu yanıt üzerinde hâlâ çalışıyor. Hazır olur olmaz burada görünecek.",
+    "answerStalled": "Bu yanıt her zamankinden uzun sürüyor. Bu sohbeti paylaşan kişiyi bekliyor olabilir.",
+    "checkAgain": "Tekrar kontrol et",
     "ctaTitle": "Kendi AI sohbetlerinizi oluşturmak ister misiniz?",
     "ctaDesc": "{brand}, akıllı chatbotlar oluşturmanıza, iş akışlarını otomatikleştirmenize ve harika AI destekli deneyimler yaratmanıza yardımcı olur.",
     "getStarted": "Ücretsiz Başla",

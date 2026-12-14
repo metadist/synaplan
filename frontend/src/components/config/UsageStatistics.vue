@@ -82,18 +82,13 @@
           <h3 class="type-section txt-primary">
             {{ $t('config.usage.subscription') }}
           </h3>
-          <span
-            class="px-3 py-1 rounded-full text-xs font-medium"
-            :class="getSubscriptionBadgeClass(stats.subscription.level)"
-          >
-            {{ stats.subscription.plan_name }}
-          </span>
+          <LevelBadge :level="stats.subscription.level" />
         </div>
 
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div>
             <p class="text-xs txt-secondary mb-1">{{ $t('config.usage.userLevel') }}</p>
-            <p class="text-sm font-medium txt-primary">{{ stats.user_level }}</p>
+            <p class="text-sm font-medium txt-primary">{{ levelName(stats.user_level) }}</p>
           </div>
           <div>
             <p class="text-xs txt-secondary mb-1">{{ $t('config.usage.phoneVerified') }}</p>
@@ -506,9 +501,12 @@ import { useI18n } from 'vue-i18n'
 import { useDateFormat } from '@/composables/useDateFormat'
 import { authService } from '@/services/authService'
 import UsageBudgetCard from '@/components/config/UsageBudgetCard.vue'
+import LevelBadge from '@/components/LevelBadge.vue'
+import { useLevelName } from '@/composables/useLevelName'
 
 const { success, error: showError } = useNotification()
 const { t } = useI18n()
+const { levelName } = useLevelName()
 const { formatRelativeTime } = useDateFormat()
 
 const loading = ref(false)
@@ -610,23 +608,6 @@ const exportUsage = async () => {
     showError(getErrorMessage(err) || t('config.usage.errorExporting'))
   } finally {
     exporting.value = false
-  }
-}
-
-const getSubscriptionBadgeClass = (level: string) => {
-  switch (level) {
-    case 'BUSINESS':
-      return 'bg-purple-500/10 text-purple-600 dark:text-purple-400'
-    case 'TEAM':
-      return 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
-    case 'PRO':
-      return 'bg-green-500/10 text-green-600 dark:text-green-400'
-    case 'NEW':
-      return 'bg-gray-500/10 text-gray-600 dark:text-gray-400'
-    case 'ANONYMOUS':
-      return 'bg-orange-500/10 text-orange-600 dark:text-orange-400'
-    default:
-      return 'bg-gray-500/10 text-gray-600 dark:text-gray-400'
   }
 }
 

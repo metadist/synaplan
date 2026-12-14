@@ -11,6 +11,7 @@ use App\Repository\ModelPriceHistoryRepository;
 use App\Repository\ModelRepository;
 use App\Service\Usage\CostCalculationService;
 use App\Service\Voice\VoiceLiveMeter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -420,6 +421,43 @@ class CostCalculationServiceTest extends TestCase
 
         $this->assertSame('4.500000', $december->totalCost);
         $this->assertSame('9.000000', $january->totalCost);
+    }
+
+    /**
+     * @return iterable<string, array{string, float, string, string}>
+     */
+    public static function gemini38TtsProvider(): iterable
+    {
+        yield 'Flash TTS' => ['gemini-3.8-flash-tts', 0.000015, '0.015000', '0.030000'];
+        yield 'Flash-Lite TTS' => ['gemini-3.8-flash-lite-tts', 0.00001, '0.010000', '0.020000'];
+    }
+
+    /**
+     * Google doubles Gemini 3.8 TTS on 2027-01-01 (audio and text input).
+     * The rows are billed per spoken character, and the step switches that
+     * rate by the request's own time, with no deploy on the date.
+     */
+    #[DataProvider('gemini38TtsProvider')]
+    public function testGemini38TtsCharacterRateDoublesWithTheYear(string $providerId, float $priceIn, string $december, string $january): void
+    {
+        $model = $this->createModelMock('Google', $priceIn, 0.0, 'perChar', 'perChar', [
+            'pricing_mode' => 'per_character',
+            'mode_prices' => ['input_cost_per_character' => $priceIn],
+        ], $providerId);
+
+        // @phpstan-ignore-next-line
+        $this->modelRepository->method('find')->willReturn($model);
+        // @phpstan-ignore-next-line
+        $this->priceHistoryRepository->method('findPriceAtTimestamp')->willReturn(null);
+
+        // 1000 characters spoken.
+        $before = $this->service->calculateMediaUsageCost(451, 'per_character', ['characters' => 1000], self::utcTimestamp('2026-12-31 23:59:59'));
+        $after = $this->service->calculateMediaUsageCost(451, 'per_character', ['characters' => 1000], self::utcTimestamp('2027-01-01 00:00:00'));
+
+        $this->assertSame($december, $before->totalCost);
+        $this->assertArrayNotHasKey('scheduled_step', $before->priceSnapshot);
+        $this->assertSame($january, $after->totalCost);
+        $this->assertSame('2027-01-01', $after->priceSnapshot['scheduled_step']);
     }
 
     public function testGemini4NeonBillsTheFlatRateAndImplicitCache(): void

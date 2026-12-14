@@ -100,18 +100,21 @@ export const MODEL_MIXES: ModelMixDefinition[] = [
     resetsToRecommended: false,
     candidates: {
       CHAT: [
+        openai('gpt-6.3-astra'),
         openai('gpt-6.2-astra'),
         openai('gpt-6-astra'),
         openai('gpt-6.2-sol'),
         openai('gpt-6.1-sol'),
       ],
       ANALYZE: [
+        openai('gpt-6.3-astra'),
         openai('gpt-6.2-astra'),
         openai('gpt-6-astra'),
         openai('gpt-6.2-sol'),
         openai('gpt-6.1-sol'),
       ],
       PIC2TEXT: [
+        openai('gpt-6.3-astra'),
         openai('gpt-6.2-astra'),
         openai('gpt-6-astra'),
         openai('gpt-6.2-sol'),
@@ -176,12 +179,14 @@ export const MODEL_MIXES: ModelMixDefinition[] = [
       SORT: [google('gemini-3.6-flash'), google('gemini-3.5-flash-lite')],
       PIC2TEXT: [google('gemini-4-carbon'), google('gemini-3.8-flash')],
       TEXT2PIC: [
+        google('gemini-nano-banana-3'),
         google('gemini-nano-banana-2.1'),
         google('gemini-3.1-flash-image'),
         google('gemini-3-pro-image'),
         google('gemini-3.1-flash-lite-image'),
       ],
       PIC2PIC: [
+        google('gemini-nano-banana-3'),
         google('gemini-nano-banana-2.1'),
         google('gemini-3.1-flash-image'),
         google('gemini-3-pro-image'),

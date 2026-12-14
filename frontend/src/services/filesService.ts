@@ -1019,7 +1019,7 @@ export const shareFile = async (
     share_token: string
     expires_at: number | null
     is_public: boolean
-  }>(`/api/v1/files/${fileId}/share`, { expiry_days: expiryDays })
+  }>(`/api/v1/files/${fileId}/public-link`, { expiry_days: expiryDays })
   return response.data
 }
 
@@ -1032,7 +1032,7 @@ export const unshareFile = async (
   fileId: number
 ): Promise<{ success: boolean; message: string }> => {
   const response = await api.delete<{ success: boolean; message: string }>(
-    `/api/v1/files/${fileId}/share`
+    `/api/v1/files/${fileId}/public-link`
   )
   return response.data
 }
@@ -1057,7 +1057,7 @@ export const getShareInfo = async (
     share_token: string | null
     expires_at: number | null
     is_expired: boolean
-  }>(`/api/v1/files/${fileId}/share`)
+  }>(`/api/v1/files/${fileId}/public-link`)
   return response.data
 }
 

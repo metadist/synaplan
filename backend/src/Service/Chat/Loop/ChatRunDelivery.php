@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Repository\ChatRepository;
 use App\Repository\MessageMetaRepository;
 use App\Repository\MessageRepository;
+use App\Service\Project\Brief\ProjectBriefDispatcher;
 use App\Service\Run\RunDelivery;
 use App\Service\Run\RunKeys;
 use App\Service\Run\RunKeyspace;
@@ -21,6 +22,7 @@ use Psr\Clock\ClockInterface;
  * not said as it came; a run that ended without one gets the one true
  * sentence for why it ended, except a run its person stopped: that one keeps
  * what it said and adds nothing. The note of the check before delivery closes it.
+ * Once posted, the run queues the project brief and the memory step.
  */
 final readonly class ChatRunDelivery
 {
@@ -35,13 +37,17 @@ final readonly class ChatRunDelivery
         private MessageMetaRepository $metas,
         private EntityManagerInterface $em,
         private ClockInterface $clock,
+        private ProjectBriefDispatcher $projectBrief,
+        private ChatRunMemory $memory,
     ) {
         $this->once = new RunDelivery($keys, RunKeyspace::runs());
     }
 
     public function deliver(ChatRunState $state): bool
     {
-        if (!$state->isTerminal()) {
+        // An incognito run has no chat to post into: its tab reads the answer
+        // from the run, and nothing is remembered or summarized.
+        if (!$state->isTerminal() || null !== $state->incognito) {
             return false;
         }
 
@@ -51,6 +57,8 @@ final readonly class ChatRunDelivery
                 return;
             }
             $this->post($state, $chat);
+            $this->projectBrief->afterAnswer($chat);
+            $this->memory->afterAnswer($state, self::text($state));
         });
     }
 
@@ -105,14 +113,14 @@ final readonly class ChatRunDelivery
         return str_ends_with($text, "\n\n") ? '' : "\n\n";
     }
 
-    /** The answer, or the sentence for why the run ended without one. A stop by its person adds nothing. */
+    /** The answer, or the sentence for why the run ended without one. A stop by its person adds nothing, and neither does their answer in a chat message. */
     private static function last(ChatRunState $state): string
     {
         if (null !== $state->answer && '' !== trim($state->answer)) {
             return $state->answer;
         }
         $end = $state->end ?? ChatRunEnd::NoProgress;
-        if (ChatRunEnd::StoppedByUser === $end) {
+        if (ChatRunEnd::StoppedByUser === $end || ChatRunEnd::AnsweredInChat === $end) {
             return '';
         }
         $sentence = $end->sentence($state->locale);

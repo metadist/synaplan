@@ -16,11 +16,12 @@ final class InsertBlockTool extends AbstractDocumentTool
 
     public function declaration(): array
     {
-        return $this->fn($this->name(), 'Insert a Word block. Types: heading, paragraph, table, image, toc, pagebreak.', [
+        return $this->fn($this->name(), 'Insert a Word block. Types: heading, paragraph, table, image, toc, pagebreak. afterId puts it after that block, atStart puts it first; with neither it goes to the end.', [
             'type' => ['type' => 'string'],
             'text' => ['type' => 'string'],
             'level' => ['type' => 'integer'],
             'afterId' => ['type' => 'string'],
+            'atStart' => ['type' => 'boolean'],
             'rows' => ['type' => 'array'],
         ], ['type']);
     }
@@ -44,7 +45,9 @@ final class InsertBlockTool extends AbstractDocumentTool
             'path' => $input['path'] ?? null,
         ]);
         $after = isset($input['afterId']) ? (string) $input['afterId'] : '';
-        if ('' === $after) {
+        if ('' === $after && true === ($input['atStart'] ?? false)) {
+            array_unshift($word->blocks, $block);
+        } elseif ('' === $after) {
             $word->blocks[] = $block;
         } else {
             $idx = $word->findBlockIndex($after);

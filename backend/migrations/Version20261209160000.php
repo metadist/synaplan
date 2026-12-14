@@ -19,8 +19,9 @@ use Doctrine\Migrations\AbstractMigration;
  *
  * The append was the only write. This migration undoes it in memory, exactly as
  * the SQL did it: a `features` key the append created is dropped, and a
- * `tool_use` appended to an existing list is popped. When that row hashes to
- * the stored fingerprint, nothing else changed since the seed, and the
+ * `tool_use` appended to an existing list, the empty list included, is popped.
+ * When one of those rows hashes to the stored fingerprint, nothing else
+ * changed since the seed, and the
  * fingerprint is refreshed for the row as it stands. The next seed then rolls
  * the current catalog into the row, as for every other managed row, and keeps
  * `tool_use`, which the catalog now lists on these rows.
@@ -139,8 +140,14 @@ final class Version20261209160000 extends AbstractMigration
         }
 
         $current = $this->fingerprint($row, $json);
-        $seeded = $this->beforeTheAppend($json);
-        if ($stored === $current || null === $seeded || $stored !== $this->fingerprint($row, $seeded)) {
+        if ($stored === $current) {
+            return null;
+        }
+        $matches = array_filter(
+            $this->beforeTheAppend($json),
+            fn (array $seeded): bool => $stored === $this->fingerprint($row, $seeded),
+        );
+        if ([] === $matches) {
             return null;
         }
 
@@ -150,35 +157,36 @@ final class Version20261209160000 extends AbstractMigration
     }
 
     /**
-     * BJSON as it was before Version20260902120000 wrote it. That migration
-     * set `features: ["tool_use"]` where the key was missing and appended
-     * `tool_use` to a list that lacked it. A list that already held it was not
-     * written, so it is not undone either.
+     * BJSON as it may have been before Version20260902120000 wrote it. That
+     * migration set `features: ["tool_use"]` where the key was missing and
+     * appended `tool_use` to a list that lacked it, the empty list included, so
+     * `["tool_use"]` has two possible origins. A list that already held
+     * `tool_use` was not written, so it is not undone either.
      *
      * @param array<string, mixed> $json
      *
-     * @return array<string, mixed>|null
+     * @return list<array<string, mixed>>
      */
-    private function beforeTheAppend(array $json): ?array
+    private function beforeTheAppend(array $json): array
     {
         $features = $json['features'] ?? null;
         if (!is_array($features) || !array_is_list($features) || self::TOOL_USE !== end($features)) {
-            return null;
-        }
-
-        if ([self::TOOL_USE] === $features) {
-            unset($json['features']);
-
-            return $json;
+            return [];
         }
 
         array_pop($features);
         if (in_array(self::TOOL_USE, $features, true)) {
-            return null;
+            return [];
         }
-        $json['features'] = $features;
+        $appended = $json;
+        $appended['features'] = $features;
+        if ([] !== $features) {
+            return [$appended];
+        }
 
-        return $json;
+        unset($json['features']);
+
+        return [$json, $appended];
     }
 
     /**

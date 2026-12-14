@@ -22,6 +22,11 @@ vi.mock('@/services/api/authedFetch', () => ({
   authedFetch: vi.fn(),
 }))
 
+const importPluginEntry = vi.fn()
+vi.mock('@/services/pluginEntry', () => ({
+  importPluginEntry: (url: string) => importPluginEntry(url),
+}))
+
 import PluginView from '@/views/PluginView.vue'
 
 async function mountView(pluginName: string) {
@@ -47,6 +52,8 @@ async function mountView(pluginName: string) {
 describe('PluginView', () => {
   beforeEach(() => {
     plugins.length = 0
+    importPluginEntry.mockReset()
+    importPluginEntry.mockRejectedValue(new Error('no module'))
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
@@ -78,5 +85,55 @@ describe('PluginView', () => {
 
     expect(wrapper.get('[data-testid="section-header"]').text()).toBe('Plugin')
     expect(wrapper.text()).toContain('Plugin not found or not enabled for your account')
+  })
+
+  it('mounts the plugin again with its Admin view, then its Apps view, on one page', async () => {
+    plugins.push({ name: 'synascriber', displayName: 'Meeting notes' })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('no locale')))
+    const mountPlugin = vi.fn()
+    importPluginEntry.mockResolvedValue({ default: { mount: mountPlugin } })
+
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/plugins/:pluginName', component: PluginView },
+        {
+          path: '/admin/plugins/:pluginName',
+          component: PluginView,
+          meta: { requiresAdmin: true },
+        },
+      ],
+    })
+    await router.push('/plugins/synascriber')
+    await router.isReady()
+    mount(PluginView, {
+      global: {
+        plugins: [router],
+        stubs: {
+          MainLayout: { template: '<div><slot /></div>' },
+          PageHeader: { props: ['title', 'subtitle'], template: '<h1>{{ title }}</h1>' },
+        },
+      },
+    })
+    const lastView = () => mountPlugin.mock.calls.at(-1)?.[1].view
+
+    await vi.waitFor(() => expect(lastView()).toBe('user'))
+    await router.push('/admin/plugins/synascriber')
+    await vi.waitFor(() => expect(lastView()).toBe('admin'))
+    await router.push('/plugins/synascriber')
+    await vi.waitFor(() => expect(lastView()).toBe('user'))
+    expect(mountPlugin).toHaveBeenCalledTimes(3)
+
+    // The plugin's in-app link moves the router; an address off this app does not.
+    const ctx = mountPlugin.mock.calls.at(-1)?.[1] as { navigate: (path: string) => void }
+    ctx.navigate('/admin/plugins/synascriber')
+    await vi.waitFor(() =>
+      expect(router.currentRoute.value.path).toBe('/admin/plugins/synascriber')
+    )
+    ctx.navigate('//elsewhere.example/admin')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/admin/plugins/synascriber')
+    vi.unstubAllGlobals()
   })
 })

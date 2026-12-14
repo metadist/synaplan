@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Model\FileTypes;
 use App\Repository\FileRepository;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -129,17 +130,6 @@ class File
         self::VECTOR_STATE_FAILED,
         self::VECTOR_STATE_NOT_APPLICABLE,
         self::VECTOR_STATE_STALE,
-    ];
-
-    /**
-     * File types (extensions / handler kinds) that are media and therefore not
-     * RAG documents - their vector state is {@see self::VECTOR_STATE_NOT_APPLICABLE}.
-     */
-    public const MEDIA_TYPES = [
-        'image', 'video', 'audio',
-        'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic', 'heif',
-        'mp4', 'webm', 'mov', 'avi', 'mkv',
-        'mp3', 'wav', 'ogg', 'm4a',
     ];
 
     #[ORM\Id]
@@ -758,7 +748,10 @@ class File
      */
     public function isMedia(): bool
     {
-        return in_array(strtolower($this->fileType), self::MEDIA_TYPES, true)
+        $type = strtolower($this->fileType);
+
+        return in_array($type, ['image', 'video', 'audio'], true)
+            || FileTypes::isRagMedia($type)
             || 'generated' === $this->source && null !== $this->originKind && 'document' !== $this->originKind;
     }
 

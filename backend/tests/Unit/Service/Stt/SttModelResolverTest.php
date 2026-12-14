@@ -6,14 +6,20 @@ namespace App\Tests\Unit\Service\Stt;
 
 use App\Entity\Model;
 use App\Repository\ModelRepository;
+use App\Service\Iam\Policy\GroupPolicyService;
+use App\Service\Iam\Policy\ModelAllowListGuard;
+use App\Service\Iam\Policy\ModelNotAllowedException;
 use App\Service\ModelConfigService;
 use App\Service\Stt\Exception\SttModelNotFoundException;
 use App\Service\Stt\SttModelResolver;
+use App\Tests\Support\OpenAiGatewayDoubles;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 final class SttModelResolverTest extends TestCase
 {
+    use OpenAiGatewayDoubles;
+
     private ModelRepository&MockObject $models;
     private ModelConfigService&MockObject $config;
     private SttModelResolver $resolver;
@@ -22,7 +28,7 @@ final class SttModelResolverTest extends TestCase
     {
         $this->models = $this->createMock(ModelRepository::class);
         $this->config = $this->createMock(ModelConfigService::class);
-        $this->resolver = new SttModelResolver($this->models, $this->config);
+        $this->resolver = new SttModelResolver($this->models, $this->config, $this->openAllowList());
     }
 
     public function testResolveByRequestedIdentity(): void
@@ -39,6 +45,18 @@ final class SttModelResolverTest extends TestCase
         $this->assertSame('whisper', $resolved['provider']);
         $this->assertSame('whisper', $resolved['providerModelId']);
         $this->assertSame(330, $resolved['model_id']);
+    }
+
+    public function testANamedModelOutsideTheAllowListIsRefused(): void
+    {
+        $policy = $this->createStub(GroupPolicyService::class);
+        $policy->method('isModelAllowed')->willReturn(false);
+        $this->models->method('findActiveByTagAndIdentity')->willReturn($this->sttModel(330, 'whisper', 'Whisper'));
+        $resolver = new SttModelResolver($this->models, $this->config, new ModelAllowListGuard($policy, $this->config));
+
+        $this->expectException(ModelNotAllowedException::class);
+
+        $resolver->resolve('whisper', 7);
     }
 
     public function testResolveFallsBackToSound2TextDefault(): void
@@ -114,7 +132,7 @@ final class SttModelResolverTest extends TestCase
                 $this->sttModel(330, 'whisper', 'Whisper'),
             ]);
 
-        $list = $this->resolver->listModels();
+        $list = $this->resolver->listModels(7);
 
         $this->assertCount(1, $list);
         $this->assertSame('whisper', $list[0]['id']);

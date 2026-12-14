@@ -20,7 +20,7 @@ class Subscription
     private string $name;
 
     #[ORM\Column(name: 'BLEVEL', length: 32)]
-    private string $level; // NEW, PRO, TEAM, BUSINESS
+    private string $level; // A paid level of AccountLevel: EDU, CORE, PRO, LPRO, TEAM, BUSINESS
 
     #[ORM\Column(name: 'BPRICE_MONTHLY', type: 'decimal', precision: 10, scale: 2)]
     private string $priceMonthly;

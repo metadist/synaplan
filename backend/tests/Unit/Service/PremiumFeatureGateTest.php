@@ -6,8 +6,10 @@ namespace App\Tests\Unit\Service;
 
 use App\Entity\User;
 use App\Exception\ApiKeyPlanRequiredException;
+use App\Repository\ConfigRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -59,7 +61,7 @@ final class PremiumFeatureGateTest extends TestCase
 
     public function testPlaceholderStripeConfigCountsAsNoBilling(): void
     {
-        $gate = new PremiumFeatureGate(new BillingService('sk_test_your_key_here', 'price_xxx'));
+        $gate = new PremiumFeatureGate(new BillingService('sk_test_your_key_here', new StripePriceMap(['PRO' => 'price_xxx'])));
 
         self::assertTrue($gate->isUnlockedFor($this->user('NEW')));
     }
@@ -69,6 +71,19 @@ final class PremiumFeatureGateTest extends TestCase
         self::assertTrue($this->gate(billingEnabled: true, gateFlag: true)->isCostBudgetEnforced());
         self::assertFalse($this->gate(billingEnabled: true, gateFlag: false)->isCostBudgetEnforced());
         self::assertFalse($this->gate(billingEnabled: false, gateFlag: true)->isCostBudgetEnforced());
+    }
+
+    public function testSavedConfigReplacesTheEnvironmentFlag(): void
+    {
+        self::assertTrue($this->gate(billingEnabled: true, gateFlag: false, consultConfig: true, stored: 'true')->isCostBudgetEnforced());
+        self::assertFalse($this->gate(billingEnabled: true, gateFlag: true, consultConfig: true, stored: 'false')->isCostBudgetEnforced());
+        self::assertFalse($this->gate(billingEnabled: false, gateFlag: false, consultConfig: true, stored: 'true')->isCostBudgetEnforced());
+    }
+
+    public function testMissingConfigRowKeepsTheEnvironmentFlag(): void
+    {
+        self::assertTrue($this->gate(billingEnabled: true, gateFlag: true, consultConfig: true, stored: null)->isCostBudgetEnforced());
+        self::assertFalse($this->gate(billingEnabled: true, gateFlag: false, consultConfig: true, stored: '')->isCostBudgetEnforced());
     }
 
     public function testAnAdministratorsSessionDoesNotEndSomeoneElsesAccount(): void
@@ -83,7 +98,7 @@ final class PremiumFeatureGateTest extends TestCase
         $stack = new RequestStack();
         $stack->push($request);
 
-        $gate = new PremiumFeatureGate(new BillingService('sk_live_test', 'price_1RealPro'), false, $stack);
+        $gate = new PremiumFeatureGate(new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro'])), false, $stack);
 
         $gate->assertApiKeysAllowed($target);
         self::assertSame(1, $target->getMailboxGeneration());
@@ -100,7 +115,7 @@ final class PremiumFeatureGateTest extends TestCase
         $request->attributes->set('access_token_mbg', 0);
         $stack = new RequestStack();
         $stack->push($request);
-        $gate = new PremiumFeatureGate(new BillingService('sk_live_test', 'price_1RealPro'), false, $stack);
+        $gate = new PremiumFeatureGate(new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro'])), false, $stack);
 
         $this->expectException(ApiKeyPlanRequiredException::class);
         $gate->assertApiKeysAllowed($owner);
@@ -114,13 +129,25 @@ final class PremiumFeatureGateTest extends TestCase
         self::assertFalse($gate->isPaidLevel('new'));
     }
 
-    private function gate(bool $billingEnabled, bool $gateFlag = false): PremiumFeatureGate
-    {
+    private function gate(
+        bool $billingEnabled,
+        bool $gateFlag = false,
+        bool $consultConfig = false,
+        ?string $stored = null,
+    ): PremiumFeatureGate {
+        $config = null;
+        if ($consultConfig) {
+            $config = $this->createStub(ConfigRepository::class);
+            $config->method('getValue')->willReturn($stored);
+        }
+
         return new PremiumFeatureGate(
             $billingEnabled
-                ? new BillingService('sk_live_test', 'price_1RealPro')
-                : new BillingService('', ''),
+                ? new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro']))
+                : new BillingService('', new StripePriceMap([])),
             $gateFlag,
+            null,
+            $config,
         );
     }
 

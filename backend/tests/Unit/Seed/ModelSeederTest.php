@@ -10,6 +10,8 @@ use App\Seed\ModelSeeder;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
 
 /**
  * Drives ModelSeeder's per-row decision logic against a mocked Connection so we
@@ -37,7 +39,7 @@ final class ModelSeederTest extends TestCase
     public function testInsertsCatalogRowsWhenDatabaseIsEmpty(): void
     {
         $connection = $this->buildConnection(existing: [], expectedWrites: count(ModelCatalog::all()));
-        $seeder = new ModelSeeder($connection, 'prod');
+        $seeder = new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore()));
 
         $result = $seeder->seed();
 
@@ -71,7 +73,7 @@ final class ModelSeederTest extends TestCase
             }
         });
 
-        (new ModelSeeder($connection, $environment))->seed();
+        (new ModelSeeder($connection, $environment, new LockFactory(new InMemoryStore())))->seed();
 
         $this->assertSame($seeded, in_array(ModelSeeder::RESEARCH_TEST_MODEL['id'], $ids, true));
     }
@@ -91,7 +93,7 @@ final class ModelSeederTest extends TestCase
         }
 
         $connection = $this->buildConnection(existing: $existing, expectedWrites: 0);
-        $seeder = new ModelSeeder($connection, 'prod');
+        $seeder = new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore()));
 
         $result = $seeder->seed();
 
@@ -117,7 +119,7 @@ final class ModelSeederTest extends TestCase
         $existing[0] = $this->stampFingerprint($stale);
 
         $connection = $this->buildConnection(existing: $existing, expectedWrites: 1);
-        $seeder = new ModelSeeder($connection, 'prod');
+        $seeder = new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore()));
 
         $result = $seeder->seed();
 
@@ -141,7 +143,7 @@ final class ModelSeederTest extends TestCase
         $existing[0]['priceIn'] = 7.77;
 
         $connection = $this->buildConnection(existing: $existing, expectedWrites: 0);
-        $seeder = new ModelSeeder($connection, 'prod');
+        $seeder = new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore()));
 
         $result = $seeder->seed();
 
@@ -170,7 +172,7 @@ final class ModelSeederTest extends TestCase
         }
 
         $connection = $this->buildConnection(existing: $existing, expectedWrites: 0);
-        $result = (new ModelSeeder($connection, 'prod'))->seed();
+        $result = (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
 
         $this->assertSame(0, $result->updated);
         $this->assertSame(0, $result->preserved);
@@ -205,7 +207,7 @@ final class ModelSeederTest extends TestCase
                 $writtenPrice = $params[7];
             },
         );
-        $result = (new ModelSeeder($connection, 'prod'))->seed();
+        $result = (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
 
         $this->assertSame(1, $result->updated);
         $this->assertSame(0, $result->preserved);
@@ -239,7 +241,7 @@ final class ModelSeederTest extends TestCase
                 $written = $params;
             },
         );
-        $result = (new ModelSeeder($connection, 'prod'))->seed();
+        $result = (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
 
         $this->assertSame(1, $result->updated);
         $this->assertSame(0, $result->preserved);
@@ -251,7 +253,7 @@ final class ModelSeederTest extends TestCase
 
     public function testPinnedCatalogPriceWinsOverAPriceOnlyDrift(): void
     {
-        $seeder = new ModelSeeder($this->createStub(Connection::class), 'prod');
+        $seeder = new ModelSeeder($this->createStub(Connection::class), 'prod', new LockFactory(new InMemoryStore()));
         $decide = new \ReflectionMethod(ModelSeeder::class, 'decideAction');
         $catalog = $this->pricedCatalogRow(ModelCatalog::all());
         $existing = $this->stampFingerprint($catalog);
@@ -276,7 +278,7 @@ final class ModelSeederTest extends TestCase
         $existing = $this->seedExistingFromCatalog([$target['id'] => $legacy]);
 
         $connection = $this->buildConnection(existing: $existing, expectedWrites: 1);
-        $seeder = new ModelSeeder($connection, 'prod');
+        $seeder = new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore()));
 
         $result = $seeder->seed();
 
@@ -297,12 +299,299 @@ final class ModelSeederTest extends TestCase
         $existing = $this->seedExistingFromCatalog([$target['id'] => $legacy]);
 
         $connection = $this->buildConnection(existing: $existing, expectedWrites: 0);
-        $seeder = new ModelSeeder($connection, 'prod');
+        $seeder = new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore()));
 
         $result = $seeder->seed();
 
         $this->assertSame(1, $result->preserved);
         $this->assertSame(0, $result->updated);
+        $this->assertSame([], $result->notes, 'the same model with another price is an edit; it stays where it is');
+    }
+
+    /**
+     * An administrator added a model, and it took the id a later release
+     * gave a catalog model. Both stay: the catalog model is added under the
+     * next free id, and the administrator's row is not touched.
+     */
+    public function testACatalogModelWhoseIdIsTakenIsAddedUnderAFreeId(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $writes = [];
+        $connection = $this->buildConnection(
+            existing: $this->seedExistingFromCatalog([$target['id'] => $this->handAddedModel($target['id'])]),
+            expectedWrites: 1,
+            onWrite: static function (array $params) use (&$writes): void {
+                $writes[] = $params;
+            },
+        );
+        // @phpstan-ignore-next-line method.notFound
+        $connection->method('lastInsertId')->willReturn(4711);
+
+        $result = (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
+
+        $this->assertSame(1, $result->inserted);
+        $this->assertSame(0, $result->preserved);
+        $this->assertNull($writes[0][0], 'no id is named, so the database gives the next free one');
+        $this->assertSame($target['providerId'], $writes[0][6]);
+        $this->assertSame([
+            sprintf(
+                'Id %d holds Hand-added model (Ollama, chat), so %s (%s, %s) was added under id 4711.',
+                $target['id'],
+                $target['name'],
+                $target['service'],
+                $target['tag'],
+            ),
+        ], $result->notes);
+    }
+
+    /**
+     * On the next run the catalog model is found by what it is, under the id
+     * it got. Nothing is inserted a second time.
+     */
+    public function testACatalogModelUnderAnotherIdIsFoundAgain(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $existing = $this->seedExistingFromCatalog([$target['id'] => $this->handAddedModel($target['id'])]);
+        $existing[] = $this->seededUnder(4711, $target);
+        $connection = $this->buildConnection(existing: $existing, expectedWrites: 0);
+
+        $result = (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
+
+        $this->assertSame(0, $result->inserted);
+        $this->assertSame(0, $result->preserved);
+        $this->assertSame(count(ModelCatalog::all()), $result->skipped);
+        $this->assertSame([], $result->notes);
+    }
+
+    /**
+     * A catalog change reaches the model under the id it has here, and never
+     * the other model that holds the catalog's id.
+     */
+    public function testACatalogChangeReachesAModelUnderAnotherId(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $existing = $this->seedExistingFromCatalog([$target['id'] => $this->handAddedModel($target['id'])]);
+        $existing[] = $this->seededUnder(4711, array_merge($target, ['priceIn' => 999.99]));
+        $writes = [];
+        $connection = $this->buildConnection(
+            existing: $existing,
+            expectedWrites: 1,
+            onWrite: static function (array $params) use (&$writes): void {
+                $writes[] = $params;
+            },
+        );
+
+        $result = (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
+
+        $this->assertSame(1, $result->updated);
+        $this->assertSame(4711, $writes[0][0]);
+        $this->assertSame($target['providerId'], $writes[0][6]);
+    }
+
+    /**
+     * A catalog row an administrator renamed to another model keeps its
+     * fingerprint: the catalog wrote it once, so it is that row, edited, and
+     * no second row is added.
+     */
+    public function testAnEditedCatalogRowStaysTheCatalogsRow(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $edited = $this->stampFingerprint($target);
+        $edited['providerId'] = 'another-model';
+        $connection = $this->buildConnection(existing: $this->seedExistingFromCatalog([$target['id'] => $edited]), expectedWrites: 0);
+
+        $result = (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
+
+        $this->assertSame(1, $result->preserved);
+        $this->assertSame(0, $result->inserted);
+        $this->assertSame([], $result->notes);
+    }
+
+    /**
+     * A new release brings two catalog rows; a hand-added model holds the
+     * first one's id, and the second one's id is the next free number. The
+     * insert without an id would take that number, so it has to come last.
+     */
+    public function testACatalogModelAddedUnderAFreeIdNeverTakesAnotherCatalogRowsId(): void
+    {
+        $catalog = ModelCatalog::all();
+        [$first, $second] = [$catalog[0], $catalog[1]];
+        $existing = array_values(array_filter(
+            $this->seedExistingFromCatalog([$first['id'] => $this->handAddedModel($first['id'])]),
+            static fn (array $row): bool => $row['id'] !== $second['id'],
+        ));
+        $writes = [];
+        $connection = $this->buildConnection(
+            existing: $existing,
+            expectedWrites: 2,
+            onWrite: static function (array $params) use (&$writes): void {
+                $writes[] = $params;
+            },
+        );
+
+        $result = (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
+
+        $this->assertSame(2, $result->inserted);
+        $this->assertSame($second['id'], $writes[0][0], 'the row with a free id is written at it first');
+        $this->assertNull($writes[1][0], 'then the one whose id is taken, under the next free id');
+        $this->assertSame($first['providerId'], $writes[1][6]);
+    }
+
+    /**
+     * The row at a catalog entry's id belongs to another entry: an earlier
+     * run put that model there because its own id was taken. The entry does
+     * not take the row over; it is added under a free id.
+     */
+    public function testARowMarkedAsAnotherCatalogEntryIsNotTakenOver(): void
+    {
+        $catalog = ModelCatalog::all();
+        [$first, $second] = [$catalog[0], $catalog[1]];
+        $existing = $this->seedExistingFromCatalog([
+            $first['id'] => $this->handAddedModel($first['id']),
+            $second['id'] => $this->seededUnder($second['id'], $first),
+        ]);
+        $writes = [];
+        $connection = $this->buildConnection(
+            existing: $existing,
+            expectedWrites: 1,
+            onWrite: static function (array $params) use (&$writes): void {
+                $writes[] = $params;
+            },
+        );
+
+        $result = (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
+
+        $this->assertSame(1, $result->inserted);
+        $this->assertSame(0, $result->updated, 'the first model keeps the row it has');
+        $this->assertNull($writes[0][0]);
+        $this->assertSame($second['providerId'], $writes[0][6]);
+    }
+
+    /**
+     * An administrator renamed a model that sits under another id than the
+     * catalog names. Its mark still says which catalog entry it is, so no
+     * second copy is added.
+     */
+    public function testARenamedModelUnderAnotherIdIsStillFound(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $renamed = $this->seededUnder(4711, $target);
+        $renamed['providerId'] = 'renamed-by-admin';
+        $existing = $this->seedExistingFromCatalog([$target['id'] => $this->handAddedModel($target['id'])]);
+        $existing[] = $renamed;
+        $connection = $this->buildConnection(existing: $existing, expectedWrites: 0);
+
+        $result = (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
+
+        $this->assertSame(0, $result->inserted);
+        $this->assertSame(1, $result->preserved);
+    }
+
+    /**
+     * The first release that added models under another id wrote no mark.
+     * Such a row is marked on the next run and kept, with its id and whatever
+     * an administrator set on it; the model is not added a second time.
+     */
+    public function testAModelAddedBeforeMarksExistedIsMarkedAndKept(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $existing = $this->seedExistingFromCatalog([$target['id'] => $this->handAddedModel($target['id'])]);
+        $existing[] = $this->stampFingerprint(array_merge($target, ['id' => 4711]));
+        $statements = [];
+        $connection = $this->createMock(Connection::class);
+        $connection->method('fetchAllAssociative')->willReturn(array_map([$this, 'toDbRow'], $existing));
+        $connection->expects($this->once())->method('executeStatement')
+            ->willReturnCallback(static function (string $sql, array $params = []) use (&$statements): int {
+                $statements[] = [$sql, $params];
+
+                return 1;
+            });
+
+        $result = (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
+
+        $this->assertSame(0, $result->inserted);
+        $this->assertSame(count(ModelCatalog::all()), $result->skipped);
+        $this->assertStringContainsString('JSON_SET', $statements[0][0]);
+        $this->assertSame(['path' => '$.'.ModelCatalog::ORIGIN_KEY, 'entry' => $target['id'], 'id' => 4711], $statements[0][1]);
+    }
+
+    /**
+     * A row at the catalog's id that is the catalog's wins over a marked copy
+     * elsewhere, as it does for every key lookup.
+     */
+    public function testTheRowAtTheCatalogsIdWinsOverAMarkedCopy(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $existing = $this->seedExistingFromCatalog([$target['id'] => $this->stampFingerprint(array_merge($target, ['priceIn' => 999.99]))]);
+        $existing[] = $this->seededUnder(4711, $target);
+        $writes = [];
+        $connection = $this->buildConnection(
+            existing: $existing,
+            expectedWrites: 1,
+            onWrite: static function (array $params) use (&$writes): void {
+                $writes[] = $params;
+            },
+        );
+
+        (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
+
+        $this->assertSame($target['id'], $writes[0][0], 'the catalog change goes to the row keys resolve to');
+    }
+
+    public function testAModelAddedUnderAnotherIdIsMarkedWithItsCatalogEntry(): void
+    {
+        $target = ModelCatalog::all()[0];
+        $json = [];
+        $connection = $this->buildConnection(
+            existing: $this->seedExistingFromCatalog([$target['id'] => $this->handAddedModel($target['id'])]),
+            expectedWrites: 1,
+            onWrite: static function (array $params) use (&$json): void {
+                $json = json_decode((string) $params[15], true, flags: \JSON_THROW_ON_ERROR);
+            },
+        );
+
+        (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
+
+        $this->assertSame($target['id'], $json[ModelCatalog::ORIGIN_KEY]);
+    }
+
+    /**
+     * The row of a catalog model as the seeder writes it under another id
+     * than the catalog names: fingerprint and mark of its catalog entry.
+     *
+     * @param array<string, mixed> $catalogRow
+     *
+     * @return array<string, mixed>
+     */
+    private function seededUnder(int $id, array $catalogRow): array
+    {
+        $row = $this->stampFingerprint(array_merge($catalogRow, ['id' => $id]));
+        $row['json'][ModelCatalog::ORIGIN_KEY] = (int) ModelCatalog::find(
+            strtolower($catalogRow['service']).':'.strtolower(str_replace(':', '-', $catalogRow['providerId'])).':'.$catalogRow['tag'],
+        )[0]['id'];
+
+        return $row;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function handAddedModel(int $id): array
+    {
+        return [
+            'id' => $id,
+            'service' => 'Ollama',
+            'name' => 'Hand-added model',
+            'tag' => 'chat',
+            'providerId' => 'hand-added:7b',
+            'priceIn' => 0.0,
+            'inUnit' => 'per1M',
+            'priceOut' => 0.0,
+            'outUnit' => 'per1M',
+            'quality' => 5,
+            'rating' => 0,
+            'json' => ['description' => 'Added in Admin → Models'],
+        ];
     }
 
     /**

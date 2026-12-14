@@ -7,6 +7,7 @@ namespace App\AI\Messages;
 use App\AI\Catalog\ProviderCatalog;
 use App\AI\Credential\TurnCredentialResolver;
 use App\AI\Credential\UserProviderKeyResolver;
+use App\AI\Messages\Tools\GatewayRunPayer;
 use App\AI\Messages\Tools\GatewayToolCatalog;
 use App\AI\Messages\Tools\GatewayToolLoop;
 use App\AI\Messages\Tools\WebFetchPolicy;
@@ -21,6 +22,8 @@ use App\Model\ModelCatalog;
 use App\Repository\ModelRepository;
 use App\Service\Agent\AgentConfig;
 use App\Service\Agent\AgentRuntimeResolver;
+use App\Service\Api\GatewayErrorMapper;
+use App\Service\Api\RequestFields;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Desktop\DesktopAgentConfig;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
@@ -85,7 +88,8 @@ use Symfony\Contracts\Service\Attribute\Required;
  *         images_omitted: int
  *     },
  *     context_hash: string|null,
- *     debug: bool
+ *     debug: bool,
+ *     activity?: bool
  * }
  * @phpstan-type GatewayError array{
  *     ok: false,
@@ -166,17 +170,16 @@ final class MessagesGateway
         }
 
         $rawBody = $request->getContent();
+        if (RequestFields::bodyTooLarge($rawBody)) {
+            return $this->err(413, 'request_too_large', 'The request body may be at most 50 MB.');
+        }
         $decoded = json_decode($rawBody, true);
         if (!\is_array($decoded)) {
             return $this->err(400, 'invalid_request_error', 'Invalid JSON body.');
         }
-
-        if (!isset($decoded['messages']) || !\is_array($decoded['messages']) || [] === $decoded['messages']) {
-            return $this->err(400, 'invalid_request_error', 'messages is required and must be a non-empty array.');
-        }
-
-        if (!isset($decoded['max_tokens'])) {
-            return $this->err(400, 'invalid_request_error', 'max_tokens is required.');
+        $invalid = MessagesRequestRules::refusal($decoded, $request->headers->get('anthropic-beta'));
+        if (null !== $invalid) {
+            return $this->err(400, 'invalid_request_error', $invalid);
         }
 
         $rateLimitCheck = $this->rateLimitService->checkLimit($user, 'MESSAGES');
@@ -204,20 +207,10 @@ final class MessagesGateway
             $filledOmittedModel = false;
         }
         if (null === $resolved) {
-            $suggestions = $this->modelResolver->listResolvableAnthropicModelIds();
-            $hint = [] === $suggestions
-                ? 'No active Anthropic models are configured.'
-                : 'Resolvable Anthropic models: '.implode(', ', array_slice($suggestions, 0, 20));
-
-            return $this->err(
-                404,
-                'not_found_error',
-                sprintf(
-                    'The model `%s` does not exist or is not available on this Synaplan instance. %s',
-                    $modelString ?? '(none)',
-                    $hint,
-                ),
-            );
+            return $this->err(404, 'not_found_error', $this->modelResolver->notFoundMessage($modelString, $user->getId()));
+        }
+        if (!$filledOmittedModel && $this->modelResolver->isOutsideAllowList($user->getId(), $resolved)) {
+            return $this->err(403, 'permission_error', $this->modelResolver->refusalMessage($user->getId(), $resolved));
         }
 
         $requestBody = $decoded;
@@ -276,7 +269,7 @@ final class MessagesGateway
                 return $this->err(
                     403,
                     'permission_error',
-                    'Using your own provider API key requires at least the Pro plan. Upgrade your Synaplan subscription to keep using BYO keys.',
+                    'Using your own provider API key requires a paid plan. Upgrade your Synaplan subscription to keep using BYO keys.',
                 );
             }
         } elseif (!$budget['allowed']) {
@@ -306,7 +299,7 @@ final class MessagesGateway
             );
         }
 
-        $stream = (bool) ($decoded['stream'] ?? false);
+        $stream = true === ($decoded['stream'] ?? false);
 
         // Alias rewrite: if the resolved provider model id differs from the
         // requested string, rewrite `model` so the upstream receives a real id.
@@ -320,7 +313,7 @@ final class MessagesGateway
             $requestBody,
             $resolved['provider'],
             $this->config->webFetchMode($user->getId()),
-            $request->headers->get('anthropic-beta'),
+            AnthropicBetaHeader::forKey($request->headers->get('anthropic-beta'), $credential['source']),
             $this->config->webFetchMaxPerTurn($user->getId()),
         );
         $requestBody = $webFetch['body'];
@@ -356,10 +349,8 @@ final class MessagesGateway
 
         $contextHash = null;
         $contextOverride = $request->headers->get('x-synaplan-context');
+        // `x-synaplan-context: off` may narrow the admin switch; `on` cannot widen it.
         $injectContext = $this->config->isContextInjectionEnabled($user->getId());
-        if ('on' === strtolower((string) $contextOverride)) {
-            $injectContext = true;
-        }
         // Desktop headers are an explicit per-request pin, not a bypass of
         // CONTEXT_INJECTION_ENABLED. Ambient memories stay behind that flag.
         // An explicit knowledge folder (or recipe folders) still searches RAG
@@ -446,7 +437,7 @@ final class MessagesGateway
      *
      * @return GatewaySuccess|GatewayError
      */
-    public function executeComplete(array $prepared, User $user): array
+    public function executeComplete(array $prepared, User $user, ?string $requestId = null): array
     {
         $translator = $this->pickTranslator($prepared['resolved']['provider']);
         if (null === $translator) {
@@ -465,6 +456,7 @@ final class MessagesGateway
                     $user,
                     $prepared['tool_catalog'],
                     $prepared['replaced_server_tools'],
+                    GatewayRunPayer::of($prepared['resolved']['model_id'], $prepared['key_source']),
                 );
             } else {
                 $result = $pipelined->complete($prepared['request_body'], $prepared['translator_context']);
@@ -474,8 +466,9 @@ final class MessagesGateway
                 'error' => $e->getMessage(),
                 'user_id' => $user->getId(),
             ]);
+            $error = GatewayErrorMapper::fromThrowable($e, $requestId);
 
-            return $this->err(502, 'api_error', 'Upstream request failed: '.$e->getMessage());
+            return $this->err($error->status, $error->anthropicType(), $error->message, $error->headers);
         }
 
         $status = $result['status'];
@@ -531,6 +524,8 @@ final class MessagesGateway
                 $prepared['tool_catalog'],
                 $capture,
                 $prepared['replaced_server_tools'],
+                true === ($prepared['activity'] ?? false),
+                GatewayRunPayer::of($prepared['resolved']['model_id'], $prepared['key_source']),
             );
         } else {
             $usage = $pipelined->stream($prepared['request_body'], $prepared['translator_context'], $capture);

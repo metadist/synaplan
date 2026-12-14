@@ -25,6 +25,7 @@ import {
   ChatBubbleLeftRightIcon,
   EyeIcon,
   FolderArrowDownIcon,
+  ShareIcon,
   TrashIcon,
 } from '@heroicons/vue/24/outline'
 
@@ -35,7 +36,7 @@ import {
  * never ship two icons (U9/U12).
  */
 export interface FileRowAction {
-  id: 'openInChat' | 'preview' | 'download' | 'sendToNotion' | 'move' | 'delete'
+  id: 'openInChat' | 'preview' | 'download' | 'sendToNotion' | 'share' | 'move' | 'delete'
   title: string
   testid?: string
   disabled?: boolean
@@ -53,6 +54,7 @@ const ACTION_ICONS = {
   download: ArrowDownTrayIcon,
   sendToNotion: (props: Record<string, unknown>) =>
     h(Icon, { ...props, icon: 'simple-icons:notion' }),
+  share: ShareIcon,
   move: FolderArrowDownIcon,
   delete: TrashIcon,
 } as const

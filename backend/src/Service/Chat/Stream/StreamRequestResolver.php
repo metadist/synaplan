@@ -7,6 +7,7 @@ namespace App\Service\Chat\Stream;
 use App\Entity\Prompt;
 use App\Entity\User;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Chat\Incognito\IncognitoSecret;
 use App\Service\Message\Processing\TurnHistoryLoader;
 use App\Service\Prompt\PromptService;
 use App\Service\RateLimitService;
@@ -148,6 +149,7 @@ final readonly class StreamRequestResolver
             ),
             incognito: $incognito,
             incognitoHistory: $history,
+            incognitoSession: $incognito ? IncognitoSecret::fromHeader($request->headers->get(IncognitoSecret::HEADER))?->hash : null,
             rateLimitError: $caller->isWidget() || $caller->isGuest() ? null : $this->rateLimitError($user),
         );
     }

@@ -19,7 +19,7 @@ final class OpenAiGatewayCodeExecutionToolTest extends TestCase
 {
     public function testToolAbsentWithoutScope(): void
     {
-        $snapshot = $this->catalog(false)->build($this->user(), []);
+        $snapshot = $this->catalog(false)->build($this->user(), [], OpenAiGatewayToolCatalog::SERVER_TOOLS);
 
         self::assertSame([], $snapshot['tools']);
     }
@@ -28,13 +28,13 @@ final class OpenAiGatewayCodeExecutionToolTest extends TestCase
     {
         self::assertArrayNotHasKey(
             CodeExecutionTool::NAME,
-            $this->catalog(false)->build($this->user(), [])['dispatch'],
+            $this->catalog(false)->build($this->user(), [], OpenAiGatewayToolCatalog::SERVER_TOOLS)['dispatch'],
         );
     }
 
     public function testToolPresentWithScope(): void
     {
-        $snapshot = $this->catalog(true)->build($this->user(), []);
+        $snapshot = $this->catalog(true)->build($this->user(), [], OpenAiGatewayToolCatalog::SERVER_TOOLS);
 
         self::assertSame(CodeExecutionTool::NAME, $snapshot['tools'][0]['function']['name']);
         self::assertArrayHasKey(CodeExecutionTool::NAME, $snapshot['dispatch']);

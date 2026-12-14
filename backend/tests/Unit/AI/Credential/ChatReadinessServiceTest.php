@@ -17,6 +17,7 @@ use App\Repository\ModelHealthRepository;
 use App\Repository\ModelRepository;
 use App\Repository\UserRepository;
 use App\Service\ModelConfigService;
+use App\Tests\Support\CatalogKeyModels;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -68,7 +69,7 @@ class ChatReadinessServiceTest extends TestCase
 
         return new ChatReadinessService(
             $this->providerRegistry,
-            new ProviderDefaultsService($this->configRepository, new ArrayAdapter(), new NullLogger(), new ProviderKeyCatalog(ProviderCatalog::builtIn()), ProviderCatalog::builtIn()),
+            new ProviderDefaultsService($this->configRepository, new ArrayAdapter(), new NullLogger(), new ProviderKeyCatalog(ProviderCatalog::builtIn()), ProviderCatalog::builtIn(), CatalogKeyModels::seeded($this->createStub(ModelRepository::class))),
             $modelConfigService,
             $this->modelRepository,
             $ollamaModelInventory,

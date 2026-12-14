@@ -1,14 +1,14 @@
 {
     "_comment": "Size ratchet ledger (tests/Architecture/SizeRatchetTest.php). Frozen offenders only; entries may shrink or disappear, never grow or be added. Regenerate with UPDATE_SIZE_RATCHET=1 and review the diff.",
     "recorded": "2026-10-14",
-    "updated": "2026-11-30",
+    "updated": "2026-12-11",
     "limits": {
         "fileLines": 800,
         "constructorParams": 10,
         "methodLines": 100
     },
     "counts": {
-        "fileLines": 47,
+        "fileLines": 46,
         "constructorParams": 63,
         "methodLines": 114
     },
@@ -27,12 +27,11 @@
         "src/Controller/AdminController.php": 1000,
         "src/Controller/AgentController.php": 921,
         "src/Controller/AuthController.php": 1246,
-        "src/Controller/ChatController.php": 1178,
+        "src/Controller/ChatController.php": 1174,
         "src/Controller/FeedbackController.php": 837,
         "src/Controller/FileController.php": 1887,
         "src/Controller/InboundEmailHandlerController.php": 824,
         "src/Controller/MessageController.php": 1125,
-        "src/Controller/OpenAICompatibleController.php": 851,
         "src/Controller/PromptController.php": 1869,
         "src/Controller/SubscriptionController.php": 1176,
         "src/Controller/WidgetController.php": 1585,
@@ -52,7 +51,6 @@
         "src/Service/Multitask/Execution/Runner/CodeRunRunner.php": 1132,
         "src/Service/Multitask/TaskPlanExecutor.php": 945,
         "src/Service/Notification/DiscordNotificationService.php": 1066,
-        "src/Service/RateLimitService.php": 866,
         "src/Service/Research/UrlContentService.php": 1258,
         "src/Service/Usage/UsageStatsService.php": 960,
         "src/Service/VectorSearch/QdrantClientDirect.php": 2000,
@@ -116,7 +114,6 @@
         "src/Service/Telegram/TelegramConversation.php::TelegramConversation": 20,
         "src/Service/Telegram/TelegramInboundService.php::TelegramInboundService": 12,
         "src/Service/Telegram/TelegramMediaJobDelivery.php::TelegramMediaJobDelivery": 13,
-        "src/Service/Tool/ApprovalService.php::ApprovalService": 11,
         "src/Service/Voice/VoiceLiveSessionService.php::VoiceLiveSessionService": 21,
         "src/Service/Widget/WidgetSummaryService.php::WidgetSummaryService": 12,
         "src/Service/Widget/WordPressIntegrationService.php::WordPressIntegrationService": 11

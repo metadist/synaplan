@@ -207,8 +207,12 @@ abstract class AbstractChatCompletionsCloudProvider implements ChatProviderInter
                     ]);
                 }
 
-                if (isset($response->choices[0]->delta->content)) {
-                    $callback($response->choices[0]->delta->content);
+                // OpenRouter sends `content: ""` beside every reasoning delta.
+                // Passed on, each one would end the reasoning block, and the
+                // answer would carry one block per reasoning token.
+                $content = $response->choices[0]->delta->content ?? null;
+                if (null !== $content && '' !== $content) {
+                    $callback($content);
                 }
 
                 $this->emitChatCompletionsToolDeltas($responseArray['choices'][0] ?? [], $callback);
@@ -331,6 +335,7 @@ abstract class AbstractChatCompletionsCloudProvider implements ChatProviderInter
         if (isset($options['temperature'])) {
             $request['temperature'] = $options['temperature'];
         }
+        $request += ChatSamplingFields::chatCompletions($options, $this->chatSamplingFields());
 
         if ($stream) {
             $request['stream'] = true;
@@ -343,6 +348,17 @@ abstract class AbstractChatCompletionsCloudProvider implements ChatProviderInter
         }
 
         return $this->applyChatCompletionsToolOptions($request, $options);
+    }
+
+    /**
+     * The optional sampling fields this upstream documents
+     * ({@see ChatSamplingFields}). Narrow it where an upstream rejects one.
+     *
+     * @return list<string>
+     */
+    protected function chatSamplingFields(): array
+    {
+        return ChatSamplingFields::CHAT_COMPLETIONS;
     }
 
     /**

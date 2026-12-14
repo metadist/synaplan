@@ -1,0 +1,122 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "Systran/faster-whisper-large-v3",
+      "object": "model",
+      "created": 1795994923,
+      "owned_by": "tensorix",
+      "quantization": "fp16",
+      "mode": "audio_transcription"
+    },
+    {
+      "id": "chatterbox-turbo",
+      "object": "model",
+      "created": 1795994923,
+      "owned_by": "tensorix",
+      "quantization": "fp32",
+      "mode": "audio_speech"
+    },
+    {
+      "id": "qwen/qwen3-embedding-8b",
+      "object": "model",
+      "created": 1795821808,
+      "owned_by": "tensorix",
+      "quantization": "bf16",
+      "mode": "embedding",
+      "context_window": 40960,
+      "max_input_tokens": 40960,
+      "pricing": {
+        "input_usd_per_million": 0.02,
+        "output_usd_per_million": 0,
+        "cached_input_usd_per_million": 0.02,
+        "reasoning_usd_per_million": 0,
+        "reasoning_pricing": {
+          "mode": "included_in_output",
+          "note": "Reasoning tokens are part of the output tokens. They bill at the output rate. There is no extra reasoning charge."
+        }
+      }
+    },
+    {
+      "id": "qwen/qwen4-35b-a3b",
+      "object": "model",
+      "created": 1796374203,
+      "owned_by": "tensorix",
+      "quantization": "fp8",
+      "mode": "chat",
+      "context_window": 1048576,
+      "max_input_tokens": 1048576,
+      "max_output_tokens": 64000,
+      "default_max_output_tokens": 64000,
+      "supports_vision": true,
+      "supports_video_input": true,
+      "supports_function_calling": true,
+      "supports_tool_choice": true,
+      "supports_reasoning": true,
+      "supports_prompt_caching": true,
+      "pricing": {
+        "input_usd_per_million": 0.06,
+        "output_usd_per_million": 0.36,
+        "cached_input_usd_per_million": 0.003,
+        "reasoning_usd_per_million": 0,
+        "reasoning_pricing": {
+          "mode": "included_in_output",
+          "note": "Reasoning tokens are part of the output tokens. They bill at the output rate. There is no extra reasoning charge."
+        }
+      }
+    },
+    {
+      "id": "z-ai/glm-5.3",
+      "object": "model",
+      "created": 1795821808,
+      "owned_by": "tensorix",
+      "quantization": "fp8",
+      "mode": "chat",
+      "context_window": 1048576,
+      "max_input_tokens": 1048576,
+      "max_output_tokens": 64000,
+      "default_max_output_tokens": 64000,
+      "supports_function_calling": true,
+      "supports_tool_choice": true,
+      "supports_reasoning": true,
+      "supports_prompt_caching": true,
+      "pricing": {
+        "input_usd_per_million": 1.75,
+        "output_usd_per_million": 4.5,
+        "cached_input_usd_per_million": 0.4375,
+        "reasoning_usd_per_million": 0,
+        "reasoning_pricing": {
+          "mode": "included_in_output",
+          "note": "Reasoning tokens are part of the output tokens. They bill at the output rate. There is no extra reasoning charge."
+        }
+      }
+    },
+    {
+      "id": "z-ai/glm-5.3-flash",
+      "object": "model",
+      "created": 1795821809,
+      "owned_by": "tensorix",
+      "quantization": "fp8",
+      "mode": "chat",
+      "context_window": 1048576,
+      "max_input_tokens": 1048576,
+      "max_output_tokens": 64000,
+      "default_max_output_tokens": 64000,
+      "supports_vision": true,
+      "supports_function_calling": true,
+      "supports_tool_choice": true,
+      "supports_reasoning": true,
+      "supports_prompt_caching": true,
+      "pricing": {
+        "input_usd_per_million": 0.2,
+        "output_usd_per_million": 0.5,
+        "cached_input_usd_per_million": 0.05,
+        "reasoning_usd_per_million": 0,
+        "reasoning_pricing": {
+          "mode": "included_in_output",
+          "note": "Reasoning tokens are part of the output tokens. They bill at the output rate. There is no extra reasoning charge."
+        }
+      }
+    }
+  ]
+}

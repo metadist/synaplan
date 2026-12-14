@@ -20,9 +20,9 @@ Living playbook for keeping Synaplan's model prices correct **and** billed the w
 ## Why this matters (billing model)
 
 - `BUSELOG.BCOST` stores the **raw provider cost** (from `CostCalculationService`).
-- User is charged `rawCost × (1 + markup)`. **Default markup = 10%** (`RateLimitService::DEFAULT_MARKUP_PERCENT`, tunable via `BCONFIG` `BILLING/MARKUP_PERCENT`).
+- User is charged `rawCost × (1 + markup)`. **Default markup = 2.5%** (`RateLimitService::DEFAULT_MARKUP_PERCENT`; set it with `CONFIG_BILLING_MARKUP_PERCENT`, or store it as `BCONFIG` `BILLING/MARKUP_PERCENT`).
 - Monthly cost budget per tier + top-ups gates further requests (`checkCostBudget()`).
-- **Costs are resold to customers.** Margin is thin (10%), so if the catalog price is below the real provider price, we lose money on every call — the 10% doesn't even cover the gap.
+- **Costs are resold to customers.** The margin is thin: at the default markup of 2.5% a call is sold at 1.025× the catalog price, so a catalog price that is more than about 2.4% under the real provider price loses money on every call. At the earlier 10% that line was about 9%. The buffer against a wrong or drifted price is a quarter of what it was, and a gap that only made the margin smaller then is a loss now. So the markup is no safety net for the catalog: keep each price exact with this playbook and the daily drift check, and treat an undercharge finding as a loss that runs since the provider's price moved. An installation that resells a provider whose bill it cannot hold that close (a router that picks the host, a tier the provider chooses) sets a higher `CONFIG_BILLING_MARKUP_PERCENT`.
 
 ## Where prices live
 
@@ -95,7 +95,7 @@ Provider billing-mechanics cheat-sheet (verified 2026-07-13):
 
 `HuggingFaceProvider` called `router.huggingface.co` **without a suffix** → HF default = `:fastest` (NOT cheapest). Price varied per request, matched no catalog price → broke resale billing.
 
-**Decision (2026-07-13): pin DeepInfra** on all Kimi models via `:deepinfra` suffix in `providerId` + `params.model`. Rationale: cheapest reliable HF partner → best margin at 10% markup; deterministic price → catalog is exact; native FP4 (no quality loss); cache-read $0.15.
+**Decision (2026-07-13): pin DeepInfra** on all Kimi models via `:deepinfra` suffix in `providerId` + `params.model`. Rationale: cheapest reliable HF partner; deterministic price → catalog is exact, and it has to be, because the markup is the whole margin (10% when this was decided, 2.5% by default now, so a host that bills more than about 2.4% over the catalog price is resold at a loss); native FP4 (no quality loss); cache-read $0.15.
 
 - Mechanism: `getProviderId()` (BPROVID) is the model string sent to HF; `buildModelString()` passes any string containing `:` through verbatim. `modelKey()` replaces `:`→`-` so catalog keys stay valid. No Kimi models are seeded defaults → `findBidByKey` unaffected. BIDs are explicit/stable → user selections unaffected.
 - **Tradeoff:** pinning removes HF auto-failover. Follow-up: add app-level provider fallback (not auto-routing). *(TODO — no issue yet.)*
@@ -110,6 +110,8 @@ Provider billing-mechanics cheat-sheet (verified 2026-07-13):
 | Fireworks | $0.60 / $3.00 | $0.70 / — | $0.95 / $4.00 | yes | fastest/most reliable |
 
 Catalog now set to DeepInfra rates. Note K2.7 was previously $0.95/$4.00 (ABOVE DeepInfra) → we had been overcharging customers; K2.5/K2.6 were below → we had been losing money.
+
+K2.5 and K2.7 Code are retired since 2026-12-10; see [Kimi K2.5 and K2.7 Code retired](#kimi-k25-and-k27-code-retired-2026-12-10).
 
 ### Kimi K3 (BIDs 328/329) — snapshot 2026-08-20
 
@@ -129,6 +131,39 @@ Same HF router, different pin. `inferenceProviderMapping` on `moonshotai/Kimi-K3
 | **Together (PINNED)** | $2.00 / $10.00 | cache-read $0.20; only live HF partner |
 | Moonshot first-party | $2.00 / $10.00 | `kimi-k3.1-pro`; highspeed is $4.00 / $20.00 and is not offered |
 | DeepInfra (own API, not on HF router) | $1.90 / $9.50 shown beside $2.00 / $10.00 | do not pin until the HF mapping lists it |
+
+### Kimi K2.5 and K2.7 Code retired (2026-12-10)
+
+The `:deepinfra` pin of both models answers every request with HTTP 400 `model_not_supported` ("The requested model … is not supported by provider 'deepinfra'"), checked with a one-token request per model on 2026-12-10; the same key got HTTP 200 from the K2.6 pin in the same run, so the key is not the cause. DeepInfra's model API (`https://api.deepinfra.com/models/moonshotai/<model>`, read 2026-12-10) marks Kimi-K2.5 `deprecated` since 2026-09-07 with `replaced_by` Kimi-K2.6, and Kimi-K2.7-Code `deprecated` since 2026-09-29 with `replaced_by` Kimi-K3. Retired via the registry, no migration:
+
+| BIDs | `providerId` | Successor |
+| ---- | ------------ | --------- |
+| 200 / 201 | `moonshotai/Kimi-K2.5:deepinfra` | Kimi K2.6 (202 / 203) |
+| 242 / 243 | `moonshotai/Kimi-K2.7-Code:deepinfra` | Kimi K2.6 (202 / 203) |
+
+Kimi K2.6 takes over both: same router, key and pin, vision, reasoning, tools and the 262K context. It is not an equal swap. K2.6 costs $0.75 / $3.50, the price of K2.7 Code ($0.74 / $3.50), so a K2.5 binding ($0.45 / $2.25) pays 67% more for input and 56% more for output. Its output limit on DeepInfra is 16,384 tokens against 32,768 for K2.7 Code, and it does not force thinking. It is still the cheapest live Kimi row: DeepInfra names Kimi K3 for K2.7 Code, but K3 costs $2.85 / $14.25, and a stored binding moves to its successor without the user choosing it. BID 128 (`Qwen/Qwen2.5-Coder-32B-Instruct`) retired to K2.7 Code in July and now points at K2.6 as well. `HuggingFaceProvider`'s fallback vision model was the unpinned `moonshotai/Kimi-K2.7-Code`; it is now the catalog's K2.6 vision row.
+
+Other HF partners still served both models that day (`https://router.huggingface.co/v1/models`, per 1M in / out):
+
+| Model | Partner | Price | Notes |
+| ----- | ------- | ----- | ----- |
+| K2.5 | Amazon Bedrock | $0.60 / $3.00 | only partner left, no cache-read rate |
+| K2.7 Code | CoreWeave | $0.60 / $3.00 | cache-read $0.12, int4 |
+| K2.7 Code | Inceptron | $0.63 / $3.50 | cache-read $0.15, int4 |
+
+The rows were not re-pinned: a new pin is a price change with its own migration, for a model its partners are dropping. Kimi K2.6 `:deepinfra` was missing from the router's partner list on 2026-12-09 and back on 2026-12-10 at $0.75 / $3.50, cache-read $0.15.
+
+**Nothing flags a dead partner pin.** HuggingFace publishes no per-key model list, so `app:models:check-availability` reports the provider as unchecked and the health probe cannot confirm a row. The health monitor is left with the traffic: a row with fewer than `MODELHEALTH.MIN_SAMPLE_SIZE` (default `5`) recent calls stays `unknown`, and the router's `model_not_supported` answer is not a wording `FailureClassifier` reads as a retired model, so a busy row is not taken offline on it either. The HuggingFace chat and vision defaults and six retirement entries (BIDs 125, 128, 200, 201, 242, 243) now rest on the one `moonshotai/Kimi-K2.6:deepinfra` pin. When you touch a Kimi row, send one request to each pinned id, or compare the pins with the router's partner list.
+
+### Billing tier: every chat request asks for the standard tier (2026-12-10)
+
+The partner pin fixes the host, not the tier. The router answers through OpenRouter (response header `x-inference-provider: openrouter`), and OpenRouter lets the priority endpoints of open-weight models take part in default routing, so a request that names no tier can be served at priority ([service tiers](https://openrouter.ai/docs/guides/features/service-tiers), read 2026-12-10). DeepInfra bills priority at 1.5× the standard price ([priority tier](https://deepinfra.com/blog/priority-service-tier); `rate_per_service_tier_priority: 1.5` at `https://api.deepinfra.com/models/moonshotai/Kimi-K2.6`, read 2026-12-10). For Kimi K2.6 `:deepinfra` that is $1.125 / $5.25 per 1M against the catalog's $0.75 / $3.50: a call that costs 1.5× the catalog price and is resold at 1.025× at the default markup of 2.5%, so it loses about a third of its cost. No markup covers a tier, and it was 1.10× at the 10% in force when this was measured. The request has to ask for the standard tier.
+
+Measured on 2026-12-10 with one-token requests to `moonshotai/Kimi-K2.6:deepinfra`, 11:09–12:18 UTC, read from `usage.cost_details`: without `service_tier`, 45 of 122 successful answers came back as `priority` (37%; 32 of 92 buffered, 13 of 30 streamed) and were billed $1.125 / $5.25. With `service_tier: "default"`, 0 of 88 were, all billed $0.75 / $3.50, at the same latency (median 0.85–0.89 s). Averaged over the successful calls without the field, a request cost about 1.18× the catalog price, which we resold at 1.10× (the markup was 10 % then; at the default of 2.5% the same mix is resold at 1.025×).
+
+The standard tier is not free of cost. DeepInfra keeps accepting priority requests while it sheds standard ones with HTTP 429. Both arms got 429 "temporarily rate-limited upstream" (18 of 140 without the field, 17 of 105 with `default`), and during one burst (12:10–12:18) the only requests that got through were 3 of 16 without the field, all at priority; 0 of 12 with `default` did. `HuggingFaceProvider` does not retry a 429, so such a request fails for the user. The 429 rate itself (13–16% of the calls that hour) is a separate availability problem of the pin, with or without the field.
+
+`HuggingFaceProvider` sends `service_tier: "default"` in every chat-completions body: buffered, streamed and vision. A caller option does not change it. Partners without tiers accept the field and bill their list price: Together, CoreWeave, Cerebras, Google Vertex, Baseten, SambaNova, Amazon Bedrock, Azure and Fireworks answered HTTP 200, and Groq echoes `flex` with or without the field at the same price. Kimi K3 `:deepinfra` has no priority rate and answers `default` either way; Kimi K3.1 Pro `:together` echoes no tier. No price changed, so there is no migration. DeepInfra's `flex` tier (0.8×) is not used: DeepInfra documents slower answers and occasional unavailability for it ([flex tier](https://deepinfra.com/blog/flex-service-tier)).
 
 ## Discontinuation detection — `app:models:check-availability`
 
@@ -210,7 +245,7 @@ Retired via the registry (`ModelCatalog::RETIREMENTS`, no migration): the catalo
 
 ### TrustedTokens DeepSeek V4 Flash 0731 and V4 Pro shutdown (2026-09-17)
 
-TrustedTokens dropped the remaining DeepSeek V4 ids (`deepseek-ai/DeepSeek-V4-Flash-0731` and `deepseek-ai/DeepSeek-V4-Pro-0813`). The hourly health check confirmed both Gone (provider catalog 404/400) at 2026-09-17 12:16 UTC. No same-family DeepSeek V4 replacement remains on TrustedTokens; GLM-5.3-Flash matches the Flash price ($0.15 / $0.30), GLM-5.3 is the remaining TrustedTokens flagship.
+TrustedTokens dropped the remaining DeepSeek V4 ids (`deepseek-ai/DeepSeek-V4-Flash-0731` and `deepseek-ai/DeepSeek-V4-Pro-0813`). The hourly health check confirmed both Gone (provider catalog 404/400) at 2026-09-17 12:16 UTC. No same-family DeepSeek V4 replacement remains on TrustedTokens; GLM-5.3-Flash matched the Flash list price at the time (0.15 / 0.30), GLM-5.3 is the remaining TrustedTokens flagship.
 
 | BID | Model | `providerId` | Successor |
 | --- | ----- | ------------ | --------- |
@@ -221,7 +256,7 @@ Retired via the registry (`ModelCatalog::RETIREMENTS`, no migration): the catalo
 
 ### TrustedTokens GLM-5.2 shutdown (2026-11-26)
 
-TrustedTokens no longer serves `zai-org/GLM-5.2`. GLM-5.3 is the same family on the same provider and key, at the same price ($1.50 / $4.50, cache $0.30), with reasoning and tools and a larger context window (1M vs 230k).
+TrustedTokens no longer serves `zai-org/GLM-5.2`. GLM-5.3 is the same family on the same provider and key, at the same list price (€1.50 / €4.50, cache €0.30), with reasoning and tools and the same 230k context window.
 
 | BID | Model | `providerId` | Successor |
 | --- | ----- | ------------ | --------- |
@@ -320,6 +355,22 @@ Google deprecated `gemini-4-argon` by mail on 2026-12-02 and on its [deprecation
 
 Retired ahead of the redirect, via the registry, no migration. A stored binding follows `BSUCCESSORID`, so a chat that ran on Argon keeps working on Carbon without a settings change, and nobody sees Carbon answers under the Argon name. The Argon price step left `ScheduledPriceSteps`, because a step needs a live row. The retired rows carry the standard price in force since 2026-12-01 ($4 / $20, cache $0.20), so the seeder writes that price, and a request that still reaches Argon is billed at the price Google charges.
 
+### LLMTR Trendyol Asure 12B shutdown (2026-11-30)
+
+LLMTR retired `llmtr/trendyol-asure-12b` on 2026-11-30. The retirement rests on three things LLMTR publishes, all read on 2026-12-10:
+
+- Its [model page](https://llmtr.com/docs/en/gateway/llmtr-trendyol/) states the date, that requests answer `410 model_retired` and are not routed to another model, and that the model "has no direct successor".
+- `GET https://llmtr.com/v1/models` lists 429 ids, 10 of them under `llmtr/`, and this one is not among them.
+- `GET https://llmtr.com/v1/models/llmtr/trendyol-asure-12b` answers `404`; the same call for `llmtr/gemma-4` and `llmtr/qwen3-8-27b` answers `200`.
+
+The `410` on the chat endpoint is LLMTR's statement. It was not measured.
+
+| BID | Model | `providerId` | Successor |
+| --- | ----- | ------------ | --------- |
+| 444 | Trendyol Asure 12B | `llmtr/trendyol-asure-12b` | `llmtr:llmtr/gemma-4:chat` (BID 441) |
+
+Retired via the registry, no migration. `ModelRetirementSeeder` stamps `BRETIREDON`/`BSUCCESSORID` and switches the row off on deploy. LLMTR names no direct successor and points to its active catalog. Gemma 4 is the closest catalog row on the same key: hosted in Turkey, reads images, 128K context against 40K, and at $2 / $5 the lowest LLMTR chat price in the catalog. Muse Glimmer 30B costs the same, but its reasoning stays on. A stored binding follows `BSUCCESSORID`, so a chat that ran on Asure keeps working and stays in Turkey, at 20 times the input and 10 times the output price (Asure was $0.10 / $0.50). Without a successor the binding would fall to the capability default, which can cost more still or run outside Turkey. LLMTR also lists smaller text-only models under `llmtr/` at $1 / $3 (`llmtr/qwen3-5-4b`, `llmtr/nanbeige4-2-3b`); they are not in the catalog. No `LlmtrProvider` default named the retired model. The key help text (provider descriptor and the five `admin.json` locales), `backend/.env.example` and `docs/CONFIGURATION.md` no longer list it.
+
 ## Maintenance links
 
 **Official provider price pages** (use these first — step 2 of the playbook):
@@ -335,7 +386,7 @@ Retired ahead of the redirect, via the registry, no migration. A stored binding 
 - DeepInfra (Kimi partner we pin): https://deepinfra.com/pricing
 - Kimi direct: https://platform.kimi.ai/docs/pricing/chat
 - Jina (JSON catalog, `pricing.prompt` is USD per token — multiply by 1e6): https://api.jina.ai/v1/models · marketing page https://jina.ai/reranker/
-- TrustedTokens (JSON catalog, not the JS marketing page): https://trustedtokens.eu/api/billing/models · docs https://trustedtokens.eu/docs/
+- TrustedTokens (JSON catalog, EUR per token; the rendered list is https://trustedtokens.eu/models): https://trustedtokens.eu/api/public/models · docs https://trustedtokens.eu/docs/
 - A2Agent (models page; `GET /v1/models` is key-gated and answers `401`; not in LiteLLM): https://a2agent.me/models · https://a2agent.me/pricing
 - xAI: https://docs.x.ai/developers/pricing · models https://docs.x.ai/developers/models
 - Cerebras: https://inference-docs.cerebras.ai/models/overview · caching https://inference-docs.cerebras.ai/capabilities/prompt-caching
@@ -354,17 +405,45 @@ Per-provider blocks in `ModelCatalog.php`. Status:
 
 | Provider | Status | Source |
 | -------- | ------ | ------ |
-| Kimi/HuggingFace | ✅ done — pinned DeepInfra (see above) | deepinfra.com |
+| Kimi/HuggingFace | ✅ done — pinned DeepInfra (see above); K2.5 and K2.7 Code retired 2026-12-10; standard billing tier requested since 2026-12-10 | deepinfra.com |
 | **TheHive** | ✅ verified 2026-07-13 | https://thehive.ai/pricing |
 | Higgsfield | ⚠️ NOT publicly verifiable — see below | dashboard only |
 | **Mistral** | ✅ verified 2026-09-24 (cached-input rates added) | https://mistral.ai/pricing/api/ · https://docs.mistral.ai/inference/pricing |
 | **Cloudflare** | ✅ verified 2026-07-13 — all correct | https://developers.cloudflare.com/workers-ai/platform/pricing/ |
-| **TrustedTokens** | ✅ verified 2026-09-17 (V4 Flash, Flash-0731 and V4 Pro retired) | https://trustedtokens.eu/api/billing/models |
+| **TrustedTokens** | ✅ prices verified 2026-12-09 (EUR list converted to USD at 1.1165; GLM-5.3-Flash raised to the published rate) | https://trustedtokens.eu/api/public/models |
 | **A2Agent** | ✅ verified 2026-09-14 (public group rate) | https://a2agent.me/models |
 | **Meta** | ✅ verified 2026-10-13 (Spark, Wonder, Image, Voice Transcribe) | https://dev.meta.ai/docs/pricing-rate-limits |
 | **Cerebras** | ✅ verified 2026-10-03 (pay-as-you-go; matches LiteLLM) | https://inference-docs.cerebras.ai/models/overview |
 | **xAI Grok Imagine + voice** | ✅ verified 2026-09-24 (chat rows are synced; grok-4.7 cache + long-context corrected) | https://docs.x.ai/docs/models · https://docs.x.ai/developers/pricing |
 | Piper / Triton | n/a — free/local | — |
+
+### OpenRouter (billed at the charged amount since 2026-12-10)
+
+OpenRouter picks the host per request, and hosts differ in price, so no list
+price is the price of a call. Each answer names what OpenRouter charged in US
+dollars (`usage.cost`). `OpenRouter\ChargedCostTap` reads it off the wire,
+because the OpenAI PHP client keeps only the token counts, and the provider
+returns it as `provider_cost` in the call's usage. `ProviderReportedCost::settle()`
+makes it the raw cost of the usage row (`BUSELOG.BCOST`), in
+`RateLimitService::recordUsage()` and in the meter's preview; the markup
+applies on top as for every provider.
+
+- `BPRICE_SNAPSHOT.cost_source` is `provider` for such a row, and
+  `catalog_cost` keeps what the row's price would have been.
+- An answer that names no amount, or zero for a call that spent tokens, is
+  billed at the row's price and marked `cost_source: catalog`. A call is never
+  stored as free by mistake.
+- A call made with the user's own key stays at zero, as for every provider.
+- The catalog price (`priceIn` / `priceOut`) is the estimate before the call
+  and the fallback. Keep it at the highest price any zero-retention host lists
+  (`GET https://openrouter.ai/api/v1/endpoints/zdr`), so the fallback never
+  bills below what the call cost. The LiteLLM sync skips these rows
+  (`ProviderPricing::none()`): LiteLLM prices the upstream lab, not the host.
+- The Anthropic-compatible Messages gateway reports tokens only, so a call
+  through it is billed at the row's price.
+
+To check a row: `SELECT BCOST, BPRICE_SNAPSHOT FROM BUSELOG WHERE BPROVIDER = 'openrouter' ORDER BY BID DESC LIMIT 5;`
+and compare `BCOST` with the generation's cost on the OpenRouter activity page.
 
 ### xAI / Grok (verified 2026-09-24; Grok 4.6 rows added 2026-08-20; Grok 4.7 rows added 2026-09-23)
 
@@ -403,23 +482,25 @@ The **> 200k long-context tier doubles the whole request**, so it lives in `Mode
 - **Live speech-to-speech is a catalog capability, not a chat model.** `gpt-live-1` (BID 389) and `gpt-live-1.1` (BID 459) are `pricing_mode: per_second` at $0.05/min active and $0.02/min on standby (`standby_price_in`, same unit as `priceIn`). The sidecar opens GPT-Live WebRTC sessions with `wake_policy: speech` and `idle_timeout_s: 30`: the session pauses after 30 s without a transcript and wakes when the person speaks. OpenAI's `usage.seconds` covers active time only (measured 2026-11-27: 119 s wall clock, 36 s paused, 88 s reported). The sidecar times the stretches between the sideband's `session.paused` and `session.resumed` and posts them as `standbySeconds`; `calculateVoiceLiveCost()` bills `seconds` at the active rate and `standbySeconds` on top at the standby rate. A session does not start paused. A transcript during a pause ends the stretch, and a second pause without a resume restarts it. Relay (WebSocket) sessions never pause. `gpt-realtime-2.1` (BID 391) and `gpt-realtime-2.1-mini` (BID 392) are `per_audio_token` (audio $32/$64 and $10/$20 per 1M, cached audio $0.40 and $0.30). `gemini-3.8-live` (BID 390) and `gemini-3.8-live-extended-thinking` (BID 393) are `per_audio_token` (audio $3 / $12 per 1M, text $0.75 / $4.50 per 1M). `grok-voice-3.0` (BID 394, display name Grok Voice 3) is `per_second` at $0.08/min plus `text_item_price` $0.004. xAI prices Grok Voice 3.0 the same as Grok Voice 2.0 ($0.08/min, $4.80/hr, plus $0.004 per text input; verified 2026-10-15 at https://docs.x.ai/developers/pricing). The row pins `grok-voice-3.0`; `grok-voice-latest` is an alias that moves. `CostCalculationService::calculateVoiceLiveCost()` prices the voice part. The chat model's answers are added onto the same `VOICE_LIVE` usage row and share the monthly cost budget. There is no minutes quota. The price sync does not auto-write `per_audio_token`.
 - **Embeddings and the server-side tools** (web search, X search, code execution) are intentionally not wired up: xAI publishes no price for `/v1/embeddings`, and without a price there can be no correct usage accounting.
 
-### TrustedTokens (verified 2026-09-17)
+### TrustedTokens (prices verified 2026-12-09)
 
-German sovereign OpenAI-compatible inference (`https://api.trustedtokens.eu/v1`). Per-token rates come from the public billing catalog (not the JS-rendered marketing page); subscription plans (€50 / €200 / €2,000) are prepaid usage credits that draw down against these rates. Catalog stores **USD per 1M tokens** (same unit as every other cloud provider). Cache-read rates are authored in `json.cache_read_price_per_1M`.
+German sovereign OpenAI-compatible inference (`https://api.trustedtokens.eu/v1`). Per-token rates come from the public model catalog (`/api/public/models`, EUR per token with no currency field; the rendered list at `/models` prints the same figures as `€ /1M`); subscription plans (€50 / €200 / €2,000) are prepaid usage credits that draw down against these rates. TrustedTokens publishes and bills **EUR**. The catalog stores **USD per 1M tokens** like every other cloud provider, so each row holds the euro figure times the ECB rate of 2026-11-06 (1 EUR = 1.1165 USD, the rate the Scaleway rows use), rounded to four decimals. A new or changed row is converted the same way; copying the euro figure undercharges by about 10%. Cache-read rates are authored in `json.cache_read_price_per_1M`.
 
-| BID | Model | Catalog in/out | Official (×1e6) | Context |
-| --- | ----- | -------------- | --------------- | ------- |
+| BID | Model | Catalog in/out (USD) | Official (EUR per 1M) | Context |
+| --- | ----- | -------------------- | --------------------- | ------- |
 | 309 | `zai-org/GLM-5.2` | retired 2026-11-26 — see [TrustedTokens GLM-5.2 shutdown](#trustedtokens-glm-52-shutdown-2026-11-26) | — | — |
-| 331 | `zai-org/GLM-5.3` | $1.50 / $4.50 | $1.50 / $4.50 (cache $0.30) | 1M |
-| 332 / 333 | `zai-org/GLM-5.3-Flash` (chat + vision) | $0.15 / $0.30 | $0.15 / $0.30 (cache $0.03) | 1M |
-| 334 | `tngtech/DeepSeek-TNG-R1T2-Chimera` | $1.00 / $3.00 | $1.00 / $3.00 (cache $0.20) | 164k |
+| 331 | `zai-org/GLM-5.3` | $1.6748 / $5.0243 (cache $0.3350) | €1.50 / €4.50 (cache €0.30) | 230k |
+| 332 / 333 | `zai-org/GLM-5.3-Flash` (chat + vision) | $0.3350 / $0.6699 (cache $0.0670) | €0.30 / €0.60 (cache €0.06) | 1M |
+| 334 | `tngtech/DeepSeek-TNG-R1T2-Chimera` | $1.1165 / $3.3495 (cache $0.2233) | €1.00 / €3.00 (cache €0.20) | 65k |
 | 335 | `deepseek-ai/DeepSeek-V4-Flash` | retired 2026-09-08 — see [TrustedTokens DeepSeek V4 Flash shutdown](#trustedtokens-deepseek-v4-flash-shutdown-2026-09-08) | — | — |
 | 336 | `deepseek-ai/DeepSeek-V4-Flash-0731` | retired 2026-09-17 — see [TrustedTokens DeepSeek V4 Flash 0731 and V4 Pro shutdown](#trustedtokens-deepseek-v4-flash-0731-and-v4-pro-shutdown-2026-09-17) | — | — |
 | 337 | `deepseek-ai/DeepSeek-V4-Pro-0813` | retired 2026-09-17 — see [TrustedTokens DeepSeek V4 Flash 0731 and V4 Pro shutdown](#trustedtokens-deepseek-v4-flash-0731-and-v4-pro-shutdown-2026-09-17) | — | — |
-| 310 / 311 | `Qwen/Qwen3.6-35B-A3B-FP8` (chat + vision) | $0.25 / $1.50 | $0.25 / $1.50 (cache $0.05) | 262k |
-| 312 | `openai/gpt-oss-120b` | $0.15 / $0.60 | $0.15 / $0.60 (cache $0.05) | 131k |
+| 310 / 311 | `Qwen/Qwen3.6-35B-A3B-FP8` (chat + vision) | $0.2791 / $1.6748 (cache $0.0558) | €0.25 / €1.50 (cache €0.05) | 262k |
+| 312 | `openai/gpt-oss-120b` | $0.1675 / $0.6699 (cache $0.0558) | €0.15 / €0.60 (cache €0.05) | 131k |
 
-Not in LiteLLM → lands in the sync's `unmatched` bucket; re-verify via `curl https://trustedtokens.eu/api/billing/models`. New BIDs land on existing installs through `ModelSeeder` (`app:seed` on container start) — no data migration is required for additive catalog rows.
+Not in LiteLLM → lands in the sync's `unmatched` bucket; re-verify via `curl https://trustedtokens.eu/api/public/models` (`providers[].pricing`, EUR per token). New BIDs land on existing installs through `ModelSeeder` (`app:seed` on container start) — no data migration is required for additive catalog rows.
+
+The Context column is `providers[].max_total_tokens` of the same JSON, input and output together (read 2026-12-10), and the catalog holds it as `meta.context_window`. That value sizes what the app sends: the share of an attachment that goes out verbatim, the point where a chat run folds its transcript into notes and the batches of its checker. A research run reads it only to tell the user that its reader has a short context. A value above the provider's lets a request grow past what the provider accepts, so re-read it together with the prices. Until 2026-12-10 the catalog held 1M for GLM-5.3 (BID 331) and 164k for R1T2 Chimera (BID 334), from the day the rows were added (2026-08-29); TrustedTokens publishes 230,000 and 65,536. A corrected window is not a price, so it needs no migration: `ModelSeeder` applies it on the next container start to every row nobody edited. A row an operator edited keeps the window it has, like every other field of that row.
 
 ### A2Agent (verified 2026-09-14)
 
@@ -591,6 +672,14 @@ Two traps that already cost a broken run: the report file is written under `back
 
 You can run the same check locally: `docker compose exec -T backend php bin/console app:sync-model-prices --dry-run --fail-on-drift; echo $?` (0 = no drift, 2 = drift).
 
+> Resolved drift (2026-12-10, manual verification): the daily check cannot see this one, because the catalog and LiteLLM both hold the right standard price; the bill did not. **HuggingFace Kimi K2.6 `:deepinfra` (BIDs 202 / 203) — part of the calls were billed at DeepInfra's priority rate.** Without `service_tier` in the request, 45 of 122 successful one-token calls came back `"service_tier": "priority"` and were billed **$1.125 / $5.25** per 1M instead of the catalog's **$0.75 / $3.50** (`usage.cost_details`; DeepInfra `rate_per_service_tier_priority: 1.5`, [priority tier](https://deepinfra.com/blog/priority-service-tier)). Direction: **we paid more than we billed** — a priority call cost 1.5× the catalog price and was resold at 1.1× (the markup was 10 % then). Since when is not known; the router serves priority endpoints in default routing ([OpenRouter service tiers](https://openrouter.ai/docs/guides/features/service-tiers)). K2.6 is the HuggingFace default for chat, tools, analyze, sort, plan, summarize and pic2text, the vision fallback, and the successor of BIDs 125, 128, 200, 201, 242 and 243. Fixed in the request, not in the price: `HuggingFaceProvider` sends `service_tier: "default"`. No catalog price changed and there is no migration. Details in §"Billing tier: every chat request asks for the standard tier".
+
+> Dated price step (2026-12-10, manual verification): the daily check files both Gemini 3.8 TTS rows under "Pricing-mode mismatch" and never compares them, and it cannot see a dated price. **Google Gemini 3.8 Flash TTS (BID 451, $0.000015 → $0.00003 per character) and Gemini 3.8 Flash-Lite TTS (BID 452, $0.00001 → $0.00002 per character) from 2027-01-01.** Google's [pricing page](https://aistudio.google.com/docs/pricing) (read 2026-12-10) lists `gemini-3.8-flash-tts` at $9.00 per 1M audio tokens "through December 31, 2026" and $18.00 "starting January 1, 2027", `gemini-3.8-flash-lite-tts` at $6.00 and $12.00, and text input for both at $0.50 and $1.00. Both parts double, so the per-character rate doubles. `ScheduledPriceSteps` now takes per-character entries and switches both rows at 00:00 UTC, so no deploy is needed on the date. No catalog price changed and there is no migration; the seeder writes the new rate after the date. Without the step, every TTS request from 2027-01-01 would have been billed at the 2026 rate, half of Google's new price, until a manual change shipped. The time-boxed reminder this replaces named BIDs 449 / 450, which are Claude Haiku 5.5 (vision) and Nano Banana 2.1.
+
+> Resolved drift (2026-12-10, manual verification): the daily check files Gemini 3.5 Transcribe under "Pricing-mode mismatch" and never compares it. **Google Gemini 3.5 Transcribe (BID 360, out 0 `-` → 0.002 `permin`; in unchanged at 0.003 `permin`) — the row billed the audio and nothing for the transcript.** Google's [pricing page](https://aistudio.google.com/docs/pricing) (read 2026-12-10) lists $2.00 per 1M audio tokens, published as $0.003/min, and $12.00 per 1M text tokens, published as $0.002/min. We undercharged by about 40% since the row was added on 2026-09-11. `Version20261210143000` rolls it out. Details in §"Gemini 3.5 Transcribe: the transcript is billed too".
+
+> Resolved drift (2026-12-09, manual verification): TrustedTokens is not in LiteLLM, so the daily check cannot see these rows. **TrustedTokens (BIDs 310, 311, 312, 331, 332, 333, 334) — the catalog held the provider's euro figures as dollars, and GLM-5.3-Flash at an earlier list.** [`/api/public/models`](https://trustedtokens.eu/api/public/models) and the rendered [model list](https://trustedtokens.eu/models) publish **EUR per 1M tokens** (input / output / cached, read 2026-12-09): Qwen3.6-35B-A3B-FP8 **€0.25 / €1.50 / €0.05**, gpt-oss-120b **€0.15 / €0.60 / €0.05**, GLM-5.3 **€1.50 / €4.50 / €0.30**, GLM-5.3-Flash **€0.30 / €0.60 / €0.06**, DeepSeek-TNG-R1T2-Chimera **€1.00 / €3.00 / €0.20**. The catalog carried those figures unconverted since the rows were added (2026-07-27 and 2026-08-29), and GLM-5.3-Flash (BIDs 332 / 333) still at **0.15 / 0.30 / cached 0.03**, the list verified on 2026-09-17; the day TrustedTokens raised it is not known. Each row now holds the euro figure times the ECB rate of 2026-11-06 (1 EUR = 1.1165 USD), the rate the Scaleway rows use: **0.2791 / 1.6748 / 0.0558**, **0.1675 / 0.6699 / 0.0558**, **1.6748 / 5.0243 / 0.3350**, **0.3350 / 0.6699 / 0.0670** and **1.1165 / 3.3495 / 0.2233**. Direction: **undercharge** in catalog dollars, about 10% on five rows and 55% on GLM-5.3-Flash, where the old figure was also below the provider's euro rate. Raised in `ModelCatalog.php` and rolled out by `Version20261209170000`. A row an operator edited keeps the operator's values, as with every catalog change. The old source `https://trustedtokens.eu/api/billing/models` answers `404`; the links in this file point to `/api/public/models`.
+
 > Resolved drift (2026-12-09, #3332): the daily check flagged the three Groq gpt-oss rows and GPT-5.6 Sol. **Groq gpt-oss (BIDs 75, 76, 220): the provider raised the price, and the catalog was low.** The model pages ([gpt-oss-20b](https://console.groq.com/docs/model/openai/gpt-oss-20b), [gpt-oss-120b](https://console.groq.com/docs/model/openai/gpt-oss-120b), read 2026-12-09) list gpt-oss-20b at **$0.17 in / $0.09 cached / $0.36 out** per 1M (catalog 0.075 / 0.30, no cached rate) and gpt-oss-120b at **$0.33 / $0.17 cached / $0.71** (catalog 0.15 / 0.60). LiteLLM agrees on in and out. For the 120b cache it stores 0.165, half the input rate. Groq prints two decimals, so 0.165 may be the unrounded rate. The catalog bills the published $0.17, and `groq:openai/gpt-oss-120b` pins LiteLLM's cache read at 0.165. Direction: **undercharge**, by about 55% on input and 15–17% on output, since Groq moved the price (first flagged 2026-12-05; the 2026-12-03 run still matched). Raised in `ModelCatalog.php` and rolled out by `Version20261209150000`. That migration also catches chat rows 75 and 76 as `Version20260902120000` left them: it appended `features: ["tool_use"]` with a raw `JSON_SET` and kept the old fingerprint, so `ModelSeeder` took both rows for admin edits and never updated them again (76 still had the meta of its first seed). It also corrects a row a price sync already wrote, whether the sync stamped it or, on a frozen row, could not. Billing reads price history before the model row, so the migration closes an open sync or migration interval at another rate and opens the catalog rate; an open admin interval keeps the row and its history as the operator left them. The same append froze every other chat row in that migration's list. `Version20261209160000` hands those rows back to the seeder: where undoing the append reproduces the stored fingerprint, it refreshes the fingerprint, and the next seed applies the catalog. **GPT-5.6 Sol (BIDs 251/252): a retired row is not a price we bill.** Both rows were retired on 2026-11-27 and left the catalog, so `isFullyRetired()` no longer recognised them, and the check compared their old price and long-context tier with LiteLLM. Calls to a retired id go to its successor, so the check now skips every row with `BRETIREDON` set. No price changed for these two rows.
 
 > Resolved drift (2026-11-19, #3187): the daily check flagged `mistral-large-latest` (BID 245) — catalog **0.50 / 1.50 / cached 0.05** vs LiteLLM **0.70 / 2.10 / cached 0.07**, source the [Large 4 model card](https://docs.mistral.ai/models/mistral-large-4-0). **The alias changed product; Large 3's price did not.** Mistral lists `mistral-large-latest` as an API name of Large 4 ($0.70 in / $0.07 cached / $2.10 out, read 2026-11-19). The [Large 3 card](https://docs.mistral.ai/models/mistral-large-3-25-12) lists only `mistral-large-2512` at **$0.50 / $1.50**, deprecated 2026-10-31, retirement 2027-04-30. LiteLLM's `mistral/mistral-large-2512` agrees, including cache at $0.05. Copying $0.70 onto this row would bill a second Large 4 (BID 387 already has that rate) and drop Large 3. The row now sends `mistral-large-2512` and keeps $0.50 / $0.05 / $1.50. Direction while the alias was in use: **undercharge** of about 29% on every Large 3 selection, from the day the alias moved (after the 2026-11-15 verification, which still saw it on Large 3) until this pin. Rolled out by `Version20261119190000`, including a row whose price sync had already written the alias rate. That repair also closes the open LiteLLM price-history interval at the alias rate and opens the Large 3 rate, because billing reads history before the model row, and it runs only when the stored fingerprint still matches the live row so an operator's unit edit is left alone. No `LITELLM_DEVIATIONS` entry: LiteLLM is right about both ids.
@@ -620,8 +709,7 @@ You can run the same check locally: `docker compose exec -T backend php bin/cons
 ## Time-boxed / reminders
 
 - **GPT-5.6 Sol — re-verify on/after 2026-11-22 (#1561).** OpenAI's 2026-08-21 cut to $4/$20 (long-context $8/$30, cached $0.40) is labelled promotional "at least through 2026-11-21"; OpenAI has published no rate for after that, and third-party trackers flag a possible lapse back to $5/$30. On or after 2026-11-22, re-check the [official pricing page](https://openai.com/api/pricing/): if it reverted, roll the old rate back into `ModelCatalog.php` (rows 251/252 + `CONTEXT_PRICING`) + a data migration; if the promo was extended/made permanent, just refresh this note. The daily drift check is blind to a time-boxed revert (it only diffs against LiteLLM), so this reminder is the only guard.
-- **Gemini 4 Carbon (2026-12-01) and Gemini 3.6 / 3.8 Flash (2027-01-01) — switch by themselves.** Both steps are entries in `ScheduledPriceSteps` (see "Dated price steps"). After each date, fold the step into the catalog rows and delete the entry.
-- **Gemini 3.8 TTS — raise the rate on 2027-01-01.** Google lists `gemini-3.8-flash-tts` at $9 and `gemini-3.8-flash-lite-tts` at $6 per 1M audio tokens through 2026-12-31, then $18 and $12. The catalog carries the 2026 rate ($0.000015 and $0.00001 per character, BIDs 449 / 450). On 2027-01-01 double both in `ModelCatalog.php` (row and `mode_prices`) and ship a data migration with a refreshed fingerprint (see "Production rollout to existing installs"). The drift check does not see a dated price step.
+- **Gemini 4 Carbon (2026-12-01), Gemini 3.6 / 3.8 Flash and Gemini 3.8 TTS (2027-01-01) — switch by themselves.** All are entries in `ScheduledPriceSteps` (see "Dated price steps"), including the two TTS rows billed per character (`gemini-3.8-flash-tts` BID 451, `gemini-3.8-flash-lite-tts` BID 452). After each date, fold the step into the catalog rows and delete the entry.
 - _(cancelled)_ — the Claude Sonnet 5 "revert to $3/$15 after 2026-08-31" reminder was **cancelled** on 2026-08-12 (Anthropic made the $2/$10 rate permanent; see the drift-log note below). Do not reintroduce it.
 
 ## Anthropic catalog generations (snapshot 2026-09-24; Sonnet 5.5 cache read verified 2026-10-08)
@@ -694,16 +782,18 @@ A provider sometimes publishes both sides of a price change in advance ("$2.00 t
 | ----- | ----- | --------------------- | ---- | -------------------- |
 | `gemini-4-carbon` | 2026-11-30 | 2.00 / 10 (0.10) | 2026-12-01 | 4.00 / 20 (0.20) |
 | `gemini-3.8-flash`, `gemini-3.6-flash` | 2026-12-31 | 0.75 / 3.75 (0.075) | 2027-01-01 | 1.50 / 7.50 (0.15) |
+| `gemini-3.8-flash-tts` (BID 451) | 2026-12-31 | $0.000015 per character | 2027-01-01 | $0.00003 per character |
+| `gemini-3.8-flash-lite-tts` (BID 452) | 2026-12-31 | $0.00001 per character | 2027-01-01 | $0.00002 per character |
 
-Read from Google's [pricing page](https://aistudio.google.com/docs/pricing) on 2026-11-30. Gemini 4 Neon and Hydrogen have no dated price. The Gemini 4 Argon step was folded into its retired rows ($4 / $20, cache $0.20) on 2026-12-03.
+Read from Google's [pricing page](https://aistudio.google.com/docs/pricing) on 2026-11-30, the TTS rows on 2026-12-10. Gemini 4 Neon and Hydrogen have no dated price. The Gemini 4 Argon step was folded into its retired rows ($4 / $20, cache $0.20) on 2026-12-03.
 
-- **Billing** switches at the date by the request's own time. `CostCalculationService` asks the registry for every per-token request, so no deploy is needed, and a usage row billed off the stored price records the step's date as `scheduled_step` in its price snapshot. The chat-run budget check (`ChatRunRates`) estimates with the same price in force.
+- **Billing** switches at the date by the request's own time. `CostCalculationService` asks the registry for every request it bills from a stored price (per token, and per character for the TTS rows), so no deploy is needed, and a usage row billed off the stored price records the step's date as `scheduled_step` in its price snapshot. The chat-run budget check (`ChatRunRates`) estimates with the same price in force.
 - **`BMODELS`** follows on the next `app:seed` (every container start): `ModelCatalog::all()` hands out the price in force, so the seeder writes it like any other catalog price change, and a fresh install starts on it. Until that seed the admin list still shows the earlier price while billing already uses the later one.
 - **A stored price that is neither side of the step is left alone.** An operator's own price, or a LiteLLM value that is neither, is billed as stored. A stored price that is the *other* side (a sync that moved early, or a row not seeded since the date) is billed at the side in force.
 - **The step starts at 00:00 UTC.** Google does not publish the hour. UTC is the earliest reading, so a request is never billed below what Google charges for it.
-- **Per-token rows priced per 1M only.** The two Gemini 3.8 TTS rows are billed per character and keep the manual reminder above.
+- **Two units.** Each entry names its `unit`: `per1M` for a per-token row, `perChar` for a TTS row billed by the characters it speaks. A stored price in any other unit is left alone. A per-character row repeats its price as `json.mode_prices.input_cost_per_character`; that value follows the step together with `priceIn` while it is the row's own.
 
-To add a step, add one entry and run `make -C backend test`: `ScheduledPriceStepsTest` fails when an entry's earlier price is not what the live catalog rows author. After the date has passed everywhere, move the later price into the catalog rows and delete the entry. The daily drift check compares the price in force, so it can report these rows for a few days around the date while LiteLLM catches up.
+To add a step, add one entry and run `make -C backend test`: `ScheduledPriceStepsTest` fails when an entry's earlier price is not what the live catalog rows author. After the date has passed everywhere, move the later price into the catalog rows and delete the entry. The daily drift check compares the price in force, so it can report the per-token rows for a few days around the date while LiteLLM catches up. It never compares the TTS rows; they stay under "Pricing-mode mismatch".
 
 ### Google catalog refresh (2026-11-27)
 
@@ -731,7 +821,33 @@ Added:
 | 451 | Gemini 3.8 Flash TTS | `gemini-3.8-flash-tts` | $9 / 1M audio tokens through 2026-12-31, then $18 → $0.000015 / char |
 | 452 | Gemini 3.8 Flash-Lite TTS | `gemini-3.8-flash-lite-tts` | $6 / 1M audio tokens through 2026-12-31, then $12 → $0.00001 / char |
 
-`gemini-nano-banana-2.1` has no `-image` suffix, so `GoogleImageGeneration` also routes `gemini-nano-banana-*` ids to the native Gemini image path. The TTS per-character rate uses the same 25 audio tokens/sec ÷ ~15 chars/sec conversion as the 3.1 preview; the $0.50 / 1M text-input charge is below a millionth of a dollar per character and is not billed separately.
+`gemini-nano-banana-2.1` has no `-image` suffix, so `GoogleImageGeneration` also routes `gemini-nano-banana-*` ids to the native Gemini image path. The TTS per-character rate uses the same 25 audio tokens/sec ÷ ~15 chars/sec conversion as the 3.1 preview; the $0.50 / 1M text-input charge is below a millionth of a dollar per character and is not billed separately. Measured on 2026-12-10 (voice Kore): plain English and German prose ran at 16.8–19 characters per second, so the rate covers Google's cost; a text made of numbers, dates and a phone number ran at 5.6, where Google charges about 2.7× what the row bills.
+
+### Nano Banana 3 (2026-12-09)
+
+Checked against Google's [Nano Banana 3 model page](https://aistudio.google.com/docs/models/gemini-nano-banana-3) on 2026-12-09. The id is stable, with no preview suffix.
+
+| BID | Model | `providerId` | Price |
+| --- | ----- | ------------ | ----- |
+| 460 | Nano Banana 3 | `gemini-nano-banana-3` | $0.0336 per 1K image (2K $0.0504, 4K $0.113, 8K $0.3402) |
+
+Google bills $30 per 1M image-output tokens; a 1K image is 1,120 tokens. The row carries the 1K per-image rate, like Nano Banana 2.1. The existing `gemini-nano-banana-*` route in `GoogleImageGeneration` sends it to the native Gemini image path, so no provider code changed. It leads the Google model mix for TEXT2PIC and PIC2PIC; the system defaults are unchanged. BID 453 is skipped because an earlier, unshipped row used it.
+
+### Gemini 3.5 Transcribe: the transcript is billed too (2026-12-10)
+
+Read on 2026-12-10 from Google's [pricing page](https://aistudio.google.com/docs/pricing), the rendered page. `gemini-3.5-transcribe` has one tier and two parts: $2.00 per 1M audio input tokens, published as $0.003 per minute (25 tokens per second), and $12.00 per 1M text output tokens, published as $0.002 per minute (175 tokens per minute). Google names about $0.005 per minute for both.
+
+| BID | `providerId` | Before | Now |
+| --- | ------------ | ------ | --- |
+| 360 | `gemini-3.5-transcribe` | 0.003 `permin` in, 0 `-` out | 0.003 `permin` in, 0.002 `permin` out |
+
+The row held the audio part only since it was added on 2026-09-11 (#1825). A minute was billed at $0.003 against about $0.005 at Google, an undercharge of about 40%. `Version20261210143000` rolls the row out (full row and fingerprint, guarded on the old values).
+
+The transcript is billed at Google's per-minute figure, not per token. A transcription reaches the cost calculation as its audio length only, and a `per_second` row bills `priceIn` and `priceOut` on that length. Never author this row's output per token: `12 per1M` would count seconds as tokens.
+
+Measured on 2026-12-10 with two synthesized recordings without pauses: the audio was exactly 25 tokens per second, the transcript 219 (German) and 228 (English) tokens per minute. That is $0.0056 to $0.0057 per minute at Google, against $0.0055 charged with the 10% markup (the markup was 10 % then). At the default of 2.5% the same minute is charged $0.0051, which is 8 to 10% under what Google bills: the markup no longer covers the gap of this row. Speaker labels and word timestamps did not change the token count; they arrive as annotations. Billing the `candidatesTokenCount` Google reports would be exact. It needs that count carried from `GoogleSpeech` to `CostCalculationService`, and is worth it only if transcription volume grows.
+
+The drift check does not compare this row. LiteLLM lists `gemini/gemini-3.5-transcribe` per token (`2e-06` in, `1.2e-05` out), so the row sits under "Pricing-mode mismatch". The entry already carries `mode: audio_transcription`. If LiteLLM also adds `input_cost_per_second` to it, as its Vertex entry has, the check reads the row as `per_second`, compares our `priceOut` against 0 and reports drift. Record a deviation then.
 
 ## Retiring a model
 
@@ -827,6 +943,8 @@ falls through to the capability default when the retirement recorded `successor:
 
 External speech-to-text (OpenAI/Groq Whisper, Mistral Voxtral) is billed on the audio duration the provider returns. `AiFacade::transcribe()` is the single choke point every external call passes through (local whisper.cpp bypasses it and is free), so `TranscriptionUsageRecorder` records the cost there exactly once, under its own `TRANSCRIPTION` action (kept separate from the zero-cost `FILE_ANALYSIS` quota event and from `AUDIOS`, which is TTS). Catalog: whisper/Voxtral carry `pricing_mode: per_second` with their natural `perhour`/`permin` unit; `normaliseToPerUnit()` converts to per-second.
 
+The audio length is the only quantity a transcription is billed on, and `priceIn` and `priceOut` are both multiplied by it. Most providers charge the audio only, so `priceOut` is 0. Gemini 3.5 Transcribe (BID 360) also charges the transcript and authors it as a second per-minute price; see §"Gemini 3.5 Transcribe: the transcript is billed too".
+
 ## Image quality/size tiers — #1315
 
 gpt-image bills a different per-image price per quality × size (e.g. gpt-image-1 low 1024² = $0.011, high 1024² = $0.167). The catalog encodes this as `json.quality_prices[quality][size]` with `default_quality`/`default_size` fall-backs; `CostCalculationService::calculateMediaCost()` picks the exact tier from the `quality`/`size` carried in `media_usage`. The generation handlers/services forward the requested quality+size; unknown/`auto` quality falls back to `default_quality`. Models without `quality_prices` keep their flat `priceOut` (no regression). Verified prices (per image):
@@ -875,6 +993,7 @@ The cached rate rises with the tier at every provider ("2x input **and cache** r
 | gpt-6.1-sol | 272k | 2.00 / 10 (0.10) | 4.00 / 15 (0.20) |
 | gpt-6.1-terra | 272k | 1.00 / 5 (0.05) | 2.00 / 7.5 (0.10) |
 | gpt-6.2-astra | 272k | 8.00 / 40 (0.40) | 16.00 / 60 (0.80) |
+| gpt-6.3-astra | 272k | 8.00 / 40 (0.40) | 16.00 / 60 (0.80) |
 | gpt-6.2-sol | 272k | 2.00 / 10 (0.10) | 4.00 / 15 (0.20) |
 | gpt-6-luna | 272k | 0.10 / 0.50 (0.01) | 0.20 / 0.75 (0.02) |
 | gemini-3.1-pro-preview | 200k | 2.00 / 12 (0.20) | 4.00 / 18 (0.40) |

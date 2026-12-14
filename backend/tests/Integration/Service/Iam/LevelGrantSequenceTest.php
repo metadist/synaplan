@@ -179,7 +179,8 @@ final class LevelGrantSequenceTest extends KernelTestCase
 
     public function testALegacySameTierAdministratorChangeSurvivesCancellation(): void
     {
-        $user = $this->account('PRO', $this->stripe('PRO'));
+        // The account after the rename: level and plan say LPRO, the audit log keeps the code of its day.
+        $user = $this->account('LPRO', $this->stripe('LPRO'));
         $entry = new AuditLogEntry();
         $entry->setActorId(1);
         $entry->setAction('admin.user_level_change');
@@ -191,7 +192,7 @@ final class LevelGrantSequenceTest extends KernelTestCase
 
         $this->grants->remove($user, LevelGrantSource::STRIPE);
 
-        self::assertSame('PRO', $user->getUserLevel());
+        self::assertSame('LPRO', $user->getUserLevel(), 'a "PRO" of before the seats is Legacy Pro, not the PRO seat');
     }
 
     public function testALegacyUnmigratedDirectoryAdminLosesAdminOnOidcDemotion(): void

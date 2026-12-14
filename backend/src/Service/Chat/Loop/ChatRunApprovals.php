@@ -19,6 +19,9 @@ final readonly class ChatRunApprovals
 {
     public const PREFIX = 'chat_run:';
 
+    /** The key under which a person's "Always allow" choices for chat runs are kept. */
+    public const ASSISTANT_KEY = ApprovalService::CHAT_RUN_KEY;
+
     public function __construct(
         private ApprovalRepository $approvals,
         private ClockInterface $clock,

@@ -168,6 +168,23 @@
       "cancelButton": "İptal",
       "deleting": "Siliniyor..."
     },
+    "alwaysAllowed": {
+      "title": "Her zaman izinli",
+      "description": "Bu işlemler size sormadan çalışır, çünkü “Her zaman izin ver” seçtiniz. Birini geri alırsanız bir dahaki sefere yeniden sorar.",
+      "empty": "Hiçbir şey her zaman izinli değil. Bir şey gönderen veya kaydeden her işlem önce size sorar.",
+      "inChats": "Sohbetlerinizde",
+      "inAgent": "Ajan {name}",
+      "askAgain": "Yeniden sor",
+      "askAgainFor": "Şundan önce yeniden sor: {action}",
+      "revoked": "Tamam. Bu işlem artık önce size soruyor.",
+      "revokeFailed": "Bu işe yaramadı. İşlem hâlâ her zaman izinli.",
+      "tool": {
+        "save_to_folder": "Dosyaları bağlı klasörünüze kaydet",
+        "calendar_event": "Bağlı takvimine kayıt ekle",
+        "email_me": "Senin adına herhangi bir adrese e-posta gönder",
+        "send_to_platform": "Dosyaları bağlı bulutuna gönder"
+      }
+    },
     "privacyNotice": "Tüm veriler güvenli bir şekilde saklanır ve yalnızca Alman yasalarına (GDPR) uygun olarak fatura amaçları için kullanılır.",
     "loading": "Profil yükleniyor.",
     "loadFailed": "Profil yüklenemedi. Hiçbir şey değiştirilmedi.",
@@ -197,8 +214,17 @@
     "renewalNoteStore": "Abonelikler sen iptal edene kadar otomatik yenilenir. Mağaza hesabının ayarlarından istediğin zaman yönetebilir veya iptal edebilirsin.",
     "renewalNoteWeb": "Abonelikler sen iptal edene kadar otomatik yenilenir. İstediğin zaman iptal edebilirsin.",
     "plans": {
-      "pro": {
+      "edu": {
+        "tagline": "Öğrenmek ve öğretmek için"
+      },
+      "core": {
         "tagline": "Yapay zekâyla günlük çalışma için"
+      },
+      "pro": {
+        "tagline": "Yapay zekâyı yoğun kullananlar için"
+      },
+      "lpro": {
+        "tagline": "Önceki Pro planı"
       },
       "team": {
         "tagline": "Birlikte çalışan küçük ekipler için"
@@ -276,15 +302,24 @@
       "redeemBlockedExistingAndroid": "Bu hesabın zaten aktif bir aboneliği var, bu yüzden son mağaza satın alman bağlanmadı. Google Play, onaylanmayan satın almaları birkaç gün içinde otomatik olarak iade eder."
     },
     "plans": {
-      "pro": "Pro",
+      "edu": "EDU",
+      "core": "CORE",
+      "pro": "PRO",
+      "lpro": "Legacy Pro",
       "team": "Takım",
       "business": "İşletme"
     },
     "features": {
       "usage": "Ücretsiz plana göre {factor}× daha fazla kullanım",
+      "includedUsage": "Her ay {amount} kullanım dahil",
+      "usageIncluded": "Her ay kullanım dahil",
+      "reloadsItself": "Kullanım tükendiğinde kendiliğinden yeniden yüklenir",
+      "everydayModels": "Günlük işler için modeller",
+      "allRounderModels": "Güçlü çok yönlü modelleri ekler",
+      "frontierModels": "En gelişmiş modelleri ekler",
+      "apiKeys": "API anahtarları",
       "advancedModels": "Gelişmiş AI Modelleri",
       "prioritySupport": "Öncelikli Destek",
-      "everythingInPro": "Pro'daki Her Şey",
       "everythingInTeam": "Takım'daki Her Şey",
       "teamCollaboration": "Takım İşbirliği",
       "customPrompts": "Özel Promptlar",
@@ -334,6 +369,10 @@
       "title": "Aylık Limite Ulaşıldı",
       "description": "Bu ay tüm {limit} {action} kullandınız. Daha fazlası için yükseltin!"
     },
+    "budget": {
+      "title": "Kullanım bütçesi tükendi",
+      "description": "{budget} tutarındaki kullanım bütçen tükendi."
+    },
     "currentUsage": "Mevcut Kullanım",
     "remaining": "Kalan",
     "resetsIn": "Sıfırlanma",
@@ -351,6 +390,24 @@
       "sentence": "€{amount}, bu dönem bitene kadar kullanımına €{amount} ekler. Ödemeyi sonraki sayfada yaparsın.",
       "amountLabel": "Yükleme tutarı (€{step} adımları)",
       "error": "Yükleme başlatılamadı. Lütfen tekrar deneyin."
+    },
+    "reload": {
+      "button": "€{amount} yükle",
+      "taxLine": "€{amount} kullanım, geçerli olduğunda KDV eklenir.",
+      "sentence": "Bir kez ödersin. Vergisiz tutar kullanım bütçene eklenir ve sen kullanana kadar orada kalır.",
+      "done": "{amount} kullanım bütçene eklendi.",
+      "failed": "Kartından ödeme alamadık.",
+      "retry": "€{amount} için tekrar dene",
+      "actionRequired": "€{amount} tutarındaki yüklemenin faturasını fatura sayfasında öde. Ödeme ulaşır ulaşmaz bütçen yüklenir.",
+      "openInvoice": "Fatura sayfasını aç",
+      "check": "Ödedim",
+      "pending": "€{amount} tutarındaki yüklemenin ödemesi hâlâ işleniyor.",
+      "checkAgain": "Tekrar kontrol et",
+      "error": "Bu işe yaramadı. Lütfen birazdan tekrar dene.",
+      "amountChanged": "Yükleme tutarı değişti. Kontrol edip yeniden onayla.",
+      "addressNeeded": "Vergiyi hesaplamak için bir fatura adresine ihtiyacımız var. Hiçbir ödeme alınmadı. Adresini fatura portalına ekle, sonra yeniden yükle.",
+      "impersonation": "Bu kişi olarak işlem yapan bir yönetici, onun yüklemesini değiştiremez ve ücretini tahsil edemez.",
+      "addAddress": "Fatura adresi ekle"
     },
     "verifyPhone": "Telefon Numarasını Doğrula",
     "footerNote": "Sorularınız mı var? Destek ekibimizle iletişime geçin.",

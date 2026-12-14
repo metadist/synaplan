@@ -208,6 +208,7 @@ import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNotification } from '@/composables/useNotification'
 import { adminSubscriptionsApi, type AdminSubscription } from '@/services/api/adminSubscriptionsApi'
+import { isPaidLevel } from '@/utils/accountLevels'
 
 const { t } = useI18n()
 const { success, error: notifyError } = useNotification()
@@ -306,7 +307,8 @@ const getLevelBadgeClass = (level: string) => {
     TEAM: 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400',
     BUSINESS: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400',
   }
-  return classes[level] ?? 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'
+  // A paid level without a color of its own gets the PRO one. Any other code gets the free one.
+  return classes[level] ?? (isPaidLevel(level) ? classes.PRO : classes.NEW)
 }
 
 onMounted(loadSubscriptions)

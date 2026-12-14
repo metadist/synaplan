@@ -124,7 +124,7 @@ describe('AIModelsConfiguration empty model row', () => {
   const chatTriggerLabel = () => {
     const row = wrapper!
       .findAll('[data-testid="item-capability"]')
-      .find((item) => item.text().includes('Chat / General AI'))
+      .find((item) => item.text().includes('Chat / general AI'))
     expect(row).toBeTruthy()
     const spans = row!.get('[data-testid="btn-model-dropdown"]').findAll('span.truncate')
     return spans[spans.length - 1]
@@ -134,11 +134,11 @@ describe('AIModelsConfiguration empty model row', () => {
     await mountPage()
 
     expect(chatTriggerLabel().classes()).toContain('txt-model-placeholder')
-    expect(chatTriggerLabel().text()).toBe('-- Select Model --')
+    expect(chatTriggerLabel().text()).toBe('-- Select model --')
 
     const row = wrapper!
       .findAll('[data-testid="item-capability"]')
-      .find((item) => item.text().includes('Chat / General AI'))!
+      .find((item) => item.text().includes('Chat / general AI'))!
     await row.get('[data-testid="btn-model-dropdown"]').trigger('click')
     const options = row.findAll('[data-testid="btn-model-option"]')
     const modelOption = options.find((option) => option.text().includes('Llama'))
@@ -170,7 +170,7 @@ describe('AIModelsConfiguration empty model row', () => {
     await mountPage()
     const row = wrapper!
       .findAll('[data-testid="item-capability"]')
-      .find((item) => item.text().includes('Chat / General AI'))!
+      .find((item) => item.text().includes('Chat / general AI'))!
     await row.get('[data-testid="btn-model-dropdown"]').trigger('click')
     await row
       .findAll('[data-testid="btn-model-option"]')
@@ -213,7 +213,7 @@ describe('AIModelsConfiguration empty model row', () => {
     await mountPage()
     const row = wrapper!
       .findAll('[data-testid="item-capability"]')
-      .find((item) => item.text().includes('Chat / General AI'))!
+      .find((item) => item.text().includes('Chat / general AI'))!
     await row.get('[data-testid="btn-model-dropdown"]').trigger('click')
     await row
       .findAll('[data-testid="btn-model-option"]')
@@ -225,7 +225,7 @@ describe('AIModelsConfiguration empty model row', () => {
     expect(notify.warning).toHaveBeenCalledWith(
       "GPT OSS 120B is saved but can't be used right now, and no other model can take over. Check its provider under Admin → AI Providers."
     )
-    expect(chatTriggerLabel().text()).toBe('-- Select Model --')
+    expect(chatTriggerLabel().text()).toBe('-- Select model --')
   })
 
   it('shows a retry instead of an empty menu when the model list fails', async () => {
@@ -265,7 +265,7 @@ describe('AIModelsConfiguration empty model row', () => {
     await mountPage()
     const row = wrapper!
       .findAll('[data-testid="item-capability"]')
-      .find((item) => item.text().includes('Memory Extraction'))!
+      .find((item) => item.text().includes('Memory extraction'))!
     await row.get('[data-testid="btn-model-dropdown"]').trigger('click')
 
     expect(row.find('[data-testid="input-model-choice-filter"]').exists()).toBe(true)
@@ -285,7 +285,7 @@ describe('AIModelsConfiguration empty model row', () => {
     await mountPage()
     const row = wrapper!
       .findAll('[data-testid="item-capability"]')
-      .find((item) => item.text().includes('Chat / General AI'))!
+      .find((item) => item.text().includes('Chat / general AI'))!
     await row.get('[data-testid="btn-model-dropdown"]').trigger('click')
 
     const filter = row.get('[data-testid="input-model-choice-filter"]')
@@ -294,7 +294,7 @@ describe('AIModelsConfiguration empty model row', () => {
     const names = row
       .findAll('[data-testid="btn-model-option"]')
       .map((option) => option.text())
-      .filter((text) => !text.includes('Select Model'))
+      .filter((text) => !text.includes('Select model'))
     expect(names).toHaveLength(1)
     expect(names[0]).toContain('Claude Sonnet')
     expect(names[0]).not.toContain('Gemini')
@@ -323,7 +323,7 @@ describe('AIModelsConfiguration empty model row', () => {
     await mountPage(document.body)
     const row = wrapper!
       .findAll('[data-testid="item-capability"]')
-      .find((item) => item.text().includes('Chat / General AI'))!
+      .find((item) => item.text().includes('Chat / general AI'))!
     const trigger = row.get('[data-testid="btn-model-dropdown"]')
     await trigger.trigger('click')
     const filter = row.get('[data-testid="input-model-choice-filter"]')
@@ -566,7 +566,7 @@ describe('AIModelsConfiguration empty model row', () => {
     const row = () =>
       wrapper!
         .findAll('[data-testid="item-capability"]')
-        .find((item) => item.text().includes('Chat / General AI'))!
+        .find((item) => item.text().includes('Chat / general AI'))!
 
     await row().get('[data-testid="btn-model-dropdown"]').trigger('click')
     const modelOption = row()

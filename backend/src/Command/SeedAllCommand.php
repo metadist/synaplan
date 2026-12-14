@@ -105,6 +105,9 @@ final class SeedAllCommand extends Command
             $result->skipped,
             $result->preserved,
         ));
+        foreach ($result->notes as $note) {
+            $io->note($note);
+        }
 
         return $result;
     }

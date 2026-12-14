@@ -97,6 +97,8 @@ describe('SubscriptionView — native purchase guard (Epic 5.2)', () => {
           id: 'PRO',
           name: 'Pro',
           stripePriceId: 'price_pro',
+          // The app lists a plan only with a store product.
+          iapProductId: 'store_test_pro',
           price: 19.95,
           appPrice: 24.99,
           currency: 'EUR',

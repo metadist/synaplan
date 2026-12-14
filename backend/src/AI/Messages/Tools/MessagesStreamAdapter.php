@@ -16,7 +16,8 @@ use App\Service\Tool\Loop\ToolLoopTurn;
 /**
  * Wire side of one streaming Messages gateway run: one client-visible
  * message, Synaplan's tool rounds suppressed from the wire, keep-alive pings
- * while tools run. One instance per run.
+ * while tools run, and for a client that asked, an activity event around
+ * each tool call. One instance per run.
  *
  * @phpstan-import-type DispatchEntry from GatewayToolLoop
  * @phpstan-import-type StreamedTurn from MessagesTurnCollector
@@ -91,9 +92,19 @@ final class MessagesStreamAdapter implements ToolLoopAdapter
         return ToolLoopTurn::run($partition->ours);
     }
 
+    /**
+     * The summed usage of the rounds taken so far, for the budget check
+     * between rounds.
+     */
+    public function usageSoFar(): MessagesUsage
+    {
+        return $this->totalUsage;
+    }
+
     public function execute(array $ours, array $skipped): ?ToolLoopStop
     {
         $emitter = $this->emitter;
+        $activity = new GatewayToolActivity($emitter);
         $toolResults = [
             ...$this->owned->execute(
                 $ours,
@@ -104,8 +115,9 @@ final class MessagesStreamAdapter implements ToolLoopAdapter
                     $emitter->emitPing();
                 },
                 assistant: $this->assistant,
+                activity: $activity,
             ),
-            ...$this->owned->skippedResults($skipped),
+            ...$this->owned->skippedResults($skipped, $this->dispatch, $activity),
         ];
         $this->body = MessagesToolTurn::appendToolTurn($this->body, ServerToolReplay::withoutClientUses($this->content, $this->client), $toolResults);
         if ($this->webSearchRounds >= $this->config->webSearchMaxRounds($this->user->getId())) {
@@ -113,6 +125,14 @@ final class MessagesStreamAdapter implements ToolLoopAdapter
         }
 
         return null;
+    }
+
+    /**
+     * Tell the person why the run ended, before the stream closes.
+     */
+    public function explain(string $text): void
+    {
+        $this->emitter->emitAssistantText($text);
     }
 
     /**

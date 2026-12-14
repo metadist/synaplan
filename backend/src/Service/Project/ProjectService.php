@@ -7,6 +7,7 @@ namespace App\Service\Project;
 use App\Entity\Chat;
 use App\Entity\Project;
 use App\Repository\ChatRepository;
+use App\Repository\ProjectBriefRepository;
 use App\Repository\ProjectFileRepository;
 use App\Repository\ProjectItemRepository;
 use App\Repository\ProjectRepository;
@@ -35,6 +36,7 @@ final readonly class ProjectService
         private ProjectsConfig $config,
         private EntityManagerInterface $em,
         private ProjectFileRepository $projectFiles,
+        private ProjectBriefRepository $briefs,
     ) {
     }
 
@@ -131,6 +133,7 @@ final readonly class ProjectService
         $this->items->deleteByProject($projectId);
         $this->folders->deleteGroup($userId, $project->getGroupKey());
         $this->projectFiles->deleteByProject($projectId);
+        $this->briefs->deleteByProject($projectId);
         $this->em->remove($project);
         $this->em->flush();
     }

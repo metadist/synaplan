@@ -13,6 +13,7 @@ use App\AI\Messages\Tools\GatewayToolLoop;
 use App\AI\Messages\Tools\NativeToolRegistry;
 use App\AI\Messages\Tools\WebFetchTool;
 use App\AI\Messages\Tools\WebSearchTool;
+use App\AI\OpenAI\OpenAiGatewayToolCatalog;
 use App\AI\OpenAI\OpenAiGatewayToolLoop;
 use App\AI\Service\AiFacade;
 use App\DTO\UserMemoryDTO;
@@ -99,6 +100,7 @@ use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
 use App\Service\Usage\RecordedUsage;
 use App\Service\Usage\StorageQuotaService;
+use App\Tests\Support\ApprovalsTranslator;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Cache\CacheItemPoolInterface;
@@ -415,6 +417,7 @@ final class ToolLoopHarness
         $result = $this->openai->complete($this->user, [['role' => 'user', 'content' => 'Edit the report']], [
             'model' => 'test',
             'tools' => $clientTools,
+            OpenAiGatewayToolLoop::SERVER_TOOLS => OpenAiGatewayToolCatalog::SERVER_TOOLS,
         ]);
         $finish = is_string($result['finish_reason'] ?? null) ? $result['finish_reason'] : '';
         $recorded = [
@@ -459,7 +462,7 @@ final class ToolLoopHarness
                 }
                 $events[] = $this->openAiEvent($chunk);
             },
-            ['model' => 'test', 'tools' => $clientTools],
+            ['model' => 'test', 'tools' => $clientTools, OpenAiGatewayToolLoop::SERVER_TOOLS => OpenAiGatewayToolCatalog::SERVER_TOOLS],
         );
 
         return [
@@ -1039,7 +1042,7 @@ final class ToolLoopHarness
         ApprovalPolicy $policy,
         ApprovalService $approvalService,
     ): ToolExecutionGate {
-        $real = new ToolExecutionGate($toolsConfig, $registry, $policy, $approvalService);
+        $real = new ToolExecutionGate($toolsConfig, $registry, $policy, $approvalService, ApprovalsTranslator::create());
         $spy = $this->double(ToolExecutionGate::class);
         $spy->method('inspect')->willReturnCallback(
             function (
@@ -1157,6 +1160,7 @@ final class ToolLoopHarness
 
         $rates = $this->double(RateLimitService::class);
         $rates->method('checkLimit')->willReturn(['allowed' => true, 'remaining' => 10, 'limit' => 100]);
+        $rates->method('checkCostBudget')->willReturn(['allowed' => true]);
         $rates->method('computeIntSetting')->willReturnCallback(static fn (User $user, string $setting, int $fallback): int => $fallback);
         $rates->method('recordUsage')->willReturnCallback(function (User $user, string $action, array $metadata = []): RecordedUsage {
             $this->usage[] = $this->usageRow($action, $metadata);
@@ -1259,7 +1263,7 @@ final class ToolLoopHarness
             return $reply;
         });
 
-        $openaiCatalog = $this->double(\App\AI\OpenAI\OpenAiGatewayToolCatalog::class);
+        $openaiCatalog = $this->double(OpenAiGatewayToolCatalog::class);
         $openaiCatalog->method('build')->willReturnCallback(fn (): array => $this->catalog);
 
         $users = $this->double(UserRepository::class);

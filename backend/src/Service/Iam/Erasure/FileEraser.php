@@ -9,10 +9,12 @@ use App\Entity\CloudPickup;
 use App\Entity\CloudPickupFile;
 use App\Entity\DocumentRevision;
 use App\Entity\File;
+use App\Entity\FileLink;
 use App\Repository\CloudDeliveryRepository;
 use App\Repository\CloudPickupFileRepository;
 use App\Repository\CloudPickupRepository;
 use App\Repository\DocumentRevisionRepository;
+use App\Repository\FileLinkRepository;
 use App\Repository\FileRepository;
 use App\Service\File\FileStorageService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -20,7 +22,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 
 /**
- * The user's files and their document revisions. The rows go inside the
+ * The user's files, their document revisions and their public links. The rows go inside the
  * transaction; the stored files and the now-empty upload directories go
  * after the commit, because a rollback cannot bring deleted bytes back.
  */
@@ -34,6 +36,7 @@ final readonly class FileEraser implements UserDataEraserInterface
         private CloudDeliveryRepository $deliveries,
         private CloudPickupRepository $pickups,
         private CloudPickupFileRepository $pickupFiles,
+        private FileLinkRepository $links,
         private FileStorageService $fileStorage,
         private LoggerInterface $logger,
     ) {
@@ -46,6 +49,7 @@ final readonly class FileEraser implements UserDataEraserInterface
         $this->pickups->deleteForUser($userId);
         $this->pickupFiles->deleteForUser($userId);
         $this->revisions->deleteForUser($userId);
+        $this->links->deleteForUser($userId);
 
         $paths = [];
         $filters = $this->em->getFilters();
@@ -74,7 +78,7 @@ final readonly class FileEraser implements UserDataEraserInterface
 
     public static function covers(): array
     {
-        return [File::class, DocumentRevision::class, CloudDelivery::class, CloudPickup::class, CloudPickupFile::class];
+        return [File::class, DocumentRevision::class, CloudDelivery::class, CloudPickup::class, CloudPickupFile::class, FileLink::class];
     }
 
     /**

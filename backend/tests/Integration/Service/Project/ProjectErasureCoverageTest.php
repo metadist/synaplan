@@ -155,7 +155,7 @@ final class ProjectErasureCoverageTest extends KernelTestCase
      */
     private function assertNothingLeft(int $projectId, int $userId, string $folder, array $paths, array $fileIds): void
     {
-        foreach (['BPROJECTFILES', 'BPROJECTITEMS', 'BPROJECTITEMLOG'] as $table) {
+        foreach (['BPROJECTFILES', 'BPROJECTITEMS', 'BPROJECTITEMLOG', 'BPROJECTBRIEFS'] as $table) {
             self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM '.$table.' WHERE BPROJECTID = ?', [$projectId]), $table);
         }
         self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM BPROJECTS WHERE BID = ?', [$projectId]));

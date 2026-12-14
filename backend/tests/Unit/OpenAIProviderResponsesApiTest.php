@@ -519,6 +519,7 @@ class OpenAIProviderResponsesApiTest extends TestCase
             // gpt-6.2-astra / gpt-6.2-sol — the API rejects `none`; lowest is 'low'
             'gpt-6.2-astra' => ['gpt-6.2-astra',            'low'],
             'gpt-6.2-sol' => ['gpt-6.2-sol',              'low'],
+            'gpt-6.3-astra' => ['gpt-6.3-astra',          'low'],
         ];
     }
 

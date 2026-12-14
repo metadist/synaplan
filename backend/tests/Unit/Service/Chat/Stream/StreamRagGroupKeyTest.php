@@ -10,6 +10,7 @@ use App\Entity\User;
 use App\Entity\WidgetSession;
 use App\Repository\MessageRepository;
 use App\Repository\ProjectRepository;
+use App\Service\Chat\Loop\ChatRunMessageAnswer;
 use App\Service\Chat\Stream\StreamAttachmentGate;
 use App\Service\Chat\Stream\StreamCaller;
 use App\Service\Chat\Stream\StreamMessageMeta;
@@ -22,6 +23,7 @@ use App\Service\Infrastructure\PerfTimer;
 use App\Service\Message\MessageForwardingService;
 use App\Service\Project\File\ProjectFileIntake;
 use App\Service\Project\ProjectChatScope;
+use App\Service\Project\ProjectOverview;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
 use Doctrine\ORM\EntityManagerInterface;
@@ -71,6 +73,8 @@ final class StreamRagGroupKeyTest extends TestCase
         $options = $this->processingOptions(false, 'someone-elses-folder', $chat, true, $project);
 
         self::assertSame('project:u-1', $options['rag_group_key']);
+        self::assertSame('[overview]', $options['project_overview'], 'a project without instructions still tells the turn what it is');
+        self::assertNull($options['project_instructions']);
     }
 
     public function testProjectChatWithFlagOffKeepsThePlainBehaviour(): void
@@ -81,6 +85,7 @@ final class StreamRagGroupKeyTest extends TestCase
 
         self::assertArrayNotHasKey('rag_group_key', $options);
         self::assertArrayNotHasKey('project_instructions', $options);
+        self::assertArrayNotHasKey('project_overview', $options);
     }
 
     /**
@@ -105,14 +110,18 @@ final class StreamRagGroupKeyTest extends TestCase
         $access = $this->createStub(ProjectsAccess::class);
         $access->method('allowsOwner')->willReturn($projectsOn);
 
+        $overview = $this->createStub(ProjectOverview::class);
+        $overview->method('block')->willReturn('[overview]');
+
         $preparer = new StreamTurnPreparer(
             $this->createStub(EntityManagerInterface::class),
             $this->createStub(MessageForwardingService::class),
             new StreamMessageMeta(new NullLogger()),
             new NullLogger(),
-            new ProjectChatScope($config, $repo, $access),
+            new ProjectChatScope($config, $repo, $access, $overview, $this->createStub(\App\Repository\ProjectBriefRepository::class)),
             new StreamAttachmentGate($this->createStub(MessageRepository::class)),
             $this->createStub(ProjectFileIntake::class),
+            $this->createStub(ChatRunMessageAnswer::class),
         );
 
         $state = new StreamTurnState($turn, new PerfTimer(), ['id' => null, 'name' => null, 'provider' => null]);

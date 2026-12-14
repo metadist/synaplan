@@ -6,12 +6,14 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\AI\Exception\ProviderException;
 use App\AI\Service\AiFacade;
-use App\AI\ToolCalling\ToolCallingCapability;
+use App\AI\Tool\TextToolProtocol;
 use App\AI\ToolCalling\ToolCallParser;
 use App\Entity\Run;
 use App\Repository\ConfigRepository;
 use App\Repository\RunRepository;
+use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatLoopConfig;
+use App\Service\Chat\Loop\ChatLoopModels;
 use App\Service\Chat\Loop\ChatLoopOff;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunModelFailed;
@@ -55,16 +57,33 @@ final class ChatRunEdgesTest extends TestCase
         self::assertSame(4_200, $reply->costMicro);
     }
 
-    public function testAModelWithoutToolCallsIsAskedWithoutTools(): void
+    public function testAModelWithoutToolCallsGetsTheToolsAsTextOnAStreamedCall(): void
+    {
+        $ai = $this->createMock(AiFacade::class);
+        // Only the streamed call reads the text protocol, listener or not.
+        $ai->expects(self::never())->method('chat');
+        $ai->expects(self::once())->method('chatStream')
+            ->with(self::anything(), self::isCallable(), 7, self::callback(static fn (array $o): bool => true === $o[TextToolProtocol::OPTION] && 'required' === $o['tool_choice'] && 1 === \count($o['tools'])))
+            ->willReturnCallback(static function (array $messages, callable $chunk): array {
+                $chunk('Looking.');
+
+                return ['content' => 'Looking.', 'tool_calls' => [['id' => 'call_1', 'type' => 'function', 'function' => ['name' => 'web_search', 'arguments' => '{"query":"x"}']]]];
+            });
+
+        $reply = $this->model($ai, false)->call($this->state('ollama'), [], [['type' => 'function', 'function' => ['name' => 'web_search']]], 'required');
+
+        self::assertSame('Looking.', $reply->content);
+        self::assertSame([['id' => 'call_1', 'name' => 'web_search', 'args' => ['query' => 'x']]], $reply->toolCalls);
+    }
+
+    public function testAModelWithToolCallsIsNotAskedForTheTextProtocol(): void
     {
         $ai = $this->createMock(AiFacade::class);
         $ai->expects(self::once())->method('chat')
-            ->with(self::anything(), 7, self::callback(static fn (array $o): bool => !isset($o['tools']) && !isset($o['tool_choice'])))
+            ->with(self::anything(), 7, self::callback(static fn (array $o): bool => !isset($o[TextToolProtocol::OPTION]) && 1 === \count($o['tools'])))
             ->willReturn(['content' => 'Plain answer.']);
 
-        $reply = $this->model($ai, false)->call($this->state('ollama'), [], [['type' => 'function', 'function' => ['name' => 'web_search']]], 'auto');
-
-        self::assertSame([], $reply->toolCalls);
+        $this->model($ai, true)->call($this->state('anthropic'), [], [['type' => 'function', 'function' => ['name' => 'web_search']]], 'auto');
     }
 
     public function testWithAListenerTheCallStreamsAndPassesOnlyTheVisibleText(): void
@@ -107,6 +126,15 @@ final class ChatRunEdgesTest extends TestCase
 
         $this->expectException(ChatLoopOff::class);
         $this->starter($runs, '0', $this->createStub(MessageBusInterface::class))->start($this->request());
+    }
+
+    public function testNothingStartsForAMemberWhileTheLoopIsForAdmins(): void
+    {
+        $runs = $this->createMock(RunRepository::class);
+        $runs->expects(self::never())->method('save');
+
+        $this->expectException(ChatLoopOff::class);
+        $this->starter($runs, 'admins', $this->createStub(MessageBusInterface::class))->start($this->request());
     }
 
     public function testARetriedStartReturnsTheFirstRunAndQueuesOneUnit(): void
@@ -170,7 +198,7 @@ final class ChatRunEdgesTest extends TestCase
         return new ChatRunStarter(
             new ChatRunStore($keys, $clock),
             new MessengerChatRunUnitBus($bus),
-            new ChatRunRecords($runs, $clock),
+            new ChatRunRecords($runs, $clock, new IncognitoSessions(new MemoryRunKeys($clock))),
             new ChatRunEvents($keys),
             new ChatLoopConfig($this->createStub(ConfigRepository::class), $env),
             $clock,
@@ -185,10 +213,10 @@ final class ChatRunEdgesTest extends TestCase
 
     private function model(AiFacade $ai, bool $tools): FacadeChatRunModel
     {
-        $capability = $this->createStub(ToolCallingCapability::class);
-        $capability->method('supports')->willReturn($tools);
+        $loopModels = $this->createStub(ChatLoopModels::class);
+        $loopModels->method('sendsTools')->willReturn($tools);
 
-        return new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $capability, new ToolCallParser(), new NullLogger());
+        return new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger());
     }
 
     private function state(string $provider): ChatRunState

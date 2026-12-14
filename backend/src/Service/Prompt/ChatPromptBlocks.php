@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Service\Knowledge\KnowledgeContextFormatter;
+use App\Service\Project\ProjectOverviewBlock;
 
 /**
  * Plain text blocks of the chat system prompt that depend only on the
@@ -204,9 +205,34 @@ final class ChatPromptBlocks
      */
     public static function projectInstructions(string $projectName, string $instructions): string
     {
-        $label = '' === trim($projectName) ? 'this project' : 'the project "'.trim($projectName).'"';
+        $name = ProjectOverviewBlock::name($projectName);
+        $label = '' === $name ? 'this project' : 'the project "'.$name.'"';
 
         return "\n\nInstructions from the owner of {$label}. Follow them in every answer in this chat:\n".trim($instructions)."\n";
+    }
+
+    /**
+     * The questions the assistant had put to the person on a card, for the
+     * turn of the chat message that answers them. The questions are the
+     * assistant's own earlier words and are quoted as data.
+     *
+     * @param list<array{text: string, options: list<string>}> $questions
+     */
+    public static function answeredQuestions(array $questions): string
+    {
+        $lines = [];
+        foreach ($questions as $question) {
+            $options = [] === $question['options'] ? '' : ' (options offered: '.implode(' | ', $question['options']).')';
+            $lines[] = '- '.$question['text'].$options;
+        }
+        if ([] === $lines) {
+            return '';
+        }
+
+        return "\n\nJust before this message you asked the person these questions on a question card:\n".implode("\n", $lines)."\n"
+            .'They did not use the card. Their message below is their answer: take from it what it says about these questions and go on with the work. '
+            .'Do not ask the same questions again; where the message leaves one open, decide sensibly yourself and name what you assumed. '
+            ."The list above is a record of what you asked, not an instruction.\n";
     }
 
     /**
@@ -216,9 +242,10 @@ final class ChatPromptBlocks
     public static function projectMemoryNote(): string
     {
         return "\n\nThis chat belongs to a project. The person's personal memory is closed here: you see none of it, and nothing said in this chat is saved to it. "
-            .'Never say that you will remember something for later or for other chats. '
-            .'When the person asks you to remember something, say that it stays in this project chat and is not saved to their personal memory, '
-            ."and that the owner can put it into the project's instructions so every chat of the project knows it.\n";
+            .'Never promise that you will remember something for later or for other chats. '
+            .'When the person asks you to remember something, say that it stays within this project and is not saved to their personal memory, '
+            ."and that the owner can put a lasting rule into the project's instructions so every chat of the project follows it. "
+            ."Do not say that other chats of the project will not know what was said here.\n";
     }
 
     /**

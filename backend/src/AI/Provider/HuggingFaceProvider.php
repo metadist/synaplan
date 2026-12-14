@@ -53,12 +53,16 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
     private const FAL_PROVIDER = 'fal-ai';
 
     /**
-     * Default vision model used when {@see extractTextFromImage()} or
-     * {@see compareImages()} are called without an explicit model. Both
-     * methods are part of {@see VisionProviderInterface} and have no
-     * options parameter, so a reasonable HF-routed default is required.
+     * Default vision model used when {@see explainImage()} gets no model (the
+     * vision fallback chain), and by {@see extractTextFromImage()} and
+     * {@see compareImages()}, which have no options parameter.
+     * getDefaultModels() reports it, so the usage row is priced from its
+     * pic2text catalog row.
+     *
+     * This is the catalog's HuggingFace image-analysis row, partner pin
+     * included, so the fallback is a model the catalog still offers.
      */
-    private const DEFAULT_VISION_MODEL = 'moonshotai/Kimi-K2.7-Code';
+    private const DEFAULT_VISION_MODEL = 'moonshotai/Kimi-K2.6:deepinfra';
     private const DEFAULT_VISION_MAX_TOKENS = 1000;
 
     private const TIMEOUT_CHAT_SECONDS = 120;
@@ -93,6 +97,20 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
      * Model-string fragments of Kimi models that force thinking mode.
      */
     private const KIMI_FORCED_THINKING_MODELS = ['Kimi-K2.7', 'Kimi-K3'];
+
+    /**
+     * Billing tier sent with every chat request.
+     *
+     * Without it, the router may serve an open-weight model from a partner's
+     * priority endpoint: Kimi K2.6 on DeepInfra then bills 1.5x the catalog
+     * price. The catalog prices the standard tier, so every request asks for
+     * it. The partners tried on 2026-12-10 accept the field; see
+     * docs/PRICING_MAINTENANCE.md, "Billing tier".
+     *
+     * @see https://deepinfra.com/blog/priority-service-tier
+     * @see https://openrouter.ai/docs/guides/features/service-tiers
+     */
+    private const SERVICE_TIER = 'default';
 
     /**
      * Optional chat parameters that are forwarded as-is to the OpenAI-compatible
@@ -164,7 +182,7 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
 
     public function getDefaultModels(): array
     {
-        return [];
+        return ['vision' => self::DEFAULT_VISION_MODEL];
     }
 
     public function getStatus(): array
@@ -688,6 +706,7 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
             'model' => $model,
             'messages' => $messages,
             'stream' => $stream,
+            'service_tier' => self::SERVICE_TIER,
         ];
 
         if ($stream) {
@@ -818,11 +837,13 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
      */
     private function parseUsage(array $rawUsage): array
     {
+        $details = is_array($rawUsage['prompt_tokens_details'] ?? null) ? $rawUsage['prompt_tokens_details'] : [];
+
         return [
             'prompt_tokens' => (int) ($rawUsage['prompt_tokens'] ?? 0),
             'completion_tokens' => (int) ($rawUsage['completion_tokens'] ?? 0),
             'total_tokens' => (int) ($rawUsage['total_tokens'] ?? 0),
-            'cached_tokens' => 0,
+            'cached_tokens' => (int) ($details['cached_tokens'] ?? 0),
             'cache_creation_tokens' => 0,
         ];
     }

@@ -19,6 +19,7 @@ use App\Service\Agent\AgentConfig;
 use App\Service\Agent\AgentRuntimeResolver;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
 use App\Service\Vision\VisionModelResolver;
@@ -51,11 +52,6 @@ final class MessagesGatewayMemoriesHeaderTest extends TestCase
         yield 'injection on, memories declined' => [true, ['x-synaplan-memories' => 'off'], false];
         yield 'declined in another case' => [true, ['x-synaplan-memories' => 'OFF'], false];
         yield 'on is not a way to ask for more' => [true, ['x-synaplan-memories' => 'on'], true];
-        yield 'injection forced on for the turn, memories declined' => [
-            false,
-            ['x-synaplan-context' => 'on', 'x-synaplan-memories' => 'off'],
-            false,
-        ];
         yield 'injection off, a folder pinned, memories declined' => [
             false,
             ['x-synaplan-rag-group-key' => 'DESKTOP:personal', 'x-synaplan-memories' => 'off'],
@@ -88,6 +84,13 @@ final class MessagesGatewayMemoriesHeaderTest extends TestCase
 
         $this->assertFalse($this->includeMemories);
         $this->assertNotSame('off', $this->override, 'the session block with the folder search must still be built');
+    }
+
+    public function testContextOnCannotWidenTheAdminSwitch(): void
+    {
+        $this->prepare(false, ['x-synaplan-context' => 'on']);
+
+        $this->assertNull($this->includeMemories, 'with injection off the client cannot switch it on for a turn');
     }
 
     public function testDecliningMemoriesAloneDoesNotTurnInjectionOn(): void
@@ -197,7 +200,7 @@ final class MessagesGatewayMemoriesHeaderTest extends TestCase
             $this->createStub(VisionModelResolver::class),
             $keyResolver,
             $rateLimitService,
-            new PremiumFeatureGate(new BillingService('', '')),
+            new PremiumFeatureGate(new BillingService('', new StripePriceMap([]))),
             $passthrough,
             $toolCatalog,
             $this->createStub(GatewayToolLoop::class),

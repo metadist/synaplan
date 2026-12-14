@@ -29,6 +29,9 @@ final readonly class ChatRunView
         private ChatRunStarter $starter,
         private ChatRunStepLog $kept,
         private ClockInterface $clock,
+        private ChatRunStore $store,
+        private ChatRunReapPolicy $policy,
+        private ChatRunCodeStop $scripts,
     ) {
     }
 
@@ -82,6 +85,13 @@ final readonly class ChatRunView
             return ['status' => $run->getStatus(), 'stopping' => false];
         }
         $this->starter->stop($runId);
+        // A run that waits has no unit to see the stop: end it here.
+        $state = $this->store->load($runId);
+        if (null !== $state) {
+            $this->policy->stopWaiting($state);
+            // A unit that waits for a script would hold the run until the script ends: end the script.
+            $this->scripts->stop($state);
+        }
 
         return ['status' => $run->getStatus(), 'stopping' => true];
     }
@@ -106,7 +116,8 @@ final readonly class ChatRunView
         $working = [];
         $needsYou = [];
         foreach ($this->runs->chatsWithChatRunsIn($callerId, [Run::STATUS_QUEUED, Run::STATUS_RUNNING, Run::STATUS_WAITING]) as $row) {
-            if (Run::STATUS_WAITING === $row['status']) {
+            // A run that waits for its media is still working, not waiting for its person.
+            if (Run::STATUS_WAITING === $row['status'] && ChatRunState::WAIT_MEDIA !== $row['waitReason']) {
                 $needsYou[$row['chatId']] = true;
             } else {
                 $working[$row['chatId']] = true;
@@ -144,6 +155,8 @@ final readonly class ChatRunView
             'steps' => $run->getSteps(),
             'startedAt' => $run->getStarted() ?? $run->getCreated(),
             'finishedAt' => $run->getFinished(),
+            // Only a run that asks has questions, so only that run's checkpoint is read.
+            'questions' => ChatRunState::WAIT_QUESTION === $run->getWaitReason() && Run::STATUS_WAITING === $run->getStatus() ? ChatRunAsking::open($this->store->load($run->getUuid())) : null,
             'continuable' => ChatRunContinuation::offered($run->getOutcome(), $run->getFinished(), null !== $reply, $this->clock->now()->getTimestamp()),
         ];
     }

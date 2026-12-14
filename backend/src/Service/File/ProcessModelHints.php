@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Service\File;
 
 use App\Entity\Model;
-use App\Model\ModelCatalog;
 use App\Repository\ModelRepository;
 use App\Service\Model\CapabilityCatalog;
 use Symfony\Component\HttpFoundation\Request;
@@ -90,7 +89,7 @@ final readonly class ProcessModelHints
             return null;
         }
 
-        $bid = ModelCatalog::findBidByKey($key);
+        $bid = $models->findIdByCatalogKey($key);
         if (null === $bid) {
             throw new InvalidProcessModelHintException(sprintf('Unknown %s model `%s`.', strtolower($capability), $key));
         }

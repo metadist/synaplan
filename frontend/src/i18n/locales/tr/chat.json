@@ -85,10 +85,21 @@
     "run": {
       "working": "Çalışıyor",
       "needsYou": "Seni bekliyor",
+      "makingMedia": "Görsel, video veya ses oluşturuluyor",
       "stopFailed": "Çalışma durdurulamadı. Tekrar dene.",
       "keepGoing": "Devam et",
       "keepGoingFailed": "Cevap sürdürülemedi. Tekrar deneyin.",
       "keepGoingGone": "Bu cevap artık sürdürülemez. Bunun yerine yeni bir mesaj gönderin.",
+      "question": {
+        "position": "{current} / {total}",
+        "previous": "Önceki soru",
+        "forward": "Sonraki soru",
+        "next": "İleri",
+        "leftToAi": "Yapay zekâya bırakıldı",
+        "byMessage": "Bir mesajla yanıtlandı",
+        "failed": "Cevapların gönderilemedi. Tekrar dene.",
+        "gone": "Bu soru artık açık değil."
+      },
       "summarized": "Sohbet özetlendi",
       "plan": "Plan",
       "planState": {
@@ -657,8 +668,8 @@
     "visitor": "Ziyaretçi",
     "response": "Yanıt",
     "noSentimentMessages": "Bu kategoride mesaj yok",
-    "teamRequired": "Team planı gerekli",
-    "teamRequiredDescription": "AI destekli konuşma özetleri ve içgörüleri Team ve Business planlarında kullanılabilir. Bu özelliği açmak için yükseltin.",
+    "teamRequired": "Ücretli bir plan gerekli",
+    "teamRequiredDescription": "AI destekli konuşma özetleri ve içgörüleri ücretli bir plana dahildir. Bu özelliği açmak için planınızı yükseltin.",
     "upgrade": "Planı yükselt",
     "modelNotConfigured": "AI modeli yapılandırılmamış. Lütfen Ayarlar → AI Promptları → Özet Promptu altından bir model seçin.",
     "generateError": "Analiz oluşturulamadı",
@@ -813,6 +824,9 @@
     "recommended": "Önerilen",
     "askSubmit": "Gönder",
     "askSkip": "Atla",
+    "askOwnAnswer": "Başka bir şey…",
+    "askOwnPlaceholder": "Yanıtınızı yazın…",
+    "askSeveral": "Birden fazla seçebilirsiniz.",
     "askNeedAnswer": "Bir seçenek seçin veya bir yanıt yazın.",
     "researchContinues": "Bu pencereyi kapatabilirsin. Araştırma devam eder ve rapor bu sohbette görünür. Rapor hazır olunca sonraki adım çalışır.",
     "askFailed": "Çalışma devam edemedi. Yeni bir mesaj gönderin.",
@@ -1452,6 +1466,13 @@
     },
     "menu": {
       "label": "Proje menüsü: {name}"
+    }
+  },
+  "promoTips": {
+    "upgradePro": {
+      "title": "Ücretli bir planla daha fazlasının kilidini açın",
+      "description": "Her ay daha fazla kullanım ve API anahtarları, widget’larınız için harici kaynaklar ve sohbet özetleri gibi özellikler edinin.",
+      "action": "Planları görüntüle"
     }
   }
 }

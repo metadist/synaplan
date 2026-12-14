@@ -137,7 +137,7 @@ final readonly class SaveToNotionRunner implements TaskRunner
             return NodeResult::failed('Notion did not create the page: '.mb_substr($e->getMessage(), 0, 200).'. Nothing was saved to Notion');
         }
 
-        $url = $this->createdUrl($answer) ?? NotionGateway::pageUrl($parentId);
+        $url = NotionGateway::createdUrl($answer) ?? NotionGateway::pageUrl($parentId);
         $message = [] === $files
             ? sprintf('Saved the result to the new Notion page "%s" (%s).', $title, $url)
             : sprintf('Saved the result and %d file(s) to the new Notion page "%s" (%s).', count($files), $title, $url);
@@ -177,25 +177,6 @@ final readonly class SaveToNotionRunner implements TaskRunner
         $title = is_string($node->params['title'] ?? null) ? trim($node->params['title']) : '';
 
         return '' !== $title ? mb_substr($title, 0, 200) : 'Synaplan · '.date('Y-m-d H:i');
-    }
-
-    /**
-     * @param array<string, mixed> $answer
-     */
-    private function createdUrl(array $answer): ?string
-    {
-        $pages = is_array($answer['pages'] ?? null) ? $answer['pages'] : [];
-        $first = is_array($pages[0] ?? null) ? $pages[0] : [];
-        if (is_string($first['url'] ?? null) && str_starts_with($first['url'], 'https://')) {
-            return $first['url'];
-        }
-        $id = is_string($first['id'] ?? null) ? NotionGateway::pageId($first['id']) : null;
-        if (null !== $id) {
-            return NotionGateway::pageUrl($id);
-        }
-        $text = is_string($answer['text'] ?? null) ? $answer['text'] : '';
-
-        return 1 === preg_match('/https:\/\/[a-z0-9.-]*notion\.(?:so|com|site)\/[^\s"\'<>)]+/i', $text, $match) ? $match[0] : null;
     }
 
     /**

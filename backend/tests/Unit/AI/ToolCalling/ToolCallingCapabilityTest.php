@@ -49,11 +49,21 @@ final class ToolCallingCapabilityTest extends TestCase
         }
     }
 
+    public function testOpenAiAndGoogleRunOnTheChatLoopBesideTheFlaggedProviders(): void
+    {
+        foreach (['anthropic', 'groq', 'openai', 'OpenAI', 'google'] as $provider) {
+            self::assertTrue($this->capability->loops($provider), $provider);
+        }
+        foreach (['ollama', 'mistral', 'xai', 'openaicompatible', 'triton', 'perplexity', 'unknown'] as $provider) {
+            self::assertFalse($this->capability->loops($provider), $provider);
+        }
+    }
+
     /**
      * The hand-off is one call whose tool call is read and never answered,
-     * so it is open to providers that are not on the chat loop.
+     * so it is open to providers the routing flag does not name.
      */
-    public function testTheRoutingHandOffIsWiderThanTheChatLoop(): void
+    public function testTheRoutingHandOffIsWiderThanTheRoutingFlag(): void
     {
         foreach (['anthropic', 'groq', 'openai', 'google', 'Google'] as $provider) {
             self::assertTrue($this->capability->handsOff($provider), $provider);

@@ -14,7 +14,6 @@ use App\Entity\Prompt;
 use App\Entity\User;
 use App\Entity\Widget;
 use App\Repository\PromptRepository;
-use App\Service\ModelConfigService;
 use App\Service\Prompt\LanguageDirectiveBuilder;
 use App\Service\Prompt\PromptService;
 use App\Service\RateLimitService;
@@ -41,7 +40,7 @@ final readonly class WidgetSetupService
         private PromptService $promptService,
         private PromptRepository $promptRepository,
         private WidgetService $widgetService,
-        private ModelConfigService $modelConfigService,
+        private WidgetStepModel $stepModel,
         private RateLimitService $rateLimitService,
         private UrlContentService $urlContentService,
         private LoggerInterface $logger,
@@ -55,9 +54,7 @@ final readonly class WidgetSetupService
     }
 
     /**
-     * Resolve AI model configuration with multi-level fallback.
-     *
-     * Priority: preferredModelId → Text Analytics (ANALYZE) → user default CHAT → global default CHAT.
+     * The model a setup step runs on ({@see WidgetStepModel::resolve()}).
      *
      * @return array{provider: string, model: string, model_id: int}
      *
@@ -65,28 +62,17 @@ final readonly class WidgetSetupService
      */
     private function resolveAiModelConfig(User $user, ?int $preferredModelId = null): array
     {
-        $candidates = array_filter([
-            $preferredModelId,
-            // Text Analytics (ANALYZE → CHAT), never a hardcoded model id.
-            $this->modelConfigService->getSummaryModelConfig($user->getId())['model_id'],
-            $this->modelConfigService->getDefaultModel('CHAT', $user->getId()),
-            $this->modelConfigService->getDefaultModel('CHAT', 0),
-        ]);
+        return $this->stepModel->resolve((int) $user->getId(), $preferredModelId, 'widget setup');
+    }
 
-        foreach ($candidates as $modelId) {
-            if ($modelId <= 0) {
-                continue;
-            }
-
-            $provider = $this->modelConfigService->getProviderForModel($modelId);
-            $modelName = $this->modelConfigService->getModelName($modelId);
-
-            if ($provider && $modelName) {
-                return ['provider' => $provider, 'model' => $modelName, 'model_id' => $modelId];
-            }
-        }
-
-        throw new ModelNotConfiguredException('No AI model configured for widget setup. Please configure a default CHAT model in settings.');
+    /**
+     * The model id a request may store with the setup prompt, -1 for none.
+     *
+     * @throws \App\Service\Iam\Policy\ModelNotInPlanException when the seat of the account does not reach it
+     */
+    public function storableModelId(User $user, mixed $named): int
+    {
+        return $this->stepModel->storable((int) $user->getId(), $named);
     }
 
     /**
@@ -395,7 +381,7 @@ PROMPT;
 
         // Save the user's current default chat model as the prompt's AI model
         // so the widget uses a valid chat model from the start
-        $defaultChatModelId = $this->modelConfigService->getDefaultModel('CHAT', $user->getId());
+        $defaultChatModelId = $this->stepModel->chatDefault($user->getId());
         if ($defaultChatModelId && $defaultChatModelId > 0) {
             $this->promptService->saveMetadataForPrompt($prompt, [
                 'aiModel' => $defaultChatModelId,
@@ -695,7 +681,7 @@ PROMPT;
     private function resolveSetupConfig(Widget $widget): array
     {
         // Text Analytics (ANALYZE → CHAT), never a hardcoded model id.
-        $modelId = $this->modelConfigService->getSummaryModelConfig($widget->getOwnerId())['model_id'] ?? 0;
+        $modelId = $this->stepModel->analysisDefault($widget->getOwnerId());
 
         // 1. Try custom per-widget prompt
         $customTopic = self::getSetupTopicForWidget($widget);
@@ -705,7 +691,8 @@ PROMPT;
         ]);
         if ($customPrompt && '' !== trim($customPrompt->getPrompt())) {
             $storedModelId = (int) $customPrompt->getShortDescription();
-            if ($storedModelId > 0) {
+            // A stored model the seat of the owner does not reach is not used.
+            if ($storedModelId > 0 && $this->stepModel->reaches($widget->getOwnerId(), $storedModelId)) {
                 $modelId = $storedModelId;
             }
 

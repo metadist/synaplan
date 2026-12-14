@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Stt;
 
 use App\AI\Service\AiFacade;
 use App\Entity\User;
+use App\Service\Exception\BudgetExhaustedException;
 use App\Service\Exception\RateLimitExceededException;
 use App\Service\Infrastructure\RedisService;
 use App\Service\RateLimitService;
@@ -41,6 +42,7 @@ final class SttSessionServiceTest extends TestCase
         );
         $this->aiFacade = $this->createMock(AiFacade::class);
         $this->rateLimit = $this->createMock(RateLimitService::class);
+        $this->rateLimit->method('checkCostBudget')->willReturn(['allowed' => true]);
         $this->resolver = $this->createMock(SttModelResolver::class);
         $this->rateLimit->method('checkLimit')->willReturn(['allowed' => true]);
         $this->resolver->method('resolve')->willReturn([
@@ -170,6 +172,7 @@ final class SttSessionServiceTest extends TestCase
     public function testRateLimitIsEnforcedOnCommit(): void
     {
         $this->rateLimit = $this->createMock(RateLimitService::class);
+        $this->rateLimit->method('checkCostBudget')->willReturn(['allowed' => true]);
         $this->rateLimit->expects(self::atLeastOnce())
             ->method('checkLimit')
             ->with($this->user, TranscriptionUsageRecorder::ACTION)
@@ -192,6 +195,28 @@ final class SttSessionServiceTest extends TestCase
 
         $this->expectException(RateLimitExceededException::class);
         $this->expectExceptionMessage('TRANSCRIPTION');
+        $this->service->commit($this->user, 1, $session->id);
+    }
+
+    public function testAUsedUpBudgetStopsTheCommitBeforeTheProvider(): void
+    {
+        $this->rateLimit = $this->createMock(RateLimitService::class);
+        $this->rateLimit->method('checkLimit')->willReturn(['allowed' => true]);
+        $this->rateLimit->method('checkCostBudget')->willReturn(['allowed' => false]);
+        $this->aiFacade->expects(self::never())->method('transcribe');
+        $this->service = new SttSessionService(
+            $this->store,
+            new SttAudioAssembler(),
+            $this->resolver,
+            $this->aiFacade,
+            $this->rateLimit,
+            new NullLogger(),
+        );
+
+        $session = $this->service->create($this->user, 1, ['client_id' => '123']);
+        $this->service->appendAudio($this->user, 1, $session->id, 'abcd', false);
+
+        $this->expectException(BudgetExhaustedException::class);
         $this->service->commit($this->user, 1, $session->id);
     }
 
@@ -225,6 +250,23 @@ final class SttSessionServiceTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
         $this->service->create($this->user, 1, ['client_id' => 'bad id with spaces']);
+    }
+
+    public function testASessionWithABadLanguageCodeIsNeverOpened(): void
+    {
+        try {
+            $this->service->create($this->user, 1, ['client_id' => '123', 'language' => 'en --threads 64']);
+            self::fail('A language that is not a code must be refused.');
+        } catch (\InvalidArgumentException) {
+        }
+        $again = $this->service->create($this->user, 1, ['client_id' => '123', 'reuse' => true]);
+        self::assertNull($again->language, 'The refused request left no session behind.');
+    }
+
+    public function testASessionKeepsTheBaseLanguageTheEngineUnderstands(): void
+    {
+        self::assertSame('pt', $this->service->create($this->user, 1, ['client_id' => '123', 'language' => 'pt-BR'])->language);
+        self::assertNull($this->service->create($this->user, 1, ['client_id' => '124', 'language' => 'auto'])->language, 'auto leaves the language to detection.');
     }
 
     private function removeDir(string $dir): void

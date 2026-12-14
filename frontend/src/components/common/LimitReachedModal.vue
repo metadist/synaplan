@@ -46,20 +46,14 @@
             </div>
           </div>
 
-          <!-- Title -->
-          <h2 class="text-2xl font-bold txt-primary text-center mb-2">
-            {{ $t(`${copyKey}.title`) }}
-          </h2>
-
-          <!-- Description -->
-          <p class="text-sm txt-secondary text-center mb-6">
-            {{
-              $t(`${copyKey}.description`, {
-                action: actionLabel,
-                limit: formatLimit(currentLimit),
-              })
-            }}
-          </p>
+          <!-- Title and sentence -->
+          <LimitReachedCopy
+            :limit-type="limitType"
+            :action-type="actionType"
+            :current-limit="currentLimit"
+            :limit-text="formatLimit(currentLimit)"
+            :topup-available="topupAvailable"
+          />
 
           <!-- Current Usage Stats -->
           <div class="surface-card p-4 mb-6 space-y-3" data-testid="section-usage">
@@ -117,6 +111,11 @@
 
           <!-- Buttons -->
           <div class="flex flex-col gap-3">
+            <LimitReachedReload
+              v-if="canPayHere"
+              v-model:offered="reloadOffered"
+              @reloaded="handleClose"
+            />
             <p v-if="showTopup" class="text-sm txt-secondary text-center">
               {{ $t('limitReached.topup.sentence', { amount: topupStepEur }) }}
             </p>
@@ -163,7 +162,7 @@
               v-if="purchaseAllowed"
               class="w-full px-6 py-3 rounded-xl font-semibold text-base flex items-center justify-center gap-2 group"
               :class="
-                showTopup
+                canPayHere
                   ? 'surface-chip txt-primary hover:bg-black/5 dark:hover:bg-white/10'
                   : 'btn-primary'
               "
@@ -228,6 +227,8 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import LimitReachedCopy from '@/components/common/LimitReachedCopy.vue'
+import LimitReachedReload from '@/components/common/LimitReachedReload.vue'
 import { subscriptionApi } from '@/services/api/subscriptionApi'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { isPurchaseAllowed } from '@/services/api/nativeServer'
@@ -271,23 +272,15 @@ const topupError = ref<string | null>(null)
 // routes to the in-app subscription view, which gates itself for native.
 const isNative = isNativeApp()
 // #462: no Stripe → no top-up (self-hosted/open-source installs have billing off).
-const showTopup = computed(() => props.topupAvailable && !isNative && config.billing.enabled)
+const canPayHere = computed(() => props.topupAvailable && !isNative && config.billing.enabled)
+// A seat is offered a reload in place of the top-up. Null until the server has said which.
+const reloadOffered = ref<boolean | null>(null)
+const showTopup = computed(() => canPayHere.value && reloadOffered.value === false)
 
 // On a custom server in the native app there is no purchase path at all, and on
 // self-hosted/open-source installs billing is disabled — in both cases the modal
 // only informs about the limit, without upgrade steering.
 const purchaseAllowed = computed(() => isPurchaseAllowed() && config.billing.enabled)
-
-// Without billing there is nothing to upgrade to: the person who runs the
-// server decides, and a plan with 0 of an action never had any to use up.
-const copyKey = computed(() => {
-  if (config.billing.enabled || props.limitType === 'hourly') {
-    return `limitReached.${props.limitType}`
-  }
-  return props.currentLimit === 0
-    ? 'limitReached.selfHosted.none'
-    : 'limitReached.selfHosted.usedUp'
-})
 
 const handleTopup = async () => {
   if (topupLoading.value) return
@@ -312,10 +305,6 @@ const emit = defineEmits<{
   upgrade: []
   verifyPhone: []
 }>()
-
-const actionLabel = computed(() => {
-  return t(`config.usage.actions.${props.actionType.toLowerCase()}`, props.actionType)
-})
 
 const benefits = computed(() => [
   t('limitReached.benefits.unlimited'),

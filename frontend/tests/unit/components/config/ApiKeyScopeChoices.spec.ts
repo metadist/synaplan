@@ -45,4 +45,30 @@ describe('ApiKeyScopeChoices', () => {
     expect(wrapper.find('[data-testid="checkbox-scope-compute-run"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="checkbox-scope-iam-read"]').exists()).toBe(true)
   })
+
+  it('says so when nothing is chosen', () => {
+    const wrapper = mountChoices()
+
+    expect(wrapper.find('[data-testid="text-scope-none-chosen"]').exists()).toBe(true)
+  })
+
+  it('warns about full access and locks the other choices while it is ticked', async () => {
+    const wrapper = mountChoices()
+    await wrapper.setProps({ modelValue: { ...noScopeChoices(), fullAccess: true } })
+
+    expect(wrapper.find('[data-testid="text-scope-full-access-warning"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="text-scope-none-chosen"]').exists()).toBe(false)
+    const api = wrapper.get('[data-testid="checkbox-scope-api"]').element as HTMLInputElement
+    const hub = wrapper.get('[data-testid="select-scope-hub"]').element as HTMLSelectElement
+    expect(api.disabled).toBe(true)
+    expect(hub.disabled).toBe(true)
+  })
+
+  it('reports full access when it is ticked', async () => {
+    const wrapper = mountChoices()
+
+    await wrapper.get('[data-testid="checkbox-scope-full-access"]').setValue(true)
+
+    expect(lastUpdate(wrapper)).toEqual({ ...noScopeChoices(), fullAccess: true })
+  })
 })

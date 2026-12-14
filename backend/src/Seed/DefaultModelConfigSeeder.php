@@ -16,7 +16,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
  * `ai.default_chat_provider` flag if and only if the row does not exist yet.
  *
  * Defaults reference catalog entries by `service:providerId:tag` keys (resolved
- * via ModelCatalog::findBidByKey) instead of hard-coded BIDs, so renumbering or
+ * via ModelCatalog::localIdByKey) instead of hard-coded BIDs, so renumbering or
  * reorganising the catalog cannot silently break the routing.
  *
  * NEVER overwrites operator-tuned values, even if they differ from the seed defaults.
@@ -150,7 +150,7 @@ final readonly class DefaultModelConfigSeeder implements SeederInterface
         $result = BConfigSeeder::insertIfMissing(
             $this->connection,
             'default_model_config',
-            [...self::resolveProdDefaults(), ...self::PROD_FLAGS],
+            [...$this->resolveProdDefaults(), ...self::PROD_FLAGS],
         );
         $this->repointGlobalNanoBananaImageDefaults();
 
@@ -167,7 +167,7 @@ final readonly class DefaultModelConfigSeeder implements SeederInterface
      */
     public function repointGlobalNanoBananaImageDefaults(): int
     {
-        $flare = ModelCatalog::findBidByKey('openai:gpt-image-2.5-flare:text2pic');
+        $flare = ModelCatalog::localIdByKey($this->connection, 'openai:gpt-image-2.5-flare:text2pic');
         if (null === $flare) {
             return 0;
         }
@@ -196,26 +196,18 @@ final readonly class DefaultModelConfigSeeder implements SeederInterface
     }
 
     /**
-     * Resolve every PROD_MODEL_DEFAULTS entry to a `{capability => BID}` map.
+     * Every PROD_MODEL_DEFAULTS entry as `{capability => catalog key}`.
      *
      * Used by the "reset to defaults" API endpoint so the frontend button
      * restores exactly the same bindings that a fresh deployment receives.
-     * Throws if any key cannot be resolved (catalog/binding mismatch).
+     * The caller turns each key into this install's id
+     * ({@see \App\Repository\ModelRepository::findIdByCatalogKey()}).
      *
-     * @return array<string, int> e.g. ['CHAT' => 439, 'TOOLS' => 439, ...]
+     * @return array<string, string> e.g. ['CHAT' => 'groq:openai/gpt-oss-120b:chat', ...]
      */
-    public static function getRecommendedDefaults(): array
+    public static function recommendedDefaultKeys(): array
     {
-        $defaults = [];
-        foreach (self::PROD_MODEL_DEFAULTS as $row) {
-            $bid = ModelCatalog::findBidByKey($row['modelKey']);
-            if (null === $bid) {
-                throw new \RuntimeException(sprintf("DefaultModelConfigSeeder: model key '%s' does not resolve to exactly one entry in ModelCatalog (referenced by DEFAULTMODEL.%s).", $row['modelKey'], $row['setting']));
-            }
-            $defaults[$row['setting']] = $bid;
-        }
-
-        return $defaults;
+        return array_column(self::PROD_MODEL_DEFAULTS, 'modelKey', 'setting');
     }
 
     /**
@@ -227,11 +219,11 @@ final readonly class DefaultModelConfigSeeder implements SeederInterface
      *
      * @return list<array{ownerId: int, group: string, setting: string, value: string}>
      */
-    private static function resolveProdDefaults(): array
+    private function resolveProdDefaults(): array
     {
         $rows = [];
         foreach (self::PROD_MODEL_DEFAULTS as $row) {
-            $bid = ModelCatalog::findBidByKey($row['modelKey']);
+            $bid = ModelCatalog::localIdByKey($this->connection, $row['modelKey']);
             if (null === $bid) {
                 throw new \RuntimeException(sprintf("DefaultModelConfigSeeder: model key '%s' does not resolve to exactly one entry in ModelCatalog (referenced by DEFAULTMODEL.%s). Check ModelCatalog::MODELS and the key format 'service:providerId:tag'.", $row['modelKey'], $row['setting']));
             }

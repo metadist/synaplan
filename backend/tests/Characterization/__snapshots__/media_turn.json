@@ -181,6 +181,7 @@
         "result": {
             "metadata": {
                 "error": "You already have the maximum number of media jobs running. Please wait for one to finish, then try again.",
+                "media_job_ceiling": true,
                 "media_prompt": "A fox in the snow",
                 "media_type": "image",
                 "model": "gpt-image-1",

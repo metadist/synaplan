@@ -389,6 +389,7 @@ Hooks implement `AiCallHookInterface` (or `StreamingAiCallHookInterface` to obse
 | Priority | Hook | Before | After |
 | -------: | ---- | ------ | ----- |
 | 900 | `RequestContextHook` | stamps `X-Request-Id`, `runId`, and `hrtime` start | — |
+| 850 | `SeatModelHook` | refuses a chat call that names no model when the seat of the account does not reach the model the provider would pick (`SEAT_MODEL_RULES`) | — |
 | 700 | `CircuitBreakerHook` | refuses with `AiCallRefusal` when the provider's circuit is open | records failure on the circuit breaker |
 | 600 | `ModelHealthHook` | — | records model health success or failure on `ModelHealthRecorder` |
 
@@ -564,7 +565,7 @@ the Doctrine mapping and proves that none is left.
 | 110 | `InboxEraser` | inbound email handlers | — |
 | 100 | `ConfigEraser` | per-user settings | — |
 | 90 | `PromptEraser` | prompts, their meta rows, saved prompts | — |
-| 80 | `AccountRecordsEraser` | plugin data, top-ups, MCP servers, re-vectorize runs | — |
+| 80 | `AccountRecordsEraser` | plugin data, top-ups, budget reloads and their credit months, MCP servers, re-vectorize runs | — |
 | 70 | `MemoryEraser` | memories, message digests, Smart Search index | Qdrant vectors |
 | 60 | `IdentityEraser` | group memberships, external identities, Telegram bot | Telegram webhook |
 | 50 | `CredentialEraser` | every secret the account still owns | — |

@@ -250,6 +250,8 @@ export const selectors = {
     summarizeOptions: '[data-testid="summarize-options"]',
     /** Sources (N) dropdown toggle — appears on messages that used web search */
     sourcesToggle: '[data-testid="btn-message-sources-toggle"]',
+    /** Download button on a file an answer or a question carries */
+    messageFileDownload: '[data-testid="btn-message-file-download"]',
     knowledgeFolderBtn: '[data-testid="btn-knowledge-folder"]',
     knowledgeFolderPanel: '[data-testid="dropdown-knowledge-folder"]',
     knowledgeFolderNone: '[data-testid="opt-knowledge-folder-none"]',
@@ -296,6 +298,9 @@ export const selectors = {
     /** Assembled answer text outside the task-plan block (compose_reply output) */
     answerTextOutsidePlan:
       '[data-testid="message-text"]:not([data-testid="task-plan"] [data-testid="message-text"])',
+    /** What a step read from a connected folder; outcome is `listed`, `read`, `not_found`, … */
+    folderReadCard: (outcome: string) =>
+      `[data-testid="folder-read-card"][data-outcome="${outcome}"]`,
   },
   share: {
     shareButton: '[data-testid="btn-chat-share"]',
@@ -549,6 +554,8 @@ export const selectors = {
     badgeStatus: '[data-testid="badge-subscription-status"]',
     btnOpenPortal: '[data-testid="btn-open-portal"]',
     cardPlan: '[data-testid="card-plan"]',
+    btnSelectEdu: '[data-testid="btn-select-edu"]',
+    btnSelectCore: '[data-testid="btn-select-core"]',
     btnSelectPro: '[data-testid="btn-select-pro"]',
     btnSelectTeam: '[data-testid="btn-select-team"]',
     btnSelectBusiness: '[data-testid="btn-select-business"]',

@@ -92,8 +92,7 @@ what it **must survive**.
 - **Found:** in the run card. The chat row shows "Needs you".
 - **Undo:** none after sending; a new message corrects it and steers the
   run.
-- **Must survive:** no answer for a day (goes on with its own choice and
-  says so); reload between question 1 and 2; keyboard only (A/B/C are
+- **Must survive:** no answer for days (it keeps waiting, §0 #31); reload between question 1 and 2; keyboard only (A/B/C are
   radio buttons, Enter sends).
 
 ### J-PJ-4 — A run that circles ends with a result

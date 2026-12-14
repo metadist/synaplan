@@ -81,7 +81,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
             }
         }
         self::assertGreaterThan(30, $seen);
-        self::assertCount(24, $this->catalog->all(), 'twenty-three adapters and the key-only ElevenLabs row');
+        self::assertCount(26, $this->catalog->all(), 'twenty-five adapters and the key-only ElevenLabs row');
     }
 
     /** T1 — the store answers from the catalog */
@@ -93,7 +93,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
             self::assertSame($descriptor->hasPlatformKey(), $store->supports($descriptor->name), $descriptor->name);
         }
         self::assertFalse($store->supports('not-a-provider'));
-        self::assertCount(17, $this->catalog->withKey());
+        self::assertCount(19, $this->catalog->withKey());
     }
 
     /** T2 — the key catalog is a projection of the key specs */
@@ -101,7 +101,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
     {
         $keyCatalog = new ProviderKeyCatalog($this->catalog);
         self::assertSame($keyCatalog->providerNames(), self::names($this->catalog->withKey()), 'Admin → AI keys order');
-        self::assertSame(['groq', 'openai', 'anthropic', 'google', 'mistral', 'trustedtokens', 'a2agent', 'huggingface', 'meta', 'cerebras', 'xai', 'perplexity', 'thehive', 'higgsfield', 'elevenlabs', 'scaleway', 'llmtr'], $keyCatalog->providerNames());
+        self::assertSame(['groq', 'openai', 'anthropic', 'google', 'mistral', 'trustedtokens', 'a2agent', 'huggingface', 'meta', 'cerebras', 'xai', 'perplexity', 'thehive', 'higgsfield', 'elevenlabs', 'scaleway', 'llmtr', 'tensorx', 'openrouter'], $keyCatalog->providerNames());
 
         foreach ($this->catalog->withKey() as $descriptor) {
             $meta = $keyCatalog->get($descriptor->name);
@@ -188,7 +188,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
             }
             ++$seen;
         }
-        self::assertSame(15, $seen, 'fourteen keyed chat providers and Ollama declare defaults');
+        self::assertSame(17, $seen, 'sixteen keyed chat providers and Ollama declare defaults');
     }
 
     /** T6 — the preference order is the descriptor ranks */
@@ -206,7 +206,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
         $defaults = self::getContainer()->get(ProviderDefaultsService::class);
         \assert($defaults instanceof ProviderDefaultsService);
         self::assertSame(array_values($ranked), $defaults->preferenceOrder());
-        self::assertSame(['groq', 'openai', 'google', 'mistral', 'anthropic', 'trustedtokens', 'huggingface', 'xai', 'a2agent', 'meta', 'cerebras', 'ollama', 'scaleway', 'llmtr'], $defaults->preferenceOrder());
+        self::assertSame(['groq', 'openai', 'google', 'mistral', 'anthropic', 'trustedtokens', 'huggingface', 'xai', 'a2agent', 'meta', 'cerebras', 'ollama', 'scaleway', 'llmtr', 'tensorx', 'openrouter'], $defaults->preferenceOrder());
         self::assertSame(range(1, \count($ranked)), array_keys($ranked), 'ranks are 1..n without gaps');
     }
 
@@ -234,8 +234,10 @@ final class ProviderCatalogParityTest extends KernelTestCase
             'meta' => 'https://api.meta.ai/v1/chat/completions',
             'mistral' => 'https://api.mistral.ai/v1/chat/completions',
             'openai' => 'https://api.openai.com/v1/chat/completions',
+            'openrouter' => 'https://openrouter.ai/api/v1/chat/completions',
             'perplexity' => 'https://api.perplexity.ai/chat/completions',
             'scaleway' => 'https://api.scaleway.ai/v1/chat/completions',
+            'tensorx' => 'https://api.tensorx.ai/v1/chat/completions',
             'trustedtokens' => 'https://api.trustedtokens.eu/v1/chat/completions',
             'xai' => 'https://api.x.ai/v1/chat/completions',
         ], $fixed);
@@ -406,6 +408,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
         ['openai', 'gpt-6.1-terra', ['none', 'low', 'medium', 'high', 'xhigh', 'max']],
         ['openai', 'gpt-6.2-sol', ['low', 'medium', 'high', 'xhigh', 'max']],
         ['openai', 'gpt-6.2-astra', ['low', 'medium', 'high', 'xhigh', 'max']],
+        ['openai', 'gpt-6.3-astra', ['low', 'medium', 'high', 'xhigh', 'max']],
         ['openai', 'gpt-6-astra', ['low', 'medium', 'high', 'xhigh', 'max']],
         ['openai', 'gpt-5.6', ['none', 'low', 'medium', 'high', 'xhigh', 'max']],
         ['openai', 'gpt-5.5-pro', ['medium', 'high', 'xhigh']],
@@ -457,7 +460,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
             self::assertSame($descriptor->hasPlatformKey() && ModelListing::None !== $descriptor->modelListing(), $probe->supports($descriptor->name), $descriptor->name);
         }
         $credentialsOnly = self::names(array_filter($this->catalog->all(), static fn (ProviderDescriptor $d): bool => ModelListing::CredentialsOnly === $d->modelListing()));
-        self::assertSame(['huggingface'], $credentialsOnly);
+        self::assertSame(['huggingface', 'openrouter'], $credentialsOnly);
         self::assertSame(ModelProbeResult::Inconclusive, $probe->confirm('huggingface', 'moonshotai/Kimi-K3'), 'whoami names no model');
         self::assertFalse($probe->supports('higgsfield'));
         self::assertFalse($probe->supports('thehive'));
@@ -482,7 +485,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
             }
             self::assertSame([$descriptor->name], \App\AI\Catalog\ProviderPricing::byServiceName()->prefixesFor($descriptor->name));
         }
-        self::assertSameSet(['ollama', 'triton', 'test', 'piper', 'thehive'], $skipped);
+        self::assertSameSet(['ollama', 'triton', 'test', 'piper', 'thehive', 'tensorx', 'openrouter'], $skipped);
         self::assertSame(['anthropic' => ['anthropic'], 'google' => ['gemini', 'google'], 'groq' => ['groq'], 'huggingface' => ['huggingface'], 'openai' => ['openai']], self::sorted($prefixes));
         self::assertSame(['anthropic' => ['anthropic'], 'google' => ['gemini', 'google', 'vertex_ai'], 'openai' => ['openai']], self::sorted($vendors));
 
@@ -563,9 +566,9 @@ final class ProviderCatalogParityTest extends KernelTestCase
         foreach ($expected as $envVar => $placement) {
             self::assertSame($placement, $fields[$envVar] ?? null, $envVar);
         }
-        self::assertCount(17, $expected, 'sixteen key fields and one secret field are managed');
+        self::assertCount(19, $expected, 'eighteen key fields and one secret field are managed');
         self::assertSame(
-            ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GROQ_API_KEY', 'GOOGLE_GEMINI_API_KEY', 'MISTRAL_API_KEY', 'XAI_API_KEY', 'META_API_KEY', 'CEREBRAS_API_KEY', 'TRUSTEDTOKENS_API_KEY', 'A2AGENT_API_KEY', 'HUGGINGFACE_API_KEY', 'SCALEWAY_API_KEY', 'LLMTR_API_KEY', 'GOOGLE_VERTEX_ACCESS_TOKEN'],
+            ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GROQ_API_KEY', 'GOOGLE_GEMINI_API_KEY', 'MISTRAL_API_KEY', 'XAI_API_KEY', 'META_API_KEY', 'CEREBRAS_API_KEY', 'TRUSTEDTOKENS_API_KEY', 'A2AGENT_API_KEY', 'HUGGINGFACE_API_KEY', 'SCALEWAY_API_KEY', 'LLMTR_API_KEY', 'TENSORX_API_KEY', 'OPENROUTER_API_KEY', 'GOOGLE_VERTEX_ACCESS_TOKEN'],
             array_keys($tab->sections()['cloud']->fields),
             'the shipped order of the cloud section',
         );
@@ -586,11 +589,29 @@ final class ProviderCatalogParityTest extends KernelTestCase
             );
         }
         self::assertSame(ProviderRegistry::CAPABILITIES, array_map(static fn (ProviderCapability $c): string => $c->value, ProviderCapability::cases()));
-        self::assertSame(['a2agent', 'anthropic', 'cerebras', 'google', 'groq', 'huggingface', 'llmtr', 'meta', 'mistral', 'ollama', 'openaicompatible', 'openai', 'perplexity', 'scaleway', 'test', 'triton', 'trustedtokens', 'xai'], $this->registry->getRegisteredProviderNames('chat'), 'the order the registry lists');
+        self::assertSame(['a2agent', 'anthropic', 'cerebras', 'google', 'groq', 'huggingface', 'llmtr', 'meta', 'mistral', 'ollama', 'openaicompatible', 'openai', 'openrouter', 'perplexity', 'scaleway', 'tensorx', 'test', 'triton', 'trustedtokens', 'xai'], $this->registry->getRegisteredProviderNames('chat'), 'the order the registry lists');
 
         $services = file_get_contents(\dirname(__DIR__, 3).'/config/services.yaml');
         self::assertIsString($services);
         self::assertDoesNotMatchRegularExpression('/name: \'app\.ai\.(chat|embedding|vision|image_generation|video_generation|speech_to_text|text_to_speech|file_analysis)\'/', $services, 'no capability tag is hand-kept');
+    }
+
+    /**
+     * A platform key that serves no chat yet has no priced rows either. When
+     * no row serves pic2text, AiVisionExecutor falls back to every vision
+     * provider with a key, so such a provider declaring vision would be sent
+     * pictures with no price.
+     */
+    public function testAKeyThatServesNoChatDeclaresNoVision(): void
+    {
+        foreach ($this->catalog->withKey() as $descriptor) {
+            if (false === $descriptor->key?->servesChat) {
+                self::assertFalse($descriptor->hasCapability(ProviderCapability::Vision), $descriptor->name);
+            }
+        }
+        foreach (['tensorx', 'openrouter'] as $priced) {
+            self::assertContains($priced, $this->registry->getRegisteredProviderNames('vision'), 'its rows are priced, so it may read images');
+        }
     }
 
     /** T22 */

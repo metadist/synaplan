@@ -7,7 +7,10 @@ namespace App\Controller;
 use App\DTO\ChatRun;
 use App\Entity\User;
 use App\Service\Chat\Loop\ChatLoopOff;
+use App\Service\Chat\Loop\ChatRunAsking;
 use App\Service\Chat\Loop\ChatRunContinuation;
+use App\Service\Chat\Loop\ChatRunInvalidAnswers;
+use App\Service\Chat\Loop\ChatRunNotAsking;
 use App\Service\Chat\Loop\ChatRunNotContinuable;
 use App\Service\Chat\Loop\ChatRunView;
 use App\Service\Run\RunNotFound;
@@ -34,6 +37,7 @@ final class ChatRunController extends AbstractController
     public function __construct(
         private readonly ChatRunView $view,
         private readonly ChatRunContinuation $continuation,
+        private readonly ChatRunAsking $asking,
     ) {
     }
 
@@ -176,6 +180,56 @@ final class ChatRunController extends AbstractController
     public function steps(string $id, #[CurrentUser] ?User $user): JsonResponse
     {
         return $this->answer($user, fn (int $callerId): array => $this->view->steps($id, $callerId));
+    }
+
+    #[Route('/{id}/answer', name: 'chat_run_answer', requirements: ['id' => self::ID], methods: ['POST'])]
+    #[OA\Post(path: '/api/v1/runs/{id}/answer', summary: 'Answer the questions a chat run asked', description: 'The run waits until its person answers; there is no deadline. One entry per question: the index of one of its options, the indexes of several where the question takes several, a typed text where the question takes one, or skipped to leave it to the run. A question without an entry counts as skipped. Only the person who started the run may answer, once; the run then goes on.', security: [['Bearer' => []]], tags: ['Chat'])]
+    #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'), example: '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P')]
+    #[OA\RequestBody(required: true, content: new OA\JsonContent(
+        required: ['answers'],
+        properties: [new OA\Property(property: 'answers', type: 'array', items: new OA\Items(
+            required: ['id'],
+            properties: [
+                new OA\Property(property: 'id', type: 'string', example: 'budget', description: 'The id of the question'),
+                new OA\Property(property: 'option', type: 'integer', nullable: true, example: 1, description: 'Index of the chosen option'),
+                new OA\Property(property: 'options', type: 'array', items: new OA\Items(type: 'integer'), example: [0, 2], description: 'Indexes of the ticked options, for a question that takes several'),
+                new OA\Property(property: 'text', type: 'string', nullable: true, example: '78 cm', description: 'A typed answer; it wins over option, and stands beside options'),
+                new OA\Property(property: 'skipped', type: 'boolean', example: false, description: 'Leave this question to the run'),
+            ],
+            type: 'object'
+        ))],
+        type: 'object'
+    ))]
+    #[OA\Response(response: 200, description: 'The run, working again', content: new OA\JsonContent(ref: new Model(type: ChatRun::class)))]
+    #[OA\Response(response: 400, description: 'The answers do not fit the questions', content: new OA\JsonContent(
+        required: ['error'],
+        properties: [new OA\Property(property: 'error', type: 'string', example: 'answers must hold one entry per question: an option of that question, a text where it allows one, or skipped.')],
+        type: 'object'
+    ))]
+    #[OA\Response(response: 401, description: 'Authentication required')]
+    #[OA\Response(response: 404, description: 'No such run of the caller')]
+    #[OA\Response(response: 409, description: 'The run asks nothing: it works, ended, waits for an approval, or was answered already', content: new OA\JsonContent(
+        required: ['error'],
+        properties: [new OA\Property(property: 'error', type: 'string', example: 'This question was answered already or is no longer open.')],
+        type: 'object'
+    ))]
+    public function reply(string $id, Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (!$user instanceof User) {
+            return $this->unauthorized();
+        }
+        $callerId = (int) $user->getId();
+        try {
+            $this->asking->answer($id, $callerId, $request->getPayload()->all()['answers'] ?? null);
+
+            return $this->json($this->view->show($id, $callerId));
+        } catch (RunNotFound) {
+            return $this->json(['error' => 'Run not found'], Response::HTTP_NOT_FOUND);
+        } catch (ChatRunInvalidAnswers $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
+        } catch (ChatRunNotAsking $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_CONFLICT);
+        }
     }
 
     #[Route('/{id}/stop', name: 'chat_run_stop', requirements: ['id' => self::ID], methods: ['POST'])]

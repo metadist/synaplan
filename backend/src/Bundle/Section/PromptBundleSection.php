@@ -124,7 +124,7 @@ final readonly class PromptBundleSection implements BundleSectionInterface
                 }
                 $prompt = $this->promptService->createOwned($userId, $topic, $text, $description);
                 $meta = is_array($item['meta'] ?? null) ? $item['meta'] : [];
-                $this->promptService->saveMetadataForPrompt($prompt, self::resolveMetaForImport($meta));
+                $this->promptService->saveMetadataForPrompt($prompt, $this->resolveMetaForImport($meta));
                 $created[] = $key;
             } catch (\Throwable $e) {
                 $failed[] = ['key' => $key, 'reason' => $e->getMessage()];
@@ -198,14 +198,14 @@ final readonly class PromptBundleSection implements BundleSectionInterface
      *
      * @return array<string, mixed>
      */
-    private static function resolveMetaForImport(array $meta): array
+    private function resolveMetaForImport(array $meta): array
     {
         $modelKey = self::modelKeyFromMeta($meta);
         unset($meta[self::MODEL_KEY_META]);
         foreach (self::INSTANCE_LOCAL_META as $key) {
             unset($meta[$key]);
         }
-        $bid = null === $modelKey ? null : ModelCatalog::findBidByKey($modelKey);
+        $bid = null === $modelKey ? null : $this->models->findIdByCatalogKey($modelKey);
         if (null !== $bid) {
             $meta['aiModel'] = $bid;
         }

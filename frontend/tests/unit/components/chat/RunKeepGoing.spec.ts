@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   fetchChatRunSteps: vi.fn(),
   stopChatRun: vi.fn(),
   continueChatRun: vi.fn(),
+  answerChatRun: vi.fn(),
 }))
 vi.mock('@/services/api/chatRunApi', () => api)
 

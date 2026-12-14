@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\AI\Exception\ProviderException;
 use App\AI\Messages\ClaudeCodeTurnText;
 use App\AI\OpenAI\OpenAiGatewayToolLoop;
 use App\AI\Service\AiFacade;
@@ -13,18 +12,19 @@ use App\AI\Tool\ToolCallAccumulator;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Message\SummarizeApiSessionCommand;
-use App\Repository\ModelRepository;
 use App\Service\Agent\AgentRuntimeResolver;
 use App\Service\Agent\AssistantAliasResolver;
+use App\Service\Api\GatewayErrorMapper;
 use App\Service\Api\OpenAiChatCompletionRequest;
 use App\Service\Api\OpenAiChatCompletionRequestException;
 use App\Service\Api\OpenAiChatCompletionResponder;
+use App\Service\Api\OpenAiChatProviderOptions;
 use App\Service\Api\OpenAiGatewayAdmission;
 use App\Service\Api\OpenAiGatewayException;
-use App\Service\Api\OpenAiToolCallingGate;
+use App\Service\Api\OpenAiGatewayModels;
+use App\Service\Api\OpenAiModelList;
 use App\Service\MessagesGateway\ApiSessionSummaryService;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
-use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\Usage\FacadeMeteredChat;
 use OpenApi\Attributes as OA;
@@ -37,7 +37,6 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
-use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 
 /**
  * OpenAI-compatible API endpoints.
@@ -48,15 +47,17 @@ use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 #[OA\Tag(name: 'OpenAI Compatible', description: 'Drop-in compatible endpoints for OpenAI SDKs')]
 class OpenAICompatibleController extends AbstractController
 {
+    use ReadsRequestId;
+
     public function __construct(
         private AiFacade $aiFacade,
-        private ModelRepository $modelRepository,
-        private ModelConfigService $modelConfigService,
+        private OpenAiGatewayModels $gatewayModels,
+        private OpenAiModelList $modelList,
         private RateLimitService $rateLimitService,
         private MessagesGatewayConfig $messagesGatewayConfig,
         private MessageBusInterface $messageBus,
         private LoggerInterface $logger,
-        private OpenAiToolCallingGate $toolCallingGate,
+        private OpenAiChatProviderOptions $providerOptions,
         private OpenAiGatewayToolLoop $toolLoop,
         private ?AssistantAliasResolver $assistantAliases = null,
         private ?AgentRuntimeResolver $agentRuntimeResolver = null,
@@ -94,6 +95,7 @@ class OpenAICompatibleController extends AbstractController
                 new OA\Property(property: 'max_tokens', type: 'integer', example: 4096),
                 new OA\Property(property: 'stream', type: 'boolean', example: false),
                 new OA\Property(property: 'incognito', type: 'boolean', example: false, description: 'Process this call and store nothing. When true, no session chat, message, or digest row is created.'),
+                new OA\Property(property: 'synaplan_tools', type: 'array', items: new OA\Items(type: 'string', enum: ['web_search', 'mcp', 'code_execution']), example: ['web_search'], description: 'Synaplan tools the model may use on this call; absent means none. web_search: Brave search. mcp: your connected read-only MCP servers. code_execution: the sandbox, needs the compute:run scope. Ignored with tool_choice none. Requires a model with synaplan:tool_use.'),
                 new OA\Property(
                     property: 'tools',
                     type: 'array',
@@ -116,6 +118,12 @@ class OpenAICompatibleController extends AbstractController
                 ),
                 new OA\Property(property: 'tool_choice', description: 'auto | none | required | {type:function,function:{name}}'),
                 new OA\Property(property: 'parallel_tool_calls', type: 'boolean', example: true),
+                new OA\Property(property: 'response_format', type: 'object', example: ['type' => 'json_object'], description: 'text (default), json_object, or json_schema with json_schema: {name, schema, strict}. Translated to the provider\'s own schema mode; 400 unsupported_parameter when the model cannot honour it.'),
+                new OA\Property(property: 'stop', description: 'A string or up to 4 strings that end the answer. Sent where the provider documents it.', example: ['END']),
+                new OA\Property(property: 'seed', type: 'integer', example: 42, description: 'Best-effort repeatable sampling. Sent where the provider documents it.'),
+                new OA\Property(property: 'presence_penalty', type: 'number', minimum: -2, maximum: 2, example: 0),
+                new OA\Property(property: 'frequency_penalty', type: 'number', minimum: -2, maximum: 2, example: 0),
+                new OA\Property(property: 'user', type: 'string', maxLength: 256, example: 'customer-1234', description: 'Your end-user id. The provider receives only a keyed hash of it.'),
                 new OA\Property(
                     property: 'stream_options',
                     properties: [
@@ -166,9 +174,11 @@ class OpenAICompatibleController extends AbstractController
             ]
         )
     )]
-    #[OA\Response(response: 400, description: 'Invalid request or tools not supported on this model')]
+    #[OA\Response(response: 400, description: 'Invalid request: a field with a value it does not accept (error.param names it), tools not supported on this model, response_format the model cannot honour (unsupported_parameter), or an image link the provider cannot fetch (invalid_image_url)')]
+    #[OA\Response(response: 413, description: 'The request body is larger than 50 MB')]
     #[OA\Response(response: 401, description: 'Authentication required')]
-    #[OA\Response(response: 404, description: 'Model not found')]
+    #[OA\Response(response: 403, description: 'The plan of the account does not include the named model (model_not_in_plan), or the group allow-list does not contain it (model_not_allowed)')]
+    #[OA\Response(response: 404, description: 'No active chat model has that id (model_not_found); a named model never falls back to the default')]
     #[OA\Response(response: 429, description: 'Rate limit or budget exceeded')]
     public function chatCompletions(Request $request, #[CurrentUser] ?User $user): Response
     {
@@ -176,16 +186,11 @@ class OpenAICompatibleController extends AbstractController
             return $this->openAiError('Authentication required', 'invalid_request_error', 'invalid_api_key', 401);
         }
 
-        $body = json_decode($request->getContent(), true);
-        if (!is_array($body)) {
-            return $this->openAiError('Invalid JSON body', 'invalid_request_error', 'invalid_json', 400);
-        }
-
         try {
-            $parsed = OpenAiChatCompletionRequest::fromBody($body);
+            $parsed = OpenAiChatCompletionRequest::fromJson($request->getContent());
             OpenAiGatewayAdmission::admit($this->rateLimitService, $request, $user, 'MESSAGES');
         } catch (OpenAiChatCompletionRequestException $e) {
-            return $this->openAiError($e->getMessage(), 'invalid_request_error', $e->errorCode, 400);
+            return $this->openAiError($e->getMessage(), 'invalid_request_error', $e->errorCode, 'request_too_large' === $e->errorCode ? 413 : 400, $e->param);
         } catch (OpenAiGatewayException $e) {
             return $e->toResponse();
         }
@@ -197,7 +202,7 @@ class OpenAICompatibleController extends AbstractController
     #[OA\Get(
         path: '/v1/models',
         summary: 'List available models (OpenAI-compatible)',
-        description: 'Returns a list of all available models in OpenAI format. Models that pass the dual tool-calling gate include capabilities: ["synaplan:tool_use"].',
+        description: 'Returns every active model the caller may use, filtered by the group allow-list, one row per id. synaplan:kind names the route that takes it: chat, embedding, image, video, speech or transcription. Models that pass the dual tool-calling gate include capabilities: ["synaplan:tool_use"].',
         security: [['Bearer' => []]],
         tags: ['OpenAI Compatible']
     )]
@@ -216,6 +221,7 @@ class OpenAICompatibleController extends AbstractController
                             new OA\Property(property: 'object', type: 'string', example: 'model'),
                             new OA\Property(property: 'created', type: 'integer', example: 1700000000),
                             new OA\Property(property: 'owned_by', type: 'string', example: 'openai'),
+                            new OA\Property(property: 'synaplan:kind', type: 'string', enum: ['chat', 'embedding', 'image', 'video', 'speech', 'transcription'], example: 'chat'),
                             new OA\Property(
                                 property: 'capabilities',
                                 type: 'array',
@@ -235,21 +241,7 @@ class OpenAICompatibleController extends AbstractController
             return $this->openAiError('Authentication required', 'invalid_request_error', 'invalid_api_key', 401);
         }
 
-        $models = $this->modelRepository->findBy(['active' => 1]);
-        $data = [];
-
-        foreach ($models as $model) {
-            $row = [
-                'id' => $model->getProviderId() ?: $model->getName(),
-                'object' => 'model',
-                'created' => 1700000000,
-                'owned_by' => strtolower($model->getService()),
-            ];
-            if ($this->toolCallingGate->allows($model)) {
-                $row['capabilities'] = [OpenAiToolCallingGate::CAPABILITY];
-            }
-            $data[] = $row;
-        }
+        $data = $this->modelList->forUser((int) $user->getId());
         foreach ($this->assistantAliases?->listAliases($user) ?? [] as $alias) {
             $data[] = $alias;
         }
@@ -274,9 +266,7 @@ class OpenAICompatibleController extends AbstractController
                     404,
                 );
             }
-            $resolvedModel = null !== $alias['chatModel']
-                ? $this->resolvedFromEntity($alias['chatModel'])
-                : $this->resolveModel(null, $user->getId());
+            $resolvedModel = $this->resolveChatModel(null === $alias['chatModel'] ? null : (string) $parsed->model, $user->getId(), $alias['chatModel']);
             if ('' !== $alias['instruction']) {
                 array_unshift($messages, ['role' => 'system', 'content' => $alias['instruction']]);
             }
@@ -289,20 +279,13 @@ class OpenAICompatibleController extends AbstractController
                 }
             }
         } else {
-            $resolvedModel = $this->resolveModel($parsed->model, $user->getId());
+            $resolvedModel = $this->resolveChatModel($parsed->model, $user->getId());
         }
-        if (null === $resolvedModel) {
-            return $this->openAiError(
-                null !== $parsed->model && '' !== $parsed->model
-                    ? sprintf('The model `%s` does not exist or is not available.', $parsed->model)
-                    : 'No model specified and no default chat model is configured.',
-                'invalid_request_error',
-                'model_not_found',
-                404,
-            );
+        if ($resolvedModel instanceof OpenAiGatewayException) {
+            return $resolvedModel->toResponse();
         }
 
-        $gateAllows = $this->toolCallingGate->allows($resolvedModel['entity']);
+        $gateAllows = $this->providerOptions->toolsAllowed($resolvedModel['entity']);
         if ($parsed->requestsTools() && !$gateAllows) {
             return $this->openAiError(
                 sprintf('The model `%s` does not support tools.', $resolvedModel['displayModel']),
@@ -312,22 +295,17 @@ class OpenAICompatibleController extends AbstractController
             );
         }
 
-        $options = array_merge([
-            'model' => $resolvedModel['providerModelId'],
-            'provider' => $resolvedModel['provider'],
-            'include_usage' => $parsed->includeUsage,
-        ], $parsed->providerToolOptions());
+        $serverTools = $gateAllows && 'none' !== $parsed->toolChoice && [] !== $parsed->flags->serverTools;
+        try {
+            $options = $this->providerOptions->build($parsed, $resolvedModel, $messages, (int) $user->getId(), $serverTools);
+        } catch (OpenAiChatCompletionRequestException $e) {
+            return $this->openAiError($e->getMessage(), 'invalid_request_error', $e->errorCode, 400, $e->param);
+        }
         if (null !== $optionsProfile) {
             $options['runtime_profile'] = $optionsProfile;
         }
-        if ($gateAllows && 'none' !== $parsed->toolChoice) {
-            $options = array_merge($options, ['server_tool_loop' => true, OpenAiGatewayToolLoop::DEMO_HOURLY_CAP_WAIVED => $demoHourlyCapWaived]);
-        }
-        if (null !== $parsed->temperature) {
-            $options['temperature'] = $parsed->temperature;
-        }
-        if (null !== $parsed->maxTokens) {
-            $options['max_tokens'] = $parsed->maxTokens;
+        if ($serverTools) {
+            $options = array_merge($options, ['server_tool_loop' => true, OpenAiGatewayToolLoop::DEMO_HOURLY_CAP_WAIVED => $demoHourlyCapWaived, OpenAiGatewayToolLoop::SERVER_TOOLS => $parsed->flags->serverTools]);
         }
 
         $this->logger->info('OpenAI-compatible chat request', [
@@ -380,78 +358,16 @@ class OpenAICompatibleController extends AbstractController
 
             return new JsonResponse($payload);
         } catch (\Throwable $e) {
-            ['status' => $status, 'type' => $type, 'code' => $code] = $this->describeFailure($e);
+            $error = GatewayErrorMapper::fromThrowable($e, $this->currentRequestId());
 
             $this->logger->error('OpenAI-compatible chat failed', [
                 'error' => $e->getMessage(),
                 'user_id' => $user->getId(),
-                'status' => $status,
+                'status' => $error->status,
             ]);
 
-            return $this->openAiError($e->getMessage(), $type, $code, $status);
+            return new JsonResponse($error->openAiBody(), $error->status, $error->headers);
         }
-    }
-
-    /**
-     * Turn a failed completion into an OpenAI-shaped error.
-     *
-     * A provider rejecting the request (unreadable image, bad key, rate limit)
-     * is not an internal error: answering 500 hides the cause and invites
-     * clients to retry a request that can never succeed. Relay the upstream
-     * status and the error type OpenAI clients branch on.
-     *
-     * Upstream 4xx about tools become 400 tools_not_supported, never a 500.
-     *
-     * @return array{status: int, type: string, code: string}
-     */
-    private function describeFailure(\Throwable $e): array
-    {
-        $status = 500;
-        for ($current = $e; null !== $current; $current = $current->getPrevious()) {
-            if ($current instanceof ProviderException && null !== $current->getUpstreamStatus()) {
-                $status = $current->getUpstreamStatus();
-                break;
-            }
-
-            if ($current instanceof HttpExceptionInterface) {
-                $status = $current->getResponse()->getStatusCode();
-                break;
-            }
-        }
-
-        if ($status < 500 && self::isToolsUpstreamError($e->getMessage())) {
-            return [
-                'status' => 400, 'type' => 'invalid_request_error', 'code' => 'tools_not_supported',
-            ];
-        }
-
-        return match (true) {
-            Response::HTTP_UNAUTHORIZED === $status, Response::HTTP_FORBIDDEN === $status => [
-                'status' => $status, 'type' => 'authentication_error', 'code' => 'invalid_api_key',
-            ],
-            Response::HTTP_TOO_MANY_REQUESTS === $status => [
-                'status' => $status, 'type' => 'rate_limit_error', 'code' => 'rate_limit_exceeded',
-            ],
-            $status < 500 => [
-                'status' => $status, 'type' => 'invalid_request_error', 'code' => 'upstream_error',
-            ],
-            default => [
-                'status' => $status, 'type' => 'server_error', 'code' => 'internal_error',
-            ],
-        };
-    }
-
-    private static function isToolsUpstreamError(string $message): bool
-    {
-        $haystack = strtolower($message);
-        foreach (['tool_choice', 'tool_calls', 'function calling', 'function_call'] as $needle) {
-            if (str_contains($haystack, $needle)) {
-                return true;
-            }
-        }
-
-        return str_contains($haystack, 'tool')
-            && (str_contains($haystack, 'support') || str_contains($haystack, 'not enabled'));
     }
 
     /**
@@ -465,8 +381,10 @@ class OpenAICompatibleController extends AbstractController
         $response->headers->set('Cache-Control', 'no-cache');
         $response->headers->set('X-Accel-Buffering', 'no');
         $response->headers->set('Connection', 'keep-alive');
+        // Read now: the request stack is empty once the callback runs.
+        $requestId = $this->currentRequestId();
 
-        $response->setCallback(function () use ($user, $messages, $options, $completionId, $created, $displayModel, $dbModelId, $incognito) {
+        $response->setCallback(function () use ($user, $messages, $options, $completionId, $created, $displayModel, $dbModelId, $incognito, $requestId) {
             // Real HTTP (FrankenPHP / php-fpm) must drop leftover output
             // buffers or SSE never reaches the client. PHPUnit captures via
             // its own buffer and PHP_SAPI is cli — leave those alone, and
@@ -587,16 +505,9 @@ class OpenAICompatibleController extends AbstractController
 
                 $this->dispatchSessionSummary($user, $messages, $displayModel, $responseText, $clientGone, $incognito);
             } catch (\Throwable $e) {
-                ['status' => $status, 'type' => $type, 'code' => $code] = $this->describeFailure($e);
+                $error = GatewayErrorMapper::fromThrowable($e, $requestId);
                 if (!connection_aborted()) {
-                    $errorPayload = [
-                        'error' => [
-                            'message' => $e->getMessage(),
-                            'type' => $type,
-                            'code' => $code,
-                        ],
-                    ];
-                    echo 'data: '.json_encode($errorPayload, JSON_INVALID_UTF8_SUBSTITUTE)."\n\n";
+                    echo 'data: '.json_encode($error->openAiBody(), JSON_INVALID_UTF8_SUBSTITUTE)."\n\n";
                     echo "data: [DONE]\n\n";
                     $this->flushSse($flushToClient);
                 }
@@ -604,7 +515,7 @@ class OpenAICompatibleController extends AbstractController
                 $this->logger->error('OpenAI-compatible stream failed', [
                     'error' => $e->getMessage(),
                     'user_id' => $user->getId(),
-                    'status' => $status,
+                    'status' => $error->status,
                 ]);
             }
         });
@@ -755,55 +666,23 @@ class OpenAICompatibleController extends AbstractController
     }
 
     /**
-     * Resolve a model string (e.g., "gpt-4o") to a Synaplan model with provider info.
+     * A configured CHAT or SORT default wins on identity; SORT matching a chat
+     * row is the free-sort custom-endpoint case.
      *
-     * @return array{provider: string, providerModelId: string, displayModel: string, model_id: int, entity: Model}|null
+     * The chat model of a published assistant is taken as it is, once the
+     * seat of the caller reaches it.
+     *
+     * @return array{provider: string, providerModelId: string, displayModel: string, model_id: int, entity: Model}|OpenAiGatewayException
      */
-    private function resolveModel(?string $modelString, int $userId): ?array
+    private function resolveChatModel(?string $requested, int $userId, ?Model $ofAssistant = null): array|OpenAiGatewayException
     {
-        if ($modelString) {
-            // Only a chat-tagged CHAT or SORT default may win on identity.
-            // SORT matching a chat row is the free-sort custom-endpoint case.
-            // A PIC2TEXT default is often the vision twin of the same
-            // providerId: it has no tool_use and would bill the vision row.
-            foreach (['CHAT', 'SORT'] as $capability) {
-                $configuredId = $this->modelConfigService->getConfiguredDefaultModel($capability, $userId);
-                $configured = null !== $configuredId ? $this->modelRepository->find($configuredId) : null;
-                if ($configured instanceof Model
-                    && 'chat' === strtolower((string) $configured->getTag())
-                    && ($configured->getProviderId() === $modelString || $configured->getName() === $modelString)
-                ) {
-                    return $this->resolvedFromEntity($configured);
-                }
-            }
-
-            $chat = $this->modelRepository->findActiveByTagAndIdentity('chat', $modelString);
-            if ($chat instanceof Model) {
-                return $this->resolvedFromEntity($chat);
-            }
-
-            foreach (['providerId', 'name'] as $field) {
-                $model = $this->modelRepository->findOneBy([$field => $modelString, 'active' => 1]);
-                if ($model instanceof Model) {
-                    return $this->resolvedFromEntity($model);
-                }
-            }
+        try {
+            return $this->resolvedFromEntity(null !== $ofAssistant
+                ? $this->gatewayModels->ofAssistant($ofAssistant, (string) $requested, $userId)
+                : $this->gatewayModels->resolve('chat', 'CHAT', $requested, $userId, ['CHAT', 'SORT']));
+        } catch (OpenAiGatewayException $e) {
+            return $e;
         }
-
-        $defaultModelId = $this->modelConfigService->getDefaultModel('CHAT', $userId);
-        if ($defaultModelId) {
-            $defaultModel = $this->modelRepository->find($defaultModelId);
-            if ($defaultModel instanceof Model) {
-                return $this->resolvedFromEntity($defaultModel);
-            }
-        }
-
-        $this->logger->warning('OpenAI-compatible: No matching model and no CHAT default configured', [
-            'requested_model' => $modelString,
-            'user_id' => $userId,
-        ]);
-
-        return null;
     }
 
     /**
@@ -837,13 +716,13 @@ class OpenAICompatibleController extends AbstractController
         flush();
     }
 
-    private function openAiError(string $message, string $type, string $code, int $httpStatus): JsonResponse
+    private function openAiError(string $message, string $type, string $code, int $httpStatus, ?string $param = null): JsonResponse
     {
         return new JsonResponse([
             'error' => [
                 'message' => $message,
                 'type' => $type,
-                'param' => null,
+                'param' => $param,
                 'code' => $code,
             ],
         ], $httpStatus);

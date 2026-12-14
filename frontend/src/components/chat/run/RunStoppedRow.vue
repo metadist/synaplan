@@ -10,7 +10,7 @@
         :message-id="messageId"
         :stored-message-id="storedMessageId"
         :chat-id="chatId"
-        :streaming="false"
+        :streaming="streaming"
       />
     </div>
   </div>
@@ -21,13 +21,16 @@ import ServiceIcon from '@/components/icons/ServiceIcon.vue'
 import RunSteps from './RunSteps.vue'
 
 /**
- * A run its person stopped before it answered. Stop adds no words, so the
- * row is the line of its steps and no bubble.
+ * An answer without a word yet: the line of its run's steps and no bubble.
+ * That is a run that still works or waits for its person, and a run its
+ * person stopped before it answered (Stop adds no words).
  */
 defineProps<{
   messageId: string
   storedMessageId?: number
   chatId: number | null
   provider?: string
+  /** The chat stream still writes this message and feeds the steps itself. */
+  streaming?: boolean
 }>()
 </script>

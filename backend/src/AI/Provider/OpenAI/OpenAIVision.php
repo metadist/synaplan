@@ -15,6 +15,13 @@ use Psr\Log\LoggerInterface;
  */
 final class OpenAIVision
 {
+    /**
+     * The model a vision call uses when the caller names none, as on the
+     * fallback chain, which strips the configured model of another provider.
+     * It needs a pic2text catalog row (378), or the call is billed at zero.
+     */
+    public const DEFAULT_MODEL = 'gpt-6-luna';
+
     public function __construct(
         private readonly OpenAIApiClient $api,
         private readonly OpenAIResponses $responses,
@@ -117,7 +124,7 @@ final class OpenAIVision
             throw ProviderException::missingApiKey('openai', 'OPENAI_API_KEY');
         }
 
-        $model = $options['model'] ?? 'gpt-4o';
+        $model = $options['model'] ?? self::DEFAULT_MODEL;
 
         // Build full path
         $fullPath = $this->uploadDir.'/'.ltrim($imagePath, '/');
@@ -241,8 +248,10 @@ final class OpenAIVision
 
             $response = $this->responses->create($requestOptions);
             $text = $response->outputText ?? '';
+            $arr = $response->toArray();
+            $status = (string) ($arr['status'] ?? 'unknown');
 
-            if ('' === trim($text)) {
+            if ('' === trim($text) && 'completed' !== $status) {
                 // A reasoning model can spend the whole output-token budget on
                 // chain-of-thought and return no visible text (status
                 // "incomplete", reason "max_output_tokens"). The "pro" tiers
@@ -250,8 +259,8 @@ final class OpenAIVision
                 // they routinely truncate or time out on synchronous OCR.
                 // Surface this as a failure so the caller falls back to another
                 // vision provider instead of silently accepting an empty result.
-                $arr = $response->toArray();
-                $status = (string) ($arr['status'] ?? 'unknown');
+                // A completed answer without text is a blank image: OCR
+                // prompts ask for an empty string then.
                 $reason = $arr['incomplete_details']['reason'] ?? null;
 
                 throw new ProviderException(sprintf('OpenAI vision returned no text (model=%s, status=%s%s). Reasoning-heavy models such as the "pro" tiers are a poor fit for synchronous OCR; select a non-pro vision model (e.g. gpt-6.2-sol).', $model, $status, null !== $reason ? ', reason='.$reason : ''), 'openai');

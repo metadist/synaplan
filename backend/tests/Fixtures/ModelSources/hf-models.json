@@ -1,0 +1,206 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "Qwen/Qwen4-35B-A3B",
+      "object": "model",
+      "created": 1796265946,
+      "owned_by": "Qwen",
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "reasoning": {
+        "mandatory": false,
+        "default_enabled": true,
+        "supported_efforts": [
+          "xhigh",
+          "high",
+          "low",
+          "none"
+        ],
+        "default_effort": "high"
+      },
+      "providers": [
+        {
+          "provider": "featherless-ai",
+          "status": "live",
+          "context_length": 1048576,
+          "is_free": false,
+          "supports_tools": true,
+          "supports_structured_output": false,
+          "first_token_latency_ms": 1578,
+          "throughput": 81,
+          "is_model_author": false,
+          "provider_name": "Featherless",
+          "uptime_last_day_percent": 93.44490934449094,
+          "quantization": "bf16",
+          "max_completion_tokens": 32768,
+          "supported_parameters": [
+            "reasoning",
+            "include_reasoning",
+            "max_tokens",
+            "temperature",
+            "top_p",
+            "stop",
+            "frequency_penalty",
+            "presence_penalty",
+            "repetition_penalty",
+            "top_k",
+            "min_p",
+            "seed",
+            "tools",
+            "tool_choice",
+            "reasoning_effort"
+          ],
+          "pricing": {
+            "input": 0.06,
+            "output": 0.36,
+            "input_cache_read": 0.003
+          }
+        },
+        {
+          "provider": "io-net",
+          "status": "live",
+          "context_length": 262144,
+          "is_free": false,
+          "supports_tools": true,
+          "supports_structured_output": true,
+          "first_token_latency_ms": 1259,
+          "throughput": 64,
+          "is_model_author": false,
+          "provider_name": "Io Net",
+          "uptime_last_day_percent": 99.32177844762623,
+          "quantization": "fp8",
+          "max_completion_tokens": 65536,
+          "supported_parameters": [
+            "reasoning",
+            "include_reasoning",
+            "max_tokens",
+            "temperature",
+            "seed",
+            "stop",
+            "min_p",
+            "top_k",
+            "top_p",
+            "presence_penalty",
+            "frequency_penalty",
+            "repetition_penalty",
+            "response_format",
+            "structured_outputs",
+            "tools",
+            "tool_choice",
+            "reasoning_effort"
+          ],
+          "pricing": {
+            "input": 0.06,
+            "output": 0.36,
+            "input_cache_read": 0.003
+          }
+        }
+      ]
+    },
+    {
+      "id": "zai-org/GLM-5.3",
+      "object": "model",
+      "created": 1787640170,
+      "owned_by": "zai-org",
+      "architecture": {
+        "input_modalities": [
+          "text"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "reasoning": {
+        "mandatory": true,
+        "default_enabled": true,
+        "supported_efforts": [
+          "max",
+          "high",
+          "low"
+        ],
+        "default_effort": "max"
+      },
+      "providers": [
+        {
+          "provider": "amazon-bedrock",
+          "status": "live",
+          "context_length": 1048576,
+          "is_free": false,
+          "supports_tools": true,
+          "supports_structured_output": true,
+          "first_token_latency_ms": 3091.5,
+          "throughput": 102,
+          "is_model_author": false,
+          "provider_name": "Amazon Bedrock",
+          "uptime_last_day_percent": 100,
+          "max_completion_tokens": 131072,
+          "supported_parameters": [
+            "reasoning",
+            "include_reasoning",
+            "max_tokens",
+            "temperature",
+            "top_p",
+            "top_k",
+            "stop",
+            "seed",
+            "tools",
+            "response_format",
+            "structured_outputs",
+            "strict_tool_schemas",
+            "reasoning_effort"
+          ],
+          "pricing": {
+            "input": 1.68,
+            "output": 5.28,
+            "input_cache_read": 0.312,
+            "input_cache_write": 2.1
+          }
+        },
+        {
+          "provider": "baseten",
+          "status": "live",
+          "context_length": 1048576,
+          "is_free": false,
+          "supports_tools": true,
+          "supports_structured_output": true,
+          "first_token_latency_ms": 1543,
+          "throughput": 74,
+          "is_model_author": false,
+          "provider_name": "BaseTen",
+          "uptime_last_day_percent": 100,
+          "quantization": "fp4",
+          "max_completion_tokens": 262144,
+          "supported_parameters": [
+            "reasoning",
+            "include_reasoning",
+            "max_tokens",
+            "temperature",
+            "top_p",
+            "stop",
+            "frequency_penalty",
+            "presence_penalty",
+            "response_format",
+            "structured_outputs",
+            "tools",
+            "tool_choice",
+            "strict_tool_schemas",
+            "reasoning_effort"
+          ],
+          "pricing": {
+            "input": 1.4,
+            "output": 4.4,
+            "input_cache_read": 0.14
+          }
+        }
+      ]
+    }
+  ]
+}

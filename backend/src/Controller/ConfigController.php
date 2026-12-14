@@ -320,9 +320,17 @@ final class ConfigController extends AbstractController
     #[OA\Response(response: 401, description: 'Not authenticated')]
     #[OA\Response(
         response: 403,
-        description: 'Forbidden. Two distinct cases: (1) `global: true` used without ROLE_ADMIN, (2) VECTORIZE change attempted without premium subscription.',
+        description: 'Forbidden. Three distinct cases: (1) `global: true` used without ROLE_ADMIN, (2) VECTORIZE change attempted without premium subscription, (3) a model the plan of the account does not include. Nothing is saved.',
         content: new OA\JsonContent(
             oneOf: [
+                new OA\Schema(
+                    title: 'ModelNotInPlan',
+                    description: 'Returned when a personal default names a model the plan of the account does not include',
+                    properties: [
+                        new OA\Property(property: 'error', type: 'string', example: 'The model `gpt-5.5` is not included in your plan. It is available on PRO.'),
+                        new OA\Property(property: 'code', type: 'string', example: 'model_not_in_plan'),
+                    ]
+                ),
                 new OA\Schema(
                     title: 'AdminRequired',
                     description: 'Returned when `global: true` is passed without ROLE_ADMIN',
@@ -393,7 +401,7 @@ final class ConfigController extends AbstractController
     #[OA\Post(
         path: '/api/v1/config/models/defaults/reset',
         summary: 'Apply recommended model defaults to own configuration',
-        description: 'Replaces all per-user DEFAULTMODEL overrides with the recommended defaults (from DefaultModelConfigSeeder) that are usable on this installation: a recommended model whose provider has no key is replaced by the first usable model for that capability, and nothing is written when no provider is usable at all. Does NOT modify global defaults — other users are unaffected. Returns the newly written defaults.',
+        description: 'Replaces all per-user DEFAULTMODEL overrides with the recommended defaults (from DefaultModelConfigSeeder) that are usable on this installation: a recommended model whose provider has no key is replaced by the first usable model for that capability, and nothing is written when no provider is usable at all. Does NOT modify global defaults — other users are unaffected. Returns the newly written defaults; for an account whose plan limits its model classes, each capability is returned with the model that will answer for it.',
         security: [['Bearer' => []]],
         tags: ['Configuration']
     )]
@@ -511,6 +519,16 @@ final class ConfigController extends AbstractController
         )
     )]
     #[OA\Response(response: 401, description: 'Not authenticated')]
+    #[OA\Response(
+        response: 403,
+        description: 'A model the plan of the account does not include. Nothing is saved.',
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'error', type: 'string', example: 'The model `gpt-5.5` is not included in your plan. It is available on PRO.'),
+                new OA\Property(property: 'code', type: 'string', example: 'model_not_in_plan'),
+            ]
+        )
+    )]
     public function savePlannerModel(
         Request $request,
         #[CurrentUser] ?User $user,

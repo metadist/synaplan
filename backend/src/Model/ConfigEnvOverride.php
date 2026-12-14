@@ -26,6 +26,11 @@ namespace App\Model;
  * digest cursor are excluded: an environment value there would be decrypted
  * as ciphertext or would freeze a cursor.
  *
+ * `BILLING` is the one group here without a field on that page. Its settings
+ * are the cases of the `BillingSetting` enum in `Service/Billing`. They can be
+ * pinned because a partner who installs with the Helm chart configures billing
+ * from env files and has no other way to set them.
+ *
  * The group list lives here, not on the services that own the groups, so the
  * repository that reads BCONFIG can apply the pin without depending on them.
  * A new database-backed field in a group that is missing fails
@@ -68,6 +73,7 @@ final readonly class ConfigEnvOverride
         'EGRESS',
         'SIGNUP',
         'SYSTEM_FLAGS',
+        'BILLING',
     ];
 
     private const EXCLUDED_KEYS = [

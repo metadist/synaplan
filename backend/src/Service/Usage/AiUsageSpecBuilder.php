@@ -10,6 +10,8 @@ use App\AI\Pipeline\AiCallResult;
 use App\AI\Pipeline\AiCapability;
 use App\AI\Vision\VisionReply;
 use App\Model\ImageTokenUsage;
+use App\Model\ProviderReportedCost;
+use App\Model\UnpricedCall;
 use App\Repository\ModelRepository;
 use App\Service\RateLimitService;
 
@@ -154,7 +156,7 @@ final readonly class AiUsageSpecBuilder
             $rawCost = (float) $costResult->totalCost;
             $priceKnown = false !== ($costResult->priceSnapshot['price_known'] ?? true);
         } else {
-            $costResult = $this->costCalculationService->calculateCost(
+            $costResult = ProviderReportedCost::settle($this->costCalculationService->calculateCost(
                 $promptTokens,
                 $completionTokens,
                 $cachedTokens,
@@ -162,9 +164,10 @@ final readonly class AiUsageSpecBuilder
                 $modelId,
                 $timestamp,
                 $cacheCreation1hTokens,
-            );
+            ), $usage);
             $rawCost = (float) $costResult->totalCost;
-            $priceKnown = false !== ($costResult->priceSnapshot['price_known'] ?? true);
+            $priceKnown = false !== ($costResult->priceSnapshot['price_known'] ?? true)
+                && !UnpricedCall::isUnpriced($costResult, $metadata);
         }
 
         $chargedCost = $rawCost * (1.0 + ($this->rateLimitService->getMarkupPercent() / 100.0));

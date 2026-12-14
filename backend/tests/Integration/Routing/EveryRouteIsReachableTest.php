@@ -21,7 +21,7 @@ use Symfony\Component\Routing\RouteCollection;
  */
 final class EveryRouteIsReachableTest extends KernelTestCase
 {
-    private const SAMPLES = ['x', '1', 'en', 'index', 'jsonld', 'pi_a1', 'mcp', 'a/b', '00000000-0000-4000-8000-000000000001', 'aaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaa', '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'];
+    private const SAMPLES = ['x', '1', 'en', 'index', 'jsonld', 'pi_a1', 'mcp', 'a/b', '00000000-0000-4000-8000-000000000001', 'aaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaa', '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'];
 
     /** Routes another route answers by design. */
     private const ANSWERED_ELSEWHERE = [

@@ -40,6 +40,8 @@ final class OpenAiReasoningEffort
         // 6.2 Astra and 6.2 Sol reject `none` too; `low` is the cheapest accepted tier.
         'gpt-6.2-sol' => ['low', 'medium', 'high', 'xhigh', 'max'],
         'gpt-6.2-astra' => ['low', 'medium', 'high', 'xhigh', 'max'],
+        // 6.3 Astra publishes the same ladder: no `none`, `low` is the cheapest tier.
+        'gpt-6.3-astra' => ['low', 'medium', 'high', 'xhigh', 'max'],
         'gpt-6' => ['low', 'medium', 'high', 'xhigh', 'max'],
         'gpt-5.6' => ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
         // Pro reasons hard by design: no skip tier, default 'high'.

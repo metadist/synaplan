@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { i18n } from '@/i18n/instance'
 
 export type DialogChoice = 'confirm' | 'extra'
 
@@ -26,6 +27,9 @@ export interface DialogState extends DialogOptions {
   reject?: () => void
 }
 
+// Default button labels follow the current UI language when the caller passes none.
+const t = (key: string): string => i18n.global.t(key)
+
 const dialog = ref<DialogState>({
   isOpen: false,
   title: '',
@@ -40,8 +44,8 @@ export const useDialog = () => {
         ...options,
         type: 'confirm',
         isOpen: true,
-        confirmText: options.confirmText || 'Confirm',
-        cancelText: options.cancelText || 'Cancel',
+        confirmText: options.confirmText || t('common.confirm'),
+        cancelText: options.cancelText || t('common.cancel'),
         resolve: (value: boolean) => {
           dialog.value.isOpen = false
           resolve(value)
@@ -56,8 +60,8 @@ export const useDialog = () => {
         ...options,
         type: 'prompt',
         isOpen: true,
-        confirmText: options.confirmText || 'OK',
-        cancelText: options.cancelText || 'Cancel',
+        confirmText: options.confirmText || t('common.ok'),
+        cancelText: options.cancelText || t('common.cancel'),
         resolve: (value: string | null) => {
           dialog.value.isOpen = false
           resolve(value)
@@ -72,7 +76,7 @@ export const useDialog = () => {
         ...options,
         type: 'alert',
         isOpen: true,
-        confirmText: options.confirmText || 'OK',
+        confirmText: options.confirmText || t('common.ok'),
         resolve: () => {
           dialog.value.isOpen = false
           resolve()
@@ -87,8 +91,8 @@ export const useDialog = () => {
         ...options,
         type: 'choice',
         isOpen: true,
-        confirmText: options.confirmText || 'Confirm',
-        cancelText: options.cancelText || 'Cancel',
+        confirmText: options.confirmText || t('common.confirm'),
+        cancelText: options.cancelText || t('common.cancel'),
         resolve: (value: DialogChoice | null) => {
           dialog.value.isOpen = false
           resolve(value)

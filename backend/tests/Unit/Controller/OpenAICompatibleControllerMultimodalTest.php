@@ -10,11 +10,13 @@ use App\AI\Service\AiFacade;
 use App\Controller\OpenAICompatibleController;
 use App\Entity\User;
 use App\Repository\ModelRepository;
+use App\Service\Api\OpenAiChatProviderOptions;
 use App\Service\Api\OpenAiToolCallingGate;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\Usage\RecordedUsage;
+use App\Tests\Support\OpenAiGatewayDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -34,6 +36,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 final class OpenAICompatibleControllerMultimodalTest extends TestCase
 {
+    use OpenAiGatewayDoubles;
+
     private const IMAGE_MESSAGE = [
         'role' => 'user',
         'content' => [
@@ -129,7 +133,13 @@ final class OpenAICompatibleControllerMultimodalTest extends TestCase
         self::assertIsArray($body);
         self::assertSame($expected['type'], $body['error']['type']);
         self::assertSame($expected['code'], $body['error']['code']);
-        self::assertStringContainsString('Could not process image', (string) $body['error']['message']);
+        // The provider's reason helps when it refused the request itself; a
+        // refused key or an outage says nothing a client can act on.
+        if (400 === $expected['status']) {
+            self::assertStringContainsString('Could not process image', (string) $body['error']['message']);
+        } else {
+            self::assertStringNotContainsString('Anthropic API Error', (string) $body['error']['message']);
+        }
     }
 
     /**
@@ -139,9 +149,9 @@ final class OpenAICompatibleControllerMultimodalTest extends TestCase
     {
         return [
             'unreadable image' => [400, ['status' => 400, 'type' => 'invalid_request_error', 'code' => 'upstream_error']],
-            'bad provider key' => [401, ['status' => 401, 'type' => 'authentication_error', 'code' => 'invalid_api_key']],
+            'bad provider key' => [401, ['status' => 502, 'type' => 'server_error', 'code' => 'upstream_authentication_error']],
             'provider rate limit' => [429, ['status' => 429, 'type' => 'rate_limit_error', 'code' => 'rate_limit_exceeded']],
-            'provider outage' => [503, ['status' => 503, 'type' => 'server_error', 'code' => 'internal_error']],
+            'provider outage' => [503, ['status' => 502, 'type' => 'server_error', 'code' => 'upstream_error']],
         ];
     }
 
@@ -156,19 +166,40 @@ final class OpenAICompatibleControllerMultimodalTest extends TestCase
         );
 
         self::assertSame(500, $response->getStatusCode());
+        $body = json_decode((string) $response->getContent(), true);
+        self::assertIsArray($body);
+        self::assertSame('internal_error', $body['error']['code']);
+        self::assertStringNotContainsString('database is gone', (string) $response->getContent());
+    }
+
+    public function testADatabaseErrorNeverReachesTheClient(): void
+    {
+        $aiFacade = $this->createMock(AiFacade::class);
+        $aiFacade->method('chat')->willThrowException(new \RuntimeException(
+            'An exception occurred while executing a query: SQLSTATE[42S22]: Column not found: 1054 Unknown column \'BUSER.BPW\'',
+        ));
+
+        $response = $this->invokeNonStream(
+            $this->controller($aiFacade, $this->createMock(RateLimitService::class)),
+            $this->makeUser(),
+        );
+
+        self::assertSame(500, $response->getStatusCode());
+        self::assertStringNotContainsString('SQLSTATE', (string) $response->getContent());
+        self::assertStringNotContainsString('BUSER', (string) $response->getContent());
     }
 
     private function controller(AiFacade $aiFacade, RateLimitService $rateLimits): OpenAICompatibleController
     {
         return new OpenAICompatibleController(
             $aiFacade,
-            $this->createMock(ModelRepository::class),
-            $this->createMock(ModelConfigService::class),
+            $this->gatewayModels($this->createMock(ModelRepository::class), $this->createMock(ModelConfigService::class)),
+            $this->modelList($this->createMock(ModelRepository::class), $this->createMock(OpenAiToolCallingGate::class)),
             $rateLimits,
             $this->createConfiguredMock(MessagesGatewayConfig::class, ['isSessionSummaryEnabled' => false]),
             $this->createMock(MessageBusInterface::class),
             new NullLogger(),
-            $this->createMock(OpenAiToolCallingGate::class),
+            new OpenAiChatProviderOptions($this->createMock(OpenAiToolCallingGate::class), 'test-secret'),
             $this->createMock(OpenAiGatewayToolLoop::class),
         );
     }

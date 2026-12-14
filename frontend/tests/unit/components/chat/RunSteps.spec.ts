@@ -105,6 +105,26 @@ describe('RunSteps', () => {
     expect(wrapper.find('[data-testid="run-steps"]').exists()).toBe(false)
   })
 
+  it('says which questions were answered on the card and which with a message', async () => {
+    const asked = (seq: number, byMessage: boolean, answer: string | null): RunStep => ({
+      kind: 'asked',
+      seq,
+      byMessage,
+      answers: [{ question: 'What is your budget?', answer }],
+    })
+    const { wrapper } = mountSteps(
+      done({ trail: [asked(2, false, 'up to 500'), asked(3, false, null), asked(4, true, null)] })
+    )
+    await wrapper.get('[data-testid="btn-run-steps"]').trigger('click')
+
+    const rows = wrapper.findAll('[data-testid="run-step-asked"]').map((row) => words(row.text()))
+    expect(rows).toEqual([
+      'What is your budget? up to 500',
+      'What is your budget? Left to the AI',
+      'What is your budget? Answered with a message',
+    ])
+  })
+
   it('keeps one folded line once the run is done and opens to its steps', async () => {
     const { wrapper } = mountSteps(done())
 
@@ -186,6 +206,13 @@ describe('RunSteps', () => {
   it('says it waits for the person', () => {
     const { wrapper } = mountSteps({ status: 'waiting_for_you' })
     expect(wrapper.get('[data-testid="text-run-summary"]').text()).toBe('Waiting for you')
+  })
+
+  it('says it makes media while it waits for its pictures, films or speech', () => {
+    const { wrapper } = mountSteps({ status: 'waiting_for_you', waitReason: 'media' })
+    expect(wrapper.get('[data-testid="text-run-summary"]').text()).toBe(
+      'Making pictures, films or speech'
+    )
   })
 
   it('is a plain line when the run has no steps to show', () => {

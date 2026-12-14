@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Entity\UseLog;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -11,6 +12,9 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class UseLogRepository extends ServiceEntityRepository
 {
+    /** The BACTION of a row that support wrote to move an account's cost. It is no call. */
+    public const ADJUSTMENT_ACTION = 'ADJUSTMENT';
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, UseLog::class);
@@ -144,6 +148,8 @@ class UseLogRepository extends ServiceEntityRepository
      * a period, one page at a time, plus the user count for the pager.
      * $sort is one of cost|requests|tokens (validated by the caller and
      * mapped to a fixed column here — never user input in the ORDER BY).
+     * A support adjustment is left out: it is no request, no provider cost,
+     * and no sign that the person was active.
      *
      * @return array{rows: list<array<string, mixed>>, totalUsers: int}
      */
@@ -155,7 +161,7 @@ class UseLogRepository extends ServiceEntityRepository
             default => 'cost',
         };
         $conn = $this->getEntityManager()->getConnection();
-        $where = $since > 0 ? 'WHERE l.BUNIXTIMES >= :since' : '';
+        $where = "WHERE l.BACTION <> 'ADJUSTMENT'".($since > 0 ? ' AND l.BUNIXTIMES >= :since' : '');
         $params = $since > 0 ? ['since' => $since] : [];
 
         $rows = $conn->fetchAllAssociative(
@@ -177,7 +183,7 @@ class UseLogRepository extends ServiceEntityRepository
         );
 
         $total = (int) $conn->fetchOne(
-            'SELECT COUNT(DISTINCT BUSERID) FROM BUSELOG '.($since > 0 ? 'WHERE BUNIXTIMES >= :since' : ''),
+            "SELECT COUNT(DISTINCT BUSERID) FROM BUSELOG WHERE BACTION <> 'ADJUSTMENT'".($since > 0 ? ' AND BUNIXTIMES >= :since' : ''),
             $params,
         );
 
@@ -187,6 +193,7 @@ class UseLogRepository extends ServiceEntityRepository
     /**
      * Per-action totals for a page of users, with the agent flag the kind
      * mapping needs (an agent id or an agent-only channel in BMETADATA).
+     * A support adjustment is left out, as in {@see topUsersByUsage()}.
      *
      * @param list<int> $userIds
      *
@@ -200,7 +207,8 @@ class UseLogRepository extends ServiceEntityRepository
 
         $conn = $this->getEntityManager()->getConnection();
         $params = ['ids' => $userIds];
-        $where = 'l.BUSERID IN (:ids)';
+        // A support adjustment is no request and no provider cost, as on the board itself.
+        $where = "l.BUSERID IN (:ids) AND l.BACTION <> 'ADJUSTMENT'";
         if ($since > 0) {
             $where .= ' AND l.BUNIXTIMES >= :since';
             $params['since'] = $since;
@@ -224,15 +232,17 @@ class UseLogRepository extends ServiceEntityRepository
 
     /**
      * One page of a user's individual model requests, newest first — the
-     * drill-down behind a cost-board row. Metadata stays a string here;
-     * the caller decodes the few fields the board shows.
+     * drill-down behind a cost-board row. A support adjustment is no
+     * request and is left out, as on the board. Metadata stays a string
+     * here; the caller decodes the few fields the board shows.
      *
      * @return array{rows: list<array<string, mixed>>, total: int}
      */
     public function requestsForUser(int $userId, int $since, int $limit, int $offset): array
     {
         $conn = $this->getEntityManager()->getConnection();
-        $where = 'BUSERID = :user_id';
+        // A support adjustment is no model request; the count below leaves it out too.
+        $where = "BUSERID = :user_id AND BACTION <> 'ADJUSTMENT'";
         $params = ['user_id' => $userId];
         if ($since > 0) {
             $where .= ' AND BUNIXTIMES >= :since';
@@ -255,6 +265,37 @@ class UseLogRepository extends ServiceEntityRepository
         $total = (int) $conn->fetchOne("SELECT COUNT(*) FROM BUSELOG WHERE {$where}", $params);
 
         return ['rows' => $rows, 'total' => $total];
+    }
+
+    /**
+     * Adds one row of action ADJUSTMENT that moves the account's cost by
+     * $rawCost. Written by {@see \App\Service\Billing\UsageAdjustment} alone.
+     *
+     * The row is part of the cost the budget charges ({@see getTotalCostByUser()}).
+     * It is no call for the rate limits, which count by action, and it has
+     * no tokens. The admin figures leave it out as well: the cost board
+     * ({@see topUsersByUsage()}, {@see actionTotalsForUsers()} and the
+     * drill-down {@see requestsForUser()}) and
+     * `UsageStatsService::getOverallStats()` skip the action. Any other
+     * query over BUSELOG that does not name its actions sees the row, as a
+     * line of the action ADJUSTMENT.
+     *
+     * @param string               $rawCost  euros before the markup, six decimals; negative lowers the cost
+     * @param array<string, mixed> $metadata who adjusted, and why
+     */
+    public function addAdjustment(int $userId, int $at, string $rawCost, array $metadata): void
+    {
+        // Every column without a default in the table is named, as recordUsage() does.
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            "INSERT INTO BUSELOG (BUSERID, BUNIXTIMES, BACTION, BPROVIDER, BMODEL, BTOKENS, BCOST, BLATENCY, BSTATUS, BERROR, BMETADATA)
+             VALUES (:user, :at, :action, '', '', 0, :cost, 0, 'success', '', :metadata)"
+        );
+        $statement->bindValue('user', $userId, ParameterType::INTEGER);
+        $statement->bindValue('at', $at, ParameterType::INTEGER);
+        $statement->bindValue('action', self::ADJUSTMENT_ACTION);
+        $statement->bindValue('cost', $rawCost);
+        $statement->bindValue('metadata', json_encode($metadata, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE));
+        $statement->executeStatement();
     }
 
     /**

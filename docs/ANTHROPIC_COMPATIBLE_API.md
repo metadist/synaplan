@@ -32,7 +32,7 @@ claude
 | Method | Path | Notes |
 | ------ | ---- | ----- |
 | `POST` | `/v1/messages` | Inference (streaming SSE when `stream: true`) |
-| `POST` | `/v1/messages/count_tokens` | Optional; proxied for Anthropic models, 404 otherwise (Claude Code estimates locally) |
+| `POST` | `/v1/messages/count_tokens` | Optional; proxied for Anthropic models, 404 otherwise (Claude Code estimates locally). It counts the request as sent: tools and context Synaplan adds to a real turn are not in the count. Free of budget, limited to 120 counts a minute per person (429 `rate_limit_error` with `Retry-After`). The model allow-list applies (403). |
 | `GET`  | `/v1/models` | Existing OpenAI-shaped list; Claude Code model discovery can use it |
 
 ## Auth
@@ -42,11 +42,19 @@ Same Synaplan API keys as the OpenAI-compatible API:
 - `x-api-key: sk_…`
 - `Authorization: Bearer sk_…`
 
-Keys can carry **scopes**, but this does not affect existing keys: an unscoped
-key (the default) and a webhook-only key both keep **full access** exactly as
-before. The only restricted keys today are those minted by
-[Synaplan Desktop](./DESKTOP.md) pairing, which are limited to a small
-`desktop:*` set. See [scoped vs. legacy keys](./OPENAI_COMPATIBLE_API.md#scoped-vs-legacy-keys).
+The key needs the `api` scope (the default for a new key), `desktop:messages`
+or `*`. See [key scopes](./OPENAI_COMPATIBLE_API.md#key-scopes).
+
+`model` must name an active chat model. An unknown name, or an embedding or
+image model, answers `404` `not_found_error`. A model your group's
+allowed-models list leaves out answers `403` `permission_error`. The `404`
+message suggests only Anthropic chat models your list allows. On an
+installation that limits its seats to model classes, a model your plan does
+not include answers `403` `permission_error` too, with the message
+"The model `<id>` is not included in your plan. It is available on
+<plan>." (see [Model Resolution](./OPENAI_COMPATIBLE_API.md)). This
+holds when the call runs on your own provider key too: the plan decides
+which models an account reaches, whichever key pays the provider.
 
 ## Feature flags (`BCONFIG` group `MESSAGES_GATEWAY`)
 
@@ -87,7 +95,7 @@ Env fallback for local smoke tests: `MESSAGES_GATEWAY_UPSTREAM_URL` (DB value wi
 
 Per-request overrides:
 
-- `X-Synaplan-Context: on|off` — force context injection on/off for one request
+- `X-Synaplan-Context: off` — skip context injection for one request. `on` is accepted but changes nothing: a client can narrow what the operator switched on, never widen it.
 - `X-Synaplan-Memories: off` — keep the account's memories out of this request, also where context injection is on. The knowledge search stays, which `X-Synaplan-Context: off` would drop. Only `off` means something: a client can decline memories, never ask for ones the operator did not switch on. Meant for clients that work on local files, such as Synaplan Desktop.
 - `X-Synaplan-Debug: 1` — response header `x-synaplan-context-hash` (SHA-256 of the injected block)
 
@@ -132,6 +140,9 @@ stop_reason: tool_use ────► Partition by tool name:
                               ├─ Synaplan-owned → execute server-side via ToolInvoker, append tool_result, re-prompt
                               └─ Client-owned   → relay verbatim to the client (mixed turns always stay with client)
 ```
+
+`tool_choice: {"type": "none"}` keeps every Synaplan tool out of the call;
+only the client's own declarations reach the model.
 
 ### Web search
 
@@ -205,6 +216,32 @@ The first-turn passages stay. The tool descriptions say to use them when those p
 
 The client never has to answer these calls. A turn that also asks for a client tool such as `write_file` still returns only that client tool.
 
+### Activity events (`x-synaplan-activity`)
+
+The gateway hides the tool rounds it runs itself. A client sees pings while they run, and the names of those tools on the last delta (`synaplan_server_tools`). A client written for Synaplan can ask to be told while it happens: it sends `x-synaplan-activity: on` with a streamed request, and the stream then carries one event when a call starts and one when it ended.
+
+```
+event: synaplan_activity
+data: {"type":"synaplan_activity","tool":"web_search","phase":"start","detail":"current Node LTS"}
+
+event: ping
+data: {"type":"ping"}
+
+event: synaplan_activity
+data: {"type":"synaplan_activity","tool":"web_search","phase":"end","ok":true}
+```
+
+| Field | Value |
+| ----- | ----- |
+| `tool` | `web_search`, `web_fetch`, `knowledge_search` or `read_document` for Synaplan's own tool of that name. `tool` for every other call the gateway runs: a custom tool, a tool of a connected MCP server, any other built-in. A custom or MCP tool that happens to be called `web_search` is `tool`. |
+| `phase` | `start` or `end`. The `end` of a call comes before the `start` of the next one. |
+| `detail` | Only on `start`, and only when there is one: the search words of `web_search` and `knowledge_search`, or the host of the page `web_fetch` reads (no path, no query string, no sign-in part). One line, at most 160 characters, without control characters and without Unicode marks that set the reading direction. Never sent for `read_document` or `tool`. |
+| `ok` | Only on `end`. `true` when the tool ran and gave the model its result. `false` in every other case: the call failed, was refused, was not run, or was stopped because it needs an approval first (the model is then told that a request was created, and the tool has not run). A call past the limit of calls in one turn is not run; its `start` and `end` follow the calls that ran. |
+
+The events stand between two content blocks. They carry no `index` and are no part of the message; every other event, the block numbers, `message_delta` and the usage are the same with and without them. A client tool is not announced, because the client runs it itself.
+
+The header is the opt-in, and it is read per request. It is meant for a client that is no web page: like `X-Synaplan-Context` and `X-Synaplan-Memories`, it is not among the request headers the server allows from a page of another origin (`backend/config/packages/nelmio_cors.yaml`). Without it, or with any other value, the stream is event for event the one an Anthropic client expects. That also holds for a paired desktop key, so a client that does not know the event never receives it. A response that is not streamed is never changed, and `POST /v1/chat/completions` has no such events. On the Anthropic passthrough, a search or page read that `api.anthropic.com` runs itself arrives as Anthropic's own `server_tool_use` blocks and has no activity event.
+
 ## Vision
 
 Image blocks are forwarded on every route: unchanged on the Anthropic passthrough, as `image_url` (data URI or URL) for OpenAI, and as `inlineData` / `fileData` for Gemini.
@@ -231,7 +268,29 @@ Applied handling is reported in the `x-synaplan-vision` response header: `synapl
 
 ## Errors
 
-Provider rejections keep their status instead of collapsing into `500`: an unreadable image stays `400`, a bad provider key `401`, a provider rate limit `429`. This applies to the Messages gateway and the OpenAI-compatible endpoint alike, so clients can tell a retryable failure from a request that can never succeed.
+Synaplan checks a request before it reaches a provider, with Anthropic's own
+rules: `max_tokens` is a whole number of at least 1, `temperature` and
+`top_p` lie between 0 and 1, `top_k` is 0 or more, `stream` is a JSON
+boolean, and `thinking.budget_tokens` is at least 1024 and below
+`max_tokens` (with an `interleaved-thinking-…` beta it may exceed
+`max_tokens`, as on Anthropic). A value outside these rules answers `400`
+`invalid_request_error` naming the field. Keys Synaplan does not know pass
+through unchanged. A body over 50 MB answers `413` `request_too_large`.
+
+`anthropic-beta` is passed on, except for betas billed above list price
+(`context-1m-…`, `extended-cache-ttl-…`) when the request runs on the key
+the instance configured: the operator pays for those requests and the budget
+counts list prices. On your own provider key every beta passes. The
+`x-fixture` header only selects a recorded transcript on the dev
+smoke-test upstream; outside the dev and test environments it is dropped.
+
+Provider rejections keep their status instead of collapsing into `500`: an unreadable image stays `400` and a provider rate limit `429`, so clients can tell a retryable failure from a request that can never succeed. These relay the provider's error body.
+
+A provider refusing the provider key the instance configured (`401` or `403`) is the exception: it answers `502` `api_error` with a fixed message that your Synaplan key is valid and the administrator should check the provider key. The same replacement applies to an `authentication_error` or `permission_error` event in a stream. A `401` would make Claude Code and the desktop app throw away a key that works.
+
+A request that fails before any provider answers (Synaplan itself, or the provider unreachable) gets `500` or `502` `api_error` with a short message and a request id; the full cause is in the logs under the same id, which every response also carries as `X-Request-Id`.
+
+A wrong or missing Synaplan key is `401` `authentication_error`. A plan without API access or a paused platform link is `403` `permission_error`: the key itself is fine, so Claude Code does not ask you to log in again.
 
 ## Metering
 
@@ -256,7 +315,7 @@ Anthropic-only fields such as `thinking: {"type":"adaptive"}` are stripped befor
 
 | Client request | `reasoning.effort` |
 | -------------- | ------------------ |
-| no `thinking`, or `thinking.type: "disabled"` | the family's cheapest tier (`none` on GPT-6 Sol / Luna, `low` on GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra and GPT-6.2 Sol) |
+| no `thinking`, or `thinking.type: "disabled"` | the family's cheapest tier (`none` on GPT-6 Sol / Luna, `low` on GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra, GPT-6.2 Sol and GPT-6.3 Astra) |
 | `output_config.effort` | that tier |
 | `thinking.budget_tokens` below 4096 / 16384 / 32768 / above | `low` / `medium` / `high` / `xhigh` |
 | `thinking` without effort or budget | `medium` |

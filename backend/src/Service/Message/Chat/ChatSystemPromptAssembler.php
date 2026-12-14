@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Message\Chat;
 
+use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Document\ChatDocumentOutput;
 use App\Service\Memory\PendingMemoryExtraction;
 use App\Service\Project\ProjectMemoryWall;
@@ -141,7 +142,8 @@ final readonly class ChatSystemPromptAssembler
 
     /**
      * The sections every channel starts with, in this order: the assistant
-     * or topic prompt, platform hints, the project's instructions, how the
+     * or topic prompt, platform hints, the project's instructions and what
+     * the project holds, how the
      * person's memory changes and the conversation summary.
      *
      * The summary condenses the older turns of a long thread, so the topic
@@ -164,6 +166,13 @@ final readonly class ChatSystemPromptAssembler
             $prompt .= ChatPromptBlocks::projectInstructions(is_string($options['project_name'] ?? null) ? $options['project_name'] : '', $projectInstructions);
         }
 
+        $projectOverview = $options['project_overview'] ?? null;
+        if (is_string($projectOverview)) {
+            $prompt .= $projectOverview;
+        }
+
+        $prompt .= ChatPromptBlocks::answeredQuestions($this->askedBefore($options));
+
         if (ProjectMemoryWall::REASON === ($turn->personal->memories['requestDisableContext']['reason'] ?? null)) {
             $prompt .= ChatPromptBlocks::projectMemoryNote();
         } elseif ($this->memoryJob->queues($turn->message, $turn->personal->memories, $options)) {
@@ -179,6 +188,26 @@ final readonly class ChatSystemPromptAssembler
         }
 
         return ['prompt' => $prompt, 'docs' => $decorated['docs']];
+    }
+
+    /**
+     * The questions this message answers, as the stream turn handed them over.
+     *
+     * @param array<string, mixed> $options
+     *
+     * @return list<array{text: string, options: list<string>}>
+     */
+    private function askedBefore(array $options): array
+    {
+        $asked = $options[ChatRunQuestions::TURN_OPTION] ?? null;
+        $out = [];
+        foreach (\is_array($asked) ? $asked : [] as $question) {
+            if (\is_array($question) && \is_string($question['text'] ?? null)) {
+                $out[] = ['text' => $question['text'], 'options' => array_values(array_filter(\is_array($question['options'] ?? null) ? $question['options'] : [], \is_string(...)))];
+            }
+        }
+
+        return $out;
     }
 
     /**

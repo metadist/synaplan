@@ -19,6 +19,8 @@
     "state_saving": "Enregistrement",
     "state_starting": "Démarrage",
     "admin": "Réglages",
+    "settings_elsewhere": "Les administrateurs modifient les réglages dans Administration › Notes de réunion.",
+    "settings_open": "Ouvrir les réglages",
     "offer": "Synaplan écrit les sous-titres pour Jitsi et OpenTalk. Nextcloud Talk et BigBlueButton suivent. Chaque logiciel de réunion a besoin de son propre petit service. Réglez la voix une fois, puis activez le logiciel que vous utilisez.",
     "nav_speech": "Voix",
     "nav_jitsi": "Jitsi",

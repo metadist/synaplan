@@ -6,3 +6,9 @@ approval:
     failed_generic: 'I couldn''t run %preview%. Nothing was sent.'
     rejected: 'OK — I didn''t run it. Nothing was sent.'
     unsupported: 'I couldn''t run %preview% after your approval yet. Nothing was sent.'
+  refusal:
+    admin_off: 'I cannot do that. An administrator has turned this off.'
+    node_block: 'I cannot do that. This step is set to never run this tool.'
+    connection_block: 'I cannot do that. The tool "%tool%" is blocked in the permissions of this connection.'
+    approvals_off: 'I cannot do that. The tool "%tool%" needs your approval and approvals are turned off on this instance.'
+    change_permission: 'Change permission'

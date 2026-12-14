@@ -21,6 +21,7 @@ use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\IamConfig;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\ModelConfigService;
+use App\Tests\Support\CatalogKeyModels;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Cache\CacheItemInterface;
@@ -46,7 +47,7 @@ class ModelConfigServiceTest extends TestCase
     protected function setUp(): void
     {
         $this->configRepository = $this->createMock(ConfigRepository::class);
-        $this->modelRepository = $this->createMock(ModelRepository::class);
+        $this->modelRepository = CatalogKeyModels::seeded($this->createMock(ModelRepository::class));
         $this->userRepository = $this->createMock(UserRepository::class);
         $this->cache = $this->createMock(CacheItemPoolInterface::class);
         $this->providerRegistry = $this->createMock(ProviderRegistry::class);
@@ -422,8 +423,9 @@ class ModelConfigServiceTest extends TestCase
         $resolver->method('sourceForValue')->willReturn($source);
 
         $policy = $this->createMock(GroupPolicyService::class);
+        // As the real method: the allow-list does not apply to a default an admin locked.
         $policy->method('isModelAllowed')->willReturnCallback(
-            static fn (?int $userId, int $modelId): bool => in_array($modelId, $allowedIds, true),
+            static fn (?int $userId, int $modelId, ?string $capability = null, bool $lockedDefault = false): bool => $lockedDefault || in_array($modelId, $allowedIds, true),
         );
         $policy->method('modelIdFromStored')->willReturnCallback(
             static fn (string $raw): ?int => is_numeric($raw) ? (int) $raw : null,
@@ -1832,7 +1834,10 @@ class ModelConfigServiceTest extends TestCase
 
     public function testResetUserDefaultsWritesOnlyUsableRecommendedModels(): void
     {
-        $recommended = \App\Seed\DefaultModelConfigSeeder::getRecommendedDefaults();
+        $recommended = array_map(
+            static fn (string $key): int => (int) ModelCatalog::findBidByKey($key),
+            \App\Seed\DefaultModelConfigSeeder::recommendedDefaultKeys(),
+        );
         $servicesById = [];
         $keyToService = [
             'anthropic:claude-sonnet-5:chat' => 'Anthropic',

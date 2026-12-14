@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\DTO\LevelChangeNotice;
 use App\DTO\LevelGrantView;
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\UserRepository;
 use App\Service\Admin\AdminPeopleAccountService;
 use Nelmio\ApiDocBundle\Attribute\Model;
@@ -59,7 +60,7 @@ final class AdminLevelGrantController extends AbstractController
                     required: ['id', 'level', 'grants'],
                     properties: [
                         new OA\Property(property: 'id', type: 'integer', example: 2),
-                        new OA\Property(property: 'level', type: 'string', enum: ['ANONYMOUS', 'NEW', 'PRO', 'TEAM', 'BUSINESS', 'ADMIN'], example: 'BUSINESS'),
+                        new OA\Property(property: 'level', type: 'string', enum: AccountLevel::WITH_ANONYMOUS, example: 'BUSINESS'),
                         new OA\Property(property: 'grants', type: 'array', items: new OA\Items(ref: new Model(type: LevelGrantView::class))),
                     ]
                 ),

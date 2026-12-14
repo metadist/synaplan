@@ -8,10 +8,11 @@ use App\Entity\Agent;
 use App\Entity\AgentVersion;
 use App\Entity\Model;
 use App\Entity\User;
-use App\Model\ModelCatalog;
 use App\Repository\AgentRepository;
 use App\Repository\ModelRepository;
 use App\Service\Iam\Permission;
+use App\Service\Iam\Policy\ModelAllowListGuard;
+use App\Service\Iam\Policy\ModelNotInPlanException;
 
 /**
  * Makes published assistants addressable from outside the SPA: the
@@ -21,6 +22,12 @@ use App\Service\Iam\Permission;
  *
  * Only the published snapshot counts — a draft never leaks through an
  * external channel, and a caller must hold `use` on the assistant.
+ *
+ * Named as the `model` of an API request, an assistant answers with the
+ * chat model it brings along, and the seat of the caller has to reach that
+ * model. The lists of the API leave out an alias the caller would be
+ * refused. The MCP list keeps every assistant: there the assistant runs in
+ * a chat turn, and a turn passes over a model the seat does not reach.
  */
 final readonly class AssistantAliasResolver
 {
@@ -38,6 +45,7 @@ final readonly class AssistantAliasResolver
         private AgentAccess $access,
         private AgentService $agentService,
         private ModelRepository $models,
+        private ?ModelAllowListGuard $plan = null,
     ) {
     }
 
@@ -54,7 +62,7 @@ final readonly class AssistantAliasResolver
     public function listAliases(User $user): array
     {
         $out = [];
-        foreach ($this->usableWithEvent($user, [self::EVENT_API]) as $entry) {
+        foreach ($this->usableWithEvent($user, [self::EVENT_API], true) as $entry) {
             $out[] = [
                 'id' => self::PREFIX.$entry['agent']->getSlug(),
                 'object' => 'model',
@@ -67,16 +75,19 @@ final readonly class AssistantAliasResolver
     }
 
     /**
-     * Rows for the `list_assistants` MCP tool.
+     * Rows for the `list_assistants` MCP tool, and for the list of ids the
+     * API page shows.
      *
      * @param list<string> $eventKinds
+     * @param bool         $asApiModels the rows are listed as ids for the `model` of an API request: one
+     *                                  whose chat model the seat of the caller does not reach is left out
      *
      * @return list<array{slug: string, name: string, description: string|null, version: int, origin: string}>
      */
-    public function listAssistants(User $user, array $eventKinds): array
+    public function listAssistants(User $user, array $eventKinds, bool $asApiModels = false): array
     {
         $out = [];
-        foreach ($this->usableWithEvent($user, $eventKinds) as $entry) {
+        foreach ($this->usableWithEvent($user, $eventKinds, $asApiModels) as $entry) {
             $agent = $entry['agent'];
             $card = $entry['card'];
             $out[] = [
@@ -139,14 +150,17 @@ final readonly class AssistantAliasResolver
      * one of the event kinds.
      *
      * @param list<string> $eventKinds
+     * @param bool         $inPlanOnly without the assistants whose chat model the seat of the user does not reach
      *
      * @return list<array{card: array<string, mixed>, agent: Agent, published: AgentVersion}>
      */
-    private function usableWithEvent(User $user, array $eventKinds): array
+    private function usableWithEvent(User $user, array $eventKinds, bool $inPlanOnly = false): array
     {
         if (!$this->agentConfig->isEnabled((int) $user->getId())) {
             return [];
         }
+        // An account without a limit is not asked about each assistant.
+        $limited = $inPlanOnly && true === $this->plan?->limitsAccount((int) $user->getId());
         $out = [];
         foreach ($this->agentService->galleryCards($user) as $card) {
             $agent = $this->agents->find((int) ($card['id'] ?? 0));
@@ -154,7 +168,7 @@ final readonly class AssistantAliasResolver
                 continue;
             }
             $published = $this->usablePublished($user, $agent, $eventKinds);
-            if (null === $published) {
+            if (null === $published || ($limited && !$this->chatModelInPlan($user, $agent, $published))) {
                 continue;
             }
             $out[] = ['card' => $card, 'agent' => $agent, 'published' => $published];
@@ -180,6 +194,26 @@ final readonly class AssistantAliasResolver
         }
 
         return $this->hasEnabledEvent($published->getDefinition(), $eventKinds) ? $published : null;
+    }
+
+    /**
+     * Whether the seat of the user reaches the chat model the published
+     * assistant brings along. An assistant without a chat model answers
+     * with the model of the caller, which is always one the seat reaches.
+     */
+    private function chatModelInPlan(User $user, Agent $agent, AgentVersion $published): bool
+    {
+        $chatModel = $this->chatModelOf($published->getDefinition());
+        if (null === $chatModel || null === $this->plan) {
+            return true;
+        }
+        try {
+            $this->plan->assertInPlan((int) $user->getId(), $chatModel, self::PREFIX.$agent->getSlug(), 'CHAT');
+        } catch (ModelNotInPlanException) {
+            return false;
+        }
+
+        return true;
     }
 
     private function findRef(User $user, string|int $ref): ?Agent
@@ -229,7 +263,7 @@ final readonly class AssistantAliasResolver
         if (!is_string($chatKey) || '' === $chatKey) {
             return null;
         }
-        $bid = ModelCatalog::findBidByKey($chatKey);
+        $bid = $this->models->findIdByCatalogKey($chatKey);
         if (null === $bid) {
             return null;
         }

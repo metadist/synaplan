@@ -7,6 +7,7 @@ namespace App\Service\Widget;
 use App\Entity\ApiKey;
 use App\Entity\User;
 use App\Repository\ApiKeyRepository;
+use App\Security\ApiKeyScope;
 use App\Service\Billing\PremiumFeatureGate;
 use Psr\Log\LoggerInterface;
 
@@ -50,7 +51,7 @@ final readonly class WordPressApiKeyIssuer
         $apiKey->setOwnerId($userId);
         $apiKey->setName(self::KEY_NAME);
         $apiKey->setKey('sk_live_'.bin2hex(random_bytes(24)));
-        $apiKey->setScopes(['widgets', 'api']);
+        $apiKey->setScopes([ApiKeyScope::WIDGETS]);
         $apiKey->setStatus('active');
 
         $this->apiKeyRepository->save($apiKey);

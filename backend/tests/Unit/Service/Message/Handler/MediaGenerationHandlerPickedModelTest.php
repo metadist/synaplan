@@ -12,6 +12,7 @@ use App\Entity\User;
 use App\Service\Agent\AgentConfig;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\File\ThumbnailService;
 use App\Service\Media\GeneratedFileRegistrar;
@@ -100,7 +101,7 @@ final class MediaGenerationHandlerPickedModelTest extends TestCase
             'jobDispatcher' => $this->createStub(MediaJobDispatcher::class),
             'jobSync' => $this->createStub(MediaJobMessageSync::class),
             'registrar' => $files,
-            'gate' => new PremiumFeatureGate(new BillingService('', '')),
+            'gate' => new PremiumFeatureGate(new BillingService('', new StripePriceMap([]))),
             'catalog' => $this->createStub(ConversationFileCatalog::class),
             'uploadDir' => $this->uploadDir,
             'publicBaseUrl' => 'https://app.example.test',

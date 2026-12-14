@@ -31,7 +31,7 @@ code starts when §0 is ticked.
 | [`02_model_library.md`](./02_model_library.md) | Sources, adding a model, who may use it, price refresh, the administrator's limits, API |
 | [`03_fallbacks.md`](./03_fallbacks.md) | Backup models per purpose: storage, when a backup answers, cost guard, strategies |
 | [`04_ux.md`](./04_ux.md) | Screens, wireframes, copy, journeys and their exit bullets |
-| [`05_upgrade_and_compatibility.md`](./05_upgrade_and_compatibility.md) | Id ranges, migrations, seeder rules, older apps and clients, rollback |
+| [`05_upgrade_and_compatibility.md`](./05_upgrade_and_compatibility.md) | Model identity by key, migrations, seeder rules, older apps and clients, rollback |
 | [`STATUS.md`](./STATUS.md) | Step log and the measured listings |
 
 ## Goal
@@ -107,7 +107,7 @@ Their numbers stay because `STATUS.md` cites them. Rows 11–28 are new.
 | 12 | **Where "personal" is written.** (a) `BJSON.meta.import.scope`, `personal` or `workspace`, next to the provenance today's import already writes there (`source`, `importedAt`, `lastSeenAt`, `priceKnown`, `withdrawn`). No schema change. (b) A new column `BMODELS.BSCOPE`, which is a schema change for the owner to approve. Recommended: (a). A row without the field is a workspace row, so every existing row keeps its meaning. | ☐ open |
 | 13 | **One visibility rule at two choke points, pinned by a ledger.** A person may use a personal row only when it is on their shelf or on a shelf of one of their groups. The rule sits in `GroupPolicyService::isModelAllowed()` (defaults, successors, alternatives, the last-resort pick, a model named in a request) and `filterModelsByAllowList()` (every picker). It applies to administrators in their own pickers too; only admin views list every row. The 34 places that list `BMODELS` rows (W5) are each classified in a new `ModelListingLedgerTest`: applies the rule, admin view, or background job. A new call site fails CI until it is classified. `GET /v1/models` and the Messages gateway apply the rule from ML2 on. | ☐ open |
 | 14 | **Off until an administrator turns it on.** `ModelLibraryModule` (a `FeatureModule`), `MODELLIBRARY.ENABLED`, default 0. Off: every library route answers 404; no tab, no link, no badge. Who may add models: administrators only (default), chosen groups (`MODELS.LIBRARY` in `PolicyAllowList`, merge OR), or everyone. Turning the library off stops adding; models already added keep working until the administrator also switches personal models off (one button, 02 §8). Recommended rollout: administrators for one release, then everyone. | ☐ open |
-| 15 | **The workspace's limits, checked on every add and every refresh.** Sources: the consolidators with a working key that the administrator ticks. Price limit per million tokens: $5 input and $15 output by default (the Auto cap of #3). Zero retention required: on, so OpenRouter offers only the 370 of its 475 models that have a zero-retention endpoint (W1). EU only: off; on keeps TensorX, plus OpenRouter's EU list once #4 allows it. Free models (15 on OpenRouter list a price of 0, mostly `:free` variants): off, because they carry their own rate limits and data terms. Hosts that compress a model to 4 bits (int4, fp4): off, sent as OpenRouter's `quantizations` filter. At most 20 models per person. | ☐ open |
+| 15 | **The workspace's limits, checked on every add and every refresh.** Sources: the consolidators with a working key that the administrator ticks. Price limit per million tokens: $5 input and $15 output by default (the Auto cap of #3). Zero retention required: on, so OpenRouter offers only the 214 of its 423 listable models that have a zero-retention endpoint without Safety Retention (STATUS, ML1 live read; the 370 ids of W1 include 125 image, embedding, speech and rerank models). EU only: off; on keeps TensorX, plus OpenRouter's EU list once #4 allows it. Free models (15 on OpenRouter list a price of 0, mostly `:free` variants): off, because they carry their own rate limits and data terms. Hosts that compress a model to 4 bits (int4, fp4): off, sent as OpenRouter's `quantizations` filter. At most 20 models per person. | ☐ open |
 | 16 | **No known price, no personal model.** The price comes from the source's own list (01 §5): OpenRouter's per-token strings, TensorX's and Hugging Face's per-million numbers, cache prices included, and long-context tiers kept (84 OpenRouter models have one). A model without a usable price cannot be added by a person: TensorX's two speech models, OpenRouter's routers (`openrouter/auto` lists `-1`), and moving aliases (`~…-latest`). An administrator can still add any of them with a typed price, as today. | ☐ open |
 | 17 | **Prices stay current.** `app:models:refresh-listings` runs every six hours in the scheduler and reads each enabled source once (one request each). For rows whose price came from a list (`meta.import.priceSource = listing`) it writes the new price and a `BMODEL_PRICE_HISTORY` row (`BSOURCE = listing:<source>`). A price an administrator typed is never overwritten. Withdrawn models follow today's rule C7: only a successful list that leaves a model out counts as evidence. Past calls keep the price in their `BPRICE_SNAPSHOT`. The LiteLLM price sync skips list-priced rows. | ☐ open |
 | 18 | **Above the limit, a model pauses.** A refresh that lifts a personal model's price above the workspace limit pauses it for everyone who added it. It stays on their shelf as "Above the workspace limit", the resolver skips it, and the backup answers. It resumes on its own when the price falls back. A rise of 10% or more shows "Price went up" on the model and a dot on AI → Models. | ☐ open |
@@ -118,7 +118,7 @@ Their numbers stay because `STATUS.md` cites them. Rows 11–28 are new.
 | 23 | **Every backup answer says so.** The processing line reads "Answered by {backup}. {first} {reason}." The message keeps `model_fallback {from, to, reason}`, and the usage row records the model that ran plus `BMETADATA.fallback_from`. The admin Model status page counts backup answers per model per day. | ☐ open |
 | 24 | **Strategies fill the chains, then step aside.** "Lowest cost", "EU only", "Best quality" and "Fastest" compute chains from the models the person may use, show the change per purpose, and write ordinary settings after "Apply". No runtime concept, nothing hidden. | ☐ open |
 | 25 | **One card per model, a choice of source.** The library groups the same model from several sources (OpenRouter's `hugging_face_id`, otherwise the lower-case `author/name`) and shows each source's price, region, data rule and compression (quantization). Adding means choosing one source. | ☐ open |
-| 26 | **Runtime rows get their own id range.** Rows created at runtime (admin add, endpoint import, library) start at id 1,000,000. New catalog rows start at 10,000, and the ids between today's highest catalog id and 10,000 are never given to a catalog row. Today the two collide: on this machine the next auto-increment id is 460, which is also the next free catalog id (W5). ML0 should land before the next catalog row is added. Details and the check for past collisions: 05 §2. | ☐ open |
+| 26 | **A model is its key, not its id** *(revised 2026-12-10)*. The first version gave runtime rows ids from 1,000,000 and new catalog rows ids from 10,000. The owner rejected id ranges on #3630: an id must not matter when a model is added. Now the seeder and every key lookup find a catalog model by provider, model id and task; when another model holds the id the catalog names, the catalog model gets the next free id. No migration. Details: 05 §2. | ☑ no ranges: owner, 2026-12-10. The design is reviewed in #3630 |
 | 27 | **A person's own consolidator key: later, separate decision.** A person's own OpenRouter or Hugging Face key on the app chat, metered at zero cost like the Messages gateway's own-key rule. Needs `TurnCredentialResolver::forAppChat()` to accept a person's key, which is a security review. Not in v1 (ML13). | ☐ open |
 | 28 | **Nothing new to install.** No new table, no new dependency, no compose or CI change. The E2E suite uses an in-app test source registered only in the `test` environment, and test models that fail on purpose (`ModelSeeder::TEST_MODELS`). | ☐ open |
 
@@ -205,7 +205,7 @@ the commit and `make test-e2e-scope` before the push.
 
 | Step | What it ships | Class | Gate |
 | ---- | ------------- | ----- | ---- |
-| ML0 | Runtime rows get their own id range (05 §2): migration sets the `BMODELS` auto-increment floor to 1,000,000; new catalog ids start at 10,000; a test pins catalog ids to the legacy band (up to 459 today) or 10,000–99,999; the provider scaffold prints the next id from 10,000; `app:model:seed` warns when a catalog id is held by a row with another key. | `backend-only` | Migration test; seeder tests unchanged |
+| ML0 | A model is its key, not its id (05 §2, revised 2026-12-10): `ModelSeeder` matches catalog models by key and adds one under a free id when another model holds the catalog's id; every key lookup goes through `ModelRepository::findIdByCatalogKey()`. No migration, no id ranges. | `backend-only` | Seeder tests; the collision on the real database |
 | ML1 | Model sources (02 §2): the `ModelSource` port, readers for OpenRouter, TensorX and the Hugging Face router, a `test` reader in the test environment, one `ListedModel` value object, the listing cached for an hour. Trimmed fixtures from W1–W3 (no account data) drive the parser tests. No route, no UI. | `backend-only` | Parser tests on the fixtures |
 
 ### 4.2 Providers
@@ -278,7 +278,7 @@ copy and exit bullets in 04 §8.
 | J-ML-6 | The administrator turns the library on for one group; a member of another group sees no Library tab |
 | J-ML-7 | The administrator offers a personal model to everyone; another person finds it in ten seconds; the administrator takes it back |
 | J-ML-8 | Strategy "EU only": preview, apply, check the chains |
-| J-ML-9 | Upgrade: an install with a hand-added model at id 460 upgrades; nothing changes; a new model gets an id from 1,000,000; an older app build still lists and picks models |
+| J-ML-9 | Upgrade: an install with a hand-added model at id 460 upgrades; nothing changes for the hand-added model; the catalog model with id 460 appears under a free id and its key resolves to it; an older app build still lists and picks models |
 | J-ML-10 | Library off: no tab, no link, 404 on its routes, models already added still answer |
 | J-OR-1 … J-OR-4, J-TX-1 … J-TX-3 | Provider journeys, 01 §6 |
 
@@ -320,7 +320,7 @@ top-up, in any shell (04 §9).
 | A cheap host is a compressed model | Compression shown next to price on every source (#25) |
 | A backup costs much more | Cost guard (#22) |
 | A model vanishes upstream | C7 rule, expiry dates, backups answer (#17, #21) |
-| An upgrade breaks a running install | Id ranges (#26), everything additive and off (05), routing snapshots pinned |
+| An upgrade breaks a running install | Models found by key (#26), everything additive and off (05), routing snapshots pinned |
 | An older app breaks on a new field | Every generated schema is `.passthrough()`; no new value in an existing enum field (05 §4) |
 
 ## 9. Not verified
@@ -339,8 +339,8 @@ top-up, in any shell (04 §9).
 - TensorX's legal entity, country and DPA.
 - Whether Hugging Face returns a cost in its usage object; until it is
   known, its rows bill tokens times the pinned host's price.
-- Whether any running install already has a collision in the catalog range.
-  ML0's check answers that per install.
+- Whether any running install already has a hand-added model on a catalog
+  id. The seeder's note answers that per install, and heals it.
 - Model quality. None of the three lists carries a benchmark. The library
   shows facts (context, abilities, price, compression, region), not scores.
 

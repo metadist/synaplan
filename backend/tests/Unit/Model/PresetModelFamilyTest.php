@@ -17,8 +17,8 @@ final class PresetModelFamilyTest extends TestCase
         $this->assertSame('chat', ModelCatalog::CAPABILITY_TAGS['VERIFY']);
         $this->assertNotContains('READ', PickerCapabilities::ALL);
         $this->assertNotContains('VERIFY', PickerCapabilities::ALL);
-        $this->assertArrayNotHasKey('READ', DefaultModelConfigSeeder::getRecommendedDefaults());
-        $this->assertArrayNotHasKey('VERIFY', DefaultModelConfigSeeder::getRecommendedDefaults());
+        $this->assertArrayNotHasKey('READ', DefaultModelConfigSeeder::recommendedDefaultKeys());
+        $this->assertArrayNotHasKey('VERIFY', DefaultModelConfigSeeder::recommendedDefaultKeys());
 
         $testDefaults = (new \ReflectionClass(DefaultModelConfigSeeder::class))->getConstant('TEST_DEFAULTS');
         $this->assertIsArray($testDefaults);

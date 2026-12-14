@@ -7,10 +7,10 @@ namespace App\Tests\Service;
 use App\DTO\CostResult;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
-use App\Repository\SubscriptionRepository;
-use App\Repository\TopupRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Billing\CostBudgetCalculator;
 use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\Billing\StripePriceMap;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
 use App\Service\Usage\UsageRecorded;
@@ -53,10 +53,9 @@ final class RateLimitServiceUsageRecordedTest extends TestCase
             $this->createStub(ConfigRepository::class),
             $em,
             new NullLogger(),
-            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', 'price_1RealProId'), $this->createStub(ConfigRepository::class)),
+            new PlanLimitEnforcement(new BillingService('sk_test_valid_key', new StripePriceMap(['PRO' => 'price_1RealProId'])), $this->createStub(ConfigRepository::class)),
             $cost,
-            $this->createStub(SubscriptionRepository::class),
-            $this->createStub(TopupRepository::class),
+            $this->createStub(CostBudgetCalculator::class),
             null,
             $dispatcher,
         );
@@ -97,6 +96,35 @@ final class RateLimitServiceUsageRecordedTest extends TestCase
         self::assertEqualsWithDelta(0.0042, $seen[0]->cost, 1e-9);
         self::assertSame(['provider' => 'test', 'model' => 'm', 'source' => 'OPENAI_API'], $seen[0]->metadata);
         self::assertSame(110, $seen[0]->tokens);
+    }
+
+    /**
+     * A provider that reports what it charged (`provider_cost` in the usage)
+     * is billed at that amount; the catalog estimate is the fallback.
+     */
+    public function testTheAmountTheProviderChargedIsTheCostOfTheRow(): void
+    {
+        $dispatcher = new EventDispatcher();
+        $seen = [];
+        $dispatcher->addListener(UsageRecorded::class, static function (UsageRecorded $event) use (&$seen): void {
+            $seen[] = $event->cost;
+        });
+        $inserts = 0;
+        $service = $this->service($dispatcher, $inserts);
+        $metadata = static fn (?float $cost): array => [
+            'provider' => 'openrouter',
+            'model' => 'z-ai/glm-5.4',
+            'model_id' => 464,
+            'usage' => ['prompt_tokens' => 100, 'completion_tokens' => 10, 'total_tokens' => 110, 'provider_cost' => $cost],
+        ];
+
+        $charged = $service->recordUsage($this->user(), 'MESSAGES', $metadata(0.0031));
+        $missing = $service->recordUsage($this->user(), 'MESSAGES', $metadata(null));
+
+        self::assertSame('0.003100', $charged->rawCost);
+        self::assertSame('0.004200', $missing->rawCost, 'never free by mistake: the catalog price');
+        self::assertEqualsWithDelta(0.0031, $seen[0], 1e-9);
+        self::assertEqualsWithDelta(0.0042, $seen[1], 1e-9);
     }
 
     public function testThrowingListenerIsSwallowed(): void

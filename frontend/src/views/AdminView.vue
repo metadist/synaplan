@@ -122,7 +122,7 @@
                       >
                         <td class="py-3 px-4 txt-primary">{{ user.email }}</td>
                         <td class="py-3 px-4">
-                          <span :class="getLevelBadgeClass(user.level)">{{ user.level }}</span>
+                          <LevelBadge :level="user.level" />
                         </td>
                         <td class="py-3 px-4 txt-secondary text-sm">
                           {{ formatDate(user.created) }}
@@ -386,7 +386,7 @@
                             <td class="py-3 px-4 txt-secondary text-sm">{{ index + 1 }}</td>
                             <td class="py-3 px-4 txt-primary">{{ user.email || '—' }}</td>
                             <td class="py-3 px-4">
-                              <span :class="getLevelBadgeClass(user.level)">{{ user.level }}</span>
+                              <LevelBadge :level="user.level" />
                             </td>
                             <td class="py-3 px-4 text-right txt-secondary">
                               {{ user.requests.toLocaleString() }}
@@ -456,6 +456,8 @@ import { useI18n } from 'vue-i18n'
 import { useDateFormat } from '@/composables/useDateFormat'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { adminDashboardRedirect } from '@/router/operateRedirects'
+import { isPaidLevel } from '@/utils/accountLevels'
+import LevelBadge from '@/components/LevelBadge.vue'
 
 const { t } = useI18n()
 const { formatDateTime } = useDateFormat()
@@ -644,18 +646,8 @@ function getLevelIcon(level: string): string {
     BUSINESS: 'mdi:office-building',
     ADMIN: 'mdi:shield-crown',
   }
-  return icons[level] || 'mdi:account'
-}
-
-function getLevelBadgeClass(level: string): string {
-  const classes: Record<string, string> = {
-    NEW: 'badge-level badge-new',
-    PRO: 'badge-level badge-pro',
-    TEAM: 'badge-level badge-team',
-    BUSINESS: 'badge-level badge-business',
-    ADMIN: 'badge-level badge-admin',
-  }
-  return classes[level] || classes['NEW']
+  // A paid level without an icon of its own gets the PRO one.
+  return icons[level] || (isPaidLevel(level) ? icons.PRO : 'mdi:account')
 }
 
 function formatDate(dateStr: string): string {

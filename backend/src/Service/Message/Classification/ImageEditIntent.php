@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Message\Classification;
 
 use App\Entity\Message;
+use App\Model\FileCategory;
 use App\Service\File\FileTypeResolver;
 
 /**
@@ -92,13 +93,13 @@ final readonly class ImageEditIntent
     private function hasImageAttachment(Message $message): bool
     {
         foreach ($message->getFiles() as $file) {
-            if ('image' === FileTypeResolver::resolveCategory($file->getFileType() ?: '', $file->getFileName())) {
+            if (FileCategory::Image === FileTypeResolver::resolveCategory($file->getFileType() ?: '', $file->getFileName())) {
                 return true;
             }
         }
 
         if ($message->getFile() > 0) {
-            return 'image' === FileTypeResolver::resolveCategory(
+            return FileCategory::Image === FileTypeResolver::resolveCategory(
                 $message->getFileType() ?: '',
                 '',
                 (string) $message->getFilePath(),

@@ -144,6 +144,43 @@ final class CapabilityCatalogTest extends TestCase
         $this->assertSame([], $payload['capabilities']['CHAT']);
     }
 
+    public function testEntriesCarryTheFactsBesideTheFieldsEveryClientKnows(): void
+    {
+        $chat = (new Model())
+            ->setService('Mistral')
+            ->setProviderId('some-chat-model')
+            ->setName('Some Chat Model')
+            ->setTag('chat')
+            ->setSelectable(1)
+            ->setQuality(8.0)
+            ->setPriceIn(0.4)
+            ->setPriceOut(2.0)
+            ->setJson(['meta' => ['max_output' => '8192']]);
+
+        $models = $this->createStub(ModelRepository::class);
+        $models->method('findBy')->willReturn([$chat]);
+        $readiness = $this->createStub(ChatReadinessService::class);
+        $readiness->method('providerAvailability')->willReturn(['mistral' => true]);
+        $readiness->method('modelAvailability')->willReturn(['available' => true, 'reason' => null]);
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn(7);
+
+        $entry = (new CapabilityCatalog($models, $readiness))->forUser($user)['capabilities']['CHAT'][0];
+
+        $this->assertSame(
+            ['id', 'providerId', 'service', 'name', 'available', 'unavailableReason', 'maxOutput'],
+            array_slice(array_keys($entry), 0, 7),
+        );
+        $this->assertSame('mistral:some-chat-model:chat', $entry['id']);
+        $this->assertSame(8192, $entry['maxOutput']);
+        $this->assertSame(8.0, $entry['quality']);
+        $this->assertSame('FR', $entry['country']);
+        $this->assertTrue($entry['priceKnown']);
+        $this->assertSame(2.0, $entry['priceOut']);
+        $this->assertArrayNotHasKey('facts', $entry);
+        $this->assertArrayNotHasKey('effortLevels', $entry);
+    }
+
     private function model(
         int $id,
         string $service,

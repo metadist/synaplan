@@ -17,6 +17,7 @@ use App\Service\RateLimitService;
 use App\Service\Research\UrlContentService;
 use App\Service\Widget\WidgetService;
 use App\Service\Widget\WidgetSetupService;
+use App\Service\Widget\WidgetStepModel;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -49,7 +50,7 @@ final class WidgetSetupServiceStructuredOutputTest extends TestCase
             $this->createMock(PromptService::class),
             $this->createMock(PromptRepository::class),
             $this->createMock(WidgetService::class),
-            $this->modelConfigService,
+            new WidgetStepModel($this->modelConfigService),
             $this->createMock(RateLimitService::class),
             $this->createMock(UrlContentService::class),
             new NullLogger(),
@@ -152,7 +153,7 @@ final class WidgetSetupServiceStructuredOutputTest extends TestCase
             $this->createMock(PromptService::class),
             $this->createMock(PromptRepository::class),
             $this->createMock(WidgetService::class),
-            $this->modelConfigService,
+            new WidgetStepModel($this->modelConfigService),
             $this->createMock(RateLimitService::class),
             $this->createMock(UrlContentService::class),
             new NullLogger(),
@@ -186,7 +187,7 @@ final class WidgetSetupServiceStructuredOutputTest extends TestCase
             $this->createMock(PromptService::class),
             $this->createMock(PromptRepository::class),
             $this->createMock(WidgetService::class),
-            $this->modelConfigService,
+            new WidgetStepModel($this->modelConfigService),
             $this->createMock(RateLimitService::class),
             $this->createMock(UrlContentService::class),
             new NullLogger(),

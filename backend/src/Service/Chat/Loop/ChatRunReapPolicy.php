@@ -21,6 +21,9 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
     /** A wait with no decision is declined before the checkpoint's own lifetime runs out. */
     public const MAX_WAIT_SECONDS = (ChatRunStore::ACTIVE_TTL_HOURS - 2) * 3600;
 
+    /** A run that waits for an answer is saved again this often, long before its checkpoint expires. */
+    public const KEEP_ALIVE_SECONDS = 24 * 3600;
+
     public function __construct(
         private ChatRunStore $store,
         private ApprovalRepository $approvals,
@@ -28,6 +31,7 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
         private ChatRunResume $resume,
         private ChatRunStep $step,
         private ChatRunUnitHandler $handler,
+        private ChatRunMediaWake $media,
     ) {
     }
 
@@ -41,6 +45,13 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
         $state = ChatRunUnitHandler::chat($state);
         if ($this->store->runs()->cancelRequested($state->runId)) {
             return $this->stop($state);
+        }
+        if (ChatRunState::WAIT_QUESTION === $state->waitReason) {
+            return $this->keepAsking($state, $ageSeconds);
+        }
+        if (ChatRunState::WAIT_MEDIA === $state->waitReason) {
+            // Media jobs end by their own deadline, so this wait ends too.
+            return $this->media->check($state);
         }
         $approvalId = $state->awaitedApproval();
         if (null === $approvalId) {
@@ -56,6 +67,19 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
         return null !== $decision && $this->resume->continue($state, $approvalId, $decision);
     }
 
+    /**
+     * A question has no deadline: the run waits until its person answers or
+     * stops it. Saving the checkpoint again keeps it from expiring.
+     */
+    private function keepAsking(ChatRunState $state, int $ageSeconds): bool
+    {
+        if ($ageSeconds >= self::KEEP_ALIVE_SECONDS) {
+            $this->store->runs()->underClaim($state, ChatRunUnitHandler::LEASE_MS, static fn (): bool => true);
+        }
+
+        return false;
+    }
+
     public function resumeUnit(RunState $state): string
     {
         return ChatRunStep::UNIT;
@@ -69,6 +93,18 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
         }
 
         return true;
+    }
+
+    /**
+     * Ends a waiting run the moment its person stops it, not at the next
+     * reap: a film still being made stops at once. A run whose unit holds
+     * its claim right now is left to that unit and to the reaper.
+     */
+    public function stopWaiting(ChatRunState $state): bool
+    {
+        return ChatRunStatus::Waiting === $state->status
+            && $this->store->runs()->cancelRequested($state->runId)
+            && $this->stop($state);
     }
 
     public function closed(RunState $state): void

@@ -15,6 +15,7 @@ use App\Service\Config\LayeredConfigResolver;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\Exception\MissingInstanceDefaultException;
 use App\Service\Iam\Policy\GroupPolicyService;
+use App\Tests\Support\CatalogKeyModels;
 use PHPUnit\Framework\TestCase;
 
 final class GroupPolicyServiceTest extends TestCase
@@ -27,7 +28,7 @@ final class GroupPolicyServiceTest extends TestCase
             $this->createStub(LayeredConfigResolver::class),
             $this->createStub(GroupConfigRepository::class),
             $this->createStub(ConfigRepository::class),
-            $this->createStub(ModelRepository::class),
+            CatalogKeyModels::seeded($this->createStub(ModelRepository::class)),
             $this->createStub(AuditLogWriter::class),
         );
     }

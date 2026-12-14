@@ -9,6 +9,7 @@ use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunModelFailed;
+use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Chat\Loop\ChatRunReply;
 use App\Service\Chat\Loop\ChatRunSecondTry;
 use App\Service\Chat\Loop\ChatRunState;
@@ -114,7 +115,7 @@ final class ChatRunStepTest extends ChatLoopCase
         self::assertSame('tool', $tool['role']);
         self::assertSame('call_1', $tool['tool_call_id']);
         self::assertSame('result of web_search', $tool['content']);
-        self::assertSame(['web_search', 'custom:order', ChatLoopTools::UPDATE_PLAN], $model->offered(0));
+        self::assertSame(['web_search', 'custom:order', ChatLoopTools::UPDATE_PLAN, ChatRunQuestions::NAME], $model->offered(0));
     }
 
     public function testTheSameReadTwiceIsAnsweredFromTheTranscript(): void

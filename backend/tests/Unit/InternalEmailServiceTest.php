@@ -12,6 +12,8 @@ use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\RawMessage;
+use Symfony\Component\Translation\Loader\YamlFileLoader;
+use Symfony\Component\Translation\Translator;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 
@@ -260,6 +262,41 @@ class InternalEmailServiceTest extends TestCase
 
         self::assertNotNull($captured);
         self::assertCount(0, $captured->getAttachments());
+    }
+
+    /**
+     * Approval mail goes out in the account language, with the real catalog,
+     * so a missing or misspelled key shows up as a failing test.
+     */
+    public function testApprovalMailsUseTheAccountLanguage(): void
+    {
+        $sent = [];
+        $mailer = $this->createStub(MailerInterface::class);
+        $mailer->method('send')->willReturnCallback(function ($email) use (&$sent): void {
+            $sent[] = $email;
+        });
+        $translator = new Translator('en');
+        $translator->addLoader('yaml', new YamlFileLoader());
+        foreach (['en', 'de'] as $locale) {
+            $translator->addResource('yaml', dirname(__DIR__, 2).'/translations/emails.'.$locale.'.yaml', $locale, 'emails');
+        }
+        $service = new InternalEmailService($mailer, $this->createStub(Environment::class), $translator, $this->createStub(LoggerInterface::class));
+
+        $service->sendApprovalRequestEmail('owner@example.com', 'mcp:17:search-flight', 'https://app.example.test/channels/approvals', 'de');
+        $service->sendApprovalDigestEmail('owner@example.com', ['Send the offer'], 1, 'de');
+        $service->sendApprovalDigestEmail('owner@example.com', ['Send the offer', 'Book the flight'], 2, 'de');
+
+        self::assertCount(3, $sent);
+        [$request, $digest, $digestOfTwo] = $sent;
+        self::assertInstanceOf(Email::class, $request);
+        self::assertSame('Wartet auf deine Freigabe', $request->getSubject());
+        self::assertStringContainsString('mcp:17:search-flight wartet auf deine Freigabe.', (string) $request->getTextBody());
+        self::assertStringContainsString('https://app.example.test/channels/approvals', (string) $request->getTextBody());
+        self::assertInstanceOf(Email::class, $digest);
+        self::assertSame('1 Aktion wartet auf deine Freigabe', $digest->getSubject());
+        self::assertStringContainsString('- Send the offer', (string) $digest->getTextBody());
+        self::assertInstanceOf(Email::class, $digestOfTwo);
+        self::assertSame('2 Aktionen warten auf deine Freigabe', $digestOfTwo->getSubject());
     }
 
     // ---- transient SMTP failure retry (AWS SES idle-timeout, see sendWithRetry) ----

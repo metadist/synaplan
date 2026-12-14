@@ -398,6 +398,9 @@ export default {
     el.innerHTML = ''
     el.appendChild(root)
 
+    // The host names the page: 'user' under Apps, 'admin' under Admin. A host
+    // that names none gets both, as before.
+    const view = ctx.view === 'user' || ctx.view === 'admin' ? ctx.view : 'both'
     const mine = await call(base, 'GET', '/me/sessions')
     if (!mine.ok) {
       root.appendChild(
@@ -408,14 +411,39 @@ export default {
     const flags = { enabled: !!mine.data.enabled, opentalk: !!mine.data.opentalk }
     const list = h('div')
     const showList = () => {
+      if (view === 'admin') return
       intro.textContent = t(copyKey(flags, 'intro'))
       list.innerHTML = ''
       list.appendChild(sessionsCard(mine.data.sessions || [], flags))
     }
-    showList()
-    root.appendChild(list)
+    if (view === 'admin') {
+      intro.remove()
+    } else {
+      showList()
+      root.appendChild(list)
+    }
 
-    if (mine.data.admin) {
+    if (mine.data.admin && view === 'user') {
+      root.appendChild(
+        h('p', { class: 'txt-secondary text-sm' }, [
+          document.createTextNode(t('settings_elsewhere') + ' '),
+          h('a', {
+            href: '/admin/plugins/synascriber',
+            class: 'txt-primary text-sm underline',
+            text: t('settings_open'),
+            // A plain click stays in the app; a modified click keeps the link.
+            onclick: (event) => {
+              if (typeof ctx.navigate !== 'function' || event.button !== 0) return
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              event.preventDefault()
+              ctx.navigate('/admin/plugins/synascriber')
+            },
+          }),
+        ])
+      )
+    }
+
+    if (mine.data.admin && view !== 'user') {
       const [status, kit, speechUi] = await Promise.all([
         call(base, 'GET', '/admin/status'),
         loadModule('setup.js'),
