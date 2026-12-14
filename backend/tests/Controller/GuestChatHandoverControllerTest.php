@@ -54,6 +54,7 @@ final class GuestChatHandoverControllerTest extends WebTestCase
             if ($entity instanceof Chat && null !== $entity->getId()) {
                 $chatId = (int) $entity->getId();
                 $connection->executeStatement('DELETE FROM BRUNS WHERE BCHATID = ?', [$chatId]);
+                $connection->executeStatement('DELETE FROM BCHATSUMMARIES WHERE BCHATID = ?', [$chatId]);
                 $connection->executeStatement('DELETE a FROM BMESSAGE_FILE_ATTACHMENTS a INNER JOIN BMESSAGES m ON m.BID = a.BMESSAGEID WHERE m.BCHATID = ?', [$chatId]);
                 $connection->executeStatement('DELETE FROM BMESSAGES WHERE BCHATID = ?', [$chatId]);
             }
@@ -71,6 +72,10 @@ final class GuestChatHandoverControllerTest extends WebTestCase
         [$sessionId, $chat] = $this->guestChat();
         $file = $this->generatedFile($chat);
         $run = $this->chatRun($chat, Run::STATUS_COMPLETED);
+        $this->em->getConnection()->executeStatement(
+            'INSERT INTO BCHATSUMMARIES (BCHATID, BUSERID, BSUMMARY, BUPTOMESSAGEID, BSUMMARIZEDCOUNT, BFINGERPRINT, BUPDATED) VALUES (?, ?, ?, 0, 0, ?, ?)',
+            [(int) $chat->getId(), (int) $this->processor->getId(), 'Guest summary', 'handover-test', time()],
+        );
 
         $this->claim($member, $sessionId);
 
@@ -87,6 +92,11 @@ final class GuestChatHandoverControllerTest extends WebTestCase
         }
         self::assertSame($member->getId(), $this->em->find(File::class, $file->getId())?->getUserId());
         self::assertSame($member->getId(), $this->em->find(Run::class, $run->getId())?->getUserId());
+        self::assertSame(
+            (int) $member->getId(),
+            (int) $this->em->getConnection()->fetchOne('SELECT BUSERID FROM BCHATSUMMARIES WHERE BCHATID = ?', [(int) $chat->getId()]),
+            'An erasure of the account finds the summary of its chat.',
+        );
 
         $this->authenticateClient($this->client, $this->em->find(User::class, $member->getId()));
         $this->client->request('GET', '/api/v1/chats/'.$chat->getId().'/messages');

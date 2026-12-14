@@ -181,8 +181,12 @@ export const useAuthStore = defineStore('auth', () => {
     publishPrincipal()
     if (user.value && impersonator.value === null) {
       // Every way of signing in ends here: the guest chat of this browser,
-      // if there is one, moves into the account (§0 #210).
-      void keepGuestChatAfterSignIn(() => !!user.value && impersonator.value === null)
+      // if there is one, moves into this account and no other (§0 #210).
+      const signedInAs = user.value.id
+      void keepGuestChatAfterSignIn(
+        signedInAs,
+        () => user.value?.id === signedInAs && impersonator.value === null
+      )
     }
     if (!user.value || !('language' in user.value)) return
     try {

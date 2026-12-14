@@ -43,8 +43,8 @@ final readonly class GuestChatHandoverRepository
     }
 
     /**
-     * Gives the chat, its messages, the files its answers made and its runs to
-     * $toUserId. The chat becomes a web chat and loses the "Guest Chat • …"
+     * Gives the chat, its messages, the files its answers made, its runs and
+     * its rolling summary to $toUserId. The chat becomes a web chat and loses the "Guest Chat • …"
      * label, so the list shows its first message until it gets a title.
      *
      * Returns false, and moves nothing, when the chat is no longer a guest
@@ -79,6 +79,7 @@ final readonly class GuestChatHandoverRepository
         $this->moveRows('UPDATE BMESSAGES SET BUSERID = :toUserId WHERE BCHATID = :chatId AND BUSERID = :fromUserId', $chatId, $fromUserId, $toUserId);
         $this->moveRows('UPDATE BRUNS SET BUSERID = :toUserId WHERE BCHATID = :chatId AND BUSERID = :fromUserId', $chatId, $fromUserId, $toUserId);
         $this->moveRows('UPDATE BRUNS SET BSTARTEDBY = :toUserId WHERE BCHATID = :chatId AND BSTARTEDBY = :fromUserId', $chatId, $fromUserId, $toUserId);
+        $this->moveRows('UPDATE BCHATSUMMARIES SET BUSERID = :toUserId WHERE BCHATID = :chatId AND BUSERID = :fromUserId', $chatId, $fromUserId, $toUserId);
 
         return true;
     }

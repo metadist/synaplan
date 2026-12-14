@@ -158,6 +158,9 @@ describe('useAuthStore — login cookie race', () => {
     expect(await useAuthStore().login('rs@example.com', 'secret')).toBe(true)
 
     expect(keepGuestChatMock).toHaveBeenCalledTimes(1)
+    const [signedInAs, stillSignedIn] = keepGuestChatMock.mock.calls[0]
+    expect(signedInAs).toBe(2)
+    expect(stillSignedIn()).toBe(true)
     expect(keepGuestChatMock.mock.invocationCallOrder[0]).toBeLessThan(
       guestResetMock.mock.invocationCallOrder[0] ?? Infinity
     )
