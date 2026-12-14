@@ -238,6 +238,7 @@ final class OpenAiMessagesTranslatorTest extends TestCase
             'openai:gpt-6-luna' => ['openai:gpt-6-luna', 'none'],
             'gpt-6-astra' => ['gpt-6-astra', 'low'],
             'openai:gpt-6.2-astra:chat' => ['openai:gpt-6.2-astra:chat', 'low'],
+            'openai:gpt-6.3-astra:chat' => ['openai:gpt-6.3-astra:chat', 'low'],
             'gpt-6.2-sol' => ['gpt-6.2-sol', 'low'],
             'gpt-5.5-pro' => ['gpt-5.5-pro', 'medium'],
             'gpt-5' => ['gpt-5', 'minimal'],

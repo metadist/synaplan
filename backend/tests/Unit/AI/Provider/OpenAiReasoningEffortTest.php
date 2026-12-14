@@ -27,6 +27,7 @@ final class OpenAiReasoningEffortTest extends TestCase
             'gpt-6.1-sol' => ['gpt-6.1-sol', 'low'],
             'gpt-6.1-terra' => ['gpt-6.1-terra', 'none'],
             'gpt-6.2-astra' => ['gpt-6.2-astra', 'low'],
+            'gpt-6.3-astra' => ['gpt-6.3-astra', 'low'],
             'gpt-6.2-sol' => ['gpt-6.2-sol', 'low'],
             'gpt-6-astra' => ['gpt-6-astra', 'low'],
             'gpt-6' => ['gpt-6', 'low'],
