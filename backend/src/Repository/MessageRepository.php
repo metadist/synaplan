@@ -148,10 +148,10 @@ class MessageRepository extends ServiceEntityRepository
      * may differ within a chat (e.g. WhatsApp anonymous flow), and all
      * are returned as long as the chat belongs to the given user.
      *
-     * @param int      $userId           Owner of the chat (verified via Chat.userId)
-     * @param int      $chatId           Chat ID to get messages from
-     * @param int      $maxMessages      Maximum number of messages (default: 30)
-     * @param int      $maxTotalChars    Maximum total characters across all messages (default: 15000)
+     * @param int          $userId           Owner of the chat (verified via Chat.userId)
+     * @param int          $chatId           Chat ID to get messages from
+     * @param int          $maxMessages      Maximum number of messages (default: 30)
+     * @param int          $maxTotalChars    Maximum total characters across all messages (default: 15000)
      * @param int|null     $excludeMessageId Skip this id before applying caps (the just-persisted IN row)
      * @param Message|null $before           Only messages strictly before this one, cut before the caps apply
      *
