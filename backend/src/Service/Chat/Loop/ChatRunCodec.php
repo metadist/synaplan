@@ -163,7 +163,7 @@ final readonly class ChatRunCodec implements RunStateCodec
     }
 
     /**
-     * @return list<array{id: string, name: string, args: array<string, mixed>, approval?: int, decision?: string}>
+     * @return list<array{id: string, name: string, args: array<string, mixed>, approval?: int, decision?: string, note?: string}>
      */
     private static function pending(mixed $raw): array
     {
@@ -180,6 +180,9 @@ final readonly class ChatRunCodec implements RunStateCodec
             }
             if (\in_array($call['decision'] ?? null, [ChatRunState::DECISION_APPROVED, ChatRunState::DECISION_REJECTED], true)) {
                 $row['decision'] = $call['decision'];
+            }
+            if (\is_string($call['note'] ?? null) && '' !== ($note = ChatRunRejectNote::clean($call['note']))) {
+                $row['note'] = $note;
             }
             if (ChatRunQuestions::NAME === $call['name'] && null !== ($questions = ChatRunQuestions::parse(['questions' => self::asked($call['questions'] ?? null)]))) {
                 $row['questions'] = $questions;

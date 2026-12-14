@@ -11,6 +11,7 @@ use App\Message\ResumeChatRunCommand;
 use App\Service\AgentTemplate\AgentPublishReview;
 use App\Service\AgentTemplate\Exception\AgentPublishReviewException;
 use App\Service\Chat\Loop\ChatRunApprovals;
+use App\Service\Chat\Loop\ChatRunRejectNote;
 use App\Service\Email\MailerConfig;
 use App\Service\Mcp\Permissions\McpApprovalAllowance;
 use App\Service\Mcp\Permissions\McpApprovalConnection;
@@ -39,6 +40,7 @@ final class ApprovalController extends AbstractController
         private AgentPublishReview $reviews,
         private McpApprovalAllowance $mcpAllowance,
         private McpApprovalConnection $connections,
+        private ChatRunRejectNote $rejectNote,
     ) {
     }
 
@@ -182,6 +184,7 @@ final class ApprovalController extends AbstractController
         if ($this->reviews->isPublishReview($id)) {
             return $this->decidePublishReview($id, $user, false, $reason);
         }
+        $this->rejectNote->keep($id, (int) $user->getId(), $reason);
         try {
             $approval = $this->approvals->reject($id, $user, $reason);
         } catch (ApprovalNotFoundException) {

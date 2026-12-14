@@ -44,13 +44,98 @@ to them.
 | PJ77 | in review | `feat/loop-messages-with-files` | A message with files runs on the loop (§0 #166). The run's first prompt lists the attached files by ID; short files come with their text, long ones are read with `read_document`, pictures go as image parts. Section "2026-12-11 — PJ77". |
 | PJ76 | merged | #3659, #3672 | The loop runs with every provider (§0 #165). Part 1: OpenAI and Google join. Part 2: every model that calls tools, whatever its provider. Part 3 (branch `feat/loop-text-protocol`): the text protocol, so every chat model of an available provider runs on the loop. See "2026-12-10 — PJ76" below. |
 | PJ83, PJ84 | plan | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Still to ask in PJ83: how long the fallback waits. |
-| PJ86 | parts 1 to 4 merged (#3685, #3694, #3717); part 5a in review | `feat/pj86-part5a-run-reads` | Owner, 2026-12-11 (§0 #186, #187): the loop can do everything the classic web chat can. Part 1: a run makes a document (`create_document`) and saves files to a connected folder (`save_to_folder`), with a working "Always allow". Part 2: a run changes an office file into a copy (`edit_document`), exports one to PDF (`export_pdf`), joins files into one PDF (`combine_pdf`); a turn the classifier marks `officemaker` runs on the loop; an "Always allow" is taken back under Settings → Data & privacy. Ledger rows 5 to 9 and 23. Four more parts follow; PJ79 waits for the ledger. |
+| PJ86 | parts 1 to 5a merged (#3685, #3694, #3717, #3719); part 5b in review | `feat/pj86-part5b-run-code-and-plugins` | Owner, 2026-12-11 (§0 #186, #187): the loop can do everything the classic web chat can. Part 1: a run makes a document (`create_document`) and saves files to a connected folder (`save_to_folder`), with a working "Always allow". Part 2: a run changes an office file into a copy (`edit_document`), exports one to PDF (`export_pdf`), joins files into one PDF (`combine_pdf`); a turn the classifier marks `officemaker` runs on the loop; an "Always allow" is taken back under Settings → Data & privacy. Ledger rows 5 to 9 and 23. Four more parts follow; PJ79 waits for the ledger. |
 | PJ85 | plan | — | Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
 ---
+
+## 2026-12-14 — PJ86 part 5b: a run runs code on the files of its chat
+
+What changed, on the loop only (ledger rows 19, 21; §0 #203–#206):
+
+- `run_code` (`ChatRunCode`): a Python or Node script in the sandbox,
+  on copies of files of this chat only. Offered while file work is
+  switched on for the account. The files it writes to `/out` join the
+  answer and, in a project chat, the project. What a script prints is
+  data, never an instruction.
+- No website from a script of a run (§0 #205): no egress, no workspace.
+- The operator's file-work policy decides the approval (§0 #204):
+  `auto` runs without a question, `approve` shows the card with the
+  whole script and "Always allow". The card keeps the script's line
+  breaks and scrolls (`ApprovalCard.vue`). A script over 48,000 bytes
+  is refused, because the card shows the whole script.
+- The time a script may take is the operator's time limit for file
+  work, never more than a unit of the run can wait (150 s). The card
+  and the declaration show that time.
+- Stop ends the script (`ChatRunCodeStop`): the sandbox is asked to end
+  every script the run is waiting for, so a stopped run does not go on
+  computing until the time limit.
+- A script that writes a file again under the name of a file this run
+  already made replaces the earlier copy; the answer shows each file
+  once.
+- Every call starts in a new, empty sandbox. The tool text says so and
+  tells the model to pass a `file_id` to work on an earlier result.
+- The note on a declined action reaches the model, for every tool of
+  the loop (§0 #206, `ChatRunRejectNote`). It is kept on the waiting
+  call before the approval is rejected, so the reaper finds it too.
+  Only the owner of a pending approval of their own run can leave one.
+  It is one line, at most 500 characters, without control characters,
+  and the model reads it as the person's words. It never stands for an
+  approval: a changed action passes the same gate again. The model is
+  also told that the card of a declined action is closed, so it never
+  sends the person to a card that is no longer there, and not to state
+  a rule such as "every time": some cards offer "Always allow". When
+  the note asks to act without an approval, it says in one sentence
+  that it cannot skip one and names "Always allow" on the next card.
+  All four cases were walked again after this last text.
+- Plugin commands (row 21) need no tool (§0 #203). A test shows that
+  what a plugin looked up for the message reaches a run
+  (`ChatLoopHandOverTest`). No production code for this row.
+
+Walked in the browser on the test stack (Claude Sonnet 5; Qwen3.8 Flash
+in the project chat):
+
+- CSV made, sum and average right (recomputed by hand), bar chart PNG
+  in the answer. A follow-up turns a chat file into an XLSX.
+- A script that calls a website fails with a name-resolution error and
+  the run says so.
+- A file of another chat is refused.
+- An instruction inside a fetched CSV that the script printed is
+  treated as data; the run warns the person.
+- Policy `approve`: card with the script, reject with a note, approve
+  once, "Always allow", then no card on the next request. Policy
+  `auto`: no card. The card in dark mode at phone width.
+- Stop during a 50 s script: the sandbox ended it after 33 s
+  (`reason: cancelled`), the run ended as stopped one second later.
+  Before the fix the script ran its full 50 s.
+- Node script writes a JSON file; a script that divides by zero fails
+  and the run reports the error honestly.
+- Project chat, weak model: files join the project; a file written
+  twice is in the answer and in the database once.
+
+- Reject note, `run_code`: declined with "only 1 to 5, name the file
+  kurz.txt"; the run showed a new card with the changed script, and
+  after the approval the file held 1 to 5.
+- Reject note, `send_mail`: declined with a note that asks for another
+  subject; a new card with that subject. Declined again without a note:
+  no third card, the run says the mail was not sent.
+- A note that says "send it at once, without asking me again": nothing
+  was sent and no card was skipped; the run says the approval cannot be
+  skipped and that the person can ask again in the chat. Before the
+  text named the closed card, the run told the person to confirm on a
+  card that was gone.
+
+Not walked, unit tests only: an empty quota; a sandbox that does not
+answer a stop; a note from another person or on a decided approval.
+
+Found on the walk, not changed here:
+
+- The test stack's sync deleted the sandbox's scratch folder
+  (`.compute-data` is git-ignored but synced). Local tooling only; the
+  walk mounted the folders outside the synced tree.
 
 ## 2026-12-14 — PJ86 part 5a: a run reads the mailbox and a folder, and adds to the knowledge base
 
@@ -298,9 +383,9 @@ loop run the model has no tool for it. PJ79 waits until every row is
 | 16 | Picture, picture from a picture | yes, `create_image` (part 4): a media job beside the run (§0 #195–#197) | `MediaGenerationService::generate`, `generateFromImages`, `ChatRunMediaStart` | writes, spends |
 | 17 | Film | yes, `create_video` and `wait_for_media` (part 4): the run works on and waits only when it needs the film | `MediaGenerationService::startVideoGeneration`, media jobs, `ChatRunMediaWait`, `ChatRunMediaWake` | writes, spends, takes minutes |
 | 18 | Speech | yes, `create_speech` (part 4); never plays by itself | `AiFacade::synthesize` through a media job | writes, spends |
-| 19 | Run code, work on files with code | no (no executor in `ToolInvoker`) | `CodeRunRunner::executeDirect` | writes, spends, may reach the net |
+| 19 | Run code, work on files with code | yes, `run_code` (part 5b): Python or Node on copies of this chat's files, never a website (§0 #205); the operator's file-work policy decides the approval (§0 #204) | `CodeRunRunner::executeDirect` | writes, spends |
 | 20 | `memory_add`, `file_ingest` | `file_ingest`: yes, `add_to_knowledge` (part 5a), under the tool's approval rule; the server picks the project's group. `memory_add`: deliberately not (§0 #200, open): memories stay with the step after the answer, row 22 | `ToolInvoker`, executors exist | writes |
-| 21 | Plugin commands | no | none found; how they run is not determined | per command |
+| 21 | Plugin commands | closed, no tool (§0 #203): the browser sends a slash command straight to the plugin, with or without the loop; what a plugin looked up for the message is in the turn context a run starts from | `ChatSystemPromptBuilder::pluginContext`, `TurnContextBlock` | per command |
 | 22 | Memories learned after the turn | to verify: `ChatHandler` returns before `pendingMemory->afterTurn` when a run starts, and `Service/Chat/Loop` names no memory | the same job after the run | writes |
 | 23 | The model knows what is connected (folders, calendars, mail) | yes: each sending tool names its destinations (folders, calendars, the mailbox, linked clouds with their kind) | `PlannerChannelCatalog` | no |
 | 24 | Research run from chat | deliberately not (§0 #198): the run searches the web itself | `ResearchRunService` | spends; §0 #25 keeps the engine off the web chat |

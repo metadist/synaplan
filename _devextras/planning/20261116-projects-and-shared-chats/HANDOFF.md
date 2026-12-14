@@ -4,7 +4,8 @@
 everything below it; inside it, "Update 2026-12-11" wins, then "Update
 2026-12-10". Merged since 2026-12-10: PJ81 (#3653), PJ82 (#3657), PJ76
 (#3659, #3672), PJ77 (#3674) and PJ86 parts 1 to 4 (#3685, #3694,
-#3717); PJ86 part 5a is in review. The next step is PJ86 part 5b.**
+#3717), part 5a (#3719) and the project separation of the knowledge
+search (#3720); PJ86 part 5b is in review. The next step is PJ86 part 6.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -92,11 +93,12 @@ owner says to put it into an open one.
    (§0 #196). Never play audio or start a speech recording alone; give
    the owner the sentence and wait.
 3. **Part 5** is two pull requests (§0 #199). **5a** (rows 13, 15, 20)
-   is in review (`STATUS.md`, "PJ86 part 5a"): `search_mail`,
+   is merged (#3719): `search_mail`,
    `fetch_from_folder`, `add_to_knowledge`. Row 24 is closed (§0
    #198). Open: the owner's answer to §0 #200 (no memory tool in a
-   run). **5b** (rows 19, 21): code run and plugin commands. How plugin
-   commands run is not determined: read the code first, then ask.
+   run). **5b** (rows 19, 21) is in review (`STATUS.md`, "PJ86 part 5b"):
+   `run_code` with the operator's approval policy and no website (§0
+   #204, #205); plugin commands need no tool (§0 #203).
 4. **Part 6** (row 22): memories after a run. First a test that shows
    whether `pendingMemory->afterTurn` is skipped when a run starts.
 5. **PJ83** incognito on the loop, **PJ84** guests, **PJ78** server

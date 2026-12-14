@@ -9,14 +9,15 @@ namespace App\Service\Chat\Loop;
  * classic chat uses: a document in its chat ({@see ChatRunDocuments}), a
  * changed copy of one ({@see ChatRunDocumentEdits}), a PDF from files of the
  * chat ({@see ChatRunPdfs}), and what it sends out of its chat
- * ({@see ChatRunSends}), and pictures, films and speech ({@see ChatRunMedia}).
+ * ({@see ChatRunSends}), pictures, films and speech ({@see ChatRunMedia}),
+ * and a script that works on files of the chat ({@see ChatRunCode}).
  * None of them only reads, so none is answered from an earlier result.
  */
 final readonly class ChatRunActions
 {
     private const MAX_HOPS = 20;
 
-    public const NAMES = [ChatRunDocuments::NAME, ChatRunDocumentEdits::NAME, ChatRunPdfs::EXPORT, ChatRunPdfs::COMBINE, ...ChatRunSends::NAMES, ...ChatRunMedia::NAMES];
+    public const NAMES = [ChatRunDocuments::NAME, ChatRunDocumentEdits::NAME, ChatRunPdfs::EXPORT, ChatRunPdfs::COMBINE, ...ChatRunSends::NAMES, ...ChatRunMedia::NAMES, ChatRunCode::NAME];
 
     public function __construct(
         private ChatRunDocuments $documents,
@@ -24,6 +25,7 @@ final readonly class ChatRunActions
         private ChatRunDocumentEdits $edits,
         private ChatRunPdfs $pdfs,
         private ChatRunMedia $media,
+        private ChatRunCode $code,
     ) {
     }
 
@@ -36,6 +38,7 @@ final readonly class ChatRunActions
             ...$this->pdfs->declarations(),
             ...$this->sends->declarations($scope),
             ...$this->media->declarations($scope),
+            ...($this->code->offered($scope) ? [$this->code->declaration()] : []),
         ];
     }
 
@@ -57,6 +60,7 @@ final readonly class ChatRunActions
         $result = match ($call['name']) {
             ChatRunDocumentEdits::NAME => $this->edits->run($scope, $state, $args),
             ChatRunPdfs::EXPORT, ChatRunPdfs::COMBINE => $this->pdfs->run($scope, $state, $call['name'], $args),
+            ChatRunCode::NAME => $this->code->run($scope, $state, $args, $approvalId),
             default => $this->sends->run($scope, $state, $call['name'], $args, $approvalId),
         };
 
