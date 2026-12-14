@@ -198,6 +198,25 @@
       "type": "Tür",
       "provider": "Sağlayıcı",
       "created": "Oluşturulma",
+      "lastActive": "Son etkinlik",
+      "lastActiveNever": "Hiçbir zaman",
+      "lastActiveNeverHint": "Bu hesap için henüz oturum açma, API çağrısı veya kanal mesajı kaydedilmedi.",
+      "lastActiveVia": {
+        "web": "Web uygulaması",
+        "app": "Mobil uygulama",
+        "desktop": "Masaüstü uygulaması",
+        "api": "API",
+        "mcp": "MCP",
+        "email": "E-posta",
+        "whatsapp": "WhatsApp",
+        "telegram": "Telegram"
+      },
+      "sortLabel": "Kullanıcıları sırala",
+      "sort": {
+        "newest": "En yeni hesaplar",
+        "lastActive": "Son etkin olanlar",
+        "inactive": "Önce etkin olmayanlar"
+      },
       "status": "Durum",
       "actions": "İşlemler",
       "delete": "Kullanıcıyı sil",
@@ -1194,7 +1213,7 @@
     },
     "users": {
       "groups": "Gruplar",
-      "identities": "Giriş"
+      "identities": "Bağlı oturum açma"
     },
     "groups": {
       "name": "Ad",

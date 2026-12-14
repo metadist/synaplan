@@ -8,6 +8,8 @@ use App\DTO\WhatsApp\IncomingMessageDto;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Model\AccountActivityChannel;
+use App\Service\Auth\AccountActivityRecorder;
 use App\Service\WhatsApp\Turn\InboundWhatsApp;
 use App\Service\WhatsApp\Turn\StoredWhatsAppMessage;
 use App\Service\WhatsApp\Turn\WhatsAppConversation;
@@ -28,10 +30,27 @@ final class WhatsAppTurnTest extends TestCase
         $conversation->expects(self::never())->method('store');
         $reply = $this->createMock(WhatsAppReply::class);
         $reply->expects(self::never())->method('answer');
+        $activity = $this->createMock(AccountActivityRecorder::class);
+        $activity->expects(self::never())->method('record');
 
-        $answer = (new WhatsAppTurn($intake, $conversation, $reply, $this->createStub(WhatsAppInjectionReply::class)))->handle(self::dto(), $this->createStub(User::class), false);
+        $answer = (new WhatsAppTurn($intake, $conversation, $reply, $this->createStub(WhatsAppInjectionReply::class), $activity))->handle(self::dto(), $this->createStub(User::class), false);
 
         self::assertSame(['success' => true, 'duplicate' => true], $answer);
+    }
+
+    public function testAnAdmittedMessageIsTheSendersWhatsAppActivity(): void
+    {
+        $inbound = $this->inbound();
+        $intake = $this->createStub(WhatsAppIntake::class);
+        $intake->method('admit')->willReturn($inbound);
+        $conversation = $this->createStub(WhatsAppConversation::class);
+        $conversation->method('store')->willReturn(new StoredWhatsAppMessage(new Chat(), new Message()));
+        $reply = $this->createStub(WhatsAppReply::class);
+        $reply->method('answer')->willReturn(['success' => true]);
+        $activity = $this->createMock(AccountActivityRecorder::class);
+        $activity->expects(self::once())->method('record')->with(self::identicalTo($inbound->user), AccountActivityChannel::WhatsApp);
+
+        (new WhatsAppTurn($intake, $conversation, $reply, $this->createStub(WhatsAppInjectionReply::class), $activity))->handle($inbound->dto, $inbound->user, false);
     }
 
     public function testMediaThatCannotBeFetchedEndsTheTurnWithoutAReply(): void
@@ -44,7 +63,7 @@ final class WhatsAppTurnTest extends TestCase
         $reply = $this->createMock(WhatsAppReply::class);
         $reply->expects(self::never())->method('answer');
 
-        $answer = (new WhatsAppTurn($intake, $conversation, $reply, $this->createStub(WhatsAppInjectionReply::class)))->handle($inbound->dto, $inbound->user, false);
+        $answer = (new WhatsAppTurn($intake, $conversation, $reply, $this->createStub(WhatsAppInjectionReply::class), $this->createStub(AccountActivityRecorder::class)))->handle($inbound->dto, $inbound->user, false);
 
         self::assertSame(['success' => false, 'error' => 'File too large'], $answer);
     }
@@ -60,7 +79,7 @@ final class WhatsAppTurnTest extends TestCase
         $reply = $this->createMock(WhatsAppReply::class);
         $reply->expects(self::once())->method('answer')->with(self::identicalTo($inbound), self::identicalTo($stored))->willReturn(['success' => true, 'response_sent' => true]);
 
-        $answer = (new WhatsAppTurn($intake, $conversation, $reply, $this->createStub(WhatsAppInjectionReply::class)))->handle($inbound->dto, $inbound->user, true);
+        $answer = (new WhatsAppTurn($intake, $conversation, $reply, $this->createStub(WhatsAppInjectionReply::class), $this->createStub(AccountActivityRecorder::class)))->handle($inbound->dto, $inbound->user, true);
 
         self::assertSame(['success' => true, 'response_sent' => true], $answer);
     }
@@ -78,7 +97,7 @@ final class WhatsAppTurnTest extends TestCase
         $reply = $this->createMock(WhatsAppReply::class);
         $reply->expects(self::never())->method('answer');
 
-        $answer = (new WhatsAppTurn($intake, $conversation, $reply, $injection))->handle($inbound->dto, $inbound->user, true);
+        $answer = (new WhatsAppTurn($intake, $conversation, $reply, $injection, $this->createStub(AccountActivityRecorder::class)))->handle($inbound->dto, $inbound->user, true);
 
         self::assertSame(['success' => true, 'response_sent' => true, 'response_type' => 'text'], $answer);
     }

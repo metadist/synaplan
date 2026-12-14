@@ -2,7 +2,7 @@
   <div data-testid="section-users" data-tour="admin-users">
     <div class="surface-card rounded-lg p-4 mb-6">
       <div class="flex gap-4 flex-wrap">
-        <div class="flex-1 min-w-0 sm:min-w-[300px]">
+        <div class="flex-1 min-w-full sm:min-w-[300px]">
           <input
             v-model="userSearch"
             type="text"
@@ -12,6 +12,17 @@
             @input="debouncedSearchUsers"
           />
         </div>
+        <select
+          v-model="userSort"
+          :aria-label="$t('admin.users.sortLabel')"
+          class="min-w-full sm:min-w-0 px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
+          data-testid="select-user-sort"
+          @change="sortUsers"
+        >
+          <option v-for="sort in ADMIN_USER_SORTS" :key="sort" :value="sort">
+            {{ $t(`admin.users.sort.${sort}`) }}
+          </option>
+        </select>
         <button
           type="button"
           class="btn-primary px-4 py-2.5 rounded-xl text-sm font-medium"
@@ -144,6 +155,9 @@
                 <th class="text-left py-2 px-4 text-sm font-medium txt-secondary">
                   {{ $t('admin.users.created') }}
                 </th>
+                <th class="text-left py-2 px-4 text-sm font-medium txt-secondary">
+                  {{ $t('admin.users.lastActive') }}
+                </th>
                 <th class="text-right py-2 px-4 text-sm font-medium txt-secondary">
                   {{ $t('admin.users.actions') }}
                 </th>
@@ -229,6 +243,9 @@
                 </td>
                 <td class="py-3 px-4 txt-secondary text-sm" :data-label="$t('admin.users.created')">
                   {{ formatDate(user.created) }}
+                </td>
+                <td class="py-3 px-4 text-sm" :data-label="$t('admin.users.lastActive')">
+                  <UserLastActive :at="user.lastActive" :via="user.lastActiveVia" />
                 </td>
                 <td class="py-3 px-4 text-right" :data-label="$t('admin.users.actions')">
                   <div
@@ -370,8 +387,15 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { adminApi, type AdminUser, type LevelGrant } from '@/services/api/adminApi'
+import {
+  adminApi,
+  ADMIN_USER_SORTS,
+  type AdminUser,
+  type AdminUserSort,
+  type LevelGrant,
+} from '@/services/api/adminApi'
 import PeopleLiteracyBar from '@/components/people/PeopleLiteracyBar.vue'
+import UserLastActive from '@/components/people/UserLastActive.vue'
 import type { LiteracyAdmin } from '@/services/api/aiLiteracyApi'
 import { useAuthStore } from '@/stores/auth'
 import { useDateFormat } from '@/composables/useDateFormat'
@@ -413,6 +437,7 @@ function onLiteracy(status: LiteracyAdmin): void {
 }
 const usersLoading = ref(false)
 const userSearch = ref('')
+const userSort = ref<AdminUserSort>('newest')
 const currentPage = ref(1)
 const itemsPerPage = ref(50)
 const totalUsers = ref(0)
@@ -437,7 +462,8 @@ async function loadUsers() {
     const response = await adminApi.getUsers(
       currentPage.value,
       itemsPerPage.value,
-      userSearch.value
+      userSearch.value,
+      userSort.value
     )
     if (seq !== loadSequence) return
     if (response && response.users) {
@@ -466,6 +492,14 @@ function debouncedSearchUsers() {
     currentPage.value = 1
     loadUsers()
   }, 300)
+}
+
+function sortUsers(): void {
+  if (currentPage.value === 1) {
+    loadUsers()
+  } else {
+    currentPage.value = 1
+  }
 }
 
 async function submitAddUser(): Promise<void> {

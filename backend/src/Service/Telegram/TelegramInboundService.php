@@ -410,7 +410,7 @@ final readonly class TelegramInboundService
         $this->store->store($turn, $chat, $this->conversation->say($turn, 'connected_in'), 'IN', 'complete', $externalId);
         $reply = $this->conversation->say($turn, 'connected');
         $this->store->store($turn, $chat, $reply, 'OUT', 'complete', null);
-        $this->connections->noteExchange($bot);
+        $this->connections->noteExchange($turn);
         $this->conversation->reply($turn, $reply);
     }
 

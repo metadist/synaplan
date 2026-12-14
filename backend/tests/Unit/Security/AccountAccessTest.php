@@ -25,6 +25,7 @@ use App\Security\ApiKeyAuthenticator;
 use App\Security\ApiKeyPlanDeniedException;
 use App\Security\OidcBearerAuthenticator;
 use App\Security\PendingPaymentSubscriber;
+use App\Service\Auth\AccountActivityRecorder;
 use App\Service\Auth\AuthCookieFactory;
 use App\Service\Auth\ImpersonationService;
 use App\Service\Auth\NativeAuthHandoffService;
@@ -189,7 +190,7 @@ final class AccountAccessTest extends TestCase
         $tokenRepo = $this->createStub(TokenRepository::class);
         $refresh = (new Token())->setUser($user)->setType(TokenService::TYPE_REFRESH)->setToken('rt-1')->setExpires(time() + 3600);
         $tokenRepo->method('createToken')->willReturn($refresh);
-        $tokens = new TokenService($tokenRepo, $this->createStub(UserRepository::class), new NullLogger(), new AuthCookieFactory('test', 'https://app.example.com'), 'secret');
+        $tokens = new TokenService($tokenRepo, $this->createStub(UserRepository::class), new NullLogger(), new AuthCookieFactory('test', 'https://app.example.com'), $this->createStub(AccountActivityRecorder::class), 'secret');
         $impersonation = new ImpersonationService($tokens, $this->createStub(UserRepository::class), new NullLogger(), new AuthCookieFactory('test', 'https://app.example.com'), $this->createStub(AuditLogWriter::class), $this->createStub(IamConfig::class));
         $handoff = $this->createStub(NativeAuthHandoffService::class);
         $handoff->method('generate')->willReturn('handoff-1');
@@ -283,7 +284,7 @@ final class AccountAccessTest extends TestCase
         // Impersonation start: active and pending_payment allowed; suspended and banned refused with AccessDeniedException.
         $admin = self::user(User::ACCOUNT_STATUS_ACTIVE, id: 1, level: 'ADMIN');
         $tokenRepo = $this->createStub(TokenRepository::class);
-        $tokens = new TokenService($tokenRepo, $this->createStub(UserRepository::class), new NullLogger(), new AuthCookieFactory('test', 'https://app.example.com'), 'secret');
+        $tokens = new TokenService($tokenRepo, $this->createStub(UserRepository::class), new NullLogger(), new AuthCookieFactory('test', 'https://app.example.com'), $this->createStub(AccountActivityRecorder::class), 'secret');
         $impersonation = new ImpersonationService($tokens, $this->createStub(UserRepository::class), new NullLogger(), new AuthCookieFactory('test', 'https://app.example.com'), $this->createStub(AuditLogWriter::class), $this->createStub(IamConfig::class));
         $impRequest = Request::create('/api/v1/admin/impersonate/7', 'POST', cookies: [TokenService::REFRESH_COOKIE => 'admin-rt']);
 

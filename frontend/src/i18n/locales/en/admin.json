@@ -199,6 +199,25 @@
       "type": "Type",
       "provider": "Provider",
       "created": "Created",
+      "lastActive": "Last active",
+      "lastActiveNever": "Never",
+      "lastActiveNeverHint": "No sign-in, API call or channel message has been recorded for this account yet.",
+      "lastActiveVia": {
+        "web": "Web app",
+        "app": "Mobile app",
+        "desktop": "Desktop app",
+        "api": "API",
+        "mcp": "MCP",
+        "email": "Email",
+        "whatsapp": "WhatsApp",
+        "telegram": "Telegram"
+      },
+      "sortLabel": "Sort users",
+      "sort": {
+        "newest": "Newest accounts",
+        "lastActive": "Recently active",
+        "inactive": "Inactive first"
+      },
       "status": "Status",
       "actions": "Actions",
       "delete": "Delete user",
@@ -1198,7 +1217,7 @@
     },
     "users": {
       "groups": "Groups",
-      "identities": "Sign-in"
+      "identities": "Linked sign-in"
     },
     "groups": {
       "name": "Name",

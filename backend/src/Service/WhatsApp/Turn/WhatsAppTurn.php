@@ -4,14 +4,17 @@ namespace App\Service\WhatsApp\Turn;
 
 use App\DTO\WhatsApp\IncomingMessageDto;
 use App\Entity\User;
+use App\Model\AccountActivityChannel;
+use App\Service\Auth\AccountActivityRecorder;
 
 /**
  * One inbound WhatsApp message as a turn: the intake admits it or answers
- * early, the conversation stores it with its media, a sender without an
- * account is checked for prompt injection, and the reply answers. A text is
- * answered with text, a voice note with a spoken reply, an image with a
- * description (or the answer to its caption), and a video with an answer to
- * its audio track.
+ * early, an admitted message counts as the sender's activity, the
+ * conversation stores it with its media, a sender without an account is
+ * checked for prompt injection, and the reply answers. A text is answered
+ * with text, a voice note with a spoken reply, an image with a description
+ * (or the answer to its caption), and a video with an answer to its audio
+ * track.
  */
 final readonly class WhatsAppTurn
 {
@@ -20,6 +23,7 @@ final readonly class WhatsAppTurn
         private WhatsAppConversation $conversation,
         private WhatsAppReply $reply,
         private WhatsAppInjectionReply $injection,
+        private AccountActivityRecorder $activity,
     ) {
     }
 
@@ -30,6 +34,7 @@ final readonly class WhatsAppTurn
     {
         try {
             $turn = $this->intake->admit($dto, $user, $isAnonymous);
+            $this->activity->record($user, AccountActivityChannel::WhatsApp);
 
             $stored = $this->conversation->store($turn);
 

@@ -1,16 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
-/**
- * The level an administrator gives a new account is chosen by name.
- *
- * The list holds every assignable level, Legacy Pro among them, and a stored
- * code such as LPRO is not something a person should have to read. The value
- * sent to the server stays the code.
- */
+const { getUsers } = vi.hoisted(() => ({ getUsers: vi.fn() }))
 
-vi.mock('@/services/api/adminApi', () => ({
-  adminApi: { getUsers: vi.fn().mockResolvedValue({ users: [], total: 0 }) },
+vi.mock('@/services/api/adminApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/api/adminApi')>()),
+  adminApi: { getUsers },
 }))
 
 vi.mock('@/services/api/httpClient', () => ({
@@ -22,7 +17,7 @@ vi.mock('@/stores/auth', () => ({
 }))
 
 vi.mock('@/composables/useDateFormat', () => ({
-  useDateFormat: () => ({ formatDateTime: () => '' }),
+  useDateFormat: () => ({ formatDateTime: () => '', formatRelativeTime: () => '3 hours ago' }),
 }))
 
 vi.mock('@/composables/useDialog', () => ({
@@ -46,18 +41,51 @@ vi.mock('@iconify/vue', () => ({
 import UsersTab from '@/components/people/UsersTab.vue'
 import { ASSIGNABLE_LEVELS } from '@/utils/accountLevels'
 
+function mountTab() {
+  return mount(UsersTab, {
+    global: {
+      stubs: {
+        PeopleLiteracyBar: true,
+        UserLevelGrants: true,
+        Teleport: true,
+        Transition: false,
+      },
+    },
+  })
+}
+
+function account(id: number, lastActive: number | null, lastActiveVia: string | null) {
+  return {
+    id,
+    email: `user${id}@example.com`,
+    level: 'NEW',
+    type: 'WEB',
+    providerId: 'local',
+    emailVerified: true,
+    created: '20261214120000',
+    isAdmin: false,
+    locale: 'en',
+    grants: [],
+    lastActive,
+    lastActiveVia,
+  }
+}
+
+beforeEach(() => {
+  getUsers.mockReset()
+  getUsers.mockResolvedValue({ users: [], total: 0, page: 1, limit: 50 })
+})
+
+/**
+ * The level an administrator gives a new account is chosen by name.
+ *
+ * The list holds every assignable level, Legacy Pro among them, and a stored
+ * code such as LPRO is not something a person should have to read. The value
+ * sent to the server stays the code.
+ */
 describe('UsersTab — the level of a new account', () => {
   it('offers every assignable level by its name and sends its code', async () => {
-    const wrapper = mount(UsersTab, {
-      global: {
-        stubs: {
-          PeopleLiteracyBar: true,
-          UserLevelGrants: true,
-          Teleport: true,
-          Transition: false,
-        },
-      },
-    })
+    const wrapper = mountTab()
     await flushPromises()
     await wrapper.get('[data-testid="btn-add-user"]').trigger('click')
 
@@ -72,5 +100,48 @@ describe('UsersTab — the level of a new account', () => {
       'Team',
       'Business',
     ])
+  })
+})
+
+describe('UsersTab — when an account was last active', () => {
+  it('shows a time for an active account and never for one that was not', async () => {
+    getUsers.mockResolvedValue({
+      users: [account(2, 1797256800, 'api'), account(3, null, null)],
+      total: 2,
+      page: 1,
+      limit: 50,
+    })
+
+    const wrapper = mountTab()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Last active')
+    const active = wrapper.get('[data-testid="user-last-active"]')
+    expect(active.text()).toContain('3 hours ago')
+    expect(active.text()).toContain('API')
+    expect(wrapper.get('[data-testid="user-last-active-never"]').text()).toBe('Never')
+  })
+
+  it('loads the first page again in the order the administrator picks', async () => {
+    const wrapper = mountTab()
+    await flushPromises()
+    expect(getUsers).toHaveBeenLastCalledWith(1, 50, '', 'newest')
+
+    const select = wrapper.get('[data-testid="select-user-sort"]')
+    expect(select.findAll('option').map((option) => option.attributes('value'))).toEqual([
+      'newest',
+      'lastActive',
+      'inactive',
+    ])
+    expect(select.findAll('option').map((option) => option.text())).toEqual([
+      'Newest accounts',
+      'Recently active',
+      'Inactive first',
+    ])
+
+    await select.setValue('inactive')
+    await flushPromises()
+
+    expect(getUsers).toHaveBeenLastCalledWith(1, 50, '', 'inactive')
   })
 })

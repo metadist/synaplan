@@ -6,7 +6,9 @@ namespace App\Tests\Unit\Service\Telegram;
 
 use App\Entity\TelegramBot;
 use App\Entity\User;
+use App\Model\AccountActivityChannel;
 use App\Repository\TelegramBotRepository;
+use App\Service\Auth\AccountActivityRecorder;
 use App\Service\Credential\CredentialVaultInterface;
 use App\Service\Telegram\PublicWebhookUrlValidator;
 use App\Service\Telegram\TelegramBotApi;
@@ -15,6 +17,7 @@ use App\Service\Telegram\TelegramChannelException;
 use App\Service\Telegram\TelegramConnectionService;
 use App\Service\Telegram\TelegramCopy;
 use App\Service\Telegram\TelegramPairResult;
+use App\Service\Telegram\TelegramTurn;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -199,11 +202,14 @@ final class TelegramConnectionServiceTest extends TestCase
         $bot->setStatus(TelegramBot::STATUS_CONNECTED);
         $bots = $this->createMock(TelegramBotRepository::class);
         $bots->method('findOneByOwner')->willReturn($bot);
-        $service = $this->service($this->createMock(TelegramBotApi::class), $bots, $this->vault(), 'https://chat.example.com');
+        $owner = $this->user();
+        $activity = $this->createMock(AccountActivityRecorder::class);
+        $activity->expects(self::once())->method('record')->with(self::identicalTo($owner), AccountActivityChannel::Telegram);
+        $service = $this->service($this->createMock(TelegramBotApi::class), $bots, $this->vault(), 'https://chat.example.com', activity: $activity);
 
-        $this->assertNull($service->status($this->user())['lastMessageAt']);
-        $service->noteExchange($bot);
-        $this->assertIsInt($service->status($this->user())['lastMessageAt']);
+        $this->assertNull($service->status($owner)['lastMessageAt']);
+        $service->noteExchange(new TelegramTurn($bot, $owner, 'token', '42', 'update-1', 'en'));
+        $this->assertIsInt($service->status($owner)['lastMessageAt']);
     }
 
     public function testWebhookFailureForgetsTheNewCredential(): void
@@ -421,6 +427,7 @@ final class TelegramConnectionServiceTest extends TestCase
         CredentialVaultInterface $vault,
         string $appUrl,
         ?LockFactory $locks = null,
+        ?AccountActivityRecorder $activity = null,
     ): TelegramConnectionService {
         return new TelegramConnectionService(
             $bots,
@@ -430,6 +437,7 @@ final class TelegramConnectionServiceTest extends TestCase
             new NullLogger(),
             new TelegramCopy($this->translator()),
             $locks ?? new LockFactory(new InMemoryStore()),
+            $activity ?? $this->createStub(AccountActivityRecorder::class),
             $appUrl,
             '',
         );
