@@ -9,20 +9,21 @@ namespace App\Service\Chat\Loop;
  * classic chat uses: a document in its chat ({@see ChatRunDocuments}), a
  * changed copy of one ({@see ChatRunDocumentEdits}), a PDF from files of the
  * chat ({@see ChatRunPdfs}), and what it sends out of its chat
- * ({@see ChatRunSends}). None of them only reads, so none is answered from
- * an earlier result.
+ * ({@see ChatRunSends}), and pictures, films and speech ({@see ChatRunMedia}).
+ * None of them only reads, so none is answered from an earlier result.
  */
 final readonly class ChatRunActions
 {
     private const MAX_HOPS = 20;
 
-    public const NAMES = [ChatRunDocuments::NAME, ChatRunDocumentEdits::NAME, ChatRunPdfs::EXPORT, ChatRunPdfs::COMBINE, ...ChatRunSends::NAMES];
+    public const NAMES = [ChatRunDocuments::NAME, ChatRunDocumentEdits::NAME, ChatRunPdfs::EXPORT, ChatRunPdfs::COMBINE, ...ChatRunSends::NAMES, ...ChatRunMedia::NAMES];
 
     public function __construct(
         private ChatRunDocuments $documents,
         private ChatRunSends $sends,
         private ChatRunDocumentEdits $edits,
         private ChatRunPdfs $pdfs,
+        private ChatRunMedia $media,
     ) {
     }
 
@@ -34,6 +35,7 @@ final readonly class ChatRunActions
             ...($this->edits->offered($scope) ? [$this->edits->declaration()] : []),
             ...$this->pdfs->declarations(),
             ...$this->sends->declarations($scope),
+            ...$this->media->declarations($scope),
         ];
     }
 
@@ -46,7 +48,10 @@ final readonly class ChatRunActions
     public function run(ChatRunScope $scope, ChatRunState $state, array $call, ?int $approvalId = null): ChatToolResult
     {
         if (ChatRunDocuments::NAME === $call['name']) {
-            return $this->documents->run($state, $call['args']);
+            return $this->documents->run($scope, $state, $call['args']);
+        }
+        if (\in_array($call['name'], ChatRunMedia::NAMES, true)) {
+            return $this->media->run($scope, $state, $call['name'], $call['args']);
         }
         [$args, $notes] = self::onTheChangedCopy($state, $call['args']);
         $result = match ($call['name']) {

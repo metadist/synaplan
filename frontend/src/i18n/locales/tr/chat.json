@@ -85,6 +85,7 @@
     "run": {
       "working": "Çalışıyor",
       "needsYou": "Seni bekliyor",
+      "makingMedia": "Görsel, video veya ses oluşturuluyor",
       "stopFailed": "Çalışma durdurulamadı. Tekrar dene.",
       "keepGoing": "Devam et",
       "keepGoingFailed": "Cevap sürdürülemedi. Tekrar deneyin.",

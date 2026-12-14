@@ -8,6 +8,7 @@ use App\Service\Chat\Loop\ChatRunActions;
 use App\Service\Chat\Loop\ChatRunDocumentEdits;
 use App\Service\Chat\Loop\ChatRunDocuments;
 use App\Service\Chat\Loop\ChatRunFolders;
+use App\Service\Chat\Loop\ChatRunMedia;
 use App\Service\Chat\Loop\ChatRunPdfs;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunSends;
@@ -90,7 +91,7 @@ final class ChatRunActionsTest extends TestCase
             $sends->method('run')->willReturn($result);
         }
 
-        return new ChatRunActions($this->createStub(ChatRunDocuments::class), $sends, $this->createStub(ChatRunDocumentEdits::class), $pdfs);
+        return new ChatRunActions($this->createStub(ChatRunDocuments::class), $sends, $this->createStub(ChatRunDocumentEdits::class), $pdfs, $this->createStub(ChatRunMedia::class));
     }
 
     private function state(): ChatRunState

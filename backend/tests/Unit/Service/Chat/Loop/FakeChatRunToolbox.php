@@ -27,6 +27,9 @@ final class FakeChatRunToolbox implements ChatRunToolbox
     /** @var list<string> tools that fail every time they run */
     public array $fails = [];
 
+    /** @var array<string, \Closure(ChatRunState, array{id: string, name: string, args: array<string, mixed>}): ChatToolResult> tools played by the test */
+    public array $played = [];
+
     /** A read answers with its arguments, so every new query finds something new. */
     public bool $echo = false;
 
@@ -47,6 +50,9 @@ final class FakeChatRunToolbox implements ChatRunToolbox
     public function run(ChatRunScope $scope, ChatRunState $state, array $call, ?int $approvalId = null): ChatToolResult
     {
         $this->runs[] = ['name' => $call['name'], 'args' => $call['args'], 'approvalId' => $approvalId];
+        if (isset($this->played[$call['name']])) {
+            return ($this->played[$call['name']])($state, $call);
+        }
         if (ConnectedToolCatalog::NAME === $call['name']) {
             $state->opened[] = 'custom_order';
 

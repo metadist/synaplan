@@ -60,6 +60,16 @@ describe('MessageImage', () => {
     expect(wrapper.text()).toContain('Test image')
   })
 
+  it('names a picture without a caption for screen readers only', async () => {
+    const wrapper = mount(MessageImage, {
+      props: { url: 'https://example.com/image.jpg' },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('img').attributes('alt')).toBe('AI-generated')
+    expect(wrapper.find('p').exists()).toBe(false)
+  })
+
   describe('preview box (issue #2405)', () => {
     const box = (wrapper: ReturnType<typeof mount>) =>
       wrapper.find('[data-testid="btn-image-fullscreen"]')

@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\Entity\File;
+use App\Repository\ChatFileRepository;
+use App\Service\File\DocumentImageCatalog;
 use App\Service\File\GeneratedDocumentStore;
 
 /**
  * A run writes an office or text file into its own chat. The file is built
  * by the same store the classic document turn uses and is attached to the
  * run's answer, so it shows there and later tools find it by its ID. Nothing
- * leaves the chat, so this never asks for approval.
+ * leaves the chat, so this never asks for approval. A Word or PowerPoint file
+ * takes pictures of this chat by their file ID; a picture the run may not
+ * see refuses the file, so the person never gets one without the picture
+ * the answer promises.
  */
 final readonly class ChatRunDocuments
 {
@@ -26,6 +32,13 @@ final readonly class ChatRunDocuments
     public const NOT_STORED = 'The document could not be written. Nothing was created; tell the person so.';
     public const FOREIGN = 'The content holds blocks that are not part of a document (tags such as <system_…> or <user_…>). Pass only the text the person should read in the file. Nothing was created.';
     public const NO_PDF = 'A PDF copy could not be made here; only the file above exists.';
+    public const NOT_A_PICTURE = 'file_id %d is not a picture in this chat. Use the file_id of a picture listed in this chat or one you made in this run. Nothing was created.';
+    public const PICTURES_ONLY_IN_OFFICE = 'Pictures go only into docx or pptx. Remove the {{IMAGE:…}} lines or choose docx or pptx. Nothing was created.';
+    public const PICTURE_BY_ID = 'Name a picture as {{IMAGE:file:<file_id>}}. Nothing was created.';
+
+    /** The formats a picture can be placed in. */
+    private const PICTURE_FORMATS = ['docx', 'pptx'];
+    private const PICTURE_MARKER = '/\{\{IMAGE:([a-z]+):(\d+)}}/i';
 
     private const NAME_CHARS = 80;
     /**
@@ -41,6 +54,8 @@ final readonly class ChatRunDocuments
     public function __construct(
         private GeneratedDocumentStore $store,
         private ChatRunReplyFiles $reply,
+        private ChatFileRepository $files,
+        private DocumentImageCatalog $pictures,
     ) {
     }
 
@@ -54,7 +69,8 @@ final readonly class ChatRunDocuments
                 'description' => 'Create a file in this chat: Word (docx), Excel (xlsx), PowerPoint (pptx), CSV, plain text or Markdown. '
                     .'Write "content" as Markdown for docx, txt and md (headings, lists, tables, bold), as CSV text with a header row for xlsx and csv, '
                     .'and as Markdown for pptx where every "# " heading starts a new slide. Pass the whole text; nothing is added to it. '
-                    .'The file shows under your answer by itself: do not paste the whole file there, but still answer a question the person asked in a few sentences. Returns the file_id, which other tools take.',
+                    .'To place a picture of this chat in a docx or pptx (one you made with create_image too), write {{IMAGE:file:<file_id>}} on its own line where it goes. '
+                    .'The file is attached to your answer by itself: do not paste the whole file there, but still answer a question the person asked in a few sentences. Returns the file_id, which other tools take.',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
@@ -70,7 +86,7 @@ final readonly class ChatRunDocuments
     }
 
     /** @param array<string, mixed> $args */
-    public function run(ChatRunState $state, array $args): ChatToolResult
+    public function run(ChatRunScope $scope, ChatRunState $state, array $args): ChatToolResult
     {
         $format = strtolower(trim(\is_string($args['format'] ?? null) ? $args['format'] : ''));
         if (!\in_array($format, self::FORMATS, true)) {
@@ -85,6 +101,10 @@ final readonly class ChatRunDocuments
         }
         if (self::foreign($content, self::asked($state))) {
             return ChatToolResult::failed(self::FOREIGN);
+        }
+        $refused = $this->refusedPicture($scope, $format, $content);
+        if (null !== $refused) {
+            return ChatToolResult::failed($refused);
         }
         $incoming = $this->reply->incoming($state);
         if (null === $incoming) {
@@ -115,6 +135,28 @@ final readonly class ChatRunDocuments
         }
 
         return ChatToolResult::text($text)->named($bundle->source->getFileName(), 'document');
+    }
+
+    /** Why a picture named in the content may not go into this file, or null when every one may. */
+    private function refusedPicture(ChatRunScope $scope, string $format, string $content): ?string
+    {
+        if (!preg_match_all(self::PICTURE_MARKER, $content, $markers, \PREG_SET_ORDER)) {
+            return null;
+        }
+        if (!\in_array($format, self::PICTURE_FORMATS, true)) {
+            return self::PICTURES_ONLY_IN_OFFICE;
+        }
+        foreach ($markers as [$marker, , $id]) {
+            if ('{{IMAGE:file:'.$id.'}}' !== $marker) {
+                return self::PICTURE_BY_ID;
+            }
+            $file = $this->files->findInChat((int) $scope->user->getId(), (int) $scope->chat->getId(), $scope->project?->groupKey, (int) $id);
+            if (!$file instanceof File || null === $this->pictures->absolutePath($file)) {
+                return \sprintf(self::NOT_A_PICTURE, (int) $id);
+            }
+        }
+
+        return null;
     }
 
     /** Whether a text meant for a file holds a block that speaks as the system, the person or the assistant. */

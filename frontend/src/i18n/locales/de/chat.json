@@ -80,6 +80,7 @@
     "run": {
       "working": "Arbeitet",
       "needsYou": "Wartet auf dich",
+      "makingMedia": "Erstellt Bilder, Filme oder Sprache",
       "stopFailed": "Der Lauf konnte nicht gestoppt werden. Versuch es noch einmal.",
       "keepGoing": "Weitermachen",
       "keepGoingFailed": "Die Antwort konnte nicht fortgesetzt werden. Versuche es erneut.",

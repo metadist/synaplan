@@ -64,6 +64,74 @@ describe('messageMapper (issue #1070)', () => {
       expect(video.parts.some((p) => p.type === 'video')).toBe(true)
     })
 
+    it('shows the pictures and films a run added to its answer, once each', () => {
+      const message = mapApiMessageRow(
+        baseRow({
+          file: { path: '13/img.png', type: 'image' },
+          files: [
+            {
+              id: 1,
+              filename: 'img.png',
+              fileType: 'png',
+              filePath: '13/img.png',
+              fileMime: 'image/png',
+            },
+            {
+              id: 2,
+              filename: 'fox.png',
+              fileType: 'png',
+              filePath: '13/fox.png',
+              fileMime: 'image/png',
+            },
+            {
+              id: 3,
+              filename: 'boat.mp4',
+              fileType: 'mp4',
+              filePath: '13/boat.mp4',
+              fileMime: 'video/mp4',
+            },
+            {
+              id: 4,
+              filename: 'notes.pdf',
+              fileType: 'pdf',
+              filePath: '13/notes.pdf',
+              fileMime: 'application/pdf',
+            },
+          ],
+        } as never)
+      )
+
+      const media = message.parts.filter((p) => p.type === 'image' || p.type === 'video')
+      expect(media.map((p) => [p.type, p.url?.split('/').pop()])).toEqual([
+        ['image', 'img.png'],
+        ['image', 'fox.png'],
+        ['video', 'boat.mp4'],
+      ])
+      expect(media.every((p) => p.generated === true)).toBe(true)
+      // Shown in the answer, so not again as a thumb under it.
+      expect(message.files?.map((file) => file.filename)).toEqual(['notes.pdf'])
+    })
+
+    it('keeps a picture a person sent as a file, not as a generated picture', () => {
+      const message = mapApiMessageRow(
+        baseRow({
+          direction: 'IN',
+          files: [
+            {
+              id: 2,
+              filename: 'fox.png',
+              fileType: 'png',
+              filePath: '13/fox.png',
+              fileMime: 'image/png',
+            },
+          ],
+        } as never)
+      )
+
+      expect(message.parts.some((p) => p.type === 'image')).toBe(false)
+      expect(message.files).toHaveLength(1)
+    })
+
     it('maps metadata (aiModels, webSearch, multitask, topic)', () => {
       const message = mapApiMessageRow(
         baseRow({

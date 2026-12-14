@@ -208,6 +208,13 @@ describe('RunSteps', () => {
     expect(wrapper.get('[data-testid="text-run-summary"]').text()).toBe('Waiting for you')
   })
 
+  it('says it makes media while it waits for its pictures, films or speech', () => {
+    const { wrapper } = mountSteps({ status: 'waiting_for_you', waitReason: 'media' })
+    expect(wrapper.get('[data-testid="text-run-summary"]').text()).toBe(
+      'Making pictures, films or speech'
+    )
+  })
+
   it('is a plain line when the run has no steps to show', () => {
     const { wrapper } = mountSteps(done({ steps: 1, trail: [], finishedAt: STARTED + 3000 }))
 

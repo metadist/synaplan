@@ -53,7 +53,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BellAlertIcon, ChevronDownIcon } from '@heroicons/vue/24/outline'
-import { isLive } from '@/services/chat/run/runCard'
+import { isLive, makesMedia, needsPerson } from '@/services/chat/run/runCard'
 import { runRows } from '@/services/chat/run/runSteps'
 import { useChatRunsStore } from '@/stores/chatRuns'
 import RunQuestions from './RunQuestions.vue'
@@ -91,7 +91,7 @@ let followed: string | null = null
 
 const card = computed(() => runs.forMessage(props.messageId, props.storedMessageId))
 const live = computed(() => card.value !== null && isLive(card.value.status))
-const waiting = computed(() => card.value?.status === 'waiting_for_you')
+const waiting = computed(() => card.value !== null && needsPerson(card.value))
 const rows = computed(() => (card.value === null ? [] : runRows(card.value.trail)))
 const open = computed(() => (folded.value === null ? live.value : !folded.value))
 
@@ -99,6 +99,7 @@ const headline = computed(() => {
   const run = card.value
   if (run === null) return ''
   if (waiting.value) return t('chat.run.needsYou')
+  if (makesMedia(run)) return t('chat.run.makingMedia')
   if (live.value) return t('chat.run.working')
   const duration = took((run.finishedAt ?? run.startedAt) - run.startedAt)
   const end =

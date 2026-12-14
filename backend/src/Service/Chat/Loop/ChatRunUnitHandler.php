@@ -28,6 +28,7 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
         private ChatRunDelivery $delivery,
         private ChatRunApprovals $approvals,
         private LoggerInterface $logger,
+        private ChatRunMediaWait $media,
     ) {
     }
 
@@ -76,6 +77,10 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
             $this->delivery->deliver($state);
             if ($state->isTerminal()) {
                 $this->approvals->expireOpen($state->runId);
+            }
+            if (ChatRunEnd::StoppedByUser === $state->end) {
+                // Stop means stop: a film still being made is not made, and not charged.
+                $this->media->cancelOpen($state);
             }
         } catch (\Throwable $e) {
             $this->logger->warning('A chat run was not settled after its unit', ['run_id' => $state->runId, 'exception' => $e]);

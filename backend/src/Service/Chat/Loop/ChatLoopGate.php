@@ -35,6 +35,9 @@ final readonly class ChatLoopGate
 
     private const FILE_INTENT = 'file_analysis';
 
+    /** Classic, the media handler makes the one file and nothing else. On the loop the run makes it with a tool, beside whatever else was asked. */
+    private const MEDIA_INTENTS = ['image_generation', 'video_generation', 'text2sound'];
+
     private const CHAT_TOPIC = 'general';
 
     /** @var \WeakMap<Message, bool> forgotten with the message, so a worker never reuses an answer */
@@ -65,7 +68,9 @@ final readonly class ChatLoopGate
      * files by ID and reads them itself, so the file analysis handler does
      * not answer it. A loop turn that asks for a document is one too
      * (§0 #186): the run makes, changes, converts and joins files with its
-     * tools, so it reads the chat prompt and not the file envelope's.
+     * tools, so it reads the chat prompt and not the file envelope's. So is
+     * a turn that asks for a picture, a film or speech: "a picture in a Word
+     * file" would lose the file on the media handler.
      *
      * @param array<string, mixed> $options
      * @param array<string, mixed> $classification
@@ -74,7 +79,9 @@ final readonly class ChatLoopGate
      */
     public function classified(Message $message, array $options, array $classification): array
     {
-        $rerouted = self::FILE_INTENT === ($classification['intent'] ?? null) || self::DOCUMENT_TOPIC === ($classification['topic'] ?? null);
+        $intent = $classification['intent'] ?? null;
+        $rerouted = self::FILE_INTENT === $intent || self::DOCUMENT_TOPIC === ($classification['topic'] ?? null)
+            || \in_array($intent, self::MEDIA_INTENTS, true);
         if (!$rerouted || !$this->forTurn($message, $options, $classification)) {
             return $classification;
         }

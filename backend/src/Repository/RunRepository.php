@@ -61,13 +61,13 @@ class RunRepository extends ServiceEntityRepository
      *
      * @param list<string> $statuses
      *
-     * @return list<array{chatId: int, status: string}>
+     * @return list<array{chatId: int, status: string, waitReason: ?string}>
      */
     public function chatsWithChatRunsIn(int $userId, array $statuses): array
     {
-        /** @var list<array{chatId: int|string|null, status: string}> $rows */
+        /** @var list<array{chatId: int|string|null, status: string, waitReason: ?string}> $rows */
         $rows = $this->startedBy($userId)
-            ->select('r.chatId AS chatId', 'r.status AS status')
+            ->select('r.chatId AS chatId', 'r.status AS status', 'r.waitReason AS waitReason')
             ->andWhere('r.status IN (:statuses)')
             ->andWhere('r.chatId IS NOT NULL')
             ->setParameter('statuses', $statuses)
@@ -75,7 +75,7 @@ class RunRepository extends ServiceEntityRepository
             ->getQuery()
             ->getArrayResult();
 
-        return array_map(static fn (array $row): array => ['chatId' => (int) $row['chatId'], 'status' => $row['status']], $rows);
+        return array_map(static fn (array $row): array => ['chatId' => (int) $row['chatId'], 'status' => $row['status'], 'waitReason' => $row['waitReason']], $rows);
     }
 
     private function startedBy(int $userId): QueryBuilder

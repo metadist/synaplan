@@ -39,6 +39,10 @@ final readonly class ChatRunAnswer
         $state->modelFailures = 0;
         $this->spent($state, $reply);
 
+        if (self::endsBeforeMedia($state, $reply)) {
+            return self::awaitMedia($state, $reply);
+        }
+
         return match ($state->mode) {
             ChatRunState::MODE_WRAP_UP => $this->wrappedUp($state, $reply->content),
             ChatRunState::MODE_FINISH => $this->finishCall($state, $reply),
@@ -201,6 +205,42 @@ final readonly class ChatRunAnswer
             }
             $state->messages[] = ['role' => 'tool', 'tool_call_id' => $call['id'], 'name' => $call['name'], 'content' => $answer];
         }
+
+        return ChatRunStep::UNIT;
+    }
+
+    /**
+     * A reply that would end the run while media it started is not done, or
+     * done but not handed to the model: the run waits for it first. The model
+     * then answers with the file_ids, and can still send or share the files.
+     * A wrap-up never waits; its files still reach the answer.
+     */
+    private static function endsBeforeMedia(ChatRunState $state, ChatRunReply $reply): bool
+    {
+        if ([] === ChatRunMediaBook::untold($state)) {
+            return false;
+        }
+
+        return match ($state->mode) {
+            ChatRunState::MODE_FREE => [] === $reply->toolCalls,
+            ChatRunState::MODE_FINISH => true,
+            default => false,
+        };
+    }
+
+    /**
+     * Keeps the reply's text and queues the run's own wait for the media. It
+     * is not a call of the model: its result reaches the model as a note.
+     */
+    private static function awaitMedia(ChatRunState $state, ChatRunReply $reply): string
+    {
+        if (ChatRunState::MODE_FINISH === $state->mode) {
+            $state->mode = ChatRunState::MODE_FREE;
+        }
+        if ('' !== trim($reply->content)) {
+            $state->messages[] = ['role' => 'assistant', 'content' => $reply->content];
+        }
+        $state->pending[] = ['id' => ChatRunMedia::OWN_WAIT.$state->steps, 'name' => ChatRunMedia::WAIT, 'args' => []];
 
         return ChatRunStep::UNIT;
     }

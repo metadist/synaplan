@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Chat\Loop;
 
+use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\User;
+use App\Repository\ChatFileRepository;
 use App\Repository\MessageRepository;
 use App\Service\Chat\Loop\ChatRunDocuments;
 use App\Service\Chat\Loop\ChatRunReplyFiles;
+use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
+use App\Service\File\DocumentImageCatalog;
 use App\Service\File\GeneratedDocumentBundle;
 use App\Service\File\GeneratedDocumentStore;
 use Doctrine\ORM\EntityManagerInterface;
@@ -41,7 +46,7 @@ final class ChatRunDocumentsTest extends TestCase
         $em = $this->createMock(EntityManagerInterface::class);
         $em->expects(self::once())->method('flush');
 
-        $result = $this->tool($store, [$this->message(self::IN, 'IN'), $reply], $em)->run($this->state(), [
+        $result = $this->tool($store, [$this->message(self::IN, 'IN'), $reply], $em)->run($this->scope(), $this->state(), [
             'filename' => 'Kurzkonzept für Partner.docx',
             'format' => 'DOCX',
             'content' => '# Kurzkonzept',
@@ -58,7 +63,7 @@ final class ChatRunDocumentsTest extends TestCase
         $store->method('store')->willReturn(new GeneratedDocumentBundle($this->file(55, 'a.docx')));
         $state = $this->state();
 
-        $this->tool($store, [$this->message(self::IN, 'IN')])->run($state, ['filename' => 'a', 'format' => 'docx', 'content' => 'x']);
+        $this->tool($store, [$this->message(self::IN, 'IN')])->run($this->scope(), $state, ['filename' => 'a', 'format' => 'docx', 'content' => 'x']);
 
         self::assertSame([55], $state->made);
     }
@@ -90,7 +95,7 @@ final class ChatRunDocumentsTest extends TestCase
         $store->expects(self::once())->method('store')->with(self::callback(static fn (array $d): bool => 'pdf' === $d['export']), self::anything())
             ->willReturn(new GeneratedDocumentBundle($this->file(55, 'plan.docx')));
 
-        $result = $this->tool($store, [$this->message(self::IN, 'IN'), $this->message(self::OUT, 'OUT')])->run($this->state(), [
+        $result = $this->tool($store, [$this->message(self::IN, 'IN'), $this->message(self::OUT, 'OUT')])->run($this->scope(), $this->state(), [
             'filename' => 'plan', 'format' => 'docx', 'content' => 'x', 'also_pdf' => true,
         ]);
 
@@ -102,7 +107,7 @@ final class ChatRunDocumentsTest extends TestCase
         $store = $this->createStub(GeneratedDocumentStore::class);
         $store->method('store')->willReturn(new GeneratedDocumentBundle($this->file(55, 'plan.docx'), $this->file(56, 'plan.pdf')));
 
-        $result = $this->tool($store, [$this->message(self::IN, 'IN'), $this->message(self::OUT, 'OUT')])->run($this->state(), [
+        $result = $this->tool($store, [$this->message(self::IN, 'IN'), $this->message(self::OUT, 'OUT')])->run($this->scope(), $this->state(), [
             'filename' => 'plan', 'format' => 'docx', 'content' => 'x', 'also_pdf' => true,
         ]);
 
@@ -130,7 +135,7 @@ final class ChatRunDocumentsTest extends TestCase
         $store = $this->createMock(GeneratedDocumentStore::class);
         $store->expects(self::never())->method('store');
 
-        $result = $this->tool($store, [$this->message(self::IN, 'IN')])->run($this->state(), $args);
+        $result = $this->tool($store, [$this->message(self::IN, 'IN')])->run($this->scope(), $this->state(), $args);
 
         self::assertTrue($result->failed);
         self::assertSame($expected, $result->text);
@@ -159,7 +164,7 @@ final class ChatRunDocumentsTest extends TestCase
             return new GeneratedDocumentBundle($this->file(1, $data['filename']));
         });
 
-        $this->tool($store, [$this->message(self::IN, 'IN')])->run($this->state(), [
+        $this->tool($store, [$this->message(self::IN, 'IN')])->run($this->scope(), $this->state(), [
             'filename' => '__array__' === $name ? ['x'] : $name, 'format' => 'docx', 'content' => 'x',
         ]);
 
@@ -184,7 +189,7 @@ final class ChatRunDocumentsTest extends TestCase
         $store = $this->createMock(GeneratedDocumentStore::class);
         $store->expects(self::never())->method('store');
 
-        $result = $this->tool($store, [$this->message(self::IN, $direction, $user, $chat)])->run($this->state(), ['filename' => 'a', 'format' => 'docx', 'content' => 'x']);
+        $result = $this->tool($store, [$this->message(self::IN, $direction, $user, $chat)])->run($this->scope(), $this->state(), ['filename' => 'a', 'format' => 'docx', 'content' => 'x']);
 
         self::assertTrue($result->failed);
         self::assertSame(ChatRunDocuments::NOT_STORED, $result->text);
@@ -197,7 +202,7 @@ final class ChatRunDocumentsTest extends TestCase
         $em = $this->createMock(EntityManagerInterface::class);
         $em->expects(self::never())->method('flush');
 
-        $result = $this->tool($store, [$this->message(self::IN, 'IN')], $em)->run($this->state(), ['filename' => 'a', 'format' => 'xlsx', 'content' => 'a,b']);
+        $result = $this->tool($store, [$this->message(self::IN, 'IN')], $em)->run($this->scope(), $this->state(), ['filename' => 'a', 'format' => 'xlsx', 'content' => 'a,b']);
 
         self::assertTrue($result->failed);
         self::assertSame(ChatRunDocuments::NOT_STORED, $result->text);
@@ -211,13 +216,47 @@ final class ChatRunDocumentsTest extends TestCase
         $store = $this->createStub(GeneratedDocumentStore::class);
         $store->method('store')->willReturn(new GeneratedDocumentBundle($this->file(55, 'a.csv')));
 
-        $result = $this->tool($store, [$incoming])->run($this->state(), ['filename' => 'a', 'format' => 'csv', 'content' => 'a,b']);
+        $result = $this->tool($store, [$incoming])->run($this->scope(), $this->state(), ['filename' => 'a', 'format' => 'csv', 'content' => 'a,b']);
 
         self::assertFalse($result->failed);
     }
 
-    /** @param list<Message> $messages */
-    private function tool(GeneratedDocumentStore $store, array $messages, ?EntityManagerInterface $em = null): ChatRunDocuments
+    public function testAWordFileTakesAPictureOfThisChat(): void
+    {
+        $store = $this->createMock(GeneratedDocumentStore::class);
+        $store->expects(self::once())->method('store')->willReturn(new GeneratedDocumentBundle($this->file(55, 'a.docx')));
+        $content = "# Lighthouse\n\n{{IMAGE:file:31}}\n\nA poem.";
+
+        $result = $this->tool($store, [$this->message(self::IN, 'IN')], pictures: [31])->run($this->scope(), $this->state(), ['filename' => 'a', 'format' => 'docx', 'content' => $content]);
+
+        self::assertFalse($result->failed);
+    }
+
+    public function testAPictureTheRunMayNotSeeRefusesTheFile(): void
+    {
+        $store = $this->createMock(GeneratedDocumentStore::class);
+        $store->expects(self::never())->method('store');
+        $tool = $this->tool($store, [$this->message(self::IN, 'IN')], pictures: [31]);
+
+        foreach ([
+            '{{IMAGE:file:32}}' => \sprintf(ChatRunDocuments::NOT_A_PICTURE, 32),
+            '{{IMAGE:attached:1}}' => ChatRunDocuments::PICTURE_BY_ID,
+        ] as $marker => $refusal) {
+            $result = $tool->run($this->scope(), $this->state(), ['filename' => 'a', 'format' => 'docx', 'content' => "Text\n".$marker]);
+
+            self::assertTrue($result->failed, $marker);
+            self::assertSame($refusal, $result->text, $marker);
+        }
+
+        $result = $tool->run($this->scope(), $this->state(), ['filename' => 'a', 'format' => 'md', 'content' => "Text\n{{IMAGE:file:31}}"]);
+        self::assertSame(ChatRunDocuments::PICTURES_ONLY_IN_OFFICE, $result->text);
+    }
+
+    /**
+     * @param list<Message> $messages
+     * @param list<int>     $pictures file IDs that are pictures of this chat
+     */
+    private function tool(GeneratedDocumentStore $store, array $messages, ?EntityManagerInterface $em = null, array $pictures = []): ChatRunDocuments
     {
         $byId = [];
         foreach ($messages as $message) {
@@ -226,7 +265,14 @@ final class ChatRunDocumentsTest extends TestCase
         $repository = $this->createStub(MessageRepository::class);
         $repository->method('find')->willReturnCallback(static fn (mixed $id): ?Message => $byId[$id] ?? null);
 
-        return new ChatRunDocuments($store, new ChatRunReplyFiles($repository, $em ?? $this->createStub(EntityManagerInterface::class)));
+        $files = $this->createStub(ChatFileRepository::class);
+        $files->method('findInChat')->willReturnCallback(
+            fn (int $user, int $chat, ?string $group, int $id): ?File => self::USER === $user && self::CHAT === $chat && \in_array($id, $pictures, true) ? $this->file($id, 'picture.png') : null,
+        );
+        $catalog = $this->createStub(DocumentImageCatalog::class);
+        $catalog->method('absolutePath')->willReturn('/uploads/picture.png');
+
+        return new ChatRunDocuments($store, new ChatRunReplyFiles($repository, $em ?? $this->createStub(EntityManagerInterface::class)), $files, $catalog);
     }
 
     private function message(int $id, string $direction, int $user = self::USER, int $chat = self::CHAT, bool $watched = false): Message
@@ -247,6 +293,16 @@ final class ChatRunDocumentsTest extends TestCase
         $file->method('getFileName')->willReturn($name);
 
         return $file;
+    }
+
+    private function scope(): ChatRunScope
+    {
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn(self::USER);
+        $chat = $this->createStub(Chat::class);
+        $chat->method('getId')->willReturn(self::CHAT);
+
+        return new ChatRunScope($user, $chat, null);
     }
 
     private function state(): ChatRunState

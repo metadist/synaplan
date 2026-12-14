@@ -35,6 +35,9 @@ final class ChatRunState implements RunState
     public const WAIT_APPROVAL = 'approval';
     public const WAIT_QUESTION = 'question';
 
+    /** The run waits for pictures, films or speech it started, or for room to start one. */
+    public const WAIT_MEDIA = 'media';
+
     public ChatRunStatus $status = ChatRunStatus::Running;
     public ?ChatRunEnd $end = null;
     public ?string $waitReason = null;
@@ -112,6 +115,15 @@ final class ChatRunState implements RunState
 
     /** @var list<int> files this run wrote itself; only these may be replaced by a corrected copy */
     public array $made = [];
+
+    /**
+     * The pictures, films and speech this run started, in order: the job, its
+     * kind, a short label, and once it ended the file it made or why it did
+     * not, and whether the model was told.
+     *
+     * @var list<array{job: string, kind: string, label: string, file?: int, error?: string, told?: bool}>
+     */
+    public array $media = [];
 
     /** @var array<int, array{to: int, step: int}> a file this run changed: the copy the change was written to, and the step that asked for it */
     public array $changed = [];
@@ -224,6 +236,13 @@ final class ChatRunState implements RunState
     {
         $this->status = ChatRunStatus::Waiting;
         $this->waitReason = self::WAIT_QUESTION;
+    }
+
+    /** The run waits for media it started; the job that ends wakes it, no person is asked. */
+    public function waitForMedia(): void
+    {
+        $this->status = ChatRunStatus::Waiting;
+        $this->waitReason = self::WAIT_MEDIA;
     }
 
     public function resume(): void

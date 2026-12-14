@@ -13,6 +13,7 @@ use App\Service\Chat\Loop\ChatRunCheckModel;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunLoopLimits;
+use App\Service\Chat\Loop\ChatRunMediaWait;
 use App\Service\Chat\Loop\ChatRunModel;
 use App\Service\Chat\Loop\ChatRunRates;
 use App\Service\Chat\Loop\ChatRunRecords;
@@ -134,7 +135,7 @@ abstract class ChatLoopCase extends TestCase
             }
         };
         $check = new ChatRunCheck($this->world, $this->budget, $picker, $this->checker, $this->events);
-        $this->handler = new ChatRunUnitHandler($this->step, $check, $records, $this->delivery, new ChatRunApprovals($this->approvalRows(), $this->clock), new NullLogger());
+        $this->handler = new ChatRunUnitHandler($this->step, $check, $records, $this->delivery, new ChatRunApprovals($this->approvalRows(), $this->clock), new NullLogger(), $this->createStub(ChatRunMediaWait::class));
     }
 
     public function checkModel(): ?ResearchModelChoice

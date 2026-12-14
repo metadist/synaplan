@@ -85,6 +85,7 @@
     "run": {
       "working": "En cours",
       "needsYou": "Vous attend",
+      "makingMedia": "Création d’images, de vidéos ou d’audio",
       "stopFailed": "L'exécution n'a pas pu être arrêtée. Réessayez.",
       "keepGoing": "Continuer",
       "keepGoingFailed": "La réponse n'a pas pu être poursuivie. Réessayez.",

@@ -9,6 +9,7 @@ use App\Message\RunChatUnit;
 use App\Repository\ApprovalRepository;
 use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Chat\Loop\ChatRunEnd;
+use App\Service\Chat\Loop\ChatRunMediaWake;
 use App\Service\Chat\Loop\ChatRunReapPolicy;
 use App\Service\Chat\Loop\ChatRunResume;
 use App\Service\Chat\Loop\ChatRunState;
@@ -144,6 +145,23 @@ final class ChatRunReapTest extends ChatLoopCase
         self::assertSame([FakeChatRunToolbox::APPROVAL_ID], $this->expired);
     }
 
+    public function testAWaitingRunStopsAtOnceWithoutTheReaper(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order')));
+        $state = $this->waitingRun();
+        $policy = $this->policy();
+
+        self::assertFalse($policy->stopWaiting($state), 'no stop was asked for');
+        $this->store->runs()->requestCancel($state->runId);
+        self::assertTrue($policy->stopWaiting($state));
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunStatus::Stopped, $stored->status);
+        self::assertSame(ChatRunEnd::StoppedByUser, $stored->end);
+        self::assertSame([FakeChatRunToolbox::APPROVAL_ID], $this->expired);
+        self::assertFalse($policy->stopWaiting($stored), 'an ended run is not stopped twice');
+    }
+
     private function waitingRun(): ChatRunState
     {
         $state = $this->open('Order paper.');
@@ -183,10 +201,14 @@ final class ChatRunReapTest extends ChatLoopCase
 
     private function reaper(): RunReaper
     {
-        $repo = $this->rows();
-        $policy = new ChatRunReapPolicy($this->store, $repo, new ChatRunApprovals($repo, $this->clock), $this->resume($repo), $this->step, $this->handler);
+        return new RunReaper($this->store->runs(), $this->policy(), $this->bus, $this->clock, new NullLogger(), ChatRunUnitHandler::LEASE_MS);
+    }
 
-        return new RunReaper($this->store->runs(), $policy, $this->bus, $this->clock, new NullLogger(), ChatRunUnitHandler::LEASE_MS);
+    private function policy(): ChatRunReapPolicy
+    {
+        $repo = $this->rows();
+
+        return new ChatRunReapPolicy($this->store, $repo, new ChatRunApprovals($repo, $this->clock), $this->resume($repo), $this->step, $this->handler, $this->createStub(ChatRunMediaWake::class));
     }
 
     private function rows(): ApprovalRepository

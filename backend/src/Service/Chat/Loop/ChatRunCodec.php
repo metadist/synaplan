@@ -40,6 +40,7 @@ final readonly class ChatRunCodec implements RunStateCodec
             'opened' => $state->opened,
             'analyzed' => $state->analyzed,
             'made' => $state->made,
+            'media' => $state->media,
             'changed' => (object) $state->changed,
             'head' => $state->head,
             'window' => $state->window,
@@ -143,6 +144,7 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->opened = self::opened($data['opened'] ?? []);
         $state->analyzed = self::analyzed($data['analyzed'] ?? []);
         $state->made = self::fileIds($data['made'] ?? []);
+        $state->media = ChatRunMediaBook::decode($data['media'] ?? []);
         $state->changed = self::changed($data['changed'] ?? []);
         $head = $data['head'] ?? 0;
         $state->head = \is_int($head) ? min(max(0, $head), \count($state->messages)) : 0;

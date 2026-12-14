@@ -474,6 +474,34 @@ export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
     })
   }
 
+  // Pictures and films a chat run made join its answer as files, not as the
+  // legacy `file` field: show them in the answer like any generated media,
+  // and only there, not again as a thumb under it.
+  // A person's own pictures stay chips under their message.
+  const inAnswer = new Set<number>()
+  if (role === 'assistant') {
+    const shown = new Set(
+      parts.flatMap((part) =>
+        (part.type === 'image' || part.type === 'video') && part.url ? [mediaUrlKey(part.url)] : []
+      )
+    )
+    for (const file of files) {
+      const type = isImageFileType(file.fileType, file.fileMime)
+        ? 'image'
+        : isVideoFileType(file.fileType, file.fileMime)
+          ? 'video'
+          : null
+      const fileUrl = type === null ? '' : buildUploadUrl(file.filePath)
+      if (type === null || !fileUrl) continue
+      const url = normalizeMediaUrl(fileUrl)
+      inAnswer.add(file.id)
+      if (shown.has(mediaUrlKey(url))) continue
+      shown.add(mediaUrlKey(url))
+      // No caption: the run's own answer already says what it made.
+      parts.push({ partId: generatePartId(), type, url, generated: true })
+    }
+  }
+
   // Rebuild task plan cards from persisted render state (issue #1070 DAG reload).
   // The card urls are added to a dedup set so we don't also emit them as plain
   // media parts in the bubble (same dedup logic as reconcileLocalMessage).
@@ -567,6 +595,7 @@ export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
       : undefined
     : (rawModelLabel ?? (role === 'assistant' ? 'AI' : undefined))
 
+  const listed = files.filter((file) => !inAnswer.has(file.id))
   return {
     id: `backend-${m.id}`,
     role,
@@ -587,7 +616,7 @@ export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
     quotedText: m.quotedText ?? null,
     quotedMessageId: m.quotedMessageId ?? null,
     agentId: m.agentId && m.agentId > 0 ? m.agentId : null,
-    files: files.length > 0 ? files : undefined,
+    files: listed.length > 0 ? listed : undefined,
     aiModels: m.aiModels || null,
     webSearch: m.webSearch || null,
     searchResults: m.searchResults || null,
