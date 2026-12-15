@@ -869,6 +869,7 @@
       "refused": "Synaplan no puede leer {folder} en tu {app}. No se leyó nada.",
       "refusedAnywhere": "Synaplan no puede leer esto en tu {app}. No se leyó nada.",
       "refusedHint": "Abre la carpeta en {app} y elige «Permitir que Synaplan lea esta carpeta».",
+      "nameFolderHint": "Synaplan puede leer: {folders}. Nombra una de estas carpetas en tu pregunta.",
       "notFound": "{app} no tiene ninguna carpeta {folder} que puedas abrir. No se leyó nada.",
       "notFoundHint": "Comprueba el nombre de la carpeta.",
       "unreachable": "Synaplan no pudo conectar con {host}. No se leyó nada.",

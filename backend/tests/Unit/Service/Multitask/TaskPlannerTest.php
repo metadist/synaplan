@@ -773,7 +773,7 @@ final class TaskPlannerTest extends TestCase
         $connections->method('findByOwner')->willReturn([]);
         $pickups = $this->createStub(PickupService::class);
         $pickups->method('readableLinks')->willReturn([
-            ['identity_id' => 9, 'channel' => 'nextcloud', 'host' => 'cloud.example.org', 'client' => 'nextcloud', 'folders' => ['Invoices']],
+            ['identity_id' => 9, 'channel' => 'nextcloud', 'host' => 'cloud.example.org', 'client' => 'nextcloud', 'mode' => 'allowed', 'folders' => ['Invoices']],
         ]);
         $planner = new TaskPlanner(
             $this->aiFacade,

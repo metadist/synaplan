@@ -104,6 +104,7 @@ final class ConnectedFolderContentGuardTest extends TestCase
                 'channel' => 'owncloud',
                 'host' => 'cloud.example.org',
                 'client' => 'owncloud',
+                'mode' => 'allowed',
                 'folders' => ['Invoices'],
             ],
         ]);

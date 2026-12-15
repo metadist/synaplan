@@ -86,7 +86,9 @@ const hint = computed(() => {
   const named = { app: app.value }
   switch (props.read.outcome) {
     case 'refused':
-      return t('taskPlan.folderRead.refusedHint', named)
+      return props.read.readable.length > 0
+        ? t('taskPlan.folderRead.nameFolderHint', { folders: props.read.readable.join(', ') })
+        : t('taskPlan.folderRead.refusedHint', named)
     case 'not_found':
       return t('taskPlan.folderRead.notFoundHint')
     case 'unreachable':

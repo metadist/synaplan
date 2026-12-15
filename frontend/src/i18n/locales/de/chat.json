@@ -853,6 +853,7 @@
       "refused": "Synaplan darf {folder} in deinem {app} nicht lesen. Es wurde nichts gelesen.",
       "refusedAnywhere": "Synaplan darf das in deinem {app} nicht lesen. Es wurde nichts gelesen.",
       "refusedHint": "Öffne den Ordner in {app} und wähle „Synaplan diesen Ordner lesen lassen“.",
+      "nameFolderHint": "Synaplan darf lesen: {folders}. Nenne in deiner Frage einen dieser Ordner.",
       "notFound": "{app} hat keinen Ordner {folder}, den du öffnen kannst. Es wurde nichts gelesen.",
       "notFoundHint": "Prüfe den Ordnernamen.",
       "unreachable": "Synaplan konnte {host} nicht erreichen. Es wurde nichts gelesen.",

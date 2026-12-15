@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution\Runner;
 
+use App\AI\Provider\ConnectedSystemSortVote;
 use App\Entity\CloudPickup;
 use App\Entity\Connection;
 use App\Entity\File;
@@ -86,15 +87,9 @@ final readonly class FolderFetchRunner implements TaskRunner
 
         $link = '' !== $channel ? $this->pickups->linkForChannel($userId, $channel, $this->usedChannels($userId)) : null;
         if (null !== $link) {
-            $source = new FolderRead(
-                $link['client'],
-                FolderRead::clientLabel($link['client']),
-                $link['host'],
-                $folder,
-                $this->folderLinks->to($link['client'], $link['host'], $folder),
-            );
-
-            return $this->fromCloud($node->id, $context, $userId, $link['identity_id'], $source, $pattern, $mode);
+            return '' === trim($folder, '/') && 'allowed' === $link['mode'] && [] !== $link['folders']
+                ? $this->fromAllowedFolder($node->id, $context, $userId, $link, $pattern, $mode)
+                : $this->fromCloud($node->id, $context, $userId, $link['identity_id'], $this->linkedSource($link, $folder), $pattern, $mode);
         }
 
         $connection = $this->folderConnection($userId, $channel, $node->params['connection_id'] ?? null);
@@ -105,6 +100,68 @@ final readonly class FolderFetchRunner implements TaskRunner
         }
 
         return $this->fromWebDav($node->id, $context, $connection, $folder, $pattern, $mode);
+    }
+
+    /**
+     * The question named no folder. The person allowed some, so those are the
+     * only ones to look in. In the other modes the list the app reports does
+     * not say what may be read.
+     *
+     * @param array{identity_id: int, channel: string, host: string, client: string, mode: string, folders: list<string>} $link
+     */
+    private function fromAllowedFolder(string $nodeId, NodeContext $context, int $userId, array $link, string $pattern, string $mode): NodeResult
+    {
+        $folder = self::folderMeant($link['folders'], (string) $context->message->getText());
+        $source = $this->linkedSource($link, $folder ?? '');
+        if (null === $folder) {
+            return NodeResult::failed(
+                'Synaplan may read these folders in your '.$source->label.$this->nameList($link['folders']).'. Name one of them. Nothing was read.',
+                $source->metadata(FolderRead::REFUSED, readable: $link['folders']),
+            );
+        }
+        $result = $this->fromCloud($nodeId, $context, $userId, $link['identity_id'], $source, $pattern, $mode);
+
+        // The names alone would read like everything in the cloud.
+        return CloudPickup::MODE_LIST === $mode && $result->isSuccessful()
+            ? NodeResult::ok($source->where().":\n".$result->text, $result->files, $result->metadata)
+            : $result;
+    }
+
+    /**
+     * The only allowed folder, or the one the message names: the answer to
+     * "name one of them" is often just the name, and the plan may drop it.
+     *
+     * @param non-empty-list<string> $allowed
+     */
+    private static function folderMeant(array $allowed, string $text): ?string
+    {
+        if (1 === count($allowed)) {
+            return $allowed[0];
+        }
+        $named = array_filter($allowed, static fn (string $path): bool => ConnectedSystemSortVote::containsWord($text, $path));
+        if ([] !== $named) {
+            // "Invoices/2026" names "Invoices" too.
+            usort($named, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+
+            return $named[0];
+        }
+        $named = array_values(array_filter($allowed, static fn (string $path): bool => ConnectedSystemSortVote::containsWord($text, basename($path))));
+
+        return 1 === count($named) ? $named[0] : null;
+    }
+
+    /**
+     * @param array{identity_id: int, channel: string, host: string, client: string, mode: string, folders: list<string>} $link
+     */
+    private function linkedSource(array $link, string $folder): FolderRead
+    {
+        return new FolderRead(
+            $link['client'],
+            FolderRead::clientLabel($link['client']),
+            $link['host'],
+            $folder,
+            $this->folderLinks->to($link['client'], $link['host'], $folder),
+        );
     }
 
     private function fromCloud(string $nodeId, NodeContext $context, int $userId, int $identityId, FolderRead $source, string $pattern, string $mode): NodeResult

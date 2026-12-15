@@ -26,6 +26,7 @@ use App\Service\SavedTask\Graph\StepInputResolver;
 use App\Service\Security\SsrfGuard;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class FolderFetchRunnerTest extends TestCase
@@ -157,6 +158,91 @@ final class FolderFetchRunnerTest extends TestCase
         $read = $result->metadata['folder_read'];
         self::assertSame([FolderRead::REFUSED, 'Nextcloud', 'Invoices/2026'], [$read['outcome'], $read['label'], $read['folder']]);
         self::assertSame('https://files.example.org/index.php/apps/files/?dir=%2FInvoices%2F2026', $read['open_url']);
+    }
+
+    public function testAQuestionWithoutAFolderLooksInTheOnlyAllowedOneAndSaysWhere(): void
+    {
+        $listed = $this->createStub(CloudPickup::class);
+        $listed->method('getState')->willReturn(CloudPickup::STATE_DONE);
+        $listed->method('getMode')->willReturn(CloudPickup::MODE_LIST);
+        $listed->method('names')->willReturn(['offer.pdf', 'notes.txt']);
+        $pickups = $this->createMock(PickupService::class);
+        $pickups->method('linkForChannel')->willReturn($this->link());
+        $pickups->expects(self::once())->method('open')
+            ->with(1, 4, ['folder_path' => 'Docs', 'pattern' => ''], CloudPickup::MODE_LIST)
+            ->willReturn(['ok' => true, 'error' => '', 'pickup_id' => 9, 'sentence' => '']);
+        $pickups->method('find')->willReturn($listed);
+
+        $result = $this->cloudRunner($pickups)->run($this->node(['channel' => 'nextcloud', 'mode' => 'list']), $this->context());
+
+        self::assertTrue($result->isSuccessful());
+        self::assertSame("Nextcloud › Docs:\noffer.pdf\nnotes.txt", $result->text);
+        self::assertSame('Docs', $result->metadata['folder_read']['folder']);
+    }
+
+    public function testAQuestionWithoutAFolderNamesTheAllowedOnesAndReadsNothing(): void
+    {
+        $pickups = $this->createMock(PickupService::class);
+        $pickups->method('linkForChannel')->willReturn($this->link(folders: ['Docs', 'Invoices/2026']));
+        $pickups->expects(self::never())->method('open');
+
+        $result = $this->cloudRunner($pickups)->run($this->node(['channel' => 'nextcloud', 'folder' => '/']), $this->context());
+
+        self::assertFalse($result->isSuccessful());
+        self::assertSame('Synaplan may read these folders in your Nextcloud: Docs, Invoices/2026. Name one of them. Nothing was read.', $result->error);
+        $read = $result->metadata['folder_read'];
+        self::assertSame([FolderRead::REFUSED, ['Docs', 'Invoices/2026']], [$read['outcome'], $read['readable']]);
+    }
+
+    #[DataProvider('answers')]
+    public function testTheAnswerThatNamesAnAllowedFolderIsEnough(string $text, string $folder): void
+    {
+        $pickups = $this->createMock(PickupService::class);
+        $pickups->method('linkForChannel')->willReturn($this->link(folders: ['Docs', 'Invoices', 'Invoices/2026', 'Offers/2025', 'Plans/2025']));
+        $pickups->expects('' === $folder ? self::never() : self::once())->method('open')
+            ->with(1, 4, ['folder_path' => $folder, 'pattern' => ''], CloudPickup::MODE_FETCH)
+            ->willReturn(['ok' => false, 'error' => 'unreachable', 'pickup_id' => 0, 'sentence' => 'Nothing was read.']);
+
+        $this->cloudRunner($pickups)->run($this->node(['channel' => 'nextcloud']), $this->context($text));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function answers(): iterable
+    {
+        yield 'the name' => ['docs', 'Docs'];
+        yield 'the whole path, not its parent' => ['In Invoices/2026, please', 'Invoices/2026'];
+        yield 'the last part of one path' => ['2026', 'Invoices/2026'];
+        yield 'the last part of two paths' => ['2025', ''];
+        yield 'a folder that is not allowed' => ['Private', ''];
+    }
+
+    /**
+     * "All my files" reads the top folder. "Only what I watch" does not allow
+     * the folders a person named earlier, though the app still reports them.
+     */
+    #[DataProvider('otherModes')]
+    public function testInTheOtherModesTheCloudIsAskedForItsTopFolder(string $mode): void
+    {
+        $pickups = $this->createMock(PickupService::class);
+        $pickups->method('linkForChannel')->willReturn($this->link($mode));
+        $pickups->expects(self::once())->method('open')
+            ->with(1, 4, ['folder_path' => '', 'pattern' => ''], CloudPickup::MODE_FETCH)
+            ->willReturn(['ok' => false, 'error' => 'outside_scope', 'pickup_id' => 0, 'sentence' => 'Nothing was read.']);
+
+        $result = $this->cloudRunner($pickups)->run($this->node(['channel' => 'nextcloud']), $this->context());
+
+        self::assertArrayNotHasKey('readable', $result->metadata['folder_read']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function otherModes(): iterable
+    {
+        yield 'everything' => ['all'];
+        yield 'watched only' => ['watched'];
     }
 
     public function testACloudThatNeverAnswersFailsThePickupAndSaysSo(): void
@@ -337,22 +423,24 @@ final class FolderFetchRunnerTest extends TestCase
     }
 
     /**
-     * @return array{identity_id: int, channel: string, host: string, client: string, folders: list<string>}
+     * @param list<string> $folders
+     *
+     * @return array{identity_id: int, channel: string, host: string, client: string, mode: string, folders: list<string>}
      */
-    private function link(): array
+    private function link(string $mode = 'allowed', array $folders = ['Docs']): array
     {
-        return ['identity_id' => 4, 'channel' => 'nextcloud', 'host' => 'files.example.org', 'client' => 'nextcloud', 'folders' => ['Docs']];
+        return ['identity_id' => 4, 'channel' => 'nextcloud', 'host' => 'files.example.org', 'client' => 'nextcloud', 'mode' => $mode, 'folders' => $folders];
     }
 
-    private function context(): NodeContext
+    private function context(string $text = 'read the folder'): NodeContext
     {
-        return new NodeContext($this->message(), [], 1, ['language' => 'en']);
+        return new NodeContext($this->message($text), [], 1, ['language' => 'en']);
     }
 
-    private function message(): Message
+    private function message(string $text): Message
     {
         $message = $this->createStub(Message::class);
-        $message->method('getText')->willReturn('read the folder');
+        $message->method('getText')->willReturn($text);
         $message->method('getUserId')->willReturn(1);
         $message->method('getFiles')->willReturn(new ArrayCollection());
 

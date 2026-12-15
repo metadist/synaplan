@@ -58,12 +58,13 @@ final readonly class FolderRead
     }
 
     /**
-     * @param list<string>                              $files   names that were read (or listed)
-     * @param list<array{name: string, reason: string}> $skipped names that were left out, with why
+     * @param list<string>                              $files    names that were read (or listed)
+     * @param list<array{name: string, reason: string}> $skipped  names that were left out, with why
+     * @param list<string>                              $readable folders to choose from, when the question named none
      *
      * @return array{folder_fetch: true, folder_read: array<string, mixed>}
      */
-    public function metadata(string $outcome, int $read = 0, int $total = 0, array $files = [], array $skipped = []): array
+    public function metadata(string $outcome, int $read = 0, int $total = 0, array $files = [], array $skipped = [], array $readable = []): array
     {
         $leftOut = ['too_large' => 0, 'over_limit' => 0, 'unreadable' => 0];
         foreach ($skipped as $row) {
@@ -85,7 +86,7 @@ final readonly class FolderRead
                 'skipped' => array_slice($skipped, 0, self::MAX_NAMES),
                 'left_out' => $leftOut,
                 'open_url' => $this->openUrl,
-            ],
+            ] + ([] !== $readable ? ['readable' => array_slice($readable, 0, self::MAX_NAMES)] : []),
         ];
     }
 }

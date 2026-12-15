@@ -855,6 +855,7 @@
       "refused": "Synaplan may not read {folder} in your {app}. Nothing was read.",
       "refusedAnywhere": "Synaplan may not read this in your {app}. Nothing was read.",
       "refusedHint": "Open the folder in {app} and choose Let Synaplan read this folder.",
+      "nameFolderHint": "Synaplan may read: {folders}. Name one of these folders in your question.",
       "notFound": "{app} has no folder {folder} that you can open. Nothing was read.",
       "notFoundHint": "Check the folder name.",
       "unreachable": "Synaplan could not reach {host}. Nothing was read.",
