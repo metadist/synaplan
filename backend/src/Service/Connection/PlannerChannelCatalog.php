@@ -12,7 +12,7 @@ use App\Repository\ConnectionRepository;
  *
  * Every connected folder, calendar or mailbox gets a stable slug (`nextcloud`,
  * `calendar`, `folder`). That slug is stored on the connection (`config.channel`)
- * and listed in the planner prompt as `[CHANNELLIST]`. Runners resolve
+ * and listed in the planner prompt ({@see PlannerChannelList}). Runners resolve
  * `params.channel` through this catalog — never by inventing an id.
  */
 final readonly class PlannerChannelCatalog
@@ -90,32 +90,6 @@ final readonly class PlannerChannelCatalog
             $this->forUser($ownerId),
             static fn (PlannerChannel $channel): bool => $channel->kind === $kind,
         ));
-    }
-
-    public function renderForPlanner(?int $ownerId): string
-    {
-        if (null === $ownerId || $ownerId <= 0) {
-            return '(none)';
-        }
-
-        $channels = $this->forUser($ownerId);
-        if ([] === $channels) {
-            return '(none)';
-        }
-
-        $lines = [];
-        foreach ($channels as $channel) {
-            $lines[] = sprintf(
-                '- "%s": %s — %s. Use params.channel="%s" with %s.',
-                $channel->key,
-                $channel->kind,
-                $channel->label,
-                $channel->key,
-                implode(' / ', $channel->capabilities),
-            );
-        }
-
-        return implode("\n", $lines);
     }
 
     /**

@@ -16,7 +16,7 @@ use App\Repository\UserRepository;
 use App\Service\Agent\Policy\AssistantPlanLimits;
 use App\Service\Agent\Policy\AssistantSkillGate;
 use App\Service\Agent\Policy\SkillPolicy;
-use App\Service\Connection\PlannerChannelCatalog;
+use App\Service\Connection\PlannerChannelList;
 use App\Service\Context\AttachmentDigest;
 use App\Service\Context\TokenEstimator;
 use App\Service\File\ConversationFile;
@@ -87,7 +87,7 @@ final readonly class TaskPlanner
         private PromptService $promptService,
         private RateLimitService $rateLimitService,
         private StructuredOutputConfig $structuredOutputConfig,
-        private ?PlannerChannelCatalog $channelCatalog = null,
+        private ?PlannerChannelList $channelList = null,
         private ?SelfAwareConfig $selfAwareConfig = null,
         private ?OfficePdfRoutingDecorator $officePdfRouting = null,
         private JsonResponseDecoder $jsonDecoder = new JsonResponseDecoder(),
@@ -357,9 +357,7 @@ final readonly class TaskPlanner
 
         $keyList = implode(' | ', array_map(static fn (string $t): string => '"'.$t.'"', $topics));
 
-        $channelList = null !== $this->channelCatalog
-            ? $this->channelCatalog->renderForPlanner($userId)
-            : '(none)';
+        $channelList = $this->channelList?->render($userId) ?? '(none)';
 
         $text = str_replace('[CAPABILITYLIST]', $capabilityList, $template);
         $text = str_replace('[CHANNELLIST]', $channelList, $text);
