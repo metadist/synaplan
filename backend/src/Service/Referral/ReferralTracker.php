@@ -12,6 +12,7 @@ use App\Service\Billing\Reload\ReloadInvoice;
 use App\Service\Billing\StripeEntitlement;
 use Psr\Log\LoggerInterface;
 use Stripe\StripeObject;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -23,8 +24,14 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * referred (`BPAYMENTDETAILS.referral`) and queues the lead. Every paid
  * subscription invoice of a referred account queues one sale. Reload
  * invoices, free invoices and accounts nobody referred are never reported.
- * The queue does the talking, so a sign-up or a webhook never waits on Dub,
- * and a failure here is logged, never thrown.
+ * The queue does the talking, so a sign-up or a webhook never waits on Dub.
+ *
+ * Without the key, no click id is read from a request at all, so none is
+ * stored, put into Stripe metadata or carried through an OAuth state.
+ *
+ * A lead the queue refused stays in the marker (`leadQueued: false`) and goes
+ * out again before the account's next reported sale. A sale the queue refused
+ * fails the Stripe webhook, so Stripe sends the event again.
  */
 final readonly class ReferralTracker
 {
@@ -56,20 +63,32 @@ final readonly class ReferralTracker
             return;
         }
 
+        $leadQueued = $this->queueLead($user, $clickId);
         try {
             $this->users->storePaymentDetail($user, self::DETAIL_KEY, [
                 'provider' => self::PROVIDER,
                 'clickId' => $clickId,
                 'at' => time(),
+                'leadQueued' => $leadQueued,
             ]);
-            $this->bus->dispatch(new TrackReferralLead((int) $user->getId(), $clickId));
         } catch (\Throwable $e) {
-            $this->logger->error('Referral lead could not be queued', ['user_id' => $user->getId(), 'error' => $e->getMessage()]);
+            $this->logger->error('Referral could not be stored', ['user_id' => $user->getId(), 'error' => $e->getMessage()]);
         }
     }
 
     /**
-     * A paid invoice whose Stripe customer is an account on this install.
+     * The click id a request carries, or null when referrals are off: then
+     * nothing is read.
+     */
+    public function clickIdOf(Request $request): ?string
+    {
+        return $this->dub->isConfigured() ? ReferralClickId::fromRequest($request) : null;
+    }
+
+    /**
+     * A paid invoice whose Stripe customer is an account on this install, as
+     * the Stripe webhook reports it. Throws when the queue refuses the report,
+     * so the webhook fails and Stripe sends the event again.
      */
     public function invoicePaidByCustomer(StripeObject $invoice): void
     {
@@ -90,27 +109,25 @@ final readonly class ReferralTracker
             return;
         }
         if ($user instanceof User) {
-            $this->invoicePaid($user, $invoice);
+            $this->reportSale($user, $invoice);
         }
     }
 
+    /**
+     * A paid invoice of an account that was just created from a payment.
+     * Never throws, so a refusing queue cannot undo the new account; the
+     * failure is logged with the invoice id.
+     */
     public function invoicePaid(User $user, ?StripeObject $invoice): void
     {
-        if (!$invoice instanceof StripeObject || !$this->dub->isConfigured() || null === $user->getId() || !self::isReferred($user)) {
-            return;
-        }
-        if (ReloadInvoice::isReload($invoice) || null === $this->entitlement->subscriptionIdOfInvoice($invoice)) {
-            return;
-        }
-        $paid = ReloadInvoice::fromStripe($invoice);
-        if (!$paid->isPaid() || '' === $paid->id || '' === $paid->currency || $paid->netCents <= 0) {
+        if (!$invoice instanceof StripeObject) {
             return;
         }
 
         try {
-            $this->bus->dispatch(new TrackReferralSale((int) $user->getId(), $paid->id, $paid->netCents, $paid->currency));
+            $this->reportSale($user, $invoice);
         } catch (\Throwable $e) {
-            $this->logger->error('Referral sale could not be queued', ['user_id' => $user->getId(), 'invoice_id' => $paid->id, 'error' => $e->getMessage()]);
+            $this->logger->error('Referral sale could not be queued', ['user_id' => $user->getId(), 'invoice_id' => $invoice->id ?? null, 'error' => $e->getMessage()]);
         }
     }
 
@@ -121,10 +138,55 @@ final readonly class ReferralTracker
         return is_array($referral) && self::PROVIDER === ($referral['provider'] ?? null);
     }
 
+    private function reportSale(User $user, StripeObject $invoice): void
+    {
+        if (!$this->dub->isConfigured() || null === $user->getId() || !self::isReferred($user)) {
+            return;
+        }
+        if (ReloadInvoice::isReload($invoice) || null === $this->entitlement->subscriptionIdOfInvoice($invoice)) {
+            return;
+        }
+        $paid = ReloadInvoice::fromStripe($invoice);
+        if (!$paid->isPaid() || '' === $paid->id || '' === $paid->currency || $paid->netCents <= 0) {
+            return;
+        }
+
+        $this->requeueLead($user);
+        $this->bus->dispatch(new TrackReferralSale((int) $user->getId(), $paid->id, $paid->netCents, $paid->currency));
+    }
+
+    private function queueLead(User $user, string $clickId): bool
+    {
+        try {
+            $this->bus->dispatch(new TrackReferralLead((int) $user->getId(), $clickId));
+
+            return true;
+        } catch (\Throwable $e) {
+            $this->logger->error('Referral lead could not be queued; the next paid invoice queues it again', ['user_id' => $user->getId(), 'error' => $e->getMessage()]);
+
+            return false;
+        }
+    }
+
+    /**
+     * Queues the lead that the queue refused at sign-up, before the sale that
+     * needs it. Throws when the queue refuses it again.
+     */
+    private function requeueLead(User $user): void
+    {
+        $referral = $user->getPaymentDetails()[self::DETAIL_KEY];
+        $clickId = ReferralClickId::normalize($referral['clickId'] ?? null);
+        if (false !== ($referral['leadQueued'] ?? null) || null === $clickId) {
+            return;
+        }
+        $this->bus->dispatch(new TrackReferralLead((int) $user->getId(), $clickId));
+        $this->users->storePaymentDetail($user, self::DETAIL_KEY, array_merge($referral, ['leadQueued' => true]));
+    }
+
     private function clickIdOfCurrentRequest(): ?string
     {
         $request = $this->requests->getCurrentRequest();
 
-        return null === $request ? null : ReferralClickId::fromRequest($request);
+        return null === $request ? null : $this->clickIdOf($request);
     }
 }

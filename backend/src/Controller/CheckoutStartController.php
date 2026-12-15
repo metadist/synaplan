@@ -14,7 +14,7 @@ use App\Service\Billing\PayFirst\PayFirstConfig;
 use App\Service\Billing\PayFirst\PayFirstException;
 use App\Service\Client\ClientContextResolver;
 use App\Service\Http\ClientAddress;
-use App\Service\Referral\ReferralClickId;
+use App\Service\Referral\ReferralTracker;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -38,6 +38,7 @@ final class CheckoutStartController extends AbstractController
         private readonly ClientContextResolver $clientContextResolver,
         private readonly AuthCookieFactory $cookies,
         private readonly SignupPauseSwitch $pause,
+        private readonly ReferralTracker $referrals,
     ) {
     }
 
@@ -102,7 +103,7 @@ final class CheckoutStartController extends AbstractController
                 is_string($body['email'] ?? null) ? $body['email'] : '',
                 is_string($body['plan'] ?? null) ? $body['plan'] : '',
                 $clientAddress,
-                ReferralClickId::fromRequest($request),
+                $this->referrals->clickIdOf($request),
             );
         } catch (PayFirstException $e) {
             $headers = $e->getRetryAfterSeconds() > 0 ? ['Retry-After' => (string) $e->getRetryAfterSeconds()] : [];

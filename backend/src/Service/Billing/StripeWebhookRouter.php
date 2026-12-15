@@ -46,8 +46,10 @@ final readonly class StripeWebhookRouter
     }
 
     /**
-     * Called once the controller handled an event without an error. Never
-     * throws: the referral report is queued or logged.
+     * Called once the controller handled an event without an error. Throws
+     * when the queue refuses a referral sale: the controller then answers
+     * with an error and Stripe sends the event again, which the handlers
+     * above apply the same way twice.
      */
     public function afterHandled(string $eventType, mixed $object): void
     {

@@ -37,17 +37,21 @@ final class ReferralClickId
         return 1 === preg_match(self::PATTERN, $value) ? $value : null;
     }
 
+    /**
+     * Reads the raw values, so a field sent as a list is ignored instead of
+     * failing the request.
+     */
     public static function fromRequest(Request $request): ?string
     {
         return self::normalize(self::bodyField($request))
-            ?? self::normalize($request->query->get(self::FIELD))
-            ?? self::normalize($request->cookies->get(self::COOKIE));
+            ?? self::normalize($request->query->all()[self::FIELD] ?? null)
+            ?? self::normalize($request->cookies->all()[self::COOKIE] ?? null);
     }
 
     private static function bodyField(Request $request): mixed
     {
         if ('json' !== $request->getContentTypeFormat()) {
-            return $request->request->get(self::FIELD);
+            return $request->request->all()[self::FIELD] ?? null;
         }
         $body = json_decode($request->getContent(), true);
 

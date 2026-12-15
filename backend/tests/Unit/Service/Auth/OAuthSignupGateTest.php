@@ -11,14 +11,19 @@ use App\Service\Auth\RegistrationConfig;
 use App\Service\Auth\SignupAdmission;
 use App\Service\Auth\SignupBlockedException;
 use App\Service\Auth\SignupProtection;
+use App\Service\Billing\StripeEntitlement;
 use App\Service\Iam\UserLifecycleService;
 use App\Service\ModelConfigService;
+use App\Service\Referral\DubClient;
 use App\Service\Referral\ReferralTracker;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
@@ -58,12 +63,21 @@ final class OAuthSignupGateTest extends TestCase
     {
         $this->protection->method('challengeRequired')->willReturn(false);
 
+        $gate = $this->gate(referrals: $this->referralTracker('dub_test_not_a_real_key'));
         $fromQuery = Request::create('/login', 'GET', ['referralClickId' => 'Rk4jQnU2tV9xLb1A']);
         $fromCookie = Request::create('/login', 'GET', [], ['dub_id' => 'Cookie12345abc']);
 
-        $this->assertSame([OAuthSignupGate::STATE_REFERRAL => 'Rk4jQnU2tV9xLb1A'], $this->gate()->stateExtras($fromQuery, 'google'));
-        $this->assertSame([OAuthSignupGate::STATE_REFERRAL => 'Cookie12345abc'], $this->gate()->stateExtras($fromCookie, 'github'));
-        $this->assertSame([], $this->gate()->stateExtras(Request::create('/login', 'GET', ['referralClickId' => '<script>']), 'google'));
+        $this->assertSame([OAuthSignupGate::STATE_REFERRAL => 'Rk4jQnU2tV9xLb1A'], $gate->stateExtras($fromQuery, 'google'));
+        $this->assertSame([OAuthSignupGate::STATE_REFERRAL => 'Cookie12345abc'], $gate->stateExtras($fromCookie, 'github'));
+        $this->assertSame([], $gate->stateExtras(Request::create('/login', 'GET', ['referralClickId' => '<script>']), 'google'));
+    }
+
+    public function testWithoutTheDubKeyTheStateCarriesNoReferral(): void
+    {
+        $this->protection->method('challengeRequired')->willReturn(false);
+        $request = Request::create('/login', 'GET', ['referralClickId' => 'Rk4jQnU2tV9xLb1A'], ['dub_id' => 'Cookie12345abc']);
+
+        $this->assertSame([], $this->gate(referrals: $this->referralTracker(''))->stateExtras($request, 'google'));
     }
 
     public function testANewAccountReportsTheReferralOfItsStateAndAnExistingOneDoesNot(): void
@@ -309,6 +323,18 @@ final class OAuthSignupGateTest extends TestCase
 
         $this->expectException(SignupBlockedException::class);
         $gate->finishSignIn($user, true, ['code' => 'ABCD2345']);
+    }
+
+    private function referralTracker(string $dubKey): ReferralTracker
+    {
+        return new ReferralTracker(
+            new DubClient(new MockHttpClient(), $dubKey),
+            $this->createStub(UserRepository::class),
+            $this->createStub(StripeEntitlement::class),
+            $this->createStub(MessageBusInterface::class),
+            new RequestStack(),
+            new NullLogger(),
+        );
     }
 
     private function gate(bool $registrationEnabled = true, ?ReferralTracker $referrals = null, ?EntityManagerInterface $em = null): OAuthSignupGate

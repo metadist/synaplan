@@ -43,4 +43,15 @@ final class ReferralClickIdTest extends TestCase
         self::assertSame('FromTheCookie1', ReferralClickId::fromRequest($malformed));
         self::assertNull(ReferralClickId::fromRequest($broken));
     }
+
+    public function testAFieldSentAsAListIsIgnoredWithoutFailingTheRequest(): void
+    {
+        $query = Request::create('/x?referralClickId[]=Rk4jQnU2tV9xLb1A', 'GET', [], ['dub_id' => 'FromTheCookie1']);
+        $form = Request::create('/x', 'POST', ['referralClickId' => ['Rk4jQnU2tV9xLb1A']]);
+        $cookie = Request::create('/x', 'GET', [], ['dub_id' => ['Rk4jQnU2tV9xLb1A']]);
+
+        self::assertSame('FromTheCookie1', ReferralClickId::fromRequest($query));
+        self::assertNull(ReferralClickId::fromRequest($form));
+        self::assertNull(ReferralClickId::fromRequest($cookie));
+    }
 }

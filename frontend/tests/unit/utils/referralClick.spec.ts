@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createApp, h } from 'vue'
+import { createRouter, createWebHistory } from 'vue-router'
 import {
   captureReferralClick,
   forgetReferralClick,
@@ -45,5 +47,23 @@ describe('referralClick', () => {
     expect(withReferralClick('https://web.example/x')).toBe(
       'https://web.example/x?referralClickId=Rk4jQnU2tV9xLb1A'
     )
+  })
+
+  it('is gone from the address once the router has started', async () => {
+    window.history.replaceState(null, '', '/start?plan=CORE&dub_id=Rk4jQnU2tV9xLb1A')
+    vi.resetModules()
+    // The order of main.ts: the capture module first, then the router.
+    await import('@/utils/captureReferralClickOnLoad')
+    const { referralClickId: loadedClickId } = await import('@/utils/referralClick')
+    const router = createRouter({
+      history: createWebHistory(),
+      routes: [{ path: '/:path(.*)*', component: { render: () => h('div') } }],
+    })
+    createApp({ render: () => h('div') }).use(router)
+    await router.isReady()
+
+    expect(window.location.pathname + window.location.search).toBe('/start?plan=CORE')
+    expect(router.currentRoute.value.query).toEqual({ plan: 'CORE' })
+    expect(loadedClickId()).toBe('Rk4jQnU2tV9xLb1A')
   })
 })

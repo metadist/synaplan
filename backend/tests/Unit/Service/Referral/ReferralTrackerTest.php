@@ -64,6 +64,7 @@ final class ReferralTrackerTest extends TestCase
 
         self::assertTrue(ReferralTracker::isReferred($user));
         self::assertSame('Rk4jQnU2tV9xLb1A', $user->getPaymentDetails()['referral']['clickId']);
+        self::assertTrue($user->getPaymentDetails()['referral']['leadQueued']);
         self::assertEquals([new TrackReferralLead(7, 'Rk4jQnU2tV9xLb1A')], $this->dispatched);
     }
 
@@ -138,7 +139,7 @@ final class ReferralTrackerTest extends TestCase
         self::assertEquals([new TrackReferralSale(7, 'in_1', 2521, 'usd')], $this->dispatched);
     }
 
-    public function testAQueueThatFailsNeverBreaksTheSignUp(): void
+    public function testAQueueThatFailsNeverBreaksTheSignUpAndKeepsTheLeadPending(): void
     {
         $this->busFails = true;
         $user = $this->user(7);
@@ -147,6 +148,43 @@ final class ReferralTrackerTest extends TestCase
         $this->tracker()->invoicePaid($user, $this->invoice());
 
         self::assertSame([], $this->dispatched);
+        self::assertTrue(ReferralTracker::isReferred($user));
+        self::assertFalse($user->getPaymentDetails()['referral']['leadQueued']);
+    }
+
+    public function testAPendingLeadIsQueuedAgainBeforeTheNextSale(): void
+    {
+        $user = $this->referred(7);
+        $user->setPaymentDetails(['referral' => [...$user->getPaymentDetails()['referral'], 'leadQueued' => false]]);
+        $tracker = $this->tracker();
+
+        $tracker->invoicePaid($user, $this->invoice());
+        $tracker->invoicePaid($user, $this->invoice(['id' => 'in_2']));
+
+        self::assertEquals([
+            new TrackReferralLead(7, 'Rk4jQnU2tV9xLb1A'),
+            new TrackReferralSale(7, 'in_1', 2521, 'usd'),
+            new TrackReferralSale(7, 'in_2', 2521, 'usd'),
+        ], $this->dispatched);
+        self::assertTrue($user->getPaymentDetails()['referral']['leadQueued']);
+    }
+
+    public function testTheWebhookFailsWhenTheQueueRefusesTheSaleSoStripeSendsItAgain(): void
+    {
+        $referred = $this->referred(7);
+        $this->users->method('findByStripeCustomerId')->willReturn($referred);
+        $this->busFails = true;
+
+        $this->expectException(\RuntimeException::class);
+        $this->tracker()->invoicePaidByCustomer($this->invoice());
+    }
+
+    public function testWithoutAKeyNoClickIdIsReadFromARequest(): void
+    {
+        $request = Request::create('/api/v1/checkout/start', 'POST', ['referralClickId' => 'Rk4jQnU2tV9xLb1A'], ['dub_id' => 'FromTheCookie1']);
+
+        self::assertNull($this->tracker('')->clickIdOf($request));
+        self::assertSame('Rk4jQnU2tV9xLb1A', $this->tracker()->clickIdOf($request));
     }
 
     private function tracker(string $key = 'dub_test_not_a_real_key'): ReferralTracker

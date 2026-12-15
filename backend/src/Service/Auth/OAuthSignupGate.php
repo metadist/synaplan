@@ -11,7 +11,6 @@ use App\Security\AccountAccess;
 use App\Service\Http\ClientAddress;
 use App\Service\Iam\UserLifecycleService;
 use App\Service\ModelConfigService;
-use App\Service\Referral\ReferralClickId;
 use App\Service\Referral\ReferralTracker;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -77,7 +76,7 @@ final readonly class OAuthSignupGate
         if ('' !== $code) {
             $extras['code'] = $code;
         }
-        $referral = ReferralClickId::fromRequest($request);
+        $referral = $this->referrals->clickIdOf($request);
         if (null !== $referral) {
             $extras[self::STATE_REFERRAL] = $referral;
         }

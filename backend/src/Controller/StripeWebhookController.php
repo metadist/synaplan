@@ -159,7 +159,6 @@ class StripeWebhookController extends AbstractController
             }
             $this->router->afterHandled($event->type, $event->data->object);
 
-            // Mark event as processed
             $this->markEventProcessed($event->id);
 
             return $this->json(['success' => true]);

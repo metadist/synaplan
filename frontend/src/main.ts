@@ -1,5 +1,7 @@
 import { createApp } from 'vue'
 import { VueReCaptcha } from 'vue-recaptcha-v3'
+// Before the router: it reads the address when its module loads.
+import './utils/captureReferralClickOnLoad'
 import router from './router'
 import { i18n, preloadCore } from './i18n'
 import { persistLanguage, type SupportedLanguage } from './i18n/shared'
@@ -21,7 +23,6 @@ import { loadNativeTokens } from './services/api/nativeAuth'
 import { applyBrandingTheme } from './utils/brandingTheme'
 import { installDropdownPlacement } from './utils/dropdownPlacement'
 import { installAppPinia } from './plugins/installAppPinia'
-import { captureReferralClick } from './utils/referralClick'
 
 // Bootstrap app - load config before mounting.
 // We MUST install global error handlers and mount the app even when bootstrap
@@ -47,8 +48,6 @@ import { captureReferralClick } from './utils/referralClick'
   }
   persistLanguage(i18n.global.locale.value as SupportedLanguage)
 
-  // Before the router reads the address: a partner link's click id stays in memory only.
-  captureReferralClick()
   app.use(router)
   app.use(i18n)
 

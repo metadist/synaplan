@@ -1418,6 +1418,10 @@ How a referral travels:
 - Every paid subscription invoice of a marked account is queued as a sale:
   the amount without tax, the currency, and the invoice id, which Dub uses to
   count each invoice once. Reload invoices and invoices of zero are not sent.
+- When the queue refuses a lead, the marker keeps it as pending
+  (`leadQueued: false`) and the account's next paid invoice queues it again.
+  When it refuses a sale, the Stripe webhook answers with an error, so Stripe
+  sends the event again.
 
 Dub receives the account id, the email address of the lead, and the invoice
 amounts of referred accounts. Nothing about other accounts leaves the
