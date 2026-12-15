@@ -264,7 +264,7 @@ final readonly class DocumentEditCoordinator
             return null;
         }
 
-        return [DocumentSession::empty($kind), false];
+        return [DocumentSession::empty($kind, $this->defaultFilename($kind)), false];
     }
 
     /**
@@ -345,9 +345,18 @@ final readonly class DocumentEditCoordinator
         return null;
     }
 
+    private function defaultFilename(string $kind): string
+    {
+        return match ($kind) {
+            DocumentKind::DOCX => 'document.docx',
+            DocumentKind::PPTX => 'presentation.pptx',
+            default => 'workbook.xlsx',
+        };
+    }
+
     private function persistSession(DocumentSession $session, Message $message, bool $ephemeral): ?File
     {
-        $filename = $session->filename ?? NewDocumentName::of($session->model, (string) $message->getText());
+        $filename = $session->filename ?? $this->defaultFilename($session->kind());
         if (null !== $session->fileId) {
             $file = $this->fileRepository->find($session->fileId);
             if (null === $file || $file->getUserId() !== $message->getUserId()) {
