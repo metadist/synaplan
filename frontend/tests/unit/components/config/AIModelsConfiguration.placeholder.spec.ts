@@ -102,7 +102,6 @@ describe('AIModelsConfiguration empty model row', () => {
       global: {
         plugins: [createPinia()],
         stubs: {
-          PlannerModelCard: true,
           PageHeader: { template: '<div><slot /><slot name="actions" /></div>' },
           TabNav: { template: '<div />' },
           ServiceIcon: { template: '<span />' },
@@ -129,6 +128,13 @@ describe('AIModelsConfiguration empty model row', () => {
     const spans = row!.get('[data-testid="btn-model-dropdown"]').findAll('span.truncate')
     return spans[spans.length - 1]
   }
+
+  it('has no planner card: the chat model runs the turn', async () => {
+    await mountPage()
+
+    expect(wrapper!.find('[data-testid="section-routing-planner-model"]').exists()).toBe(false)
+    expect(wrapper!.text()).not.toContain('Task planning')
+  })
 
   it('keeps the closed trigger quieter until a model is chosen', async () => {
     await mountPage()
@@ -484,7 +490,6 @@ describe('AIModelsConfiguration empty model row', () => {
       global: {
         plugins: [createPinia()],
         stubs: {
-          PlannerModelCard: true,
           PageHeader: { template: '<div><slot /><slot name="actions" /></div>' },
           TabNav: { template: '<div />' },
           ServiceIcon: { template: '<span />' },
@@ -541,7 +546,6 @@ describe('AIModelsConfiguration empty model row', () => {
       global: {
         plugins: [pinia],
         stubs: {
-          PlannerModelCard: true,
           PageHeader: { template: '<div><slot /><slot name="actions" /></div>' },
           TabNav: {
             props: ['modelValue'],
@@ -616,7 +620,6 @@ describe('AIModelsConfiguration empty model row', () => {
       global: {
         plugins: [pinia],
         stubs: {
-          PlannerModelCard: true,
           PageHeader: { template: '<div><slot /><slot name="actions" /></div>' },
           TabNav: {
             props: ['modelValue'],

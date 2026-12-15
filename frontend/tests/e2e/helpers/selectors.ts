@@ -153,16 +153,8 @@ export const selectors = {
   },
   models: {
     page: '[data-testid="page-config-ai-models"]',
-    /** Fine-tuning under the default models: planner, reading and fact-checking */
+    /** The removed planner card (§0 #20); the page must not show it */
     plannerSection: '[data-testid="section-routing-planner-model"]',
-    agentModelsToggle: '[data-testid="btn-toggle-agent-models"]',
-    agentModelsSummary: '[data-testid="badge-agent-models-summary"]',
-    plannerSelect: '[data-testid="select-planner-model"]',
-    researchReadingSelect: '[data-testid="select-research-reading-model"]',
-    researchReadingAuto: '[data-testid="btn-select-research-reading-model-auto"]',
-    researchReadingMenu: '[data-testid="menu-select-research-reading-model"]',
-    researchCheckingSelect: '[data-testid="select-research-checking-model"]',
-    researchLeadNote: '[data-testid="text-research-lead-note"]',
     capabilityItem: '[data-testid="item-capability"]',
     capabilityDropdown: '[data-testid="btn-model-dropdown"]',
     capabilityOption: '[data-testid="btn-model-option"]',

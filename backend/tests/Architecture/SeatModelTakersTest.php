@@ -178,8 +178,7 @@ final class SeatModelTakersTest extends TestCase
         'Service/Message/SearchQueryGenerator.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/Model/ModelDefaultsService.php#stores' => [1, 'ModelAllowListGuard::assertIdInPlan'],
         'Service/Model/PromptModelEligibilityValidator.php#named' => [2, 'ModelAllowListGuard::assertIdInPlan'],
-        'Service/Model/RoutingModelsService.php#named' => [1, 'ModelAllowListGuard::assertIdInPlan'],
-        'Service/Model/RoutingModelsService.php#stores' => [1, 'ModelAllowListGuard::assertIdInPlan'],
+        'Service/Model/RoutingModelsService.php#stores' => [1, 'Stores the summary model an admin sets for the whole instance. No member names it.'],
         'Service/ModelConfigService.php#list' => [2, 'GroupPolicyService::isModelAllowed'],
         'Service/ModelConfigService.php#provider' => [5, 'GroupPolicyService::isModelAllowed'],
         'Service/ModelConfigService.php#row' => [4, 'GroupPolicyService::isModelAllowed'],
@@ -231,7 +230,6 @@ final class SeatModelTakersTest extends TestCase
         'Service/Message/Handler/Media/MediaModelResolver.php' => [1, 'A media turn names a media row, which is asked about as what it is; a named chat or vision row has a class with or without the capability.'],
         'Service/Model/ModelDefaultsService.php' => [1, 'assertSeatReaches() asks with the capability before this line.'],
         'Service/Model/PromptModelEligibilityValidator.php' => [1, 'A task prompt names a chat row or a media row, each asked about as what it is; the chat turn asks with the capability when the prompt is used.'],
-        'Service/Model/RoutingModelsService.php' => [1, 'assertSeatReaches() asks with the slot before this line, and only a chat row gets this far.'],
         'Service/Research/Run/ConfigResearchModelLookup.php' => [1, 'Only a chat row gets this far, and a chat row has a class with or without the capability.'],
     ];
 

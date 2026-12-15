@@ -117,39 +117,13 @@ test.describe('@ci @research A research question becomes a report with a source'
   })
 })
 
-test.describe('@ci @research Research model fine-tuning', () => {
-  test('fine-tuning under /ai/models is collapsed by default and offers reading and fact-checking overrides', async ({
-    page,
-  }) => {
+test.describe('@ci @research The chat model runs the turn', () => {
+  test('/ai/models has no planner, reading or fact-checking card', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('language', 'en'))
     await openApp(page)
     await page.goto('/ai/models')
 
-    const section = page.locator(selectors.models.plannerSection)
-    await expect(section).toBeVisible()
-    const toggle = section.locator(selectors.models.agentModelsToggle)
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    // The account is shared with other specs, which may leave a model chosen; the badge names either state.
-    await expect(section.locator(selectors.models.agentModelsSummary)).toHaveText(
-      /All automatic|\d+ custom/
-    )
-
-    await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await expect(section.locator(selectors.models.plannerSelect)).toBeVisible()
-    await expect(section.locator(selectors.models.researchReadingSelect)).toBeVisible()
-    await expect(section.locator(selectors.models.researchCheckingSelect)).toBeVisible()
-    await expect(section.locator(selectors.models.researchLeadNote)).toContainText(
-      'always use the model selected in your chat'
-    )
-
-    // The slots open the same model menu as the default models above, without saving anything.
-    const reading = section.locator(selectors.models.researchReadingSelect)
-    await reading.click()
-    await expect(reading).toHaveAttribute('aria-expanded', 'true')
-    await expect(section.locator(selectors.models.researchReadingAuto)).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(section.locator(selectors.models.researchReadingMenu)).toHaveCount(0)
-    await expect(reading).toBeFocused()
+    await expect(page.locator(selectors.models.page)).toBeVisible()
+    await expect(page.locator(selectors.models.plannerSection)).toHaveCount(0)
   })
 })

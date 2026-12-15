@@ -45,12 +45,51 @@ to them.
 | PJ76 | merged | #3659, #3672 | The loop runs with every provider (§0 #165). Part 1: OpenAI and Google join. Part 2: every model that calls tools, whatever its provider. Part 3 (branch `feat/loop-text-protocol`): the text protocol, so every chat model of an available provider runs on the loop. See "2026-12-10 — PJ76" below. |
 | PJ83, PJ84 | PJ83 merged (#3732), PJ84 merged (#3736) | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Changed 2026-12-14 (§0 #207, #208): PJ83 keeps nothing in the database; the tab and Redis hold the chat, with a 30-minute lifetime. |
 | PJ86 | parts 1 to 5a merged (#3685, #3694, #3717, #3719); part 5b in review | `feat/pj86-part5b-run-code-and-plugins` | Owner, 2026-12-11 (§0 #186, #187): the loop can do everything the classic web chat can. Part 1: a run makes a document (`create_document`) and saves files to a connected folder (`save_to_folder`), with a working "Always allow". Part 2: a run changes an office file into a copy (`edit_document`), exports one to PDF (`export_pdf`), joins files into one PDF (`combine_pdf`); a turn the classifier marks `officemaker` runs on the loop; an "Always allow" is taken back under Settings → Data & privacy. Ledger rows 5 to 9 and 23. Four more parts follow; PJ79 waits for the ledger. |
+| PJ10 | in review | `feat/pj10-chat-model-runs-the-turn` | Owner, 2026-12-15 (§0 #20): the planner card is gone from Settings → AI Models; the planner, reader and checker are instance settings. See "2026-12-15 — PJ10" below. |
 | PJ85 | plan | — | Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
 ---
+
+## 2026-12-15 — PJ10: the chat model runs the whole turn
+
+**Decided (owner, 2026-12-15):**
+
+- A planner, reading or checking model a member saved before is no longer
+  read. The instance rows apply, set on Admin → AI Models and Admin →
+  Research. The old rows stay in `BCONFIG` and are ignored
+  (`App\Model\InstanceModelSlots`; `ModelConfigService` asks the config
+  chain without the personal row).
+- No "answers in one step" line next to a chat model. The brief predates
+  PJ76 part 3: every chat model of an available provider runs on the loop,
+  and one without native tool calls gets the tools as text.
+
+**Changed:**
+
+- `PlannerModelCard.vue`, its spec, `getPlannerModel` / `savePlannerModel`
+  and the 20 `config.routing.*` keys of the card are removed in all five
+  locales.
+- `/api/v1/config/routing/planner-model` stays for older clients (the
+  mobile apps bundle an older web build). GET answers with the models a
+  run takes (a retired instance model answers with its successor). POST
+  is refused with 410 `instance_setting` and stores nothing, so the old
+  card puts the selection back and says that saving failed.
+
+**Walked on the local stack (2026-12-15)**, with old personal rows seeded
+for test@example.com (PLAN 238, READ 244, VERIFY 245; instance PLAN 76):
+
+| Check | Result |
+| --- | --- |
+| Settings → AI Models as a member, and as admin under "Just me" and "Everyone" | no planner card, no raw keys |
+| GET `/config/routing/planner-model` | `modelId` 76, reading and checking `null`: the personal rows are ignored |
+| POST with any id | 410 `instance_setting`; `BCONFIG` unchanged |
+| `ModelConfigService` in the container for user 3 | PLAN 76, READ and VERIFY `null` |
+| A new chat | answers ("17 times 23 is 391") |
+| Admin → AI infrastructure → Behavior | routing and planner prompt sections unchanged |
+
+The seeded rows were deleted afterwards.
 
 ## 2026-12-14 — PJ86 part 5b: a run runs code on the files of its chat
 

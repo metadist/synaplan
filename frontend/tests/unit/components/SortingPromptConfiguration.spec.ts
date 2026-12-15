@@ -36,12 +36,6 @@ vi.mock('@/services/api/promptsApi', () => ({
 
 vi.mock('@/services/api/configApi', () => ({
   getModels: vi.fn().mockResolvedValue({ success: true, models: { CHAT: [] } }),
-  getPlannerModel: vi.fn().mockResolvedValue({
-    success: true,
-    modelId: null,
-    fallbackModelId: null,
-  }),
-  savePlannerModel: vi.fn(),
 }))
 
 vi.mock('@/stores/auth', () => ({

@@ -432,21 +432,19 @@ final class ConfigController extends AbstractController
     }
 
     /**
-     * Get the user's planner model selection (DEFAULTMODEL.PLAN).
-     *
-     * The planner (TaskPlanner) breaks complex requests into a multi-task DAG.
-     * Its model resolves to the per-user DEFAULTMODEL.PLAN override, then the
-     * global one, then falls back to the Sorting model (DEFAULTMODEL.SORT). This
-     * endpoint exposes that selection so it is configurable in the UI instead of
-     * only via direct SQL (#1143).
+     * The planner and research models the instance uses (DEFAULTMODEL.PLAN,
+     * READ, VERIFY). They are instance settings since §0 #20: a member's own
+     * row from before is not read. Kept for older clients of the removed
+     * Settings card (#1143).
      */
     #[Route('/routing/planner-model', name: 'routing_planner_model_get', methods: ['GET'])]
     #[OA\Get(
         path: '/api/v1/config/routing/planner-model',
         summary: 'Get the planner and research model selections',
-        description: 'Returns the resolved planner model id (DEFAULTMODEL.PLAN, user override then global), the Sorting model id it falls back to, whether Research is enabled, and the optional research reading (DEFAULTMODEL.READ) and checking (DEFAULTMODEL.VERIFY) overrides.',
+        description: 'Returns the planner model the instance runs for this person (DEFAULTMODEL.PLAN), the Sorting model id it falls back to, whether Research is enabled, and the instance research reading (DEFAULTMODEL.READ) and checking (DEFAULTMODEL.VERIFY) models. Each id is the one a run takes: a retired model answers with its successor, and a model the group of the person does not allow answers null. A personal row of a member is not read.',
         security: [['Bearer' => []]],
-        tags: ['Configuration']
+        tags: ['Configuration'],
+        deprecated: true
     )]
     #[OA\Response(
         response: 200,
@@ -473,82 +471,40 @@ final class ConfigController extends AbstractController
     }
 
     /**
-     * Save (or clear) the user's planner and/or research model overrides
-     * (DEFAULTMODEL.PLAN, DEFAULTMODEL.READ, DEFAULTMODEL.VERIFY).
-     *
-     * A null value removes the per-user override so the slot reverts to
-     * its automatic fallback.
+     * Kept for older clients of the removed Settings card: each model is
+     * checked as before, and nothing is stored (§0 #20).
      */
     #[Route('/routing/planner-model', name: 'routing_planner_model_save', methods: ['POST'])]
     #[OA\Post(
         path: '/api/v1/config/routing/planner-model',
-        summary: 'Save the planner or research model selections',
-        description: 'Writes per-user DEFAULTMODEL.PLAN (`modelId`), DEFAULTMODEL.READ (`readingModelId`), or DEFAULTMODEL.VERIFY (`checkingModelId`) overrides. Pass `null` for a field to clear that override. Each model must be an active chat model the person\'s group allows; otherwise nothing is saved.',
+        summary: 'Refuses: the planner and research models are instance settings',
+        description: 'Kept so that an older client gets a clear answer. A member no longer chooses a planner, reading or checking model: the instance models apply, and `GET` names them. Every request of a signed-in person is refused with 410 and stores nothing.',
         security: [['Bearer' => []]],
         tags: ['Configuration'],
-        requestBody: new OA\RequestBody(
-            required: true,
-            content: new OA\JsonContent(
-                properties: [
-                    new OA\Property(property: 'modelId', type: 'integer', nullable: true, description: 'Planner model id, or null to clear the override', example: 12),
-                    new OA\Property(property: 'readingModelId', type: 'integer', nullable: true, description: 'Research reading model id, or null to clear the override', example: 12),
-                    new OA\Property(property: 'checkingModelId', type: 'integer', nullable: true, description: 'Research fact-checking model id, or null to clear the override', example: 53),
-                ]
-            )
-        )
-    )]
-    #[OA\Response(
-        response: 200,
-        description: 'Model selections saved',
-        content: new OA\JsonContent(
-            properties: [
-                new OA\Property(property: 'success', type: 'boolean', example: true),
-                new OA\Property(property: 'modelId', type: 'integer', nullable: true, example: 12),
-                new OA\Property(property: 'readingModelId', type: 'integer', nullable: true, example: 12),
-                new OA\Property(property: 'checkingModelId', type: 'integer', nullable: true, example: 53),
-            ]
-        )
-    )]
-    #[OA\Response(
-        response: 400,
-        description: 'Invalid request body, or a model that is inactive, not a chat model, or not allowed for this account. Nothing is saved.',
-        content: new OA\JsonContent(
-            properties: [
-                new OA\Property(property: 'error', type: 'string', example: 'Model is not allowed for this account'),
-            ]
-        )
+        deprecated: true
     )]
     #[OA\Response(response: 401, description: 'Not authenticated')]
     #[OA\Response(
-        response: 403,
-        description: 'A model the plan of the account does not include. Nothing is saved.',
+        response: 410,
+        description: 'The setting is no longer personal. Nothing is stored.',
         content: new OA\JsonContent(
+            required: ['error', 'code'],
             properties: [
-                new OA\Property(property: 'error', type: 'string', example: 'The model `gpt-5.5` is not included in your plan. It is available on PRO.'),
-                new OA\Property(property: 'code', type: 'string', example: 'model_not_in_plan'),
+                new OA\Property(property: 'error', type: 'string', example: 'The planner and research models are set for the whole instance and can no longer be chosen here.'),
+                new OA\Property(property: 'code', type: 'string', example: 'instance_setting'),
             ]
         )
     )]
-    public function savePlannerModel(
-        Request $request,
-        #[CurrentUser] ?User $user,
-    ): JsonResponse {
+    public function savePlannerModel(#[CurrentUser] ?User $user): JsonResponse
+    {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
 
-        $data = json_decode($request->getContent(), true);
-        if (!is_array($data) || ([] === array_intersect(array_keys($data), ['modelId', 'readingModelId', 'checkingModelId']))) {
-            return $this->json(['error' => 'Invalid data'], Response::HTTP_BAD_REQUEST);
-        }
-
-        try {
-            $saved = $this->routingModels->saveAgentModels((int) $user->getId(), $data);
-        } catch (InvalidModelSelectionException $e) {
-            return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
-        }
-
-        return $this->json(['success' => true] + $saved);
+        return $this->json([
+            'error' => 'The planner and research models are set for the whole instance and can no longer be chosen here.',
+            'code' => 'instance_setting',
+        ], Response::HTTP_GONE);
     }
 
     /**

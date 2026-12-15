@@ -222,6 +222,44 @@ class ModelConfigServiceTest extends TestCase
         $this->assertEquals($expectedModelId, $result);
     }
 
+    /** The planner, reader and checker are instance settings (§0 #20): a member's row is not read. */
+    public function testGetDefaultModelIgnoresAPersonalRowForAnInstanceSlot(): void
+    {
+        foreach (['PLAN', 'READ', 'VERIFY'] as $slot) {
+            $configs = $this->createMock(ConfigRepository::class);
+            $configs->method('findOneBy')->willReturnCallback(function (array $criteria): Config {
+                self::assertSame(0, $criteria['ownerId'], 'only the instance row is read');
+                $row = $this->createMock(Config::class);
+                $row->method('getValue')->willReturn('99');
+
+                return $row;
+            });
+            $service = new ModelConfigService($configs, $this->modelRepository, $this->userRepository, $this->cache, $this->providerRegistry, $this->ollamaModelInventory, $this->modelHealthRepository, new NullLogger());
+
+            $this->assertSame(99, $service->getDefaultModel($slot, 1), $slot);
+        }
+    }
+
+    /** With the layered config, the chain is asked without the personal row for an instance slot only. */
+    public function testTheConfigChainLeavesThePersonalRowOutForAnInstanceSlotOnly(): void
+    {
+        $asked = [];
+        $resolver = $this->createMock(LayeredConfigResolver::class);
+        $resolver->method('chain')->willReturnCallback(
+            static function (?int $userId, string $group, string $setting, bool $personal = true) use (&$asked): array {
+                $asked[$setting] = $personal;
+
+                return ['99'];
+            }
+        );
+        $service = new ModelConfigService($this->configRepository, $this->modelRepository, $this->userRepository, $this->cache, $this->providerRegistry, $this->ollamaModelInventory, $this->modelHealthRepository, new NullLogger(), $resolver);
+
+        foreach (['PLAN', 'READ', 'VERIFY', 'CHAT'] as $slot) {
+            $this->assertSame(99, $service->getDefaultModel($slot, 1), $slot);
+        }
+        $this->assertSame(['PLAN' => false, 'READ' => false, 'VERIFY' => false, 'CHAT' => true], $asked);
+    }
+
     public function testGetDefaultModelReturnsNullWhenNotFound(): void
     {
         $capability = 'CHAT';

@@ -87,9 +87,11 @@ the guest chat at sign-in (#3738, §0 #210, `STATUS.md`, "guest chat kept
 at sign-in"). PJ78 is merged (#3742, `STATUS.md`, "PJ78"): a run gets the
 server's counts of a whole table. PJ87 is merged (#3743, §0 #211, `STATUS.md`,
 "PJ87"): `query_table` computes a table question over the whole file.
-PJ80 is in review (§0 #170, `STATUS.md`, "PJ80"): only the monthly budget
-ends a run.
-Next: PJ10 → PJ79 → PJ85, then PJ53.
+PJ80 is merged (#3744, §0 #170, `STATUS.md`, "PJ80"): only the monthly
+budget ends a run. PJ10 is in review (§0 #20, `STATUS.md`, "PJ10"): the
+planner card is gone and the planner, reader and checker are instance
+settings.
+Next: PJ79 → PJ85, then PJ53.
 One pull request per part unless the owner says to put it into an open
 one. Briefs: `04_sprints.md`.
 
@@ -1231,7 +1233,7 @@ Fehlercodes: 401, 404 (`feature_not_configured`), 409 (Limit/Speicher), 422, 429
 - **PJ5a-Grenzen:** der Lauf bietet keine Dokument-Tools, keine Skills und keinen
   Server-Code an (sie lesen ihren Kontext aus dem HTTP-Request). Gemini braucht die
   `thought_signature` der Tool-Aufrufe; sie wird im Transkript mitgeführt.
-- **Offene §0-Zeilen** (nicht selbst entscheiden): #31 ist entschieden (2026-12-09: ohne Frist warten); vor PJ10 #20; vor PJ11 #65. PJ5 selbst hat keine offene Zeile.
+- **Offene §0-Zeilen** (nicht selbst entscheiden): #31 ist entschieden (2026-12-09: ohne Frist warten); #20 ist entschieden (2026-12-15, PJ10); vor PJ11 #65. PJ5 selbst hat keine offene Zeile.
 - **Lokale E2E:** etwa 50–53 Tests schlagen auf diesem Stack auch auf `main` fehl
   (Umgebung). Vergleich immer gegen `main`; bekannte Fälle in `docs/E2E_TESTING.md`.
 - **Veralteter Stack nach Codeänderung:** `backend worker scheduler pump` neu starten
