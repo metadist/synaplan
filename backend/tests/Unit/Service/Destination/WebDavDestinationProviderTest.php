@@ -9,6 +9,7 @@ use App\Repository\ConnectionRepository;
 use App\Service\Credential\CredentialVaultInterface;
 use App\Service\Dav\WebDavClient;
 use App\Service\Destination\DestinationFailureCode;
+use App\Service\Destination\DestinationResult;
 use App\Service\Destination\ShareableFile;
 use App\Service\Destination\WebDavDestinationProvider;
 use App\Service\Security\SsrfGuard;
@@ -110,6 +111,7 @@ final class WebDavDestinationProviderTest extends TestCase
 
         self::assertFalse($result->ok);
         self::assertSame(DestinationFailureCode::Unreachable, $result->code);
+        self::assertSame(DestinationResult::REASON_NO_ANSWER, $result->context['reason'] ?? null);
     }
 
     public function testOversizedFileFailsBeforeAnyRequest(): void

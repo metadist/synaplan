@@ -138,6 +138,9 @@ final readonly class RequestedFolderDelivery
                     'file' => $name,
                     'code' => $lastError,
                 ]);
+                if (DestinationResult::REASON_NO_ANSWER === ($result->context['reason'] ?? null)) {
+                    break;
+                }
             }
         }
 
@@ -159,13 +162,20 @@ final readonly class RequestedFolderDelivery
 
         return [
             'ok' => true,
-            'message' => 1 === $sent
-                ? 'Saved the file to '.$where.'.'
-                : sprintf('Saved %d files to %s.', $sent, $where),
+            'message' => $this->savedMessage($sent, count($files), $where, $lastError),
             'sent' => $sent,
             'connection' => $connection->getName(),
             'channel' => $this->channelKey($connection),
         ];
+    }
+
+    private function savedMessage(int $sent, int $total, string $where, ?string $lastError): string
+    {
+        if ($sent < $total) {
+            return sprintf('Saved only %d of %d files to %s. The rest could not be saved%s.', $sent, $total, $where, null !== $lastError ? ' ('.$lastError.')' : '');
+        }
+
+        return 1 === $sent ? 'Saved the file to '.$where.'.' : sprintf('Saved %d files to %s.', $sent, $where);
     }
 
     /**

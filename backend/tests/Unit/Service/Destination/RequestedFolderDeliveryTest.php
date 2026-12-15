@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Destination;
 use App\Entity\Connection;
 use App\Repository\ConnectionRepository;
 use App\Service\Connection\PlannerChannelCatalog;
+use App\Service\Destination\DestinationFailureCode;
 use App\Service\Destination\DestinationProvider;
 use App\Service\Destination\DestinationRegistry;
 use App\Service\Destination\DestinationResult;
@@ -105,6 +106,36 @@ final class RequestedFolderDeliveryTest extends TestCase
         @rmdir($dir);
     }
 
+    /**
+     * A server that stops answering is not asked again for every other file,
+     * and the answer says how many files arrived.
+     */
+    public function testAServerThatStopsAnsweringEndsTheDeliveryAndTheMessageCountsTheFiles(): void
+    {
+        $provider = new class implements DestinationProvider {
+            public int $calls = 0;
+
+            public function id(): string
+            {
+                return 'webdav';
+            }
+
+            public function send(ShareableFile $file, array $params): DestinationResult
+            {
+                return 1 === ++$this->calls
+                    ? DestinationResult::success('Synaplan/a.txt')
+                    : DestinationResult::failure(DestinationFailureCode::Unreachable, ['reason' => DestinationResult::REASON_NO_ANSWER]);
+            }
+        };
+        $file = ['path' => __FILE__, 'name' => 'a.txt'];
+
+        $result = $this->delivery([$this->connection(7, 'My cloud', ['channel' => 'nextcloud'])], $provider)->send(1, [$file, $file, $file, $file]);
+
+        self::assertSame(2, $provider->calls);
+        self::assertSame(1, $result['sent']);
+        self::assertSame('Saved only 1 of 4 files to nextcloud (Synaplan/a.txt). The rest could not be saved (unreachable).', $result['message']);
+    }
+
     public function testFailsWhenNoFolderIsConnected(): void
     {
         $result = $this->delivery([])->send(1, [['path' => '/tmp/x.png', 'name' => 'x.png']]);
@@ -172,7 +203,7 @@ final class RequestedFolderDeliveryTest extends TestCase
 
             public function send(ShareableFile $file, array $params): DestinationResult
             {
-                return DestinationResult::failure(\App\Service\Destination\DestinationFailureCode::Unreachable);
+                return DestinationResult::failure(DestinationFailureCode::Unreachable);
             }
         };
 

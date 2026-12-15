@@ -94,7 +94,7 @@ final readonly class WebDavDestinationProvider implements DestinationProvider
             return DestinationResult::failure($e->toFailureCode(), [
                 'target' => $file->name,
                 'connection' => $connection->getName(),
-            ]);
+            ] + (0 === $e->statusCode ? ['reason' => DestinationResult::REASON_NO_ANSWER] : []));
         }
 
         return DestinationResult::success($folder.'/'.$name, [

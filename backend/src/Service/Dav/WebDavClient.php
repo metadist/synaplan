@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Dav;
 
+use App\Service\Egress\EgressRefusedException;
 use App\Service\Security\SsrfGuard;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\Exception\TimeoutExceptionInterface;
@@ -293,12 +294,14 @@ final readonly class WebDavClient
      */
     private function unreachable(DavTarget $target, TransportExceptionInterface $e): DavException
     {
-        // Without the address, so a host called "certificate" does not decide the reason.
-        $detail = strtolower(str_ireplace([$target->baseUrl, $target->host()], '', $e->getMessage()));
+        // The client ends its text with ` for "<address>"`. Without the address
+        // a folder or host called "certificates" does not decide the reason.
+        $detail = strtolower(str_ireplace($target->host(), '', explode(' for "', $e->getMessage())[0]));
         $reason = match (true) {
+            $e instanceof EgressRefusedException => 'This installation does not allow connections to %s. An administrator has to allow this server.',
             $e instanceof TimeoutExceptionInterface, str_contains($detail, 'timed out') => '%s did not answer in time.',
             str_contains($detail, 'could not resolve host') => 'No server was found at %s. Check the address for a typo.',
-            str_contains($detail, 'certificate') => 'The security certificate of %s is not valid, so nothing was sent.',
+            str_contains($detail, 'ssl certificate problem'), str_contains($detail, 'certificate subject name') => 'The security certificate of %s is not valid.',
             default => 'Could not reach %s. Check the address and that the server is running.',
         };
 

@@ -7,6 +7,8 @@ namespace App\Tests\Unit\Service\Dav;
 use App\Service\Dav\DavException;
 use App\Service\Dav\DavTarget;
 use App\Service\Dav\WebDavClient;
+use App\Service\Egress\EgressDestination;
+use App\Service\Egress\EgressRefusedException;
 use App\Service\Security\HostResolver;
 use App\Service\Security\SsrfGuard;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -211,12 +213,26 @@ final class WebDavClientTest extends TestCase
         ];
         yield 'expired certificate' => [
             new MockResponse('', ['error' => 'SSL certificate problem: certificate has expired'.$for]),
-            'The security certificate of 93.184.216.34 is not valid, so nothing was sent.',
+            'The security certificate of 93.184.216.34 is not valid.',
         ];
         yield 'certificate for another host' => [
             new MockResponse('', ['error' => "SSL: no alternative certificate subject name matches target host name '93.184.216.34'".$for]),
-            'The security certificate of 93.184.216.34 is not valid, so nothing was sent.',
+            'The security certificate of 93.184.216.34 is not valid.',
         ];
+        yield 'refused, in a folder whose name looks like a reason' => [
+            new MockResponse('', ['error' => "Failed to connect to 93.184.216.34 port 443 after 5 ms: Couldn't connect to server for \"https://93.184.216.34/SSL certificate problem\"."]),
+            'Could not reach 93.184.216.34. Check the address and that the server is running.',
+        ];
+    }
+
+    public function testAServerTheInstallationDoesNotAllowIsNamedAsSuch(): void
+    {
+        $destination = new EgressDestination('https', '93.184.216.34', 443);
+        $http = new MockHttpClient(static fn () => throw new EgressRefusedException($destination));
+
+        $this->expectException(DavException::class);
+        $this->expectExceptionMessage('This installation does not allow connections to 93.184.216.34.');
+        (new WebDavClient($http, new SsrfGuard()))->exists($this->target(), '');
     }
 
     public function testAnUnknownHostIsNotReportedAsAPrivateNetworkOnly(): void
