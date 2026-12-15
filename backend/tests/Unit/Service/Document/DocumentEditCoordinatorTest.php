@@ -31,6 +31,7 @@ use App\Service\Document\Tool\SetCellsTool;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\File\UserUploadPathBuilder;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -364,6 +365,34 @@ final class DocumentEditCoordinatorTest extends TestCase
         });
 
         self::assertNull($this->storingNothing($loop)->run([], $this->wordRequest(), []));
+    }
+
+    /** The chat could only say that the file failed, or show an empty answer. */
+    #[DataProvider('answersWithoutAFile')]
+    public function testAnAnswerWithoutAnythingInItIsLeftToTheOneShotWay(string $said): void
+    {
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static fn (array $messages, DocumentSession $session): ChatToolLoopResult => new ChatToolLoopResult($said, $session));
+
+        self::assertNull($this->storingNothing($loop)->run([], $this->wordRequest(), []));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function answersWithoutAFile(): iterable
+    {
+        yield 'an envelope with an empty body' => ['{"BFILEPATH":"offer.docx","BFILETEXT":"","BSUMMARY":"I will use the document tools.","BEXPORT":null}'];
+        yield 'nothing' => [" \n"];
+    }
+
+    public function testAnEnvelopeWithAFileIsStillTheAnswer(): void
+    {
+        $envelope = '{"BFILEPATH":"offer.docx","BFILETEXT":"# Offer","BSUMMARY":"Wrote the offer.","BEXPORT":null}';
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static fn (array $messages, DocumentSession $session): ChatToolLoopResult => new ChatToolLoopResult($envelope, $session));
+
+        self::assertSame($envelope, $this->storingNothing($loop)->run([], $this->wordRequest(), [])?->content);
     }
 
     /** The one-shot way cannot draw a chart, so a workbook stays as far as it got. */

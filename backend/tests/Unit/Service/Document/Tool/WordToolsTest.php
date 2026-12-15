@@ -16,12 +16,12 @@ use PHPUnit\Framework\TestCase;
 final class WordToolsTest extends TestCase
 {
     /**
-     * The writer draws nothing for such a table, so the file came without it
-     * while the model was told that the block was added.
+     * The writer drew no table or lost a part of it, while the model was told
+     * that the block was added.
      *
      * @param array<string, mixed> $input
      */
-    #[DataProvider('tablesNobodyCanDraw')]
+    #[DataProvider('tablesThatLoseContent')]
     public function testATableWithoutUsableRowsIsAnErrorThatShowsTheForm(array $input): void
     {
         $session = DocumentSession::empty('docx');
@@ -37,14 +37,13 @@ final class WordToolsTest extends TestCase
     /**
      * @return iterable<string, array{array<string, mixed>}>
      */
-    public static function tablesNobodyCanDraw(): iterable
+    public static function tablesThatLoseContent(): iterable
     {
         yield 'no rows at all' => [[]];
         yield 'an empty list' => [['rows' => []]];
         yield 'rows as text' => [['rows' => 'Consulting | 800']];
         yield 'a row that is text' => [['rows' => [['Item', 'Price'], 'Consulting | 800']]];
-        yield 'a row without cells' => [['rows' => [['Item', 'Price'], []]]];
-        yield 'rows as named fields' => [['rows' => [['item' => 'Consulting', 'price' => '800']]]];
+        yield 'only rows without cells' => [['rows' => [[], []]]];
         yield 'a cell that is a list' => [['rows' => [[['Consulting'], '800']]]];
     }
 
@@ -57,6 +56,17 @@ final class WordToolsTest extends TestCase
         self::assertTrue($result->ok);
         self::assertSame([['Item', 'Price'], ['Consulting', '800'], ['Training', '']], $session->word()?->blocks[0]->payload['rows']);
         self::assertStringContainsString('Consulting', $this->writtenXml($session));
+    }
+
+    public function testRowsThatCouldAlwaysBeDrawnStillAre(): void
+    {
+        $session = DocumentSession::empty('docx');
+
+        self::assertTrue((new InsertBlockTool())->execute($session, ['type' => 'table', 'rows' => [['item' => 'Consulting', 'price' => '800'], []]])->ok);
+        self::assertTrue((new InsertBlockTool())->execute($session, ['type' => 'table', 'rows' => [['Name', 'Signature'], ['', '']]])->ok);
+
+        self::assertSame([['Consulting', '800']], $session->word()?->blocks[0]->payload['rows']);
+        self::assertSame([['Name', 'Signature'], ['', '']], $session->word()->blocks[1]->payload['rows']);
     }
 
     /**
@@ -84,6 +94,11 @@ final class WordToolsTest extends TestCase
         yield 'paragraph' => ['paragraph'];
     }
 
+    public function testAHeadingWithAnEmptyTextIsAnError(): void
+    {
+        self::assertFalse((new InsertBlockTool())->execute(DocumentSession::empty('docx'), ['type' => 'heading', 'text' => ' '])->ok);
+    }
+
     public function testAnEmptyParagraphOnPurposeStaysABlankLine(): void
     {
         $session = DocumentSession::empty('docx');
@@ -101,6 +116,15 @@ final class WordToolsTest extends TestCase
         self::assertStringContainsString((string) $session->word()?->blocks[0]->id, $result->message);
     }
 
+    public function testReplacingATextWithNothingIsAnError(): void
+    {
+        $word = new WordModel();
+        $word->blocks[] = new WordBlock('p1', WordBlock::TYPE_PARAGRAPH, ['text' => 'Old']);
+
+        self::assertFalse((new ReplaceBlockTool())->execute(new DocumentSession($word), ['id' => 'p1'])->ok);
+        self::assertSame('Old', $word->blocks[0]->payload['text']);
+    }
+
     public function testReplacingATableWithNothingLeavesItAsItWas(): void
     {
         $word = new WordModel();
@@ -109,6 +133,7 @@ final class WordToolsTest extends TestCase
 
         $emptied = (new ReplaceBlockTool())->execute($session, ['id' => 't1', 'rows' => []]);
         self::assertFalse($emptied->ok);
+        self::assertFalse((new ReplaceBlockTool())->execute($session, ['id' => 't1', 'text' => 'Item, Price'])->ok);
         self::assertSame([['Item', 'Price'], ['Consulting', '800']], $word->blocks[0]->payload['rows']);
 
         $replaced = (new ReplaceBlockTool())->execute($session, ['id' => 't1', 'rows' => [['Item', 'Price'], ['Training', 1200]]]);

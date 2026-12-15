@@ -137,6 +137,12 @@ final readonly class DocumentEditCoordinator
         }
 
         if (!$session->hasMutations()) {
+            if (self::holdsNoAnswer($loopResult->content)) {
+                $this->logger->warning('DocumentEditCoordinator: the model changed nothing and sent no text or an envelope without a file, falling back');
+
+                return null;
+            }
+
             return new DocumentEditResult($loopResult->content, null, $session->operations, $loopResult->usage, null, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown);
         }
 
@@ -144,10 +150,7 @@ final readonly class DocumentEditCoordinator
             $this->logger->info(
                 'DocumentEditCoordinator: tool loop kept only part of the provided text; the Word file uses the full text from the request',
             );
-        } elseif (!$loopResult->finished && null === $session->fileId && null !== $session->word()) {
-            // The file would look finished and miss what the model had not
-            // written yet. The classic envelope writes a whole Word document
-            // in one answer. It has no charts, so a workbook stays as it is.
+        } elseif (self::isHalfAWordFile($loopResult, $session)) {
             $this->logger->warning('DocumentEditCoordinator: the tool loop ran into a limit before the new Word file was complete, falling back');
 
             return null;
@@ -161,17 +164,7 @@ final readonly class DocumentEditCoordinator
             $rev = $this->revisions->append($file, $session->model, $summary);
             $version = $rev->getVersion();
         }
-        $explanation = trim($loopResult->content);
-        if (FileGenerationEnvelope::hasSignature($explanation)) {
-            $explanation = '';
-        }
-        if (null !== $file && !$wasExisting) {
-            // Without a note the chat says in the person's language that the
-            // file is ready. The summary lists English step names.
-            $content = FileGenerationEnvelope::storedReply($file->getFileName(), $explanation);
-        } else {
-            $content = '' !== $explanation ? $explanation : $summary;
-        }
+        $content = self::replyText($loopResult->content, $wasExisting ? null : $file, $summary);
 
         return new DocumentEditResult($content, $file, $session->operations, $loopResult->usage, $version, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown);
     }
@@ -405,6 +398,39 @@ final readonly class DocumentEditCoordinator
         $this->em->flush();
 
         return $file;
+    }
+
+    /** Offered tools and the envelope together, a model at times sends an envelope with an empty body, or nothing. */
+    private static function holdsNoAnswer(string $content): bool
+    {
+        return '' === trim($content)
+            || (FileGenerationEnvelope::hasSignature($content) && null === FileGenerationEnvelope::extract($content));
+    }
+
+    /**
+     * A limit ended the loop while the model still added blocks to a new Word
+     * file. It would look finished and miss the rest, so the classic envelope
+     * writes the whole document in one answer. Other kinds stay as far as they
+     * got: the envelope has no charts for a workbook.
+     */
+    private static function isHalfAWordFile(ChatToolLoopResult $result, DocumentSession $session): bool
+    {
+        return !$result->finished && null === $session->fileId && null !== $session->word();
+    }
+
+    /**
+     * What the chat says about the file. Without a note from the model, a new
+     * file shows the chat's own sentence in the person's language: the summary
+     * lists English step names.
+     */
+    private static function replyText(string $said, ?File $newFile, string $summary): string
+    {
+        $note = FileGenerationEnvelope::hasSignature($said) ? '' : trim($said);
+        if (null !== $newFile) {
+            return FileGenerationEnvelope::storedReply($newFile->getFileName(), $note);
+        }
+
+        return '' !== $note ? $note : $summary;
     }
 
     private function summarize(DocumentSession $session): string

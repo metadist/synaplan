@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Document\Tool;
 
 /**
- * The `rows` of a Word table as a model sends them. The writer draws nothing
- * for a table without rows, so such a call is an error that shows the form,
- * and the model repeats the step.
+ * The `rows` of a Word table as a model sends them. A table the writer would
+ * draw nothing for, or not all of, is an error that shows the form, and the
+ * model repeats the step.
  */
 final class WordTableRows
 {
@@ -24,12 +24,15 @@ final class WordTableRows
      */
     public static function from(mixed $rows): ?array
     {
-        if (!is_array($rows) || [] === $rows || !array_is_list($rows)) {
+        if (!is_array($rows)) {
             return null;
         }
         $table = [];
         foreach ($rows as $row) {
-            if (!is_array($row) || [] === $row || !array_is_list($row)) {
+            if (null === $row || [] === $row) {
+                continue;
+            }
+            if (!is_array($row)) {
                 return null;
             }
             $cells = [];
@@ -42,6 +45,6 @@ final class WordTableRows
             $table[] = $cells;
         }
 
-        return $table;
+        return [] === $table ? null : $table;
     }
 }

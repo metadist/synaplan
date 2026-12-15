@@ -11,6 +11,7 @@ use App\Service\Document\Tool\DocumentSession;
 use App\Service\Document\Tool\DocumentToolRegistry;
 use App\Service\Document\Tool\SetCellsTool;
 use App\Service\Tool\Exception\ToolNotRegisteredException;
+use App\Service\Tool\Execution\ToolLimits;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
 use App\Tests\Support\DocumentLoopInvoker;
@@ -92,6 +93,36 @@ final class ChatToolLoopTest extends TestCase
     {
         yield 'rounds' => [2, 8];
         yield 'steps' => [8, 1];
+    }
+
+    /** Nobody told the model, so its document missed the 17th block and those after it. */
+    public function testCallsOverTheCapOfOneTurnAreSentBackToTheModel(): void
+    {
+        $config = $this->createStub(DocumentToolsConfig::class);
+        $config->method('maxIterations')->willReturn(4);
+        $config->method('maxOpsPerTurn')->willReturn(24);
+        $calls = [];
+        for ($i = 1; $i <= 18; ++$i) {
+            $calls[] = ['id' => 'call_'.$i, 'function' => ['name' => 'set_cells', 'arguments' => sprintf('{"sheet":"Sheet1","cells":[{"address":"A%1$d","value":"%1$d"}]}', $i)]];
+        }
+        $seen = [];
+        $facade = $this->createStub(AiFacade::class);
+        $facade->method('chat')->willReturnCallback(static function (array $messages) use (&$seen, $calls): array {
+            $seen[] = $messages;
+
+            return 1 === count($seen) ? ['content' => '', 'tool_calls' => $calls] : ['content' => 'Done.', 'tool_calls' => []];
+        });
+        $tools = new DocumentToolRegistry([new SetCellsTool()]);
+
+        (new ChatToolLoop($facade, $tools, $config, DocumentLoopInvoker::create($tools)))
+            ->run([['role' => 'user', 'content' => 'Write 18 cells']], DocumentSession::empty('xlsx'), [], 1);
+
+        self::assertCount(18, $seen[1][1]['tool_calls']);
+        $answers = array_column(array_slice($seen[1], 2), 'content', 'tool_call_id');
+        self::assertCount(18, $answers);
+        self::assertSame('Updated 1 cells', $answers['call_16']);
+        self::assertSame(ToolLimits::SKIPPED_RESULT, $answers['call_17']);
+        self::assertSame(ToolLimits::SKIPPED_RESULT, $answers['call_18']);
     }
 
     public function testUnknownToolIsReturnedAsErrorNotThrown(): void

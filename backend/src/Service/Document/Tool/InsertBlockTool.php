@@ -42,7 +42,7 @@ final class InsertBlockTool extends AbstractDocumentTool
         if (WordBlock::TYPE_TABLE === $type && null === $rows) {
             return DocumentToolResult::error(WordTableRows::EXPECTED, 'processing.documentStepEmptyBlock');
         }
-        if (in_array($type, [WordBlock::TYPE_HEADING, WordBlock::TYPE_PARAGRAPH], true) && !isset($input['text'])) {
+        if (self::lacksText($type, isset($input['text']) ? (string) $input['text'] : null)) {
             return DocumentToolResult::error(sprintf('Nothing was changed: the text is missing. Send it in the same call, for example {"type":"%s","text":"Offer for ACME"}.', $type), 'processing.documentStepEmptyBlock');
         }
         $block = new WordBlock(uniqid('blk_', true), $type, [
@@ -65,5 +65,15 @@ final class InsertBlockTool extends AbstractDocumentTool
         }
 
         return DocumentToolResult::ok('Block added: '.$block->id, 'processing.documentStepInsertBlock', ['type' => $type]);
+    }
+
+    /** An empty paragraph sent on purpose is a blank line, an empty heading is never meant. */
+    private static function lacksText(string $type, ?string $text): bool
+    {
+        return match ($type) {
+            WordBlock::TYPE_HEADING => '' === trim($text ?? ''),
+            WordBlock::TYPE_PARAGRAPH => null === $text,
+            default => false,
+        };
     }
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   applyAnswerSources,
   applyAssistantChatModelFooter,
+  applyDocumentComplete,
   applyGeneratedFile,
   applyMediaJobToMessage,
   generatingTokenForMediaJob,
@@ -9,6 +10,24 @@ import {
 import { assistantMessage } from './fakeTurn'
 
 describe('message updates', () => {
+  it('lists only the document steps that changed the file', () => {
+    const added = { labelKey: 'step.added', ok: true }
+    const refused = { labelKey: 'step.refused', ok: false }
+    const message = assistantMessage({ documentChanges: [added, refused] })
+
+    applyDocumentComplete(message, { documentChanges: [refused, added] })
+
+    expect(message.documentChanges).toEqual([added])
+  })
+
+  it('drops the live document steps when another way wrote the file', () => {
+    const message = assistantMessage({ documentChanges: [{ labelKey: 'step.added', ok: true }] })
+
+    applyDocumentComplete(message, {})
+
+    expect(message.documentChanges).toBeUndefined()
+  })
+
   it('names the model from the server, ignoring channel and error tokens', () => {
     const named = assistantMessage()
     const channel = assistantMessage({ provider: 'openai', modelLabel: 'Earlier' })

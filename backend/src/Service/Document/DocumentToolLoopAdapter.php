@@ -8,6 +8,7 @@ use App\AI\Service\AiFacade;
 use App\Service\Chat\ProviderTranscriptCapture;
 use App\Service\Document\Tool\DocumentSession;
 use App\Service\Document\Tool\DocumentToolResult;
+use App\Service\Tool\Execution\ToolLimits;
 use App\Service\Tool\Loop\ToolLoopAdapter;
 use App\Service\Tool\Loop\ToolLoopStop;
 use App\Service\Tool\Loop\ToolLoopTurn;
@@ -60,15 +61,16 @@ final class DocumentToolLoopAdapter implements ToolLoopAdapter
     }
 
     /**
-     * The assistant turn lists only the calls that run, so a skipped call
-     * needs no result here.
+     * A call over the per-turn cap is answered too, so the model sends it
+     * again: unanswered, its content would be missing from the file while the
+     * model believes it is there.
      */
     public function execute(array $ours, array $skipped): ?ToolLoopStop
     {
         $this->messages[] = [
             'role' => 'assistant',
             'content' => $this->content,
-            'tool_calls' => $ours,
+            'tool_calls' => [...$ours, ...$skipped],
         ];
         foreach ($ours as $call) {
             if ($this->ops >= $this->maxOps) {
@@ -86,6 +88,15 @@ final class DocumentToolLoopAdapter implements ToolLoopAdapter
                 'tool_call_id' => $id,
                 'name' => $name,
                 'content' => $payload,
+            ];
+        }
+        foreach ($skipped as $call) {
+            $name = (string) ($call['function']['name'] ?? $call['name'] ?? '');
+            $this->messages[] = [
+                'role' => 'tool',
+                'tool_call_id' => (string) ($call['id'] ?? $name),
+                'name' => $name,
+                'content' => ToolLimits::SKIPPED_RESULT,
             ];
         }
 

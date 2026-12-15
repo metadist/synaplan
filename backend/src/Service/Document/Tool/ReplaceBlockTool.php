@@ -35,8 +35,11 @@ final class ReplaceBlockTool extends AbstractDocumentTool
             return DocumentToolResult::error('Unknown block', 'processing.documentStepUnknownBlock');
         }
         $rows = WordTableRows::from($input['rows'] ?? null);
-        if (WordBlock::TYPE_TABLE === $block->type && isset($input['rows']) && null === $rows) {
+        if (WordBlock::TYPE_TABLE === $block->type && null === $rows) {
             return DocumentToolResult::error(WordTableRows::EXPECTED, 'processing.documentStepEmptyBlock');
+        }
+        if (in_array($block->type, [WordBlock::TYPE_HEADING, WordBlock::TYPE_PARAGRAPH], true) && !isset($input['text'])) {
+            return DocumentToolResult::error('Nothing was changed: the new "text" is missing. Send it in the same call as the id.', 'processing.documentStepEmptyBlock');
         }
         if (isset($input['text'])) {
             $block->payload['text'] = (string) $input['text'];
