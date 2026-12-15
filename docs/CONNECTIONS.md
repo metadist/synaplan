@@ -105,7 +105,7 @@ in subfolders. Dropbox only takes files.
   created.
 - A file may have up to 100 MB. Its upload may take up to 150 seconds, or 80
   seconds when you save it with the button in the browser. Several files share
-  one limit: 15 minutes when a task runs on its schedule, otherwise at most four.
+  one limit: 15 minutes when a task runs in the background, otherwise at most four.
   A server that stays silent for 20 seconds ends the upload earlier.
 - Name conflicts are resolved by renaming (`report (2).docx`) by default;
   `overwrite` can be set in the connection config.

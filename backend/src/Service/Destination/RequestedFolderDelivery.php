@@ -33,6 +33,9 @@ final readonly class RequestedFolderDelivery
      */
     private const SECONDS_FOR_ALL_FILES = 240;
 
+    /** The time limit PHP starts a web request with (`max_execution_time`). */
+    private const WEB_REQUEST_SECONDS = 300;
+
     public function __construct(
         private ConnectionRepository $connections,
         private DestinationRegistry $destinations,
@@ -166,6 +169,7 @@ final readonly class RequestedFolderDelivery
                 continue;
             }
             $name = $file['name'] ?? basename($absolute);
+            $this->renewTimeLimit();
             $result = $provider->send(
                 new ShareableFile(
                     fileId: $index + 1,
@@ -193,6 +197,18 @@ final readonly class RequestedFolderDelivery
         }
 
         return [$sent, $lastReference, $lastError];
+    }
+
+    /**
+     * An earlier step may have left a short time limit behind: a video render
+     * sets about 35 seconds again and again. It keeps counting and would kill
+     * the process in the middle of an upload. This puts the normal limit back.
+     */
+    private function renewTimeLimit(): void
+    {
+        if ((int) ini_get('max_execution_time') > 0 && \function_exists('set_time_limit')) {
+            set_time_limit('cli' === \PHP_SAPI ? 0 : self::WEB_REQUEST_SECONDS);
+        }
     }
 
     private function savedMessage(int $sent, int $total, string $where, ?string $lastError): string

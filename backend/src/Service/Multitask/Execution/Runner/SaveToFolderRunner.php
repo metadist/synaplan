@@ -36,6 +36,7 @@ final readonly class SaveToFolderRunner implements TaskRunner
         private LoggerInterface $logger,
         private string $uploadDir = '/var/www/backend/var/uploads',
         private ?StepApprovalGate $approvalGate = null,
+        private ?string $sapi = null,
     ) {
     }
 
@@ -100,15 +101,15 @@ final readonly class SaveToFolderRunner implements TaskRunner
     }
 
     /**
-     * "Run now" and an approval run the task inside the web request. PHP limits
-     * the time there, and has no limit in a worker or a cron command.
+     * "Run now" runs the task inside the web request, where PHP limits the time.
+     * A worker and a cron command run on the command line, without a limit.
      */
     private function runsAsBackgroundTask(NodeContext $context): bool
     {
         $isSavedTask = true === ($context->options['saved_task'] ?? false)
             || (int) ($context->options['saved_task_run_id'] ?? 0) > 0;
 
-        return $isSavedTask && 0 === (int) ini_get('max_execution_time');
+        return $isSavedTask && 'cli' === ($this->sapi ?? \PHP_SAPI);
     }
 
     /**

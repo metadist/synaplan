@@ -76,28 +76,23 @@ final class SaveToFolderRunnerTest extends TestCase
     /**
      * @param array<string, mixed> $options
      */
-    #[TestWith([['saved_task' => true], '0', 900])]
-    #[TestWith([['saved_task_run_id' => 5], '0', 900])]
-    #[TestWith([['saved_task' => true], '300', null])]
-    #[TestWith([[], '0', null])]
-    public function testOnlyATaskInTheBackgroundGetsMoreTime(array $options, string $phpLimit, ?int $expected): void
+    #[TestWith([['saved_task' => true], 'cli', 900])]
+    #[TestWith([['saved_task_run_id' => 5], 'cli', 900])]
+    #[TestWith([['saved_task' => true], 'frankenphp', 240])]
+    #[TestWith([[], 'cli', 240])]
+    public function testOnlyATaskInTheBackgroundGetsMoreTime(array $options, string $sapi, int $expected): void
     {
         $seconds = null;
         $delivery = $this->createStub(RequestedFolderDelivery::class);
-        $delivery->method('send')->willReturnCallback(static function (int $userId, array $files, string|int|null $channel, ?int $withinSeconds = null) use (&$seconds): array {
+        $delivery->method('send')->willReturnCallback(static function (int $userId, array $files, string|int|null $channel, int $withinSeconds = 240) use (&$seconds): array {
             $seconds = $withinSeconds;
 
             return ['ok' => true, 'message' => 'Saved.', 'sent' => 1, 'connection' => 'My cloud', 'channel' => 'nextcloud'];
         });
-        $before = (string) ini_get('max_execution_time');
-        ini_set('max_execution_time', $phpLimit);
-        try {
-            $this->runner($delivery)->run($this->node(), $this->context($options));
-        } finally {
-            ini_set('max_execution_time', $before);
-        }
 
-        self::assertSame($expected ?? 240, $seconds);
+        $this->runner($delivery, sapi: $sapi)->run($this->node(), $this->context($options));
+
+        self::assertSame($expected, $seconds);
     }
 
     public function testFailsWhenDeliveryReportsNoConnection(): void
@@ -141,13 +136,14 @@ final class SaveToFolderRunnerTest extends TestCase
         self::assertTrue($descriptors[0]->requiresDynamicNote);
     }
 
-    private function runner(RequestedFolderDelivery $delivery, ?StepApprovalGate $gate = null): SaveToFolderRunner
+    private function runner(RequestedFolderDelivery $delivery, ?StepApprovalGate $gate = null, ?string $sapi = null): SaveToFolderRunner
     {
         return new SaveToFolderRunner(
             $delivery,
             $this->createMock(LoggerInterface::class),
             $this->uploadDir,
             $gate,
+            $sapi,
         );
     }
 

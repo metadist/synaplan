@@ -164,6 +164,33 @@ final class RequestedFolderDeliveryTest extends TestCase
         self::assertSame('Saved only 1 of 3 files to nextcloud (Synaplan/a.txt). The rest could not be saved (out of time).', $result['message']);
     }
 
+    public function testATimeLimitLeftByAnEarlierStepDoesNotEndTheUpload(): void
+    {
+        $provider = new class implements DestinationProvider {
+            public ?string $limit = null;
+
+            public function id(): string
+            {
+                return 'webdav';
+            }
+
+            public function send(ShareableFile $file, array $params): DestinationResult
+            {
+                $this->limit = (string) ini_get('max_execution_time');
+
+                return DestinationResult::success('Synaplan/a.txt');
+            }
+        };
+        set_time_limit(35);
+        try {
+            $this->delivery([$this->connection(7, 'My cloud', ['channel' => 'nextcloud'])], $provider)->send(1, [['path' => __FILE__]]);
+        } finally {
+            set_time_limit(0);
+        }
+
+        self::assertSame('0', $provider->limit);
+    }
+
     public function testFailsWhenNoFolderIsConnected(): void
     {
         $result = $this->delivery([])->send(1, [['path' => '/tmp/x.png', 'name' => 'x.png']]);

@@ -302,8 +302,10 @@ final readonly class WebDavClient
                 if ($chunk->isFirst() || $chunk->isLast()) {
                     return $response;
                 }
-                // "102 Processing": the server is still at work.
-                $movedAt = microtime(true);
+                if (null !== $chunk->getInformationalStatus()) {
+                    // "102 Processing": the server is still at work.
+                    $movedAt = microtime(true);
+                }
             }
         }
         $response->cancel();
