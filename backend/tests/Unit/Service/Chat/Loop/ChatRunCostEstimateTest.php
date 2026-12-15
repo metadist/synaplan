@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Chat\Loop;
 
+use App\AI\Interface\ChatProviderInterface;
 use App\Entity\Model;
 use App\Service\Chat\Loop\ChatRunAllowance;
 use App\Service\Chat\Loop\ChatRunCostEstimate;
@@ -29,6 +30,21 @@ final class ChatRunCostEstimateTest extends TestCase
         $state->messages[] = ['role' => 'tool', 'tool_call_id' => 'c1', 'name' => 'web_search', 'content' => str_repeat('b', 2_000)];
 
         self::assertSame(6_000 + 30_000, ChatRunCostEstimate::wrapUp($state));
+    }
+
+    public function testTheNextWorkingCallCostsTheTranscriptNowPlusWhatTheLastCallWrote(): void
+    {
+        $state = $this->state(str_repeat('a', 1_000));
+        $state->rates = new ChatRunRates(2.0, 30_000);
+        self::assertSame(0, ChatRunCostEstimate::next($state));
+
+        // The last call sent 1,000 characters ($0.002) and wrote for $0.008.
+        $state->lastCallMicro = 10_000;
+        $state->lastCallChars = 1_000;
+        $state->messages[] = ['role' => 'tool', 'tool_call_id' => 'c1', 'name' => 'web_search', 'content' => str_repeat('b', 2_000)];
+
+        // Only the input grows with the transcript: 3,000 characters, then the same writing.
+        self::assertSame(6_000 + 8_000, ChatRunCostEstimate::next($state));
     }
 
     public function testTheWrapUpCostsAtLeastTheDearestCallSoFar(): void
@@ -61,12 +77,23 @@ final class ChatRunCostEstimateTest extends TestCase
         $rates = ChatRunRates::of($model, 10.0);
 
         self::assertNotNull($rates);
-        // 40,000 characters are 10,000 tokens in ($0.03) and 2,000 out ($0.03), plus 10 %.
-        self::assertSame(66_000, $rates->call(40_000));
+        // 40,000 characters are 10,000 tokens in ($0.03) and 4,096 out ($0.06144), plus 10 %.
+        self::assertSame(100_584, $rates->call(40_000));
         self::assertEquals($rates, ChatRunRates::decode($rates->encode()));
         self::assertNull(ChatRunRates::of(null, 10.0));
         self::assertNull(ChatRunRates::of(new Model(), 10.0));
         self::assertNull(ChatRunRates::decode(['in' => 'x', 'answer' => 1]));
+    }
+
+    public function testAWrapUpThatThinksAndWritesLongStaysWithinItsEstimate(): void
+    {
+        $rates = ChatRunRates::of((new Model())->setPriceIn(3.0)->setInUnit('per1M')->setPriceOut(15.0)->setOutUnit('per1M'), 0.0);
+
+        self::assertNotNull($rates);
+        // The walk of PJ80: a wrap-up wrote 3,300 tokens, thinking included, against 2,000 estimated.
+        self::assertGreaterThanOrEqual((int) ceil(3_300 * 15.0), $rates->answerMicro);
+        // The most a provider writes when the call names no limit.
+        self::assertSame(ChatProviderInterface::DEFAULT_MAX_COMPLETION_TOKENS, ChatRunRates::ANSWER_TOKENS);
     }
 
     public function testTheRatesReadThePriceUnitLikeBilling(): void
@@ -98,9 +125,9 @@ final class ChatRunCostEstimateTest extends TestCase
 
         self::assertNotNull($before);
         self::assertNotNull($after);
-        // 2,000 answer tokens at $10 and at $20 per 1M.
-        self::assertSame(20_000, $before->answerMicro);
-        self::assertSame(40_000, $after->answerMicro);
+        // 4,096 answer tokens at $10 and at $20 per 1M.
+        self::assertSame(40_960, $before->answerMicro);
+        self::assertSame(81_920, $after->answerMicro);
         self::assertEqualsWithDelta(2 * $before->inMicroPerChar, $after->inMicroPerChar, 1e-9);
     }
 

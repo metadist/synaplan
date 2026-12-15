@@ -35,10 +35,10 @@ final class ChatRunGuardsTest extends ChatLoopCase
 
     public function testACostLimitEndsWithAnAnswerThatSaysWhy(): void
     {
-        // 0.05 per run; each working call costs 0.02.
+        // $0.05 left; each call costs $0.02. A second working call would leave
+        // too little for the wrap-up after it, so the run wraps up instead.
         $model = $this->model(new ScriptedChatRunModel(
             $this->search('a'),
-            $this->search('b'),
             new ChatRunReply('The release fixed the login.', [], self::CALL_COST),
         ));
         $state = $this->open();
@@ -51,13 +51,13 @@ final class ChatRunGuardsTest extends ChatLoopCase
         self::assertSame(ChatRunStatus::BudgetUsed, $stored->status);
         self::assertSame(ChatRunEnd::PayerEmpty, $stored->wrapUp);
         self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::PayerEmpty, 'de')."\n\nThe release fixed the login.", $stored->answer);
-        // Two working calls, then the wrap-up instead of the third.
-        self::assertCount(3, $model->calls);
-        self::assertSame([], $model->calls[2]['tools']);
-        $last = $model->calls[2]['messages'][\count($model->calls[2]['messages']) - 1];
+        // One working call, then the wrap-up instead of the second.
+        self::assertCount(2, $model->calls);
+        self::assertSame([], $model->calls[1]['tools']);
+        $last = $model->calls[1]['messages'][\count($model->calls[1]['messages']) - 1];
         self::assertSame(ChatRunWrapUp::instruction(ChatRunEnd::PayerEmpty), $last['content']);
-        // Past the limit by at most the one wrap-up call.
-        self::assertLessThanOrEqual(50_000 + self::CALL_COST, $stored->costMicro);
+        // Calls that cost what was estimated stay within what is left.
+        self::assertLessThanOrEqual(50_000, $stored->costMicro);
         self::assertContains(ChatRunEvents::WRAP_UP, $this->eventNames($state->runId));
     }
 
@@ -121,8 +121,8 @@ final class ChatRunGuardsTest extends ChatLoopCase
         // It works with the 20 cents instead of stopping at once.
         self::assertGreaterThanOrEqual(8, $calls);
         self::assertGreaterThanOrEqual(150_000, $cost);
-        // And stays within what is left, give or take the one wrap-up call.
-        self::assertLessThanOrEqual(200_000 + self::CALL_COST, $cost);
+        // And stays within what is left: each working call leaves room for the wrap-up.
+        self::assertLessThanOrEqual(200_000, $cost);
     }
 
     public function testARunSpendsPastWhatTheOldShareOfTenPercentAllowedAndGoesOn(): void
@@ -170,7 +170,8 @@ final class ChatRunGuardsTest extends ChatLoopCase
             new ChatRunReply('Here is what I have: the login was fixed.', [], self::CALL_COST),
         ));
         $state = $this->open();
-        $this->leftThisMonth(70_000, $state);
+        // Room for two working calls with the wrap-up after them; told to finish up before the third.
+        $this->leftThisMonth(90_000, $state);
 
         $this->drain();
 
@@ -189,7 +190,8 @@ final class ChatRunGuardsTest extends ChatLoopCase
             new ChatRunReply($this->answerText(), [], 30_000),
         ));
         $state = $this->open();
-        $this->leftThisMonth(70_000, $state);
+        // The second call still fits without the nudge; after it the run is at the limit.
+        $this->leftThisMonth(80_000, $state);
 
         $this->drain();
 

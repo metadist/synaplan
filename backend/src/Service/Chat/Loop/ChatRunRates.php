@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\AI\Interface\ChatProviderInterface;
 use App\Entity\Model;
 use App\Model\ScheduledPriceSteps;
 use App\Service\Usage\CostCalculationService;
@@ -18,8 +19,12 @@ use Symfony\Component\Clock\Clock;
  */
 final readonly class ChatRunRates
 {
-    /** The answer length a wrap-up is assumed to write. */
-    public const ANSWER_TOKENS = 2_000;
+    /**
+     * The answer a wrap-up is assumed to write: the most a provider writes
+     * when the call names no limit, thinking included. A shorter guess let a
+     * wrap-up that thinks and writes long pass what was left of the month.
+     */
+    public const ANSWER_TOKENS = ChatProviderInterface::DEFAULT_MAX_COMPLETION_TOKENS;
 
     private const CHARS_PER_TOKEN = 4;
     private const MICRO = 1_000_000;

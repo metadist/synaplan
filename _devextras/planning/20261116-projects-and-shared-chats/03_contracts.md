@@ -67,7 +67,8 @@ plan §4.
 limit   = spent + what the payer has left of the monthly budget now   re-read before every call
           (§0 #170: no share per answer; no monthly budget, no limit)
 reserve = max(estimated wrap-up call, limit × LOOP.WRAPUP_RESERVE_PERCENT / 100)
-          estimated wrap-up = transcript now as input + an answer of 2,000 tokens,
+          estimated wrap-up = transcript now as input + an answer of 4,096 tokens
+          (the most a provider writes when the call names no limit, thinking included),
           at the model's price with markup (fixed at the start), at least the
           dearest call so far; without a price, the last call scaled to the transcript
 before the long answer starts (the first call, in the request):
@@ -76,11 +77,13 @@ before the long answer starts (the first call, in the request):
                                                    the monthly budget is nearly used
 before every model call of the run:
     payer's budget already used up             ──► end at once, no call (budget_used)
-    spent + reserve ≥ limit                    ──► wrap-up call, payer_empty;
+    spent + next working call + reserve ≥ limit ──► wrap-up call, payer_empty;
+                                                   (next = transcript now as input +
+                                                   what the last call wrote)
                                                    a written answer in the last reply
                                                    (500+ chars, only plan updates)
                                                    is delivered without that call
-    spent + reserve ≥ 80 % of limit            ──► once: "nearly used, finish up";
+    spent + next + reserve ≥ 80 % of limit     ──► once: "nearly used, finish up";
                                                    text without tools after it is
                                                    the answer
 each working call while a limit applies:
@@ -88,9 +91,10 @@ each working call while a limit applies:
 ```
 
 A run may spend all that is left of the month (§0 #170): with $10 a month
-and $0.20 left, it works with the $0.20 and wraps up near its end. It may
-go past what is left by the wrap-up call: an answer longer than the 2,000
-tokens of the estimate costs more (walk of PJ80: $0.07 left, $0.13 spent).
+and $0.20 left, it works with the $0.20 and wraps up near its end. Each
+working call leaves room for the wrap-up after it, so a run goes past what
+is left only when a call costs more than its estimate (walk of PJ80:
+$0.152 left, $0.155 spent).
 `cost_limit` stays readable for runs stored before #170; no run ends with
 it now.
 

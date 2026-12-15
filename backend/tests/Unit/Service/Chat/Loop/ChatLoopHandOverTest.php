@@ -122,8 +122,8 @@ final class ChatLoopHandOverTest extends ChatLoopCase
 
     public function testABudgetThatCannotPayForALongAnswerAnswersWithoutToolsAndSaysWhy(): void
     {
-        // One call of this model costs about $0.033; what is left covers that, not the reserve too.
-        $this->budget->leftMicro = 50_000;
+        // One call of this model costs about $0.062; what is left covers that, not the reserve too.
+        $this->budget->leftMicro = 100_000;
 
         $call = $this->turn()->prepare($this->chatTurn(), $this->choice($this->priced()), $this->messages(), ['previous_response_id' => 'resp_1'], $this->options());
 
@@ -136,7 +136,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
 
     public function testABudgetThatPaysForTheFirstCallAndTheReserveStartsTheLoop(): void
     {
-        $this->budget->leftMicro = 80_000;
+        $this->budget->leftMicro = 150_000;
 
         $call = $this->turn()->prepare($this->chatTurn(), $this->choice($this->priced()), $this->messages(), [], $this->options());
 

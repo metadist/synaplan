@@ -16,9 +16,11 @@ use App\Entity\User;
  * A plan without a monthly budget has no cost limit; circle detection and
  * Stop still end a stuck run.
  *
- * Past 80 % the model is told once to finish up. When spent plus reserve
- * reach the limit the run wraps up instead of making another working call:
- * it may go past the limit by at most that one call. A budget already used
+ * A working call is made only when it leaves the reserve: spent, the next
+ * working call ({@see ChatRunCostEstimate::next()}) and the reserve stay
+ * under the limit. Past 80 % of that the model is told once to finish up;
+ * at the limit the run wraps up instead of making the working call. It goes
+ * past the limit only when a call costs more than its estimate. A budget already used
  * up (another chat spent it meanwhile) pays for nothing more: the run ends
  * at once.
  *
@@ -50,7 +52,9 @@ final readonly class ChatRunCostGuard
         }
         $limit = $state->costMicro + $room;
         $reserve = $this->reserve(ChatRunCostEstimate::wrapUp($state), $limit);
-        $planned = $state->costMicro + $reserve;
+        // The wrap-up call itself only needs its reserve.
+        $next = ChatRunState::MODE_WRAP_UP === $state->mode ? 0 : ChatRunCostEstimate::next($state);
+        $planned = $state->costMicro + $next + $reserve;
         if ($planned >= $limit) {
             return new ChatRunCostCheck(ChatRunEnd::PayerEmpty, $limit, true);
         }
