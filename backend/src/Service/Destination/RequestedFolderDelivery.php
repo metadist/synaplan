@@ -79,7 +79,7 @@ final readonly class RequestedFolderDelivery
                 'ok' => false,
                 // A linked cloud that is only read has a name too, but no connection.
                 'message' => $this->hasFolderChannel($ownerId)
-                    ? 'no folder with this name takes files — add it under Settings → Connections'
+                    ? sprintf('no folder named "%s" takes files — add it under Settings → Connections', PlannerChannelCatalog::sanitize((string) $channel))
                     : 'no folder is connected — add one under Settings → Connections',
                 'sent' => 0,
                 'connection' => null,

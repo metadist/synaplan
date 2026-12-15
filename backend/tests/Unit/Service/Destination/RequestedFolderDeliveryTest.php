@@ -120,7 +120,7 @@ final class RequestedFolderDeliveryTest extends TestCase
         $result = $delivery->send(1, [['path' => '/tmp/x', 'name' => 'x.txt']], 'nextcloud');
 
         self::assertFalse($result['ok']);
-        self::assertSame('no folder with this name takes files — add it under Settings → Connections', $result['message']);
+        self::assertSame('no folder named "nextcloud" takes files — add it under Settings → Connections', $result['message']);
     }
 
     /**
