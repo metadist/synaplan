@@ -1,6 +1,6 @@
 import {
   GetApiConfigModelsListResponseSchema,
-  GetApiConfigRoutingPlannerModelGetResponseSchema,
+  GetApiConfigRoutingSummaryModelGetResponseSchema,
   PostApiConfigModelsDefaultsSaveResponseSchema,
 } from '@/generated/api-schemas'
 import type { AIModel, Capability, ProviderAvailability } from '@/types/ai-models'
@@ -98,14 +98,14 @@ export interface ResetDefaultsResponse {
   defaults: Record<string, number>
 }
 
-export type PlannerModelResponse = z.infer<typeof GetApiConfigRoutingPlannerModelGetResponseSchema>
+export type SummaryModelResponse = z.infer<typeof GetApiConfigRoutingSummaryModelGetResponseSchema>
 
 /**
  * Legacy admin endpoint for the leftover DEFAULTMODEL.SUMMARIZE slot.
  * Runtime no longer reads that slot — summaries use Text Analytics (ANALYZE).
  */
-export const getSummaryModel = async (): Promise<PlannerModelResponse> => {
-  return httpClient<PlannerModelResponse>('/api/v1/config/routing/summary-model')
+export const getSummaryModel = async (): Promise<SummaryModelResponse> => {
+  return httpClient<SummaryModelResponse>('/api/v1/config/routing/summary-model')
 }
 
 /**
