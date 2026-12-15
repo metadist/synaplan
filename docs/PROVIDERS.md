@@ -90,6 +90,16 @@ kernel with a fixture plugin that contains only a provider class
 every table above, that `GET /api/v1/ai/providers` lists it, and that the
 exported OpenAPI spec did not change.
 
+## Prompt caching
+
+An adapter that talks to a provider with a routing key for its prompt cache
+sends the value of `PromptCacheKey::from($options)` and nothing else: callers
+set the key, and the AI pipeline has already replaced it with an opaque value
+that holds no chat id. A provider that caches only at explicit markers adds
+them where `AnthropicPromptCache` does. Read the cached and written token
+counts from the usage block so `CachePriceResolver` can bill them. The layout
+and the rules are in [PROMPT_CACHING.md](PROMPT_CACHING.md).
+
 ## A provider with its own wire format
 
 Without `--openai-compatible` the scaffold stops: there is no template for

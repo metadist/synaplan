@@ -4,6 +4,7 @@ namespace App\Tests\Unit;
 
 use App\AI\Exception\ProviderException;
 use App\AI\Exception\StructuredOutputViolationException;
+use App\AI\Provider\PromptCacheKey;
 use App\AI\Service\AiFacade;
 use App\AI\StructuredOutput\StructuredOutputConfig;
 use App\AI\StructuredOutput\StructuredOutputRecovery;
@@ -694,6 +695,47 @@ class MessageSorterTest extends TestCase
         $sorter->classify(['BTEXT' => 'hello', 'BLANG' => 'en', 'BTOPIC' => ''], [], null);
 
         $this->assertGreaterThanOrEqual(2048, $options['max_tokens'] ?? 0);
+    }
+
+    public function testTheSortingCallOfAChatCarriesItsOwnCacheKeyAndNoneWithoutAChat(): void
+    {
+        $aiFacade = $this->createMock(AiFacade::class);
+        $promptRepository = $this->createMock(PromptRepository::class);
+        $prompt = $this->createMock(Prompt::class);
+        $prompt->method('getPrompt')->willReturn('SORT. Topics: [DYNAMICLIST] Keys: [KEYLIST] Langs: [LANGLIST]');
+        $promptRepository->method('findByTopic')->willReturn($prompt);
+        $promptRepository->method('getAllTopics')->willReturn(['general']);
+        $promptRepository->method('getTopicsWithDescriptions')->willReturn([['topic' => 'general', 'description' => 'catch-all']]);
+
+        $sent = [];
+        $aiFacade->method('chat')->willReturnCallback(
+            function (array $messages, ?int $userId, array $opts) use (&$sent): array {
+                $sent[] = ['system' => $messages[0]['content'], 'options' => $opts];
+
+                return ['content' => '{"BTOPIC":"general","BLANG":"en"}', 'provider' => 'groq'];
+            }
+        );
+
+        $sorter = new MessageSorter(
+            $aiFacade,
+            $promptRepository,
+            $this->createMock(ModelConfigService::class),
+            $this->createMock(PromptService::class),
+            $this->createMock(RateLimitService::class),
+            $this->createMock(EntityManagerInterface::class),
+            $this->createMock(LoggerInterface::class),
+            $this->createMock(DiscordNotificationService::class),
+            $this->alwaysOnStructuredOutputConfig(),
+        );
+
+        $sorter->classify(['BTEXT' => 'hello', 'BLANG' => 'en', 'BTOPIC' => ''], [], null, 42);
+        $sorter->classify(['BTEXT' => 'and now?', 'BLANG' => 'en', 'BTOPIC' => ''], [], null, 42);
+        $sorter->classify(['BTEXT' => 'hello', 'BLANG' => 'en', 'BTOPIC' => ''], [], null);
+
+        $this->assertSame(PromptCacheKey::forChatStep(42, PromptCacheKey::STEP_SORT), PromptCacheKey::from($sent[0]['options']));
+        $this->assertSame(PromptCacheKey::from($sent[0]['options']), PromptCacheKey::from($sent[1]['options']));
+        $this->assertSame($sent[0]['system'], $sent[1]['system'], 'the sorter prompt is one cacheable prefix');
+        $this->assertNull(PromptCacheKey::from($sent[2]['options']));
     }
 
     /**
