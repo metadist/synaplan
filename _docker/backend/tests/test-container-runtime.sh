@@ -924,6 +924,28 @@ else
     echo "FAIL: the watchdog was not restarted (starts=${started})" >&2
 fi
 
+echo "Case 14: a dev start without APP_SECRET writes one, and nothing else is touched"
+eval "$(sed -n '/^ensure_dev_app_secret() {$/,/^}$/p' "$ENTRYPOINT")"
+
+# Usage: app_secret_lines <APP_ENV> <content of .env> [content of .env.local]
+# Prints how many usable secrets .env holds afterwards.
+SECRET_ENV="$TMP_DIR/secret.env"
+app_secret_lines() {
+    printf '%s' "$2" > "$SECRET_ENV"
+    printf '%s' "${3:-}" > "$SECRET_ENV.local"
+    (unset APP_SECRET; APP_ENV="$1" ensure_dev_app_secret "$SECRET_ENV" > /dev/null)
+    grep -cE '^APP_SECRET=[0-9a-f]{64}$' "$SECRET_ENV"
+}
+
+assert_eq 1 "$(app_secret_lines dev '')" "an empty .env gets a random APP_SECRET"
+assert_eq 1 "$(app_secret_lines dev 'GROQ_API_KEY=fake')" "a .env with only a provider key gets one too"
+assert_contains "GROQ_API_KEY=fake" "$SECRET_ENV" "the provider key stays"
+assert_eq 0 "$(app_secret_lines dev 'APP_SECRET=mine')" "an APP_SECRET in .env is kept"
+assert_eq 0 "$(app_secret_lines dev '' 'APP_SECRET=mine')" "an APP_SECRET in .env.local is kept"
+assert_eq 0 "$(app_secret_lines prod '')" "production never gets a generated APP_SECRET"
+assert_eq 1 "$(grep -c '^ensure_dev_app_secret /var/www/backend/.env$' "$ENTRYPOINT")" \
+    "the entrypoint calls it for backend/.env"
+
 TOTAL=$((PASS + FAIL))
 echo "${PASS}/${TOTAL} assertions passed"
 [ "$FAIL" -eq 0 ]

@@ -190,6 +190,24 @@ if [ -n "$EXPECTED_OWNER" ]; then
     fi
 fi
 
+# A new checkout has no APP_SECRET, and without one every request fails. The dev
+# stack therefore writes a random one to .env, where the worker finds it too.
+# Production never gets one here: it has to bring its own.
+ensure_dev_app_secret() {
+    local env_file="$1" secret
+    if [ "${APP_ENV:-prod}" != "dev" ] || [ -n "${APP_SECRET+x}" ]; then
+        return 0
+    fi
+    if grep -qsE '^[[:space:]]*(export[[:space:]]+)?APP_SECRET=' \
+        "$env_file" "$env_file.local" "$env_file.dev" "$env_file.dev.local"; then
+        return 0
+    fi
+    secret="$(od -vAn -N 32 -tx1 < /dev/urandom | tr -d ' \n')"
+    printf '\nAPP_SECRET=%s\n' "$secret" >> "$env_file"
+    echo "🔑 Wrote a random APP_SECRET to backend/.env. Keep it: provider keys saved in the app cannot be read without it."
+}
+ensure_dev_app_secret /var/www/backend/.env
+
 # Source .env file as defaults (existing env vars from docker-compose take precedence)
 if [ -f /var/www/backend/.env ]; then
     echo "📄 Loading defaults from .env file (existing env vars take precedence)..."
