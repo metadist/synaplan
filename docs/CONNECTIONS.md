@@ -106,7 +106,8 @@ in subfolders. Dropbox only takes files.
 - A file may have up to 100 MB. Its upload may take up to 150 seconds, or 80
   seconds when you save it with the button in the browser. Several files share
   one limit: 15 minutes when a task runs in the background, otherwise at most four.
-  A server that stays silent for 20 seconds ends the upload earlier.
+  A server that stays silent for 20 seconds (Dropbox: 30) ends the upload
+  earlier.
 - Name conflicts are resolved by renaming (`report (2).docx`) by default;
   `overwrite` can be set in the connection config.
 - HTTPS is required, redirects are not followed, and private/reserved network
@@ -122,7 +123,8 @@ in subfolders. Dropbox only takes files.
   *unauthorized* (and sets the connection to needs-reattention), a full server
   *quota exceeded*, a deleted folder *not found*, a server that does not answer
   or an upload that takes too long *unreachable*. After that, the remaining
-  files are not tried, and the answer says how many were saved.
+  files are not tried (Dropbox: they are, while time is left), and the answer
+  says how many were saved.
 
 ## CalDAV calendar (event delivery)
 
