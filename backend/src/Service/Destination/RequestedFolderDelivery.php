@@ -104,9 +104,10 @@ final readonly class RequestedFolderDelivery
     private static function cloudNamedIn(string $text): ?string
     {
         // The first place after the verb: "save it to my Dropbox, the original
-        // is in my Nextcloud". "Not to Nextcloud" is no place.
+        // is in my Nextcloud". "Not to Nextcloud" is no place, and "don't
+        // save it to Nextcloud" no request.
         $place = '(?<!\bnot\s|\bnicht\s)\b(?:to|into|in|on|im|ins|auf|nach|en|a\s+mi|dans|sur)\s+(?:\p{L}+\s+){0,2}?'.self::CLOUD_NAMES;
-        if (1 === preg_match('/\b(?:save|put|store|upload|lege|speicher|guarda)\b.*?'.$place.'/isu', $text, $named)) {
+        if (1 === preg_match('/(?<!n\'t\s|n’t\s|\bnot\s|\bnever\s)\b(?:save|put|store|upload|lege|speicher|guarda)\b.*?'.$place.'/isu', $text, $named)) {
             $cloud = $named['cloud'];
         } elseif (preg_match_all('/'.self::CLOUD_NAMES.'/iu', $text, $named)) {
             $cloud = $named['cloud'][array_key_last($named['cloud'])];

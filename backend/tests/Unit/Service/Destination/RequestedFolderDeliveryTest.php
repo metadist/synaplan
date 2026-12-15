@@ -244,6 +244,8 @@ final class RequestedFolderDeliveryTest extends TestCase
         yield 'the source, then a folder of the target' => ['Nimm das Logo in meiner Nextcloud und lege das Bild im Dropbox-Ordner ab', ['nextcloud', 'dropbox'], 1];
         yield 'one ruled out before the target' => ['Lege es nicht in Nextcloud sondern Dropbox', ['nextcloud', 'dropbox'], 1];
         yield 'one ruled out, then the place' => ['Save it not to Nextcloud but to my Dropbox', ['nextcloud', 'dropbox'], 1];
+        yield 'a request that is ruled out' => ["Don't save it to Dropbox, save it to my Nextcloud.", ['nextcloud', 'dropbox'], 2];
+        yield 'ruled out with one verb' => ['Do not save it to Dropbox but to Nextcloud', ['nextcloud', 'dropbox'], 2];
         yield 'a cloud of their own' => ['Save it to a folder on my own cloud', ['nextcloud'], null];
         yield 'no word before the cloud' => ["Nextcloud'a kaydet", ['dropbox', 'nextcloud'], 2];
         yield 'the first of two Nextclouds' => ['save it to my Nextcloud', ['second', 'nextcloud'], 2];
