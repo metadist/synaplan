@@ -359,6 +359,7 @@ final class DocumentEditCoordinatorTest extends TestCase
     {
         yield 'nothing' => ['', '__FILE_GENERATED__:workbook.xlsx'];
         yield 'a sentence' => ['Die Tabelle ist fertig.', "__FILE_GENERATED__:workbook.xlsx\n\nDie Tabelle ist fertig."];
+        yield 'the envelope with a placeholder' => ['{"BFILEPATH":"berlin.xlsx","BFILETEXT":"","BSUMMARY":"...","BEXPORT":null}', '__FILE_GENERATED__:workbook.xlsx'];
         yield 'the envelope with a note' => [
             '{"BFILEPATH":"berlin.xlsx","BFILETEXT":"","BSUMMARY":"Die Tabelle ist fertig.","BEXPORT":null}',
             "__FILE_GENERATED__:workbook.xlsx\n\nDie Tabelle ist fertig.",
@@ -366,20 +367,30 @@ final class DocumentEditCoordinatorTest extends TestCase
     }
 
     /**
-     * The rounds ran out with half the blocks in place: the file would look
-     * finished and miss the rest, so the one-shot way writes it instead.
+     * The file would look finished and miss the rest, so the one-shot way
+     * writes it instead.
      */
-    public function testANewWordFileTheRoundsDidNotSufficeForIsLeftToTheOneShotWay(): void
+    #[DataProvider('unfinishedRuns')]
+    public function testANewWordFileTheToolsLeftHalfDoneIsLeftToTheOneShotWay(string $said, bool $finished): void
     {
         $loop = $this->createStub(ChatToolLoop::class);
-        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session): ChatToolLoopResult {
+        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session) use ($said, $finished): ChatToolLoopResult {
             unset($messages);
             self::insertTitle($session);
 
-            return new ChatToolLoopResult('', $session, finished: false);
+            return new ChatToolLoopResult($said, $session, finished: $finished);
         });
 
         self::assertNull($this->storingNothing($loop)->run([], $this->wordRequest(), []));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function unfinishedRuns(): iterable
+    {
+        yield 'the rounds ran out' => ['', false];
+        yield 'the next tool calls are in the closing envelope' => ['{"BFILEPATH":"offer.docx","BFILETEXT":"Let me call insert_block for the table.","BSUMMARY":"...","BEXPORT":null}', true];
     }
 
     /** The chat could only say that the file failed, or show an empty answer. */

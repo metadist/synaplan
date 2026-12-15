@@ -151,7 +151,7 @@ final readonly class DocumentEditCoordinator
                 'DocumentEditCoordinator: tool loop kept only part of the provided text; the Word file uses the full text from the request',
             );
         } elseif (self::isHalfAWordFile($loopResult, $session)) {
-            $this->logger->warning('DocumentEditCoordinator: the tool loop ran into a limit before the new Word file was complete, falling back');
+            $this->logger->warning('DocumentEditCoordinator: the tool loop ended before the new Word file was complete, falling back');
 
             return null;
         }
@@ -416,20 +416,35 @@ final readonly class DocumentEditCoordinator
         }
         $body = trim(FileGenerationEnvelope::extract($content)['content'] ?? '');
 
-        return '' === $body
-            || 1 === preg_match('/^(?:#[^\n]*\s+)*(?:\.{3}|…)$/u', $body)
-            || 1 === preg_match('/<tool_call>|\b(?:insert_block|set_cells|add_slide)\b/', $body);
+        return '' === $body || self::isPlaceholder($body) || self::holdsToolCalls($body);
+    }
+
+    /** "..." alone or under headings. */
+    private static function isPlaceholder(string $text): bool
+    {
+        return 1 === preg_match('/^(?:#[^\n]*+\s++)*+(?:\.{3}|…)$/u', $text);
+    }
+
+    private static function holdsToolCalls(string $text): bool
+    {
+        return 1 === preg_match('/<tool_call>|\b(?:insert_block|set_cells|add_slide)\b/', $text);
     }
 
     /**
      * A limit ended the loop while the model still added blocks to a new Word
-     * file. It would look finished and miss the rest, so the classic envelope
+     * file, or the model wrote its next tool calls into the closing envelope.
+     * The file would look finished and miss the rest, so the classic envelope
      * writes the whole document in one answer. Only Word: the envelope has no
      * charts for a workbook, and a deck takes few steps.
      */
     private static function isHalfAWordFile(ChatToolLoopResult $result, DocumentSession $session): bool
     {
-        return !$result->finished && null === $session->fileId && null !== $session->word();
+        if (null !== $session->fileId || null === $session->word()) {
+            return false;
+        }
+
+        return !$result->finished
+            || (FileGenerationEnvelope::hasSignature($result->content) && self::holdsToolCalls($result->content));
     }
 
     /**
@@ -441,6 +456,7 @@ final readonly class DocumentEditCoordinator
     private static function replyText(string $said, ?File $newFile, string $summary): string
     {
         $note = FileGenerationEnvelope::hasSignature($said) ? FileGenerationEnvelope::changeNote($said) : trim($said);
+        $note = self::isPlaceholder($note) ? '' : $note;
         if (null !== $newFile) {
             return FileGenerationEnvelope::storedReply($newFile->getFileName(), $note);
         }
