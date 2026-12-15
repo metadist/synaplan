@@ -149,7 +149,7 @@ final class DocumentEditCoordinatorTest extends TestCase
         );
 
         self::assertNotNull($result);
-        self::assertSame("__FILE_GENERATED__:document.docx\n\nshort summary", $result->content);
+        self::assertSame("__FILE_GENERATED__:Reiseplan_Rio_de_Janeiro_Nova_Odessa_Copacabana.docx\n\nshort summary", $result->content);
         self::assertInstanceOf(WordModel::class, $captured);
         $text = (new DocumentTextProjector())->project($captured);
         self::assertStringContainsString('Überblick', $text);
