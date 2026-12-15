@@ -222,10 +222,10 @@ class ModelConfigServiceTest extends TestCase
         $this->assertEquals($expectedModelId, $result);
     }
 
-    /** The planner, reader and checker are instance settings (§0 #20): a member's row is not read. */
+    /** The planner is an instance setting (§0 #20): a member's row is not read. */
     public function testGetDefaultModelIgnoresAPersonalRowForAnInstanceSlot(): void
     {
-        foreach (['PLAN', 'READ', 'VERIFY'] as $slot) {
+        foreach (['PLAN'] as $slot) {
             $configs = $this->createMock(ConfigRepository::class);
             $configs->method('findOneBy')->willReturnCallback(function (array $criteria): Config {
                 self::assertSame(0, $criteria['ownerId'], 'only the instance row is read');
@@ -254,10 +254,10 @@ class ModelConfigServiceTest extends TestCase
         );
         $service = new ModelConfigService($this->configRepository, $this->modelRepository, $this->userRepository, $this->cache, $this->providerRegistry, $this->ollamaModelInventory, $this->modelHealthRepository, new NullLogger(), $resolver);
 
-        foreach (['PLAN', 'READ', 'VERIFY', 'CHAT'] as $slot) {
+        foreach (['PLAN', 'CHAT'] as $slot) {
             $this->assertSame(99, $service->getDefaultModel($slot, 1), $slot);
         }
-        $this->assertSame(['PLAN' => false, 'READ' => false, 'VERIFY' => false, 'CHAT' => true], $asked);
+        $this->assertSame(['PLAN' => false, 'CHAT' => true], $asked);
     }
 
     public function testGetDefaultModelReturnsNullWhenNotFound(): void

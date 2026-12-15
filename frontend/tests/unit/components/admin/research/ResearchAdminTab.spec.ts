@@ -20,9 +20,6 @@ const off = () => ({
   envLocked: false,
   autoEnabled: true,
   webSearchAvailable: true,
-  readingModelId: null,
-  checkingModelId: null,
-  models: [{ id: 3, name: 'Atlas', available: true, reason: null }],
   limits: { maxActiveRuns: 5, maxActiveThorough: 1 },
   budgets: {
     quick: { searches: 2, sources: 4, minutes: 1, costCap: 0.1 },
@@ -161,7 +158,7 @@ describe('ResearchAdminTab', () => {
     })
   })
 
-  it('sends a model only when it changed', async () => {
+  it('sends only what changed and names where the research models come from', async () => {
     const view = {
       ...off(),
       budgets: {
@@ -187,6 +184,10 @@ describe('ResearchAdminTab', () => {
     }
     expect(body).not.toHaveProperty('readingModelId')
     expect(body).not.toHaveProperty('checkingModelId')
+    expect(wrapper.find('select').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="research-admin-models-note"]').text()).toContain(
+      'Choosing a topic'
+    )
     expect(body.budgets).not.toHaveProperty('auto')
     expect(wrapper.find('[data-testid="section-unsaved-bar"]').exists()).toBe(false)
     expect(useNotification().notifications.value.at(-1)).toMatchObject({

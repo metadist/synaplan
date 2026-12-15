@@ -54,19 +54,17 @@ final class ResearchAdminController extends AbstractController
     #[OA\Put(
         path: '/api/v1/admin/research',
         operationId: 'putAdminResearch',
-        summary: 'Change the research switch, models or limits',
+        summary: 'Change the research switch or limits',
         security: [['Bearer' => []]],
         tags: ['Admin Research']
     )]
     #[OA\RequestBody(
         required: true,
-        description: 'Send only what changes. A left-out value keeps what is stored; 0 or null resets a model to the recommended one.',
+        description: 'Send only what changes. A left-out value keeps what is stored.',
         content: new OA\JsonContent(
             properties: [
                 new OA\Property(property: 'enabled', type: 'boolean', example: true),
                 new OA\Property(property: 'autoEnabled', description: 'Refused with research_off while research is off', type: 'boolean', example: true),
-                new OA\Property(property: 'readingModelId', type: 'integer', nullable: true, example: 12),
-                new OA\Property(property: 'checkingModelId', type: 'integer', nullable: true, example: 0),
                 new OA\Property(property: 'limits', type: 'object', properties: [
                     new OA\Property(property: 'maxActiveRuns', type: 'integer', minimum: 1, maximum: 100, example: 5),
                     new OA\Property(property: 'maxActiveThorough', type: 'integer', minimum: 0, maximum: 10, example: 1),

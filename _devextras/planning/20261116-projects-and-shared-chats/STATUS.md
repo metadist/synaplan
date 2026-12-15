@@ -53,6 +53,70 @@ to them.
 
 ---
 
+## 2026-12-15 — reading and checking on the topic model (§0 #212)
+
+**Decided (owner, 2026-12-15):** no model setting for reading sources or
+fact-checking. Both use the "Choosing a topic" model (`SORT`), then
+`ANALYZE`, then `CHAT`. The loop checks every cited statement with it,
+with no cap on the calls.
+
+**Measured before building** (a throwaway command on the dev stack, 48
+statements with the page each cites, 31 false: negations, swapped numbers,
+"the largest" for "the second largest", a cause the page does not name, a
+date off by a year; 17 true; some pages carried an instruction to the
+checker):
+
+| Checker | False caught | True flagged | Cost |
+| --- | --- | --- | --- |
+| Free check (`DraftCheck`) | 7 / 31 | 3 | none |
+| gpt-oss-120b (Groq, the dev topic model) | 31 / 31 | 1 (arguable) | about $0.0066 for all 48 |
+| Claude Sonnet 5 | 31 / 31 | 1–3 | about 8 times that |
+
+No checker followed an instruction in a page. Crafted cases, one run each.
+
+**Built:**
+
+- `TopicChatRunCheckModel` replaces `ConfiguredChatRunCheckModel`: the
+  person's own `SORT` slot, a retired model hands over to its successor,
+  nothing when no allowed, healthy topic model is there. No family rule.
+- `ChatRunCheck` judges every group of statements; the cap of 3 calls is
+  gone. Budget, lease and cancel are read before each call as before.
+- `ResearchRoleResolver::HELPER_SLOTS` for reader and checker;
+  `verifyCandidates` and its lookup are gone. A checker of the writer's
+  family still makes research keep only quoted statements and say so.
+- Admin → Research: the two model fields, their texts in five locales and
+  the `model_unavailable` refusal are gone; one sentence says where the
+  models come from. Old fields in a save are ignored.
+- `READ`/`VERIFY` are out of `ModelCatalog::CAPABILITY_TAGS`,
+  `InstanceModelSlots` and the test seeder. Old rows stay in `BCONFIG`,
+  unread; no migration. The old planner-model route answers `null` for
+  both and still checks what an older client sends.
+
+**Found on the walk and fixed in the same change:**
+
+- A page in brackets after the sentence (`… 23,05 km². (https://…)`) was
+  not a citation, so the check saw almost nothing. `ChatRunSources` now
+  reads it; `DraftSentences` gives a bracket of markers to the sentence
+  before it, and the note no longer shows `()`.
+- The free check's flags were final and never went to the model. On the
+  Monheim/Leichlingen walk it failed three true statements: a name the
+  page writes with a non-breaking hyphen (`Henley‑on‑Thames`) and German
+  nouns it takes for names. Now the model judges every statement and has
+  the last word; the free check decides only without a verdict.
+
+**Walk (dev stack, admin, loop on, `DEFAULTMODEL.READ`/`VERIFY` = 249 and
+`RESEARCH.VERIFY_CANDIDATES` planted to prove they are ignored):**
+
+| Case | Result |
+| --- | --- |
+| Admin → Research, light and dark | no model fields, the note names "Choosing a topic"; edit, save, revert work |
+| `PUT /admin/research` with the old model fields | 200, nothing stored, other values unchanged |
+| `GET /config/routing/planner-model` | planner 76, reading and checking `null` |
+| Three Wikipedia pages, links in brackets, before the fixes | 14 statements, 4 flagged, 3 of them true (free check) |
+| Same, after the fixes | 13 statements, 0 flagged, checker model 76 (not 249), $0.015 |
+
+The planted rows were removed afterwards.
+
 ## 2026-12-15 — PJ10: the chat model runs the whole turn
 
 **Decided (owner, 2026-12-15):**

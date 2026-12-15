@@ -137,6 +137,7 @@ final class ConfigControllerPlannerModelTest extends TestCase
     {
         $this->configRepository
             ->method('findOneBy')
+            // An old instance row for the reader is never read again (§0 #212).
             ->willReturnCallback(fn (array $criteria): ?Config => 0 === ($criteria['ownerId'] ?? null) && 'READ' === ($criteria['setting'] ?? null)
                 ? $this->makeConfig(0, 'READ', '40')
                 : null);
@@ -152,7 +153,7 @@ final class ConfigControllerPlannerModelTest extends TestCase
 
             $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) json_encode($payload));
             $this->assertNull($body['modelId']);
-            $this->assertSame(40, $body['readingModelId']);
+            $this->assertNull($body['readingModelId']);
             $this->assertNull($body['checkingModelId']);
         }
     }

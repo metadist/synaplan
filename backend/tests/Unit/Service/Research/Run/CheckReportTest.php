@@ -79,6 +79,23 @@ final class CheckReportTest extends TestCase
         ], $sentences);
     }
 
+    public function testAMarkerInBracketsAfterTheFullStopBelongsToTheSentenceBeforeIt(): void
+    {
+        $sentences = DraftSentences::split('The fee is 90 EUR. ([e2]) Income must be 3,480 EUR. ([e1], [e2]) Nothing else applies.');
+
+        self::assertSame([
+            'The fee is 90 EUR. ([e2])',
+            'Income must be 3,480 EUR. ([e1], [e2])',
+            'Nothing else applies.',
+        ], $sentences);
+        self::assertSame('Income must be 3,480 EUR.', DraftSentences::bare($sentences[1]));
+    }
+
+    public function testABracketThatOnlyHeldMarkersLeavesNothingInTheBareSentence(): void
+    {
+        self::assertSame('The fee is 90 EUR (as of 2025).', DraftSentences::bare('The fee is 90 EUR ([e1]) (as of 2025).'));
+    }
+
     public function testASentenceThatGoesOnAfterAMarkerKeepsItsSpacing(): void
     {
         $line = 'It was published in June 2014. [e2], and RFC 9110 is current. [e3]';

@@ -60,28 +60,9 @@
 
       <section class="surface-card rounded-lg p-4 mb-6">
         <h2 class="text-lg font-semibold txt-primary">{{ t('adminSetup.research.teamTitle') }}</h2>
-        <p class="text-sm txt-secondary mt-1">{{ t('adminSetup.research.planningNote') }}</p>
-        <div class="mt-4 grid gap-4 sm:grid-cols-2">
-          <label v-for="slot in modelSlots" :key="slot.field" class="block text-sm">
-            <span class="font-medium txt-primary">{{ t(slot.label) }}</span>
-            <select
-              v-model="models[slot.field]"
-              :class="FIELD_CLASS"
-              :data-testid="slot.testid"
-              @change="commitModel(slot.field)"
-            >
-              <option value="">{{ t('adminSetup.research.recommended') }}</option>
-              <option
-                v-for="model in form.models"
-                :key="model.id"
-                :value="String(model.id)"
-                :disabled="!model.available && String(model.id) !== models[slot.field]"
-              >
-                {{ modelLabel(model) }}
-              </option>
-            </select>
-          </label>
-        </div>
+        <p class="text-sm txt-secondary mt-1" data-testid="research-admin-models-note">
+          {{ t('adminSetup.research.modelsNote') }}
+        </p>
       </section>
 
       <section class="surface-card rounded-lg p-4 mb-6">
@@ -182,7 +163,6 @@ const {
   DEPTHS,
   BUDGET_FIELDS,
   LIMIT_FIELDS,
-  modelSlots,
   loading,
   loadFailed,
   load,
@@ -190,9 +170,6 @@ const {
   stored,
   switching,
   setEnabled,
-  models,
-  commitModel,
-  modelLabel,
   commitBudget,
   commitLimit,
   leaveField,

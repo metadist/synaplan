@@ -90,7 +90,9 @@ server's counts of a whole table. PJ87 is merged (#3743, §0 #211, `STATUS.md`,
 PJ80 is merged (#3744, §0 #170, `STATUS.md`, "PJ80"): only the monthly
 budget ends a run. PJ10 is in review (§0 #20, `STATUS.md`, "PJ10"): the
 planner card is gone and the planner, reader and checker are instance
-settings.
+settings. Reading and checking then lost their own model (§0 #212,
+`STATUS.md`, "reading and checking on the topic model"): both use the
+"Choosing a topic" model, and the loop checks every cited statement with it.
 Next: PJ79 → PJ85, then PJ53.
 One pull request per part unless the owner says to put it into an open
 one. Briefs: `04_sprints.md`.
@@ -1153,7 +1155,7 @@ einer zweiten Sitzung und wurde hier nicht gegengelesen.
   `ChatLoopGate` (wer auf den Loop darf), `ChatLoopTurn` (erster Aufruf, Übergabe),
   `ChatRunTail` (Stream folgt dem Lauf), `ConnectedToolCatalog`. Seit PJ5c:
   `ChatRunCheck` (Check vor der Auslieferung), `ChatRunSources`, `ChatRunCheckNote`,
-  `ConfiguredChatRunCheckModel`; die Urteilsregeln teilt Research über
+  `TopicChatRunCheckModel` (§0 #212); die Urteilsregeln teilt Research über
   `Service/Research/Run/Stage/CheckVerdicts`. Seit PJ6: `ChatRunCostLimit`
   (Anteil der Person, `BCONFIG` Owner = Person, `LOOP.RUN_COST_PERCENT`),
   `ChatRunCostGuard`, `ChatRunStallDetector`, `ChatRunWrapUp`, `ChatRunLoopLimits`;
@@ -1208,8 +1210,8 @@ Fehlercodes: 401, 404 (`feature_not_configured`), 409 (Limit/Speicher), 422, 429
   (`ChatRunState::$said`), danach die Antwort nur, wenn sie nicht gestreamt kam.
 - **PJ5c (Owner, 2026-11-20):** der Check entfernt nichts aus der schon gestreamten
   Antwort; ein Hinweis darunter nennt die Aussagen, die die gelesenen Seiten nicht
-  belegen. Das Prüfmodell läuft nur, wenn ein Admin `DEFAULTMODEL.VERIFY` (Owner 0)
-  gesetzt hat und es nicht zur Familie des Chat-Modells gehört; höchstens 3 Aufrufe.
+  belegen. Seit §0 #212 prüft das Modell unter „Choosing a topic“ jede zitierte
+  Aussage, ohne Obergrenze an Aufrufen und ohne Familienregel.
 - **PJ6 (Owner, 2026-11-20):** das Kostenlimit setzt die Person, nicht der Admin,
   als Anteil ihres Monatsbudgets (5/10/20/25/50/100 %, Standard 10 %); nie mehr als
   das Budget. Kein Token-Limit für Modelle ohne Preis. Kreiserkennung 3/6/5.

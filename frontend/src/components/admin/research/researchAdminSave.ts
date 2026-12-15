@@ -9,15 +9,12 @@ import {
   DEPTHS,
   LIMIT_FIELDS,
   firstOutOfRange,
-  modelSelection,
-  modelSlots,
   outOfRange,
   researchFieldLabel,
   researchRefusalText,
   type BudgetKey,
   type Depth,
   type LimitKey,
-  type ModelField,
   type ResearchTranslate,
 } from './researchAdminFields'
 
@@ -34,8 +31,6 @@ export type ResearchAdminContext = {
   notifyFailed: (message: string) => void
   form: Ref<ResearchAdmin | null>
   stored: Ref<ResearchAdmin | null>
-  models: Ref<Record<ModelField, string>>
-  storedModels: ComputedRef<Record<ModelField, string>>
   dirty: ComputedRef<boolean>
   saving: Ref<boolean>
   savedNote: Ref<boolean>
@@ -52,7 +47,6 @@ export type ResearchAdminContext = {
 export function applyResearchAdmin(ctx: ResearchAdminContext, next: ResearchAdmin): void {
   ctx.stored.value = next
   ctx.form.value = JSON.parse(JSON.stringify(next)) as ResearchAdmin
-  ctx.models.value = { ...modelSelection(ctx.stored.value) }
 }
 
 export async function loadResearchAdmin(ctx: ResearchAdminContext): Promise<void> {
@@ -73,10 +67,8 @@ export function adoptResearchSwitch(ctx: ResearchAdminContext, next: ResearchAdm
   const keepEdits = ctx.dirty.value
     ? { budgets: ctx.form.value.budgets, limits: ctx.form.value.limits }
     : {}
-  const picked = { ...ctx.models.value }
   applyResearchAdmin(ctx, next)
   Object.assign(ctx.form.value, keepEdits)
-  ctx.models.value = picked
 }
 
 export async function setResearchEnabled(
@@ -104,7 +96,6 @@ export function discardResearchEdits(ctx: ResearchAdminContext): void {
   if (!ctx.stored.value || ctx.saving.value) return
   ctx.latest.clear()
   ctx.form.value = JSON.parse(JSON.stringify(ctx.stored.value)) as ResearchAdmin
-  ctx.models.value = { ...ctx.storedModels.value }
   ctx.errorPlace.value = ''
   ctx.errorText.value = ''
   ctx.errorField.value = ''
@@ -129,9 +120,7 @@ export function leaveField(event: KeyboardEvent): void {
 function restoreNewer(
   ctx: ResearchAdminContext,
   draft: ResearchAdmin,
-  draftModels: Record<ModelField, string>,
-  live: ResearchAdmin,
-  liveModels: Record<ModelField, string>
+  live: ResearchAdmin
 ): void {
   if (!ctx.form.value) return
   for (const depth of DEPTHS) {
@@ -144,11 +133,6 @@ function restoreNewer(
   for (const field of LIMIT_FIELDS) {
     if (live.limits[field.key] !== draft.limits[field.key]) {
       ctx.form.value.limits[field.key] = live.limits[field.key]
-    }
-  }
-  for (const slot of modelSlots) {
-    if (liveModels[slot.field] !== draftModels[slot.field]) {
-      ctx.models.value[slot.field] = liveModels[slot.field]
     }
   }
 }
@@ -269,26 +253,6 @@ export async function commitResearchLimit(ctx: ResearchAdminContext, key: LimitK
   })
 }
 
-export async function commitResearchModel(
-  ctx: ResearchAdminContext,
-  field: ModelField
-): Promise<void> {
-  await nextTick()
-  if (!ctx.form.value || !ctx.stored.value) return
-  const value = ctx.models.value[field]
-  if (value === ctx.storedModels.value[field]) return
-  return schedule(ctx, field, {
-    field,
-    body: { [field]: value === '' ? 0 : Number(value) },
-    unchanged: () => ctx.storedModels.value[field] === value,
-    patch: (next) => {
-      if (ctx.models.value[field] === value) {
-        ctx.models.value[field] = next[field] ? String(next[field]) : ''
-      }
-    },
-  })
-}
-
 export function saveResearchForm(ctx: ResearchAdminContext): Promise<void> {
   if (!ctx.form.value) return Promise.resolve()
   const invalid = firstOutOfRange(ctx.form.value)
@@ -305,14 +269,7 @@ export function saveResearchForm(ctx: ResearchAdminContext): Promise<void> {
   const budgets: Record<string, ResearchAdmin['budgets']['quick']> = {}
   for (const depth of DEPTHS) budgets[depth] = current.budgets[depth]
   const body: Record<string, unknown> = { limits: current.limits, budgets }
-  for (const slot of modelSlots) {
-    if (ctx.models.value[slot.field] !== ctx.storedModels.value[slot.field]) {
-      body[slot.field] =
-        ctx.models.value[slot.field] === '' ? 0 : Number(ctx.models.value[slot.field])
-    }
-  }
   const snapshot = JSON.parse(JSON.stringify(current)) as ResearchAdmin
-  const snapshotModels = { ...ctx.models.value }
   return schedule(ctx, 'form', {
     field: 'form',
     body,
@@ -321,9 +278,8 @@ export function saveResearchForm(ctx: ResearchAdminContext): Promise<void> {
       const live = ctx.form.value
         ? (JSON.parse(JSON.stringify(ctx.form.value)) as ResearchAdmin)
         : null
-      const liveModels = { ...ctx.models.value }
       applyResearchAdmin(ctx, next)
-      if (live) restoreNewer(ctx, snapshot, snapshotModels, live, liveModels)
+      if (live) restoreNewer(ctx, snapshot, live)
     },
   })
 }

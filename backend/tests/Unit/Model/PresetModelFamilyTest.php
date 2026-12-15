@@ -11,20 +11,20 @@ use PHPUnit\Framework\TestCase;
 
 final class PresetModelFamilyTest extends TestCase
 {
-    public function testReadAndVerifyAreChatSlotsWithoutAProductionBinding(): void
+    /** Reading and checking run on the topic model (§0 #212); nobody can bind a model to them. */
+    public function testReadingAndCheckingHaveNoSlotOfTheirOwn(): void
     {
-        $this->assertSame('chat', ModelCatalog::CAPABILITY_TAGS['READ']);
-        $this->assertSame('chat', ModelCatalog::CAPABILITY_TAGS['VERIFY']);
-        $this->assertNotContains('READ', PickerCapabilities::ALL);
-        $this->assertNotContains('VERIFY', PickerCapabilities::ALL);
-        $this->assertArrayNotHasKey('READ', DefaultModelConfigSeeder::recommendedDefaultKeys());
-        $this->assertArrayNotHasKey('VERIFY', DefaultModelConfigSeeder::recommendedDefaultKeys());
+        foreach (['READ', 'VERIFY'] as $slot) {
+            $this->assertArrayNotHasKey($slot, ModelCatalog::CAPABILITY_TAGS);
+            $this->assertNotContains($slot, PickerCapabilities::ALL);
+            $this->assertArrayNotHasKey($slot, DefaultModelConfigSeeder::recommendedDefaultKeys());
+        }
 
         $testDefaults = (new \ReflectionClass(DefaultModelConfigSeeder::class))->getConstant('TEST_DEFAULTS');
         $this->assertIsArray($testDefaults);
         $settings = array_column($testDefaults, 'setting');
-        $this->assertContains('READ', $settings);
-        $this->assertContains('VERIFY', $settings);
+        $this->assertNotContains('READ', $settings);
+        $this->assertNotContains('VERIFY', $settings);
     }
 
     public function testEveryPresetCandidateHasAFamilyAndAJurisdiction(): void

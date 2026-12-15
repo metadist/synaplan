@@ -49,11 +49,6 @@ class ModelCatalog
         'GUARD' => 'chat',
         'SUMMARIZE' => 'chat',
         'ANALYZE' => 'chat',
-        // Reading sources and fact-checking. No production binding until the
-        // research bake-off (RQ3). Until then the resolver walks the fallback
-        // chain; these slots stay off the AI Models page.
-        'READ' => 'chat',
-        'VERIFY' => 'chat',
         'TEXT2PIC' => 'text2pic',
         'PIC2PIC' => 'text2pic',
         'TEXT2VID' => 'text2vid',

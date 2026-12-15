@@ -20,13 +20,11 @@ use Doctrine\ORM\EntityManagerInterface;
  * The routing and research model slots.
  *
  * - Planner (DEFAULTMODEL.PLAN) breaks complex requests into a task graph.
- * - Research reading (DEFAULTMODEL.READ) and checking (DEFAULTMODEL.VERIFY)
- *   pick the models that read sources and verify statements during a
- *   research run. When unset, research falls back to the Sorting / Text
- *   Analytics models automatically.
- *
- *   All three are instance settings ({@see InstanceModelSlots}, §0 #20): a
- *   member's own row from before is not read.
+ *   An instance setting ({@see InstanceModelSlots}, §0 #20): a member's own
+ *   row from before is not read.
+ * - Reading sources and fact-checking have no slot of their own (§0 #212):
+ *   they use the "Choosing a topic" model. The old route answers null for
+ *   them and only checks what an older client sends.
  * - Summary (DEFAULTMODEL.SUMMARIZE) condenses older turns of long chats and
  *   backs widget titles and document summaries. Instance-wide only: it runs
  *   server-side for every chat, so it wants one small, fast model.
@@ -35,8 +33,6 @@ final readonly class RoutingModelsService
 {
     private const PLANNER = InstanceModelSlots::PLAN;
     private const SUMMARY = 'SUMMARIZE';
-    private const READING = InstanceModelSlots::READ;
-    private const CHECKING = InstanceModelSlots::VERIFY;
     private const CHAT_TAG = 'chat';
 
     public function __construct(
@@ -62,15 +58,14 @@ final readonly class RoutingModelsService
     public function plannerSelection(int $userId): array
     {
         $config = $this->storedRow(0, self::PLANNER);
-        $reading = $this->storedRow(0, self::READING);
-        $checking = $this->storedRow(0, self::CHECKING);
 
         return [
             'modelId' => $this->activeModelId($config),
             'fallbackModelId' => $this->modelConfigService->getDefaultModel('SORT', $userId),
             'researchEnabled' => $this->researchConfig?->isEnabled() ?? false,
-            'readingModelId' => $this->activeModelId($reading),
-            'checkingModelId' => $this->activeModelId($checking),
+            // Research reads and checks with the topic model (§0 #212); there is no slot to name.
+            'readingModelId' => null,
+            'checkingModelId' => null,
         ];
     }
 
@@ -91,8 +86,8 @@ final readonly class RoutingModelsService
     {
         $slots = [
             'modelId' => self::PLANNER,
-            'readingModelId' => self::READING,
-            'checkingModelId' => self::CHECKING,
+            'readingModelId' => self::PLANNER,
+            'checkingModelId' => self::PLANNER,
         ];
         foreach ($slots as $key => $setting) {
             if (array_key_exists($key, $payload)) {
