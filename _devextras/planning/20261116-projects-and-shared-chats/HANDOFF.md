@@ -84,7 +84,7 @@ incognito chat runs on the loop and lives only in the tab and in Redis.
 PJ84 is merged (#3736, §0 #209, `STATUS.md`, "PJ84"): a guest's turn
 runs on the loop, reached only with the guest's own session. A guest keeps
 the guest chat at sign-in (#3738, §0 #210, `STATUS.md`, "guest chat kept
-at sign-in"). Next: PJ78 → PJ80 → PJ10 → PJ79 → PJ85, then PJ53.
+at sign-in"). Next: PJ78 → PJ87 (a table is computed, not counted; §0 #211) → PJ80 → PJ10 → PJ79 → PJ85, then PJ53.
 One pull request per part unless the owner says to put it into an open
 one. Briefs: `04_sprints.md`.
 
@@ -470,7 +470,8 @@ order" below where they differ.
   Nothing is built for it there.
 - **Order now:** PJ8 → PJ9 → PJ81 (a project chat knows its project) →
   PJ82 (the project brief; owner, 2026-12-10, §0 #173, #174) → PJ76 (every provider) → PJ77 (messages with
-  files) → PJ83 (incognito turns) → PJ84 (guests; owner, 2026-12-10, §0 #180) → PJ78 (the server's counts in `read_document`) → PJ80 (no cost limit of
+  files) → PJ83 (incognito turns) → PJ84 (guests; owner, 2026-12-10, §0 #180) → PJ78 (the server's counts in `read_document`) → PJ87 (a table is
+  computed, not counted; owner, 2026-12-15, §0 #211) → PJ80 (no cost limit of
   its own) → PJ10 → PJ79
   (on for good, flag removed). Briefs: `04_sprints.md`, "Lane B,
   2026-12-09". Then PJ53.

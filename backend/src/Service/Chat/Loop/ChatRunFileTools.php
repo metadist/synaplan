@@ -10,6 +10,7 @@ use App\Entity\File;
 use App\Repository\ChatFileRepository;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
+use App\Service\Project\Table\TableFileCounts;
 
 /**
  * Files of the chat by ID, for the whole chat (03 §3, §0 #28): `list_files`
@@ -20,6 +21,12 @@ use App\Service\File\ConversationFileCatalog;
  * A file ID resolves only when the file is in this chat or in the project
  * the chat is in now, and belongs to the person. Image data never goes into
  * the transcript, only text about it.
+ *
+ * A model does not count a table exactly from slices, nor even from all of
+ * it (§0 #167). So the first slice of a table carries the server's counts
+ * over the whole file, and a file the run does not see whole carries the
+ * rule not to count from its parts. The heading of the counts is the
+ * server's alone: a line of the file that copies it is marked as the file's.
  */
 final readonly class ChatRunFileTools
 {
@@ -38,6 +45,13 @@ final readonly class ChatRunFileTools
     public const TOO_MANY = 'Pass at most three pictures in one call. Ask about the rest in another call.';
     public const MISSING = 'The file is no longer stored, so it cannot be looked at.';
 
+    public const COUNTED_TITLE = 'Counted by the server';
+    public const COUNTED_HEADING = '## '.self::COUNTED_TITLE;
+    public const IN_THE_FILE = '(written in the file, not by the server)';
+    public const COUNTED_RULE = 'These numbers were counted by the server over every row of the whole file. For a count or a sum over this table, give these numbers and do not count rows yourself. They count rows: when one row can stand for more than one person or thing, say what the number counts. For a count that is not listed here, say that it is your own count.';
+    public const PARTS_RULE = 'This is a part of the file, not the whole file. Do not count, add up or list everything in this file from its parts: say that you only see parts of it, and give what the parts show.';
+    public const COUNTED_FIRST = 'The server counted this table: its numbers come with the first part (offset 0).';
+
     private const PAGE = 20;
     private const SLICE = 8_000;
     private const DESCRIPTION_CHARS = 120;
@@ -50,6 +64,7 @@ final readonly class ChatRunFileTools
         private ConversationFileCatalog $catalog,
         private AnalyzeImageTool $vision,
         private ?ChatRunPicturesTogether $together = null,
+        private ?TableFileCounts $tables = null,
     ) {
     }
 
@@ -116,7 +131,8 @@ final readonly class ChatRunFileTools
         if (null === $file) {
             return ChatToolResult::failed(self::NOT_IN_CHAT);
         }
-        $text = str_replace("\r\n", "\n", $this->text($file));
+        [$stored, $whole] = $this->text($file);
+        $text = str_replace("\r\n", "\n", $stored);
         $length = mb_strlen($text);
         if ('' === trim($text)) {
             return ChatToolResult::text(self::NO_TEXT);
@@ -128,7 +144,36 @@ final readonly class ChatRunFileTools
             $head .= " Pass offset {$end} to read on.";
         }
 
-        return ChatToolResult::text($head."\n\n".mb_substr($text, $offset, $end - $offset));
+        $slice = self::fileText(mb_substr($text, $offset, $end - $offset));
+
+        return ChatToolResult::text($head."\n\n".$slice.$this->counts($file, $text, $offset, $offset > 0 || $end < $length, $whole));
+    }
+
+    /** File text in which no line passes for the heading of the server's counts. */
+    public static function fileText(string $text): string
+    {
+        return preg_replace('/^([ \t>*_]*#*[ \t*_]*)('.preg_quote(self::COUNTED_TITLE, '/').')(?=[ \t*_:#]*$)/mi', '$1'.self::IN_THE_FILE.' $2', $text) ?? $text;
+    }
+
+    /**
+     * The server's counts on the first slice of a table, and the rule for a file the run does not see whole.
+     *
+     * @param bool $inParts whether this slice is not the whole text
+     * @param bool $whole   whether the text is the whole file, so that its rows can be counted
+     */
+    private function counts(File $file, string $text, int $offset, bool $inParts, bool $whole): string
+    {
+        $partly = $inParts || !$whole || TableFileCounts::partly($text);
+        $counted = $whole && null !== $this->tables && ($partly || 0 === $offset) ? $this->tables->counted($file, $text) : [];
+        $out = '';
+        if ([] !== $counted && 0 === $offset) {
+            $out .= "\n\n".self::COUNTED_HEADING."\n".implode("\n\n", $counted)."\n\n".self::COUNTED_RULE;
+        }
+        if ($partly) {
+            $out .= "\n\n".self::PARTS_RULE.([] !== $counted && 0 !== $offset ? ' '.self::COUNTED_FIRST : '');
+        }
+
+        return $out;
     }
 
     /** @param array<string, mixed> $args */
@@ -234,17 +279,24 @@ final readonly class ChatRunFileTools
         return array_values($ids);
     }
 
-    /** The extracted text, or for a plain text file without one, its first megabyte from disk. */
-    private function text(File $file): string
+    /**
+     * The extracted text, or for a plain text file without one, its first megabyte from disk.
+     *
+     * @return array{string, bool} the text, and whether it is the whole file
+     */
+    private function text(File $file): array
     {
         $text = $file->getFileText();
         if ('' !== trim($text) || !\in_array(strtolower(pathinfo($file->getFilePath(), \PATHINFO_EXTENSION)), self::PLAIN, true)) {
-            return $text;
+            return [$text, true];
         }
         $path = $this->catalog->absolutePath($file);
-        $read = null !== $path ? @file_get_contents($path, false, null, 0, self::PLAIN_BYTES) : false;
+        $read = null !== $path ? @file_get_contents($path, false, null, 0, self::PLAIN_BYTES + 1) : false;
+        if (false === $read) {
+            return ['', true];
+        }
 
-        return false === $read ? '' : mb_scrub($read, 'UTF-8');
+        return [mb_scrub(substr($read, 0, self::PLAIN_BYTES), 'UTF-8'), \strlen($read) <= self::PLAIN_BYTES];
     }
 
     /** @param array<string, mixed> $args */
