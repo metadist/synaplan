@@ -398,6 +398,9 @@ final class DocumentEditCoordinatorTest extends TestCase
     public static function answersWithoutAFile(): iterable
     {
         yield 'an envelope with an empty body' => ['{"BFILEPATH":"offer.docx","BFILETEXT":"","BSUMMARY":"I will use the document tools.","BEXPORT":null}'];
+        yield 'an envelope with a placeholder' => ['{"BFILEPATH":"offer.docx","BFILETEXT":"...","BSUMMARY":"...","BEXPORT":null}'];
+        yield 'an envelope with a title and a placeholder' => ['{"BFILEPATH":"offer.docx","BFILETEXT":"# Offer\\n\\n…","BSUMMARY":"","BEXPORT":null}'];
+        yield 'an envelope that breaks off into tool calls' => ['{"BFILEPATH":"offer.docx","BFILETEXT":"# Offer\\n\\nWe offer the followingwait, I need to use the tools instead. Let me call insert_block","BSUMMARY":"...","BEXPORT":null}'];
         yield 'nothing' => [" \n"];
     }
 
@@ -410,13 +413,22 @@ final class DocumentEditCoordinatorTest extends TestCase
         self::assertNull($this->storingNothing($loop)->run([], $this->wordRequest(), []));
     }
 
-    public function testAnEnvelopeWithAFileIsStillTheAnswer(): void
+    #[DataProvider('envelopesWithAFile')]
+    public function testAnEnvelopeWithAFileIsStillTheAnswer(string $envelope): void
     {
-        $envelope = '{"BFILEPATH":"offer.docx","BFILETEXT":"# Offer","BSUMMARY":"Wrote the offer.","BEXPORT":null}';
         $loop = $this->createStub(ChatToolLoop::class);
         $loop->method('run')->willReturnCallback(static fn (array $messages, DocumentSession $session): ChatToolLoopResult => new ChatToolLoopResult($envelope, $session));
 
         self::assertSame($envelope, $this->storingNothing($loop)->run([], $this->wordRequest(), [])?->content);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function envelopesWithAFile(): iterable
+    {
+        yield 'only a title' => ['{"BFILEPATH":"offer.docx","BFILETEXT":"# Offer","BSUMMARY":"Wrote the offer.","BEXPORT":null}'];
+        yield 'text that ends in dots' => ['{"BFILEPATH":"offer.docx","BFILETEXT":"# Story\\n\\nOnce upon a time\\n\\n...","BSUMMARY":"Began the story.","BEXPORT":null}'];
     }
 
     /** The one-shot way cannot draw a chart, so a workbook stays as far as it got. */

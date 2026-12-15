@@ -400,11 +400,25 @@ final readonly class DocumentEditCoordinator
         return $file;
     }
 
-    /** Offered tools and the envelope together, a model at times sends an envelope with an empty body, or nothing. */
+    /**
+     * Offered tools and the envelope together, a model at times sends nothing,
+     * an envelope whose body is empty or only a placeholder ("..."), or one
+     * that breaks off to write the tool calls into the body. Asking once more
+     * for the whole file loses nothing, even if the text only named a tool.
+     */
     private static function holdsNoAnswer(string $content): bool
     {
-        return '' === trim($content)
-            || (FileGenerationEnvelope::hasSignature($content) && null === FileGenerationEnvelope::extract($content));
+        if ('' === trim($content)) {
+            return true;
+        }
+        if (!FileGenerationEnvelope::hasSignature($content)) {
+            return false;
+        }
+        $body = trim(FileGenerationEnvelope::extract($content)['content'] ?? '');
+
+        return '' === $body
+            || 1 === preg_match('/^(?:#[^\n]*\s+)*(?:\.{3}|…)$/u', $body)
+            || 1 === preg_match('/<tool_call>|\b(?:insert_block|set_cells|add_slide)\b/', $body);
     }
 
     /**
