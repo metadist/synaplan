@@ -10,6 +10,7 @@ use App\Service\Credential\CredentialVaultInterface;
 use App\Service\Dav\DavConnectionTester;
 use App\Service\Dav\WebDavClient;
 use App\Service\Security\SsrfGuard;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -47,6 +48,20 @@ final class DavConnectionTesterTest extends TestCase
         self::assertArrayHasKey('error', $result);
     }
 
+    #[TestWith(['webdav'])]
+    #[TestWith(['caldav'])]
+    public function testAServerThatCannotBeReachedFailsWithAReadableReason(string $type): void
+    {
+        $connection = $this->connection($type);
+        $result = $this->tester([
+            new MockResponse('', ['error' => "Failed to connect to 93.184.216.34 port 443 after 5 ms: Couldn't connect to server"]),
+        ])->test($connection);
+
+        self::assertFalse($result['success']);
+        self::assertSame(Connection::STATUS_ERROR, $connection->getStatus());
+        self::assertStringContainsString('Could not reach 93.184.216.34', (string) ($result['error'] ?? ''));
+    }
+
     public function testAConnectionWithoutACredentialFailsWithAReadableReason(): void
     {
         $connection = new Connection(1, 'webdav', 'Broken row');
@@ -59,9 +74,9 @@ final class DavConnectionTesterTest extends TestCase
         self::assertStringContainsString('app password', (string) ($result['error'] ?? ''));
     }
 
-    private function connection(): Connection
+    private function connection(string $type = 'webdav'): Connection
     {
-        $connection = new Connection(1, 'webdav', 'My Nextcloud');
+        $connection = new Connection(1, $type, 'My Nextcloud');
         $connection->setConfig(['base_url' => self::BASE_URL, 'username' => 'ada']);
         $connection->setCredentialId(42);
 

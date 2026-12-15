@@ -116,7 +116,9 @@ in subfolders. Dropbox only takes files.
   URL; inside the backend container `localhost` is the backend itself).
 - Failure modes map to the shared vocabulary: a revoked app password reports
   *unauthorized* (and sets the connection to needs-reattention), a full server
-  *quota exceeded*, a deleted folder *not found*.
+  *quota exceeded*, a deleted folder *not found*, a server that does not answer
+  *unreachable*. Once the server stops answering, the remaining files are not
+  tried, and the answer says how many were saved.
 
 ## CalDAV calendar (event delivery)
 
@@ -376,7 +378,7 @@ limits are in [Hub](HUB.md).
 | ------ | ------- |
 | `connected` | The last test reached the system with the stored credential |
 | `reauth_required` | The credential was rejected (revoked app password / expired consent) — reconnect; dependent scheduled tasks pause |
-| `error` | The system answered but something is wrong (e.g. the folder or calendar no longer exists) |
+| `error` | The system could not be reached, or it answered but something is wrong (e.g. the folder or calendar no longer exists) |
 | `never_tested` | Created but not yet verified |
 
 Use the **Test** button on any connection to re-verify it; the result and
