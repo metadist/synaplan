@@ -13,6 +13,7 @@ use App\Service\Destination\DestinationRegistry;
 use App\Service\Destination\DestinationResult;
 use App\Service\Destination\RequestedFolderDelivery;
 use App\Service\Destination\ShareableFile;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -201,6 +202,40 @@ final class RequestedFolderDeliveryTest extends TestCase
 
         self::assertFalse($result['ok']);
         self::assertStringContainsString('no folder is connected', $result['message']);
+    }
+
+    /**
+     * @param list<string> $folders the connected folders, by key
+     */
+    #[DataProvider('namedClouds')]
+    public function testAFileOnlyGoesToTheCloudTheMessageNames(string $text, array $folders, string|int|null $expected): void
+    {
+        $known = [
+            'dropbox' => $this->connection(1, 'user@example.com', ['channel' => 'dropbox'], Connection::TYPE_DROPBOX),
+            'nextcloud' => $this->connection(2, 'Nextcloud', ['channel' => 'nextcloud']),
+            'opencloud' => $this->connection(3, 'Team', ['channel' => 'opencloud-2', 'base_url' => 'https://opencloud.example.org']),
+            'owncloud' => $this->connection(4, 'ownCloud', ['channel' => 'nextcloud']),
+            'folder' => $this->connection(5, 'Archive', ['channel' => 'folder', 'base_url' => 'https://files.example.org']),
+        ];
+
+        self::assertSame($expected, $this->delivery(array_map(static fn (string $key): Connection => $known[$key], $folders))->folderNamedIn(1, $text));
+    }
+
+    /**
+     * @return iterable<string, array{string, list<string>, string|int|null}>
+     */
+    public static function namedClouds(): iterable
+    {
+        yield 'the cloud is not connected' => ['save it to my Nextcloud', ['dropbox'], 'nextcloud'];
+        yield 'not even a similar one' => ['lege es in meine Nextcloud', ['opencloud'], 'nextcloud'];
+        yield 'one of several' => ['save it to my OpenCloud', ['nextcloud', 'opencloud'], 3];
+        yield 'Dropbox beside Nextcloud' => ['put it into my Dropbox', ['nextcloud', 'dropbox'], 1];
+        yield 'the target, not the source' => ['take the logo from my Nextcloud and save it to my Dropbox', ['nextcloud', 'dropbox'], 1];
+        yield 'an ownCloud folder has the key nextcloud' => ['save it to my ownCloud', ['owncloud'], 4];
+        yield 'a Nextcloud is not an ownCloud' => ['save it to my ownCloud', ['nextcloud'], 'owncloud'];
+        yield 'the product of this folder is unknown' => ['save it to my Nextcloud', ['dropbox', 'folder'], 5];
+        yield 'an unknown WebDAV folder is no Dropbox' => ['save it to my Dropbox', ['folder'], 'dropbox'];
+        yield 'no cloud named' => ['save it to my folder', ['dropbox'], null];
     }
 
     public function testANameThatTakesNoFilesIsNotCalledMissing(): void

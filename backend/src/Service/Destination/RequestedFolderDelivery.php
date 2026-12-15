@@ -69,6 +69,35 @@ final readonly class RequestedFolderDelivery
     }
 
     /**
+     * Where {@see self::send()} puts a file when only the message says so: the
+     * id of the folder of the cloud it names. A cloud that is not connected
+     * comes back by its name, so the save fails and says so instead of going
+     * to another cloud. Null when the message names no cloud.
+     */
+    public function folderNamedIn(int $ownerId, string $text): string|int|null
+    {
+        if (false === preg_match_all('/nextcloud|owncloud|opencloud|dropbox/i', $text, $named) || [] === $named[0]) {
+            return null;
+        }
+        // "take the logo from my Nextcloud and save it to my Dropbox"
+        $cloud = strtolower($named[0][array_key_last($named[0])]);
+        $unknownProduct = null;
+        foreach ($this->folderConnections($ownerId) as $connection) {
+            $baseUrl = $connection->getConfig()['base_url'] ?? null;
+            $key = $this->channelKey($connection);
+            if (str_contains(strtolower($connection->getName().' '.(is_string($baseUrl) ? $baseUrl : '').' '.$key), $cloud)) {
+                return $connection->getId();
+            }
+            if ('dropbox' !== $cloud && Connection::TYPE_DROPBOX !== $connection->getType() && 1 === preg_match('/^folder(-\d+)?$/', $key)) {
+                // A WebDAV folder at an address that does not tell its product.
+                $unknownProduct ??= $connection->getId();
+            }
+        }
+
+        return $unknownProduct ?? $cloud;
+    }
+
+    /**
      * True when this user has at least one folder channel the planner may name.
      */
     public function hasFolderChannel(int $ownerId): bool

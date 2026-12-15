@@ -92,7 +92,7 @@ final class GeneratedMediaStoreTest extends TestCase
                 $this->store(asked: true)->deliverToFolder($this->message(), 'fox.png', []),
             ],
         );
-        self::assertSame([['folder', 7, [['path' => $this->uploadDir.'/fox.png', 'name' => 'fox.png']]]], $this->log);
+        self::assertSame([['folder', 7, [['path' => $this->uploadDir.'/fox.png', 'name' => 'fox.png']], 'nextcloud']], $this->log);
     }
 
     private function store(bool $downloadFails = false, bool $poster = false, bool $asked = false): GeneratedMediaStore
@@ -127,8 +127,9 @@ final class GeneratedMediaStoreTest extends TestCase
         });
         $folders = $this->createStub(RequestedFolderDelivery::class);
         $folders->method('userAskedToSaveToFolder')->willReturn($asked);
-        $folders->method('send')->willReturnCallback(function (int $ownerId, array $files): array {
-            $this->log[] = ['folder', $ownerId, $files];
+        $folders->method('folderNamedIn')->willReturn('nextcloud');
+        $folders->method('send')->willReturnCallback(function (int $ownerId, array $files, string|int|null $channel = null): array {
+            $this->log[] = ['folder', $ownerId, $files, $channel];
 
             return ['message' => 'Saved to Nextcloud'];
         });
