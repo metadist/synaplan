@@ -164,10 +164,13 @@ final class RequestedFolderDeliveryTest extends TestCase
         self::assertSame('Saved only 1 of 3 files to nextcloud (Synaplan/a.txt). The rest could not be saved (out of time).', $result['message']);
     }
 
-    public function testATimeLimitLeftByAnEarlierStepDoesNotEndTheUpload(): void
+    /**
+     * PHP ends the process at its limit, so the upload has to end before.
+     */
+    public function testTheFilesEndBeforeATimeLimitLeftByAnEarlierStep(): void
     {
         $provider = new class implements DestinationProvider {
-            public ?string $limit = null;
+            public int $secondsLeft = 0;
 
             public function id(): string
             {
@@ -176,7 +179,7 @@ final class RequestedFolderDeliveryTest extends TestCase
 
             public function send(ShareableFile $file, array $params): DestinationResult
             {
-                $this->limit = (string) ini_get('max_execution_time');
+                $this->secondsLeft = (int) ($params['max_seconds'] ?? 0);
 
                 return DestinationResult::success('Synaplan/a.txt');
             }
@@ -188,7 +191,8 @@ final class RequestedFolderDeliveryTest extends TestCase
             set_time_limit(0);
         }
 
-        self::assertSame('0', $provider->limit);
+        self::assertGreaterThan(0, $provider->secondsLeft);
+        self::assertLessThanOrEqual(20, $provider->secondsLeft);
     }
 
     public function testFailsWhenNoFolderIsConnected(): void

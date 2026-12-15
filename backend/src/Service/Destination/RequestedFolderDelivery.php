@@ -33,8 +33,8 @@ final readonly class RequestedFolderDelivery
      */
     private const SECONDS_FOR_ALL_FILES = 240;
 
-    /** The time limit PHP starts a web request with (`max_execution_time`). */
-    private const WEB_REQUEST_SECONDS = 300;
+    /** Kept free before PHP's own time limit, which would end the process without an answer. */
+    private const SECONDS_BEFORE_PHP_LIMIT = 15;
 
     public function __construct(
         private ConnectionRepository $connections,
@@ -156,7 +156,7 @@ final readonly class RequestedFolderDelivery
         $sent = 0;
         $lastReference = null;
         $lastError = null;
-        $until = microtime(true) + $withinSeconds;
+        $until = microtime(true) + $this->withinPhpLimit($withinSeconds);
 
         foreach ($files as $index => $file) {
             $secondsLeft = (int) ($until - microtime(true));
@@ -169,7 +169,6 @@ final readonly class RequestedFolderDelivery
                 continue;
             }
             $name = $file['name'] ?? basename($absolute);
-            $this->renewTimeLimit();
             $result = $provider->send(
                 new ShareableFile(
                     fileId: $index + 1,
@@ -200,15 +199,15 @@ final readonly class RequestedFolderDelivery
     }
 
     /**
-     * An earlier step may have left a short time limit behind: a video render
-     * sets about 35 seconds again and again. It keeps counting and would kill
-     * the process in the middle of an upload. This puts the normal limit back.
+     * An earlier step may have left a short PHP time limit behind: a video
+     * render sets about 35 seconds again and again. It keeps counting and would
+     * kill the process in the middle of an upload, so the files end before it.
      */
-    private function renewTimeLimit(): void
+    private function withinPhpLimit(int $seconds): int
     {
-        if ((int) ini_get('max_execution_time') > 0 && \function_exists('set_time_limit')) {
-            set_time_limit('cli' === \PHP_SAPI ? 0 : self::WEB_REQUEST_SECONDS);
-        }
+        $phpLimit = (int) ini_get('max_execution_time');
+
+        return $phpLimit > 0 ? min($seconds, max(1, $phpLimit - self::SECONDS_BEFORE_PHP_LIMIT)) : $seconds;
     }
 
     private function savedMessage(int $sent, int $total, string $where, ?string $lastError): string
