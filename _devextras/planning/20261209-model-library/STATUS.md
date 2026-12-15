@@ -23,8 +23,8 @@ Checks Passed is green and Copilot has reviewed its head; the owner merges.
 
 | Step | State | PR | Notes |
 | ---- | ----- | -- | ----- |
-| ML0 | merged 2026-12-10 | [#3630](https://github.com/metadist/synaplan/pull/3630) | Redone on the owner's review: no id ranges. A catalog model is found by its key; `ModelSeeder` adds it under a free id when another model holds the catalog's id. The follow-up (mark on moved rows, write order, shared lock, retirements) is a second pull request |
-| ML1 | in review | [#3633](https://github.com/metadist/synaplan/pull/3633) | `App\AI\Library`: the port, three readers and the test source, the listing cache; parser tests on trimmed W1–W3 reads. Live read below |
+| ML0 | merged 2026-12-10, key column 2026-12-15 | [#3630](https://github.com/metadist/synaplan/pull/3630), [#3640](https://github.com/metadist/synaplan/pull/3640), [#3740](https://github.com/metadist/synaplan/pull/3740), [#3745](https://github.com/metadist/synaplan/pull/3745) | Redone on the owner's review: no id ranges. A catalog model is found by its key; `ModelSeeder` adds it under a free id when another model holds the catalog's id. #3640 marked such rows (`__catalog_id`). #3745 puts the key in the unique column `BMODELS.BCATALOGKEY`, keys older rows on the first seed, and makes `ModelRepository::findIdByStoredReference()` the one reader of a stored model setting. The mark is still written for one release (rolling updates); the release after stops it |
+| ML1 | merged 2026-12-10 | [#3633](https://github.com/metadist/synaplan/pull/3633) | `App\AI\Library`: the port, three readers and the test source, the listing cache; parser tests on trimmed W1–W3 reads. Live read below |
 | ML2 | not started | — | Waits for §0 #11–#13 |
 | ML3 | not started | — | Waits for ML2 and §0 #14–#16 |
 | ML4 | not started | — | Waits for ML3 and §0 #17–#18 |
@@ -38,14 +38,14 @@ Checks Passed is green and Copilot has reviewed its head; the owner merges.
 | ML12 | not started | — | Docs; site page in `synaplan-docs` |
 | ML13 | later | — | §0 #27, security review |
 | OR0 | done | — | The six calls are below |
-| OR1 | in review | [#3632](https://github.com/metadist/synaplan/pull/3632) | Key check `GET /api/v1/key`; routing policy on every request. Copilot's two findings fixed: the zero-retention copy now names the account's "ZDR only" setting, and no vision before the rows |
-| OR2 | in review | [#3643](https://github.com/metadist/synaplan/pull/3643) | Rows 464–466: GLM 5.4 (chat), DeepSeek V4.1 Flash (chat), GLM 5.4 (Vision). Rank 16, vision on, a saved key serves chat. Walked in the browser with the real key on 2026-12-10: chat and a picture answered by `z-ai/glm-5.4` |
-| OR3 | in review | [#3648](https://github.com/metadist/synaplan/pull/3648) | Billing half: `usage.cost` is the raw cost of the usage row for chat, streamed chat and image reading; the catalog price is the fallback, marked `cost_source: catalog`. Walked with the real key on 2026-12-10: an image call was billed $0.003345 where the row's price gave $0.006410. The "Answered by" line stays with ML6 |
+| OR1 | merged 2026-12-10 | [#3632](https://github.com/metadist/synaplan/pull/3632) | Key check `GET /api/v1/key`; routing policy on every request. Copilot's two findings fixed: the zero-retention copy now names the account's "ZDR only" setting, and no vision before the rows |
+| OR2 | merged 2026-12-10 | [#3643](https://github.com/metadist/synaplan/pull/3643) | Rows 464–466: GLM 5.4 (chat), DeepSeek V4.1 Flash (chat), GLM 5.4 (Vision). Rank 16, vision on, a saved key serves chat. Walked in the browser with the real key on 2026-12-10: chat and a picture answered by `z-ai/glm-5.4` |
+| OR3 | merged 2026-12-10 | [#3648](https://github.com/metadist/synaplan/pull/3648) | Billing half: `usage.cost` is the raw cost of the usage row for chat, streamed chat and image reading; the catalog price is the fallback, marked `cost_source: catalog`. Walked with the real key on 2026-12-10: an image call was billed $0.003345 where the row's price gave $0.006410. The "Answered by" line stays with ML6 |
 | OR4 | not started | — | Schema spike; bindings only on a pass |
 | OR5 | not started | — | Docs |
 | TX0 | done | — | The four calls are below |
 | TX1 | merged 2026-12-10 | [#3631](https://github.com/metadist/synaplan/pull/3631) | Key check `GET /v1/models`; `streamedReasoning()` reads `delta.reasoning`. No vision before the rows, as in #3632 |
-| TX2 | in review | [#3641](https://github.com/metadist/synaplan/pull/3641) | Three rows on the owner's ask of 2026-12-10 (two chat, one vision): `z-ai/glm-5.3` chat, `z-ai/glm-5.3-flash` chat and pic2text. Prices re-read from `GET /v1/models` on 2026-12-10. Bindings CHAT, SUMMARIZE, PIC2TEXT; rank 15; vision on with the rows |
+| TX2 | merged 2026-12-10 | [#3641](https://github.com/metadist/synaplan/pull/3641) | Three rows on the owner's ask of 2026-12-10 (two chat, one vision): `z-ai/glm-5.3` chat, `z-ai/glm-5.3-flash` chat and pic2text. Prices re-read from `GET /v1/models` on 2026-12-10. Bindings CHAT, SUMMARIZE, PIC2TEXT; rank 15; vision on with the rows |
 | TX3 | not started | — | Schema spike on `z-ai/glm-5.3` |
 | TX4 | not started | — | Docs, may share OR5's pull request |
 
