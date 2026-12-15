@@ -22,8 +22,9 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Coverage for the planner model selection endpoints (#1143): the PLAN
- * slot (DEFAULTMODEL.PLAN) was previously only configurable via direct SQL.
+ * Coverage for the planner model route (#1143). Since §0 #20 the planner,
+ * reader and checker are instance settings: the route reads the instance
+ * rows, still checks what an older client sends, and stores nothing.
  */
 final class ConfigControllerPlannerModelTest extends TestCase
 {
@@ -56,16 +57,20 @@ final class ConfigControllerPlannerModelTest extends TestCase
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
     }
 
-    public function testGetReturnsActiveUserOverrideAndSortingFallback(): void
+    public function testGetReturnsTheInstanceModelAndIgnoresAPersonalRow(): void
     {
         $this->configRepository
             ->method('findOneBy')
             ->willReturnCallback(function (array $criteria): ?Config {
-                if (7 === ($criteria['ownerId'] ?? null) && 'PLAN' === ($criteria['setting'] ?? null)) {
-                    return $this->makeConfig(7, 'PLAN', '12');
+                if ('PLAN' !== ($criteria['setting'] ?? null)) {
+                    return null;
                 }
 
-                return null;
+                return match ($criteria['ownerId'] ?? null) {
+                    7 => $this->makeConfig(7, 'PLAN', '12'),
+                    0 => $this->makeConfig(0, 'PLAN', '30'),
+                    default => null,
+                };
             });
 
         $this->modelRepository->method('find')->willReturnCallback(fn (int $id): Model => $this->makeActiveModel($id));
@@ -76,7 +81,7 @@ final class ConfigControllerPlannerModelTest extends TestCase
 
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertTrue($payload['success']);
-        $this->assertSame(12, $payload['modelId']);
+        $this->assertSame(30, $payload['modelId']);
         $this->assertSame(7, $payload['fallbackModelId']);
     }
 
@@ -93,13 +98,13 @@ final class ConfigControllerPlannerModelTest extends TestCase
         $this->assertNull($payload['fallbackModelId']);
     }
 
-    public function testGetIgnoresInactiveOverrideModel(): void
+    public function testGetIgnoresAnInactiveInstanceModel(): void
     {
         $this->configRepository
             ->method('findOneBy')
             ->willReturnCallback(function (array $criteria): ?Config {
-                if (7 === ($criteria['ownerId'] ?? null) && 'PLAN' === ($criteria['setting'] ?? null)) {
-                    return $this->makeConfig(7, 'PLAN', '99');
+                if (0 === ($criteria['ownerId'] ?? null) && 'PLAN' === ($criteria['setting'] ?? null)) {
+                    return $this->makeConfig(0, 'PLAN', '99');
                 }
 
                 return null;
@@ -128,61 +133,28 @@ final class ConfigControllerPlannerModelTest extends TestCase
         $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
     }
 
-    public function testSaveClearsExistingOverrideWhenModelIdIsNull(): void
+    public function testSaveStoresNothingAndAnswersWithTheInstanceSelection(): void
     {
-        $existing = $this->makeConfig(7, 'PLAN', '12');
-        $this->configRepository->method('findOneBy')->willReturn($existing);
+        $this->configRepository
+            ->method('findOneBy')
+            ->willReturnCallback(fn (array $criteria): ?Config => 0 === ($criteria['ownerId'] ?? null) && 'READ' === ($criteria['setting'] ?? null)
+                ? $this->makeConfig(0, 'READ', '40')
+                : null);
+        $this->modelRepository->method('find')->willReturnCallback(fn (int $id): Model => $this->makeActiveModel($id));
 
-        $this->em->expects($this->once())->method('remove')->with($existing);
-        $this->em->expects($this->once())->method('flush');
-
-        $response = $this->controller->savePlannerModel(
-            $this->makeRequest(['modelId' => null]),
-            $this->makeUser(7),
-        );
-        $payload = $this->decode($response);
-
-        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
-        $this->assertNull($payload['modelId']);
-    }
-
-    public function testSaveWithNullAndNoExistingRowIsNoOp(): void
-    {
-        $this->configRepository->method('findOneBy')->willReturn(null);
-
+        $this->em->expects($this->never())->method('persist');
         $this->em->expects($this->never())->method('remove');
         $this->em->expects($this->never())->method('flush');
 
-        $response = $this->controller->savePlannerModel(
-            $this->makeRequest(['modelId' => null]),
-            $this->makeUser(7),
-        );
+        foreach ([['modelId' => 12], ['modelId' => null], ['readingModelId' => 15, 'checkingModelId' => 22]] as $payload) {
+            $response = $this->controller->savePlannerModel($this->makeRequest($payload), $this->makeUser(7));
+            $body = $this->decode($response);
 
-        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
-    }
-
-    public function testSavePersistsValidActiveModel(): void
-    {
-        $this->configRepository->method('findOneBy')->willReturn(null);
-        $this->modelRepository->method('find')->willReturnCallback(fn (int $id): Model => $this->makeActiveModel($id));
-
-        $persisted = [];
-        $this->em
-            ->method('persist')
-            ->willReturnCallback(function (Config $config) use (&$persisted): void {
-                $persisted[] = [$config->getSetting(), $config->getValue(), $config->getOwnerId()];
-            });
-        $this->em->expects($this->once())->method('flush');
-
-        $response = $this->controller->savePlannerModel(
-            $this->makeRequest(['modelId' => 12]),
-            $this->makeUser(7),
-        );
-        $payload = $this->decode($response);
-
-        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
-        $this->assertSame(12, $payload['modelId']);
-        $this->assertSame([['PLAN', '12', 7]], $persisted);
+            $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) json_encode($payload));
+            $this->assertNull($body['modelId']);
+            $this->assertSame(40, $body['readingModelId']);
+            $this->assertNull($body['checkingModelId']);
+        }
     }
 
     public function testSaveRejectsInactiveModel(): void
@@ -247,29 +219,6 @@ final class ConfigControllerPlannerModelTest extends TestCase
 
         $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
         $this->assertSame('Model is not allowed for this account', $this->decode($response)['error']);
-    }
-
-    public function testSavePersistsResearchReadingAndCheckingOverrides(): void
-    {
-        $this->configRepository->method('findOneBy')->willReturn(null);
-        $this->modelRepository->method('find')->willReturnCallback(fn (int $id): Model => $this->makeActiveModel($id));
-
-        $persisted = [];
-        $this->em
-            ->method('persist')
-            ->willReturnCallback(function (Config $config) use (&$persisted): void {
-                $persisted[] = [$config->getSetting(), $config->getValue(), $config->getOwnerId()];
-            });
-
-        $response = $this->controller->savePlannerModel(
-            $this->makeRequest(['readingModelId' => 15, 'checkingModelId' => 22]),
-            $this->makeUser(7),
-        );
-        $payload = $this->decode($response);
-
-        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
-        $this->assertTrue($payload['success']);
-        $this->assertSame([['READ', '15', 7], ['VERIFY', '22', 7]], $persisted);
     }
 
     /**

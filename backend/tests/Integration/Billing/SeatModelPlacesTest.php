@@ -421,9 +421,10 @@ final class SeatModelPlacesTest extends WebTestCase
         }
         self::assertSame(0, (int) $this->connection()->fetchOne("SELECT COUNT(*) FROM BCONFIG WHERE BOWNERID = ? AND BGROUP = 'DEFAULTMODEL'", [$edu['id']]), 'nothing is stored');
 
+        // A model the seat reaches is accepted; the planner is an instance setting now (§0 #20), so nothing is stored.
         $this->sendJson('POST', '/api/v1/config/routing/planner-model', ['modelId' => $this->rowIds['basic']]);
         self::assertSame(Response::HTTP_OK, $this->httpStatus());
-        self::assertSame((string) $this->rowIds['basic'], (string) $this->connection()->fetchOne("SELECT BVALUE FROM BCONFIG WHERE BOWNERID = ? AND BGROUP = 'DEFAULTMODEL' AND BSETTING = 'PLAN'", [$edu['id']]));
+        self::assertSame(0, (int) $this->connection()->fetchOne("SELECT COUNT(*) FROM BCONFIG WHERE BOWNERID = ? AND BGROUP = 'DEFAULTMODEL'", [$edu['id']]));
     }
 
     public function testWhileTheRuleIsOffAnEduAccountSavesAnyDefault(): void

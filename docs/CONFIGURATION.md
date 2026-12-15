@@ -980,8 +980,9 @@ bake-off writes a default, neither slot has a model: reading sources uses the
 sorting model, then the analysis model, then the chat model. Fact-checking
 uses the analysis model, then the chat model, and prefers a model from a
 different lab than the one that writes the report. If no allowed model can
-fill a role, the run stops and names the job. The slots do not appear on the
-AI Models page yet.
+fill a role, the run stops and names the job. Both slots, like the planner
+slot `DEFAULTMODEL.PLAN`, are instance settings: a member's own row from an
+older version is not read, and the AI Models page has no card for them.
 
 ---
 

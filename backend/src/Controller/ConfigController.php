@@ -432,19 +432,16 @@ final class ConfigController extends AbstractController
     }
 
     /**
-     * Get the user's planner model selection (DEFAULTMODEL.PLAN).
-     *
-     * The planner (TaskPlanner) breaks complex requests into a multi-task DAG.
-     * Its model resolves to the per-user DEFAULTMODEL.PLAN override, then the
-     * global one, then falls back to the Sorting model (DEFAULTMODEL.SORT). This
-     * endpoint exposes that selection so it is configurable in the UI instead of
-     * only via direct SQL (#1143).
+     * The planner and research models the instance uses (DEFAULTMODEL.PLAN,
+     * READ, VERIFY). They are instance settings since §0 #20: a member's own
+     * row from before is not read. Kept for older clients of the removed
+     * Settings card (#1143).
      */
     #[Route('/routing/planner-model', name: 'routing_planner_model_get', methods: ['GET'])]
     #[OA\Get(
         path: '/api/v1/config/routing/planner-model',
         summary: 'Get the planner and research model selections',
-        description: 'Returns the resolved planner model id (DEFAULTMODEL.PLAN, user override then global), the Sorting model id it falls back to, whether Research is enabled, and the optional research reading (DEFAULTMODEL.READ) and checking (DEFAULTMODEL.VERIFY) overrides.',
+        description: 'Returns the instance planner model id (DEFAULTMODEL.PLAN), the Sorting model id it falls back to, whether Research is enabled, and the instance research reading (DEFAULTMODEL.READ) and checking (DEFAULTMODEL.VERIFY) models. A personal row of a member is not read.',
         security: [['Bearer' => []]],
         tags: ['Configuration']
     )]
@@ -473,33 +470,30 @@ final class ConfigController extends AbstractController
     }
 
     /**
-     * Save (or clear) the user's planner and/or research model overrides
-     * (DEFAULTMODEL.PLAN, DEFAULTMODEL.READ, DEFAULTMODEL.VERIFY).
-     *
-     * A null value removes the per-user override so the slot reverts to
-     * its automatic fallback.
+     * Kept for older clients of the removed Settings card: each model is
+     * checked as before, and nothing is stored (§0 #20).
      */
     #[Route('/routing/planner-model', name: 'routing_planner_model_save', methods: ['POST'])]
     #[OA\Post(
         path: '/api/v1/config/routing/planner-model',
-        summary: 'Save the planner or research model selections',
-        description: 'Writes per-user DEFAULTMODEL.PLAN (`modelId`), DEFAULTMODEL.READ (`readingModelId`), or DEFAULTMODEL.VERIFY (`checkingModelId`) overrides. Pass `null` for a field to clear that override. Each model must be an active chat model the person\'s group allows; otherwise nothing is saved.',
+        summary: 'Check planner or research model ids from an older client; stores nothing',
+        description: 'Kept for older clients. Checks `modelId`, `readingModelId` and `checkingModelId` as before (an active chat model the person\'s group and seat allow, or `null`) and stores nothing: the planner, reader and checker are instance settings. The answer carries the models the instance uses.',
         security: [['Bearer' => []]],
         tags: ['Configuration'],
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\JsonContent(
                 properties: [
-                    new OA\Property(property: 'modelId', type: 'integer', nullable: true, description: 'Planner model id, or null to clear the override', example: 12),
-                    new OA\Property(property: 'readingModelId', type: 'integer', nullable: true, description: 'Research reading model id, or null to clear the override', example: 12),
-                    new OA\Property(property: 'checkingModelId', type: 'integer', nullable: true, description: 'Research fact-checking model id, or null to clear the override', example: 53),
+                    new OA\Property(property: 'modelId', type: 'integer', nullable: true, description: 'Planner model id to check, or null', example: 12),
+                    new OA\Property(property: 'readingModelId', type: 'integer', nullable: true, description: 'Research reading model id to check, or null', example: 12),
+                    new OA\Property(property: 'checkingModelId', type: 'integer', nullable: true, description: 'Research fact-checking model id to check, or null', example: 53),
                 ]
             )
         )
     )]
     #[OA\Response(
         response: 200,
-        description: 'Model selections saved',
+        description: 'The models are acceptable; nothing was stored. The answer carries the instance models',
         content: new OA\JsonContent(
             properties: [
                 new OA\Property(property: 'success', type: 'boolean', example: true),

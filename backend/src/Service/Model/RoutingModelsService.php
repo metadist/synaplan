@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Model;
 
 use App\Entity\Config;
+use App\Model\InstanceModelSlots;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
 use App\Service\Iam\Policy\GroupPolicyService;
@@ -19,21 +20,23 @@ use Doctrine\ORM\EntityManagerInterface;
  * The routing and research model overrides chosen on the AI Models page.
  *
  * - Planner (DEFAULTMODEL.PLAN) breaks complex requests into a task graph.
- *   Per person, then the instance row (#1143).
  * - Research reading (DEFAULTMODEL.READ) and checking (DEFAULTMODEL.VERIFY)
- *   let a person override the models that read sources and verify statements
- *   during a research run. When unset, research falls back to the Sorting /
- *   Text Analytics models automatically.
+ *   pick the models that read sources and verify statements during a
+ *   research run. When unset, research falls back to the Sorting / Text
+ *   Analytics models automatically.
+ *
+ *   All three are instance settings ({@see InstanceModelSlots}, §0 #20): a
+ *   member's own row from before is not read.
  * - Summary (DEFAULTMODEL.SUMMARIZE) condenses older turns of long chats and
  *   backs widget titles and document summaries. Instance-wide only: it runs
  *   server-side for every chat, so it wants one small, fast model.
  */
 final readonly class RoutingModelsService
 {
-    private const PLANNER = 'PLAN';
+    private const PLANNER = InstanceModelSlots::PLAN;
     private const SUMMARY = 'SUMMARIZE';
-    private const READING = 'READ';
-    private const CHECKING = 'VERIFY';
+    private const READING = InstanceModelSlots::READ;
+    private const CHECKING = InstanceModelSlots::VERIFY;
     private const CHAT_TAG = 'chat';
 
     public function __construct(
@@ -58,9 +61,9 @@ final readonly class RoutingModelsService
      */
     public function plannerSelection(int $userId): array
     {
-        $config = $this->storedRow($userId, self::PLANNER) ?? $this->storedRow(0, self::PLANNER);
-        $reading = $this->storedRow($userId, self::READING) ?? $this->storedRow(0, self::READING);
-        $checking = $this->storedRow($userId, self::CHECKING) ?? $this->storedRow(0, self::CHECKING);
+        $config = $this->storedRow(0, self::PLANNER);
+        $reading = $this->storedRow(0, self::READING);
+        $checking = $this->storedRow(0, self::CHECKING);
 
         return [
             'modelId' => $this->activeModelId($config),
@@ -72,20 +75,10 @@ final readonly class RoutingModelsService
     }
 
     /**
-     * Store the person's planner model; null removes the override.
-     *
-     * @throws InvalidModelSelectionException
-     * @throws ModelNotInPlanException        the seat of the person does not reach the model
-     */
-    public function savePlanner(int $userId, mixed $modelId): ?int
-    {
-        $this->assertSeatReaches($userId, self::PLANNER, $modelId);
-
-        return $this->store($userId, self::PLANNER, $modelId);
-    }
-
-    /**
-     * Store the person's planner and/or research model overrides; null removes an override.
+     * What an older client sends from the removed card: each model is still
+     * checked as before, and nothing is stored. The planner, reader and
+     * checker are instance settings now (§0 #20); the answer is what the
+     * instance uses.
      *
      * @param array<string, mixed> $payload
      *
@@ -101,26 +94,18 @@ final readonly class RoutingModelsService
             'readingModelId' => self::READING,
             'checkingModelId' => self::CHECKING,
         ];
-
-        $validated = [];
         foreach ($slots as $key => $setting) {
-            if (!array_key_exists($key, $payload)) {
-                continue;
+            if (array_key_exists($key, $payload)) {
+                $this->assertSeatReaches($userId, $setting, $payload[$key]);
+                $this->validateAgentModelId($userId, $payload[$key]);
             }
-            $this->assertSeatReaches($userId, $setting, $payload[$key]);
-            $validated[$setting] = $this->validateAgentModelId($userId, $payload[$key]);
         }
-
-        foreach ($validated as $setting => $modelId) {
-            $this->writeSlot($userId, $setting, $modelId);
-        }
-
         $selection = $this->plannerSelection($userId);
 
         return [
-            'modelId' => array_key_exists(self::PLANNER, $validated) ? $validated[self::PLANNER] : $selection['modelId'],
-            'readingModelId' => array_key_exists(self::READING, $validated) ? $validated[self::READING] : $selection['readingModelId'],
-            'checkingModelId' => array_key_exists(self::CHECKING, $validated) ? $validated[self::CHECKING] : $selection['checkingModelId'],
+            'modelId' => $selection['modelId'],
+            'readingModelId' => $selection['readingModelId'],
+            'checkingModelId' => $selection['checkingModelId'],
         ];
     }
 

@@ -2,7 +2,6 @@ import {
   GetApiConfigModelsListResponseSchema,
   GetApiConfigRoutingPlannerModelGetResponseSchema,
   PostApiConfigModelsDefaultsSaveResponseSchema,
-  PostApiConfigRoutingPlannerModelSaveResponseSchema,
 } from '@/generated/api-schemas'
 import type { AIModel, Capability, ProviderAvailability } from '@/types/ai-models'
 import { httpClient } from './httpClient'
@@ -101,42 +100,6 @@ export interface ResetDefaultsResponse {
 
 export type PlannerModelResponse = z.infer<typeof GetApiConfigRoutingPlannerModelGetResponseSchema>
 
-export type SavePlannerModelResponse = z.infer<
-  typeof PostApiConfigRoutingPlannerModelSaveResponseSchema
->
-
-export interface SaveAgentModelsRequest {
-  modelId?: number | null
-  readingModelId?: number | null
-  checkingModelId?: number | null
-}
-
-/**
- * Get the planner and research model selections for the current user.
- */
-export const getPlannerModel = async (): Promise<PlannerModelResponse> => {
-  return httpClient('/api/v1/config/routing/planner-model', {
-    schema: GetApiConfigRoutingPlannerModelGetResponseSchema,
-  })
-}
-
-/**
- * Save (modelId) or clear (null) the per-user planner or research model overrides.
- */
-export const savePlannerModel = async (
-  modelIdOrPayload: number | null | SaveAgentModelsRequest
-): Promise<SavePlannerModelResponse> => {
-  const payload: SaveAgentModelsRequest =
-    typeof modelIdOrPayload === 'object' && modelIdOrPayload !== null
-      ? modelIdOrPayload
-      : { modelId: modelIdOrPayload }
-  return httpClient('/api/v1/config/routing/planner-model', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-    schema: PostApiConfigRoutingPlannerModelSaveResponseSchema,
-  })
-}
-
 /**
  * Legacy admin endpoint for the leftover DEFAULTMODEL.SUMMARIZE slot.
  * Runtime no longer reads that slot — summaries use Text Analytics (ANALYZE).
@@ -176,8 +139,6 @@ export const configApi = {
   saveDefaultModels,
   checkModelAvailability,
   resetDefaultModels,
-  getPlannerModel,
-  savePlannerModel,
   getSummaryModel,
   saveSummaryModel,
 }

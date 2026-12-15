@@ -232,6 +232,11 @@ their limits as profile input.
   planner card.
 - **Exit:** the five bullets; locale keys of the card removed in all five
   files.
+- **Done 2026-12-15 (owner):** no "answers in one step" line. Since PJ76
+  part 3 every chat model of an available provider runs on the loop; one
+  without native tool calls gets the tools as text, so the line would be
+  wrong. A member's own planner, reading or checking row is no longer
+  read (§0 #20).
 
 ### PJ11 — the loop is on by default
 

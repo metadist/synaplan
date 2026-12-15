@@ -7,6 +7,7 @@ use App\AI\Service\ProviderRegistry;
 use App\Entity\Message;
 use App\Entity\Model;
 use App\Entity\User;
+use App\Model\InstanceModelSlots;
 use App\Model\ModelCatalog;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelHealthRepository;
@@ -725,7 +726,7 @@ final readonly class ModelConfigService
     private function eachDefaultModelId(?int $userId, string $setting): iterable
     {
         if (null !== $this->layeredConfigResolver) {
-            foreach ($this->layeredConfigResolver->chain($userId, 'DEFAULTMODEL', $setting) as $raw) {
+            foreach ($this->layeredConfigResolver->chain($userId, 'DEFAULTMODEL', $setting, !InstanceModelSlots::covers($setting)) as $raw) {
                 $id = $this->interpretStoredModelId($raw);
                 if (null !== $id) {
                     yield $id;
@@ -735,7 +736,7 @@ final readonly class ModelConfigService
             return;
         }
 
-        foreach ($userId ? [$userId, 0] : [0] as $ownerId) {
+        foreach ($userId && !InstanceModelSlots::covers($setting) ? [$userId, 0] : [0] as $ownerId) {
             $modelId = $this->readDefaultModel($ownerId, $setting);
             if (null !== $modelId) {
                 yield $modelId;
@@ -840,7 +841,7 @@ final readonly class ModelConfigService
             return null;
         }
 
-        foreach ($this->layeredConfigResolver->chain($userId, 'DEFAULTMODEL', $setting) as $raw) {
+        foreach ($this->layeredConfigResolver->chain($userId, 'DEFAULTMODEL', $setting, !InstanceModelSlots::covers($setting)) as $raw) {
             $modelId = $this->interpretStoredModelId($raw);
             if (null === $modelId || !$this->isAllowedModel($userId, $modelId, $setting, $this->isDefaultLocked($userId, $setting))) {
                 continue;
