@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Service\Dropbox;
 
 use App\Entity\Connection;
+use App\Service\Http\MovingUpload;
 use App\Service\OAuth\ConnectionAccessTokenProvider;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * Thin Dropbox API client for a user-owned connection (connector plan 07 C13).
@@ -23,7 +25,16 @@ final readonly class DropboxClient
 {
     private const RPC_BASE_URL = 'https://api.dropboxapi.com/2';
     private const CONTENT_BASE_URL = 'https://content.dropboxapi.com/2';
-    private const TIMEOUT_SECONDS = 30;
+
+    /** Dropbox may stay silent this long, and an upload may stand still this long. */
+    private const TIMEOUT_SECONDS = 30.0;
+
+    /**
+     * The longest one file may take, with all retries. 100 MB fit at 6 Mbit/s.
+     * A chat step holds its run for 240 seconds, so the limit stays well below
+     * that. A caller with less time passes its own limit.
+     */
+    public const UPLOAD_SECONDS = 150;
 
     /** Bounded: a scheduled run must fail honestly rather than sit in a retry loop. */
     private const MAX_RETRIES = 2;
@@ -44,6 +55,7 @@ final readonly class DropboxClient
         private ConnectionAccessTokenProvider $tokens,
         private LoggerInterface $logger,
         private ?\Closure $sleeper = null,
+        private float $timeoutSeconds = self::TIMEOUT_SECONDS,
     ) {
     }
 
@@ -80,6 +92,7 @@ final readonly class DropboxClient
      * overwrite write mode instead. Parent folders are created implicitly.
      *
      * @param string $remotePath absolute Dropbox path, e.g. "/Synaplan/report.docx"
+     * @param int    $maxSeconds ends the upload earlier than {@see self::UPLOAD_SECONDS}
      *
      * @return array{path: string, name: string} the path/name Dropbox actually stored
      *
@@ -87,7 +100,7 @@ final readonly class DropboxClient
      * @throws \App\Service\OAuth\OAuthReauthRequiredException when the user must consent again
      * @throws \App\Service\OAuth\OAuthException               on a transient token failure
      */
-    public function upload(Connection $connection, string $content, string $remotePath, bool $overwrite = false): array
+    public function upload(Connection $connection, string $content, string $remotePath, bool $overwrite = false, int $maxSeconds = self::UPLOAD_SECONDS): array
     {
         $apiArg = json_encode([
             'path' => $remotePath,
@@ -104,7 +117,7 @@ final readonly class DropboxClient
                 'Dropbox-API-Arg' => $this->headerSafeJson($apiArg),
             ],
             'body' => $content,
-        ]);
+        ], max(1, min($maxSeconds, self::UPLOAD_SECONDS)));
 
         return [
             'path' => is_string($data['path_display'] ?? null) ? $data['path_display'] : $remotePath,
@@ -124,22 +137,24 @@ final readonly class DropboxClient
 
     /**
      * @param array{headers: array<string, string>, body: string} $options
+     * @param int|null                                            $uploadSeconds set for an upload: the longest it may take with all retries
      *
      * @return array<string, mixed>
      */
-    private function request(Connection $connection, string $method, string $url, array $options): array
+    private function request(Connection $connection, string $method, string $url, array $options, ?int $uploadSeconds = null): array
     {
+        $until = null === $uploadSeconds ? null : microtime(true) + $uploadSeconds;
         $token = $this->tokens->accessTokenFor($connection);
         $retriedAfter401 = false;
 
         for ($attempt = 0;; ++$attempt) {
             try {
-                $response = $this->httpClient->request($method, $url, [
+                $response = $this->send($method, $url, [
                     'headers' => $options['headers'] + ['Authorization' => 'Bearer '.$token],
                     'body' => $options['body'],
-                    'timeout' => self::TIMEOUT_SECONDS,
+                    'timeout' => $this->timeoutSeconds,
                     'max_redirects' => 0,
-                ]);
+                ], $until);
 
                 $status = $response->getStatusCode();
                 $raw = $response->getContent(false);
@@ -164,8 +179,10 @@ final readonly class DropboxClient
                 continue;
             }
 
-            if ((429 === $status || $status >= 500) && $attempt < self::MAX_RETRIES) {
-                $this->sleepBeforeRetry($retryAfter, $attempt, $status, $connection);
+            $delay = $this->retryDelay($retryAfter, $attempt);
+            $timeIsLeft = null === $until || microtime(true) + $delay < $until;
+            if ((429 === $status || $status >= 500) && $attempt < self::MAX_RETRIES && $timeIsLeft) {
+                $this->sleepBeforeRetry($delay, $status, $connection);
                 continue;
             }
 
@@ -173,13 +190,37 @@ final readonly class DropboxClient
         }
     }
 
-    private function sleepBeforeRetry(?string $retryAfter, int $attempt, int $status, Connection $connection): void
+    /**
+     * @param array<string, mixed> $options
+     * @param float|null           $until   set for an upload: when it has to end
+     *
+     * @throws TransportExceptionInterface
+     */
+    private function send(string $method, string $url, array $options, ?float $until): ResponseInterface
+    {
+        if (null === $until) {
+            return $this->httpClient->request($method, $url, $options);
+        }
+
+        return MovingUpload::send(
+            $this->httpClient,
+            fn (array $uploadOptions): ResponseInterface => $this->httpClient->request($method, $url, $uploadOptions + $options),
+            $this->timeoutSeconds,
+            max(1, (int) ceil($until - microtime(true))),
+        );
+    }
+
+    private function retryDelay(?string $retryAfter, int $attempt): int
     {
         $delay = null !== $retryAfter && ctype_digit(trim($retryAfter))
             ? (int) trim($retryAfter)
             : 2 ** $attempt;
-        $delay = max(1, min($delay, self::MAX_RETRY_DELAY_SECONDS));
 
+        return max(1, min($delay, self::MAX_RETRY_DELAY_SECONDS));
+    }
+
+    private function sleepBeforeRetry(int $delay, int $status, Connection $connection): void
+    {
         $this->logger->info('Dropbox asked us to slow down', [
             'connection_id' => $connection->getId(),
             'status' => $status,

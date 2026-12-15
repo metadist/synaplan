@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Dav;
 
 use App\Service\Egress\EgressRefusedException;
+use App\Service\Http\MovingUpload;
 use App\Service\Security\SsrfGuard;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\HttpClient\Exception\TimeoutException;
 use Symfony\Contracts\HttpClient\Exception\TimeoutExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -259,7 +259,12 @@ final readonly class WebDavClient
         try {
             $response = null === $uploadSeconds
                 ? $this->send($target, $method, $path, $headers, $body)
-                : $this->sendUpload($target, $method, $path, $headers, $body, $uploadSeconds);
+                : MovingUpload::send(
+                    $this->httpClient,
+                    fn (array $options): ResponseInterface => $this->send($target, $method, $path, $headers, $body, $options),
+                    $this->timeoutSeconds,
+                    $uploadSeconds,
+                );
 
             return [
                 'status' => $response->getStatusCode(),
@@ -268,49 +273,6 @@ final readonly class WebDavClient
         } catch (TransportExceptionInterface $e) {
             throw $this->unreachable($target, $e);
         }
-    }
-
-    /**
-     * Returns once the server starts to answer. The HTTP client counts only
-     * what the server sends, so to it a long upload looks like silence. Here
-     * the wait starts again whenever more of the file has left.
-     *
-     * @param array<string, string> $headers
-     *
-     * @throws DavException
-     * @throws TransportExceptionInterface
-     */
-    private function sendUpload(DavTarget $target, string $method, string $path, array $headers, ?string $body, int $maxSeconds): ResponseInterface
-    {
-        $sent = 0;
-        $movedAt = microtime(true);
-        $response = $this->send($target, $method, $path, $headers, $body, [
-            'max_duration' => $maxSeconds,
-            'on_progress' => static function (int $received, int $size, array $info) use (&$sent, &$movedAt): void {
-                $now = (int) ($info['size_upload'] ?? 0);
-                if ($now > $sent) {
-                    $sent = $now;
-                    $movedAt = microtime(true);
-                }
-            },
-        ]);
-        while (microtime(true) - $movedAt < $this->timeoutSeconds) {
-            foreach ($this->httpClient->stream($response, $this->timeoutSeconds / 20) as $chunk) {
-                if ($chunk->isTimeout()) {
-                    continue;
-                }
-                if ($chunk->isFirst() || $chunk->isLast()) {
-                    return $response;
-                }
-                if (null !== $chunk->getInformationalStatus()) {
-                    // "102 Processing": the server is still at work.
-                    $movedAt = microtime(true);
-                }
-            }
-        }
-        $response->cancel();
-
-        throw new TimeoutException('The upload stopped moving.');
     }
 
     /**

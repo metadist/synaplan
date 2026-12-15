@@ -76,7 +76,8 @@ final readonly class DropboxDestinationProvider implements DestinationProvider
         $remoteName = $folder.'/'.$safeName;
 
         try {
-            $stored = $this->dropbox->upload($connection, $content, '/'.$remoteName, $overwrite);
+            $maxSeconds = is_int($params['max_seconds'] ?? null) ? $params['max_seconds'] : DropboxClient::UPLOAD_SECONDS;
+            $stored = $this->dropbox->upload($connection, $content, '/'.$remoteName, $overwrite, $maxSeconds);
         } catch (OAuthReauthRequiredException|OAuthException $e) {
             $this->logger->warning('Dropbox save failed: token exchange rejected', [
                 'connection_id' => $connection->getId(),

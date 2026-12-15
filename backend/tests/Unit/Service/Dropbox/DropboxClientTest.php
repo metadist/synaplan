@@ -164,6 +164,26 @@ final class DropboxClientTest extends TestCase
         }
     }
 
+    public function testAllAttemptsOfAnUploadShareItsTime(): void
+    {
+        $captured = [];
+        $client = $this->client([
+            new MockResponse('', ['http_code' => 503, 'response_headers' => ['retry-after' => '1']]),
+            new MockResponse('', ['http_code' => 503, 'response_headers' => ['retry-after' => '10']]),
+        ], $captured, static function (int $seconds): void { usleep(1_100_000); });
+
+        try {
+            $client->upload($this->connection(), 'bytes', '/Synaplan/plan.docx', false, 5);
+            self::fail('Expected a DropboxException');
+        } catch (DropboxException $e) {
+            self::assertStringContainsString('HTTP 503', $e->getMessage());
+        }
+
+        self::assertCount(2, $captured, 'no attempt starts once the time is used up');
+        self::assertEquals(5, $captured[0]['options']['max_duration']);
+        self::assertLessThanOrEqual(4, $captured[1]['options']['max_duration']);
+    }
+
     private function connection(): Connection
     {
         $connection = new Connection(7, Connection::TYPE_DROPBOX, 'Dropbox');
@@ -190,7 +210,7 @@ final class DropboxClientTest extends TestCase
      * @param list<MockResponse>                                              $responses
      * @param list<array{method: string, url: string, options: array<mixed>}> $captured
      */
-    private function client(array $responses, array &$captured = []): DropboxClient
+    private function client(array $responses, array &$captured = [], ?\Closure $sleeper = null): DropboxClient
     {
         $factory = function (string $method, string $url, array $options) use (&$captured, &$responses): MockResponse {
             $captured[] = ['method' => $method, 'url' => $url, 'options' => $options];
@@ -205,7 +225,7 @@ final class DropboxClientTest extends TestCase
             new MockHttpClient($factory),
             $tokens,
             new NullLogger(),
-            static function (int $seconds): void {},
+            $sleeper ?? static function (int $seconds): void {},
         );
     }
 }
