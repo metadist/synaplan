@@ -7,8 +7,11 @@ namespace App\Tests\Unit\Service\Dav;
 use App\Service\Dav\DavException;
 use App\Service\Dav\DavTarget;
 use App\Service\Dav\WebDavClient;
+use App\Service\Security\HostResolver;
 use App\Service\Security\SsrfGuard;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
@@ -163,6 +166,96 @@ final class WebDavClientTest extends TestCase
 
         $this->expectException(DavException::class);
         $client->get($this->target(), 'Docs/notes.txt', 4);
+    }
+
+    /**
+     * The HTTP client is lazy: these failures appear when the answer is read,
+     * not when the request is made.
+     */
+    #[DataProvider('transportFailures')]
+    public function testAServerThatCannotBeReachedGivesAReadableReason(MockResponse $response, string $reason): void
+    {
+        $client = $this->client([$response]);
+
+        try {
+            $client->exists($this->target(), '');
+            self::fail('Expected a DavException');
+        } catch (DavException $e) {
+            self::assertSame(0, $e->statusCode);
+            self::assertSame($reason, $e->getMessage());
+        }
+    }
+
+    /**
+     * @return iterable<string, array{MockResponse, string}>
+     */
+    public static function transportFailures(): iterable
+    {
+        $for = ' for "'.self::BASE_URL.'".';
+
+        yield 'unknown host' => [
+            new MockResponse('', ['error' => 'Could not resolve host: 93.184.216.34'.$for]),
+            'No server was found at 93.184.216.34. Check the address for a typo.',
+        ];
+        yield 'connection refused' => [
+            new MockResponse('', ['error' => "Failed to connect to 93.184.216.34 port 443 after 5 ms: Couldn't connect to server".$for]),
+            'Could not reach 93.184.216.34. Check the address and that the server is running.',
+        ];
+        yield 'connect timeout' => [
+            new MockResponse('', ['error' => 'Connection timed out after 20001 milliseconds'.$for]),
+            '93.184.216.34 did not answer in time.',
+        ];
+        yield 'silence in the middle of the answer' => [
+            new MockResponse(['<multistatus>', ''], ['http_code' => 207]),
+            '93.184.216.34 did not answer in time.',
+        ];
+        yield 'expired certificate' => [
+            new MockResponse('', ['error' => 'SSL certificate problem: certificate has expired'.$for]),
+            'The security certificate of 93.184.216.34 is not valid, so nothing was sent.',
+        ];
+        yield 'certificate for another host' => [
+            new MockResponse('', ['error' => "SSL: no alternative certificate subject name matches target host name '93.184.216.34'".$for]),
+            'The security certificate of 93.184.216.34 is not valid, so nothing was sent.',
+        ];
+    }
+
+    public function testAnUnknownHostIsNotReportedAsAPrivateNetworkOnly(): void
+    {
+        $nowhere = new class implements HostResolver {
+            public function addresses(string $host): array
+            {
+                return [];
+            }
+        };
+        $client = new WebDavClient(new MockHttpClient([]), new SsrfGuard($nowhere));
+
+        $this->expectException(DavException::class);
+        $this->expectExceptionMessage('No public server was found at cloud.example.com. Check the address for a typo.');
+        $client->exists(new DavTarget('https://cloud.example.com/remote.php/webdav', 'ada', self::PASSWORD), '');
+    }
+
+    /**
+     * A download that breaks off is a failure, never a short file.
+     */
+    #[DataProvider('downloadCaps')]
+    public function testADownloadThatBreaksOffIsNotReturnedAsAFile(int $maxBytes): void
+    {
+        $client = $this->client([
+            new MockResponse(['01234', new TransportException('Transfer closed with 95 bytes remaining to read')], ['http_code' => 200]),
+        ]);
+
+        $this->expectException(DavException::class);
+        $this->expectExceptionMessage('Could not reach 93.184.216.34');
+        $client->get($this->target(), 'Docs/notes.txt', $maxBytes);
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function downloadCaps(): iterable
+    {
+        yield 'with a size cap' => [1000];
+        yield 'without a size cap' => [0];
     }
 
     public function testListUsesTheHrefNameAndIgnoresAFailedPropstat(): void

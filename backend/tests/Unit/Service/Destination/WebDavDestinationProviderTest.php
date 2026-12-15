@@ -98,6 +98,20 @@ final class WebDavDestinationProviderTest extends TestCase
         self::assertSame(DestinationFailureCode::QuotaExceeded, $result->code);
     }
 
+    public function testAServerThatStopsAnsweringIsUnreachable(): void
+    {
+        $provider = $this->provider([
+            new MockResponse('<m/>', ['http_code' => 207]),
+            new MockResponse('', ['http_code' => 404]),
+            new MockResponse('', ['error' => 'Connection timed out']),
+        ]);
+
+        $result = $provider->send($this->file(), ['connection_id' => 7]);
+
+        self::assertFalse($result->ok);
+        self::assertSame(DestinationFailureCode::Unreachable, $result->code);
+    }
+
     public function testOversizedFileFailsBeforeAnyRequest(): void
     {
         $provider = $this->provider([]);

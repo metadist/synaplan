@@ -6,7 +6,7 @@ namespace App\Service\Dav;
 
 use App\Service\Security\SsrfGuard;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\HttpClient\Response\StreamableInterface;
+use Symfony\Contracts\HttpClient\Exception\TimeoutExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -130,15 +130,19 @@ final readonly class WebDavClient
     }
 
     /**
-     * @throws DavException when the server answers with an error, or the body
-     *                      grows past $maxBytes (0 means no cap)
+     * @throws DavException when the server answers with an error or breaks
+     *                      off, or the body grows past $maxBytes (0 means no cap)
      */
     public function get(DavTarget $target, string $path, int $maxBytes = 0): string
     {
-        $response = $this->send($target, 'GET', $path);
-        $this->assertSuccess($response->getStatusCode(), 'GET', $path);
+        try {
+            $response = $this->send($target, 'GET', $path);
+            $this->assertSuccess($response->getStatusCode(), 'GET', $path);
 
-        return $this->readCapped($response, $maxBytes);
+            return $this->readCapped($response, $maxBytes);
+        } catch (TransportExceptionInterface $e) {
+            throw $this->unreachable($target, $e);
+        }
     }
 
     /**
@@ -239,18 +243,27 @@ final readonly class WebDavClient
      */
     private function request(DavTarget $target, string $method, string $path, array $headers = [], ?string $body = null): array
     {
-        $response = $this->send($target, $method, $path, $headers, $body);
+        try {
+            $response = $this->send($target, $method, $path, $headers, $body);
 
-        return [
-            'status' => $response->getStatusCode(),
-            'body' => $response->getContent(false),
-        ];
+            return [
+                'status' => $response->getStatusCode(),
+                'body' => $response->getContent(false),
+            ];
+        } catch (TransportExceptionInterface $e) {
+            throw $this->unreachable($target, $e);
+        }
     }
 
     /**
+     * The HTTP client is lazy: a refused connection, a timeout or a bad
+     * certificate is thrown where the answer is read. The callers turn it into
+     * a DavException through {@see unreachable}.
+     *
      * @param array<string, string> $headers
      *
      * @throws DavException
+     * @throws TransportExceptionInterface
      */
     private function send(DavTarget $target, string $method, string $path, array $headers = [], ?string $body = null): ResponseInterface
     {
@@ -261,47 +274,51 @@ final readonly class WebDavClient
             throw new DavException(0, 'Only https:// WebDAV addresses are allowed');
         }
         if (!$insecureLocal && $this->ssrfGuard->isBlockedUrl($url)) {
-            throw new DavException(0, 'This WebDAV address points at a private or reserved network and was blocked');
+            // One text for both: telling them apart would reveal which internal names exist.
+            throw new DavException(0, sprintf('No public server was found at %s. Check the address for a typo. An address in a private or reserved network is blocked.', $target->host()));
         }
 
-        try {
-            return $this->httpClient->request($method, $url, [
-                'auth_basic' => [$target->username, $target->password],
-                'headers' => $headers,
-                'body' => $body ?? '',
-                'timeout' => self::TIMEOUT_SECONDS,
-                'max_redirects' => 0,
-            ]);
-        } catch (TransportExceptionInterface $e) {
-            throw new DavException(0, sprintf('Could not reach %s: %s', $target->host(), $e->getMessage()));
-        }
+        return $this->httpClient->request($method, $url, [
+            'auth_basic' => [$target->username, $target->password],
+            'headers' => $headers,
+            'body' => $body ?? '',
+            'timeout' => self::TIMEOUT_SECONDS,
+            'max_redirects' => 0,
+        ]);
+    }
+
+    /**
+     * A sentence the user can act on. The client's own text stays out of it:
+     * it carries the full address and can name an IP.
+     */
+    private function unreachable(DavTarget $target, TransportExceptionInterface $e): DavException
+    {
+        // Without the address, so a host called "certificate" does not decide the reason.
+        $detail = strtolower(str_ireplace([$target->baseUrl, $target->host()], '', $e->getMessage()));
+        $reason = match (true) {
+            $e instanceof TimeoutExceptionInterface, str_contains($detail, 'timed out') => '%s did not answer in time.',
+            str_contains($detail, 'could not resolve host') => 'No server was found at %s. Check the address for a typo.',
+            str_contains($detail, 'certificate') => 'The security certificate of %s is not valid, so nothing was sent.',
+            default => 'Could not reach %s. Check the address and that the server is running.',
+        };
+
+        return new DavException(0, sprintf($reason, $target->host()), $e);
     }
 
     /**
      * @throws DavException
+     * @throws TransportExceptionInterface when the server breaks off; a part of
+     *                                     a file is never returned as the file
      */
     private function readCapped(ResponseInterface $response, int $maxBytes): string
     {
-        if ($maxBytes > 0 && $response instanceof StreamableInterface) {
-            $stream = $response->toStream();
-            $body = '';
-            while (!feof($stream)) {
-                $chunk = fread($stream, 8192);
-                if (!is_string($chunk) || '' === $chunk) {
-                    break;
-                }
-                $body .= $chunk;
-                if (strlen($body) > $maxBytes) {
-                    throw new DavException(0, 'This file is larger than the limit and was not kept');
-                }
+        $body = '';
+        foreach ($this->httpClient->stream($response) as $chunk) {
+            $body .= $chunk->getContent();
+            if ($maxBytes > 0 && strlen($body) > $maxBytes) {
+                $response->cancel();
+                throw new DavException(0, 'This file is larger than the limit and was not kept');
             }
-
-            return $body;
-        }
-
-        $body = $response->getContent(false);
-        if ($maxBytes > 0 && strlen($body) > $maxBytes) {
-            throw new DavException(0, 'This file is larger than the limit and was not kept');
         }
 
         return $body;
