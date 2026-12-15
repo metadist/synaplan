@@ -1611,8 +1611,62 @@ Keeping the chat at sign-up moved to its own pull request (§0 #210).
 - **Do:** the first slice of a table file carries the counts block; the
   rule of `KnowledgeContextFormatter::FILE_PART_RULE` for every slice.
 - **Not here:** the model computing a table itself; that follows as its
-  own step once this holds.
+  own step once this holds (PJ87, §0 #211).
 - **Exit:** the tests; the walk of #3560 repeated on the loop.
+- **Built** 2026-12-15 (#3742): every table a run may read, in a chat or
+  its project, not only project files (owner, 2026-12-15). A short table
+  that comes with the message gets the same counts. Walk: `STATUS.md`,
+  "PJ78".
+
+### PJ87 — a run computes a table instead of counting it
+
+- **Goal:** §0 #211. A question about a table is answered by the server
+  over the whole file, whatever it asks: a count with a filter ("active
+  customers with a number over 0900"), a sum or an average per group.
+  The counts of PJ78 stay as the overview and the floor; the model never
+  counts rows from slices.
+- **Why:** ChatGPT, Claude and Gemini let the model write a script that
+  runs over the file in a sandbox. Synaplan has that tool (`run_code`),
+  but only where the operator runs the compute sidecar, which is off by
+  default (`COMPUTE_URL`, `COMPUTE_TOKEN`, `COMPUTE_ENABLED`), and a
+  guest never gets it (§0 #209). The PJ78 walk showed the gap: asked for
+  a count the block does not list, the model read slices and counted
+  itself.
+- **Reads:** `ChatRunCode`, `ChatRunFileTools`, `ChatLoopTools`,
+  `ChatRunIncognitoTools`, `Table/TableTextReader`, `Table/TableCounter`.
+- **Part 1, `run_code` first:** where `run_code` is offered, the counts
+  rule and the tool's description send every count, sum or filter over a
+  table to a script over the whole file. The answer says what the script
+  counted.
+- **Part 2, `query_table`:** a reading tool, offered on every install, to
+  members, incognito tabs and guests. The model names a file of the chat
+  (`file_id`, a sheet), filters (`column`, an operator of `= != < <= > >=
+  contains empty not_empty`, a value), up to two columns to group by and
+  one measure (`count`, or `sum`, `avg`, `min`, `max` of a column). The
+  server reads the stored text with `TableTextReader`, compares exactly,
+  reads numbers by the rules of `TableCounter` and answers with a small
+  table and the rows it went over. No code runs and no query language
+  reaches a database.
+- **Refusals, each with one sentence for the model:** a file outside the
+  chat or its project (as `read_document`); a text the server holds only
+  in part or a cut sheet; an unknown column (the answer lists the
+  columns); a number column that reads two ways for a sum; more than 50
+  groups (the answer keeps the first 50 and says how many there are).
+- **Security:** the tool joins the allow list of
+  `ChatRunIncognitoTools::NAMES` as a reading tool; only `$scope->file()`
+  resolves a file; read-only;
+  values from the file are escaped and marked as data; limits of
+  `TableTextReader` (50,000 rows, 4 MB); no new route.
+- **Tests first:** the three #3560 tables give 72 / 16, 214 / 69 and
+  972 / 309 through `query_table`; "active customers with a number over
+  0900" gives 71; a group by status and organic gives the pairs of the
+  block; each refusal above; a guest and an incognito tab get the tool,
+  a guest gets no `run_code`.
+- **Walk:** with the sidecar off (`query_table`) and on (`run_code`), the
+  three tables and the 0900 question, in a chat and in a project.
+- **Not here:** joins across files, charts (they already go through
+  `run_code`), writing back into a table.
+- **Exit:** the tests; both walks.
 
 ### PJ80 — the loop has no cost limit of its own
 
