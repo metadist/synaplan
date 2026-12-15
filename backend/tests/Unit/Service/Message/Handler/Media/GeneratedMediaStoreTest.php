@@ -127,7 +127,7 @@ final class GeneratedMediaStoreTest extends TestCase
         });
         $folders = $this->createStub(RequestedFolderDelivery::class);
         $folders->method('userAskedToSaveToFolder')->willReturn($asked);
-        $folders->method('folderNamedIn')->willReturn('nextcloud');
+        $folders->method('folderNamedIn')->willReturnCallback(static fn (int $ownerId, string $text): ?string => str_contains($text, 'save it to Nextcloud') ? 'nextcloud' : null);
         $folders->method('send')->willReturnCallback(function (int $ownerId, array $files, string|int|null $channel = null): array {
             $this->log[] = ['folder', $ownerId, $files, $channel];
 

@@ -26,6 +26,11 @@ final readonly class RequestedFolderDelivery
      */
     private const FOLDER_TYPES = ['webdav', Connection::TYPE_DROPBOX];
 
+    /** Also clouds that take no files here: naming one must not send the file to another. */
+    private const CLOUD_NAMES = '(?<cloud>(?:next\s?cloud|own\s?cloud|open\s?cloud|dropbox|webdav|one\s?drive|google\s?drive)(?:-\d{1,2}(?!\d))?)';
+
+    private const WEBDAV_CLOUDS = ['nextcloud', 'owncloud', 'opencloud', 'webdav'];
+
     /**
      * All files of one call share this much time. It is meant for a chat turn:
      * its request may run for 300 seconds, and silent for that long it counts
@@ -76,25 +81,61 @@ final readonly class RequestedFolderDelivery
      */
     public function folderNamedIn(int $ownerId, string $text): string|int|null
     {
-        if (false === preg_match_all('/nextcloud|owncloud|opencloud|dropbox/i', $text, $named) || [] === $named[0]) {
+        $cloud = self::cloudNamedIn($text);
+        if (null === $cloud) {
             return null;
         }
-        // "take the logo from my Nextcloud and save it to my Dropbox"
-        $cloud = strtolower($named[0][array_key_last($named[0])]);
-        $unknownProduct = null;
+        $best = null;
+        $bestRank = PHP_INT_MAX;
         foreach ($this->folderConnections($ownerId) as $connection) {
-            $baseUrl = $connection->getConfig()['base_url'] ?? null;
-            $key = $this->channelKey($connection);
-            if (str_contains(strtolower($connection->getName().' '.(is_string($baseUrl) ? $baseUrl : '').' '.$key), $cloud)) {
-                return $connection->getId();
-            }
-            if ('dropbox' !== $cloud && Connection::TYPE_DROPBOX !== $connection->getType() && 1 === preg_match('/^folder(-\d+)?$/', $key)) {
-                // A WebDAV folder at an address that does not tell its product.
-                $unknownProduct ??= $connection->getId();
+            $rank = $this->rankFor($connection, $cloud);
+            if (null !== $rank && $rank < $bestRank) {
+                $best = $connection->getId();
+                $bestRank = $rank;
             }
         }
 
-        return $unknownProduct ?? $cloud;
+        return $best ?? $cloud;
+    }
+
+    /**
+     * The cloud to save to, written like a channel name: `nextcloud`, `nextcloud-2`.
+     */
+    private static function cloudNamedIn(string $text): ?string
+    {
+        $words = '(?:\p{L}+\s+)';
+        // "Save it to my Dropbox, not to Nextcloud"
+        $text = (string) preg_replace('/\b(?:not|nicht|no|pas)\s+'.$words.'{0,3}'.self::CLOUD_NAMES.'/iu', ' ', $text);
+        // "Put the logo of my Nextcloud into my Dropbox": the place counts, not the topic.
+        $found = preg_match_all('/\b(?:to|into|in|on|auf|nach|en|a\s+mi|dans|sur)\s+'.$words.'{0,2}'.self::CLOUD_NAMES.'/iu', $text, $named)
+            ?: preg_match_all('/'.self::CLOUD_NAMES.'/iu', $text, $named);
+
+        return $found ? mb_strtolower((string) preg_replace('/\s+/', '', $named['cloud'][array_key_last($named['cloud'])])) : null;
+    }
+
+    /**
+     * How well a folder fits the cloud a person named, 0 is best. Null when it
+     * belongs to another cloud.
+     */
+    private function rankFor(Connection $connection, string $cloud): ?int
+    {
+        $key = $this->channelKey($connection);
+        $product = (string) preg_replace('/-\d+$/', '', $key);
+        $baseUrl = $connection->getConfig()['base_url'] ?? null;
+        $label = mb_strtolower($connection->getName().' '.(is_string($baseUrl) ? $baseUrl : ''));
+
+        return match (true) {
+            $key === $cloud => 0,
+            1 === preg_match('/-\d+$/', $cloud) => null,
+            $product === $cloud, str_contains($label, $cloud) => 1,
+            Connection::TYPE_DROPBOX === $connection->getType(), !in_array($cloud, self::WEBDAV_CLOUDS, true) => null,
+            // The form stores an ownCloud folder as `nextcloud`.
+            'owncloud' === $cloud && 'nextcloud' === $product && !str_contains($label, 'nextcloud') => 2,
+            // An address that does not tell its product.
+            'folder' === $product => 3,
+            'webdav' === $cloud => 4,
+            default => null,
+        };
     }
 
     /**

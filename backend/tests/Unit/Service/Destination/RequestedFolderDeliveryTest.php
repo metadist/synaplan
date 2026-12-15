@@ -212,10 +212,12 @@ final class RequestedFolderDeliveryTest extends TestCase
     {
         $known = [
             'dropbox' => $this->connection(1, 'user@example.com', ['channel' => 'dropbox'], Connection::TYPE_DROPBOX),
-            'nextcloud' => $this->connection(2, 'Nextcloud', ['channel' => 'nextcloud']),
-            'opencloud' => $this->connection(3, 'Team', ['channel' => 'opencloud-2', 'base_url' => 'https://opencloud.example.org']),
-            'owncloud' => $this->connection(4, 'ownCloud', ['channel' => 'nextcloud']),
-            'folder' => $this->connection(5, 'Archive', ['channel' => 'folder', 'base_url' => 'https://files.example.org']),
+            'nextcloud' => $this->connection(2, 'cloud.example.org folder (sam)', ['channel' => 'nextcloud', 'base_url' => 'https://nextcloud.example.org']),
+            'opencloud' => $this->connection(3, 'Team', ['channel' => 'opencloud-2', 'base_url' => 'https://files.example.org']),
+            // As the form creates it: one entry for "Nextcloud / ownCloud".
+            'neutral' => $this->connection(4, 'files.example.net folder (sam)', ['channel' => 'nextcloud', 'base_url' => 'https://files.example.net']),
+            'folder' => $this->connection(5, 'Archive', ['channel' => 'folder', 'base_url' => 'https://dav.example.org']),
+            'second' => $this->connection(6, 'a.example.org folder (sam)', ['channel' => 'nextcloud-2', 'base_url' => 'https://a.example.org']),
         ];
 
         self::assertSame($expected, $this->delivery(array_map(static fn (string $key): Connection => $known[$key], $folders))->folderNamedIn(1, $text));
@@ -228,13 +230,24 @@ final class RequestedFolderDeliveryTest extends TestCase
     {
         yield 'the cloud is not connected' => ['save it to my Nextcloud', ['dropbox'], 'nextcloud'];
         yield 'not even a similar one' => ['lege es in meine Nextcloud', ['opencloud'], 'nextcloud'];
+        yield 'a cloud that takes no files here' => ['save it to my Google Drive folder', ['dropbox', 'nextcloud'], 'googledrive'];
         yield 'one of several' => ['save it to my OpenCloud', ['nextcloud', 'opencloud'], 3];
         yield 'Dropbox beside Nextcloud' => ['put it into my Dropbox', ['nextcloud', 'dropbox'], 1];
+        yield 'two words' => ['save it to my next cloud folder', ['dropbox', 'nextcloud'], 2];
         yield 'the target, not the source' => ['take the logo from my Nextcloud and save it to my Dropbox', ['nextcloud', 'dropbox'], 1];
-        yield 'an ownCloud folder has the key nextcloud' => ['save it to my ownCloud', ['owncloud'], 4];
+        yield 'the target, not the topic' => ['Lege in meiner Dropbox ein Bild mit dem Nextcloud-Logo ab', ['nextcloud', 'dropbox'], 1];
+        yield 'a cloud that is ruled out' => ['save it to my Dropbox, not to Nextcloud', ['nextcloud', 'dropbox'], 1];
+        yield 'no word before the cloud' => ["Nextcloud'a kaydet", ['dropbox', 'nextcloud'], 2];
+        yield 'the first of two Nextclouds' => ['save it to my Nextcloud', ['second', 'nextcloud'], 2];
+        yield 'the second by its channel name' => ['save it to nextcloud-2', ['nextcloud', 'second'], 6];
+        yield 'a second one that does not exist' => ['save it to nextcloud-2', ['nextcloud'], 'nextcloud-2'];
+        yield 'only the second one is left' => ['save it to my Nextcloud', ['dropbox', 'second'], 6];
+        yield 'an ownCloud from the form' => ['save it to my ownCloud', ['dropbox', 'neutral'], 4];
         yield 'a Nextcloud is not an ownCloud' => ['save it to my ownCloud', ['nextcloud'], 'owncloud'];
         yield 'the product of this folder is unknown' => ['save it to my Nextcloud', ['dropbox', 'folder'], 5];
         yield 'an unknown WebDAV folder is no Dropbox' => ['save it to my Dropbox', ['folder'], 'dropbox'];
+        yield 'any WebDAV folder' => ['save it to my WebDAV folder', ['dropbox', 'nextcloud'], 2];
+        yield 'Dropbox is no WebDAV folder' => ['save it to my WebDAV folder', ['dropbox'], 'webdav'];
         yield 'no cloud named' => ['save it to my folder', ['dropbox'], null];
     }
 
