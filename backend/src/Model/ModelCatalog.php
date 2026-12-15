@@ -84,8 +84,9 @@ class ModelCatalog
      * BJSON key that releases before BMODELS.BCATALOGKEY wrote on a catalog
      * row they put under another id than the catalog names: the id the
      * catalog gives the entry. ModelSeeder reads it once to give such a row
-     * its key, and removes it ({@see \App\Seed\ModelSeeder}). Not part of
-     * the fingerprint.
+     * its key, and removes it ({@see \App\Seed\ModelSeeder}). A row whose
+     * entry left the catalog keeps it, and ModelRetirementSeeder finds the
+     * row by it. Not part of the fingerprint.
      */
     public const ORIGIN_KEY = '__catalog_id';
 
@@ -124,8 +125,11 @@ class ModelCatalog
      *                implicit binding must report unavailability rather than be
      *                repointed.
      *   reason     — why it went away, for the operator reading the log.
+     *   key        — the catalog key of the entry, written when the entry
+     *                leaves {@see MODELS}. An install may hold the row under
+     *                another id, and the key is then the only way to it.
      *
-     * @var array<int, array{providerId: string, retiredOn: string, successor: string|null, reason: string}>
+     * @var array<int, array{providerId: string, retiredOn: string, successor: string|null, reason: string, key?: string}>
      */
     private const RETIREMENTS = [
         // --- 2026-04-29 (Version20260429120000) ---
@@ -1481,7 +1485,7 @@ class ModelCatalog
     /**
      * Every recorded retirement, keyed by the retired BID.
      *
-     * @return array<int, array{providerId: string, retiredOn: string, successor: string|null, reason: string}>
+     * @return array<int, array{providerId: string, retiredOn: string, successor: string|null, reason: string, key?: string}>
      */
     public static function retirements(): array
     {
@@ -1491,7 +1495,7 @@ class ModelCatalog
     /**
      * The retirement record for a BID, or null when the model is not retired.
      *
-     * @return array{providerId: string, retiredOn: string, successor: string|null, reason: string}|null
+     * @return array{providerId: string, retiredOn: string, successor: string|null, reason: string, key?: string}|null
      */
     public static function retirement(int $bid): ?array
     {

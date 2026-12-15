@@ -213,21 +213,9 @@ final class CatalogModelIdentityTest extends KernelTestCase
     #[DataProvider('droppedRowKeys')]
     public function testARetiredModelTheCatalogDroppedIsTheRowAtItsIdNoLiveEntryClaims(?string $key): void
     {
-        $entry = null;
-        foreach (ModelCatalog::retirements() as $id => $record) {
-            if (null === ModelCatalog::entry($id)) {
-                $entry = $id;
-                break;
-            }
-        }
-        self::assertNotNull($entry, 'the registry holds a retired model the catalog dropped');
-        $record = ModelCatalog::retirements()[$entry];
+        [$entry, $record] = $this->aRetiredModelTheCatalogDropped();
         $this->connection->executeStatement('DELETE FROM BMODELS WHERE BID = ?', [$entry]);
-        $this->connection->executeStatement(
-            'INSERT INTO BMODELS (BID, BSERVICE, BNAME, BTAG, BSELECTABLE, BACTIVE, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, BISDEFAULT, BSHOWWHENFREE, BJSON, BCATALOGKEY)'
-            ." VALUES (?, 'OpenAI', 'Old model', 'chat', 1, 1, ?, 0, 'per1M', 0, 'per1M', 5, 0, 0, 0, '{}', ?)",
-            [$entry, $record['providerId'], null === $key ? null : sprintf($key, $record['providerId'])],
-        );
+        $this->insertOldModel($entry, $record['providerId'], '{}', null === $key ? null : sprintf($key, $record['providerId']));
 
         (new ModelRetirementSeeder($this->connection, new NullLogger()))->seed();
 
@@ -248,6 +236,27 @@ final class CatalogModelIdentityTest extends KernelTestCase
     {
         yield 'written before keys' => [null];
         yield 'keeps the dropped key' => ['openai:%s:chat'];
+    }
+
+    /**
+     * A release before keys moved a catalog model to another id when its
+     * own was taken, and marked the row with its entry. When the catalog
+     * later drops the entry, the retirement still reaches that row and
+     * leaves the model holding the old id alone.
+     */
+    public function testARetiredModelTheCatalogDroppedIsFoundUnderTheIdItWasMovedTo(): void
+    {
+        [$entry, $record] = $this->aRetiredModelTheCatalogDropped();
+        $this->connection->executeStatement('DELETE FROM BMODELS WHERE BID = ?', [$entry]);
+        $this->insertHandAddedModel($entry);
+        $moved = 1 + (int) $this->connection->fetchOne('SELECT MAX(BID) FROM BMODELS');
+        $this->insertOldModel($moved, $record['providerId'], (string) json_encode([ModelCatalog::ORIGIN_KEY => $entry]), null);
+
+        (new ModelRetirementSeeder($this->connection, new NullLogger()))->seed();
+
+        self::assertSame(0, $this->activeAt($moved));
+        self::assertSame($record['retiredOn'], $this->connection->fetchOne('SELECT BRETIREDON FROM BMODELS WHERE BID = ?', [$moved]));
+        self::assertSame(1, $this->activeAt($entry), 'the model that holds the old id is not the retired one');
     }
 
     public function testDisableAndEnableReachTheModelAndNotTheHolderOfItsId(): void
@@ -345,6 +354,28 @@ final class CatalogModelIdentityTest extends KernelTestCase
     private function providerIdAt(int $id): string
     {
         return (string) $this->connection->fetchOne('SELECT BPROVID FROM BMODELS WHERE BID = ?', [$id]);
+    }
+
+    /**
+     * @return array{int, array{providerId: string, retiredOn: string, successor: string|null, reason: string, key?: string}}
+     */
+    private function aRetiredModelTheCatalogDropped(): array
+    {
+        foreach (ModelCatalog::retirements() as $id => $record) {
+            if (null === ModelCatalog::entry($id)) {
+                return [$id, $record];
+            }
+        }
+        self::fail('the registry holds a retired model the catalog dropped');
+    }
+
+    private function insertOldModel(int $id, string $providerId, string $json, ?string $key): void
+    {
+        $this->connection->executeStatement(
+            'INSERT INTO BMODELS (BID, BSERVICE, BNAME, BTAG, BSELECTABLE, BACTIVE, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, BISDEFAULT, BSHOWWHENFREE, BJSON, BCATALOGKEY)'
+            ." VALUES (?, 'OpenAI', 'Old model', 'chat', 1, 1, ?, 0, 'per1M', 0, 'per1M', 5, 0, 0, 0, ?, ?)",
+            [$id, $providerId, $json, $key],
+        );
     }
 
     private function activeAt(int $id): int

@@ -121,9 +121,9 @@ final readonly class ModelRetirementSeeder implements SeederInterface
     /**
      * This install's row for a retired entry. The registry names the entry
      * by the id the catalog gives it, and the row sits wherever its key
-     * does. An entry the catalog dropped has no key to look for any more: its
-     * row is the one at that id that no live catalog entry claims, keyless
-     * when it predates keys, or still carrying the key of the dropped entry.
+     * does. For an entry the catalog dropped, the record keeps the key; a
+     * row from before keys carries the entry as its origin mark when it was
+     * moved, and otherwise is the row at that id that no live entry claims.
      */
     private function rowOf(int $entry): ?int
     {
@@ -132,13 +132,28 @@ final readonly class ModelRetirementSeeder implements SeederInterface
             return ModelCatalog::localId($this->connection, $catalogRow);
         }
 
-        $id = $this->connection->fetchOne(
-            'SELECT BID FROM BMODELS WHERE BID = :id AND (BCATALOGKEY IS NULL OR BCATALOGKEY NOT IN (:keys))',
-            ['id' => $entry, 'keys' => array_map(ModelCatalog::key(...), ModelCatalog::all())],
-            ['keys' => ArrayParameterType::STRING],
-        );
+        $key = ModelCatalog::retirement($entry)['key'] ?? null;
+        $lookups = [
+            null === $key ? null : ['SELECT BID FROM BMODELS WHERE BCATALOGKEY = :key', ['key' => $key], []],
+            [
+                'SELECT BID FROM BMODELS WHERE BCATALOGKEY IS NULL AND JSON_VALUE(BJSON, :origin) = :entry ORDER BY BID LIMIT 1',
+                ['origin' => '$.'.ModelCatalog::ORIGIN_KEY, 'entry' => (string) $entry],
+                [],
+            ],
+            [
+                'SELECT BID FROM BMODELS WHERE BID = :id AND (BCATALOGKEY IS NULL OR BCATALOGKEY NOT IN (:keys))',
+                ['id' => $entry, 'keys' => array_map(ModelCatalog::key(...), ModelCatalog::all())],
+                ['keys' => ArrayParameterType::STRING],
+            ],
+        ];
+        foreach (array_filter($lookups) as [$sql, $params, $types]) {
+            $id = $this->connection->fetchOne($sql, $params, $types);
+            if (false !== $id && null !== $id) {
+                return (int) $id;
+            }
+        }
 
-        return false === $id || null === $id ? null : (int) $id;
+        return null;
     }
 
     /**
