@@ -147,6 +147,28 @@ final class CatalogModelIdentityTest extends KernelTestCase
         self::assertSame(1, $this->activeAt($entry), 'the hand-added model on the retired entry\'s id is not retired');
     }
 
+    public function testARetirementNamesItsSuccessorUnderTheIdItHasHere(): void
+    {
+        [$retired, $successorKey] = $this->retirementWithAListedSuccessor();
+        $successorEntry = (int) ModelCatalog::successorBid($retired);
+        $this->connection->executeStatement('DELETE FROM BMODELS WHERE BID = ?', [$successorEntry]);
+        $this->insertHandAddedModel($successorEntry);
+        $this->seed();
+        $successorId = $this->models->findIdByCatalogKey($successorKey);
+        self::assertNotNull($successorId);
+        self::assertNotSame($successorEntry, $successorId);
+
+        (new ModelRetirementSeeder($this->connection, new NullLogger()))->seed();
+
+        $retiredId = ModelCatalog::localIdOfEntry($this->connection, $retired);
+        self::assertNotNull($retiredId);
+        self::assertSame(
+            $successorId,
+            (int) $this->connection->fetchOne('SELECT BSUCCESSORID FROM BMODELS WHERE BID = ?', [$retiredId]),
+            'the successor is the catalog model, not the hand-added model on its id',
+        );
+    }
+
     /**
      * The state the first release left: the model under another id, with a
      * fingerprint and no mark.
@@ -249,6 +271,25 @@ final class CatalogModelIdentityTest extends KernelTestCase
             [$id, json_encode(['description' => 'Added in Admin → Models'], \JSON_THROW_ON_ERROR)],
         );
         $this->models->reset();
+    }
+
+    /**
+     * A retired model the catalog still lists, with a successor key that
+     * names one listed model: both have a row on a seeded install.
+     *
+     * @return array{int, string} the retired entry and its successor's key
+     */
+    private function retirementWithAListedSuccessor(): array
+    {
+        $listed = array_column(ModelCatalog::all(), 'id');
+        foreach (ModelCatalog::retirements() as $entry => $retirement) {
+            $successor = ModelCatalog::successorBid($entry);
+            if (null !== $retirement['successor'] && null !== $successor && $successor !== $entry && \in_array($entry, $listed, true)) {
+                return [$entry, $retirement['successor']];
+            }
+        }
+
+        self::fail('The catalog lists no retired model with a successor it lists too.');
     }
 
     private function providerIdAt(int $id): string
