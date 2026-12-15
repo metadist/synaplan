@@ -289,7 +289,7 @@ final readonly class PickupService
      *
      * @param list<string> $usedChannels keys already taken by other folder channels
      *
-     * @return list<array{identity_id: int, channel: string, host: string, client: string, folders: list<string>}>
+     * @return list<array{identity_id: int, channel: string, host: string, client: string, mode: string, folders: list<string>}>
      */
     public function readableLinks(int $ownerId, array $usedChannels = []): array
     {
@@ -321,6 +321,7 @@ final readonly class PickupService
                 'channel' => $channel,
                 'host' => $instance->getHost(),
                 'client' => $instance->getClient(),
+                'mode' => $identity->readScope()['mode'],
                 'folders' => $folders,
             ];
         }
@@ -331,7 +332,7 @@ final readonly class PickupService
     /**
      * @param list<string> $usedChannels
      *
-     * @return array{identity_id: int, channel: string, host: string, client: string, folders: list<string>}|null
+     * @return array{identity_id: int, channel: string, host: string, client: string, mode: string, folders: list<string>}|null
      */
     public function linkForChannel(int $ownerId, string $channel, array $usedChannels = []): ?array
     {

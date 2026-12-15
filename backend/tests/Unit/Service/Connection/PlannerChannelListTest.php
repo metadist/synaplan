@@ -83,7 +83,7 @@ final class PlannerChannelListTest extends TestCase
      */
     private static function link(string $channel): array
     {
-        return ['identity_id' => 9, 'channel' => $channel, 'host' => 'cloud.example.org', 'client' => 'nextcloud', 'folders' => ['Invoices']];
+        return ['identity_id' => 9, 'channel' => $channel, 'host' => 'cloud.example.org', 'client' => 'nextcloud', 'mode' => 'allowed', 'folders' => ['Invoices']];
     }
 
     private function connection(int $id, string $type, string $name, string $channel): Connection
