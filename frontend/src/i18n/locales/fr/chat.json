@@ -1004,6 +1004,7 @@
     "documentStepUnknownTool": "Action de document inconnue",
     "documentStepInvalidRange": "Cette plage de cellules n’est pas valide",
     "documentStepInvalidCells": "Ces cellules n’ont pas pu être mises à jour",
+    "documentStepEmptyBlock": "Une section vide n’a pas été ajoutée",
     "documentStepInvalidSheetName": "Choisissez un nom de feuille valide",
     "documentStepSheetExists": "Une feuille nommée {sheet} existe déjà",
     "documentStepWrongKind": "Cette action ne s’applique pas à ce type de fichier",

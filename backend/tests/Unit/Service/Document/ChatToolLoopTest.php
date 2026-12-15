@@ -14,6 +14,7 @@ use App\Service\Tool\Exception\ToolNotRegisteredException;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
 use App\Tests\Support\DocumentLoopInvoker;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -52,9 +53,45 @@ final class ChatToolLoopTest extends TestCase
         $result = $loop->run([['role' => 'user', 'content' => 'Write Hi']], $session, ['provider' => 'test', 'model' => 'test'], 1);
 
         self::assertSame('Updated the sheet.', $result->content);
+        self::assertTrue($result->finished);
         self::assertTrue($session->hasMutations());
         self::assertSame('Hi', $session->spreadsheet()?->sheet('Sheet1')?->getCell('A1')?->value);
         self::assertSame(5, $result->usage['prompt_tokens']);
+    }
+
+    /**
+     * @param int $rounds rounds allowed
+     * @param int $steps  tool steps allowed
+     */
+    #[DataProvider('limits')]
+    public function testALoopThatRunsIntoALimitIsNotFinished(int $rounds, int $steps): void
+    {
+        $config = $this->createStub(DocumentToolsConfig::class);
+        $config->method('maxIterations')->willReturn($rounds);
+        $config->method('maxOpsPerTurn')->willReturn($steps);
+        $facade = $this->createStub(AiFacade::class);
+        $facade->method('chat')->willReturn([
+            'content' => '',
+            'tool_calls' => [[
+                'id' => 'call_1',
+                'function' => ['name' => 'set_cells', 'arguments' => '{"sheet":"Sheet1","cells":[{"address":"A1","value":"Hi"}]}'],
+            ]],
+        ]);
+        $tools = new DocumentToolRegistry([new SetCellsTool()]);
+
+        $result = (new ChatToolLoop($facade, $tools, $config, DocumentLoopInvoker::create($tools)))
+            ->run([['role' => 'user', 'content' => 'Write Hi']], DocumentSession::empty('xlsx'), [], 1);
+
+        self::assertFalse($result->finished);
+    }
+
+    /**
+     * @return iterable<string, array{int, int}>
+     */
+    public static function limits(): iterable
+    {
+        yield 'rounds' => [2, 8];
+        yield 'steps' => [8, 1];
     }
 
     public function testUnknownToolIsReturnedAsErrorNotThrown(): void

@@ -92,7 +92,7 @@ final class DocumentToolLoopAdapter implements ToolLoopAdapter
         return null;
     }
 
-    public function result(DocumentSession $session): ChatToolLoopResult
+    public function result(DocumentSession $session, ToolLoopStop $stop): ChatToolLoopResult
     {
         return new ChatToolLoopResult(
             $this->content,
@@ -101,6 +101,7 @@ final class DocumentToolLoopAdapter implements ToolLoopAdapter
             $this->facadeMetered,
             $this->facadeMetered ? number_format($this->charged, 6, '.', '') : null,
             $this->priceKnown,
+            ToolLoopStop::Answered === $stop,
         );
     }
 

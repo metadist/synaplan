@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Document\Tool;
 
 use App\Service\Document\DocumentKind;
+use App\Service\Document\Model\WordBlock;
 
 final class ReplaceBlockTool extends AbstractDocumentTool
 {
@@ -18,7 +19,7 @@ final class ReplaceBlockTool extends AbstractDocumentTool
         return $this->fn($this->name(), 'Replace the text or table rows of a Word block.', [
             'id' => ['type' => 'string'],
             'text' => ['type' => 'string'],
-            'rows' => ['type' => 'array'],
+            'rows' => WordTableRows::SCHEMA,
         ], ['id']);
     }
 
@@ -33,11 +34,15 @@ final class ReplaceBlockTool extends AbstractDocumentTool
         if (null === $block) {
             return DocumentToolResult::error('Unknown block', 'processing.documentStepUnknownBlock');
         }
+        $rows = WordTableRows::from($input['rows'] ?? null);
+        if (WordBlock::TYPE_TABLE === $block->type && isset($input['rows']) && null === $rows) {
+            return DocumentToolResult::error(WordTableRows::EXPECTED, 'processing.documentStepEmptyBlock');
+        }
         if (isset($input['text'])) {
             $block->payload['text'] = (string) $input['text'];
         }
-        if (isset($input['rows']) && is_array($input['rows'])) {
-            $block->payload['rows'] = $input['rows'];
+        if (null !== $rows) {
+            $block->payload['rows'] = $rows;
         }
 
         return DocumentToolResult::ok('Block updated', 'processing.documentStepReplaceBlock', ['id' => $block->id]);

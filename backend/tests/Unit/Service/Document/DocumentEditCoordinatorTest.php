@@ -27,6 +27,7 @@ use App\Service\Document\Serializer\DocumentModelSerializer;
 use App\Service\Document\Tool\DocumentSession;
 use App\Service\Document\Tool\DocumentToolResult;
 use App\Service\Document\Tool\InsertBlockTool;
+use App\Service\Document\Tool\SetCellsTool;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\File\UserUploadPathBuilder;
 use Doctrine\ORM\EntityManagerInterface;
@@ -328,6 +329,61 @@ final class DocumentEditCoordinatorTest extends TestCase
         self::assertNull($result->file, 'No change means no new file.');
     }
 
+    /**
+     * The step names are English and meant for the model. Without a closing
+     * sentence the chat shows its own "file is ready" in the person's language.
+     */
+    public function testANewFileWithoutAClosingSentenceIsShownWithoutTheStepNames(): void
+    {
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session): ChatToolLoopResult {
+            unset($messages);
+            $session->record((new InsertBlockTool())->execute($session, ['type' => 'paragraph', 'text' => 'Berlin is the capital.']));
+
+            return new ChatToolLoopResult('', $session);
+        });
+
+        $result = $this->storing($loop)->run([], $this->wordRequest(), []);
+
+        self::assertNotNull($result);
+        self::assertSame('__FILE_GENERATED__:document.docx', $result->content);
+    }
+
+    /**
+     * The rounds ran out with half the blocks in place: the file would look
+     * finished and miss the rest, so the one-shot way writes it instead.
+     */
+    public function testANewWordFileTheRoundsDidNotSufficeForIsLeftToTheOneShotWay(): void
+    {
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session): ChatToolLoopResult {
+            unset($messages);
+            self::insertTitle($session);
+
+            return new ChatToolLoopResult('', $session, finished: false);
+        });
+
+        self::assertNull($this->storingNothing($loop)->run([], $this->wordRequest(), []));
+    }
+
+    /** The one-shot way cannot draw a chart, so a workbook stays as far as it got. */
+    public function testAWorkbookTheRoundsDidNotSufficeForIsKept(): void
+    {
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session): ChatToolLoopResult {
+            unset($messages);
+            $session->record((new SetCellsTool())->execute($session, ['sheet' => 'Sheet1', 'cells' => [['address' => 'A1', 'value' => 'Berlin']]]));
+
+            return new ChatToolLoopResult('', $session, finished: false);
+        });
+        $message = $this->wordRequest();
+        $message->setText('Make an Excel file about Berlin with a chart.');
+
+        $result = $this->storing($loop)->run([], $message, []);
+
+        self::assertNotNull($result?->file);
+    }
+
     public function testABlockCanBePutFirst(): void
     {
         $word = new WordModel();
@@ -358,6 +414,37 @@ final class DocumentEditCoordinatorTest extends TestCase
         $message->setText('Write a Word document about Berlin.');
 
         return $message;
+    }
+
+    private function storing(ChatToolLoop $loop): DocumentEditCoordinator
+    {
+        $renderer = $this->createStub(DocumentRenderer::class);
+        $renderer->method('render')->willReturnCallback(static function (SpreadsheetModel|WordModel|DeckModel $model, string $path): string {
+            unset($model);
+            if (!is_dir(dirname($path))) {
+                mkdir(dirname($path), 0775, true);
+            }
+            file_put_contents($path, 'file');
+
+            return 'file';
+        });
+        $revisions = $this->createStub(DocumentRevisionService::class);
+        $revisions->method('append')->willReturn((new DocumentRevision())->setVersion(1));
+
+        return new DocumentEditCoordinator(
+            $this->createStub(DocumentToolsConfig::class),
+            $loop,
+            $revisions,
+            $this->createStub(DocumentImporter::class),
+            $this->createStub(DocumentModelSerializer::class),
+            $renderer,
+            new DocumentTextProjector(),
+            $this->createStub(FileRepository::class),
+            new UserUploadPathBuilder(),
+            $this->createStub(EntityManagerInterface::class),
+            new NullLogger(),
+            sys_get_temp_dir(),
+        );
     }
 
     /** A coordinator that fails the test when it renders or records a document. */

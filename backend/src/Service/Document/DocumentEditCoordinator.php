@@ -144,6 +144,13 @@ final readonly class DocumentEditCoordinator
             $this->logger->info(
                 'DocumentEditCoordinator: tool loop kept only part of the provided text; the Word file uses the full text from the request',
             );
+        } elseif (!$loopResult->finished && null === $session->fileId && null !== $session->word()) {
+            // The file would look finished and miss what the model had not
+            // written yet. The classic envelope writes a whole Word document
+            // in one answer. It has no charts, so a workbook stays as it is.
+            $this->logger->warning('DocumentEditCoordinator: the tool loop ran into a limit before the new Word file was complete, falling back');
+
+            return null;
         }
 
         $wasExisting = null !== $session->fileId;
@@ -155,10 +162,12 @@ final readonly class DocumentEditCoordinator
             $version = $rev->getVersion();
         }
         $explanation = trim($loopResult->content);
-        if ('' === $explanation || FileGenerationEnvelope::hasSignature($explanation)) {
-            $explanation = 'Document updated.' === $summary ? '' : $summary;
+        if (FileGenerationEnvelope::hasSignature($explanation)) {
+            $explanation = '';
         }
         if (null !== $file && !$wasExisting) {
+            // Without a note the chat says in the person's language that the
+            // file is ready. The summary lists English step names.
             $content = FileGenerationEnvelope::storedReply($file->getFileName(), $explanation);
         } else {
             $content = '' !== $explanation ? $explanation : $summary;

@@ -1018,6 +1018,7 @@
     "documentStepUnknownTool": "Acción de documento desconocida",
     "documentStepInvalidRange": "Ese rango de celdas no es válido",
     "documentStepInvalidCells": "Esas celdas no se pudieron actualizar",
+    "documentStepEmptyBlock": "No se añadió una sección vacía",
     "documentStepInvalidSheetName": "Elige un nombre de hoja válido",
     "documentStepSheetExists": "Ya existe una hoja llamada {sheet}",
     "documentStepWrongKind": "Esta acción no aplica a este tipo de archivo",

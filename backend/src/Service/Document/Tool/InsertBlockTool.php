@@ -16,14 +16,14 @@ final class InsertBlockTool extends AbstractDocumentTool
 
     public function declaration(): array
     {
-        return $this->fn($this->name(), 'Insert a Word block. Types: heading, paragraph, table, image, toc, pagebreak. afterId puts it after that block, atStart puts it first; with neither it goes to the end.', [
+        return $this->fn($this->name(), 'Insert a Word block with its whole content. Send all blocks you add in one turn, in reading order. Types: heading, paragraph, table, image, toc, pagebreak. afterId puts it after that block, atStart puts it first; with neither it goes to the end.', [
             'type' => ['type' => 'string'],
-            'text' => ['type' => 'string'],
+            'text' => ['type' => 'string', 'description' => 'The whole text of a heading or paragraph. "" for every other type.'],
             'level' => ['type' => 'integer'],
             'afterId' => ['type' => 'string'],
             'atStart' => ['type' => 'boolean'],
-            'rows' => ['type' => 'array'],
-        ], ['type']);
+            'rows' => WordTableRows::SCHEMA,
+        ], ['type', 'text']);
     }
 
     public function appliesTo(): array
@@ -38,10 +38,17 @@ final class InsertBlockTool extends AbstractDocumentTool
             return DocumentToolResult::error('Not a Word document', 'processing.documentStepWrongKind');
         }
         $type = (string) ($input['type'] ?? WordBlock::TYPE_PARAGRAPH);
+        $rows = WordTableRows::from($input['rows'] ?? null);
+        if (WordBlock::TYPE_TABLE === $type && null === $rows) {
+            return DocumentToolResult::error(WordTableRows::EXPECTED, 'processing.documentStepEmptyBlock');
+        }
+        if (in_array($type, [WordBlock::TYPE_HEADING, WordBlock::TYPE_PARAGRAPH], true) && !isset($input['text'])) {
+            return DocumentToolResult::error(sprintf('Nothing was changed: the text is missing. Send it in the same call, for example {"type":"%s","text":"Offer for ACME"}.', $type), 'processing.documentStepEmptyBlock');
+        }
         $block = new WordBlock(uniqid('blk_', true), $type, [
             'text' => (string) ($input['text'] ?? ''),
             'level' => (int) ($input['level'] ?? 1),
-            'rows' => $input['rows'] ?? [],
+            'rows' => $rows ?? [],
             'path' => $input['path'] ?? null,
         ]);
         $after = isset($input['afterId']) ? (string) $input['afterId'] : '';
@@ -57,6 +64,6 @@ final class InsertBlockTool extends AbstractDocumentTool
             array_splice($word->blocks, $idx + 1, 0, [$block]);
         }
 
-        return DocumentToolResult::ok('Block added', 'processing.documentStepInsertBlock', ['type' => $type]);
+        return DocumentToolResult::ok('Block added: '.$block->id, 'processing.documentStepInsertBlock', ['type' => $type]);
     }
 }

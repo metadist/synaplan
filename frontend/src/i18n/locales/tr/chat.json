@@ -1018,6 +1018,7 @@
     "documentStepUnknownTool": "Bilinmeyen belge eylemi",
     "documentStepInvalidRange": "Bu hücre aralığı geçerli değil",
     "documentStepInvalidCells": "Bu hücreler güncellenemedi",
+    "documentStepEmptyBlock": "Boş bir bölüm eklenmedi",
     "documentStepInvalidSheetName": "Geçerli bir sayfa adı seçin",
     "documentStepSheetExists": "{sheet} adlı bir sayfa zaten var",
     "documentStepWrongKind": "Bu eylem bu dosya türüne uygulanamaz",
