@@ -113,6 +113,16 @@ final class RequestedFolderDeliveryTest extends TestCase
         self::assertStringContainsString('no folder is connected', $result['message']);
     }
 
+    public function testANameThatTakesNoFilesIsNotCalledMissing(): void
+    {
+        $delivery = $this->delivery([$this->connection(8, 'Archive', ['channel' => 'folder'])]);
+
+        $result = $delivery->send(1, [['path' => '/tmp/x', 'name' => 'x.txt']], 'nextcloud');
+
+        self::assertFalse($result['ok']);
+        self::assertSame('no folder with this name takes files — add it under Settings → Connections', $result['message']);
+    }
+
     /**
      * The provider is picked by connection TYPE: a `dropbox` connection must
      * go through the dropbox provider, never through webdav.

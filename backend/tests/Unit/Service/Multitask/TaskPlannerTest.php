@@ -11,15 +11,19 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\Prompt;
 use App\Entity\User;
+use App\Repository\ConnectionRepository;
 use App\Repository\PromptMetaRepository;
 use App\Repository\PromptRepository;
 use App\Repository\UserRepository;
+use App\Service\Connection\PlannerChannelCatalog;
+use App\Service\Connection\PlannerChannelList;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\ModelConfigService;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskPlanValidator;
 use App\Service\Multitask\TaskPlanner;
+use App\Service\PlatformLink\PickupService;
 use App\Service\Project\ProjectFilesFirst;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Prompt\PromptService;
@@ -699,5 +703,37 @@ final class TaskPlannerTest extends TestCase
         self::assertIsArray($rendered);
         $references = array_map(static fn (ConversationFile $file): string => $file->reference, $rendered);
         self::assertSame(['file:4'], $references);
+    }
+
+    public function testTheConnectedChannelsReachThePrompt(): void
+    {
+        $connections = $this->createStub(ConnectionRepository::class);
+        $connections->method('findByOwner')->willReturn([]);
+        $pickups = $this->createStub(PickupService::class);
+        $pickups->method('readableLinks')->willReturn([
+            ['identity_id' => 9, 'channel' => 'nextcloud', 'host' => 'cloud.example.org', 'client' => 'nextcloud', 'folders' => ['Invoices']],
+        ]);
+        $planner = new TaskPlanner(
+            $this->aiFacade,
+            $this->promptRepository,
+            $this->modelConfigService,
+            new TaskPlanValidator(),
+            $this->createStub(LoggerInterface::class),
+            $this->createStub(UserRepository::class),
+            new TimeContextBuilder(),
+            SkillCatalogFactory::real(),
+            new PromptService(
+                $this->createStub(PromptRepository::class),
+                $this->createStub(PromptMetaRepository::class),
+                $this->createStub(EntityManagerInterface::class),
+                new NullLogger(),
+            ),
+            $this->createStub(RateLimitService::class),
+            $this->alwaysOnStructuredOutputConfig(),
+            channelList: new PlannerChannelList(new PlannerChannelCatalog($connections), $pickups),
+        );
+
+        self::assertStringContainsString('params.channel="nextcloud" with folder_fetch', $planner->renderSystemPrompt('[CHANNELLIST]', 1));
+        self::assertStringContainsString('(none)', $planner->renderSystemPrompt('[CHANNELLIST]', null));
     }
 }

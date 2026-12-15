@@ -77,7 +77,10 @@ final readonly class RequestedFolderDelivery
         if (null === $connection) {
             return [
                 'ok' => false,
-                'message' => 'no folder is connected — add one under Settings → Connections',
+                // A linked cloud that is only read has a name too, but no connection.
+                'message' => $this->hasFolderChannel($ownerId)
+                    ? 'no folder with this name takes files — add it under Settings → Connections'
+                    : 'no folder is connected — add one under Settings → Connections',
                 'sent' => 0,
                 'connection' => null,
                 'channel' => null,
