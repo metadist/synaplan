@@ -40,9 +40,14 @@ final class ConnectedFolderMentionTest extends TestCase
         yield 'the own WebDAV folder' => [$webDav, 'Which files are in my folder?', true];
         yield 'the own WebDAV folder in German' => [$webDav, 'Was liegt in meinem Ordner?', true];
         yield 'the connected WebDAV folder' => [$webDav, 'Fasse die Datei im verbundenen Ordner zusammen', true];
+        yield 'a WebDAV folder by its channel word' => [$webDav, 'Which files are in the folder Invoices?', true];
+        yield 'the channel word after the folder name' => [$webDav, 'Summarize the files in my Invoices folder', true];
+        yield 'the channel word in Spanish' => [$webDav, '¿Qué archivos hay en folder?', true];
+        yield 'a folder in the WebDAV folder in German' => [$webDav, 'Was liegt im Ordner Rechnungen?', true];
         yield 'a second WebDAV folder by its key' => [self::folder('folder-2', 'Archive'), 'What is in folder-2?', true];
         yield 'the everyday word folder' => [$webDav, 'How do I delete a folder in Windows?', false];
         yield 'a folder to create' => [$webDav, 'Create a folder structure for a React project', false];
+        yield 'a new folder in German' => [$webDav, 'Wie lege ich einen neuen Ordner in Windows an?', false];
         yield 'the own folder next to a named product' => [$nextcloud, 'Why is my folder on the desktop empty?', false];
         yield 'a WebDAV folder by the product behind it' => [$webDav, 'Was liegt in meiner Nextcloud?', true];
         yield 'another product' => [$nextcloud, 'Was liegt in meiner OpenCloud?', false];

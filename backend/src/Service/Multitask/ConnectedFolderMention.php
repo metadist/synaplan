@@ -28,10 +28,12 @@ final readonly class ConnectedFolderMention
     private const GENERIC_KEY = 'folder';
 
     /**
-     * "folder" alone is an everyday word ("delete a folder in Windows"), so
-     * the generic key counts only for the user's own or connected folder.
+     * The Connections page tells people to type the word "folder" for this
+     * key. It is an everyday word too, so "a folder" or "a new folder" does
+     * not count ("how do I delete a folder in Windows?").
      */
-    private const OWN_FOLDER = '/\b(?:my|our|connected|cloud)\s+folder\b|\b(?:mein|unser|verbunden)\p{L}*\s+ordner\b/iu';
+    private const GENERIC_FOLDER = '/(?<!\ba\s|\bany\s|\bnew\s|\bevery\s|\bempty\s|\banother\s)\bfolder\b'
+        .'|\b(?:im|in\s+dem|aus\s+dem|(?:mein|unser|verbunden)\p{L}*)\s+(?:\p{L}+\s+)?ordner\b/iu';
 
     /**
      * Product names people use for a channel besides its key. An ownCloud
@@ -95,7 +97,7 @@ final readonly class ConnectedFolderMention
             }
         }
 
-        return self::GENERIC_KEY === $product && 1 === preg_match(self::OWN_FOLDER, $text);
+        return self::GENERIC_KEY === $product && 1 === preg_match(self::GENERIC_FOLDER, $text);
     }
 
     /**

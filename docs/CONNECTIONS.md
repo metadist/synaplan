@@ -97,8 +97,7 @@ Invoices of my Nextcloud?”* or *“summarize offer.pdf from the folder Offers 
 my OpenCloud”*. Name the connection by its channel name, its product or its own
 name; the question right after it needs no name. Without a folder in the
 question, Synaplan looks in the folder set in the connection. It does not look
-in subfolders. An assistant needs the skill to read connected folders. Dropbox
-only takes files.
+in subfolders. Dropbox only takes files.
 
 **Behaviour:**
 

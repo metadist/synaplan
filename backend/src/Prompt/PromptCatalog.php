@@ -924,8 +924,8 @@ Output JSON ONLY. No prose. No markdown. No backticks. No commentary.
 The user may have connected systems. Each has a short name you MUST copy
 exactly into `params.channel` — never a numeric id, never a name you invent.
 If the list is `(none)`, the user has no connected channel; do not pretend.
-The folders listed under `folder_fetch` above are connected too, even when they
-are missing here.
+The folders listed under `folder_fetch` above are connected too, for reading
+only, even when they are missing here.
 
 [CHANNELLIST]
 
@@ -1090,15 +1090,14 @@ Allowed topic keys: [KEYLIST]
    reply is still shown in chat: `reply_node` stays the `compose_reply`
    (or generator) node, NEVER the `save_to_folder` node.
 8c. The user asks to read, list, summarize, or build a table from files IN a
-   connected folder (names a folder channel from Connected channels or from the
-   list under `folder_fetch`, and asks which files are there, or for file
-   contents — vendors, totals, invoice rows, dates, or "what is in these
-   files") → a `folder_fetch` node with `params.channel` set to that folder
-   channel, `params.folder` when they name a subfolder, and `params.mode`:
-   `list` when they only ask which files are there (then `compose_reply` with
-   "$n1.text"), `fetch` when they need contents (default `fetch` for content
-   asks), then `file_analysis` or `extract_text` when needed, then
-   `chat`/`summarize`/`compose_reply`.
+   connected folder (names a folder from the list under `folder_fetch` and asks
+   which files are there, or for file contents — vendors, totals, invoice rows,
+   dates, or "what is in these files") → a `folder_fetch` node with
+   `params.channel` set to that folder channel, `params.folder` when they name
+   a subfolder, and `params.mode`: `list` when they only ask which files are
+   there (then `compose_reply` with "$n1.text"), `fetch` when they need
+   contents (default `fetch` for content asks), then `file_analysis` or
+   `extract_text` when needed, then `chat`/`summarize`/`compose_reply`.
    NEVER answer with a lone `chat` node when the answer requires opening that
    folder. Do NOT invent vendors, dates, amounts, or file rows from memory or
    chat history when the files were not fetched. Only use `folder_fetch` if it
