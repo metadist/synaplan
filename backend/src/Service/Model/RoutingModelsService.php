@@ -8,9 +8,6 @@ use App\Entity\Config;
 use App\Model\InstanceModelSlots;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
-use App\Service\Iam\Policy\GroupPolicyService;
-use App\Service\Iam\Policy\ModelAllowListGuard;
-use App\Service\Iam\Policy\ModelNotInPlanException;
 use App\Service\Model\Exception\InvalidModelSelectionException;
 use App\Service\ModelConfigService;
 use App\Service\Research\Run\ResearchConfig;
@@ -37,7 +34,6 @@ final readonly class RoutingModelsService
     private const SUMMARY = 'SUMMARIZE';
     private const READING = InstanceModelSlots::READ;
     private const CHECKING = InstanceModelSlots::VERIFY;
-    private const CHAT_TAG = 'chat';
 
     public function __construct(
         private EntityManagerInterface $em,
@@ -45,12 +41,13 @@ final readonly class RoutingModelsService
         private ModelRepository $modelRepository,
         private ModelConfigService $modelConfigService,
         private ?ResearchConfig $researchConfig = null,
-        private ?GroupPolicyService $groupPolicyService = null,
-        private ?ModelAllowListGuard $modelGuard = null,
     ) {
     }
 
     /**
+     * What the instance runs for the planner, the reader and the checker:
+     * null where none is configured, so the caller names the fallback.
+     *
      * @return array{
      *     modelId: ?int,
      *     fallbackModelId: ?int,
@@ -61,51 +58,12 @@ final readonly class RoutingModelsService
      */
     public function plannerSelection(int $userId): array
     {
-        $config = $this->storedRow(0, self::PLANNER);
-        $reading = $this->storedRow(0, self::READING);
-        $checking = $this->storedRow(0, self::CHECKING);
-
         return [
-            'modelId' => $this->activeModelId($config),
+            'modelId' => $this->instanceModelId(self::PLANNER, $userId),
             'fallbackModelId' => $this->modelConfigService->getDefaultModel('SORT', $userId),
             'researchEnabled' => $this->researchConfig?->isEnabled() ?? false,
-            'readingModelId' => $this->activeModelId($reading),
-            'checkingModelId' => $this->activeModelId($checking),
-        ];
-    }
-
-    /**
-     * What an older client sends from the removed card: each model is still
-     * checked as before, and nothing is stored. The planner, reader and
-     * checker are instance settings now (§0 #20); the answer is what the
-     * instance uses.
-     *
-     * @param array<string, mixed> $payload
-     *
-     * @return array{modelId: ?int, readingModelId: ?int, checkingModelId: ?int}
-     *
-     * @throws InvalidModelSelectionException
-     * @throws ModelNotInPlanException        the seat of the person does not reach a model
-     */
-    public function checkAgentModels(int $userId, array $payload): array
-    {
-        $slots = [
-            'modelId' => self::PLANNER,
-            'readingModelId' => self::READING,
-            'checkingModelId' => self::CHECKING,
-        ];
-        foreach ($slots as $key => $setting) {
-            if (array_key_exists($key, $payload)) {
-                $this->assertSeatReaches($userId, $setting, $payload[$key]);
-                $this->validateAgentModelId($userId, $payload[$key]);
-            }
-        }
-        $selection = $this->plannerSelection($userId);
-
-        return [
-            'modelId' => $selection['modelId'],
-            'readingModelId' => $selection['readingModelId'],
-            'checkingModelId' => $selection['checkingModelId'],
+            'readingModelId' => $this->instanceModelId(self::READING, $userId),
+            'checkingModelId' => $this->instanceModelId(self::CHECKING, $userId),
         ];
     }
 
@@ -128,20 +86,6 @@ final readonly class RoutingModelsService
     public function saveSummary(mixed $modelId): ?int
     {
         return $this->store(0, self::SUMMARY, $modelId);
-    }
-
-    /**
-     * The seat rule alone: a person does not store a model for a slot
-     * that their seat does not reach. Anything that is not a model id is
-     * left to the checks that follow.
-     *
-     * @throws ModelNotInPlanException
-     */
-    private function assertSeatReaches(int $userId, string $setting, mixed $raw): void
-    {
-        if (is_int($raw) || (is_string($raw) && ctype_digit($raw))) {
-            $this->modelGuard?->assertIdInPlan($userId, (int) $raw, $setting);
-        }
     }
 
     /**
@@ -176,27 +120,13 @@ final readonly class RoutingModelsService
     }
 
     /**
-     * A planner or research slot takes a chat model the person may use: the
-     * same group allow-list the default models obey, so the API cannot pick
-     * a model the picker does not offer.
-     *
-     * @throws InvalidModelSelectionException
+     * The model a run of this person takes for an instance slot: the stored
+     * instance model, or its successor when it was retired. Null when the
+     * slot is unset or the group of the person does not allow the model.
      */
-    private function validateAgentModelId(int $userId, mixed $raw): ?int
+    private function instanceModelId(string $setting, int $userId): ?int
     {
-        $modelId = $this->validateModelId($raw);
-        if (null === $modelId) {
-            return null;
-        }
-        $model = $this->modelRepository->find($modelId);
-        if (!$model || self::CHAT_TAG !== strtolower($model->getTag())) {
-            throw InvalidModelSelectionException::notChat();
-        }
-        if (null !== $this->groupPolicyService && !$this->groupPolicyService->isModelAllowed($userId, $modelId)) {
-            throw InvalidModelSelectionException::notAllowed();
-        }
-
-        return $modelId;
+        return $this->modelConfigService->getConfiguredDefaultModel($setting, $userId);
     }
 
     private function writeSlot(int $ownerId, string $setting, ?int $modelId): void

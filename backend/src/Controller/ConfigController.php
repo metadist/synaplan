@@ -441,7 +441,7 @@ final class ConfigController extends AbstractController
     #[OA\Get(
         path: '/api/v1/config/routing/planner-model',
         summary: 'Get the planner and research model selections',
-        description: 'Returns the instance planner model id (DEFAULTMODEL.PLAN), the Sorting model id it falls back to, whether Research is enabled, and the instance research reading (DEFAULTMODEL.READ) and checking (DEFAULTMODEL.VERIFY) models. A personal row of a member is not read.',
+        description: 'Returns the planner model the instance runs for this person (DEFAULTMODEL.PLAN), the Sorting model id it falls back to, whether Research is enabled, and the instance research reading (DEFAULTMODEL.READ) and checking (DEFAULTMODEL.VERIFY) models. Each id is the one a run takes: a retired model answers with its successor, and a model the group of the person does not allow answers null. A personal row of a member is not read.',
         security: [['Bearer' => []]],
         tags: ['Configuration'],
         deprecated: true
@@ -477,74 +477,34 @@ final class ConfigController extends AbstractController
     #[Route('/routing/planner-model', name: 'routing_planner_model_save', methods: ['POST'])]
     #[OA\Post(
         path: '/api/v1/config/routing/planner-model',
-        summary: 'Check planner or research model ids from an older client; stores nothing',
-        description: 'Kept for older clients. Checks `modelId`, `readingModelId` and `checkingModelId` as before (an active chat model the person\'s group and seat allow, or `null`) and stores nothing: the planner, reader and checker are instance settings. The answer carries the models the instance uses.',
+        summary: 'Refuses: the planner and research models are instance settings',
+        description: 'Kept so that an older client gets a clear answer. A member no longer chooses a planner, reading or checking model: the instance models apply, and `GET` names them. Every request of a signed-in person is refused with 410 and stores nothing.',
         security: [['Bearer' => []]],
         tags: ['Configuration'],
-        deprecated: true,
-        requestBody: new OA\RequestBody(
-            required: true,
-            content: new OA\JsonContent(
-                properties: [
-                    new OA\Property(property: 'modelId', type: 'integer', nullable: true, description: 'Planner model id to check, or null', example: 12),
-                    new OA\Property(property: 'readingModelId', type: 'integer', nullable: true, description: 'Research reading model id to check, or null', example: 12),
-                    new OA\Property(property: 'checkingModelId', type: 'integer', nullable: true, description: 'Research fact-checking model id to check, or null', example: 53),
-                ]
-            )
-        )
-    )]
-    #[OA\Response(
-        response: 200,
-        description: 'The models are acceptable; nothing was stored. The answer carries the instance models',
-        content: new OA\JsonContent(
-            properties: [
-                new OA\Property(property: 'success', type: 'boolean', example: true),
-                new OA\Property(property: 'modelId', type: 'integer', nullable: true, example: 12),
-                new OA\Property(property: 'readingModelId', type: 'integer', nullable: true, example: 12),
-                new OA\Property(property: 'checkingModelId', type: 'integer', nullable: true, example: 53),
-            ]
-        )
-    )]
-    #[OA\Response(
-        response: 400,
-        description: 'Invalid request body, or a model that is inactive, not a chat model, or not allowed for this account. Nothing is saved.',
-        content: new OA\JsonContent(
-            properties: [
-                new OA\Property(property: 'error', type: 'string', example: 'Model is not allowed for this account'),
-            ]
-        )
+        deprecated: true
     )]
     #[OA\Response(response: 401, description: 'Not authenticated')]
     #[OA\Response(
-        response: 403,
-        description: 'A model the plan of the account does not include. Nothing is saved.',
+        response: 410,
+        description: 'The setting is no longer personal. Nothing is stored.',
         content: new OA\JsonContent(
+            required: ['error', 'code'],
             properties: [
-                new OA\Property(property: 'error', type: 'string', example: 'The model `gpt-5.5` is not included in your plan. It is available on PRO.'),
-                new OA\Property(property: 'code', type: 'string', example: 'model_not_in_plan'),
+                new OA\Property(property: 'error', type: 'string', example: 'The planner and research models are set for the whole instance and can no longer be chosen here.'),
+                new OA\Property(property: 'code', type: 'string', example: 'instance_setting'),
             ]
         )
     )]
-    public function savePlannerModel(
-        Request $request,
-        #[CurrentUser] ?User $user,
-    ): JsonResponse {
+    public function savePlannerModel(#[CurrentUser] ?User $user): JsonResponse
+    {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
 
-        $data = json_decode($request->getContent(), true);
-        if (!is_array($data) || ([] === array_intersect(array_keys($data), ['modelId', 'readingModelId', 'checkingModelId']))) {
-            return $this->json(['error' => 'Invalid data'], Response::HTTP_BAD_REQUEST);
-        }
-
-        try {
-            $instance = $this->routingModels->checkAgentModels((int) $user->getId(), $data);
-        } catch (InvalidModelSelectionException $e) {
-            return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
-        }
-
-        return $this->json(['success' => true] + $instance);
+        return $this->json([
+            'error' => 'The planner and research models are set for the whole instance and can no longer be chosen here.',
+            'code' => 'instance_setting',
+        ], Response::HTTP_GONE);
     }
 
     /**
