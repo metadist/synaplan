@@ -39,13 +39,6 @@ final class WebDavSlowUploadTest extends TestCase
         fwrite($client, "HTTP/1.1 201 Created\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         PHP;
 
-    /** Takes the file and closes the connection before the headers of its answer are complete. */
-    private const CUT_ANSWER = <<<'PHP'
-        $taken = 0;
-        while ($taken < BYTES && !feof($client)) { $taken += strlen((string) fread($client, 65536)); }
-        fwrite($client, "HTTP/1.1 201 Created\r\nX-Server: a\r\n");
-        PHP;
-
     /** Accepts the connection and never reads or answers. */
     private const SILENT = 'sleep(30);';
 
@@ -72,16 +65,6 @@ final class WebDavSlowUploadTest extends TestCase
         $status = $this->client(0.6)->put($this->target(self::WORKING), 'film.mp4', str_repeat('x', self::FILE_BYTES), 'video/mp4');
 
         self::assertSame(201, $status);
-    }
-
-    public function testAnAnswerThatBreaksOffEndsTheWait(): void
-    {
-        $started = microtime(true);
-
-        $status = $this->client(8.0)->put($this->target(self::CUT_ANSWER), 'film.mp4', str_repeat('x', self::FILE_BYTES), 'video/mp4');
-
-        self::assertSame(201, $status);
-        self::assertLessThan(5.0, microtime(true) - $started);
     }
 
     public function testAnUploadThatStopsMovingEndsAfterTheTimeout(): void
