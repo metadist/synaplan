@@ -51,6 +51,7 @@ final class MinimalModuleEnvTest extends TestCase
         'capacity' => ['SYNAPLAN_WATCHDOG'],
         'cloud_files' => ['CLOUD_FILES_ENABLED'],
         'c2pa_signer' => ['C2PA_SIGNER_URL', 'C2PA_SIGNER_TOKEN'],
+        'referral_attribution' => ['DUB_API_KEY'],
     ];
 
     public function testEveryDeclaredModuleHasADecisiveEnvList(): void

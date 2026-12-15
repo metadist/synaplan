@@ -157,8 +157,8 @@ class StripeWebhookController extends AbstractController
             if (false === $handled) {
                 $this->logger->info('Unhandled Stripe event', ['type' => $event->type]);
             }
+            $this->router->afterHandled($event->type, $event->data->object);
 
-            // Mark event as processed
             $this->markEventProcessed($event->id);
 
             return $this->json(['success' => true]);

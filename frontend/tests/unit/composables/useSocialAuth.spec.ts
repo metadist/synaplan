@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getToken = vi.fn(async () => 'challenge-token')
 let challengeEnabled = true
@@ -33,6 +33,7 @@ vi.mock('vue-i18n', () => ({
 }))
 
 import { useSocialAuth } from '@/composables/useSocialAuth'
+import { captureReferralClick, forgetReferralClick } from '@/utils/referralClick'
 
 describe('useSocialAuth native human check', () => {
   beforeEach(() => {
@@ -78,5 +79,44 @@ describe('useSocialAuth native human check', () => {
     expect(getToken).not.toHaveBeenCalled()
     expect(startNativeAppleSignIn).toHaveBeenCalledOnce()
     expect(startNativeOAuth).not.toHaveBeenCalled()
+  })
+})
+
+describe('useSocialAuth web redirect', () => {
+  const original = window.location
+
+  beforeEach(() => {
+    native = false
+    getToken.mockReset()
+    getToken.mockResolvedValue('challenge-token')
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { href: 'https://app.example/register' },
+    })
+  })
+
+  afterEach(() => {
+    Object.defineProperty(window, 'location', { configurable: true, value: original })
+    forgetReferralClick()
+  })
+
+  it('carries the referral click id of this visit to the OAuth start', async () => {
+    captureReferralClick(
+      { href: 'https://app.example/register?dub_id=Rk4jQnU2tV9xLb1A' },
+      { state: null, replaceState: vi.fn() }
+    )
+
+    await expect(useSocialAuth().signInWith('google')).resolves.toBe(false)
+
+    const url = new URL(window.location.href)
+    expect(url.pathname).toBe('/api/v1/auth/google/login')
+    expect(url.searchParams.get('referralClickId')).toBe('Rk4jQnU2tV9xLb1A')
+    expect(url.searchParams.get('challenge')).toBe('challenge-token')
+  })
+
+  it('sends no referral field when the visit came without one', async () => {
+    await useSocialAuth().signInWith('github')
+
+    expect(new URL(window.location.href).searchParams.has('referralClickId')).toBe(false)
   })
 })

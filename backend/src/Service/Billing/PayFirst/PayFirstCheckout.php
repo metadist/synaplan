@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Billing\PayFirst;
 
 use App\Service\Billing\PlanAvailability;
+use App\Service\Referral\ReferralClickId;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
@@ -15,13 +16,15 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
  * subscription mode creates the customer only when the payment completes.
  * The session carries the plan and the hash of a nonce the browser keeps in
  * an HttpOnly cookie, so only the browser that started the checkout can be
- * signed in after it (PF2).
+ * signed in after it (PF2). A partner referral click id rides along in the
+ * metadata, so the account made after the payment can be attributed.
  */
 final readonly class PayFirstCheckout
 {
     public const FLOW = 'pay_first';
     public const NONCE_COOKIE = 'synaplan_checkout_nonce';
     public const NONCE_TTL_SECONDS = 86400;
+    public const REFERRAL_METADATA = 'referral_click_id';
 
     private const EMAIL_MAX_LENGTH = 128;
     private const NONCE_BYTES = 32;
@@ -41,7 +44,7 @@ final readonly class PayFirstCheckout
     /**
      * @throws PayFirstException
      */
-    public function start(string $email, string $plan, ?string $clientIp): PayFirstStart
+    public function start(string $email, string $plan, ?string $clientIp, ?string $referralClickId = null): PayFirstStart
     {
         $email = trim($email);
         if ('' === $email || mb_strlen($email) > self::EMAIL_MAX_LENGTH || false === filter_var($email, \FILTER_VALIDATE_EMAIL)) {
@@ -57,7 +60,7 @@ final readonly class PayFirstCheckout
         $this->consume($this->checkoutStartEmailLimiter, hash('sha256', mb_strtolower($email)));
 
         $nonce = rtrim(strtr(base64_encode(random_bytes(self::NONCE_BYTES)), '+/', '-_'), '=');
-        $session = $this->gateway->create($this->sessionParams($email, $plan, $priceId, hash('sha256', $nonce)));
+        $session = $this->gateway->create($this->sessionParams($email, $plan, $priceId, hash('sha256', $nonce), ReferralClickId::normalize($referralClickId)));
 
         $this->logger->info('Pay-first checkout started', ['session_id' => $session['id'], 'plan' => $plan]);
 
@@ -67,9 +70,13 @@ final readonly class PayFirstCheckout
     /**
      * @return array<string, mixed>
      */
-    private function sessionParams(string $email, string $plan, string $priceId, string $nonceHash): array
+    private function sessionParams(string $email, string $plan, string $priceId, string $nonceHash, ?string $referralClickId): array
     {
         $frontend = rtrim($this->frontendUrl, '/');
+        $metadata = ['flow' => self::FLOW, 'plan' => $plan, 'start_nonce_hash' => $nonceHash];
+        if (null !== $referralClickId) {
+            $metadata[self::REFERRAL_METADATA] = $referralClickId;
+        }
 
         return [
             'mode' => 'subscription',
@@ -80,7 +87,7 @@ final readonly class PayFirstCheckout
             'tax_id_collection' => ['enabled' => true],
             'automatic_tax' => ['enabled' => $this->stripeAutomaticTaxEnabled],
             'allow_promotion_codes' => true,
-            'metadata' => ['flow' => self::FLOW, 'plan' => $plan, 'start_nonce_hash' => $nonceHash],
+            'metadata' => $metadata,
             'subscription_data' => ['metadata' => ['flow' => self::FLOW, 'plan' => $plan]],
             'success_url' => $frontend.'/welcome?session_id={CHECKOUT_SESSION_ID}',
             'cancel_url' => $frontend.'/start?plan='.rawurlencode($plan).'&cancelled=1',

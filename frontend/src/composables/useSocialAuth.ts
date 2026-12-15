@@ -19,6 +19,7 @@ import { startNativeOAuth } from '@/services/api/nativeOAuth'
 import { startNativeAppleSignIn } from '@/services/api/nativeAppleAuth'
 import { setPendingRedirect } from '@/utils/pendingAuthRedirect'
 import { signupBlockedText } from '@/utils/signupBlockedMessage'
+import { referralClickId } from '@/utils/referralClick'
 import { useSignupChallenge } from './useSignupChallenge'
 
 export interface SocialProvider {
@@ -123,6 +124,8 @@ export function useSocialAuth() {
     if (challenge) params.set('challenge', challenge)
     if (admission?.plan) params.set('plan', admission.plan)
     if (admission?.code) params.set('code', admission.code)
+    const referral = referralClickId()
+    if (referral) params.set('referralClickId', referral)
     window.location.href = `${config.appBaseUrl}/api/v1/auth/${provider}/login?${params}`
     return false
   }

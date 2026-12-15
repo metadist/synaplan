@@ -193,6 +193,8 @@ framework:
             # that request open while the cloud answers.
             'App\Message\NotifyIdentityRevoked': async_index
             'App\Message\NotifyWatchesChanged': async_index
+            'App\Message\TrackReferralLead': async_index
+            'App\Message\TrackReferralSale': async_index
             # One project file: read a picture, film or recording that waits
             # unread, then sort it into a group. One file per unit. This is the
             # default; ProjectFileLane names the queue on every hand-over.

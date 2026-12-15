@@ -64,6 +64,7 @@ final readonly class StripeCheckoutSessionGateway implements CheckoutSessionGate
             // subscription and its invoice still decide the entitlement.
             'complete' === $session->status && in_array($session->payment_status, ['paid', 'no_payment_required'], true),
             (string) ($metadata['start_nonce_hash'] ?? ''),
+            is_string($metadata[PayFirstCheckout::REFERRAL_METADATA] ?? null) ? $metadata[PayFirstCheckout::REFERRAL_METADATA] : null,
         );
     }
 
