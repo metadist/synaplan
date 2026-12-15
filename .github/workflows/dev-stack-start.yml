@@ -1,0 +1,92 @@
+name: Dev Stack Start
+
+# Does what the README tells a new developer: a clean checkout, `make up`, sign
+# in. No other job starts the dev stacks. E2E runs docker-compose.test.yml and
+# the deploy smoke test runs deploy/compose.yaml. It runs only when a file that
+# decides how a dev stack starts changes, image updates included.
+#
+# A missing setting is found on every application change by the step "Check that
+# a new checkout has every required setting" in ci.yml.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/dev-stack-start.yml'
+      - '_docker/**'
+      - '_devextras/backend/docker-entrypoint.d/**'
+      - '_devextras/frontend/docker-entrypoint.d/**'
+      - 'docker-compose.yml'
+      - 'docker-compose-minimal.yml'
+      - 'scripts/check-project-env.sh'
+      - 'scripts/compose-up.sh'
+  workflow_dispatch:
+
+concurrency:
+  group: dev-stack-start-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    name: Start from a clean checkout (${{ matrix.file }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [docker-compose.yml, docker-compose-minimal.yml]
+    env:
+      COMPOSE_FILE: ${{ matrix.file }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: make up
+        run: make up
+
+      - name: Every service is up
+        run: |
+          set -euo pipefail
+          for _ in $(seq 120); do
+            docker compose ps -a --format '{{.Service}} {{.State}} {{.Health}} {{.ExitCode}}' > /tmp/services
+            grep -q ' starting ' /tmp/services || break
+            sleep 5
+          done
+          cat /tmp/services
+          # A one-time service may have finished, but only with exit code 0.
+          awk '/ (starting|unhealthy|restarting|created|dead) / || (/ exited / && $NF != 0) { print "Not up: " $0; bad = 1 } END { exit bad }' /tmp/services
+
+      - name: Sign in and open the app
+        run: |
+          set -euo pipefail
+          curl -fsS -o /dev/null -H 'Content-Type: application/json' \
+            -d '{"email":"admin@synaplan.com","password":"admin123"}' \
+            http://localhost:8000/api/v1/auth/login
+          # The status page answers on this port until the app takes over.
+          for _ in $(seq 60); do
+            page="$(curl -fsS http://localhost:5173/ || true)"
+            [[ "$page" != *'/@vite/client'* ]] || exit 0
+            sleep 5
+          done
+          echo '::error::The app did not replace the status page on port 5173'
+          exit 1
+
+      - name: A second make up leaves the backend running
+        run: |
+          set -euo pipefail
+          before="$(docker compose ps -q backend)"
+          make up
+          [ "$(docker compose ps -q backend)" = "$before" ] || {
+            echo '::error::make up recreated the backend although nothing changed'
+            exit 1
+          }
+
+      - name: Show the stack on failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail=150
