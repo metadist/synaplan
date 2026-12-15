@@ -11,6 +11,9 @@ use App\Repository\ChatFileRepository;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\Project\Table\TableFileCounts;
+use App\Service\Project\Table\TableQuery;
+use App\Service\Project\Table\TableQueryRefused;
+use App\Service\Project\Table\TableSheet;
 
 /**
  * Files of the chat by ID, for the whole chat (03 §3, §0 #28): `list_files`
@@ -33,7 +36,8 @@ final readonly class ChatRunFileTools
     public const LIST_FILES = 'list_files';
     public const READ_DOCUMENT = 'read_document';
     public const ANALYZE_IMAGE = 'analyze_image';
-    public const NAMES = [self::LIST_FILES, self::READ_DOCUMENT, self::ANALYZE_IMAGE];
+    public const QUERY_TABLE = 'query_table';
+    public const NAMES = [self::LIST_FILES, self::READ_DOCUMENT, self::ANALYZE_IMAGE, self::QUERY_TABLE];
 
     /** Pictures the vision model may look at in one run; each call also counts against the run's cost limit. */
     public const MAX_PICTURES = 12;
@@ -48,9 +52,15 @@ final readonly class ChatRunFileTools
     public const COUNTED_TITLE = 'Counted by the server';
     public const COUNTED_HEADING = '## '.self::COUNTED_TITLE;
     public const IN_THE_FILE = '(written in the file, not by the server)';
-    public const COUNTED_RULE = 'These numbers were counted by the server over every row of the whole file. For a count or a sum over this table, give these numbers and do not count rows yourself. They count rows: when one row can stand for more than one person or thing, say what the number counts. For a count that is not listed here, say that it is your own count.';
-    public const PARTS_RULE = 'This is a part of the file, not the whole file. Do not count, add up or list everything in this file from its parts: say that you only see parts of it, and give what the parts show.';
+    public const COUNTED_RULE = 'These numbers were counted by the server over every row of the whole file. For a count or a sum over this table, give these numbers and do not count rows yourself. They count rows: when one row can stand for more than one person or thing, say what the number counts. For a count, a sum or a filter that is not listed here, call query_table: the server computes it over the whole file. Never count rows yourself.';
+    public const PARTS_RULE = 'This is a part of the file, not the whole file. Do not count, add up or list everything in this file from its parts: say that you only see parts of it, and give what the parts show. For a table, query_table computes a count, a sum or a filter over the whole file.';
+    public const NO_TABLE = 'The server finds no table in this file, so it cannot compute over it. Read it with read_document and say that you counted yourself.';
+    public const ONLY_PART = 'The server holds only part of this file, so it cannot compute over all of it. Nothing was computed. Tell the person that the file is too long or was read only in part.';
+    public const WHICH_SHEET = 'This file holds several tables. Pass "sheet" with one of these names: %s. Nothing was computed.';
+    public const NO_QUERY = 'Computing over a table is not available here. Nothing was computed.';
     public const COUNTED_FIRST = 'The server counted this table: its numbers come with the first part (offset 0).';
+
+    private const QUERY_DESCRIPTION = 'Compute a question about a table file of this chat over every row of the whole file: how many rows match filters, grouped by up to two columns, or the sum, average, smallest or largest of a number column. Use it for every count, sum or filter over a table, instead of counting rows from read_document. Text is compared without case; <, <=, >, >= compare numbers, dates written as YYYY-MM-DD, or else text in natural order ("Customer 0901" after "Customer 0900"). For what it cannot compute, use run_code when it is listed.';
 
     private const PAGE = 20;
     private const SLICE = 8_000;
@@ -65,6 +75,7 @@ final readonly class ChatRunFileTools
         private AnalyzeImageTool $vision,
         private ?ChatRunPicturesTogether $together = null,
         private ?TableFileCounts $tables = null,
+        private ?TableQuery $query = null,
     ) {
     }
 
@@ -80,6 +91,24 @@ final readonly class ChatRunFileTools
                 'offset' => ['type' => 'integer', 'minimum' => 0, 'description' => 'Character to start at. Omit to read from the start.'],
             ], ['file_id']),
         ];
+        if (null !== $this->tables && null !== $this->query) {
+            $out[] = ChatLoopTools::fn(self::QUERY_TABLE, self::QUERY_DESCRIPTION, [
+                'file_id' => ['type' => 'integer', 'description' => 'file_id of a table file (CSV, TSV, a spreadsheet) from list_files.'],
+                'sheet' => ['type' => 'string', 'description' => 'Name of the sheet, when the file holds more than one table.'],
+                'filters' => ['type' => 'array', 'maxItems' => TableQuery::MAX_FILTERS, 'description' => 'Rows must pass every filter.', 'items' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'column' => ['type' => 'string', 'description' => 'Column name as in the table.'],
+                        'op' => ['type' => 'string', 'enum' => TableQuery::OPERATORS],
+                        'value' => ['type' => 'string', 'description' => 'Value to compare with; omit for empty and not_empty.'],
+                    ],
+                    'required' => ['column', 'op'],
+                ]],
+                'group_by' => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => TableQuery::MAX_GROUP_COLUMNS, 'description' => 'Columns to group the matching rows by.'],
+                'measure' => ['type' => 'string', 'enum' => TableQuery::MEASURES, 'description' => 'count (default) counts the matching rows; sum, avg, min and max work on the number column in column.'],
+                'column' => ['type' => 'string', 'description' => 'Number column for sum, avg, min or max.'],
+            ], ['file_id']);
+        }
         if ($this->vision->isAvailable((int) $scope->user->getId())) {
             $out[] = ChatLoopTools::fn(self::ANALYZE_IMAGE, 'Have the vision model look at pictures of this chat: describe them, read their text, or answer a question about them. Pass file_id for one picture, or file_ids to have it look at up to three pictures together and compare them. Ask again with a sharper prompt when the answer is not enough.', [
                 'file_id' => ['type' => 'integer', 'description' => 'file_id of one picture.'],
@@ -97,6 +126,7 @@ final readonly class ChatRunFileTools
         return match ($name) {
             self::LIST_FILES => $this->list($scope, $args),
             self::READ_DOCUMENT => $this->read($scope, $args),
+            self::QUERY_TABLE => $this->query($scope, $args),
             default => $this->look($scope, $state, $args),
         };
     }
@@ -147,6 +177,58 @@ final readonly class ChatRunFileTools
         $slice = self::fileText(mb_substr($text, $offset, $end - $offset));
 
         return ChatToolResult::text($head."\n\n".$slice.$this->counts($file, $text, $offset, $offset > 0 || $end < $length, $whole));
+    }
+
+    /** @param array<string, mixed> $args */
+    private function query(ChatRunScope $scope, array $args): ChatToolResult
+    {
+        if (null === $this->tables || null === $this->query) {
+            return ChatToolResult::failed(self::NO_QUERY);
+        }
+        $file = $this->resolve($scope, $args);
+        if (null === $file) {
+            return ChatToolResult::failed(self::NOT_IN_CHAT);
+        }
+        [$stored, $whole] = $this->text($file);
+        $text = str_replace("\r\n", "\n", $stored);
+        if (!$whole || TableFileCounts::partly($text)) {
+            return ChatToolResult::failed(self::ONLY_PART);
+        }
+        $sheets = $this->tables->sheets($file, $text);
+        if ([] === $sheets) {
+            return ChatToolResult::failed(self::NO_TABLE);
+        }
+        $sheet = self::sheet($sheets, $args['sheet'] ?? null);
+        if (null === $sheet) {
+            return ChatToolResult::failed(sprintf(self::WHICH_SHEET, implode(', ', array_map(static fn (TableSheet $one): string => '"'.$one->name.'"', $sheets))));
+        }
+        try {
+            $answer = $this->query->answer($sheet, $args);
+        } catch (TableQueryRefused $refused) {
+            return ChatToolResult::failed($refused->getMessage());
+        }
+
+        return ChatToolResult::text('File: '.$this->name($file)."\nfile_id: ".$file->getId()."\n\n".self::fileText($answer));
+    }
+
+    /**
+     * The sheet the model named, or the only one.
+     *
+     * @param list<TableSheet> $sheets
+     */
+    private static function sheet(array $sheets, mixed $name): ?TableSheet
+    {
+        $wanted = \is_string($name) ? mb_strtolower(trim($name)) : '';
+        if ('' === $wanted) {
+            return 1 === \count($sheets) ? $sheets[0] : null;
+        }
+        foreach ($sheets as $sheet) {
+            if (mb_strtolower(trim($sheet->name)) === $wanted) {
+                return $sheet;
+            }
+        }
+
+        return null;
     }
 
     /** File text in which no line passes for the heading of the server's counts. */

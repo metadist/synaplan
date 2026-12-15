@@ -86,7 +86,8 @@ final readonly class ChatRunCode
     {
         return ChatLoopTools::fn(self::NAME, 'Run a Python or Node script in a sandbox to work on files of this chat: '
             .'count, total or check a table, draw a chart from data, convert or change a file exactly. '
-            .'Use it when the result must be computed, not estimated. For a plain document use create_document instead. '
+            .'Use it when the result must be computed, not estimated, and query_table cannot compute it: across files, with dates or formulas. '
+            .'For a count, a sum or a filter over one table, query_table answers at once without a script. For a plain document use create_document instead. '
             .'The script gets copies of the files named in file_ids in its working directory, under their file names '
             .'(list the directory when unsure). It has no internet. Print the result the person asked for. '
             .'Only files written under /out are kept and shown in the chat; allowed are png, jpg, webp, csv, txt, json, pdf, xlsx, docx and pptx. '

@@ -128,6 +128,7 @@
         "knowledge_search": "A cherché dans vos fichiers",
         "read_document": "A lu le fichier",
         "list_files": "A parcouru vos fichiers",
+        "query_table": "A calculé un tableau",
         "conversation_search": "A cherché dans ce chat",
         "tool_search": "A cherché des outils",
         "tool": "A exécuté"
@@ -136,6 +137,7 @@
         "search": "{count} recherche | {count} recherches",
         "page": "{count} page | {count} pages",
         "file": "{count} fichier | {count} fichiers",
+        "table": "{count} calcul | {count} calculs",
         "app": "{count} outil | {count} outils"
       },
       "input": "Entrée",

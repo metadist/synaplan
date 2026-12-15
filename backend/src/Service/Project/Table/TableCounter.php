@@ -20,9 +20,6 @@ final class TableCounter
 
     public const TOTALS_LEFT_OUT = '- The last line of the table holds the totals of its columns. It is not counted as a row and not added to a sum.';
 
-    /** What the first cell of a line of totals says, in the languages of the app. */
-    private const TOTAL_WORDS = ['total', 'totals', 'sum', 'grand total', 'summe', 'gesamt', 'gesamtsumme', 'insgesamt', 'suma', 'somme', 'toplam', '∑', 'σ'];
-
     /** A column with more different values than this is not listed value by value. */
     private const FEW = 12;
     private const MAX_FEW_COLUMNS = 5;
@@ -30,14 +27,13 @@ final class TableCounter
     private const VALUE_CHARS = 40;
     private const HEAD_CHARS = 600;
     private const EMPTY = '(empty)';
-    private const MONEY = '/^(?:€|\$|£)\s*|\s*(?:€|\$|£|EUR|USD|CHF|GBP)$/u';
 
     /**
      * @return list<string> the lines for the chat, the most useful first
      */
     public function lines(TableSheet $sheet): array
     {
-        $totals = self::endsWithTotals($sheet->rows);
+        $totals = TableNumbers::endsWithTotals($sheet->rows);
         if ($totals) {
             $sheet = new TableSheet($sheet->name, $sheet->columns, \array_slice($sheet->rows, 0, -1));
         }
@@ -65,42 +61,6 @@ final class TableCounter
         array_push($lines, ...$sums, ...$this->pairs($sheet, \array_slice($few, 0, self::MAX_FEW_COLUMNS, true)));
 
         return self::fitted($lines);
-    }
-
-    /**
-     * Whether the last row is a typed line of totals: each of its cells is
-     * empty, a word for "total", or the sum of the numbers above it, and at
-     * least one cell is such a sum. A row with a name of its own stays a row.
-     *
-     * @param list<list<string>> $rows
-     */
-    private static function endsWithTotals(array $rows): bool
-    {
-        if (\count($rows) < 3) {
-            return false;
-        }
-        $last = array_pop($rows);
-        $sums = 0;
-        foreach ($last as $index => $cell) {
-            if ('' === $cell || \in_array(mb_strtolower(trim($cell, " \t:")), self::TOTAL_WORDS, true)) {
-                continue;
-            }
-            $total = self::number($cell);
-            $above = 0;
-            foreach (array_column($rows, $index) as $value) {
-                $read = '' === $value ? [0] : self::number($value);
-                if (null === $read) {
-                    return false;
-                }
-                $above += $read[0];
-            }
-            if (null === $total || 0 === $above || $total[0] !== $above) {
-                return false;
-            }
-            ++$sums;
-        }
-
-        return $sums > 0;
     }
 
     /**
@@ -169,7 +129,7 @@ final class TableCounter
                 ++$empty;
                 continue;
             }
-            $read = self::number($cell);
+            $read = TableNumbers::read($cell);
             if (null === $read) {
                 return null;
             }
@@ -183,62 +143,12 @@ final class TableCounter
 
         return sprintf(
             'sum %s · smallest %s · largest %s · %d numbers%s',
-            self::written(array_sum($numbers), $decimals),
-            self::written(min($numbers), $decimals),
-            self::written(max($numbers), $decimals),
+            TableNumbers::written(array_sum($numbers), $decimals),
+            TableNumbers::written(min($numbers), $decimals),
+            TableNumbers::written(max($numbers), $decimals),
             \count($numbers),
             $empty > 0 ? ', '.$empty.' empty' : '',
         );
-    }
-
-    /**
-     * A cell as hundredths and the way its decimals are written, or null when
-     * it is no number or can be read two ways.
-     *
-     * @return array{0: int, 1: 'whole'|'comma'|'dot'}|null
-     */
-    private static function number(string $cell): ?array
-    {
-        $cell = trim((string) preg_replace(self::MONEY, '', trim($cell)));
-        if (\strlen($cell) > 18) {
-            return null;
-        }
-        if (1 === preg_match('/^(-?)(\d+)$/', $cell, $m)) {
-            return [self::hundredths($m[1], $m[2], ''), 'whole'];
-        }
-        if (1 === preg_match('/^(-?)(\d+)([.,])(\d{1,2})$/', $cell, $m)) {
-            return [self::hundredths($m[1], $m[2], $m[4]), ',' === $m[3] ? 'comma' : 'dot'];
-        }
-        foreach (['comma' => ['\.', ','], 'dot' => [',', '\.']] as $style => [$thousand, $decimal]) {
-            if (1 !== preg_match('/^(-?)(\d{1,3}(?:'.$thousand.'\d{3})+)(?:'.$decimal.'(\d{1,2}))?$/', $cell, $m)) {
-                continue;
-            }
-            $whole = (string) preg_replace('/\D/', '', $m[2]);
-            // One group of three and no decimals: a thousand or a decimal, nobody can tell.
-            if (!isset($m[3]) && \strlen($whole) <= 6 && 1 === preg_match_all('/\D/', $m[2])) {
-                return null;
-            }
-
-            return [self::hundredths($m[1], $whole, $m[3] ?? ''), $style];
-        }
-
-        return null;
-    }
-
-    private static function hundredths(string $sign, string $whole, string $decimals): int
-    {
-        $value = (int) $whole * 100 + (int) str_pad($decimals, 2, '0');
-
-        return '-' === $sign ? -$value : $value;
-    }
-
-    private static function written(int|float $hundredths, bool $decimals): string
-    {
-        $hundredths = (int) $hundredths;
-        $sign = $hundredths < 0 ? '-' : '';
-        $whole = intdiv(abs($hundredths), 100);
-
-        return $decimals ? sprintf('%s%d.%02d', $sign, $whole, abs($hundredths) % 100) : $sign.$whole;
     }
 
     /**

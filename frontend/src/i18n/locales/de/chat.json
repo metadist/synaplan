@@ -123,6 +123,7 @@
         "knowledge_search": "Deine Dateien durchsucht",
         "read_document": "Datei gelesen",
         "list_files": "Deine Dateien durchgesehen",
+        "query_table": "Tabelle berechnet",
         "conversation_search": "Diesen Chat durchsucht",
         "tool_search": "Nach Werkzeugen gesucht",
         "tool": "Ausgeführt"
@@ -131,6 +132,7 @@
         "search": "{count} Suche | {count} Suchen",
         "page": "{count} Seite | {count} Seiten",
         "file": "{count} Datei | {count} Dateien",
+        "table": "{count} Berechnung | {count} Berechnungen",
         "app": "{count} Tool | {count} Tools"
       },
       "input": "Eingabe",

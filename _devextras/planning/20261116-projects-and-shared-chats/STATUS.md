@@ -43,7 +43,7 @@ to them.
 | PJ82 | merged | #3657 | The project brief (§0 #174, #183): the AI's own note per project, table `BPROJECTBRIEFS`, never shown in the app. See "2026-12-10 — PJ82" below. |
 | PJ77 | in review | `feat/loop-messages-with-files` | A message with files runs on the loop (§0 #166). The run's first prompt lists the attached files by ID; short files come with their text, long ones are read with `read_document`, pictures go as image parts. Section "2026-12-11 — PJ77". |
 | PJ76 | merged | #3659, #3672 | The loop runs with every provider (§0 #165). Part 1: OpenAI and Google join. Part 2: every model that calls tools, whatever its provider. Part 3 (branch `feat/loop-text-protocol`): the text protocol, so every chat model of an available provider runs on the loop. See "2026-12-10 — PJ76" below. |
-| PJ83, PJ84 | PJ83 merged (#3732), PJ84 in review | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Changed 2026-12-14 (§0 #207, #208): PJ83 keeps nothing in the database; the tab and Redis hold the chat, with a 30-minute lifetime. |
+| PJ83, PJ84 | PJ83 merged (#3732), PJ84 merged (#3736) | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Changed 2026-12-14 (§0 #207, #208): PJ83 keeps nothing in the database; the tab and Redis hold the chat, with a 30-minute lifetime. |
 | PJ86 | parts 1 to 5a merged (#3685, #3694, #3717, #3719); part 5b in review | `feat/pj86-part5b-run-code-and-plugins` | Owner, 2026-12-11 (§0 #186, #187): the loop can do everything the classic web chat can. Part 1: a run makes a document (`create_document`) and saves files to a connected folder (`save_to_folder`), with a working "Always allow". Part 2: a run changes an office file into a copy (`edit_document`), exports one to PDF (`export_pdf`), joins files into one PDF (`combine_pdf`); a turn the classifier marks `officemaker` runs on the loop; an "Always allow" is taken back under Settings → Data & privacy. Ledger rows 5 to 9 and 23. Four more parts follow; PJ79 waits for the ledger. |
 | PJ85 | plan | — | Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
@@ -3553,3 +3553,52 @@ mail check, Google, and the mail link. Impersonation never claims.
 its raw key, because the key sat outside the `chat` object and the chat
 texts were not yet loaded on the sign-in page; the widget build then missed
 the namespace loader in its i18n stand-in.
+
+## 2026-12-15 — PJ78: a run gets the server's counts of a table
+
+§0 #167, #3742. When a run reads a table with `read_document`, the first
+part carries a block of counts the server computed over the whole file
+(rows, and the pairs of the columns with few values). A table small enough
+to travel inside the message gets the same block. The block is left out,
+with the rule not to count from slices, when the server holds the file
+only in part or a sheet was cut. Every file the run may read gets it, not
+only project files (owner, 2026-12-15).
+
+Walk: the guest list 72 / 16, the suppliers 214 / 69, the customers
+972 / 309, all in one project question too.
+
+## 2026-12-15 — PJ87: a run computes a table question
+
+§0 #211. New reading tool `query_table` on every install, for members,
+incognito tabs and guests: a file of the chat, up to 8 filters
+(`= != < <= > >= contains empty not_empty`), up to two group columns and
+one measure (`count`, `sum`, `avg`, `min`, `max`). The server computes it
+over every row of the stored text (`TableQuery`), without code and
+without a query language, and refuses with one sentence instead of
+guessing: a file outside the chat, a text held only in part or a cut
+sheet, a workbook without a named sheet, a file with no table, an unknown
+column (the answer lists the columns), numbers that read two ways or a
+cell that is no number for a sum, more than 50 groups (cut and said).
+A line of totals is not a row. `run_code` stays for what `query_table`
+cannot do. The step list shows "Computed a table" with the question and
+counts calculations apart from files.
+
+**Walk on the stack (loop and projects on):**
+
+| Case | Result |
+| --- | --- |
+| Chat, customers attached: active with a number over 0900 | 71 ✓, groups by status and organic ✓ |
+| Chat, suppliers attached: sum and average of the turnover, all and organic | 51,087.00 / 238.72 / 14,339.50 / 207.82 ✓ |
+| Project "50. Geburtstag", sandbox off: active customers over "Customer 0900" | 71 ✓ in 7 s, one `query_table` call |
+| Incognito tab, suppliers attached: average turnover of active organic suppliers | 207.82 over 69 rows ✓, no run or message row written |
+| Model guesses a column ("Organic" in a German file) | refused with the columns, next call right |
+
+**Found on the way and fixed in the same pull request:** the step list
+counted a computation as a file and showed no subject; the model added a
+currency the file does not have (the rule now forbids it); a number inside
+a name ("Customer 0900") was refused for `>` (now compared as text in
+natural order, and the answer says so).
+
+**Not from this change:** the local compute sidecar fails every
+`run_code` with `internal_error` (`/scratch` is missing in the walk
+stack), so the walk with the sandbox on could not run here.

@@ -128,6 +128,7 @@
         "knowledge_search": "Dosyaların arandı:",
         "read_document": "Dosya okundu:",
         "list_files": "Dosyalarına bakıldı",
+        "query_table": "Tablo hesaplandı",
         "conversation_search": "Bu sohbet arandı:",
         "tool_search": "Araç arandı:",
         "tool": "Çalıştırıldı:"
@@ -136,6 +137,7 @@
         "search": "{count} arama | {count} arama",
         "page": "{count} sayfa | {count} sayfa",
         "file": "{count} dosya | {count} dosya",
+        "table": "{count} hesaplama | {count} hesaplama",
         "app": "{count} araç | {count} araç"
       },
       "input": "Girdi",

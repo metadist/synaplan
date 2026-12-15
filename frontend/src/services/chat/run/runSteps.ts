@@ -171,7 +171,7 @@ export function runRows(steps: RunStep[]): RunRow[] {
 }
 
 /** What a group of tool calls did, counted by kind: searches, pages, files, other tools. */
-export type ToolKind = 'search' | 'page' | 'file' | 'app'
+export type ToolKind = 'search' | 'page' | 'file' | 'table' | 'app'
 
 const KINDS: Readonly<Record<string, ToolKind>> = {
   web_search: 'search',
@@ -180,6 +180,7 @@ const KINDS: Readonly<Record<string, ToolKind>> = {
   web_fetch: 'page',
   read_document: 'file',
   list_files: 'file',
+  query_table: 'table',
 }
 
 export function toolKind(tool: string): ToolKind {
@@ -187,7 +188,7 @@ export function toolKind(tool: string): ToolKind {
 }
 
 export function toolCounts(tools: RunToolStep[]): { kind: ToolKind; count: number }[] {
-  const order: ToolKind[] = ['search', 'page', 'file', 'app']
+  const order: ToolKind[] = ['search', 'page', 'file', 'table', 'app']
   return order
     .map((kind) => ({ kind, count: tools.filter((tool) => toolKind(tool.tool) === kind).length }))
     .filter((entry) => entry.count > 0)
@@ -203,6 +204,7 @@ const NAMED: ReadonlySet<string> = new Set([
   'knowledge_search',
   'read_document',
   'list_files',
+  'query_table',
   'conversation_search',
   'tool_search',
 ])
@@ -221,11 +223,33 @@ export function toolSubject(step: RunToolStep): string {
   }
   if (typeof args !== 'object' || args === null) return ''
   const fields = args as Record<string, unknown>
+  if (step.tool === 'query_table') return tableQuestion(fields)
   for (const key of ['query', 'q', 'url', 'name', 'file', 'path', 'title']) {
     const value = fields[key]
     if (typeof value === 'string' && value.trim() !== '') return value.trim()
   }
   return ''
+}
+
+/** What a table question asked: its filters, its measure and its groups, as the run sent them. */
+function tableQuestion(fields: Record<string, unknown>): string {
+  const text = (value: unknown): string =>
+    typeof value === 'string' || typeof value === 'number' ? String(value).trim() : ''
+  const filters = Array.isArray(fields.filters) ? fields.filters : []
+  const parts = filters
+    .map((filter: unknown) => {
+      if (typeof filter !== 'object' || filter === null) return ''
+      const { column, op, value } = filter as Record<string, unknown>
+      return [text(column), text(op), text(value)].filter((part) => part !== '').join(' ')
+    })
+    .filter((part) => part !== '')
+  const measure = text(fields.measure)
+  if (measure !== '' && measure !== 'count' && text(fields.column) !== '') {
+    parts.push(`${measure}(${text(fields.column)})`)
+  }
+  const groups = Array.isArray(fields.group_by) ? fields.group_by.map(text).filter((g) => g !== '') : []
+  if (groups.length > 0) parts.push(groups.join(' / '))
+  return parts.join(' · ')
 }
 
 export interface StepDuration {

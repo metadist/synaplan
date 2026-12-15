@@ -124,7 +124,35 @@ describe('run step rows', () => {
 
   it('names the tools it knows and calls every other one a tool', () => {
     expect(toolVerbKey('web_search')).toBe('web_search')
+    expect(toolVerbKey('query_table')).toBe('query_table')
     expect(toolVerbKey('mcp__crm__delete_everything')).toBe('tool')
+  })
+
+  it('counts a computed table apart from the files it read', () => {
+    expect(
+      toolCounts([tool(1, 'query_table', '{}'), tool(2, 'query_table', '{}'), tool(3, 'read_document', '{}')]),
+    ).toEqual([
+      { kind: 'file', count: 1 },
+      { kind: 'table', count: 2 },
+    ])
+  })
+
+  it('says what a table question asked', () => {
+    const asked = JSON.stringify({
+      file_id: 15,
+      filters: [
+        { column: 'Status', op: '=', value: 'aktiv' },
+        { column: 'Kundennummer', op: '>', value: '0900' },
+        { column: 'Bio', op: 'not_empty' },
+      ],
+      measure: 'sum',
+      column: 'Umsatz',
+      group_by: ['Status', 'Bio'],
+    })
+    expect(toolSubject(tool(1, 'query_table', asked))).toBe(
+      'Status = aktiv · Kundennummer > 0900 · Bio not_empty · sum(Umsatz) · Status / Bio',
+    )
+    expect(toolSubject(tool(1, 'query_table', '{"file_id": 15, "filters": "Status"}'))).toBe('')
   })
 
   it('reads what a call was about from its arguments', () => {

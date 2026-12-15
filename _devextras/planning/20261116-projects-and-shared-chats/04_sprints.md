@@ -1636,14 +1636,17 @@ Keeping the chat at sign-in moved to its own pull request and is built
   itself.
 - **Reads:** `ChatRunCode`, `ChatRunFileTools`, `ChatLoopTools`,
   `ChatRunIncognitoTools`, `Table/TableTextReader`, `Table/TableCounter`.
-- **Part 1, `run_code` first:** where `run_code` is offered, the counts
-  rule and the tool's description send every count, sum or filter over a
-  table to a script over the whole file. The answer says what the script
-  counted.
+- **Part 1, `run_code` for the rest:** settled in the build: for one
+  table `query_table` answers first (no sandbox, no script, no wait);
+  `run_code`'s description sends to a script only what `query_table`
+  cannot compute (across files, formulas, charts). The counts rule and
+  the parts rule name `query_table`.
 - **Part 2, `query_table`:** a reading tool, offered on every install, to
   members, incognito tabs and guests. The model names a file of the chat
   (`file_id`, a sheet), filters (`column`, an operator of `= != < <= > >=
-  contains empty not_empty`, a value), up to two columns to group by and
+  contains empty not_empty`, a value; the ordered operators compare
+  numbers, dates written as YYYY-MM-DD, or else text in natural order),
+  up to two columns to group by and
   one measure (`count`, or `sum`, `avg`, `min`, `max` of a column). The
   server reads the stored text with `TableTextReader`, compares exactly,
   reads numbers by the rules of `TableCounter` and answers with a small

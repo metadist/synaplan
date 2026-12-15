@@ -30,6 +30,10 @@ use App\Service\Chat\Loop\RegistryChatRunToolbox;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\Project\ProjectTurnContext;
+use App\Service\Project\Table\TableCounter;
+use App\Service\Project\Table\TableFileCounts;
+use App\Service\Project\Table\TableQuery;
+use App\Service\Project\Table\TableTextReader;
 use App\Service\Tool\Execution\ToolInvoker;
 use App\Service\Tool\SideEffect;
 use App\Service\Tool\ToolDescriptor;
@@ -42,7 +46,7 @@ use Symfony\Component\Clock\MockClock;
 final class RegistryChatRunToolboxTest extends TestCase
 {
     private const RUN_ID = '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P';
-    private const LOOKUPS = ['conversation_search', 'list_files', 'read_document'];
+    private const LOOKUPS = ['conversation_search', 'list_files', 'read_document', 'query_table'];
 
     public function testOnlyWebToolsAndThePersonsOwnToolsAreOffered(): void
     {
@@ -149,7 +153,7 @@ final class RegistryChatRunToolboxTest extends TestCase
 
         $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($scope, ['custom_order']));
 
-        self::assertSame(['web_search', 'list_files', 'read_document'], $names, 'no earlier chats, no own tools, no catalog');
+        self::assertSame(['web_search', 'list_files', 'read_document', 'query_table'], $names, 'no earlier chats, no own tools, no catalog');
         foreach (['conversation_search', 'custom_order', ConnectedToolCatalog::NAME, KnowledgeSearchTool::NAME] as $name) {
             $result = $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => $name, 'args' => []]);
             self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $result->text, $name);
@@ -165,7 +169,7 @@ final class RegistryChatRunToolboxTest extends TestCase
 
         $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($scope, ['custom_order']));
 
-        self::assertSame(['web_search', 'list_files', 'read_document'], $names, 'every guest shares the account: no earlier chats, no own tools, no catalog');
+        self::assertSame(['web_search', 'list_files', 'read_document', 'query_table'], $names, 'every guest shares the account: no earlier chats, no own tools, no catalog');
         foreach (['conversation_search', 'custom_order', ConnectedToolCatalog::NAME, KnowledgeSearchTool::NAME, ChatRunCode::NAME] as $name) {
             $result = $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => $name, 'args' => []]);
             self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $result->text, $name);
@@ -279,7 +283,7 @@ final class RegistryChatRunToolboxTest extends TestCase
             new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-11-20 09:00:00')),
             new ChatRunLookups(
                 new ChatRunConversationSearch($this->createStub(ChatMessageSearchRepository::class)),
-                new ChatRunFileTools($this->createStub(ChatFileRepository::class), $this->createStub(ConversationFileCatalog::class), $this->createStub(AnalyzeImageTool::class)),
+                new ChatRunFileTools($this->createStub(ChatFileRepository::class), $this->createStub(ConversationFileCatalog::class), $this->createStub(AnalyzeImageTool::class), null, new TableFileCounts(new TableTextReader(), new TableCounter()), new TableQuery()),
             ),
             $actions ?? $this->createStub(ChatRunActions::class),
             $this->createStub(ChatRunAccount::class),
