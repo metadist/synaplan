@@ -412,20 +412,37 @@ final class DocumentEditCoordinatorTest extends TestCase
         self::assertSame([], $result->steps);
     }
 
-    public function testTheFileFromTheToolsStaysWhenTheClosingEnvelopeHoldsLess(): void
+    /**
+     * @param array<string, mixed> $block
+     */
+    #[DataProvider('envelopesWithLess')]
+    public function testTheFileFromTheToolsStaysWhenTheClosingEnvelopeHoldsLess(array $block, string $body, string $note): void
     {
         $loop = $this->createStub(ChatToolLoop::class);
-        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session): ChatToolLoopResult {
+        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session) use ($block, $body, $note): ChatToolLoopResult {
             unset($messages);
-            $session->record((new InsertBlockTool())->execute($session, ['type' => 'paragraph', 'text' => 'Berlin is the capital of Germany.']));
+            $session->record((new InsertBlockTool())->execute($session, $block));
 
-            return new ChatToolLoopResult('{"BFILEPATH":"berlin.docx","BFILETEXT":"See above.","BSUMMARY":"Wrote about Berlin.","BEXPORT":null}', $session);
+            return new ChatToolLoopResult((string) json_encode(['BFILEPATH' => 'berlin.docx', 'BFILETEXT' => $body, 'BSUMMARY' => $note, 'BEXPORT' => null]), $session);
         });
 
         $result = $this->storing($loop)->run([], $this->wordRequest(), []);
 
         self::assertNotNull($result?->file);
-        self::assertSame("__FILE_GENERATED__:document.docx\n\nWrote about Berlin.", $result->content);
+        self::assertSame("__FILE_GENERATED__:document.docx\n\n".$note, $result->content);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string, string}>
+     */
+    public static function envelopesWithLess(): iterable
+    {
+        $text = ['type' => 'paragraph', 'text' => 'Berlin is the capital of Germany.'];
+
+        yield 'a hint at the file' => [$text, 'See above.', 'Wrote about Berlin.'];
+        yield 'a placeholder' => [['type' => 'heading', 'text' => 'Berlin'], "# Berlin\n\n...", 'Wrote about Berlin.'];
+        yield 'a picture is only in the file' => [['type' => 'image', 'path' => 'gate.png'], '# Berlin', 'Added a picture.'];
+        yield 'a tool named in the note only' => [$text, 'See above.', 'Added the text with insert_block.'];
     }
 
     /** The chat could only say that the file failed, or show an empty answer. */

@@ -11,6 +11,7 @@ use App\Repository\FileRepository;
 use App\Service\Document\Import\DocumentImporter;
 use App\Service\Document\Model\DeckModel;
 use App\Service\Document\Model\SpreadsheetModel;
+use App\Service\Document\Model\WordBlock;
 use App\Service\Document\Model\WordModel;
 use App\Service\Document\Persist\DocumentRevisionService;
 use App\Service\Document\Persist\DocumentTextProjector;
@@ -418,7 +419,7 @@ final readonly class DocumentEditCoordinator
         if (!FileGenerationEnvelope::hasSignature($content)) {
             return false;
         }
-        $body = trim(FileGenerationEnvelope::extract($content)['content'] ?? '');
+        $body = self::envelopeBody($content);
 
         return '' === $body || self::isPlaceholder($body) || self::holdsToolCalls($body);
     }
@@ -447,22 +448,34 @@ final readonly class DocumentEditCoordinator
             return false;
         }
 
-        return !$result->finished
-            || (FileGenerationEnvelope::hasSignature($result->content) && self::holdsToolCalls($result->content));
+        return !$result->finished || self::holdsToolCalls(self::envelopeBody($result->content));
     }
 
     /**
      * The model began a new Word file with the tools, a title for example, and
-     * then sent the whole document as an envelope after all.
+     * then sent the whole document as an envelope after all. A picture from the
+     * tools is not in the envelope, so a file with one stays.
      */
     private function envelopeHoldsMore(string $content, DocumentSession $session): bool
     {
-        if (null !== $session->fileId || null === $session->word() || !FileGenerationEnvelope::hasSignature($content)) {
+        $word = null === $session->fileId ? $session->word() : null;
+        $body = self::envelopeBody($content);
+        if (null === $word || self::isPlaceholder($body)) {
             return false;
         }
-        $body = FileGenerationEnvelope::extract($content)['content'] ?? '';
+        foreach ($word->blocks as $block) {
+            if (WordBlock::TYPE_IMAGE === $block->type) {
+                return false;
+            }
+        }
 
-        return mb_strlen(trim($body)) > mb_strlen(trim($this->projector->project($session->model)));
+        return mb_strlen($body) > mb_strlen(trim($this->projector->project($word)));
+    }
+
+    /** The document inside an envelope, '' when there is none. */
+    private static function envelopeBody(string $content): string
+    {
+        return FileGenerationEnvelope::hasSignature($content) ? trim(FileGenerationEnvelope::extract($content)['content'] ?? '') : '';
     }
 
     /**
