@@ -1004,6 +1004,7 @@
     "documentStepUnknownTool": "Unknown document action",
     "documentStepInvalidRange": "That cell range is not valid",
     "documentStepInvalidCells": "Those cells could not be updated",
+    "documentStepEmptyBlock": "An empty section was not added",
     "documentStepInvalidSheetName": "Please choose a valid sheet name",
     "documentStepSheetExists": "A sheet named {sheet} already exists",
     "documentStepWrongKind": "This action does not apply to this file type",

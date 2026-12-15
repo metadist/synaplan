@@ -1002,6 +1002,7 @@
     "documentStepUnknownTool": "Unbekannte Dokumentaktion",
     "documentStepInvalidRange": "Dieser Zellbereich ist ungültig",
     "documentStepInvalidCells": "Diese Zellen konnten nicht aktualisiert werden",
+    "documentStepEmptyBlock": "Ein leerer Abschnitt wurde nicht übernommen",
     "documentStepInvalidSheetName": "Bitte einen gültigen Tabellennamen wählen",
     "documentStepSheetExists": "Eine Tabelle namens {sheet} existiert bereits",
     "documentStepWrongKind": "Diese Aktion gilt nicht für diesen Dateityp",

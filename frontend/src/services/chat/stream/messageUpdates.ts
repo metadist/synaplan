@@ -18,9 +18,10 @@ export function applyDocsToMessage(message: Message, raw: unknown): void {
 }
 
 export function applyDocumentComplete(message: Message, data: StreamUpdatePayload): void {
-  if (Array.isArray(data.documentChanges)) {
-    message.documentChanges = data.documentChanges
-  }
+  // The steps collected while the tools ran say what changed only when the
+  // server confirms them: a refused step changed nothing, and without a list
+  // another way wrote the file.
+  message.documentChanges = data.documentChanges?.filter((step) => step.ok !== false)
   if (typeof data.documentVersion === 'number') {
     message.documentVersion = data.documentVersion
   }
