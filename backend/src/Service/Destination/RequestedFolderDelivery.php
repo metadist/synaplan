@@ -202,10 +202,10 @@ final readonly class RequestedFolderDelivery
     }
 
     /**
-     * An earlier step may have left a short PHP time limit behind: a video
-     * render sets about 35 seconds again and again. It keeps counting and kills
-     * the process without an answer, so the files keep a distance from it. How
-     * much of it is already used up cannot be read, so this is no guarantee.
+     * A web request has a PHP time limit, and an earlier step may have left a
+     * shorter one behind. It kills the process without an answer, so the files
+     * keep a distance from it. How much of it is already used up cannot be read,
+     * so this is no guarantee.
      */
     private function withinPhpLimit(int $seconds): int
     {
