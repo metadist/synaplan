@@ -10,8 +10,8 @@ namespace App\Service\Chat\Loop;
  * plan. The model is told what went wrong and the counters start again. A
  * run does this once; the next time it ends, and the person decides.
  *
- * It stays the same run, so the cost limit of the answer still counts all of
- * it: a fresh start never buys a second budget.
+ * It stays the same run and is paid from the same monthly budget: a fresh
+ * start never buys a second budget.
  */
 final class ChatRunSecondTry
 {

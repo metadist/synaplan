@@ -244,12 +244,12 @@ final class ChatRunGuardsTest extends ChatLoopCase
 
         // The first call has spent nothing yet; from the second on the line is there.
         foreach ($model->calls[0]['messages'] as $message) {
-            self::assertStringNotContainsString('budget for this answer', (string) $message['content']);
+            self::assertStringNotContainsString('left of the monthly budget', (string) $message['content']);
         }
         $line = $model->calls[1]['messages'][\count($model->calls[1]['messages']) - 1];
-        self::assertSame(['role' => 'user', 'content' => 'Monthly budget for this answer: $0.20, used $0.02 ($0.18 left). Plan your remaining steps to finish within it.'], $line);
+        self::assertSame(['role' => 'user', 'content' => 'This answer has cost $0.02 so far. $0.18 is left of the monthly budget. Plan your remaining steps to finish within it.'], $line);
         foreach ($this->stored($state->runId)->messages as $message) {
-            self::assertStringNotContainsString('budget for this answer', (string) $message['content']);
+            self::assertStringNotContainsString('left of the monthly budget', (string) $message['content']);
         }
     }
 
@@ -261,7 +261,7 @@ final class ChatRunGuardsTest extends ChatLoopCase
         $this->drain();
 
         foreach ($model->calls[1]['messages'] as $message) {
-            self::assertStringNotContainsString('budget for this answer', (string) $message['content']);
+            self::assertStringNotContainsString('left of the monthly budget', (string) $message['content']);
         }
     }
 

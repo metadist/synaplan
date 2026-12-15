@@ -20,16 +20,16 @@ use App\Entity\User;
  * working call ({@see ChatRunCostEstimate::next()}) and the reserve stay
  * under the limit. Past 80 % of that the model is told once to finish up;
  * at the limit the run wraps up instead of making the working call. It goes
- * past the limit only when a call costs more than its estimate. A budget already used
- * up (another chat spent it meanwhile) pays for nothing more: the run ends
- * at once.
+ * past the limit only when a call costs more than its estimate. A budget
+ * already used up (another chat spent it meanwhile) pays for nothing more:
+ * the run ends at once.
  *
  * A model without a price costs nothing here; circle detection ends a
  * stuck run of such a model (owner decision: no token limit).
  */
 final readonly class ChatRunCostGuard
 {
-    /** Said once, when spent plus reserve pass {@see SOFT_PERCENT} of the limit. */
+    /** Said once, when spent, the next working call and the reserve pass {@see SOFT_PERCENT} of the limit. */
     public const NEARLY_USED = 'The monthly budget of this person is nearly used up. Finish up now: work with what you already have and write the answer.';
 
     private const SOFT_PERCENT = 80;
@@ -40,6 +40,7 @@ final readonly class ChatRunCostGuard
     ) {
     }
 
+    /** Asked before a working call; the wrap-up call is the reserve and is not checked again. */
     public function check(ChatRunState $state, User $payer): ChatRunCostCheck
     {
         $allowance = $this->budget->allowance($payer);
@@ -52,9 +53,7 @@ final readonly class ChatRunCostGuard
         }
         $limit = $state->costMicro + $room;
         $reserve = $this->reserve(ChatRunCostEstimate::wrapUp($state), $limit);
-        // The wrap-up call itself only needs its reserve.
-        $next = ChatRunState::MODE_WRAP_UP === $state->mode ? 0 : ChatRunCostEstimate::next($state);
-        $planned = $state->costMicro + $next + $reserve;
+        $planned = $state->costMicro + ChatRunCostEstimate::next($state) + $reserve;
         if ($planned >= $limit) {
             return new ChatRunCostCheck(ChatRunEnd::PayerEmpty, $limit, true);
         }
@@ -77,8 +76,8 @@ final readonly class ChatRunCostGuard
     /** The line the model gets with each working call while a limit applies. */
     public static function line(int $spentMicro, int $limitMicro): string
     {
-        return 'Monthly budget for this answer: '.self::dollars($limitMicro).', used '.self::dollars($spentMicro)
-            .' ('.self::dollars(max(0, $limitMicro - $spentMicro)).' left). Plan your remaining steps to finish within it.';
+        return 'This answer has cost '.self::dollars($spentMicro).' so far. '.self::dollars(max(0, $limitMicro - $spentMicro))
+            .' is left of the monthly budget. Plan your remaining steps to finish within it.';
     }
 
     private static function dollars(int $micro): string

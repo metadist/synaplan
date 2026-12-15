@@ -87,7 +87,7 @@ before every model call of the run:
                                                    text without tools after it is
                                                    the answer
 each working call while a limit applies:
-    a last message, never stored: "Monthly budget for this answer: $L, used $S ($R left)."
+    a last message, never stored: "This answer has cost $S so far. $R is left of the monthly budget."
 ```
 
 A run may spend all that is left of the month (§0 #170): with $10 a month

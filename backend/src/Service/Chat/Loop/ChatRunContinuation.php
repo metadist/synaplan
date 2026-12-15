@@ -15,7 +15,8 @@ use App\Service\Run\RunStart;
 /**
  * "Keep going": a new run that goes on where an ended one stopped. It starts
  * from the old run's transcript, notes and plan, writes into the same chat
- * message below what is already there, and has a cost limit of its own.
+ * message below what is already there, and is paid from the monthly budget
+ * like any other run.
  *
  * Only the person who started the old run may ask, only for a run that was
  * stopped, was interrupted, or gave up without finishing, only while that

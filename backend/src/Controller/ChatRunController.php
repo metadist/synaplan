@@ -65,7 +65,7 @@ final class ChatRunController extends AbstractController
     }
 
     #[Route('', name: 'chat_run_continue', methods: ['POST'])]
-    #[OA\Post(path: '/api/v1/runs', summary: 'Keep going: start a run that goes on where an ended one stopped', description: 'The new run starts from the notes, the plan and the transcript of the ended run, writes into the same chat message below what is already there, and has a cost limit of its own. Only a run that was stopped, was interrupted or gave up can go on, once, and only while its answer is still the last one in the chat.', security: [['Bearer' => []]], tags: ['Chat'])]
+    #[OA\Post(path: '/api/v1/runs', summary: 'Keep going: start a run that goes on where an ended one stopped', description: 'The new run starts from the notes, the plan and the transcript of the ended run, writes into the same chat message below what is already there, and is paid from the monthly budget like any other run. Only a run that was stopped, was interrupted or gave up can go on, once, and only while its answer is still the last one in the chat.', security: [['Bearer' => []]], tags: ['Chat'])]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(
         required: ['continueFrom'],
         properties: [new OA\Property(property: 'continueFrom', type: 'string', pattern: '^[0-9A-HJKMNP-TV-Z]{26}$', example: '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', description: 'The id of the ended run')],
