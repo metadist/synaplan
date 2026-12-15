@@ -147,7 +147,7 @@ final readonly class ModelSeeder implements SeederInterface
         foreach ($entries as $entry) {
             $id = $ids[ModelCatalog::key($entry)] ?? null;
             if (null !== $id) {
-                ++$counters[$this->processRow(array_merge($entry, ['id' => $id]), $rows[$id])];
+                ++$counters[$this->processRow(array_merge($entry, ['id' => $id, 'catalogId' => $entry['id']]), $rows[$id])];
             } elseif (isset($rows[$entry['id']])) {
                 // Added last. An insert without an id takes the next free
                 // one, and that must not be an id an entry of this same run
@@ -161,7 +161,7 @@ final readonly class ModelSeeder implements SeederInterface
 
         $notes = [];
         foreach ($waiting as $entry) {
-            $id = ModelCatalog::insert($this->connection, array_merge($entry, ['id' => null]));
+            $id = ModelCatalog::insert($this->connection, array_merge($entry, ['id' => null, 'catalogId' => $entry['id']]));
             ++$counters[self::ACTION_INSERT];
             $notes[] = sprintf(
                 'Id %d holds %s, so %s was added under id %d.',
@@ -236,8 +236,8 @@ final readonly class ModelSeeder implements SeederInterface
      *      same model or was seeded (it has a fingerprint; an administrator
      *      may have renamed it since);
      *   2. a row marked as the entry ({@see ModelCatalog::ORIGIN_KEY}): it
-     *      was added under another id because the entry's own was taken. The
-     *      mark is removed, the key replaces it;
+     *      was added under another id because the entry's own was taken. It
+     *      keeps the mark for the nodes of the release before;
      *   3. a seeded row of the same model without a mark that is at no
      *      entry's own id and no retired model's: added under another id
      *      before marks existed. A retired model the catalog dropped keeps
@@ -268,11 +268,10 @@ final readonly class ModelSeeder implements SeederInterface
             }
 
             $this->connection->executeStatement(
-                'UPDATE BMODELS SET BCATALOGKEY = ?, BJSON = JSON_REMOVE(BJSON, ?) WHERE BID = ? AND BCATALOGKEY IS NULL',
-                [$key, '$.'.ModelCatalog::ORIGIN_KEY, $id],
+                'UPDATE BMODELS SET BCATALOGKEY = ? WHERE BID = ? AND BCATALOGKEY IS NULL',
+                [$key, $id],
             );
             $rows[$id]['catalogKey'] = $key;
-            unset($rows[$id]['json'][ModelCatalog::ORIGIN_KEY]);
             $keyed[$key] = true;
         }
 

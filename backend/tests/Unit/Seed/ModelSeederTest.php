@@ -334,7 +334,11 @@ final class ModelSeederTest extends TestCase
         $this->assertSame(0, $result->preserved);
         $this->assertNull($writes[0][0], 'no id is named, so the database gives the next free one');
         $this->assertSame($target['providerId'], $writes[0][6]);
-        $this->assertArrayNotHasKey(ModelCatalog::ORIGIN_KEY, json_decode((string) $writes[0][15], true, flags: \JSON_THROW_ON_ERROR));
+        $this->assertSame(
+            (int) $target['id'],
+            json_decode((string) $writes[0][15], true, flags: \JSON_THROW_ON_ERROR)[ModelCatalog::ORIGIN_KEY] ?? null,
+            'a node of the release before finds the row only by its mark',
+        );
         $this->assertSame([ModelCatalog::key($target), 4711], $writes[1]);
         $this->assertSame([
             sprintf(
@@ -473,7 +477,7 @@ final class ModelSeederTest extends TestCase
         $this->assertSame(count($existing), $result->skipped);
         $this->assertSame(0, $result->inserted);
         $target = ModelCatalog::all()[0];
-        $this->assertSame([ModelCatalog::key($target), '$.'.ModelCatalog::ORIGIN_KEY, $target['id']], $writes[0]);
+        $this->assertSame([ModelCatalog::key($target), $target['id']], $writes[0]);
     }
 
     /**
@@ -530,9 +534,9 @@ final class ModelSeederTest extends TestCase
 
         $this->assertSame(0, $result->inserted);
         $this->assertSame(1, $result->preserved);
-        $this->assertStringContainsString('JSON_REMOVE', $statements[0][0]);
+        $this->assertStringNotContainsString('BJSON', $statements[0][0], 'the row keeps its mark for the release before');
         $this->assertStringContainsString('BCATALOGKEY IS NULL', $statements[0][0]);
-        $this->assertSame([ModelCatalog::key($target), '$.'.ModelCatalog::ORIGIN_KEY, 4711], $statements[0][1]);
+        $this->assertSame([ModelCatalog::key($target), 4711], $statements[0][1]);
     }
 
     /**
@@ -558,7 +562,7 @@ final class ModelSeederTest extends TestCase
 
         $this->assertSame(0, $result->inserted);
         $this->assertSame(count(ModelCatalog::all()), $result->skipped);
-        $this->assertSame([ModelCatalog::key($target), '$.'.ModelCatalog::ORIGIN_KEY, 4711], $writes[0]);
+        $this->assertSame([ModelCatalog::key($target), 4711], $writes[0]);
     }
 
     /**
@@ -581,7 +585,7 @@ final class ModelSeederTest extends TestCase
 
         (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
 
-        $this->assertSame($target['id'], $writes[0][2], 'the key goes to the row at the catalog\'s id');
+        $this->assertSame($target['id'], $writes[0][1], 'the key goes to the row at the catalog\'s id');
         $this->assertSame($target['id'], $writes[1][0], 'and so does the catalog change');
     }
 
@@ -609,7 +613,7 @@ final class ModelSeederTest extends TestCase
 
         $result = (new ModelSeeder($connection, 'prod', new LockFactory(new InMemoryStore())))->seed();
 
-        $this->assertSame([ModelCatalog::key($first), '$.'.ModelCatalog::ORIGIN_KEY, $second['id']], $writes[0]);
+        $this->assertSame([ModelCatalog::key($first), $second['id']], $writes[0]);
         $this->assertSame(1, $result->inserted);
         $this->assertNull($writes[1][0]);
         $this->assertSame($second['providerId'], $writes[1][6]);

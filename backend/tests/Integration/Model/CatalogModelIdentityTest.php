@@ -189,6 +189,7 @@ final class CatalogModelIdentityTest extends KernelTestCase
         $this->putAHandAddedModelOnTheCatalogsId();
         $this->seed();
         $id = (int) $this->models->findIdByCatalogKey(self::KEY);
+        self::assertSame($this->markAt($id), (string) $this->catalogRow['id'], 'a node of the release before finds the row by its mark');
         $this->connection->executeStatement(
             'UPDATE BMODELS SET BCATALOGKEY = NULL, BJSON = '.($marked ? 'JSON_SET(BJSON, ?, ?)' : 'JSON_REMOVE(BJSON, ?)').' WHERE BID = ?',
             $marked ? ['$.'.ModelCatalog::ORIGIN_KEY, $this->catalogRow['id'], $id] : ['$.'.ModelCatalog::ORIGIN_KEY, $id],
@@ -198,10 +199,7 @@ final class CatalogModelIdentityTest extends KernelTestCase
 
         self::assertSame(0, $result->inserted, 'no second copy');
         self::assertSame($id, $this->models->findIdByCatalogKey(self::KEY));
-        self::assertNull(
-            $this->connection->fetchOne('SELECT JSON_VALUE(BJSON, ?) FROM BMODELS WHERE BID = ?', ['$.'.ModelCatalog::ORIGIN_KEY, $id]),
-            'the key replaces the mark',
-        );
+        self::assertSame($marked ? (string) $this->catalogRow['id'] : null, $this->markAt($id), 'the key leaves the mark as it was');
     }
 
     /**
@@ -376,6 +374,13 @@ final class CatalogModelIdentityTest extends KernelTestCase
             ." VALUES (?, 'OpenAI', 'Old model', 'chat', 1, 1, ?, 0, 'per1M', 0, 'per1M', 5, 0, 0, 0, ?, ?)",
             [$id, $providerId, $json, $key],
         );
+    }
+
+    private function markAt(int $id): ?string
+    {
+        $mark = $this->connection->fetchOne('SELECT JSON_VALUE(BJSON, ?) FROM BMODELS WHERE BID = ?', ['$.'.ModelCatalog::ORIGIN_KEY, $id]);
+
+        return false === $mark || null === $mark ? null : (string) $mark;
     }
 
     private function activeAt(int $id): int
