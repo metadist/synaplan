@@ -67,7 +67,7 @@ final class ChatRunState implements ShortLivedRunState
     /** The model's price, fixed at the start; null for a model without one. */
     public ?ChatRunRates $rates = null;
 
-    /** Whether the model was told once that the budget of this answer is nearly used. */
+    /** Whether the model was told once that the monthly budget is nearly used up. */
     public bool $budgetNudged = false;
 
     /** Why the run wraps up; set once, when the wrap-up call is asked for. */

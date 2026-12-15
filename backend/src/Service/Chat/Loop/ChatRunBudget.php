@@ -12,6 +12,6 @@ use App\Entity\User;
  */
 interface ChatRunBudget
 {
-    /** The monthly budget left and the share one run may spend, read fresh. */
+    /** Whether the payer may still pay, and what is left of the monthly budget, read fresh. */
     public function allowance(User $payer): ChatRunAllowance;
 }

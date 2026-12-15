@@ -3623,3 +3623,51 @@ file:**
 
 The local compute sidecar failed before because the sync to the walk
 host removed its data folder; that was a local tool, not the code.
+
+## 2026-12-15 — PJ80: only the monthly budget ends a run
+
+§0 #170. The share per answer is gone: `ChatRunCostLimit`,
+`ChatRunLimitController` (`/api/v1/config/chat-run-limit`), the `ChatRunLimit`
+DTO, the card in Settings → Chat and its `settings.chatRunLimit` keys in all
+five locales. `MonthlyChatRunBudget` returns what the payer has left of the
+month, reload credit included, and null without a monthly budget. The
+guard, the start check and the checker read only that. `cost_limit` stays
+in `ChatRunEnd` so runs stored before keep their wrap-up text; no run ends
+with it now. A stored `LOOP.RUN_COST_PERCENT` row is no longer read; no
+migration.
+
+**Walk (loop on, test account on a plan of $0.30 a month, an old stored
+share of 5 %):**
+
+| Case | Result |
+| --- | --- |
+| Research run, 5 steps | $0.093, 31 % of the month (old limit: $0.015 or $0.03), answered ✓ |
+| Second run with $0.21 left | told once to finish up, answered with what it had ✓ |
+| Third run with $0.07 left | ended `budget_used` / `payer_empty` after 46 s with its text and the sentence ✓; spent $0.13, the wrap-up answer was longer than its estimate |
+| New message, budget used up | the budget dialog, `COST_BUDGET_EXCEEDED`, no run ✓ |
+| Same account on a plan without a monthly budget, $0.38 spent | run answered ✓ |
+| Settings → Chat | Memories only, no cost card ✓ |
+
+**Found on the walk and fixed in the same pull request:** the third run
+spent $0.13 with $0.07 left. Two causes: a working call was made when only
+the wrap-up still fitted, so nothing was left for the wrap-up after it; and
+the wrap-up was estimated at 2,000 answer tokens while it wrote 3,300 with
+thinking. Now a working call is made only when it and the wrap-up after it
+both fit (the next call is the transcript as input plus what the last call
+wrote), and the wrap-up is estimated at 4,096 tokens, the most a provider
+writes when the call names no limit. No `max_tokens` on the wrap-up: a
+model with a fixed thinking budget refuses a smaller one, and a cut answer
+helps nobody.
+
+**Second walk (same account, budget set by hand each time):**
+
+| Left | Run | Result |
+| --- | --- | --- |
+| $0.15 (old rules) | research, 7 languages | `budget_used`, spent $0.158: a search call of $0.053 left too little for the $0.067 wrap-up |
+| $0.152 | same question | answered, $0.128, $0.018 left ✓ |
+| $0.17 | ten JS frameworks | answered, $0.10 ✓ |
+| $0.152 | ten languages, every release page | `budget_used` after 1 min 27 s, text kept with the sentence, $0.155 (over by $0.003) ✓ |
+| $0.08 | Rust release, web search | no run: answered without tools, says the budget is nearly used, $0.01 ✓ |
+
+With Claude Sonnet 5 a turn now starts a run only with about $0.13 left
+(before about $0.09): the reserve is a longer answer.

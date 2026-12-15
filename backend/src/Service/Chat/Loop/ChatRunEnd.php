@@ -102,6 +102,7 @@ enum ChatRunEnd: string
     case Finished = 'finished';
     case NoProgress = 'no_progress';
     case FinishFallback = 'finish_fallback';
+    /** The cost limit per answer of a run stored before §0 #170; no run ends with it any more. */
     case CostLimit = 'cost_limit';
     case PayerEmpty = 'payer_empty';
     case Circling = 'circling';

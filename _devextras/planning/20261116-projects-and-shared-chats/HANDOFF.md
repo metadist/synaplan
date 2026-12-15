@@ -85,9 +85,11 @@ PJ84 is merged (#3736, §0 #209, `STATUS.md`, "PJ84"): a guest's turn
 runs on the loop, reached only with the guest's own session. A guest keeps
 the guest chat at sign-in (#3738, §0 #210, `STATUS.md`, "guest chat kept
 at sign-in"). PJ78 is merged (#3742, `STATUS.md`, "PJ78"): a run gets the
-server's counts of a whole table. PJ87 is in review (§0 #211, `STATUS.md`,
+server's counts of a whole table. PJ87 is merged (#3743, §0 #211, `STATUS.md`,
 "PJ87"): `query_table` computes a table question over the whole file.
-Next: PJ80 → PJ10 → PJ79 → PJ85, then PJ53.
+PJ80 is in review (§0 #170, `STATUS.md`, "PJ80"): only the monthly budget
+ends a run.
+Next: PJ10 → PJ79 → PJ85, then PJ53.
 One pull request per part unless the owner says to put it into an open
 one. Briefs: `04_sprints.md`.
 
@@ -486,7 +488,7 @@ order" below where they differ.
   admin. Until PJ79 `LOOP.ENABLED` stays 0.
 - **Cost is not a gate** (#169), **and the loop has no limit of its own**
   (#170): no share per answer, no setting. Only the monthly budget stops a
-  run, which then says so. PJ80 removes the share.
+  run, which then says so. PJ80 removed the share.
 - **No "Answer now" on a chat run** (#171, owner, 2026-12-09): the run
   card has Stop only. Research keeps its own button.
 - **PJ8 is three pull requests:** the run by its id (API), the card,
