@@ -187,6 +187,8 @@ x-app-environment: &app-environment
   STRIPE_PRICE_BUSINESS: "${STRIPE_PRICE_BUSINESS:-}"
   STRIPE_PAYMENT_METHODS: "${STRIPE_PAYMENT_METHODS:-}"
   STRIPE_AUTOMATIC_TAX: "${STRIPE_AUTOMATIC_TAX:-false}"
+  # Partner referrals: reported to Dub only when this key is set (docs/CONFIGURATION.md).
+  DUB_API_KEY: "${DUB_API_KEY:-}"
   # Human check in front of sign-up (optional; reCAPTCHA is the fallback) and
   # the account-creation limits (always on; empty keeps the shipped defaults).
   TURNSTILE_SITE_KEY: "${TURNSTILE_SITE_KEY:-}"
