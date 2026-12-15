@@ -6,6 +6,7 @@ namespace App\Tests\Unit\AI\Provider;
 
 use App\AI\Credential\ProviderKeyStore;
 use App\AI\Exception\ProviderCancelledException;
+use App\AI\Exception\ProviderException;
 use App\AI\Interface\VideoGenerationProviderInterface;
 use App\AI\Provider\Google\GoogleApiClient;
 use App\AI\Provider\Google\GoogleOmniVideo;
@@ -73,12 +74,27 @@ final class VideoWaitTimeLimitTest extends TestCase
         self::assertSame(300, (int) ini_get('max_execution_time'));
     }
 
+    public function testTheWaitForAnImagePutsTheTimeLimitBackToo(): void
+    {
+        set_time_limit(300);
+        $provider = $this->provider('higgsfield');
+        self::assertInstanceOf(HiggsfieldProvider::class, $provider);
+
+        try {
+            $provider->generateImage('A lake', ['model' => 'any-model']);
+            self::fail('The faked answer holds no image.');
+        } catch (ProviderException) {
+        }
+
+        self::assertSame(300, (int) ini_get('max_execution_time'));
+    }
+
     private function provider(string $name): GoogleVideoGeneration|VideoGenerationProviderInterface
     {
         $queue = 'https://queue.example.com/requests/r1';
         $http = new MockHttpClient(static fn (string $method): MockResponse => new MockResponse((string) json_encode('POST' === $method
             ? ['name' => 'operations/r1', 'status' => 'queued', 'request_id' => 'r1', 'status_url' => $queue.'/status', 'response_url' => $queue]
-            : ['status' => 'done', 'video' => ['url' => 'https://example.com/lake.mp4']])));
+            : ['status' => 'higgsfield' === $name ? 'failed' : 'done', 'video' => ['url' => 'https://example.com/lake.mp4']])));
         $logger = new NullLogger();
         $google = new GoogleApiClient($http, $logger, 'fake-key', null, null, 'us-central1', null);
         $keys = $this->createStub(ProviderKeyStore::class);

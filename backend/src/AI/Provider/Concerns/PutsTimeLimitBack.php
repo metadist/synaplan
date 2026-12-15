@@ -29,7 +29,7 @@ trait PutsTimeLimitBack
             return $wait();
         } finally {
             // Zero means no limit, which extendExecutionTime() cannot set. A day
-            // is longer than any request, command or worker runs.
+            // is longer than any request or task runs.
             $this->extendExecutionTime($before > 0 ? $before : 86400);
         }
     }
