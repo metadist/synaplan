@@ -176,7 +176,7 @@ final class FolderFetchRunnerTest extends TestCase
         $result = $this->cloudRunner($pickups)->run($this->node(['channel' => 'nextcloud', 'mode' => 'list']), $this->context());
 
         self::assertTrue($result->isSuccessful());
-        self::assertSame("Nextcloud › Docs:\noffer.pdf\nnotes.txt", $result->text);
+        self::assertSame("Docs/offer.pdf\nDocs/notes.txt", $result->text);
         self::assertSame('Docs', $result->metadata['folder_read']['folder']);
     }
 
@@ -198,7 +198,7 @@ final class FolderFetchRunnerTest extends TestCase
     public function testTheAnswerThatNamesAnAllowedFolderIsEnough(string $text, string $folder): void
     {
         $pickups = $this->createMock(PickupService::class);
-        $pickups->method('linkForChannel')->willReturn($this->link(folders: ['Docs', 'Invoices', 'Invoices/2026', 'Offers/2025', 'Plans/2025']));
+        $pickups->method('linkForChannel')->willReturn($this->link(folders: ['Docs', 'Invoices', 'Invoices/2026', 'Archive/Docs', 'Offers/2025', 'Plans/2025', 'HR']));
         $pickups->expects('' === $folder ? self::never() : self::once())->method('open')
             ->with(1, 4, ['folder_path' => $folder, 'pattern' => ''], CloudPickup::MODE_FETCH)
             ->willReturn(['ok' => false, 'error' => 'unreachable', 'pickup_id' => 0, 'sentence' => 'Nothing was read.']);
@@ -212,18 +212,50 @@ final class FolderFetchRunnerTest extends TestCase
     public static function answers(): iterable
     {
         yield 'the name' => ['docs', 'Docs'];
+        yield 'the name in a short sentence' => ['Im Ordner Invoices bitte', 'Invoices'];
+        yield 'a name of two letters' => ['HR', 'HR'];
         yield 'the whole path, not its parent' => ['In Invoices/2026, please', 'Invoices/2026'];
         yield 'the last part of one path' => ['2026', 'Invoices/2026'];
         yield 'the last part of two paths' => ['2025', ''];
+        yield 'two folders' => ['Docs and Invoices', ''];
+        yield 'an everyday word in a question' => ['Which docs did I put there?', ''];
+        yield 'a short question about the cloud' => ['Docs in my Nextcloud', ''];
         yield 'a folder that is not allowed' => ['Private', ''];
     }
 
     /**
-     * "All my files" reads the top folder. "Only what I watch" does not allow
+     * The plan often passes the reply on as it was typed.
+     */
+    #[DataProvider('typedFolders')]
+    public function testAnAllowedFolderIsFoundAsItWasTyped(string $typed, string $folder): void
+    {
+        $pickups = $this->createMock(PickupService::class);
+        $pickups->method('linkForChannel')->willReturn($this->link(folders: ['Docs', 'Invoices/2026']));
+        $pickups->expects(self::once())->method('open')
+            ->with(1, 4, ['folder_path' => $folder, 'pattern' => ''], CloudPickup::MODE_FETCH)
+            ->willReturn(['ok' => false, 'error' => 'outside_scope', 'pickup_id' => 0, 'sentence' => 'Nothing was read.']);
+
+        $this->cloudRunner($pickups)->run($this->node(['channel' => 'nextcloud', 'folder' => $typed]), $this->context());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function typedFolders(): iterable
+    {
+        yield 'another case' => ['docs', 'Docs'];
+        yield 'the last part' => ['2026', 'Invoices/2026'];
+        yield 'slashes around it' => ['/Invoices/2026/', 'Invoices/2026'];
+        yield 'a folder below an allowed one' => ['Docs/Private', 'Docs/Private'];
+        yield 'a longer name' => ['Docs old', 'Docs old'];
+    }
+
+    /**
+     * In the other modes the app decides: "only what I watch" does not allow
      * the folders a person named earlier, though the app still reports them.
      */
     #[DataProvider('otherModes')]
-    public function testInTheOtherModesTheCloudIsAskedForItsTopFolder(string $mode): void
+    public function testInTheOtherModesTheCloudIsAskedAsBefore(string $mode): void
     {
         $pickups = $this->createMock(PickupService::class);
         $pickups->method('linkForChannel')->willReturn($this->link($mode));

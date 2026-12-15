@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution\Runner;
 
-use App\AI\Provider\ConnectedSystemSortVote;
 use App\Entity\CloudPickup;
 use App\Entity\Connection;
 use App\Entity\File;
@@ -42,6 +41,9 @@ final readonly class FolderFetchRunner implements TaskRunner
 
     /** Names the step text lists for the answer. */
     private const NAMES_IN_TEXT = 50;
+
+    /** "In the folder Invoices" still answers "name one of them". */
+    private const WORDS_AROUND_A_REPLY = 3;
 
     public function __construct(
         private ConnectionRepository $connections,
@@ -87,9 +89,17 @@ final readonly class FolderFetchRunner implements TaskRunner
 
         $link = '' !== $channel ? $this->pickups->linkForChannel($userId, $channel, $this->usedChannels($userId)) : null;
         if (null !== $link) {
-            return '' === trim($folder, '/') && 'allowed' === $link['mode'] && [] !== $link['folders']
-                ? $this->fromAllowedFolder($node->id, $context, $userId, $link, $pattern, $mode)
-                : $this->fromCloud($node->id, $context, $userId, $link['identity_id'], $this->linkedSource($link, $folder), $pattern, $mode);
+            // In the other modes the folders the app reports do not say what may be read.
+            $allowed = 'allowed' === $link['mode'] ? $link['folders'] : [];
+            if ([] !== $allowed && '' === trim($folder, '/')) {
+                return $this->fromAllowedFolder($node->id, $context, $userId, $link, $pattern, $mode);
+            }
+            if (!in_array($folder, $allowed, true)) {
+                // "docs" or "2026", as the person typed it, for "Docs" or "Invoices/2026".
+                $folder = self::allowedFolderIn($allowed, trim($folder, '/'), 0) ?? $folder;
+            }
+
+            return $this->fromCloud($node->id, $context, $userId, $link['identity_id'], $this->linkedSource($link, $folder), $pattern, $mode);
         }
 
         $connection = $this->folderConnection($userId, $channel, $node->params['connection_id'] ?? null);
@@ -103,51 +113,67 @@ final readonly class FolderFetchRunner implements TaskRunner
     }
 
     /**
-     * The question named no folder. The person allowed some, so those are the
-     * only ones to look in. In the other modes the list the app reports does
-     * not say what may be read.
+     * The plan names no folder. The person allowed some, so only those count:
+     * the one the message names, or the only one. With several, the step
+     * reads nothing and asks.
      *
      * @param array{identity_id: int, channel: string, host: string, client: string, mode: string, folders: list<string>} $link
      */
     private function fromAllowedFolder(string $nodeId, NodeContext $context, int $userId, array $link, string $pattern, string $mode): NodeResult
     {
-        $folder = self::folderMeant($link['folders'], (string) $context->message->getText());
+        $allowed = $link['folders'];
+        $text = (string) $context->message->getText();
+        $folder = match (true) {
+            1 === count($allowed) => $allowed[0],
+            // "Documents in my Nextcloud" is a question about the cloud, not a reply.
+            false !== stripos($text, $link['client']) => null,
+            default => self::allowedFolderIn($allowed, $text, self::WORDS_AROUND_A_REPLY),
+        };
         $source = $this->linkedSource($link, $folder ?? '');
         if (null === $folder) {
             return NodeResult::failed(
-                'Synaplan may read these folders in your '.$source->label.$this->nameList($link['folders']).'. Name one of them. Nothing was read.',
-                $source->metadata(FolderRead::REFUSED, readable: $link['folders']),
+                'Synaplan may read these folders in your '.$source->label.$this->nameList($allowed).'. Name one of them. Nothing was read.',
+                $source->metadata(FolderRead::REFUSED, readable: $allowed),
             );
         }
         $result = $this->fromCloud($nodeId, $context, $userId, $link['identity_id'], $source, $pattern, $mode);
+        if (CloudPickup::MODE_LIST !== $mode || !$result->isSuccessful()) {
+            return $result;
+        }
+        // Bare names would read like everything in the cloud.
+        $names = array_map(static fn (string $name): string => $folder.'/'.$name, explode("\n", (string) $result->text));
 
-        // The names alone would read like everything in the cloud.
-        return CloudPickup::MODE_LIST === $mode && $result->isSuccessful()
-            ? NodeResult::ok($source->where().":\n".$result->text, $result->files, $result->metadata)
-            : $result;
+        return NodeResult::ok(implode("\n", $names), $result->files, $result->metadata);
     }
 
     /**
-     * The only allowed folder, or the one the message names: the answer to
-     * "name one of them" is often just the name, and the plan may drop it.
+     * The allowed folder a short text means, by its path or its last part. In
+     * a longer text the name may be an everyday word ("which documents are in
+     * my Nextcloud?"), and two names leave it open.
      *
-     * @param non-empty-list<string> $allowed
+     * @param list<string> $allowed
      */
-    private static function folderMeant(array $allowed, string $text): ?string
+    private static function allowedFolderIn(array $allowed, string $text, int $otherWords): ?string
     {
-        if (1 === count($allowed)) {
-            return $allowed[0];
+        $found = [];
+        foreach ($allowed as $path) {
+            foreach ([$path, basename($path)] as $name) {
+                $rest = preg_replace('/(?<![\p{L}\p{N}_\/])'.preg_quote($name, '/').'(?![\p{L}\p{N}_\/])/iu', ' ', $text, 1, $hits);
+                if (1 === $hits && preg_match_all('/[\p{L}\p{N}]+/u', (string) $rest) <= $otherWords) {
+                    $found[] = ['path' => $path, 'name' => mb_strtolower($name), 'whole' => $name === $path];
+                    break;
+                }
+            }
         }
-        $named = array_filter($allowed, static fn (string $path): bool => ConnectedSystemSortVote::containsWord($text, $path));
-        if ([] !== $named) {
-            // "Invoices/2026" names "Invoices" too.
-            usort($named, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
-
-            return $named[0];
+        foreach ($found as $i => $one) {
+            $open = array_filter($found, static fn (array $other, int $j): bool => $j !== $i
+                && (!str_contains($one['name'], $other['name']) || ($one['name'] === $other['name'] && !$one['whole'])), ARRAY_FILTER_USE_BOTH);
+            if ([] === $open) {
+                return $one['path'];
+            }
         }
-        $named = array_values(array_filter($allowed, static fn (string $path): bool => ConnectedSystemSortVote::containsWord($text, basename($path))));
 
-        return 1 === count($named) ? $named[0] : null;
+        return null;
     }
 
     /**
