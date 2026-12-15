@@ -972,19 +972,30 @@ See [Users and groups](ADMIN.md#users-and-groups) in the admin guide.
 
 ---
 
-## Research model slots
+## Research and checking models
 
-`DEFAULTMODEL.READ` (reading sources) and `DEFAULTMODEL.VERIFY` (fact-checking)
-are chat slots. **They are bound by the research bake-off.** Until that
-bake-off writes a default, neither slot has a model: reading sources uses the
-sorting model, then the analysis model, then the chat model. Fact-checking
-uses the analysis model, then the chat model, and prefers a model from a
-different lab than the one that writes the report. If no allowed model can
-fill a role, the run stops and names the job. An admin sets both slots under
-**Admin → AI infrastructure → Research**. They, and the planner slot
-`DEFAULTMODEL.PLAN` (set with a provider's default bindings), are instance
-settings: a member's own row from an older version is not read, and the AI
-Models page has no card for them.
+Reading sources and fact-checking have no model setting of their own. Both
+use the **Choosing a topic** model (`DEFAULTMODEL.SORT`), then the analysis
+model, then the chat model; a model the person's group, seat or provider
+policy does not allow, or one that is down, is skipped. If no allowed model
+can fill a role, a research run stops and names the job.
+
+The same model checks a chat answer before it is delivered: every statement
+that cites a page is judged against that page, in as many calls as the
+answer needs. Its verdict is the last word: the free check (numbers, dates
+and names must be in the page) decides only a statement the model gave no
+verdict. Only the monthly budget, a stop, or a checker that does not answer
+ends the check early. Without a usable topic model only the free check
+runs.
+
+When the checker belongs to the same model family as the model that writes
+a research report, the report keeps only statements backed by a verified
+quote and says so.
+
+`DEFAULTMODEL.READ`, `DEFAULTMODEL.VERIFY` and `RESEARCH.VERIFY_CANDIDATES`
+from older versions are no longer read. The planner slot `DEFAULTMODEL.PLAN`
+(set with a provider's default bindings) is an instance setting: a member's
+own row from an older version is not read.
 
 ---
 

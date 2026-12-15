@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Research\Run;
 
 use App\Entity\Model;
-use App\Repository\ConfigRepository;
 use App\Repository\ModelHealthRepository;
 use App\Repository\ModelRepository;
 use App\Service\Iam\Policy\GroupPolicyService;
@@ -19,13 +18,13 @@ final class ConfigResearchModelLookupTest extends TestCase
     {
         $models = $this->createStub(ModelConfigService::class);
         $models->method('getDefaultModel')->willReturnCallback(
-            static fn (string $slot): ?int => 'VERIFY' === $slot ? 12 : null,
+            static fn (string $slot): ?int => 'SORT' === $slot ? 12 : null,
         );
         $models->method('isConfiguredModelUsable')->willReturn(true);
         $groups = $this->createMock(GroupPolicyService::class);
         $groups->expects($this->never())->method('isModelAllowed');
 
-        $choice = $this->lookup([12 => $this->model('anthropic', 'chat')], $models, $groups)->slot(7, 'VERIFY');
+        $choice = $this->lookup([12 => $this->model('anthropic', 'chat')], $models, $groups)->slot(7, 'SORT');
 
         $this->assertNotNull($choice);
         $this->assertTrue($choice->allowed);
@@ -38,18 +37,18 @@ final class ConfigResearchModelLookupTest extends TestCase
         $models->method('getConfiguredDefaultModel')->willReturn(null);
         $models->method('getDefaultModel')->willReturn(null);
 
-        $this->assertNull($this->lookup([12 => $this->model('anthropic', 'chat')], $models)->slot(7, 'READ'));
+        $this->assertNull($this->lookup([12 => $this->model('anthropic', 'chat')], $models)->slot(7, 'ANALYZE'));
     }
 
     public function testConfiguredBindingTakesPrecedenceInSlot(): void
     {
         $models = $this->createStub(ModelConfigService::class);
         $models->method('getConfiguredDefaultModel')->willReturnCallback(
-            static fn (string $slot): ?int => 'READ' === $slot ? 12 : null,
+            static fn (string $slot): ?int => 'ANALYZE' === $slot ? 12 : null,
         );
         $models->method('isConfiguredModelUsable')->willReturn(true);
 
-        $choice = $this->lookup([12 => $this->model('anthropic', 'chat')], $models)->slot(7, 'READ');
+        $choice = $this->lookup([12 => $this->model('anthropic', 'chat')], $models)->slot(7, 'ANALYZE');
 
         $this->assertNotNull($choice);
         $this->assertSame(12, $choice->id);
@@ -104,7 +103,7 @@ final class ConfigResearchModelLookupTest extends TestCase
             $groups->method('isModelAllowed')->willReturn(true);
         }
 
-        return new ConfigResearchModelLookup($models, $repository, $health, $this->createStub(ConfigRepository::class), $groups);
+        return new ConfigResearchModelLookup($models, $repository, $health, $groups);
     }
 
     private function usable(bool $usable): ModelConfigService

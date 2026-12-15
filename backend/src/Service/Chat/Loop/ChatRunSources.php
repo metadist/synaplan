@@ -30,7 +30,8 @@ final class ChatRunSources
     private const URL = 'https?:\/\/(?:[^\s()<>\[\]"]|\([^\s()<>]*\))+';
     private const LINK = '/(?<!!)\[([^\]\n]*)\]\(\s*<?('.self::URL.')>?(?:\s+"[^"\n]*")?\s*\)/u';
     private const AUTOLINK = '/<(https?:\/\/[^\s>]+)>/u';
-    private const BARE = '/(?<![\w\/(\[<"=])'.self::URL.'/u';
+    /** A URL on its own, also in brackets after a sentence; not the target of a link `[..](url`. */
+    private const BARE = '/(?<![\w\/\[<"=])(?<!\]\()'.self::URL.'/u';
     private const RESULT_START = '/\n(?=\[\d+\] )/';
     private const LABELLED = '/'.self::LABEL.'(\d+)'.self::LABEL.' ?/u';
 

@@ -104,7 +104,7 @@ Every report is verified before delivery, one statement at a time. A statement i
    - Every cited statement must reference an evidence ID that actually exists (`p1` plan-point references are not valid sources).
    - Numbers, dates, and proper names in the statement must appear in the cited evidence.
    - Uncited factual statements and statements backed only by web sources outside the brief's time frame are removed.
-2. **Stage 2 — Cross-model verification (`DEFAULTMODEL.VERIFY`):**
+2. **Stage 2 — Model verification (the "Choosing a topic" model, `DEFAULTMODEL.SORT`):**
    - A second model reads each remaining cited statement alongside its evidence passages and grades it `supported`, `partial`, `unsupported`, or `contradicted` (in batches of up to 30 statements).
    - **Standard & Quick runs** keep only `supported` statements and delete rejected ones (they are never moved into the writer's *"Not confirmed"* section, and any cited claim hidden inside *"Not confirmed"* is checked too).
    - **Thorough runs** attempt one revision pass for `partial` statements: keeping only the supported portion and reporting how many claims were shortened. If the revision introduces a new fact or keeps an unsupported citation, the removal stands.

@@ -441,7 +441,7 @@ final class ConfigController extends AbstractController
     #[OA\Get(
         path: '/api/v1/config/routing/planner-model',
         summary: 'Get the planner and research model selections',
-        description: 'Returns the planner model the instance runs for this person (DEFAULTMODEL.PLAN), the Sorting model id it falls back to, whether Research is enabled, and the instance research reading (DEFAULTMODEL.READ) and checking (DEFAULTMODEL.VERIFY) models. Each id is the one a run takes: a retired model answers with its successor, and a model the group of the person does not allow answers null. A personal row of a member is not read.',
+        description: 'Returns the planner model the instance runs for this person (DEFAULTMODEL.PLAN), the Sorting model id it falls back to, whether Research is enabled, and `readingModelId`/`checkingModelId`, which are always null: reading sources and fact-checking use the "Choosing a topic" model. The planner id is the one a run takes: a retired model answers with its successor, and a model the group of the person does not allow answers null. A personal row of a member is not read.',
         security: [['Bearer' => []]],
         tags: ['Configuration'],
         deprecated: true
@@ -455,8 +455,8 @@ final class ConfigController extends AbstractController
                 new OA\Property(property: 'modelId', type: 'integer', nullable: true, description: 'Selected planner model id, or null when none is configured (falls back to the Sorting model)', example: 12),
                 new OA\Property(property: 'fallbackModelId', type: 'integer', nullable: true, description: 'Sorting model id used when no planner model is set', example: 7),
                 new OA\Property(property: 'researchEnabled', type: 'boolean', description: 'Whether Research is turned on for this installation', example: true),
-                new OA\Property(property: 'readingModelId', type: 'integer', nullable: true, description: 'Selected research source-reading model id (DEFAULTMODEL.READ), or null for automatic fallback', example: 12),
-                new OA\Property(property: 'checkingModelId', type: 'integer', nullable: true, description: 'Selected research fact-checking model id (DEFAULTMODEL.VERIFY), or null for automatic fallback', example: 53),
+                new OA\Property(property: 'readingModelId', type: 'integer', nullable: true, description: 'Always null. Kept for older clients; reading sources uses the "Choosing a topic" model', example: null),
+                new OA\Property(property: 'checkingModelId', type: 'integer', nullable: true, description: 'Always null. Kept for older clients; fact-checking uses the "Choosing a topic" model', example: null),
             ]
         )
     )]

@@ -7,14 +7,14 @@ namespace App\Service\Research\Run;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Service\Iam\AuditLogWriter;
-use App\Service\Model\ModelListingService;
 use App\Service\Research\Run\Stage\ResearchSearch;
 use Psr\Clock\ClockInterface;
 
 /**
  * The research tab on AI infrastructure: the switch, the automatic-research
- * switch under it, the two model slots, the limits an administrator can
- * change, and one sample run.
+ * switch under it, the limits an administrator can change, and one sample
+ * run. Reading and checking use the models the installation already runs
+ * (ResearchRoleResolver::HELPER_SLOTS); nobody picks one here.
  *
  * A save is checked as a whole first, so a refused value never leaves the
  * other half of the form stored.
@@ -24,14 +24,11 @@ final readonly class ResearchAdminService
     private const SAMPLE_QUESTION = 'What is worth knowing about technology this week?';
     /** Sample runs are told apart from other runs by this idempotency-key prefix. */
     private const SAMPLE_KEY_PREFIX = 'admin-sample.';
-    private const MODEL_SLOTS = ['readingModelId' => 'READ', 'checkingModelId' => 'VERIFY'];
-    private const UNSET_MODEL = '-1';
 
     public function __construct(
         private ResearchConfig $config,
         private ResearchBudgetStore $budgets,
         private ConfigRepository $configRepository,
-        private ModelListingService $models,
         private ResearchRunService $runs,
         private ResearchStateStore $store,
         private AuditLogWriter $audit,
@@ -50,9 +47,6 @@ final readonly class ResearchAdminService
             'envLocked' => null !== $this->config->envForces(),
             'autoEnabled' => $this->config->autoSwitch(),
             'webSearchAvailable' => $this->search->available((int) $admin->getId()),
-            'readingModelId' => $this->storedModel('READ'),
-            'checkingModelId' => $this->storedModel('VERIFY'),
-            'models' => $this->chatOptions($admin),
             'limits' => [
                 'maxActiveRuns' => $this->config->maxActiveRuns(),
                 'maxActiveThorough' => $this->config->maxActiveThorough(),
@@ -78,7 +72,6 @@ final readonly class ResearchAdminService
         if (null !== $input->autoEnabled && !($input->enabled ?? $wasEnabled)) {
             throw new ResearchRejected(409, 'research_off', 'autoEnabled', 'Turn on Research first.');
         }
-        $modelWrites = $this->modelWrites($admin, $body);
         $budgetsBefore = $this->currentBudgets();
         $changed = [];
 
@@ -98,10 +91,6 @@ final readonly class ResearchAdminService
             if ($row !== $budgetsBefore[$depth]) {
                 $changed[] = 'budgets.'.$depth;
             }
-        }
-        foreach ($modelWrites as $field => $value) {
-            $this->configRepository->setValue(0, 'DEFAULTMODEL', self::MODEL_SLOTS[$field], $value);
-            $changed[] = $field;
         }
 
         if ([] !== $changed) {
@@ -178,49 +167,6 @@ final readonly class ResearchAdminService
     }
 
     /**
-     * Checks both model fields before anything is stored.
-     *
-     * @param array<string, mixed> $body
-     *
-     * @return array<string, string> field => value to store, only for fields that change
-     */
-    private function modelWrites(User $admin, array $body): array
-    {
-        $writes = [];
-        $options = null;
-        foreach (self::MODEL_SLOTS as $field => $slot) {
-            if (!array_key_exists($field, $body)) {
-                continue;
-            }
-            $stored = $this->storedModel($slot);
-            $modelId = $body[$field];
-            if (null === $modelId || 0 === $modelId) {
-                if (null !== $stored) {
-                    $writes[$field] = self::UNSET_MODEL;
-                }
-                continue;
-            }
-            if (!is_int($modelId) || $modelId < 1) {
-                throw new ResearchRejected(400, 'invalid', $field, 'Choose a model from the list.');
-            }
-            if ($modelId === $stored) {
-                continue;
-            }
-            $options ??= array_column($this->chatOptions($admin), null, 'id');
-            $option = $options[$modelId] ?? null;
-            if (null === $option) {
-                throw new ResearchRejected(400, 'invalid', $field, 'That model is not available for this.');
-            }
-            if (!$option['available']) {
-                throw new ResearchRejected(400, 'model_unavailable', $field, 'That model is not ready yet. Choose one that is.');
-            }
-            $writes[$field] = (string) $modelId;
-        }
-
-        return $writes;
-    }
-
-    /**
      * @return array<string, array{searches: int, sources: int, minutes: int, costCap: float}>
      */
     private function currentBudgets(): array
@@ -231,40 +177,6 @@ final readonly class ResearchAdminService
         }
 
         return $budgets;
-    }
-
-    /**
-     * @return list<array{id: int, name: string, available: bool, reason: string|null}>
-     */
-    private function chatOptions(User $admin): array
-    {
-        $listed = $this->models->forUser($admin, true, false);
-        $rows = $listed['models']['CHAT'] ?? [];
-        $options = [];
-        foreach ($rows as $row) {
-            if (!is_numeric($row['id'] ?? null)) {
-                continue;
-            }
-            $options[] = [
-                'id' => (int) $row['id'],
-                'name' => is_string($row['name'] ?? null) ? $row['name'] : '',
-                'available' => true === ($row['available'] ?? false),
-                'reason' => is_string($row['unavailableReason'] ?? null) ? $row['unavailableReason'] : null,
-            ];
-        }
-
-        return $options;
-    }
-
-    private function storedModel(string $slot): ?int
-    {
-        $stored = $this->configRepository->getValue(0, 'DEFAULTMODEL', $slot);
-        if (!is_string($stored) || !is_numeric($stored)) {
-            return null;
-        }
-        $id = (int) $stored;
-
-        return $id > 0 ? $id : null;
     }
 
     /**

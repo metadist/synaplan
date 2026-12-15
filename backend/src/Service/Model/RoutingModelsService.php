@@ -17,13 +17,10 @@ use Doctrine\ORM\EntityManagerInterface;
  * The routing and research model slots.
  *
  * - Planner (DEFAULTMODEL.PLAN) breaks complex requests into a task graph.
- * - Research reading (DEFAULTMODEL.READ) and checking (DEFAULTMODEL.VERIFY)
- *   pick the models that read sources and verify statements during a
- *   research run. When unset, research falls back to the Sorting / Text
- *   Analytics models automatically.
- *
- *   All three are instance settings ({@see InstanceModelSlots}, §0 #20): a
+ *   It is an instance setting ({@see InstanceModelSlots}, §0 #20): a
  *   member's own row from before is not read.
+ * - Reading and checking have no slot: research and the loop use the model
+ *   under "Choosing a topic" (§0 #212), so both answer null.
  * - Summary (DEFAULTMODEL.SUMMARIZE) condenses older turns of long chats and
  *   backs widget titles and document summaries. Instance-wide only: it runs
  *   server-side for every chat, so it wants one small, fast model.
@@ -32,8 +29,6 @@ final readonly class RoutingModelsService
 {
     private const PLANNER = InstanceModelSlots::PLAN;
     private const SUMMARY = 'SUMMARIZE';
-    private const READING = InstanceModelSlots::READ;
-    private const CHECKING = InstanceModelSlots::VERIFY;
 
     public function __construct(
         private EntityManagerInterface $em,
@@ -45,8 +40,8 @@ final readonly class RoutingModelsService
     }
 
     /**
-     * What the instance runs for the planner, the reader and the checker:
-     * null where none is configured, so the caller names the fallback.
+     * What the instance runs for the planner: null where none is configured,
+     * so the caller names the fallback. Reading and checking are always null.
      *
      * @return array{
      *     modelId: ?int,
@@ -62,8 +57,9 @@ final readonly class RoutingModelsService
             'modelId' => $this->instanceModelId(self::PLANNER, $userId),
             'fallbackModelId' => $this->modelConfigService->getDefaultModel('SORT', $userId),
             'researchEnabled' => $this->researchConfig?->isEnabled() ?? false,
-            'readingModelId' => $this->instanceModelId(self::READING, $userId),
-            'checkingModelId' => $this->instanceModelId(self::CHECKING, $userId),
+            // Research reads and checks with the topic model (§0 #212); there is no slot to name.
+            'readingModelId' => null,
+            'checkingModelId' => null,
         ];
     }
 

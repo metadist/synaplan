@@ -53,7 +53,7 @@ final class ConfigControllerPlannerModelTest extends TestCase
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
     }
 
-    public function testGetNamesTheModelsARunTakesAndNeverReadsAStoredRowItself(): void
+    public function testGetNamesThePlannerARunTakesAndNeverAReaderOrChecker(): void
     {
         // A personal row, a retired model and the group allow-list are the
         // resolver's business ({@see ModelConfigServiceTest}); the route asks it.
@@ -72,7 +72,8 @@ final class ConfigControllerPlannerModelTest extends TestCase
         $this->assertTrue($payload['success']);
         $this->assertSame(30, $payload['modelId']);
         $this->assertSame(9, $payload['fallbackModelId']);
-        $this->assertSame(40, $payload['readingModelId']);
+        // An old instance row for the reader is never read again (§0 #212).
+        $this->assertNull($payload['readingModelId']);
         $this->assertNull($payload['checkingModelId']);
     }
 
