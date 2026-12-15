@@ -10,6 +10,7 @@ use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ConfiguredChatRunCheckModel;
 use App\Service\Research\Run\ResearchModelChoice;
 use App\Service\Research\Run\ResearchModelLookup;
+use App\Tests\Support\CatalogKeyModels;
 use PHPUnit\Framework\TestCase;
 
 final class ConfiguredChatRunCheckModelTest extends TestCase
@@ -30,7 +31,7 @@ final class ConfiguredChatRunCheckModelTest extends TestCase
 
     public function testNoCheckingModelIsSetByDefault(): void
     {
-        foreach ([null, '-1', '0', 'gpt', '9 '] as $stored) {
+        foreach ([null, '', '-1', '0', 'gpt'] as $stored) {
             self::assertNull($this->pick($stored), (string) $stored);
         }
     }
@@ -71,7 +72,7 @@ final class ConfiguredChatRunCheckModelTest extends TestCase
         $config->method('getValue')->willReturnCallback(static fn (int $owner, string $group, string $setting): ?string => 0 === $owner && 'DEFAULTMODEL' === $group && 'VERIFY' === $setting ? $stored : null);
         $lookup = $this->createStub(ResearchModelLookup::class);
         $lookup->method('byId')->willReturnCallback(fn (int $user, int $id): ?ResearchModelChoice => $this->models[$id] ?? null);
-        $repository = $this->createStub(ModelRepository::class);
+        $repository = CatalogKeyModels::storedReferences($this->createStub(ModelRepository::class));
         $repository->method('findChatIdByProvider')->willReturnCallback(static fn (string $provider, string $model): ?int => 'anthropic' === $provider && 'claude-x' === $model ? self::CHAT_MODEL : null);
         $state = new ChatRunState('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', 7, 11, null, 'anthropic', 'claude-x', 'en', '', [], 1);
 

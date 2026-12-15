@@ -979,10 +979,18 @@ final class AiPathHarness
         $configRepo = $this->createStub(ConfigRepository::class);
         $configRepo->method('getValue')->willReturnCallback(static fn (int $owner, string $group, string $setting): ?string => 'DEFAULTMODEL' === $group && 'WEBANSWER' === $setting ? $sonarBid : null);
 
+        $sonar = $this->createStub(Model::class);
+        $sonar->method('getService')->willReturn('Perplexity');
+        $sonar->method('getProviderId')->willReturn('sonar');
+        $sonarModels = $this->createStub(ModelRepository::class);
+        $sonarModels->method('findIdByStoredReference')->willReturn((int) $sonarBid);
+        $sonarModels->method('find')->willReturn($sonar);
+
         [$facade] = $this->buildSpine($sdk, $http);
         $adapter = new PerplexityAdapter(
             new PerplexitySearchClient($http->client(), $keyStore, $plugConfig),
             $configRepo,
+            $sonarModels,
             new NullLogger(),
             $facade,
         );

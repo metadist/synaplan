@@ -32,11 +32,11 @@ final readonly class ConfiguredChatRunCheckModel implements ChatRunCheckModel
 
     public function pick(ChatRunState $state): ?ResearchModelChoice
     {
-        $stored = $this->config->getValue(0, self::GROUP, self::SETTING);
-        if (!\is_string($stored) || !ctype_digit($stored) || (int) $stored < 1) {
+        $id = $this->models->findIdByStoredReference($this->config->getValue(0, self::GROUP, self::SETTING));
+        if (null === $id || $id < 1) {
             return null;
         }
-        $choice = $this->usable($state->userId, $this->lookup->byId($state->userId, (int) $stored));
+        $choice = $this->usable($state->userId, $this->lookup->byId($state->userId, $id));
         if (null === $choice) {
             return null;
         }

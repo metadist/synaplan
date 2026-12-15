@@ -387,9 +387,6 @@ class ModelConfigServiceTest extends TestCase
         );
         $policy = $this->createMock(GroupPolicyService::class);
         $policy->method('isModelAllowed')->willReturn(true);
-        $policy->method('modelIdFromStored')->willReturnCallback(
-            static fn (string $raw): ?int => is_numeric($raw) ? (int) $raw : null,
-        );
         $this->service = new ModelConfigService(
             $this->configRepository,
             $this->modelRepository,
@@ -426,9 +423,6 @@ class ModelConfigServiceTest extends TestCase
         // As the real method: the allow-list does not apply to a default an admin locked.
         $policy->method('isModelAllowed')->willReturnCallback(
             static fn (?int $userId, int $modelId, ?string $capability = null, bool $lockedDefault = false): bool => $lockedDefault || in_array($modelId, $allowedIds, true),
-        );
-        $policy->method('modelIdFromStored')->willReturnCallback(
-            static fn (string $raw): ?int => is_numeric($raw) ? (int) $raw : null,
         );
 
         $this->service = new ModelConfigService(

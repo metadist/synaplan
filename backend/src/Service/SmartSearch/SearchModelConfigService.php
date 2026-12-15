@@ -42,11 +42,8 @@ final readonly class SearchModelConfigService
      */
     public function selectedModelId(string $slot): ?int
     {
-        $raw = $this->configRepository->getValue(self::SYSTEM_OWNER, self::GROUP, self::assertSlot($slot));
-        if (null === $raw || !ctype_digit($raw)) {
-            return null;
-        }
-        $model = $this->models->find((int) $raw);
+        $id = $this->models->findIdByStoredReference($this->configRepository->getValue(self::SYSTEM_OWNER, self::GROUP, self::assertSlot($slot)));
+        $model = null !== $id && $id > 0 ? $this->models->find($id) : null;
 
         return null !== $model && $this->fitsSlot($model, $slot) ? (int) $model->getId() : null;
     }

@@ -25,14 +25,13 @@ class ModelRepository extends ServiceEntityRepository implements ResetInterface
      * The id of this install's row for a catalog key (`service:providerId:tag`,
      * or `service:providerId` when that names one model).
      *
-     * The key is the model's identity; the id differs between installs. The
-     * catalog names an id, and the model sits there unless a model made at
-     * runtime held that id first ({@see ModelCatalog::localId()}). Every
-     * service that turns a key into a row goes through here, never through
-     * the catalog's own number.
+     * The key is the model's identity and BMODELS.BCATALOGKEY holds it; the
+     * id differs between installs ({@see ModelCatalog::localIdByKey()}).
+     * Every service that turns a key into a row goes through here, never
+     * through the catalog's own number.
      *
      * Null when the key does not name exactly one catalog model, or when this
-     * install has no row for it and another model holds its id.
+     * install holds no row for it.
      */
     public function findIdByCatalogKey(string $key): ?int
     {
@@ -47,6 +46,37 @@ class ModelRepository extends ServiceEntityRepository implements ResetInterface
         }
 
         return $id;
+    }
+
+    /**
+     * The model id a stored setting names. A model setting (a DEFAULTMODEL
+     * row, an environment pin) holds either a BID or a catalog key, and this
+     * is the one place that reads it. Null for an empty value, for 0, and for
+     * a key that names no model here.
+     *
+     * Negative ids are the mock models of the dev and test stacks
+     * ({@see \App\Seed\ModelSeeder::TEST_MODELS}) and resolve like any other
+     * id. Whether the row exists is the caller's question.
+     */
+    public function findIdByStoredReference(?string $stored): ?int
+    {
+        $reference = self::storedReference($stored);
+
+        return is_string($reference) ? $this->findIdByCatalogKey($reference) : $reference;
+    }
+
+    /**
+     * What a stored model setting holds: a model id, a catalog key, or null
+     * for none ({@see findIdByStoredReference()}).
+     */
+    public static function storedReference(?string $stored): int|string|null
+    {
+        $stored = trim((string) $stored);
+        if (is_numeric($stored)) {
+            return 0 !== (int) $stored ? (int) $stored : null;
+        }
+
+        return '' === $stored ? null : $stored;
     }
 
     /**

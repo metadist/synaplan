@@ -42,7 +42,7 @@ final readonly class RerankAdminService
 
         return [
             'enabled' => $this->plugConfig->isRerankEnabled(),
-            'modelKey' => null !== $bound ? RerankCatalog::keyForModel($bound) : null,
+            'modelKey' => null !== $bound ? ModelCatalog::keyOf($bound->getService(), $bound->getProviderId(), $bound->getTag()) : null,
             'multiplier' => $this->plugConfig->rerankCandidatesMultiplier(),
             'budgetMs' => $this->plugConfig->rerankLatencyBudgetMs(),
             'llmFallback' => $this->plugConfig->isRerankLlmFallback(),
@@ -150,11 +150,7 @@ final readonly class RerankAdminService
             return null;
         }
 
-        $connection = $this->em->getConnection();
-        ModelCatalog::upsert($connection, ModelCatalog::forInsert($connection, $rows[0]));
-        $bid = $this->models->findIdByCatalogKey($modelKey);
-
-        return null === $bid ? null : $this->models->find($bid);
+        return $this->models->find(ModelCatalog::add($this->em->getConnection(), $rows[0]));
     }
 
     /**
@@ -210,7 +206,7 @@ final readonly class RerankAdminService
             if ('rerank' !== ($catalog['tag'] ?? '')) {
                 continue;
             }
-            $key = RerankCatalog::key((string) $catalog['service'], (string) $catalog['providerId'], 'rerank');
+            $key = ModelCatalog::keyOf((string) $catalog['service'], (string) $catalog['providerId'], 'rerank');
             if (isset($seen[$key])) {
                 continue;
             }
@@ -233,7 +229,7 @@ final readonly class RerankAdminService
         $health = $this->http->healthForModel($model);
 
         return [
-            'key' => RerankCatalog::keyForModel($model),
+            'key' => ModelCatalog::keyOf($model->getService(), $model->getProviderId(), $model->getTag()),
             'label' => $model->getName(),
             'available' => $health->available,
             'reason' => $health->reason,

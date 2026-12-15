@@ -9,15 +9,16 @@ use App\Repository\ModelRepository;
 use App\Seed\ModelRetirementSeeder;
 use App\Seed\ModelSeeder;
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
  * A catalog model is the same model on every install, whatever id it has
- * there. BMODELS also takes models made at runtime, and one of them may
- * hold the id the catalog names. These tests put such a model on a catalog
- * id in the real database and follow the catalog model from the seeder to
- * the key lookup.
+ * there: BMODELS.BCATALOGKEY holds its key. BMODELS also takes models made
+ * at runtime, and one of them may hold the id the catalog names. These tests
+ * put such a model on a catalog id in the real database and follow the
+ * catalog model from the seeder to the key lookup.
  */
 final class CatalogModelIdentityTest extends KernelTestCase
 {
@@ -46,11 +47,11 @@ final class CatalogModelIdentityTest extends KernelTestCase
         self::assertSame($this->catalogRow['id'], $this->models->findIdByCatalogKey(self::KEY));
     }
 
-    public function testAnUnseededModelIsExpectedAtTheCatalogsIdWhileThatIsFree(): void
+    public function testAModelThisInstallDoesNotHoldResolvesToNothing(): void
     {
         $this->connection->executeStatement('DELETE FROM BMODELS WHERE BID = ?', [$this->catalogRow['id']]);
 
-        self::assertSame($this->catalogRow['id'], $this->models->findIdByCatalogKey(self::KEY));
+        self::assertNull($this->models->findIdByCatalogKey(self::KEY), 'the catalog\'s id is only where the next seed puts it');
     }
 
     public function testAKeyNeverResolvesToAnotherModelThatHoldsTheId(): void
@@ -71,9 +72,10 @@ final class CatalogModelIdentityTest extends KernelTestCase
         self::assertNotNull($id);
         self::assertNotSame($this->catalogRow['id'], $id);
         self::assertSame(
-            ['BPROVID' => $this->catalogRow['providerId'], 'BTAG' => 'chat'],
-            $this->connection->fetchAssociative('SELECT BPROVID, BTAG FROM BMODELS WHERE BID = ?', [$id]),
+            ['BPROVID' => $this->catalogRow['providerId'], 'BTAG' => 'chat', 'BCATALOGKEY' => self::KEY],
+            $this->connection->fetchAssociative('SELECT BPROVID, BTAG, BCATALOGKEY FROM BMODELS WHERE BID = ?', [$id]),
         );
+        self::assertNull($this->keyAt((int) $this->catalogRow['id']), 'the hand-added model has no key');
         self::assertSame('hand-added:7b', $this->providerIdAt((int) $this->catalogRow['id']), 'the hand-added model is not touched');
 
         $second = $this->seed();
@@ -95,7 +97,7 @@ final class CatalogModelIdentityTest extends KernelTestCase
 
         $result = $this->seed();
 
-        self::assertSame(0, $result->inserted, 'the mark says which catalog entry the row is; no second copy');
+        self::assertSame(0, $result->inserted, 'the key says which catalog model the row is; no second copy');
         self::assertSame($id, $this->models->findIdByCatalogKey(self::KEY));
     }
 
@@ -133,7 +135,7 @@ final class CatalogModelIdentityTest extends KernelTestCase
         $this->connection->executeStatement('DELETE FROM BMODELS WHERE BID = ?', [$entry]);
         $this->insertHandAddedModel($entry);
         $this->seed();
-        $id = ModelCatalog::localIdOfEntry($this->connection, $entry);
+        $id = ModelCatalog::localId($this->connection, (array) ModelCatalog::entry($entry));
         self::assertNotNull($id);
         self::assertNotSame($entry, $id);
         $this->connection->executeStatement('UPDATE BMODELS SET BRETIREDON = NULL, BACTIVE = 1 WHERE BID = ?', [$id]);
@@ -147,62 +149,112 @@ final class CatalogModelIdentityTest extends KernelTestCase
         self::assertSame(1, $this->activeAt($entry), 'the hand-added model on the retired entry\'s id is not retired');
     }
 
+    /**
+     * The successor of a retirement sits under another id here: the retired
+     * row names the successor's id on this install, not the catalog's.
+     */
     public function testARetirementNamesItsSuccessorUnderTheIdItHasHere(): void
     {
-        [$retired, $successorKey] = $this->retirementWithAListedSuccessor();
-        $successorEntry = (int) ModelCatalog::successorBid($retired);
-        $this->connection->executeStatement('DELETE FROM BMODELS WHERE BID = ?', [$successorEntry]);
-        $this->insertHandAddedModel($successorEntry);
+        [$entry, $successor] = $this->aRetiredCatalogModelWithASuccessor();
+        $this->connection->executeStatement('DELETE FROM BMODELS WHERE BID = ?', [$successor['id']]);
+        $this->insertHandAddedModel((int) $successor['id']);
         $this->seed();
-        $successorId = $this->models->findIdByCatalogKey($successorKey);
+        $successorId = ModelCatalog::localId($this->connection, $successor);
         self::assertNotNull($successorId);
-        self::assertNotSame($successorEntry, $successorId);
+        self::assertNotSame($successor['id'], $successorId);
+        $retiredId = (int) ModelCatalog::localId($this->connection, (array) ModelCatalog::entry($entry));
+        $this->connection->executeStatement('UPDATE BMODELS SET BSUCCESSORID = NULL WHERE BID = ?', [$retiredId]);
 
         (new ModelRetirementSeeder($this->connection, new NullLogger()))->seed();
 
-        $retiredId = ModelCatalog::localIdOfEntry($this->connection, $retired);
-        self::assertNotNull($retiredId);
-        self::assertSame(
-            $successorId,
-            (int) $this->connection->fetchOne('SELECT BSUCCESSORID FROM BMODELS WHERE BID = ?', [$retiredId]),
-            'the successor is the catalog model, not the hand-added model on its id',
-        );
+        self::assertSame($successorId, (int) $this->connection->fetchOne('SELECT BSUCCESSORID FROM BMODELS WHERE BID = ?', [$retiredId]));
     }
 
     /**
-     * The state the first release left: the model under another id, with a
-     * fingerprint and no mark.
+     * Rows written before BMODELS.BCATALOGKEY carry no key, and the model
+     * may sit under another id, marked or not. The next seed gives each its
+     * key where it is, and adds nothing.
+     *
+     * @return iterable<string, array{bool}>
      */
-    public function testAModelAddedBeforeMarksExistedKeepsItsKeyAndIsMarkedByTheNextSeed(): void
+    public static function rowsFromBeforeTheKey(): iterable
+    {
+        yield 'marked with its catalog entry' => [true];
+        yield 'added before marks existed' => [false];
+    }
+
+    #[DataProvider('rowsFromBeforeTheKey')]
+    public function testARowFromBeforeTheKeyGetsItOnTheNextSeed(bool $marked): void
     {
         $this->putAHandAddedModelOnTheCatalogsId();
         $this->seed();
         $id = (int) $this->models->findIdByCatalogKey(self::KEY);
-        $this->connection->executeStatement('UPDATE BMODELS SET BJSON = JSON_REMOVE(BJSON, ?) WHERE BID = ?', ['$.'.ModelCatalog::ORIGIN_KEY, $id]);
-        $this->models->reset();
-
-        self::assertSame($id, $this->models->findIdByCatalogKey(self::KEY), 'the key resolves before the next seed');
+        self::assertSame($this->markAt($id), (string) $this->catalogRow['id'], 'a node of the release before finds the row by its mark');
+        $this->connection->executeStatement(
+            'UPDATE BMODELS SET BCATALOGKEY = NULL, BJSON = '.($marked ? 'JSON_SET(BJSON, ?, ?)' : 'JSON_REMOVE(BJSON, ?)').' WHERE BID = ?',
+            $marked ? ['$.'.ModelCatalog::ORIGIN_KEY, $this->catalogRow['id'], $id] : ['$.'.ModelCatalog::ORIGIN_KEY, $id],
+        );
 
         $result = $this->seed();
 
         self::assertSame(0, $result->inserted, 'no second copy');
         self::assertSame($id, $this->models->findIdByCatalogKey(self::KEY));
-        self::assertSame(
-            (string) $this->catalogRow['id'],
-            (string) $this->connection->fetchOne('SELECT JSON_VALUE(BJSON, ?) FROM BMODELS WHERE BID = ?', ['$.'.ModelCatalog::ORIGIN_KEY, $id]),
-        );
+        self::assertSame($marked ? (string) $this->catalogRow['id'] : null, $this->markAt($id), 'the key leaves the mark as it was');
     }
 
-    public function testAnEntryTheCatalogNoLongerListsIsFoundByItsMark(): void
+    /**
+     * A retired model the catalog dropped has no key to look for any more:
+     * its row is the one at its old id that no live catalog entry claims,
+     * without a key when it predates keys, or still carrying the key of the
+     * dropped entry. A catalog model that later took that id is not it.
+     */
+    #[DataProvider('droppedRowKeys')]
+    public function testARetiredModelTheCatalogDroppedIsTheRowAtItsIdNoLiveEntryClaims(?string $key): void
     {
-        $this->putAHandAddedModelOnTheCatalogsId();
-        $this->seed();
-        $id = (int) $this->models->findIdByCatalogKey(self::KEY);
-        $gone = 987654;
-        $this->connection->executeStatement('UPDATE BMODELS SET BJSON = JSON_SET(BJSON, ?, ?) WHERE BID = ?', ['$.'.ModelCatalog::ORIGIN_KEY, $gone, $id]);
+        [$entry, $record] = $this->aRetiredModelTheCatalogDropped();
+        $this->connection->executeStatement('DELETE FROM BMODELS WHERE BID = ?', [$entry]);
+        $this->insertOldModel($entry, $record['providerId'], '{}', null === $key ? null : sprintf($key, $record['providerId']));
 
-        self::assertSame($id, ModelCatalog::localIdOfEntry($this->connection, $gone));
-        self::assertSame(987655, ModelCatalog::localIdOfEntry($this->connection, 987655), 'no mark: the row with that id, as before');
+        (new ModelRetirementSeeder($this->connection, new NullLogger()))->seed();
+
+        self::assertSame(0, $this->activeAt($entry));
+
+        $this->connection->executeStatement('UPDATE BMODELS SET BCATALOGKEY = NULL WHERE BCATALOGKEY = ?', [self::OTHER_KEY]);
+        $this->connection->executeStatement('UPDATE BMODELS SET BACTIVE = 1, BRETIREDON = NULL, BCATALOGKEY = ? WHERE BID = ?', [self::OTHER_KEY, $entry]);
+
+        (new ModelRetirementSeeder($this->connection, new NullLogger()))->seed();
+
+        self::assertSame(1, $this->activeAt($entry), 'a row a live catalog entry claims is that model, not the dropped one');
+    }
+
+    /**
+     * @return iterable<string, array{string|null}>
+     */
+    public static function droppedRowKeys(): iterable
+    {
+        yield 'written before keys' => [null];
+        yield 'keeps the dropped key' => ['openai:%s:chat'];
+    }
+
+    /**
+     * A release before keys moved a catalog model to another id when its
+     * own was taken, and marked the row with its entry. When the catalog
+     * later drops the entry, the retirement still reaches that row and
+     * leaves the model holding the old id alone.
+     */
+    public function testARetiredModelTheCatalogDroppedIsFoundUnderTheIdItWasMovedTo(): void
+    {
+        [$entry, $record] = $this->aRetiredModelTheCatalogDropped();
+        $this->connection->executeStatement('DELETE FROM BMODELS WHERE BID = ?', [$entry]);
+        $this->insertHandAddedModel($entry);
+        $moved = 1 + (int) $this->connection->fetchOne('SELECT MAX(BID) FROM BMODELS');
+        $this->insertOldModel($moved, $record['providerId'], (string) json_encode([ModelCatalog::ORIGIN_KEY => $entry]), null);
+
+        (new ModelRetirementSeeder($this->connection, new NullLogger()))->seed();
+
+        self::assertSame(0, $this->activeAt($moved));
+        self::assertSame($record['retiredOn'], $this->connection->fetchOne('SELECT BRETIREDON FROM BMODELS WHERE BID = ?', [$moved]));
+        self::assertSame(1, $this->activeAt($entry), 'the model that holds the old id is not the retired one');
     }
 
     public function testDisableAndEnableReachTheModelAndNotTheHolderOfItsId(): void
@@ -274,27 +326,61 @@ final class CatalogModelIdentityTest extends KernelTestCase
     }
 
     /**
-     * A retired model the catalog still lists, with a successor key that
-     * names one listed model: both have a row on a seeded install.
-     *
-     * @return array{int, string} the retired entry and its successor's key
+     * @return array{int, array<string, mixed>} the retired entry and its successor's catalog row
      */
-    private function retirementWithAListedSuccessor(): array
+    private function aRetiredCatalogModelWithASuccessor(): array
     {
-        $listed = array_column(ModelCatalog::all(), 'id');
-        foreach (ModelCatalog::retirements() as $entry => $retirement) {
-            $successor = ModelCatalog::successorBid($entry);
-            if (null !== $retirement['successor'] && null !== $successor && $successor !== $entry && \in_array($entry, $listed, true)) {
-                return [$entry, $retirement['successor']];
+        foreach (ModelCatalog::retirements() as $entry => $record) {
+            if (null !== $record['successor'] && null !== ModelCatalog::entry($entry)) {
+                $successor = ModelCatalog::find($record['successor']);
+                if (1 === count($successor)) {
+                    return [$entry, $successor[0]];
+                }
             }
         }
 
-        self::fail('The catalog lists no retired model with a successor it lists too.');
+        self::fail('The catalog lists no retired model with a successor.');
+    }
+
+    private function keyAt(int $id): ?string
+    {
+        $key = $this->connection->fetchOne('SELECT BCATALOGKEY FROM BMODELS WHERE BID = ?', [$id]);
+
+        return false === $key || null === $key ? null : (string) $key;
     }
 
     private function providerIdAt(int $id): string
     {
         return (string) $this->connection->fetchOne('SELECT BPROVID FROM BMODELS WHERE BID = ?', [$id]);
+    }
+
+    /**
+     * @return array{int, array{providerId: string, retiredOn: string, successor: string|null, reason: string, key?: string}}
+     */
+    private function aRetiredModelTheCatalogDropped(): array
+    {
+        foreach (ModelCatalog::retirements() as $id => $record) {
+            if (null === ModelCatalog::entry($id)) {
+                return [$id, $record];
+            }
+        }
+        self::fail('the registry holds a retired model the catalog dropped');
+    }
+
+    private function insertOldModel(int $id, string $providerId, string $json, ?string $key): void
+    {
+        $this->connection->executeStatement(
+            'INSERT INTO BMODELS (BID, BSERVICE, BNAME, BTAG, BSELECTABLE, BACTIVE, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, BISDEFAULT, BSHOWWHENFREE, BJSON, BCATALOGKEY)'
+            ." VALUES (?, 'OpenAI', 'Old model', 'chat', 1, 1, ?, 0, 'per1M', 0, 'per1M', 5, 0, 0, 0, ?, ?)",
+            [$id, $providerId, $json, $key],
+        );
+    }
+
+    private function markAt(int $id): ?string
+    {
+        $mark = $this->connection->fetchOne('SELECT JSON_VALUE(BJSON, ?) FROM BMODELS WHERE BID = ?', ['$.'.ModelCatalog::ORIGIN_KEY, $id]);
+
+        return false === $mark || null === $mark ? null : (string) $mark;
     }
 
     private function activeAt(int $id): int

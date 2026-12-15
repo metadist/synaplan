@@ -15,8 +15,9 @@ use Symfony\Component\Lock\LockFactory;
  *
  * Behaviour per row (decided in {@see decideAction()}):
  *
- *   1. **No DB row yet** → INSERT the catalog values + fingerprint.
- *      New models added to ModelCatalog land in the database on next deploy.
+ *   1. **No row has its key** → INSERT the catalog values, fingerprint and
+ *      key. New models added to ModelCatalog land in the database on next
+ *      deploy.
  *   2. **DB row exists, fingerprint stored, row still matches stored fingerprint**:
  *        - if catalog values differ → UPDATE catalog-owned columns + fingerprint
  *          ("code change rolled out to a row that nobody touched").
@@ -38,15 +39,13 @@ use Symfony\Component\Lock\LockFactory;
  *        - otherwise → PRESERVE (assume the operator customised it manually,
  *          err on the side of not destroying data).
  *
- * Which DB row is "the" row of a catalog entry is not decided by its number
- * ({@see place()}). The id in the catalog is where the row goes while that id
- * is free. BMODELS also holds rows made at runtime (an administrator's "Add
- * model", an endpoint import); when one of them has the id, the catalog model
- * is inserted under the next free id and marked with its catalog entry
- * ({@see ModelCatalog::ORIGIN_KEY}), so it is found again there, also after
- * an administrator renamed it, and a later catalog entry whose number
- * happens to be that id never takes it. Readers
- * resolve a key the same way ({@see ModelCatalog::localId()}).
+ * A catalog row is found by its key, never by its number: BMODELS.BCATALOGKEY
+ * holds {@see ModelCatalog::key()} on every row the catalog wrote. A new
+ * catalog model goes under the id the catalog names while that is free, else
+ * under the next free id. BMODELS also holds rows made at runtime (an
+ * administrator's "Add model", an endpoint import); those have no key, and a
+ * catalog model whose id one of them holds is added beside it. Rows written
+ * before the key existed get theirs on the first run ({@see adopt()}).
  *
  * A run holds a lock shared by all nodes: `app:seed` runs on every container
  * start, and two runs that both saw a taken id would each add the model.
@@ -129,71 +128,53 @@ final readonly class ModelSeeder implements SeederInterface
 
     private function reconcile(): SeedResult
     {
-        $existing = $this->loadExistingRowsById();
+        $entries = [...$this->testEntries(), ...ModelCatalog::all()];
+        $rows = $this->adopt($entries, $this->loadExistingRowsById());
+        $ids = [];
+        foreach ($rows as $id => $row) {
+            if (null !== $row['catalogKey']) {
+                $ids[$row['catalogKey']] = $id;
+            }
+        }
+
         $counters = [
             self::ACTION_INSERT => 0,
             self::ACTION_UPDATE => 0,
             self::ACTION_PRESERVE => 0,
             self::ACTION_SKIP => 0,
         ];
-
-        if (in_array($this->environment, ['dev', 'test'], true)) {
-            $testModels = self::TEST_MODELS;
-            if ('test' === $this->environment) {
-                $testModels[] = self::RESEARCH_TEST_MODEL;
-            }
-            foreach ($testModels as $base) {
-                $json = ['description' => 'Mock model for E2E/CI. No API key required.'];
-                if (isset($base['features'])) {
-                    $json['features'] = $base['features'];
-                }
-                $row = array_merge($base, [
-                    'selectable' => 0,
-                    'active' => 1,
-                    'priceIn' => 0,
-                    'inUnit' => '-',
-                    'priceOut' => 0,
-                    'outUnit' => '-',
-                    'quality' => 1,
-                    'rating' => 0,
-                    'json' => $json,
-                ]);
-                unset($row['features']);
-                $action = $this->processRow($row, $existing[$row['id']] ?? null);
-                ++$counters[$action];
-            }
-
-            if ('test' === $this->environment) {
-                $this->connection->executeStatement(
-                    'UPDATE BMODELS SET BSELECTABLE = 1, BSHOWWHENFREE = 1 WHERE BID < 0'
-                );
-            }
-        }
-
-        $existing = $this->markRowsAddedBeforeMarks($existing);
-        $entries = $this->idsByEntry($existing);
-        $notes = [];
         $waiting = [];
-        foreach (ModelCatalog::all() as $catalog) {
-            [$row, $held] = $this->place($catalog, $existing, $entries);
-            if (null === $row['id']) {
+        foreach ($entries as $entry) {
+            $id = $ids[ModelCatalog::key($entry)] ?? null;
+            if (null !== $id) {
+                ++$counters[$this->processRow(array_merge($entry, ['id' => $id, 'catalogId' => $entry['id']]), $rows[$id])];
+            } elseif (isset($rows[$entry['id']])) {
                 // Added last. An insert without an id takes the next free
-                // one, and that must not be an id a catalog row of this same
-                // run is still to be written at.
-                $waiting[] = $row;
-                continue;
+                // one, and that must not be an id an entry of this same run
+                // is still to be written at.
+                $waiting[] = $entry;
+            } else {
+                ModelCatalog::insert($this->connection, $entry);
+                ++$counters[self::ACTION_INSERT];
             }
-            ++$counters[$this->processRow($row, $held)];
         }
 
-        foreach ($waiting as $row) {
-            ++$counters[$this->processRow($row, null)];
+        $notes = [];
+        foreach ($waiting as $entry) {
+            $id = ModelCatalog::insert($this->connection, array_merge($entry, ['id' => null, 'catalogId' => $entry['id']]));
+            ++$counters[self::ACTION_INSERT];
             $notes[] = sprintf(
                 'Id %d holds %s, so %s was added under id %d.',
-                (int) $row['catalogId'],
-                $this->describe($existing[$row['catalogId']]),
-                $this->describe($row),
-                (int) $this->connection->lastInsertId(),
+                (int) $entry['id'],
+                $this->describe($rows[$entry['id']]),
+                $this->describe($entry),
+                $id,
+            );
+        }
+
+        if ('test' === $this->environment) {
+            $this->connection->executeStatement(
+                'UPDATE BMODELS SET BSELECTABLE = 1, BSHOWWHENFREE = 1 WHERE BID < 0'
             );
         }
 
@@ -208,108 +189,144 @@ final readonly class ModelSeeder implements SeederInterface
     }
 
     /**
-     * The row a catalog entry is reconciled against, and the id it is
-     * written under. The same rule, in the same order, as
-     * {@see ModelCatalog::localId()}:
+     * The mock models of the dev and test stacks, in catalog shape.
      *
-     *   1. The unmarked row at the catalog's id, when it is the same model or
-     *      carries a fingerprint.
-     *   2. A row marked as this entry: an earlier run added it under another
-     *      id because the catalog's id was taken.
-     *   3. The catalog's id is free: insert there.
-     *   4. Another model holds the id (a row made at runtime, or a row marked
-     *      as another entry): insert under the next free id (`'id' => null`).
-     *
-     * @param array<string, mixed>             $catalog
-     * @param array<int, array<string, mixed>> $existing indexed by BID
-     * @param array<int, int>                  $entries  {@see idsByEntry()}
-     *
-     * @return array{array<string, mixed>, array<string, mixed>|null} the catalog row with the id to write and its entry, and the DB row behind it
+     * @return list<array<string, mixed>>
      */
-    private function place(array $catalog, array $existing, array $entries): array
+    private function testEntries(): array
     {
-        $entry = (int) $catalog['id'];
-        $catalog['catalogId'] = $entry;
-
-        $atId = $existing[$entry] ?? null;
-        if (null !== $atId && ModelCatalog::holdsEntry($catalog, $atId)) {
-            return [$catalog, $atId];
+        if (!in_array($this->environment, ['dev', 'test'], true)) {
+            return [];
         }
 
-        $marked = $entries[$entry] ?? null;
-        if (null !== $marked) {
-            return [array_merge($catalog, ['id' => $marked]), $existing[$marked]];
+        $models = self::TEST_MODELS;
+        if ('test' === $this->environment) {
+            $models[] = self::RESEARCH_TEST_MODEL;
         }
 
-        return null === $atId ? [$catalog, null] : [array_merge($catalog, ['id' => null]), null];
-    }
-
-    /**
-     * Where each marked catalog entry sits under another id: entry => the
-     * lowest such BID.
-     *
-     * @param array<int, array<string, mixed>> $existing indexed by BID
-     *
-     * @return array<int, int>
-     */
-    private function idsByEntry(array $existing): array
-    {
-        $ids = [];
-        foreach ($existing as $id => $row) {
-            $entry = ModelCatalog::origin($row);
-            if (null !== $entry && $entry !== $id) {
-                $ids[$entry] = min($ids[$entry] ?? $id, $id);
+        $entries = [];
+        foreach ($models as $base) {
+            $json = ['description' => 'Mock model for E2E/CI. No API key required.'];
+            if (isset($base['features'])) {
+                $json['features'] = $base['features'];
             }
+            unset($base['features']);
+            $entries[] = array_merge($base, [
+                'selectable' => 0,
+                'active' => 1,
+                'priceIn' => 0,
+                'inUnit' => '-',
+                'priceOut' => 0,
+                'outUnit' => '-',
+                'quality' => 1,
+                'rating' => 0,
+                'json' => $json,
+            ]);
         }
 
-        return $ids;
+        return $entries;
     }
 
     /**
-     * Marks the rows an earlier release added under another id without a
-     * mark: fingerprint, no mark, the same model as a catalog entry whose own
-     * id holds another model, and not on any catalog entry's id. Without the
-     * mark the entry would be added a second time. Returns the rows as they
-     * are after the marks.
+     * Gives its key to each row an earlier release wrote for an entry, before
+     * BMODELS.BCATALOGKEY existed, and returns the rows as they are then.
+     * Such a row is, in this order:
      *
-     * @param array<int, array<string, mixed>> $existing indexed by BID
+     *   1. the row at the entry's own id, when it carries no mark and is the
+     *      same model or was seeded (it has a fingerprint; an administrator
+     *      may have renamed it since);
+     *   2. a row marked as the entry ({@see ModelCatalog::ORIGIN_KEY}): it
+     *      was added under another id because the entry's own was taken. It
+     *      keeps the mark for the nodes of the release before;
+     *   3. a seeded row of the same model without a mark that is at no
+     *      entry's own id and no retired model's: added under another id
+     *      before marks existed. A retired model the catalog dropped keeps
+     *      its row, also when a later entry is the same model again.
+     *
+     * A row with a key is never given another. A row that is none of these
+     * (a model an administrator added) keeps none, and the entry is added
+     * beside it.
+     *
+     * @param list<array<string, mixed>>       $entries
+     * @param array<int, array<string, mixed>> $rows    indexed by BID
      *
      * @return array<int, array<string, mixed>>
      */
-    private function markRowsAddedBeforeMarks(array $existing): array
+    private function adopt(array $entries, array $rows): array
     {
-        $catalog = [];
-        foreach (ModelCatalog::all() as $row) {
-            $catalog[(int) $row['id']] = $row;
-        }
+        $keyed = array_flip(array_filter(array_column($rows, 'catalogKey')));
+        $takenIds = array_flip([
+            ...array_map(static fn (array $entry): int => (int) $entry['id'], $entries),
+            ...array_keys(ModelCatalog::retirements()),
+        ]);
 
-        $unmarked = [];
-        foreach ($existing as $id => $row) {
-            if (!isset($catalog[$id]) && null === ModelCatalog::origin($row) && is_string($row['json'][ModelCatalog::FINGERPRINT_KEY] ?? null)) {
-                $identity = ModelCatalog::identity($row);
-                $unmarked[$identity] = min($unmarked[$identity] ?? $id, $id);
-            }
-        }
-        if ([] === $unmarked) {
-            return $existing;
-        }
-
-        $marked = $this->idsByEntry($existing);
-        foreach ($catalog as $entry => $row) {
-            $id = $unmarked[ModelCatalog::identity($row)] ?? null;
-            $atId = $existing[$entry] ?? null;
-            if (null === $id || isset($marked[$entry]) || null === $atId || ModelCatalog::holdsEntry($row, $atId)) {
+        foreach ($entries as $entry) {
+            $key = ModelCatalog::key($entry);
+            $id = isset($keyed[$key]) ? null : $this->legacyRowOf($entry, $rows, $takenIds);
+            if (null === $id) {
                 continue;
             }
 
             $this->connection->executeStatement(
-                'UPDATE BMODELS SET BJSON = JSON_SET(BJSON, :path, :entry) WHERE BID = :id',
-                ['path' => '$.'.ModelCatalog::ORIGIN_KEY, 'entry' => $entry, 'id' => $id],
+                'UPDATE BMODELS SET BCATALOGKEY = ? WHERE BID = ? AND BCATALOGKEY IS NULL',
+                [$key, $id],
             );
-            $existing[$id]['json'][ModelCatalog::ORIGIN_KEY] = $entry;
+            $rows[$id]['catalogKey'] = $key;
+            $keyed[$key] = true;
         }
 
-        return $existing;
+        return $rows;
+    }
+
+    /**
+     * The row without a key that an earlier release wrote for an entry
+     * ({@see adopt()}), or null.
+     *
+     * @param array<string, mixed>             $entry
+     * @param array<int, array<string, mixed>> $rows     indexed by BID, in BID order
+     * @param array<int, int>                  $takenIds the own id of every entry and of every retired model, as keys
+     */
+    private function legacyRowOf(array $entry, array $rows, array $takenIds): ?int
+    {
+        $own = (int) $entry['id'];
+        $identity = ModelCatalog::identity($entry);
+        $atOwn = $rows[$own] ?? null;
+        if (null !== $atOwn && null === $atOwn['catalogKey'] && 0 === self::mark($atOwn)
+            && (ModelCatalog::identity($atOwn) === $identity || self::seeded($atOwn))) {
+            return $own;
+        }
+
+        $copy = null;
+        foreach ($rows as $id => $row) {
+            if (null !== $row['catalogKey']) {
+                continue;
+            }
+            $mark = self::mark($row);
+            if ($own === $mark) {
+                return $id;
+            }
+            if (null === $copy && 0 === $mark && !isset($takenIds[$id]) && self::seeded($row) && ModelCatalog::identity($row) === $identity) {
+                $copy = $id;
+            }
+        }
+
+        return $copy;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private static function mark(array $row): int
+    {
+        return (int) ($row['json'][ModelCatalog::ORIGIN_KEY] ?? 0);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private static function seeded(array $row): bool
+    {
+        return is_string($row['json'][ModelCatalog::FINGERPRINT_KEY] ?? null);
     }
 
     /**
@@ -324,14 +341,14 @@ final readonly class ModelSeeder implements SeederInterface
      * Apply the decision returned by {@see decideAction()} and return its label
      * so the caller can tally per-bucket counts.
      *
-     * @param array<string, mixed>      $catalog  catalog-side row (source of truth)
-     * @param array<string, mixed>|null $existing DB row in catalog shape (null → not in DB)
+     * @param array<string, mixed> $catalog  catalog-side row (source of truth), under the id of $existing
+     * @param array<string, mixed> $existing DB row in catalog shape
      */
-    private function processRow(array $catalog, ?array $existing): string
+    private function processRow(array $catalog, array $existing): string
     {
         $action = $this->decideAction($catalog, $existing);
 
-        if (self::ACTION_UPDATE_KEEP_PRICE === $action && null !== $existing) {
+        if (self::ACTION_UPDATE_KEEP_PRICE === $action) {
             ModelCatalog::upsert(
                 $this->connection,
                 CatalogPriceOwnership::mergeKeepingLiteLlmPrice($existing, $catalog),
@@ -340,7 +357,7 @@ final readonly class ModelSeeder implements SeederInterface
             return self::ACTION_UPDATE;
         }
 
-        if (self::ACTION_INSERT === $action || self::ACTION_UPDATE === $action) {
+        if (self::ACTION_UPDATE === $action) {
             ModelCatalog::upsert($this->connection, $catalog);
         }
 
@@ -352,15 +369,11 @@ final readonly class ModelSeeder implements SeederInterface
      * the table at the top of this class auditable and to make the algorithm
      * trivially unit-testable (see ModelSeederTest).
      *
-     * @param array<string, mixed>      $catalog
-     * @param array<string, mixed>|null $existing
+     * @param array<string, mixed> $catalog
+     * @param array<string, mixed> $existing
      */
-    private function decideAction(array $catalog, ?array $existing): string
+    private function decideAction(array $catalog, array $existing): string
     {
-        if (null === $existing) {
-            return self::ACTION_INSERT;
-        }
-
         $stored = $existing['json'][ModelCatalog::FINGERPRINT_KEY] ?? null;
         $current = ModelCatalog::fingerprint($existing);
         $desired = ModelCatalog::fingerprint($catalog);
@@ -412,13 +425,14 @@ final readonly class ModelSeeder implements SeederInterface
     private function loadExistingRowsById(): array
     {
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT BID, BSERVICE, BNAME, BTAG, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, BJSON FROM BMODELS'
+            'SELECT BID, BCATALOGKEY, BSERVICE, BNAME, BTAG, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, BJSON FROM BMODELS ORDER BY BID'
         );
 
         $byId = [];
         foreach ($rows as $row) {
             $byId[(int) $row['BID']] = [
                 'id' => (int) $row['BID'],
+                'catalogKey' => null === ($row['BCATALOGKEY'] ?? null) ? null : (string) $row['BCATALOGKEY'],
                 'service' => (string) $row['BSERVICE'],
                 'name' => (string) $row['BNAME'],
                 'tag' => (string) $row['BTAG'],
