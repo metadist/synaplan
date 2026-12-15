@@ -550,7 +550,8 @@ services:
   # unless-stopped` to recycle the worker hourly, which is the standard
   # Symfony pattern to bound Doctrine EM growth on long-lived consumers.
   worker:
-    image: ghcr.io/metadist/synaplan:latest
+    # No image name: with the one of the backend, each build would replace the
+    # image of the others and `make up` would recreate the backend every time.
     # Build the same lightweight `dev` stage as the backend (base + phpredis).
     # The worker bind-mounts ./backend and consumes Redis Streams via
     # messenger:consume, which needs phpredis at runtime. Application source
@@ -788,7 +789,6 @@ services:
   # their frames. Idle while RUNTIME.STREAM_PUMP is off: it only wakes when
   # a job is queued. The source is bind-mounted, same as the worker.
   pump:
-    image: ghcr.io/metadist/synaplan:latest
     pull_policy: build
     build:
       context: .
@@ -864,7 +864,6 @@ services:
   # host APP_ENV would send the scheduler to synaplan:prod while local
   # jobs stay under synaplan:dev.
   scheduler:
-    image: ghcr.io/metadist/synaplan:latest
     pull_policy: build
     build:
       context: .
