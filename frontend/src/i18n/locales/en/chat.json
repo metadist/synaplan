@@ -128,6 +128,7 @@
         "knowledge_search": "Searched your files",
         "read_document": "Read file",
         "list_files": "Looked through your files",
+        "query_table": "Computed a table",
         "conversation_search": "Searched this chat",
         "tool_search": "Looked for tools",
         "tool": "Ran"
@@ -136,7 +137,25 @@
         "search": "{count} search | {count} searches",
         "page": "{count} page | {count} pages",
         "file": "{count} file | {count} files",
+        "table": "{count} calculation | {count} calculations",
         "app": "{count} tool | {count} tools"
+      },
+      "table": {
+        "contains": "{column} contains {value}",
+        "empty": "{column} is empty",
+        "not_empty": "{column} is not empty",
+        "count_distinct": "different values of {column}",
+        "sum": "sum of {column}",
+        "avg": "average of {column}",
+        "median": "median of {column}",
+        "min": "smallest of {column}",
+        "max": "largest of {column}",
+        "day": "{column} by day",
+        "week": "{column} by week",
+        "month": "{column} by month",
+        "quarter": "{column} by quarter",
+        "year": "{column} by year",
+        "weekday": "{column} by weekday"
       },
       "input": "Input",
       "result": "Result",

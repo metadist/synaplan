@@ -36,15 +36,29 @@ final readonly class TableFileCounts
     public function counted(File $file, ?string $text = null): array
     {
         $name = trim((string) preg_replace('/\s+/u', ' ', $file->getFileName()));
-        $type = strtolower('' !== $file->getFileType() ? $file->getFileType() : pathinfo($name, \PATHINFO_EXTENSION));
 
         $out = [];
-        foreach (\array_slice($this->reader->sheets($text ?? $file->getFileText(), \in_array($type, self::SEPARATED, true)), 0, self::MAX_SHEETS) as $sheet) {
+        foreach (\array_slice($this->sheets($file, $text), 0, self::MAX_SHEETS) as $sheet) {
             $title = '### '.('' !== $name ? $name : 'File '.$file->getId()).('' !== $sheet->name ? ', sheet '.$sheet->name : '');
             $out[] = $title."\n".implode("\n", $this->counter->lines($sheet));
         }
 
         return $out;
+    }
+
+    /**
+     * Every table in the file's text.
+     *
+     * @param string|null $text the file's text when it was read from elsewhere than the stored text
+     *
+     * @return list<TableSheet>
+     */
+    public function sheets(File $file, ?string $text = null): array
+    {
+        $name = trim($file->getFileName());
+        $type = strtolower('' !== $file->getFileType() ? $file->getFileType() : pathinfo($name, \PATHINFO_EXTENSION));
+
+        return $this->reader->sheets($text ?? $file->getFileText(), \in_array($type, self::SEPARATED, true));
     }
 
     /** Whether the text holds only part of its file: pages that were not read, or rows of a sheet that were cut. */

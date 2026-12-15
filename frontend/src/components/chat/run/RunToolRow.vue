@@ -71,6 +71,8 @@ const named = computed(() => toolVerbKey(props.step.tool) !== 'tool')
 const verb = computed(() => t(`chat.run.did.${toolVerbKey(props.step.tool)}`))
 /** A named tool shows what it was about; any other shows which tool it was. */
 const subject = computed(() =>
-  named.value ? toolSubject(props.step) : (props.step.title ?? props.step.tool)
+  named.value
+    ? toolSubject(props.step, (key, parts) => t(`chat.run.table.${key}`, parts))
+    : (props.step.title ?? props.step.tool)
 )
 </script>

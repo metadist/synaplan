@@ -29,6 +29,7 @@ final class ChatRunIncognitoTools
         ChatRunFileTools::LIST_FILES,
         ChatRunFileTools::READ_DOCUMENT,
         ChatRunFileTools::ANALYZE_IMAGE,
+        ChatRunFileTools::QUERY_TABLE,
         ChatRunDocuments::NAME,
         ChatRunDocumentEdits::NAME,
         ChatRunPdfs::EXPORT,

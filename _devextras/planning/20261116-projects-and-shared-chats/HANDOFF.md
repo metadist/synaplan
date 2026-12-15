@@ -84,7 +84,10 @@ incognito chat runs on the loop and lives only in the tab and in Redis.
 PJ84 is merged (#3736, §0 #209, `STATUS.md`, "PJ84"): a guest's turn
 runs on the loop, reached only with the guest's own session. A guest keeps
 the guest chat at sign-in (#3738, §0 #210, `STATUS.md`, "guest chat kept
-at sign-in"). Next: PJ78 → PJ87 (a table is computed, not counted; §0 #211) → PJ80 → PJ10 → PJ79 → PJ85, then PJ53.
+at sign-in"). PJ78 is merged (#3742, `STATUS.md`, "PJ78"): a run gets the
+server's counts of a whole table. PJ87 is in review (§0 #211, `STATUS.md`,
+"PJ87"): `query_table` computes a table question over the whole file.
+Next: PJ80 → PJ10 → PJ79 → PJ85, then PJ53.
 One pull request per part unless the owner says to put it into an open
 one. Briefs: `04_sprints.md`.
 
