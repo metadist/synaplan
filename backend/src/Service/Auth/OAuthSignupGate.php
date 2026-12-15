@@ -11,6 +11,8 @@ use App\Security\AccountAccess;
 use App\Service\Http\ClientAddress;
 use App\Service\Iam\UserLifecycleService;
 use App\Service\ModelConfigService;
+use App\Service\Referral\ReferralClickId;
+use App\Service\Referral\ReferralTracker;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -43,6 +45,7 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 final readonly class OAuthSignupGate
 {
     public const STATE_HUMAN = 'human';
+    public const STATE_REFERRAL = 'referral';
 
     public function __construct(
         private SignupProtection $protection,
@@ -54,6 +57,7 @@ final readonly class OAuthSignupGate
         private EntityManagerInterface $em,
         private RegistrationConfig $registration,
         private UserLifecycleService $lifecycle,
+        private ReferralTracker $referrals,
     ) {
     }
 
@@ -72,6 +76,10 @@ final readonly class OAuthSignupGate
         $code = trim((string) $request->query->get('code', ''));
         if ('' !== $code) {
             $extras['code'] = $code;
+        }
+        $referral = ReferralClickId::fromRequest($request);
+        if (null !== $referral) {
+            $extras[self::STATE_REFERRAL] = $referral;
         }
 
         if (!$this->protection->challengeRequired()) {
@@ -263,6 +271,7 @@ final readonly class OAuthSignupGate
 
             throw $e;
         }
+        $this->referrals->signedUp($user, is_string($state[self::STATE_REFERRAL] ?? null) ? $state[self::STATE_REFERRAL] : null);
     }
 
     /**

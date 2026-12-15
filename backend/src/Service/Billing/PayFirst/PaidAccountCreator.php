@@ -11,6 +11,7 @@ use App\Repository\UserRepository;
 use App\Repository\VerificationTokenRepository;
 use App\Service\Billing\StripeEntitlement;
 use App\Service\Iam\UserLifecycleService;
+use App\Service\Referral\ReferralTracker;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Stripe\StripeObject;
@@ -45,6 +46,7 @@ final readonly class PaidAccountCreator
         private EntityManagerInterface $em,
         private LockFactory $lockFactory,
         private LoggerInterface $logger,
+        private ReferralTracker $referrals,
     ) {
     }
 
@@ -89,8 +91,15 @@ final readonly class PaidAccountCreator
             $purchase = fn (User $user, bool $newAccount) => $this->recordPurchase($user, $checkout, $newAccount, $subscription, $invoice);
 
             $existing = $this->users->findOtherByNormalizedEmail($checkout->email, 0);
+            $outcome = $existing instanceof User ? $this->attach($existing, $checkout, $purchase) : $this->create($checkout, $purchase);
+            if (PaidAccountOutcome::CONFLICT !== $outcome->kind && $outcome->user instanceof User) {
+                // The first invoice can be paid before this account exists, so
+                // the webhook would not find it: report it from here as well.
+                $this->referrals->signedUp($outcome->user, $checkout->referralClickId);
+                $this->referrals->invoicePaid($outcome->user, $invoice);
+            }
 
-            return $existing instanceof User ? $this->attach($existing, $checkout, $purchase) : $this->create($checkout, $purchase);
+            return $outcome;
         } finally {
             $lock->release();
         }

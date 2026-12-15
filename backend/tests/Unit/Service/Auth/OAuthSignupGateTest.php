@@ -13,6 +13,7 @@ use App\Service\Auth\SignupBlockedException;
 use App\Service\Auth\SignupProtection;
 use App\Service\Iam\UserLifecycleService;
 use App\Service\ModelConfigService;
+use App\Service\Referral\ReferralTracker;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -51,6 +52,31 @@ final class OAuthSignupGateTest extends TestCase
         $this->protection->expects($this->never())->method('verifyHuman');
 
         $this->assertSame([], $this->gate()->stateExtras(Request::create('/login', 'GET', ['challenge' => 'anything']), 'github'));
+    }
+
+    public function testStateCarriesTheReferralClickIdOfTheStartRequest(): void
+    {
+        $this->protection->method('challengeRequired')->willReturn(false);
+
+        $fromQuery = Request::create('/login', 'GET', ['referralClickId' => 'Rk4jQnU2tV9xLb1A']);
+        $fromCookie = Request::create('/login', 'GET', [], ['dub_id' => 'Cookie12345abc']);
+
+        $this->assertSame([OAuthSignupGate::STATE_REFERRAL => 'Rk4jQnU2tV9xLb1A'], $this->gate()->stateExtras($fromQuery, 'google'));
+        $this->assertSame([OAuthSignupGate::STATE_REFERRAL => 'Cookie12345abc'], $this->gate()->stateExtras($fromCookie, 'github'));
+        $this->assertSame([], $this->gate()->stateExtras(Request::create('/login', 'GET', ['referralClickId' => '<script>']), 'google'));
+    }
+
+    public function testANewAccountReportsTheReferralOfItsStateAndAnExistingOneDoesNot(): void
+    {
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->method('wrapInTransaction')->willReturnCallback(static fn (callable $fn): mixed => $fn());
+        $referrals = $this->createMock(ReferralTracker::class);
+        $new = new User();
+        $referrals->expects($this->once())->method('signedUp')->with($new, 'Rk4jQnU2tV9xLb1A');
+
+        $gate = $this->gate(referrals: $referrals, em: $em);
+        $gate->finishSignIn($new, true, [OAuthSignupGate::STATE_REFERRAL => 'Rk4jQnU2tV9xLb1A']);
+        $gate->finishSignIn(new User(), false, [OAuthSignupGate::STATE_REFERRAL => 'Rk4jQnU2tV9xLb1A']);
     }
 
     public function testExistingGoogleAccountSignsInWithoutTheHumanCheck(): void
@@ -278,13 +304,14 @@ final class OAuthSignupGateTest extends TestCase
             $em,
             $this->registration(),
             $this->createMock(UserLifecycleService::class),
+            $this->createMock(ReferralTracker::class),
         );
 
         $this->expectException(SignupBlockedException::class);
         $gate->finishSignIn($user, true, ['code' => 'ABCD2345']);
     }
 
-    private function gate(bool $registrationEnabled = true): OAuthSignupGate
+    private function gate(bool $registrationEnabled = true, ?ReferralTracker $referrals = null, ?EntityManagerInterface $em = null): OAuthSignupGate
     {
         $nonces = new RateLimiterFactory([
             'id' => 'oauth_signup_nonce',
@@ -296,7 +323,7 @@ final class OAuthSignupGateTest extends TestCase
         $admission = $this->createMock(SignupAdmission::class);
         $admission->method('resolve')->willReturn(null);
 
-        return new OAuthSignupGate($this->protection, $this->users, $this->modelConfig, $nonces, new NullLogger(), $admission, $this->createMock(EntityManagerInterface::class), $this->registration($registrationEnabled), $this->createMock(UserLifecycleService::class));
+        return new OAuthSignupGate($this->protection, $this->users, $this->modelConfig, $nonces, new NullLogger(), $admission, $em ?? $this->createMock(EntityManagerInterface::class), $this->registration($registrationEnabled), $this->createMock(UserLifecycleService::class), $referrals ?? $this->createMock(ReferralTracker::class));
     }
 
     private function registration(bool $enabled = true): RegistrationConfig

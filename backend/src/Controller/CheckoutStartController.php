@@ -14,6 +14,7 @@ use App\Service\Billing\PayFirst\PayFirstConfig;
 use App\Service\Billing\PayFirst\PayFirstException;
 use App\Service\Client\ClientContextResolver;
 use App\Service\Http\ClientAddress;
+use App\Service\Referral\ReferralClickId;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -52,6 +53,7 @@ final class CheckoutStartController extends AbstractController
                 new OA\Property(property: 'email', type: 'string', format: 'email', maxLength: 128, example: 'ada@example.com'),
                 new OA\Property(property: 'plan', type: 'string', enum: AccountLevel::SELLABLE, example: 'PRO'),
                 new OA\Property(property: 'challengeToken', type: 'string', description: 'Turnstile / reCAPTCHA token when a human check is configured'),
+                new OA\Property(property: 'referralClickId', type: 'string', nullable: true, description: 'Click id of the partner referral link this visit came through (Dub `dub_id`). Ignored unless the installation reports referrals (DUB_API_KEY); without it the `dub_id` cookie is read.', example: 'Rk4jQnU2tV9xLb1A'),
             ]
         )),
         responses: [
@@ -100,6 +102,7 @@ final class CheckoutStartController extends AbstractController
                 is_string($body['email'] ?? null) ? $body['email'] : '',
                 is_string($body['plan'] ?? null) ? $body['plan'] : '',
                 $clientAddress,
+                ReferralClickId::fromRequest($request),
             );
         } catch (PayFirstException $e) {
             $headers = $e->getRetryAfterSeconds() > 0 ? ['Retry-After' => (string) $e->getRetryAfterSeconds()] : [];

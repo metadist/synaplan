@@ -1677,6 +1677,9 @@
     "stripe_billing": {
       "label": "Facturation Stripe"
     },
+    "referral_attribution": {
+      "label": "Recommandations de partenaires (Dub)"
+    },
     "mobile_iap": {
       "label": "Achats intégrés mobiles"
     },

@@ -21,6 +21,7 @@ import { loadNativeTokens } from './services/api/nativeAuth'
 import { applyBrandingTheme } from './utils/brandingTheme'
 import { installDropdownPlacement } from './utils/dropdownPlacement'
 import { installAppPinia } from './plugins/installAppPinia'
+import { captureReferralClick } from './utils/referralClick'
 
 // Bootstrap app - load config before mounting.
 // We MUST install global error handlers and mount the app even when bootstrap
@@ -46,6 +47,8 @@ import { installAppPinia } from './plugins/installAppPinia'
   }
   persistLanguage(i18n.global.locale.value as SupportedLanguage)
 
+  // Before the router reads the address: a partner link's click id stays in memory only.
+  captureReferralClick()
   app.use(router)
   app.use(i18n)
 

@@ -1677,6 +1677,9 @@
     "stripe_billing": {
       "label": "Stripe billing"
     },
+    "referral_attribution": {
+      "label": "Partner referrals (Dub)"
+    },
     "mobile_iap": {
       "label": "Mobile in-app purchases"
     },
