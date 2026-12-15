@@ -247,7 +247,9 @@ function tableQuestion(fields: Record<string, unknown>): string {
   if (measure !== '' && measure !== 'count' && text(fields.column) !== '') {
     parts.push(`${measure}(${text(fields.column)})`)
   }
-  const groups = Array.isArray(fields.group_by) ? fields.group_by.map(text).filter((g) => g !== '') : []
+  const groups = Array.isArray(fields.group_by)
+    ? fields.group_by.map(text).filter((g) => g !== '')
+    : []
   const datePart = text(fields.date_part)
   if (groups.length > 0) parts.push(groups.join(' / ') + (datePart !== '' ? ` (${datePart})` : ''))
   const limit = text(fields.limit)

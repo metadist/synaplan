@@ -130,7 +130,11 @@ describe('run step rows', () => {
 
   it('counts a computed table apart from the files it read', () => {
     expect(
-      toolCounts([tool(1, 'query_table', '{}'), tool(2, 'query_table', '{}'), tool(3, 'read_document', '{}')]),
+      toolCounts([
+        tool(1, 'query_table', '{}'),
+        tool(2, 'query_table', '{}'),
+        tool(3, 'read_document', '{}'),
+      ])
     ).toEqual([
       { kind: 'file', count: 1 },
       { kind: 'table', count: 2 },
@@ -150,12 +154,24 @@ describe('run step rows', () => {
       group_by: ['Status', 'Bio'],
     })
     expect(toolSubject(tool(1, 'query_table', asked))).toBe(
-      'Status = aktiv · Kundennummer > 0900 · Bio not_empty · sum(Umsatz) · Status / Bio',
+      'Status = aktiv · Kundennummer > 0900 · Bio not_empty · sum(Umsatz) · Status / Bio'
     )
     expect(toolSubject(tool(1, 'query_table', '{"file_id": 15, "filters": "Status"}'))).toBe('')
-    const top = JSON.stringify({ file_id: 15, group_by: ['Datum'], date_part: 'day', order: 'desc', limit: 1 })
+    const top = JSON.stringify({
+      file_id: 15,
+      group_by: ['Datum'],
+      date_part: 'day',
+      order: 'desc',
+      limit: 1,
+    })
     expect(toolSubject(tool(1, 'query_table', top))).toBe('Datum (day) · ↓1')
-    const fewest = JSON.stringify({ file_id: 15, group_by: ['Kunde'], measure: 'count_distinct', column: 'Datum', order: 'asc' })
+    const fewest = JSON.stringify({
+      file_id: 15,
+      group_by: ['Kunde'],
+      measure: 'count_distinct',
+      column: 'Datum',
+      order: 'asc',
+    })
     expect(toolSubject(tool(1, 'query_table', fewest))).toBe('count_distinct(Datum) · Kunde · ↑')
   })
 
