@@ -10,8 +10,10 @@ use App\Service\File\ReadingNote;
 /**
  * The server's count of the tables in one file, over the whole stored text.
  *
- * Used where a chat is handed a table: the project chat's search results
- * and the run's `read_document`. Who may read the file is decided before.
+ * Used where a chat is handed a table: the project chat's search results,
+ * the run's `read_document` and the files that come with a message. Who
+ * may read the file is decided before, and so is whether the text is the
+ * whole file.
  */
 final readonly class TableFileCounts
 {
