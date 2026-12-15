@@ -1136,7 +1136,8 @@ jobs:
           : > backend/.env
           for file in docker-compose.yml docker-compose-minimal.yml; do
             docker compose -f "$file" config --format json > /tmp/stack.json
-            for service in $(jq -r '.services | to_entries[] | select(.value.environment.DATABASE_WRITE_URL) | .key' /tmp/stack.json); do
+            services="$(jq -er '.services | to_entries[] | select(.value.environment.DATABASE_WRITE_URL) | .key' /tmp/stack.json)"
+            for service in $services; do
               echo "$file: $service"
               jq -j --arg s "$service" '.services[$s].environment | to_entries[] | "\(.key)=\(.value // "")\u0000"' /tmp/stack.json > /tmp/service-env
               mapfile -d '' -t settings < /tmp/service-env

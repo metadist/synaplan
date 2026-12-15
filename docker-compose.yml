@@ -347,7 +347,8 @@ services:
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
       # Local Docker Nextcloud (http://nextcloud) — ignored unless APP_ENV=dev.
       DAV_ALLOW_INSECURE_LOCAL: "1"
-      # APP_SECRET loaded from backend/.env (env_file above)
+      # APP_SECRET comes from backend/.env (env_file above), or from the
+      # backend/.env.local the entrypoint writes when none is set.
       APP_URL: http://localhost:${SYNAPLAN_BACKEND_PORT:-8000}
       PLUGINS_DIR: /plugins
       FRONTEND_URL: http://localhost:${SYNAPLAN_FRONTEND_PORT:-5173}

@@ -13,13 +13,19 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/dev-stack-start.yml'
+      - '.dockerignore'
+      - 'Makefile'
       - '_docker/**'
       - '_devextras/backend/docker-entrypoint.d/**'
+      - '_devextras/db-init/**'
       - '_devextras/frontend/docker-entrypoint.d/**'
       - 'docker-compose.yml'
       - 'docker-compose-minimal.yml'
       - 'scripts/check-project-env.sh'
       - 'scripts/compose-up.sh'
+      - 'sidecars/c2pa-signer/**'
+      - 'sidecars/synaplan-compute/**'
+      - 'sidecars/synaplan-watchdog/**'
   workflow_dispatch:
 
 concurrency:
@@ -33,7 +39,7 @@ jobs:
   start:
     name: Start from a clean checkout (${{ matrix.file }})
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -45,7 +51,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # A backend that keeps restarting never becomes unhealthy, so make up
+      # would wait until the job is cancelled, and a cancelled job shows no logs.
       - name: make up
+        timeout-minutes: 20
         run: make up
 
       - name: Every service is up

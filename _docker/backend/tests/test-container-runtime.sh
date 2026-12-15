@@ -944,6 +944,8 @@ assert_eq "GROQ_API_KEY=fake" "$(cat "$SECRET_DIR/.env")" "backend/.env, which C
 assert_eq 0 "$(generated_secrets dev 'APP_SECRET=mine')" "an APP_SECRET in .env is kept"
 assert_eq 0 "$(generated_secrets dev '' 'APP_SECRET=mine')" "an APP_SECRET in .env.local is kept"
 assert_eq 0 "$(generated_secrets prod '')" "production never gets a generated APP_SECRET"
+(APP_SECRET=mine APP_ENV=dev ensure_dev_app_secret "$SECRET_DIR" > /dev/null)
+assert_eq "" "$(cat "$SECRET_DIR/.env.local")" "an APP_SECRET in the environment is kept"
 assert_eq 1 "$(grep -c '^ensure_dev_app_secret /var/www/backend$' "$ENTRYPOINT")" \
     "the entrypoint calls it for the backend directory"
 
