@@ -393,6 +393,41 @@ final class DocumentEditCoordinatorTest extends TestCase
         yield 'the next tool calls are in the closing envelope' => ['{"BFILEPATH":"offer.docx","BFILETEXT":"Let me call insert_block for the table.","BSUMMARY":"...","BEXPORT":null}', true];
     }
 
+    /** The file held the title only, while the chat described the whole offer. */
+    public function testAWholeDocumentInTheClosingEnvelopeWinsOverATitleFromTheTools(): void
+    {
+        $envelope = '{"BFILEPATH":"offer.docx","BFILETEXT":"# Offer\\n\\n| Item | Price |\\n|---|---|\\n| Consulting | 800 |","BSUMMARY":"Wrote the offer.","BEXPORT":null}';
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session) use ($envelope): ChatToolLoopResult {
+            unset($messages);
+            self::insertTitle($session);
+
+            return new ChatToolLoopResult($envelope, $session);
+        });
+
+        $result = $this->storingNothing($loop)->run([], $this->wordRequest(), []);
+
+        self::assertSame($envelope, $result?->content);
+        self::assertNull($result->file);
+        self::assertSame([], $result->steps);
+    }
+
+    public function testTheFileFromTheToolsStaysWhenTheClosingEnvelopeHoldsLess(): void
+    {
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session): ChatToolLoopResult {
+            unset($messages);
+            $session->record((new InsertBlockTool())->execute($session, ['type' => 'paragraph', 'text' => 'Berlin is the capital of Germany.']));
+
+            return new ChatToolLoopResult('{"BFILEPATH":"berlin.docx","BFILETEXT":"See above.","BSUMMARY":"Wrote about Berlin.","BEXPORT":null}', $session);
+        });
+
+        $result = $this->storing($loop)->run([], $this->wordRequest(), []);
+
+        self::assertNotNull($result?->file);
+        self::assertSame("__FILE_GENERATED__:document.docx\n\nWrote about Berlin.", $result->content);
+    }
+
     /** The chat could only say that the file failed, or show an empty answer. */
     #[DataProvider('answersWithoutAFile')]
     public function testAnAnswerWithoutAnythingInItIsLeftToTheOneShotWay(string $said): void

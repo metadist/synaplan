@@ -154,6 +154,10 @@ final readonly class DocumentEditCoordinator
             $this->logger->warning('DocumentEditCoordinator: the tool loop ended before the new Word file was complete, falling back');
 
             return null;
+        } elseif ($this->envelopeHoldsMore($loopResult->content, $session)) {
+            $this->logger->info('DocumentEditCoordinator: the closing envelope holds more than the tools wrote, using the envelope');
+
+            return new DocumentEditResult($loopResult->content, null, [], $loopResult->usage, null, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown);
         }
 
         $wasExisting = null !== $session->fileId;
@@ -445,6 +449,20 @@ final readonly class DocumentEditCoordinator
 
         return !$result->finished
             || (FileGenerationEnvelope::hasSignature($result->content) && self::holdsToolCalls($result->content));
+    }
+
+    /**
+     * The model began a new Word file with the tools, a title for example, and
+     * then sent the whole document as an envelope after all.
+     */
+    private function envelopeHoldsMore(string $content, DocumentSession $session): bool
+    {
+        if (null !== $session->fileId || null === $session->word() || !FileGenerationEnvelope::hasSignature($content)) {
+            return false;
+        }
+        $body = FileGenerationEnvelope::extract($content)['content'] ?? '';
+
+        return mb_strlen(trim($body)) > mb_strlen(trim($this->projector->project($session->model)));
     }
 
     /**
