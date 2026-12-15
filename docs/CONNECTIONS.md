@@ -19,7 +19,7 @@ and AI clients, through Synaplan and as you: see [Hub](HUB.md).
 | Connection | Auth Mechanism | Channel Word / Tool | Direction |
 | ---------- | -------------- | ------------------- | --------- |
 | **[File apps](#file-apps-opencloud-nextcloud-owncloudonline)** | A Synaplan account per person. One shared key does not include watches | watches, knowledge folders | Read files into RAG; optional task on new files |
-| **[Nextcloud / ownCloud / WebDAV](#nextcloud--owncloud--generic-webdav-folder-delivery)** | App password | `nextcloud` / `folder` | Write (deliver generated files) |
+| **[Nextcloud / ownCloud / WebDAV](#nextcloud--owncloud--generic-webdav-folder-delivery)** | App password | `nextcloud` / `opencloud` / `folder` | Write (deliver generated files), read in chat |
 | **[CalDAV Calendar](#caldav-calendar-event-delivery)** | App password | `calendar` | Write (idempotent `.ics` event delivery) |
 | **[Dropbox](#dropbox-folder-delivery)** | OAuth 2.0 (offline refresh) | `dropbox` | Write (deliver generated files) |
 | **[Microsoft 365](#microsoft-365)** | OAuth 2.0 (Microsoft Graph) | `email_search`, `outlook`, `Mail.Send` | Read mail + Write calendar events + Send mail |
@@ -91,6 +91,13 @@ exactly what to ask for.
 generate something and file it there — for example *“create a picture of a cat
 and put it in nextcloud”*. The image still appears in chat; a copy is
 uploaded to the connected folder.
+
+You can also ask about what is already there — *“which files are in the folder
+Invoices of my Nextcloud?”* or *“summarize offer.pdf from the folder Offers of
+my OpenCloud”*. Name the connection by its channel name, its product or its own
+name; the question right after it needs no name. Without a folder in the
+question, Synaplan looks in the folder set in the connection. It does not look
+in subfolders. Dropbox only takes files.
 
 **Behaviour:**
 

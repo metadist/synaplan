@@ -8,6 +8,7 @@ use App\Entity\McpServerConfig;
 use App\Entity\Message;
 use App\Repository\McpServerConfigRepository;
 use App\Service\Mcp\McpClientConfig;
+use App\Service\Multitask\ConnectedFolderMention;
 use App\Service\Multitask\ConnectedSystemMention;
 use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\TaskPlanStore;
@@ -150,6 +151,16 @@ final class ConnectedSystemMentionTest extends TestCase
         self::assertFalse($this->mention([95 => 'OpenCloud'])->namedOrContinued(1, $this->message('And sorted?'), ['topic' => 'general']));
     }
 
+    public function testANamedFolderIsPlannedWithoutAnMcpConnection(): void
+    {
+        $folders = $this->createStub(ConnectedFolderMention::class);
+        $folders->method('namedOrContinued')->willReturnOnConsecutiveCalls(true, false);
+        $mention = $this->mention([], folders: $folders);
+
+        self::assertTrue($mention->namedOrContinued(1, $this->message('What is in my Nextcloud?'), ['topic' => 'general']));
+        self::assertFalse($mention->namedOrContinued(1, $this->message('What is the weather?'), ['topic' => 'general']));
+    }
+
     private function message(string $text): Message
     {
         $message = $this->createMock(Message::class);
@@ -172,6 +183,7 @@ final class ConnectedSystemMentionTest extends TestCase
         ?PromptService $prompts = null,
         ?LoggerInterface $logger = null,
         ?TaskPlanStore $plans = null,
+        ?ConnectedFolderMention $folders = null,
     ): ConnectedSystemMention {
         if (null === $servers) {
             $servers = $this->createStub(McpServerConfigRepository::class);
@@ -193,7 +205,7 @@ final class ConnectedSystemMentionTest extends TestCase
             $prompts->method('getPromptWithMetadata')->willReturn(['metadata' => $metadata]);
         }
 
-        return new ConnectedSystemMention($servers, $client, $routing, $prompts, $logger ?? $this->createStub(LoggerInterface::class), $plans);
+        return new ConnectedSystemMention($servers, $client, $routing, $prompts, $logger ?? $this->createStub(LoggerInterface::class), $plans, $folders);
     }
 
     private function server(int $id, string $name): McpServerConfig
