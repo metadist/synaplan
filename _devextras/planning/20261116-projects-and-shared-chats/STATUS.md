@@ -136,9 +136,10 @@ The planted rows were removed afterwards.
   and the 20 `config.routing.*` keys of the card are removed in all five
   locales.
 - `/api/v1/config/routing/planner-model` stays for older clients (the
-  mobile apps bundle an older web build). GET answers with the instance
-  models. POST checks what it is sent as before (inactive, not chat, not
-  allowed, not in the seat) and stores nothing.
+  mobile apps bundle an older web build). GET answers with the models a
+  run takes (a retired instance model answers with its successor). POST
+  is refused with 410 `instance_setting` and stores nothing, so the old
+  card puts the selection back and says that saving failed.
 
 **Walked on the local stack (2026-12-15)**, with old personal rows seeded
 for test@example.com (PLAN 238, READ 244, VERIFY 245; instance PLAN 76):
@@ -147,8 +148,7 @@ for test@example.com (PLAN 238, READ 244, VERIFY 245; instance PLAN 76):
 | --- | --- |
 | Settings → AI Models as a member, and as admin under "Just me" and "Everyone" | no planner card, no raw keys |
 | GET `/config/routing/planner-model` | `modelId` 76, reading and checking `null`: the personal rows are ignored |
-| POST with allowed ids | 200, the instance values; `BCONFIG` unchanged |
-| POST with an inactive id / a non-numeric id | 400 "Model not found or inactive" / "Invalid model id" |
+| POST with any id | 410 `instance_setting`; `BCONFIG` unchanged |
 | `ModelConfigService` in the container for user 3 | PLAN 76, READ and VERIFY `null` |
 | A new chat | answers ("17 times 23 is 391") |
 | Admin → AI infrastructure → Behavior | routing and planner prompt sections unchanged |

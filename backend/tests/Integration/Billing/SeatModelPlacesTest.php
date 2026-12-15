@@ -408,23 +408,25 @@ final class SeatModelPlacesTest extends WebTestCase
         self::assertSame((string) $this->rowIds['basic'], (string) $this->connection()->fetchOne("SELECT BVALUE FROM BCONFIG WHERE BOWNERID = ? AND BGROUP = 'DEFAULTMODEL' AND BSETTING = 'CHAT'", [$edu['id']]));
     }
 
-    public function testAPlannerModelTheSeatDoesNotReachIsRefusedOnSave(): void
+    public function testAPlannerModelIsNoLongerSavedWhateverTheSeatReaches(): void
     {
         $edu = $this->account('EDU');
         $this->authenticateClient($this->client, $edu['user']);
 
-        foreach (['modelId', 'readingModelId', 'checkingModelId'] as $slot) {
-            $body = $this->sendJson('POST', '/api/v1/config/routing/planner-model', [$slot => $this->rowIds['frontier']]);
+        // The planner, reader and checker are instance settings (§0 #20): the route refuses every model.
+        foreach (['frontier', 'basic'] as $row) {
+            $body = $this->sendJson('POST', '/api/v1/config/routing/planner-model', ['modelId' => $this->rowIds[$row]]);
 
-            self::assertSame(Response::HTTP_FORBIDDEN, $this->httpStatus(), $slot);
-            self::assertSame('model_not_in_plan', $body['code']);
+            self::assertSame(Response::HTTP_GONE, $this->httpStatus(), $row);
+            self::assertSame('instance_setting', $body['code']);
         }
         self::assertSame(0, (int) $this->connection()->fetchOne("SELECT COUNT(*) FROM BCONFIG WHERE BOWNERID = ? AND BGROUP = 'DEFAULTMODEL'", [$edu['id']]), 'nothing is stored');
 
-        // A model the seat reaches is accepted; the planner is an instance setting now (§0 #20), so nothing is stored.
-        $this->sendJson('POST', '/api/v1/config/routing/planner-model', ['modelId' => $this->rowIds['basic']]);
+        // The read names the instance model a run of this person takes.
+        $this->setGlobalDefault('PLAN', $this->rowIds['basic']);
+        $body = $this->sendJson('GET', '/api/v1/config/routing/planner-model', []);
         self::assertSame(Response::HTTP_OK, $this->httpStatus());
-        self::assertSame(0, (int) $this->connection()->fetchOne("SELECT COUNT(*) FROM BCONFIG WHERE BOWNERID = ? AND BGROUP = 'DEFAULTMODEL'", [$edu['id']]));
+        self::assertSame($this->rowIds['basic'], $body['modelId']);
     }
 
     public function testWhileTheRuleIsOffAnEduAccountSavesAnyDefault(): void
@@ -434,11 +436,8 @@ final class SeatModelPlacesTest extends WebTestCase
         $this->authenticateClient($this->client, $edu['user']);
 
         $this->sendJson('POST', '/api/v1/config/models/defaults', ['defaults' => ['CHAT' => $this->rowIds['frontier']]]);
-        $answers = ['defaults' => $this->httpStatus()];
-        $this->sendJson('POST', '/api/v1/config/routing/planner-model', ['modelId' => $this->rowIds['frontier']]);
-        $answers['planner'] = $this->httpStatus();
 
-        self::assertSame(['defaults' => Response::HTTP_OK, 'planner' => Response::HTTP_OK], $answers);
+        self::assertSame(Response::HTTP_OK, $this->httpStatus());
     }
 
     public function testTheDefaultsAnswerMarksTheModelOfTheSeatAsLockedOnlyUnderAnAdminsLock(): void
