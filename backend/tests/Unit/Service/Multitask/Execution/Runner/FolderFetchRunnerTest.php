@@ -218,6 +218,10 @@ final class FolderFetchRunnerTest extends TestCase
         yield 'the last part of one path' => ['2026', 'Invoices/2026'];
         yield 'the last part of two paths' => ['2025', ''];
         yield 'two folders' => ['Docs and Invoices', ''];
+        yield 'a folder and one inside it' => ['Invoices and Invoices/2026', ''];
+        yield 'a folder that is ruled out' => ['Not Docs', ''];
+        yield 'a longer name' => ['Docs 2025', ''];
+        yield 'an everyday word in a short request' => ['List my docs', ''];
         yield 'an everyday word in a question' => ['Which docs did I put there?', ''];
         yield 'a short question about the cloud' => ['Docs in my Nextcloud', ''];
         yield 'a folder that is not allowed' => ['Private', ''];
@@ -248,6 +252,29 @@ final class FolderFetchRunnerTest extends TestCase
         yield 'slashes around it' => ['/Invoices/2026/', 'Invoices/2026'];
         yield 'a folder below an allowed one' => ['Docs/Private', 'Docs/Private'];
         yield 'a longer name' => ['Docs old', 'Docs old'];
+        yield 'a name with a sign in front' => ['.docs', '.docs'];
+    }
+
+    public function testANameFromTheListIsReadFromItsFolder(): void
+    {
+        $pickups = $this->createMock(PickupService::class);
+        $pickups->method('linkForChannel')->willReturn($this->link(folders: ['Docs', 'Invoices/2026']));
+        $pickups->expects(self::once())->method('open')
+            ->with(1, 4, ['folder_path' => 'Invoices/2026', 'pattern' => 'offer.pdf'], CloudPickup::MODE_FETCH)
+            ->willReturn(['ok' => false, 'error' => 'unreachable', 'pickup_id' => 0, 'sentence' => 'Nothing was read.']);
+
+        $this->cloudRunner($pickups)->run($this->node(['channel' => 'nextcloud', 'pattern' => 'Invoices/2026/offer.pdf']), $this->context());
+    }
+
+    public function testATypedNameOfTwoAllowedFoldersAsksWhichOne(): void
+    {
+        $pickups = $this->createMock(PickupService::class);
+        $pickups->method('linkForChannel')->willReturn($this->link(folders: ['Offers/2025', 'Plans/2025']));
+        $pickups->expects(self::never())->method('open');
+
+        $result = $this->cloudRunner($pickups)->run($this->node(['channel' => 'nextcloud', 'folder' => '2025']), $this->context());
+
+        self::assertStringContainsString('Offers/2025, Plans/2025. Name one of them.', (string) $result->error);
     }
 
     /**

@@ -42,8 +42,8 @@ final readonly class FolderFetchRunner implements TaskRunner
     /** Names the step text lists for the answer. */
     private const NAMES_IN_TEXT = 50;
 
-    /** "In the folder Invoices" still answers "name one of them". */
-    private const WORDS_AROUND_A_REPLY = 3;
+    /** What people write around the name when they answer "name one of them". */
+    private const AROUND_A_NAME = '[\s.,:;!?"\'„“”«»]+|\b(?:in|from|the|my|folder|please|im|in|aus|dem|den|meinem|ordner|bitte|en|de|la|mi|carpeta|por\s+favor|dans|du|le|mon|dossier|klasör\p{L}*|lütfen)\b';
 
     public function __construct(
         private ConnectionRepository $connections,
@@ -91,13 +91,16 @@ final readonly class FolderFetchRunner implements TaskRunner
         if (null !== $link) {
             // In the other modes the folders the app reports do not say what may be read.
             $allowed = 'allowed' === $link['mode'] ? $link['folders'] : [];
-            if ([] !== $allowed && '' === trim($folder, '/')) {
+            if ('' === trim($folder, '/') && [] !== self::foldersCalled($allowed, dirname($pattern))) {
+                // The list names its files "Docs/offer.pdf".
+                $folder = dirname($pattern);
+                $pattern = basename($pattern);
+            }
+            $meant = self::foldersCalled($allowed, $folder);
+            if ([] !== $allowed && ('' === trim($folder, '/') || count($meant) > 1)) {
                 return $this->fromAllowedFolder($node->id, $context, $userId, $link, $pattern, $mode);
             }
-            if (!in_array($folder, $allowed, true)) {
-                // "docs" or "2026", as the person typed it, for "Docs" or "Invoices/2026".
-                $folder = self::allowedFolderIn($allowed, trim($folder, '/'), 0) ?? $folder;
-            }
+            $folder = $meant[0] ?? $folder;
 
             return $this->fromCloud($node->id, $context, $userId, $link['identity_id'], $this->linkedSource($link, $folder), $pattern, $mode);
         }
@@ -122,13 +125,8 @@ final readonly class FolderFetchRunner implements TaskRunner
     private function fromAllowedFolder(string $nodeId, NodeContext $context, int $userId, array $link, string $pattern, string $mode): NodeResult
     {
         $allowed = $link['folders'];
-        $text = (string) $context->message->getText();
-        $folder = match (true) {
-            1 === count($allowed) => $allowed[0],
-            // "Documents in my Nextcloud" is a question about the cloud, not a reply.
-            false !== stripos($text, $link['client']) => null,
-            default => self::allowedFolderIn($allowed, $text, self::WORDS_AROUND_A_REPLY),
-        };
+        $meant = 1 === count($allowed) ? $allowed : self::foldersInReply($allowed, (string) $context->message->getText());
+        $folder = 1 === count($meant) ? $meant[0] : null;
         $source = $this->linkedSource($link, $folder ?? '');
         if (null === $folder) {
             return NodeResult::failed(
@@ -147,33 +145,38 @@ final readonly class FolderFetchRunner implements TaskRunner
     }
 
     /**
-     * The allowed folder a short text means, by its path or its last part. In
-     * a longer text the name may be an everyday word ("which documents are in
-     * my Nextcloud?"), and two names leave it open.
+     * The allowed folders a message names when it says nothing else. In "which
+     * documents are in my Nextcloud?" the name of a folder is an everyday word.
      *
      * @param list<string> $allowed
+     *
+     * @return list<string>
      */
-    private static function allowedFolderIn(array $allowed, string $text, int $otherWords): ?string
+    private static function foldersInReply(array $allowed, string $text): array
     {
-        $found = [];
-        foreach ($allowed as $path) {
-            foreach ([$path, basename($path)] as $name) {
-                $rest = preg_replace('/(?<![\p{L}\p{N}_\/])'.preg_quote($name, '/').'(?![\p{L}\p{N}_\/])/iu', ' ', $text, 1, $hits);
-                if (1 === $hits && preg_match_all('/[\p{L}\p{N}]+/u', (string) $rest) <= $otherWords) {
-                    $found[] = ['path' => $path, 'name' => mb_strtolower($name), 'whole' => $name === $path];
-                    break;
-                }
-            }
-        }
-        foreach ($found as $i => $one) {
-            $open = array_filter($found, static fn (array $other, int $j): bool => $j !== $i
-                && (!str_contains($one['name'], $other['name']) || ($one['name'] === $other['name'] && !$one['whole'])), ARRAY_FILTER_USE_BOTH);
-            if ([] === $open) {
-                return $one['path'];
-            }
-        }
+        $name = (string) preg_replace('/^(?:'.self::AROUND_A_NAME.')+|(?:'.self::AROUND_A_NAME.')+$/iu', '', $text);
 
-        return null;
+        return self::foldersCalled($allowed, trim($text)) ?: self::foldersCalled($allowed, $name);
+    }
+
+    /**
+     * The allowed folders with this path, or else with this last part, as a
+     * person types it: "docs" for "Docs", "2026" for "Invoices/2026".
+     *
+     * @param list<string> $allowed
+     *
+     * @return list<string>
+     */
+    private static function foldersCalled(array $allowed, string $name): array
+    {
+        $name = trim($name, '/');
+        if (in_array($name, $allowed, true)) {
+            return [$name];
+        }
+        $same = static fn (string $one): bool => mb_strtolower($one) === mb_strtolower($name);
+
+        return array_values(array_filter($allowed, $same))
+            ?: array_values(array_filter($allowed, static fn (string $path): bool => $same(basename($path))));
     }
 
     /**
