@@ -30,6 +30,15 @@ final class ModelCatalogRetirementTest extends TestCase
     private const SNAPSHOT_FILE = __DIR__.'/__snapshots__/model_bids.json';
 
     /**
+     * Entries the catalog dropped before rows carried keys. Their rows are
+     * keyless, so the record has no key to keep. Only shrinks.
+     */
+    private const DROPPED_BEFORE_KEYS = [
+        9, 17, 29, 30, 41, 49, 53, 69, 70, 73, 82, 83, 92, 93, 106, 109, 112, 121, 125, 126, 128, 129, 150, 151,
+        160, 161, 163, 164, 165, 166, 180, 181, 193, 194, 204, 205, 206, 207, 232, 233, 234, 236, 251, 252, 253, 254, 255, 256,
+    ];
+
+    /**
      * The point of the whole registry: a BID that leaves the catalog must leave
      * behind a record of why, or installs keep serving it.
      */
@@ -285,6 +294,35 @@ final class ModelCatalogRetirementTest extends TestCase
     public function testRetirementCarriesAReason(int $bid, array $record): void
     {
         self::assertNotSame('', trim($record['reason']), "BID {$bid}: a retirement needs a reason an operator can read.");
+    }
+
+    /**
+     * An install may hold a catalog model under another id than the catalog
+     * names. Once the entry leaves the catalog, the key its record keeps is
+     * the only way to that row, so dropping an entry means copying its key
+     * into the record: `'key' => ModelCatalog::key($row)`.
+     */
+    #[DataProvider('retirementProvider')]
+    public function testARetirementTheCatalogDroppedKeepsItsKey(int $bid, array $record): void
+    {
+        $key = $record['key'] ?? null;
+        if (null !== ModelCatalog::entry($bid)) {
+            self::assertNull($key, "BID {$bid}: the catalog still holds the entry and gives its key.");
+
+            return;
+        }
+        if (in_array($bid, self::DROPPED_BEFORE_KEYS, true)) {
+            self::assertNull($key, "BID {$bid}: dropped before keys; drop it from DROPPED_BEFORE_KEYS when it gains one.");
+
+            return;
+        }
+
+        self::assertIsString($key, "BID {$bid} left ModelCatalog::MODELS: copy its catalog key into the RETIREMENTS record as 'key'.");
+        self::assertStringContainsString(
+            ModelCatalog::shortKeyOf('', $record['providerId']).':',
+            $key,
+            "BID {$bid}: the kept key names another model than providerId.",
+        );
     }
 
     /**

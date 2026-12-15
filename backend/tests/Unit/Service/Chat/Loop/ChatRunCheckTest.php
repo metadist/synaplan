@@ -147,7 +147,7 @@ final class ChatRunCheckTest extends ChatLoopCase
 
         $note = (string) $this->stored($state->runId)->note;
         self::assertSame(['statements' => 2, 'flagged' => 1, 'model' => false], $this->checked($state->runId));
-        self::assertStringContainsString("- The sync is now 7 times faster. — [blog.example.org](<https://blog.example.org/sync>)", $note);
+        self::assertStringContainsString('- The sync is now 7 times faster. — [blog.example.org](<https://blog.example.org/sync>)', $note);
         self::assertStringNotContainsString('()', $note);
     }
 

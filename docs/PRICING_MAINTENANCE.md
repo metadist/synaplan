@@ -853,7 +853,7 @@ The drift check does not compare this row. LiteLLM lists `gemini/gemini-3.5-tran
 
 Every retirement above needed its own hand-written migration, and three of them existed *only* to clean up models an earlier release had dropped from the catalog while leaving them live in every install. #1515 replaced that with a registry: `ModelCatalog::RETIREMENTS`, applied by `ModelRetirementSeeder` on every deploy.
 
-**The whole procedure is one entry in `ModelCatalog::RETIREMENTS`, keyed by the retired BID:**
+**The whole procedure is one entry in `ModelCatalog::RETIREMENTS`, keyed by the id the catalog gives the retired model:**
 
 ```php
 321 => [
@@ -866,7 +866,10 @@ Every retirement above needed its own hand-written migration, and three of them 
 
 Then `make -C backend test`. No migration, no SQL, and **no second edit on the catalog row**:
 `ModelCatalog::rows()` derives `active`/`selectable` from this registry, so a row you keep is
-switched off by the entry alone (removing the row entirely is still fine). Setting the flags by
+switched off by the entry alone. Removing the row entirely is still fine, but then copy its key
+into the entry as `'key' => 'xai:grok-stt:sound2text'` (`ModelCatalog::key()` of the row): an
+install may hold the model under another id, and once the row is gone the key is the only way to
+it. `ModelCatalogRetirementTest` fails a dropped row without one. Setting the flags by
 hand used to be a separate step, and forgetting it shipped fresh installs a model they would
 offer, select and bill for after the provider had switched it off.
 
@@ -877,7 +880,7 @@ hand. Confirm the successor against the provider's own notice before pasting: a 
 does not prove a matching capability, and `null` stays the right answer when there is no
 replacement.
 
-**What the seeder does**, idempotently and on every container start, for each entry whose row exists and still matches `providerId`: stamps `BRETIREDON` and `BSUCCESSORID`, and forces `BACTIVE = BSELECTABLE = BISDEFAULT = 0`. A re-run writes nothing. A BID an operator repurposed is skipped with a warning. Rows are never deleted — `BMESSAGES` has FKs into `BMODELS` and **BIDs must never be reused**.
+**What the seeder does**, idempotently and on every container start, for each entry whose row exists and still matches `providerId`: stamps `BRETIREDON` and `BSUCCESSORID`, and forces `BACTIVE = BSELECTABLE = BISDEFAULT = 0`. The row is found by its catalog key (`BMODELS.BCATALOGKEY`), so a model that sits under another id on an install is still the one retired; an entry the catalog dropped is found by the `key` its entry keeps, then by the `__catalog_id` mark of a row moved to another id, then as the row at its old id that no live catalog entry claims. `BSUCCESSORID` is the successor's id on this install, also found by its key. A re-run writes nothing. A BID an operator repurposed is skipped with a warning. Rows are never deleted — `BMESSAGES` has FKs into `BMODELS` and **BIDs must never be reused**.
 
 The health monitor (`app:model:health-check`) skips every row that carries `BRETIREDON`. A recorded retirement is expected to be missing, so it is not probed and it must not raise the incident mail. Operator-disabled rows without a date stay in the check so a recovery shows, but they never raise an alert and the status page counts them as "Switched off", not in the "need attention" count. A row the monitor switched off itself (auto-disable) still counts.
 

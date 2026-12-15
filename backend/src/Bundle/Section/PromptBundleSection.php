@@ -173,7 +173,7 @@ final readonly class PromptBundleSection implements BundleSectionInterface
         if (!$model instanceof Model) {
             return null;
         }
-        $key = sprintf('%s:%s:%s', $model->getService(), $model->getProviderId(), $model->getTag());
+        $key = ModelCatalog::keyOf($model->getService(), $model->getProviderId(), $model->getTag());
 
         return null === ModelCatalog::findBidByKey($key) ? null : $key;
     }

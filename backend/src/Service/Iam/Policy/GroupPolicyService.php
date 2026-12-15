@@ -372,8 +372,8 @@ final readonly class GroupPolicyService
         if (!$this->tagIsRestricted($scope, $tag)) {
             return true;
         }
-        $catalogKey = strtolower(self::catalogKey($model->getService(), $model->getProviderId(), $model->getTag()));
-        $shortKey = strtolower(self::shortCatalogKey($model->getService(), $model->getProviderId()));
+        $catalogKey = ModelCatalog::keyOf($model->getService(), $model->getProviderId(), $model->getTag());
+        $shortKey = ModelCatalog::shortKeyOf($model->getService(), $model->getProviderId());
         foreach ($allowed as $key) {
             $needle = strtolower($key);
             if ($needle === $catalogKey || $needle === $shortKey) {
@@ -394,13 +394,13 @@ final readonly class GroupPolicyService
     public function sourceOfStoredModel(int $userId, string $capability, int $modelId): ?string
     {
         $userRaw = $this->configRepository->getValue($userId, 'DEFAULTMODEL', $capability);
-        if (null !== $userRaw && $this->modelIdFromStored($userRaw) === $modelId) {
+        if (null !== $userRaw && $this->modelRepository->findIdByStoredReference($userRaw) === $modelId) {
             return 'user';
         }
 
         $globalRaw = $this->configRepository->getValue(0, 'DEFAULTMODEL', $capability);
         foreach ($this->resolver->chain($userId, 'DEFAULTMODEL', $capability) as $raw) {
-            if ($this->modelIdFromStored($raw) !== $modelId) {
+            if ($this->modelRepository->findIdByStoredReference($raw) !== $modelId) {
                 continue;
             }
             if (null !== $globalRaw && $globalRaw === $raw) {
@@ -515,8 +515,8 @@ final readonly class GroupPolicyService
         $service = (string) ($model['service'] ?? '');
         $providerId = (string) ($model['providerId'] ?? '');
         $tag = (string) ($model['tag'] ?? '');
-        $catalogKey = strtolower(self::catalogKey($service, $providerId, $tag));
-        $shortKey = strtolower(self::shortCatalogKey($service, $providerId));
+        $catalogKey = ModelCatalog::keyOf($service, $providerId, $tag);
+        $shortKey = ModelCatalog::shortKeyOf($service, $providerId);
 
         return isset($allowedSet[$catalogKey]) || isset($allowedSet[$shortKey]) || isset($allowedSet['id:'.$id]);
     }
@@ -528,42 +528,13 @@ final readonly class GroupPolicyService
             return null;
         }
 
-        return self::catalogKey($model->getService(), $model->getProviderId(), $model->getTag());
-    }
-
-    public static function catalogKey(string $service, string $providerId, string $tag): string
-    {
-        return self::shortCatalogKey($service, $providerId).':'.strtolower($tag);
-    }
-
-    public static function shortCatalogKey(string $service, string $providerId): string
-    {
-        return strtolower($service).':'.strtolower(str_replace(':', '-', $providerId));
-    }
-
-    public function modelIdFromStored(string $raw): ?int
-    {
-        $raw = trim($raw);
-        if ('' === $raw) {
-            return null;
-        }
-        if (is_numeric($raw)) {
-            $id = (int) $raw;
-
-            // 0 is not a BID. Negative ids are the catalog's placeholder /
-            // TestProvider convention (ModelSeeder::TEST_MODELS) and must keep
-            // resolving — dropping them silently routes PHPUnit and E2E at the
-            // first "usable" cloud model.
-            return 0 !== $id ? $id : null;
-        }
-
-        return $this->modelRepository->findIdByCatalogKey($raw);
+        return ModelCatalog::keyOf($model->getService(), $model->getProviderId(), $model->getTag());
     }
 
     public function validateStoredValue(string $group, string $setting, string $stored): void
     {
         if ('DEFAULTMODEL' === $group) {
-            if (null === $this->modelIdFromStored($stored)) {
+            if (null === $this->modelRepository->findIdByStoredReference($stored)) {
                 throw new \InvalidArgumentException(sprintf('Invalid catalog key for %s.%s.', $group, $setting));
             }
 
@@ -593,8 +564,8 @@ final readonly class GroupPolicyService
     {
         $needle = strtolower($key);
         foreach ($this->modelRepository->findBy(['active' => 1]) as $model) {
-            $full = strtolower(self::catalogKey($model->getService(), $model->getProviderId(), $model->getTag()));
-            $short = strtolower(self::shortCatalogKey($model->getService(), $model->getProviderId()));
+            $full = ModelCatalog::keyOf($model->getService(), $model->getProviderId(), $model->getTag());
+            $short = ModelCatalog::shortKeyOf($model->getService(), $model->getProviderId());
             if ($needle === $full || $needle === $short) {
                 return true;
             }

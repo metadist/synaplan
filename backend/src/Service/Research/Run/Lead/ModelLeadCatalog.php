@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Research\Run\Lead;
 
 use App\Entity\Model;
+use App\Model\ModelCatalog;
 use App\Repository\ModelRepository;
 
 /**
@@ -31,6 +32,6 @@ final readonly class ModelLeadCatalog implements LeadCatalog
             return null;
         }
 
-        return strtolower($service).':'.strtolower(str_replace(':', '-', $provider)).':'.strtolower($tag);
+        return ModelCatalog::keyOf($service, $provider, $tag);
     }
 }

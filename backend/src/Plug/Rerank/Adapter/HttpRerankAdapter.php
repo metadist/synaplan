@@ -6,11 +6,11 @@ namespace App\Plug\Rerank\Adapter;
 
 use App\AI\Credential\OpenAiCompatibleEndpointRegistry;
 use App\Entity\Model;
+use App\Model\ModelCatalog;
 use App\Plug\PlugDescriptor;
 use App\Plug\PlugHealth;
 use App\Plug\PlugKeyStore;
 use App\Plug\Rerank\Client\HttpRerankClient;
-use App\Plug\Rerank\RerankCatalog;
 use App\Plug\Rerank\RerankOptions;
 use App\Plug\Rerank\RerankProviderInterface;
 use App\Plug\Rerank\RerankResult;
@@ -140,7 +140,7 @@ final readonly class HttpRerankAdapter implements RerankProviderInterface
             }
 
             foreach ($this->models->findByTag('rerank', false) as $model) {
-                if (RerankCatalog::keyForModel($model) === strtolower(trim($modelKey))) {
+                if (ModelCatalog::keyOf($model->getService(), $model->getProviderId(), $model->getTag()) === strtolower(trim($modelKey))) {
                     return $model;
                 }
             }

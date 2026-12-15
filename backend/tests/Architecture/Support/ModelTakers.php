@@ -48,7 +48,7 @@ final class ModelTakers
         ],
         // One row is looked up by a feature, a catalog key or the name a provider gives it.
         'row' => [
-            '/->(?:findByFeature|findAllByFeature|findIdByCatalogKey|findChatIdByProvider|findActiveByTagAndIdentity)\(/',
+            '/->(?:findByFeature|findAllByFeature|findIdByCatalogKey|findIdByStoredReference|findChatIdByProvider|findActiveByTagAndIdentity)\(/',
         ],
         // The rows of a tag are walked.
         'list' => [
