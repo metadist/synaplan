@@ -15,7 +15,8 @@ use App\Service\Dav\WebDavClient;
  * "Save to folder" for any WebDAV server (connector plan 07 C10). Nextcloud
  * and ownCloud are presets of this provider, never bespoke integrations.
  *
- * Params: `connection_id` (a `webdav` connection owned by the file's owner).
+ * Params: `connection_id` (a `webdav` connection owned by the file's owner),
+ * optional `max_seconds` (ends the upload earlier than the client would).
  * Connection config: `base_url` (the DAV files collection), `username`,
  * optional `folder` (default "Synaplan") and `on_conflict`
  * (`rename` default / `overwrite`).
@@ -24,6 +25,13 @@ final readonly class WebDavDestinationProvider implements DestinationProvider
 {
     /** Per-run byte cap (connector sheet: enforce our own, no server limit documented). */
     private const MAX_BYTES = 100 * 1024 * 1024;
+
+    /**
+     * `max_seconds` for a save a browser waits for. Cloudflare answers for a
+     * server that is silent for about 100 seconds, and the person would read
+     * "not saved" while the file still arrives.
+     */
+    public const BROWSER_SECONDS = 80;
 
     private const DEFAULT_FOLDER = 'Synaplan';
     private const MAX_RENAME_ATTEMPTS = 20;
@@ -89,7 +97,8 @@ final readonly class WebDavDestinationProvider implements DestinationProvider
                     'connection' => $connection->getName(),
                 ]);
             }
-            $this->webDav->put($target, $folder.'/'.$name, $content, 'application/octet-stream');
+            $maxSeconds = is_int($params['max_seconds'] ?? null) ? $params['max_seconds'] : WebDavClient::UPLOAD_SECONDS;
+            $this->webDav->put($target, $folder.'/'.$name, $content, 'application/octet-stream', [], $maxSeconds);
         } catch (DavException $e) {
             return DestinationResult::failure($e->toFailureCode(), [
                 'target' => $file->name,

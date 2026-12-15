@@ -89,7 +89,7 @@ final readonly class WorkspaceFolderPushService
                     name: $downloaded['name'],
                     sizeBytes: strlen($downloaded['contents']),
                 ),
-                ['connection_id' => $connectionId],
+                ['connection_id' => $connectionId, 'max_seconds' => WebDavDestinationProvider::BROWSER_SECONDS],
             );
         } finally {
             @unlink($tmp);

@@ -136,6 +136,65 @@ final class RequestedFolderDeliveryTest extends TestCase
         self::assertSame('Saved only 1 of 4 files to nextcloud (Synaplan/a.txt). The rest could not be saved (unreachable).', $result['message']);
     }
 
+    public function testAllFilesShareTheTimeOfTheCall(): void
+    {
+        $provider = new class implements DestinationProvider {
+            /** @var list<int> */
+            public array $secondsLeft = [];
+
+            public function id(): string
+            {
+                return 'webdav';
+            }
+
+            public function send(ShareableFile $file, array $params): DestinationResult
+            {
+                $this->secondsLeft[] = (int) ($params['max_seconds'] ?? 999);
+                usleep(1_100_000);
+
+                return DestinationResult::success('Synaplan/a.txt');
+            }
+        };
+        $file = ['path' => __FILE__, 'name' => 'a.txt'];
+
+        $result = $this->delivery([$this->connection(7, 'My cloud', ['channel' => 'nextcloud'])], $provider)->send(1, [$file, $file, $file], null, 2);
+
+        self::assertCount(1, $provider->secondsLeft, 'no file starts once the time is used up');
+        self::assertLessThanOrEqual(2, $provider->secondsLeft[0]);
+        self::assertSame('Saved only 1 of 3 files to nextcloud (Synaplan/a.txt). The rest could not be saved (out of time).', $result['message']);
+    }
+
+    /**
+     * PHP ends the process at its limit, so the upload has to end before.
+     */
+    public function testTheFilesEndBeforeATimeLimitLeftByAnEarlierStep(): void
+    {
+        $provider = new class implements DestinationProvider {
+            public int $secondsLeft = 0;
+
+            public function id(): string
+            {
+                return 'webdav';
+            }
+
+            public function send(ShareableFile $file, array $params): DestinationResult
+            {
+                $this->secondsLeft = (int) ($params['max_seconds'] ?? 0);
+
+                return DestinationResult::success('Synaplan/a.txt');
+            }
+        };
+        set_time_limit(35);
+        try {
+            $this->delivery([$this->connection(7, 'My cloud', ['channel' => 'nextcloud'])], $provider)->send(1, [['path' => __FILE__]]);
+        } finally {
+            set_time_limit(0);
+        }
+
+        self::assertGreaterThan(0, $provider->secondsLeft);
+        self::assertLessThanOrEqual(20, $provider->secondsLeft);
+    }
+
     public function testFailsWhenNoFolderIsConnected(): void
     {
         $result = $this->delivery([])->send(1, [['path' => '/tmp/x.png', 'name' => 'x.png']]);
