@@ -808,8 +808,6 @@
       "plannerSaveFailed": "Failed to save planner prompt.",
       "plannerLoadFailed": "Failed to load planner prompt.",
       "plannerAdminRequired": "Admin access required to edit the planner prompt.",
-      "plannerModelLabel": "Model",
-      "plannerModelFallbackHint": "No planner model selected — the planner uses your Sorting model.",
       "legacyTitle": "Legacy fallback (admin)",
       "legacyDesc": "The single-topic AI sorter prompt, used when multi-task routing is off.",
       "fallbackTitle": "AI fallback sort prompt",

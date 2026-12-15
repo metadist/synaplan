@@ -806,8 +806,6 @@
       "plannerSaveFailed": "Échec de l’enregistrement de l’instruction du planificateur.",
       "plannerLoadFailed": "Échec du chargement de l’instruction du planificateur.",
       "plannerAdminRequired": "Un accès administrateur est requis pour modifier l’instruction du planificateur.",
-      "plannerModelLabel": "Modèle",
-      "plannerModelFallbackHint": "Aucun modèle de planificateur sélectionné — le planificateur utilise votre modèle de tri.",
       "legacyTitle": "Repli hérité (admin)",
       "legacyDesc": "L’instruction du trieur IA à sujet unique, utilisée lorsque le routage multi-tâches est désactivé.",
       "fallbackTitle": "Instruction de tri de repli IA",

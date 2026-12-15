@@ -566,8 +566,6 @@
       "plannerSaveFailed": "Planlayıcı promptu kaydedilemedi.",
       "plannerLoadFailed": "Planlayıcı promptu yüklenemedi.",
       "plannerAdminRequired": "Planlayıcı promptunu düzenlemek için yönetici erişimi gerekir.",
-      "plannerModelLabel": "Model",
-      "plannerModelFallbackHint": "Planlayıcı modeli seçilmedi — planlayıcı Sıralama modelinizi kullanır.",
       "legacyTitle": "Eski yedek (yönetici)",
       "legacyDesc": "Tek konulu yapay zeka sıralayıcı promptu; yalnızca çoklu görev yönlendirmesi kapalıyken kullanılır."
     },

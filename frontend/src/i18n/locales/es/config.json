@@ -566,8 +566,6 @@
       "plannerSaveFailed": "No se pudo guardar el prompt del planificador.",
       "plannerLoadFailed": "No se pudo cargar el prompt del planificador.",
       "plannerAdminRequired": "Se requiere acceso de administrador para editar el prompt del planificador.",
-      "plannerModelLabel": "Modelo",
-      "plannerModelFallbackHint": "No hay modelo del planificador seleccionado: el planificador usa tu modelo de clasificación.",
       "legacyTitle": "Alternativa heredada (admin)",
       "legacyDesc": "El prompt del clasificador de IA de un solo tema, usado cuando el enrutamiento multitarea está desactivado."
     },

@@ -443,7 +443,8 @@ final class ConfigController extends AbstractController
         summary: 'Get the planner and research model selections',
         description: 'Returns the instance planner model id (DEFAULTMODEL.PLAN), the Sorting model id it falls back to, whether Research is enabled, and the instance research reading (DEFAULTMODEL.READ) and checking (DEFAULTMODEL.VERIFY) models. A personal row of a member is not read.',
         security: [['Bearer' => []]],
-        tags: ['Configuration']
+        tags: ['Configuration'],
+        deprecated: true
     )]
     #[OA\Response(
         response: 200,
@@ -480,6 +481,7 @@ final class ConfigController extends AbstractController
         description: 'Kept for older clients. Checks `modelId`, `readingModelId` and `checkingModelId` as before (an active chat model the person\'s group and seat allow, or `null`) and stores nothing: the planner, reader and checker are instance settings. The answer carries the models the instance uses.',
         security: [['Bearer' => []]],
         tags: ['Configuration'],
+        deprecated: true,
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\JsonContent(
@@ -537,12 +539,12 @@ final class ConfigController extends AbstractController
         }
 
         try {
-            $saved = $this->routingModels->saveAgentModels((int) $user->getId(), $data);
+            $instance = $this->routingModels->checkAgentModels((int) $user->getId(), $data);
         } catch (InvalidModelSelectionException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         }
 
-        return $this->json(['success' => true] + $saved);
+        return $this->json(['success' => true] + $instance);
     }
 
     /**

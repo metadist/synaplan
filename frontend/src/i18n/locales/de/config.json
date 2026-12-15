@@ -807,8 +807,6 @@
       "plannerSaveFailed": "Planer-Prompt konnte nicht gespeichert werden.",
       "plannerLoadFailed": "Planer-Prompt konnte nicht geladen werden.",
       "plannerAdminRequired": "Admin-Zugriff erforderlich, um den Planer-Prompt zu bearbeiten.",
-      "plannerModelLabel": "Modell",
-      "plannerModelFallbackHint": "Kein Planer-Modell ausgewählt – der Planer verwendet Ihr Sortier-Modell.",
       "legacyTitle": "Legacy-Fallback (Admin)",
       "legacyDesc": "Der Einzelthema-AI-Sorter-Prompt, der verwendet wird, wenn Multi-Task-Routing aus ist.",
       "fallbackTitle": "AI-Fallback-Sort-Prompt",

@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace App\Model;
 
 /**
- * Model slots the admin sets for the whole instance. A member's own row
+ * Model slots that are set for the whole instance. A member's own row
  * for one of them is no longer read (§0 #20): the chat model runs the
- * turn, and the planner, source reader and fact-checker are instance
- * settings on Admin → Research and Admin → AI Models. Rows saved before
- * stay in BCONFIG and are ignored.
+ * turn. The source reader and fact-checker are set under Admin → AI
+ * infrastructure → Research; the planner comes with a provider's default
+ * bindings or `app:model:set-default`. Rows a member saved before stay in
+ * BCONFIG and are ignored.
  */
 final class InstanceModelSlots
 {

@@ -240,6 +240,26 @@ class ModelConfigServiceTest extends TestCase
         }
     }
 
+    /** With the layered config, the chain is asked without the personal row for an instance slot only. */
+    public function testTheConfigChainLeavesThePersonalRowOutForAnInstanceSlotOnly(): void
+    {
+        $asked = [];
+        $resolver = $this->createMock(LayeredConfigResolver::class);
+        $resolver->method('chain')->willReturnCallback(
+            static function (?int $userId, string $group, string $setting, bool $personal = true) use (&$asked): array {
+                $asked[$setting] = $personal;
+
+                return ['99'];
+            }
+        );
+        $service = new ModelConfigService($this->configRepository, $this->modelRepository, $this->userRepository, $this->cache, $this->providerRegistry, $this->ollamaModelInventory, $this->modelHealthRepository, new NullLogger(), $resolver);
+
+        foreach (['PLAN', 'READ', 'VERIFY', 'CHAT'] as $slot) {
+            $this->assertSame(99, $service->getDefaultModel($slot, 1), $slot);
+        }
+        $this->assertSame(['PLAN' => false, 'READ' => false, 'VERIFY' => false, 'CHAT' => true], $asked);
+    }
+
     public function testGetDefaultModelReturnsNullWhenNotFound(): void
     {
         $capability = 'CHAT';

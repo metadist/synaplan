@@ -17,7 +17,7 @@ use App\Service\Research\Run\ResearchConfig;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * The routing and research model overrides chosen on the AI Models page.
+ * The routing and research model slots.
  *
  * - Planner (DEFAULTMODEL.PLAN) breaks complex requests into a task graph.
  * - Research reading (DEFAULTMODEL.READ) and checking (DEFAULTMODEL.VERIFY)
@@ -87,7 +87,7 @@ final readonly class RoutingModelsService
      * @throws InvalidModelSelectionException
      * @throws ModelNotInPlanException        the seat of the person does not reach a model
      */
-    public function saveAgentModels(int $userId, array $payload): array
+    public function checkAgentModels(int $userId, array $payload): array
     {
         $slots = [
             'modelId' => self::PLANNER,
