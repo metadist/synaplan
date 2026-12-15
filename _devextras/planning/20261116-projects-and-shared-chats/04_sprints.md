@@ -1620,6 +1620,7 @@ Keeping the chat at sign-up moved to its own pull request (§0 #210).
 
 ### PJ87 — a run computes a table instead of counting it
 
+- **Order:** right after PJ78, before PJ80 (owner, 2026-12-15).
 - **Goal:** §0 #211. A question about a table is answered by the server
   over the whole file, whatever it asks: a count with a filter ("active
   customers with a number over 0900"), a sum or an average per group.
