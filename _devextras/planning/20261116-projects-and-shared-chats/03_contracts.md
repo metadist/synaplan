@@ -52,7 +52,7 @@ With the loop on, the web chat does not call `TurnWebSearch`,
 | Minutes | none |
 | Tools per step | `ToolLimits::MAX_TOOLS_PER_TURN` (16), per step, not per run |
 | Result size per tool | `ToolLimits::RESULT_CHARS` (12,000) |
-| Cost | the share of the monthly budget the person chose, §1.3, and what the payer has left, both before every model call (§0 #70) |
+| Cost | what the payer has left of the monthly budget, before every model call (§0 #70, #170); a plan without a monthly budget has none |
 | Tokens (unpriced models) | none (§0 #14); circle detection, §1.4 |
 | Provider timeout per call | as today; a call that times out is a tool or model error, not a run limit |
 | Active runs | `RUNS.MAX_ACTIVE_PER_PERSON`, `RUNS.MAX_ACTIVE`; above them a promoted turn is `queued` and the card says so |
@@ -64,9 +64,8 @@ plan §4.
 ### 1.3 Cost limit and wrap-up
 
 ```
-share   = monthly budget × the person's share / 100
-          (BCONFIG owner = person, LOOP.RUN_COST_PERCENT; 5, 10, 20, 25, 50 or 100; default 10)
-limit   = spent + min(share − spent, what the payer has left now)    re-read before every call
+limit   = spent + what the payer has left of the monthly budget now   re-read before every call
+          (§0 #170: no share per answer; no monthly budget, no limit)
 reserve = max(estimated wrap-up call, limit × LOOP.WRAPUP_RESERVE_PERCENT / 100)
           estimated wrap-up = transcript now as input + an answer of 2,000 tokens,
           at the model's price with markup (fixed at the start), at least the
@@ -74,13 +73,10 @@ reserve = max(estimated wrap-up call, limit × LOOP.WRAPUP_RESERVE_PERCENT / 100
 before the long answer starts (the first call, in the request):
     first call (price estimate) + reserve ≥ limit
                                                ──► no tools, no run: the answer says
-                                                   which limit binds: the monthly budget
-                                                   is nearly used, or the share per answer
-                                                   is too low for this model
+                                                   the monthly budget is nearly used
 before every model call of the run:
     payer's budget already used up             ──► end at once, no call (budget_used)
-    spent + reserve ≥ limit                    ──► wrap-up call: payer_empty when what
-                                                   is left binds, else cost_limit;
+    spent + reserve ≥ limit                    ──► wrap-up call, payer_empty;
                                                    a written answer in the last reply
                                                    (500+ chars, only plan updates)
                                                    is delivered without that call
@@ -88,13 +84,15 @@ before every model call of the run:
                                                    text without tools after it is
                                                    the answer
 each working call while a limit applies:
-    a last message, never stored: "Budget for this answer: $L, used $S ($R left)."
+    a last message, never stored: "Monthly budget for this answer: $L, used $S ($R left)."
 ```
 
-A larger share never stops a run earlier than a smaller one: the limit only
-grows with the share, and the reserve grows by a tenth of it at most. With
-$10 a month, 50 % and $0.20 left, the run works with the $0.20 and wraps up
-near its end, the same as at 10 %.
+A run may spend all that is left of the month (§0 #170): with $10 a month
+and $0.20 left, it works with the $0.20 and wraps up near its end. It may
+go past what is left by the wrap-up call: an answer longer than the 2,000
+tokens of the estimate costs more (walk of PJ80: $0.07 left, $0.13 spent).
+`cost_limit` stays readable for runs stored before #170; no run ends with
+it now.
 
 Parallel runs (point 7 of the owner's 2026-11-20 review, not built): one run
 per chat and `RUNS.MAX_ACTIVE_PER_PERSON` bound the overshoot to one call per
@@ -881,7 +879,6 @@ existing installs ships as a migration `UPDATE`.
 | Group | Key | Default | Meaning |
 | ----- | --- | ------- | ------- |
 | `LOOP` | `ENABLED` | 0 | the chat turn runs on the loop |
-| `LOOP` | `RUN_COST_PERCENT` | 10 | owner = the person, share of their monthly budget per run, §1.3 |
 | `LOOP` | `WRAPUP_RESERVE_PERCENT` | 10 | the least reserve, as a share of the run's limit, §1.3 |
 | `LOOP` | `STALL_REPEAT` / `STALL_NO_NEW` / `STALL_ERRORS` | 3 / 6 / 5 | §1.4 |
 | `LOOP` | `COMPACT_AT_PERCENT` / `COMPACT_KEEP_STEPS` | 70 / 4 | §1.5 |

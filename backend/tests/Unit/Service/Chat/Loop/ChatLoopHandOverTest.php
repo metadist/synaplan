@@ -123,7 +123,6 @@ final class ChatLoopHandOverTest extends ChatLoopCase
     public function testABudgetThatCannotPayForALongAnswerAnswersWithoutToolsAndSaysWhy(): void
     {
         // One call of this model costs about $0.033; what is left covers that, not the reserve too.
-        $this->budget->runCapMicro = 1_000_000;
         $this->budget->leftMicro = 50_000;
 
         $call = $this->turn()->prepare($this->chatTurn(), $this->choice($this->priced()), $this->messages(), ['previous_response_id' => 'resp_1'], $this->options());
@@ -135,22 +134,8 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertStringNotContainsString(ChatLoopPrompt::rules(), $call->messages[0]['content']);
     }
 
-    public function testAShareTooSmallForTheModelSaysSoNotThatTheBudgetIsUsedUp(): void
-    {
-        // Plenty left this month, but the chosen share cannot pay for the first call and the reserve.
-        $this->budget->runCapMicro = 50_000;
-        $this->budget->leftMicro = 9_000_000;
-
-        $call = $this->turn()->prepare($this->chatTurn(), $this->choice($this->priced()), $this->messages(), [], $this->options());
-
-        self::assertNotNull($call);
-        self::assertArrayNotHasKey('tools', $call->aiOptions);
-        self::assertStringEndsWith(ChatLoopPrompt::LOW_LIMIT, $call->messages[0]['content']);
-    }
-
     public function testABudgetThatPaysForTheFirstCallAndTheReserveStartsTheLoop(): void
     {
-        $this->budget->runCapMicro = 1_000_000;
         $this->budget->leftMicro = 80_000;
 
         $call = $this->turn()->prepare($this->chatTurn(), $this->choice($this->priced()), $this->messages(), [], $this->options());
@@ -161,7 +146,6 @@ final class ChatLoopHandOverTest extends ChatLoopCase
 
     public function testAModelWithoutAPriceIsNeverHeldBackAtTheStart(): void
     {
-        $this->budget->runCapMicro = 1_000;
         $this->budget->leftMicro = 1_000;
 
         $call = $this->turn()->prepare($this->chatTurn(), $this->choice(), $this->messages(), [], $this->options());

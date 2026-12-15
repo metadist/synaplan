@@ -3623,3 +3623,31 @@ file:**
 
 The local compute sidecar failed before because the sync to the walk
 host removed its data folder; that was a local tool, not the code.
+
+## 2026-12-15 — PJ80: only the monthly budget ends a run
+
+§0 #170. The share per answer is gone: `ChatRunCostLimit`,
+`ChatRunLimitController` (`/api/v1/config/chat-run-limit`), the `ChatRunLimit`
+DTO, the card in Settings → Chat and its `settings.chatRunLimit` keys in all
+five locales. `MonthlyChatRunBudget` returns what the payer has left of the
+month, reload credit included, and null without a monthly budget. The
+guard, the start check and the checker read only that. `cost_limit` stays
+in `ChatRunEnd` so runs stored before keep their wrap-up text; no run ends
+with it now. A stored `LOOP.RUN_COST_PERCENT` row is no longer read; no
+migration.
+
+**Walk (loop on, test account on a plan of $0.30 a month, an old stored
+share of 5 %):**
+
+| Case | Result |
+| --- | --- |
+| Research run, 5 steps | $0.093, 31 % of the month (old limit: $0.015 or $0.03), answered ✓ |
+| Second run with $0.21 left | told once to finish up, answered with what it had ✓ |
+| Third run with $0.07 left | ended `budget_used` / `payer_empty` after 46 s with its text and the sentence ✓; spent $0.13, the wrap-up answer was longer than its estimate |
+| New message, budget used up | the budget dialog, `COST_BUDGET_EXCEEDED`, no run ✓ |
+| Same account on a plan without a monthly budget, $0.38 spent | run answered ✓ |
+| Settings → Chat | Memories only, no cost card ✓ |
+
+Seen on the way, not changed: a wrap-up may go past what is left by more
+than its estimate when the model writes long (3,300 tokens and 31 s of
+thinking against 2,000 estimated).

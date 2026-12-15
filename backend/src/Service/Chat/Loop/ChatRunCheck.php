@@ -213,7 +213,7 @@ final readonly class ChatRunCheck
     private function mayPay(ChatRunState $state, ChatRunScope $scope): bool
     {
         $allowance = $this->budget->allowance($scope->user);
-        $room = ChatRunCostGuard::room($state->costMicro, $allowance);
+        $room = ChatRunCostGuard::room($allowance);
 
         return $allowance->allowed && (null === $room || $state->dearestMicro < $room);
     }

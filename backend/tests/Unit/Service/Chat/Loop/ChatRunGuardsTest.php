@@ -6,7 +6,6 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\Service\Chat\Loop\ChatLoopTools;
 use App\Service\Chat\Loop\ChatRunCostGuard;
-use App\Service\Chat\Loop\ChatRunCostLimit;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunModelFailed;
@@ -19,10 +18,9 @@ use App\Service\Chat\Loop\ChatRunWrapUp;
 use App\Service\Research\Run\ResearchModelChoice;
 
 /**
- * The two guards of a chat run (03 §1.3 and §1.4): the cost limit, the
- * smaller of the share of the monthly budget the person chose and what is
- * left of it, and circle detection. Both end
- * the run with an answer, never with a bare stop.
+ * The two guards of a chat run (03 §1.3 and §1.4): the payer's monthly
+ * budget, the only amount that ends a run (§0 #170), and circle detection.
+ * Both end the run with an answer, never with a bare stop.
  */
 final class ChatRunGuardsTest extends ChatLoopCase
 {
@@ -38,26 +36,26 @@ final class ChatRunGuardsTest extends ChatLoopCase
     public function testACostLimitEndsWithAnAnswerThatSaysWhy(): void
     {
         // 0.05 per run; each working call costs 0.02.
-        $this->budget->runCapMicro = 50_000;
         $model = $this->model(new ScriptedChatRunModel(
             $this->search('a'),
             $this->search('b'),
             new ChatRunReply('The release fixed the login.', [], self::CALL_COST),
         ));
         $state = $this->open();
+        $this->leftThisMonth(50_000, $state);
 
         $this->drain();
 
         $stored = $this->stored($state->runId);
-        self::assertSame(ChatRunEnd::CostLimit, $stored->end);
+        self::assertSame(ChatRunEnd::PayerEmpty, $stored->end);
         self::assertSame(ChatRunStatus::BudgetUsed, $stored->status);
-        self::assertSame(ChatRunEnd::CostLimit, $stored->wrapUp);
-        self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::CostLimit, 'de')."\n\nThe release fixed the login.", $stored->answer);
+        self::assertSame(ChatRunEnd::PayerEmpty, $stored->wrapUp);
+        self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::PayerEmpty, 'de')."\n\nThe release fixed the login.", $stored->answer);
         // Two working calls, then the wrap-up instead of the third.
         self::assertCount(3, $model->calls);
         self::assertSame([], $model->calls[2]['tools']);
         $last = $model->calls[2]['messages'][\count($model->calls[2]['messages']) - 1];
-        self::assertSame(ChatRunWrapUp::instruction(ChatRunEnd::CostLimit), $last['content']);
+        self::assertSame(ChatRunWrapUp::instruction(ChatRunEnd::PayerEmpty), $last['content']);
         // Past the limit by at most the one wrap-up call.
         self::assertLessThanOrEqual(50_000 + self::CALL_COST, $stored->costMicro);
         self::assertContains(ChatRunEvents::WRAP_UP, $this->eventNames($state->runId));
@@ -65,34 +63,34 @@ final class ChatRunGuardsTest extends ChatLoopCase
 
     public function testAWrapUpThatFailsStillDeliversWhatTheRunSaid(): void
     {
-        $this->budget->runCapMicro = 30_000;
         $this->model(new ScriptedChatRunModel(
             new ChatRunReply('Looking it up.', [['id' => 'call_1', 'name' => 'web_search', 'args' => ['query' => 'a']]], self::CALL_COST),
             new ChatRunModelFailed('down'),
         ));
         $state = $this->open();
+        $this->leftThisMonth(30_000, $state);
 
         $this->drain();
 
         $stored = $this->stored($state->runId);
-        self::assertSame(ChatRunEnd::CostLimit, $stored->end);
-        self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::CostLimit, 'de')."\n\nLooking it up.", $stored->answer);
+        self::assertSame(ChatRunEnd::PayerEmpty, $stored->end);
+        self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::PayerEmpty, 'de')."\n\nLooking it up.", $stored->answer);
     }
 
     public function testARunEndedAtItsCostLimitDoesNotPayTheChecker(): void
     {
         $this->checkModel = new ResearchModelChoice(91, 'other', 'other', true, true, false, null, 128_000);
-        $this->budget->runCapMicro = 30_000;
         $this->tools->results['web_search'] = "[1] Changelog\nURL: https://example.com/changelog\nDescription: Release 4.2 fixed the login.\n";
         $this->model(new ScriptedChatRunModel(
             $this->search('a'),
             new ChatRunReply('Release 4.2 fixed the login for everyone [Changelog](https://example.com/changelog).', [], self::CALL_COST),
         ));
         $state = $this->open();
+        $this->leftThisMonth(30_000, $state);
 
         $this->drain();
 
-        self::assertSame(ChatRunEnd::CostLimit, $this->stored($state->runId)->end);
+        self::assertSame(ChatRunEnd::PayerEmpty, $this->stored($state->runId)->end);
         self::assertSame([], $this->checker->users);
         self::assertContains(ChatRunEvents::CHECKED, $this->eventNames($state->runId));
     }
@@ -100,7 +98,6 @@ final class ChatRunGuardsTest extends ChatLoopCase
     public function testAModelWithoutAPriceIsNotStoppedByTheCostLimit(): void
     {
         $this->rates = null;
-        $this->budget->runCapMicro = 1_000;
         $calls = [];
         for ($i = 0; $i < 10; ++$i) {
             $calls[] = new ChatRunReply('', [['id' => 'call_'.$i, 'name' => 'web_search', 'args' => ['query' => 'q'.$i]]], 0);
@@ -108,16 +105,17 @@ final class ChatRunGuardsTest extends ChatLoopCase
         $this->tools->echo = true;
         $this->model(new ScriptedChatRunModel(...[...$calls, new ChatRunReply('Done.', [], 0)]));
         $state = $this->open();
+        $this->leftThisMonth(1_000, $state);
 
         $this->drain(40);
 
         self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
     }
 
-    public function testHalfTheBudgetWith98PercentUsedWorksOnTheLast20CentsAndWrapsUpOnlyAtTheEnd(): void
+    public function testWith98PercentOfTheMonthUsedARunWorksOnTheLast20CentsAndWrapsUpOnlyAtTheEnd(): void
     {
-        // $10 a month, 50 % per answer ($5), but only $0.20 left.
-        [$end, $calls, $cost] = $this->runOnBudget(5_000_000, 200_000);
+        // $10 a month, but only $0.20 left.
+        [$end, $calls, $cost] = $this->runOnBudget(200_000);
 
         self::assertSame(ChatRunEnd::PayerEmpty, $end);
         // It works with the 20 cents instead of stopping at once.
@@ -127,35 +125,37 @@ final class ChatRunGuardsTest extends ChatLoopCase
         self::assertLessThanOrEqual(200_000 + self::CALL_COST, $cost);
     }
 
-    public function testWhenTheMonthIsAlmostUsedHalfAndATenthOfTheBudgetDoTheSame(): void
+    public function testARunSpendsPastWhatTheOldShareOfTenPercentAllowedAndGoesOn(): void
     {
-        $half = $this->runOnBudget(5_000_000, 200_000);
-        $tenth = $this->runOnBudget(1_000_000, 200_000);
+        // $10 left this month: the old share of 10 % stopped a run at $1; this one spends $3 and answers.
+        [$end, $calls, $cost] = $this->runOnBudget(10_000_000, 100_000, 30);
 
-        self::assertSame($tenth, $half);
+        self::assertSame(ChatRunEnd::Answered, $end);
+        self::assertSame(31, $calls);
+        self::assertSame(3_100_000, $cost);
     }
 
-    public function testALargerShareNeverStopsARunEarlier(): void
+    public function testAPlanWithoutAMonthlyBudgetIsNeverStoppedForCost(): void
     {
-        foreach ([200_000, 900_000, 5_000_000] as $left) {
-            $before = 0;
-            foreach (ChatRunCostLimit::CHOICES as $percent) {
-                [, $calls] = $this->runOnBudget(intdiv(10_000_000 * $percent, 100), $left, 100_000);
-                self::assertGreaterThanOrEqual($before, $calls, $percent.' % with '.$left.' left');
-                $before = $calls;
-            }
-        }
+        $state = $this->openWorking(30, 100_000);
+
+        $this->drain(1_000);
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::Answered, $stored->end);
+        self::assertSame(3_100_000, $stored->costMicro);
+        self::assertFalse($stored->budgetNudged);
     }
 
     public function testNearTheLimitTheModelIsToldOnceToFinishUp(): void
     {
-        $this->budget->runCapMicro = 200_000;
         $state = $this->openWorking(30);
+        $this->leftThisMonth(200_000, $state);
 
         $this->drain(60);
 
         $stored = $this->stored($state->runId);
-        self::assertSame(ChatRunEnd::CostLimit, $stored->end);
+        self::assertSame(ChatRunEnd::PayerEmpty, $stored->end);
         $told = array_keys(array_filter($stored->messages, static fn (array $m): bool => ChatRunCostGuard::NEARLY_USED === $m['content']));
         self::assertCount(1, $told);
         // Told before the end, with working steps still to come.
@@ -164,13 +164,13 @@ final class ChatRunGuardsTest extends ChatLoopCase
 
     public function testAfterBeingToldToFinishUpTextWithoutAToolCallIsTheAnswer(): void
     {
-        $this->budget->runCapMicro = 70_000;
         $model = $this->model(new ScriptedChatRunModel(
             new ChatRunReply('', [['id' => 'plan_1', 'name' => ChatLoopTools::UPDATE_PLAN, 'args' => ['items' => [['text' => 'Search', 'state' => 'in_progress'], ['text' => 'Compare', 'state' => 'pending']]]]], self::CALL_COST),
             $this->search('a'),
             new ChatRunReply('Here is what I have: the login was fixed.', [], self::CALL_COST),
         ));
         $state = $this->open();
+        $this->leftThisMonth(70_000, $state);
 
         $this->drain();
 
@@ -184,70 +184,70 @@ final class ChatRunGuardsTest extends ChatLoopCase
 
     public function testAnAnswerAlreadyWrittenAtTheLimitIsDeliveredWithoutAWrapUpCall(): void
     {
-        $this->budget->runCapMicro = 70_000;
         $model = $this->model(new ScriptedChatRunModel(
             new ChatRunReply('', [['id' => 'plan_1', 'name' => ChatLoopTools::UPDATE_PLAN, 'args' => ['items' => [['text' => 'Search', 'state' => 'in_progress'], ['text' => 'Compare', 'state' => 'pending']]]]], self::CALL_COST),
             new ChatRunReply($this->answerText(), [], 30_000),
         ));
         $state = $this->open();
+        $this->leftThisMonth(70_000, $state);
 
         $this->drain();
 
         $stored = $this->stored($state->runId);
-        self::assertSame(ChatRunEnd::CostLimit, $stored->end);
-        self::assertSame(ChatRunEnd::CostLimit, $stored->wrapUp);
-        self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::CostLimit, 'de')."\n\n".$this->answerText(), $stored->answer);
+        self::assertSame(ChatRunEnd::PayerEmpty, $stored->end);
+        self::assertSame(ChatRunEnd::PayerEmpty, $stored->wrapUp);
+        self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::PayerEmpty, 'de')."\n\n".$this->answerText(), $stored->answer);
         self::assertCount(2, $model->calls);
     }
 
     public function testAnAnswerWrittenWithAPlanUpdateAtTheLimitIsDeliveredToo(): void
     {
-        $this->budget->runCapMicro = 70_000;
         $done = ['id' => 'plan_2', 'name' => ChatLoopTools::UPDATE_PLAN, 'args' => ['items' => [['text' => 'Search', 'state' => 'done'], ['text' => 'Compare', 'state' => 'pending']]]];
         $model = $this->model(new ScriptedChatRunModel(
             new ChatRunReply('', [['id' => 'plan_1', 'name' => ChatLoopTools::UPDATE_PLAN, 'args' => ['items' => [['text' => 'Search', 'state' => 'in_progress'], ['text' => 'Compare', 'state' => 'pending']]]]], self::CALL_COST),
             new ChatRunReply($this->answerText(), [$done], 30_000),
         ));
         $state = $this->open();
+        $this->leftThisMonth(70_000, $state);
 
         $this->drain();
 
-        self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::CostLimit, 'de')."\n\n".$this->answerText(), $this->stored($state->runId)->answer);
+        self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::PayerEmpty, 'de')."\n\n".$this->answerText(), $this->stored($state->runId)->answer);
         self::assertCount(2, $model->calls);
     }
 
     public function testAShortNoteBeforeASearchAtTheLimitStillGetsTheWrapUpCall(): void
     {
-        $this->budget->runCapMicro = 70_000;
         $model = $this->model(new ScriptedChatRunModel(
             $this->search('a'),
             new ChatRunReply('Now I read the changelog.', [['id' => 'call_b', 'name' => 'web_search', 'args' => ['query' => 'b']]], 30_000),
             new ChatRunReply('The release fixed the login.', [], self::CALL_COST),
         ));
         $state = $this->open();
+        $this->leftThisMonth(70_000, $state);
 
         $this->drain();
 
-        self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::CostLimit, 'de')."\n\nThe release fixed the login.", $this->stored($state->runId)->answer);
+        self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::PayerEmpty, 'de')."\n\nThe release fixed the login.", $this->stored($state->runId)->answer);
         self::assertCount(3, $model->calls);
     }
 
     public function testEachWorkingCallIsToldTheBudgetAndTheTranscriptKeepsNoAmounts(): void
     {
-        $this->budget->runCapMicro = 200_000;
         $model = $this->model(new ScriptedChatRunModel($this->search('a'), $this->search('b'), ScriptedChatRunModel::says('Done.')));
         $state = $this->open();
+        $this->leftThisMonth(200_000, $state);
 
         $this->drain();
 
         // The first call has spent nothing yet; from the second on the line is there.
         foreach ($model->calls[0]['messages'] as $message) {
-            self::assertStringNotContainsString('Budget for this answer', (string) $message['content']);
+            self::assertStringNotContainsString('budget for this answer', (string) $message['content']);
         }
         $line = $model->calls[1]['messages'][\count($model->calls[1]['messages']) - 1];
-        self::assertSame(['role' => 'user', 'content' => 'Budget for this answer: $0.20, used $0.02 ($0.18 left). Plan your remaining steps to finish within it.'], $line);
+        self::assertSame(['role' => 'user', 'content' => 'Monthly budget for this answer: $0.20, used $0.02 ($0.18 left). Plan your remaining steps to finish within it.'], $line);
         foreach ($this->stored($state->runId)->messages as $message) {
-            self::assertStringNotContainsString('Budget for this answer', (string) $message['content']);
+            self::assertStringNotContainsString('budget for this answer', (string) $message['content']);
         }
     }
 
@@ -259,7 +259,7 @@ final class ChatRunGuardsTest extends ChatLoopCase
         $this->drain();
 
         foreach ($model->calls[1]['messages'] as $message) {
-            self::assertStringNotContainsString('Budget for this answer', (string) $message['content']);
+            self::assertStringNotContainsString('budget for this answer', (string) $message['content']);
         }
     }
 
@@ -387,18 +387,22 @@ final class ChatRunGuardsTest extends ChatLoopCase
         return $this->open();
     }
 
+    /** What is left of the month, shrinking with what this run spends. */
+    private function leftThisMonth(int $left, ChatRunState $state): void
+    {
+        $this->budget->leftMicro = $left;
+        $this->budget->spent = fn (): int => $this->stored($state->runId)->costMicro;
+    }
+
     /**
-     * One run on a share and what is left of the month, the left amount
-     * shrinking with what the run spends.
+     * One run on what is left of the month.
      *
      * @return array{0: ChatRunEnd|null, 1: int, 2: int} how it ended, its model calls and its cost
      */
-    private function runOnBudget(int $runCap, int $left, int $cost = self::CALL_COST): array
+    private function runOnBudget(int $left, int $cost = self::CALL_COST, ?int $searches = null): array
     {
-        $this->budget->runCapMicro = $runCap;
-        $this->budget->leftMicro = $left;
-        $state = $this->openWorking(intdiv(min($runCap, $left), $cost) + 5, $cost);
-        $this->budget->spent = fn (): int => $this->stored($state->runId)->costMicro;
+        $state = $this->openWorking($searches ?? intdiv($left, $cost) + 5, $cost);
+        $this->leftThisMonth($left, $state);
 
         $this->drain(1_000);
         $stored = $this->stored($state->runId);

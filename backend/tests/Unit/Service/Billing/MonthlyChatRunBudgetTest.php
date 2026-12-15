@@ -13,7 +13,7 @@ use App\Repository\TopupRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PlanLimitEnforcement;
 use App\Service\Billing\StripePriceMap;
-use App\Service\Chat\Loop\ChatRunCostLimit;
+use App\Service\Chat\Loop\MonthlyChatRunBudget;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
 use App\Tests\Support\CostBudgetDoubles;
@@ -23,44 +23,39 @@ use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
 
 /**
- * One long chat answer may spend a share of the monthly budget
- * ({@see ChatRunCostLimit}). The budget it takes the share of includes the
- * reload credit, so a person who reloaded gets a larger share per answer
- * without any change in that class.
+ * The monthly budget a run may spend ({@see MonthlyChatRunBudget}) is the
+ * only cost limit of a run (§0 #170). It includes the reload credit, so a
+ * person who reloaded may spend that too.
  */
-final class ChatRunShareTest extends TestCase
+final class MonthlyChatRunBudgetTest extends TestCase
 {
     use CostBudgetDoubles;
 
     /** 2026-12-11 12:00:00 UTC. */
     private const NOW = 1_796_990_400;
 
-    public function testAnIncludedBudgetOfThreeWithACreditOfTenGivesARunCapOfOneThirtyAtTenPercent(): void
+    public function testAnIncludedBudgetOfThreeWithACreditOfTenLeavesThirteenForARun(): void
     {
-        $limit = $this->runLimit(included: '3.00', reloads: new ReloadTotals('10.00', self::NOW - 3600, null));
+        $allowance = $this->budget(included: '3.00', reloads: new ReloadTotals('10.00', self::NOW - 3600, null))->allowance(new User());
 
-        $summary = $limit->summary(new User());
-
-        self::assertSame(10, $summary['percent']);
-        self::assertSame('13.00', $summary['monthlyBudget']);
-        self::assertSame('1.30', $summary['perRun']);
-        self::assertSame(1_300_000, $limit->allowance(new User())->runCapMicro);
+        self::assertTrue($allowance->allowed);
+        self::assertSame(13_000_000, $allowance->leftMicro);
     }
 
-    public function testWithoutCreditTheShareIsOfTheIncludedBudgetAlone(): void
+    public function testWithoutCreditTheRunMaySpendTheIncludedBudget(): void
     {
-        self::assertSame('0.30', $this->runLimit(included: '3.00', reloads: null)->summary(new User())['perRun']);
+        self::assertSame(3_000_000, $this->budget(included: '3.00', reloads: null)->allowance(new User())->leftMicro);
     }
 
-    public function testAPlanWithoutABudgetHasNoRunCapWhateverCreditItHolds(): void
+    public function testAPlanWithoutABudgetHasNoCostLimitWhateverCreditItHolds(): void
     {
-        $summary = $this->runLimit(included: '0.00', reloads: new ReloadTotals('10.00', self::NOW - 3600, null))->summary(new User());
+        $allowance = $this->budget(included: '0.00', reloads: new ReloadTotals('10.00', self::NOW - 3600, null))->allowance(new User());
 
-        self::assertNull($summary['monthlyBudget']);
-        self::assertNull($summary['perRun']);
+        self::assertTrue($allowance->allowed);
+        self::assertNull($allowance->leftMicro);
     }
 
-    private function runLimit(string $included, ?ReloadTotals $reloads): ChatRunCostLimit
+    private function budget(string $included, ?ReloadTotals $reloads): MonthlyChatRunBudget
     {
         $plan = (new Subscription())
             ->setName('Plan')
@@ -74,7 +69,7 @@ final class ChatRunShareTest extends TestCase
         $topups = $this->createStub(TopupRepository::class);
         $topups->method('sumForUserInPeriod')->willReturn(0.0);
 
-        // No stored share and no stored markup: the defaults of 10 % apply to both.
+        // No stored markup: the default applies.
         $config = $this->createStub(ConfigRepository::class);
         $config->method('getValue')->willReturn(null);
 
@@ -87,6 +82,6 @@ final class ChatRunShareTest extends TestCase
             $this->costBudgetCalculator($subscriptions, $topups, 0.0, $reloads, new MockClock(new \DateTimeImmutable('@'.self::NOW))),
         );
 
-        return new ChatRunCostLimit($config, $rateLimits);
+        return new MonthlyChatRunBudget($rateLimits);
     }
 }

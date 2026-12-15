@@ -104,12 +104,11 @@ final class ChatRunCostEstimateTest extends TestCase
         self::assertEqualsWithDelta(2 * $before->inMicroPerChar, $after->inMicroPerChar, 1e-9);
     }
 
-    public function testTheRunMaySpendTheSmallerOfItsShareAndWhatIsLeft(): void
+    public function testTheRunMaySpendWhatIsLeftOfTheMonth(): void
     {
-        self::assertSame(200_000, ChatRunCostGuard::room(0, new ChatRunAllowance(true, 200_000, 5_000_000)));
-        self::assertSame(950_000, ChatRunCostGuard::room(50_000, new ChatRunAllowance(true, 3_000_000, 1_000_000)));
-        self::assertSame(0, ChatRunCostGuard::room(2_000_000, new ChatRunAllowance(true, 3_000_000, 1_000_000)));
-        self::assertNull(ChatRunCostGuard::room(0, new ChatRunAllowance(true, null, null)));
+        self::assertSame(200_000, ChatRunCostGuard::room(new ChatRunAllowance(true, 200_000)));
+        self::assertSame(0, ChatRunCostGuard::room(new ChatRunAllowance(true, -5)));
+        self::assertNull(ChatRunCostGuard::room(new ChatRunAllowance(true, null)));
     }
 
     private function state(string $question): ChatRunState
