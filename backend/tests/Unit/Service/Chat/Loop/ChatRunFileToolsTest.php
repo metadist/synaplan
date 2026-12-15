@@ -82,10 +82,10 @@ final class ChatRunFileToolsTest extends TestCase
         $second = $tools->run($this->scope(), $this->state(), ChatRunFileTools::READ_DOCUMENT, ['file_id' => '5', 'offset' => 8_000]);
 
         self::assertStringContainsString('Characters 0–8000 of 10000. Pass offset 8000 to read on.', $first->text);
-        self::assertStringNotContainsString('b', substr($first->text, -100));
+        self::assertStringEndsWith(str_repeat('a', 8_000)."\n\n".ChatRunFileTools::PARTS_RULE, $first->text);
         self::assertStringContainsString('Characters 8000–10000 of 10000.', $second->text);
         self::assertStringNotContainsString('Pass offset', $second->text);
-        self::assertStringEndsWith(str_repeat('b', 2_000), $second->text);
+        self::assertStringEndsWith(str_repeat('b', 2_000)."\n\n".ChatRunFileTools::PARTS_RULE, $second->text, 'every part of a long file carries the rule not to count from parts');
     }
 
     public function testAFileOutsideTheChatIsNotRead(): void

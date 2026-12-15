@@ -7,6 +7,7 @@ namespace App\Service\Chat\Loop;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Service\File\ConversationFile;
+use App\Service\Project\Table\TableFileCounts;
 use App\Service\Prompt\TurnContextBlock;
 
 /**
@@ -18,6 +19,10 @@ use App\Service\Prompt\TurnContextBlock;
  *
  * Names and file text are data: one line per name, no tag a file could
  * close, and the block says so.
+ *
+ * A table that comes with its text also comes with the server's counts
+ * over it (§0 #167): a model does not count rows exactly even when it sees
+ * every one.
  */
 final class ChatLoopAttachments
 {
@@ -41,7 +46,7 @@ final class ChatLoopAttachments
     /**
      * @param bool $picturesShown whether the pictures go to the model with the message
      */
-    public static function block(Message $message, bool $picturesShown): ?string
+    public static function block(Message $message, bool $picturesShown, ?TableFileCounts $tables = null): ?string
     {
         $files = array_values(array_filter($message->getFiles()->toArray(), static fn (File $file): bool => null !== $file->getId()));
         if ([] === $files) {
@@ -51,6 +56,8 @@ final class ChatLoopAttachments
         $inline = \count($files) <= self::INLINE_FILES;
         $lines = [];
         $texts = [];
+        $counted = [];
+        $partly = false;
         $pictures = 0;
         foreach (\array_slice($files, 0, self::LISTED) as $file) {
             $id = (int) $file->getId();
@@ -69,6 +76,8 @@ final class ChatLoopAttachments
             } elseif ($inline && $length <= self::INLINE_CHARS) {
                 $line .= ' · '.$length.' characters, its text is below';
                 $texts[] = '<file_text file_id="'.$id.'">'."\n".self::data($text)."\n".'</file_text>';
+                array_push($counted, ...(null !== $tables ? $tables->counted($file) : []));
+                $partly = $partly || TableFileCounts::partly($text);
             } else {
                 $line .= ' · '.$length.' characters, read it with read_document';
             }
@@ -84,6 +93,8 @@ final class ChatLoopAttachments
 
         return self::OPEN."\n".self::HEAD."\n".implode("\n", $lines)
             .([] === $texts ? '' : "\n\n".implode("\n\n", $texts))
+            .([] === $counted ? '' : "\n\n".ChatRunFileTools::COUNTED_HEADING."\n".self::data(implode("\n\n", $counted))."\n\n".ChatRunFileTools::COUNTED_RULE)
+            .($partly ? "\n\n".ChatRunFileTools::PARTS_RULE : '')
             ."\n".self::CLOSE;
     }
 

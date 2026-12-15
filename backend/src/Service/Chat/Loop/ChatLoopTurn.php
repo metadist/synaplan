@@ -11,6 +11,7 @@ use App\Entity\Message;
 use App\Service\Message\Chat\ChatModelChoice;
 use App\Service\Message\Chat\ChatReply;
 use App\Service\Message\Chat\ChatTurn;
+use App\Service\Project\Table\TableFileCounts;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\TurnContextBlock;
 use Doctrine\ORM\EntityManagerInterface;
@@ -41,6 +42,7 @@ final readonly class ChatLoopTurn
         private ChatRunTail $tail,
         private ChatRunDelivery $delivery,
         private EntityManagerInterface $em,
+        private ?TableFileCounts $tables = null,
     ) {
     }
 
@@ -106,7 +108,7 @@ final readonly class ChatLoopTurn
     public function attachedFiles(ChatTurn $turn, ChatModelChoice $model, array $options): ?string
     {
         return $turn->message->hasFiles() && $this->gate->forTurn($turn->message, $options, $turn->classification)
-            ? ChatLoopAttachments::block($turn->message, $model->includeImages)
+            ? ChatLoopAttachments::block($turn->message, $model->includeImages, $this->tables)
             : null;
     }
 

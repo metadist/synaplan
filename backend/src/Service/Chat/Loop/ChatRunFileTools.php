@@ -10,6 +10,7 @@ use App\Entity\File;
 use App\Repository\ChatFileRepository;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
+use App\Service\Project\Table\TableFileCounts;
 
 /**
  * Files of the chat by ID, for the whole chat (03 §3, §0 #28): `list_files`
@@ -20,6 +21,11 @@ use App\Service\File\ConversationFileCatalog;
  * A file ID resolves only when the file is in this chat or in the project
  * the chat is in now, and belongs to the person. Image data never goes into
  * the transcript, only text about it.
+ *
+ * A model does not count a table exactly from slices, nor even from all of
+ * it (§0 #167). So the first slice of a table carries the server's counts
+ * over the whole file, and a file the run does not see whole carries the
+ * rule not to count from its parts.
  */
 final readonly class ChatRunFileTools
 {
@@ -38,6 +44,11 @@ final readonly class ChatRunFileTools
     public const TOO_MANY = 'Pass at most three pictures in one call. Ask about the rest in another call.';
     public const MISSING = 'The file is no longer stored, so it cannot be looked at.';
 
+    public const COUNTED_HEADING = '## Counted by the server';
+    public const COUNTED_RULE = 'These numbers were counted by the server over every row of the whole file. For a count or a sum over this table, give these numbers and do not count rows yourself. They count rows: when one row can stand for more than one person or thing, say what the number counts. For a count that is not listed here, say that it is your own count.';
+    public const PARTS_RULE = 'This is a part of the file, not the whole file. Do not count, add up or list everything in this file from its parts: say that you only see parts of it, and give what the parts show.';
+    public const COUNTED_FIRST = 'The server counted this table: its numbers come with the first part (offset 0).';
+
     private const PAGE = 20;
     private const SLICE = 8_000;
     private const DESCRIPTION_CHARS = 120;
@@ -50,6 +61,7 @@ final readonly class ChatRunFileTools
         private ConversationFileCatalog $catalog,
         private AnalyzeImageTool $vision,
         private ?ChatRunPicturesTogether $together = null,
+        private ?TableFileCounts $tables = null,
     ) {
     }
 
@@ -128,7 +140,23 @@ final readonly class ChatRunFileTools
             $head .= " Pass offset {$end} to read on.";
         }
 
-        return ChatToolResult::text($head."\n\n".mb_substr($text, $offset, $end - $offset));
+        return ChatToolResult::text($head."\n\n".mb_substr($text, $offset, $end - $offset).$this->counts($file, $text, $offset, $length > self::SLICE));
+    }
+
+    /** The server's counts on the first slice of a table, and the rule for a file the run does not see whole. */
+    private function counts(File $file, string $text, int $offset, bool $inParts): string
+    {
+        $partly = $inParts || TableFileCounts::partly($text);
+        $counted = null !== $this->tables && ($partly || 0 === $offset) ? $this->tables->counted($file, $text) : [];
+        $out = '';
+        if ([] !== $counted && 0 === $offset) {
+            $out .= "\n\n".self::COUNTED_HEADING."\n".implode("\n\n", $counted)."\n\n".self::COUNTED_RULE;
+        }
+        if ($partly) {
+            $out .= "\n\n".self::PARTS_RULE.([] !== $counted && 0 !== $offset ? ' '.self::COUNTED_FIRST : '');
+        }
+
+        return $out;
     }
 
     /** @param array<string, mixed> $args */
