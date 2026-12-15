@@ -137,8 +137,8 @@ final readonly class DocumentEditCoordinator
         }
 
         if (!$session->hasMutations()) {
-            if (self::holdsNoAnswer($loopResult->content)) {
-                $this->logger->warning('DocumentEditCoordinator: the model changed nothing and sent no text or an envelope without a file, falling back');
+            if (!$loopResult->finished || self::holdsNoAnswer($loopResult->content)) {
+                $this->logger->warning('DocumentEditCoordinator: the tool loop ended without a change and without an answer, falling back');
 
                 return null;
             }
@@ -410,8 +410,8 @@ final readonly class DocumentEditCoordinator
     /**
      * A limit ended the loop while the model still added blocks to a new Word
      * file. It would look finished and miss the rest, so the classic envelope
-     * writes the whole document in one answer. Other kinds stay as far as they
-     * got: the envelope has no charts for a workbook.
+     * writes the whole document in one answer. Only Word: the envelope has no
+     * charts for a workbook, and a deck takes few steps.
      */
     private static function isHalfAWordFile(ChatToolLoopResult $result, DocumentSession $session): bool
     {
@@ -419,13 +419,14 @@ final readonly class DocumentEditCoordinator
     }
 
     /**
-     * What the chat says about the file. Without a note from the model, a new
-     * file shows the chat's own sentence in the person's language: the summary
-     * lists English step names.
+     * What the chat says about the file. The closing answer is prose or, when
+     * the provider was also given the envelope schema, an envelope with the
+     * note in it. Without either, a new file shows the chat's own sentence in
+     * the person's language: the summary lists English step names.
      */
     private static function replyText(string $said, ?File $newFile, string $summary): string
     {
-        $note = FileGenerationEnvelope::hasSignature($said) ? '' : trim($said);
+        $note = FileGenerationEnvelope::hasSignature($said) ? FileGenerationEnvelope::changeNote($said) : trim($said);
         if (null !== $newFile) {
             return FileGenerationEnvelope::storedReply($newFile->getFileName(), $note);
         }

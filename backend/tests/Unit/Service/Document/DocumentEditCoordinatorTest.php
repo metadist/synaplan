@@ -334,20 +334,35 @@ final class DocumentEditCoordinatorTest extends TestCase
      * The step names are English and meant for the model. Without a closing
      * sentence the chat shows its own "file is ready" in the person's language.
      */
-    public function testANewFileWithoutAClosingSentenceIsShownWithoutTheStepNames(): void
+    #[DataProvider('closingAnswers')]
+    public function testANewFileIsShownWithTheModelsNoteAndNeverWithTheStepNames(string $said, string $shown): void
     {
         $loop = $this->createStub(ChatToolLoop::class);
-        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session): ChatToolLoopResult {
+        $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session) use ($said): ChatToolLoopResult {
             unset($messages);
-            $session->record((new InsertBlockTool())->execute($session, ['type' => 'paragraph', 'text' => 'Berlin is the capital.']));
+            $session->record((new SetCellsTool())->execute($session, ['sheet' => 'Sheet1', 'cells' => [['address' => 'A1', 'value' => 'Berlin']]]));
 
-            return new ChatToolLoopResult('', $session);
+            return new ChatToolLoopResult($said, $session);
         });
+        $message = $this->wordRequest();
+        $message->setText('Make an Excel file about Berlin.');
 
-        $result = $this->storing($loop)->run([], $this->wordRequest(), []);
+        $result = $this->storing($loop)->run([], $message, []);
 
-        self::assertNotNull($result);
-        self::assertSame('__FILE_GENERATED__:document.docx', $result->content);
+        self::assertSame($shown, $result?->content);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function closingAnswers(): iterable
+    {
+        yield 'nothing' => ['', '__FILE_GENERATED__:workbook.xlsx'];
+        yield 'a sentence' => ['Die Tabelle ist fertig.', "__FILE_GENERATED__:workbook.xlsx\n\nDie Tabelle ist fertig."];
+        yield 'the envelope with a note' => [
+            '{"BFILEPATH":"berlin.xlsx","BFILETEXT":"","BSUMMARY":"Die Tabelle ist fertig.","BEXPORT":null}',
+            "__FILE_GENERATED__:workbook.xlsx\n\nDie Tabelle ist fertig.",
+        ];
     }
 
     /**
@@ -384,6 +399,15 @@ final class DocumentEditCoordinatorTest extends TestCase
     {
         yield 'an envelope with an empty body' => ['{"BFILEPATH":"offer.docx","BFILETEXT":"","BSUMMARY":"I will use the document tools.","BEXPORT":null}'];
         yield 'nothing' => [" \n"];
+    }
+
+    /** Every step was refused until the rounds ran out: "I'll write it now" is no answer. */
+    public function testALimitWithoutAnyChangeIsLeftToTheOneShotWay(): void
+    {
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static fn (array $messages, DocumentSession $session): ChatToolLoopResult => new ChatToolLoopResult('I will write the offer now.', $session, finished: false));
+
+        self::assertNull($this->storingNothing($loop)->run([], $this->wordRequest(), []));
     }
 
     public function testAnEnvelopeWithAFileIsStillTheAnswer(): void
