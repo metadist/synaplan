@@ -217,6 +217,7 @@ final class RequestedFolderDeliveryTest extends TestCase
             // As the form creates it: one entry for "Nextcloud / ownCloud".
             'neutral' => $this->connection(4, 'files.example.net folder (sam)', ['channel' => 'nextcloud', 'base_url' => 'https://files.example.net']),
             'folder' => $this->connection(5, 'Archive', ['channel' => 'folder', 'base_url' => 'https://dav.example.org']),
+            'dav address' => $this->connection(7, 'b.example.org folder (sam)', ['channel' => 'opencloud', 'base_url' => 'https://b.example.org/remote.php/webdav']),
             'second' => $this->connection(6, 'a.example.org folder (sam)', ['channel' => 'nextcloud-2', 'base_url' => 'https://a.example.org']),
         ];
 
@@ -237,6 +238,13 @@ final class RequestedFolderDeliveryTest extends TestCase
         yield 'the target, not the source' => ['take the logo from my Nextcloud and save it to my Dropbox', ['nextcloud', 'dropbox'], 1];
         yield 'the target, not the topic' => ['Lege in meiner Dropbox ein Bild mit dem Nextcloud-Logo ab', ['nextcloud', 'dropbox'], 1];
         yield 'a cloud that is ruled out' => ['save it to my Dropbox, not to Nextcloud', ['nextcloud', 'dropbox'], 1];
+        yield 'the target, then the source' => ['Lege das Bild in meine Dropbox. Das Logo liegt in meiner Nextcloud.', ['nextcloud', 'dropbox'], 1];
+        yield 'the target, then a cloud without a folder here' => ['Save it to my Dropbox. The original is on Google Drive.', ['dropbox'], 1];
+        yield 'the target right before the topic' => ['Save to Dropbox the Nextcloud logo', ['dropbox'], 1];
+        yield 'the source, then a folder of the target' => ['Nimm das Logo in meiner Nextcloud und lege das Bild im Dropbox-Ordner ab', ['nextcloud', 'dropbox'], 1];
+        yield 'one ruled out before the target' => ['Lege es nicht in Nextcloud sondern Dropbox', ['nextcloud', 'dropbox'], 1];
+        yield 'one ruled out, then the place' => ['Save it not to Nextcloud but to my Dropbox', ['nextcloud', 'dropbox'], 1];
+        yield 'a cloud of their own' => ['Save it to a folder on my own cloud', ['nextcloud'], null];
         yield 'no word before the cloud' => ["Nextcloud'a kaydet", ['dropbox', 'nextcloud'], 2];
         yield 'the first of two Nextclouds' => ['save it to my Nextcloud', ['second', 'nextcloud'], 2];
         yield 'the second by its channel name' => ['save it to nextcloud-2', ['nextcloud', 'second'], 6];
@@ -246,6 +254,7 @@ final class RequestedFolderDeliveryTest extends TestCase
         yield 'a Nextcloud is not an ownCloud' => ['save it to my ownCloud', ['nextcloud'], 'owncloud'];
         yield 'the product of this folder is unknown' => ['save it to my Nextcloud', ['dropbox', 'folder'], 5];
         yield 'an unknown WebDAV folder is no Dropbox' => ['save it to my Dropbox', ['folder'], 'dropbox'];
+        yield 'the WebDAV folder before an address with that word' => ['save it to my WebDAV folder', ['dav address', 'folder'], 5];
         yield 'any WebDAV folder' => ['save it to my WebDAV folder', ['dropbox', 'nextcloud'], 2];
         yield 'Dropbox is no WebDAV folder' => ['save it to my WebDAV folder', ['dropbox'], 'webdav'];
         yield 'no cloud named' => ['save it to my folder', ['dropbox'], null];

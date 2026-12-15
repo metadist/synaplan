@@ -27,7 +27,7 @@ final readonly class RequestedFolderDelivery
     private const FOLDER_TYPES = ['webdav', Connection::TYPE_DROPBOX];
 
     /** Also clouds that take no files here: naming one must not send the file to another. */
-    private const CLOUD_NAMES = '(?<cloud>(?:next\s?cloud|own\s?cloud|open\s?cloud|dropbox|webdav|one\s?drive|google\s?drive)(?:-\d{1,2}(?!\d))?)';
+    private const CLOUD_NAMES = '(?<cloud>(?:next\s?cloud|owncloud|opencloud|dropbox|webdav|one\s?drive|google\s?drive|icloud|sharepoint)(?:-\d{1,2}(?!\d))?)';
 
     private const WEBDAV_CLOUDS = ['nextcloud', 'owncloud', 'opencloud', 'webdav'];
 
@@ -103,14 +103,18 @@ final readonly class RequestedFolderDelivery
      */
     private static function cloudNamedIn(string $text): ?string
     {
-        $words = '(?:\p{L}+\s+)';
-        // "Save it to my Dropbox, not to Nextcloud"
-        $text = (string) preg_replace('/\b(?:not|nicht|no|pas)\s+'.$words.'{0,3}'.self::CLOUD_NAMES.'/iu', ' ', $text);
-        // "Put the logo of my Nextcloud into my Dropbox": the place counts, not the topic.
-        $found = preg_match_all('/\b(?:to|into|in|on|auf|nach|en|a\s+mi|dans|sur)\s+'.$words.'{0,2}'.self::CLOUD_NAMES.'/iu', $text, $named)
-            ?: preg_match_all('/'.self::CLOUD_NAMES.'/iu', $text, $named);
+        // The first place after the verb: "save it to my Dropbox, the original
+        // is in my Nextcloud". "Not to Nextcloud" is no place.
+        $place = '(?<!\bnot\s|\bnicht\s)\b(?:to|into|in|on|im|ins|auf|nach|en|a\s+mi|dans|sur)\s+(?:\p{L}+\s+){0,2}?'.self::CLOUD_NAMES;
+        if (1 === preg_match('/\b(?:save|put|store|upload|lege|speicher|guarda)\b.*?'.$place.'/isu', $text, $named)) {
+            $cloud = $named['cloud'];
+        } elseif (preg_match_all('/'.self::CLOUD_NAMES.'/iu', $text, $named)) {
+            $cloud = $named['cloud'][array_key_last($named['cloud'])];
+        } else {
+            return null;
+        }
 
-        return $found ? mb_strtolower((string) preg_replace('/\s+/', '', $named['cloud'][array_key_last($named['cloud'])])) : null;
+        return mb_strtolower((string) preg_replace('/\s+/', '', $cloud));
     }
 
     /**
@@ -127,7 +131,7 @@ final readonly class RequestedFolderDelivery
         return match (true) {
             $key === $cloud => 0,
             1 === preg_match('/-\d+$/', $cloud) => null,
-            $product === $cloud, str_contains($label, $cloud) => 1,
+            $product === $cloud, 'webdav' !== $cloud && str_contains($label, $cloud) => 1,
             Connection::TYPE_DROPBOX === $connection->getType(), !in_array($cloud, self::WEBDAV_CLOUDS, true) => null,
             // The form stores an ownCloud folder as `nextcloud`.
             'owncloud' === $cloud && 'nextcloud' === $product && !str_contains($label, 'nextcloud') => 2,
