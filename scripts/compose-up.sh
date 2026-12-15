@@ -13,8 +13,8 @@
 #   3. every remaining service (memories, spoken answers, office files,
 #      dev tools, and the worker, which waits for a healthy backend)
 #
-# Worker and scheduler stay in step 3 on purpose. They use the backend
-# image, which step 2 already built, and they wait until the backend is
+# Worker and scheduler stay in step 3 on purpose. Their images reuse the
+# layers step 2 already built, and they wait until the backend is
 # healthy. Putting them in step 2 would hold step 3's downloads until that
 # health check passed.
 #
@@ -83,6 +83,11 @@ esac
 load_synaplan_ports "$env_file"
 "${root}/scripts/check-project-env.sh" "$env_file" "$@"
 frontend_port="${SYNAPLAN_FRONTEND_PORT:-5173}"
+
+# Docker 29 adds a build record with a timestamp to every image. The backend
+# image would then look new in step 3, and Compose would replace the backend in
+# the middle of its first start.
+export BUILDX_NO_DEFAULT_ATTESTATIONS=1
 
 echo "Starting the status page (http://localhost:${frontend_port})…"
 docker compose "$@" up -d frontend
