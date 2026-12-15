@@ -80,7 +80,7 @@ final class AgentDefinitionValidator
 
     /**
      * Catalog keys are `service:providerId:tag` as built by
-     * {@see \App\Service\Iam\Policy\GroupPolicyService::catalogKey()}:
+     * {@see \App\Model\ModelCatalog::keyOf()}:
      * colons inside providerId become dashes, but `/` and `@` stay
      * (`groq:openai/gpt-oss-120b:chat`, `cloudflare:@cf/baai/bge-m3:vectorize`).
      */

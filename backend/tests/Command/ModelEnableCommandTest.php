@@ -61,8 +61,9 @@ class ModelEnableCommandTest extends TestCase
 
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
         $this->assertStringContainsString('Enabled 1 model(s)', $this->commandTester->getDisplay());
-        $this->assertCount(1, $this->statements);
+        $this->assertCount(2, $this->statements);
         $this->assertStringContainsString('INSERT INTO BMODELS', $this->statements[0]);
+        $this->assertStringContainsString('UPDATE BMODELS SET BCATALOGKEY = ?', $this->statements[1]);
     }
 
     public function testEnableExistingModelRestoresVisibilityFlagsOnly(): void
@@ -86,7 +87,8 @@ class ModelEnableCommandTest extends TestCase
 
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
         $this->assertStringContainsString('Enabled 2 model(s)', $this->commandTester->getDisplay());
-        $this->assertCount(2, $this->statements);
+        // An insert and the statement that gives the row its key, per model.
+        $this->assertCount(4, $this->statements);
     }
 
     public function testEnableGroupedKeyEnablesAllVariants(): void
@@ -114,7 +116,7 @@ class ModelEnableCommandTest extends TestCase
 
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
         $this->assertStringContainsString("Enabled $expected model(s)", $this->commandTester->getDisplay());
-        $this->assertCount($expected, $this->statements);
+        $this->assertCount(2 * $expected, $this->statements);
     }
 
     public function testEnableByProviderAndExplicitKeyDeduplicates(): void
@@ -132,7 +134,7 @@ class ModelEnableCommandTest extends TestCase
         ));
 
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
-        $this->assertCount($expected, $this->statements, 'the explicit key must not be enabled twice');
+        $this->assertCount(2 * $expected, $this->statements, 'the explicit key must not be enabled twice');
     }
 
     public function testEnableRetiredModelIsSkipped(): void

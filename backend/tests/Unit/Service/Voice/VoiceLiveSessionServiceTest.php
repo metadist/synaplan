@@ -28,6 +28,7 @@ use App\Service\Voice\VoiceLiveSocketUrl;
 use App\Service\Voice\VoiceLiveTicketService;
 use App\Service\Voice\VoiceLiveUsageService;
 use App\Service\Voice\VoiceTranscriptWriter;
+use App\Tests\Support\CatalogKeyModels;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -119,7 +120,7 @@ final class VoiceLiveSessionServiceTest extends TestCase
             (new \ReflectionProperty(Model::class, 'id'))->setValue($model, $id);
             $rows[] = $model;
         }
-        $models = $this->createStub(ModelRepository::class);
+        $models = CatalogKeyModels::storedReferences($this->createStub(ModelRepository::class));
         $models->method('findActiveByTag')->willReturn($rows);
 
         return $models;
@@ -167,7 +168,7 @@ final class VoiceLiveSessionServiceTest extends TestCase
             $this->createStub(VoiceLiveDelegationService::class),
             $this->createStub(VoiceTranscriptWriter::class),
             new VoiceLiveInstructions(),
-            $models ?? $this->createStub(ModelRepository::class),
+            $models ?? CatalogKeyModels::storedReferences($this->createStub(ModelRepository::class)),
             $keys,
             $config ?? $this->createStub(ConfigRepository::class),
             $this->createStub(MessageRepository::class),

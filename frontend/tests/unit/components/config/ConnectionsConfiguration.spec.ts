@@ -255,6 +255,148 @@ describe('ConnectionsConfiguration', () => {
     expect(mockTest).toHaveBeenCalledWith('1')
   })
 
+  describe('editing a cloud connection', () => {
+    const NEXTCLOUD = 'https://cloud.example.com/remote.php/dav/files/ada'
+    const OPENCLOUD = 'https://cloud.example.com/remote.php/webdav'
+    const OTHER = 'https://dav.example.com/storage/ada'
+    const CALENDAR = 'https://cloud.example.com/remote.php/dav/calendars/ada/work'
+
+    type Stored = { type?: string; base_url: string; channel?: string; username?: string }
+
+    const openForm = async ({ type = 'webdav', ...config }: Stored) => {
+      const dav = connection({
+        id: '1',
+        type,
+        name: 'Cloud',
+        config: { username: 'ada', ...config },
+      })
+      mockList.mockResolvedValue([dav])
+      mockUpdate.mockResolvedValue(dav)
+      mockTest.mockResolvedValue({ connection: dav, succeeded: true, error: null, account: 'ada' })
+
+      const wrapper = await mountPage('dav')
+      await wrapper.get('[data-testid="btn-edit-connection"]').trigger('click')
+      return wrapper
+    }
+
+    /** Edits one stored connection and returns the config the save sends. */
+    const saveEdited = async (
+      stored: Stored,
+      fields: Record<string, string>
+    ): Promise<Record<string, unknown>> => {
+      const wrapper = await openForm(stored)
+      for (const [field, value] of Object.entries(fields)) {
+        await wrapper.get(`[data-testid="connection-edit-${field}"]`).setValue(value)
+      }
+      await wrapper.get('[data-testid="connection-edit-form"]').trigger('submit')
+      await flushPromises()
+
+      return mockUpdate.mock.calls[0][1].config
+    }
+
+    it.each([
+      ['OpenCloud', { base_url: OPENCLOUD, channel: 'opencloud' }],
+      ['another WebDAV server', { base_url: OTHER, channel: 'folder' }],
+      ['OpenCloud without a stored channel', { base_url: OPENCLOUD }],
+      ['another WebDAV server without a stored channel', { base_url: OTHER }],
+      [
+        'Nextcloud with a login that is not the user in the address',
+        { base_url: NEXTCLOUD, channel: 'folder', username: 'ada@example.com' },
+      ],
+      ['a calendar', { type: 'caldav', base_url: CALENDAR, channel: 'calendar' }],
+    ])('keeps address and login of %s on a rename', async (_label, stored) => {
+      const config = await saveEdited(stored, { name: 'Work files' })
+
+      expect(config.base_url).toBe(stored.base_url)
+      expect(config.username).toBe('username' in stored ? stored.username : 'ada')
+    })
+
+    it.each([
+      [
+        'Nextcloud',
+        { base_url: NEXTCLOUD, channel: 'nextcloud' },
+        { server: 'https://new.example.com/' },
+        'https://new.example.com/remote.php/dav/files/ada',
+      ],
+      [
+        'OpenCloud',
+        { base_url: OPENCLOUD, channel: 'opencloud-2' },
+        { server: 'https://new.example.com/' },
+        'https://new.example.com/remote.php/webdav',
+      ],
+      [
+        'another WebDAV server',
+        { base_url: OTHER, channel: 'folder' },
+        { server: 'https://new.example.com/storage/ada' },
+        'https://new.example.com/storage/ada',
+      ],
+      [
+        'a calendar',
+        {
+          type: 'caldav',
+          base_url: CALENDAR,
+          channel: 'calendar',
+          username: 'ada@example.com',
+        },
+        { server: 'https://new.example.com', calendar: 'home' },
+        'https://new.example.com/remote.php/dav/calendars/ada/home',
+      ],
+    ])('keeps the address form of %s on a new server', async (_label, stored, fields, expected) => {
+      expect((await saveEdited(stored, fields)).base_url).toBe(expected)
+    })
+
+    it.each([
+      ['Nextcloud', NEXTCLOUD, 'nextcloud', 'https://cloud.example.com/remote.php/dav/files/grace'],
+      ['OpenCloud', OPENCLOUD, 'opencloud', OPENCLOUD],
+      ['another WebDAV server', OTHER, 'folder', OTHER],
+      ['a Nextcloud address typed in full', NEXTCLOUD, 'folder-2', NEXTCLOUD],
+    ])('changes the user of %s', async (_label, base_url, channel, expected) => {
+      const config = await saveEdited({ base_url, channel }, { username: 'grace' })
+
+      expect(config.username).toBe('grace')
+      expect(config.base_url).toBe(expected)
+    })
+
+    it.each([
+      ['Nextcloud', NEXTCLOUD, 'nextcloud', 'https://cloud.example.com', 'Server address'],
+      ['OpenCloud', OPENCLOUD, 'opencloud', 'https://cloud.example.com', 'Server address'],
+      ['a typed address', NEXTCLOUD, 'folder', NEXTCLOUD, 'WebDAV address (full URL)'],
+      [
+        'an address an earlier edit damaged',
+        `${OPENCLOUD}/remote.php/dav/files/ada`,
+        'opencloud',
+        `${OPENCLOUD}/remote.php/dav/files/ada`,
+        'WebDAV address (full URL)',
+      ],
+    ])('shows %s the way it was entered', async (_label, base_url, channel, shown, label) => {
+      const wrapper = await openForm({ base_url, channel })
+      const field = wrapper.get('[data-testid="connection-edit-server"]')
+
+      expect((field.element as HTMLInputElement).value).toBe(shown)
+      expect(field.element.closest('label')?.textContent).toContain(label)
+    })
+
+    it('lets the user correct an address an earlier edit damaged', async () => {
+      const config = await saveEdited(
+        { base_url: `${OPENCLOUD}/remote.php/dav/files/ada`, channel: 'opencloud' },
+        { server: OPENCLOUD }
+      )
+
+      expect(config.base_url).toBe(OPENCLOUD)
+    })
+
+    it('saves the calendar it shows when the stored address names none', async () => {
+      const config = await saveEdited(
+        { type: 'caldav', base_url: 'https://cloud.example.com/remote.php/dav/calendars/ada/' },
+        {}
+      )
+
+      expect(config.base_url).toBe(
+        'https://cloud.example.com/remote.php/dav/calendars/ada/personal'
+      )
+    })
+  })
+
   it('turns the callback result into a message and clears it from the URL', async () => {
     route.query = { m365: 'error', reason: 'access_denied' }
     await mountPage()

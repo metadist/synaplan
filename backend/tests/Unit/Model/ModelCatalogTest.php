@@ -368,19 +368,71 @@ class ModelCatalogTest extends TestCase
         $this->assertNotSame(ModelCatalog::identity($row), ModelCatalog::identity(array_merge($row, ['tag' => 'pic2text'])));
     }
 
+    /**
+     * BMODELS.BCATALOGKEY is unique and 191 characters wide: every catalog
+     * row needs a key of its own that fits, and that key finds that row.
+     */
+    public function testEveryCatalogRowHasAKeyOfItsOwn(): void
+    {
+        $keys = [];
+        foreach (ModelCatalog::all() as $row) {
+            $key = ModelCatalog::key($row);
+            $this->assertArrayNotHasKey($key, $keys, "{$key} names two catalog rows");
+            $this->assertLessThanOrEqual(191, strlen($key), $key);
+            $this->assertSame([$row], ModelCatalog::find($key));
+            $keys[$key] = true;
+        }
+    }
+
+    public function testTheKeyIsLowerCaseWithTheColonsOfTheProviderIdAsDashes(): void
+    {
+        $this->assertSame('ollama:qwen3-8b:chat', ModelCatalog::keyOf('Ollama', 'qwen3:8b', 'CHAT'));
+        $this->assertSame('ollama:qwen3-8b', ModelCatalog::shortKeyOf('Ollama', 'qwen3:8b'));
+        $this->assertSame('ollama:qwen3-8b:chat', ModelCatalog::key(['service' => 'Ollama', 'providerId' => 'qwen3:8b', 'tag' => 'chat']));
+    }
+
     public function testEnableInsertsMissingModel(): void
     {
         $connection = $this->createMock(Connection::class);
         $connection->method('fetchOne')->willReturn(false);
         $model = ModelCatalog::find('groq:qwen/qwen3.6-27b:chat')[0];
 
-        // @phpstan-ignore-next-line
-        $connection
-            ->expects($this->once())
-            ->method('executeStatement')
-            ->with($this->stringContains('INSERT INTO BMODELS'));
+        $statements = [];
+        $connection->method('executeStatement')
+            ->willReturnCallback(static function (string $sql, array $params = []) use (&$statements): int {
+                $statements[] = [$sql, $params];
+
+                return 1;
+            });
 
         ModelCatalog::enable($connection, $model);
+
+        $this->assertCount(2, $statements);
+        $this->assertStringContainsString('INSERT INTO BMODELS', $statements[0][0]);
+        $this->assertSame(['UPDATE BMODELS SET BCATALOGKEY = ? WHERE BID = ?', [ModelCatalog::key($model), $model['id']]], $statements[1]);
+    }
+
+    /**
+     * Two writers adding the same model under free ids both insert a row;
+     * the unique key lets one of them keep it. The other one's row must go
+     * with its refused key, not stay behind as a keyless copy.
+     */
+    public function testARefusedKeyTakesItsInsertedRowWithIt(): void
+    {
+        $connection = $this->createMock(Connection::class);
+        $connection->method('lastInsertId')->willReturn('900');
+        $connection->expects($this->once())->method('beginTransaction');
+        $connection->expects($this->never())->method('commit');
+        $connection->expects($this->once())->method('rollBack');
+        $connection->method('executeStatement')->willReturnCallback(
+            static fn (string $sql): int => str_contains($sql, 'BCATALOGKEY')
+                ? throw new \RuntimeException('Duplicate entry for key uniq_bmodels_catalogkey') : 1,
+        );
+        $model = ModelCatalog::find('groq:qwen/qwen3.6-27b:chat')[0];
+
+        $this->expectExceptionMessage('uniq_bmodels_catalogkey');
+
+        ModelCatalog::insert($connection, array_merge($model, ['id' => null]));
     }
 
     public function testEnableExistingModelRestoresVisibilityFlagsToCatalogValues(): void
@@ -397,7 +449,7 @@ class ModelCatalogTest extends TestCase
             ->method('executeStatement')
             ->with(
                 'UPDATE BMODELS SET BACTIVE = ?, BSELECTABLE = ? WHERE BID = ?',
-                [$model['active'], $model['selectable'], $model['id']]
+                [$model['active'], $model['selectable'], 42]
             );
 
         ModelCatalog::enable($connection, $model);
@@ -421,7 +473,7 @@ class ModelCatalogTest extends TestCase
             ->method('executeStatement')
             ->with(
                 'UPDATE BMODELS SET BACTIVE = 0, BSELECTABLE = 0 WHERE BID = ?',
-                [$model['id']]
+                [42]
             );
 
         ModelCatalog::disable($connection, $model);
@@ -430,8 +482,8 @@ class ModelCatalogTest extends TestCase
     public function testDisableInsertsMissingRowSoTheDeactivationSurvivesReseed(): void
     {
         $connection = $this->createMock(Connection::class);
-        // Not there, id free, then there after the insert.
-        $connection->method('fetchOne')->willReturnOnConsecutiveCalls(false, false, '42');
+        // No row with its key, and the catalog's id is free.
+        $connection->method('fetchOne')->willReturn(false);
         $model = ModelCatalog::find('groq:qwen/qwen3.6-27b:chat')[0];
 
         $statements = [];
@@ -444,9 +496,10 @@ class ModelCatalogTest extends TestCase
 
         ModelCatalog::disable($connection, $model);
 
-        $this->assertCount(2, $statements);
+        $this->assertCount(3, $statements);
         $this->assertStringContainsString('INSERT INTO BMODELS', $statements[0]);
-        $this->assertStringContainsString('UPDATE BMODELS SET BACTIVE = 0, BSELECTABLE = 0', $statements[1]);
+        $this->assertStringContainsString('UPDATE BMODELS SET BCATALOGKEY = ?', $statements[1]);
+        $this->assertStringContainsString('UPDATE BMODELS SET BACTIVE = 0, BSELECTABLE = 0', $statements[2]);
         foreach ($statements as $sql) {
             $this->assertStringNotContainsString('DELETE', $sql);
         }

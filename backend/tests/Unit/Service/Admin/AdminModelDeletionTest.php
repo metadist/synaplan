@@ -23,6 +23,7 @@ use App\Service\Admin\ModelImportService;
 use App\Service\Admin\ModelSqlValidator;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\ModelConfigService;
+use App\Tests\Support\CatalogKeyModels;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 
@@ -138,9 +139,6 @@ final class AdminModelDeletionTest extends TestCase
         $removed = [];
         $policy = $this->createStub(GroupPolicyService::class);
         $policy->method('isModelAllowed')->willReturn(true);
-        $policy->method('modelIdFromStored')->willReturnCallback(
-            static fn (string $raw): ?int => 'groq:old:chat' === $raw ? 5 : null,
-        );
 
         $result = $this->delete($gone, [$row], [$gone, $next], $removed, policy: $policy);
 
@@ -363,7 +361,8 @@ final class AdminModelDeletionTest extends TestCase
         ?ProviderRegistry $providers = null,
         ?HttpRerankAdapter $rerank = null,
     ): array {
-        $models = $this->createStub(ModelRepository::class);
+        $models = CatalogKeyModels::storedReferences($this->createStub(ModelRepository::class));
+        $models->method('findIdByCatalogKey')->willReturnCallback(static fn (string $key): ?int => 'groq:old:chat' === $key ? (int) $gone->getId() : null);
         $models->method('find')->willReturn($gone);
         $models->method('findBy')->willReturn($catalog);
 
