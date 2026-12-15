@@ -262,7 +262,8 @@ services:
       # Piper is a profile on this file and a default service everywhere else.
       # Readiness uses the platform to say "off" with COMPOSE_PROFILES=tts.
       SYNAPLAN_PLATFORM: minimal
-      # APP_SECRET loaded from backend/.env (env_file above)
+      # APP_SECRET comes from backend/.env (env_file above), or from the
+      # backend/.env.local the entrypoint writes when none is set.
       APP_URL: http://localhost:${SYNAPLAN_BACKEND_PORT:-8000}
       PLUGINS_DIR: /plugins
       FRONTEND_URL: http://localhost:${SYNAPLAN_FRONTEND_PORT:-5173}
@@ -413,7 +414,8 @@ services:
   # messenger:consume bug, and recycles hourly (--time-limit) to bound Doctrine
   # EM growth. Cloud-AI variant: no Ollama, no Whisper models.
   worker:
-    image: ghcr.io/metadist/synaplan:latest
+    # No image name: with the one of the backend, each build would replace the
+    # image of the others and `make up` would recreate the backend every time.
     # Build the same lightweight `dev` stage as the backend (base + phpredis).
     # The worker bind-mounts ./backend and consumes Redis Streams via
     # messenger:consume, which needs phpredis at runtime. Application source
@@ -502,7 +504,6 @@ services:
   # APP_ENV matches the backend: RedisService namespaces keys per env, so a
   # different env would reap a different key space.
   scheduler:
-    image: ghcr.io/metadist/synaplan:latest
     pull_policy: build
     build:
       context: .
@@ -598,12 +599,25 @@ services:
     command: -h 0.0.0.0 -p 9998
     ports:
       - "${SYNAPLAN_BIND:-127.0.0.1}:${SYNAPLAN_TIKA_PORT:-9999}:9998"
+    # The image has no curl or wget, see docker-compose.yml.
     healthcheck:
-      test: ["CMD", "sh", "-c", "wget -qO- http://localhost:9998/version >/dev/null 2>&1 || exit 1"]
+      test:
+        - "CMD"
+        - "bash"
+        - "-c"
+        - |
+          T0=$$EPOCHREALTIME
+          exec 3<>/dev/tcp/localhost/9998 || exit 1
+          printf 'GET /version HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          read -r status <&3
+          ms=$$(awk -v a="$$T0" -v b="$$EPOCHREALTIME" 'BEGIN{printf "%.0f",(b-a)*1000}')
+          echo "tika probe: $${status%$$'\r'} ($${ms} ms)"
+          [[ "$$status" == *"200 OK"* ]] || exit 1
+          [ "$$ms" -lt 3000 ] || exit 1
       interval: 30s
       timeout: 10s
       retries: 5
-      start_period: 20s
+      start_period: 60s
     restart: unless-stopped
     networks:
       - synaplan-network

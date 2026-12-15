@@ -1125,6 +1125,27 @@ jobs:
         # violations that predate the gate and may only shrink.
         run: composer deptrac
 
+      # A new checkout starts with `make up` and no backend/.env. Every setting
+      # without a default must then come from the compose file, in each service
+      # that runs the application. The one exception is APP_SECRET, which the
+      # entrypoint writes. Keep this after the steps that need .env: it empties
+      # the file.
+      - name: Check that a new checkout has every required setting
+        run: |
+          set -euo pipefail
+          : > backend/.env
+          for file in docker-compose.yml docker-compose-minimal.yml; do
+            docker compose -f "$file" config --format json > /tmp/stack.json
+            services="$(jq -er '.services | to_entries[] | select(.value.environment.DATABASE_WRITE_URL) | .key' /tmp/stack.json)"
+            for service in $services; do
+              echo "$file: $service"
+              jq -j --arg s "$service" '.services[$s].environment | to_entries[] | "\(.key)=\(.value // "")\u0000"' /tmp/stack.json > /tmp/service-env
+              mapfile -d '' -t settings < /tmp/service-env
+              env -i PATH="$PATH" HOME="$HOME" "${settings[@]}" APP_SECRET=ci-only \
+                php -d memory_limit=1G backend/bin/console lint:container --resolve-env-vars
+            done
+          done
+
       - name: Stop the rest of this run
         if: failure()
         env:
