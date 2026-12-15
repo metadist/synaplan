@@ -3511,7 +3511,45 @@ store now asks only for a signed-in person.
 
 **Known limits**
 
-- A guest who signs up does not keep the guest chat yet (§0 #210, its own
-  pull request next).
+- A guest who signs up keeps the guest chat since #3738 (§0 #210, the next
+  section).
 - With the loop on for admins only, a guest keeps today's path.
 
+## 2026-12-14 — guest chat kept at sign-in
+
+§0 #210, #3738. Every sign-in in a browser that holds an open guest chat
+moves the chat into that account: password sign-in, a new account after the
+mail check, Google, and the mail link. Impersonation never claims.
+
+- `POST /api/v1/chats/guest-claim` (member only) moves the chat, its
+  messages, the guest's files attached to them, its runs and its rolling
+  summary in one transaction under a row lock on the guest session. Each
+  row moves only while it still belongs to the shared guest account.
+- While an answer is still being written (a classic stream, or a queued or
+  running run) it answers 409 and moves nothing; the browser tries again
+  every 5 s for two minutes and says that the chat moves once it is done.
+  A run waiting for the person moves with the chat.
+- The guest session lets go of the chat but stays counted until it
+  expires: a sign-in never gives the address its free messages back.
+- The waiting entry is bound to the account that signed in; another
+  account signing in later receives nothing. After a wait the kept chat
+  does not replace a chat the person is working in; the notice offers
+  "Open chat".
+
+**Walk on the stack (signed out, then signed in):**
+
+| Case | Result |
+| --- | --- |
+| Guest chat, then sign in with an existing account | taken over, opened and listed, notice shown |
+| Guest chat, then a new account (sign up, mail link, sign in) | the same; a follow-up answer uses the earlier messages |
+| Sign in while the guest answer still streams | 409 first; taken over 12 s later with the full answer |
+| Old guest session after the takeover | `GET /api/v1/guest/messages/{id}` gives 404 |
+| Same session again, or a random id | 404 |
+| Malformed or empty body / not signed in | 400 / 401 |
+| Another account opens the taken chat | 403; its own list unchanged, no notice |
+| Free messages after the takeover | unchanged |
+
+**Found on the way and fixed in the same pull request:** the notice showed
+its raw key, because the key sat outside the `chat` object and the chat
+texts were not yet loaded on the sign-in page; the widget build then missed
+the namespace loader in its i18n stand-in.

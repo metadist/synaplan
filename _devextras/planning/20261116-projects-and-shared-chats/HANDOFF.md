@@ -5,9 +5,9 @@ everything below it; inside it, "Update 2026-12-14" wins, then "Update
 2026-12-11", then "Update 2026-12-10". Merged since 2026-12-10: PJ81
 (#3653), PJ82 (#3657), PJ76 (#3659, #3672), PJ77 (#3674), PJ86 parts 1
 to 5b (#3685, #3694, #3717, #3719, #3723) and the project separation of
-the knowledge search (#3720), PJ86 part 6 (#3726), PJ83 (#3732). PJ84
-is in review; the next step is the guest chat kept at sign-up (§0 #210),
-then PJ78.**
+the knowledge search (#3720), PJ86 part 6 (#3726), PJ83 (#3732), PJ84
+(#3736) and the guest chat kept at sign-in (#3738, §0 #210). The next
+step is PJ78.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -81,11 +81,10 @@ model gets no memory tool. Every row of the ledger is closed.
 
 PJ83 is merged (#3732, §0 #207, #208, `STATUS.md`, "PJ83"): an
 incognito chat runs on the loop and lives only in the tab and in Redis.
-PJ84 is built (§0 #209, `STATUS.md`, "PJ84"): a guest's turn runs on the
-loop, reached only with the guest's own session. Next: the guest chat
-kept at sign-up (§0 #210, its own pull request, with a test that no other
-account can take the chat over) → PJ78 → PJ80 → PJ10 → PJ79 → PJ85, then
-PJ53.
+PJ84 is merged (#3736, §0 #209, `STATUS.md`, "PJ84"): a guest's turn
+runs on the loop, reached only with the guest's own session. A guest keeps
+the guest chat at sign-in (#3738, §0 #210, `STATUS.md`, "guest chat kept
+at sign-in"). Next: PJ78 → PJ80 → PJ10 → PJ79 → PJ85, then PJ53.
 One pull request per part unless the owner says to put it into an open
 one. Briefs: `04_sprints.md`.
 
