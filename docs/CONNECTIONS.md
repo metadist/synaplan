@@ -103,6 +103,9 @@ in subfolders. Dropbox only takes files.
 
 - Files land in the configured folder (default `Synaplan`); missing folders are
   created.
+- A file may have up to 100 MB, and its upload may take up to 150 seconds. All
+  files of one step share four minutes, in a chat 150 seconds. A server that
+  stays silent for 20 seconds ends the upload earlier.
 - Name conflicts are resolved by renaming (`report (2).docx`) by default;
   `overwrite` can be set in the connection config.
 - HTTPS is required, redirects are not followed, and private/reserved network

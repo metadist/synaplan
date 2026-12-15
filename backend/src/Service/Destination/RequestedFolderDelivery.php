@@ -26,6 +26,12 @@ final readonly class RequestedFolderDelivery
      */
     private const FOLDER_TYPES = ['webdav', Connection::TYPE_DROPBOX];
 
+    /**
+     * All files of one call share this much time. A web request may run for
+     * 300 seconds, and a chat turn that is silent for that long counts as dead.
+     */
+    private const SECONDS_FOR_ALL_FILES = 240;
+
     public function __construct(
         private ConnectionRepository $connections,
         private DestinationRegistry $destinations,
@@ -67,11 +73,12 @@ final readonly class RequestedFolderDelivery
     }
 
     /**
-     * @param list<array{path: string, name?: string}> $files absolute paths
+     * @param list<array{path: string, name?: string}> $files         absolute paths
+     * @param int                                      $withinSeconds all files together
      *
      * @return array{ok: bool, message: string, sent: int, connection: string|null, channel: string|null}
      */
-    public function send(int $ownerId, array $files, string|int|null $channel = null): array
+    public function send(int $ownerId, array $files, string|int|null $channel = null, int $withinSeconds = self::SECONDS_FOR_ALL_FILES): array
     {
         $connection = $this->resolveConnection($ownerId, $channel);
         if (null === $connection) {
@@ -105,44 +112,7 @@ final readonly class RequestedFolderDelivery
             ];
         }
 
-        // The connection type doubles as the destination provider id
-        // (webdav → WebDavDestinationProvider, dropbox → DropboxDestinationProvider).
-        $provider = $this->destinations->get($connection->getType());
-        $sent = 0;
-        $lastReference = null;
-        $lastError = null;
-
-        foreach ($files as $index => $file) {
-            $absolute = $file['path'];
-            if (!is_file($absolute)) {
-                continue;
-            }
-            $name = $file['name'] ?? basename($absolute);
-            $result = $provider->send(
-                new ShareableFile(
-                    fileId: $index + 1,
-                    ownerId: $ownerId,
-                    absolutePath: $absolute,
-                    name: $name,
-                    sizeBytes: filesize($absolute) ?: 0,
-                ),
-                ['connection_id' => $connectionPk],
-            );
-            if ($result->ok) {
-                ++$sent;
-                $lastReference = $result->reference;
-            } else {
-                $lastError = $result->code->value;
-                $this->logger->warning('RequestedFolderDelivery: upload failed', [
-                    'connection_id' => $connectionPk,
-                    'file' => $name,
-                    'code' => $lastError,
-                ]);
-                if (DestinationResult::REASON_NO_ANSWER === ($result->context['reason'] ?? null)) {
-                    break;
-                }
-            }
-        }
+        [$sent, $lastReference, $lastError] = $this->deliver($connection, $connectionPk, $ownerId, $files, $withinSeconds);
 
         if (0 === $sent) {
             return [
@@ -167,6 +137,61 @@ final readonly class RequestedFolderDelivery
             'connection' => $connection->getName(),
             'channel' => $this->channelKey($connection),
         ];
+    }
+
+    /**
+     * @param list<array{path: string, name?: string}> $files
+     *
+     * @return array{int, string|null, string|null} files sent, last reference, last error
+     */
+    private function deliver(Connection $connection, int $connectionPk, int $ownerId, array $files, int $withinSeconds): array
+    {
+        // The connection type doubles as the destination provider id
+        // (webdav → WebDavDestinationProvider, dropbox → DropboxDestinationProvider).
+        $provider = $this->destinations->get($connection->getType());
+        $sent = 0;
+        $lastReference = null;
+        $lastError = null;
+        $until = microtime(true) + $withinSeconds;
+
+        foreach ($files as $index => $file) {
+            $secondsLeft = (int) ($until - microtime(true));
+            if ($secondsLeft < 1) {
+                $lastError = 'out of time';
+                break;
+            }
+            $absolute = $file['path'];
+            if (!is_file($absolute)) {
+                continue;
+            }
+            $name = $file['name'] ?? basename($absolute);
+            $result = $provider->send(
+                new ShareableFile(
+                    fileId: $index + 1,
+                    ownerId: $ownerId,
+                    absolutePath: $absolute,
+                    name: $name,
+                    sizeBytes: filesize($absolute) ?: 0,
+                ),
+                ['connection_id' => $connectionPk, 'max_seconds' => $secondsLeft],
+            );
+            if ($result->ok) {
+                ++$sent;
+                $lastReference = $result->reference;
+            } else {
+                $lastError = $result->code->value;
+                $this->logger->warning('RequestedFolderDelivery: upload failed', [
+                    'connection_id' => $connectionPk,
+                    'file' => $name,
+                    'code' => $lastError,
+                ]);
+                if (DestinationResult::REASON_NO_ANSWER === ($result->context['reason'] ?? null)) {
+                    break;
+                }
+            }
+        }
+
+        return [$sent, $lastReference, $lastError];
     }
 
     private function savedMessage(int $sent, int $total, string $where, ?string $lastError): string
