@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Billing;
 
 use App\Model\AccountLevel;
+use App\Model\ModelCatalog;
 use App\Model\ModelClass;
 use App\Service\Billing\BillingSetting;
-use App\Service\Iam\Policy\GroupPolicyService;
 use App\Tests\Support\CatalogTags;
 use App\Tests\Support\SeatModelDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -87,8 +87,8 @@ final class SeatModelPolicyTest extends TestCase
     public function testAnOverrideKeyIsTheCatalogKeyOfTheAllowList(): void
     {
         $row = self::modelRow('Org/Model:Free', 60.0);
-        $key = GroupPolicyService::catalogKey($row->getService(), $row->getProviderId(), $row->getTag());
-        $short = GroupPolicyService::shortCatalogKey($row->getService(), $row->getProviderId());
+        $key = ModelCatalog::keyOf($row->getService(), $row->getProviderId(), $row->getTag());
+        $short = ModelCatalog::shortKeyOf($row->getService(), $row->getProviderId());
 
         foreach ([$key, $short] as $overrideKey) {
             $policy = $this->seatModelPolicy(stored: [

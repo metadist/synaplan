@@ -81,17 +81,18 @@ class ModelCatalog
     public const FINGERPRINT_KEY = '__catalog_fingerprint';
 
     /**
-     * BJSON key on a row that sits under another id than the catalog names:
-     * the catalog entry it was written from, as the id the catalog gives that
-     * entry. It is the entry's handle in the catalog, not the row's id, and it
-     * stays with the row when an administrator renames the model
-     * ({@see localId()}). A row at its own id carries no mark. Not part of
+     * BJSON key that releases before BMODELS.BCATALOGKEY wrote on a catalog
+     * row they put under another id than the catalog names: the id the
+     * catalog gives the entry. ModelSeeder reads it once to give such a row
+     * its key, and removes it ({@see \App\Seed\ModelSeeder}). Not part of
      * the fingerprint.
      */
     public const ORIGIN_KEY = '__catalog_id';
 
     /**
-     * Every model this catalog has ever retired, keyed by its BID.
+     * Every model this catalog has ever retired, keyed by the id the catalog
+     * gives the entry. On an install the row may sit under another id; the
+     * retirement seeder finds it by its key.
      *
      * A provider shutdown used to mean writing a migration by hand, and three of
      * the five such migrations existed only to clean up rows that an earlier
@@ -1115,22 +1116,15 @@ class ModelCatalog
      *   - 2 → existing row was updated (values differed)
      *   - 0 → existing row was unchanged (values identical)
      *
-     * A row with `'id' => null` is inserted under the next free id: the way
-     * a catalog model is written when another model holds the id the catalog
-     * names ({@see localId()}). `'catalogId'` then names the catalog entry,
-     * and the row is marked with it ({@see ORIGIN_KEY}).
+     * A row with `'id' => null` is inserted under the next free id. The
+     * catalog key is not written here: migrations call this method on
+     * databases older than BMODELS.BCATALOGKEY. A new catalog model is
+     * written through {@see insert()}, which adds it.
      */
     public static function upsert(Connection $connection, array $model, bool $system = false): int
     {
         $json = is_array($model['json'] ?? null) ? $model['json'] : [];
         $json[self::FINGERPRINT_KEY] = self::fingerprint($model);
-        // Only a row that sits under another id than the catalog names is
-        // marked. A row at its own id needs no mark, and BJSON of an install
-        // without such a row stays exactly what it was.
-        $origin = $model['catalogId'] ?? null;
-        if (null !== $origin && $origin !== $model['id']) {
-            $json[self::ORIGIN_KEY] = (int) $origin;
-        }
 
         return (int) $connection->executeStatement(
             'INSERT INTO BMODELS (BID, BSERVICE, BNAME, BTAG, BSELECTABLE, BACTIVE, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, BISDEFAULT, BSHOWWHENFREE, BJSON)
@@ -1198,18 +1192,49 @@ class ModelCatalog
      * for unambiguous keys) to the id the catalog names for it. Returns null if
      * no unique match exists.
      *
-     * That id is where the row is written on an install whose id is free. It
-     * is NOT a promise about a given database: another model may hold it there
-     * ({@see localId()}). Code that reads or writes BMODELS resolves the key
-     * through {@see \App\Repository\ModelRepository::findIdByCatalogKey()}
-     * (services) or {@see localIdByKey()} (seeders); this method is for code
-     * that only asks whether the catalog knows a key.
+     * That id is only where the row is written while it is free. Another
+     * model may hold it on a given database, so code that reads or writes
+     * BMODELS resolves the key through
+     * {@see \App\Repository\ModelRepository::findIdByCatalogKey()} (services)
+     * or {@see localIdByKey()} (seeders). This method is for code that only
+     * asks whether the catalog knows a key.
      */
     public static function findBidByKey(string $key): ?int
     {
         $matches = self::find($key);
 
         return 1 === count($matches) ? (int) $matches[0]['id'] : null;
+    }
+
+    /**
+     * The catalog key of a row: `service:providerId:tag` in lower case, a
+     * colon in the provider id written as `-`, the form {@see find()}
+     * matches. BMODELS.BCATALOGKEY holds it on every row the catalog wrote,
+     * and it is how that row is found: the BID differs between installs.
+     *
+     * @param array<string, mixed> $row catalog or DB-shaped row
+     */
+    public static function key(array $row): string
+    {
+        return self::keyOf((string) $row['service'], (string) $row['providerId'], (string) $row['tag']);
+    }
+
+    /**
+     * {@see key()} from its parts. Also spells the key of a model an
+     * administrator added, which an allow list may name.
+     */
+    public static function keyOf(string $service, string $providerId, string $tag): string
+    {
+        return self::shortKeyOf($service, $providerId).':'.strtolower($tag);
+    }
+
+    /**
+     * The key without its tag, `service:providerId`: it names every task of
+     * a model at once.
+     */
+    public static function shortKeyOf(string $service, string $providerId): string
+    {
+        return strtolower($service).':'.strtolower(str_replace(':', '-', $providerId));
     }
 
     /**
@@ -1226,96 +1251,40 @@ class ModelCatalog
     }
 
     /**
-     * The id of this database's row for a catalog model.
-     *
-     * A catalog row names an id, and on almost every install the model sits
-     * there. But BMODELS also takes rows made at runtime (an administrator's
-     * "Add model", an endpoint import), and one of them may hold that id
-     * before the catalog model arrives. ModelSeeder then writes the catalog
-     * model under the next free id and marks the row with the catalog entry
-     * it came from ({@see ORIGIN_KEY}). The rule, in this order:
-     *
-     *   1. The row at the catalog's id has no mark, and it is the same model
-     *      or carries a fingerprint (only the seeder writes one, so the row
-     *      was seeded from this entry and perhaps edited since) → that id.
-     *   2. A row under another id is marked as this entry → its id. A row
-     *      added there before marks existed (fingerprint, no mark, the same
-     *      model) counts until the next seed run marks it.
-     *   3. The catalog's id is free → that id (the model is not seeded yet
-     *      and will land there).
-     *   4. Another model holds the id → null.
-     *
-     * A row marked as a different entry is never this model, whatever its id.
+     * The id of this database's row for a catalog model, or null while it
+     * holds none.
      *
      * @param array<string, mixed> $model a catalog row
      */
     public static function localId(Connection $connection, array $model): ?int
     {
-        $id = (int) $model['id'];
-        $held = $connection->fetchAssociative(
-            'SELECT BSERVICE, BPROVID, BTAG, JSON_VALUE(BJSON, :origin) AS BORIGIN, JSON_EXISTS(BJSON, :fingerprint) AS BSEEDED FROM BMODELS WHERE BID = :id',
-            ['origin' => '$.'.self::ORIGIN_KEY, 'fingerprint' => '$.'.self::FINGERPRINT_KEY, 'id' => $id],
-        );
+        $id = $connection->fetchOne('SELECT BID FROM BMODELS WHERE BCATALOGKEY = ?', [self::key($model)]);
 
-        if (false !== $held && self::holdsEntry($model, [
-            'service' => $held['BSERVICE'],
-            'providerId' => $held['BPROVID'],
-            'tag' => $held['BTAG'],
-            'json' => array_filter([
-                self::ORIGIN_KEY => $held['BORIGIN'] ?? null,
-                self::FINGERPRINT_KEY => 1 === (int) ($held['BSEEDED'] ?? 0) ? 'set' : null,
-            ], static fn (mixed $value): bool => null !== $value),
-        ])) {
-            return $id;
-        }
-
-        $elsewhere = self::markedId($connection, $id) ?? self::unmarkedIdElsewhere($connection, $model);
-        if (null !== $elsewhere) {
-            return $elsewhere;
-        }
-
-        return false === $held ? $id : null;
+        return false === $id || null === $id ? null : (int) $id;
     }
 
     /**
-     * The row under another id that is marked as a catalog entry.
+     * {@see localId()} for a catalog key. Null when the key does not name
+     * exactly one catalog model, or when this database holds no row for it.
      */
-    private static function markedId(Connection $connection, int $entry): ?int
+    public static function localIdByKey(Connection $connection, string $key): ?int
     {
-        $ids = $connection->fetchFirstColumn(
-            'SELECT BID FROM BMODELS WHERE JSON_VALUE(BJSON, :origin) = :entry AND BID <> :id ORDER BY BID LIMIT 1',
-            ['origin' => '$.'.self::ORIGIN_KEY, 'entry' => (string) $entry, 'id' => $entry],
-        );
+        $matches = self::find($key);
 
-        return [] === $ids ? null : (int) $ids[0];
+        return 1 === count($matches) ? self::localId($connection, $matches[0]) : null;
     }
 
     /**
-     * A row the seeder added under another id before marks existed: it has a
-     * fingerprint, no mark, and it is the same model. The next seed run marks
-     * it ({@see \App\Seed\ModelSeeder}); until then this keeps its key
-     * resolving. Rows that sit on a catalog entry's own id are that entry's.
+     * The catalog row with this id, or null when the catalog lists none (a
+     * retired model it dropped).
      *
-     * @param array<string, mixed> $model a catalog row
+     * @return array<string, mixed>|null
      */
-    private static function unmarkedIdElsewhere(Connection $connection, array $model): ?int
+    public static function entry(int $catalogId): ?array
     {
-        $rows = $connection->fetchAllAssociative(
-            'SELECT BID, BSERVICE FROM BMODELS WHERE BPROVID = :providerId AND BTAG = :tag AND BID <> :id'
-            .' AND JSON_EXISTS(BJSON, :fingerprint) AND NOT JSON_EXISTS(BJSON, :origin) ORDER BY BID',
-            [
-                'providerId' => (string) $model['providerId'],
-                'tag' => (string) $model['tag'],
-                'id' => (int) $model['id'],
-                'fingerprint' => '$.'.self::FINGERPRINT_KEY,
-                'origin' => '$.'.self::ORIGIN_KEY,
-            ],
-        );
-        $service = self::normalizeProvider((string) $model['service']);
-        $catalogIds = array_flip(array_column(self::rows(), 'id'));
-        foreach ($rows as $row) {
-            if (!isset($catalogIds[(int) $row['BID']]) && self::normalizeProvider((string) $row['BSERVICE']) === $service) {
-                return (int) $row['BID'];
+        foreach (self::rows() as $row) {
+            if ($catalogId === (int) $row['id']) {
+                return $row;
             }
         }
 
@@ -1323,63 +1292,33 @@ class ModelCatalog
     }
 
     /**
-     * Whether the row at a catalog entry's id is that entry's row (rule 1 of
-     * {@see localId()}). ModelSeeder places rows by the same rule.
+     * Write a catalog model this database does not hold yet and return its
+     * id: the id the catalog names while it is free, else the next free one.
      *
      * @param array<string, mixed> $model a catalog row
-     * @param array<string, mixed> $held  the row at the catalog's id, in catalog shape
      */
-    public static function holdsEntry(array $model, array $held): bool
+    public static function add(Connection $connection, array $model, bool $system = false): int
     {
-        $origin = self::origin($held);
-        if (null !== $origin) {
-            return $origin === (int) $model['id'];
-        }
+        $taken = false !== $connection->fetchOne('SELECT BID FROM BMODELS WHERE BID = ?', [$model['id']]);
 
-        return self::identity($model) === self::identity($held)
-            || is_string($held['json'][self::FINGERPRINT_KEY] ?? null);
+        return self::insert($connection, $taken ? array_merge($model, ['id' => null]) : $model, $system);
     }
 
     /**
-     * The catalog entry a row is marked with, or null for a row without a mark.
+     * Insert a catalog row under the id it carries (null: the next free id),
+     * give it its key and return its id. A run that stops between the two
+     * statements leaves a row without a key, and the next seed run gives it
+     * one ({@see \App\Seed\ModelSeeder}).
      *
-     * @param array<string, mixed> $row a row in catalog shape
+     * @param array<string, mixed> $model a catalog row
      */
-    public static function origin(array $row): ?int
+    public static function insert(Connection $connection, array $model, bool $system = false): int
     {
-        $origin = $row['json'][self::ORIGIN_KEY] ?? null;
+        self::upsert($connection, $model, $system);
+        $id = null === $model['id'] ? (int) $connection->lastInsertId() : (int) $model['id'];
+        $connection->executeStatement('UPDATE BMODELS SET BCATALOGKEY = ? WHERE BID = ?', [self::key($model), $id]);
 
-        return is_numeric($origin) ? (int) $origin : null;
-    }
-
-    /**
-     * {@see localId()} for a catalog entry named by the id the catalog gives
-     * it. For an id the catalog no longer lists, the row marked with it, else
-     * the row with that id.
-     */
-    public static function localIdOfEntry(Connection $connection, int $catalogId): ?int
-    {
-        foreach (self::rows() as $row) {
-            if ((int) $row['id'] === $catalogId) {
-                return self::localId($connection, $row);
-            }
-        }
-
-        // The catalog no longer lists the entry, but a row may still be
-        // marked with it.
-        return self::markedId($connection, $catalogId) ?? $catalogId;
-    }
-
-    /**
-     * {@see localId()} for a catalog key. Null when the key does not name
-     * exactly one catalog model, or when this database has no row for it and
-     * another model holds its id.
-     */
-    public static function localIdByKey(Connection $connection, string $key): ?int
-    {
-        $matches = self::find($key);
-
-        return 1 === count($matches) ? self::localId($connection, $matches[0]) : null;
+        return $id;
     }
 
     /**
@@ -1390,9 +1329,9 @@ class ModelCatalog
      */
     public static function enable(Connection $connection, array $model, bool $system = false): void
     {
-        $id = self::seededId($connection, $model);
+        $id = self::localId($connection, $model);
         if (null === $id) {
-            self::upsert($connection, self::forInsert($connection, $model), $system);
+            self::add($connection, $model, $system);
 
             return;
         }
@@ -1414,50 +1353,12 @@ class ModelCatalog
      */
     public static function disable(Connection $connection, array $model): void
     {
-        $id = self::seededId($connection, $model);
-        if (null === $id) {
-            self::upsert($connection, self::forInsert($connection, $model));
-            $id = self::seededId($connection, $model);
-        }
-        if (null === $id) {
-            return;
-        }
+        $id = self::localId($connection, $model) ?? self::add($connection, $model);
 
         $connection->executeStatement(
             'UPDATE BMODELS SET BACTIVE = 0, BSELECTABLE = 0 WHERE BID = ?',
             [$id]
         );
-    }
-
-    /**
-     * The id of the row this database holds for a catalog model, or null
-     * while it holds none.
-     *
-     * @param array<string, mixed> $model a catalog row
-     */
-    private static function seededId(Connection $connection, array $model): ?int
-    {
-        $id = self::localId($connection, $model);
-        if (null === $id) {
-            return null;
-        }
-
-        return false !== $connection->fetchOne('SELECT BID FROM BMODELS WHERE BID = ?', [$id]) ? $id : null;
-    }
-
-    /**
-     * The catalog row as it is inserted here: under the catalog's id while
-     * that is free, under the next free id when another model holds it.
-     *
-     * @param array<string, mixed> $model a catalog row
-     *
-     * @return array<string, mixed>
-     */
-    public static function forInsert(Connection $connection, array $model): array
-    {
-        $taken = false !== $connection->fetchOne('SELECT BID FROM BMODELS WHERE BID = ?', [$model['id']]);
-
-        return $taken ? array_merge($model, ['id' => null, 'catalogId' => (int) $model['id']]) : $model;
     }
 
     /**
@@ -1473,7 +1374,7 @@ class ModelCatalog
         $results = [];
 
         foreach (self::rows() as $model) {
-            $modelKey = self::modelKey($model);
+            $modelKey = self::shortKeyOf((string) $model['service'], (string) $model['providerId']);
             $modelKeyWithTag = $modelKey.':'.strtolower($model['tag']);
 
             if ($key === $modelKey || $key === $modelKeyWithTag) {
@@ -1493,7 +1394,7 @@ class ModelCatalog
     {
         $keys = [];
         foreach (self::rows() as $model) {
-            $key = self::modelKey($model);
+            $key = self::shortKeyOf((string) $model['service'], (string) $model['providerId']);
             if (!in_array($key, $keys, true)) {
                 $keys[] = $key;
             }
@@ -1651,14 +1552,7 @@ class ModelCatalog
      */
     public static function suggestSuccessorKey(int $bid): ?string
     {
-        $retired = null;
-        foreach (self::rows() as $row) {
-            if ($bid === (int) $row['id']) {
-                $retired = $row;
-                break;
-            }
-        }
-
+        $retired = self::entry($bid);
         if (null === $retired) {
             return null;
         }
@@ -1736,17 +1630,6 @@ class ModelCatalog
         ksort($names);
 
         return $names;
-    }
-
-    /**
-     * Compute the lookup key for a model: "service:providerId" (lowercased, colons in providerId replaced with dashes).
-     */
-    private static function modelKey(array $model): string
-    {
-        $service = strtolower($model['service']);
-        $providerId = strtolower(str_replace(':', '-', $model['providerId']));
-
-        return $service.':'.$providerId;
     }
 
     private const MODELS = [

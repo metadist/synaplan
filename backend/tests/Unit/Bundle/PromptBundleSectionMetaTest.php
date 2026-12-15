@@ -50,7 +50,7 @@ final class PromptBundleSectionMetaTest extends TestCase
 
         self::assertArrayNotHasKey('aiModel', $meta, 'a foreign BMODELS id must never be exported');
         self::assertArrayNotHasKey('mcp_servers', $meta, 'MCP server ids are instance-local');
-        self::assertSame('Groq:openai/gpt-oss-120b:chat', $meta['aiModelKey']);
+        self::assertSame('groq:openai/gpt-oss-120b:chat', $meta['aiModelKey']);
         self::assertTrue($meta['tool_internet'], 'portable metadata is kept');
     }
 
@@ -75,7 +75,7 @@ final class PromptBundleSectionMetaTest extends TestCase
 
     public function testImportResolvesTheCatalogKeyBackToALocalModelId(): void
     {
-        $saved = $this->captureImportedMeta(['aiModelKey' => 'Groq:openai/gpt-oss-120b:chat', 'tool_internet' => true]);
+        $saved = $this->captureImportedMeta(['aiModelKey' => 'groq:openai/gpt-oss-120b:chat', 'tool_internet' => true]);
 
         self::assertArrayHasKey('aiModel', $saved);
         self::assertIsInt($saved['aiModel']);

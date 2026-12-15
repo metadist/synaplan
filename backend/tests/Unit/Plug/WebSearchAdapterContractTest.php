@@ -23,6 +23,7 @@ use App\Plug\WebSearch\Client\TavilyClient;
 use App\Plug\WebSearch\Client\YouComClient;
 use App\Plug\WebSearch\WebSearchQuery;
 use App\Repository\ConfigRepository;
+use App\Repository\ModelRepository;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -74,6 +75,7 @@ final class WebSearchAdapterContractTest extends TestCase
         $adapter = new PerplexityAdapter(
             $this->perplexityClient(),
             $this->emptyConfigRepo(),
+            $this->createStub(ModelRepository::class),
             new NullLogger(),
         );
         $set = $adapter->search(new WebSearchQuery('synaplan', [], true));

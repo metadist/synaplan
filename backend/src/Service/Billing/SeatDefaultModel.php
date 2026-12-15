@@ -148,17 +148,7 @@ final readonly class SeatDefaultModel
      */
     private function configuredIds(array $stored): array
     {
-        $ids = [];
-        foreach ($stored as $raw) {
-            $raw = trim($raw);
-            if (is_numeric($raw)) {
-                $ids[] = 0 !== (int) $raw ? (int) $raw : null;
-            } else {
-                $ids[] = '' === $raw ? null : $this->models->findIdByCatalogKey($raw);
-            }
-        }
-
-        return $ids;
+        return array_map($this->models->findIdByStoredReference(...), $stored);
     }
 
     /**

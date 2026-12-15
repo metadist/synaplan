@@ -66,11 +66,9 @@ final readonly class ModelRetirementSeeder implements SeederInterface
             return new SeedResult('model-retirements', 0);
         }
 
-        // The catalog names the retired entry by its id there. The row may sit
-        // under another id on this install ({@see ModelCatalog::localId()}).
         $localIds = [];
         foreach (array_keys($retirements) as $entry) {
-            $localIds[$entry] = ModelCatalog::localIdOfEntry($this->connection, $entry);
+            $localIds[$entry] = $this->rowOf($entry);
         }
 
         $existing = $this->loadRows(array_values(array_filter($localIds, static fn (?int $id): bool => null !== $id)));
@@ -121,9 +119,26 @@ final readonly class ModelRetirementSeeder implements SeederInterface
     }
 
     /**
+     * This install's row for a retired entry. The registry names the entry
+     * by the id the catalog gives it, and the row sits wherever its key
+     * does. An entry the catalog dropped has no key to look for: its row was
+     * written before rows could move, so it is the keyless row at that id.
+     */
+    private function rowOf(int $entry): ?int
+    {
+        $catalogRow = ModelCatalog::entry($entry);
+        if (null !== $catalogRow) {
+            return ModelCatalog::localId($this->connection, $catalogRow);
+        }
+
+        $id = $this->connection->fetchOne('SELECT BID FROM BMODELS WHERE BID = ? AND BCATALOGKEY IS NULL', [$entry]);
+
+        return false === $id || null === $id ? null : (int) $id;
+    }
+
+    /**
      * The successor's id on this install. The catalog names the successor by
-     * key; its row may sit under another id than the catalog's
-     * ({@see ModelCatalog::localId()}).
+     * key, and its row sits wherever that key does.
      */
     private function successorId(int $retiredEntry): ?int
     {

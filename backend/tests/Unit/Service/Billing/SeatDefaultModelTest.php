@@ -9,6 +9,7 @@ use App\Repository\ModelRepository;
 use App\Service\Billing\BillingSetting;
 use App\Service\Billing\SeatDefaultModel;
 use App\Service\Config\LayeredConfigResolver;
+use App\Tests\Support\CatalogKeyModels;
 use App\Tests\Support\SeatModelDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -227,7 +228,7 @@ final class SeatDefaultModelTest extends TestCase
         $layers->method('source')->willReturnCallback(static function () use (&$source): string {
             return $source;
         });
-        $models = $this->createMock(ModelRepository::class);
+        $models = CatalogKeyModels::storedReferences($this->createMock(ModelRepository::class));
         // The catalog is asked for the model of the level once per request, whoever asks: once, and once after the reset.
         $models->expects(self::exactly(2))->method('findIdByCatalogKey')->willReturn(null);
         $models->method('findActiveByTag')->willReturn($this->chatRows());
@@ -398,7 +399,7 @@ final class SeatDefaultModelTest extends TestCase
     private function catalog(): ModelRepository
     {
         $rows = $this->rows;
-        $models = $this->createStub(ModelRepository::class);
+        $models = CatalogKeyModels::storedReferences($this->createStub(ModelRepository::class));
         $models->method('findIdByCatalogKey')->willReturnCallback(static fn (string $key): ?int => self::CATALOG[$key] ?? null);
         $models->method('find')->willReturnCallback(static fn (mixed $id): ?Model => $rows[$id] ?? null);
         $models->method('findActiveByTag')->willReturn($this->chatRows());

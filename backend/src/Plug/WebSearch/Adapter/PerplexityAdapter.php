@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Plug\WebSearch\Adapter;
 
 use App\AI\Service\AiFacade;
+use App\Entity\Model;
 use App\Model\ModelCatalog;
 use App\Plug\PlugDescriptor;
 use App\Plug\PlugHealth;
@@ -19,6 +20,7 @@ use App\Plug\WebSearch\WebSearchProbe;
 use App\Plug\WebSearch\WebSearchProviderInterface;
 use App\Plug\WebSearch\WebSearchQuery;
 use App\Repository\ConfigRepository;
+use App\Repository\ModelRepository;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -33,6 +35,7 @@ final readonly class PerplexityAdapter implements WebSearchProviderInterface, We
     public function __construct(
         private PerplexitySearchClient $client,
         private ConfigRepository $configRepository,
+        private ModelRepository $models,
         private LoggerInterface $logger,
         private ?AiFacade $aiFacade = null,
     ) {
@@ -119,26 +122,16 @@ final readonly class PerplexityAdapter implements WebSearchProviderInterface, We
      */
     private function maybeAnswer(string $query, array $results): ?ProviderAnswer
     {
-        $raw = $this->configRepository->getValue(0, 'DEFAULTMODEL', 'WEBANSWER');
-        if (null === $raw || '' === trim($raw) || !is_numeric($raw)) {
-            return null;
-        }
-        $bid = (int) $raw;
-        $model = null;
-        foreach (ModelCatalog::all() as $row) {
-            if ((int) $row['id'] === $bid) {
-                $model = $row;
-                break;
-            }
-        }
-        if (null === $model || 'perplexity' !== ModelCatalog::normalizeProvider((string) $model['service'])) {
+        $id = $this->models->findIdByStoredReference($this->configRepository->getValue(0, 'DEFAULTMODEL', 'WEBANSWER'));
+        $model = null !== $id ? $this->models->find($id) : null;
+        if (!$model instanceof Model || 'perplexity' !== ModelCatalog::normalizeProvider($model->getService())) {
             return null;
         }
         if (null === $this->aiFacade || !$this->client->hasKey()) {
             return null;
         }
 
-        $providerId = (string) $model['providerId'];
+        $providerId = $model->getProviderId();
         try {
             $response = $this->aiFacade->chat(
                 [['role' => 'user', 'content' => $query]],

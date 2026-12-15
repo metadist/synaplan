@@ -7,6 +7,7 @@ namespace App\Service\Model;
 use App\AI\Credential\ChatReadinessService;
 use App\Entity\Model;
 use App\Entity\User;
+use App\Model\ModelCatalog;
 use App\Repository\ModelRepository;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\ModelConfigService;
@@ -156,11 +157,7 @@ final readonly class CapabilityCatalog
                 continue;
             }
 
-            $defaults[$group] = GroupPolicyService::catalogKey(
-                $model->getService(),
-                $model->getProviderId(),
-                $model->getTag(),
-            );
+            $defaults[$group] = ModelCatalog::keyOf($model->getService(), $model->getProviderId(), $model->getTag());
         }
 
         return $defaults;
@@ -205,7 +202,7 @@ final readonly class CapabilityCatalog
         $tag = (string) ($row['tag'] ?? '');
 
         $entry = [
-            'id' => GroupPolicyService::catalogKey($service, $providerId, $tag),
+            'id' => ModelCatalog::keyOf($service, $providerId, $tag),
             'providerId' => $providerId,
             'service' => strtolower($service),
             'name' => (string) ($row['name'] ?? ''),

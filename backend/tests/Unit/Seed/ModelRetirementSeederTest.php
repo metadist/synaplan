@@ -167,6 +167,48 @@ final class ModelRetirementSeederTest extends TestCase
         self::assertSame($record['retiredOn'], $captured[0]['retiredOn']);
     }
 
+    /**
+     * The hard failure the key column closes: on an install where the
+     * retired model and its successor sit under other ids than the catalog
+     * names, the retirement is written onto the row with the retired key and
+     * names the successor's id on this install.
+     */
+    public function testARetiredModelUnderAnotherIdIsFoundByItsKey(): void
+    {
+        $bid = null;
+        foreach (ModelCatalog::retirements() as $entry => $candidate) {
+            if (null !== $candidate['successor'] && null !== ModelCatalog::entry($entry)) {
+                $bid = $entry;
+                break;
+            }
+        }
+        self::assertNotNull($bid, 'fixture assumption: a retired model with a successor is still in the catalog');
+        $record = ModelCatalog::retirement($bid);
+        $retired = ModelCatalog::entry($bid);
+        self::assertNotNull($record);
+        self::assertNotNull($retired);
+        $retiredKey = ModelCatalog::key($retired);
+        $successorKey = ModelCatalog::key(ModelCatalog::find((string) $record['successor'])[0]);
+
+        $captured = [];
+        $connection = $this->connection(
+            [$this->liveRow(4711, $record['providerId'])],
+            $captured,
+            static fn (string $key): ?int => match ($key) {
+                $retiredKey => 4711,
+                $successorKey => 4712,
+                default => null,
+            },
+        );
+
+        $result = (new ModelRetirementSeeder($connection, new NullLogger()))->seed();
+
+        self::assertSame(1, $result->updated);
+        self::assertCount(1, $captured);
+        self::assertSame(4711, $captured[0]['bid']);
+        self::assertSame(4712, $captured[0]['successorBid']);
+    }
+
     public function testEveryRetiredModelPresentInTheDatabaseGetsWritten(): void
     {
         $rows = [];
@@ -187,7 +229,7 @@ final class ModelRetirementSeederTest extends TestCase
      * @param array<int, array<string, mixed>> $rows
      * @param array<int, array<string, mixed>> $captured captured writes, by reference
      */
-    private function connection(array $rows, array &$captured): Connection
+    private function connection(array $rows, array &$captured, ?\Closure $idOfKey = null): Connection
     {
         // A stub, not a mock: the writes are asserted through $captured, which
         // says what was written and not merely that something was.
@@ -195,9 +237,18 @@ final class ModelRetirementSeederTest extends TestCase
 
         // @phpstan-ignore-next-line method.notFound
         $mock->method('fetchAllAssociative')->willReturnCallback(
-            // The retirement rows answer the seeder's own read; the successor
-            // lookup finds no copy of the successor under another id.
             static fn (string $sql): array => str_contains($sql, 'BRETIREDON') ? $rows : [],
+        );
+
+        // Unless a test says otherwise, every catalog model sits at the id
+        // the catalog names, as on a fresh install, and a retired model the
+        // catalog dropped at its old id.
+        $idOfKey ??= static fn (string $key): ?int => ModelCatalog::findBidByKey($key);
+        // @phpstan-ignore-next-line method.notFound
+        $mock->method('fetchOne')->willReturnCallback(
+            static fn (string $sql, array $params = []): mixed => str_contains($sql, 'BCATALOGKEY = ?')
+                ? ($idOfKey((string) $params[0]) ?? false)
+                : ($params[0] ?? false),
         );
 
         // @phpstan-ignore-next-line method.notFound
