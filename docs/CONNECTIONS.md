@@ -103,9 +103,10 @@ in subfolders. Dropbox only takes files.
 
 - Files land in the configured folder (default `Synaplan`); missing folders are
   created.
-- A file may have up to 100 MB, and its upload may take up to 150 seconds. All
-  files of one step share four minutes, in a chat 150 seconds. A server that
-  stays silent for 20 seconds ends the upload earlier.
+- A file may have up to 100 MB. Its upload may take up to 150 seconds, or 80
+  seconds when you save it with the button in the browser. Several files share
+  one limit: 15 minutes when a task runs on its schedule, otherwise at most four.
+  A server that stays silent for 20 seconds ends the upload earlier.
 - Name conflicts are resolved by renaming (`report (2).docx`) by default;
   `overwrite` can be set in the connection config.
 - HTTPS is required, redirects are not followed, and private/reserved network
@@ -120,8 +121,8 @@ in subfolders. Dropbox only takes files.
 - Failure modes map to the shared vocabulary: a revoked app password reports
   *unauthorized* (and sets the connection to needs-reattention), a full server
   *quota exceeded*, a deleted folder *not found*, a server that does not answer
-  *unreachable*. Once the server stops answering, the remaining files are not
-  tried, and the answer says how many were saved.
+  or an upload that takes too long *unreachable*. After that, the remaining
+  files are not tried, and the answer says how many were saved.
 
 ## CalDAV calendar (event delivery)
 

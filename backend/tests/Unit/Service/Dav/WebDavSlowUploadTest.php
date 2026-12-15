@@ -31,6 +31,14 @@ final class WebDavSlowUploadTest extends TestCase
         fwrite($client, "HTTP/1.1 201 Created\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         PHP;
 
+    /** Takes the file at once and says "still working" for a second before it answers. */
+    private const WORKING = <<<'PHP'
+        $taken = 0;
+        while ($taken < BYTES) { $taken += strlen((string) fread($client, 65536)); }
+        for ($i = 0; $i < 5; ++$i) { fwrite($client, "HTTP/1.1 102 Processing\r\n\r\n"); usleep(200000); }
+        fwrite($client, "HTTP/1.1 201 Created\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        PHP;
+
     /** Accepts the connection and never reads or answers. */
     private const SILENT = 'sleep(30);';
 
@@ -48,6 +56,13 @@ final class WebDavSlowUploadTest extends TestCase
     public function testAnUploadMayTakeLongerThanTheTimeoutWhileBytesAreMoving(): void
     {
         $status = $this->client(1.0)->put($this->target(self::SLOW), 'film.mp4', str_repeat('x', self::FILE_BYTES), 'video/mp4');
+
+        self::assertSame(201, $status);
+    }
+
+    public function testAServerThatSaysItIsStillWorkingIsNotSilent(): void
+    {
+        $status = $this->client(0.6)->put($this->target(self::WORKING), 'film.mp4', str_repeat('x', self::FILE_BYTES), 'video/mp4');
 
         self::assertSame(201, $status);
     }

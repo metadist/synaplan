@@ -34,8 +34,8 @@ final readonly class WebDavClient
 
     /**
      * The longest one upload may take. 100 MB, the most Synaplan saves, fit at
-     * 6 Mbit/s. A chat step holds its run for 240 seconds and a web request may
-     * run for 300, so the limit stays well below both.
+     * 6 Mbit/s. A chat step holds its run for 240 seconds, so the limit stays
+     * well below that. A caller with less time passes its own limit.
      */
     public const UPLOAD_SECONDS = 150;
 
@@ -296,9 +296,14 @@ final readonly class WebDavClient
         ]);
         while (microtime(true) - $movedAt < $this->timeoutSeconds) {
             foreach ($this->httpClient->stream($response, $this->timeoutSeconds / 20) as $chunk) {
-                if (!$chunk->isTimeout() && $chunk->isFirst()) {
+                if ($chunk->isTimeout()) {
+                    continue;
+                }
+                if ($chunk->isFirst() || $chunk->isLast()) {
                     return $response;
                 }
+                // "102 Processing": the server is still at work.
+                $movedAt = microtime(true);
             }
         }
         $response->cancel();

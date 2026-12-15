@@ -26,6 +26,13 @@ final readonly class WebDavDestinationProvider implements DestinationProvider
     /** Per-run byte cap (connector sheet: enforce our own, no server limit documented). */
     private const MAX_BYTES = 100 * 1024 * 1024;
 
+    /**
+     * `max_seconds` for a save a browser waits for. Cloudflare answers for a
+     * server that is silent for about 100 seconds, and the person would read
+     * "not saved" while the file still arrives.
+     */
+    public const BROWSER_SECONDS = 80;
+
     private const DEFAULT_FOLDER = 'Synaplan';
     private const MAX_RENAME_ATTEMPTS = 20;
 

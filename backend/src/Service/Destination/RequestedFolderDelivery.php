@@ -27,8 +27,9 @@ final readonly class RequestedFolderDelivery
     private const FOLDER_TYPES = ['webdav', Connection::TYPE_DROPBOX];
 
     /**
-     * All files of one call share this much time. A web request may run for
-     * 300 seconds, and a chat turn that is silent for that long counts as dead.
+     * All files of one call share this much time. It is meant for a chat turn:
+     * its request may run for 300 seconds, and silent for that long it counts
+     * as dead. Other callers pass their own limit.
      */
     private const SECONDS_FOR_ALL_FILES = 240;
 

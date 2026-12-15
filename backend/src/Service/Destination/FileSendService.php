@@ -44,6 +44,8 @@ final readonly class FileSendService
             $params['message_id'] = $params['message_id'] ?? $file->getMessageId();
         }
 
+        $params['max_seconds'] = WebDavDestinationProvider::BROWSER_SECONDS;
+
         $result = $provider->send($this->toShareable($file), $params);
         if ($result->isPending()) {
             return [

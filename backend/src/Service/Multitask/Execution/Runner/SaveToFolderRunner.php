@@ -25,6 +25,12 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class SaveToFolderRunner implements TaskRunner
 {
+    /**
+     * All files of a saved task that runs in the background share this much
+     * time. The run counts as abandoned only after 1800 seconds.
+     */
+    private const BACKGROUND_TASK_SECONDS = 900;
+
     public function __construct(
         private RequestedFolderDelivery $delivery,
         private LoggerInterface $logger,
@@ -71,7 +77,10 @@ final readonly class SaveToFolderRunner implements TaskRunner
             return $gated;
         }
 
-        $result = $this->delivery->send($userId, $files, '' === $channel ? null : $channel);
+        $channel = '' === $channel ? null : $channel;
+        $result = $this->runsAsBackgroundTask($context)
+            ? $this->delivery->send($userId, $files, $channel, self::BACKGROUND_TASK_SECONDS)
+            : $this->delivery->send($userId, $files, $channel);
         if (!$result['ok']) {
             $this->logger->warning('SaveToFolderRunner: delivery failed', [
                 'user_id' => $userId,
@@ -88,6 +97,18 @@ final readonly class SaveToFolderRunner implements TaskRunner
             'folder_channel' => $result['channel'],
             'files_saved' => $result['sent'],
         ]);
+    }
+
+    /**
+     * "Run now" and an approval run the task inside the web request. PHP limits
+     * the time there, and has no limit in a worker or a cron command.
+     */
+    private function runsAsBackgroundTask(NodeContext $context): bool
+    {
+        $isSavedTask = true === ($context->options['saved_task'] ?? false)
+            || (int) ($context->options['saved_task_run_id'] ?? 0) > 0;
+
+        return $isSavedTask && 0 === (int) ini_get('max_execution_time');
     }
 
     /**
