@@ -117,11 +117,7 @@ export function leaveField(event: KeyboardEvent): void {
   if (target instanceof HTMLElement) target.blur()
 }
 
-function restoreNewer(
-  ctx: ResearchAdminContext,
-  draft: ResearchAdmin,
-  live: ResearchAdmin
-): void {
+function restoreNewer(ctx: ResearchAdminContext, draft: ResearchAdmin, live: ResearchAdmin): void {
   if (!ctx.form.value) return
   for (const depth of DEPTHS) {
     for (const field of BUDGET_FIELDS) {
