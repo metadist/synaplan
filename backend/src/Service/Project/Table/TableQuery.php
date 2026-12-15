@@ -6,54 +6,62 @@ namespace App\Service\Project\Table;
 
 /**
  * Computes one question about a table over every row (§0 #211, PJ87): how
- * many rows match some filters, grouped by up to two columns, or the sum,
- * average, smallest or largest of a number column.
+ * many rows match some filters, grouped by up to two columns (a date
+ * column by day, week, month, quarter, year or weekday), or a count of
+ * different values, a sum, average, median, smallest or largest value.
+ * Groups can be ordered by their result and cut to the top ones, so "the
+ * day with the most orders" is one question.
  *
  * No code runs and no query language reaches a database: the request is a
  * fixed set of filters, groups and one measure, read from the model's
- * arguments and checked here. Text is compared without case; `<`, `<=`,
- * `>`, `>=` compare numbers (read by {@see TableNumbers}) or dates written
- * as YYYY-MM-DD, and a row whose cell is neither is left out and named.
- * Any other value is compared as text in natural order, so a number inside
- * a name ("Customer 0900") still orders the rows, and the answer says so.
+ * arguments and checked here. Text is compared without case. Dates are
+ * read however they are written ({@see TableDates}); a date like
+ * 01/06/2026 whose order of day and month nothing shows is refused, never
+ * guessed. `<`, `<=`, `>`, `>=` compare numbers, dates, or a text column
+ * in an order every cell has ({@see TableTextOrder}). A row whose cell
+ * cannot be compared is left out and named.
  * A value from the file is shown on one line and cut, so a cell cannot
  * write lines of its own into the answer.
  */
 final readonly class TableQuery
 {
     public const OPERATORS = ['=', '!=', '<', '<=', '>', '>=', 'contains', 'empty', 'not_empty'];
-    public const MEASURES = ['count', 'sum', 'avg', 'min', 'max'];
+    public const MEASURES = TableMeasure::MEASURES;
+    public const ORDERS = ['desc', 'asc'];
     public const MAX_FILTERS = 8;
     public const MAX_GROUP_COLUMNS = 2;
     public const MAX_GROUPS = 50;
 
-    public const RULE = 'The server computed this over every row of the whole table. Give these numbers as they are, without a unit or currency the table does not show; do not count or add up rows yourself.';
+    public const RULE = 'The server computed this over every row of the whole table. Give these numbers as they are and do not count or add up rows yourself. Write a currency or unit only where a result above names one.';
     public const TOTALS_LEFT_OUT = 'The last line of the table holds the totals of its columns; it is not counted as a row.';
 
     private const ORDERED = ['<', '<=', '>', '>='];
     private const NO_VALUE = ['empty', 'not_empty'];
-    private const ISO_DATE = '/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/';
+    /** A year or a month of one, as a date filter on a date column takes it: 2026, 2026-06. */
+    private const DATE_PREFIX = '/^\d{4}(?:-\d{2})?$/';
     private const VALUE_CHARS = 60;
     private const EMPTY = '(empty)';
-    private const AS_TEXT = ' (compared as text in natural order: "Customer 0901" after "Customer 0900", "Customer 1000" after both)';
-    private const MEASURE_WORDS = ['sum' => 'Sum', 'avg' => 'Average', 'min' => 'Smallest', 'max' => 'Largest'];
+    private const NO_DATE = '(no date)';
 
     /**
-     * @param array<string, mixed> $request filters, group_by, measure and column, as the model sent them
+     * @param array<string, mixed> $request filters, group_by, date_part, measure, column, order, limit and date_order, as the model sent them
      *
      * @throws TableQueryRefused when the request cannot be computed exactly
      */
     public function answer(TableSheet $sheet, array $request): string
     {
-        $filters = $this->filters($sheet, $request['filters'] ?? []);
-        $groups = $this->groups($sheet, $request['group_by'] ?? []);
-        [$measure, $column] = $this->measure($sheet, $request['measure'] ?? 'count', $request['column'] ?? null);
-
         $rows = $sheet->rows;
         $totals = TableNumbers::endsWithTotals($rows);
         if ($totals) {
             array_pop($rows);
         }
+        $asked = $this->dateOrder($request['date_order'] ?? null);
+        $notes = [];
+        $filters = $this->filters($sheet, $rows, $request['filters'] ?? [], $asked, $notes);
+        [$groups, $part] = $this->groups($sheet, $rows, $request['group_by'] ?? [], $request['date_part'] ?? null, $asked, $notes);
+        $measure = $this->measure($sheet, $rows, $request['measure'] ?? 'count', $request['column'] ?? null, $asked, $notes);
+        [$order, $limit] = $this->cut($request['order'] ?? null, $request['limit'] ?? null, [] !== $groups);
+
         $leftOut = array_fill(0, \count($filters), 0);
         $matched = [];
         foreach ($rows as $row) {
@@ -66,25 +74,56 @@ final readonly class TableQuery
         if ($totals) {
             $lines[] = self::TOTALS_LEFT_OUT;
         }
+        array_push($lines, ...array_values(array_unique($notes)));
         if ([] !== $filters) {
-            $lines[] = 'Filters: '.implode(' · ', array_map(static fn (array $filter): string => $filter['label'], $filters));
+            $lines[] = 'Filters: '.implode(' · ', array_map(static fn (TableFilter $filter): string => $filter->label, $filters));
         }
         foreach ($filters as $at => $filter) {
             if ($leftOut[$at] > 0) {
-                $lines[] = sprintf('Left out of %s: %d %s whose cell is no %s.', $filter['label'], $leftOut[$at], 1 === $leftOut[$at] ? 'row' : 'rows', 'date' === $filter['kind'] ? 'date written as YYYY-MM-DD' : 'number');
+                $lines[] = sprintf('Left out of %s: %d %s whose cell is no %s.', $filter->label, $leftOut[$at], 1 === $leftOut[$at] ? 'row' : 'rows', TableFilter::DATE === $filter->kind ? 'date' : 'number');
             }
         }
         $lines[] = 'Rows that match: '.\count($matched);
-        array_push($lines, ...$this->result($sheet, $matched, $groups, $measure, $column));
+        array_push($lines, ...$this->result($sheet, $matched, $groups, $part, $measure, $order, $limit));
         $lines[] = self::RULE;
 
         return implode("\n", $lines);
     }
 
+    /** Text compared as the answer compares it: without case and with single spaces. */
+    public static function folded(string $value): string
+    {
+        return mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $value)));
+    }
+
+    /** A value on one line, cut to a short length. */
+    public static function shown(string $value): string
+    {
+        $value = trim((string) preg_replace('/\s+/u', ' ', $value));
+        $value = '' === $value ? self::EMPTY : $value;
+
+        return mb_strlen($value) > self::VALUE_CHARS ? mb_substr($value, 0, self::VALUE_CHARS).'…' : $value;
+    }
+
+    private function dateOrder(mixed $raw): ?string
+    {
+        if (null === $raw || '' === $raw) {
+            return null;
+        }
+        if (!\is_string($raw) || !\in_array($raw, TableDates::ORDERS, true)) {
+            throw new TableQueryRefused('Pass "date_order" as day_first or month_first. Nothing was computed.');
+        }
+
+        return $raw;
+    }
+
     /**
-     * @return list<array{index: int, op: string, value: string, kind: string, number: int|null, label: string}>
+     * @param list<list<string>> $rows
+     * @param list<string>       $notes what the answer says about how dates were read
+     *
+     * @return list<TableFilter>
      */
-    private function filters(TableSheet $sheet, mixed $raw): array
+    private function filters(TableSheet $sheet, array $rows, mixed $raw, ?string $asked, array &$notes): array
     {
         if (!\is_array($raw)) {
             throw new TableQueryRefused('Pass "filters" as a list of {column, op, value}. Nothing was computed.');
@@ -106,22 +145,69 @@ final readonly class TableQuery
             if (null === $value && !\in_array($op, self::NO_VALUE, true)) {
                 throw new TableQueryRefused(sprintf('The filter on "%s" needs a value. Nothing was computed.', $sheet->columns[$index]));
             }
-            $value ??= '';
-            $kind = 'text';
-            $number = null;
-            if (\in_array($op, self::ORDERED, true)) {
-                $number = TableNumbers::read($value)[0] ?? null;
-                $kind = null !== $number ? 'number' : (1 === preg_match(self::ISO_DATE, trim($value)) ? 'date' : 'text');
-            }
-            $label = $sheet->columns[$index].' '.$op.(\in_array($op, self::NO_VALUE, true) ? '' : ' '.self::shown($value)).('text' === $kind && \in_array($op, self::ORDERED, true) ? self::AS_TEXT : '');
-            $out[] = ['index' => $index, 'op' => $op, 'value' => trim($value), 'kind' => $kind, 'number' => $number, 'label' => $label];
+            $out[] = $this->filter($sheet, $rows, $index, $op, trim($value ?? ''), $asked, $notes);
         }
 
         return $out;
     }
 
-    /** @return list<int> */
-    private function groups(TableSheet $sheet, mixed $raw): array
+    /**
+     * @param list<list<string>> $rows
+     * @param list<string>       $notes
+     */
+    private function filter(TableSheet $sheet, array $rows, int $index, string $op, string $value, ?string $asked, array &$notes): TableFilter
+    {
+        $name = $sheet->columns[$index];
+        $label = $name.' '.$op.(\in_array($op, self::NO_VALUE, true) ? '' : ' '.self::shown($value));
+        $ordered = \in_array($op, self::ORDERED, true);
+        if (!$ordered && '=' !== $op && '!=' !== $op) {
+            return new TableFilter($index, $op, $value, TableFilter::TEXT, $label);
+        }
+        $cells = self::cells($rows, $index);
+        $dates = TableDates::ofColumn($cells, $asked);
+        if (self::isDateColumn($cells, $dates)) {
+            $this->readable($name, $cells, $dates, $notes);
+            $key = 1 === preg_match(self::DATE_PREFIX, $value) ? $value : $dates->key($value);
+            if (null === $key && $dates->needsOrder($value)) {
+                throw new TableQueryRefused(sprintf('"%s" could be the day or the month first. Write it as YYYY-MM-DD. Nothing was computed.', self::shown($value)));
+            }
+            if (null !== $key) {
+                return new TableFilter($index, $op, $key, TableFilter::DATE, $label, dates: $dates);
+            }
+            if ($ordered) {
+                throw new TableQueryRefused(sprintf('Column "%s" holds dates, and "%s" is no date. Write it as YYYY-MM-DD. Nothing was computed.', $name, self::shown($value)));
+            }
+
+            return new TableFilter($index, $op, $value, TableFilter::TEXT, $label);
+        }
+        if (!$ordered) {
+            return new TableFilter($index, $op, $value, TableFilter::TEXT, $label);
+        }
+        $number = TableNumbers::read($value)[0] ?? null;
+        if (null !== $number) {
+            return new TableFilter($index, $op, $value, TableFilter::NUMBER, $label, number: $number);
+        }
+        $key = TableDates::plain()->key($value);
+        if (null !== $key) {
+            return new TableFilter($index, $op, $key, TableFilter::DATE, $label, dates: $dates);
+        }
+        if (TableDates::plain()->needsOrder($value)) {
+            throw new TableQueryRefused(sprintf('"%s" could be the day or the month first. Write it as YYYY-MM-DD. Nothing was computed.', self::shown($value)));
+        }
+        $order = TableTextOrder::of($name, $value, $cells);
+
+        return new TableFilter($index, $op, $value, TableFilter::ORDERED_TEXT, $label.$order->words(), order: $order);
+    }
+
+    /**
+     * A date column is always grouped by its dates, by day unless date_part says otherwise, so one day written two ways is one group.
+     *
+     * @param list<list<string>> $rows
+     * @param list<string>       $notes
+     *
+     * @return array{list<array{int, TableDates|null}>, string|null} the group columns, each with its dates when it is a date column, and the part of the date they are grouped by
+     */
+    private function groups(TableSheet $sheet, array $rows, mixed $raw, mixed $part, ?string $asked, array &$notes): array
     {
         if (\is_string($raw)) {
             $raw = [$raw];
@@ -132,25 +218,77 @@ final readonly class TableQuery
         if (\count($raw) > self::MAX_GROUP_COLUMNS) {
             throw new TableQueryRefused(sprintf('Group by at most %d columns. Nothing was computed.', self::MAX_GROUP_COLUMNS));
         }
+        if (null !== $part && '' !== $part && (!\is_string($part) || !\in_array($part, TableDates::PARTS, true))) {
+            throw new TableQueryRefused(sprintf('Pass "date_part" as one of: %s. Nothing was computed.', implode(' ', TableDates::PARTS)));
+        }
+        $named = \is_string($part) && '' !== $part;
+        $part = $named ? $part : 'day';
+        $out = [];
+        $dated = false;
+        foreach ($raw as $name) {
+            $index = $this->column($sheet, $name);
+            $cells = self::cells($rows, $index);
+            $dates = TableDates::ofColumn($cells, $asked);
+            if (!self::isDateColumn($cells, $dates)) {
+                $out[] = [$index, null];
+                continue;
+            }
+            $this->readable($sheet->columns[$index], $cells, $dates, $notes);
+            $out[] = [$index, $dates];
+            $dated = true;
+        }
+        if ($named && !$dated) {
+            throw new TableQueryRefused('"date_part" needs a date column in "group_by". Nothing was computed.');
+        }
 
-        return array_values(array_map(fn (mixed $name): int => $this->column($sheet, $name), $raw));
+        return [$out, $dated ? $part : null];
     }
 
-    /** @return array{string, int|null} */
-    private function measure(TableSheet $sheet, mixed $raw, mixed $column): array
+    /**
+     * @param list<list<string>> $rows
+     * @param list<string>       $notes
+     */
+    private function measure(TableSheet $sheet, array $rows, mixed $raw, mixed $column, ?string $asked, array &$notes): TableMeasure
     {
         $measure = \is_string($raw) ? strtolower(trim($raw)) : '';
         if (!\in_array($measure, self::MEASURES, true)) {
             throw new TableQueryRefused(sprintf('Unknown measure "%s". Use one of: %s. Nothing was computed.', self::shown(\is_string($raw) ? $raw : ''), implode(' ', self::MEASURES)));
         }
         if ('count' === $measure) {
-            return [$measure, null];
+            return new TableMeasure($measure, null, '');
         }
         if (null === self::scalar($column)) {
-            throw new TableQueryRefused(sprintf('%s needs the name of a number column in "column". Nothing was computed.', $measure));
+            throw new TableQueryRefused(sprintf('%s needs the name of a column in "column". Nothing was computed.', $measure));
+        }
+        $index = $this->column($sheet, $column);
+        $name = $sheet->columns[$index];
+        $cells = self::cells($rows, $index);
+        $dates = TableDates::ofColumn($cells, $asked);
+        if (!self::isDateColumn($cells, $dates)) {
+            return new TableMeasure($measure, $index, $name);
+        }
+        if (!\in_array($measure, TableMeasure::ON_DATES, true)) {
+            throw new TableQueryRefused(sprintf('Column "%s" holds dates; %s needs numbers. Use min, max, median, count or count_distinct on it, or run_code. Nothing was computed.', $name, $measure));
+        }
+        $this->readable($name, $cells, $dates, $notes);
+
+        return new TableMeasure($measure, $index, $name, $dates);
+    }
+
+    /** @return array{string|null, int} the order of the groups by their result (null: the usual order), and how many are shown */
+    private function cut(mixed $order, mixed $limit, bool $grouped): array
+    {
+        if (null !== $order && '' !== $order && (!\is_string($order) || !\in_array(strtolower($order), self::ORDERS, true))) {
+            throw new TableQueryRefused('Pass "order" as desc or asc. Nothing was computed.');
+        }
+        if (null !== $limit && '' !== $limit && (!is_numeric($limit) || (int) $limit < 1 || (int) $limit > self::MAX_GROUPS || (float) $limit !== (float) (int) $limit)) {
+            throw new TableQueryRefused(sprintf('Pass "limit" as a whole number from 1 to %d. Nothing was computed.', self::MAX_GROUPS));
+        }
+        if (!$grouped && ((null !== $order && '' !== $order) || (null !== $limit && '' !== $limit))) {
+            throw new TableQueryRefused('"order" and "limit" sort groups: pass "group_by" too. Nothing was computed.');
         }
 
-        return [$measure, $this->column($sheet, $column)];
+        return [\is_string($order) && '' !== $order ? strtolower($order) : null, null === $limit || '' === $limit ? self::MAX_GROUPS : (int) $limit];
     }
 
     private function column(TableSheet $sheet, mixed $name): int
@@ -166,26 +304,37 @@ final readonly class TableQuery
     }
 
     /**
-     * @param list<string>                                                                                        $row
-     * @param list<array{index: int, op: string, value: string, kind: string, number: int|null, label: string}> $filters
-     * @param array<int, int>                                                                                     $leftOut rows left out per filter, because their cell could not be compared
+     * Every date of the column can be read, and the answer says how when that took a choice.
+     *
+     * @param list<string> $cells
+     * @param list<string> $notes
+     */
+    private function readable(string $name, array $cells, TableDates $dates, array &$notes): void
+    {
+        if ($dates->conflicts()) {
+            throw new TableQueryRefused(sprintf('In column "%s" %s, so its dates cannot be read. Nothing was computed. Say so.', $name, $dates->why));
+        }
+        foreach ($cells as $cell) {
+            if ($dates->needsOrder($cell)) {
+                throw new TableQueryRefused(sprintf('Column "%s" writes dates like "%s", and no cell shows whether the day or the month comes first. Ask the person, then pass date_order day_first or month_first. Nothing was computed.', $name, self::shown($cell)));
+            }
+        }
+        if ('' !== $dates->why) {
+            $notes[] = sprintf('Dates in %s: %s.', $name, $dates->why);
+        }
+    }
+
+    /**
+     * @param list<string>      $row
+     * @param list<TableFilter> $filters
+     * @param array<int, int>   $leftOut rows left out per filter, because their cell could not be compared
      */
     private function passes(array $row, array $filters, array &$leftOut): bool
     {
         foreach ($filters as $at => $filter) {
-            $cell = trim($row[$filter['index']] ?? '');
-            $passes = match ($filter['op']) {
-                'empty' => '' === $cell,
-                'not_empty' => '' !== $cell,
-                'contains' => '' !== $filter['value'] && false !== mb_stripos($cell, $filter['value']),
-                '=' => self::equal($cell, $filter['value']),
-                '!=' => !self::equal($cell, $filter['value']),
-                default => self::ordered($cell, $filter),
-            };
+            $passes = $filter->passes($row[$filter->index] ?? '');
             if (null === $passes) {
-                if ('' !== $cell) {
-                    ++$leftOut[$at];
-                }
+                ++$leftOut[$at];
 
                 return false;
             }
@@ -197,133 +346,146 @@ final readonly class TableQuery
         return true;
     }
 
-    private static function equal(string $cell, string $value): bool
-    {
-        if (self::folded($cell) === self::folded($value)) {
-            return true;
-        }
-        $left = TableNumbers::read($cell);
-        $right = TableNumbers::read($value);
-
-        return null !== $left && null !== $right && $left[0] === $right[0];
-    }
-
     /**
-     * @param array{index: int, op: string, value: string, kind: string, number: int|null, label: string} $filter
-     *
-     * @return bool|null null when the cell holds no number or no date to compare
-     */
-    private static function ordered(string $cell, array $filter): ?bool
-    {
-        if ('number' === $filter['kind']) {
-            $read = TableNumbers::read($cell);
-            if (null === $read) {
-                return null;
-            }
-            $order = $read[0] <=> $filter['number'];
-        } elseif ('date' === $filter['kind']) {
-            if (1 !== preg_match(self::ISO_DATE, $cell)) {
-                return null;
-            }
-            $order = strcmp(substr($cell, 0, \strlen($filter['value'])), $filter['value']) <=> 0;
-        } else {
-            if ('' === $cell) {
-                return false;
-            }
-            $order = strnatcasecmp($cell, $filter['value']) <=> 0;
-        }
-
-        return match ($filter['op']) {
-            '<' => $order < 0,
-            '<=' => $order <= 0,
-            '>' => $order > 0,
-            default => $order >= 0,
-        };
-    }
-
-    /**
-     * @param list<list<string>> $matched
-     * @param list<int>          $groups
+     * @param list<list<string>>                $matched
+     * @param list<array{int, TableDates|null}> $groups
      *
      * @return list<string>
      */
-    private function result(TableSheet $sheet, array $matched, array $groups, string $measure, ?int $column): array
+    private function result(TableSheet $sheet, array $matched, array $groups, ?string $part, TableMeasure $measure, ?string $order, int $limit): array
     {
-        $decimals = null !== $column && self::hasDecimals($matched, $column);
+        $decimals = $measure->hasDecimals($matched);
+        $unit = $measure->unit($matched);
+        $note = '' === $unit ? [sprintf('The cells of %s write no currency or unit: give these numbers without one.', $measure->name)] : [];
         if ([] === $groups) {
-            return null === $column ? [] : [self::MEASURE_WORDS[$measure].' of '.$sheet->columns[$column].': '.$this->computed($sheet, $matched, $measure, $column, $decimals)];
+            return 'count' === $measure->measure ? [] : [$measure->title().': '.$measure->of($matched, $decimals)[1], ...$note];
         }
         $byGroup = [];
         foreach ($matched as $row) {
-            $key = implode(' · ', array_map(static fn (int $index): string => self::shown($row[$index] ?? ''), $groups));
+            $key = implode(' · ', array_map(static fn (array $group): string => self::groupValue($row[$group[0]] ?? '', $group[1], $part), $groups));
             $byGroup[$key][] = $row;
         }
-        uksort($byGroup, static fn (int|string $a, int|string $b): int => [\count($byGroup[$b]), (string) $a] <=> [\count($byGroup[$a]), (string) $b]);
+        $computed = [];
+        foreach ($byGroup as $key => $rows) {
+            $computed[(string) $key] = $measure->of($rows, $decimals);
+        }
+        uksort($computed, fn (string $a, string $b): int => $this->groupOrder($a, $b, $computed, $byGroup, $part, $order));
 
-        $names = implode(' and ', array_map(static fn (int $index): string => $sheet->columns[$index], $groups));
-        $lines = [null === $column ? 'Rows that match, by '.$names.':' : self::MEASURE_WORDS[$measure].' of '.$sheet->columns[$column].', by '.$names.':'];
-        foreach (\array_slice($byGroup, 0, self::MAX_GROUPS, true) as $key => $rows) {
-            $lines[] = '- '.$key.': '.(null === $column ? (string) \count($rows) : $this->computed($sheet, $rows, $measure, $column, $decimals));
+        $names = implode(' and ', array_map(static fn (array $group): string => (null !== $group[1] ? $part.' of ' : '').$sheet->columns[$group[0]], $groups));
+        $lines = ['' === $measure->title() ? 'Rows that match, by '.$names.':' : $measure->title().', by '.$names.':'];
+        $shown = $this->shownGroups($computed, $order, $limit);
+        $all = \count($matched);
+        foreach ($shown as $key) {
+            $share = 'count' === $measure->measure && $all > 0 ? sprintf(' (%s %%)', number_format(\count($byGroup[$key]) * 100 / $all, 1, '.', '')) : '';
+            $lines[] = '- '.$key.': '.$computed[$key][1].$share;
         }
-        if (\count($byGroup) > self::MAX_GROUPS) {
-            $lines[] = sprintf('The first %d of %d groups are shown.', self::MAX_GROUPS, \count($byGroup));
+        if (\count($shown) < \count($computed)) {
+            $lines[] = null === $order
+                ? sprintf('The first %d of %d groups are shown.', \count($shown), \count($computed))
+                : sprintf('Shown: the %s %d of %d groups.', 'desc' === $order ? 'highest' : 'lowest', \count($shown), \count($computed));
+        }
+        if (\count($shown) > $limit) {
+            $lines[] = sprintf('%d groups share the last place, so all of them are shown.', \count($shown) - $limit + 1);
         }
 
-        return $lines;
-    }
-
-    /** @param list<list<string>> $rows */
-    private function computed(TableSheet $sheet, array $rows, string $measure, int $column, bool $decimals): string
-    {
-        $numbers = [];
-        $styles = [];
-        $empty = 0;
-        foreach ($rows as $row) {
-            $cell = trim($row[$column] ?? '');
-            if ('' === $cell) {
-                ++$empty;
-                continue;
-            }
-            $read = TableNumbers::read($cell);
-            if (null === $read) {
-                throw new TableQueryRefused(sprintf('Column "%s" holds a cell that is no number or can be read two ways ("%s"), so it cannot be computed. Nothing was computed. Say so.', $sheet->columns[$column], self::shown($cell)));
-            }
-            $numbers[] = $read[0];
-            $styles[$read[1]] = true;
-        }
-        if (isset($styles['comma'], $styles['dot'])) {
-            throw new TableQueryRefused(sprintf('Column "%s" writes decimals with a comma and with a dot, so its numbers can be read two ways. Nothing was computed. Say so.', $sheet->columns[$column]));
-        }
-        $counted = sprintf('%d %s%s', \count($numbers), 1 === \count($numbers) ? 'number' : 'numbers', $empty > 0 ? ', '.$empty.' empty' : '');
-        if ([] === $numbers) {
-            return 'no number ('.$counted.')';
-        }
-        $decimals = $decimals || 'avg' === $measure;
-        $value = match ($measure) {
-            'sum' => array_sum($numbers),
-            'avg' => array_sum($numbers) / \count($numbers),
-            'min' => min($numbers),
-            default => max($numbers),
-        };
-
-        return TableNumbers::written($value, $decimals).' ('.$counted.')';
+        return [...$lines, ...$note];
     }
 
     /**
-     * Whether a number of the column has decimals, so that every group writes its result the same way.
-     *
-     * @param list<list<string>> $rows
+     * @param array<string, array{int|float|string|null, string}> $computed
+     * @param array<array-key, list<list<string>>>                $byGroup
      */
-    private static function hasDecimals(array $rows, int $column): bool
+    private function groupOrder(string $a, string $b, array $computed, array $byGroup, ?string $part, ?string $order): int
     {
-        foreach ($rows as $row) {
-            $style = TableNumbers::read(trim($row[$column] ?? ''))[1] ?? 'whole';
-            if ('whole' !== $style) {
-                return true;
+        if (null !== $order) {
+            [$left, $right] = [$computed[$a][0], $computed[$b][0]];
+            if (null === $left || null === $right) {
+                return [null === $left, $a] <=> [null === $right, $b];
+            }
+
+            return ['desc' === $order ? $right <=> $left : $left <=> $right, $a] <=> [0, $b];
+        }
+        if (null !== $part) {
+            return self::chronological($a, $part) <=> self::chronological($b, $part);
+        }
+
+        return [\count($byGroup[$b]), $a] <=> [\count($byGroup[$a]), $b];
+    }
+
+    /**
+     * The keys to show: the first $limit, and every group that ties with the last of them.
+     *
+     * @param array<string, array{int|float|string|null, string}> $computed in order
+     *
+     * @return list<string>
+     */
+    private function shownGroups(array $computed, ?string $order, int $limit): array
+    {
+        $keys = array_keys($computed);
+        $shown = \array_slice($keys, 0, $limit);
+        if (null === $order || \count($keys) <= $limit) {
+            return $shown;
+        }
+        $last = $computed[$keys[$limit - 1]][0];
+        for ($at = $limit; $at < \count($keys) && $computed[$keys[$at]][0] === $last; ++$at) {
+            $shown[] = $keys[$at];
+        }
+
+        return $shown;
+    }
+
+    private static function groupValue(string $cell, ?TableDates $dates, ?string $part): string
+    {
+        if (null === $dates || null === $part) {
+            return self::shown($cell);
+        }
+        $key = $dates->key($cell);
+
+        return null === $key ? ('' === trim($cell) ? self::EMPTY : self::NO_DATE) : TableDates::part($key, $part);
+    }
+
+    /** @return array{int, string} weekdays from Monday, other parts as their key, a group without a date last */
+    private static function chronological(string $key, string $part): array
+    {
+        $pieces = explode(' · ', $key);
+        $last = [] !== array_intersect($pieces, [self::NO_DATE, self::EMPTY]) ? 1 : 0;
+        if ('weekday' === $part) {
+            $key = strtr($key, array_combine(TableDates::WEEKDAYS, array_map(static fn (int $at): string => (string) $at, range(1, 7))));
+        }
+
+        return [$last, $key];
+    }
+
+    /**
+     * A column holds dates when most of its filled cells are dates (or dates like 01/06/2026 waiting for their order).
+     *
+     * @param list<string> $cells
+     */
+    private static function isDateColumn(array $cells, TableDates $dates): bool
+    {
+        $filled = 0;
+        $read = 0;
+        foreach ($cells as $cell) {
+            if ('' === trim($cell)) {
+                continue;
+            }
+            ++$filled;
+            if (null === TableNumbers::read($cell) && (null !== $dates->key($cell) || $dates->needsOrder($cell))) {
+                ++$read;
             }
         }
 
-        return false;
+        return $read > 0 && $read * 2 > $filled;
+    }
+
+    /**
+     * @param list<list<string>> $rows
+     *
+     * @return list<string>
+     */
+    private static function cells(array $rows, int $index): array
+    {
+        return array_map(static fn (array $row): string => $row[$index] ?? '', $rows);
     }
 
     private static function scalar(mixed $value): ?string
@@ -333,19 +495,5 @@ final readonly class TableQuery
         }
 
         return \is_string($value) && '' !== trim($value) ? $value : null;
-    }
-
-    private static function folded(string $value): string
-    {
-        return mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $value)));
-    }
-
-    /** A value on one line, cut to a short length. */
-    private static function shown(string $value): string
-    {
-        $value = trim((string) preg_replace('/\s+/u', ' ', $value));
-        $value = '' === $value ? self::EMPTY : $value;
-
-        return mb_strlen($value) > self::VALUE_CHARS ? mb_substr($value, 0, self::VALUE_CHARS).'…' : $value;
     }
 }

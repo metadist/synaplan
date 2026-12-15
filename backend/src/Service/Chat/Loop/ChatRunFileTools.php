@@ -10,6 +10,7 @@ use App\Entity\File;
 use App\Repository\ChatFileRepository;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
+use App\Service\Project\Table\TableDates;
 use App\Service\Project\Table\TableFileCounts;
 use App\Service\Project\Table\TableQuery;
 use App\Service\Project\Table\TableQueryRefused;
@@ -60,7 +61,7 @@ final readonly class ChatRunFileTools
     public const NO_QUERY = 'Computing over a table is not available here. Nothing was computed.';
     public const COUNTED_FIRST = 'The server counted this table: its numbers come with the first part (offset 0).';
 
-    private const QUERY_DESCRIPTION = 'Compute a question about a table file of this chat over every row of the whole file: how many rows match filters, grouped by up to two columns, or the sum, average, smallest or largest of a number column. Use it for every count, sum or filter over a table, instead of counting rows from read_document. Text is compared without case; <, <=, >, >= compare numbers, dates written as YYYY-MM-DD, or else text in natural order ("Customer 0901" after "Customer 0900"). For what it cannot compute, use run_code when it is listed.';
+    private const QUERY_DESCRIPTION = 'Compute a question about a table file of this chat over every row of the whole file: how many rows match filters; grouped by up to two columns (a date column by day, week, month, quarter, year or weekday) and ordered by the result to find the most or the fewest; or the number of different values, the sum, average, median, smallest or largest value of a column (on a date column: the earliest, latest or middle date). Use it for every count, sum or filter over a table, instead of counting rows from read_document. Text is compared without case. Dates are read however the file writes them; pass dates as YYYY-MM-DD, a year as 2026, a month as 2026-06. <, <=, >, >= compare numbers, dates, or a text column whose cells are one text and then a number ("Customer 0900") or plain words. For what it cannot compute, use run_code when it is listed.';
 
     private const PAGE = 20;
     private const SLICE = 8_000;
@@ -105,8 +106,12 @@ final readonly class ChatRunFileTools
                     'required' => ['column', 'op'],
                 ]],
                 'group_by' => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => TableQuery::MAX_GROUP_COLUMNS, 'description' => 'Columns to group the matching rows by.'],
-                'measure' => ['type' => 'string', 'enum' => TableQuery::MEASURES, 'description' => 'count (default) counts the matching rows; sum, avg, min and max work on the number column in column.'],
-                'column' => ['type' => 'string', 'description' => 'Number column for sum, avg, min or max.'],
+                'date_part' => ['type' => 'string', 'enum' => TableDates::PARTS, 'description' => 'Group a date column of group_by by this part of its dates. Omit to group by the cell as written.'],
+                'measure' => ['type' => 'string', 'enum' => TableQuery::MEASURES, 'description' => 'count (default) counts the matching rows; count_distinct counts the different values of column; sum, avg, median, min and max work on the numbers (or for min, max, median the dates) of column.'],
+                'column' => ['type' => 'string', 'description' => 'Column for every measure but count.'],
+                'order' => ['type' => 'string', 'enum' => TableQuery::ORDERS, 'description' => 'Order the groups by their result: desc for the most or largest first, asc for the fewest or smallest. Needs group_by.'],
+                'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => TableQuery::MAX_GROUPS, 'description' => 'Show only this many groups after order (1 for the single top one); groups that tie with the last are shown too.'],
+                'date_order' => ['type' => 'string', 'enum' => TableDates::ORDERS, 'description' => 'Only when the answer asks for it: whether dates like 01/06/2026 put the day or the month first. Ask the person when you do not know.'],
             ], ['file_id']);
         }
         if ($this->vision->isAvailable((int) $scope->user->getId())) {

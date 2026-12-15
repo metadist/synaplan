@@ -231,7 +231,7 @@ export function toolSubject(step: RunToolStep): string {
   return ''
 }
 
-/** What a table question asked: its filters, its measure and its groups, as the run sent them. */
+/** What a table question asked: its filters, its measure, its groups and how many of the top ones, as the run sent them. */
 function tableQuestion(fields: Record<string, unknown>): string {
   const text = (value: unknown): string =>
     typeof value === 'string' || typeof value === 'number' ? String(value).trim() : ''
@@ -248,7 +248,11 @@ function tableQuestion(fields: Record<string, unknown>): string {
     parts.push(`${measure}(${text(fields.column)})`)
   }
   const groups = Array.isArray(fields.group_by) ? fields.group_by.map(text).filter((g) => g !== '') : []
-  if (groups.length > 0) parts.push(groups.join(' / '))
+  const datePart = text(fields.date_part)
+  if (groups.length > 0) parts.push(groups.join(' / ') + (datePart !== '' ? ` (${datePart})` : ''))
+  const limit = text(fields.limit)
+  const order = text(fields.order)
+  if (order !== '' || limit !== '') parts.push(`${order === 'asc' ? '↑' : '↓'}${limit}`)
   return parts.join(' · ')
 }
 

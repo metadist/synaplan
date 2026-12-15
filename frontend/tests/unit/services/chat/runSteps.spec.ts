@@ -153,6 +153,10 @@ describe('run step rows', () => {
       'Status = aktiv · Kundennummer > 0900 · Bio not_empty · sum(Umsatz) · Status / Bio',
     )
     expect(toolSubject(tool(1, 'query_table', '{"file_id": 15, "filters": "Status"}'))).toBe('')
+    const top = JSON.stringify({ file_id: 15, group_by: ['Datum'], date_part: 'day', order: 'desc', limit: 1 })
+    expect(toolSubject(tool(1, 'query_table', top))).toBe('Datum (day) · ↓1')
+    const fewest = JSON.stringify({ file_id: 15, group_by: ['Kunde'], measure: 'count_distinct', column: 'Datum', order: 'asc' })
+    expect(toolSubject(tool(1, 'query_table', fewest))).toBe('count_distinct(Datum) · Kunde · ↑')
   })
 
   it('reads what a call was about from its arguments', () => {

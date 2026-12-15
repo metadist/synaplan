@@ -1645,9 +1645,21 @@ Keeping the chat at sign-in moved to its own pull request and is built
   members, incognito tabs and guests. The model names a file of the chat
   (`file_id`, a sheet), filters (`column`, an operator of `= != < <= > >=
   contains empty not_empty`, a value; the ordered operators compare
-  numbers, dates written as YYYY-MM-DD, or else text in natural order),
-  up to two columns to group by and
-  one measure (`count`, or `sum`, `avg`, `min`, `max` of a column). The
+  numbers, dates, or text in a strict order), up to two columns to group
+  by, one measure (`count`, `count_distinct`, or `sum`, `avg`, `median`,
+  `min`, `max` of a column) and, for the groups, `order`, `limit` and a
+  `date_part` (day, week, month, quarter, year, weekday). Settled in the
+  build: dates are read in every common format (ISO with a time,
+  DD.MM.YYYY, slashed or dashed, month names in en, de, es, fr and tr,
+  am/pm, a leading weekday); a slash date takes its order from the cells
+  of its column that show it (a day over 12), and a column where no cell
+  shows it is refused until the person says which comes first
+  (`date_order`); a column that writes both orders is refused. A date
+  column in `group_by` is grouped by its dates. Text compares in order
+  only when every cell is the same words plus a number ("Customer 0900")
+  or no cell holds a digit (alphabetical); anything else is refused. Ties
+  at a limit are all shown. A result names a currency only where the
+  cells write one, and a mix of currencies is refused. The
   server reads the stored text with `TableTextReader`, compares exactly,
   reads numbers by the rules of `TableCounter` and answers with a small
   table and the rows it went over. No code runs and no query language
@@ -1656,7 +1668,8 @@ Keeping the chat at sign-in moved to its own pull request and is built
   chat or its project (as `read_document`); a text the server holds only
   in part or a cut sheet; an unknown column (the answer lists the
   columns); a number column that reads two ways for a sum; more than 50
-  groups (the answer keeps the first 50 and says how many there are).
+  groups (the answer keeps the first 50 and says how many there are); a
+  date that reads two ways; `sum` or `avg` of a date column.
 - **Security:** the tool joins the allow list of
   `ChatRunIncognitoTools::NAMES` as a reading tool; only `$scope->file()`
   resolves a file; read-only;

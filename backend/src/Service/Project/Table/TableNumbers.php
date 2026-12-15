@@ -19,6 +19,17 @@ final class TableNumbers
 
     private const MONEY = '/^(?:€|\$|£)\s*|\s*(?:€|\$|£|EUR|USD|CHF|GBP)$/u';
 
+    /** The currency a cell writes with its number (€, $, £, EUR, USD, CHF, GBP), or null. */
+    public static function unit(string $cell): ?string
+    {
+        if (1 !== preg_match('/^(€|\$|£)\s*\S|\S\s*(€|\$|£|EUR|USD|CHF|GBP)$/u', trim($cell), $m)) {
+            return null;
+        }
+        $unit = '' !== $m[1] ? $m[1] : $m[2];
+
+        return ['EUR' => '€', 'USD' => '$', 'GBP' => '£'][$unit] ?? $unit;
+    }
+
     /**
      * A cell as hundredths and the way its decimals are written, or null when
      * it is no number or can be read two ways.

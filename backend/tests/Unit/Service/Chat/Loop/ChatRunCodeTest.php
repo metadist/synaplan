@@ -118,7 +118,7 @@ final class ChatRunCodeTest extends TestCase
             ->run($this->scope(), $state, ['language' => 'node', 'code' => self::SCRIPT, 'file_ids' => ['55', 56], 'timeout_sec' => 20]);
 
         self::assertFalse($result->failed);
-        self::assertSame(ChatRunCode::OUTPUT_HEAD."\n2\n\nCreated in this chat:\n- chart.png · file_id 70\n".ChatRunCode::NEXT_SCRIPT, $result->text);
+        self::assertSame(ChatRunCode::OUTPUT_HEAD."\n2\n\n".ChatRunCode::NUMBERS_RULE."\n\nCreated in this chat:\n- chart.png · file_id 70\n".ChatRunCode::NEXT_SCRIPT, $result->text);
         self::assertSame([70], $state->made);
         self::assertSame('Run code', $result->title);
     }
@@ -187,7 +187,7 @@ final class ChatRunCodeTest extends TestCase
         $tool = $this->tool(runner: $runner, timeLimit: $operatorLimit);
         $result = $tool->run($this->scope(), $this->state(), ['language' => 'ruby', 'code' => self::SCRIPT, 'timeout_sec' => 9000]);
 
-        self::assertSame(ChatRunCode::OUTPUT_HEAD."\ndone", $result->text);
+        self::assertSame(ChatRunCode::OUTPUT_HEAD."\ndone\n\n".ChatRunCode::NUMBERS_RULE, $result->text);
         $declared = $tool->declaration()['function']['parameters']['properties']['timeout_sec'];
         self::assertSame($expected, $declared['maximum']);
         self::assertStringContainsString('at most '.$expected, $declared['description']);
@@ -355,8 +355,8 @@ final class ChatRunCodeTest extends TestCase
 
         $result = $this->tool(runner: $runner)->run($this->scope(), $this->state(), ['language' => 'python', 'code' => self::SCRIPT]);
 
-        self::assertStringEndsWith("\n…", $result->text);
-        self::assertLessThan(6100, mb_strlen($result->text));
+        self::assertStringEndsWith("\n…\n\n".ChatRunCode::NUMBERS_RULE, $result->text);
+        self::assertLessThan(6100 + mb_strlen(ChatRunCode::NUMBERS_RULE), mb_strlen($result->text));
     }
 
     /**

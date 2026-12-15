@@ -3599,6 +3599,27 @@ currency the file does not have (the rule now forbids it); a number inside
 a name ("Customer 0900") was refused for `>` (now compared as text in
 natural order, and the answer says so).
 
-**Not from this change:** the local compute sidecar fails every
-`run_code` with `internal_error` (`/scratch` is missing in the walk
-stack), so the walk with the sandbox on could not run here.
+**Dates, order and more measures (same pull request, after review of
+the first walk):** dates in every common format; a slash date takes its
+order from its column or is refused until the person names it
+(`date_order`); a column that writes both orders is refused. Groups take
+`order`, `limit` (ties shown) and a `date_part`; new measures `median`
+and `count_distinct`; a count by group shows its share. Text compares in
+order only when every cell is the same words plus a number, or holds no
+digit; anything else is refused. A result names a currency only where
+the cells write one, after `run_code` too.
+
+**Second walk (loop and projects on), every number recomputed from the
+file:**
+
+| Case | Result |
+| --- | --- |
+| `bestellungen_de.csv` (`;`, DD.MM.YYYY, decimal comma): total, top day, sum per month | 75,963.15 ✓, 14.03.2026 with 15 ✓, five days tied at 5 all shown ✓, six months ✓ |
+| `orders_us.csv` (M/D/YYYY): sum, median, distinct customers, top customer, top weekday, from June 1 | 75,963.15 / 233.68 / 8 / Wagner 11,812.06 (45) / Saturday 55 (17.6 %) / 58 ✓, month first read from the column, no currency added |
+| `termine_en.csv` ("Feb 7, 2026"): first and last date, per quarter, distinct days, Meier | 2026-01-01 / 2026-06-30 / 163 + 149 / 146 / 10,585.10 (44) ✓ |
+| `unklar.csv` (every day and month ≤ 12): orders from June 1 | the model asked which comes first and gave both readings (37 / 14 ✓); after "day first": 14 ✓ and six month sums ✓ |
+| Sandbox on: standard deviation and a bar chart per month | `run_code`: 138.42 sample / 138.19 population ✓, chart ✓, no currency |
+| Project "50. Geburtstag": most common status, active over 0900 | inactive 1,028 of 2,000 ✓, 71 ✓ |
+
+The local compute sidecar failed before because the sync to the walk
+host removed its data folder; that was a local tool, not the code.
