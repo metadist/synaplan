@@ -205,11 +205,13 @@ final class CatalogModelIdentityTest extends KernelTestCase
     }
 
     /**
-     * A retired model the catalog dropped has no key to look for: its row
-     * was written before rows could move, so it is the row without a key at
-     * its old id. A catalog model that later took that id is not it.
+     * A retired model the catalog dropped has no key to look for any more:
+     * its row is the one at its old id that no live catalog entry claims,
+     * without a key when it predates keys, or still carrying the key of the
+     * dropped entry. A catalog model that later took that id is not it.
      */
-    public function testARetiredModelTheCatalogDroppedIsTheRowWithoutAKeyAtItsId(): void
+    #[DataProvider('droppedRowKeys')]
+    public function testARetiredModelTheCatalogDroppedIsTheRowAtItsIdNoLiveEntryClaims(?string $key): void
     {
         $entry = null;
         foreach (ModelCatalog::retirements() as $id => $record) {
@@ -222,20 +224,30 @@ final class CatalogModelIdentityTest extends KernelTestCase
         $record = ModelCatalog::retirements()[$entry];
         $this->connection->executeStatement('DELETE FROM BMODELS WHERE BID = ?', [$entry]);
         $this->connection->executeStatement(
-            'INSERT INTO BMODELS (BID, BSERVICE, BNAME, BTAG, BSELECTABLE, BACTIVE, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, BISDEFAULT, BSHOWWHENFREE, BJSON)'
-            ." VALUES (?, 'OpenAI', 'Old model', 'chat', 1, 1, ?, 0, 'per1M', 0, 'per1M', 5, 0, 0, 0, '{}')",
-            [$entry, $record['providerId']],
+            'INSERT INTO BMODELS (BID, BSERVICE, BNAME, BTAG, BSELECTABLE, BACTIVE, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, BISDEFAULT, BSHOWWHENFREE, BJSON, BCATALOGKEY)'
+            ." VALUES (?, 'OpenAI', 'Old model', 'chat', 1, 1, ?, 0, 'per1M', 0, 'per1M', 5, 0, 0, 0, '{}', ?)",
+            [$entry, $record['providerId'], null === $key ? null : sprintf($key, $record['providerId'])],
         );
 
         (new ModelRetirementSeeder($this->connection, new NullLogger()))->seed();
 
         self::assertSame(0, $this->activeAt($entry));
 
-        $this->connection->executeStatement('UPDATE BMODELS SET BACTIVE = 1, BRETIREDON = NULL, BCATALOGKEY = ? WHERE BID = ?', ['openai:some-later-model:chat', $entry]);
+        $this->connection->executeStatement('UPDATE BMODELS SET BCATALOGKEY = NULL WHERE BCATALOGKEY = ?', [self::OTHER_KEY]);
+        $this->connection->executeStatement('UPDATE BMODELS SET BACTIVE = 1, BRETIREDON = NULL, BCATALOGKEY = ? WHERE BID = ?', [self::OTHER_KEY, $entry]);
 
         (new ModelRetirementSeeder($this->connection, new NullLogger()))->seed();
 
-        self::assertSame(1, $this->activeAt($entry), 'a row with a key is a catalog model, not the dropped one');
+        self::assertSame(1, $this->activeAt($entry), 'a row a live catalog entry claims is that model, not the dropped one');
+    }
+
+    /**
+     * @return iterable<string, array{string|null}>
+     */
+    public static function droppedRowKeys(): iterable
+    {
+        yield 'written before keys' => [null];
+        yield 'keeps the dropped key' => ['openai:%s:chat'];
     }
 
     public function testDisableAndEnableReachTheModelAndNotTheHolderOfItsId(): void

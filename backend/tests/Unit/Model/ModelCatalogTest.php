@@ -412,6 +412,29 @@ class ModelCatalogTest extends TestCase
         $this->assertSame(['UPDATE BMODELS SET BCATALOGKEY = ? WHERE BID = ?', [ModelCatalog::key($model), $model['id']]], $statements[1]);
     }
 
+    /**
+     * Two writers adding the same model under free ids both insert a row;
+     * the unique key lets one of them keep it. The other one's row must go
+     * with its refused key, not stay behind as a keyless copy.
+     */
+    public function testARefusedKeyTakesItsInsertedRowWithIt(): void
+    {
+        $connection = $this->createMock(Connection::class);
+        $connection->method('lastInsertId')->willReturn('900');
+        $connection->expects($this->once())->method('beginTransaction');
+        $connection->expects($this->never())->method('commit');
+        $connection->expects($this->once())->method('rollBack');
+        $connection->method('executeStatement')->willReturnCallback(
+            static fn (string $sql): int => str_contains($sql, 'BCATALOGKEY')
+                ? throw new \RuntimeException('Duplicate entry for key uniq_bmodels_catalogkey') : 1,
+        );
+        $model = ModelCatalog::find('groq:qwen/qwen3.6-27b:chat')[0];
+
+        $this->expectExceptionMessage('uniq_bmodels_catalogkey');
+
+        ModelCatalog::insert($connection, array_merge($model, ['id' => null]));
+    }
+
     public function testEnableExistingModelRestoresVisibilityFlagsToCatalogValues(): void
     {
         $connection = $this->createMock(Connection::class);

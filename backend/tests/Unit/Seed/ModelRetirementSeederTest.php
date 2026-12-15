@@ -248,7 +248,7 @@ final class ModelRetirementSeederTest extends TestCase
         $mock->method('fetchOne')->willReturnCallback(
             static fn (string $sql, array $params = []): mixed => str_contains($sql, 'BCATALOGKEY = ?')
                 ? ($idOfKey((string) $params[0]) ?? false)
-                : ($params[0] ?? false),
+                : ($params['id'] ?? false),
         );
 
         // @phpstan-ignore-next-line method.notFound

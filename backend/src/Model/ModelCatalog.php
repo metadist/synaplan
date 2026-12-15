@@ -1306,17 +1306,24 @@ class ModelCatalog
 
     /**
      * Insert a catalog row under the id it carries (null: the next free id),
-     * give it its key and return its id. A run that stops between the two
-     * statements leaves a row without a key, and the next seed run gives it
-     * one ({@see \App\Seed\ModelSeeder}).
+     * give it its key and return its id. One transaction holds both
+     * statements: when a concurrent writer took the key first, the unique
+     * index refuses ours and the row goes with it, so no keyless copy stays.
      *
      * @param array<string, mixed> $model a catalog row
      */
     public static function insert(Connection $connection, array $model, bool $system = false): int
     {
-        self::upsert($connection, $model, $system);
-        $id = null === $model['id'] ? (int) $connection->lastInsertId() : (int) $model['id'];
-        $connection->executeStatement('UPDATE BMODELS SET BCATALOGKEY = ? WHERE BID = ?', [self::key($model), $id]);
+        $connection->beginTransaction();
+        try {
+            self::upsert($connection, $model, $system);
+            $id = null === $model['id'] ? (int) $connection->lastInsertId() : (int) $model['id'];
+            $connection->executeStatement('UPDATE BMODELS SET BCATALOGKEY = ? WHERE BID = ?', [self::key($model), $id]);
+            $connection->commit();
+        } catch (\Throwable $e) {
+            $connection->rollBack();
+            throw $e;
+        }
 
         return $id;
     }

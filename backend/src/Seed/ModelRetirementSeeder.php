@@ -121,8 +121,9 @@ final readonly class ModelRetirementSeeder implements SeederInterface
     /**
      * This install's row for a retired entry. The registry names the entry
      * by the id the catalog gives it, and the row sits wherever its key
-     * does. An entry the catalog dropped has no key to look for: its row was
-     * written before rows could move, so it is the keyless row at that id.
+     * does. An entry the catalog dropped has no key to look for any more: its
+     * row is the one at that id that no live catalog entry claims, keyless
+     * when it predates keys, or still carrying the key of the dropped entry.
      */
     private function rowOf(int $entry): ?int
     {
@@ -131,7 +132,11 @@ final readonly class ModelRetirementSeeder implements SeederInterface
             return ModelCatalog::localId($this->connection, $catalogRow);
         }
 
-        $id = $this->connection->fetchOne('SELECT BID FROM BMODELS WHERE BID = ? AND BCATALOGKEY IS NULL', [$entry]);
+        $id = $this->connection->fetchOne(
+            'SELECT BID FROM BMODELS WHERE BID = :id AND (BCATALOGKEY IS NULL OR BCATALOGKEY NOT IN (:keys))',
+            ['id' => $entry, 'keys' => array_map(ModelCatalog::key(...), ModelCatalog::all())],
+            ['keys' => ArrayParameterType::STRING],
+        );
 
         return false === $id || null === $id ? null : (int) $id;
     }
