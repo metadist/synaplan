@@ -26,6 +26,11 @@ final readonly class RequestedFolderDelivery
      */
     private const FOLDER_TYPES = ['webdav', Connection::TYPE_DROPBOX];
 
+    /** Also clouds that take no files here: naming one must not send the file to another. */
+    private const CLOUD_NAMES = '(?<cloud>(?:next\s?cloud|owncloud|opencloud|dropbox|webdav|one\s?drive|google\s?drive|icloud|sharepoint)(?:-\d{1,2}(?!\d))?)';
+
+    private const WEBDAV_CLOUDS = ['nextcloud', 'owncloud', 'opencloud', 'webdav'];
+
     /**
      * All files of one call share this much time. It is meant for a chat turn:
      * its request may run for 300 seconds, and silent for that long it counts
@@ -66,6 +71,76 @@ final readonly class RequestedFolderDelivery
             '/\b(save|put|file|store|upload|lege|speicher|ablage|guarda|kaydet)\b/u',
             $haystack
         );
+    }
+
+    /**
+     * Where {@see self::send()} puts a file when only the message says so: the
+     * id of the folder of the cloud it names. A cloud that is not connected
+     * comes back by its name, so the save fails and says so instead of going
+     * to another cloud. Null when the message names no cloud.
+     */
+    public function folderNamedIn(int $ownerId, string $text): string|int|null
+    {
+        $cloud = self::cloudNamedIn($text);
+        if (null === $cloud) {
+            return null;
+        }
+        $best = null;
+        $bestRank = PHP_INT_MAX;
+        foreach ($this->folderConnections($ownerId) as $connection) {
+            $rank = $this->rankFor($connection, $cloud);
+            if (null !== $rank && $rank < $bestRank) {
+                $best = $connection->getId();
+                $bestRank = $rank;
+            }
+        }
+
+        return $best ?? $cloud;
+    }
+
+    /**
+     * The cloud to save to, written like a channel name: `nextcloud`, `nextcloud-2`.
+     */
+    private static function cloudNamedIn(string $text): ?string
+    {
+        // The first place after the verb: "save it to my Dropbox, the original
+        // is in my Nextcloud". "Not to Nextcloud" is no place, and "don't
+        // save it to Nextcloud" no request.
+        $place = '(?<!\bnot\s|\bnicht\s)\b(?:to|into|in|on|im|ins|auf|nach|en|a\s+mi|dans|sur)\s+(?:\p{L}+\s+){0,2}?'.self::CLOUD_NAMES;
+        if (1 === preg_match('/(?<!n\'t\s|n’t\s|\bnot\s|\bnever\s)\b(?:save|put|store|upload|lege|speicher|guarda)\b.*?'.$place.'/isu', $text, $named)) {
+            $cloud = $named['cloud'];
+        } elseif (preg_match_all('/'.self::CLOUD_NAMES.'/iu', $text, $named)) {
+            $cloud = $named['cloud'][array_key_last($named['cloud'])];
+        } else {
+            return null;
+        }
+
+        return mb_strtolower((string) preg_replace('/\s+/', '', $cloud));
+    }
+
+    /**
+     * How well a folder fits the cloud a person named, 0 is best. Null when it
+     * belongs to another cloud.
+     */
+    private function rankFor(Connection $connection, string $cloud): ?int
+    {
+        $key = $this->channelKey($connection);
+        $product = (string) preg_replace('/-\d+$/', '', $key);
+        $baseUrl = $connection->getConfig()['base_url'] ?? null;
+        $label = mb_strtolower($connection->getName().' '.(is_string($baseUrl) ? $baseUrl : ''));
+
+        return match (true) {
+            $key === $cloud => 0,
+            1 === preg_match('/-\d+$/', $cloud) => null,
+            $product === $cloud, 'webdav' !== $cloud && str_contains($label, $cloud) => 1,
+            Connection::TYPE_DROPBOX === $connection->getType(), !in_array($cloud, self::WEBDAV_CLOUDS, true) => null,
+            // The form stores an ownCloud folder as `nextcloud`.
+            'owncloud' === $cloud && 'nextcloud' === $product && !str_contains($label, 'nextcloud') => 2,
+            // An address that does not tell its product.
+            'folder' === $product => 3,
+            'webdav' === $cloud => 4,
+            default => null,
+        };
     }
 
     /**
