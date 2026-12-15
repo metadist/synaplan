@@ -122,6 +122,7 @@ Deep-dive into how Synaplan processes documents, maintains short- and long-term 
 | **3.4** | **[Multi-Task Planner & Data Nodes](MULTITASK_DATA_NODES.md)** | How `TaskPlanner` builds a capability DAG, pulls live external data (`web_search`, `url_fetch`, `mcp_fetch`, `email_search`), and guarantees handover. |
 | **3.5** | **[Deep & Automatic Research](RESEARCH.md)** | How `tools:sort` rates question effort (`answer` / `lookup` / `research`), runs a 5-phase investigation, verifies every citation with a second model, and writes the report. |
 | **3.6** | **[Secure Compute (File Work)](COMPUTE.md)** | How the compute sidecar starts one pinned Python or Node container per program, on copies of the person's files, then removes it. Quotas, workspaces, and egress. |
+| **3.7** | **[Prompt Caching](PROMPT_CACHING.md)** | How chat, sorter and planner requests keep a stable prefix, which calls carry an opaque per-chat cache key, what each provider caches, measured savings, and how to check the counters in `BUSELOG`. |
 
 ---
 
