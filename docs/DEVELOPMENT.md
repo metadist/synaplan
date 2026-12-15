@@ -34,7 +34,6 @@ make up
 # Docker defaults or holds app settings Compose never reads. That file is only
 # for SYNAPLAN_*_PORT and compose overrides (.env.example); app settings go in
 # backend/.env.
-# The first start writes a random APP_SECRET to backend/.env if none is set.
 
 # Stop all services
 docker compose down

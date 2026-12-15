@@ -927,24 +927,25 @@ fi
 echo "Case 14: a dev start without APP_SECRET writes one, and nothing else is touched"
 eval "$(sed -n '/^ensure_dev_app_secret() {$/,/^}$/p' "$ENTRYPOINT")"
 
-# Usage: app_secret_lines <APP_ENV> <content of .env> [content of .env.local]
-# Prints how many usable secrets .env holds afterwards.
-SECRET_ENV="$TMP_DIR/secret.env"
-app_secret_lines() {
-    printf '%s' "$2" > "$SECRET_ENV"
-    printf '%s' "${3:-}" > "$SECRET_ENV.local"
-    (unset APP_SECRET; APP_ENV="$1" ensure_dev_app_secret "$SECRET_ENV" > /dev/null)
-    grep -cE '^APP_SECRET=[0-9a-f]{64}$' "$SECRET_ENV"
+# Usage: generated_secrets <APP_ENV> <content of .env> [content of .env.local]
+# Prints how many random secrets the two files hold afterwards.
+SECRET_DIR="$TMP_DIR/secret"
+mkdir -p "$SECRET_DIR"
+generated_secrets() {
+    printf '%s' "$2" > "$SECRET_DIR/.env"
+    printf '%s' "${3:-}" > "$SECRET_DIR/.env.local"
+    (unset APP_SECRET; APP_ENV="$1" ensure_dev_app_secret "$SECRET_DIR" > /dev/null)
+    cat "$SECRET_DIR/.env" "$SECRET_DIR/.env.local" | grep -cE '^APP_SECRET=[0-9a-f]{64}$'
 }
 
-assert_eq 1 "$(app_secret_lines dev '')" "an empty .env gets a random APP_SECRET"
-assert_eq 1 "$(app_secret_lines dev 'GROQ_API_KEY=fake')" "a .env with only a provider key gets one too"
-assert_contains "GROQ_API_KEY=fake" "$SECRET_ENV" "the provider key stays"
-assert_eq 0 "$(app_secret_lines dev 'APP_SECRET=mine')" "an APP_SECRET in .env is kept"
-assert_eq 0 "$(app_secret_lines dev '' 'APP_SECRET=mine')" "an APP_SECRET in .env.local is kept"
-assert_eq 0 "$(app_secret_lines prod '')" "production never gets a generated APP_SECRET"
-assert_eq 1 "$(grep -c '^ensure_dev_app_secret /var/www/backend/.env$' "$ENTRYPOINT")" \
-    "the entrypoint calls it for backend/.env"
+assert_eq 1 "$(generated_secrets dev '')" "a new checkout gets a random APP_SECRET"
+assert_eq 1 "$(generated_secrets dev 'GROQ_API_KEY=fake')" "a .env with only a provider key gets one too"
+assert_eq "GROQ_API_KEY=fake" "$(cat "$SECRET_DIR/.env")" "backend/.env, which Compose reads, stays as it is"
+assert_eq 0 "$(generated_secrets dev 'APP_SECRET=mine')" "an APP_SECRET in .env is kept"
+assert_eq 0 "$(generated_secrets dev '' 'APP_SECRET=mine')" "an APP_SECRET in .env.local is kept"
+assert_eq 0 "$(generated_secrets prod '')" "production never gets a generated APP_SECRET"
+assert_eq 1 "$(grep -c '^ensure_dev_app_secret /var/www/backend$' "$ENTRYPOINT")" \
+    "the entrypoint calls it for the backend directory"
 
 TOTAL=$((PASS + FAIL))
 echo "${PASS}/${TOTAL} assertions passed"

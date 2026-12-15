@@ -823,6 +823,7 @@ services:
       COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
       QDRANT_URL: http://qdrant:6333
       TIKA_BASE_URL: http://tika:9998
+      LOCK_DSN: ${LOCK_DSN:-redis://redis:6379}
       SYNAPLAN_TTS_URL: ${SYNAPLAN_TTS_URL:-http://tts:10200}
     entrypoint: ["/bin/bash", "-ec"]
     command:
@@ -897,6 +898,7 @@ services:
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
       COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
       QDRANT_URL: http://qdrant:6333
+      TIKA_BASE_URL: http://tika:9998
       LOCK_DSN: ${LOCK_DSN:-redis://redis:6379}
       REDIS_DSN: ${REDIS_DSN:-redis://redis:6379}
       REALTIME_ENABLED: ${REALTIME_ENABLED:-true}
