@@ -148,6 +148,7 @@ final readonly class DropboxClient
         $retriedAfter401 = false;
 
         for ($attempt = 0;; ++$attempt) {
+            $startedAt = microtime(true);
             try {
                 $response = $this->send($method, $url, [
                     'headers' => $options['headers'] + ['Authorization' => 'Bearer '.$token],
@@ -180,7 +181,8 @@ final readonly class DropboxClient
             }
 
             $delay = $this->retryDelay($retryAfter, $attempt);
-            $timeIsLeft = null === $until || microtime(true) + $delay < $until;
+            // The next attempt takes about as long as this one did.
+            $timeIsLeft = null === $until || 2 * microtime(true) - $startedAt + $delay < $until;
             if ((429 === $status || $status >= 500) && $attempt < self::MAX_RETRIES && $timeIsLeft) {
                 $this->sleepBeforeRetry($delay, $status, $connection);
                 continue;

@@ -184,6 +184,29 @@ final class DropboxClientTest extends TestCase
         self::assertLessThanOrEqual(4, $captured[1]['options']['max_duration']);
     }
 
+    public function testARetryThatCannotFinishInTimeIsNotStarted(): void
+    {
+        $attempts = 0;
+        $tokens = $this->createStub(ConnectionAccessTokenProvider::class);
+        $tokens->method('accessTokenFor')->willReturn('at-1');
+        $http = new MockHttpClient(static function () use (&$attempts): MockResponse {
+            ++$attempts;
+            usleep(1_100_000);
+
+            return new MockResponse('', ['http_code' => 429, 'response_headers' => ['retry-after' => '1']]);
+        });
+
+        try {
+            (new DropboxClient($http, $tokens, new NullLogger(), static function (int $seconds): void {}))
+                ->upload($this->connection(), 'bytes', '/Synaplan/plan.docx', false, 3);
+            self::fail('Expected a DropboxException');
+        } catch (DropboxException $e) {
+            self::assertSame(429, $e->getCode(), 'the real reason stays visible');
+        }
+
+        self::assertSame(1, $attempts);
+    }
+
     private function connection(): Connection
     {
         $connection = new Connection(7, Connection::TYPE_DROPBOX, 'Dropbox');
