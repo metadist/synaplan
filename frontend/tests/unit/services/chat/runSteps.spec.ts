@@ -175,6 +175,33 @@ describe('run step rows', () => {
     expect(toolSubject(tool(1, 'query_table', fewest))).toBe('count_distinct(Datum) · Kunde · ↑')
   })
 
+  it('says the words of a table question in the language it is given', () => {
+    const words = (key: string, named: Record<string, string>) =>
+      `${key}[${Object.values(named).join('|')}]`
+    const asked = JSON.stringify({
+      filters: [
+        { column: 'Notiz', op: 'contains', value: 'Nuss' },
+        { column: 'Bio', op: 'not_empty' },
+        { column: 'Umsatz', op: '>=', value: '100' },
+        { column: 'Status', op: '!=', value: 'aktiv' },
+      ],
+      measure: 'sum',
+      column: 'Umsatz',
+      group_by: ['Datum'],
+      date_part: 'month',
+    })
+    expect(toolSubject(tool(1, 'query_table', asked), words)).toBe(
+      'contains[Notiz|Nuss] · not_empty[Bio|] · Umsatz ≥ 100 · Status ≠ aktiv · sum[Umsatz] · month[Datum]'
+    )
+    const madeUp = JSON.stringify({
+      measure: 'mode',
+      column: 'Umsatz',
+      group_by: ['Datum'],
+      date_part: 'decade',
+    })
+    expect(toolSubject(tool(1, 'query_table', madeUp), words)).toBe('mode(Umsatz) · Datum (decade)')
+  })
+
   it('reads what a call was about from its arguments', () => {
     expect(toolSubject(tool(1, 'web_search', '{"query": " php version "}'))).toBe('php version')
     expect(toolSubject(tool(1, 'web_fetch', '{"url": "https://example.com"}'))).toBe(

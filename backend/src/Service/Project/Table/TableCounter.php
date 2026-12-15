@@ -136,14 +136,15 @@ final class TableCounter
             $numbers[] = $read[0];
             $styles[$read[1]] = true;
         }
-        if ([] === $numbers || isset($styles['comma'], $styles['dot'])) {
+        $sum = TableNumbers::sum($numbers);
+        if ([] === $numbers || null === $sum || isset($styles['comma'], $styles['dot'])) {
             return null;
         }
         $decimals = isset($styles['comma']) || isset($styles['dot']);
 
         return sprintf(
             'sum %s · smallest %s · largest %s · %d numbers%s',
-            TableNumbers::written(array_sum($numbers), $decimals),
+            TableNumbers::written($sum, $decimals),
             TableNumbers::written(min($numbers), $decimals),
             TableNumbers::written(max($numbers), $decimals),
             \count($numbers),

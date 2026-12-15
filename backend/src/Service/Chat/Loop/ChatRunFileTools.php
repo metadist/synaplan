@@ -58,6 +58,7 @@ final readonly class ChatRunFileTools
     public const NO_TABLE = 'The server finds no table in this file, so it cannot compute over it. Read it with read_document and say that you counted yourself.';
     public const ONLY_PART = 'The server holds only part of this file, so it cannot compute over all of it. Nothing was computed. Tell the person that the file is too long or was read only in part.';
     public const WHICH_SHEET = 'This file holds several tables. Pass "sheet" with one of these names: %s. Nothing was computed.';
+    public const NO_SUCH_SHEET = 'This file has no table in a sheet named "%s". Pass "sheet" with one of these names: %s. Nothing was computed.';
     public const NO_QUERY = 'Computing over a table is not available here. Nothing was computed.';
     public const COUNTED_FIRST = 'The server counted this table: its numbers come with the first part (offset 0).';
 
@@ -106,7 +107,7 @@ final readonly class ChatRunFileTools
                     'required' => ['column', 'op'],
                 ]],
                 'group_by' => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => TableQuery::MAX_GROUP_COLUMNS, 'description' => 'Columns to group the matching rows by.'],
-                'date_part' => ['type' => 'string', 'enum' => TableDates::PARTS, 'description' => 'Group a date column of group_by by this part of its dates. Omit to group by the cell as written.'],
+                'date_part' => ['type' => 'string', 'enum' => TableDates::PARTS, 'description' => 'Group a date column of group_by by this part of its dates. Omit to group it by day.'],
                 'measure' => ['type' => 'string', 'enum' => TableQuery::MEASURES, 'description' => 'count (default) counts the matching rows; count_distinct counts the different values of column; sum, avg, median, min and max work on the numbers (or for min, max, median the dates) of column.'],
                 'column' => ['type' => 'string', 'description' => 'Column for every measure but count.'],
                 'order' => ['type' => 'string', 'enum' => TableQuery::ORDERS, 'description' => 'Order the groups by their result: desc for the most or largest first, asc for the fewest or smallest. Needs group_by.'],
@@ -203,9 +204,12 @@ final readonly class ChatRunFileTools
         if ([] === $sheets) {
             return ChatToolResult::failed(self::NO_TABLE);
         }
-        $sheet = self::sheet($sheets, $args['sheet'] ?? null);
+        $wanted = \is_string($args['sheet'] ?? null) ? trim($args['sheet']) : '';
+        $sheet = self::sheet($sheets, $wanted);
         if (null === $sheet) {
-            return ChatToolResult::failed(sprintf(self::WHICH_SHEET, implode(', ', array_map(static fn (TableSheet $one): string => '"'.$one->name.'"', $sheets))));
+            $names = implode(', ', array_map(static fn (TableSheet $one): string => '"'.TableQuery::shown($one->name).'"', $sheets));
+
+            return ChatToolResult::failed('' === $wanted ? sprintf(self::WHICH_SHEET, $names) : sprintf(self::NO_SUCH_SHEET, TableQuery::shown($wanted), $names));
         }
         try {
             $answer = $this->query->answer($sheet, $args);
@@ -217,18 +221,19 @@ final readonly class ChatRunFileTools
     }
 
     /**
-     * The sheet the model named, or the only one.
+     * The sheet the model named, or the only one. A plain table (a CSV) has
+     * no sheet name, so a name passed for it is not held against the call.
      *
      * @param list<TableSheet> $sheets
      */
-    private static function sheet(array $sheets, mixed $name): ?TableSheet
+    private static function sheet(array $sheets, string $wanted): ?TableSheet
     {
-        $wanted = \is_string($name) ? mb_strtolower(trim($name)) : '';
-        if ('' === $wanted) {
-            return 1 === \count($sheets) ? $sheets[0] : null;
+        $only = 1 === \count($sheets) ? $sheets[0] : null;
+        if ('' === $wanted || '' === $only?->name) {
+            return $only;
         }
         foreach ($sheets as $sheet) {
-            if (mb_strtolower(trim($sheet->name)) === $wanted) {
+            if (TableQuery::folded($sheet->name) === TableQuery::folded($wanted)) {
                 return $sheet;
             }
         }

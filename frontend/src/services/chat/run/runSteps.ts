@@ -213,8 +213,14 @@ export function toolVerbKey(tool: string): string {
   return NAMED.has(tool) ? tool : 'tool'
 }
 
+/**
+ * Says a part of a table question in the person's language, from a key under
+ * `chat.run.table`: an operator written as a word, a measure, a part of a date.
+ */
+export type TableWords = (key: string, named: Record<string, string>) => string
+
 /** The one thing a tool call was about, read from its arguments: a query, an address, a file. */
-export function toolSubject(step: RunToolStep): string {
+export function toolSubject(step: RunToolStep, words?: TableWords): string {
   let args: unknown
   try {
     args = JSON.parse(step.args)
@@ -223,7 +229,7 @@ export function toolSubject(step: RunToolStep): string {
   }
   if (typeof args !== 'object' || args === null) return ''
   const fields = args as Record<string, unknown>
-  if (step.tool === 'query_table') return tableQuestion(fields)
+  if (step.tool === 'query_table') return tableQuestion(fields, words)
   for (const key of ['query', 'q', 'url', 'name', 'file', 'path', 'title']) {
     const value = fields[key]
     if (typeof value === 'string' && value.trim() !== '') return value.trim()
@@ -231,8 +237,31 @@ export function toolSubject(step: RunToolStep): string {
   return ''
 }
 
-/** What a table question asked: its filters, its measure, its groups and how many of the top ones, as the run sent them. */
-function tableQuestion(fields: Record<string, unknown>): string {
+const SIGNS: Readonly<Record<string, string>> = { '!=': '≠', '<=': '≤', '>=': '≥' }
+const WORD_OPS: ReadonlySet<string> = new Set(['contains', 'empty', 'not_empty'])
+const MEASURES: ReadonlySet<string> = new Set([
+  'count_distinct',
+  'sum',
+  'avg',
+  'median',
+  'min',
+  'max',
+])
+const DATE_PARTS: ReadonlySet<string> = new Set([
+  'day',
+  'week',
+  'month',
+  'quarter',
+  'year',
+  'weekday',
+])
+
+/**
+ * What a table question asked: its filters, its measure, its groups and how
+ * many of the top ones. With `words` the parts are said in the person's
+ * language; without, and for a part the run made up, as the run sent them.
+ */
+function tableQuestion(fields: Record<string, unknown>, words?: TableWords): string {
   const text = (value: unknown): string =>
     typeof value === 'string' || typeof value === 'number' ? String(value).trim() : ''
   const filters = Array.isArray(fields.filters) ? fields.filters : []
@@ -240,18 +269,35 @@ function tableQuestion(fields: Record<string, unknown>): string {
     .map((filter: unknown) => {
       if (typeof filter !== 'object' || filter === null) return ''
       const { column, op, value } = filter as Record<string, unknown>
-      return [text(column), text(op), text(value)].filter((part) => part !== '').join(' ')
+      if (words && WORD_OPS.has(text(op)) && text(column) !== '') {
+        return words(text(op), { column: text(column), value: text(value) })
+      }
+      return [text(column), SIGNS[text(op)] ?? text(op), text(value)]
+        .filter((part) => part !== '')
+        .join(' ')
     })
     .filter((part) => part !== '')
   const measure = text(fields.measure)
-  if (measure !== '' && measure !== 'count' && text(fields.column) !== '') {
-    parts.push(`${measure}(${text(fields.column)})`)
+  const column = text(fields.column)
+  if (measure !== '' && measure !== 'count' && column !== '') {
+    parts.push(
+      words && MEASURES.has(measure) ? words(measure, { column }) : `${measure}(${column})`
+    )
   }
   const groups = Array.isArray(fields.group_by)
-    ? fields.group_by.map(text).filter((g) => g !== '')
+    ? fields.group_by.map(text).filter((group) => group !== '')
     : []
   const datePart = text(fields.date_part)
-  if (groups.length > 0) parts.push(groups.join(' / ') + (datePart !== '' ? ` (${datePart})` : ''))
+  if (groups.length > 0) {
+    const names = groups.join(' / ')
+    if (datePart === '') parts.push(names)
+    else
+      parts.push(
+        words && DATE_PARTS.has(datePart)
+          ? words(datePart, { column: names })
+          : `${names} (${datePart})`
+      )
+  }
   const limit = text(fields.limit)
   const order = text(fields.order)
   if (order !== '' || limit !== '') parts.push(`${order === 'asc' ? '↑' : '↓'}${limit}`)

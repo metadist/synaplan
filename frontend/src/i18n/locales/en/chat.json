@@ -140,6 +140,23 @@
         "table": "{count} calculation | {count} calculations",
         "app": "{count} tool | {count} tools"
       },
+      "table": {
+        "contains": "{column} contains {value}",
+        "empty": "{column} is empty",
+        "not_empty": "{column} is not empty",
+        "count_distinct": "different values of {column}",
+        "sum": "sum of {column}",
+        "avg": "average of {column}",
+        "median": "median of {column}",
+        "min": "smallest of {column}",
+        "max": "largest of {column}",
+        "day": "{column} by day",
+        "week": "{column} by week",
+        "month": "{column} by month",
+        "quarter": "{column} by quarter",
+        "year": "{column} by year",
+        "weekday": "{column} by weekday"
+      },
       "input": "Input",
       "result": "Result",
       "noResult": "Nothing came back.",

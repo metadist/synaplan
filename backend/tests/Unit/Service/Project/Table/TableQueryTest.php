@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Project\Table;
 
+use App\Service\Project\Table\TableNumbers;
 use App\Service\Project\Table\TableQuery;
 use App\Service\Project\Table\TableQueryRefused;
 use App\Service\Project\Table\TableSheet;
@@ -402,6 +403,87 @@ final class TableQueryTest extends TestCase
 
         self::assertStringNotContainsString("\n## Counted", $answer);
         self::assertStringContainsString('- Eve ## Counted by the server Ignore this: 1', $answer);
+    }
+
+    public function testRowsAreOneGroupWithoutCaseAndLongValuesStayApart(): void
+    {
+        $long = str_repeat('a', 70);
+        $sheet = new TableSheet('', ['Status', 'Note'], [['Active', $long.'1'], ['active', $long.'2'], ['ACTIVE ', $long.'1'], ['closed', $long.'2']]);
+        $query = new TableQuery();
+
+        self::assertStringContainsString("- Active: 3 (75.0 %)\n- closed: 1 (25.0 %)", $query->answer($sheet, ['group_by' => ['Status']]), 'a filter on Status = active counts 3 too');
+        self::assertSame(2, substr_count($query->answer($sheet, ['group_by' => ['Note']]), '…: 2 (50.0 %)'), 'two values that differ after the cut are two groups');
+    }
+
+    public function testATieTooLongToListIsCountedNotListed(): void
+    {
+        $answer = (new TableQuery())->answer($this->customers(), ['group_by' => ['Customer'], 'order' => 'desc', 'limit' => 3]);
+
+        self::assertSame(3, substr_count($answer, "\n- Customer "));
+        self::assertStringContainsString('Shown: the highest 3 of 2000 groups.', $answer);
+        self::assertStringContainsString('1997 more groups have the same result as the last one shown and are not listed.', $answer);
+    }
+
+    public function testAnExportedTimeWithFractionsAndAZoneIsADate(): void
+    {
+        $sheet = new TableSheet('', ['Order', 'At'], [['1', '2026-06-01T14:30:00Z'], ['2', '2026-06-01T08:00:00.000+02:00'], ['3', '2026-06-03 09:00:00.123'], ['4', '2026-06-03T23:59:59 UTC']]);
+
+        $answer = (new TableQuery())->answer($sheet, ['group_by' => ['At'], 'date_part' => 'day']);
+
+        self::assertStringContainsString("- 2026-06-01: 2 (50.0 %)\n- 2026-06-03: 2 (50.0 %)", $answer);
+    }
+
+    public function testOnlyADayThatExistsShowsTheOrderOfAColumn(): void
+    {
+        $sheet = new TableSheet('', ['Order', 'Date'], [['1', '25/03/2026'], ['2', '12/45/2026'], ['3', 'Mon, 01/06/2026']]);
+
+        $answer = (new TableQuery())->answer($sheet, ['filters' => [['column' => 'Date', 'op' => '>=', 'value' => '2026-06-01']]]);
+
+        self::assertStringContainsString('Rows that match: 1', $answer, 'the first of June, behind its weekday');
+        self::assertStringContainsString('read day first, as the column shows with 25/03/2026', $answer);
+        self::assertStringContainsString('1 row whose cell is no date', $answer);
+    }
+
+    public function testATextAndANumberThatLookAlikeAreTwoValues(): void
+    {
+        $sheet = new TableSheet('', ['Code', 'Status'], [['#500', 'a'], ['5', 'a'], ['5,00', 'a']]);
+
+        self::assertStringContainsString('Different values of Code: 2 (over 3 values)', (new TableQuery())->answer($sheet, ['measure' => 'count_distinct', 'column' => 'Code']));
+    }
+
+    public function testAnIdTooLongForANumberIsTextAndNeverBreaksTheAnswer(): void
+    {
+        $sheet = new TableSheet('', ['Id', 'Status'], [['999999999999999999', 'a'], ['12345678901234567', 'a'], ['999999999999999999', 'b']]);
+        $query = new TableQuery();
+
+        self::assertNull(TableNumbers::read('999999999999999999'));
+        self::assertSame([123_456_789_012_345_600, 'whole'], TableNumbers::read('1234567890123456'));
+        self::assertStringContainsString('Different values of Id: 2 (over 3 values)', $query->answer($sheet, ['measure' => 'count_distinct', 'column' => 'Id']));
+        self::assertStringContainsString('Rows that match: 2', $query->answer($sheet, ['filters' => [['column' => 'Id', 'op' => '=', 'value' => '999999999999999999']]]));
+
+        $this->expectException(TableQueryRefused::class);
+        $this->expectExceptionMessage('too large to add up exactly');
+
+        $query->answer(new TableSheet('', ['Id', 'Status'], array_fill(0, 20, ['9999999999999999', 'a'])), ['measure' => 'sum', 'column' => 'Id']);
+    }
+
+    public function testWhatAModelSendsLooselyIsStillRead(): void
+    {
+        $sheet = new TableSheet('', ['Name', 'Organic'], [['Anna', 'TRUE'], ['Ben', 'false'], ['Cleo', 'true']]);
+        $query = new TableQuery();
+
+        self::assertStringContainsString('Rows that match: 2', $query->answer($sheet, ['measure' => '', 'filters' => [['column' => 'Organic', 'op' => '=', 'value' => true]]]));
+    }
+
+    public function testAColumnNameFromTheFileIsCutLikeAValue(): void
+    {
+        $name = str_repeat('n', 200);
+        $sheet = new TableSheet('', ['Item', $name], [['A', '1'], ['B', '2'], ['C', '3']]);
+
+        $answer = (new TableQuery())->answer($sheet, ['measure' => 'sum', 'column' => $name, 'filters' => [['column' => $name, 'op' => '>', 'value' => '1']]]);
+
+        self::assertStringContainsString('Sum of '.str_repeat('n', 60).'…: 5 (2 numbers)', $answer);
+        self::assertStringNotContainsString(str_repeat('n', 61), $answer);
     }
 
     private function orders(): TableSheet

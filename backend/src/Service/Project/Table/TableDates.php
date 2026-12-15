@@ -9,6 +9,9 @@ namespace App\Service\Project\Table;
  * 2026-06-01, 01.06.2026, 1.6.26, 01/06/2026, 6/1/2026, 1 June 2026,
  * June 1, 2026, 1. Juni 2026, 01-Jun-2026, with or without a clock time.
  * Month names are read in English, German, Spanish, French and Turkish.
+ * A time may carry fractions of a second and a time zone, as an export
+ * writes them (2026-06-01T14:30:00.000Z). Both are dropped: the day and
+ * the time stay as the cell writes them, and no zone is converted.
  *
  * 01/06/2026 is the first of June in Germany and the sixth of January in
  * the United States. The column decides: a cell like 25/03/2026 shows the
@@ -28,13 +31,14 @@ final readonly class TableDates
     public const PARTS = ['day', 'week', 'month', 'quarter', 'year', 'weekday'];
     public const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-    private const TIME = '(?:(?:,\s*|\s+|t)(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?\s*(?:uhr|h)?)?';
+    private const TIME = '(?:(?:,\s*|\s+|t)(\d{1,2}):(\d{2})(?::(\d{2})(?:[.,]\d{1,9})?)?\s*(am|pm|a\.m\.|p\.m\.)?\s*(?:uhr|h)?\s*(?:z|utc|gmt|[+-]\d{2}(?::?\d{2})?)?)?';
     private const YEAR_FIRST = '/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})'.self::TIME.'$/u';
     private const DOTTED = '/^(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}|\d{2})'.self::TIME.'$/u';
     private const SLASHED = '/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4}|\d{2})'.self::TIME.'$/u';
     private const DAY_NAMED = '/^(\d{1,2})(?:st|nd|rd|th|\.)?[\s\-]*(\p{L}+)\.?[\s\-,]*(\d{4}|\d{2})'.self::TIME.'$/u';
     private const MONTH_NAMED = '/^(\p{L}+)\.?\s+(\d{1,2})(?:st|nd|rd|th|\.)?,?\s+(\d{4})'.self::TIME.'$/u';
     private const WEEKDAY = '/^\p{L}+\.?,\s*(?=\d|\p{L})/u';
+    private const MAX_CHARS = 48;
 
     private const MONTHS = [
         'jan' => 1, 'january' => 1, 'januar' => 1, 'jän' => 1, 'jänner' => 1, 'ene' => 1, 'enero' => 1, 'janv' => 1, 'janvier' => 1, 'oca' => 1, 'ocak' => 1,
@@ -71,13 +75,15 @@ final readonly class TableDates
         $monthFirst = null;
         $open = false;
         foreach ($cells as $cell) {
-            if (1 !== preg_match(self::SLASHED, mb_strtolower(trim($cell)), $m)) {
+            if (1 !== preg_match(self::SLASHED, self::normal($cell), $m)) {
                 continue;
             }
-            $open = $open || ((int) $m[1] <= 12 && (int) $m[2] <= 12 && (int) $m[1] !== (int) $m[2]);
-            if ((int) $m[1] > 12 && (int) $m[2] <= 12) {
+            [$first, $second, $year] = [(int) $m[1], (int) $m[2], self::year($m[3])];
+            $open = $open || ($first <= 12 && $second <= 12 && $first !== $second);
+            // Only a day that exists shows the order: 12/45/2026 is no date either way.
+            if ($first > 12 && checkdate($second, $first, $year)) {
                 $dayFirst ??= trim($cell);
-            } elseif ((int) $m[2] > 12 && (int) $m[1] <= 12) {
+            } elseif ($second > 12 && checkdate($first, $second, $year)) {
                 $monthFirst ??= trim($cell);
             }
         }
@@ -112,11 +118,10 @@ final readonly class TableDates
     /** The key of a date (YYYY-MM-DD, then its clock time), or null when the text is no date this column can read. */
     public function key(string $text): ?string
     {
-        $text = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $text)));
-        if ('' === $text || mb_strlen($text) > 40) {
+        $text = self::normal($text);
+        if ('' === $text) {
             return null;
         }
-        $text = (string) preg_replace(self::WEEKDAY, '', $text);
         if (1 === preg_match(self::YEAR_FIRST, $text, $m)) {
             return self::made((int) $m[1], (int) $m[2], (int) $m[3], $m);
         }
@@ -145,7 +150,7 @@ final readonly class TableDates
     /** Whether the text is a date like 01/06/2026 that only the order of day and month could read. */
     public function needsOrder(string $text): bool
     {
-        if (null !== $this->order || 1 !== preg_match(self::SLASHED, mb_strtolower(trim($text)), $m)) {
+        if (null !== $this->order || 1 !== preg_match(self::SLASHED, self::normal($text), $m)) {
             return false;
         }
 
@@ -168,6 +173,14 @@ final readonly class TableDates
             'weekday' => gmdate('l', $time),
             default => $day,
         };
+    }
+
+    /** A cell as the patterns read it: lower case, single spaces, without a leading weekday; '' when it is too long for a date. */
+    private static function normal(string $text): string
+    {
+        $text = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $text)));
+
+        return mb_strlen($text) > self::MAX_CHARS ? '' : (string) preg_replace(self::WEEKDAY, '', $text);
     }
 
     private static function year(string $digits): int

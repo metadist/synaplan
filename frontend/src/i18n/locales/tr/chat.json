@@ -140,6 +140,23 @@
         "table": "{count} hesaplama | {count} hesaplama",
         "app": "{count} araç | {count} araç"
       },
+      "table": {
+        "contains": "{column} şunu içeriyor: {value}",
+        "empty": "{column} boş",
+        "not_empty": "{column} boş değil",
+        "count_distinct": "{column} için farklı değerler",
+        "sum": "{column} toplamı",
+        "avg": "{column} ortalaması",
+        "median": "{column} medyanı",
+        "min": "en küçük {column}",
+        "max": "en büyük {column}",
+        "day": "güne göre {column}",
+        "week": "haftaya göre {column}",
+        "month": "aya göre {column}",
+        "quarter": "çeyreğe göre {column}",
+        "year": "yıla göre {column}",
+        "weekday": "haftanın gününe göre {column}"
+      },
       "input": "Girdi",
       "result": "Sonuç",
       "noResult": "Hiçbir şey dönmedi.",

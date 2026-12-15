@@ -20,8 +20,12 @@ namespace App\Service\Project\Table;
  * guessed. `<`, `<=`, `>`, `>=` compare numbers, dates, or a text column
  * in an order every cell has ({@see TableTextOrder}). A row whose cell
  * cannot be compared is left out and named.
- * A value from the file is shown on one line and cut, so a cell cannot
- * write lines of its own into the answer.
+ * A value or a column name from the file is shown on one line and cut, so
+ * a cell cannot write lines of its own into the answer. Rows are one group
+ * when their values are the same text without case, as a filter compares
+ * them, however long the values are.
+ *
+ * @phpstan-type Group array{label: string, value: int|float|string|null, text: string, rows: int}
  */
 final readonly class TableQuery
 {
@@ -42,6 +46,8 @@ final readonly class TableQuery
     private const VALUE_CHARS = 60;
     private const EMPTY = '(empty)';
     private const NO_DATE = '(no date)';
+    /** Between the values of two group columns in a group's key: a character no cell is compared by. */
+    private const BETWEEN_VALUES = "\x1F";
 
     /**
      * @param array<string, mixed> $request filters, group_by, date_part, measure, column, order, limit and date_order, as the model sent them
@@ -143,7 +149,7 @@ final readonly class TableQuery
             }
             $value = self::scalar($filter['value'] ?? null);
             if (null === $value && !\in_array($op, self::NO_VALUE, true)) {
-                throw new TableQueryRefused(sprintf('The filter on "%s" needs a value. Nothing was computed.', $sheet->columns[$index]));
+                throw new TableQueryRefused(sprintf('The filter on "%s" needs a value; for blank cells use the operator empty or not_empty. Nothing was computed.', self::named($sheet, $index)));
             }
             $out[] = $this->filter($sheet, $rows, $index, $op, trim($value ?? ''), $asked, $notes);
         }
@@ -157,7 +163,7 @@ final readonly class TableQuery
      */
     private function filter(TableSheet $sheet, array $rows, int $index, string $op, string $value, ?string $asked, array &$notes): TableFilter
     {
-        $name = $sheet->columns[$index];
+        $name = self::named($sheet, $index);
         $label = $name.' '.$op.(\in_array($op, self::NO_VALUE, true) ? '' : ' '.self::shown($value));
         $ordered = \in_array($op, self::ORDERED, true);
         if (!$ordered && '=' !== $op && '!=' !== $op) {
@@ -233,7 +239,7 @@ final readonly class TableQuery
                 $out[] = [$index, null];
                 continue;
             }
-            $this->readable($sheet->columns[$index], $cells, $dates, $notes);
+            $this->readable(self::named($sheet, $index), $cells, $dates, $notes);
             $out[] = [$index, $dates];
             $dated = true;
         }
@@ -250,7 +256,7 @@ final readonly class TableQuery
      */
     private function measure(TableSheet $sheet, array $rows, mixed $raw, mixed $column, ?string $asked, array &$notes): TableMeasure
     {
-        $measure = \is_string($raw) ? strtolower(trim($raw)) : '';
+        $measure = null === $raw || '' === $raw ? 'count' : (\is_string($raw) ? strtolower(trim($raw)) : '');
         if (!\in_array($measure, self::MEASURES, true)) {
             throw new TableQueryRefused(sprintf('Unknown measure "%s". Use one of: %s. Nothing was computed.', self::shown(\is_string($raw) ? $raw : ''), implode(' ', self::MEASURES)));
         }
@@ -261,7 +267,7 @@ final readonly class TableQuery
             throw new TableQueryRefused(sprintf('%s needs the name of a column in "column". Nothing was computed.', $measure));
         }
         $index = $this->column($sheet, $column);
-        $name = $sheet->columns[$index];
+        $name = self::named($sheet, $index);
         $cells = self::cells($rows, $index);
         $dates = TableDates::ofColumn($cells, $asked);
         if (!self::isDateColumn($cells, $dates)) {
@@ -360,31 +366,25 @@ final readonly class TableQuery
         if ([] === $groups) {
             return 'count' === $measure->measure ? [] : [$measure->title().': '.$measure->of($matched, $decimals)[1], ...$note];
         }
-        $byGroup = [];
-        foreach ($matched as $row) {
-            $key = implode(' · ', array_map(static fn (array $group): string => self::groupValue($row[$group[0]] ?? '', $group[1], $part), $groups));
-            $byGroup[$key][] = $row;
-        }
-        $computed = [];
-        foreach ($byGroup as $key => $rows) {
-            $computed[(string) $key] = $measure->of($rows, $decimals);
-        }
-        uksort($computed, fn (string $a, string $b): int => $this->groupOrder($a, $b, $computed, $byGroup, $part, $order));
+        $computed = $this->computed($matched, $groups, $part, $measure, $decimals);
+        usort($computed, fn (array $a, array $b): int => $this->groupOrder($a, $b, $part, $order));
 
-        $names = implode(' and ', array_map(static fn (array $group): string => (null !== $group[1] ? $part.' of ' : '').$sheet->columns[$group[0]], $groups));
+        $names = implode(' and ', array_map(static fn (array $group): string => (null !== $group[1] ? $part.' of ' : '').self::named($sheet, $group[0]), $groups));
         $lines = ['' === $measure->title() ? 'Rows that match, by '.$names.':' : $measure->title().', by '.$names.':'];
-        $shown = $this->shownGroups($computed, $order, $limit);
+        [$shown, $tied] = $this->shownGroups($computed, $order, $limit);
         $all = \count($matched);
-        foreach ($shown as $key) {
-            $share = 'count' === $measure->measure && $all > 0 ? sprintf(' (%s %%)', number_format(\count($byGroup[$key]) * 100 / $all, 1, '.', '')) : '';
-            $lines[] = '- '.$key.': '.$computed[$key][1].$share;
+        foreach ($shown as $group) {
+            $share = 'count' === $measure->measure && $all > 0 ? sprintf(' (%s %%)', number_format($group['rows'] * 100 / $all, 1, '.', '')) : '';
+            $lines[] = '- '.$group['label'].': '.$group['text'].$share;
         }
         if (\count($shown) < \count($computed)) {
             $lines[] = null === $order
                 ? sprintf('The first %d of %d groups are shown.', \count($shown), \count($computed))
                 : sprintf('Shown: the %s %d of %d groups.', 'desc' === $order ? 'highest' : 'lowest', \count($shown), \count($computed));
         }
-        if (\count($shown) > $limit) {
+        if ($tied > 0) {
+            $lines[] = sprintf('%d more %s the same result as the last one shown and %s not listed.', $tied, 1 === $tied ? 'group has' : 'groups have', 1 === $tied ? 'is' : 'are');
+        } elseif (\count($shown) > $limit) {
             $lines[] = sprintf('%d groups share the last place, so all of them are shown.', \count($shown) - $limit + 1);
         }
 
@@ -392,52 +392,84 @@ final readonly class TableQuery
     }
 
     /**
-     * @param array<string, array{int|float|string|null, string}> $computed
-     * @param array<array-key, list<list<string>>>                $byGroup
+     * The matching rows by group, each with its result. A group is named as its first row writes it.
+     *
+     * @param list<list<string>>                $matched
+     * @param list<array{int, TableDates|null}> $groups
+     *
+     * @return list<Group>
      */
-    private function groupOrder(string $a, string $b, array $computed, array $byGroup, ?string $part, ?string $order): int
+    private function computed(array $matched, array $groups, ?string $part, TableMeasure $measure, bool $decimals): array
     {
-        if (null !== $order) {
-            [$left, $right] = [$computed[$a][0], $computed[$b][0]];
-            if (null === $left || null === $right) {
-                return [null === $left, $a] <=> [null === $right, $b];
-            }
-
-            return ['desc' === $order ? $right <=> $left : $left <=> $right, $a] <=> [0, $b];
+        $rows = [];
+        $labels = [];
+        foreach ($matched as $row) {
+            $values = array_map(static fn (array $group): string => self::groupValue($row[$group[0]] ?? '', $group[1], $part), $groups);
+            $key = implode(self::BETWEEN_VALUES, array_map(self::folded(...), $values));
+            $rows[$key][] = $row;
+            $labels[$key] ??= implode(' · ', array_map(self::shown(...), $values));
         }
-        if (null !== $part) {
-            return self::chronological($a, $part) <=> self::chronological($b, $part);
+        $out = [];
+        foreach ($rows as $key => $of) {
+            [$value, $text] = $measure->of($of, $decimals);
+            $out[] = ['label' => $labels[$key], 'value' => $value, 'text' => $text, 'rows' => \count($of)];
         }
 
-        return [\count($byGroup[$b]), $a] <=> [\count($byGroup[$a]), $b];
+        return $out;
     }
 
     /**
-     * The keys to show: the first $limit, and every group that ties with the last of them.
+     * @param Group $a
+     * @param Group $b
+     */
+    private function groupOrder(array $a, array $b, ?string $part, ?string $order): int
+    {
+        if (null !== $order) {
+            [$left, $right] = [$a['value'], $b['value']];
+            if (null === $left || null === $right) {
+                return [null === $left, $a['label']] <=> [null === $right, $b['label']];
+            }
+
+            return ['desc' === $order ? $right <=> $left : $left <=> $right, $a['label']] <=> [0, $b['label']];
+        }
+        if (null !== $part) {
+            return self::chronological($a['label'], $part) <=> self::chronological($b['label'], $part);
+        }
+
+        return [$b['rows'], $a['label']] <=> [$a['rows'], $b['label']];
+    }
+
+    /**
+     * The groups to show: the first $limit, and every group that ties with the
+     * last of them while the list stays within MAX_GROUPS. A tie too long to
+     * list (every ID of a column once) is counted instead.
      *
-     * @param array<string, array{int|float|string|null, string}> $computed in order
+     * @param list<Group> $computed in order
      *
-     * @return list<string>
+     * @return array{list<Group>, int} the groups shown, and how many that tie with the last are not
      */
     private function shownGroups(array $computed, ?string $order, int $limit): array
     {
-        $keys = array_keys($computed);
-        $shown = \array_slice($keys, 0, $limit);
-        if (null === $order || \count($keys) <= $limit) {
-            return $shown;
+        $shown = \array_slice($computed, 0, $limit);
+        if (null === $order || \count($computed) <= $limit) {
+            return [$shown, 0];
         }
-        $last = $computed[$keys[$limit - 1]][0];
-        for ($at = $limit; $at < \count($keys) && $computed[$keys[$at]][0] === $last; ++$at) {
-            $shown[] = $keys[$at];
+        $last = $computed[$limit - 1]['value'];
+        $ties = 0;
+        while (isset($computed[$limit + $ties]) && $computed[$limit + $ties]['value'] === $last) {
+            ++$ties;
+        }
+        if ($limit + $ties > self::MAX_GROUPS) {
+            return [$shown, $ties];
         }
 
-        return $shown;
+        return [\array_slice($computed, 0, $limit + $ties), 0];
     }
 
     private static function groupValue(string $cell, ?TableDates $dates, ?string $part): string
     {
         if (null === $dates || null === $part) {
-            return self::shown($cell);
+            return $cell;
         }
         $key = $dates->key($cell);
 
@@ -488,10 +520,20 @@ final readonly class TableQuery
         return array_map(static fn (array $row): string => $row[$index] ?? '', $rows);
     }
 
+    /** A column name on one line, cut like a value: it comes from the file too. */
+    private static function named(TableSheet $sheet, int $index): string
+    {
+        return self::shown($sheet->columns[$index]);
+    }
+
+    /** A model may send a number or true/false where the text of a cell is meant. */
     private static function scalar(mixed $value): ?string
     {
         if (\is_int($value) || \is_float($value)) {
             return (string) $value;
+        }
+        if (\is_bool($value)) {
+            return $value ? 'true' : 'false';
         }
 
         return \is_string($value) && '' !== trim($value) ? $value : null;

@@ -135,6 +135,23 @@
         "table": "{count} Berechnung | {count} Berechnungen",
         "app": "{count} Tool | {count} Tools"
       },
+      "table": {
+        "contains": "{column} enthält {value}",
+        "empty": "{column} ist leer",
+        "not_empty": "{column} ist nicht leer",
+        "count_distinct": "verschiedene Werte von {column}",
+        "sum": "Summe von {column}",
+        "avg": "Durchschnitt von {column}",
+        "median": "Median von {column}",
+        "min": "kleinster Wert von {column}",
+        "max": "größter Wert von {column}",
+        "day": "{column} nach Tag",
+        "week": "{column} nach Woche",
+        "month": "{column} nach Monat",
+        "quarter": "{column} nach Quartal",
+        "year": "{column} nach Jahr",
+        "weekday": "{column} nach Wochentag"
+      },
       "input": "Eingabe",
       "result": "Ergebnis",
       "noResult": "Es kam nichts zurück.",

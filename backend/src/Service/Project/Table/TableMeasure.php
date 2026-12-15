@@ -118,8 +118,10 @@ final readonly class TableMeasure
                 ++$empty;
                 continue;
             }
+            $date = $this->dates?->key($cell);
             $number = TableNumbers::read($cell)[0] ?? null;
-            $seen[$this->dates?->key($cell) ?? (null !== $number ? '#'.$number : TableQuery::folded($cell))] = true;
+            // Each kind under its own letter, so the text "#500" and the number 5 stay two values.
+            $seen[null !== $date ? 'd'.$date : (null !== $number ? 'n'.$number : 't'.TableQuery::folded($cell))] = true;
         }
         $filled = \count($rows) - $empty;
 
@@ -193,9 +195,13 @@ final readonly class TableMeasure
         if ([] === $numbers) {
             return [null, 'no number ('.$counted.')'];
         }
+        $sum = TableNumbers::sum($numbers);
+        if (null === $sum) {
+            throw new TableQueryRefused(sprintf('The numbers of column "%s" are too large to add up exactly. Nothing was computed. Say so.', $this->name));
+        }
         $value = match ($this->measure) {
-            'sum' => array_sum($numbers),
-            'avg' => array_sum($numbers) / \count($numbers),
+            'sum' => $sum,
+            'avg' => $sum / \count($numbers),
             'median' => self::median($numbers),
             'min' => min($numbers),
             default => max($numbers),

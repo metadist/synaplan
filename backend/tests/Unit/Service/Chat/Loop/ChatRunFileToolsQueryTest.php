@@ -86,6 +86,16 @@ final class ChatRunFileToolsQueryTest extends TestCase
         self::assertSame(sprintf(ChatRunFileTools::WHICH_SHEET, '"Guests", "Budget"'), $asked->text);
         self::assertStringContainsString('sheet Budget', $budget->text);
         self::assertStringContainsString('Sum of Cost: 480 (2 numbers)', $budget->text);
+        self::assertSame(sprintf(ChatRunFileTools::NO_SUCH_SHEET, 'Summary', '"Guests", "Budget"'), $this->query($file, ['sheet' => 'Summary'])->text);
+    }
+
+    public function testASheetNameIsNotHeldAgainstAPlainTableButAgainstAWorkbook(): void
+    {
+        $workbook = $this->file(34, 'guests.xlsx', "## Guests\n\n|   | A | B |\n| --- | --- | --- |\n| 1 | Name | Status |\n| 2 | Anna | yes |\n| 3 | Ben | no |", 'xlsx');
+
+        self::assertStringContainsString('Rows that match: 2000', $this->query($this->customers(), ['sheet' => 'Sheet1'])->text);
+        self::assertSame(sprintf(ChatRunFileTools::NO_SUCH_SHEET, 'Summary', '"Guests"'), $this->query($workbook, ['sheet' => 'Summary'])->text, 'the sheet asked for is not answered from another one');
+        self::assertStringContainsString('Rows that match: 2', $this->query($workbook, [])->text);
     }
 
     public function testADocumentThatIsNoTableIsRefused(): void

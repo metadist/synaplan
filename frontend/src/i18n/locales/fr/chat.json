@@ -140,6 +140,23 @@
         "table": "{count} calcul | {count} calculs",
         "app": "{count} outil | {count} outils"
       },
+      "table": {
+        "contains": "{column} contient {value}",
+        "empty": "{column} est vide",
+        "not_empty": "{column} n'est pas vide",
+        "count_distinct": "valeurs distinctes de {column}",
+        "sum": "somme de {column}",
+        "avg": "moyenne de {column}",
+        "median": "médiane de {column}",
+        "min": "minimum de {column}",
+        "max": "maximum de {column}",
+        "day": "{column} par jour",
+        "week": "{column} par semaine",
+        "month": "{column} par mois",
+        "quarter": "{column} par trimestre",
+        "year": "{column} par an",
+        "weekday": "{column} par jour de la semaine"
+      },
       "input": "Entrée",
       "result": "Résultat",
       "noResult": "Rien n'a été renvoyé.",

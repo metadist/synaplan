@@ -10,7 +10,8 @@ namespace App\Service\Project\Table;
  *
  * A number is kept in hundredths, so that a sum of money adds up exactly. A
  * cell that can be read two ways is no number: `1.234` is a thousand in
- * German and a little over one in English.
+ * German and a little over one in English. Neither is a number of more
+ * than 16 digits: it is an ID, and its hundredths would not fit.
  */
 final class TableNumbers
 {
@@ -18,6 +19,8 @@ final class TableNumbers
     private const TOTAL_WORDS = ['total', 'totals', 'sum', 'grand total', 'summe', 'gesamt', 'gesamtsumme', 'insgesamt', 'suma', 'somme', 'toplam', '∑', 'σ'];
 
     private const MONEY = '/^(?:€|\$|£)\s*|\s*(?:€|\$|£|EUR|USD|CHF|GBP)$/u';
+    /** The longest whole part whose hundredths still fit an integer. */
+    private const MAX_DIGITS = 16;
 
     /** The currency a cell writes with its number (€, $, £, EUR, USD, CHF, GBP), or null. */
     public static function unit(string $cell): ?string
@@ -42,10 +45,10 @@ final class TableNumbers
         if (\strlen($cell) > 18) {
             return null;
         }
-        if (1 === preg_match('/^(-?)(\d+)$/', $cell, $m)) {
+        if (1 === preg_match('/^(-?)(\d{1,'.self::MAX_DIGITS.'})$/', $cell, $m)) {
             return [self::hundredths($m[1], $m[2], ''), 'whole'];
         }
-        if (1 === preg_match('/^(-?)(\d+)([.,])(\d{1,2})$/', $cell, $m)) {
+        if (1 === preg_match('/^(-?)(\d{1,'.self::MAX_DIGITS.'})([.,])(\d{1,2})$/', $cell, $m)) {
             return [self::hundredths($m[1], $m[2], $m[4]), ',' === $m[3] ? 'comma' : 'dot'];
         }
         foreach (['comma' => ['\.', ','], 'dot' => [',', '\.']] as $style => [$thousand, $decimal]) {
@@ -53,6 +56,9 @@ final class TableNumbers
                 continue;
             }
             $whole = (string) preg_replace('/\D/', '', $m[2]);
+            if (\strlen($whole) > self::MAX_DIGITS) {
+                return null;
+            }
             // One group of three and no decimals: a thousand or a decimal, nobody can tell.
             if (!isset($m[3]) && \strlen($whole) <= 6 && 1 === preg_match_all('/\D/', $m[2])) {
                 return null;
@@ -62,6 +68,24 @@ final class TableNumbers
         }
 
         return null;
+    }
+
+    /**
+     * The sum of some numbers in hundredths, or null when it is too large to hold exactly.
+     *
+     * @param list<int> $numbers
+     */
+    public static function sum(array $numbers): ?int
+    {
+        $sum = 0;
+        foreach ($numbers as $number) {
+            if ($number > 0 ? $sum > \PHP_INT_MAX - $number : $sum < \PHP_INT_MIN - $number) {
+                return null;
+            }
+            $sum += $number;
+        }
+
+        return $sum;
     }
 
     /** Hundredths written out, with two decimals when the column has decimals. */
