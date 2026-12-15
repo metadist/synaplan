@@ -980,9 +980,11 @@ bake-off writes a default, neither slot has a model: reading sources uses the
 sorting model, then the analysis model, then the chat model. Fact-checking
 uses the analysis model, then the chat model, and prefers a model from a
 different lab than the one that writes the report. If no allowed model can
-fill a role, the run stops and names the job. Both slots, like the planner
-slot `DEFAULTMODEL.PLAN`, are instance settings: a member's own row from an
-older version is not read, and the AI Models page has no card for them.
+fill a role, the run stops and names the job. An admin sets both slots under
+**Admin → AI infrastructure → Research**. They, and the planner slot
+`DEFAULTMODEL.PLAN` (set with a provider's default bindings), are instance
+settings: a member's own row from an older version is not read, and the AI
+Models page has no card for them.
 
 ---
 
