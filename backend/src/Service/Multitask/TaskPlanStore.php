@@ -288,20 +288,33 @@ final readonly class TaskPlanStore
      */
     public function previousTurnUsedConnection(int $chatId, int $messageId): bool
     {
+        return [] !== array_intersect($this->previousTurnCapabilities($chatId, $messageId), [Capability::McpFetch->value, Capability::McpAction->value]);
+    }
+
+    /**
+     * Whether the turn before this message in its chat read, or tried to read,
+     * a connected folder (a `folder_fetch` step).
+     */
+    public function previousTurnReadFolder(int $chatId, int $messageId): bool
+    {
+        return in_array(Capability::FolderFetch->value, $this->previousTurnCapabilities($chatId, $messageId), true);
+    }
+
+    /**
+     * @return list<string> empty when the turn cannot be read
+     */
+    private function previousTurnCapabilities(int $chatId, int $messageId): array
+    {
         try {
             $statement = $this->connection->prepare(
-                'SELECT 1 FROM BMESSAGE_TASKS t
-                 WHERE t.BMESSAGEID = (SELECT MAX(m.BID) FROM BMESSAGES m WHERE m.BCHATID = :chat AND m.BID < :message AND m.BDIRECT = :in)
-                   AND t.BCAPABILITY IN (:fetch, :action)
-                 LIMIT 1',
+                'SELECT DISTINCT t.BCAPABILITY FROM BMESSAGE_TASKS t
+                 WHERE t.BMESSAGEID = (SELECT MAX(m.BID) FROM BMESSAGES m WHERE m.BCHATID = :chat AND m.BID < :message AND m.BDIRECT = :in)',
             );
             $statement->bindValue('chat', $chatId);
             $statement->bindValue('message', $messageId);
             $statement->bindValue('in', 'IN');
-            $statement->bindValue('fetch', Capability::McpFetch->value);
-            $statement->bindValue('action', Capability::McpAction->value);
 
-            return false !== $statement->executeQuery()->fetchOne();
+            return array_map(strval(...), $statement->executeQuery()->fetchFirstColumn());
         } catch (\Throwable $e) {
             $this->logger->warning('TaskPlanStore: failed to read the previous turn', [
                 'chat_id' => $chatId,
@@ -309,7 +322,7 @@ final readonly class TaskPlanStore
                 'error' => $e->getMessage(),
             ]);
 
-            return false;
+            return [];
         }
     }
 

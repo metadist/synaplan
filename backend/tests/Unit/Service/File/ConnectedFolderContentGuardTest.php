@@ -11,6 +11,11 @@ use App\Service\File\ConnectedFolderContentGuard;
 use App\Service\File\ConnectedFolderGuardCatalog;
 use App\Service\File\ConnectedFolderReadHonestyPrompt;
 use App\Service\Multitask\Execution\InputFileText;
+use App\Service\Multitask\Execution\NodeContext;
+use App\Service\Multitask\Execution\NodeResult;
+use App\Service\Multitask\Execution\Runner\FolderRead;
+use App\Service\Multitask\Plan\Capability;
+use App\Service\Multitask\Plan\TaskNode;
 use App\Service\PlatformLink\PickupService;
 use Doctrine\Common\Collections\ArrayCollection;
 use PHPUnit\Framework\TestCase;
@@ -115,6 +120,25 @@ final class ConnectedFolderContentGuardTest extends TestCase
         );
 
         self::assertStringContainsString('CONNECTED FOLDER READ HONESTY', $instruction);
+    }
+
+    public function testAListedFolderIsNotCalledUnread(): void
+    {
+        $source = new FolderRead('webdav', 'Office files', 'cloud.example.org', 'Contracts');
+        $listed = NodeResult::ok("lease.pdf\nnotes.txt", [], $source->metadata(FolderRead::LISTED, 2, 2, ['lease.pdf', 'notes.txt']));
+        $notFound = NodeResult::failed('Office files has no folder Contracts.', $source->metadata(FolderRead::NOT_FOUND));
+
+        self::assertSame(ConnectedFolderContentGuard::namesOnlyBlock(), $this->afterFolderStep($listed));
+        self::assertSame(ConnectedFolderContentGuard::instructionBlock(), $this->afterFolderStep($notFound));
+    }
+
+    private function afterFolderStep(NodeResult $result): string
+    {
+        $context = new NodeContext($this->message('Which files in my Nextcloud are contracts?'), [], 1, []);
+        $context->setResult('n1', $result);
+
+        return $this->honestyPrompt(catalog: $this->folders)
+            ->forChatRunner(new TaskNode('n2', Capability::Chat, ['n1']), $context, []);
     }
 
     /**

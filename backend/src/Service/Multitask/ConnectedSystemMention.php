@@ -26,6 +26,8 @@ use Psr\Log\LoggerInterface;
  * {@see \App\Service\Message\ConnectedSystemsHint}: MCP client on, mcp_fetch
  * on, server enabled. No network call — a disconnected OAuth token still
  * counts, and the runner reports that failure itself.
+ *
+ * Connected folders have their own rule: {@see ConnectedFolderMention}.
  */
 final readonly class ConnectedSystemMention
 {
@@ -38,16 +40,26 @@ final readonly class ConnectedSystemMention
         private PromptService $prompts,
         private LoggerInterface $logger,
         private ?TaskPlanStore $plans = null,
+        private ?ConnectedFolderMention $folders = null,
     ) {
     }
 
     /**
-     * {@see mentioned()}, or the message follows a turn of its chat that used
-     * a connection.
+     * The message names an MCP connection or a readable folder of the user, or
+     * follows a turn of its chat that used one.
      *
      * @param array<string, mixed> $classification
      */
     public function namedOrContinued(?int $userId, Message $message, array $classification): bool
+    {
+        return $this->serverNamedOrContinued($userId, $message, $classification)
+            || ($this->folders?->namedOrContinued($userId, $message, $classification) ?? false);
+    }
+
+    /**
+     * @param array<string, mixed> $classification
+     */
+    private function serverNamedOrContinued(?int $userId, Message $message, array $classification): bool
     {
         if ($this->mentioned($userId, (string) $message->getText(), $classification)) {
             return true;
