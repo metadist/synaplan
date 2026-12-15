@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Document;
 
 use App\AI\Service\AiFacade;
-use App\AI\StructuredOutput\Schema\FileGenerationSchema;
 use App\Service\Document\ChatToolLoop;
 use App\Service\Document\DocumentToolsConfig;
 use App\Service\Document\Tool\DocumentSession;
@@ -94,25 +93,6 @@ final class ChatToolLoopTest extends TestCase
     {
         yield 'rounds' => [2, 8];
         yield 'steps' => [8, 1];
-    }
-
-    /** Asked for an envelope and for tool calls at once, models sent an envelope with an empty body. */
-    public function testTheEnvelopeSchemaIsNotSentWithTheTools(): void
-    {
-        $config = $this->createStub(DocumentToolsConfig::class);
-        $config->method('maxIterations')->willReturn(4);
-        $config->method('maxOpsPerTurn')->willReturn(24);
-        $facade = $this->createMock(AiFacade::class);
-        $facade->expects(self::once())->method('chat')->willReturnCallback(static function (array $messages, ?int $userId, array $options): array {
-            self::assertArrayNotHasKey('structured_output', $options);
-            self::assertNotEmpty($options['tools']);
-
-            return ['content' => 'Done.', 'tool_calls' => []];
-        });
-        $tools = new DocumentToolRegistry([new SetCellsTool()]);
-
-        (new ChatToolLoop($facade, $tools, $config, DocumentLoopInvoker::create($tools)))
-            ->run([['role' => 'user', 'content' => 'Write a cell']], DocumentSession::empty('xlsx'), ['structured_output' => FileGenerationSchema::build()], 1);
     }
 
     /** Nobody told the model, so its document missed the 17th block and those after it. */

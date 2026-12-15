@@ -61,9 +61,6 @@ final readonly class ChatToolLoop
         ?int $userId = null,
         ?callable $onStep = null,
     ): ChatToolLoopResult {
-        // The envelope schema belongs to the one-shot way. Next to the tools it
-        // forces an envelope the model has nothing to put into.
-        unset($options['structured_output']);
         $options['tools'] = $this->resolveTools($session->kind(), $userId);
         $options['tool_choice'] = $options['tool_choice'] ?? 'auto';
         $options['usage_turn_id'] = $options['usage_turn_id'] ?? ('doc-loop-'.bin2hex(random_bytes(8)));
