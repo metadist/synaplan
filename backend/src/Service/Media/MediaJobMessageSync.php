@@ -124,13 +124,8 @@ final readonly class MediaJobMessageSync
                 (string) json_encode($mediaJobMeta, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE)
             );
 
-            if (MediaJob::STATUS_FAILED === $job->getStatus() || MediaJob::STATUS_TIMED_OUT === $job->getStatus()) {
-                $errorText = $this->publicError($job);
-                if (null !== $errorText && '' !== trim($errorText)) {
-                    $message->setText($errorText);
-                }
-            } elseif (MediaJob::STATUS_COMPLETED === $job->getStatus()) {
-                $message->setText(GeneratedMediaTextRenderer::storageMarker($job->getType()));
+            $this->writeEndText($job, $message);
+            if (MediaJob::STATUS_COMPLETED === $job->getStatus()) {
                 $prompt = trim((string) $job->getPrompt());
                 if ('' !== $prompt) {
                     $message->setMeta('media_prompt', $prompt);
@@ -169,6 +164,27 @@ final readonly class MediaJobMessageSync
         $this->realtimeNotifier->publishUpdate($job);
 
         $this->events->dispatch(new MediaJobTerminalEvent($job, $messageId));
+    }
+
+    /**
+     * The answer's text once the job ended: the error, the stored file with
+     * any note about where it could not be saved, or, when it was cancelled
+     * and nothing was made, no note about saving it.
+     */
+    private function writeEndText(MediaJob $job, \App\Entity\Message $message): void
+    {
+        $note = $job->getOptions()[MediaJob::OPT_FOLDER_NOTE] ?? null;
+        $note = is_string($note) && '' !== $note ? $note : null;
+        if (MediaJob::STATUS_FAILED === $job->getStatus() || MediaJob::STATUS_TIMED_OUT === $job->getStatus()) {
+            $errorText = $this->publicError($job);
+            if (null !== $errorText && '' !== trim($errorText)) {
+                $message->setText($errorText);
+            }
+        } elseif (MediaJob::STATUS_CANCELLED === $job->getStatus() && null !== $note) {
+            $message->setText(GeneratedMediaTextRenderer::generatingMarker($job->getType()));
+        } elseif (MediaJob::STATUS_COMPLETED === $job->getStatus()) {
+            $message->setText(GeneratedMediaTextRenderer::storageMarker($job->getType()).(null !== $note ? "\n\n".$note : ''));
+        }
     }
 
     /**

@@ -31,6 +31,16 @@ final readonly class RequestedFolderDelivery
 
     private const WEBDAV_CLOUDS = ['nextcloud', 'owncloud', 'opencloud', 'webdav'];
 
+    /** Where a save goes, after "in", "to", "auf": a cloud or a folder. */
+    private const SAVE_PLACE = '(?<!\bnot\s|\bnicht\s)\b(?:to|into|onto|in|on|under|im|ins|auf|nach|bei|unter|en|dentro\s+de|a\s+(?:mi|la|tu|su)|dans|sur|vers)\s+(?:\S+\s+){0,3}?'
+        .'\S*?(?:next\s?cloud|owncloud|opencloud|dropbox|webdav|one\s?drive|google\s?drive|icloud|sharepoint|folder|ordner|carpeta|dossier)';
+
+    /** "Save" as people write it: "speichere es", "leg es ab" (not the English "leg"), "guárdalo". */
+    private const SAVE_VERBS = 'save|put|store|upload|leg(?:e|en|t|(?=\s+(?:es|sie|ihn|das|die|den|dies)\b))|ableg\\w*|speicher(?:e|n|t)?|gu[aá]rd[aeo]\\w*|enregistr\\w*|sauvegard\\w*';
+
+    /** "Kaydet", not "kaydetme" (do not save). */
+    private const TR_SAVE = 'kayde[dt](?!me(?:\b|yin|yiniz))\w*';
+
     /**
      * All files of one call share this much time. It is meant for a chat turn:
      * its request may run for 300 seconds, and silent for that long it counts
@@ -61,16 +71,46 @@ final readonly class RequestedFolderDelivery
             || str_contains($haystack, 'webdav')
             || str_contains($haystack, 'opencloud')
             || str_contains($haystack, 'dropbox')
-            || (bool) preg_match('/\b(folder|ordner|carpeta|klasör)\b/u', $haystack);
+            || (bool) preg_match('/(?:\b(?:folder|ordner|carpeta|dossier)\b|klasör|one\s?drive|google\s?drive|icloud|sharepoint)/u', $haystack);
 
         if (!$mentionsFolder) {
             return false;
         }
 
-        return (bool) preg_match(
-            '/\b(save|put|file|store|upload|lege|speicher|ablage|guarda|kaydet)\b/u',
-            $haystack
-        );
+        return (bool) preg_match('/\b(?:'.self::SAVE_VERBS.'|file|ablage|kayde[dt]\w*)\b/u', $haystack);
+    }
+
+    /**
+     * The cloud a message asks to save to when no folder here takes its files:
+     * its name, or '' when no folder is connected at all. Null when the
+     * message asks for no save, or a folder takes it. Nothing is sent.
+     */
+    public function missingFolderFor(int $ownerId, string $text): ?string
+    {
+        if (!$this->userAskedToSaveToFolder($text) || !self::namesASavePlace($text)) {
+            return null;
+        }
+        $channel = $this->folderNamedIn($ownerId, $text);
+        if (null !== $this->resolveConnection($ownerId, $channel)) {
+            return null;
+        }
+
+        return is_string($channel) ? $channel : '';
+    }
+
+    /**
+     * A save with its place, in either order: "save it to my Nextcloud",
+     * "in meiner Nextcloud speichern", "Nextcloud'uma kaydet". "Draw a file
+     * folder icon" names no place.
+     */
+    private static function namesASavePlace(string $text): bool
+    {
+        $verb = '(?<!n\'t\s|n’t\s|\bnot\s|\bnever\s|\bnicht\s)\b(?:'.self::SAVE_VERBS.')\b';
+
+        return 1 === preg_match('/'.$verb.'.*?'.self::SAVE_PLACE.'/isu', $text)
+            || 1 === preg_match('/'.self::SAVE_PLACE.'\S*\s+(?:\S+\s+){0,4}?'.$verb.'/isu', $text)
+            || 1 === preg_match('/(?:next\s?cloud|owncloud|opencloud|dropbox|klasör)\S*\s+(?:\S+\s+){0,2}?'.self::TR_SAVE.'/iu', $text)
+            || 1 === preg_match('/\b'.self::TR_SAVE.'\s+(?:\S+\s+){0,2}?\S*?(?:next\s?cloud|owncloud|opencloud|dropbox|klasör)/iu', $text);
     }
 
     /**
@@ -107,7 +147,7 @@ final readonly class RequestedFolderDelivery
         // is in my Nextcloud". "Not to Nextcloud" is no place, and "don't
         // save it to Nextcloud" no request.
         $place = '(?<!\bnot\s|\bnicht\s)\b(?:to|into|in|on|im|ins|auf|nach|en|a\s+mi|dans|sur)\s+(?:\p{L}+\s+){0,2}?'.self::CLOUD_NAMES;
-        if (1 === preg_match('/(?<!n\'t\s|n’t\s|\bnot\s|\bnever\s)\b(?:save|put|store|upload|lege|speicher|guarda)\b.*?'.$place.'/isu', $text, $named)) {
+        if (1 === preg_match('/(?<!n\'t\s|n’t\s|\bnot\s|\bnever\s)\b(?:'.self::SAVE_VERBS.')\b.*?'.$place.'/isu', $text, $named)) {
             $cloud = $named['cloud'];
         } elseif (preg_match_all('/'.self::CLOUD_NAMES.'/iu', $text, $named)) {
             $cloud = $named['cloud'][array_key_last($named['cloud'])];

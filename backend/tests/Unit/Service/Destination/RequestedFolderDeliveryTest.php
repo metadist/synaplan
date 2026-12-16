@@ -31,6 +31,48 @@ final class RequestedFolderDeliveryTest extends TestCase
         self::assertFalse($delivery->userAskedToSaveToFolder('Erstelle das Bild einer Katze'));
         self::assertFalse($delivery->userAskedToSaveToFolder('What is Nextcloud?'));
         self::assertFalse($delivery->userAskedToSaveToFolder('Do you support Dropbox?'));
+        self::assertTrue($delivery->userAskedToSaveToFolder('Male ein Bild von einem Apfel und speichere es in meiner Nextcloud'));
+        self::assertTrue($delivery->userAskedToSaveToFolder('Leg das Bild in meinem Dropbox-Ordner ab'));
+        self::assertTrue($delivery->userAskedToSaveToFolder('Haz una imagen y guárdala en mi Dropbox'));
+        self::assertFalse($delivery->userAskedToSaveToFolder('Wie viel Speicherplatz hat meine Nextcloud?'));
+    }
+
+    public function testNamesTheCloudThatTakesNoFilesBeforeAnythingIsSent(): void
+    {
+        $dropbox = $this->connection(1, 'user@example.com', ['channel' => 'dropbox'], Connection::TYPE_DROPBOX);
+        $nextcloud = $this->connection(2, 'cloud.example.org folder (sam)', ['channel' => 'nextcloud']);
+
+        self::assertSame(
+            ['nextcloud', null, null, '', null, 'nextcloud', 'onedrive', 'nextcloud', null, null, null, null],
+            [
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Male ein Bild und speichere es in meiner Nextcloud'),
+                $this->delivery([$dropbox, $nextcloud])->missingFolderFor(1, 'Male ein Bild und speichere es in meiner Nextcloud'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Male ein Bild mit dem Nextcloud-Logo'),
+                $this->delivery([])->missingFolderFor(1, 'save it to my folder'),
+                $this->delivery([$nextcloud])->missingFolderFor(1, 'save it to my folder'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Kannst du das Bild in meiner Nextcloud ablegen?'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Speichere das Bild in meinem OneDrive-Ordner'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Bir elma çiz ve Nextcloud\'uma kaydet'),
+                $this->delivery([])->missingFolderFor(1, 'Draw a file folder icon'),
+                $this->delivery([])->missingFolderFor(1, 'Draw a security guard holding a folder'),
+                $this->delivery([])->missingFolderFor(1, 'Design a folder icon and put a star on it'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Draw an apple, but do not save it to my Nextcloud'),
+            ],
+        );
+        self::assertSame(
+            ['nextcloud', 'nextcloud', 'nextcloud', '', 'onedrive', 'nextcloud', null, null, null],
+            [
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Save it to the shared team Nextcloud folder'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Leg es in der Nextcloud unter Fotos/Urlaub ab'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Kaydet onu Nextcloud\'a'),
+                $this->delivery([])->missingFolderFor(1, 'Enregistre l’image dans mon dossier'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Draw a cat and save it to my OneDrive'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Speichere es in meinen Nextcloud-Bilder-Ordner'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Bir elma çiz ama Nextcloud\'a kaydetme'),
+                $this->delivery([])->missingFolderFor(1, 'Draw a file in a folder'),
+                $this->delivery([])->missingFolderFor(1, 'Draw a dog with a broken leg next to a folder'),
+            ],
+        );
     }
 
     public function testSendsToTheOnlyWebDavConnection(): void
@@ -307,6 +349,7 @@ final class RequestedFolderDeliveryTest extends TestCase
         yield 'any WebDAV folder' => ['save it to my WebDAV folder', ['dropbox', 'nextcloud'], 2];
         yield 'Dropbox is no WebDAV folder' => ['save it to my WebDAV folder', ['dropbox'], 'webdav'];
         yield 'no cloud named' => ['save it to my folder', ['dropbox'], null];
+        yield 'an inflected verb before the target' => ['Speichere es in meiner Dropbox, das Original liegt in meiner Nextcloud', ['nextcloud', 'dropbox'], 1];
     }
 
     public function testANameThatTakesNoFilesIsNotCalledMissing(): void
