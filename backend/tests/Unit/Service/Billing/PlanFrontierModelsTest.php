@@ -145,6 +145,31 @@ final class PlanFrontierModelsTest extends TestCase
         self::assertSame(['Seat rule offered-to-none', 'Seat rule pro-model', 'Seat rule edu-model'], $plans->namesFor('TEAM'));
     }
 
+    public function testAFrontierServiceNoProviderAnswersForIsNamedInNoPlan(): void
+    {
+        // The installation has no provider called `house`. Its rows still say they run, as
+        // the readiness check says of any service it does not know.
+        $plans = $this->planFrontierModels(self::labRows(), providers: [self::LAB, self::OPEN_SERVICE]);
+
+        self::assertNotContains('Seat rule house-model', $plans->namesFor('PRO'));
+        self::assertNotContains('Seat rule house-model', $plans->namesFor('TEAM'));
+        self::assertContains('Seat rule pro-model', $plans->namesFor('PRO'));
+    }
+
+    public function testAFrontierServiceWhoseProviderIsNotSetUpIsNamedInNoPlan(): void
+    {
+        $readiness = $this->createStub(ChatReadinessService::class);
+        $readiness->method('providerAvailability')->willReturn([self::LAB => true, 'house' => false]);
+        $readiness->method('modelAvailability')->willReturn(['available' => true, 'reason' => null]);
+        $models = $this->createStub(ModelRepository::class);
+        $models->method('findActiveByTag')->willReturn(self::labRows());
+
+        $plans = new PlanFrontierModels($this->seatModelPolicy(), $models, $readiness);
+
+        self::assertNotContains('Seat rule house-model', $plans->namesFor('PRO'));
+        self::assertContains('Seat rule pro-model', $plans->namesFor('PRO'));
+    }
+
     public function testAModelWithTwoChatRowsIsNamedOnce(): void
     {
         $plans = $this->planFrontierModels([
@@ -202,15 +227,16 @@ final class PlanFrontierModelsTest extends TestCase
     /**
      * @param list<Model>  $chatRows    what the repository holds as active chat rows
      * @param list<string> $unavailable the provider ids of the models this installation cannot run
+     * @param list<string> $providers   the providers this installation has, each set up
      */
-    private function planFrontierModels(array $chatRows, array $unavailable = []): PlanFrontierModels
+    private function planFrontierModels(array $chatRows, array $unavailable = [], array $providers = [self::LAB, 'house', self::OPEN_SERVICE]): PlanFrontierModels
     {
         $models = $this->createStub(ModelRepository::class);
         $models->method('findActiveByTag')->willReturnCallback(
             static fn (string $tag): array => 'chat' === $tag ? $chatRows : []
         );
 
-        return new PlanFrontierModels($this->seatModelPolicy(), $models, $this->readiness($unavailable));
+        return new PlanFrontierModels($this->seatModelPolicy(), $models, $this->readiness($unavailable, $providers));
     }
 
     /**
@@ -218,11 +244,12 @@ final class PlanFrontierModelsTest extends TestCase
      * every model runs but the ones named here.
      *
      * @param list<string> $unavailable provider ids
+     * @param list<string> $providers   the providers this installation has, each set up
      */
-    private function readiness(array $unavailable = []): ChatReadinessService
+    private function readiness(array $unavailable = [], array $providers = [self::LAB, 'house', self::OPEN_SERVICE]): ChatReadinessService
     {
         $readiness = $this->createStub(ChatReadinessService::class);
-        $readiness->method('providerAvailability')->willReturn([self::LAB => true, 'house' => true, self::OPEN_SERVICE => true]);
+        $readiness->method('providerAvailability')->willReturn(array_fill_keys($providers, true));
         $readiness->method('modelAvailability')->willReturnCallback(
             static fn (string $service, string $providerId): array => in_array($providerId, $unavailable, true)
                 ? ['available' => false, 'reason' => 'provider_unavailable']
