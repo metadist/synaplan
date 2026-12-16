@@ -494,6 +494,20 @@ function createMessageAnswer(book: RunBook, follower: ReturnType<typeof createRu
   }
 }
 
+/** The newest of these incognito runs the session still has. */
+async function newestIncognitoRun(ids: string[]): Promise<ChatRunView | undefined> {
+  const views = await Promise.all(
+    ids.map((id) =>
+      runSource(true)
+        .show(id)
+        .catch(() => null)
+    )
+  )
+  return views
+    .filter((view): view is ChatRunView => view !== null)
+    .sort((a, b) => b.startedAt - a.startedAt)[0]
+}
+
 /** What the store does for this tab's incognito chat: its runs are read through the session. */
 function createIncognitoSteps(book: RunBook, follower: ReturnType<typeof createRunFollower>) {
   /**
@@ -564,17 +578,7 @@ function createIncognitoSteps(book: RunBook, follower: ReturnType<typeof createR
   ): Promise<boolean> {
     if (book.runOfLocalMessage.value[localMessageId] !== undefined) return true
     try {
-      const ids = sessionRuns ?? (await incognitoSessionRuns())
-      const views = await Promise.all(
-        ids.map((id) =>
-          runSource(true)
-            .show(id)
-            .catch(() => null)
-        )
-      )
-      const newest = views
-        .filter((view): view is ChatRunView => view !== null)
-        .sort((a, b) => b.startedAt - a.startedAt)[0]
+      const newest = await newestIncognitoRun(sessionRuns ?? (await incognitoSessionRuns()))
       if (newest === undefined || Object.values(book.runOfLocalMessage.value).includes(newest.id)) {
         return false
       }
