@@ -55,6 +55,10 @@
         <!-- Compose wires the compute sidecar and pins the feature on; CI has neither.
              Empty FEATURE_* means "not pinned", so BCONFIG decides as in CI. -->
         <env name="COMPUTE_URL" value="" force="true" />
+        <!-- Compose passes a host's C2PA signer in; CI has none. Without it a
+             generated image is marked with XMP, which the media tests read. -->
+        <env name="C2PA_SIGNER_URL" value="" force="true" />
+        <env name="C2PA_SIGNER_TOKEN" value="" force="true" />
         <env name="FEATURE_COMPUTE_ENABLED" value="" force="true" />
         <env name="FEATURE_COMPUTE_WORKSPACES_ENABLED" value="" force="true" />
         <!-- Stripe / Billing (force valid-looking keys so BillingService::isEnabled()=true in tests) -->

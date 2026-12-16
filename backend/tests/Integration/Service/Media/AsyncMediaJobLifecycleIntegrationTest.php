@@ -654,19 +654,24 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
         $this->aiFacade->expects(self::never())->method('pollVideoOperation');
 
         // A single advance step renders, saves, and completes — no polling.
-        // It saves into the real upload folder, where the AI Act mark looks.
+        // It saves into the real upload folder, where the AI Act mark looks,
+        // as the worker's own generator and handler do.
         $uploadDir = (string) static::getContainer()->getParameter('app.upload_dir');
+        foreach ([SyncMediaJobGenerator::class, AdvanceMediaJobCommandHandler::class] as $id) {
+            self::assertSame($uploadDir, (new \ReflectionProperty($id, 'uploadDir'))->getValue(static::getContainer()->get($id)), $id.' saves outside the folder the AI Act mark reads');
+        }
         $this->buildHandler($uploadDir)->__invoke(new AdvanceMediaJobCommand($job->getJobKey()));
 
         $fresh = $this->store->find($job->getJobKey());
         self::assertNotNull($fresh);
-        self::assertSame(MediaJob::STATUS_COMPLETED, $fresh->getStatus());
-
         $result = $fresh->getResult();
+        $relative = substr((string) ($result['file']['url'] ?? ''), strlen('/api/v1/files/uploads/'));
+        if ('' !== $relative) {
+            $this->createdUploads[] = $uploadDir.'/'.$relative;
+        }
+        self::assertSame(MediaJob::STATUS_COMPLETED, $fresh->getStatus());
         self::assertIsArray($result);
         self::assertSame('image', $result['file']['type'] ?? null);
-        $relative = substr((string) $result['file']['url'], strlen('/api/v1/files/uploads/'));
-        $this->createdUploads[] = $uploadDir.'/'.$relative;
         self::assertFileExists($uploadDir.'/'.$relative);
 
         // Reload contract: file attached + legacy file field set + state done.

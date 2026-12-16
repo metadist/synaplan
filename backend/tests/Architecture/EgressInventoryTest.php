@@ -40,6 +40,7 @@ final class EgressInventoryTest extends TestCase
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Client as GuzzleAlias;
+use Symfony\Component\HttpClient\AmpHttpClient as RawTransport;
 
 /**
  * \OpenAI::client('sk-comment') must not be inventoried.
@@ -55,6 +56,7 @@ function egressScratchForbidden(): void
     new \Symfony\Component\HttpClient\CurlHttpClient();
     new NativeHttpClient(['timeout' => 5]);
     new \Symfony\Component\HttpClient\AmpHttpClient();
+    new HttpClient\CurlHttpClient;
     new \GuzzleHttp\Client();
     new Client();
     new GuzzleAlias();
@@ -129,7 +131,7 @@ PHP;
         self::assertSame(1, $kinds['http_file_get_contents'] ?? 0);
         self::assertSame(1, $kinds['http_fopen'] ?? 0);
         self::assertSame(1, $kinds['http_client_create'] ?? 0);
-        self::assertSame(3, $kinds['http_client_new'] ?? 0);
+        self::assertSame(5, $kinds['http_client_new'] ?? 0);
         self::assertSame(3, $kinds['guzzle_client'] ?? 0);
         self::assertSame(1, $kinds['psr18_discovery'] ?? 0);
         self::assertSame(3, $kinds['openai_sdk'] ?? 0);
@@ -245,7 +247,9 @@ PHP;
             if (str_contains($code, 'HttpClient::create(')) {
                 $record('http_client_create', $i);
             }
-            if (1 === preg_match('/new\s+(\\\\?Symfony\\\\Component\\\\HttpClient\\\\)?(Curl|Native|Amp)HttpClient\s*\(/', $code)) {
+            if (1 === preg_match('/new\s+\\\\?(\w+\\\\)*(Curl|Native|Amp)HttpClient\b/', $code)
+                || 1 === preg_match('/^use\s+Symfony\\\\Component\\\\HttpClient\\\\(Curl|Native|Amp)HttpClient\s+as\s/', $code)
+            ) {
                 $record('http_client_new', $i);
             }
             if (self::lineBuildsGuzzleClient($code, $guzzleAliases) && !str_contains($relativePath, 'src/Service/Egress/')) {

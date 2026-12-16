@@ -149,8 +149,10 @@ final class OwnedRecordsAccessTest extends WebTestCase implements RouteAccessPro
     {
         $row = self::MATRIX[$route];
         self::assertNotContains($row[3], $row[5] ?? self::REFUSED, 'The owner\'s status is also a refusal, so the row proves nothing.');
-        $owner = $this->account('owner');
-        $stranger = $this->account('stranger');
+        // Approvals are off by default; only the approval rows need them on.
+        $approvals = str_contains($row[1], '{approval}');
+        $owner = $this->account('owner', $approvals);
+        $stranger = $this->account('stranger', $approvals);
 
         $this->send($route, $owner['ids'], $stranger['user']);
         $this->assertRefused($row[5] ?? self::REFUSED, $owner['marker']);
@@ -270,20 +272,22 @@ final class OwnedRecordsAccessTest extends WebTestCase implements RouteAccessPro
 
     /**
      * One of each record, all showing one text no other account has. The
-     * account's MCP client is off, so no row calls a connection. Approvals are
-     * on for every account, so the approval routes answer the stranger from
-     * their ownership check, not from a switched-off feature.
+     * account's MCP client is off, so no row calls a connection. With
+     * approvals on, the approval routes answer the stranger from their
+     * ownership check, not from a switched-off feature.
      *
      * @return array{user: User, marker: string, ids: array<string, string>}
      */
-    private function account(string $name): array
+    private function account(string $name, bool $approvals = false): array
     {
         $user = $this->createUser('owned-records-'.$name);
         $userId = (int) $user->getId();
         $marker = 'probe-'.$name.'-'.bin2hex(random_bytes(6));
         $config = static::getContainer()->get(ConfigRepository::class);
         $config->setValue($userId, 'MCP', 'CLIENT_ENABLED', '0');
-        $config->setValue($userId, ToolsConfig::CONFIG_GROUP, ToolsConfig::KEY_APPROVALS_ENABLED, '1');
+        if ($approvals) {
+            $config->setValue($userId, ToolsConfig::CONFIG_GROUP, ToolsConfig::KEY_APPROVALS_ENABLED, '1');
+        }
 
         $prompt = $this->prompt($userId, 'probe-'.bin2hex(random_bytes(5)), 'Instruction '.$marker);
         $agentPrompt = $this->prompt($userId, 'probe-agent-'.bin2hex(random_bytes(5)), 'Agent instruction '.$marker);
