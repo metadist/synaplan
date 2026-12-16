@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Service\Context\CondensedText;
 use App\Service\Context\ContextCondenser;
 use App\Service\File\FileHelper;
+use App\Service\Research\LinkReader;
 use App\Service\Research\UrlContentResult;
 use App\Service\Research\UrlContentService;
 use App\Service\Tool\Execution\ToolLimits;
@@ -18,7 +19,8 @@ use Psr\Log\LoggerInterface;
  * Anthropic's `web_fetch_*` server tool.
  *
  * The name matches the server tool, so a client that asked for `web_fetch`
- * still sees a page. Addresses {@see UrlContentService} refuses (private
+ * still sees a page, and a PDF or Office file is read as its text
+ * ({@see LinkReader}). Addresses {@see UrlContentService} refuses (private
  * networks, link-local, metadata hosts) come back as an error tool result
  * and are never requested twice.
  *
@@ -50,7 +52,7 @@ final readonly class WebFetchTool
     private const WHOLE_PAGE = \PHP_INT_MAX;
 
     public function __construct(
-        private UrlContentService $pages,
+        private LinkReader $links,
         private ContextCondenser $condenser,
         private LoggerInterface $logger,
     ) {
@@ -102,7 +104,7 @@ final readonly class WebFetchTool
         }
 
         try {
-            $page = $this->pages->fetchForReading($url, self::WHOLE_PAGE);
+            $page = $this->links->read($url, self::WHOLE_PAGE, $user->getId());
         } catch (\Throwable $e) {
             $this->logger->warning('WebFetchTool: read failed', [
                 'url' => FileHelper::redactUrlForLogging($url),
@@ -180,6 +182,8 @@ final readonly class WebFetchTool
             'login_wall' => 'The page needs a login, so its content could not be read.',
             'bot_blocked' => 'The site refused automated access, so its content could not be read.',
             'unsupported_content' => 'The page is not HTML or text, so it could not be read.',
+            'unreadable' => 'The document has no text that could be extracted. It may be a scan.',
+            'too_large' => 'The file is larger than Synaplan reads, so it was not opened.',
             'no_text' => 'The page has no readable text. It may only render in a browser.',
             'redirect_loop', 'bad_redirect' => 'The page redirects in a loop or to nowhere, so it could not be read.',
             default => preg_match('/^HTTP \d{3}$/', (string) $page->error)

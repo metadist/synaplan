@@ -21,6 +21,7 @@ final readonly class UrlContentResult
      *                                   read for the user (`login_wall`, `bot_blocked`,
      *                                   `unsupported_content`, …); null on success or for
      *                                   plain transport errors
+     * @param string|null $contentType   the refused type when `blockedReason` is `unsupported_content`
      */
     public function __construct(
         public string $url,
@@ -31,6 +32,7 @@ final readonly class UrlContentResult
         public ?string $error = null,
         public ?string $finalUrl = null,
         public ?string $blockedReason = null,
+        public ?string $contentType = null,
     ) {
     }
 
@@ -395,17 +397,16 @@ final readonly class UrlContentService
                 }
 
                 $contentType = strtolower($headers['content-type'][0] ?? '');
+                $plain = str_contains($contentType, 'application/json') || str_starts_with($contentType, 'text/plain');
+                if (!$plain && '' !== $contentType && !str_contains($contentType, 'html') && !str_contains($contentType, 'xml')) {
+                    return $this->unsupported($response, $url, $hostname, $current, $contentType);
+                }
                 $content = $response->getContent(false);
                 if (strlen($content) > self::MAX_RESPONSE_SIZE) {
                     $content = substr($content, 0, self::MAX_RESPONSE_SIZE);
                 }
-
-                if (str_contains($contentType, 'application/json') || str_starts_with($contentType, 'text/plain')) {
+                if ($plain) {
                     return $this->readSuccess($url, $hostname, $current, $this->getHostname($current), $this->capText(trim($content), $maxChars));
-                }
-
-                if ('' !== $contentType && !str_contains($contentType, 'html') && !str_contains($contentType, 'xml')) {
-                    return $this->readFailure($url, $hostname, $current, sprintf('Unsupported content type %s', $contentType), 'unsupported_content');
                 }
 
                 // Interstitial / meta-refresh → one more hop to the real target.
@@ -650,7 +651,7 @@ final readonly class UrlContentService
         );
     }
 
-    private function readFailure(string $url, string $hostname, string $finalUrl, string $error, ?string $blockedReason): UrlContentResult
+    private function readFailure(string $url, string $hostname, string $finalUrl, string $error, ?string $blockedReason, ?string $contentType = null): UrlContentResult
     {
         return new UrlContentResult(
             url: $url,
@@ -661,7 +662,16 @@ final readonly class UrlContentService
             error: $error,
             finalUrl: $finalUrl,
             blockedReason: $blockedReason,
+            contentType: $contentType,
         );
+    }
+
+    /** A PDF or an image is not downloaded only to be refused. Its type tells the caller which reader opens it. */
+    private function unsupported(ResponseInterface $response, string $url, string $hostname, string $current, string $contentType): UrlContentResult
+    {
+        $response->cancel();
+
+        return $this->readFailure($url, $hostname, $current, sprintf('Unsupported content type %s', $contentType), 'unsupported_content', $contentType);
     }
 
     /**

@@ -12,6 +12,7 @@ use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Skill\SkillDescriptor;
 use App\Service\Project\ProjectFilesFirst;
+use App\Service\Research\LinkReader;
 use App\Service\Research\UrlContentResult;
 use App\Service\Research\UrlContentService;
 use App\Service\UrlWatch\UrlWatchCompareResult;
@@ -23,7 +24,9 @@ use Psr\Log\LoggerInterface;
  * DAG node (release-4.0 plan 09 §3.1, the first external DATA node).
  *
  * Thin adapter over the existing {@see UrlContentService}: SSRF-guarded,
- * robots.txt + noindex compliant, size-capped. No new fetch code.
+ * robots.txt + noindex compliant, size-capped. No new fetch code. A plain
+ * read goes through {@see LinkReader}, so a PDF or Office link is read as
+ * its text.
  *
  * Reuse-first: when MessageProcessor step 2.7 already fetched the same turn's
  * URLs (topic prompt with `tool_url_screenshot`), the pre-formatted block in
@@ -41,6 +44,7 @@ final readonly class UrlFetchRunner implements TaskRunner
 
     public function __construct(
         private UrlContentService $urlContentService,
+        private LinkReader $links,
         private MultitaskRoutingConfig $routingConfig,
         private LoggerInterface $logger,
         private ?UrlWatchService $urlWatchService = null,
@@ -125,7 +129,7 @@ final readonly class UrlFetchRunner implements TaskRunner
         foreach ($urls as $url) {
             $results[] = $compare
                 ? $this->urlContentService->fetchForCrawling($url)
-                : $this->urlContentService->fetchForReading($url);
+                : $this->links->read($url, UrlContentService::DEFAULT_READ_TEXT_LENGTH, $context->userId);
         }
 
         $successful = array_values(array_filter($results, static fn (UrlContentResult $r): bool => $r->success));
@@ -135,6 +139,8 @@ final readonly class UrlFetchRunner implements TaskRunner
                 'login_wall' => 'the page requires a login',
                 'bot_blocked' => 'the site refused automated access',
                 'unsupported_content' => 'the link is not a readable web page',
+                'unreadable' => 'the document has no text that could be extracted',
+                'too_large' => 'the file is too large to read',
                 default => $first->error ?? 'fetch failed',
             };
 

@@ -183,6 +183,7 @@ final class UrlContentServiceReadingTest extends TestCase
 
         self::assertFalse($result->success);
         self::assertSame('unsupported_content', $result->blockedReason);
+        self::assertSame('application/pdf', $result->contentType, 'the type tells LinkReader to read it as a document');
     }
 
     public function testJsonAndPlainTextAreReturnedVerbatimAndCapped(): void

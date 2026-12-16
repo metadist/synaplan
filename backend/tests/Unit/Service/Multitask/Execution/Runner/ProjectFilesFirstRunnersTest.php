@@ -15,6 +15,7 @@ use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Project\ProjectFilesFirst;
 use App\Service\Project\ProjectTurnContext;
+use App\Service\Research\LinkReader;
 use App\Service\Research\UrlContentService;
 use App\Service\Search\BraveSearchService;
 use App\Service\Security\SsrfGuard;
@@ -184,8 +185,11 @@ final class ProjectFilesFirstRunnersTest extends TestCase
         $config = $this->createMock(ConfigRepository::class);
         $config->method('getValue')->willReturn(null);
 
+        $pages = new UrlContentService(new MockHttpClient($responses), new SsrfGuard(), new NullLogger());
+
         return new UrlFetchRunner(
-            new UrlContentService(new MockHttpClient($responses), new SsrfGuard(), new NullLogger()),
+            $pages,
+            new LinkReader($pages),
             new MultitaskRoutingConfig($config),
             new NullLogger(),
         );
