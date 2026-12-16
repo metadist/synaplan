@@ -1457,7 +1457,7 @@
       "retry": "Try again",
       "failed": "Could not be read",
       "leftOutLine": "Not taken: {list}",
-      "leftOutFiles": "one file | {n} files",
+      "leftOutMore": "{names} and one more | {names} and {n} more",
       "leftOutReason": {
         "type_refused": "{name} (file type not allowed)",
         "too_large": "{name} (too large)",

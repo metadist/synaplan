@@ -26,7 +26,7 @@ final class MailText
             $blocks[] = implode("\n", $lines);
         }
 
-        $body = self::normalize($body);
+        $body = self::ownTitlesOnly(self::normalize($body));
         if ('' !== $body) {
             $blocks[] = $body;
         }
@@ -61,6 +61,17 @@ final class MailText
         }
 
         return $lines;
+    }
+
+    /**
+     * A body line that reads like the title of a closing block is indented
+     * by one space. So only the blocks this class writes start with
+     * `Attachments:` or `Left out:`, and a mail cannot claim in its own
+     * words what was stored or left out.
+     */
+    private static function ownTitlesOnly(string $body): string
+    {
+        return (string) preg_replace('/^(?=(?:Attachments|Left out):$)/m', ' ', $body);
     }
 
     private static function oneLine(string $value): string

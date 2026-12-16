@@ -51,13 +51,27 @@ final readonly class LeftOut
         if (\in_array($reason, self::UNNAMED, true)) {
             return null;
         }
-        foreach (self::CODES as $pattern => $code) {
-            $regex = '/^'.str_replace(['%d', '%s'], ['\d+', '.+'], preg_quote($pattern, '/')).'$/su';
-            if (1 === preg_match($regex, $reason)) {
+        foreach (self::CODES as $template => $code) {
+            if (1 === preg_match('/^'.self::pattern($template).'$/su', $reason)) {
                 return $code;
             }
         }
 
         return 'not_stored';
+    }
+
+    /**
+     * Every reason this class writes, as one regex alternation. A line of
+     * the mail's text is split by it, so a bracket in a file name or in the
+     * sentence of a failed upload never moves the border between the two.
+     */
+    public static function reasonPattern(): string
+    {
+        return implode('|', array_map(self::pattern(...), [...self::UNNAMED, ...array_keys(self::CODES)]));
+    }
+
+    private static function pattern(string $template): string
+    {
+        return str_replace(['%d', '%s'], ['\d+', '.+'], preg_quote($template, '/'));
     }
 }

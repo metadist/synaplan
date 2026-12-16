@@ -92,7 +92,7 @@
       </p>
       <p
         v-if="leftOutLine"
-        class="mt-0.5 text-xs txt-secondary"
+        class="mt-0.5 break-words text-xs txt-secondary"
         data-testid="text-project-file-left-out"
       >
         {{ leftOutLine }}

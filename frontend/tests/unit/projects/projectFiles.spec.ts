@@ -123,25 +123,26 @@ describe('mailSentAt', () => {
 })
 
 describe('leftOutByReason', () => {
-  it('names one part, counts several, one entry per reason', () => {
+  it('keeps the first names and counts every part, one entry per reason', () => {
     expect(
       leftOutByReason([
         { name: 'a.exe', reason: 'type_refused', count: 1 },
         { name: 'r26.txt', reason: 'too_many', count: 1 },
         { name: 'r27.txt', reason: 'too_many', count: 2 },
         { name: 'b.exe', reason: 'type_refused', count: 1 },
+        { name: 'r28.txt', reason: 'too_many', count: 1 },
         { name: 'huge.mov', reason: 'too_large', count: 1 },
       ])
     ).toEqual([
-      { reason: 'type_refused', name: null, count: 2 },
-      { reason: 'too_many', name: null, count: 3 },
-      { reason: 'too_large', name: 'huge.mov', count: 1 },
+      { reason: 'type_refused', names: ['a.exe', 'b.exe'], count: 2 },
+      { reason: 'too_many', names: ['r26.txt', 'r27.txt'], count: 4 },
+      { reason: 'too_large', names: ['huge.mov'], count: 1 },
     ])
   })
 
   it('counts a repeated name as several parts', () => {
     expect(leftOutByReason([{ name: 'logo.exe', reason: 'type_refused', count: 3 }])).toEqual([
-      { reason: 'type_refused', name: null, count: 3 },
+      { reason: 'type_refused', names: ['logo.exe'], count: 3 },
     ])
   })
 })

@@ -18,6 +18,8 @@ final class MailHead
     private const MAIL_TYPES = ['eml', 'msg'];
     private const MAX_VALUE = 300;
     private const LEFT_OUT = "Left out:\n";
+    /** `×N` behind a line that stands for several parts. */
+    private const REPEATS = '(?: ×(\d{1,6}))?';
 
     /**
      * @return array{from: ?string, date: ?string, subject: ?string, leftOut: list<array{name: string, reason: string, count: int}>}|null
@@ -57,14 +59,15 @@ final class MailHead
         if ('' === $block || str_contains($block, "\n\n")) {
             return [];
         }
+        $known = '/^- (.+) \(('.LeftOut::reasonPattern().')\)'.self::REPEATS.'$/u';
         $out = [];
         foreach (explode("\n", $block) as $line) {
-            if (1 !== preg_match('/^- (.+) \((.+)\)(?: ×(\d+))?$/u', $line, $m)) {
+            if (1 !== preg_match($known, $line, $m) && 1 !== preg_match('/^- (.+) \((.+)\)'.self::REPEATS.'$/u', $line, $m)) {
                 continue;
             }
             $code = LeftOut::codeOf($m[2]);
             if (null !== $code) {
-                $out[] = ['name' => mb_substr($m[1], 0, self::MAX_VALUE), 'reason' => $code, 'count' => (int) ($m[3] ?? 1) ?: 1];
+                $out[] = ['name' => mb_substr($m[1], 0, self::MAX_VALUE), 'reason' => $code, 'count' => max(1, (int) ($m[3] ?? 1))];
             }
         }
 

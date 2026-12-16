@@ -53,4 +53,15 @@ final class MailHeadTest extends TestCase
 
         self::assertSame([], MailHead::of('eml', $text)['leftOut'] ?? null);
     }
+
+    public function testABracketInANameOrAReasonDoesNotMoveTheBorder(): void
+    {
+        $text = "From: Anna\n\nLeft out:\n- scan (final).pdf (not stored: Invalid file (damaged))\n"
+            ."- note (too large).txt (file type not accepted)\n- many.bin (too large) ×99999999999999999999";
+
+        self::assertSame([
+            ['name' => 'scan (final).pdf', 'reason' => 'not_stored', 'count' => 1],
+            ['name' => 'note (too large).txt', 'reason' => 'type_refused', 'count' => 1],
+        ], MailHead::of('eml', $text)['leftOut'] ?? null);
+    }
 }

@@ -1398,7 +1398,7 @@
       "retry": "Reintentar",
       "failed": "No se pudo leer",
       "leftOutLine": "No incluido: {list}",
-      "leftOutFiles": "un archivo | {n} archivos",
+      "leftOutMore": "{names} y uno más | {names} y {n} más",
       "leftOutReason": {
         "type_refused": "{name} (tipo de archivo no permitido)",
         "too_large": "{name} (demasiado grande)",

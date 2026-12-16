@@ -1398,7 +1398,7 @@
       "retry": "Tekrar dene",
       "failed": "Okunamadı",
       "leftOutLine": "Alınmadı: {list}",
-      "leftOutFiles": "bir dosya | {n} dosya",
+      "leftOutMore": "{names} ve bir dosya daha | {names} ve {n} dosya daha",
       "leftOutReason": {
         "type_refused": "{name} (dosya türüne izin verilmiyor)",
         "too_large": "{name} (çok büyük)",

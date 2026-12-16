@@ -1457,7 +1457,7 @@
       "retry": "Réessayer",
       "failed": "Lecture impossible",
       "leftOutLine": "Non repris : {list}",
-      "leftOutFiles": "un fichier | {n} fichiers",
+      "leftOutMore": "{names} et un autre | {names} et {n} autres",
       "leftOutReason": {
         "type_refused": "{name} (type de fichier non autorisé)",
         "too_large": "{name} (trop volumineux)",

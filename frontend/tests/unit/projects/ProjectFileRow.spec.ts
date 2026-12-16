@@ -89,14 +89,29 @@ describe('ProjectFileRow', () => {
           leftOut: [
             { name: 'invoice.pdf.exe', reason: 'type_refused', count: 1 },
             { name: 'receipt-26.txt', reason: 'too_many', count: 1 },
-            { name: 'receipt-27.txt', reason: 'too_many', count: 4 },
+            { name: 'receipt-27.txt', reason: 'too_many', count: 1 },
+            { name: 'receipt-28.txt', reason: 'too_many', count: 3 },
+            { name: 'a.mov', reason: 'too_large', count: 1 },
+            { name: 'b.mov', reason: 'too_large', count: 1 },
+            { name: 'c.mov', reason: 'too_large', count: 1 },
           ],
         },
       })
     )
     expect(find(wrapper, 'text-project-file-left-out').text()).toBe(
-      'Not taken: invoice.pdf.exe (file type not allowed); 5 files (more attachments than one mail may bring)'
+      'Not taken: invoice.pdf.exe (file type not allowed); ' +
+        'receipt-26.txt, receipt-27.txt and 3 more (more attachments than one mail may bring); ' +
+        'a.mov, b.mov and one more (too large)'
     )
+  })
+
+  it('prefers the sentence of the failure code to the raw words of the reader', () => {
+    const wrapper = mountRow(
+      projectFile({ state: 'failed', failure: 'no_text', reason: 'raw reader words' })
+    )
+    const text = find(wrapper, 'text-project-file-failed').text()
+    expect(text).toContain('No text could be read')
+    expect(text).not.toContain('raw reader words')
   })
 
   it('says nothing about left-out parts when a mail brought everything', () => {
