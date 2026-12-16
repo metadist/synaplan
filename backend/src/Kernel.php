@@ -16,7 +16,10 @@ use App\Plug\WebSearch\WebSearchProviderInterface;
 use App\Security\AppSecretGuard;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Component\DependencyInjection\ChildDefinition;
+use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
+use Symfony\Component\DependencyInjection\Compiler\JsonSchemaConfigDumpPass;
 use Symfony\Component\DependencyInjection\Compiler\PassConfig;
+use Symfony\Component\DependencyInjection\Compiler\PhpConfigReferenceDumpPass;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpKernel\Kernel as BaseKernel;
@@ -183,6 +186,17 @@ class Kernel extends BaseKernel
         // by autoconfiguration; this pass refuses one the manifest did not
         // declare in provides.plugs, so contributing an adapter is explicit.
         $container->addCompilerPass(new PlugDeclarationCheckPass($this->getPlugins()));
+
+        // A debug compile would rewrite config/schema.json and
+        // config/reference.php. The dump this Symfony writes drops forms the
+        // framework still accepts, and it leaves the checkout dirty. The
+        // committed files stay.
+        $passes = $container->getCompilerPassConfig();
+        $passes->setBeforeOptimizationPasses(array_values(array_filter(
+            $passes->getBeforeOptimizationPasses(),
+            static fn (CompilerPassInterface $pass): bool => !$pass instanceof PhpConfigReferenceDumpPass
+                && !$pass instanceof JsonSchemaConfigDumpPass,
+        )));
     }
 
     protected function configureRoutes(RoutingConfigurator $routes): void
