@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\AI\Provider\Anthropic;
 
+use App\AI\Stream\AnthropicCitedText;
+
 /**
  * Claude's citations of `search_result` blocks, as links in the answer.
  *
@@ -16,9 +18,6 @@ namespace App\AI\Provider\Anthropic;
  */
 final class AnthropicCitations
 {
-    /** Characters that would end or break a Markdown link, written as their percent codes. */
-    private const LINK_SAFE = ['(' => '%28', ')' => '%29', '[' => '%5B', ']' => '%5D', '<' => '%3C', '>' => '%3E', '"' => '%22', '`' => '%60', '\\' => '%5C', ' ' => '%20'];
-
     /**
      * A tool result's content in the form Claude reads: a list of
      * `search_result` blocks as it is, anything else as text. Claude takes
@@ -52,12 +51,6 @@ final class AnthropicCitations
         return $answer->text($text).$answer->blockEnd($block['citations'] ?? null);
     }
 
-    /** A Markdown link to a page, with a text the address cannot break out of. */
-    public static function link(string $site, string $url): string
-    {
-        return '['.$site.']('.strtr($url, self::LINK_SAFE).')';
-    }
-
     private static function isBlockList(mixed $content): bool
     {
         if (!\is_array($content) || [] === $content || !array_is_list($content)) {
@@ -70,24 +63,5 @@ final class AnthropicCitations
         }
 
         return true;
-    }
-
-    /** The site of a web address, without `www.`; null for anything that is not a plain web address. */
-    public static function host(string $url): ?string
-    {
-        if (1 !== preg_match('~^https?://~i', $url) || 1 === preg_match('/[\x00-\x1F\x7F]/', $url)) {
-            return null;
-        }
-        $host = parse_url($url, \PHP_URL_HOST);
-        if (!\is_string($host) || '' === $host) {
-            return null;
-        }
-        $host = strtolower($host);
-        // The host becomes the link's text: only a plain host name, nothing that Markdown reads.
-        if (1 !== preg_match('/^[\p{L}\p{N}](?:[\p{L}\p{N}.\-]*[\p{L}\p{N}])?$/u', $host)) {
-            return null;
-        }
-
-        return str_starts_with($host, 'www.') ? substr($host, 4) : $host;
     }
 }

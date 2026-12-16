@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\AI\Stream;
 
 use App\AI\Messages\MessagesUsage;
-use App\AI\Provider\Anthropic\AnthropicCitedText;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -20,7 +19,6 @@ final class AnthropicStreamDecoder implements StreamDecoderInterface
 {
     private string $buffer = '';
     private ?string $blockType = null;
-    /** The text of the open text block, to find the links it already holds. */
     /** @var list<mixed> the citations streamed for the open text block */
     private array $blockCitations = [];
     /** The answer's text with the links to the pages it cites. */

@@ -21,7 +21,7 @@ use App\Service\Research\Run\Ledger\CanonicalUrl;
  * that holds no page, such as a failed read, stays text. Claude takes a
  * tool result of search results only, with no text beside them, so what
  * Claude must know about them stands in the system prompt, the same in
- * every call of the run.
+ * every call that offers the web tools ({@see self::offersWeb()}).
  */
 final class ChatRunSearchResults
 {
@@ -38,6 +38,27 @@ final class ChatRunSearchResults
     private const RESULT_START = '/\n(?=\[\d+\] )/';
     private const PAGES_READ_NOTE = "\nThe full text of ";
     private const PAGE_CONTENT_LABEL = '/^Page content \(read by the system[^\n]*\n/m';
+
+    /**
+     * Whether a call offers the web tools, the only calls whose text answer
+     * may cite the pages. The finish call answers in a tool argument, the
+     * JSON answer and the notes of a compaction are no text to add links to:
+     * they read the pages as text and keep the rules for links of their own.
+     *
+     * @param list<array<string, mixed>> $tools the call's tool declarations
+     */
+    public static function offersWeb(array $tools): bool
+    {
+        foreach ($tools as $tool) {
+            $function = $tool['function'] ?? null;
+            $name = \is_array($function) ? ($function['name'] ?? null) : null;
+            if (WebSearchTool::NAME === $name || WebFetchTool::NAME === $name) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /**
      * @param list<array<string, mixed>> $messages the call's messages

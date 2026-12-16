@@ -60,8 +60,8 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         if ($asText) {
             $options[TextToolProtocol::OPTION] = true;
         }
-        // Claude reads the pages as search results and cites them; the transcript keeps the text.
-        if (!$asText && self::ANTHROPIC === strtolower($provider)) {
+        // Claude reads the pages as search results and cites them in a text answer; the transcript keeps the text.
+        if (!$asText && self::ANTHROPIC === strtolower($provider) && ChatRunSearchResults::offersWeb($tools)) {
             $messages = ChatRunSearchResults::forClaude($messages);
         }
         if ([] !== $tools) {
