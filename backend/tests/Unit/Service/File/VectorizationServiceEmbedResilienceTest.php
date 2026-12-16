@@ -105,6 +105,16 @@ final class VectorizationServiceEmbedResilienceTest extends TestCase
         $this->assertSame([0.1, 0.2], $result['embeddings'][32]);
     }
 
+    public function testAVectorOfAnotherLengthIsCutOrPadded(): void
+    {
+        $fit = new \ReflectionMethod(VectorizationService::class, 'fitDimension');
+        $fitted = fn (int $length): array => $fit->invoke($this->service, array_fill(0, $length, 0.5), 'ollama', 'any-model');
+
+        $this->assertSame(array_fill(0, 1024, 0.5), $fitted(1024));
+        $this->assertSame(array_fill(0, 1024, 0.5), $fitted(1536));
+        $this->assertSame([...array_fill(0, 768, 0.5), ...array_fill(0, 256, 0.0)], $fitted(768));
+    }
+
     // ------------------------------------------------------------------
     // embedChunksResilient — fallback: batch throws
     // ------------------------------------------------------------------
