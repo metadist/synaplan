@@ -1,16 +1,22 @@
 <script setup lang="ts">
+/**
+ * The plan-or-invitation step in front of the register form. Each plan
+ * card says what the plan includes. Where pay first is on, a picked plan
+ * goes straight to the payment page with an email address: the account is
+ * made after the payment, so there is no password, no confirmation mail
+ * and no sign-in in between. An invitation code continues to the register
+ * form, as does a plan where pay first is off.
+ */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
-
-export interface AdmissionPlan {
-  id: string
-  name: string
-  priceLabel: string
-}
+import PlanCards from '@/components/auth/PlanCards.vue'
+import PayFirstEmailForm from '@/components/auth/PayFirstEmailForm.vue'
+import type { PlanCard } from '@/composables/usePlanCards'
+import { getConfigSync } from '@/services/api/httpClient'
 
 const props = defineProps<{
-  plans: AdmissionPlan[]
+  plans: PlanCard[]
   native: boolean
   initialPlan: string | null
 }>()
@@ -23,11 +29,28 @@ const { t } = useI18n()
 const selectedPlan = ref<string | null>(props.native ? null : props.initialPlan)
 const code = ref('')
 
+const payFirst = getConfigSync().auth?.payFirst === true
+
+/** A picked plan is paid for on this step: pay first is on and the plan is one of the cards. */
+const paysHere = computed(
+  () =>
+    payFirst &&
+    selectedPlan.value !== null &&
+    props.plans.some((plan) => plan.id === selectedPlan.value)
+)
+
 watch(code, (value) => {
   if (value.trim() !== '') selectedPlan.value = null
 })
 
-const canContinue = computed(() => selectedPlan.value !== null || code.value.trim() !== '')
+/**
+ * Where pay first is on, a plan is paid for on this step and never goes on
+ * to the register form, also while the cards are still loading or when they
+ * did not load. An invitation code always goes on.
+ */
+const canContinue = computed(
+  () => code.value.trim() !== '' || (!payFirst && selectedPlan.value !== null)
+)
 
 function pickPlan(id: string) {
   selectedPlan.value = id
@@ -49,33 +72,16 @@ function submit() {
       {{ t('auth.admission.nativeNote') }}
     </p>
 
-    <div
-      v-else-if="plans.length > 0"
-      role="radiogroup"
-      :aria-label="t('auth.admission.plansLabel')"
-      class="space-y-2"
-    >
-      <button
-        v-for="plan in plans"
-        :key="plan.id"
-        type="button"
-        role="radio"
-        :aria-checked="selectedPlan === plan.id"
-        class="flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium surface-chip txt-primary transition-all duration-200 active:scale-[0.97]"
-        :class="
-          selectedPlan === plan.id
-            ? 'ring-2 ring-brand'
-            : 'ring-1 ring-black/[0.06] dark:ring-white/[0.06] hover:ring-brand/30'
-        "
-        :data-testid="`plan-${plan.id}`"
-        @click="pickPlan(plan.id)"
-      >
-        <span class="min-w-0 truncate">{{ plan.name }}</span>
-        <span v-if="plan.priceLabel" class="shrink-0 text-xs font-normal txt-secondary">
-          {{ plan.priceLabel }}
-        </span>
-      </button>
-    </div>
+    <template v-else-if="plans.length > 0">
+      <PlanCards
+        :plans="plans"
+        :model-value="selectedPlan"
+        :label="t('auth.admission.plansLabel')"
+        @update:model-value="pickPlan"
+      />
+      <p class="mt-2 pl-1 text-xs txt-secondary">{{ t('auth.planCards.everyPlan') }}</p>
+      <PayFirstEmailForm v-if="paysHere && selectedPlan" :plan="selectedPlan" class="mt-4" />
+    </template>
 
     <p v-if="!native && plans.length > 0" class="my-4 text-center text-xs txt-secondary">
       {{ t('auth.admission.orCode') }}
@@ -100,6 +106,7 @@ function submit() {
     <p class="text-xs txt-secondary mt-2 pl-1">{{ t('auth.admission.codeHint') }}</p>
 
     <button
+      v-if="!paysHere"
       type="button"
       class="auth-submit-btn btn-primary mt-4"
       :disabled="!canContinue"
