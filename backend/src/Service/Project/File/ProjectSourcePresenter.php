@@ -10,6 +10,7 @@ use App\Entity\ProjectFile;
 use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
 use App\Service\Project\ProjectSource;
+use App\Service\Project\ProjectSourceLink;
 use App\Service\Project\ProjectSourcePlace;
 use App\Service\Project\ProjectSourceService;
 
@@ -94,8 +95,10 @@ final readonly class ProjectSourcePresenter
             $isLink ? ProjectSource::KIND_LINK : (ProjectSourceService::SOURCE_TEXT === $source ? ProjectSource::KIND_TEXT : ProjectSource::KIND_FILE),
             self::state($file, $row, $failed, $ready),
             $failed ? ('' !== $file->getFileText() ? $file->getFileText() : null) : null,
-            $isLink ? $file->getSourceId() : null,
-            $isLink && $ready ? $file->getUpdatedAt() : null,
+            new ProjectSourceLink(
+                $isLink ? $file->getSourceId() : null,
+                $isLink && $ready ? $file->getUpdatedAt() : null,
+            ),
             $file->getFileSize(),
             $file->getCreatedAt(),
             new ProjectSourcePlace(
