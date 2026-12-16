@@ -17,9 +17,6 @@ namespace App\AI\Stream;
  */
 final class AnthropicCitedText
 {
-    /** Characters that would end or break a Markdown link, written as their percent codes. */
-    private const LINK_SAFE = ['(' => '%28', ')' => '%29', '[' => '%5B', ']' => '%5D', '<' => '%3C', '>' => '%3E', '"' => '%22', '`' => '%60', '\\' => '%5C', ' ' => '%20'];
-
     /** A link of the model's own that repeats one just added: its text, its address. */
     private const COPY = '/\A\s*\[[^\]\n]{1,200}\]\(([^()\s]+)\)/u';
 
@@ -79,7 +76,7 @@ final class AnthropicCitedText
                 continue;
             }
             $url = \is_string($citation['source'] ?? null) ? trim($citation['source']) : '';
-            $site = self::host($url);
+            $site = CitationLink::site($url);
             if (null === $site || isset($links[$site]) || str_contains($text, $url)
                 || ($adjacent && \in_array($url, $this->linked, true))) {
                 continue;
@@ -92,9 +89,8 @@ final class AnthropicCitedText
         $this->linked = $adjacent ? [...$this->linked, ...array_values($links)] : array_values($links);
         $this->since = '';
         foreach ($links as $site => $url) {
-            $link = self::link($site, $url);
-            $out .= ' '.$link;
-            $this->repeatable[] = substr($link, \strlen($site) + 3, -1);
+            $out .= ' '.CitationLink::markdown($site, $url);
+            $this->repeatable[] = CitationLink::target($url);
             $this->repeatable[] = $url;
         }
 
@@ -128,28 +124,4 @@ final class AnthropicCitedText
         return $out;
     }
 
-    /** A Markdown link to a page, with a text the address cannot break out of. */
-    private static function link(string $site, string $url): string
-    {
-        return '['.$site.']('.strtr($url, self::LINK_SAFE).')';
-    }
-
-    /** The site of a web address, without `www.`; null for anything that is not a plain web address. */
-    private static function host(string $url): ?string
-    {
-        if (1 !== preg_match('~^https?://~i', $url) || 1 === preg_match('/[\x00-\x1F\x7F]/', $url)) {
-            return null;
-        }
-        $host = parse_url($url, \PHP_URL_HOST);
-        if (!\is_string($host) || '' === $host) {
-            return null;
-        }
-        $host = strtolower($host);
-        // The host becomes the link's text: only a plain host name, nothing that Markdown reads.
-        if (1 !== preg_match('/^[\p{L}\p{N}](?:[\p{L}\p{N}.\-]*[\p{L}\p{N}])?$/u', $host)) {
-            return null;
-        }
-
-        return str_starts_with($host, 'www.') ? substr($host, 4) : $host;
-    }
 }

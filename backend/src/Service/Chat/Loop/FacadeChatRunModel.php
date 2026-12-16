@@ -61,8 +61,26 @@ final readonly class FacadeChatRunModel implements ChatRunModel
             $options[TextToolProtocol::OPTION] = true;
         }
         // Claude reads the pages as search results and cites them in a text answer; the transcript keeps the text.
-        if (!$asText && self::ANTHROPIC === strtolower($provider) && ChatRunSearchResults::offersWeb($tools)) {
+        // Every other model reads them numbered and writes [n], which becomes the link, also in a finish call's answer.
+        $pages = [];
+        $flush = null;
+        $claude = !$asText && self::ANTHROPIC === strtolower($provider);
+        if ($claude && ChatRunSearchResults::offersWeb($tools)) {
             $messages = ChatRunSearchResults::forClaude($messages);
+        } elseif (!$claude && ChatRunNumberedSources::answersWithSources($tools)) {
+            $numbered = ChatRunNumberedSources::number($messages, ChatRunSearchResults::offersWeb($tools));
+            $messages = $numbered->messages;
+            $pages = $numbered->pages;
+            if ([] !== $pages) {
+                $cited = new ChatRunCitedNumbers($pages);
+                $shown = $onText;
+                $onText = static function (string $text) use ($cited, $shown): void {
+                    $shown($cited->text($text));
+                };
+                $flush = static function () use ($cited, $shown): void {
+                    $shown($cited->end());
+                };
+            }
         }
         if ([] !== $tools) {
             $options['tools'] = $tools;
@@ -83,10 +101,15 @@ final readonly class FacadeChatRunModel implements ChatRunModel
 
             throw new ChatRunModelFailed('The model call of a chat run failed.', 0, $e);
         }
+        if ($stream && null !== $flush) {
+            $flush();
+        }
+        $content = \is_string($response['content'] ?? null) ? $response['content'] : '';
+        $calls = $this->calls($response['tool_calls'] ?? null);
 
         return new ChatRunReply(
-            \is_string($response['content'] ?? null) ? $response['content'] : '',
-            $this->calls($response['tool_calls'] ?? null),
+            [] === $pages ? $content : ChatRunCitedNumbers::resolve($content, $pages),
+            [] === $pages ? $calls : ChatRunCitedNumbers::inFinish($calls, $pages),
             self::micro($response['facade_charged_cost'] ?? null),
             $thinking->text(),
             $thinking->ms(),
