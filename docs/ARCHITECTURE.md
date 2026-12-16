@@ -494,6 +494,21 @@ and memory and file ingest all use it. The invoker asks the gate on every
 call, runs one executor, and shortens the text the model sees to 12,000
 characters.
 
+A web result in a chat run is the exception. `web_search` and `web_fetch`
+size their text for the room the run gives them (`WebTextRoom`,
+`ChatRunWebPages`): a share of the answering model's context window, what is
+still free before the run folds its transcript, and a share of what is left
+of the monthly budget, never less than the standard 12,000 characters. The
+result carries that room past the invoker and the step, so it is not cut a
+second time. The Messages API, the OpenAI-compatible API, agents, the widget
+and Saved Tasks keep the standard size.
+
+After a `web_search`, Synaplan reads the pages of the hits itself
+(`SearchHitPassages`), all at the same time and through `UrlContentService`
+only, and adds to each hit the passages that match the query, in the page's
+own words and framed as data. A page that fails or is not done by the
+search's deadline is left out; its hit keeps the search excerpt.
+
 A write or a destructive call that runs leaves one `tool.executed` row in
 the audit log. The row names the tool, the source, the kind, the outcome
 and how long it took. When the run was already approved, it also names that

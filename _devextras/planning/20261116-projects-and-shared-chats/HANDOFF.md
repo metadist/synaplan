@@ -99,27 +99,21 @@ nothing below without asking which step comes first.
 
 **Next, in this order** (ask the owner before each of the first two)
 
-1. **PJ79 part 2: the loop is on for everyone.** The migration, its test
-   and the `LOOP_ENABLED` entry for `docs/CONFIGURATION.md` exist only on
-   the local branch `feat/pj79-loop-on-for-everyone` (commit `1e8babd4b`)
-   of the worktree `projects-shared-chats-7699c2`. It is not pushed and
-   sits on an old base. Write it again on a branch off `main`: an
-   `UPDATE` that sets `LOOP / ENABLED` (owner 0) to 1 whatever it held, an
-   `INSERT` where the row is missing, raw idempotent SQL, a test under
-   `backend/tests/Migration/` with the cases 0, `admins`, 1, no row, and
-   "the environment still wins". Pick a version number after the newest
-   file in `backend/migrations/`. The owner said yes to preparing it on
-   2026-12-16; ask again before it is merged. In its CI every chat test
-   runs on the loop for the first time: expect red there and fix it on
-   that branch. Production runs `LOOP_ENABLED=admins` in the environment,
-   so the migration changes nothing there until the variable is removed
-   or set to 1.
+1. **PJ79 part 2: the loop is on for everyone.** Merged on 2026-12-16
+   (#3807): the migration `Version20261216150000`, a seeder for the loop
+   row and one for the two project rows. Production runs
+   `LOOP_ENABLED=admins` in the environment, so nothing changes there
+   until the release is rolled out and the variable is removed after it
+   (removing it before the rollout switches the loop off for everyone).
 2. **PJ79 part 3**, one release later and only after another yes: remove
    the flag, the `admins` stage (`ChatLoopAudience`,
    `ChatLoopConfig::allows()`) and the classic web chat path, with the
    characterization snapshots re-recorded and read line by line.
 3. **PJ88: sources the model can quote** (§0 #215, brief in
-   `04_sprints.md`), three pull requests, G2 measured after each:
+   `04_sprints.md`), three pull requests, G2 measured after each.
+   **Part 1 is built and in review** (`feat/pj88-read-the-sources`; G2
+   63.0 %, 29 of 46, see `STATUS.md`). Parts 2 and 3 do not depend on each
+   other and can be built side by side. The parts:
    (1) after each search Synaplan reads the top hits itself and hands the
    model the matching passages verbatim, and `web_fetch` gives the whole
    page as far as it fits, with no fixed size; (2) real citations for

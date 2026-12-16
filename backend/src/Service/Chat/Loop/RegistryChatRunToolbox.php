@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace App\Service\Chat\Loop;
 
 use App\AI\Messages\Tools\KnowledgeSearchTool;
-use App\AI\Messages\Tools\WebFetchBudget;
 use App\AI\Messages\Tools\WebFetchTool;
 use App\AI\Messages\Tools\WebSearchTool;
-use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\Tool\Execution\GateRequest;
 use App\Service\Tool\Execution\ToolCaller;
 use App\Service\Tool\Execution\ToolChannel;
@@ -26,7 +24,8 @@ use App\Service\Tool\ToolSource;
  *
  * From the registry: web search, reading a page, and the person's own HTTP
  * and MCP tools, each through {@see ToolInvoker}, so the approval policy
- * applies as everywhere else. The person's own tools are declared by name
+ * applies as everywhere else. A web result takes the room the run's model
+ * and budget allow ({@see ChatRunWebPages}). The person's own tools are declared by name
  * only until the model opens them ({@see ConnectedToolCatalog}). Tools that read their folder or file from the
  * HTTP request, document tools and server-side code are not offered: a run
  * has no request. Knowledge is searched by the loop itself: in a project
@@ -55,7 +54,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         private ToolsConfig $toolsConfig,
         private ToolInvoker $invoker,
         private KnowledgeSearchTool $knowledge,
-        private MessagesGatewayConfig $gatewayConfig,
+        private ChatRunWebPages $web,
         private ChatRunApprovals $approvals,
         private ChatRunLookups $lookups,
         private ChatRunActions $actions,
@@ -123,6 +122,8 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
             $args = $approved;
         }
         $requestedBy = ChatRunApprovals::requestedBy($state->runId);
+        $web = ToolSource::Builtin === $descriptor->source && \in_array($descriptor->name, self::BUILTINS, true);
+        $pages = $this->web->forCall($scope, $state, $web);
         $outcome = $this->invoker->invoke($descriptor, new ToolInvocation(
             $descriptor->name,
             $args,
@@ -130,7 +131,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
             recordUsage: true,
             decision: new GateRequest($scope->user, PolicyContext::Interactive, $requestedBy, assistantKey: ChatRunApprovals::ASSISTANT_KEY, alreadyApproved: null !== $approvalId),
             user: $scope->user,
-            pages: new WebFetchBudget($this->gatewayConfig->webFetchMaxPerTurn($state->userId)),
+            pages: $pages,
         ));
         if (null !== $approvalId) {
             $this->approvals->executed($approvalId, ToolOutcomeKind::Done === $outcome->kind);
@@ -141,6 +142,10 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
 
         $text = '' !== $outcome->resultText ? $outcome->resultText : 'The tool returned nothing.';
         $result = ToolOutcomeKind::Done === $outcome->kind ? ChatToolResult::text($text) : ChatToolResult::failed($text);
+        if ($web) {
+            // Sized for its room by the tool; the step keeps it whole up to there.
+            $result = $result->within($pages->textChars());
+        }
 
         return $result->named($descriptor->title, $descriptor->source->value);
     }

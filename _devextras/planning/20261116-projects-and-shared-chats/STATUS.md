@@ -46,13 +46,95 @@ to them.
 | PJ83, PJ84 | PJ83 merged (#3732), PJ84 merged (#3736) | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Changed 2026-12-14 (§0 #207, #208): PJ83 keeps nothing in the database; the tab and Redis hold the chat, with a 30-minute lifetime. |
 | PJ86 | parts 1 to 5a merged (#3685, #3694, #3717, #3719); part 5b in review | `feat/pj86-part5b-run-code-and-plugins` | Owner, 2026-12-11 (§0 #186, #187): the loop can do everything the classic web chat can. Part 1: a run makes a document (`create_document`) and saves files to a connected folder (`save_to_folder`), with a working "Always allow". Part 2: a run changes an office file into a copy (`edit_document`), exports one to PDF (`export_pdf`), joins files into one PDF (`combine_pdf`); a turn the classifier marks `officemaker` runs on the loop; an "Always allow" is taken back under Settings → Data & privacy. Ledger rows 5 to 9 and 23. Four more parts follow; PJ79 waits for the ledger. |
 | PJ10 | in review | `feat/pj10-chat-model-runs-the-turn` | Owner, 2026-12-15 (§0 #20): the planner card is gone from Settings → AI Models; the planner, reader and checker are instance settings. See "2026-12-15 — PJ10" below. |
-| PJ79 | part 1 merged, part 2 in review (`feat/pj79-loop-on-for-everyone-2`: the migration `Version20261216150000` sets `LOOP.ENABLED` to 1; the removal of the classic path is part 3) | #3784 | Part 1: every tool and feature walked on the loop and fixed ("Again with…" on the loop, the check before delivery as a fixed rule §0 #214, output ceiling, notes, project sums, chat title), the eval runner for loop runs, gates G2 (58 %, no gate, §0 #214), G3, G6, G7 and finding 5 measured. Part 2, not started and only after the owner's yes: the migration `LOOP.ENABLED` = 1 for everyone and the removal of the classic path. See the PJ79 blocks below. |
+| PJ79 | parts 1 and 2 merged (part 2: #3807, the migration `Version20261216150000` sets `LOOP.ENABLED` to 1; the removal of the classic path is part 3) | #3784, #3807 | Part 1: every tool and feature walked on the loop and fixed ("Again with…" on the loop, the check before delivery as a fixed rule §0 #214, output ceiling, notes, project sums, chat title), the eval runner for loop runs, gates G2 (58 %, no gate, §0 #214), G3, G6, G7 and finding 5 measured. Part 2, not started and only after the owner's yes: the migration `LOOP.ENABLED` = 1 for everyone and the removal of the classic path. See the PJ79 blocks below. |
+| PJ88 | part 1 in review (`feat/pj88-read-the-sources`); parts 2 and 3 open | — | Sources the model can quote (§0 #215). Part 1: a search reads its hits and returns the matching passages verbatim; web text is sized by the model's window and the budget. G2 63.0 % (29 of 46). See "2026-12-16 — PJ88 part 1" below. |
 | PJ85 | plan | — | Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | merged 2026-12-16 | #3778 | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
 ---
+
+## 2026-12-16 — PJ88 part 1: a search reads its hits
+
+**Built**
+
+- `SearchHitPassages`: after `web_search`, Synaplan reads the pages of the
+  hits, all at the same time and through `UrlContentService` only, and adds
+  to each hit the passages that match the query, in the page's own words
+  (`ContextCondenser::extracted()`, no model). The room is shared out from
+  the shortest page up; a short page leaves its rest to the others. Page
+  text sits between `<page_text>` and `</page_text>` under a note that it
+  is data; a frame or a tool block inside it is neutralised.
+- One deadline for all reads of a search (8 seconds). `startReading()` and
+  `fetchForReading()` take `deadlineAt`, and every hop of a read gets it as
+  `max_duration`. A page that fails or is late is left out; its hit keeps
+  the excerpt. These reads do not claim a page of the message's budget.
+- `WebTextRoom` and `ChatRunWebPages`: the room of one web result in a run
+  is the smallest of 10 % of the model's window, what is free below the
+  share at which the run folds its transcript, and 2 % of what is left of
+  the monthly budget at the model's input price; never below 12,000
+  characters. Unknown window or a used-up budget: 12,000. The shares are
+  constants, not settings.
+- `web_fetch` asks the reader for all the text of the page (before: the
+  first 24,000 characters) and returns it whole when it fits the room,
+  otherwise cut by `focus` with the three "Long page" notes.
+- The result carries its room (`ToolExecution::roomChars`,
+  `ChatToolResult::within()`), so `ToolInvoker` and `ChatRunStep` do not
+  cut it again. Every other tool result keeps 12,000.
+- The Messages API, the OpenAI-compatible API, agents, the widget and saved
+  tasks keep the standard room. The gateway's own `web_search` reads the
+  hits too, inside 12,000 characters.
+
+**How it was built:** two sub-agents in worktrees of their own, one per
+half (search passages; room and clamps), on a contract committed first
+(`WebFetchBudget::textChars()`). Found while integrating and fixed: a
+single slow page could hold a search past the deadline; `web_fetch` read
+only the first 24,000 characters of a page.
+
+**G2, citation precision** (same 22 questions, `--no-memories`, judges
+`openai:gpt-6.1-sol`, `xai:grok-4.7`, `google:gemini-3.1-pro-preview`,
+answering model Claude Sonnet 5):
+
+| Round | State | Backed |
+| --- | --- | --- |
+| j | before PJ88 | 58.1 % (18 of 31; research 10 of 11, search 6 of 15, multi-step 2 of 5) |
+| k | PJ88 part 1 | 63.0 % (29 of 46; research 14 of 20, search 12 of 16, multi-step 3 of 10; 3 pages unreadable for the judge) |
+
+The answers now carry 49 cited statements instead of 31. Search questions
+gained most (40 % to 75 %). Multi-step stays weak: the unbacked ones are
+details the model adds beside a link (connection load, care advice) and
+statements linked to a page that holds only part of them. Parts 2 and 3
+address that at the source. The run cost 1.50 for 22 turns (research 0.38,
+search 0.66, multi-step 0.45); round j's cost was not kept, so there is no
+cost comparison.
+
+**Checked:** `m4wt ci` green (18,806 PHPUnit tests, PHPStan, deptrac 0
+violations, size ratchet). One live search through the tool on the dev
+stack: 5 pages read in 1.3 to 1.9 seconds, 12,000 characters at the
+standard room and 31,000 at a room of 60,000.
+
+**Walked in the browser** (dev stack, loop on, demo account, Claude
+Sonnet 5):
+
+| Case | Result |
+| --- | --- |
+| Symfony 7.3: components and end of support | two searches in the run, links on symfony.com and endoflife.date; same after reload |
+| "Read this page in full and quote the sentence" | `web_fetch`, quoted word for word |
+| The cloud metadata address in the same message | not opened |
+| Incognito: Buchpreis 2025 | one search was enough (round j needed search and `web_fetch`); three linked sources |
+
+Not walked: a guest chat (guest chat is off on this stack; the tools are
+the same code), a model with a window under 100k tokens, a nearly used
+budget (both covered by unit tests only).
+
+**Open**
+
+- The closing line of a search result still says "the full text of N pages
+  was read" and asks for `[n]`; it is the classic path's wording
+  (`SearchResultSet`). Part 3 replaces it.
+- A run creates its page budget fresh for every call, so
+  `WEB_FETCH_MAX_PER_TURN` counts per call, not per run. Unchanged here.
 
 ## 2026-12-16 — PJ79 part 2: the loop is on for everyone
 

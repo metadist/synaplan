@@ -157,7 +157,9 @@ only the client's own declarations reach the model.
 
 When Synaplan runs the search it uses `BraveSearchService` in the same server-side loop as MCP tools. The client sees one continuous message; intermediate tool rounds are suppressed from the SSE stream, with keep-alive pings while a tool runs.
 
-After `WEB_SEARCH_MAX_ROUNDS` searches (default 4), Synaplan stops offering the search tool and asks the model to answer the question completely from those results, citing every https URL it uses. Raising the limit lets a message search again with different words; it does not by itself read the pages.
+After `WEB_SEARCH_MAX_ROUNDS` searches (default 4), Synaplan stops offering the search tool and asks the model to answer the question completely from those results, citing every https URL it uses. Raising the limit lets a message search again with different words.
+
+Every search Synaplan runs also reads the pages of its hits, all at the same time, and adds to each hit the passages that match the query, in the page's own words. The whole result keeps the size of any other tool result. A page that cannot be read, or is not done within the search's deadline of a few seconds, is left out and its hit keeps the search excerpt. These reads do not count against `WEB_FETCH_MAX_PER_TURN`, which is for the pages the model asks for.
 
 The ceiling is the budget, not the plan. Whenever Synaplan runs the search itself, the system prompt gets one paragraph that tells the model how to spend it: one fact — one search, then answer; a comparison or a procedure with several parts — one search per part, read the pages that matter, answer with every part and cite the pages; never search for greetings, code, writing, translation or questions the conversation already answers (`GatewayEffortRules`). A client system prompt stays first; the paragraph is appended once per turn.
 

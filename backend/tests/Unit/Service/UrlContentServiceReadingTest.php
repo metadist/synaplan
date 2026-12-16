@@ -248,6 +248,45 @@ final class UrlContentServiceReadingTest extends TestCase
         self::assertStringContainsString('Resolved to: https://www.example.com/full', $prompt);
     }
 
+    public function testADeadlineBoundsEveryHopOfARead(): void
+    {
+        $body = '<html><head><title>T</title></head><body><main><p>'.str_repeat('Article body. ', 30).'</p></main></body></html>';
+        $durations = [];
+        $client = new MockHttpClient(function (string $method, string $url, array $options) use (&$durations, $body): MockResponse {
+            $durations[] = $options['max_duration'] ?? null;
+
+            return 'https://s.example/1' === $url
+                ? new MockResponse('', ['http_code' => 302, 'response_headers' => ['location' => 'https://www.example.com/full']])
+                : new MockResponse($body, ['http_code' => 200, 'response_headers' => ['content-type' => 'text/html']]);
+        });
+        $service = new UrlContentService($client, new SsrfGuard(new FixtureHostResolver()), new NullLogger());
+
+        $first = $service->startReading('https://s.example/1', microtime(true) + 5);
+        self::assertNotNull($first);
+        $result = $service->fetchForReading('https://s.example/1', UrlContentService::DEFAULT_READ_TEXT_LENGTH, $first, microtime(true) - 60);
+
+        self::assertTrue($result->success);
+        self::assertCount(2, $durations);
+        self::assertGreaterThan(4.0, $durations[0]);
+        self::assertLessThanOrEqual(5.0, $durations[0]);
+        self::assertGreaterThan(0.0, $durations[1], 'A hop started past the deadline fails fast instead of running unbounded.');
+        self::assertLessThan(1.0, $durations[1]);
+    }
+
+    public function testAReadWithoutADeadlineSetsNoDuration(): void
+    {
+        $seen = ['unset'];
+        $client = new MockHttpClient(function (string $method, string $url, array $options) use (&$seen): MockResponse {
+            $seen = [$options['max_duration'] ?? null];
+
+            return new MockResponse('plain text '.str_repeat('x', 50), ['http_code' => 200, 'response_headers' => ['content-type' => 'text/plain']]);
+        });
+
+        (new UrlContentService($client, new SsrfGuard(new FixtureHostResolver()), new NullLogger()))->fetchForReading('https://a.example.com/');
+
+        self::assertContains($seen[0], [null, 0, 0.0], 'The read a person asked for keeps the reader\'s own timeouts.');
+    }
+
     /**
      * @param list<MockResponse> $responses
      */

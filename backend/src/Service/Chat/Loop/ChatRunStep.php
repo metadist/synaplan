@@ -281,7 +281,8 @@ final readonly class ChatRunStep
             $seen = $state->reads[self::hash($call)] ?? null;
             $content = null === $seen ? null : ($state->messages[$seen]['content'] ?? null);
             if (\is_string($content)) {
-                return ChatToolResult::text($content);
+                // Already cut at its room when it was first recorded.
+                return ChatToolResult::text($content)->within(mb_strlen($content));
             }
         }
 
@@ -296,7 +297,7 @@ final readonly class ChatRunStep
         $text = $result->text;
         $state->messages[] = ChatRunMedia::ownWait($call)
             ? ['role' => 'user', 'content' => self::MEDIA_ENDED."\n".ToolLimits::clamp($text)]
-            : ['role' => 'tool', 'tool_call_id' => $call['id'], 'name' => $call['name'], 'content' => ToolLimits::clamp($text)];
+            : ['role' => 'tool', 'tool_call_id' => $call['id'], 'name' => $call['name'], 'content' => ToolLimits::clampTo($text, $result->room)];
         if ($this->tools->isRead($call['name'])) {
             $state->reads[self::hash($call)] = \count($state->messages) - 1;
         }

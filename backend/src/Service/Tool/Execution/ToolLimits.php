@@ -10,6 +10,8 @@ use App\Service\Tool\Loop\ToolLoopLimits;
 /**
  * The one place for the tool-loop caps. {@see ToolLoopLimits::defaults()}
  * passes them to {@see AgentToolLoop}; every tool result is clamped here.
+ * A web result sized for a larger room ({@see \App\AI\Messages\Tools\WebFetchBudget::textChars()})
+ * is clamped at that room instead; nothing is clamped below {@see self::RESULT_CHARS}.
  */
 final readonly class ToolLimits
 {
@@ -22,8 +24,15 @@ final readonly class ToolLimits
 
     public static function clamp(string $text): string
     {
-        if (mb_strlen($text) > self::RESULT_CHARS) {
-            return mb_substr($text, 0, self::RESULT_CHARS).'…';
+        return self::clampTo($text, self::RESULT_CHARS);
+    }
+
+    /** Cut a result at the room it was sized for, never below {@see self::RESULT_CHARS}. */
+    public static function clampTo(string $text, int $chars): string
+    {
+        $limit = max(self::RESULT_CHARS, $chars);
+        if (mb_strlen($text) > $limit) {
+            return mb_substr($text, 0, $limit).'…';
         }
 
         return $text;
