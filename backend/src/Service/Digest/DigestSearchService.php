@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Service\Digest;
 
-use App\Entity\Message;
 use App\Entity\MessageMeta;
 use App\Repository\MessageDigestRepository;
 use App\Repository\MessageRepository;
 use App\Repository\OtherChatTailRepository;
-use App\Service\Message\AiResponseSanitizer;
 use App\Service\VectorSearch\QdrantClientInterface;
 use Psr\Log\LoggerInterface;
 
@@ -210,10 +208,8 @@ final readonly class DigestSearchService
                 continue;
             }
 
-            $text = $this->messageBody($msg);
-            $title = '' !== $text
-                ? (mb_strlen($text) > 120 ? mb_substr($text, 0, 117).'…' : $text)
-                : '(empty)';
+            $text = QuotedMessageText::body($msg);
+            $title = QuotedMessageText::title($msg);
             $excerpt = $text;
             if (mb_strlen($excerpt) > self::EXCERPT_MAX_CHARS) {
                 $excerpt = mb_substr($excerpt, 0, self::EXCERPT_MAX_CHARS).'…';
@@ -276,7 +272,7 @@ final readonly class DigestSearchService
                 continue;
             }
 
-            $combined = $this->messageBody($message);
+            $combined = QuotedMessageText::body($message);
 
             if ('' === $combined) {
                 continue;
@@ -291,26 +287,5 @@ final readonly class DigestSearchService
         }
 
         return $hits;
-    }
-
-    /**
-     * Chat text plus extracted file text — file-only messages have an empty
-     * `text` but still carry a digestable body in `fileText`. An AI answer
-     * loses its stored `<think>` block: the reasoning is not what the user
-     * was told, and it must not become a reference title or excerpt.
-     */
-    private function messageBody(Message $message): string
-    {
-        $text = trim(AiResponseSanitizer::transcriptText(
-            $message->getText(),
-            $message->getDirection(),
-            $message->getProviderIndex(),
-        ));
-        $fileText = trim($message->getFileText());
-        if ('' === $fileText) {
-            return $text;
-        }
-
-        return '' !== $text ? $text."\n".$fileText : $fileText;
     }
 }

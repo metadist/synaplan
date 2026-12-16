@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
-use App\Repository\MessageDigestRepository;
 use App\Service\Digest\LongTermMemoryService;
+use App\Service\Digest\MessageReferenceLookup;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -20,8 +20,9 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  *
  * During streaming the references arrive via the `digests_loaded` SSE event;
  * this endpoint re-resolves them after a page reload, when the AI response
- * containing `[Message:ID]` tags is loaded from history. Only the digest
- * title and chat routing info are exposed — never the message body.
+ * containing `[Message:ID]` tags is loaded from history. Only a title (the
+ * digest title, or the start of the person's own message) and chat routing
+ * info are exposed — never the whole message.
  */
 #[Route('/api/v1/user/message-digests')]
 #[OA\Tag(name: 'User Memories')]
@@ -32,7 +33,7 @@ class MessageDigestController extends AbstractController
     private const NOT_FOUND_ERROR = 'Long-term memory entry not found';
 
     public function __construct(
-        private readonly MessageDigestRepository $digestRepository,
+        private readonly MessageReferenceLookup $references,
         private readonly LongTermMemoryService $longTermMemory,
     ) {
     }
@@ -41,7 +42,7 @@ class MessageDigestController extends AbstractController
     #[OA\Get(
         path: '/api/v1/user/message-digests',
         summary: 'Resolve message digest references',
-        description: 'Returns the digest (searchable title + chat routing info) for the given message ids, scoped to the current user. Used to render [Message:ID] badges after a page reload. Unknown or foreign ids are silently omitted.',
+        description: 'Returns a title and chat routing info for the given message ids, scoped to the current user. Used to render [Message:ID] badges after a page reload. A message with an active digest gets the digest title. Any other own message in a chat the person still has, outside projects, widget and guest chats, gets the start of its text, as the live turn showed it. Unknown or foreign ids are silently omitted.',
         parameters: [
             new OA\Parameter(
                 name: 'ids',
@@ -101,17 +102,11 @@ class MessageDigestController extends AbstractController
             return $this->json(['error' => 'Query parameter "ids" contains no valid message ids'], 400);
         }
 
-        $digests = $this->digestRepository->findActiveByUserAndMessageIds($user->getId(), $ids);
+        $references = $this->references->resolve((int) $user->getId(), $ids);
 
         return $this->json([
-            'digests' => array_map(static fn ($d): array => [
-                'messageId' => $d->getMessageId(),
-                'chatId' => $d->getChatId(),
-                'title' => $d->getTitle(),
-                'channel' => $d->getChannel(),
-                'sourceDate' => $d->getSourceDate(),
-            ], $digests),
-            'total' => count($digests),
+            'digests' => $references,
+            'total' => count($references),
         ]);
     }
 
