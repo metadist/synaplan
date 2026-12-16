@@ -452,8 +452,8 @@
     },
     "reasoningNotSupported": "Votre modèle de chat actuel ne prend pas en charge le raisonnement. Veuillez sélectionner un modèle capable de raisonner (GPT-5, o3, DeepSeek-R1) dans Config IA → Modèles.",
     "voice": "Démarrer la voix",
-    "voiceRealtime": "Reconnaissance vocale en temps réel (Web Speech API)",
-    "voiceWhisper": "Enregistrer et transcrire avec Whisper",
+    "voiceDictate": "Dicter. Appuyez à nouveau pour arrêter ; le texte va dans le champ.",
+    "voiceDictateBrowser": "Dicter avec la reconnaissance vocale du navigateur, uniquement dans la langue de l’interface. Appuyez à nouveau pour arrêter.",
     "listeningStarted": "🎙️ Écoute… parlez maintenant",
     "recordingStarted": "🎙️ Enregistrement démarré…",
     "voiceStatus": {

@@ -18,22 +18,22 @@ Paths are relative to the repository root. Line numbers are from `main` at
 1. Read §0 and tick the decisions. DI1 needs D1 and D7, DI2 needs D3, DI3
    needs D4 and the DI0 numbers.
 2. DI1 is the step that fixes what the owner saw. It is small and
-   frontend-only. Do it first.
+   frontend-only. Do it first. Built on 2026-12-16 (`STATUS.md`).
 3. Everything after DI3 is optional and costs more than it looks (§5).
 
 ## 0. Decisions for the owner
 
-None of these is decided.
+D1, D2 and D7 were approved by the owner on 2026-12-16, as proposed. The others are open.
 
 | # | Question | Proposal |
 | - | -------- | -------- |
-| D1 | Which engine does the chat microphone use? | Server transcription whenever the instance has one (`speech.speechToTextAvailable`). The browser's Web Speech API only when the server has none and `WEB_SPEECH_ENABLED` allows it. Today it is the other way round. |
-| D2 | Default of `WEB_SPEECH_ENABLED` | Keep `true`. After DI1 it only runs on instances without server transcription, where the alternative is no microphone at all. `docs/CONFIGURATION.md` already says the audio goes to Google or Apple. A data-residency install keeps setting it to `false`. |
+| D1 | Which engine does the chat microphone use? | **Approved 2026-12-16.** Server transcription whenever the instance has one (`speech.speechToTextAvailable`). The browser's Web Speech API only when the server has none and `WEB_SPEECH_ENABLED` allows it. Today it is the other way round. |
+| D2 | Default of `WEB_SPEECH_ENABLED` | **Approved 2026-12-16.** Keep `true`. After DI1 it only runs on instances without server transcription, where the alternative is no microphone at all. `docs/CONFIGURATION.md` already says the audio goes to Google or Apple. A data-residency install keeps setting it to `false`. |
 | D3 | Does chat dictation count against the `TRANSCRIPTION` quota? | No. Dictation is recorded under its own usage action `DICTATION`: the provider cost stays in `BUSELOG` and in the cost budget, the `TRANSCRIPTION_*` count quotas no longer apply to it. File, meeting and API transcription keep the count quota. Every product compared in §2.1 offers dictation without a separate charge or cap. |
 | D4 | Default SOUND2TEXT model for new and untouched installs | Mistral Voxtral Mini Transcribe 3, if DI0 confirms it on German. Fallback choice: Google Gemini 3.5 Transcribe. Both are in the catalog already. No new provider. |
 | D5 | Local whisper.cpp model in the image | Leave as is (`tiny` in `docker-compose.yml`, `base` in `.env.example`) and stop presenting local Whisper as a quality option in the copy. A bigger model (`large-v3-turbo`) is a Docker and build change, so it is asked separately. |
 | D6 | Live text while speaking | Not now. Decide after DI1–DI3 have run for a while and after the DI5 spike. |
-| D7 | Auto-send after a pause | Remove it from dictation. The text waits in the field; the person sends. Live voice keeps its own turn-taking and is not touched. |
+| D7 | Auto-send after a pause | **Approved 2026-12-16.** Remove it from dictation. The text waits in the field; the person sends. Live voice keeps its own turn-taking and is not touched. |
 
 ## 1. Findings
 
@@ -53,6 +53,7 @@ Severity: **H** high, **M** medium, **L** low.
 | F10 | L | Local whisper.cpp ships `tiny` (dev compose, the only file in the running dev container is `ggml-tiny.bin`) or `base` (`.env.example`). These are the smallest Whisper variants and clearly weaker than large-v3, worst on non-English speech. "Self-hosted and free" is the lowest quality in the stack. | `docker-compose.yml:459`, `:645`, `backend/.env.example:795` |
 | F11 | L | The speech sessions under `/v1/audio/transcriptions/sessions` are not ready-made live dictation for the chat. They are scoped to an API key (`$apiKeyId` on every method), and each commit window is transcribed on its own through `AiFacade`, so words can be cut at window edges. A browser session cannot use them as they are. | `backend/src/Service/Stt/SttSessionService.php`, `backend/src/Controller/AudioTranscriptionController.php` |
 | F12 | L | `ChatInput.vue` has 2541 lines (house limit 300). The dictation code (two engines, silence timer, unmount guards) sits inside it. | `frontend/src/components/ChatInput.vue` |
+| F13 | H | Found in the DI1 walk (2026-12-16). When the only known language of an account is English, the retry hint was `en`: German speech detected correctly as German went to a second pass with `language=en`, and Whisper returned an English translation. Measured with Groq Whisper large-v3 on a 4 s German clip: unhinted German, hinted English. Fixed in DI1: English alone is no retry hint; an explicit API language still is. | `backend/src/Service/Stt/SpeechLanguageContext.php` |
 
 ### 1.1 What is already right (keep it)
 

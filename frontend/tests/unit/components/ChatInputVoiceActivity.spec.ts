@@ -4,16 +4,17 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import ChatInput from '@/components/ChatInput.vue'
 
-// The record-then-transcribe path hands the user nothing until the upload
-// finishes: no interim words, no partial text. That is the only path the
-// native app ever takes (the Web Speech seam is off in the app shell), so
-// without an activity strip a live microphone looks exactly like a dead one.
-// These specs pin the strip to that path and to that path only.
+// The server path hands the user nothing until the upload finishes: no interim
+// words, no partial text. It is the path wherever the server can transcribe,
+// and the only one of the native app, so without an activity strip a live
+// microphone looks exactly like a dead one. These specs pin the strip to that
+// path and keep it off the browser fallback.
 
 const VOICE_ACTIVITY = '[data-testid="chat-voice-activity"]'
 const MIC_BUTTON = '[data-testid="btn-chat-voice"]'
 
 let webSpeechSupported = false
+let speechToTextAvailable = true
 let recorderOptions: {
   onStart?: () => void
   onStop?: () => void
@@ -56,8 +57,8 @@ vi.mock('@/stores/config', () => ({
   useConfigStore: () => ({
     speech: {
       webSpeechEnabled: true,
-      whisperEnabled: true,
-      speechToTextAvailable: true,
+      whisperEnabled: speechToTextAvailable,
+      speechToTextAvailable,
     },
   }),
 }))
@@ -123,6 +124,7 @@ describe('ChatInput voice activity strip', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     webSpeechSupported = false
+    speechToTextAvailable = true
     recorderOptions = {}
     showError.mockClear()
     showWarning.mockClear()
@@ -203,14 +205,45 @@ describe('ChatInput voice activity strip', () => {
     expect(showWarning).not.toHaveBeenCalledWith('chatInput.noSpeechDetected')
   })
 
-  it('stays hidden on the Web Speech path, which streams words into the textarea itself', async () => {
+  it('appears where the browser has its own recognition too, because the server transcribes', async () => {
     webSpeechSupported = true
     const wrapper = mountInput()
 
     await wrapper.get(MIC_BUTTON).trigger('click')
     await nextTick()
 
+    expect(wrapper.find(VOICE_ACTIVITY).exists()).toBe(true)
+  })
+
+  it('stays hidden on the browser fallback, which streams words into the textarea itself', async () => {
+    webSpeechSupported = true
+    speechToTextAvailable = false
+    const wrapper = mountInput()
+
+    await wrapper.get(MIC_BUTTON).trigger('click')
+    await nextTick()
+
     expect(wrapper.find(VOICE_ACTIVITY).exists()).toBe(false)
+  })
+
+  it('turns a send during a recording into the transcript in the field, and sends nothing unseen', async () => {
+    const wrapper = mountInput()
+    const input = wrapper.vm as unknown as {
+      submitText: (text: string) => Promise<boolean>
+      message: string
+    }
+
+    await wrapper.get(MIC_BUTTON).trigger('click')
+    await input.submitText('Typed first.')
+    // Real recorder order on stop: onDataAvailable first, then onStop.
+    recorderOptions.onDataAvailable?.(new Blob(['audio']))
+    recorderOptions.onStop?.()
+    resolveTranscription({ text: 'Then spoken.', file_id: 1 })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    expect(wrapper.emitted('send')).toBeUndefined()
+    expect(input.message).toBe('Typed first. Then spoken.')
   })
 
   it('is hidden before the microphone is used', () => {

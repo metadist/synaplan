@@ -48,7 +48,7 @@ Provider keys are the common case and belong in the UI — see [AI Providers](#a
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | *unset* | Human check in front of sign-up and the social doors. When set, reCAPTCHA is ignored |
 | `GUEST_CHAT_ENABLED` | *unset* | Pins the anonymous guest trial. A channel door, not a self-sign-up door ([details](IDENTITY.md)) |
 | `FEATURE_<GROUP>_<SETTING>` | *unset* | Pins one wave feature flag (`FEATURE_IAM_SHARING_ENABLED=false`, `FEATURE_DESKTOP_AGENT_ENABLED=false`, …); **overrides** the toggle on Admin → System Configuration → Features. All flags default **on**. Full list: [FEATURE_FLAGS.md](FEATURE_FLAGS.md) |
-| `WEB_SPEECH_ENABLED` | `true` | Browser Web Speech API (cloud-backed) for chat speech-to-text; set `false` on air-gapped instances so the input records for the server-side transcription path instead |
+| `WEB_SPEECH_ENABLED` | `true` | Fallback for chat dictation when the server cannot transcribe: the browser's Web Speech API (cloud-backed, interface language only). Whenever the server can transcribe, the microphone records for the server, which detects the spoken language. Set `false` on air-gapped instances so the browser engine is never used; without a server path the microphone is then hidden |
 
 ---
 
