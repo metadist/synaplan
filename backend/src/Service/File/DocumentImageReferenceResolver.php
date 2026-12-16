@@ -7,6 +7,7 @@ namespace App\Service\File;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\FileRepository;
+use App\Service\Document\Tool\DocumentFileAccess;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -17,6 +18,7 @@ final readonly class DocumentImageReferenceResolver
     public function __construct(
         private FileRepository $fileRepository,
         private DocumentImageCatalog $catalog,
+        private DocumentFileAccess $access,
         private LoggerInterface $logger,
     ) {
     }
@@ -60,7 +62,10 @@ final readonly class DocumentImageReferenceResolver
             $content,
         ) ?? $content;
 
-        $images = array_replace($images, $this->resolvePersistent($content, $message->getUserId()));
+        $person = $this->access->personOf($message);
+        $images = array_replace($images, null === $person
+            ? $this->resolveInChat($content, $message)
+            : $this->resolvePersistent($content, $person));
 
         return [
             'content' => $this->dropUnresolvedMarkers($content, $images, $message),
@@ -87,6 +92,30 @@ final readonly class DocumentImageReferenceResolver
                 }
 
                 $path = $this->catalog->absolutePath($file);
+                if (null !== $path) {
+                    $images['file:'.$id] = $path;
+                }
+            }
+        }
+
+        return $images;
+    }
+
+    /**
+     * A widget visitor writes under the account of the widget's owner, and all
+     * guests share one. For them the account says nothing about whose image it
+     * is, so only an image of the same conversation counts. That is also all
+     * the catalog offered them.
+     *
+     * @return array<string, string>
+     */
+    private function resolveInChat(string $content, Message $message): array
+    {
+        $images = [];
+        if (preg_match_all('/\{\{IMAGE:file:(\d+)}}/', $content, $matches)) {
+            foreach (array_unique($matches[1]) as $id) {
+                $file = $this->fileRepository->findOneInChat((int) $id, $message->getUserId(), (int) $message->getChatId());
+                $path = null === $file ? null : $this->catalog->absolutePath($file);
                 if (null !== $path) {
                     $images['file:'.$id] = $path;
                 }

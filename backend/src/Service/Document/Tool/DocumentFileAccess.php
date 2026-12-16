@@ -40,6 +40,18 @@ final readonly class DocumentFileAccess
         return $isVisitor || $message->getUserId() <= 0 ? null : $message->getUserId();
     }
 
+    /**
+     * The account this turn may name stored files of. Null when the account
+     * is shared: a widget visitor's, or the one all guests use.
+     */
+    public function personOf(Message $message): ?int
+    {
+        $owner = self::ownerOf($message);
+        $person = null === $owner ? null : $this->users->find($owner);
+
+        return $person instanceof User && !GuestSessionService::isSystemProcessor($person) ? $owner : null;
+    }
+
     /** Null for a file of someone else just as for one that does not exist. */
     public function find(DocumentSession $session, int $fileId): ?File
     {
