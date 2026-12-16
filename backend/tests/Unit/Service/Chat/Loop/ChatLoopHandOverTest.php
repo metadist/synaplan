@@ -115,7 +115,9 @@ final class ChatLoopHandOverTest extends ChatLoopCase
 
         self::assertNotNull($call);
         self::assertStringStartsWith('You help.', (string) $call->messages[0]['content']);
-        self::assertStringEndsWith(ChatLoopPrompt::rules(), (string) $call->messages[0]['content']);
+        self::assertStringEndsWith(ChatLoopPrompt::rules()."\n\n".ChatLoopPrompt::language('de'), (string) $call->messages[0]['content']);
+        $state = new ChatRunState('run-1', self::USER_ID, self::CHAT_ID, null, 'test', 'test-model', 'de', $call->basePrompt, [], 1);
+        self::assertSame(ChatLoopPrompt::system($state, $this->scope()), $call->messages[0]['content'], 'the first unit reads the same system prompt: both share the cached prefix');
         self::assertSame(['web_search', 'custom:order', 'update_plan', 'ask_user'], array_map(static fn (array $tool): string => $tool['function']['name'], $call->aiOptions['tools']));
         self::assertSame('auto', $call->aiOptions['tool_choice']);
         self::assertSame(900, $call->aiOptions['max_tokens']);
