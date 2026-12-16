@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Mcp;
 
+use App\Controller\StreamController;
 use App\Entity\ApiKey;
 use App\Entity\Approval;
+use App\Entity\Chat;
 use App\Entity\McpServerConfig;
 use App\Entity\Message;
 use App\Entity\Prompt;
@@ -15,6 +17,7 @@ use App\Entity\User;
 use App\Message\ResumeApprovalCommand;
 use App\Message\ResumeSavedTaskRunCommand;
 use App\Repository\ConfigRepository;
+use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Config\LayeredConfigResolver;
 use App\Service\Hub\HubSharing;
 use App\Service\Mcp\McpClient;
@@ -143,8 +146,10 @@ final class McpToolPermissionsEnforcedTest extends WebTestCase
         self::assertSame(SavedTaskRun::STATUS_COMPLETED, $this->viaSavedTask(Capability::McpFetch, self::READ)->getStatus());
         // A Saved Task runs a write on its own only when its owner allowed that.
         self::assertSame(SavedTaskRun::STATUS_COMPLETED, $this->viaSavedTask(Capability::McpAction, self::WRITE, unattended: true)->getStatus());
+        self::assertNull($this->viaLoop(self::READ), 'a web chat turn runs the read without asking');
+        self::assertNull($this->viaLoop(self::WRITE));
 
-        self::assertSame([self::READ, self::READ, self::WRITE, self::READ, self::WRITE], $this->calls->getArrayCopy());
+        self::assertSame([self::READ, self::READ, self::WRITE, self::READ, self::WRITE, self::READ, self::WRITE], $this->calls->getArrayCopy());
     }
 
     #[TestWith([true])]
@@ -161,6 +166,8 @@ final class McpToolPermissionsEnforcedTest extends WebTestCase
         // A run ends either way; whether the tool ran is what the server saw.
         $this->viaSavedTask(Capability::McpFetch, self::READ);
         $this->viaSavedTask(Capability::McpAction, self::WRITE, unattended: true);
+        self::assertNull($this->viaLoop(self::READ), 'a web chat turn asks for no approval of a blocked tool');
+        self::assertNull($this->viaLoop(self::WRITE));
 
         self::assertSame([], $this->calls->getArrayCopy());
     }
@@ -204,13 +211,41 @@ final class McpToolPermissionsEnforcedTest extends WebTestCase
         self::assertCount(3, $this->calls, 'an approval runs its call once');
     }
 
+    public function testOnTheChatLoopAToolOnApproveRunsOnceAfterTheApprovalAndNotAfterARejection(): void
+    {
+        $this->permissions([self::READ => 'approve', self::WRITE => 'approve']);
+
+        $approved = $this->viaLoop(self::WRITE, 'Meeting moved');
+        self::assertNotNull($approved, 'the run waits for the person');
+        $this->runWorker();
+        self::assertSame([], $this->calls->getArrayCopy(), 'nothing runs while the run waits');
+
+        $this->decide($approved, 'approve');
+        $this->runWorker();
+        self::assertSame([self::WRITE], $this->calls->getArrayCopy(), 'the approved call runs once the run goes on');
+        self::assertSame(Approval::STATUS_EXECUTED, $this->approvalStatus($approved));
+        // The worker gets the command once more, as after a retry.
+        static::getContainer()->get(MessageBusInterface::class)->dispatch(new Envelope(new ResumeApprovalCommand($approved), [new ReceivedStamp(self::QUEUE)]));
+        $this->runWorker();
+        self::assertCount(1, $this->calls, 'an approval runs its call once');
+
+        $rejected = $this->viaLoop(self::WRITE, 'Delete the budget');
+        self::assertNotNull($rejected);
+        $this->decide($rejected, 'reject');
+        $this->runWorker();
+        self::assertSame([self::WRITE], $this->calls->getArrayCopy(), 'a rejected call does not run');
+        self::assertSame(Approval::STATUS_REJECTED, $this->approvalStatus($rejected));
+    }
+
     public function testABlockSetAfterTheApprovalStillHolds(): void
     {
         $this->permissions([self::READ => 'approve', self::WRITE => 'approve']);
         $hub = (int) $this->hubCall(self::WRITE, 'Meeting moved')['approval']['id'];
         $chat = (int) $this->viaChatStep(Capability::McpAction, self::WRITE)->metadata['approval_id'];
         $task = $this->approvalOf($this->viaSavedTask(Capability::McpFetch, self::READ));
-        foreach ([$hub, $chat, $task] as $approval) {
+        $loop = $this->viaLoop(self::WRITE, 'Meeting moved');
+        self::assertNotNull($loop, 'the web chat turn waits for the person');
+        foreach ([$hub, $chat, $task, $loop] as $approval) {
             $this->decide($approval, 'approve');
         }
 
@@ -219,6 +254,7 @@ final class McpToolPermissionsEnforcedTest extends WebTestCase
 
         self::assertSame('not_found', $this->hubCall(self::WRITE, 'Meeting moved')['status']);
         self::assertSame(Approval::STATUS_FAILED, $this->approvalStatus($chat), 'the worker does not run an approved call that is blocked now');
+        self::assertSame(Approval::STATUS_FAILED, $this->approvalStatus($loop), 'the run does not run an approved call that is blocked now');
         self::assertSame([], $this->calls->getArrayCopy());
     }
 
@@ -232,8 +268,35 @@ final class McpToolPermissionsEnforcedTest extends WebTestCase
         self::assertFalse($this->viaChatStep(Capability::McpAction, self::WRITE)->isSuccessful());
         $this->viaSavedTask(Capability::McpFetch, self::READ);
         $this->viaSavedTask(Capability::McpAction, self::WRITE, unattended: true);
+        self::assertNull($this->viaLoop(self::READ), 'a web chat turn cannot ask while approvals are off');
+        self::assertNull($this->viaLoop(self::WRITE));
 
         self::assertSame([], $this->calls->getArrayCopy());
+    }
+
+    /**
+     * The admin field MCP_CLIENT_ENABLED promises that no call is made while
+     * it is off; the connections stay in place.
+     */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testWithTheMcpClientOffNoPathCallsTheServer(bool $approvals): void
+    {
+        $this->approvals($approvals);
+        $this->config()->setValue($this->ownerId, McpClientConfig::CONFIG_GROUP, McpClientConfig::KEY_CLIENT_ENABLED, '0');
+        static::getContainer()->get(LayeredConfigResolver::class)->reset();
+
+        self::assertSame('not_found', $this->viaHub(self::READ), 'the Hub offers no connection while the client is off');
+        self::assertFalse($this->viaChatStep(Capability::McpFetch, self::READ)->isSuccessful());
+        self::assertFalse($this->viaChatStep(Capability::McpAction, self::WRITE)->isSuccessful());
+        self::assertNull($this->viaLoop(self::READ, offered: false), 'a web chat turn offers no connection while the client is off');
+        self::assertNull($this->viaLoop(self::WRITE, offered: false));
+        self::assertSame([], $this->calls->getArrayCopy());
+
+        $this->config()->setValue($this->ownerId, McpClientConfig::CONFIG_GROUP, McpClientConfig::KEY_CLIENT_ENABLED, '1');
+        static::getContainer()->get(LayeredConfigResolver::class)->reset();
+        self::assertNull($this->viaLoop(self::READ));
+        self::assertSame([self::READ], $this->calls->getArrayCopy(), 'switched on again, the same turn calls the server');
     }
 
     /**
@@ -291,6 +354,40 @@ final class McpToolPermissionsEnforcedTest extends WebTestCase
         ]));
 
         return $this->json();
+    }
+
+    /**
+     * A web chat turn, which runs on the chat loop: the dev model lists the
+     * connection's tools, opens this one and calls it
+     * ({@see \App\AI\Provider\TestMcpLoopCalls}). With no connection to
+     * offer, the model answers at once and no run starts. The approval the
+     * run waits for, or null when it asked for none.
+     */
+    private function viaLoop(string $tool, string $text = 'Q3', bool $offered = true): ?int
+    {
+        $chat = (new Chat())->setUserId($this->ownerId)->setTitle('Notes')->setSource('web');
+        $this->em->persist($chat);
+        $this->em->flush();
+        $this->authenticate();
+        // The frames go into the response instead of the test's output.
+        (new \ReflectionProperty(StreamController::class, 'sseCaptureMode'))->setValue(static::getContainer()->get(StreamController::class), true);
+        $this->client->request('POST', '/api/v1/messages/stream', server: ['CONTENT_TYPE' => 'application/json'], content: (string) json_encode([
+            'message' => sprintf('mcp:%s {"text":"%s"}', $tool, $text),
+            'chatId' => (int) $chat->getId(),
+            // The test's earlier turns stay out of the prompt, so the dev model reads only this one.
+            'disableMemories' => '1',
+        ]));
+        self::assertResponseIsSuccessful();
+        $frames = (string) $this->client->getInternalResponse()->getContent();
+        $runs = 1 === preg_match('/"run_id":"([0-9A-Z]{26})"/', $frames, $run);
+        self::assertSame($offered, $runs, ($offered ? 'the turn ran on the chat loop: ' : 'no run starts without a connection to offer: ').substr($frames, -800));
+        $this->takeQueued();
+        if (!$runs) {
+            return null;
+        }
+        $approval = $this->em->getRepository(Approval::class)->findOneBy(['requestedBy' => ChatRunApprovals::requestedBy($run[1])]);
+
+        return $approval?->getId();
     }
 
     /** One step of the plan of a chat turn, as the turn runs it. */

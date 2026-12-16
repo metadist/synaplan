@@ -7,6 +7,7 @@ namespace App\Service\Tool\Source;
 use App\AI\Messages\Mcp\McpToolCatalogAdapter;
 use App\Entity\McpServerConfig;
 use App\Model\Mcp\McpToolUi;
+use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Mcp\Permissions\McpToolPermissions;
 use App\Service\Tool\Policy\McpToolMeta;
@@ -16,6 +17,12 @@ use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolSource;
 use App\Service\Tool\ToolSourceInterface;
 
+/**
+ * The person's MCP connections as tools of the registry: the chat loop, the
+ * Hub and the Notion steps find them here. While the MCP client is off for
+ * the person ({@see McpClientConfig::isClientEnabled()}) there are none, so
+ * no path offers or calls a connection (admin field `MCP_CLIENT_ENABLED`).
+ */
 final readonly class McpClientToolSource implements ToolSourceInterface
 {
     /**
@@ -28,6 +35,7 @@ final readonly class McpClientToolSource implements ToolSourceInterface
         private McpToolRegistry $mcpToolRegistry,
         private McpToolCatalogAdapter $catalogAdapter,
         private McpToolPermissions $permissions,
+        private McpClientConfig $clientConfig,
     ) {
     }
 
@@ -38,7 +46,7 @@ final readonly class McpClientToolSource implements ToolSourceInterface
 
     public function describe(int $userId, array $context = []): array
     {
-        if ($userId < 1) {
+        if ($userId < 1 || !$this->clientConfig->isClientEnabled($userId)) {
             return [];
         }
 

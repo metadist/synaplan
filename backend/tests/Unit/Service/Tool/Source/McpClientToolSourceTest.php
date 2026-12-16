@@ -6,6 +6,8 @@ namespace App\Tests\Unit\Service\Tool\Source;
 
 use App\AI\Messages\Mcp\McpToolCatalogAdapter;
 use App\Entity\McpServerConfig;
+use App\Repository\ConfigRepository;
+use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Mcp\Permissions\McpToolPermissions;
 use App\Service\Tool\Policy\McpToolMeta;
@@ -87,9 +89,29 @@ final class McpClientToolSourceTest extends TestCase
         $registry->expects(self::never())->method('sharedCatalogFor');
         $adapter = $this->createStub(McpToolCatalogAdapter::class);
 
-        $tools = (new McpClientToolSource($registry, $adapter, new McpToolPermissions()))->describe(7, [McpClientToolSource::CONTEXT_SERVER_IDS => [9, 'x']]);
+        $tools = (new McpClientToolSource($registry, $adapter, new McpToolPermissions(), self::client(true)))->describe(7, [McpClientToolSource::CONTEXT_SERVER_IDS => [9, 'x']]);
 
         self::assertSame(['mcp:9:search'], array_map(static fn ($tool): string => $tool->name, $tools));
+    }
+
+    public function testWhileTheMcpClientIsOffNoConnectionIsATool(): void
+    {
+        $registry = $this->createMock(McpToolRegistry::class);
+        $registry->expects(self::never())->method('catalogForUser');
+        $registry->expects(self::never())->method('sharedCatalogFor');
+
+        $tools = (new McpClientToolSource($registry, $this->createStub(McpToolCatalogAdapter::class), new McpToolPermissions(), self::client(false)))->describe(7);
+
+        self::assertSame([], $tools);
+    }
+
+    /** The MCP client switch as the person's config reads it. */
+    public static function client(bool $on): McpClientConfig
+    {
+        $config = self::createStub(ConfigRepository::class);
+        $config->method('getValue')->willReturnCallback(static fn (int $userId, string $group, string $key): ?string => McpClientConfig::KEY_CLIENT_ENABLED === $key ? ($on ? '1' : '0') : null);
+
+        return new McpClientConfig($config);
     }
 
     /**
@@ -108,7 +130,7 @@ final class McpClientToolSourceTest extends TestCase
         $adapter = $this->createStub(McpToolCatalogAdapter::class);
         $adapter->method('namespace')->willReturnCallback(static fn (int $id, string $tool): string => 'mcp__'.$id.'__'.$tool);
 
-        return (new McpClientToolSource($registry, $adapter, new McpToolPermissions()))->describe(7);
+        return (new McpClientToolSource($registry, $adapter, new McpToolPermissions(), self::client(true)))->describe(7);
     }
 
     /**
