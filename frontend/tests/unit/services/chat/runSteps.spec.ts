@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   addStep,
+  toolActivity,
   answerWithoutSaid,
+  groupVerbKey,
   runRows,
   stepDuration,
   stepFrom,
@@ -128,6 +130,40 @@ describe('run step rows', () => {
     expect(toolVerbKey('mcp__crm__delete_everything')).toBe('tool')
   })
 
+  it('names what a run made or sent and never shows a raw tool name for it', () => {
+    for (const name of [
+      'create_image',
+      'export_pdf',
+      'wait_for_media',
+      'run_code',
+      'share_link',
+      'add_to_knowledge',
+      'connected_tools',
+    ]) {
+      expect(toolVerbKey(name)).toBe(name)
+    }
+    const made = { ...tool(1, 'create_document'), title: 'Offer.docx' }
+    expect(toolSubject(made)).toBe('Offer.docx')
+    expect(toolSubject({ ...tool(2, 'run_code'), title: 'Run code' })).toBe('')
+    expect(toolSubject({ ...tool(3, 'wait_for_media', '{"query": "x"}') })).toBe('')
+    expect(toolSubject({ ...tool(4, 'mcp__wiki__ask'), title: 'Ask the wiki' })).toBe(
+      'Ask the wiki'
+    )
+    expect(toolSubject(tool(5, 'mcp__wiki__ask'))).toBe('mcp__wiki__ask')
+  })
+
+  it('says a group explored only when every call looked something up', () => {
+    expect(groupVerbKey([tool(1, 'web_search'), tool(2, 'read_document')])).toBe('explored')
+    expect(groupVerbKey([tool(1, 'web_search'), tool(2, 'create_image')])).toBe('worked')
+    expect(groupVerbKey([tool(1, 'web_search'), tool(2, 'mcp__crm__find')])).toBe('worked')
+    expect(
+      toolCounts([tool(1, 'create_image'), tool(2, 'export_pdf'), tool(3, 'share_link')])
+    ).toEqual([
+      { kind: 'made', count: 2 },
+      { kind: 'app', count: 1 },
+    ])
+  })
+
   it('counts a computed table apart from the files it read', () => {
     expect(
       toolCounts([
@@ -240,5 +276,17 @@ describe('the answer without what the run said between steps', () => {
       'PHP 8.6 is current.'
     )
     expect(answerWithoutSaid('PHP 8.6 is current.', said)).toBe('PHP 8.6 is current.')
+  })
+})
+
+describe('tool activity', () => {
+  it('says in a word what a running tool does, and something general for any other', () => {
+    expect(toolActivity('web_search')).toBe('search')
+    expect(toolActivity('read_document')).toBe('read')
+    expect(toolActivity('create_video')).toBe('media')
+    expect(toolActivity('create_document')).toBe('make')
+    expect(toolActivity('send_mail')).toBe('send')
+    expect(toolActivity('run_code')).toBe('code')
+    expect(toolActivity('mcp__1__ask_wiki_question')).toBe('tool')
   })
 })

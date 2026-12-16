@@ -259,10 +259,16 @@
                 :backend-message-id="message.backendMessageId"
                 :quoted-text="message.quotedText"
                 :quoted-message-id="message.quotedMessageId"
-                :processing-status="message.isStreaming ? processingStatus : undefined"
+                :processing-status="
+                  message.isStreaming && !runOwns(message) ? processingStatus : undefined
+                "
                 :processing-metadata="message.isStreaming ? processingMetadata : undefined"
                 :processing-steps="
-                  message.isStreaming ? processingTimeline.steps : message.processingSteps
+                  runOwns(message)
+                    ? NO_STEPS
+                    : message.isStreaming
+                      ? processingTimeline.steps
+                      : message.processingSteps
                 "
                 :processing-model="
                   message.isStreaming ? processingTimeline.model : message.processingModel
@@ -813,6 +819,7 @@ import {
   createTimelineState,
   ingestTimelineEvent,
   type TimelineState,
+  type TimelineStep,
 } from '@/utils/processingTimeline'
 import { useLimitCheck, type LimitCheckResult } from '@/composables/useLimitCheck'
 import { useNotification } from '@/composables/useNotification'
@@ -915,6 +922,9 @@ const SaveCancelledMessageResponseSchema = z
   })
   .passthrough()
 
+/** A message whose run card shows the steps brings none of its own. */
+const NO_STEPS: TimelineStep[] = []
+
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -983,6 +993,10 @@ const historyStore = useHistoryStore()
 const chatsStore = useChatsStore()
 const { working: runWorking, stop: stopRun, answerParts, stepsOnly } = useChatRunView()
 const chatRunsStore = useChatRunsStore()
+// A run shows its own steps; the pipeline's steps before the hand-off would say the turn twice.
+const runOwns = (message: Message): boolean =>
+  message.role === 'assistant' &&
+  chatRunsStore.forMessage(message.id, message.backendMessageId) !== null
 const sharedConversationLocked = computed(() =>
   isSharedConversationLocked(chatsStore.conversationAccess, incognitoStore.active)
 )
@@ -3372,6 +3386,7 @@ function memberStreamRequest(
     fileIds: options?.fileIds || [],
     voiceReply: options?.voiceReply,
     isAgain: options?.isAgain,
+    againOf: options?.linkVersion?.kind === 'again' ? options.linkVersion.previousId : undefined,
     ragGroupKey: options?.ragGroupKey,
     quotedText: options?.quotedText,
     quotedMessageId: options?.quotedMessageId,

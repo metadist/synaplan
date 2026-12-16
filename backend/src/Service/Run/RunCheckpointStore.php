@@ -22,6 +22,9 @@ final readonly class RunCheckpointStore
 
     public const DEFAULT_RETENTION_HOURS = 48;
 
+    /** How long a finished run is left to its own unit before the reaper settles it. */
+    public const ENDED_GRACE_SECONDS = 60;
+
     public function __construct(
         private RunKeys $keys,
         private RunKeyspace $keyspace,
@@ -206,13 +209,15 @@ final readonly class RunCheckpointStore
     }
 
     /**
-     * Runs that still have work left. A finished or vanished run leaves the index.
+     * Runs that still have work left. A vanished run leaves the index, and so
+     * does a finished one, once $ended has settled it.
      *
      * @param (\Closure(string, \Throwable): void)|null $broken told about a run whose stored form cannot be read; that run is skipped
+     * @param (\Closure(RunState): bool)|null           $ended  told about a run that ended at least {@see ENDED_GRACE_SECONDS} ago; false keeps it for the next pass
      *
      * @return list<RunState>
      */
-    public function activeRuns(?\Closure $broken = null): array
+    public function activeRuns(?\Closure $broken = null, ?\Closure $ended = null): array
     {
         $runs = [];
         foreach ($this->keys->members($this->keyspace->active()) as $runId) {
@@ -220,14 +225,35 @@ final readonly class RunCheckpointStore
             if (false === $state) {
                 continue;
             }
-            if (null === $state || $state->isTerminal()) {
+            if (null === $state || ($state->isTerminal() && $this->endedIsSettled($state, $ended))) {
                 $this->keys->removeMember($this->keyspace->active(), $runId);
+                continue;
+            }
+            if ($state->isTerminal()) {
                 continue;
             }
             $runs[] = $state;
         }
 
         return $runs;
+    }
+
+    /**
+     * A run that ended leaves the set once $ended says nothing is left to do
+     * for it. Its own unit settles it first, so the reaper waits a moment.
+     *
+     * @param (\Closure(RunState): bool)|null $ended
+     */
+    private function endedIsSettled(RunState $state, ?\Closure $ended): bool
+    {
+        if (null === $ended) {
+            return true;
+        }
+        if ($this->now() - $state->updatedAt() < self::ENDED_GRACE_SECONDS) {
+            return false;
+        }
+
+        return $ended($state);
     }
 
     /**
@@ -311,11 +337,10 @@ final readonly class RunCheckpointStore
             $this->keys->expire($this->keyspace->events($state->runId()), $logTtl);
             $this->keys->expire($this->keyspace->eventSeq($state->runId()), $logTtl);
         }
-        if ($state->isTerminal()) {
-            $this->keys->removeMember($this->keyspace->active(), $state->runId());
-        } else {
-            $this->keys->addMember($this->keyspace->active(), $state->runId());
-        }
+        // A finished run stays in the index until the reaper has seen that it
+        // reached its chat ({@see activeRuns()}): its own unit may die between
+        // this write and the delivery.
+        $this->keys->addMember($this->keyspace->active(), $state->runId());
         if (null !== $this->written) {
             ($this->written)($state);
         }

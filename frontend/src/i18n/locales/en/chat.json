@@ -84,6 +84,15 @@
     "answerReady": "Answer ready",
     "run": {
       "working": "Working",
+      "now": {
+        "search": "Searching…",
+        "read": "Reading…",
+        "make": "Making a file…",
+        "media": "Starting a picture, film or speech…",
+        "send": "Sending…",
+        "code": "Running code…",
+        "tool": "Using a tool…"
+      },
       "needsYou": "Waiting for you",
       "makingMedia": "Making pictures, films or speech",
       "stopFailed": "The run could not be stopped. Try again.",
@@ -122,6 +131,7 @@
       },
       "thought": "Thought {duration}",
       "explored": "Explored",
+      "worked": "Worked on",
       "did": {
         "web_search": "Searched the web",
         "web_fetch": "Read page",
@@ -131,6 +141,27 @@
         "query_table": "Computed a table",
         "conversation_search": "Searched this chat",
         "tool_search": "Looked for tools",
+        "search_mail": "Searched your mail",
+        "create_image": "Made an image",
+        "create_video": "Made a video",
+        "create_speech": "Made speech",
+        "create_document": "Made a file",
+        "edit_document": "Changed a copy",
+        "export_pdf": "Made a PDF",
+        "combine_pdf": "Combined PDFs",
+        "wait_for_media": "Waited for the media",
+        "run_code": "Ran code",
+        "code_execution": "Ran code",
+        "analyze_image": "Looked at the image",
+        "add_to_knowledge": "Added to your knowledge",
+        "add_to_calendar": "Made a calendar entry",
+        "share_link": "Made a public link",
+        "send_mail": "Sent a mail",
+        "save_to_folder": "Saved to your folder",
+        "fetch_from_folder": "Fetched from your folder",
+        "save_to_notion": "Saved to Notion",
+        "send_to_platform": "Sent to your cloud",
+        "connected_tools": "Looked at your connected tools",
         "tool": "Ran"
       },
       "count": {
@@ -138,7 +169,9 @@
         "page": "{count} page | {count} pages",
         "file": "{count} file | {count} files",
         "table": "{count} calculation | {count} calculations",
-        "app": "{count} tool | {count} tools"
+        "app": "{count} tool | {count} tools",
+        "made": "{count} new file | {count} new files",
+        "failed": "{count} failed"
       },
       "table": {
         "contains": "{column} contains {value}",
@@ -1265,7 +1298,17 @@
     },
     "openTasks": "Open tasks",
     "onConnection": "On {connection}",
-    "changePermission": "Change permission"
+    "changePermission": "Change permission",
+    "skillTitle": {
+      "email_me": "Send a mail",
+      "save_to_folder": "Save to your folder",
+      "save_to_notion": "Save to Notion",
+      "calendar_event": "Add to your calendar",
+      "share_link": "Create a public link",
+      "send_to_platform": "Send to a connected platform",
+      "outbound_webhook": "Send to a webhook",
+      "mcp_action": "Change data in a connected app"
+    }
   },
   "knowledgeSources": {
     "title": "Sources",

@@ -22,6 +22,8 @@ final class MessageVersionService
     public const EDIT_INDEX = 'edit_index';
     public const EDIT_SELECTED = 'edit_selected';
     public const BRANCH_INACTIVE = 'branch_inactive';
+    /** The repeated question an "Again" sends; the first one already stands above its answers. */
+    public const AGAIN_QUESTION = 'again_question';
     public const ANSWERS_USER = 'answers_user';
 
     public function linkAgain(Message $newer, Message $older): void
@@ -44,6 +46,21 @@ final class MessageVersionService
         $newer->setMeta(self::VERSION_GROUP, $group);
         $newer->setMeta(self::VERSION_INDEX, (string) ($olderIndex + 1));
         $newer->setMeta(self::VERSION_SELECTED, '1');
+    }
+
+    /**
+     * An "Again" sends the question once more; the chat shows it once, above
+     * the answer versions, and later turns read it once.
+     */
+    public function hideAgainQuestion(Message $question, Message $older): void
+    {
+        if ('IN' !== $question->getDirection() || $question->getChatId() !== $older->getChatId()) {
+            throw new \InvalidArgumentException('Only a question of the same chat can be hidden.');
+        }
+        if (null === $question->getId() || null === $older->getId() || $question->getId() <= $older->getId()) {
+            throw new \InvalidArgumentException('Only the question sent after the earlier answer can be hidden.');
+        }
+        $question->setMeta(self::AGAIN_QUESTION, '1');
     }
 
     /**
@@ -166,6 +183,9 @@ final class MessageVersionService
             return false;
         }
         if ('1' === $message->getMeta(self::BRANCH_INACTIVE)) {
+            return false;
+        }
+        if ('1' === $message->getMeta(self::AGAIN_QUESTION)) {
             return false;
         }
 

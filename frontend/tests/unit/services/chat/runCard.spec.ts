@@ -40,6 +40,43 @@ describe('run card events', () => {
     ])
   })
 
+  it('knows which tool runs now, and forgets it once its result came or the run waits', () => {
+    const card = cardAfter([
+      ['tool.call', { tool: 'web_search' }],
+      ['tool.call', { tool: 'send_mail' }],
+      ['tool.result', { tool: 'web_search' }],
+    ])
+    expect(card.calling).toEqual(['send_mail'])
+
+    applyRunEvent(card, { event: 'run.waiting', data: { reason: 'approval' } }, NOW)
+    expect(card.calling).toEqual([])
+    applyRunEvent(card, { event: 'run.resumed', data: { decision: 'approved' } }, NOW)
+    applyRunEvent(card, { event: 'tool.call', data: { tool: 'send_mail' } }, NOW)
+    expect(card.calling).toEqual(['send_mail'])
+    applyRunEvent(card, { event: 'run.ended', data: { status: 'completed' } }, NOW)
+    expect(card.calling).toEqual([])
+  })
+
+  it('counts a tool once when the stream and the log both bring its call', () => {
+    const card = emptyRunCard('run-1', NOW)
+    const log = [
+      { seq: 1, event: 'tool.call', data: { tool: 'send_mail' } },
+      { seq: 2, event: 'run.waiting', data: { reason: 'approval' } },
+      { seq: 3, event: 'run.resumed', data: { decision: 'approved' } },
+      { seq: 4, event: 'tool.call', data: { tool: 'create_video' } },
+    ]
+    for (const event of log) applyRunEvent(card, event, NOW)
+    expect(card.calling).toEqual(['create_video'])
+
+    // The stream detached; the follower reads the log from its start.
+    for (const event of log) applyRunEvent(card, event, NOW)
+    expect(card.calling).toEqual(['create_video'])
+
+    applyRunEvent(card, { seq: 5, event: 'tool.result', data: { tool: 'create_video' } }, NOW)
+    applyRunEvent(card, { seq: 6, event: 'tool.call', data: { tool: 'web_search' } }, NOW)
+    expect(card.calling).toEqual(['web_search'])
+  })
+
   it('counts steps and never backwards', () => {
     const card = cardAfter([
       ['step', { step: 3 }],

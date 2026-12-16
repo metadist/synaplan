@@ -91,7 +91,8 @@ final class ConnectedToolCatalog
             $lines[] = 'Open now: '.implode(', ', $opened).'. Call them directly.';
         }
         if ([] !== $unknown) {
-            $lines[] = 'Not in the list: '.implode(', ', $unknown).'.';
+            // The model often names the app instead of a tool: give it the list at once, so it needs no extra call.
+            $lines[] = 'Not in the list: '.implode(', ', $unknown).'. Use the names below.'."\n".self::listing($connected);
         }
         if ([] !== $full) {
             $lines[] = 'Not opened, at most '.self::MAX_OPEN.' tools can be open in one run: '.implode(', ', $full).'.';

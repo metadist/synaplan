@@ -106,6 +106,9 @@ final readonly class StreamRequestResolver
             $continueMessageId = null;
             $quotedMessageId = null;
         }
+        // The answer an "Again" replaces. The history loader drops it only
+        // from this chat's own rows, so another chat's id does nothing.
+        $againOf = $incognito ? null : ($params->getInt('againOf') ?: null);
 
         $input = new StreamUserInput(
             message: (string) $message,
@@ -142,7 +145,7 @@ final readonly class StreamRequestResolver
                 voiceReply: $flags['voiceReply'],
                 savedContext: new StreamSavedContext($disableMemories, $disableKnowledge),
                 modelId: $modelId,
-                isAgain: $flags['isAgain'],
+                again: $flags['isAgain'] || null !== $againOf ? new StreamAgain($againOf, $flags['isAgain']) : null,
                 fixedTaskPromptTopic: $fixedTaskPrompt,
                 ragGroupKey: $ragGroupKey,
                 agent: $agent,

@@ -88,6 +88,14 @@ final readonly class ResearchReapPolicy implements RunReapPolicy
         $this->savedTasks?->after($state);
     }
 
+    /** The report is posted once ({@see ResearchReportDelivery::deliver()} skips a delivered run). */
+    public function ended(RunState $state): bool
+    {
+        $this->reports->deliver(self::research($state));
+
+        return true;
+    }
+
     private function continueAfterQuestion(ResearchRunState $state): bool
     {
         $unit = ResearchUnitPlan::BRIEF_PLAN;

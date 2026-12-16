@@ -203,6 +203,15 @@ describe('RunSteps', () => {
     expect(wrapper.find('[data-testid="run-step-list"]').exists()).toBe(false)
   })
 
+  it('says what the tool that runs now does', () => {
+    const { wrapper } = mountSteps({ calling: ['send_mail', 'web_search'] }, true)
+    expect(wrapper.get('[data-testid="text-run-summary"]').text()).toBe('Sending…')
+    const waits = mountSteps({ calling: ['wait_for_media'] }, true).wrapper
+    expect(waits.get('[data-testid="text-run-summary"]').text()).toBe(
+      'Making pictures, films or speech'
+    )
+  })
+
   it('says it waits for the person', () => {
     const { wrapper } = mountSteps({ status: 'waiting_for_you' })
     expect(wrapper.get('[data-testid="text-run-summary"]').text()).toBe('Waiting for you')

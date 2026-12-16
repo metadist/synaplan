@@ -54,7 +54,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BellAlertIcon, ChevronDownIcon } from '@heroicons/vue/24/outline'
 import { isLive, makesMedia, needsPerson } from '@/services/chat/run/runCard'
-import { runRows } from '@/services/chat/run/runSteps'
+import { runRows, toolActivity } from '@/services/chat/run/runSteps'
 import { useChatRunsStore } from '@/stores/chatRuns'
 import RunQuestions from './RunQuestions.vue'
 import RunStepRow from './RunStepRow.vue'
@@ -100,7 +100,13 @@ const headline = computed(() => {
   if (run === null) return ''
   if (waiting.value) return t('chat.run.needsYou')
   if (makesMedia(run)) return t('chat.run.makingMedia')
-  if (live.value) return t('chat.run.working')
+  if (live.value) {
+    const now = run.calling?.[0]
+    if (now === undefined) return t('chat.run.working')
+    return now === 'wait_for_media'
+      ? t('chat.run.makingMedia')
+      : t(`chat.run.now.${toolActivity(now)}`)
+  }
   const duration = took((run.finishedAt ?? run.startedAt) - run.startedAt)
   const end =
     run.status === 'completed' || run.status === 'stopped' || run.status === 'budget_used'

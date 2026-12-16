@@ -112,6 +112,11 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
         $this->handler->settle(ChatRunUnitHandler::chat($state));
     }
 
+    public function ended(RunState $state): bool
+    {
+        return $this->handler->settle(ChatRunUnitHandler::chat($state));
+    }
+
     private function stop(ChatRunState $state): bool
     {
         $saved = $this->store->runs()->underClaim($state, ChatRunUnitHandler::LEASE_MS, function ($fresh): bool {

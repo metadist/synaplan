@@ -41,6 +41,24 @@ final class KnowledgeSearchHelperTest extends TestCase
         $this->assertSame('Total 40', $found['hits'][0]['chunk_text']);
     }
 
+    public function testTheLibrarySearchUsesNoFolderSoTheProjectFoldersStayOut(): void
+    {
+        $vector = $this->createMock(VectorSearchService::class);
+        $vector->expects($this->once())->method('semanticSearch')->with(
+            'bike',
+            3,
+            null,
+            10,
+            0.3,
+            null,
+        )->willReturn([['file_name' => 'Fahrrad Info', 'file_id' => 67, 'chunk_id' => 1, 'score' => 0.7, 'chunk_text' => 'The bike is red']]);
+
+        $found = $this->helper($vector)->searchLibraryForTool(3, 'bike', 50);
+
+        $this->assertNull($found['error'], 'no pinned folder is needed for the own library');
+        $this->assertSame('The bike is red', $found['hits'][0]['chunk_text']);
+    }
+
     public function testSharedFolderTheCallerCanUseIsSearched(): void
     {
         $scopes = $this->createMock(RagScopeResolver::class);

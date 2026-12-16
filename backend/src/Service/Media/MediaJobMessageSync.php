@@ -12,6 +12,7 @@ use App\Service\Message\GeneratedMediaTextRenderer;
 use App\Service\Message\PlaceholderReply;
 use App\Service\Message\StoredAdminDiagnostics;
 use App\Service\Multitask\TaskPlanStore;
+use App\Service\Usage\TurnUsageRows;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -141,7 +142,7 @@ final readonly class MediaJobMessageSync
         // Bill the user for a successful render (no-op for non-completed states;
         // idempotent). Detached jobs never ran the inline billing path, so this
         // is where async media usage is recorded (Sprint E, #1146).
-        $recorded = $this->usageRecorder->record($job);
+        $chargedCost = $this->chargedCost($job);
 
         // Usage taximeter: persist the billed render in the message's
         // ai_usage_extra meta so the "models used" session list includes the
@@ -150,12 +151,6 @@ final readonly class MediaJobMessageSync
         // happened on an earlier sync (e.g. while the job was still bound to
         // the IN message), the recorder returns null and the charged cost is
         // read from the stash it left on the job options.
-        // `$recorded` is null when billing was skipped (non-completed state) or
-        // already recorded on an earlier sync; the `??` uses isset() semantics,
-        // so reading ->chargedCost off a null left operand safely falls through
-        // to the stashed cost without a warning (no nullsafe needed here).
-        $chargedCost = $recorded->chargedCost
-            ?? (is_string($job->getOptions()['_usage_charged_cost'] ?? null) ? $job->getOptions()['_usage_charged_cost'] : null);
         if (MediaJob::STATUS_COMPLETED === $job->getStatus() && null !== $chargedCost) {
             $this->appendUsageExtraMeta($message, $job, $chargedCost);
         }
@@ -260,23 +255,7 @@ final readonly class MediaJobMessageSync
             }
         }
 
-        $provider = strtolower(trim($job->getProvider()));
-        $model = trim((string) $job->getModel());
-        if ('' !== $provider && '' !== $model) {
-            $modelKey = $provider.':'.$model;
-        } else {
-            $modelKey = '' !== $model ? $model : ('' !== $provider ? $provider : 'unknown');
-        }
-
-        $entries[] = [
-            'promptTokens' => 0,
-            'completionTokens' => 0,
-            'totalTokens' => 0,
-            'cost' => $chargedCost,
-            'modelKey' => $modelKey,
-            'kind' => strtoupper($job->getType()),
-            'jobId' => $job->getJobKey(),
-        ];
+        $entries[] = self::usageRow($job, $chargedCost);
 
         $message->setMeta('ai_usage_extra', (string) json_encode($entries));
     }
@@ -408,6 +387,42 @@ final readonly class MediaJobMessageSync
      * message's text belongs to the run and is left alone; a message of
      * another account or chat takes nothing.
      */
+    /**
+     * Bills a finished render once and returns what it cost: from this
+     * recording, or from the stash an earlier sync left on the job.
+     */
+    private function chargedCost(MediaJob $job): ?string
+    {
+        $recorded = $this->usageRecorder->record($job);
+        $stashed = $job->getOptions()['_usage_charged_cost'] ?? null;
+
+        return $recorded->chargedCost ?? (is_string($stashed) ? $stashed : null);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function usageRow(MediaJob $job, string $chargedCost): array
+    {
+        $provider = strtolower(trim($job->getProvider()));
+        $model = trim((string) $job->getModel());
+        if ('' !== $provider && '' !== $model) {
+            $modelKey = $provider.':'.$model;
+        } else {
+            $modelKey = '' !== $model ? $model : ('' !== $provider ? $provider : 'unknown');
+        }
+
+        return [
+            'promptTokens' => 0,
+            'completionTokens' => 0,
+            'totalTokens' => 0,
+            'cost' => $chargedCost,
+            'modelKey' => $modelKey,
+            'kind' => strtoupper($job->getType()),
+            'jobId' => $job->getJobKey(),
+        ];
+    }
+
     private function settleForRun(MediaJob $job): void
     {
         $run = $job->chatRun();
@@ -426,7 +441,14 @@ final readonly class MediaJobMessageSync
         if ($ours && MediaJob::STATUS_COMPLETED === $job->getStatus()) {
             $this->attachFile($job, $message);
         }
-        $this->usageRecorder->record($job);
+        $chargedCost = $this->chargedCost($job);
+        if ($ours && MediaJob::STATUS_COMPLETED === $job->getStatus() && null !== $chargedCost) {
+            // A row of its own: the run or the stream may write the answer's other rows at the same time.
+            $owner = 'job:'.$job->getJobKey();
+            if (!TurnUsageRows::has($message, $owner)) {
+                TurnUsageRows::put($message, $owner, self::usageRow($job, $chargedCost));
+            }
+        }
         $this->em->flush();
         $this->events->dispatch(new MediaJobTerminalEvent($job, $ours ? (int) $message->getId() : 0));
     }

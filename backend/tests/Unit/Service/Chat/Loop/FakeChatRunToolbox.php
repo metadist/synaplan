@@ -33,13 +33,16 @@ final class FakeChatRunToolbox implements ChatRunToolbox
     /** A read answers with its arguments, so every new query finds something new. */
     public bool $echo = false;
 
+    /** False for an installation without web search. */
+    public bool $searches = true;
+
     /** @var list<list<string>> the opened tools each declaration was asked with */
     public array $openedSeen = [];
 
     public function declarations(ChatRunScope $scope, array $opened = []): array
     {
         $this->openedSeen[] = $opened;
-        $names = ['web_search', 'custom:order'];
+        $names = $this->searches ? ['web_search', 'custom:order'] : ['custom:order'];
         if (null !== $scope->project) {
             $names[] = 'knowledge_search';
         }

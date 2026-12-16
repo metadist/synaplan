@@ -84,6 +84,15 @@
     "answerReady": "Yanıt hazır",
     "run": {
       "working": "Çalışıyor",
+      "now": {
+        "search": "Arıyor…",
+        "read": "Okuyor…",
+        "make": "Dosya oluşturuyor…",
+        "media": "Görsel, video veya ses başlatıyor…",
+        "send": "Gönderiyor…",
+        "code": "Kod çalıştırıyor…",
+        "tool": "Bir araç kullanıyor…"
+      },
       "needsYou": "Seni bekliyor",
       "makingMedia": "Görsel, video veya ses oluşturuluyor",
       "stopFailed": "Çalışma durdurulamadı. Tekrar dene.",
@@ -122,6 +131,7 @@
       },
       "thought": "{duration} düşündü",
       "explored": "İncelendi:",
+      "worked": "Yapıldı:",
       "did": {
         "web_search": "Web arandı:",
         "web_fetch": "Sayfa okundu:",
@@ -131,6 +141,27 @@
         "query_table": "Tablo hesaplandı",
         "conversation_search": "Bu sohbet arandı:",
         "tool_search": "Araç arandı:",
+        "search_mail": "E-postaların arandı",
+        "create_image": "Görsel oluşturuldu",
+        "create_video": "Video oluşturuldu",
+        "create_speech": "Ses oluşturuldu",
+        "create_document": "Dosya oluşturuldu",
+        "edit_document": "Kopya değiştirildi",
+        "export_pdf": "PDF oluşturuldu",
+        "combine_pdf": "PDF’ler birleştirildi",
+        "wait_for_media": "Medya beklendi",
+        "run_code": "Kod çalıştırıldı",
+        "code_execution": "Kod çalıştırıldı",
+        "analyze_image": "Görsele bakıldı",
+        "add_to_knowledge": "Bilgine eklendi",
+        "add_to_calendar": "Takvim kaydı oluşturuldu",
+        "share_link": "Herkese açık bağlantı oluşturuldu",
+        "send_mail": "E-posta gönderildi",
+        "save_to_folder": "Klasörüne kaydedildi",
+        "fetch_from_folder": "Klasöründen getirildi",
+        "save_to_notion": "Notion’a kaydedildi",
+        "send_to_platform": "Bulutuna gönderildi",
+        "connected_tools": "Bağlı araçlarına bakıldı",
         "tool": "Çalıştırıldı:"
       },
       "count": {
@@ -138,7 +169,9 @@
         "page": "{count} sayfa | {count} sayfa",
         "file": "{count} dosya | {count} dosya",
         "table": "{count} hesaplama | {count} hesaplama",
-        "app": "{count} araç | {count} araç"
+        "app": "{count} araç | {count} araç",
+        "made": "{count} yeni dosya",
+        "failed": "{count} başarısız"
       },
       "table": {
         "contains": "{column} şunu içeriyor: {value}",
@@ -1206,7 +1239,17 @@
     },
     "openTasks": "Görevleri aç",
     "onConnection": "{connection} üzerinde",
-    "changePermission": "İzni değiştir"
+    "changePermission": "İzni değiştir",
+    "skillTitle": {
+      "email_me": "E-posta gönder",
+      "save_to_folder": "Klasörüne kaydet",
+      "save_to_notion": "Notion’a kaydet",
+      "calendar_event": "Takvimine ekle",
+      "share_link": "Herkese açık bağlantı oluştur",
+      "send_to_platform": "Bağlı bir platforma gönder",
+      "outbound_webhook": "Bir webhook’a gönder",
+      "mcp_action": "Bağlı bir uygulamadaki verileri değiştir"
+    }
   },
   "knowledgeSources": {
     "title": "Kaynaklar",

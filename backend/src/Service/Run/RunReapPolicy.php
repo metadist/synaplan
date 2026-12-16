@@ -31,4 +31,11 @@ interface RunReapPolicy
 
     /** The reaper ended the run: deliver it, so nobody waits for an answer that will not come. */
     public function closed(RunState $state): void;
+
+    /**
+     * A run that ended on its own a while ago: make sure it reached its
+     * chat, in case its own unit could not deliver it. It may have, so this
+     * must be safe to repeat. False keeps the run for the next pass.
+     */
+    public function ended(RunState $state): bool;
 }

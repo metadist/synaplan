@@ -55,6 +55,16 @@ final class ChatRunState implements ShortLivedRunState
     public string $mode = self::MODE_FREE;
     public int $steps = 0;
     public int $costMicro = 0;
+
+    /** The model tokens of this run, for the usage under its answer. */
+    public int $tokens = 0;
+
+    /**
+     * What the streamed first call cost and used: the stream shows it under
+     * the answer itself, so the run adds only the rest.
+     */
+    public int $streamedMicro = 0;
+    public int $streamedTokens = 0;
     public int $nudges = 0;
 
     /** The dearest single model call of this run, in what the person is billed. */
@@ -154,6 +164,9 @@ final class ChatRunState implements ShortLivedRunState
 
     /** The model's context window in tokens, fixed at the start; null when the catalog has none. */
     public ?int $window = null;
+
+    /** The most tokens one call of this run may write, thinking included; null leaves it to the provider. */
+    public ?int $maxOutput = null;
 
     /** The notes the older, folded part of the transcript became (03 §1.5); null before the first compaction. */
     public ?ChatRunNotes $notes = null;

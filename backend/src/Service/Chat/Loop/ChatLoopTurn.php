@@ -11,6 +11,7 @@ use App\Entity\Message;
 use App\Service\Message\Chat\ChatModelChoice;
 use App\Service\Message\Chat\ChatReply;
 use App\Service\Message\Chat\ChatTurn;
+use App\Service\Message\WebSearchTopicPolicy;
 use App\Service\Project\Table\TableFileCounts;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\TurnContextBlock;
@@ -31,6 +32,8 @@ final readonly class ChatLoopTurn
 {
     /** Metadata of a handed-over turn: the message the run posts its answer into. */
     public const REPLY_ID = 'chat_run_reply_id';
+
+    private const SEARCH_TOOL = 'web_search';
 
     public function __construct(
         private ChatLoopGate $gate,
@@ -78,6 +81,10 @@ final readonly class ChatLoopTurn
         $messages[0]['content'] = rtrim(ChatLoopPrompt::withFileRule($system['content']))."\n\n".ChatLoopPrompt::rules();
         $aiOptions['tools'] = [...$this->tools->declarations($scope), ChatLoopTools::updatePlan(), ChatRunQuestions::declaration()];
         $aiOptions['tool_choice'] = 'auto';
+        $messages = ChatLoopPrompt::withTableRule($messages, $aiOptions['tools']);
+        if (self::searchAsked($turn, $options, $aiOptions['tools'])) {
+            $messages[0]['content'] .= "\n\n".ChatLoopPrompt::SEARCH_ASKED;
+        }
         if (!$this->loopModels->sendsTools($model->provider, $model->modelName)) {
             $aiOptions[TextToolProtocol::OPTION] = true;
         }
@@ -85,6 +92,36 @@ final readonly class ChatLoopTurn
         unset($aiOptions['previous_response_id']);
 
         return new ChatLoopCall($messages, $aiOptions, $basePrompt, $transcript, $scope);
+    }
+
+    /**
+     * The output ceiling the turn's first call was sent with: the smaller of
+     * the model's own and the plan's. Every later call of the run keeps it.
+     *
+     * @param array<string, mixed> $aiOptions
+     */
+    private static function maxOutput(array $aiOptions): ?int
+    {
+        $limit = $aiOptions['max_tokens'] ?? null;
+
+        return \is_int($limit) && $limit > 0 ? $limit : null;
+    }
+
+    /**
+     * Whether the person asked for a web search for this message and the
+     * turn has the tool for it.
+     *
+     * @param array<string, mixed>       $options
+     * @param list<array<string, mixed>> $tools
+     */
+    private static function searchAsked(ChatTurn $turn, array $options, array $tools): bool
+    {
+        if (!\in_array(self::SEARCH_TOOL, array_map(static fn (array $tool): mixed => $tool['function']['name'] ?? null, $tools), true)) {
+            return false;
+        }
+
+        return !empty($options['web_search']) || !empty($options['force_web_search']) || !empty($turn->classification['force_web_search'])
+            || WebSearchTopicPolicy::isExplicitSearchRequest($turn->message->getText());
     }
 
     /**
@@ -132,10 +169,10 @@ final readonly class ChatLoopTurn
                 (int) $scope->user->getId(),
                 $scope->chatId(),
                 $message->getId(),
-                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), $model->model?->getContextWindowTokens(), $remembers && !$scope->isAccountFree(), $scope->incognito),
+                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), $model->model?->getContextWindowTokens(), $remembers && !$scope->isAccountFree(), $scope->incognito, self::maxOutput($call->aiOptions)),
                 $scope->isIncognito() ? '' : mb_substr($message->getText(), 0, 500),
                 self::idempotencyKey($message, $turn, $scope),
-                new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null)),
+                new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null), tokens: FacadeChatRunModel::tokens($reply->metadata['usage'] ?? null)),
                 $row?->getId(),
             ));
         } catch (\Throwable $e) {
@@ -158,6 +195,11 @@ final readonly class ChatLoopTurn
         if (null !== $state && $state->isTerminal()) {
             // Whoever comes first posts it; the stream must not wait for the worker.
             $this->delivery->deliver($state);
+            if (null !== $row) {
+                // The worker may have posted the answer: read it, so the turn's
+                // own end (the chat's title among it) sees the answer too.
+                $this->em->refresh($row);
+            }
             $rest = ChatRunDelivery::rest($state);
             if ('' !== $rest) {
                 $streamCallback($rest);

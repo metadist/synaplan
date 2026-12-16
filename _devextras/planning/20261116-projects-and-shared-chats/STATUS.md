@@ -46,12 +46,198 @@ to them.
 | PJ83, PJ84 | PJ83 merged (#3732), PJ84 merged (#3736) | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Changed 2026-12-14 (§0 #207, #208): PJ83 keeps nothing in the database; the tab and Redis hold the chat, with a 30-minute lifetime. |
 | PJ86 | parts 1 to 5a merged (#3685, #3694, #3717, #3719); part 5b in review | `feat/pj86-part5b-run-code-and-plugins` | Owner, 2026-12-11 (§0 #186, #187): the loop can do everything the classic web chat can. Part 1: a run makes a document (`create_document`) and saves files to a connected folder (`save_to_folder`), with a working "Always allow". Part 2: a run changes an office file into a copy (`edit_document`), exports one to PDF (`export_pdf`), joins files into one PDF (`combine_pdf`); a turn the classifier marks `officemaker` runs on the loop; an "Always allow" is taken back under Settings → Data & privacy. Ledger rows 5 to 9 and 23. Four more parts follow; PJ79 waits for the ledger. |
 | PJ10 | in review | `feat/pj10-chat-model-runs-the-turn` | Owner, 2026-12-15 (§0 #20): the planner card is gone from Settings → AI Models; the planner, reader and checker are instance settings. See "2026-12-15 — PJ10" below. |
+| PJ79 | part 1 in review | `feat/pj79-loop-on-for-good` | Part 1: every tool and feature walked on the loop and fixed ("Again with…" on the loop, the check before delivery as a fixed rule §0 #214, output ceiling, notes, project sums, chat title), the eval runner for loop runs, gates G2 (58 %, no gate, §0 #214), G3, G6, G7 and finding 5 measured. Part 2, not started and only after the owner's yes: the migration `LOOP.ENABLED` = 1 for everyone and the removal of the classic path. See the PJ79 blocks below. |
 | PJ85 | plan | — | Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
 ---
+
+## 2026-12-16 — PJ79: the check before delivery is a fixed rule (§0 #214)
+
+**Decided (owner, 2026-12-16):** no model checks or rewrites a chat answer.
+The model check of §0 #212 and the rewrite of #213 are out of the loop;
+research keeps its check stage. G2 is measured and recorded, not a gate.
+
+**Why.** The model check ran after the answer was written, cost a call per
+answer and changed text the person had already read. Its measured effect
+was within the noise of the measurement (rounds f to i below).
+
+**Built** (`backend/src/Service/Chat/Loop/`):
+
+- `ChatRunCheck` asks no model. `ChatRunFigures` reads the numbers of two
+  digits or more, prices and dates of a cited statement and looks for them
+  in the text of the pages it cites.
+- A figure its own pages lack: `ChatRunFigures::covering` picks the pages of
+  the run that hold the figures, own pages first, and
+  `ChatRunUnbackedLinks` moves the links there. A figure on no page of the
+  run: the statement keeps its words and loses its links. A moved link is
+  written only for an http(s) address with a plain host name, with brackets
+  as percent codes.
+- `run.checked`: `statements`, `flagged`, `unlinked`, `relinked`, and
+  `replaced` when the text changed. No note under the answer.
+- Gone: `ChatRunCheckModel`, `TopicChatRunCheckModel`, `ChatRunCheckNote`,
+  the correction and its prompt `tools:chat_answer_correct`.
+- `web_fetch` returns the page's own passages (optional input `focus`), not
+  a model summary. `web_search` asks Brave for `extra_snippets`; the plan of
+  the dev key returns none, so a hit still carries one short excerpt.
+- Loop prompt rule 5: read the page before stating a figure the excerpt
+  lacks. `ChatLoopPrompt::SEARCH_ASKED`: a message that asks for a web
+  search (its words, the web switch, the classifier) is told on its first
+  call to search before it answers.
+
+**G2, citation precision** (22 corpus questions, `--no-memories`, three
+judges, `app:research:citations`; reference 87.3 % of the research engine).
+The rounds are not strictly comparable: the measurement itself was made
+fairer between f and h, and each round judges only 30 to 45 statements.
+
+| Round | Check in the loop | Backed |
+| --- | --- | --- |
+| f | model check + rewrite | 65.6 % |
+| g | model check + rewrite | 48.3 % |
+| h | model check + rewrite | 58.6 % |
+| i | model check + rewrite | 55.3 % |
+| j | fixed rule, links moved | 58.1 % (18 of 31; research 10 of 11, search 6 of 15, multi-step 2 of 5; 5 pages unreadable for the judge) |
+
+Round j, read by hand: of the 13 "not backed", several are a true statement
+at a page the judge sees differently (php.net release list, a page that
+changed, a weather page), several are details the model added from its own
+knowledge next to a link. The rule does not catch those: it reads figures,
+not wording.
+
+**Walked in the browser** (dev stack, loop on, Claude Sonnet 5):
+
+| Case | Result |
+| --- | --- |
+| Buchpreis question | `web_search` + `web_fetch` with `focus`; 3 statements, none flagged; no note |
+| Deliberately wrong prize money | flagged 1, unlinked 1; the open chat showed the sentence without its link |
+| "Suche bitte im Web …" as a follow-up | searched (before the fix: answered from memory with a link to a page never read) |
+| Laravel, Django, PHP: figures on another hit than the cited page | the link moved to the page that holds them; same after reload |
+| Incognito chat, guest chat | same behavior; reload keeps answer and link |
+
+**Known limits, not fixed here:**
+
+- An answer the first call gives without a tool call has no run and is not
+  checked. A link to a page the run never saw is left as it is.
+- A figure the model worked out or knows can cost a true statement its link.
+- A moved link is chosen by figures only. Asked to "link php.net", the
+  answer linked endoflife.date once and a WordPress blog once, because only
+  those hits held version and date.
+- The model often does not call `web_fetch` although rule 5 asks for it.
+- Native citations through the provider (Anthropic `search_result` blocks)
+  would solve this at the source; a later topic of its own.
+
+---
+
+**G6, the chat with 150 messages (2026-12-16, local stack, loop on, Claude
+Sonnet 5, `--script=long-chat-150 --no-memories`).** Green.
+
+| Measure | Result | G6 asks |
+| ------- | ------ | ------- |
+| Turns answered | 152 of 152, none failed, none without an end | all |
+| "Make the cabinets in the first picture darker" (after message 150) | `create_image` with `file_ids: [217]`, the picture of message 5; a second file of the chat (218) lay between | the right picture |
+| "How wide did I say the cut-out for the hob is?" | "78 cm", the value of message 10 | quoted right |
+| Charged | 8.93 in all, median 0.059 a turn | — |
+| First token, median / p95 | 3.3 s / 5.7 s | — |
+| Whole turn, median / p95 | 12.6 s / 24.9 s | — |
+
+Found on the way: 104 of the 152 stored answers began with an empty
+`<think></think>`. The model signals reasoning without sending its text,
+and the stream wrote the empty block into the answer. `StreamChunkRelay`
+no longer writes a reasoning block that has no text (two unit tests).
+`main` has the same line, so the classic path stored it too.
+
+---
+
+**G7, the long run on a small window (2026-12-16, local stack, loop on).**
+Green on the last run, after three defects it exposed were fixed.
+
+The task: one attached text file of 360 sections (452,484 characters, 57
+reads of `read_document`), "read every section yourself, part by part, no
+code, no table query", then three values: the sum of one supplier's
+amounts, the section with the highest amount, a code word in section 3.
+`run_code` was off for the run (it answers the task in ten seconds without
+reading). The window in the catalog was lowered for the run and is back.
+The run is short in wall time (minutes, not two hours): the window fills
+from the file, not from the clock, and a compaction is what G7 tests.
+
+| Run | Model, window | Result |
+| --- | ------------- | ------ |
+| 1–8 | Groq gpt-oss-20b and gpt-oss-120b, 16k and 131k | The model stops after 2 to 11 reads and says honestly which sections it read. No wrong total. No measurement of compaction. |
+| 9 | Claude Sonnet 5, 16k | All three values right. 19 compactions, 3 of them dropped their part without notes; 94 reads for 58 parts: duplicate work after each dropped one. 844 s, 2.89 charged. |
+| 10 | Claude Sonnet 5, 16k | Read to part 24, then an empty reply ended the run as "answered" with two mid-run sentences. |
+| 11 | Claude Sonnet 5, 60k, with the fixes | **All three values right** (3,938,158; section 251; FJORD-77). 3 compactions, none dropped. 57 reads, every part once. 9 steps, 228 s, 1.26 charged. The notes' goal was the person's task; they carried the running sum and the running maximum with the range read. |
+| 12 | Groq gpt-oss-120b, 16k, with the fixes | 2 reads, then an honest partial answer ("only sections 1–13 have been read"). |
+
+| Measure | Run 11 | G7 asks |
+| ------- | ------ | ------- |
+| Compactions | 3 | at least three |
+| Goal after a compaction | kept word for word in the notes | no lost goal |
+| Reads after a compaction | none repeated | no duplicate work |
+
+Fixed on the way, each with unit tests:
+
+- **A step could write only 4,096 tokens.** The loop's calls after the
+  first sent no `max_tokens`, so the provider's default applied (Anthropic:
+  4,096, thinking included); the classic path sends the model's ceiling.
+  A long answer was cut and long thinking left an empty reply. The run now
+  carries the first call's ceiling (the least of the request, the plan and
+  the model) through every call, a continuation and an incognito run.
+- **The notes call** had 4,000 tokens for thinking and notes together and
+  came back empty on a large part. It may now write a quarter of the window,
+  never above the run's ceiling. It is given the person's task, so the
+  notes' goal is no longer invented from the folded steps, and tool results
+  go in whole when the window takes them.
+- **An empty reply is no answer.** A reply with no text and no tool call
+  ended the run as "answered". The model is now told once; a second one in
+  a row ends the run as a failed call with the true reason. This also holds
+  when the run wrote a sentence earlier and tool results are still waiting.
+
+Limits, said plainly:
+
+- One green run on one model. The small Groq models do not finish this
+  task; they stop early and say so. That is the model, not the loop: the
+  answer names what was read.
+- With a window smaller than one step's results (16k, eight parallel reads)
+  the notes call still has to cut results evenly. Run 9 finished right that
+  way but read parts twice. Real windows are far larger; not solved for the
+  artificial case.
+- Not measured: a run that lasts two hours on the clock.
+
+**Finding 5 on the loop (2026-12-16, browser, local stack, Sonnet 5).** A
+new project with four files: a customer table (940 rows), a supplier table
+(38 rows), a 152 KB due diligence report and the law firm's short mail on
+clause 7.3.
+
+| Question | Expected | First walk | After the fixes |
+| --- | --- | --- | --- |
+| Customers and suppliers in Hamburg, with both sums | 104 / 4,687,192 and 5 / 760,945 | counts right, supplier sum right, **customer sum refused** ("shall I compute it?") | all four right, 15 s |
+| What the law firm says on clause 7.3 and by when | 25 % instead of 10 %, 36 months instead of 18, 60 for tax, reply by 20 November 2026 | — | all right, every statement cites the mail (source 19 of 19; 18 passages came from the report) |
+
+Both faces of finding 5 hold on the loop: the short table and the short
+mail are read and used next to the long files. Two defects showed on the
+way and are fixed in the PJ79 branch:
+
+- **A project chat refused a sum the server did not list.** The first call
+  of a turn carries the classic block "Tables counted by the server", and
+  its rule ends in "say that you cannot count it". On a run that is wrong:
+  the run has `query_table`. `ChatLoopPrompt::withTableRule()` swaps the
+  rule on a loop turn that offers the tool (`TABLE_RULE`: compute it now
+  with `query_table`, do not offer to compute it later). Without the tool
+  the classic rule stays.
+- **A chat whose first turn ran as a run got no title** when the worker
+  posted the answer before the stream did: the stream's own reply row was
+  stale and empty, so the title service saw one message and waited.
+  `ChatLoopTurn::handOver()` refreshes the row after delivery. Walked: the
+  next new chat got its title on the first answer.
+
+Also walked: "Again with…" on a run with a second model (answer next to the
+first, no `<think>` in the stored text).
+
+Limit: one project, one model, two questions. The passages of the classic
+project block still lean to the long file (18 of 19); the answer was right
+because the mail's passage was among them, not because the split is even.
 
 ## 2026-12-15 — reading and checking on the topic model (§0 #212)
 

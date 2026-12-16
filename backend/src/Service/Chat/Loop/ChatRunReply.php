@@ -6,7 +6,7 @@ namespace App\Service\Chat\Loop;
 
 /**
  * One model answer inside a chat run: its text, the tool calls it asked
- * for, what the call cost in micro units, and what the model thought first
+ * for, what the call cost in micro units and how many tokens it used, and what the model thought first
  * when the provider passes that on.
  */
 final readonly class ChatRunReply
@@ -20,6 +20,7 @@ final readonly class ChatRunReply
         public int $costMicro = 0,
         public string $thought = '',
         public int $thoughtMs = 0,
+        public int $tokens = 0,
     ) {
     }
 }

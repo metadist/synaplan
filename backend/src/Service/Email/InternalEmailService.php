@@ -298,10 +298,10 @@ final readonly class InternalEmailService
      * the FIRST image attachment is embedded inline (CID) for broad client
      * compatibility, every other file is attached as a regular MIME part.
      *
-     * @param string                                        $to          Recipient (account owner) address
-     * @param string                                        $subject     Localized subject (caller resolves the locale)
-     * @param string                                        $markdown    Result text in markdown
-     * @param list<array{path: string, type?: string|null}> $attachments Absolute file paths (+ optional media kind)
+     * @param string                                                            $to          Recipient (account owner) address
+     * @param string                                                            $subject     Localized subject (caller resolves the locale)
+     * @param string                                                            $markdown    Result text in markdown
+     * @param list<array{path: string, type?: string|null, name?: string|null}> $attachments Absolute file paths (+ optional media kind and the name the person knows)
      */
     public function sendTaskResultEmail(string $to, string $subject, string $markdown, array $attachments = [], ?string $locale = null, ?string $replyTo = null): void
     {
@@ -322,7 +322,7 @@ final readonly class InternalEmailService
             if (null === $inlineImagePath && $this->isImageAttachment($path, $attachment['type'] ?? null)) {
                 $inlineImagePath = $path;
             } else {
-                $regularPaths[] = $path;
+                $regularPaths[] = ['path' => $path, 'name' => self::attachmentName($attachment['name'] ?? null)];
             }
         }
 
@@ -351,8 +351,9 @@ final readonly class InternalEmailService
         if (null !== $inlineImagePath) {
             $email->embedFromPath($inlineImagePath, 'generated-image');
         }
-        foreach ($regularPaths as $path) {
-            $email->attachFromPath($path);
+        foreach ($regularPaths as $attachment) {
+            // The name the person knows the file by, not the stored one with its token.
+            $email->attachFromPath($attachment['path'], $attachment['name']);
         }
 
         try {
@@ -369,6 +370,17 @@ final readonly class InternalEmailService
             ]);
             throw $e;
         }
+    }
+
+    /** A shown file name as a mail attachment name: no path, no line break, never empty. */
+    private static function attachmentName(mixed $name): ?string
+    {
+        if (!\is_string($name)) {
+            return null;
+        }
+        $name = trim((string) preg_replace('/[\x00-\x1F\x7F\/\\\\]+/u', '_', basename(str_replace('\\', '/', $name))));
+
+        return '' === $name ? null : mb_substr($name, 0, 180);
     }
 
     /**

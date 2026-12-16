@@ -681,6 +681,17 @@ follows the stored row. See `docs/PROJECTS.md`.
 
 ---
 
+## Connected tools / MCP client (BCONFIG)
+
+Tools of a connected MCP server. Each key can be pinned from the environment as
+`CONFIG_MCP_<SETTING>`, for example `CONFIG_MCP_NODE_TIMEOUT=90`.
+
+| Group / Key | Default | Description |
+|-------------|---------|-------------|
+| `MCP / NODE_TIMEOUT` | `60` | How long one call to a connected server may stay quiet, in seconds (3–300). A tool call of a chat or a task runs in the worker, so a slow server delays its own step. The settings pages that list a server's tools wait the same time for it. A value that is no whole number counts as the default. |
+
+---
+
 ## Microsoft 365 connector (BCONFIG)
 
 Lets a user connect their Microsoft 365 account (currently delegated
@@ -996,13 +1007,12 @@ model, then the chat model; a model the person's group, seat or provider
 policy does not allow, or one that is down, is skipped. If no allowed model
 can fill a role, a research run stops and names the job.
 
-The same model checks a chat answer before it is delivered: every statement
-that cites a page is judged against that page, in as many calls as the
-answer needs. Its verdict is the last word: the free check (numbers, dates
-and names must be in the page) decides only a statement the model gave no
-verdict. Only the monthly budget, a stop, or a checker that does not answer
-ends the check early. Without a usable topic model only the free check
-runs.
+A chat answer is not checked by a model before it is delivered. A fixed rule
+reads the statements that link to a page of the run: a number, a price or a
+date that is not in the text of the linked page moves the link to a page of
+the run that holds it, and a figure no page of the run holds costs the
+statement its link. Nothing is rewritten, no note is added, and there is
+nothing to configure.
 
 When the checker belongs to the same model family as the model that writes
 a research report, the report keeps only statements backed by a verified

@@ -34,6 +34,26 @@ final class StreamChunkRelayTest extends TestCase
         self::assertSame(5, $relay->reasoningSeconds());
     }
 
+    public function testReasoningWithoutTextLeavesNoEmptyBlockInTheAnswer(): void
+    {
+        $relay = $this->relay();
+        $relay->onChunk(['type' => 'reasoning', 'content' => '']);
+        $relay->onChunk(['type' => 'content', 'content' => 'Hi']);
+        $relay->finish();
+
+        self::assertSame('Hi', $relay->responseText);
+    }
+
+    public function testReasoningWithTextStaysInFrontOfTheAnswer(): void
+    {
+        $relay = $this->relay();
+        $relay->onChunk(['type' => 'reasoning', 'content' => 'hmm']);
+        $relay->onChunk(['type' => 'content', 'content' => 'Hi']);
+        $relay->finish();
+
+        self::assertSame('<think>hmm</think>Hi', $relay->responseText);
+    }
+
     public function testNoReasoningStoresNoDuration(): void
     {
         $relay = $this->relay();

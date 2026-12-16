@@ -47,6 +47,33 @@ describe('ApprovalCard', () => {
     expect(wrapper.find('[data-testid="approval-open-context"]').exists()).toBe(false)
   })
 
+  it('names a built-in action in words and drops its raw name from the details', () => {
+    const wrapper = mountCard(
+      approval({
+        tool: 'skill:save_to_folder',
+        preview: 'save_to_folder — files: report.pdf, film.mp4, destination: nextcloud',
+      })
+    )
+    expect(wrapper.get('[data-testid="approval-title"]').text()).toBe('Save to your folder')
+    expect(wrapper.get('[data-testid="approval-preview"]').text()).toBe(
+      'files: report.pdf, film.mp4, destination: nextcloud'
+    )
+  })
+
+  it('shows no second line when the preview only repeats the action name', () => {
+    const wrapper = mountCard(approval({ tool: 'skill:save_to_folder', preview: 'save_to_folder' }))
+    expect(wrapper.get('[data-testid="approval-title"]').text()).toBe('Save to your folder')
+    expect(wrapper.find('[data-testid="approval-preview"]').exists()).toBe(false)
+  })
+
+  it('keeps the full preview for a built-in action it has no words for', () => {
+    const wrapper = mountCard(
+      approval({ tool: 'skill:unknown_thing', preview: 'unknown_thing — a: 1' })
+    )
+    expect(wrapper.find('[data-testid="approval-title"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="approval-preview"]').text()).toBe('unknown_thing — a: 1')
+  })
+
   it('keeps the line breaks of a script the person is asked to approve', () => {
     const preview = 'File work — language: python, code: for n in range(3):\n    print(n)'
     const shown = mountCard(approval({ tool: 'code_run', preview })).get(

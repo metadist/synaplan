@@ -35,6 +35,24 @@ final class McpClientConfigTest extends TestCase
         putenv(false === $this->savedGetenv ? $key : $key.'='.$this->savedGetenv);
     }
 
+    public function testAToolCallMayStayQuietForAMinuteAndAnOperatorValueIsKeptWithinBounds(): void
+    {
+        $timeout = function (?string $value): int {
+            $repo = $this->createStub(ConfigRepository::class);
+            $repo->method('getValue')->willReturn($value);
+
+            return (new McpClientConfig($repo))->nodeTimeoutSeconds();
+        };
+
+        self::assertSame(60, $timeout(null));
+        self::assertSame(200, $timeout('200'));
+        self::assertSame(300, $timeout('9999'));
+        self::assertSame(3, $timeout('0'));
+        self::assertSame(60, $timeout('1m'), 'a value that is no whole number is no timeout');
+        self::assertSame(60, $timeout('abc'));
+        self::assertSame(90, $timeout(' 90 '));
+    }
+
     public function testOAuthConnectorsDefaultOffAndSurviveAnOperatorOverride(): void
     {
         $repo = $this->createMock(ConfigRepository::class);

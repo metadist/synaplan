@@ -48,6 +48,7 @@ use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\TurnContextBlock;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -69,6 +70,9 @@ final class ChatLoopHandOverTest extends ChatLoopCase
 
     /** @var list<Message> */
     private array $removed = [];
+
+    /** @var list<Message> */
+    private array $refreshed = [];
 
     /** @var list<string> */
     private array $streamed = [];
@@ -260,12 +264,26 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertSame(self::REPLY_ID, $state->replyMessageId);
         self::assertSame('The release fixed the login.', $state->answer);
         self::assertContains($runId, $this->delivered);
+        self::assertSame($this->persisted, $this->refreshed, 'the turn reads the answer the worker may have posted, so the chat gets its title');
         self::assertSame(ChatRunEvents::STARTED, $this->statuses[0]['metadata']['event']);
         self::assertCount(1, array_filter($this->statuses, static fn (array $s): bool => ChatRunEvents::STARTED === $s['metadata']['event']), 'the run is announced once');
         self::assertContains(ChatRunEvents::TOOL_CALL, array_map(static fn (array $s): string => (string) $s['metadata']['event'], $this->statuses));
         self::assertNotContains(ChatRunEvents::TEXT, array_map(static fn (array $s): string => (string) $s['metadata']['event'], $this->statuses), 'text goes to the answer, not to the statuses');
         self::assertContains(ChatRunEvents::ENDED, $this->eventNames($runId));
         self::assertSame($runId, $this->row?->getUuid());
+    }
+
+    public function testTheRunKeepsTheOutputCeilingOfTheFirstCall(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('Done.')));
+        $turn = $this->turn();
+        $chatTurn = $this->chatTurn();
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), ['max_tokens' => 64_000], $this->options());
+        self::assertNotNull($call);
+
+        $meta = $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('Let me look.', 'web_search'), $this->stream(...), $this->progress(...));
+
+        self::assertSame(64_000, $this->stored((string) $meta[ChatRunDelivery::META])->maxOutput);
     }
 
     #[TestWith([true])]
@@ -341,6 +359,46 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertSame($this->persisted, $this->removed);
     }
 
+    /**
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('askedSearches')]
+    public function testAMessageThatAsksForASearchEndsItsPromptWithThatOrder(string $text, array $options, bool $asked): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $chatTurn = $this->chatTurn();
+        $chatTurn->message->setText($text);
+
+        $call = $this->turn()->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options($options));
+
+        self::assertNotNull($call);
+        self::assertSame($asked, str_ends_with((string) $call->messages[0]['content'], ChatLoopPrompt::SEARCH_ASKED));
+        self::assertStringNotContainsString(ChatLoopPrompt::SEARCH_ASKED, $call->basePrompt, 'only the first call carries it');
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, mixed>, bool}>
+     */
+    public static function askedSearches(): iterable
+    {
+        yield 'asked in its words' => ['Und Symfony? Suche bitte im Web nach der aktuellen LTS-Version.', [], true];
+        yield 'the web switch of the chat' => ['What changed?', ['web_search' => true], true];
+        yield 'the search command' => ['What changed?', ['force_web_search' => true], true];
+        yield 'not asked' => ['What changed?', [], false];
+        yield 'the switch off' => ['What changed?', ['web_search' => false], false];
+    }
+
+    public function testATurnWithoutTheSearchToolIsNotToldToSearch(): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $this->tools->searches = false;
+
+        $call = $this->turn()->prepare($this->chatTurn(), $this->choice(), $this->messages(), [], $this->options(['web_search' => true]));
+
+        self::assertNotNull($call);
+        self::assertStringNotContainsString(ChatLoopPrompt::SEARCH_ASKED, (string) $call->messages[0]['content']);
+    }
+
     private function turn(string $env = '1', ?ProjectTurnContext $project = null, bool $queueDown = false): ChatLoopTurn
     {
         $config = new ChatLoopConfig($this->createStub(ConfigRepository::class), $env);
@@ -400,6 +458,11 @@ final class ChatLoopHandOverTest extends ChatLoopCase
             if ($entity instanceof Message) {
                 (new \ReflectionProperty(Message::class, 'id'))->setValue($entity, self::REPLY_ID);
                 $this->persisted[] = $entity;
+            }
+        });
+        $em->method('refresh')->willReturnCallback(function (object $entity): void {
+            if ($entity instanceof Message) {
+                $this->refreshed[] = $entity;
             }
         });
         $em->method('remove')->willReturnCallback(function (object $entity): void {

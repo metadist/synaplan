@@ -74,7 +74,8 @@ final readonly class ChatRunRecords
             $state->steps,
             $state->costMicro,
             $state->end?->value,
-            $this->clock->now()->getTimestamp(),
+            // A run settled late (by the reaper) ended when its checkpoint said so, not now.
+            $state->isTerminal() && $state->updatedAt() > 0 ? $state->updatedAt() : $this->clock->now()->getTimestamp(),
         );
         if (null !== $state->notes) {
             $run->setNotes($state->notes->json());

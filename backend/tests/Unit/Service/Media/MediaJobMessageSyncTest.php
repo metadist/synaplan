@@ -16,6 +16,8 @@ use App\Service\Media\MediaJobService;
 use App\Service\Media\MediaJobTerminalEvent;
 use App\Service\Media\MediaJobUsageRecorder;
 use App\Service\Multitask\TaskPlanStore;
+use App\Service\Usage\RecordedUsage;
+use App\Service\Usage\TurnUsageRows;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -105,6 +107,35 @@ final class MediaJobMessageSyncTest extends TestCase
         self::assertSame('The run is still writing.', $message->getText());
         self::assertTrue($message->getFiles()->contains($file));
         self::assertSame([['run-job', 91]], $seen->events);
+    }
+
+    public function testAFinishedRunJobShowsWhatItCostUnderTheRunsAnswer(): void
+    {
+        [$sync] = $this->runSync();
+        $message = $this->runMessage(7, 3);
+        $message->setMeta('ai_usage_extra', (string) json_encode([['kind' => 'SORT', 'cost' => '0.002000', 'totalTokens' => 10]]));
+        $this->fileRegistrar->method('register')->willReturn(new File());
+        // Billing happens once; the second sync finds the row and adds none.
+        $this->usageRecorder->method('record')->willReturnOnConsecutiveCalls(new RecordedUsage('0.040000', '0.040000', 0, 0, 0), new RecordedUsage('0.040000', '0.040000', 0, 0, 0));
+
+        $sync->syncTerminalState($this->runJob(MediaJob::STATUS_COMPLETED));
+        $sync->syncTerminalState($this->runJob(MediaJob::STATUS_COMPLETED));
+
+        $rows = TurnUsageRows::all($message);
+        self::assertSame(['SORT', 'IMAGE'], array_column($rows, 'kind'), 'A second sync adds no second row.');
+        self::assertSame('0.040000', $rows[1]['cost']);
+        self::assertSame('run-job', $rows[1]['jobId']);
+    }
+
+    public function testARunJobOfAnotherAccountShowsNoCostOnTheirAnswer(): void
+    {
+        [$sync] = $this->runSync();
+        $message = $this->runMessage(8, 3);
+        $this->usageRecorder->method('record')->willReturn(new RecordedUsage('0.040000', '0.040000', 0, 0, 0));
+
+        $sync->syncTerminalState($this->runJob(MediaJob::STATUS_COMPLETED));
+
+        self::assertSame([], TurnUsageRows::all($message));
     }
 
     public function testARunJobNeverTouchesAMessageOfAnotherAccount(): void

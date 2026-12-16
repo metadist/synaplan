@@ -15,7 +15,6 @@ use App\Service\Chat\Loop\ChatRunSecondTry;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStatus;
 use App\Service\Chat\Loop\ChatRunWrapUp;
-use App\Service\Research\Run\ResearchModelChoice;
 
 /**
  * The two guards of a chat run (03 §1.3 and §1.4): the payer's monthly
@@ -77,9 +76,8 @@ final class ChatRunGuardsTest extends ChatLoopCase
         self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::PayerEmpty, 'de')."\n\nLooking it up.", $stored->answer);
     }
 
-    public function testARunEndedAtItsCostLimitDoesNotPayTheChecker(): void
+    public function testARunEndedAtItsCostLimitIsStillChecked(): void
     {
-        $this->checkModel = new ResearchModelChoice(91, 'other', 'other', true, true, false, null, 128_000);
         $this->tools->results['web_search'] = "[1] Changelog\nURL: https://example.com/changelog\nDescription: Release 4.2 fixed the login.\n";
         $this->model(new ScriptedChatRunModel(
             $this->search('a'),
@@ -91,7 +89,6 @@ final class ChatRunGuardsTest extends ChatLoopCase
         $this->drain();
 
         self::assertSame(ChatRunEnd::PayerEmpty, $this->stored($state->runId)->end);
-        self::assertSame([], $this->checker->users);
         self::assertContains(ChatRunEvents::CHECKED, $this->eventNames($state->runId));
     }
 

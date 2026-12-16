@@ -25,9 +25,9 @@ final readonly class JudgeClient
         return $this->fill('fact.md', ['{assertion}' => $assertion, '{report}' => $report]);
     }
 
-    public function citationPrompt(string $statement, string $quote): string
+    public function citationPrompt(string $statement, string $quote, string $context = ''): string
     {
-        return $this->fill('citation.md', ['{statement}' => $statement, '{quote}' => $quote]);
+        return $this->fill('citation.md', ['{statement}' => $statement, '{quote}' => $quote, '{context}' => '' === $context ? '(none)' : $context]);
     }
 
     /**
@@ -48,9 +48,9 @@ final readonly class JudgeClient
     /**
      * @return array{judge: string, verdict: string, tokens: int}
      */
-    public function judgeCitation(string $statement, string $quote, string $judgeKey, int $userId): array
+    public function judgeCitation(string $statement, string $quote, string $judgeKey, int $userId, string $context = ''): array
     {
-        return $this->ask($judgeKey, $this->citationPrompt($statement, $quote), ['supports', 'does_not_support'], $userId);
+        return $this->ask($judgeKey, $this->citationPrompt($statement, $quote, $context), ['supports', 'does_not_support'], $userId);
     }
 
     /**
