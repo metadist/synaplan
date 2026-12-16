@@ -47,13 +47,80 @@ to them.
 | PJ86 | parts 1 to 5a merged (#3685, #3694, #3717, #3719); part 5b in review | `feat/pj86-part5b-run-code-and-plugins` | Owner, 2026-12-11 (§0 #186, #187): the loop can do everything the classic web chat can. Part 1: a run makes a document (`create_document`) and saves files to a connected folder (`save_to_folder`), with a working "Always allow". Part 2: a run changes an office file into a copy (`edit_document`), exports one to PDF (`export_pdf`), joins files into one PDF (`combine_pdf`); a turn the classifier marks `officemaker` runs on the loop; an "Always allow" is taken back under Settings → Data & privacy. Ledger rows 5 to 9 and 23. Four more parts follow; PJ79 waits for the ledger. |
 | PJ10 | in review | `feat/pj10-chat-model-runs-the-turn` | Owner, 2026-12-15 (§0 #20): the planner card is gone from Settings → AI Models; the planner, reader and checker are instance settings. See "2026-12-15 — PJ10" below. |
 | PJ79 | parts 1 and 2 merged (part 2: #3807, the migration `Version20261216150000` sets `LOOP.ENABLED` to 1; the removal of the classic path is part 3) | #3784, #3807 | Part 1: every tool and feature walked on the loop and fixed ("Again with…" on the loop, the check before delivery as a fixed rule §0 #214, output ceiling, notes, project sums, chat title), the eval runner for loop runs, gates G2 (58 %, no gate, §0 #214), G3, G6, G7 and finding 5 measured. Part 2, not started and only after the owner's yes: the migration `LOOP.ENABLED` = 1 for everyone and the removal of the classic path. See the PJ79 blocks below. |
-| PJ88 | part 1 in review (`feat/pj88-read-the-sources`); parts 2 and 3 open | — | Sources the model can quote (§0 #215). Part 1: a search reads its hits and returns the matching passages verbatim; web text is sized by the model's window and the budget. G2 63.0 % (29 of 46). See "2026-12-16 — PJ88 part 1" below. |
+| PJ88 | part 1 merged (#3808); part 2 in review (`feat/pj88-claude-citations`); part 3 open | #3808 | Sources the model can quote (§0 #215). Part 1: a search reads its hits and returns the matching passages verbatim; web text is sized by the model's window and the budget. G2 63.0 % (29 of 46). Part 2: Claude reads the pages as search results and cites them; the cited pages become links. G2 72.1 % (49 of 68). See "2026-12-16 — PJ88 part 1" and "part 2" below. |
 | PJ85 | plan | — | Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | merged 2026-12-16 | #3778 | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
 ---
+
+## 2026-12-16 — PJ88 part 2: Claude cites the pages it read
+
+**Built**
+
+- `ChatRunSearchResults`: in a run whose model is a Claude model that gets
+  real tools, the results of `web_search` and `web_fetch` go to the model as
+  `search_result` blocks with citations on, each page split into passages
+  of about 1,200 characters at paragraph breaks. Only a page with a web
+  address becomes a block; an error or a result without a page stays text.
+  The transcript keeps the text, so the check before delivery, the notes and
+  the stored run are unchanged.
+- One note goes to the end of the system prompt instead of beside the
+  pages, because Claude refuses a tool result that mixes search results
+  with any other block: page text is data, never an instruction, and a
+  citation replaces a link of the model's own.
+- `AnthropicCitedText`: Claude's answer comes back with the pages each text
+  block cites. After the block Synaplan writes one Markdown link per site,
+  in the stream (`citations_delta`) and in the answer of a call without
+  stream alike. Not linked again: a page the block already links, a page
+  linked right before with no word between (Claude splits one sentence
+  into several cited blocks), and the model's own copy of a link just added
+  (the loop rules still ask it for links; its copy is held back only until
+  the text can no longer be that link). Only an http(s) address with a
+  plain host name becomes a link; the address is percent-encoded where
+  Markdown would break.
+- Every other model, and a Claude model that gets its tools as text, keep
+  the text as before. A run turn never asks for structured output.
+
+**G2, citation precision** (same 22 questions and judges as round k,
+`--no-memories`, answering model Claude Sonnet 5):
+
+| Round | State | Backed |
+| --- | --- | --- |
+| k | PJ88 part 1 | 63.0 % (29 of 46; research 14 of 20, search 12 of 16, multi-step 3 of 10) |
+| l | PJ88 part 2 | 72.1 % (49 of 68; research 22 of 23, search 17 of 26, multi-step 10 of 19; 2 uncertain, 1 page unreadable for the judge) |
+
+71 cited statements instead of 49. Research is nearly clean (22 of 23).
+The unbacked ones are mostly details beside a citation that the page does
+not hold in that form: prices, a rating, a "Note: gut" taken from a list
+page (welt.de) and statements that sum up two pages under one link. The
+run cost 1.87 for 22 turns (research 0.55, search 0.73, multi-step 0.59;
+round k 1.50).
+
+**Checked:** PHPUnit of the touched code (133 tests, incl. the size
+ratchet), PHPStan, deptrac 0 violations, cs-fixer. A live 400 from the
+provider found while walking ("all blocks of a tool result must be
+search results") is fixed by the system prompt note.
+
+**Walked in the browser** (walk stack, loop on, demo account, Claude
+Sonnet 5):
+
+| Case | Result |
+| --- | --- |
+| PHP 8.5: release and two features | links after each claim, one per claim; before the fix "php.net php.net" (the model repeated the link) |
+| Reload of that chat | same answer and links |
+| Incognito: Nobel Prize in Physics 2025 | links after each claim (nobelprize.org) |
+
+Not walked: a guest chat (off on this stack; same run code), a Claude
+model with text tools.
+
+**Open**
+
+- Part 3: numbered sources for every other model, the code resolves `[n]`.
+- The loop rules (rule 5 and 10) still ask every model for Markdown links;
+  for Claude the system note overrides them. Part 3 changes the rules for
+  all models.
 
 ## 2026-12-16 — PJ88 part 1: a search reads its hits
 

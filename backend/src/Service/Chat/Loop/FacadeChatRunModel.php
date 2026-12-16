@@ -23,6 +23,7 @@ use Psr\Log\LoggerInterface;
 final readonly class FacadeChatRunModel implements ChatRunModel
 {
     private const MICRO = 1_000_000;
+    private const ANTHROPIC = 'anthropic';
 
     public function __construct(
         private AiFacade $ai,
@@ -58,6 +59,10 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         };
         if ($asText) {
             $options[TextToolProtocol::OPTION] = true;
+        }
+        // Claude reads the pages as search results and cites them; the transcript keeps the text.
+        if (!$asText && self::ANTHROPIC === strtolower($provider)) {
+            $messages = ChatRunSearchResults::forClaude($messages);
         }
         if ([] !== $tools) {
             $options['tools'] = $tools;

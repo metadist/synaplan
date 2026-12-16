@@ -86,6 +86,30 @@ final class ChatRunEdgesTest extends TestCase
         $this->model($ai, true)->call($this->state('anthropic'), [], [['type' => 'function', 'function' => ['name' => 'web_search']]], 'auto');
     }
 
+    public function testClaudeReadsThePagesAsSearchResultsAndOtherModelsAsText(): void
+    {
+        $page = "Title: Report\nURL: https://example.org/report\n\nRevenue rose 12%.";
+        $messages = [
+            ['role' => 'user', 'content' => 'Revenue?'],
+            ['role' => 'tool', 'tool_call_id' => 'c1', 'name' => 'web_fetch', 'content' => $page],
+        ];
+        $sent = [];
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::exactly(2))->method('chat')
+            ->willReturnCallback(static function (array $m) use (&$sent): array {
+                $sent[] = $m[1]['content'];
+
+                return ['content' => 'ok'];
+            });
+
+        $this->model($ai, true)->call($this->state('anthropic'), $messages, [], null);
+        $this->model($ai, true)->call($this->state('openai'), $messages, [], null);
+
+        self::assertSame('search_result', $sent[0][0]['type'] ?? null);
+        self::assertSame('https://example.org/report', $sent[0][0]['source']);
+        self::assertSame($page, $sent[1], 'another model reads the page as text');
+    }
+
     public function testWithAListenerTheCallStreamsAndPassesOnlyTheVisibleText(): void
     {
         $ai = $this->createMock(AiFacade::class);
