@@ -1129,6 +1129,7 @@ class ChatController extends AbstractController
         if (!$this->iamConfig->isSharingEnabled((int) $user->getId())) {
             return $this->json(['error' => 'Chat not found'], Response::HTTP_NOT_FOUND);
         }
+
         return match (true) { // unreadable answers like missing; 403 only when readable but not usable
             $this->accessGate->decide($user, ConversationKind::KEY, (string) $chat->getId(), $needed) => null,
             $this->accessGate->decide($user, ConversationKind::KEY, (string) $chat->getId(), Permission::Read) => $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN),
