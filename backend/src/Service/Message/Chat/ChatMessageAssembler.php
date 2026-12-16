@@ -44,6 +44,7 @@ final readonly class ChatMessageAssembler
         private LoggerInterface $logger,
         private ?ContextCondenser $contextCondenser = null,
         private ?ModelContextWindow $modelContextWindow = null,
+        private ?ReplayedToolUse $toolUse = null,
     ) {
     }
 
@@ -128,6 +129,7 @@ final readonly class ChatMessageAssembler
         $includeImages = $options['include_images'] ?? false;
         $generatedImages = $this->vision->generatedImagesForVision($currentMessage, $thread, $options);
         $mediaReferences = $this->history->mediaReferences($currentMessage, $thread);
+        $toolNotes = $this->toolUse?->notes($thread) ?? [];
 
         // Earlier turns as plain role/content messages.
         foreach ($thread as $msg) {
@@ -144,6 +146,9 @@ final readonly class ChatMessageAssembler
                 $content = '' === trim($content)
                     ? $mediaReferences[$msg->getId()]
                     : $content."\n\n".$mediaReferences[$msg->getId()];
+            }
+            if ('assistant' === $role && isset($toolNotes[$msg->getId()]) && '' !== trim($content)) {
+                $content .= "\n\n".$toolNotes[$msg->getId()];
             }
 
             // For user messages in thread, include images for vision (if enabled)
@@ -185,6 +190,7 @@ final readonly class ChatMessageAssembler
         $includeImages = $options['include_images'] ?? false;
         $generatedImages = $this->vision->generatedImagesForVision($currentMessage, $thread, $options);
         $mediaReferences = $this->history->mediaReferences($currentMessage, $thread);
+        $toolNotes = $this->toolUse?->notes($thread) ?? [];
 
         // Add system message if supported (o1 models don't support it)
         if (null !== $systemPrompt) {
@@ -237,6 +243,9 @@ final readonly class ChatMessageAssembler
                 $content = '' === trim($content)
                     ? $mediaReferences[$msg->getId()]
                     : $content."\n\n".$mediaReferences[$msg->getId()];
+            }
+            if ('assistant' === $role && isset($toolNotes[$msg->getId()]) && '' !== trim($content)) {
+                $content .= "\n\n".$toolNotes[$msg->getId()];
             }
 
             // For user messages, include images as multimodal content (only if enabled)

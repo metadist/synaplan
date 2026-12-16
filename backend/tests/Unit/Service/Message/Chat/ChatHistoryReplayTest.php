@@ -6,11 +6,16 @@ namespace App\Tests\Unit\Service\Message\Chat;
 
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\RunStep;
 use App\Repository\ModelRepository;
+use App\Repository\RunStepRepository;
+use App\Service\Chat\Loop\ChatRunDelivery;
+use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\File\GeneratedImageVisionFlag;
 use App\Service\Message\Chat\ChatMessageAssembler;
 use App\Service\Message\Chat\ConversationHistoryRenderer;
+use App\Service\Message\Chat\ReplayedToolUse;
 use App\Service\Vision\VisionAttachmentEncoder;
 use App\Service\Vision\VisionModelResolver;
 use PHPUnit\Framework\TestCase;
@@ -140,7 +145,27 @@ final class ChatHistoryReplayTest extends TestCase
         self::assertStringContainsString("User provided 1 file(s):\n\nTHE-WHOLE-FILE-TEXT", $classic[0]['content']);
     }
 
-    private function assembler(): ChatMessageAssembler
+    public function testAnAnswerOfARunTellsTheModelWhichToolsItUsed(): void
+    {
+        $answer = $this->turn(2, 'OUT', self::ANSWER);
+        $answer->setMeta(ChatRunDelivery::META, '01KCRUN0000000000000000001');
+        $thread = [$this->turn(1, 'IN', 'Sag mir was zum 2. Weltkrieg'), $answer];
+
+        $steps = $this->createStub(RunStepRepository::class);
+        $steps->method('ofRunsByEvent')->willReturn([
+            new RunStep('01KCRUN0000000000000000001', 3, ChatRunEvents::TOOL_RESULT, ['tool' => 'web_search', 'failed' => false, 'args' => '{"query": "Zweiter Weltkrieg"}'], 0),
+        ]);
+        $assembler = $this->assembler(new ReplayedToolUse($steps));
+
+        foreach ([$assembler->streaming(null, $thread, $this->current(), []), $assembler->buffered(null, $thread, $this->current(), [])] as $messages) {
+            self::assertSame(
+                self::ANSWER."\n\n(For reference, not part of your reply: to write the reply above you called these tools: web_search 1×. Web searches: \"Zweiter Weltkrieg\". Links in that reply come from those results.)",
+                $messages[1]['content'],
+            );
+        }
+    }
+
+    private function assembler(?ReplayedToolUse $toolUse = null): ChatMessageAssembler
     {
         $catalog = $this->createStub(ConversationFileCatalog::class);
 
@@ -148,6 +173,7 @@ final class ChatHistoryReplayTest extends TestCase
             new VisionAttachmentEncoder('/tmp/uploads', $catalog, $this->createStub(GeneratedImageVisionFlag::class), $this->createStub(ModelRepository::class), $this->createStub(VisionModelResolver::class), new NullLogger()),
             new ConversationHistoryRenderer($catalog),
             new NullLogger(),
+            toolUse: $toolUse,
         );
     }
 }

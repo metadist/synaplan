@@ -63,6 +63,33 @@ class RunStepRepository extends ServiceEntityRepository
     }
 
     /**
+     * The steps of one kind of several runs, in the order they happened.
+     *
+     * @param list<string> $runIds
+     *
+     * @return list<RunStep>
+     */
+    public function ofRunsByEvent(array $runIds, string $event): array
+    {
+        if ([] === $runIds) {
+            return [];
+        }
+
+        /** @var list<RunStep> $steps */
+        $steps = $this->createQueryBuilder('s')
+            ->where('s.runId IN (:runs)')
+            ->andWhere('s.event = :event')
+            ->setParameter('runs', array_values(array_unique($runIds)), ArrayParameterType::STRING)
+            ->setParameter('event', $event)
+            ->orderBy('s.runId', 'ASC')
+            ->addOrderBy('s.seq', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $steps;
+    }
+
+    /**
      * @param list<string> $runIds
      */
     public function deleteForRuns(array $runIds): int
