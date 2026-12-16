@@ -42,7 +42,9 @@ const primary = computed(() => (cited.value.length > 0 ? cited.value : props.sou
 const others = computed(() =>
   cited.value.length > 0 ? props.sources.filter((source) => !citedNumbers.value.has(source.n)) : []
 )
-const visible = computed(() => (showAll.value ? [...primary.value, ...others.value] : primary.value))
+const visible = computed(() =>
+  showAll.value ? [...primary.value, ...others.value] : primary.value
+)
 
 const toggle = async (source: RagSourceRef) => {
   if (openId.value === source.chunkId) {
