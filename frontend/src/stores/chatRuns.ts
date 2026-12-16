@@ -511,11 +511,22 @@ function createIncognitoSteps(book: RunBook, follower: ReturnType<typeof createR
     }
   }
 
-  async function showEndedIncognito(id: string): Promise<void> {
+  /**
+   * The run reports its end before it has stored its last state: a view
+   * read that early still works and lacks the last files. It is read again
+   * until it has ended.
+   */
+  async function showEndedIncognito(id: string, tries = 0): Promise<void> {
     try {
       const view = await runSource(true).show(id)
       book.mark(book.adopt(view))
       await showIncognitoAnswer(book.runOfLocalMessage.value, view)
+      if (isLive(view.status)) {
+        setTimeout(
+          () => void showEndedIncognito(id, tries + 1),
+          Math.min(FOLLOW_MAX_MS, FOLLOW_MS * (1 + tries))
+        )
+      }
     } catch {
       // The session ended meanwhile: there is nothing left to show.
     }

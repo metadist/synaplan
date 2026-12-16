@@ -92,8 +92,10 @@ budget ends a run. PJ10 is in review (§0 #20, `STATUS.md`, "PJ10"): the
 planner card is gone and the planner, reader and checker are instance
 settings. Reading and checking then lost their own model (§0 #212,
 `STATUS.md`, "reading and checking on the topic model"): both use the
-"Choosing a topic" model, and the loop checks every cited statement with it.
-Next: PJ79 → PJ85, then PJ53.
+"Choosing a topic" model. Since §0 #214 (PJ79) the loop's check before
+delivery asks no model: a fixed rule on figures moves or drops a link
+(03 §3.2); only research still checks with the topic model.
+Next: PJ79 → PJ88 (sources the model can quote, §0 #215) → PJ85, then PJ53.
 One pull request per part unless the owner says to put it into an open
 one. Briefs: `04_sprints.md`.
 
@@ -1154,9 +1156,10 @@ einer zweiten Sitzung und wurde hier nicht gegengelesen.
   Einheit, Handler, Reap-Policy, Reaper, Starter, Reader, Auslieferung). Seit PJ5b:
   `ChatLoopGate` (wer auf den Loop darf), `ChatLoopTurn` (erster Aufruf, Übergabe),
   `ChatRunTail` (Stream folgt dem Lauf), `ConnectedToolCatalog`. Seit PJ5c:
-  `ChatRunCheck` (Check vor der Auslieferung), `ChatRunSources`, `ChatRunCheckNote`,
-  `TopicChatRunCheckModel` (§0 #212); die Urteilsregeln teilt Research über
-  `Service/Research/Run/Stage/CheckVerdicts`. Seit PJ6: `ChatRunCostLimit`
+  `ChatRunCheck` (Check vor der Auslieferung), `ChatRunSources`; seit PJ79 (§0 #214)
+  dazu `ChatRunFigures` (Zahlen, Preise, Daten) und `ChatRunUnbackedLinks` (Link
+  umsetzen oder entfernen). `ChatRunCheckNote`, `ChatRunCheckModel` und
+  `TopicChatRunCheckModel` gibt es nicht mehr. Seit PJ6: `ChatRunCostLimit`
   (Anteil der Person, `BCONFIG` Owner = Person, `LOOP.RUN_COST_PERCENT`),
   `ChatRunCostGuard`, `ChatRunStallDetector`, `ChatRunWrapUp`, `ChatRunLoopLimits`;
   Einstellung `ChatRunLimitController` (`/api/v1/config/chat-run-limit`) und
@@ -1210,8 +1213,9 @@ Fehlercodes: 401, 404 (`feature_not_configured`), 409 (Limit/Speicher), 422, 429
   (`ChatRunState::$said`), danach die Antwort nur, wenn sie nicht gestreamt kam.
 - **PJ5c (Owner, 2026-11-20):** der Check entfernt nichts aus der schon gestreamten
   Antwort; ein Hinweis darunter nennt die Aussagen, die die gelesenen Seiten nicht
-  belegen. Seit §0 #212 prüft das Modell unter „Choosing a topic“ jede zitierte
-  Aussage, ohne Obergrenze an Aufrufen und ohne Familienregel.
+  belegen. Überholt durch §0 #213 und #214 (PJ79): kein Hinweis mehr, kein Modell
+  prüft; eine feste Regel setzt den Link auf die Seite des Laufs, die die Zahl
+  nennt, oder nimmt ihn weg (03 §3.2).
 - **PJ6 (Owner, 2026-11-20):** das Kostenlimit setzt die Person, nicht der Admin,
   als Anteil ihres Monatsbudgets (5/10/20/25/50/100 %, Standard 10 %); nie mehr als
   das Budget. Kein Token-Limit für Modelle ohne Preis. Kreiserkennung 3/6/5.

@@ -14,8 +14,8 @@ use App\Repository\ConfigRepository;
  *     (per-user row overrides global row overrides built-in default OFF).
  *   - OAUTH_CONNECTORS_ENABLED — admin gate for OAuth consent (Notion,
  *     Higgsfield, any RFC-9728 remote MCP). Seeded OFF.
- *   - NODE_TIMEOUT   — per-call hard timeout in seconds (global only,
- *     clamped; a slow server degrades one call, never the turn).
+ *   - NODE_TIMEOUT   — the quiet time one call may have, in seconds
+ *     (global only, 3–300; a slow server degrades one call, never the turn).
  *   - OIDC_CLOUD_MCP_URL — the paired cloud's MCP address, used when
  *     PLATFORM_LINKS_OIDC_CLOUD_MCP_URL is empty. Read on each call.
  */
@@ -36,7 +36,15 @@ final readonly class McpClientConfig
 
     private const DEFAULT_CLIENT_ENABLED = false;
     private const DEFAULT_OAUTH_CONNECTORS_ENABLED = false;
-    private const DEFAULT_NODE_TIMEOUT = 15;
+    /**
+     * A tool call runs in a worker, not in the request a person waits on, and
+     * a server that thinks before it answers (a wiki that writes its answer)
+     * sends nothing for half a minute. The timeout is the quiet time a call
+     * may have, so it only cuts off a server that stopped answering.
+     */
+    private const DEFAULT_NODE_TIMEOUT = 60;
+    private const MIN_NODE_TIMEOUT = 3;
+    private const MAX_NODE_TIMEOUT = 300;
 
     public function __construct(
         private ConfigRepository $configRepository,
@@ -121,7 +129,7 @@ final readonly class McpClientConfig
         $value = $this->configRepository->getValue(0, self::CONFIG_GROUP, self::KEY_NODE_TIMEOUT);
         $n = null !== $value ? (int) $value : self::DEFAULT_NODE_TIMEOUT;
 
-        return max(3, min(120, $n));
+        return max(self::MIN_NODE_TIMEOUT, min(self::MAX_NODE_TIMEOUT, $n));
     }
 
     private function toBool(string $value): bool

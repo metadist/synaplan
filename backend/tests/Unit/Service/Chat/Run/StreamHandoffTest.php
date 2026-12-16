@@ -16,6 +16,7 @@ use App\Service\Chat\Run\StreamJobGuard;
 use App\Service\Chat\Run\StreamPumpConfig;
 use App\Service\Chat\Stream\AttachToken;
 use App\Service\Chat\Stream\RelayProof;
+use App\Service\Chat\Stream\StreamAgain;
 use App\Service\Chat\Stream\StreamCaller;
 use App\Service\Chat\Stream\StreamTurnOptions;
 use App\Service\Chat\Stream\StreamTurnRequest;
@@ -155,6 +156,34 @@ final class StreamHandoffTest extends TestCase
         self::assertStringContainsString('"chunk":"Hi"', $written);
         self::assertStringContainsString('"status":"complete"', $written);
         self::assertStringNotContainsString(PumpFrames::DID_NOT_START, $written);
+    }
+
+    public function testAQueuedAgainStillLeavesOutTheAnswerItReplaces(): void
+    {
+        $user = new User();
+        $turn = new StreamTurnRequest(
+            caller: new StreamCaller($user, 'en', null),
+            chatId: '12',
+            trackId: 99,
+            input: new StreamUserInput('Hello', [], null, null),
+            options: new StreamTurnOptions(modelId: '53', again: new StreamAgain(41)),
+        );
+
+        $restored = ChatTurnJob::restore(ChatTurnJob::payload($turn, 'run-9'), $user);
+
+        self::assertNotNull($restored);
+        self::assertTrue($restored->options->isAgain());
+        self::assertSame(41, $restored->options->again?->replaces, 'a queued "Again" read the old answer back into its history');
+
+        $plain = ChatTurnJob::restore(ChatTurnJob::payload(new StreamTurnRequest(
+            caller: new StreamCaller($user, 'en', null),
+            chatId: '12',
+            trackId: 99,
+            input: new StreamUserInput('Hello', [], null, null),
+            options: new StreamTurnOptions(),
+        ), 'run-10'), $user);
+        self::assertNotNull($plain);
+        self::assertFalse($plain->options->isAgain());
     }
 
     public function testAChatTurnRoundTripsWithoutAKey(): void

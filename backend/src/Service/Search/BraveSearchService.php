@@ -43,6 +43,39 @@ final readonly class BraveSearchService
     }
 
     /**
+     * The query of one search, with normalised values. Symfony HttpClient encodes them.
+     *
+     * @param array<string, mixed> $options
+     *
+     * @return array<string, mixed>
+     */
+    private function queryParams(string $query, array $options, string $country, string $searchLang, string $uiLang): array
+    {
+        $params = [
+            'q' => $query, // Symfony HttpClient will encode this
+            'count' => $options['count'] ?? $this->defaultCount,
+            'country' => $country,
+            'search_lang' => $searchLang,
+            'ui_lang' => $uiLang,
+            // More text of each page, on the plans that include it; other plans ignore it.
+            'extra_snippets' => 'true',
+        ];
+
+        // Optional parameters
+        if (isset($options['safesearch'])) {
+            $params['safesearch'] = $options['safesearch']; // off, moderate, strict
+        }
+        if (isset($options['freshness'])) {
+            $params['freshness'] = $options['freshness']; // pd (past day), pw (past week), pm (past month), py (past year)
+        }
+        if (isset($options['offset'])) {
+            $params['offset'] = $options['offset'];
+        }
+
+        return $params;
+    }
+
+    /**
      * Check if Brave Search is enabled and configured.
      */
     public function isEnabled(): bool
@@ -88,26 +121,7 @@ final readonly class BraveSearchService
         ]);
 
         try {
-            // Build query parameters with normalized values
-            // URL-encode the query to handle special characters (umlauts, etc.)
-            $params = [
-                'q' => $query, // Symfony HttpClient will encode this
-                'count' => $options['count'] ?? $this->defaultCount,
-                'country' => $country,
-                'search_lang' => $searchLang,
-                'ui_lang' => $uiLang,
-            ];
-
-            // Optional parameters
-            if (isset($options['safesearch'])) {
-                $params['safesearch'] = $options['safesearch']; // off, moderate, strict
-            }
-            if (isset($options['freshness'])) {
-                $params['freshness'] = $options['freshness']; // pd (past day), pw (past week), pm (past month), py (past year)
-            }
-            if (isset($options['offset'])) {
-                $params['offset'] = $options['offset'];
-            }
+            $params = $this->queryParams($query, $options, $country, $searchLang, $uiLang);
 
             $this->logger->info('🔍 Brave Search: Making API request', [
                 'url' => $this->apiUrl.'/web/search',

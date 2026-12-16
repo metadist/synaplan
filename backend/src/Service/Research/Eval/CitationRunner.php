@@ -16,7 +16,7 @@ use Random\Randomizer;
  * Until people have labelled the sample and the judges reach Cohen's kappa
  * 0.7 (06 §4), the numbers are a signal and gate nothing.
  *
- * @phpstan-type CitationPair array{pair: string, arm: string, item: string, run: int, statement: string, refs: list<string>, status: string, passage: string, votes: array<string, string>, verdict: string}
+ * @phpstan-type CitationPair array{pair: string, arm: string, item: string, run: int, statement: string, context: string, refs: list<string>, status: string, passage: string, votes: array<string, string>, verdict: string}
  */
 final readonly class CitationRunner
 {
@@ -75,6 +75,7 @@ final readonly class CitationRunner
                         'item' => $answer['id'],
                         'run' => $answer['run'],
                         'statement' => $statement['statement'],
+                        'context' => $statement['context'],
                         'refs' => $statement['refs'],
                         'status' => $found['status'],
                         'passage' => $found['passage'],
@@ -119,13 +120,13 @@ final readonly class CitationRunner
     }
 
     /**
-     * @param array{statement: string, passage: string} $pair
-     * @param array<string, int>                        $tokens
+     * @param array{statement: string, passage: string, context: string} $pair
+     * @param array<string, int>                                         $tokens
      */
     private function vote(array $pair, string $key, int $userId, array &$tokens): string
     {
         try {
-            $answer = $this->judges->judgeCitation($pair['statement'], $pair['passage'], $key, $userId);
+            $answer = $this->judges->judgeCitation($pair['statement'], $pair['passage'], $key, $userId, $pair['context']);
         } catch (\Throwable) {
             return 'judge_error';
         }

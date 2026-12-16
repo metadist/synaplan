@@ -84,6 +84,15 @@
     "answerReady": "Respuesta lista",
     "run": {
       "working": "Trabajando",
+      "now": {
+        "search": "Buscando…",
+        "read": "Leyendo…",
+        "make": "Creando un archivo…",
+        "media": "Iniciando una imagen, un vídeo o audio…",
+        "send": "Enviando…",
+        "code": "Ejecutando código…",
+        "tool": "Usando una herramienta…"
+      },
       "needsYou": "Te está esperando",
       "makingMedia": "Creando imágenes, vídeos o audio",
       "stopFailed": "No se pudo detener la ejecución. Inténtalo de nuevo.",
@@ -122,6 +131,7 @@
       },
       "thought": "Pensó {duration}",
       "explored": "Exploró",
+      "worked": "Trabajó en",
       "did": {
         "web_search": "Buscó en la web",
         "web_fetch": "Leyó la página",
@@ -131,6 +141,27 @@
         "query_table": "Calculó una tabla",
         "conversation_search": "Buscó en este chat",
         "tool_search": "Buscó herramientas",
+        "search_mail": "Buscó en tu correo",
+        "create_image": "Creó una imagen",
+        "create_video": "Creó un vídeo",
+        "create_speech": "Creó audio de voz",
+        "create_document": "Creó",
+        "edit_document": "Cambió una copia:",
+        "export_pdf": "Creó",
+        "combine_pdf": "Combinó en",
+        "wait_for_media": "Esperó a los archivos multimedia",
+        "run_code": "Ejecutó código",
+        "code_execution": "Ejecutó código",
+        "analyze_image": "Miró la imagen",
+        "add_to_knowledge": "Añadió a tu conocimiento",
+        "add_to_calendar": "Creó una entrada de calendario",
+        "share_link": "Creó un enlace público",
+        "send_mail": "Envió un correo",
+        "save_to_folder": "Guardó en tu carpeta",
+        "fetch_from_folder": "Trajo de tu carpeta",
+        "save_to_notion": "Guardó en Notion",
+        "send_to_platform": "Envió a tu nube",
+        "connected_tools": "Revisó tus herramientas conectadas",
         "tool": "Ejecutó"
       },
       "count": {
@@ -138,7 +169,9 @@
         "page": "{count} página | {count} páginas",
         "file": "{count} archivo | {count} archivos",
         "table": "{count} cálculo | {count} cálculos",
-        "app": "{count} herramienta | {count} herramientas"
+        "app": "{count} herramienta | {count} herramientas",
+        "made": "{count} archivo nuevo | {count} archivos nuevos",
+        "failed": "{count} fallido | {count} fallidos"
       },
       "table": {
         "contains": "{column} contiene {value}",
@@ -1168,7 +1201,17 @@
     },
     "openTasks": "Abrir tareas",
     "onConnection": "En {connection}",
-    "changePermission": "Cambiar permiso"
+    "changePermission": "Cambiar permiso",
+    "skillTitle": {
+      "email_me": "Enviar un correo",
+      "save_to_folder": "Guardar en tu carpeta",
+      "save_to_notion": "Guardar en Notion",
+      "calendar_event": "Añadir a tu calendario",
+      "share_link": "Crear un enlace público",
+      "send_to_platform": "Enviar a una plataforma conectada",
+      "outbound_webhook": "Enviar a un webhook",
+      "mcp_action": "Cambiar datos en una app conectada"
+    }
   },
   "knowledgeSources": {
     "title": "Fuentes",

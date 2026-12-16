@@ -11,6 +11,10 @@ namespace App\Service\Chat\Loop;
  * Deltas are gathered into small pieces to keep the log short. What was
  * passed on is added to `$state->said`: the answer stored at the end starts
  * with exactly what the person already saw, so a reload shows the same text.
+ *
+ * A model that thinks in its text (`<think>…</think>`, as gpt-oss or Qwen
+ * through some gateways do) keeps that out of both: the thinking is not the
+ * answer, and a tag cut between two deltas is held until it is whole.
  */
 final class ChatRunSpeaker
 {
@@ -20,7 +24,18 @@ final class ChatRunSpeaker
     /** The most a run says; beyond it nothing more is streamed or kept. */
     public const MAX_SAID = 100_000;
 
+    private const OPEN = '<think>';
+    private const CLOSE = '</think>';
+
     private string $buffer = '';
+
+    /** Text not yet sorted into answer or thinking: it may end in part of a tag. */
+    private string $raw = '';
+
+    private bool $thinking = false;
+
+    /** After a thinking block the white space that follows it is not the answer either. */
+    private bool $afterThinking = false;
 
     private bool $spoke = false;
 
@@ -31,6 +46,11 @@ final class ChatRunSpeaker
     }
 
     public function __invoke(string $delta): void
+    {
+        $this->say($this->visible($delta));
+    }
+
+    private function say(string $delta): void
     {
         if ('' === $delta) {
             return;
@@ -53,7 +73,62 @@ final class ChatRunSpeaker
     /** Sends what is left; call it once the model call returned or failed. */
     public function close(): void
     {
+        // A tag that never became whole was text; a block that never closed was thinking.
+        $rest = $this->thinking ? '' : $this->raw;
+        $this->raw = '';
+        $this->say($this->afterThinking ? ltrim($rest) : $rest);
         $this->flush();
+    }
+
+    /** The part of the text gathered so far that is answer and can no longer turn into a tag. */
+    private function visible(string $delta): string
+    {
+        $this->raw .= $delta;
+        $out = '';
+        while ('' !== $this->raw) {
+            $tag = $this->thinking ? self::CLOSE : self::OPEN;
+            $at = stripos($this->raw, $tag);
+            if (false !== $at) {
+                if (!$this->thinking) {
+                    $out .= $this->answer(substr($this->raw, 0, $at));
+                }
+                $this->raw = substr($this->raw, $at + \strlen($tag));
+                $this->thinking = !$this->thinking;
+                $this->afterThinking = !$this->thinking;
+                continue;
+            }
+            $keep = self::partialTag($this->raw, $tag);
+            $ready = substr($this->raw, 0, \strlen($this->raw) - $keep);
+            $this->raw = substr($this->raw, \strlen($ready));
+            if (!$this->thinking) {
+                $out .= $this->answer($ready);
+            }
+            break;
+        }
+
+        return $out;
+    }
+
+    private function answer(string $text): string
+    {
+        if ($this->afterThinking) {
+            $text = ltrim($text);
+            $this->afterThinking = '' === $text;
+        }
+
+        return $text;
+    }
+
+    /** How many bytes at the end of the text could be the start of the tag. */
+    private static function partialTag(string $text, string $tag): int
+    {
+        for ($n = min(\strlen($tag) - 1, \strlen($text)); $n > 0; --$n) {
+            if (0 === strncasecmp(substr($text, -$n), $tag, $n)) {
+                return $n;
+            }
+        }
+
+        return 0;
     }
 
     /** Caps a text the run says without a model call, such as the first answer made in the request. */

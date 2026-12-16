@@ -170,6 +170,47 @@ describe('incognito runs in the run store', () => {
     expect(runs.cards[RUN].status).toBe('completed')
   })
 
+  it('reads a run again that reports its end before it stored its last picture', async () => {
+    vi.useFakeTimers()
+    const picture = {
+      id: 9,
+      filename: 'a.png',
+      path: 'p/a.png',
+      size: 3,
+      type: 'image',
+      mime: 'image/png',
+    }
+    const document = {
+      id: 8,
+      filename: 'a.pdf',
+      path: 'p/a.pdf',
+      size: 3,
+      type: 'pdf',
+      mime: 'application/pdf',
+    }
+    incognitoApi.fetchIncognitoRun
+      .mockResolvedValueOnce(view({ status: 'running', files: [document] }))
+      .mockResolvedValue(view({ status: 'completed', answer: 'Done.', files: [document, picture] }))
+    const runs = started()
+
+    runs.ingestStream(
+      'local-1',
+      undefined,
+      { run_id: RUN, event: 'run.ended', status: 'completed' },
+      true
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    expect(history.messages[0].files?.map((file) => file.id)).toEqual([8])
+
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(history.messages[0].files?.map((file) => file.id)).toEqual([8, 9])
+    expect(session.registerFile).toHaveBeenCalledWith(9)
+    expect(runs.cards[RUN].status).toBe('completed')
+    await vi.advanceTimersByTimeAsync(20000)
+    expect(incognitoApi.fetchIncognitoRun).toHaveBeenCalledTimes(2)
+  })
+
   it('asks nothing more when a stored run ends in its stream', () => {
     const runs = useChatRunsStore()
     runs.ingestStream('stored-1', 7, { run_id: NEXT, event: 'run.ended', status: 'completed' })

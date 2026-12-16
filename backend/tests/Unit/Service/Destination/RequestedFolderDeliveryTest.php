@@ -71,6 +71,53 @@ final class RequestedFolderDeliveryTest extends TestCase
         @rmdir($dir);
     }
 
+    /**
+     * The result names every file that was saved, and every one that was not,
+     * so the answer never claims a file reached the folder when it did not.
+     */
+    public function testNamesEverySavedAndEveryMissedFile(): void
+    {
+        $connection = $this->connection(7, 'nextcloud-Ordner (admin)');
+        $provider = new class implements DestinationProvider {
+            public function id(): string
+            {
+                return 'webdav';
+            }
+
+            public function send(ShareableFile $file, array $params): DestinationResult
+            {
+                return 'broken.mp4' === $file->name
+                    ? DestinationResult::failure(\App\Service\Destination\DestinationFailureCode::Unreachable)
+                    : DestinationResult::success('Synaplan/'.$file->name);
+            }
+        };
+
+        $dir = sys_get_temp_dir().'/folder_delivery_'.uniqid();
+        mkdir($dir, 0777, true);
+        foreach (['report.pdf', 'film.mp4', 'broken.mp4'] as $name) {
+            file_put_contents($dir.'/'.$name, 'x');
+        }
+
+        $result = $this->delivery([$connection], $provider)->send(1, [
+            ['path' => $dir.'/report.pdf', 'name' => 'report.pdf'],
+            ['path' => $dir.'/film.mp4', 'name' => 'film.mp4'],
+            ['path' => $dir.'/broken.mp4', 'name' => 'broken.mp4'],
+            ['path' => $dir.'/gone.png', 'name' => 'gone.png'],
+        ]);
+
+        self::assertTrue($result['ok']);
+        self::assertSame(2, $result['sent']);
+        self::assertSame(
+            'Saved 2 files to nextcloud: Synaplan/report.pdf, Synaplan/film.mp4. Not saved: broken.mp4, gone.png (unreachable).',
+            $result['message'],
+        );
+
+        foreach (['report.pdf', 'film.mp4', 'broken.mp4'] as $name) {
+            @unlink($dir.'/'.$name);
+        }
+        @rmdir($dir);
+    }
+
     public function testResolvesTheNamedFolderChannel(): void
     {
         $nextcloud = $this->connection(7, 'nextcloud-Ordner (admin)', ['channel' => 'nextcloud']);

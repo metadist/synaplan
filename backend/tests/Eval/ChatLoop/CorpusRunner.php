@@ -6,8 +6,12 @@ namespace App\Tests\Eval\ChatLoop;
 
 /**
  * Sends corpus turns to a stack the way the web client does and measures
- * each one. A research run that waits for the person gets "you decide", so
- * a run measures the work and not the waiting.
+ * each one. A research run or chat run that waits for the person gets "you
+ * decide", so a run measures the work and not the waiting.
+ *
+ * A chat run's cost is what the account was charged while the turn ran: the
+ * run does not report its own spend on the stream. Work the server queues
+ * after the answer (memory, the chat summary) may land in the next turn.
  */
 final class CorpusRunner
 {
@@ -161,6 +165,7 @@ final class CorpusRunner
         $started = ($this->clock)();
         $meter = new TurnMeter($turn, $started);
         $fileIds = [];
+        $chargedBefore = $this->chargedToday();
         try {
             foreach ($turn->files as $name) {
                 $fileIds[] = $this->stack->attach(ChatLoopCorpus::fixturePath($name));
@@ -172,6 +177,8 @@ final class CorpusRunner
                 $meter->event($event, ($this->clock)());
             }
             $this->followResearch($meter, $started);
+            $this->followChatRun($meter, $started, $chatId);
+            $this->readStoredAnswer($meter, $chatId);
         } catch (\Throwable $e) {
             // A dropped connection or a timeout: the turn has no terminal
             // result, and the reason says why.
@@ -182,6 +189,14 @@ final class CorpusRunner
         if (null !== $runId) {
             // Nobody reads this run any more; it must not keep spending.
             $this->remove('research run '.$runId.' (still running)', fn () => $this->stack->cancelResearch($runId));
+        }
+        $chatRunId = $meter->openChatRun();
+        if (null !== $chatRunId) {
+            $this->remove('chat run '.$chatRunId.' (still running)', fn () => $this->stack->stopChatRun($chatRunId));
+        }
+        $chargedAfter = $meter->handedToChatRun() ? $this->chargedToday() : null;
+        if (null !== $chargedBefore && null !== $chargedAfter) {
+            $meter->charged($chargedAfter - $chargedBefore);
         }
         if (!$this->keepChats) {
             foreach ($fileIds as $fileId) {
@@ -237,6 +252,73 @@ final class CorpusRunner
             }
             $this->decideForThePerson($runId, $run);
             ($this->sleep)($this->pollSeconds);
+        }
+    }
+
+    /**
+     * Reads a chat run the stream stopped following, until it ends. A run
+     * that asks gets "you decide"; a run that waits for an approval cannot
+     * go on without the person and is stopped.
+     */
+    /**
+     * A run's check may correct or unlink its answer after the text streamed,
+     * so the turn is judged by the answer the chat kept, also when the stream
+     * itself carried the run's end.
+     */
+    private function readStoredAnswer(TurnMeter $meter, int $chatId): void
+    {
+        $runId = $meter->chatRunId();
+        if (null === $runId || !$meter->needsStoredAnswer() || null !== $meter->openChatRun()) {
+            return;
+        }
+        $messageId = $this->stack->chatRun($runId)['messageId'] ?? null;
+        if (\is_int($messageId)) {
+            $meter->storedAnswer((string) $this->stack->messageText($chatId, $messageId));
+        }
+    }
+
+    private function followChatRun(TurnMeter $meter, float $started, int $chatId): void
+    {
+        while (null !== ($runId = $meter->openChatRun())) {
+            if (($this->clock)() - $started > $this->turnTimeoutSeconds) {
+                $meter->unreachable('The chat run '.$runId.' was still working after '.$this->turnTimeoutSeconds.' s.');
+
+                return;
+            }
+            $meter->chatRunLog($this->stack->chatRunEvents($runId, $meter->chatRunSeq()));
+            $run = $this->stack->chatRun($runId);
+            if ($meter->chatRun($run)) {
+                $messageId = $run['messageId'] ?? null;
+                if (\is_int($messageId)) {
+                    $meter->storedAnswer((string) $this->stack->messageText($chatId, $messageId));
+                }
+
+                return;
+            }
+            if ('waiting_for_you' === ($run['status'] ?? null)) {
+                $open = [];
+                foreach (\is_array($run['questions'] ?? null) ? $run['questions'] : [] as $question) {
+                    if (\is_array($question) && \is_string($question['id'] ?? null)) {
+                        $open[] = $question['id'];
+                    }
+                }
+                if ([] === $open) {
+                    $meter->unreachable('The chat run '.$runId.' waits for the person ('.(\is_string($run['waitReason'] ?? null) ? $run['waitReason'] : 'no reason').').');
+
+                    return;
+                }
+                $this->stack->leaveQuestionsToTheRun($runId, $open);
+            }
+            ($this->sleep)($this->pollSeconds);
+        }
+    }
+
+    private function chargedToday(): ?float
+    {
+        try {
+            return $this->stack->chargedToday();
+        } catch (\Throwable) {
+            return null;
         }
     }
 

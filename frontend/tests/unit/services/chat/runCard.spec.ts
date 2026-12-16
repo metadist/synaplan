@@ -40,6 +40,23 @@ describe('run card events', () => {
     ])
   })
 
+  it('knows which tool runs now, and forgets it once its result came or the run waits', () => {
+    const card = cardAfter([
+      ['tool.call', { tool: 'web_search' }],
+      ['tool.call', { tool: 'send_mail' }],
+      ['tool.result', { tool: 'web_search' }],
+    ])
+    expect(card.calling).toEqual(['send_mail'])
+
+    applyRunEvent(card, { event: 'run.waiting', data: { reason: 'approval' } }, NOW)
+    expect(card.calling).toEqual([])
+    applyRunEvent(card, { event: 'run.resumed', data: { decision: 'approved' } }, NOW)
+    applyRunEvent(card, { event: 'tool.call', data: { tool: 'send_mail' } }, NOW)
+    expect(card.calling).toEqual(['send_mail'])
+    applyRunEvent(card, { event: 'run.ended', data: { status: 'completed' } }, NOW)
+    expect(card.calling).toEqual([])
+  })
+
   it('counts steps and never backwards', () => {
     const card = cardAfter([
       ['step', { step: 3 }],

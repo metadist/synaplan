@@ -79,6 +79,15 @@
     "answerReady": "Antwort fertig",
     "run": {
       "working": "Arbeitet",
+      "now": {
+        "search": "Sucht…",
+        "read": "Liest…",
+        "make": "Erstellt eine Datei…",
+        "media": "Startet ein Bild, einen Film oder Sprache…",
+        "send": "Sendet…",
+        "code": "Führt Code aus…",
+        "tool": "Nutzt ein Tool…"
+      },
       "needsYou": "Wartet auf dich",
       "makingMedia": "Erstellt Bilder, Filme oder Sprache",
       "stopFailed": "Der Lauf konnte nicht gestoppt werden. Versuch es noch einmal.",
@@ -117,6 +126,7 @@
       },
       "thought": "Nachgedacht {duration}",
       "explored": "Erkundet",
+      "worked": "Gearbeitet an",
       "did": {
         "web_search": "Web durchsucht",
         "web_fetch": "Seite gelesen",
@@ -126,6 +136,27 @@
         "query_table": "Tabelle berechnet",
         "conversation_search": "Diesen Chat durchsucht",
         "tool_search": "Nach Werkzeugen gesucht",
+        "search_mail": "Deine Mails durchsucht",
+        "create_image": "Bild erstellt",
+        "create_video": "Video erstellt",
+        "create_speech": "Sprache erstellt",
+        "create_document": "Erstellt",
+        "edit_document": "Kopie geändert:",
+        "export_pdf": "Erstellt",
+        "combine_pdf": "Zusammengeführt zu",
+        "wait_for_media": "Auf die Medien gewartet",
+        "run_code": "Code ausgeführt",
+        "code_execution": "Code ausgeführt",
+        "analyze_image": "Bild angesehen",
+        "add_to_knowledge": "Zu deinem Wissen hinzugefügt",
+        "add_to_calendar": "Kalendereintrag erstellt",
+        "share_link": "Öffentlichen Link erstellt",
+        "send_mail": "Mail gesendet",
+        "save_to_folder": "In deinem Ordner gespeichert",
+        "fetch_from_folder": "Aus deinem Ordner geholt",
+        "save_to_notion": "In Notion gespeichert",
+        "send_to_platform": "In deine Cloud gesendet",
+        "connected_tools": "Deine verbundenen Tools angesehen",
         "tool": "Ausgeführt"
       },
       "count": {
@@ -133,7 +164,9 @@
         "page": "{count} Seite | {count} Seiten",
         "file": "{count} Datei | {count} Dateien",
         "table": "{count} Berechnung | {count} Berechnungen",
-        "app": "{count} Tool | {count} Tools"
+        "app": "{count} Tool | {count} Tools",
+        "made": "{count} neue Datei | {count} neue Dateien",
+        "failed": "{count} fehlgeschlagen"
       },
       "table": {
         "contains": "{column} enthält {value}",
@@ -1225,7 +1258,17 @@
     },
     "openTasks": "Aufgaben öffnen",
     "onConnection": "Auf {connection}",
-    "changePermission": "Berechtigung ändern"
+    "changePermission": "Berechtigung ändern",
+    "skillTitle": {
+      "email_me": "E-Mail senden",
+      "save_to_folder": "In deinem Ordner speichern",
+      "save_to_notion": "In Notion speichern",
+      "calendar_event": "In deinen Kalender eintragen",
+      "share_link": "Öffentlichen Link erstellen",
+      "send_to_platform": "An eine verbundene Plattform senden",
+      "outbound_webhook": "An einen Webhook senden",
+      "mcp_action": "Daten in einer verbundenen App ändern"
+    }
   },
   "knowledgeSources": {
     "title": "Quellen",

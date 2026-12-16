@@ -21,6 +21,12 @@ use App\Service\Tool\Execution\ToolLimits;
  */
 final readonly class ChatRunStep
 {
+    /**
+     * The note after the run's own wait. What the model wrote before it was
+     * streamed and stays in the answer, so the answer after it only adds.
+     */
+    public const MEDIA_ENDED = "The pictures, films and speech you started have ended. Use them for the person's request if it needs them, then answer. The person already read what you wrote before this: add only what is new, never repeat it, and no line that the files are ready now or where they show.";
+
     public const UNIT = 'step';
 
     /** Said for a declined and for an expired approval alike, so it claims neither. */
@@ -234,6 +240,10 @@ final readonly class ChatRunStep
 
                 return false;
             }
+            if (ChatRunState::DECISION_APPROVED === $decision) {
+                // The call was named before it waited; its list cleared then. Name it again while it runs.
+                $this->events->append($state->runId, ChatRunEvents::TOOL_CALL, ['tool' => $call['name']]);
+            }
             $result = match ($decision) {
                 ChatRunState::DECISION_REJECTED => ChatToolResult::text(ChatRunRejectNote::told($call['note'] ?? null)),
                 ChatRunState::DECISION_APPROVED => $this->tools->run($scope, $state, $call, $call['approval'] ?? null),
@@ -285,7 +295,7 @@ final readonly class ChatRunStep
     {
         $text = $result->text;
         $state->messages[] = ChatRunMedia::ownWait($call)
-            ? ['role' => 'user', 'content' => "The pictures, films and speech you started have ended. Use them for the person's request if it needs them, then answer.\n".ToolLimits::clamp($text)]
+            ? ['role' => 'user', 'content' => self::MEDIA_ENDED."\n".ToolLimits::clamp($text)]
             : ['role' => 'tool', 'tool_call_id' => $call['id'], 'name' => $call['name'], 'content' => ToolLimits::clamp($text)];
         if ($this->tools->isRead($call['name'])) {
             $state->reads[self::hash($call)] = \count($state->messages) - 1;

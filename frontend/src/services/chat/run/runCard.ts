@@ -65,6 +65,8 @@ export interface RunCardState {
   questions: RunQuestion[] | null
   /** "Keep going" can be asked of this run; null until the server said so. */
   continuable: boolean | null
+  /** Tools the run called whose result has not come yet, in the order they run. */
+  calling?: string[]
 }
 
 export interface RunEvent {
@@ -163,12 +165,25 @@ export function applyRunEvent(card: RunCardState, { event, data }: RunEvent, now
     case 'step':
       if (typeof data.step === 'number') card.steps = Math.max(card.steps, data.step)
       break
+    case 'tool.call':
+      if (typeof data.tool === 'string' && data.tool !== '') {
+        card.calling = [...(card.calling ?? []), data.tool]
+      }
+      break
+    case 'tool.result': {
+      const calling = card.calling ?? []
+      const at = calling.indexOf(typeof data.tool === 'string' ? data.tool : '')
+      card.calling = at < 0 ? calling : calling.filter((_, index) => index !== at)
+      break
+    }
     case 'plan.updated': {
       const plan = planFrom(data.items)
       if (plan !== null) card.plan = plan
       break
     }
     case 'run.waiting':
+      // A call that waits for its person runs anew once approved; the server names it again then.
+      card.calling = []
       card.status = 'waiting_for_you'
       card.waitReason = waitReasonFrom(data.reason)
       card.questions = data.reason === 'question' ? questionsFrom(data.questions) : null
@@ -179,6 +194,7 @@ export function applyRunEvent(card: RunCardState, { event, data }: RunEvent, now
       card.questions = null
       break
     case 'run.ended':
+      card.calling = []
       card.status = isRunStatus(data.status) ? data.status : 'completed'
       card.finishedAt ??= now
       card.stopping = false

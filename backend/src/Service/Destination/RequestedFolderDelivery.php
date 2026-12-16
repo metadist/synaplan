@@ -109,15 +109,17 @@ final readonly class RequestedFolderDelivery
         // (webdav → WebDavDestinationProvider, dropbox → DropboxDestinationProvider).
         $provider = $this->destinations->get($connection->getType());
         $sent = 0;
-        $lastReference = null;
+        $saved = [];
+        $missed = [];
         $lastError = null;
 
         foreach ($files as $index => $file) {
             $absolute = $file['path'];
+            $name = $file['name'] ?? basename($absolute);
             if (!is_file($absolute)) {
+                $missed[] = $name;
                 continue;
             }
-            $name = $file['name'] ?? basename($absolute);
             $result = $provider->send(
                 new ShareableFile(
                     fileId: $index + 1,
@@ -130,8 +132,9 @@ final readonly class RequestedFolderDelivery
             );
             if ($result->ok) {
                 ++$sent;
-                $lastReference = $result->reference;
+                $saved[] = \is_string($result->reference) && '' !== $result->reference ? $result->reference : $name;
             } else {
+                $missed[] = $name;
                 $lastError = $result->code->value;
                 $this->logger->warning('RequestedFolderDelivery: upload failed', [
                     'connection_id' => $connectionPk,
@@ -152,16 +155,16 @@ final readonly class RequestedFolderDelivery
             ];
         }
 
-        $where = $this->channelKey($connection);
-        if (is_string($lastReference) && '' !== $lastReference) {
-            $where .= ' ('.$lastReference.')';
+        $message = 1 === $sent
+            ? 'Saved the file to '.$this->channelKey($connection).': '.$saved[0].'.'
+            : sprintf('Saved %d files to %s: %s.', $sent, $this->channelKey($connection), implode(', ', $saved));
+        if ([] !== $missed) {
+            $message .= ' Not saved: '.implode(', ', $missed).(null !== $lastError ? ' ('.$lastError.')' : '').'.';
         }
 
         return [
             'ok' => true,
-            'message' => 1 === $sent
-                ? 'Saved the file to '.$where.'.'
-                : sprintf('Saved %d files to %s.', $sent, $where),
+            'message' => $message,
             'sent' => $sent,
             'connection' => $connection->getName(),
             'channel' => $this->channelKey($connection),

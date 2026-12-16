@@ -107,40 +107,77 @@ final class WebFetchToolTest extends TestCase
         self::assertStringNotContainsString('s3cret', $result['url']);
     }
 
-    public function testALongPageIsCondensedBeforeItReachesTheModel(): void
+    public function testALongPageReachesTheModelAsThePassagesThatMatchTheFocus(): void
     {
         $long = str_repeat('paragraph ', 2000);
+        $budget = WebFetchTool::RESULT_CHAR_BUDGET - mb_strlen(WebFetchTool::CUT_BY_FOCUS);
+        $condenser = $this->createMock(ContextCondenser::class);
+        $condenser->expects($this->never())->method('fit');
+        $condenser->expects($this->once())
+            ->method('extracted')
+            ->with($long, 'price of the hob', $budget)
+            ->willReturn(new CondensedText('The hob costs 799.', CondensedText::STRATEGY_EXTRACTED, mb_strlen($long), $budget));
+
+        $result = $this->tool($this->longPage($long), condenser: $condenser)->execute(
+            ['url' => 'https://example.com/long', 'focus' => ' price of the hob '],
+            $this->user(),
+            new WebFetchBudget(3),
+        );
+
+        self::assertFalse($result['isError']);
+        self::assertSame("Title: A long page\nURL: https://example.com/long\n\n".WebFetchTool::CUT_BY_FOCUS."\n\nThe hob costs 799.", $result['text']);
+    }
+
+    /** No second model rewrites a page: without a focus its start and its end come word for word. */
+    public function testALongPageWithoutAFocusIsCutAndNeverSummarised(): void
+    {
+        $long = str_repeat('paragraph ', 2000);
+        $budget = WebFetchTool::RESULT_CHAR_BUDGET - mb_strlen(WebFetchTool::CUT_BY_FOCUS);
+        $condenser = $this->createMock(ContextCondenser::class);
+        $condenser->expects($this->never())->method('fit');
+        $condenser->expects($this->never())->method('extracted');
+        $condenser->expects($this->once())
+            ->method('trimmed')
+            ->with($long, $budget)
+            ->willReturn(new CondensedText('start … end', CondensedText::STRATEGY_TRIMMED, mb_strlen($long), $budget));
+
+        $result = $this->tool($this->longPage($long), condenser: $condenser)->execute(
+            ['url' => 'https://example.com/long', 'focus' => 7],
+            $this->user(),
+            new WebFetchBudget(3),
+        );
+
+        self::assertStringContainsString(WebFetchTool::CUT_PLAIN."\n\nstart … end", $result['text']);
+        self::assertLessThanOrEqual(mb_strlen(WebFetchTool::CUT_BY_FOCUS), mb_strlen(WebFetchTool::CUT_PLAIN), 'the room is taken for the longer note');
+    }
+
+    public function testAPageThatFitsComesWhole(): void
+    {
+        $condenser = $this->createMock(ContextCondenser::class);
+        $condenser->expects($this->never())->method($this->anything());
+
+        $result = $this->tool($this->longPage('A short page.'), condenser: $condenser)->execute(
+            ['url' => 'https://example.com/long', 'focus' => 'anything'],
+            $this->user(),
+            new WebFetchBudget(3),
+        );
+
+        self::assertSame("Title: A long page\nURL: https://example.com/long\n\nA short page.", $result['text']);
+    }
+
+    private function longPage(string $text): UrlContentService
+    {
         $pages = $this->createStub(UrlContentService::class);
         $pages->method('fetchForReading')->willReturn(new UrlContentResult(
             url: 'https://example.com/long',
-            extractedText: $long,
+            extractedText: $text,
             title: 'A long page',
             hostname: 'example.com',
             success: true,
             finalUrl: 'https://example.com/long',
         ));
 
-        $condenser = $this->createMock(ContextCondenser::class);
-        $condenser->expects($this->once())
-            ->method('fit')
-            ->with($long, 'https://example.com/long', WebFetchTool::RESULT_CHAR_BUDGET, 5, null, true, false)
-            ->willReturn(new CondensedText(
-                'The condensed page.',
-                CondensedText::STRATEGY_CONDENSED,
-                mb_strlen($long),
-                WebFetchTool::RESULT_CHAR_BUDGET,
-            ));
-
-        $result = $this->tool($pages, condenser: $condenser)->execute(
-            ['url' => 'https://example.com/long'],
-            $this->user(),
-            new WebFetchBudget(3),
-        );
-
-        self::assertFalse($result['isError']);
-        self::assertStringContainsString('The condensed page.', $result['text']);
-        self::assertStringContainsString('https://example.com/long', $result['text']);
-        self::assertStringNotContainsString($long, $result['text']);
+        return $pages;
     }
 
     public function testThePageLimitStopsASecondRead(): void

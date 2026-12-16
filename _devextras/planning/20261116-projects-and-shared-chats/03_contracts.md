@@ -500,13 +500,37 @@ call.
 
 ### 3.2 The check before delivery
 
-When the final answer cites web sources of this run, the research engine's
-`check` unit runs on it through an adapter, unchanged in what it does. The
-model-based part runs only when an admin has set a checking model.
+When the final answer links to pages this run saw (a `web_search` result or a
+`web_fetch` page), a fixed rule runs on the statements that carry such a
+link. No model is asked and no sentence is rewritten (owner, 2026-12-16,
+§0 #214).
 
-The answer has already streamed, so the check removes nothing from it. A
-note under the answer names the statements the sources do not back (owner,
-2026-11-20).
+- The rule reads only figures: a number of two digits or more, a price, a
+  date. Names and wording are not judged.
+- A statement whose figures all stand in the text of the pages it cites stays
+  as it is.
+- A statement with a figure its own pages lack is given the pages of this run
+  that do hold its figures, its own pages first. Its links move there.
+- A statement with a figure that stands on no page of this run keeps its
+  words and loses its links, so the answer names no page for it.
+- No note is added under the answer (§0 #213). A changed answer replaces the
+  streamed one in the open chat: `run.checked` carries `statements`,
+  `flagged`, `unlinked`, `relinked`, and `replaced {from, to}` when the text
+  changed.
+
+What the rule does not cover, by design: an answer the first model call gives
+without a tool call has no run and is not checked; a link to a page the run
+never saw is left as it is; a figure the model worked out (a sum) or knows (a
+well-known date) can cost a true statement its link; a moved link is chosen
+by figures, not by wording.
+
+What feeds the rule: `web_search` asks the provider for extra excerpts where
+the plan gives them; `web_fetch` returns the page's own passages (optional
+`focus`), not a model summary; the loop prompt tells the model to read the
+page before it states a figure the excerpt lacks; a message that asks for a
+web search is told on its first call to search before it answers.
+
+Research keeps its own check stage and its "Not confirmed" section.
 
 ## 4. Prompt
 

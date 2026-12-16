@@ -54,6 +54,22 @@ final class GeneratedFileRegistrarTest extends TestCase
         self::assertSame('generated', $file->getStatus());
     }
 
+    public function testAMachineNameIsShownAsWhatTheFileIsSoTheLinkTokenNeverShows(): void
+    {
+        $speech = $this->registrar()->register(1, 'tts_0ea4859acb77e29c6c6a1fadd270ef2e.wav', 'audio');
+        $image = $this->registrar()->register(1, 'media_1_openai_1797343145.png', 'image');
+        $video = $this->registrar()->register(1, '1/000/00001/2026/12/media_1_google_1797342667.mp4', 'video');
+
+        self::assertInstanceOf(File::class, $speech);
+        self::assertMatchesRegularExpression('/^speech_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.wav$/', $speech->getFileName());
+        self::assertSame('tts_0ea4859acb77e29c6c6a1fadd270ef2e.wav', $speech->getFilePath());
+        self::assertInstanceOf(File::class, $image);
+        self::assertStringStartsWith('image_', $image->getFileName());
+        self::assertInstanceOf(File::class, $video);
+        self::assertStringStartsWith('video_', $video->getFileName());
+        self::assertSame('Offer.docx', GeneratedFileRegistrar::shownName('Offer.docx', 'document', 'docx'));
+    }
+
     public function testFallsBackToExtensionWhenTypeEmpty(): void
     {
         file_put_contents($this->uploadDir.'/pic.png', 'png');

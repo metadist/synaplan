@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace App\Service\Research\Eval;
 
+use App\Service\Research\UrlContentService;
 use App\Service\Research\Spike\PassageSplitter;
 use App\Service\Research\Spike\SpikeSources;
 
 /**
  * Finds the text a citation points at. An evidence id uses the passage the
  * reader kept. A URL is read again with the spike reader and the passages
- * that share the most words and numbers with the statement are used.
+ * that together cover the most of the statement's words and numbers are
+ * used (each one picked for what the others lack, a repeated passage once),
+ * each with the passage before and after it: a page often puts the version in a
+ * heading and the date in the line below. The page is read with both the
+ * research reader and the chat reader when one is given: each drops parts the
+ * other keeps (a header block, a table), and the judge should see what the
+ * page says, not what one reader kept. A page with almost no text is a block
+ * page and counts as unreadable.
  */
 final class CitationPassages
 {
@@ -18,6 +26,7 @@ final class CitationPassages
     private const CHARS_PER_URL = 2500;
     private const CHARS_TOTAL = 5000;
     private const NUMBER_WEIGHT = 3;
+    private const MIN_PAGE_CHARS = 300;
 
     /**
      * @var array<string, list<string>|null>
@@ -27,6 +36,7 @@ final class CitationPassages
     public function __construct(
         private readonly SpikeSources $sources,
         private readonly PassageSplitter $splitter,
+        private readonly ?UrlContentService $chatReader = null,
     ) {
     }
 
@@ -75,17 +85,39 @@ final class CitationPassages
     private function page(string $url): ?array
     {
         if (!\array_key_exists($url, $this->pages)) {
-            try {
-                $body = $this->sources->read($url);
-                $this->pages[$url] = null === $body->blocked && '' !== trim($body->text)
-                    ? array_map(static fn ($passage): string => $passage->text, $this->splitter->split($body->text))
-                    : null;
-            } catch (\Throwable) {
-                $this->pages[$url] = null;
-            }
+            $texts = array_values(array_filter([$this->researchText($url), $this->chatText($url)], static fn (string $text): bool => '' !== trim($text)));
+            $passages = array_map(static fn ($passage): string => $passage->text, $this->splitter->split(implode("\n\n", $texts)));
+            // Text both readers or the page repeat counts once: a block page says the same thing twice.
+            $distinct = array_unique(array_map(static fn (string $passage): string => trim($passage), $passages));
+            $this->pages[$url] = mb_strlen(implode("\n", $distinct)) >= self::MIN_PAGE_CHARS ? $passages : null;
         }
 
         return $this->pages[$url];
+    }
+
+    private function researchText(string $url): string
+    {
+        try {
+            $body = $this->sources->read($url);
+
+            return null === $body->blocked ? $body->text : '';
+        } catch (\Throwable) {
+            return '';
+        }
+    }
+
+    private function chatText(string $url): string
+    {
+        if (null === $this->chatReader) {
+            return '';
+        }
+        try {
+            $page = $this->chatReader->fetchForReading($url);
+
+            return $page->success ? $page->extractedText : '';
+        } catch (\Throwable) {
+            return '';
+        }
     }
 
     /**
@@ -96,20 +128,47 @@ final class CitationPassages
     private function best(string $statement, array $passages): array
     {
         [$words, $numbers] = $this->terms($statement);
-        $scores = [];
+        $need = array_fill_keys(array_keys($words), 1) + array_fill_keys(array_map('strval', array_keys($numbers)), self::NUMBER_WEIGHT);
+        $terms = [];
+        $texts = [];
         foreach ($passages as $index => $passage) {
+            $key = trim($passage);
+            if (isset($texts[$key])) {
+                continue;
+            }
+            $texts[$key] = true;
             [$passageWords, $passageNumbers] = $this->terms($passage);
-            $score = \count(array_intersect_key($words, $passageWords))
-                + self::NUMBER_WEIGHT * \count(array_intersect_key($numbers, $passageNumbers));
-            if ($score > 0) {
-                $scores[$index] = $score;
+            $terms[$index] = $passageWords + array_fill_keys(array_map('strval', array_keys($passageNumbers)), true);
+        }
+        $picked = [];
+        for ($round = 0; $round < self::PASSAGES_PER_URL; ++$round) {
+            $bestIndex = null;
+            $bestGain = 0;
+            foreach ($terms as $index => $passageTerms) {
+                $gain = array_sum(array_intersect_key($need, $passageTerms));
+                if ($gain > $bestGain) {
+                    $bestGain = $gain;
+                    $bestIndex = $index;
+                }
+            }
+            if (null === $bestIndex) {
+                break;
+            }
+            $need = array_diff_key($need, $terms[$bestIndex]);
+            unset($terms[$bestIndex]);
+            foreach ([$bestIndex - 1, $bestIndex, $bestIndex + 1] as $near) {
+                if (isset($passages[$near])) {
+                    $picked[$near] = true;
+                }
             }
         }
-        arsort($scores);
-        $top = \array_slice(array_keys($scores), 0, self::PASSAGES_PER_URL);
-        sort($top);
+        ksort($picked);
+        $shown = [];
+        foreach (array_keys($picked) as $index) {
+            $shown[trim($passages[$index])] = $passages[$index];
+        }
 
-        return array_map(static fn (int $index): string => $passages[$index], $top);
+        return array_values($shown);
     }
 
     /**

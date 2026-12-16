@@ -32,6 +32,13 @@ final readonly class WebFetchTool
      */
     public const RESULT_CHAR_BUDGET = ToolLimits::RESULT_CHARS;
 
+    /** The first line of a page that did not fit whole. The longer of the two sets the room it takes. */
+    public const CUT_BY_FOCUS = '[Long page: the passages that match your focus follow word for word, the rest is left out. Read it again with another focus for other parts.]';
+    public const CUT_PLAIN = '[Long page: its start and its end follow word for word, the middle is left out. Read it again with a focus to get the part you need.]';
+
+    /** A focus is a few words; more is cut. */
+    private const FOCUS_CHARS = 300;
+
     public const PAGE_LIMIT_MESSAGE = 'Page limit for this message reached. Answer from the pages you already read.';
 
     public function __construct(
@@ -48,13 +55,17 @@ final readonly class WebFetchTool
     {
         return [
             'name' => self::NAME,
-            'description' => 'Read one public web page and return its text. Use it when a search result is not enough and the answer depends on what that page says. Cite the URL you read.',
+            'description' => 'Read one public web page and return its text, word for word. Use it when a search result is not enough and the answer depends on what that page says. A long page does not fit whole: say in `focus` what you are looking for and the passages that match it are returned. Cite the URL you read.',
             'input_schema' => [
                 'type' => 'object',
                 'properties' => [
                     'url' => [
                         'type' => 'string',
                         'description' => 'Absolute http or https URL of the page to read.',
+                    ],
+                    'focus' => [
+                        'type' => 'string',
+                        'description' => 'What you want to find on the page, in the words the page would use, such as "price delivery time" or "release date 4.2". Only a long page needs it.',
                     ],
                 ],
                 'required' => ['url'],
@@ -97,7 +108,8 @@ final readonly class WebFetchTool
             return $this->error($url, $this->failureText($page));
         }
 
-        $text = $this->fit($page->extractedText, $url, (int) $user->getId());
+        $focus = \is_string($input['focus'] ?? null) ? trim($input['focus']) : '';
+        $text = $this->fit($page->extractedText, mb_substr($focus, 0, self::FOCUS_CHARS));
         $title = '' !== $page->title ? $page->title : $page->finalHostname();
         $shown = $page->finalUrl ?? $url;
 
@@ -108,28 +120,23 @@ final readonly class WebFetchTool
         ];
     }
 
-    private function fit(string $text, string $url, int $userId): string
+    /**
+     * A page over the budget reaches the model as its own words, never as
+     * another model's summary: the passages that match the focus, or the
+     * start and the end of the page when no focus was given. A first line
+     * says that parts were left out.
+     */
+    private function fit(string $text, string $focus): string
     {
         if (mb_strlen($text) <= self::RESULT_CHAR_BUDGET) {
             return $text;
         }
-
-        try {
-            return $this->condenser->fit(
-                $text,
-                $url,
-                self::RESULT_CHAR_BUDGET,
-                $userId,
-                preferFastModel: true,
-            )->text;
-        } catch (\Throwable $e) {
-            $this->logger->warning('WebFetchTool: page could not be condensed', [
-                'url' => FileHelper::redactUrlForLogging($url),
-                'error' => $e->getMessage(),
-            ]);
-
-            return mb_substr($text, 0, self::RESULT_CHAR_BUDGET);
+        $budget = self::RESULT_CHAR_BUDGET - mb_strlen(self::CUT_BY_FOCUS);
+        if ('' === $focus) {
+            return self::CUT_PLAIN."\n\n".$this->condenser->trimmed($text, $budget)->text;
         }
+
+        return self::CUT_BY_FOCUS."\n\n".$this->condenser->extracted($text, $focus, $budget)->text;
     }
 
     /**

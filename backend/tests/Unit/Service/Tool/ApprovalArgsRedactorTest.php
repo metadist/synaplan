@@ -51,4 +51,22 @@ final class ApprovalArgsRedactorTest extends TestCase
 
         $this->assertSame('Send mail — to: anna@example.com, ben@example.org, subject: Offer, header: '.ApprovalArgsRedactor::MASK, $preview);
     }
+
+    public function testThePreviewDropsFileNumbersNextToTheirNames(): void
+    {
+        $preview = (new ApprovalArgsRedactor())->preview('save_to_folder', [
+            'files' => 'report.pdf, film.mp4',
+            'destination' => 'nextcloud',
+            'file_ids' => [111, 112],
+        ]);
+
+        self::assertSame('save_to_folder — files: report.pdf, film.mp4, destination: nextcloud', $preview);
+    }
+
+    public function testThePreviewKeepsFileNumbersWithoutNames(): void
+    {
+        $preview = (new ApprovalArgsRedactor())->preview('share_link', ['file_id' => 97, 'days' => 7]);
+
+        self::assertSame('share_link — file_id: 97, days: 7', $preview);
+    }
 }

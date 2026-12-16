@@ -170,33 +170,49 @@ export function runRows(steps: RunStep[]): RunRow[] {
   return rows
 }
 
-/** What a group of tool calls did, counted by kind: searches, pages, files, other tools. */
-export type ToolKind = 'search' | 'page' | 'file' | 'table' | 'app'
+/** What a group of tool calls did, counted by kind: searches, pages, files, made files, other tools. */
+export type ToolKind = 'search' | 'page' | 'file' | 'table' | 'made' | 'app'
 
 const KINDS: Readonly<Record<string, ToolKind>> = {
   web_search: 'search',
   knowledge_search: 'search',
   conversation_search: 'search',
+  search_mail: 'search',
   web_fetch: 'page',
   read_document: 'file',
   list_files: 'file',
   query_table: 'table',
+  create_image: 'made',
+  create_video: 'made',
+  create_speech: 'made',
+  create_document: 'made',
+  edit_document: 'made',
+  export_pdf: 'made',
+  combine_pdf: 'made',
 }
+
+/** Kinds that only look things up: a group of only these "explored". */
+const LOOKUPS: ReadonlySet<ToolKind> = new Set(['search', 'page', 'file', 'table'])
 
 export function toolKind(tool: string): ToolKind {
   return KINDS[tool] ?? 'app'
 }
 
 export function toolCounts(tools: RunToolStep[]): { kind: ToolKind; count: number }[] {
-  const order: ToolKind[] = ['search', 'page', 'file', 'table', 'app']
+  const order: ToolKind[] = ['search', 'page', 'file', 'table', 'made', 'app']
   return order
     .map((kind) => ({ kind, count: tools.filter((tool) => toolKind(tool.tool) === kind).length }))
     .filter((entry) => entry.count > 0)
 }
 
+/** "explored" for a group that only looked things up, "worked" for one that also made or sent something. */
+export function groupVerbKey(tools: RunToolStep[]): 'explored' | 'worked' {
+  return tools.every((tool) => LOOKUPS.has(toolKind(tool.tool))) ? 'explored' : 'worked'
+}
+
 /**
- * The tools the list names in words, under `chat.run.did`. Any other tool is
- * "Ran" followed by its title or name.
+ * The tools the list names in words, under `chat.run.did`. Any other tool,
+ * such as one of a connected app, is "Ran" followed by its title or name.
  */
 const NAMED: ReadonlySet<string> = new Set([
   'web_search',
@@ -207,6 +223,51 @@ const NAMED: ReadonlySet<string> = new Set([
   'query_table',
   'conversation_search',
   'tool_search',
+  'search_mail',
+  'create_image',
+  'create_video',
+  'create_speech',
+  'create_document',
+  'edit_document',
+  'export_pdf',
+  'combine_pdf',
+  'wait_for_media',
+  'run_code',
+  'code_execution',
+  'analyze_image',
+  'add_to_knowledge',
+  'add_to_calendar',
+  'share_link',
+  'send_mail',
+  'save_to_folder',
+  'fetch_from_folder',
+  'save_to_notion',
+  'send_to_platform',
+  'connected_tools',
+])
+
+/** Named tools whose title says what they made: the file's name or the picture's prompt. */
+const TITLED: ReadonlySet<string> = new Set([
+  'create_image',
+  'create_video',
+  'create_speech',
+  'create_document',
+  'edit_document',
+  'export_pdf',
+  'combine_pdf',
+])
+
+/** Named tools that look something up: their arguments say what. */
+const ASKED: ReadonlySet<string> = new Set([
+  'web_search',
+  'web_fetch',
+  'knowledge_search',
+  'read_document',
+  'list_files',
+  'query_table',
+  'conversation_search',
+  'tool_search',
+  'search_mail',
 ])
 
 export function toolVerbKey(tool: string): string {
@@ -221,6 +282,9 @@ export type TableWords = (key: string, named: Record<string, string>) => string
 
 /** The one thing a tool call was about, read from its arguments: a query, an address, a file. */
 export function toolSubject(step: RunToolStep, words?: TableWords): string {
+  if (!NAMED.has(step.tool)) return step.title ?? step.tool
+  if (TITLED.has(step.tool)) return step.title ?? ''
+  if (!ASKED.has(step.tool)) return ''
   let args: unknown
   try {
     args = JSON.parse(step.args)
@@ -332,4 +396,41 @@ export function answerWithoutSaid(answer: string, steps: RunStep[]): string {
     rest = start.slice(step.text.length)
   }
   return rest === answer ? answer : rest.trimStart()
+}
+
+/** What a running tool does, in a word the header can show while it runs. */
+export type ToolActivity = 'search' | 'read' | 'make' | 'media' | 'send' | 'code' | 'tool'
+
+const ACTIVITY: Readonly<Record<string, ToolActivity>> = {
+  web_search: 'search',
+  search_mail: 'search',
+  knowledge_search: 'search',
+  conversation_search: 'search',
+  list_files: 'search',
+  connected_tools: 'search',
+  web_fetch: 'read',
+  read_document: 'read',
+  analyze_image: 'read',
+  fetch_from_folder: 'read',
+  query_table: 'read',
+  create_image: 'media',
+  create_video: 'media',
+  create_speech: 'media',
+  create_document: 'make',
+  edit_document: 'make',
+  export_pdf: 'make',
+  combine_pdf: 'make',
+  add_to_calendar: 'make',
+  add_to_knowledge: 'make',
+  send_mail: 'send',
+  save_to_folder: 'send',
+  share_link: 'send',
+  save_to_notion: 'send',
+  send_to_platform: 'send',
+  run_code: 'code',
+  code_execution: 'code',
+}
+
+export function toolActivity(tool: string): ToolActivity {
+  return ACTIVITY[tool] ?? 'tool'
 }

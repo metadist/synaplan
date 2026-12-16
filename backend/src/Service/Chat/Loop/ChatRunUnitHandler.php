@@ -8,6 +8,9 @@ use App\Service\Run\RunClaim;
 use App\Service\Run\RunState;
 use App\Service\Run\RunUnitHandler;
 use App\Service\Run\RunUnitResult;
+use Doctrine\DBAL\Exception\RetryableException;
+use Doctrine\ORM\Exception\EntityManagerClosed;
+use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -21,6 +24,13 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
     /** Four minutes; a live unit renews it between its calls. */
     public const LEASE_MS = 240_000;
 
+    /**
+     * A lost lock (the person's next message writes the same chat) ends a
+     * try, not the answer: the manager is opened again and the run settled
+     * again. Posting and the row are safe to repeat.
+     */
+    public const SETTLE_TRIES = 3;
+
     public function __construct(
         private ChatRunStep $step,
         private ChatRunCheck $check,
@@ -29,6 +39,7 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
         private ChatRunApprovals $approvals,
         private LoggerInterface $logger,
         private ChatRunMediaWait $media,
+        private ManagerRegistry $doctrine,
     ) {
     }
 
@@ -47,7 +58,7 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
         $chat = self::chat($state);
         $next = $this->step->run($chat, $claim);
         if (null === $next) {
-            $this->checkBeforeDelivery($chat, $claim);
+            $this->checkBeforeDelivery($chat);
         }
 
         return new RunUnitResult($next);
@@ -70,12 +81,36 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
      * stream open reads the chat again once the row says the run ended, so
      * the answer is posted first. A run that ended while it waited leaves no
      * approval card open. Never throws: the checkpoint is already written.
+     *
+     * @return bool true when nothing is left to do: the answer is in its chat
+     *              (or the run has none to post) and the row is up to date
      */
-    public function settle(ChatRunState $state): void
+    public function settle(ChatRunState $state): bool
     {
+        for ($try = 1; ; ++$try) {
+            try {
+                return $this->settleOnce($state);
+            } catch (RetryableException|EntityManagerClosed $e) {
+                if ($try >= self::SETTLE_TRIES) {
+                    $this->logger->warning('A chat run was not settled after its unit', ['run_id' => $state->runId, 'exception' => $e]);
+
+                    return false;
+                }
+                $this->doctrine->resetManager();
+            }
+        }
+    }
+
+    /** One try; a lost lock or a closed manager goes to {@see settle()} to try again. */
+    private function settleOnce(ChatRunState $state): bool
+    {
+        $delivered = true;
         try {
             $this->delivery->deliver($state);
+        } catch (RetryableException|EntityManagerClosed $e) {
+            throw $e;
         } catch (\Throwable $e) {
+            $delivered = false;
             $this->logger->warning('A chat run was not delivered after its unit', ['run_id' => $state->runId, 'exception' => $e]);
         }
         try {
@@ -87,16 +122,22 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
                 // Stop means stop: a film still being made is not made, and not charged.
                 $this->media->cancelOpen($state);
             }
+        } catch (RetryableException|EntityManagerClosed $e) {
+            throw $e;
         } catch (\Throwable $e) {
             $this->logger->warning('A chat run was not settled after its unit', ['run_id' => $state->runId, 'exception' => $e]);
+
+            return false;
         }
+
+        return $delivered;
     }
 
-    /** The check never keeps an answer from its chat: when it breaks, the answer goes without a note. */
-    private function checkBeforeDelivery(ChatRunState $state, RunClaim $claim): void
+    /** The check never keeps an answer from its chat: when it breaks, the answer goes as the model wrote it. */
+    private function checkBeforeDelivery(ChatRunState $state): void
     {
         try {
-            $this->check->apply($state, $claim);
+            $this->check->apply($state);
         } catch (\Throwable $e) {
             $state->note ??= '';
             $this->logger->warning('The check of a chat run answer failed', ['run_id' => $state->runId, 'exception' => $e]);

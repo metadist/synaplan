@@ -18,11 +18,27 @@ const emit = defineEmits<{
   openContext: [id: number]
 }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const dialog = useDialog()
 const router = useRouter()
 
 const isMcpTool = computed(() => props.approval.tool.startsWith('mcp:'))
+
+// A built-in action ("skill:save_to_folder") gets a heading in the person's
+// language; the line under it drops the raw name the server puts in front.
+const skill = computed(() =>
+  props.approval.tool.startsWith('skill:') ? props.approval.tool.slice('skill:'.length) : null
+)
+const skillTitle = computed(() => {
+  const key = `approvals.skillTitle.${skill.value}`
+  return skill.value && te(key) ? t(key) : null
+})
+const details = computed(() => {
+  const preview = props.approval.preview || ''
+  const prefix = `${skill.value} — `
+  if (skillTitle.value && preview.startsWith(prefix)) return preview.slice(prefix.length)
+  return preview || props.approval.tool
+})
 const connection = computed(() => props.approval.connection ?? null)
 
 const openPermissions = () => {
@@ -104,13 +120,18 @@ const onReject = async () => {
         class="text-xs txt-primary whitespace-pre-wrap break-words surface-chip p-2 rounded-xl"
         >{{ approval.resolvedRequest.body }}</pre>
     </div>
-    <p
-      v-else-if="!isPublishReview"
-      class="txt-primary font-medium whitespace-pre-wrap break-words max-h-64 overflow-y-auto"
-      data-testid="approval-preview"
-    >
-      {{ approval.preview || approval.tool }}
-    </p>
+    <template v-else-if="!isPublishReview">
+      <p v-if="skillTitle" class="txt-primary font-semibold" data-testid="approval-title">
+        {{ skillTitle }}
+      </p>
+      <p
+        class="txt-primary whitespace-pre-wrap break-words max-h-64 overflow-y-auto"
+        :class="skillTitle ? 'text-sm' : 'font-medium'"
+        data-testid="approval-preview"
+      >
+        {{ details }}
+      </p>
+    </template>
     <p
       v-if="isPublishReview && !canDecide"
       class="text-sm txt-secondary"

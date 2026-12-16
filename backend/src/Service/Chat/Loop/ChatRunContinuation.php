@@ -102,7 +102,7 @@ final readonly class ChatRunContinuation
             $callerId,
             $old->chatId,
             $old->incomingMessageId,
-            new ChatRunPrompt($old->provider, $old->model, $old->locale, $old->basePrompt, self::transcript($old), $old->rates, $old->window),
+            new ChatRunPrompt($old->provider, $old->model, $old->locale, $old->basePrompt, self::transcript($old), $old->rates, $old->window, maxOutput: $old->maxOutput),
             $run->getJob(),
             self::KEY.$runId,
             null,

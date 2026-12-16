@@ -668,6 +668,8 @@ export const chatApi = {
     fileIds?: number[]
     voiceReply?: boolean
     isAgain?: boolean
+    /** Again: the saved answer this one replaces, left out of the turn's history. */
+    againOf?: number
     continueMessageId?: number
     ragGroupKey?: string
     quotedText?: string
@@ -707,6 +709,7 @@ export const chatApi = {
     if (opts.modelId) paramsObj.modelId = opts.modelId.toString()
     if (opts.voiceReply) paramsObj.voiceReply = '1'
     if (opts.isAgain) paramsObj.isAgain = '1'
+    if (opts.againOf) paramsObj.againOf = opts.againOf.toString()
     if (opts.continueMessageId) paramsObj.continueMessageId = opts.continueMessageId.toString()
     if (opts.ragGroupKey) paramsObj.ragGroupKey = opts.ragGroupKey
     if (opts.quotedText) paramsObj.quotedText = opts.quotedText

@@ -87,8 +87,31 @@ final readonly class KnowledgeSearchHelper
 
         $explicit = $this->injectionScopes($userId, $ragGroupKey, $profile);
         $minScore = null !== $profile && null !== $profile->ragMinScore ? $profile->ragMinScore : self::MIN_SCORE;
+
+        return ['hits' => $this->hits($userId, $query, null === $explicit ? $ragGroupKey : null, $explicit, $minScore, $limit), 'error' => null];
+    }
+
+    /**
+     * The person's own library with no folder pinned: what they uploaded or
+     * added to their knowledge outside a project, plus the folders shared
+     * with them. Their project folders stay out (§0 #202), as in the
+     * Library and the automatic search of a personal chat.
+     *
+     * @return array{hits: list<array<string, mixed>>, error: string|null}
+     */
+    public function searchLibraryForTool(int $userId, string $query, int $limit): array
+    {
+        return ['hits' => $this->hits($userId, $query, null, null, self::MIN_SCORE, $limit), 'error' => null];
+    }
+
+    /**
+     * @param list<RagScope>|null $explicit
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function hits(int $userId, string $query, ?string $groupKey, ?array $explicit, float $minScore, int $limit): array
+    {
         $limit = max(1, min(self::MAX_LIMIT, $limit));
-        $groupKey = null === $explicit ? $ragGroupKey : null;
         $hits = $this->vectorSearch->semanticSearch(
             $query,
             $userId,
@@ -107,7 +130,7 @@ final readonly class KnowledgeSearchHelper
             );
         }
 
-        return ['hits' => $hits, 'error' => null];
+        return $hits;
     }
 
     /**

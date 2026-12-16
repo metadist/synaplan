@@ -29,6 +29,8 @@ export interface SmoothStream {
   push: (fullText: string) => void
   /** Paint everything received so far, right now. */
   flush: () => void
+  /** Replace the text, also with a shorter or different one, and paint it right now. */
+  replace: (fullText: string) => void
   /** Stop. Does not paint anything further. */
   cancel: () => void
 }
@@ -173,6 +175,14 @@ export function createSmoothStream(options: SmoothStreamOptions): SmoothStream {
       if (stopped) return
       revealAll()
       detachVisibility()
+    },
+
+    replace(fullText: string): void {
+      if (stopped) return
+      cancelFrame()
+      catchUpDeadline = 0
+      target = fullText
+      paint(fullText)
     },
 
     cancel(): void {

@@ -41,8 +41,12 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         if ($state->chatId > 0) {
             $options[PromptCacheKey::OPTION] = PromptCacheKey::forChat($state->chatId);
         }
-        if (null !== $maxTokens) {
-            $options['max_tokens'] = $maxTokens;
+        // A call that names no limit of its own writes up to the run's: the
+        // model's ceiling, as in a turn without the loop. The provider's small
+        // default would cut a long answer, and thinking alone can use it up.
+        $limit = self::limit($state, $maxTokens);
+        if (null !== $limit) {
+            $options['max_tokens'] = $limit;
         }
         if (null !== $state->model) {
             $options['model'] = $state->model;
@@ -81,7 +85,32 @@ final readonly class FacadeChatRunModel implements ChatRunModel
             self::micro($response['facade_charged_cost'] ?? null),
             $thinking->text(),
             $thinking->ms(),
+            self::tokens($response['usage'] ?? null),
         );
+    }
+
+    /** What a call may write: the limit it names, never above the run's own; else the run's. */
+    public static function limit(ChatRunState $state, ?int $named): ?int
+    {
+        if (null === $named) {
+            return $state->maxOutput;
+        }
+
+        return null === $state->maxOutput ? $named : min($named, $state->maxOutput);
+    }
+
+    /** The tokens a call's usage names: its total, else prompt and completion together. */
+    public static function tokens(mixed $usage): int
+    {
+        if (!\is_array($usage)) {
+            return 0;
+        }
+        $total = $usage['total_tokens'] ?? null;
+        if (is_numeric($total)) {
+            return max(0, (int) $total);
+        }
+
+        return max(0, (int) ($usage['prompt_tokens'] ?? 0)) + max(0, (int) ($usage['completion_tokens'] ?? 0));
     }
 
     /**

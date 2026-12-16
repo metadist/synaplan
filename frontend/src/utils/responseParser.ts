@@ -201,6 +201,10 @@ interface FoundLink {
 // Emphasis that opens right before a link: `**[`, `*[`, `__[`, `_[`.
 const EMPHASIS_BEFORE_LINK_REGEX = /(\*{1,3}|_{1,3})$/
 
+// A line that opens with a link, after an optional list marker: `- [`,
+// `1. [`, `* https://…`. Each line of a link list does; a cited sentence does not.
+const LINE_OPENS_WITH_LINK_REGEX = /^\s*(?:[-*+]|\d+[.)])?\s*(?:\[[^\]]+\]\(|https?:\/\/)/
+
 // Markdown table separator row, e.g. `| --- | --- |` or `|:---|---:|`.
 // Used to detect markdown tables so we can keep their content (including
 // links inside cells) intact instead of extracting URLs as link cards.
@@ -210,8 +214,9 @@ const MARKDOWN_TABLE_SEPARATOR_REGEX = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*
  * Detect whether the links form a compact list (e.g. web search results)
  * vs. being scattered across a long text (normal prose with inline URLs).
  *
- * Heuristic: links are "clustered" when the non-link text between the first
- * and last link is short relative to the span they cover. If there are large
+ * Heuristic: links are "clustered" when every line they span opens with a
+ * link and the non-link text between the first and last link is short
+ * relative to the span they cover. If there are large
  * blocks of prose between links, they are inline references, not a link list.
  *
  * Special case: if the text contains a markdown table, the URLs inside the
@@ -235,6 +240,14 @@ function isClusteredLinkList(text: string, links: FoundLink[]): boolean {
   const last = sorted[sorted.length - 1]
   const spanStart = first.position
   const spanEnd = last.end
+
+  // Every line the links span opens with a link. A sentence that ends with
+  // its source is prose: cards would drop the words between the links.
+  const lineStart = text.lastIndexOf('\n', spanStart - 1) + 1
+  const spanLines = text.slice(lineStart, spanEnd).split('\n')
+  if (!spanLines.every((line) => line.trim() === '' || LINE_OPENS_WITH_LINK_REGEX.test(line))) {
+    return false
+  }
 
   // If any single gap between consecutive links is > 200 chars, this is
   // regular prose with inline URLs, not a dedicated link list.

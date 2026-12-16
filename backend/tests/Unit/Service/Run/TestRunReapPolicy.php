@@ -21,6 +21,12 @@ final class TestRunReapPolicy implements RunReapPolicy
     /** @var list<string> */
     public array $waited = [];
 
+    /** @var list<string> */
+    public array $ended = [];
+
+    /** What {@see ended()} answers: false keeps the run for the next pass. */
+    public bool $settles = true;
+
     public function __construct(private readonly ?TestRunUnitHandler $handler = null)
     {
     }
@@ -57,5 +63,12 @@ final class TestRunReapPolicy implements RunReapPolicy
     {
         $this->closed[] = $state->runId();
         $this->handler?->deliver($state);
+    }
+
+    public function ended(RunState $state): bool
+    {
+        $this->ended[] = $state->runId();
+
+        return $this->settles;
     }
 }

@@ -54,7 +54,12 @@ final readonly class ApprovalArgsRedactor
     public function preview(string $title, array $args): string
     {
         $parts = [];
-        foreach ($this->redact($args) as $key => $value) {
+        $redacted = $this->redact($args);
+        foreach ($redacted as $key => $value) {
+            // A file the person sees by name needs no internal number next to it.
+            if (('file_id' === $key && isset($redacted['file'])) || ('file_ids' === $key && isset($redacted['files']))) {
+                continue;
+            }
             if (is_scalar($value) || null === $value) {
                 $parts[] = $key.': '.(string) $value;
             } elseif (is_array($value) && array_is_list($value) && [] !== $value && [] === array_filter($value, static fn (mixed $item): bool => !is_scalar($item))) {

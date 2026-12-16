@@ -162,6 +162,13 @@ final class StreamRequestResolverTest extends TestCase
         self::assertSame('7', $turn->chatId);
     }
 
+    public function testAgainNamesTheAnswerItReplacesOutsideIncognito(): void
+    {
+        self::assertSame(41, $this->resolve(['message' => 'Hi', 'chatId' => '7', 'isAgain' => true, 'againOf' => '41'])->options->again?->replaces);
+        self::assertNull($this->resolve(['message' => 'Hi', 'chatId' => '7'])->options->again);
+        self::assertNull($this->resolve(['message' => 'Hi', 'incognito' => true, 'isAgain' => true, 'againOf' => '41'])->options->again?->replaces, 'incognito stores nothing to replace');
+    }
+
     public function testAnUnknownReasoningLevelMeansTheModelDefault(): void
     {
         $turn = $this->resolve(['message' => 'Hi', 'chatId' => '7', 'reasoningEffort' => 'enormous']);

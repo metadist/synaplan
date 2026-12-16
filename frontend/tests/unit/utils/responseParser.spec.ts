@@ -94,6 +94,21 @@ Those are the sources.`
       expect(result.parts.at(-1)).toEqual({ type: 'text', content: 'Those are the sources.' })
     })
 
+    it('keeps an answer that cites a source after each statement whole', () => {
+      const content = `The prize went to three physicists [NobelPrize.org](https://www.nobelprize.org/a).
+
+**Laureates:**
+- **John Clarke** – UC Berkeley [NobelPrize.org](https://www.nobelprize.org/b)
+- **Michel Devoret** – Yale [NobelPrize.org](https://www.nobelprize.org/c)
+
+The prize money is 11 million SEK [NobelPrize.org](https://www.nobelprize.org/d).`
+
+      const result = parseAIResponse(content)
+
+      expect(result.parts.some((p) => p.type === 'links')).toBe(false)
+      expect(result.parts).toEqual([{ type: 'text', content }])
+    })
+
     it('does not extract links scattered across prose', () => {
       const content =
         'This is a long paragraph of prose. '.repeat(20) +

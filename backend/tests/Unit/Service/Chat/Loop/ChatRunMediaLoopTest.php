@@ -14,6 +14,7 @@ use App\Service\Chat\Loop\ChatRunMediaWake;
 use App\Service\Chat\Loop\ChatRunReply;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
+use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\ChatRunStatus;
 use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
@@ -86,6 +87,8 @@ final class ChatRunMediaLoopTest extends ChatLoopCase
         $last = $model->calls[2]['messages'];
         $note = $last[\count($last) - 1];
         self::assertSame('user', $note['role']);
+        // The text before the wait was streamed and stays: the answer after it only adds.
+        self::assertStringStartsWith(ChatRunStep::MEDIA_ENDED, (string) $note['content']);
         self::assertStringContainsString('file_id 90', (string) $note['content']);
         self::assertContains(['role' => 'assistant', 'content' => 'The picture is on its way.'], $last);
     }

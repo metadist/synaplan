@@ -18,6 +18,9 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class GeneratedFileRegistrar
 {
+    /** `media_{user}_{provider}_{unix time}`: the name a media handler gives a file it stored. */
+    private const MACHINE_NAME = '/^media_\d+_[a-z0-9]+_\d{10}\.[a-z0-9]+$/i';
+
     public function __construct(
         private FileRepository $files,
         private LoggerInterface $logger,
@@ -82,7 +85,7 @@ final readonly class GeneratedFileRegistrar
             $file->setUserId($userId);
             $file->setFilePath($relativePath);
             $file->setFileType($fileType);
-            $file->setFileName(basename($relativePath));
+            $file->setFileName(self::shownName(basename($relativePath), $originKind, $extension));
             $file->setFileSize($fileSize);
             $file->setFileMime($this->mimeForExtension($extension));
             $file->setStatus('generated');
@@ -167,6 +170,27 @@ final readonly class GeneratedFileRegistrar
      * Map a handler media type / extension to a generated origin kind
      * (one of {@see File::ORIGIN_KINDS}). Defaults to `document`.
      */
+    /**
+     * The name the person sees. A stored media name is a machine name (a
+     * provider, a clock, or the 128-bit token that keeps a public link
+     * unguessable); it is shown as what the file is and when it was made, so
+     * the token never shows in a list, a download or a mail attachment.
+     */
+    public static function shownName(string $stored, string $originKind, string $extension): string
+    {
+        if (!PublicMediaName::isUnguessable($stored) && 1 !== preg_match(self::MACHINE_NAME, $stored)) {
+            return $stored;
+        }
+        $kind = match ($originKind) {
+            'image' => 'image',
+            'video' => 'video',
+            'audio' => 'speech',
+            default => 'file',
+        };
+
+        return $kind.'_'.date('Y-m-d_H-i-s').('' !== $extension ? '.'.$extension : '');
+    }
+
     private function deriveOriginKind(string $type, string $extension): string
     {
         $type = strtolower($type);

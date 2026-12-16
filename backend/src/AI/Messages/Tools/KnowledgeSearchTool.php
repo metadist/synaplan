@@ -23,6 +23,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
 final readonly class KnowledgeSearchTool
 {
     public const NAME = 'knowledge_search';
+    public const NO_LIBRARY_MATCH = 'No passage in the person\'s library matched. Their project folders are not searched here.';
     public const SEARCH_FAILED = 'The folder could not be searched right now. Answer from the passages you already have.';
 
     public function __construct(
@@ -99,11 +100,24 @@ final readonly class KnowledgeSearchTool
     }
 
     /**
+     * The same search in the person's own library, for a run outside a
+     * project ({@see KnowledgeSearchHelper::searchLibraryForTool}).
+     *
      * @param array<string, mixed> $input
      *
      * @return array{text: string, isError: bool, summary: string}
      */
-    private function search(array $input, User $user, ?RuntimeProfile $assistant, ?string $ragGroupKey): array
+    public function executeInLibrary(array $input, User $user): array
+    {
+        return $this->search($input, $user, null, null, true);
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     *
+     * @return array{text: string, isError: bool, summary: string}
+     */
+    private function search(array $input, User $user, ?RuntimeProfile $assistant, ?string $ragGroupKey, bool $library = false): array
     {
         $query = \is_string($input['query'] ?? null) ? trim($input['query']) : '';
         if ('' === $query) {
@@ -111,13 +125,15 @@ final readonly class KnowledgeSearchTool
         }
 
         try {
-            $found = $this->knowledge->searchForTool(
-                (int) $user->getId(),
-                $query,
-                $ragGroupKey,
-                $assistant,
-                $this->limit($input['limit'] ?? null),
-            );
+            $found = $library
+                ? $this->knowledge->searchLibraryForTool((int) $user->getId(), $query, $this->limit($input['limit'] ?? null))
+                : $this->knowledge->searchForTool(
+                    (int) $user->getId(),
+                    $query,
+                    $ragGroupKey,
+                    $assistant,
+                    $this->limit($input['limit'] ?? null),
+                );
         } catch (\Throwable $e) {
             $this->logger->warning('KnowledgeSearchTool: search failed', [
                 'user_id' => $user->getId(),
@@ -132,7 +148,7 @@ final readonly class KnowledgeSearchTool
         }
         if ([] === $found['hits']) {
             return [
-                'text' => 'No passage in the pinned folder matched.',
+                'text' => $library ? self::NO_LIBRARY_MATCH : 'No passage in the pinned folder matched.',
                 'isError' => false,
                 'summary' => $query,
             ];

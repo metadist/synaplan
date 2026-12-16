@@ -239,6 +239,7 @@ final class ChatRunCodecTest extends TestCase
         $state = new ChatRunState(self::RUN_ID, 7, 11, 5, 'anthropic', 'claude-sonnet-5-5', 'de', 'Base prompt', [['role' => 'user', 'content' => 'Q'], ['role' => 'assistant', 'content' => 'A']], 100);
         $state->head = 1;
         $state->window = 200_000;
+        $state->maxOutput = 64_000;
         $state->compactions = 2;
         $state->notes = new ChatRunNotes('Find the price.', facts: [['text' => 'The hob costs 749 euros.', 'ref' => 'message 10']], files: [['id' => 4711, 'name' => 'plan.pdf', 'what' => '']], messages: [10]);
 
@@ -247,6 +248,7 @@ final class ChatRunCodecTest extends TestCase
         self::assertInstanceOf(ChatRunState::class, $read);
         self::assertSame(1, $read->head);
         self::assertSame(200_000, $read->window);
+        self::assertSame(64_000, $read->maxOutput);
         self::assertSame(2, $read->compactions);
         self::assertEquals($state->notes, $read->notes);
     }
@@ -254,13 +256,14 @@ final class ChatRunCodecTest extends TestCase
     public function testAForgedHeadIsClampedAndForgedNotesAreChecked(): void
     {
         $stored = json_encode(['kind' => 'chat', 'runId' => self::RUN_ID, 'userId' => 7, 'chatId' => 11, 'status' => 'running', 'messages' => [['role' => 'user', 'content' => 'Q']], 'basePrompt' => '', 'locale' => 'en',
-            'head' => 99, 'window' => -5, 'notes' => ['goal' => 'x', 'facts' => [['text' => 'data:image/png;base64,AAAA']]]], \JSON_THROW_ON_ERROR);
+            'head' => 99, 'window' => -5, 'maxOutput' => 0, 'notes' => ['goal' => 'x', 'facts' => [['text' => 'data:image/png;base64,AAAA']]]], \JSON_THROW_ON_ERROR);
 
         $read = (new ChatRunCodec())->decode($stored);
 
         self::assertInstanceOf(ChatRunState::class, $read);
         self::assertSame(1, $read->head);
         self::assertNull($read->window);
+        self::assertNull($read->maxOutput);
         self::assertNotNull($read->notes);
         self::assertStringNotContainsString('base64', $read->notes->json());
     }

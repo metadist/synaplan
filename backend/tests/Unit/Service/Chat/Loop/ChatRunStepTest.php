@@ -8,6 +8,7 @@ use App\Service\Chat\Loop\ChatLoopTools;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
+use App\Service\Chat\Loop\ChatRunAnswer;
 use App\Service\Chat\Loop\ChatRunModelFailed;
 use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Chat\Loop\ChatRunReply;
@@ -169,6 +170,29 @@ final class ChatRunStepTest extends ChatLoopCase
         self::assertNull($this->step->run($stored, $this->claim($stored)));
         self::assertSame(ChatRunStatus::Waiting, $stored->status);
         self::assertCount(1, $this->tools->runs);
+    }
+
+    public function testAnApprovedWriteIsNamedAgainWhileItRunsSoTheListShowsWhatRuns(): void
+    {
+        $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls('custom:order', ['item' => 'paper']),
+            ScriptedChatRunModel::says('Ordered.'),
+        ));
+        $state = $this->open('Order paper.');
+        $this->drain();
+        $stored = $this->stored($state->runId);
+
+        self::assertTrue($stored->decide(FakeChatRunToolbox::APPROVAL_ID, ChatRunState::DECISION_APPROVED));
+        $stored->resume();
+        $this->step->run($stored, $this->claim($stored));
+
+        $names = $this->eventNames($state->runId);
+        $waited = array_search(ChatRunEvents::WAITING, $names, true);
+        self::assertIsInt($waited);
+        $after = \array_slice($names, $waited + 1);
+        self::assertContains(ChatRunEvents::TOOL_CALL, $after);
+        self::assertLessThan(array_search(ChatRunEvents::TOOL_RESULT, $after, true), array_search(ChatRunEvents::TOOL_CALL, $after, true));
+        self::assertCount(2, $this->tools->runs);
     }
 
     public function testAMovedOutChatNoLongerOffersTheProjectSources(): void
@@ -410,6 +434,84 @@ final class ChatRunStepTest extends ChatLoopCase
         self::assertFalse($this->store->runs()->isClaimed($state->runId, $stored->expectedSeq()));
         self::assertStringContainsString('KI-Modell', ChatRunDelivery::text($stored));
         self::assertSame('failed', end($this->synced));
+    }
+
+    public function testAnEmptyReplyIsNoAnswerAndTheModelIsToldOnce(): void
+    {
+        $model = $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls('web_search', ['query' => 'release']),
+            new ChatRunReply(''),
+            ScriptedChatRunModel::says('It adds the guide.'),
+        ));
+        $state = $this->open();
+
+        $this->drain();
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::Answered, $stored->end);
+        self::assertSame('It adds the guide.', $stored->answer);
+        self::assertSame(0, $stored->modelFailures);
+        self::assertCount(1, $this->tools->runs);
+        self::assertCount(3, $model->calls);
+        $last = end($model->calls[2]['messages']);
+        self::assertSame(ChatRunAnswer::EMPTY_REPLY, $last['content']);
+    }
+
+    public function testAnEmptyReplyAfterToolResultsIsNoAnswerEvenWhenTheRunSpokeBefore(): void
+    {
+        $model = $this->model(new ScriptedChatRunModel(
+            new ChatRunReply('Let me look that up.', [['id' => 'call_1', 'name' => 'web_search', 'args' => ['query' => 'release']]], 1_000),
+            new ChatRunReply(''),
+            ScriptedChatRunModel::says('It adds the guide.'),
+        ));
+        $state = $this->open();
+
+        $this->drain();
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::Answered, $stored->end);
+        self::assertSame('It adds the guide.', $stored->answer);
+        self::assertCount(3, $model->calls);
+        $last = end($model->calls[2]['messages']);
+        self::assertSame(ChatRunAnswer::EMPTY_REPLY, $last['content']);
+    }
+
+    public function testAReplyOfOnlyReasoningCountsAsEmpty(): void
+    {
+        $this->model(new ScriptedChatRunModel(
+            new ChatRunReply('<think>What now?</think>'),
+            ScriptedChatRunModel::says('Here it is.'),
+        ));
+        $state = $this->open();
+
+        $this->drain();
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::Answered, $stored->end);
+        self::assertSame('Here it is.', $stored->answer);
+    }
+
+    public function testTwoEmptyRepliesInARowEndTheRunWithTheTrueReason(): void
+    {
+        $this->model(new ScriptedChatRunModel(new ChatRunReply(''), new ChatRunReply('  ')));
+        $state = $this->open();
+
+        $this->drain();
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunStatus::Failed, $stored->status);
+        self::assertSame(ChatRunEnd::ModelFailed, $stored->end);
+        self::assertStringContainsString('KI-Modell', ChatRunDelivery::text($stored));
+    }
+
+    public function testAFailedCallThenAnEmptyReplyEndTheRunToo(): void
+    {
+        $this->model(new ScriptedChatRunModel(new ChatRunModelFailed('provider down'), new ChatRunReply('')));
+        $state = $this->open();
+
+        $this->drain();
+
+        self::assertSame(ChatRunEnd::ModelFailed, $this->stored($state->runId)->end);
     }
 
     public function testToolCallsBeyondTheStepLimitAreSkipped(): void
