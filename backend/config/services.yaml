@@ -1691,10 +1691,6 @@ services:
         arguments:
             $uploadDir: '%kernel.project_dir%/var/uploads'
 
-    App\Service\Document\Tool\MergeDocumentsTool:
-        arguments:
-            $uploadDir: '%kernel.project_dir%/var/uploads'
-
     App\Service\Document\DocumentOfficeMergeService:
         arguments:
             $uploadDir: '%kernel.project_dir%/var/uploads'
