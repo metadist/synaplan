@@ -82,6 +82,22 @@ describe('KnowledgeSources and who owns the chat', () => {
     expect(vi.mocked(httpClient).mock.calls[0][0]).toBe('/api/v1/rag/chunks/doc_2_24_0')
   })
 
+  it('reads a passage of my copy of a shared chat through the copy', async () => {
+    const chats = useChatsStore()
+    chats.activeChatId = 43
+    chats.conversationAccess = 'owner'
+    vi.mocked(httpClient).mockRejectedValueOnce(new Error('Passage not found'))
+    const wrapper = mountSources()
+
+    await openFirst(wrapper)
+
+    expect(vi.mocked(httpClient).mock.calls.map((call) => call[0])).toEqual([
+      '/api/v1/rag/chunks/doc_2_24_0',
+      '/api/v1/chats/43/rag/chunks/doc_2_24_0',
+    ])
+    expect(wrapper.get('[data-testid="knowledge-source-passage"]').text()).toContain('Section 14.3')
+  })
+
   it('opens my own passage in an incognito session on top of a shared chat', async () => {
     const chats = useChatsStore()
     chats.activeChatId = 42

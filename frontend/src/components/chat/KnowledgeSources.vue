@@ -47,10 +47,19 @@ const load = async (chunkId: string): Promise<string> => {
     })
     return data.text
   }
-  const data = await httpClient(`/api/v1/rag/chunks/${chunk}`, {
-    schema: GetApiRagChunkResponseSchema,
-  })
-  return data.text
+  try {
+    const data = await httpClient(`/api/v1/rag/chunks/${chunk}`, {
+      schema: GetApiRagChunkResponseSchema,
+    })
+    return data.text
+  } catch (error) {
+    // My copy of a shared chat cites the original owner's files: the chat reads them for me.
+    if (incognito.active || !chats.activeChatId) throw error
+    const data = await httpClient(`/api/v1/chats/${chats.activeChatId}/rag/chunks/${chunk}`, {
+      schema: GetChatRagChunkResponseSchema,
+    })
+    return data.text
+  }
 }
 
 // A slow answer for a source that is no longer the open one is dropped.

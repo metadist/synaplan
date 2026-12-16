@@ -86,6 +86,39 @@ final class ChatPassageAccessTest extends WebTestCase implements RouteAccessProb
         $this->assertNotFound();
     }
 
+    public function testMyCopyOfASharedChatKeepsItsSourcesWhileTheShareLasts(): void
+    {
+        $owner = $this->user('passage-owner');
+        $recipient = $this->user('passage-recipient');
+        $chat = $this->chat($owner);
+        $this->stubPassages((int) $owner->getId());
+        $shares = static::getContainer()->get(ShareService::class);
+        $this->groupOf($owner, $recipient);
+        $shares->grant($owner, ConversationKind::KEY, (string) $chat->getId(), Share::SUBJECT_USER, (int) $recipient->getId(), 'use');
+
+        $this->authenticateClient($this->client, $recipient);
+        $this->client->request('POST', '/api/v1/chats/'.$chat->getId().'/continue');
+        self::assertResponseStatusCodeSame(201);
+        $body = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $copy = $this->em->getRepository(Chat::class)->find((int) $body['chat']['id']);
+        self::assertInstanceOf(Chat::class, $copy);
+
+        $answer = $this->em->getRepository(Message::class)->findOneBy(['chatId' => $copy->getId(), 'direction' => 'OUT']);
+        self::assertInstanceOf(Message::class, $answer);
+        self::assertStringContainsString(self::CITED, (string) $answer->getMeta('rag_sources'));
+
+        $this->read($recipient, $copy, self::CITED);
+        $this->assertPassage();
+
+        $this->read($recipient, $copy, self::UNCITED);
+        $this->assertNotFound();
+
+        $shares->revoke($owner, ConversationKind::KEY, (string) $chat->getId(), Share::SUBJECT_USER, (int) $recipient->getId());
+
+        $this->read($recipient, $copy, self::CITED);
+        $this->assertNotFound();
+    }
+
     public function testAMissingChatIsNotFound(): void
     {
         $viewer = $this->user('passage-viewer');
