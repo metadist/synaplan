@@ -7,7 +7,7 @@ const { confirm } = vi.hoisted(() => ({ confirm: vi.fn() }))
 
 vi.mock('@/services/api/iamApi', () => ({
   iamApi: {
-    listShares: vi.fn().mockResolvedValue([]),
+    listShares: vi.fn().mockResolvedValue({ shares: [], shareBlocked: false }),
     searchSubjects: vi.fn().mockResolvedValue({ subjects: [], personScope: 'shared-group' }),
     grantShare: vi.fn(),
     revokeShare: vi.fn(),
@@ -63,7 +63,7 @@ const testId = (id: string) => `[data-testid="${id}"]`
 describe('ShareDialog keyboard', () => {
   beforeEach(() => {
     confirm.mockReset().mockResolvedValue(false)
-    vi.mocked(iamApi.listShares).mockResolvedValue([])
+    vi.mocked(iamApi.listShares).mockResolvedValue({ shares: [], shareBlocked: false })
     opener = document.createElement('button')
     document.body.appendChild(opener)
   })
@@ -163,7 +163,7 @@ describe('ShareDialog keyboard', () => {
   })
 
   it('leaves the keyboard to the remove confirmation while it is open', async () => {
-    vi.mocked(iamApi.listShares).mockResolvedValue([share])
+    vi.mocked(iamApi.listShares).mockResolvedValue({ shares: [share], shareBlocked: false })
     let answer: (ok: boolean) => void = () => {}
     confirm.mockReturnValue(new Promise<boolean>((resolve) => (answer = resolve)))
     await openFromButton()

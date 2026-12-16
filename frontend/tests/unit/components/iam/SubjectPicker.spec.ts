@@ -90,7 +90,7 @@ describe('SubjectPicker', () => {
 
   it('keeps focus on the field, with the list closed, after a suggestion is picked', async () => {
     vi.mocked(iamApi.searchSubjects).mockResolvedValue({
-      subjects: [{ type: 'group', id: 3, name: 'Finance' }],
+      subjects: [{ type: 'group', id: 3, name: 'Finance', pinned: false }],
       personScope: 'shared-group',
     })
     vi.useFakeTimers()
@@ -112,7 +112,7 @@ describe('SubjectPicker', () => {
       )
       expect(wrapper.find('[data-testid="list-iam-subjects"]').exists()).toBe(false)
       expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([
-        { type: 'group', id: 3, name: 'Finance' },
+        { type: 'group', id: 3, name: 'Finance', pinned: false },
       ])
       wrapper.unmount()
     } finally {
