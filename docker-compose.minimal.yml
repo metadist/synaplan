@@ -22,7 +22,7 @@ services:
       OFFICE_WOPI_URL: ""
       SEARXNG_BASE_URL: ""
       CHAT_ARTIFACTS_ENABLED: ""
-      PROJECTS_ENABLED: ""
+      PROJECTS_ENABLED: "0"
       RESEARCH_ENABLED: "0"
       CLOUD_FILES_ENABLED: ""
       SYNAPLAN_TTS_URL: ""
