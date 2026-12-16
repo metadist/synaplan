@@ -19,7 +19,7 @@ and AI clients, through Synaplan and as you: see [Hub](HUB.md).
 | Connection | Auth Mechanism | Channel Word / Tool | Direction |
 | ---------- | -------------- | ------------------- | --------- |
 | **[File apps](#file-apps-opencloud-nextcloud-owncloudonline)** | A Synaplan account per person. One shared key does not include watches | watches, knowledge folders | Read files into RAG; optional task on new files |
-| **[Nextcloud / ownCloud / WebDAV](#nextcloud--owncloud--generic-webdav-folder-delivery)** | App password | `nextcloud` / `folder` | Write (deliver generated files) |
+| **[Nextcloud / ownCloud / WebDAV](#nextcloud--owncloud--generic-webdav-folder-delivery)** | App password | `nextcloud` / `opencloud` / `folder` | Write (deliver generated files), read in chat |
 | **[CalDAV Calendar](#caldav-calendar-event-delivery)** | App password | `calendar` | Write (idempotent `.ics` event delivery) |
 | **[Dropbox](#dropbox-folder-delivery)** | OAuth 2.0 (offline refresh) | `dropbox` | Write (deliver generated files) |
 | **[Microsoft 365](#microsoft-365)** | OAuth 2.0 (Microsoft Graph) | `email_search`, `outlook`, `Mail.Send` | Read mail + Write calendar events + Send mail |
@@ -92,10 +92,25 @@ generate something and file it there — for example *“create a picture of a c
 and put it in nextcloud”*. The image still appears in chat; a copy is
 uploaded to the connected folder.
 
+You can also ask about what is already there — *“which files are in the folder
+Invoices of my Nextcloud?”* or *“summarize offer.pdf from the folder Offers of
+my OpenCloud”*. Name the connection by its channel name, its product or its own
+name; the question right after it needs no name. Without a folder in the
+question, Synaplan looks in the folder set in the connection. It does not look
+in subfolders. Dropbox only takes files. A cloud linked through its app has its
+own setting for what Synaplan may read. With *Also folders I allow*, Synaplan
+looks in the folder you allowed; when you allowed several, it names them and asks
+for one. With *All my files*, name a folder in the question.
+
 **Behaviour:**
 
 - Files land in the configured folder (default `Synaplan`); missing folders are
   created.
+- A file may have up to 100 MB. Its upload may take up to 150 seconds, or 80
+  seconds when you save it with the button in the browser. Several files share
+  one limit: 15 minutes when a task runs in the background, otherwise at most four.
+  A server that stays silent for 20 seconds (Dropbox: 30) ends the upload
+  earlier.
 - Name conflicts are resolved by renaming (`report (2).docx`) by default;
   `overwrite` can be set in the connection config.
 - HTTPS is required, redirects are not followed, and private/reserved network
@@ -109,7 +124,10 @@ uploaded to the connected folder.
   URL; inside the backend container `localhost` is the backend itself).
 - Failure modes map to the shared vocabulary: a revoked app password reports
   *unauthorized* (and sets the connection to needs-reattention), a full server
-  *quota exceeded*, a deleted folder *not found*.
+  *quota exceeded*, a deleted folder *not found*, a server that does not answer
+  or an upload that takes too long *unreachable*. After that, the remaining
+  files are not tried (Dropbox: they are, while time is left), and the answer
+  says how many were saved.
 
 ## CalDAV calendar (event delivery)
 
@@ -369,7 +387,7 @@ limits are in [Hub](HUB.md).
 | ------ | ------- |
 | `connected` | The last test reached the system with the stored credential |
 | `reauth_required` | The credential was rejected (revoked app password / expired consent) — reconnect; dependent scheduled tasks pause |
-| `error` | The system answered but something is wrong (e.g. the folder or calendar no longer exists) |
+| `error` | The system could not be reached, or it answered but something is wrong (e.g. the folder or calendar no longer exists) |
 | `never_tested` | Created but not yet verified |
 
 Use the **Test** button on any connection to re-verify it; the result and

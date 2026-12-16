@@ -65,6 +65,26 @@ final class ChatRunSourcesTest extends TestCase
         self::assertSame('It has 59,821 people (Wikipedia [e1]). Also [e1].', ChatRunSources::shown($cited['report'], $cited['labels']));
     }
 
+    /** A model often writes the page in brackets after the sentence; that is a citation too. */
+    public function testAUrlInBracketsIsACitation(): void
+    {
+        $sources = ['https://de.wikipedia.org/wiki/Langenfeld_(Rheinland)' => 'page l', 'https://example.com/a' => 'page a'];
+        $cited = ChatRunSources::cite(
+            'It has 59,821 people. (https://de.wikipedia.org/wiki/Langenfeld_(Rheinland)) Its area is 41 km² (https://example.com/a, https://example.org/unread).',
+            $sources,
+        );
+
+        self::assertSame('It has 59,821 people. ([e1]) Its area is 41 km² ([e2], https://example.org/unread).', ChatRunSources::withoutLabels($cited['report']));
+        self::assertSame(['e1' => 'page l', 'e2' => 'page a'], $cited['passages']);
+    }
+
+    public function testTheTargetOfALinkItDidNotTakeIsNoBareCitation(): void
+    {
+        $cited = ChatRunSources::cite("See [a\nb](https://example.com/a).", ['https://example.com/a' => 'page a']);
+
+        self::assertSame([], $cited['passages']);
+    }
+
     public function testAnAnswerWithoutLinksCitesNothing(): void
     {
         $cited = ChatRunSources::cite('Nothing linked here.', ['https://example.com/a' => 'page a']);

@@ -6,6 +6,7 @@ namespace App\Service\Billing;
 
 use App\Service\Billing\Reload\ReloadInvoice;
 use App\Service\Billing\Reload\ReloadInvoiceHandler;
+use App\Service\Referral\ReferralTracker;
 use Stripe\StripeObject;
 
 /**
@@ -17,11 +18,16 @@ use Stripe\StripeObject;
  * invoice with `metadata.type = reload` goes to
  * {@see ReloadInvoiceHandler}. Every other event is left to the
  * controller, which handles it as before.
+ *
+ * After the controller handled an event, {@see afterHandled()} passes a paid
+ * invoice on to the referral attribution, which reports the subscription
+ * invoices of referred accounts and ignores everything else.
  */
 final readonly class StripeWebhookRouter
 {
     public function __construct(
         private ReloadInvoiceHandler $reloadInvoices,
+        private ReferralTracker $referrals,
     ) {
     }
 
@@ -37,5 +43,18 @@ final readonly class StripeWebhookRouter
         }
 
         return $this->reloadInvoices->handle($eventType, $object);
+    }
+
+    /**
+     * Called once the controller handled an event without an error. Throws
+     * when the queue refuses a referral sale: the controller then answers
+     * with an error and Stripe sends the event again, which the handlers
+     * above apply the same way twice.
+     */
+    public function afterHandled(string $eventType, mixed $object): void
+    {
+        if ('invoice.payment_succeeded' === $eventType && $object instanceof StripeObject) {
+            $this->referrals->invoicePaidByCustomer($object);
+        }
     }
 }

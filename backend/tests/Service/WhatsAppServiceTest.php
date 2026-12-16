@@ -11,6 +11,7 @@ use App\DTO\WhatsApp\IncomingMessageDto;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Service\Auth\AccountActivityRecorder;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Email\EmailChatService;
 use App\Service\File\FileProcessor;
@@ -174,6 +175,7 @@ class WhatsAppServiceTest extends TestCase
                 $this->logger,
             ),
             $this->createStub(WhatsAppInjectionReply::class),
+            $this->createStub(AccountActivityRecorder::class),
         );
     }
 

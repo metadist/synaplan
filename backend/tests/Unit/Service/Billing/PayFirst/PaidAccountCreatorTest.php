@@ -11,6 +11,7 @@ use App\Service\Billing\PayFirst\PaidAccountCreator;
 use App\Service\Billing\PayFirst\PaidAccountMailer;
 use App\Service\Billing\StripeEntitlement;
 use App\Service\Iam\UserLifecycleService;
+use App\Service\Referral\ReferralTracker;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -70,6 +71,7 @@ final class PaidAccountCreatorTest extends TestCase
             $em,
             new LockFactory(new InMemoryStore()),
             new NullLogger(),
+            $this->createMock(ReferralTracker::class),
         );
 
         try {

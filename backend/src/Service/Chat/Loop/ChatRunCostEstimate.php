@@ -40,6 +40,25 @@ final class ChatRunCostEstimate
     }
 
     /**
+     * The next working call: the transcript now as input, plus what the last
+     * call wrote. Without a price, the last call scaled to the transcript
+     * now. Zero before the first call, which the start of the turn already
+     * paid for ({@see ChatRunStartBudget}).
+     */
+    public static function next(ChatRunState $state): int
+    {
+        if ($state->lastCallMicro <= 0 || $state->lastCallChars <= 0) {
+            return 0;
+        }
+        if (null === $state->rates) {
+            return (int) ceil($state->lastCallMicro * (self::size($state) / $state->lastCallChars));
+        }
+        $wrote = max(0.0, $state->lastCallMicro - $state->lastCallChars * $state->rates->inMicroPerChar);
+
+        return (int) ceil(round(self::size($state) * $state->rates->inMicroPerChar + $wrote, 3));
+    }
+
+    /**
      * The wrap-up call of the run: the transcript as it is now plus a full
      * answer at the model's price, never less than the dearest call so far.
      * Without a price, the last call scaled to the transcript now.

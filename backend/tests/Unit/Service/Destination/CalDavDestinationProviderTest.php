@@ -83,6 +83,17 @@ final class CalDavDestinationProviderTest extends TestCase
         self::assertSame('2', $result->context['skipped']);
     }
 
+    public function testACalendarServerThatCannotBeReachedIsUnreachable(): void
+    {
+        file_put_contents($this->tempFile, $this->icsWithTwoEvents());
+
+        $provider = $this->provider([new MockResponse('', ['error' => 'Connection timed out'])]);
+        $result = $provider->send($this->file(), ['connection_id' => 7, 'message_id' => 33]);
+
+        self::assertFalse($result->ok);
+        self::assertSame(DestinationFailureCode::Unreachable, $result->code);
+    }
+
     public function testAFileWithoutEventsIsUnsupported(): void
     {
         file_put_contents($this->tempFile, 'just a text file');

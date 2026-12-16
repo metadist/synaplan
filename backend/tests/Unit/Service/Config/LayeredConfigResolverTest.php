@@ -59,6 +59,18 @@ final class LayeredConfigResolverTest extends TestCase
         self::assertSame('user', $this->resolver->source(4, 'DEFAULTMODEL', 'CHAT'));
     }
 
+    public function testChainWithoutThePersonalRowKeepsTheInstanceRow(): void
+    {
+        $this->iam->method('isGroupPoliciesEnabled')->willReturn(false);
+        $this->config->method('getValue')->willReturnCallback(
+            static fn (int $ownerId): string => 4 === $ownerId ? '10' : '20'
+        );
+        $this->config->method('findByOwnerGroupAndSetting')->willReturn($this->configRow('20'));
+
+        self::assertSame(['20'], $this->resolver->chain(4, 'DEFAULTMODEL', 'PLAN', personal: false));
+        self::assertSame(['10', '20'], $this->resolver->chain(4, 'DEFAULTMODEL', 'PLAN'), 'the memo keeps the two apart');
+    }
+
     public function testBlockedGlobalWinsOverUserAndGroup(): void
     {
         $this->iam->method('isGroupPoliciesEnabled')->willReturn(true);

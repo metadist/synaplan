@@ -77,9 +77,10 @@ class ModelDisableCommandTest extends TestCase
         $this->commandTester->execute(['models' => ['groq:qwen/qwen3.6-27b:chat']]);
 
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
-        $this->assertCount(2, $this->statements);
+        $this->assertCount(3, $this->statements);
         $this->assertStringContainsString('INSERT INTO BMODELS', $this->statements[0]);
-        $this->assertStringContainsString('UPDATE BMODELS SET BACTIVE = 0, BSELECTABLE = 0', $this->statements[1]);
+        $this->assertStringContainsString('UPDATE BMODELS SET BCATALOGKEY = ?', $this->statements[1]);
+        $this->assertStringContainsString('UPDATE BMODELS SET BACTIVE = 0, BSELECTABLE = 0', $this->statements[2]);
     }
 
     public function testDisableGroupedKeyDeactivatesAllVariants(): void

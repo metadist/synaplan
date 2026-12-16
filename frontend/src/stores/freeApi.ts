@@ -9,6 +9,7 @@ import {
   type FreeApiStatus,
 } from '@/services/api/freeApiApi'
 import { useAiConfigStore } from '@/stores/aiConfig'
+import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 import { useModelMixStore } from '@/stores/modelMix'
 import { DEMO_MIX_ID } from '@/utils/modelMixes'
@@ -39,9 +40,10 @@ export const useFreeApiStore = defineStore('freeApi', () => {
     if (next?.active === false) useModelMixStore().forgetMix(DEMO_MIX_ID)
   }
 
-  /** Surfaces mounted together share one request. */
+  // Surfaces mounted together share one request. A guest has no Demo: the
+  // status route answers 401, which the client reads as an expired session.
   function load(): Promise<void> {
-    if (!isAvailable()) {
+    if (!isAvailable() || !useAuthStore().isAuthenticated) {
       status.value = null
       return Promise.resolve()
     }

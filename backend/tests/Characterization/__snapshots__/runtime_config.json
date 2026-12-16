@@ -178,6 +178,10 @@
                     "configured": "bool",
                     "gated": "bool"
                 },
+                "referral_attribution": {
+                    "configured": "bool",
+                    "gated": "bool"
+                },
                 "research": {
                     "configured": "bool",
                     "gated": "bool"
@@ -428,6 +432,10 @@
                     "configured": "bool",
                     "gated": "bool"
                 },
+                "referral_attribution": {
+                    "configured": "bool",
+                    "gated": "bool"
+                },
                 "research": {
                     "configured": "bool",
                     "gated": "bool"
@@ -675,6 +683,10 @@
                     "gated": "bool"
                 },
                 "projects": {
+                    "configured": "bool",
+                    "gated": "bool"
+                },
+                "referral_attribution": {
                     "configured": "bool",
                     "gated": "bool"
                 },

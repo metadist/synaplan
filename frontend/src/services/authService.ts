@@ -15,6 +15,7 @@ import { ref, type Ref } from 'vue'
 import { getApiBaseUrl } from '@/services/api/httpClient'
 import { setSessionHint, clearSessionHint, hasSessionHint } from '@/services/sessionHint'
 import { isNativeApp } from '@/services/api/nativeRuntime'
+import { referralClickId } from '@/utils/referralClick'
 import {
   getNativeAccessToken,
   getNativeRefreshToken,
@@ -179,6 +180,7 @@ export const authService = {
             language,
             plan: admission?.plan,
             code: admission?.code,
+            referralClickId: referralClickId(),
           }),
         },
         { bearer: false }

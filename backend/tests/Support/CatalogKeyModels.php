@@ -30,6 +30,28 @@ final class CatalogKeyModels
             static fn (array $keys): array => array_map(static fn (string $key): int => (int) ModelCatalog::findBidByKey($key), $keys),
         );
 
+        return self::storedReferences($models);
+    }
+
+    /**
+     * Lets a stubbed ModelRepository read a stored model setting the way the
+     * real one does: an id as it is, a catalog key through the stub's own
+     * findIdByCatalogKey().
+     *
+     * @template T of ModelRepository&Stub
+     *
+     * @param T $models
+     *
+     * @return T
+     */
+    public static function storedReferences(ModelRepository&Stub $models): ModelRepository&Stub
+    {
+        $models->method('findIdByStoredReference')->willReturnCallback(static function (?string $stored) use ($models): ?int {
+            $reference = ModelRepository::storedReference($stored);
+
+            return is_string($reference) ? $models->findIdByCatalogKey($reference) : $reference;
+        });
+
         return $models;
     }
 }

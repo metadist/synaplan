@@ -689,4 +689,99 @@ final class ResultAssemblerTest extends TestCase
         $this->assertSame(1, substr_count($result['content'], $sentence));
         $this->assertTrue($result['metadata'][NodeResult::META_EXPLAINED]);
     }
+
+    /**
+     * The planner regularly leaves `attachments` off the reply step of an
+     * appointment. The calendar file is what the person asked for, so it
+     * reaches the reply whether the plan wired it or not.
+     */
+    public function testACalendarFileTheReplyStepLeftOutIsOnTheReply(): void
+    {
+        $plan = $this->calendarPlan(['text' => '$n1.text']);
+        $ctx = $this->context();
+        $ctx->setResult('n1', NodeResult::ok('I created the event.', [self::ICS]));
+        $ctx->setResult('n2', NodeResult::ok('I created the event.'));
+
+        $result = $this->assembler->assemble($plan, $ctx);
+
+        $this->assertSame('I created the event.', $result['content']);
+        $this->assertSame([self::ICS], $result['files']);
+    }
+
+    public function testACalendarFileTheReplyStepAttachedIsNotDoubled(): void
+    {
+        $plan = $this->calendarPlan(['text' => '$n1.text', 'attachments' => ['$n1.file']]);
+        $ctx = $this->context();
+        $ctx->setResult('n1', NodeResult::ok('I created the event.', [self::ICS]));
+        $ctx->setResult('n2', NodeResult::ok('I created the event.', [self::ICS]));
+
+        $this->assertSame([self::ICS], $this->assembler->assemble($plan, $ctx)['files']);
+    }
+
+    /**
+     * Mailing the event is a delivery on top of the answer, like a picture
+     * that is also mailed: the chat keeps its file. The file goes behind the
+     * ones the plan attached, and a step that only asks for the time has none.
+     */
+    public function testACalendarFileThatWasOnlyMailedFollowsTheRepliesOwnFiles(): void
+    {
+        $checklist = ['path' => '/api/v1/files/uploads/1/checklist.docx', 'type' => 'document'];
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n5',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'calendar_event', 'params' => ['title' => 'Tax advisor']],
+                ['id' => 'n2', 'capability' => 'calendar_event', 'params' => ['title' => 'Without a time']],
+                ['id' => 'n3', 'capability' => 'document_generation', 'inputs' => ['prompt' => 'A checklist']],
+                ['id' => 'n4', 'capability' => 'email_me', 'depends_on' => ['n1'], 'inputs' => ['text' => '$n1.text', 'attachments' => ['$n1.file']]],
+                ['id' => 'n5', 'capability' => 'compose_reply', 'depends_on' => ['n1', 'n2', 'n3'], 'inputs' => ['text' => '$n1.text', 'attachments' => ['$n3.file']]],
+            ],
+        ]);
+        $ctx = $this->context();
+        $ctx->setResult('n1', NodeResult::ok('I created the event.', [self::ICS]));
+        $ctx->setResult('n2', NodeResult::ok('What time should the event be?'));
+        $ctx->setResult('n3', NodeResult::ok(null, [$checklist]));
+        $ctx->setResult('n4', NodeResult::ok('Sent.'));
+        $ctx->setResult('n5', NodeResult::ok('I created the event.', [$checklist]));
+
+        $this->assertSame([$checklist, self::ICS], $this->assembler->assemble($plan, $ctx)['files']);
+    }
+
+    /**
+     * A picture that went into a document stays material when the reply does
+     * not name it: only the calendar file is added.
+     */
+    public function testAFileOfAnotherStepIsLeftToThePlan(): void
+    {
+        $docx = ['path' => '/api/v1/files/uploads/1/invitation.docx', 'type' => 'document'];
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n3',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'image_generation', 'inputs' => ['prompt' => 'A cat']],
+                ['id' => 'n2', 'capability' => 'document_generation', 'depends_on' => ['n1'], 'inputs' => ['prompt' => 'An invitation', 'images' => ['$n1.file']]],
+                ['id' => 'n3', 'capability' => 'compose_reply', 'depends_on' => ['n1', 'n2'], 'inputs' => ['text' => 'Done.', 'attachments' => ['$n2.file']]],
+            ],
+        ]);
+        $ctx = $this->context();
+        $ctx->setResult('n1', NodeResult::ok(null, [['path' => '/api/v1/files/uploads/1/cat.png', 'type' => 'image']]));
+        $ctx->setResult('n2', NodeResult::ok(null, [$docx]));
+        $ctx->setResult('n3', NodeResult::ok('Done.', [$docx]));
+
+        $this->assertSame([$docx], $this->assembler->assemble($plan, $ctx)['files']);
+    }
+
+    private const ICS = ['path' => '/api/v1/files/uploads/1/meeting.ics', 'type' => 'document', 'local_path' => '1/meeting.ics'];
+
+    /**
+     * @param array<string, mixed> $replyInputs
+     */
+    private function calendarPlan(array $replyInputs): TaskPlan
+    {
+        return TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'calendar_event', 'params' => ['title' => 'Tax advisor']],
+                ['id' => 'n2', 'capability' => 'compose_reply', 'depends_on' => ['n1'], 'inputs' => $replyInputs],
+            ],
+        ]);
+    }
 }

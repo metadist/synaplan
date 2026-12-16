@@ -9,20 +9,12 @@ use OpenApi\Attributes as OA;
 
 #[OA\Schema(
     schema: 'ResearchAdminView',
-    required: ['enabled', 'envLocked', 'autoEnabled', 'webSearchAvailable', 'readingModelId', 'checkingModelId', 'models', 'limits', 'budgets', 'sample'],
+    required: ['enabled', 'envLocked', 'autoEnabled', 'webSearchAvailable', 'limits', 'budgets', 'sample'],
     properties: [
         new OA\Property(property: 'enabled', type: 'boolean'),
         new OA\Property(property: 'envLocked', type: 'boolean'),
         new OA\Property(property: 'autoEnabled', description: 'Whether the chat starts a research on its own; shown as stored, even while research is off', type: 'boolean'),
         new OA\Property(property: 'webSearchAvailable', description: 'False when web search is off for the install, so automatic research reads folders only', type: 'boolean'),
-        new OA\Property(property: 'readingModelId', type: 'integer', nullable: true),
-        new OA\Property(property: 'checkingModelId', type: 'integer', nullable: true),
-        new OA\Property(property: 'models', type: 'array', items: new OA\Items(type: 'object', required: ['id', 'name', 'available', 'reason'], properties: [
-            new OA\Property(property: 'id', type: 'integer'),
-            new OA\Property(property: 'name', type: 'string'),
-            new OA\Property(property: 'available', type: 'boolean'),
-            new OA\Property(property: 'reason', type: 'string', nullable: true),
-        ])),
         new OA\Property(property: 'limits', type: 'object', required: ['maxActiveRuns', 'maxActiveThorough'], properties: [
             new OA\Property(property: 'maxActiveRuns', type: 'integer'),
             new OA\Property(property: 'maxActiveThorough', type: 'integer'),

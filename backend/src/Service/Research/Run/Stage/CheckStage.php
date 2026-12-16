@@ -195,7 +195,7 @@ final readonly class CheckStage implements ResearchStage
         $ask = [];
         $number = 0;
         foreach (DraftSentences::split($report) as $sentence) {
-            $key = PassageText::normalise((string) preg_replace(DraftSentences::MARKER, '', $sentence));
+            $key = PassageText::normalise(DraftSentences::withoutMarkers($sentence));
             $bare = DraftSentences::bare($sentence);
             $reason = $flagged[$key] ?? null;
             if (null !== $reason) {

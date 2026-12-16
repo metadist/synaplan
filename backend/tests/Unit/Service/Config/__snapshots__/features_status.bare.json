@@ -626,6 +626,26 @@
             "mobile_class": "backend-only"
         },
         {
+            "id": "referral_attribution",
+            "label_key": "modules.referral_attribution.label",
+            "state": "absent",
+            "configured": false,
+            "healthy": false,
+            "message": "DUB_API_KEY is not set",
+            "details": [],
+            "configured_by": {
+                "env": [
+                    "DUB_API_KEY"
+                ],
+                "bconfig": [],
+                "providers": [],
+                "plugs": []
+            },
+            "capabilities": [],
+            "docs_anchor": "modules/referral-attribution",
+            "mobile_class": "backend-only"
+        },
+        {
             "id": "research",
             "label_key": "modules.research.label",
             "state": "absent",

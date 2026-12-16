@@ -10,11 +10,13 @@ use App\Repository\MessageRepository;
 use App\Repository\RunRepository;
 use App\Service\Run\RunCheckpointStore;
 use App\Service\Run\RunNotFound;
+use App\Service\Run\RunStart;
 
 /**
  * "Keep going": a new run that goes on where an ended one stopped. It starts
  * from the old run's transcript, notes and plan, writes into the same chat
- * message below what is already there, and has a cost limit of its own.
+ * message below what is already there, and is paid from the monthly budget
+ * like any other run.
  *
  * Only the person who started the old run may ask, only for a run that was
  * stopped, was interrupted, or gave up without finishing, only while that
@@ -72,6 +74,19 @@ final readonly class ChatRunContinuation
      */
     public function open(string $runId, int $callerId): string
     {
+        return $this->start($runId, $callerId)->runId;
+    }
+
+    /**
+     * {@see open()}, and whether this call started the run or a repeated
+     * call found the run an earlier one started.
+     *
+     * @throws RunNotFound           when the run is not the caller's or does not exist
+     * @throws ChatRunNotContinuable when it cannot go on
+     * @throws ChatLoopOff           when the loop is switched off
+     */
+    public function start(string $runId, int $callerId): RunStart
+    {
         $run = $this->records->forCaller($runId, $callerId) ?? throw new RunNotFound($runId);
         $old = $this->store->load($runId);
         if (null === $old || !$old->isTerminal() || !\in_array($old->end, self::ENDS, true) || $old->userId !== $run->getUserId()) {
@@ -100,7 +115,7 @@ final readonly class ChatRunContinuation
             $this->messages->flush();
         }
 
-        return $start->runId;
+        return $start;
     }
 
     /**

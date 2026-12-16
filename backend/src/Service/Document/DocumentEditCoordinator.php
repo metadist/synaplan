@@ -11,6 +11,7 @@ use App\Repository\FileRepository;
 use App\Service\Document\Import\DocumentImporter;
 use App\Service\Document\Model\DeckModel;
 use App\Service\Document\Model\SpreadsheetModel;
+use App\Service\Document\Model\WordBlock;
 use App\Service\Document\Model\WordModel;
 use App\Service\Document\Persist\DocumentRevisionService;
 use App\Service\Document\Persist\DocumentTextProjector;
@@ -137,6 +138,12 @@ final readonly class DocumentEditCoordinator
         }
 
         if (!$session->hasMutations()) {
+            if (!$loopResult->finished || self::holdsNoAnswer($loopResult->content)) {
+                $this->logger->warning('DocumentEditCoordinator: the tool loop ended without a change and without an answer, falling back');
+
+                return null;
+            }
+
             return new DocumentEditResult($loopResult->content, null, $session->operations, $loopResult->usage, null, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown);
         }
 
@@ -144,6 +151,14 @@ final readonly class DocumentEditCoordinator
             $this->logger->info(
                 'DocumentEditCoordinator: tool loop kept only part of the provided text; the Word file uses the full text from the request',
             );
+        } elseif (self::isHalfAWordFile($loopResult, $session)) {
+            $this->logger->warning('DocumentEditCoordinator: the tool loop ended before the new Word file was complete, falling back');
+
+            return null;
+        } elseif ($this->envelopeHoldsMore($loopResult->content, $session)) {
+            $this->logger->info('DocumentEditCoordinator: the closing envelope holds more than the tools wrote, using the envelope');
+
+            return new DocumentEditResult($loopResult->content, null, [], $loopResult->usage, null, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown);
         }
 
         $wasExisting = null !== $session->fileId;
@@ -154,15 +169,7 @@ final readonly class DocumentEditCoordinator
             $rev = $this->revisions->append($file, $session->model, $summary);
             $version = $rev->getVersion();
         }
-        $explanation = trim($loopResult->content);
-        if ('' === $explanation || FileGenerationEnvelope::hasSignature($explanation)) {
-            $explanation = 'Document updated.' === $summary ? '' : $summary;
-        }
-        if (null !== $file && !$wasExisting) {
-            $content = FileGenerationEnvelope::storedReply($file->getFileName(), $explanation);
-        } else {
-            $content = '' !== $explanation ? $explanation : $summary;
-        }
+        $content = self::replyText($loopResult->content, $wasExisting ? null : $file, $summary);
 
         return new DocumentEditResult($content, $file, $session->operations, $loopResult->usage, $version, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown);
     }
@@ -396,6 +403,96 @@ final readonly class DocumentEditCoordinator
         $this->em->flush();
 
         return $file;
+    }
+
+    /**
+     * Offered tools and the envelope together, a model at times sends nothing,
+     * an envelope whose body is empty or only a placeholder ("..."), or one
+     * that breaks off to write the tool calls into the body. Asking once more
+     * for the whole file loses nothing, even if the text only named a tool.
+     */
+    private static function holdsNoAnswer(string $content): bool
+    {
+        if ('' === trim($content)) {
+            return true;
+        }
+        if (!FileGenerationEnvelope::hasSignature($content)) {
+            return false;
+        }
+        $body = self::envelopeBody($content);
+
+        return '' === $body || self::isPlaceholder($body) || self::holdsToolCalls($body);
+    }
+
+    /** "..." alone or under headings. */
+    private static function isPlaceholder(string $text): bool
+    {
+        return 1 === preg_match('/^(?:#[^\n]*+\s++)*+(?:\.{3}|…)$/u', $text);
+    }
+
+    private static function holdsToolCalls(string $text): bool
+    {
+        return 1 === preg_match('/<tool_call>|\b(?:insert_block|set_cells|add_slide)\b/', $text);
+    }
+
+    /**
+     * A limit ended the loop while the model still added blocks to a new Word
+     * file, or the model wrote its next tool calls into the closing envelope.
+     * The file would look finished and miss the rest, so the classic envelope
+     * writes the whole document in one answer. Only Word: the envelope has no
+     * charts for a workbook, and a deck takes few steps.
+     */
+    private static function isHalfAWordFile(ChatToolLoopResult $result, DocumentSession $session): bool
+    {
+        if (null !== $session->fileId || null === $session->word()) {
+            return false;
+        }
+
+        return !$result->finished || self::holdsToolCalls(self::envelopeBody($result->content));
+    }
+
+    /**
+     * The model began a new Word file with the tools, a title for example, and
+     * then sent the whole document as an envelope after all. A picture from the
+     * tools is not in the envelope, so a file with one stays.
+     */
+    private function envelopeHoldsMore(string $content, DocumentSession $session): bool
+    {
+        $word = null === $session->fileId ? $session->word() : null;
+        $body = self::envelopeBody($content);
+        if (null === $word || self::isPlaceholder($body)) {
+            return false;
+        }
+        foreach ($word->blocks as $block) {
+            if (WordBlock::TYPE_IMAGE === $block->type) {
+                return false;
+            }
+        }
+
+        return mb_strlen($body) > mb_strlen(trim($this->projector->project($word)));
+    }
+
+    /** The document inside an envelope, '' when there is none. */
+    private static function envelopeBody(string $content): string
+    {
+        return FileGenerationEnvelope::hasSignature($content) ? trim(FileGenerationEnvelope::extract($content)['content'] ?? '') : '';
+    }
+
+    /**
+     * What the chat says about the file. The closing answer is prose or, when
+     * the provider was also given the envelope schema, an envelope with the
+     * note in it. Without either, a new file shows the chat's own sentence in
+     * the person's language: the summary lists English step names.
+     */
+    private static function replyText(string $said, ?File $newFile, string $summary): string
+    {
+        $note = FileGenerationEnvelope::hasSignature($said) ? FileGenerationEnvelope::changeNote($said) : trim($said);
+        $note = self::isPlaceholder($note) ? '' : $note;
+        if (null !== $newFile) {
+            return FileGenerationEnvelope::storedReply($newFile->getFileName(), $note);
+        }
+
+        return '' !== $note ? $note : $summary;
     }
 
     private function summarize(DocumentSession $session): string

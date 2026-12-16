@@ -24,6 +24,26 @@ final class CalendarEventSpeechTest extends TestCase
         self::assertStringContainsString('https://outlook.example/e', $text);
     }
 
+    /**
+     * "Added" without a calendar sent people to look for an event that
+     * exists as a file only.
+     */
+    public function testAnEventThatWentToNoCalendarIsCreatedNotAdded(): void
+    {
+        $start = new \DateTimeImmutable('2030-03-12 10:00', new \DateTimeZone('Europe/Berlin'));
+
+        self::assertSame(
+            'Ich habe einen Kalendereintrag „Steuerberater“ für 12.03.2030 ab 10:00 Uhr für eine Stunde erstellt.',
+            CalendarEventSpeech::confirmed('de', $start, 60, '', null, 'Steuerberater'),
+        );
+        foreach (['en' => ['created', 'added'], 'es' => ['creado', 'añadido'], 'fr' => ['créé', 'ajouté'], 'tr' => ['oluşturdum', 'ekledim']] as $language => [$made, $added]) {
+            $alone = CalendarEventSpeech::confirmed($language, $start, 60, '', null);
+            self::assertStringContainsString($made, $alone);
+            self::assertStringNotContainsString($added, $alone);
+            self::assertStringContainsString($added, CalendarEventSpeech::confirmed($language, $start, 60, 'calendar', null));
+        }
+    }
+
     public function testAdjustPlanReplacesInventedCalendarEventWhenNoClockTime(): void
     {
         $payload = [

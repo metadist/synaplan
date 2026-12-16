@@ -42,6 +42,8 @@ export interface FolderRead {
   /** Names left out; may be fewer than the `leftOut` totals when capped. */
   skipped: FolderReadSkip[]
   leftOut: FolderReadLeftOut
+  /** Folders to choose from when the question named none; else empty. */
+  readable: string[]
   openUrl: string | null
 }
 
@@ -55,6 +57,12 @@ function text(value: unknown): string {
 
 function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0
+}
+
+function names(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((name): name is string => typeof name === 'string' && name !== '')
+    : []
 }
 
 /** Only an http(s) address may become a link; anything else is dropped. */
@@ -73,9 +81,7 @@ export function parseFolderRead(value: unknown): FolderRead | undefined {
   if (!isRecord(value)) return undefined
   const outcome = value.outcome
   if (!(FOLDER_READ_OUTCOMES as readonly unknown[]).includes(outcome)) return undefined
-  const files = Array.isArray(value.files)
-    ? value.files.filter((name): name is string => typeof name === 'string' && name !== '')
-    : []
+  const files = names(value.files)
   const skipped = Array.isArray(value.skipped)
     ? value.skipped
         .filter(isRecord)
@@ -94,6 +100,7 @@ export function parseFolderRead(value: unknown): FolderRead | undefined {
     files,
     skipped,
     leftOut: leftOutFrom(value.left_out, skipped),
+    readable: names(value.readable),
     openUrl: safeUrl(value.open_url),
   }
 }

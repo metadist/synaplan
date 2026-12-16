@@ -53,8 +53,6 @@ final class SeatModelCallersTest extends TestCase
         'Service/Model/ModelDefaultsService.php' => ['isModelAllowed'],
         // The picker.
         'Service/Model/ModelListingService.php' => ['filterModelsByAllowList'],
-        // The planner and research models a person picks.
-        'Service/Model/RoutingModelsService.php' => ['isModelAllowed'],
         // Every default and every stored model id: the chat turn, "Again", a widget, a prompt, multitask.
         'Service/ModelConfigService.php' => ['isModelAllowed'],
         // The models of a research run.
@@ -83,8 +81,6 @@ final class SeatModelCallersTest extends TestCase
         'Service/Model/ModelDefaultsService.php' => ['assertIdInPlan'],
         // The model a task prompt is saved with.
         'Service/Model/PromptModelEligibilityValidator.php' => ['assertIdInPlan'],
-        // The planner and research models a person saves.
-        'Service/Model/RoutingModelsService.php' => ['assertIdInPlan'],
         // The last resort of picture analysis.
         'Service/Vision/VisionModelResolver.php' => ['seatReaches'],
         // The model a widget step stores with its prompt, when it is saved and when it is used.
@@ -106,7 +102,6 @@ final class SeatModelCallersTest extends TestCase
         'Service/Media/MediaModelGate.php',
         'Service/Model/ModelDefaultsService.php',
         'Service/Model/PromptModelEligibilityValidator.php',
-        'Service/Model/RoutingModelsService.php',
         'Service/Stt/SttModelResolver.php',
         'Service/Widget/WidgetStepModel.php',
     ];

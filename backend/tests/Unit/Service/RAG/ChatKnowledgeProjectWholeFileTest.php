@@ -12,6 +12,7 @@ use App\Service\Knowledge\KnowledgeContextFormatter;
 use App\Service\Project\ProjectTableCounts;
 use App\Service\Project\ProjectWholeFiles;
 use App\Service\Project\Table\TableCounter;
+use App\Service\Project\Table\TableFileCounts;
 use App\Service\Project\Table\TableTextReader;
 use App\Service\RAG\ChatKnowledgeContextLoader;
 use App\Service\RAG\VectorSearchService;
@@ -74,7 +75,7 @@ final class ChatKnowledgeProjectWholeFileTest extends TestCase
 
         $message = (new Message())->setUserId(7)->setText('How many guests said yes?');
 
-        return (new ChatKnowledgeContextLoader($search, new KnowledgeContextFormatter(), new NullLogger(), null, new ProjectWholeFiles($files), new ProjectTableCounts($files, new TableTextReader(), new TableCounter())))
+        return (new ChatKnowledgeContextLoader($search, new KnowledgeContextFormatter(), new NullLogger(), null, new ProjectWholeFiles($files), new ProjectTableCounts($files, new TableFileCounts(new TableTextReader(), new TableCounter()))))
             ->loadForStream($message, 'general', $folder, 20, 0.2, null, true, false, static fn (): ?array => null, new PerfTimer(), null);
     }
 

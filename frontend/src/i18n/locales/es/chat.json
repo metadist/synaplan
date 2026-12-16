@@ -90,6 +90,7 @@
       "keepGoing": "Continuar",
       "keepGoingFailed": "No se pudo continuar la respuesta. Inténtalo de nuevo.",
       "keepGoingGone": "Esta respuesta ya no se puede continuar. Envía un mensaje nuevo.",
+      "keepGoingUsedUp": "Has usado todos tus mensajes gratuitos. Regístrate para continuar.",
       "question": {
         "position": "{current} de {total}",
         "previous": "Pregunta anterior",
@@ -127,6 +128,7 @@
         "knowledge_search": "Buscó en tus archivos",
         "read_document": "Leyó el archivo",
         "list_files": "Revisó tus archivos",
+        "query_table": "Calculó una tabla",
         "conversation_search": "Buscó en este chat",
         "tool_search": "Buscó herramientas",
         "tool": "Ejecutó"
@@ -135,7 +137,25 @@
         "search": "{count} búsqueda | {count} búsquedas",
         "page": "{count} página | {count} páginas",
         "file": "{count} archivo | {count} archivos",
+        "table": "{count} cálculo | {count} cálculos",
         "app": "{count} herramienta | {count} herramientas"
+      },
+      "table": {
+        "contains": "{column} contiene {value}",
+        "empty": "{column} está vacío",
+        "not_empty": "{column} no está vacío",
+        "count_distinct": "valores distintos de {column}",
+        "sum": "suma de {column}",
+        "avg": "promedio de {column}",
+        "median": "mediana de {column}",
+        "min": "mínimo de {column}",
+        "max": "máximo de {column}",
+        "day": "{column} por día",
+        "week": "{column} por semana",
+        "month": "{column} por mes",
+        "quarter": "{column} por trimestre",
+        "year": "{column} por año",
+        "weekday": "{column} por día de la semana"
       },
       "input": "Entrada",
       "result": "Resultado",
@@ -262,7 +282,10 @@
     "archiveLoadFailed": "No se pudieron cargar los chats archivados. Los chats abiertos no cambiaron. Inténtalo de nuevo.",
     "unarchivedDone": "De vuelta en la barra lateral.",
     "showOpenChats": "Chats abiertos",
-    "versionLinkFailed": "La nueva respuesta se muestra, pero no se guardó como otra versión de la anterior."
+    "versionLinkFailed": "La nueva respuesta se muestra, pero no se guardó como otra versión de la anterior.",
+    "guestChatKept": "Tu chat de invitado ya está en tus chats.",
+    "guestChatPending": "Tu chat de invitado todavía está respondiendo. Aparecerá en tus chats cuando termine.",
+    "guestChatOpen": "Abrir chat"
   },
   "moderation": {
     "report": {
@@ -846,6 +869,7 @@
       "refused": "Synaplan no puede leer {folder} en tu {app}. No se leyó nada.",
       "refusedAnywhere": "Synaplan no puede leer esto en tu {app}. No se leyó nada.",
       "refusedHint": "Abre la carpeta en {app} y elige «Permitir que Synaplan lea esta carpeta».",
+      "nameFolderHint": "Synaplan puede leer: {folders}. Nombra una de estas carpetas en tu pregunta.",
       "notFound": "{app} no tiene ninguna carpeta {folder} que puedas abrir. No se leyó nada.",
       "notFoundHint": "Comprueba el nombre de la carpeta.",
       "unreachable": "Synaplan no pudo conectar con {host}. No se leyó nada.",
@@ -995,6 +1019,7 @@
     "documentStepUnknownTool": "Acción de documento desconocida",
     "documentStepInvalidRange": "Ese rango de celdas no es válido",
     "documentStepInvalidCells": "Esas celdas no se pudieron actualizar",
+    "documentStepEmptyBlock": "No se añadió una sección vacía",
     "documentStepInvalidSheetName": "Elige un nombre de hoja válido",
     "documentStepSheetExists": "Ya existe una hoja llamada {sheet}",
     "documentStepWrongKind": "Esta acción no aplica a este tipo de archivo",
@@ -1153,7 +1178,9 @@
     "hidePassage": "Ocultar el pasaje",
     "openInLibrary": "Abrir en la biblioteca",
     "lines": "Líneas {start}–{end}",
-    "unavailable": "No se pudo abrir este pasaje."
+    "unavailable": "No se pudo abrir este pasaje.",
+    "showOthers": "1 fuente más | {count} fuentes más",
+    "hideOthers": "Ocultar las demás fuentes"
   },
   "savedPrompts": {
     "title": "Atajos",

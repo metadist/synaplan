@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask;
 
+use App\AI\Provider\PromptCacheKey;
 use App\AI\Service\AiFacade;
 use App\AI\Stream\VisibleAnswer;
 use App\AI\StructuredOutput\JsonResponseDecoder;
@@ -16,7 +17,7 @@ use App\Repository\UserRepository;
 use App\Service\Agent\Policy\AssistantPlanLimits;
 use App\Service\Agent\Policy\AssistantSkillGate;
 use App\Service\Agent\Policy\SkillPolicy;
-use App\Service\Connection\PlannerChannelCatalog;
+use App\Service\Connection\PlannerChannelList;
 use App\Service\Context\AttachmentDigest;
 use App\Service\Context\TokenEstimator;
 use App\Service\File\ConversationFile;
@@ -36,6 +37,7 @@ use App\Service\Multitask\Skill\SkillCatalog;
 use App\Service\Project\ProjectFilesFirst;
 use App\Service\Prompt\PromptService;
 use App\Service\Prompt\TimeContextBuilder;
+use App\Service\Prompt\TurnContextBlock;
 use App\Service\RateLimitService;
 use App\Service\Runtime\RuntimeProfile;
 use App\Service\SelfAware\SelfAwareConfig;
@@ -87,7 +89,7 @@ final readonly class TaskPlanner
         private PromptService $promptService,
         private RateLimitService $rateLimitService,
         private StructuredOutputConfig $structuredOutputConfig,
-        private ?PlannerChannelCatalog $channelCatalog = null,
+        private ?PlannerChannelList $channelList = null,
         private ?SelfAwareConfig $selfAwareConfig = null,
         private ?OfficePdfRoutingDecorator $officePdfRouting = null,
         private JsonResponseDecoder $jsonDecoder = new JsonResponseDecoder(),
@@ -121,8 +123,11 @@ final readonly class TaskPlanner
         $modelName = $modelId ? $this->modelConfigService->getModelName($modelId) : null;
 
         $systemPrompt = $this->buildSystemPrompt($promptRow->getPrompt(), $userId, $message, $options);
-        $systemPrompt .= $this->conversationFilePlannerHint($message, $conversationHistory);
-        $messages = $this->buildMessages($systemPrompt, $message, $conversationHistory);
+        $turnContext = TurnContextBlock::render([
+            $this->timeContextBlock($message, $options),
+            $this->conversationFilePlannerHint($message, $conversationHistory),
+        ]);
+        $messages = $this->buildMessages($systemPrompt, $message, $conversationHistory, $turnContext);
 
         try {
             $aiOptions = [
@@ -131,7 +136,7 @@ final readonly class TaskPlanner
                 'temperature' => 0.1,
                 'max_tokens' => self::PLANNING_MAX_TOKENS,
                 'caller_meters' => true,
-            ];
+            ] + PromptCacheKey::optionForChatStep($message->getChatId(), PromptCacheKey::STEP_PLAN);
 
             if ($this->structuredOutputConfig->isEnabled($userId)) {
                 $aiOptions['structured_output'] = TaskPlanSchema::build();
@@ -357,9 +362,7 @@ final readonly class TaskPlanner
 
         $keyList = implode(' | ', array_map(static fn (string $t): string => '"'.$t.'"', $topics));
 
-        $channelList = null !== $this->channelCatalog
-            ? $this->channelCatalog->renderForPlanner($userId)
-            : '(none)';
+        $channelList = $this->channelList?->render($userId) ?? '(none)';
 
         $text = str_replace('[CAPABILITYLIST]', $capabilityList, $template);
         $text = str_replace('[CHANNELLIST]', $channelList, $text);
@@ -373,7 +376,7 @@ final readonly class TaskPlanner
         // ask for the web, the plan is told to leave it out.
         $filesFirst = isset($catalogContext['hiddenCapabilities']) ? "\n\n".ProjectFilesFirst::PLANNER_NOTE : '';
 
-        return $text."\n\n".$this->timeContextBlock($message, $options).$this->assistantInstructionBlock($options).$filesFirst;
+        return $text."\n\n".PlannerTimeRules::forSystemPrompt().TurnContextBlock::systemRule().$this->assistantInstructionBlock($options).$filesFirst;
     }
 
     /**
@@ -554,12 +557,12 @@ final readonly class TaskPlanner
     }
 
     /**
-     * A short block giving the planner the current time in the USER's local
-     * timezone (not the server's) and, when available, when this message was
-     * received. The planner uses it to resolve relative dates/times ("tomorrow
-     * at 15:00") into the absolute `start`/`timezone` a `calendar_event` node
-     * needs. Appended unconditionally so it works regardless of the stored
-     * prompt template version.
+     * The current time in the USER's local timezone (not the server's) and,
+     * when available, when this message was received. The planner uses it to
+     * resolve relative dates/times ("tomorrow at 15:00") into the absolute
+     * `start`/`timezone` a `calendar_event` node needs ({@see PlannerTimeRules}).
+     * It rides in the turn context of the current message: in the system
+     * prompt the minute clock broke the cached prefix on every call.
      *
      * Timezone resolution is delegated to {@see TimeContextBuilder} — the SAME
      * profile→country→server fallback the chat handler uses — so a UTC server
@@ -580,11 +583,6 @@ final readonly class TaskPlanner
                 $lines[] = '- This message was received at (raw server stamp): '.$received.'.';
             }
         }
-
-        $lines[] = 'For a calendar/meeting request, emit a "calendar_event" node with an absolute "start" as an ISO-8601 LOCAL datetime in the user\'s local timezone shown above, plus the matching IANA "timezone" string. Do NOT convert the time to UTC and do NOT emit "UTC" unless that is genuinely the user\'s timezone.';
-        $lines[] = 'If the user did not name a clock time (an hour of day — "tomorrow" or "Freitag" alone is not enough), do NOT invent 09:00 or any other hour and do NOT emit calendar_event. Ask for the time in the same language as the latest user message. The one exception is an attached file that holds the time: then emit calendar_event without "start", depending on the file_analysis step that reads the file.';
-        $lines[] = 'The plan "language" field must match the latest user message, not the UI locale. A German request gets "de" even when the product UI is English.';
-        $lines[] = 'When a calendar_event node is emitted, set compose_reply inputs.text to "$nX.text" so the runner\'s confirmation (date, time, duration) is what the user sees.';
 
         return implode("\n", $lines);
     }
@@ -614,11 +612,15 @@ final readonly class TaskPlanner
     }
 
     /**
+     * The thread replays stored text only, escaped like the chat's, so the
+     * next call repeats it byte for byte. The turn context goes in front of
+     * the current message alone and is never replayed.
+     *
      * @param array<int, Message> $conversationHistory
      *
      * @return list<array{role: string, content: string}>
      */
-    private function buildMessages(string $systemPrompt, Message $message, array $conversationHistory): array
+    private function buildMessages(string $systemPrompt, Message $message, array $conversationHistory, string $turnContext): array
     {
         $messages = [['role' => 'system', 'content' => $systemPrompt]];
 
@@ -628,13 +630,13 @@ final readonly class TaskPlanner
                 if ($msg->getFileText()) {
                     $text .= ' [file: '.$msg->getFileType().' — '.substr((string) $msg->getFileText(), 0, 200).']';
                 }
-                $messages[] = ['role' => 'user', 'content' => $text];
+                $messages[] = ['role' => 'user', 'content' => TurnContextBlock::escape($text)];
             } elseif ('OUT' === $msg->getDirection()) {
-                $messages[] = ['role' => 'assistant', 'content' => substr((string) $msg->getText(), 0, 200)];
+                $messages[] = ['role' => 'assistant', 'content' => TurnContextBlock::escape(substr((string) $msg->getText(), 0, 200))];
             }
         }
 
-        $messages[] = ['role' => 'user', 'content' => $this->buildCurrentMessageJson($message)];
+        $messages[] = ['role' => 'user', 'content' => TurnContextBlock::prependTo($this->buildCurrentMessageJson($message), $turnContext)];
 
         return $messages;
     }

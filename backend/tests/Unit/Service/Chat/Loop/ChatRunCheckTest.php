@@ -103,14 +103,52 @@ final class ChatRunCheckTest extends ChatLoopCase
         self::assertSame(2_000 + 2_500, $stored->costMicro);
     }
 
-    public function testAStatementTheFreeCheckFailedIsNotSentToTheModel(): void
+    public function testEveryStatementIsCheckedHoweverManyCallsItTakes(): void
+    {
+        // A context window this small fits one statement per call.
+        $this->checkModel = new ResearchModelChoice(91, 'other', 'other', true, true, false, null, 1);
+        $this->checker->fallback = $this->verdicts(['c1' => 'supported', 'c2' => 'supported', 'c3' => 'supported', 'c4' => 'supported', 'c5' => 'supported']);
+        $answer = 'The login was fixed [Changelog](https://example.com/changelog). The login works again [Changelog](https://example.com/changelog). '
+            .'The sync got faster [Sync notes](https://blog.example.org/sync). The sync is quicker now [Sync notes](https://blog.example.org/sync). '
+            .'The release fixed the login [Changelog](https://example.com/changelog).';
+        $state = $this->runAnswering($answer);
+
+        self::assertCount(5, $this->checker->users);
+        self::assertSame(['statements' => 5, 'flagged' => 0, 'model' => true], $this->checked($state->runId));
+    }
+
+    /** The free check misreads a name it cannot match ("Henley‑on‑Thames"); the model has the last word. */
+    public function testTheCheckingModelJudgesWhatTheFreeCheckFailedToo(): void
+    {
+        $this->checkModel = $this->choice();
+        $this->checker->script = [$this->verdicts(['c1' => 'supported', 'c2' => 'supported'])];
+        $state = $this->runAnswering(self::BACKED.' '.self::UNBACKED);
+
+        self::assertCount(1, $this->checker->users);
+        self::assertStringContainsString('7 times', $this->checker->users[0]);
+        self::assertSame('', $this->stored($state->runId)->note);
+        self::assertSame(['statements' => 2, 'flagged' => 0, 'model' => true], $this->checked($state->runId));
+    }
+
+    public function testAStatementTheModelLeftWithoutAVerdictKeepsTheFreeCheck(): void
     {
         $this->checkModel = $this->choice();
         $this->checker->script = [$this->verdicts(['c1' => 'supported'])];
-        $this->runAnswering(self::BACKED.' '.self::UNBACKED);
+        $state = $this->runAnswering(self::BACKED.' '.self::UNBACKED);
 
-        self::assertCount(1, $this->checker->users);
-        self::assertStringNotContainsString('7 times', $this->checker->users[0]);
+        self::assertSame(['statements' => 2, 'flagged' => 1, 'model' => true], $this->checked($state->runId));
+        self::assertStringContainsString('7 times faster', (string) $this->stored($state->runId)->note);
+    }
+
+    /** A model often writes the page in brackets after the sentence: each sentence keeps its own. */
+    public function testAPageInBracketsAfterTheSentenceIsChecked(): void
+    {
+        $state = $this->runAnswering('Release 4.2 fixed the login on 3 March 2026. (https://example.com/changelog) The sync is now 7 times faster. (https://blog.example.org/sync)');
+
+        $note = (string) $this->stored($state->runId)->note;
+        self::assertSame(['statements' => 2, 'flagged' => 1, 'model' => false], $this->checked($state->runId));
+        self::assertStringContainsString('- The sync is now 7 times faster. — [blog.example.org](<https://blog.example.org/sync>)', $note);
+        self::assertStringNotContainsString('()', $note);
     }
 
     public function testAPartialOrContradictedVerdictIsNoted(): void

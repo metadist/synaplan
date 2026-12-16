@@ -44,7 +44,7 @@ final readonly class SorterVerdict
         $messageId = $message->getId();
 
         $messageData = $this->sorterInput->for($message);
-        $result = $this->messageSorter->classify($messageData, $conversationHistory, $userId);
+        $result = $this->messageSorter->classify($messageData, $conversationHistory, $userId, $message->getChatId());
 
         $source = $result['source'] ?? 'ai_sorting';
 

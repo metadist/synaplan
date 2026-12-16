@@ -18,6 +18,7 @@ use App\Repository\UserRepository;
 use App\Service\Config\LayeredConfigResolver;
 use App\Service\Iam\IamConfig;
 use App\Service\ModelConfigService;
+use App\Tests\Support\CatalogKeyModels;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -39,7 +40,7 @@ final class ModelConfigServiceCharacterizationTest extends TestCase
     protected function setUp(): void
     {
         $this->configRepository = $this->createMock(ConfigRepository::class);
-        $this->modelRepository = $this->createMock(ModelRepository::class);
+        $this->modelRepository = CatalogKeyModels::storedReferences($this->createMock(ModelRepository::class));
         $this->bindings = [];
 
         $this->configRepository->method('findOneBy')->willReturnCallback(

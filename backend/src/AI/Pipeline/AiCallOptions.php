@@ -83,4 +83,26 @@ final readonly class AiCallOptions
             providerOptions: $this->providerOptions,
         );
     }
+
+    /**
+     * The same options with other provider options. The typed fields stay as
+     * they are; only what the provider reads from the array changes.
+     *
+     * @param array<string, mixed> $providerOptions
+     */
+    public function withProviderOptions(array $providerOptions): self
+    {
+        return new self(
+            modelId: $this->modelId,
+            temperature: $this->temperature,
+            maxTokens: $this->maxTokens,
+            stream: $this->stream,
+            reasoningEffort: $this->reasoningEffort,
+            structuredOutput: $this->structuredOutput,
+            tools: $this->tools,
+            callerMeters: $this->callerMeters,
+            deadline: $this->deadline,
+            providerOptions: $providerOptions,
+        );
+    }
 }

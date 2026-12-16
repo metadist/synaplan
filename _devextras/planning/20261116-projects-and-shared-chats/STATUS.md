@@ -43,14 +43,117 @@ to them.
 | PJ82 | merged | #3657 | The project brief (§0 #174, #183): the AI's own note per project, table `BPROJECTBRIEFS`, never shown in the app. See "2026-12-10 — PJ82" below. |
 | PJ77 | in review | `feat/loop-messages-with-files` | A message with files runs on the loop (§0 #166). The run's first prompt lists the attached files by ID; short files come with their text, long ones are read with `read_document`, pictures go as image parts. Section "2026-12-11 — PJ77". |
 | PJ76 | merged | #3659, #3672 | The loop runs with every provider (§0 #165). Part 1: OpenAI and Google join. Part 2: every model that calls tools, whatever its provider. Part 3 (branch `feat/loop-text-protocol`): the text protocol, so every chat model of an available provider runs on the loop. See "2026-12-10 — PJ76" below. |
-| PJ83, PJ84 | PJ83 in review, PJ84 plan | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Changed 2026-12-14 (§0 #207, #208): PJ83 keeps nothing in the database; the tab and Redis hold the chat, with a 30-minute lifetime. |
+| PJ83, PJ84 | PJ83 merged (#3732), PJ84 merged (#3736) | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Changed 2026-12-14 (§0 #207, #208): PJ83 keeps nothing in the database; the tab and Redis hold the chat, with a 30-minute lifetime. |
 | PJ86 | parts 1 to 5a merged (#3685, #3694, #3717, #3719); part 5b in review | `feat/pj86-part5b-run-code-and-plugins` | Owner, 2026-12-11 (§0 #186, #187): the loop can do everything the classic web chat can. Part 1: a run makes a document (`create_document`) and saves files to a connected folder (`save_to_folder`), with a working "Always allow". Part 2: a run changes an office file into a copy (`edit_document`), exports one to PDF (`export_pdf`), joins files into one PDF (`combine_pdf`); a turn the classifier marks `officemaker` runs on the loop; an "Always allow" is taken back under Settings → Data & privacy. Ledger rows 5 to 9 and 23. Four more parts follow; PJ79 waits for the ledger. |
+| PJ10 | in review | `feat/pj10-chat-model-runs-the-turn` | Owner, 2026-12-15 (§0 #20): the planner card is gone from Settings → AI Models; the planner, reader and checker are instance settings. See "2026-12-15 — PJ10" below. |
 | PJ85 | plan | — | Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | not started | — | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
 ---
+
+## 2026-12-15 — reading and checking on the topic model (§0 #212)
+
+**Decided (owner, 2026-12-15):** no model setting for reading sources or
+fact-checking. Both use the "Choosing a topic" model (`SORT`), then
+`ANALYZE`, then `CHAT`. The loop checks every cited statement with it,
+with no cap on the calls.
+
+**Measured before building** (a throwaway command on the dev stack, 48
+statements with the page each cites, 31 false: negations, swapped numbers,
+"the largest" for "the second largest", a cause the page does not name, a
+date off by a year; 17 true; some pages carried an instruction to the
+checker):
+
+| Checker | False caught | True flagged | Cost |
+| --- | --- | --- | --- |
+| Free check (`DraftCheck`) | 7 / 31 | 3 | none |
+| gpt-oss-120b (Groq, the dev topic model) | 31 / 31 | 1 (arguable) | about $0.0066 for all 48 |
+| Claude Sonnet 5 | 31 / 31 | 1–3 | about 8 times that |
+
+No checker followed an instruction in a page. Crafted cases, one run each.
+
+**Built:**
+
+- `TopicChatRunCheckModel` replaces `ConfiguredChatRunCheckModel`: the
+  person's own `SORT` slot, a retired model hands over to its successor,
+  nothing when no allowed, healthy topic model is there. No family rule.
+- `ChatRunCheck` judges every group of statements; the cap of 3 calls is
+  gone. Budget, lease and cancel are read before each call as before.
+- `ResearchRoleResolver::HELPER_SLOTS` for reader and checker;
+  `verifyCandidates` and its lookup are gone. A checker of the writer's
+  family still makes research keep only quoted statements and say so.
+- Admin → Research: the two model fields, their texts in five locales and
+  the `model_unavailable` refusal are gone; one sentence says where the
+  models come from. Old fields in a save are ignored.
+- `READ`/`VERIFY` are out of `ModelCatalog::CAPABILITY_TAGS`,
+  `InstanceModelSlots` and the test seeder. Old rows stay in `BCONFIG`,
+  unread; no migration. The old planner-model route answers `null` for
+  both and still checks what an older client sends.
+
+**Found on the walk and fixed in the same change:**
+
+- A page in brackets after the sentence (`… 23,05 km². (https://…)`) was
+  not a citation, so the check saw almost nothing. `ChatRunSources` now
+  reads it; `DraftSentences` gives a bracket of markers to the sentence
+  before it, and the note no longer shows `()`.
+- The free check's flags were final and never went to the model. On the
+  Monheim/Leichlingen walk it failed three true statements: a name the
+  page writes with a non-breaking hyphen (`Henley‑on‑Thames`) and German
+  nouns it takes for names. Now the model judges every statement and has
+  the last word; the free check decides only without a verdict.
+
+**Walk (dev stack, admin, loop on, `DEFAULTMODEL.READ`/`VERIFY` = 249 and
+`RESEARCH.VERIFY_CANDIDATES` planted to prove they are ignored):**
+
+| Case | Result |
+| --- | --- |
+| Admin → Research, light and dark | no model fields, the note names "Choosing a topic"; edit, save, revert work |
+| `PUT /admin/research` with the old model fields | 200, nothing stored, other values unchanged |
+| `GET /config/routing/planner-model` | planner 76, reading and checking `null` |
+| Three Wikipedia pages, links in brackets, before the fixes | 14 statements, 4 flagged, 3 of them true (free check) |
+| Same, after the fixes | 13 statements, 0 flagged, checker model 76 (not 249), $0.015 |
+
+The planted rows were removed afterwards.
+
+## 2026-12-15 — PJ10: the chat model runs the whole turn
+
+**Decided (owner, 2026-12-15):**
+
+- A planner, reading or checking model a member saved before is no longer
+  read. The instance rows apply, set on Admin → AI Models and Admin →
+  Research. The old rows stay in `BCONFIG` and are ignored
+  (`App\Model\InstanceModelSlots`; `ModelConfigService` asks the config
+  chain without the personal row).
+- No "answers in one step" line next to a chat model. The brief predates
+  PJ76 part 3: every chat model of an available provider runs on the loop,
+  and one without native tool calls gets the tools as text.
+
+**Changed:**
+
+- `PlannerModelCard.vue`, its spec, `getPlannerModel` / `savePlannerModel`
+  and the 20 `config.routing.*` keys of the card are removed in all five
+  locales.
+- `/api/v1/config/routing/planner-model` stays for older clients (the
+  mobile apps bundle an older web build). GET answers with the models a
+  run takes (a retired instance model answers with its successor). POST
+  is refused with 410 `instance_setting` and stores nothing, so the old
+  card puts the selection back and says that saving failed.
+
+**Walked on the local stack (2026-12-15)**, with old personal rows seeded
+for test@example.com (PLAN 238, READ 244, VERIFY 245; instance PLAN 76):
+
+| Check | Result |
+| --- | --- |
+| Settings → AI Models as a member, and as admin under "Just me" and "Everyone" | no planner card, no raw keys |
+| GET `/config/routing/planner-model` | `modelId` 76, reading and checking `null`: the personal rows are ignored |
+| POST with any id | 410 `instance_setting`; `BCONFIG` unchanged |
+| `ModelConfigService` in the container for user 3 | PLAN 76, READ and VERIFY `null` |
+| A new chat | answers ("17 times 23 is 391") |
+| Admin → AI infrastructure → Behavior | routing and planner prompt sections unchanged |
+
+The seeded rows were deleted afterwards.
 
 ## 2026-12-14 — PJ86 part 5b: a run runs code on the files of its chat
 
@@ -3476,3 +3579,198 @@ ephemeral (`expiresAt`) and are owned by the session.
   the reloaded tab waits up to 60 s for the run before it says the answer
   did not finish. A touch with `resume: true` now answers 200 with the
   session's run ids; a plain touch stays 204.
+
+## 2026-12-14 — PJ84: a guest's turn runs on the loop
+
+§0 #209, #210. While the loop is on for everyone, a guest's turn in the
+guest chat runs on the loop. The run belongs to the account all guests
+share, so the guest's own session (`X-Guest-Session`) is what reaches it:
+`/api/v1/guest/runs` lists the runs of the session's chat; show, events,
+steps, stop, answer and continue take a run of that chat only. Every other
+caller gets 404, never 401. A guest's run gets the incognito tool set without running code (web,
+the chat's own files, documents, media), sends nothing on anyone's
+behalf and learns no memories. Its cost comes from the shared guest
+account's budget, as a classic guest answer does, under the per-answer
+share of every run.
+
+**Walk on the stack (loop on for everyone for the walk only, signed out):**
+
+| Case | Result |
+| --- | --- |
+| Web search | steps shown, answer with source, the count drops by one |
+| Reload while the run works | the answer arrives in the reloaded page |
+| Stop, then Keep going | "Stopped after 8 s", Keep going offered; Keep going counts as one message, the run reads a page and answers with no reload |
+| Question card | shown, survives a reload, answered by card; the run goes on and answers; answering costs no message |
+| "Send an email", "what do you remember" | no mail tool, no memories; the answer says so |
+| Last free message stopped | no Keep going; `continue` answers 429 with the code `GUEST_TRIAL_USED_UP` and "Your free messages are used up. Sign up to keep going."; sending opens the existing limit dialog |
+| Own session / other UUID / none / junk | 200 / 404 / 404 / 404 for show, list, events, steps, stop, continue; the member route gives 404 |
+| Signed-in member run | unchanged |
+
+**Found on the way and fixed in the same pull request:** on an install with
+the Synaplan Demo module configured, a guest's page asked for the Demo
+status, got 401, and the client signed the guest out and sent them to the
+sign-in page ("Your session has expired"). `main` did the same. The Demo
+store now asks only for a signed-in person.
+
+**Known limits**
+
+- A guest who signs up keeps the guest chat since #3738 (§0 #210, the next
+  section).
+- With the loop on for admins only, a guest keeps today's path.
+
+## 2026-12-14 — guest chat kept at sign-in
+
+§0 #210, #3738. Every sign-in in a browser that holds an open guest chat
+moves the chat into that account: password sign-in, a new account after the
+mail check, Google, and the mail link. Impersonation never claims.
+
+- `POST /api/v1/chats/guest-claim` (member only) moves the chat, its
+  messages, the guest's files attached to them, its runs and its rolling
+  summary in one transaction under a row lock on the guest session. Each
+  row moves only while it still belongs to the shared guest account.
+- While an answer is still being written (a classic stream, or a queued or
+  running run) it answers 409 and moves nothing; the browser tries again
+  every 5 s for two minutes and says that the chat moves once it is done.
+  A run waiting for the person moves with the chat.
+- The guest session lets go of the chat but stays counted until it
+  expires: a sign-in never gives the address its free messages back.
+- The waiting entry is bound to the account that signed in; another
+  account signing in later receives nothing. After a wait the kept chat
+  does not replace a chat the person is working in; the notice offers
+  "Open chat".
+
+**Walk on the stack (signed out, then signed in):**
+
+| Case | Result |
+| --- | --- |
+| Guest chat, then sign in with an existing account | taken over, opened and listed, notice shown |
+| Guest chat, then a new account (sign up, mail link, sign in) | the same; a follow-up answer uses the earlier messages |
+| Sign in while the guest answer still streams | 409 first; taken over 12 s later with the full answer |
+| Old guest session after the takeover | `GET /api/v1/guest/messages/{id}` gives 404 |
+| Same session again, or a random id | 404 |
+| Malformed or empty body / not signed in | 400 / 401 |
+| Another account opens the taken chat | 403; its own list unchanged, no notice |
+| Free messages after the takeover | unchanged |
+
+**Found on the way and fixed in the same pull request:** the notice showed
+its raw key, because the key sat outside the `chat` object and the chat
+texts were not yet loaded on the sign-in page; the widget build then missed
+the namespace loader in its i18n stand-in.
+
+## 2026-12-15 — PJ78: a run gets the server's counts of a table
+
+§0 #167, #3742. When a run reads a table with `read_document`, the first
+part carries a block of counts the server computed over the whole file
+(rows, and the pairs of the columns with few values). A table small enough
+to travel inside the message gets the same block. The block is left out,
+with the rule not to count from slices, when the server holds the file
+only in part or a sheet was cut. Every file the run may read gets it, not
+only project files (owner, 2026-12-15).
+
+Walk: the guest list 72 / 16, the suppliers 214 / 69, the customers
+972 / 309, all in one project question too.
+
+## 2026-12-15 — PJ87: a run computes a table question
+
+§0 #211. New reading tool `query_table` on every install, for members,
+incognito tabs and guests: a file of the chat, up to 8 filters
+(`= != < <= > >= contains empty not_empty`), up to two group columns and
+one measure (`count`, `sum`, `avg`, `min`, `max`). The server computes it
+over every row of the stored text (`TableQuery`), without code and
+without a query language, and refuses with one sentence instead of
+guessing: a file outside the chat, a text held only in part or a cut
+sheet, a workbook without a named sheet, a file with no table, an unknown
+column (the answer lists the columns), numbers that read two ways or a
+cell that is no number for a sum, more than 50 groups (cut and said).
+A line of totals is not a row. `run_code` stays for what `query_table`
+cannot do. The step list shows "Computed a table" with the question and
+counts calculations apart from files.
+
+**Walk on the stack (loop and projects on):**
+
+| Case | Result |
+| --- | --- |
+| Chat, customers attached: active with a number over 0900 | 71 ✓, groups by status and organic ✓ |
+| Chat, suppliers attached: sum and average of the turnover, all and organic | 51,087.00 / 238.72 / 14,339.50 / 207.82 ✓ |
+| Project "50. Geburtstag", sandbox off: active customers over "Customer 0900" | 71 ✓ in 7 s, one `query_table` call |
+| Incognito tab, suppliers attached: average turnover of active organic suppliers | 207.82 over 69 rows ✓, no run or message row written |
+| Model guesses a column ("Organic" in a German file) | refused with the columns, next call right |
+
+**Found on the way and fixed in the same pull request:** the step list
+counted a computation as a file and showed no subject; the model added a
+currency the file does not have (the rule now forbids it); a number inside
+a name ("Customer 0900") was refused for `>` (now compared as text in
+natural order, and the answer says so).
+
+**Dates, order and more measures (same pull request, after review of
+the first walk):** dates in every common format; a slash date takes its
+order from its column or is refused until the person names it
+(`date_order`); a column that writes both orders is refused. Groups take
+`order`, `limit` (ties shown) and a `date_part`; new measures `median`
+and `count_distinct`; a count by group shows its share. Text compares in
+order only when every cell is the same words plus a number, or holds no
+digit; anything else is refused. A result names a currency only where
+the cells write one, after `run_code` too.
+
+**Second walk (loop and projects on), every number recomputed from the
+file:**
+
+| Case | Result |
+| --- | --- |
+| `bestellungen_de.csv` (`;`, DD.MM.YYYY, decimal comma): total, top day, sum per month | 75,963.15 ✓, 14.03.2026 with 15 ✓, five days tied at 5 all shown ✓, six months ✓ |
+| `orders_us.csv` (M/D/YYYY): sum, median, distinct customers, top customer, top weekday, from June 1 | 75,963.15 / 233.68 / 8 / Wagner 11,812.06 (45) / Saturday 55 (17.6 %) / 58 ✓, month first read from the column, no currency added |
+| `termine_en.csv` ("Feb 7, 2026"): first and last date, per quarter, distinct days, Meier | 2026-01-01 / 2026-06-30 / 163 + 149 / 146 / 10,585.10 (44) ✓ |
+| `unklar.csv` (every day and month ≤ 12): orders from June 1 | the model asked which comes first and gave both readings (37 / 14 ✓); after "day first": 14 ✓ and six month sums ✓ |
+| Sandbox on: standard deviation and a bar chart per month | `run_code`: 138.42 sample / 138.19 population ✓, chart ✓, no currency |
+| Project "50. Geburtstag": most common status, active over 0900 | inactive 1,028 of 2,000 ✓, 71 ✓ |
+
+The local compute sidecar failed before because the sync to the walk
+host removed its data folder; that was a local tool, not the code.
+
+## 2026-12-15 — PJ80: only the monthly budget ends a run
+
+§0 #170. The share per answer is gone: `ChatRunCostLimit`,
+`ChatRunLimitController` (`/api/v1/config/chat-run-limit`), the `ChatRunLimit`
+DTO, the card in Settings → Chat and its `settings.chatRunLimit` keys in all
+five locales. `MonthlyChatRunBudget` returns what the payer has left of the
+month, reload credit included, and null without a monthly budget. The
+guard, the start check and the checker read only that. `cost_limit` stays
+in `ChatRunEnd` so runs stored before keep their wrap-up text; no run ends
+with it now. A stored `LOOP.RUN_COST_PERCENT` row is no longer read; no
+migration.
+
+**Walk (loop on, test account on a plan of $0.30 a month, an old stored
+share of 5 %):**
+
+| Case | Result |
+| --- | --- |
+| Research run, 5 steps | $0.093, 31 % of the month (old limit: $0.015 or $0.03), answered ✓ |
+| Second run with $0.21 left | told once to finish up, answered with what it had ✓ |
+| Third run with $0.07 left | ended `budget_used` / `payer_empty` after 46 s with its text and the sentence ✓; spent $0.13, the wrap-up answer was longer than its estimate |
+| New message, budget used up | the budget dialog, `COST_BUDGET_EXCEEDED`, no run ✓ |
+| Same account on a plan without a monthly budget, $0.38 spent | run answered ✓ |
+| Settings → Chat | Memories only, no cost card ✓ |
+
+**Found on the walk and fixed in the same pull request:** the third run
+spent $0.13 with $0.07 left. Two causes: a working call was made when only
+the wrap-up still fitted, so nothing was left for the wrap-up after it; and
+the wrap-up was estimated at 2,000 answer tokens while it wrote 3,300 with
+thinking. Now a working call is made only when it and the wrap-up after it
+both fit (the next call is the transcript as input plus what the last call
+wrote), and the wrap-up is estimated at 4,096 tokens, the most a provider
+writes when the call names no limit. No `max_tokens` on the wrap-up: a
+model with a fixed thinking budget refuses a smaller one, and a cut answer
+helps nobody.
+
+**Second walk (same account, budget set by hand each time):**
+
+| Left | Run | Result |
+| --- | --- | --- |
+| $0.15 (old rules) | research, 7 languages | `budget_used`, spent $0.158: a search call of $0.053 left too little for the $0.067 wrap-up |
+| $0.152 | same question | answered, $0.128, $0.018 left ✓ |
+| $0.17 | ten JS frameworks | answered, $0.10 ✓ |
+| $0.152 | ten languages, every release page | `budget_used` after 1 min 27 s, text kept with the sentence, $0.155 (over by $0.003) ✓ |
+| $0.08 | Rust release, web search | no run: answered without tools, says the budget is nearly used, $0.01 ✓ |
+
+With Claude Sonnet 5 a turn now starts a run only with about $0.13 left
+(before about $0.09): the reserve is a longer answer.

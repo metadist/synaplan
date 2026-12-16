@@ -90,6 +90,7 @@
       "keepGoing": "Keep going",
       "keepGoingFailed": "The answer could not be continued. Try again.",
       "keepGoingGone": "This answer cannot be continued any more. Send a new message instead.",
+      "keepGoingUsedUp": "Your free messages are used up. Sign up to keep going.",
       "question": {
         "position": "{current} of {total}",
         "previous": "Previous question",
@@ -127,6 +128,7 @@
         "knowledge_search": "Searched your files",
         "read_document": "Read file",
         "list_files": "Looked through your files",
+        "query_table": "Computed a table",
         "conversation_search": "Searched this chat",
         "tool_search": "Looked for tools",
         "tool": "Ran"
@@ -135,7 +137,25 @@
         "search": "{count} search | {count} searches",
         "page": "{count} page | {count} pages",
         "file": "{count} file | {count} files",
+        "table": "{count} calculation | {count} calculations",
         "app": "{count} tool | {count} tools"
+      },
+      "table": {
+        "contains": "{column} contains {value}",
+        "empty": "{column} is empty",
+        "not_empty": "{column} is not empty",
+        "count_distinct": "different values of {column}",
+        "sum": "sum of {column}",
+        "avg": "average of {column}",
+        "median": "median of {column}",
+        "min": "smallest of {column}",
+        "max": "largest of {column}",
+        "day": "{column} by day",
+        "week": "{column} by week",
+        "month": "{column} by month",
+        "quarter": "{column} by quarter",
+        "year": "{column} by year",
+        "weekday": "{column} by weekday"
       },
       "input": "Input",
       "result": "Result",
@@ -262,7 +282,10 @@
     "archiveLoadFailed": "Archived chats could not be loaded. Open chats are unchanged. Try again.",
     "unarchivedDone": "Back in the sidebar.",
     "showOpenChats": "Open chats",
-    "versionLinkFailed": "The new answer is shown, but it was not saved as another version of the previous one."
+    "versionLinkFailed": "The new answer is shown, but it was not saved as another version of the previous one.",
+    "guestChatKept": "Your guest chat is now in your chats.",
+    "guestChatPending": "Your guest chat is still answering. It moves into your chats once it is done.",
+    "guestChatOpen": "Open chat"
   },
   "moderation": {
     "report": {
@@ -832,6 +855,7 @@
       "refused": "Synaplan may not read {folder} in your {app}. Nothing was read.",
       "refusedAnywhere": "Synaplan may not read this in your {app}. Nothing was read.",
       "refusedHint": "Open the folder in {app} and choose Let Synaplan read this folder.",
+      "nameFolderHint": "Synaplan may read: {folders}. Name one of these folders in your question.",
       "notFound": "{app} has no folder {folder} that you can open. Nothing was read.",
       "notFoundHint": "Check the folder name.",
       "unreachable": "Synaplan could not reach {host}. Nothing was read.",
@@ -981,6 +1005,7 @@
     "documentStepUnknownTool": "Unknown document action",
     "documentStepInvalidRange": "That cell range is not valid",
     "documentStepInvalidCells": "Those cells could not be updated",
+    "documentStepEmptyBlock": "An empty section was not added",
     "documentStepInvalidSheetName": "Please choose a valid sheet name",
     "documentStepSheetExists": "A sheet named {sheet} already exists",
     "documentStepWrongKind": "This action does not apply to this file type",
@@ -1212,7 +1237,9 @@
     "hidePassage": "Hide the passage",
     "openInLibrary": "Open in Library",
     "lines": "Lines {start}–{end}",
-    "unavailable": "This passage could not be opened."
+    "unavailable": "This passage could not be opened.",
+    "showOthers": "1 more source | {count} more sources",
+    "hideOthers": "Hide the other sources"
   },
   "savedPrompts": {
     "title": "Shortcuts",

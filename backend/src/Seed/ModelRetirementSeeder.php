@@ -66,11 +66,9 @@ final readonly class ModelRetirementSeeder implements SeederInterface
             return new SeedResult('model-retirements', 0);
         }
 
-        // The catalog names the retired entry by its id there. The row may sit
-        // under another id on this install ({@see ModelCatalog::localId()}).
         $localIds = [];
         foreach (array_keys($retirements) as $entry) {
-            $localIds[$entry] = ModelCatalog::localIdOfEntry($this->connection, $entry);
+            $localIds[$entry] = $this->rowOf($entry);
         }
 
         $existing = $this->loadRows(array_values(array_filter($localIds, static fn (?int $id): bool => null !== $id)));
@@ -121,9 +119,46 @@ final readonly class ModelRetirementSeeder implements SeederInterface
     }
 
     /**
+     * This install's row for a retired entry. The registry names the entry
+     * by the id the catalog gives it, and the row sits wherever its key
+     * does. For an entry the catalog dropped, the record keeps the key; a
+     * row from before keys carries the entry as its origin mark when it was
+     * moved, and otherwise is the row at that id that no live entry claims.
+     */
+    private function rowOf(int $entry): ?int
+    {
+        $catalogRow = ModelCatalog::entry($entry);
+        if (null !== $catalogRow) {
+            return ModelCatalog::localId($this->connection, $catalogRow);
+        }
+
+        $key = ModelCatalog::retirement($entry)['key'] ?? null;
+        $lookups = [
+            null === $key ? null : ['SELECT BID FROM BMODELS WHERE BCATALOGKEY = :key', ['key' => $key], []],
+            [
+                'SELECT BID FROM BMODELS WHERE BCATALOGKEY IS NULL AND JSON_VALUE(BJSON, :origin) = :entry ORDER BY BID LIMIT 1',
+                ['origin' => '$.'.ModelCatalog::ORIGIN_KEY, 'entry' => (string) $entry],
+                [],
+            ],
+            [
+                'SELECT BID FROM BMODELS WHERE BID = :id AND (BCATALOGKEY IS NULL OR BCATALOGKEY NOT IN (:keys))',
+                ['id' => $entry, 'keys' => array_map(ModelCatalog::key(...), ModelCatalog::all())],
+                ['keys' => ArrayParameterType::STRING],
+            ],
+        ];
+        foreach (array_filter($lookups) as [$sql, $params, $types]) {
+            $id = $this->connection->fetchOne($sql, $params, $types);
+            if (false !== $id && null !== $id) {
+                return (int) $id;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * The successor's id on this install. The catalog names the successor by
-     * key; its row may sit under another id than the catalog's
-     * ({@see ModelCatalog::localId()}).
+     * key, and its row sits wherever that key does.
      */
     private function successorId(int $retiredEntry): ?int
     {

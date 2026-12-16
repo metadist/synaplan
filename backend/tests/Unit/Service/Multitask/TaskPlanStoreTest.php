@@ -53,16 +53,18 @@ final class TaskPlanStoreTest extends TestCase
         self::assertSame(['chat' => 31, 'message' => 512, 'in' => 'IN', 'fetch' => 'mcp_fetch', 'done' => 'done'], $bound);
     }
 
-    public function testWhetherThePreviousTurnUsedAConnection(): void
+    public function testWhetherThePreviousTurnUsedAConnectionOrAFolder(): void
     {
         $used = $this->createMock(Result::class);
-        $used->method('fetchOne')->willReturnOnConsecutiveCalls(1, false);
+        $used->method('fetchFirstColumn')->willReturnOnConsecutiveCalls(['mcp_fetch', 'compose_reply'], ['folder_fetch'], ['folder_fetch'], ['mcp_action']);
         $statement = $this->createMock(Statement::class);
         $statement->method('executeQuery')->willReturn($used);
         $this->connection->method('prepare')->willReturn($statement);
 
         self::assertTrue($this->store->previousTurnUsedConnection(31, 512));
         self::assertFalse($this->store->previousTurnUsedConnection(31, 512));
+        self::assertTrue($this->store->previousTurnReadFolder(31, 512));
+        self::assertFalse($this->store->previousTurnReadFolder(31, 512));
     }
 
     public function testAFailedLookBackIsNoPreviousTurn(): void
@@ -70,6 +72,7 @@ final class TaskPlanStoreTest extends TestCase
         $this->connection->method('prepare')->willThrowException(new \RuntimeException('db down'));
 
         self::assertFalse($this->store->previousTurnUsedConnection(31, 512));
+        self::assertFalse($this->store->previousTurnReadFolder(31, 512));
         self::assertSame([], $this->store->previousConnectionReads(31, 512));
     }
 

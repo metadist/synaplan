@@ -363,7 +363,6 @@
         </div>
       </div>
     </div>
-    <PlannerModelCard v-if="!isAdminScope && activeTab === 'choice'" />
 
     <div v-if="!isAdminScope" v-show="activeTab === 'list'" class="space-y-6">
       <div class="surface-card p-6" data-testid="section-purpose-filters">
@@ -756,7 +755,6 @@ import AIModelsAdminPanel from '@/components/config/AIModelsAdminPanel.vue'
 import OpenAiCompatibleEndpointsPanel from '@/components/config/OpenAiCompatibleEndpointsPanel.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import AppPanelHost from '@/components/apps/AppPanelHost.vue'
-import PlannerModelCard from '@/components/config/PlannerModelCard.vue'
 import LiveVoiceDefaults from '@/components/config/LiveVoiceDefaults.vue'
 import LiveVoicePreferences from '@/components/config/LiveVoicePreferences.vue'
 import { useAccordion } from '@/composables/useAccordion'

@@ -14,19 +14,14 @@ import {
   FIELD_CLASS,
   LIMIT_FIELDS,
   editable,
-  modelSelection,
-  modelSlots,
-  researchModelLabel,
   type BudgetKey,
   type Depth,
   type LimitKey,
-  type ModelField,
 } from './researchAdminFields'
 import {
   adoptResearchSwitch,
   commitResearchBudget,
   commitResearchLimit,
-  commitResearchModel,
   discardResearchEdits,
   leaveField,
   loadResearchAdmin,
@@ -40,19 +35,13 @@ function createResearchAdminContext(): ResearchAdminContext {
   const { success: notifySaved, error: notifyFailed } = useNotification()
   const form = ref<ResearchAdmin | null>(null)
   const stored = ref<ResearchAdmin | null>(null)
-  const models = ref<Record<ModelField, string>>({ readingModelId: '', checkingModelId: '' })
-  const storedModels = computed(() => modelSelection(stored.value))
-  const dirty = computed(
-    () => editable(form.value, models.value) !== editable(stored.value, storedModels.value)
-  )
+  const dirty = computed(() => editable(form.value) !== editable(stored.value))
   return {
     t,
     notifySaved,
     notifyFailed,
     form,
     stored,
-    models,
-    storedModels,
     dirty,
     saving: ref(false),
     savedNote: ref(false),
@@ -88,7 +77,6 @@ export function useResearchAdminForm() {
     DEPTHS,
     BUDGET_FIELDS,
     LIMIT_FIELDS,
-    modelSlots,
     loading: ctx.loading,
     loadFailed: ctx.loadFailed,
     load: () => loadResearchAdmin(ctx),
@@ -96,9 +84,6 @@ export function useResearchAdminForm() {
     stored: ctx.stored,
     switching: ctx.switching,
     setEnabled: (enabled: boolean) => setResearchEnabled(ctx, enabled),
-    models: ctx.models,
-    commitModel: (field: ModelField) => commitResearchModel(ctx, field),
-    modelLabel: (model: ResearchAdmin['models'][number]) => researchModelLabel(ctx.t, model),
     commitBudget: (depth: Depth, key: BudgetKey) => commitResearchBudget(ctx, depth, key),
     commitLimit: (key: LimitKey) => commitResearchLimit(ctx, key),
     leaveField,

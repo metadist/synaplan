@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Service\Research\Run;
 
 use App\Entity\Model;
-use App\Repository\ConfigRepository;
 use App\Repository\ModelHealthRepository;
 use App\Repository\ModelRepository;
 use App\Service\Iam\Policy\GroupPolicyService;
@@ -13,8 +12,8 @@ use App\Service\ModelConfigService;
 
 /**
  * Slot bindings from BCONFIG, with the group allow-list and a provider that
- * can actually be called. An unbound READ or VERIFY slot stays empty so the
- * resolver can walk the fallback chain. ModelConfigService is left unchanged.
+ * can actually be called. An unbound slot stays empty so the resolver can
+ * walk the fallback chain. ModelConfigService is left unchanged.
  *
  * Every research role is a chat call, so a row with any other tag is never
  * offered — a Desktop hint naming a speech or embedding model resolves to
@@ -28,7 +27,6 @@ final readonly class ConfigResearchModelLookup implements ResearchModelLookup
         private ModelConfigService $models,
         private ModelRepository $repository,
         private ModelHealthRepository $health,
-        private ConfigRepository $config,
         private GroupPolicyService $groups,
     ) {
     }
@@ -64,31 +62,6 @@ final readonly class ConfigResearchModelLookup implements ResearchModelLookup
         }
 
         return $this->choice($userId, $id, allowListChecked: false);
-    }
-
-    public function verifyCandidates(int $userId): array
-    {
-        $raw = $this->config->getValue(0, 'RESEARCH', 'VERIFY_CANDIDATES');
-        if (!is_string($raw) || '' === $raw) {
-            return [];
-        }
-        $decoded = json_decode($raw, true);
-        if (!is_array($decoded)) {
-            return [];
-        }
-
-        $choices = [];
-        foreach ($decoded as $key) {
-            if (!is_string($key)) {
-                continue;
-            }
-            $choice = $this->byKey($userId, $key);
-            if (null !== $choice) {
-                $choices[] = $choice;
-            }
-        }
-
-        return $choices;
     }
 
     private function choice(int $userId, int $id, bool $allowListChecked): ?ResearchModelChoice

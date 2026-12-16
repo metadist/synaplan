@@ -6,6 +6,9 @@ namespace App\Service\Destination;
 
 final readonly class DestinationResult
 {
+    /** `context.reason`: the server gave no answer at all, so the next file would fail the same way. */
+    public const REASON_NO_ANSWER = 'no_answer';
+
     /**
      * @param array<string, string> $context interpolated names for i18n ({connection}, {target}, {newName})
      */

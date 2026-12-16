@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Repository\FileRepository;
 use App\Service\Project\ProjectTableCounts;
 use App\Service\Project\Table\TableCounter;
+use App\Service\Project\Table\TableFileCounts;
 use App\Service\Project\Table\TableTextReader;
 use PHPUnit\Framework\TestCase;
 
@@ -57,7 +58,7 @@ final class ProjectTableCountsTest extends TestCase
     {
         $files = $this->createMock(FileRepository::class);
         $files->expects($this->never())->method('findByUserAndIds');
-        $counts = new ProjectTableCounts($files, new TableTextReader(), new TableCounter());
+        $counts = new ProjectTableCounts($files, new TableFileCounts(new TableTextReader(), new TableCounter()));
 
         self::assertSame('', $counts->block(self::OWNER, 'DEFAULT', [$this->piece(12, 'Ben,yes,Vegan', 0.5, 'DEFAULT')]));
         self::assertSame('', $counts->block(self::OWNER, null, [$this->piece(12, 'Ben,yes,Vegan')]));
@@ -72,7 +73,7 @@ final class ProjectTableCountsTest extends TestCase
 
         $files = $this->createMock(FileRepository::class);
         $files->expects($this->never())->method('findByUserAndIds');
-        self::assertSame('', (new ProjectTableCounts($files, new TableTextReader(), new TableCounter()))->block(self::OWNER, self::FOLDER, [$shared]));
+        self::assertSame('', (new ProjectTableCounts($files, new TableFileCounts(new TableTextReader(), new TableCounter())))->block(self::OWNER, self::FOLDER, [$shared]));
     }
 
     public function testOnlyTheBestFoundTablesAreCounted(): void
@@ -96,7 +97,7 @@ final class ProjectTableCountsTest extends TestCase
         $files = $this->createStub(FileRepository::class);
         $files->method('findByUserAndIds')->willReturn($found);
 
-        return new ProjectTableCounts($files, new TableTextReader(), new TableCounter());
+        return new ProjectTableCounts($files, new TableFileCounts(new TableTextReader(), new TableCounter()));
     }
 
     private function file(int $id, string $name, string $text, string $folder = self::FOLDER): File

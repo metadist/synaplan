@@ -20,46 +20,6 @@ use PHPUnit\Framework\TestCase;
 
 final class GroupPolicyServiceTest extends TestCase
 {
-    private GroupPolicyService $service;
-
-    protected function setUp(): void
-    {
-        $this->service = new GroupPolicyService(
-            $this->createStub(LayeredConfigResolver::class),
-            $this->createStub(GroupConfigRepository::class),
-            $this->createStub(ConfigRepository::class),
-            CatalogKeyModels::seeded($this->createStub(ModelRepository::class)),
-            $this->createStub(AuditLogWriter::class),
-        );
-    }
-
-    public function testModelIdFromStoredKeepsTestProviderPlaceholderIds(): void
-    {
-        self::assertSame(-1, $this->service->modelIdFromStored('-1'));
-        self::assertSame(-2, $this->service->modelIdFromStored(' -2 '));
-    }
-
-    public function testModelIdFromStoredKeepsPositiveBids(): void
-    {
-        self::assertSame(42, $this->service->modelIdFromStored('42'));
-    }
-
-    public function testModelIdFromStoredRejectsZeroAndBlank(): void
-    {
-        self::assertNull($this->service->modelIdFromStored('0'));
-        self::assertNull($this->service->modelIdFromStored(''));
-        self::assertNull($this->service->modelIdFromStored('   '));
-    }
-
-    public function testModelIdFromStoredResolvesCatalogKeys(): void
-    {
-        self::assertSame(
-            249,
-            $this->service->modelIdFromStored('anthropic:claude-sonnet-5:chat'),
-        );
-        self::assertNull($this->service->modelIdFromStored('not-a-catalog-key'));
-    }
-
     public function testConflictsNumericModelIdsStayJsonStrings(): void
     {
         $rowA = new GroupConfig();
@@ -86,7 +46,7 @@ final class GroupPolicyServiceTest extends TestCase
             $resolver,
             $groupConfigs,
             $this->createMock(ConfigRepository::class),
-            $this->createMock(ModelRepository::class),
+            CatalogKeyModels::storedReferences($this->createMock(ModelRepository::class)),
             $this->createMock(AuditLogWriter::class),
         );
 
@@ -313,7 +273,7 @@ final class GroupPolicyServiceTest extends TestCase
         $image = (new Model())->setService('openai')->setProviderId('dall-e-3')->setTag('text2pic');
         $ref = new \ReflectionProperty(Model::class, 'id');
         $ref->setValue($image, 9);
-        $models = $this->createMock(ModelRepository::class);
+        $models = CatalogKeyModels::storedReferences($this->createMock(ModelRepository::class));
         $models->method('find')->willReturnCallback(static fn (int $id): ?Model => 9 === $id ? $image : null);
 
         $service = new GroupPolicyService(
@@ -349,7 +309,7 @@ final class GroupPolicyServiceTest extends TestCase
         $vision = (new Model())->setService('openai')->setProviderId('gpt-4o-mini')->setTag('vision');
         $ref = new \ReflectionProperty(Model::class, 'id');
         $ref->setValue($vision, 11);
-        $models = $this->createMock(ModelRepository::class);
+        $models = CatalogKeyModels::storedReferences($this->createMock(ModelRepository::class));
         $models->method('find')->willReturn($vision);
 
         $service = new GroupPolicyService(
@@ -378,7 +338,7 @@ final class GroupPolicyServiceTest extends TestCase
         $blocked = (new Model())->setService('anthropic')->setProviderId('claude')->setTag('chat');
         $ref = new \ReflectionProperty(Model::class, 'id');
         $ref->setValue($blocked, 8);
-        $models = $this->createStub(ModelRepository::class);
+        $models = CatalogKeyModels::storedReferences($this->createStub(ModelRepository::class));
         $models->method('find')->willReturn($blocked);
 
         $service = new GroupPolicyService(
@@ -400,7 +360,7 @@ final class GroupPolicyServiceTest extends TestCase
             $this->createStub(LayeredConfigResolver::class),
             $groups,
             $this->createStub(ConfigRepository::class),
-            $this->createStub(ModelRepository::class),
+            CatalogKeyModels::storedReferences($this->createStub(ModelRepository::class)),
             $this->createStub(AuditLogWriter::class),
         );
 
@@ -416,7 +376,7 @@ final class GroupPolicyServiceTest extends TestCase
         $groups->method('getValue')->willReturn('["groq:deleted:chat"]');
         $allowed = (new Model())->setService('anthropic')->setProviderId('claude')->setTag('chat');
         (new \ReflectionProperty(Model::class, 'id'))->setValue($allowed, 9);
-        $models = $this->createStub(ModelRepository::class);
+        $models = CatalogKeyModels::storedReferences($this->createStub(ModelRepository::class));
         $models->method('find')->willReturn($allowed);
 
         $service = new GroupPolicyService(
@@ -451,7 +411,7 @@ final class GroupPolicyServiceTest extends TestCase
             $resolver,
             $this->createStub(GroupConfigRepository::class),
             $configs,
-            $this->createStub(ModelRepository::class),
+            CatalogKeyModels::storedReferences($this->createStub(ModelRepository::class)),
             $this->createStub(AuditLogWriter::class),
         );
 
@@ -467,7 +427,7 @@ final class GroupPolicyServiceTest extends TestCase
             $this->createStub(LayeredConfigResolver::class),
             $this->createStub(GroupConfigRepository::class),
             $configRepository,
-            $this->createStub(ModelRepository::class),
+            CatalogKeyModels::storedReferences($this->createStub(ModelRepository::class)),
             $audit,
         );
     }

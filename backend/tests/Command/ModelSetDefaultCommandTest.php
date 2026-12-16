@@ -19,6 +19,8 @@ class ModelSetDefaultCommandTest extends TestCase
     protected function setUp(): void
     {
         $this->connection = $this->createMock(Connection::class);
+        // Every catalog model the command names is seeded, under id 77.
+        $this->connection->method('fetchOne')->willReturn('77');
         $command = new ModelSetDefaultCommand($this->connection);
 
         $application = new Application();

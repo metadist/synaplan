@@ -120,6 +120,16 @@ final readonly class ChatRunService
     }
 
     /**
+     * Whether a turn of this chat is still being written, whoever started it.
+     */
+    public function isAnsweringInChat(int $chatId): bool
+    {
+        $run = $this->buffer->findActiveForChat($chatId);
+
+        return null !== $run && !$this->isStale($run);
+    }
+
+    /**
      * Chats of one owner with a turn generating right now, so the chat list can
      * show where an answer is still being written after the user moved on.
      *

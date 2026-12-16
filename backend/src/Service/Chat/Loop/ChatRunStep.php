@@ -172,7 +172,7 @@ final readonly class ChatRunStep
             $messages[] = ['role' => 'user', 'content' => ChatRunAnswer::JSON_REQUEST];
         }
         if (ChatRunState::MODE_WRAP_UP === $state->mode) {
-            $messages[] = ['role' => 'user', 'content' => ChatRunWrapUp::instruction($state->wrapUp ?? ChatRunEnd::CostLimit)];
+            $messages[] = ['role' => 'user', 'content' => ChatRunWrapUp::instruction($state->wrapUp ?? ChatRunEnd::PayerEmpty)];
         }
         $this->events->append($state->runId, ChatRunEvents::STEP, ['step' => $state->steps + 1]);
         // The finish call writes its answer into a tool call or a JSON object: neither is shown as it comes.

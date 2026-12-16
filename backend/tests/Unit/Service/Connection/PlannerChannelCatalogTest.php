@@ -43,7 +43,7 @@ final class PlannerChannelCatalogTest extends TestCase
         self::assertSame('nextcloud-3', PlannerChannelCatalog::unique('nextcloud', ['nextcloud', 'nextcloud-2']));
     }
 
-    public function testRendersQuotedChannelNamesForThePlanner(): void
+    public function testAChannelIsFoundByItsNameOnly(): void
     {
         $nextcloud = $this->connection(1, 'webdav', 'nextcloud-Ordner (admin)', ['channel' => 'nextcloud']);
         $calendar = $this->connection(2, 'caldav', 'personal', ['channel' => 'calendar']);
@@ -59,12 +59,6 @@ final class PlannerChannelCatalogTest extends TestCase
         self::assertSame('nextcloud', $named->key);
         self::assertSame(PlannerChannel::KIND_FOLDER, $named->kind);
         self::assertNull($catalog->find(1, 'invented'));
-
-        $rendered = $catalog->renderForPlanner(1);
-        self::assertStringContainsString('- "nextcloud": folder', $rendered);
-        self::assertStringContainsString('params.channel="nextcloud"', $rendered);
-        self::assertStringContainsString('- "calendar": calendar', $rendered);
-        self::assertSame('(none)', $catalog->renderForPlanner(null));
     }
 
     public function testM365WithCalendarScopeYieldsAMailAndAnOutlookCalendarChannel(): void
@@ -86,9 +80,6 @@ final class PlannerChannelCatalogTest extends TestCase
         self::assertSame(['calendar_event'], $channels[1]->capabilities);
         self::assertSame(3, $channels[1]->connectionId);
         self::assertSame('outlook', $m365->getConfig()['channel_calendar'] ?? null, 'the calendar key is persisted for a stable planner vocabulary');
-
-        $rendered = $catalog->renderForPlanner(1);
-        self::assertStringContainsString('- "outlook": calendar', $rendered);
     }
 
     public function testM365WithoutCalendarScopeStaysMailOnly(): void

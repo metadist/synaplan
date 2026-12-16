@@ -6,7 +6,9 @@ use App\DTO\LevelChangeNotice;
 use App\DTO\LevelGrantView;
 use App\Entity\Prompt;
 use App\Entity\User;
+use App\Model\AccountActivityChannel;
 use App\Model\AccountLevel;
+use App\Model\AdminUserSort;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\PromptRepository;
 use App\Repository\UseLogRepository;
@@ -78,6 +80,13 @@ class AdminController extends AbstractController
         required: false,
         schema: new OA\Schema(type: 'string')
     )]
+    #[OA\Parameter(
+        name: 'sort',
+        in: 'query',
+        description: 'newest: newest account first. lastActive: most recently active first, never active last. inactive: never active first, then the longest inactive.',
+        required: false,
+        schema: new OA\Schema(type: 'string', enum: AdminUserSort::VALUES, default: 'newest')
+    )]
     #[OA\Response(
         response: 200,
         description: 'List of users',
@@ -89,7 +98,7 @@ class AdminController extends AbstractController
                     type: 'array',
                     items: new OA\Items(
                         type: 'object',
-                        required: ['id', 'level', 'type', 'providerId', 'emailVerified', 'created', 'isAdmin', 'locale'],
+                        required: ['id', 'level', 'type', 'providerId', 'emailVerified', 'created', 'isAdmin', 'locale', 'lastActive', 'lastActiveVia'],
                         properties: [
                             new OA\Property(property: 'id', type: 'integer', example: 1),
                             new OA\Property(property: 'email', type: 'string', description: 'Email address or phone number (if no email available)', example: 'user@example.com', nullable: true),
@@ -100,6 +109,8 @@ class AdminController extends AbstractController
                             new OA\Property(property: 'created', type: 'string', format: 'date-time', example: '2024-01-15T10:30:00+00:00'),
                             new OA\Property(property: 'isAdmin', type: 'boolean', example: false),
                             new OA\Property(property: 'locale', type: 'string', example: 'en'),
+                            new OA\Property(property: 'lastActive', type: 'integer', description: 'Unix time of the latest sign-in, token refresh, authenticated call or channel turn; null when the account was never active.', example: 1797267600, nullable: true),
+                            new OA\Property(property: 'lastActiveVia', type: 'string', enum: AccountActivityChannel::VALUES, description: 'How the account was last active; null when it was never active.', example: 'web', nullable: true),
                             new OA\Property(
                                 property: 'grants',
                                 type: 'array',
@@ -145,28 +156,12 @@ class AdminController extends AbstractController
 
         $page = max(1, (int) $request->query->get('page', 1));
         $limit = max(1, min(100, (int) $request->query->get('limit', 50)));
-        $search = $request->query->get('search', '');
-
-        $qb = $this->userRepository->createQueryBuilder('u')
-            ->orderBy('u.id', 'DESC');
-
-        if ($search) {
-            $qb->andWhere('u.mail LIKE :search')
-                ->setParameter('search', '%'.$search.'%');
-        }
-
-        // Get total count
-        $totalQb = clone $qb;
-        $total = (int) $totalQb->select('COUNT(u.id)')
-            ->getQuery()
-            ->getSingleScalarResult();
-
-        // Get paginated results
-        $offset = ($page - 1) * $limit;
-        $users = $qb->setFirstResult($offset)
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
+        ['users' => $users, 'total' => $total] = $this->userRepository->findAdminPage(
+            trim((string) $request->query->get('search', '')),
+            AdminUserSort::fromQuery($request->query->get('sort')),
+            ($page - 1) * $limit,
+            $limit,
+        );
 
         $iamEnabled = $this->iamConfig->isGroupsEnabled((int) $user->getId());
         $groupsByUser = [];

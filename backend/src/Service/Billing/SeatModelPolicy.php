@@ -77,7 +77,7 @@ final readonly class SeatModelPolicy
             return null;
         }
 
-        $key = self::catalogKey($model);
+        $key = ModelCatalog::shortKeyOf($model->getService(), $model->getProviderId());
         $override = $this->rules->overrideFor($key.':'.strtolower($model->getTag()), $key);
         if (null !== $override) {
             return $override;
@@ -210,16 +210,5 @@ final readonly class SeatModelPolicy
         $tag = ModelCatalog::CAPABILITY_TAGS[strtoupper((string) $capability)] ?? null;
 
         return null !== $tag && in_array($tag, self::CLASSIFIED_TAGS, true);
-    }
-
-    /**
-     * The catalog key of a row without its tag, `service:providerid`, in
-     * the form {@see SeatModelRules::normalKey()} gives a key of the
-     * settings: lower case, with a colon inside the provider id written
-     * as a dash.
-     */
-    private static function catalogKey(Model $model): string
-    {
-        return strtolower($model->getService()).':'.strtolower(str_replace(':', '-', $model->getProviderId()));
     }
 }

@@ -13,11 +13,13 @@ const { api, reload, loadModels, loadDefaults, getConfigSync, forgetMix } = vi.h
   getConfigSync: vi.fn(),
   forgetMix: vi.fn(),
 }))
+const auth = vi.hoisted(() => ({ isAuthenticated: true }))
 
 vi.mock('@/services/api/freeApiApi', () => api)
 vi.mock('@/stores/config', () => ({ useConfigStore: () => ({ reload }) }))
 vi.mock('@/stores/aiConfig', () => ({ useAiConfigStore: () => ({ loadModels, loadDefaults }) }))
 vi.mock('@/stores/modelMix', () => ({ useModelMixStore: () => ({ forgetMix }) }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 vi.mock('@/services/api/httpClient', () => ({ getConfigSync: () => getConfigSync() }))
 
 import type { FreeApiStatus } from '@/services/api/freeApiApi'
@@ -29,6 +31,7 @@ describe('freeApi store', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     setActivePinia(createPinia())
+    auth.isAuthenticated = true
     reload.mockResolvedValue(undefined)
     getConfigSync.mockReturnValue({ modules: { freeapi: { configured: true, gated: false } } })
   })
@@ -95,6 +98,18 @@ describe('freeApi store', () => {
     expect(store.status).toEqual(inactive)
     expect(reload).toHaveBeenCalled()
     expect(forgetMix).toHaveBeenCalledWith('demo')
+  })
+
+  // The status route answers 401 to a guest, which the client would read as an
+  // expired session and send the guest to the sign-in page.
+  it('does not ask for a status for a visitor who is not signed in', async () => {
+    auth.isAuthenticated = false
+    const store = useFreeApiStore()
+
+    await store.load()
+
+    expect(api.getFreeApiStatus).not.toHaveBeenCalled()
+    expect(store.status).toBeNull()
   })
 
   it('lets surfaces mounted together share one status request', async () => {

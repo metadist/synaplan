@@ -2,10 +2,12 @@ import { computed, type ComputedRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNotification } from '@/composables/useNotification'
 import { isLive } from '@/services/chat/run/runCard'
+import { guestSession } from '@/services/chat/run/runSource'
 import { answerWithoutSaid } from '@/services/chat/run/runSteps'
 import { hasAnswerContent } from '@/services/chat/stoppedAnswer'
 import { useChatRunsStore } from '@/stores/chatRuns'
 import { useChatsStore } from '@/stores/chats'
+import { useGuestStore } from '@/stores/guest'
 import { useIncognitoStore } from '@/stores/incognito'
 import type { Message, Part } from '@/stores/history'
 
@@ -36,8 +38,11 @@ export function useChatRunView(): {
   const shown = new WeakMap<Part[], Shown>()
 
   const incognito = useIncognitoStore()
+  const guest = useGuestStore()
+  // A guest has the one chat of its session.
+  const chatId = computed(() => (guestSession() !== null ? guest.chatId : chats.activeChatId))
   const run = computed(() =>
-    incognito.active ? runs.workingIn(null, true) : runs.workingIn(chats.activeChatId)
+    incognito.active ? runs.workingIn(null, true) : runs.workingIn(chatId.value)
   )
   const working = computed(() => run.value !== null)
 

@@ -46,8 +46,9 @@ And it prints, to paste:
 - **One model row** for `ModelCatalog::MODELS`
   (`backend/src/Model/ModelCatalog.php`) with the next free id. That id
   is only where the row goes on an install where it is free: a model is
-  found by its key (`service:providerId:tag`), so code never relies on the
-  number (`ModelRepository::findIdByCatalogKey()`). The
+  found by its key (`service:providerId:tag`, kept in `BMODELS.BCATALOGKEY`),
+  so code never relies on the number
+  (`ModelRepository::findIdByCatalogKey()`). The
   lowercase of `service` is the provider name (`'Acme'` → `acme`); the
   `providerId` is the model id the API expects. Edit price, context window,
   `features` and `jurisdiction` from the provider's model page, then
@@ -88,6 +89,16 @@ kernel with a fixture plugin that contains only a provider class
 (`tests/Fixtures/plugins/provider/acme_ai/`) and asserts the provider is in
 every table above, that `GET /api/v1/ai/providers` lists it, and that the
 exported OpenAPI spec did not change.
+
+## Prompt caching
+
+An adapter that talks to a provider with a routing key for its prompt cache
+sends the value of `PromptCacheKey::from($options)` and nothing else: callers
+set the key, and the AI pipeline has already replaced it with an opaque value
+that holds no chat id. A provider that caches only at explicit markers adds
+them where `AnthropicPromptCache` does. Read the cached and written token
+counts from the usage block so `CachePriceResolver` can bill them. The layout
+and the rules are in [PROMPT_CACHING.md](PROMPT_CACHING.md).
 
 ## A provider with its own wire format
 

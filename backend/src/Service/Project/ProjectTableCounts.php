@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service\Project;
 
-use App\Entity\File;
 use App\Entity\Project;
 use App\Repository\FileRepository;
-use App\Service\Project\Table\TableCounter;
-use App\Service\Project\Table\TableTextReader;
+use App\Service\Project\Table\TableFileCounts;
 
 /**
  * The server's count of the tables a project chat was handed.
@@ -27,15 +25,9 @@ final readonly class ProjectTableCounts
     public const HEADING = '## Tables counted by the server';
     public const RULE = 'These numbers were counted by the server over every row of the whole file, also where you only see a part of it. For a count or a sum over one of these tables, give these numbers and do not count rows yourself. They count rows: when one row can stand for more than one person or thing, say what the number counts. For a count that is not listed here, count from a source marked "the whole file" and say that it is your own count; without such a source, say that you cannot count it.';
 
-    private const MAX_SHEETS = 5;
-
-    /** File types kept as their own text, where separated text is a table. */
-    private const SEPARATED = ['csv', 'tsv', 'tab', 'txt'];
-
     public function __construct(
         private FileRepository $files,
-        private TableTextReader $reader,
-        private TableCounter $counter,
+        private TableFileCounts $tables,
     ) {
     }
 
@@ -62,7 +54,7 @@ final readonly class ProjectTableCounts
 
         $tables = [];
         foreach (array_keys($best) as $fileId) {
-            $counted = isset($found[$fileId]) ? $this->counted($found[$fileId]) : [];
+            $counted = isset($found[$fileId]) ? $this->tables->counted($found[$fileId]) : [];
             if ([] !== $counted) {
                 $tables[] = implode("\n\n", $counted);
             }
@@ -72,22 +64,5 @@ final readonly class ProjectTableCounts
         }
 
         return [] === $tables ? '' : "\n\n".self::HEADING."\n".implode("\n\n", $tables)."\n\n".self::RULE."\n";
-    }
-
-    /**
-     * @return list<string> one counted table per sheet of the file
-     */
-    private function counted(File $file): array
-    {
-        $name = trim((string) preg_replace('/\s+/u', ' ', $file->getFileName()));
-        $type = strtolower('' !== $file->getFileType() ? $file->getFileType() : pathinfo($name, \PATHINFO_EXTENSION));
-
-        $out = [];
-        foreach (\array_slice($this->reader->sheets($file->getFileText(), \in_array($type, self::SEPARATED, true)), 0, self::MAX_SHEETS) as $sheet) {
-            $title = '### '.('' !== $name ? $name : 'File '.$file->getId()).('' !== $sheet->name ? ', sheet '.$sheet->name : '');
-            $out[] = $title."\n".implode("\n", $this->counter->lines($sheet));
-        }
-
-        return $out;
     }
 }

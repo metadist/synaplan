@@ -15,6 +15,7 @@ use App\Service\Destination\DestinationProvider;
 use App\Service\Destination\DestinationRegistry;
 use App\Service\Destination\DestinationResult;
 use App\Service\Destination\ShareableFile;
+use App\Service\Destination\WebDavDestinationProvider;
 use App\Service\Destination\WorkspaceFolderPushService;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
@@ -32,7 +33,7 @@ final class WorkspaceFolderPushServiceTest extends TestCase
                 self::assertSame(4, $file->ownerId);
                 self::assertSame('probe.txt', $file->name);
                 self::assertSame('hello from workspace', file_get_contents($file->absolutePath));
-                self::assertSame(['connection_id' => 12], $params);
+                self::assertSame(['connection_id' => 12, 'max_seconds' => WebDavDestinationProvider::BROWSER_SECONDS], $params);
 
                 return DestinationResult::success('Synaplan/probe.txt', [
                     'connection' => 'nextcloud-Ordner (ada)',

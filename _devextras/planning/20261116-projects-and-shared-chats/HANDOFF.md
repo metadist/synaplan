@@ -5,8 +5,9 @@ everything below it; inside it, "Update 2026-12-14" wins, then "Update
 2026-12-11", then "Update 2026-12-10". Merged since 2026-12-10: PJ81
 (#3653), PJ82 (#3657), PJ76 (#3659, #3672), PJ77 (#3674), PJ86 parts 1
 to 5b (#3685, #3694, #3717, #3719, #3723) and the project separation of
-the knowledge search (#3720), PJ86 part 6 (#3726). PJ83 is in review; the
-next step is PJ84.**
+the knowledge search (#3720), PJ86 part 6 (#3726), PJ83 (#3732), PJ84
+(#3736) and the guest chat kept at sign-in (#3738, §0 #210). The next
+step is PJ78.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -78,9 +79,21 @@ model gets no memory tool. Every row of the ledger is closed.
 
 **Next, in this order**
 
-PJ83 is built (§0 #207, #208, `STATUS.md`, "PJ83"): an incognito chat
-runs on the loop and lives only in the tab and in Redis. Next:
-PJ84 → PJ78 → PJ80 → PJ10 → PJ79 → PJ85, then PJ53.
+PJ83 is merged (#3732, §0 #207, #208, `STATUS.md`, "PJ83"): an
+incognito chat runs on the loop and lives only in the tab and in Redis.
+PJ84 is merged (#3736, §0 #209, `STATUS.md`, "PJ84"): a guest's turn
+runs on the loop, reached only with the guest's own session. A guest keeps
+the guest chat at sign-in (#3738, §0 #210, `STATUS.md`, "guest chat kept
+at sign-in"). PJ78 is merged (#3742, `STATUS.md`, "PJ78"): a run gets the
+server's counts of a whole table. PJ87 is merged (#3743, §0 #211, `STATUS.md`,
+"PJ87"): `query_table` computes a table question over the whole file.
+PJ80 is merged (#3744, §0 #170, `STATUS.md`, "PJ80"): only the monthly
+budget ends a run. PJ10 is in review (§0 #20, `STATUS.md`, "PJ10"): the
+planner card is gone and the planner, reader and checker are instance
+settings. Reading and checking then lost their own model (§0 #212,
+`STATUS.md`, "reading and checking on the topic model"): both use the
+"Choosing a topic" model, and the loop checks every cited statement with it.
+Next: PJ79 → PJ85, then PJ53.
 One pull request per part unless the owner says to put it into an open
 one. Briefs: `04_sprints.md`.
 
@@ -466,7 +479,8 @@ order" below where they differ.
   Nothing is built for it there.
 - **Order now:** PJ8 → PJ9 → PJ81 (a project chat knows its project) →
   PJ82 (the project brief; owner, 2026-12-10, §0 #173, #174) → PJ76 (every provider) → PJ77 (messages with
-  files) → PJ83 (incognito turns) → PJ84 (guests; owner, 2026-12-10, §0 #180) → PJ78 (the server's counts in `read_document`) → PJ80 (no cost limit of
+  files) → PJ83 (incognito turns) → PJ84 (guests; owner, 2026-12-10, §0 #180) → PJ78 (the server's counts in `read_document`) → PJ87 (a table is
+  computed, not counted; owner, 2026-12-15, §0 #211) → PJ80 (no cost limit of
   its own) → PJ10 → PJ79
   (on for good, flag removed). Briefs: `04_sprints.md`, "Lane B,
   2026-12-09". Then PJ53.
@@ -478,7 +492,7 @@ order" below where they differ.
   admin. Until PJ79 `LOOP.ENABLED` stays 0.
 - **Cost is not a gate** (#169), **and the loop has no limit of its own**
   (#170): no share per answer, no setting. Only the monthly budget stops a
-  run, which then says so. PJ80 removes the share.
+  run, which then says so. PJ80 removed the share.
 - **No "Answer now" on a chat run** (#171, owner, 2026-12-09): the run
   card has Stop only. Research keeps its own button.
 - **PJ8 is three pull requests:** the run by its id (API), the card,
@@ -1141,7 +1155,7 @@ einer zweiten Sitzung und wurde hier nicht gegengelesen.
   `ChatLoopGate` (wer auf den Loop darf), `ChatLoopTurn` (erster Aufruf, Übergabe),
   `ChatRunTail` (Stream folgt dem Lauf), `ConnectedToolCatalog`. Seit PJ5c:
   `ChatRunCheck` (Check vor der Auslieferung), `ChatRunSources`, `ChatRunCheckNote`,
-  `ConfiguredChatRunCheckModel`; die Urteilsregeln teilt Research über
+  `TopicChatRunCheckModel` (§0 #212); die Urteilsregeln teilt Research über
   `Service/Research/Run/Stage/CheckVerdicts`. Seit PJ6: `ChatRunCostLimit`
   (Anteil der Person, `BCONFIG` Owner = Person, `LOOP.RUN_COST_PERCENT`),
   `ChatRunCostGuard`, `ChatRunStallDetector`, `ChatRunWrapUp`, `ChatRunLoopLimits`;
@@ -1196,8 +1210,8 @@ Fehlercodes: 401, 404 (`feature_not_configured`), 409 (Limit/Speicher), 422, 429
   (`ChatRunState::$said`), danach die Antwort nur, wenn sie nicht gestreamt kam.
 - **PJ5c (Owner, 2026-11-20):** der Check entfernt nichts aus der schon gestreamten
   Antwort; ein Hinweis darunter nennt die Aussagen, die die gelesenen Seiten nicht
-  belegen. Das Prüfmodell läuft nur, wenn ein Admin `DEFAULTMODEL.VERIFY` (Owner 0)
-  gesetzt hat und es nicht zur Familie des Chat-Modells gehört; höchstens 3 Aufrufe.
+  belegen. Seit §0 #212 prüft das Modell unter „Choosing a topic“ jede zitierte
+  Aussage, ohne Obergrenze an Aufrufen und ohne Familienregel.
 - **PJ6 (Owner, 2026-11-20):** das Kostenlimit setzt die Person, nicht der Admin,
   als Anteil ihres Monatsbudgets (5/10/20/25/50/100 %, Standard 10 %); nie mehr als
   das Budget. Kein Token-Limit für Modelle ohne Preis. Kreiserkennung 3/6/5.
@@ -1221,7 +1235,7 @@ Fehlercodes: 401, 404 (`feature_not_configured`), 409 (Limit/Speicher), 422, 429
 - **PJ5a-Grenzen:** der Lauf bietet keine Dokument-Tools, keine Skills und keinen
   Server-Code an (sie lesen ihren Kontext aus dem HTTP-Request). Gemini braucht die
   `thought_signature` der Tool-Aufrufe; sie wird im Transkript mitgeführt.
-- **Offene §0-Zeilen** (nicht selbst entscheiden): #31 ist entschieden (2026-12-09: ohne Frist warten); vor PJ10 #20; vor PJ11 #65. PJ5 selbst hat keine offene Zeile.
+- **Offene §0-Zeilen** (nicht selbst entscheiden): #31 ist entschieden (2026-12-09: ohne Frist warten); #20 ist entschieden (2026-12-15, PJ10); vor PJ11 #65. PJ5 selbst hat keine offene Zeile.
 - **Lokale E2E:** etwa 50–53 Tests schlagen auf diesem Stack auch auf `main` fehl
   (Umgebung). Vergleich immer gegen `main`; bekannte Fälle in `docs/E2E_TESTING.md`.
 - **Veralteter Stack nach Codeänderung:** `backend worker scheduler pump` neu starten

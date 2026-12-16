@@ -8,7 +8,6 @@ use App\Entity\Config;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Service\Iam\AuditLogWriter;
-use App\Service\Model\ModelListingService;
 use App\Service\Research\Run\ResearchAdminService;
 use App\Service\Research\Run\ResearchBudget;
 use App\Service\Research\Run\ResearchBudgetConfig;
@@ -132,7 +131,7 @@ final class ResearchAdminServiceTest extends TestCase
         $audit->expects($this->never())->method('record');
         $service = $this->service($repo, new ResearchConfig($repo, ''), $audit);
 
-        $service->update($this->admin(), ['enabled' => false, 'readingModelId' => 0], '127.0.0.1');
+        $service->update($this->admin(), ['enabled' => false], '127.0.0.1');
     }
 
     public function testAValueOutOfRangeIsRefusedAndNothingIsStored(): void
@@ -153,30 +152,17 @@ final class ResearchAdminServiceTest extends TestCase
         self::assertSame([], $this->values);
     }
 
-    public function testAnUnknownModelIsRefusedBeforeTheSwitchIsStored(): void
+    public function testAnOldModelFieldIsIgnoredAndStoresNothing(): void
     {
         $repo = $this->memoryRepo();
         $service = $this->service($repo, new ResearchConfig($repo, ''));
 
-        $this->expectException(ResearchRejected::class);
-        try {
-            $service->update($this->admin(), ['enabled' => true, 'readingModelId' => 99], '127.0.0.1');
-        } finally {
-            self::assertArrayNotHasKey('RESEARCH.ENABLED', $this->values);
-        }
-    }
+        $view = $service->update($this->admin(), ['readingModelId' => 3, 'checkingModelId' => 3], '127.0.0.1');
 
-    public function testAModelThatIsNotReadyIsRefused(): void
-    {
-        $repo = $this->memoryRepo();
-        $service = $this->service($repo, new ResearchConfig($repo, ''));
-
-        try {
-            $service->update($this->admin(), ['checkingModelId' => 8], '127.0.0.1');
-            self::fail('A model that is not ready must be refused.');
-        } catch (ResearchRejected $rejected) {
-            self::assertSame('model_unavailable', $rejected->errorCode);
-        }
+        self::assertSame([], $this->values);
+        self::assertArrayNotHasKey('readingModelId', $view);
+        self::assertArrayNotHasKey('checkingModelId', $view);
+        self::assertArrayNotHasKey('models', $view);
     }
 
     public function testAPartialBudgetKeepsTheOtherStoredNumbers(): void
@@ -253,11 +239,6 @@ final class ResearchAdminServiceTest extends TestCase
         ?ResearchStateStore $store = null,
         ?ResearchSearch $search = null,
     ): ResearchAdminService {
-        $models = $this->createStub(ModelListingService::class);
-        $models->method('forUser')->willReturn(['models' => ['CHAT' => [
-            ['id' => 3, 'name' => 'Atlas', 'available' => true],
-            ['id' => 8, 'name' => 'Local', 'available' => false, 'unavailableReason' => 'not_pulled'],
-        ]]]);
         if (null === $store) {
             $store = $this->createStub(ResearchStateStore::class);
             $store->method('runsFor')->willReturn($runs ?? []);
@@ -271,7 +252,6 @@ final class ResearchAdminServiceTest extends TestCase
             $config,
             new ResearchBudgetStore($repo),
             $repo,
-            $models,
             $runService ?? $this->createStub(ResearchRunService::class),
             $store,
             $audit ?? $this->createStub(AuditLogWriter::class),

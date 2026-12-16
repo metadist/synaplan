@@ -13,6 +13,7 @@ use App\Service\Auth\SignupDoor;
 use App\Service\Iam\AccessRevocation;
 use App\Service\Iam\UserLifecycleService;
 use App\Service\ModelConfigService;
+use App\Service\Referral\ReferralTracker;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -55,6 +56,7 @@ final class UserLifecycleSignupTest extends TestCase
             $this->createStub(AccessRevocation::class),
             $this->registration(),
             $this->levelGrants(),
+            $this->createMock(ReferralTracker::class),
         );
 
         self::assertNull($service->createSignup('known@example.com', 'secret', [], 'PRO', null, '203.0.113.9'));
@@ -74,6 +76,7 @@ final class UserLifecycleSignupTest extends TestCase
             $this->createStub(AccessRevocation::class),
             $this->registration(true),
             $this->levelGrants(),
+            $this->createMock(ReferralTracker::class),
         );
 
         $user = $open->buildExternalAccount(SignupDoor::Google, 'new@example.com', true);
@@ -90,6 +93,7 @@ final class UserLifecycleSignupTest extends TestCase
             $this->createStub(AccessRevocation::class),
             $this->registration(false),
             $this->levelGrants(),
+            $this->createMock(ReferralTracker::class),
         );
         $this->expectException(SignupBlockedException::class);
         $closed->buildExternalAccount(SignupDoor::Apple, 'new@example.com', true);
@@ -107,6 +111,7 @@ final class UserLifecycleSignupTest extends TestCase
             $this->createStub(AccessRevocation::class),
             $this->registration(),
             $this->levelGrants(),
+            $this->createMock(ReferralTracker::class),
         );
     }
 
