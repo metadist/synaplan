@@ -1235,7 +1235,9 @@
     "hidePassage": "Textstelle ausblenden",
     "openInLibrary": "In der Bibliothek öffnen",
     "lines": "Zeilen {start}–{end}",
-    "unavailable": "Diese Textstelle konnte nicht geöffnet werden."
+    "unavailable": "Diese Textstelle konnte nicht geöffnet werden.",
+    "showOthers": "1 weitere Quelle | {count} weitere Quellen",
+    "hideOthers": "Weitere Quellen ausblenden"
   },
   "savedPrompts": {
     "title": "Schnellbefehle",

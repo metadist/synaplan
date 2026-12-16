@@ -22,3 +22,33 @@ export function replaceCitationMarkers(content: string, sourceCount: number): st
     return match
   })
 }
+
+const BRACKETS = /\[([^[\]\n]{1,80})\](?!\()/g
+const CITED_ITEM = String.raw`(?:sources?\s*)?\d+(?:\s*[-–]\s*\d+)?(?:[†↑‡][^,;]*)?`
+const CITED_LIST = new RegExp(String.raw`^\s*${CITED_ITEM}(?:\s*[,;]\s*${CITED_ITEM})*\s*$`, 'i')
+const CODE = /```[\s\S]*?```|`[^`\n]*`/g
+
+/**
+ * The source numbers an answer cites, from 1 to `highest`. Reads [3], [3][18],
+ * [3, 18], [3-5], [Source 3] and [3†source]. Code and Markdown links are
+ * skipped, so `rows[1]` and `[1](https://…)` cite nothing.
+ *
+ * @param answer   Raw answer text.
+ * @param highest  Highest source number the answer was given.
+ */
+export function citedSourceNumbers(answer: string, highest: number): Set<number> {
+  const cited = new Set<number>()
+  for (const [, inside] of answer.replace(CODE, ' ').matchAll(BRACKETS)) {
+    if (!CITED_LIST.test(inside)) continue
+    for (const item of inside.split(/[,;]/)) {
+      const numbers = item.match(/(\d+)(?:\s*[-–]\s*(\d+))?/)
+      if (!numbers) continue
+      const first = Number(numbers[1])
+      const last = Math.min(Number(numbers[2] ?? numbers[1]), highest)
+      for (let n = Math.max(first, 1); n <= last; n++) {
+        cited.add(n)
+      }
+    }
+  }
+  return cited
+}
