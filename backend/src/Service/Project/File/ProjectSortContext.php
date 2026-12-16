@@ -6,7 +6,7 @@ namespace App\Service\Project\File;
 
 /**
  * What the sorter knows about the project besides the one file: its name,
- * its language, its groups and the other files with the group each has. With
+ * the person's language (a fallback, the files set the project's language), its groups and the other files with the group each has. With
  * the whole folder in view the first file of a drop does not shape the groups
  * for all the others.
  */
