@@ -59,10 +59,12 @@ final readonly class StreamCompletion
     {
         $classification = $result['classification'];
         $metadata = $result['response']['metadata'] ?? [];
+        // The answer is complete here; naming a new chat below is no wait for it.
+        $waitedMs = $state->perfTimer->elapsedMs();
 
         $this->finisher->afterReply($turn, $state->chat, $metadata, $reply->text);
         $chatTitle = $this->finisher->titleChat($turn, $state->chat);
-        $usage = $this->usage->recordStreamedReply($turn, $state, $reply->outgoing, $metadata, $classification, $reply->text, $reply->generatedFile);
+        $usage = $this->usage->recordStreamedReply($turn, $state, $reply->outgoing, $metadata, $classification, $reply->text, $reply->generatedFile, $waitedMs);
 
         // A continuation appends to the original message. Its own reasoning
         // must not replace the duration already stored for the first block.

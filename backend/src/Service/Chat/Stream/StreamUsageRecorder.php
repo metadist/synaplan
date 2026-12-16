@@ -38,8 +38,9 @@ final readonly class StreamUsageRecorder
     /**
      * @param array<string, mixed> $metadata       handler-result metadata
      * @param array<string, mixed> $classification
+     * @param float|null           $waitedMs       turn time until the answer was complete; the end of the turn when null
      */
-    public function recordStreamedReply(StreamTurnRequest $turn, StreamTurnState $state, Message $outgoing, array $metadata, array $classification, string $finalText, ?File $generatedFile): StreamUsage
+    public function recordStreamedReply(StreamTurnRequest $turn, StreamTurnState $state, Message $outgoing, array $metadata, array $classification, string $finalText, ?File $generatedFile, ?float $waitedMs = null): StreamUsage
     {
         $recorded = \App\Service\Usage\LegacyUsageWriter::record($this->rateLimitService, $turn->caller->user, 'MESSAGES', FacadeMeteredChat::messages(
             $metadata,
@@ -47,7 +48,7 @@ final readonly class StreamUsageRecorder
             $state->messageText,
             $finalText,
             [
-                'latency' => $metadata['latency'] ?? 0,
+                'latency' => self::latencyMs($waitedMs ?? $state->perfTimer->elapsedMs()),
                 'chat_id' => $state->chatId,
                 'agentId' => $turn->options->agent?->agentId,
                 'agentVersionId' => $turn->options->agent?->versionId,
@@ -83,7 +84,7 @@ final readonly class StreamUsageRecorder
             $incoming->getText(),
             $content,
             [
-                'latency' => $metadata['latency'] ?? 0,
+                'latency' => self::latencyMs($state->perfTimer->elapsedMs()),
                 'chat_id' => $state->chat?->getId(),
                 'agentId' => $turn->options->agent?->agentId,
                 'agentVersionId' => $turn->options->agent?->versionId,
@@ -101,6 +102,15 @@ final readonly class StreamUsageRecorder
         $this->persistExtra($outgoing, $chat, $extra);
 
         return new StreamUsage($chat, $extra);
+    }
+
+    /**
+     * How long the person waited for the answer, from the start of the turn,
+     * in whole milliseconds: measured the way an e-mail reply measures it.
+     */
+    private static function latencyMs(float $waitedMs): int
+    {
+        return max(1, (int) ceil($waitedMs));
     }
 
     /**
