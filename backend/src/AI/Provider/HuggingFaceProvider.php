@@ -720,6 +720,9 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
                 $body[$key] = $options[$key];
             }
         }
+        if (is_array($body['tools'] ?? null)) {
+            $body['tools'] = array_map(self::withObjectSchema(...), $body['tools']);
+        }
 
         // Always-thinking Kimi models need fixed sampling params; override any user-provided values.
         foreach (self::KIMI_FORCED_THINKING_MODELS as $fragment) {
