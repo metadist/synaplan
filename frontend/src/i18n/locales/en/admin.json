@@ -367,11 +367,10 @@
     },
     "moderation": {
       "title": "Content moderation",
-      "description": "Review reported content and, if needed, suspend or ban the offending account.",
+      "description": "Review reports on AI answers and on shared chats and files. Remove shared content that breaks the law or the terms; reporters and owners are notified by email.",
       "empty": "No reports match this filter.",
       "loadError": "Failed to load reports",
       "updateError": "Update failed",
-      "reportUpdated": "Report updated",
       "userStatusUpdated": "Account status updated",
       "unresolvedUser": "Owner not resolved",
       "totalCount": "{count} reports",
@@ -386,12 +385,7 @@
         "dismissed": "Dismissed"
       },
       "col": {
-        "reason": "Reason",
-        "content": "Content",
-        "reportedUser": "Reported user",
-        "created": "Reported",
-        "status": "Status",
-        "actions": "Actions"
+        "content": "Content"
       },
       "reportStatus": {
         "open": "Open",
@@ -416,7 +410,52 @@
         "active": {
           "title": "Reactivate account?",
           "message": "Reactivate {user}? They will be able to sign in and use the platform again."
+        },
+        "remove": {
+          "title": "Remove from sharing?",
+          "message": "Links and shares end at once, and the owner cannot share this content again until you restore it. The owner and every reporter get an email."
+        },
+        "dismiss": {
+          "title": "Dismiss report?",
+          "message": "The content stays shared. A reporter with an email address is told the decision."
+        },
+        "dismissAi": {
+          "message": "Closes the report. Nothing is emailed, and the answer stays in the chat."
+        },
+        "restore": {
+          "title": "Restore sharing?",
+          "message": "The owner can share this content again. Old links stay dead. The owner gets an email."
         }
+      },
+      "kind": {
+        "ai_output": "AI answer",
+        "shared_content": "Shared content"
+      },
+      "blocked": "Removed from sharing",
+      "reporter": "Reporter",
+      "visitor": "Visitor without an account",
+      "owner": "Owner",
+      "snapshot": "Reported content",
+      "note": "Note",
+      "notePlaceholder": "Optional note. It is included in the email.",
+      "notePlaceholderInternal": "Optional note. It stays on the report.",
+      "notified": "Notified {at}",
+      "content": {
+        "message": "Message #{id} in chat #{chat}",
+        "chat": "Chat #{id}",
+        "file": "File #{id}"
+      },
+      "actions": {
+        "remove": "Remove from sharing",
+        "dismiss": "Dismiss",
+        "review": "Mark reviewed",
+        "restore": "Restore sharing"
+      },
+      "done": {
+        "remove": "Content removed from sharing",
+        "dismiss": "Report dismissed",
+        "review": "Report marked as reviewed",
+        "restore": "Sharing restored"
       }
     },
     "config": {

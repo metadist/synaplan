@@ -194,7 +194,8 @@ final readonly class RequestedFolderDelivery
             ];
         }
 
-        [$sent, $lastReference, $lastError] = $this->deliver($connection, $connectionPk, $ownerId, $files, $withinSeconds);
+        [$saved, $missed, $lastError] = $this->deliver($connection, $connectionPk, $ownerId, $files, $withinSeconds);
+        $sent = count($saved);
 
         if (0 === $sent) {
             return [
@@ -207,14 +208,9 @@ final readonly class RequestedFolderDelivery
             ];
         }
 
-        $where = $this->channelKey($connection);
-        if (is_string($lastReference) && '' !== $lastReference) {
-            $where .= ' ('.$lastReference.')';
-        }
-
         return [
             'ok' => true,
-            'message' => $this->savedMessage($sent, count($files), $where, $lastError),
+            'message' => $this->savedMessage($saved, $missed, $this->channelKey($connection), $lastError),
             'sent' => $sent,
             'connection' => $connection->getName(),
             'channel' => $this->channelKey($connection),
@@ -224,29 +220,37 @@ final readonly class RequestedFolderDelivery
     /**
      * @param list<array{path: string, name?: string}> $files
      *
-     * @return array{int, string|null, string|null} files sent, last reference, last error
+     * @return array{list<string>, list<string>, string|null} where each saved file is, the names of the files not saved, last error
      */
     private function deliver(Connection $connection, int $connectionPk, int $ownerId, array $files, int $withinSeconds): array
     {
         // The connection type doubles as the destination provider id
         // (webdav → WebDavDestinationProvider, dropbox → DropboxDestinationProvider).
         $provider = $this->destinations->get($connection->getType());
-        $sent = 0;
-        $lastReference = null;
+        $saved = [];
+        $missed = [];
         $lastError = null;
         $until = microtime(true) + $this->withinPhpLimit($withinSeconds);
+        $stopped = false;
 
         foreach ($files as $index => $file) {
             $secondsLeft = (int) ($until - microtime(true));
-            if ($secondsLeft < 1) {
-                $lastError = 'out of time';
-                break;
-            }
             $absolute = $file['path'];
-            if (!is_file($absolute)) {
+            $name = $file['name'] ?? basename($absolute);
+            if ($stopped) {
+                $missed[] = $name;
                 continue;
             }
-            $name = $file['name'] ?? basename($absolute);
+            if ($secondsLeft < 1) {
+                $lastError = 'out of time';
+                $stopped = true;
+                $missed[] = $name;
+                continue;
+            }
+            if (!is_file($absolute)) {
+                $missed[] = $name;
+                continue;
+            }
             $result = $provider->send(
                 new ShareableFile(
                     fileId: $index + 1,
@@ -258,22 +262,21 @@ final readonly class RequestedFolderDelivery
                 ['connection_id' => $connectionPk, 'max_seconds' => $secondsLeft],
             );
             if ($result->ok) {
-                ++$sent;
-                $lastReference = $result->reference;
+                $saved[] = \is_string($result->reference) && '' !== $result->reference ? $result->reference : $name;
             } else {
+                $missed[] = $name;
                 $lastError = $result->code->value;
                 $this->logger->warning('RequestedFolderDelivery: upload failed', [
                     'connection_id' => $connectionPk,
                     'file' => $name,
                     'code' => $lastError,
                 ]);
-                if (DestinationResult::REASON_NO_ANSWER === ($result->context['reason'] ?? null)) {
-                    break;
-                }
+                // A server that stopped answering is not asked again: the rest is named as not saved.
+                $stopped = DestinationResult::REASON_NO_ANSWER === ($result->context['reason'] ?? null);
             }
         }
 
-        return [$sent, $lastReference, $lastError];
+        return [$saved, $missed, $lastError];
     }
 
     /**
@@ -289,13 +292,30 @@ final readonly class RequestedFolderDelivery
         return $phpLimit > 0 ? min($seconds, max(1, $phpLimit - self::SECONDS_BEFORE_PHP_LIMIT)) : $seconds;
     }
 
-    private function savedMessage(int $sent, int $total, string $where, ?string $lastError): string
+    /**
+     * Names every file: where each saved one is, and which ones are missing.
+     *
+     * @param non-empty-list<string> $saved
+     * @param list<string>           $missed
+     */
+    private function savedMessage(array $saved, array $missed, string $where, ?string $lastError): string
     {
-        if ($sent < $total) {
-            return sprintf('Saved only %d of %d files to %s. The rest could not be saved%s.', $sent, $total, $where, null !== $lastError ? ' ('.$lastError.')' : '');
+        $sent = count($saved);
+        if ([] === $missed) {
+            return 1 === $sent
+                ? 'Saved the file to '.$where.': '.$saved[0].'.'
+                : sprintf('Saved %d files to %s: %s.', $sent, $where, implode(', ', $saved));
         }
 
-        return 1 === $sent ? 'Saved the file to '.$where.'.' : sprintf('Saved %d files to %s.', $sent, $where);
+        return sprintf(
+            'Saved only %d of %d files to %s: %s. Not saved: %s%s.',
+            $sent,
+            $sent + count($missed),
+            $where,
+            implode(', ', $saved),
+            implode(', ', $missed),
+            null !== $lastError ? ' ('.$lastError.')' : '',
+        );
     }
 
     /**

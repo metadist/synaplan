@@ -16,7 +16,7 @@ describe('continue stream rebuild', () => {
     const turn = {
       message,
       text: { content: 'Started', thinkOpen: false },
-      smoother: { push: vi.fn(), flush: vi.fn(), cancel: vi.fn() },
+      smoother: { push: vi.fn(), flush: vi.fn(), replace: vi.fn(), cancel: vi.fn() },
       history: {},
       usage: { active: false },
       renderContent,

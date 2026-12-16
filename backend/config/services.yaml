@@ -254,7 +254,7 @@ parameters:
     env(SEARXNG_BASE_URL): ''
     # HTML/SVG chat preview. Empty = off. The dev compose defaults this to 1.
     env(CHAT_ARTIFACTS_ENABLED): ''
-    # Projects (sources and instructions). Empty = the admin row decides, off by default.
+    # Projects (sources and instructions). Empty = the stored row decides, on by default.
     # 1 = on for everyone, admins = on for admin accounts only, 0 = off.
     env(PROJECTS_ENABLED): ''
     env(PROJECTS_BOARD_ENABLED): ''
@@ -1542,7 +1542,6 @@ services:
     App\Service\Chat\Loop\ChatRunModel: '@App\Service\Chat\Loop\FacadeChatRunModel'
     App\Service\Chat\Loop\ChatRunBudget: '@App\Service\Chat\Loop\MonthlyChatRunBudget'
     App\Service\Chat\Loop\ChatRunToolbox: '@App\Service\Chat\Loop\RegistryChatRunToolbox'
-    App\Service\Chat\Loop\ChatRunCheckModel: '@App\Service\Chat\Loop\TopicChatRunCheckModel'
 
     # Research keys extend the kernel's; a plain RunKeys stays the kernel store.
     App\Service\Run\RunKeys: '@App\Service\Run\RedisRunKeys'
@@ -1688,10 +1687,6 @@ services:
             $uploadDir: '%kernel.project_dir%/var/uploads'
 
     App\Service\Document\DocumentEditCoordinator:
-        arguments:
-            $uploadDir: '%kernel.project_dir%/var/uploads'
-
-    App\Service\Document\Tool\MergeDocumentsTool:
         arguments:
             $uploadDir: '%kernel.project_dir%/var/uploads'
 

@@ -8,7 +8,8 @@ use App\Service\Document\DocumentKind;
 
 final class WordModel
 {
-    public const SCHEMA_VERSION = 1;
+    /** Version 1 kept the text of an imported file escaped ("&amp;"). */
+    public const SCHEMA_VERSION = 2;
 
     /**
      * @param list<WordBlock> $blocks
@@ -68,9 +69,15 @@ final class WordModel
     public static function fromArray(array $data): self
     {
         $blocks = [];
+        $escaped = (int) ($data['schemaVersion'] ?? 1) < 2;
         if (isset($data['blocks']) && is_array($data['blocks'])) {
             foreach ($data['blocks'] as $blockData) {
                 if (is_array($blockData)) {
+                    if ($escaped) {
+                        array_walk_recursive($blockData, static function (mixed &$value): void {
+                            $value = is_string($value) ? htmlspecialchars_decode($value, ENT_QUOTES) : $value;
+                        });
+                    }
                     $blocks[] = WordBlock::fromArray($blockData);
                 }
             }

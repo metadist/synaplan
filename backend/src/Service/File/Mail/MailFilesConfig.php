@@ -6,10 +6,16 @@ namespace App\Service\File\Mail;
 
 use App\Model\FileTypes;
 use App\Repository\ConfigRepository;
+use App\Service\Config\PositiveIntSetting;
+use App\Service\Feature\FeatureFlagEnv;
 
 /**
  * Mails as files (`FILES.MAIL_ENABLED`, 03 §20.3). Off: `.eml` and `.msg`
  * are refused like any unknown ending and nothing reads a mail.
+ *
+ * `FEATURE_FILES_MAIL_ENABLED` pins the switch like every other feature
+ * flag ({@see FeatureFlagEnv}); a value that is not true or false is
+ * ignored and the stored row decides.
  */
 final readonly class MailFilesConfig
 {
@@ -31,8 +37,10 @@ final readonly class MailFilesConfig
 
     private const ON = ['1', 'true', 'on', 'yes'];
 
-    public function __construct(private ConfigRepository $configRepository)
-    {
+    public function __construct(
+        private ConfigRepository $configRepository,
+        private ?FeatureFlagEnv $featureFlagEnv = null,
+    ) {
     }
 
     public static function isMailExtension(string $extension): bool
@@ -42,6 +50,11 @@ final readonly class MailFilesConfig
 
     public function isEnabled(): bool
     {
+        $pinned = $this->featureFlagEnv?->forced(self::GROUP, self::ENABLED);
+        if (null !== $pinned) {
+            return $pinned;
+        }
+
         $stored = $this->configRepository->getValue(0, self::GROUP, self::ENABLED);
 
         return null !== $stored && \in_array(strtolower(trim($stored)), self::ON, true);
@@ -63,9 +76,6 @@ final readonly class MailFilesConfig
      */
     private function lowered(string $setting, int $cap): int
     {
-        $stored = $this->configRepository->getValue(0, self::LIMITS_GROUP, $setting);
-        $value = null === $stored ? 0 : (int) $stored;
-
-        return $value > 0 ? min($value, $cap) : $cap;
+        return min(PositiveIntSetting::read($this->configRepository, self::LIMITS_GROUP, $setting) ?? $cap, $cap);
     }
 }

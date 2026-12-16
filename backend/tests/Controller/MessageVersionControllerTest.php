@@ -60,6 +60,24 @@ final class MessageVersionControllerTest extends WebTestCase
         self::assertSame(['1', '0'], [$first->getMeta(MessageVersionService::VERSION_SELECTED), $again->getMeta(MessageVersionService::VERSION_SELECTED)]);
     }
 
+    public function testTheRepeatedQuestionOfAnAgainIsShownOnce(): void
+    {
+        $owner = $this->createUser('versions-question');
+        $chat = $this->persistEntity((new Chat())->setUserId((int) $owner->getId())->setSource('web')->setTitle('Versions'));
+        $question = $this->answer($owner, $chat, 'Count the primes', 'IN', 1);
+        $first = $this->answer($owner, $chat, 'The first answer', 'OUT', 1);
+        $repeated = $this->answer($owner, $chat, 'Count the primes', 'IN', 2);
+        $again = $this->answer($owner, $chat, 'The answer again', 'OUT', 2);
+        $this->authenticateClient($this->client, $owner);
+
+        $this->post('/api/v1/messages/'.$again->getId().'/turn-link', ['kind' => 'again', 'previousId' => $first->getId()]);
+
+        self::assertResponseIsSuccessful();
+        $this->em->clear();
+        self::assertSame('1', $this->em->find(Message::class, $repeated->getId())?->getMeta(MessageVersionService::AGAIN_QUESTION));
+        self::assertNull($this->em->find(Message::class, $question->getId())?->getMeta(MessageVersionService::AGAIN_QUESTION));
+    }
+
     public function testAMessageOfAnotherAccountIsNotFound(): void
     {
         [$first, $again] = $this->twoAnswers($this->createUser('versions-owner'));
@@ -92,12 +110,12 @@ final class MessageVersionControllerTest extends WebTestCase
         return [$this->answer($owner, $chat, 'The first answer'), $this->answer($owner, $chat, 'The answer again')];
     }
 
-    private function answer(User $owner, Chat $chat, string $text): Message
+    private function answer(User $owner, Chat $chat, string $text, string $direction = 'OUT', int $trackingId = 1): Message
     {
         return $this->persistEntity((new Message())
             ->setUserId((int) $owner->getId())
             ->setChat($chat)
-            ->setTrackingId(1)
+            ->setTrackingId($trackingId)
             ->setProviderIndex('WEB')
             ->setUnixTimestamp(time())
             ->setDateTime(date('YmdHis'))
@@ -106,7 +124,7 @@ final class MessageVersionControllerTest extends WebTestCase
             ->setTopic('CHAT')
             ->setLanguage('en')
             ->setText($text)
-            ->setDirection('OUT')
+            ->setDirection($direction)
             ->setStatus('complete'));
     }
 }

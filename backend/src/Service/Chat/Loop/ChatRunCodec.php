@@ -47,6 +47,7 @@ final readonly class ChatRunCodec implements RunStateCodec
             'changed' => (object) $state->changed,
             'head' => $state->head,
             'window' => $state->window,
+            'maxOutput' => $state->maxOutput,
             'notes' => $state->notes?->encode(),
             'compactions' => $state->compactions,
             'status' => $state->status->value,
@@ -58,6 +59,9 @@ final readonly class ChatRunCodec implements RunStateCodec
             'mode' => $state->mode,
             'steps' => $state->steps,
             'costMicro' => $state->costMicro,
+            'tokens' => $state->tokens,
+            'streamedMicro' => $state->streamedMicro,
+            'streamedTokens' => $state->streamedTokens,
             'nudges' => $state->nudges,
             'modelFailures' => $state->modelFailures,
             'retried' => $state->retried,
@@ -133,6 +137,9 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->mode = \in_array($mode, ChatRunState::MODES, true) ? $mode : ChatRunState::MODE_FREE;
         $state->steps = max(0, (int) ($data['steps'] ?? 0));
         $state->costMicro = max(0, (int) ($data['costMicro'] ?? 0));
+        $state->tokens = max(0, (int) ($data['tokens'] ?? 0));
+        $state->streamedMicro = max(0, (int) ($data['streamedMicro'] ?? 0));
+        $state->streamedTokens = max(0, (int) ($data['streamedTokens'] ?? 0));
         $state->nudges = max(0, (int) ($data['nudges'] ?? 0));
         $state->modelFailures = max(0, (int) ($data['modelFailures'] ?? 0));
         $state->retried = true === ($data['retried'] ?? false);
@@ -158,6 +165,7 @@ final readonly class ChatRunCodec implements RunStateCodec
         $head = $data['head'] ?? 0;
         $state->head = \is_int($head) ? min(max(0, $head), \count($state->messages)) : 0;
         $state->window = self::positiveInt($data['window'] ?? null) ? (int) $data['window'] : null;
+        $state->maxOutput = self::positiveInt($data['maxOutput'] ?? null) ? (int) $data['maxOutput'] : null;
         $state->notes = null === ($data['notes'] ?? null) ? null : ChatRunNotes::read($data['notes']);
         $state->compactions = max(0, (int) ($data['compactions'] ?? 0));
         $expiresAt = $data['expiresAt'] ?? null;

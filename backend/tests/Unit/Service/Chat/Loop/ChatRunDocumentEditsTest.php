@@ -69,6 +69,19 @@ final class ChatRunDocumentEditsTest extends TestCase
         self::assertCount(1, $this->incoming->getFiles());
     }
 
+    public function testACopyThatLostImagesSaysSoSoTheAnswerCannotClaimThem(): void
+    {
+        $copy = $this->file(80, 'Concept.docx', 'docx');
+        $editor = $this->createStub(DocumentEditCoordinator::class);
+        $editor->method('editCopy')->willReturn(new DocumentEditResult('Renamed the title.', $copy, [], [], null, true, true, '0'));
+
+        $result = $this->tool($editor)->run($this->scope(), $this->state(), ['file_id' => 55, 'changes' => 'Rename the title.']);
+        $exact = $this->tool($this->editorReturning($this->edited($this->file(81, 'Concept.docx', 'docx'), 'Renamed.', '0')))->run($this->scope(), $this->state(), ['file_id' => 55, 'changes' => 'Rename the title.']);
+
+        self::assertStringContainsString(ChatRunDocumentEdits::LOSSY, $result->text);
+        self::assertStringNotContainsString(ChatRunDocumentEdits::LOSSY, $exact->text);
+    }
+
     public function testAFileOfAnotherChatOrAnotherKindIsNeverOpened(): void
     {
         $editor = $this->createMock(DocumentEditCoordinator::class);
@@ -180,6 +193,14 @@ final class ChatRunDocumentEditsTest extends TestCase
         self::assertStringContainsString('No change was made to the file: The heading is not in the file.', $result->text);
         self::assertSame(4_000, $state->costMicro);
         self::assertCount(0, $this->incoming->getFiles());
+    }
+
+    private function editorReturning(DocumentEditResult $result): DocumentEditCoordinator
+    {
+        $editor = $this->createStub(DocumentEditCoordinator::class);
+        $editor->method('editCopy')->willReturn($result);
+
+        return $editor;
     }
 
     private function edited(?File $file, string $content, string $cost): DocumentEditResult

@@ -225,9 +225,10 @@ final class MessagesModelResolverTest extends TestCase
     {
         $policy = $this->createStub(GroupPolicyService::class);
         $policy->method('isModelAllowed')->willReturn(false);
-        $basic = self::modelRow('claude-basic', 0.5, 'chat', 'per1M', 'Anthropic');
-        $frontier = self::modelRow('claude-frontier', 25.0, 'chat', 'per1M', 'Anthropic');
-        $this->modelRepository->method('find')->willReturnMap([[41, null, null, $basic], [42, null, null, $frontier]]);
+        $eduRow = self::modelRow(self::EDU_MODEL);
+        $proRow = self::modelRow(self::PRO_MODEL);
+        $openRow = self::modelRow('open-chat', 'chat', self::OPEN_SERVICE);
+        $this->modelRepository->method('find')->willReturnMap([[41, null, null, $eduRow], [42, null, null, $proRow], [44, null, null, $openRow]]);
         $resolver = new MessagesModelResolver(
             $this->modelRepository,
             $this->config,
@@ -239,11 +240,12 @@ final class MessagesModelResolverTest extends TestCase
         ];
 
         self::assertSame(
-            'The model `claude-frontier` is not included in your plan. It is available on PRO.',
-            $resolver->refusalMessage(7, $named(42, 'claude-frontier')),
+            'The model `pro-model` is not included in your plan. It is available on PRO.',
+            $resolver->refusalMessage(7, $named(42, self::PRO_MODEL)),
             'the seat does not reach it',
         );
-        self::assertStringContainsString('`claude-basic` is not allowed for this account', $resolver->refusalMessage(7, $named(41, 'claude-basic')), 'the seat reaches it, the allow-list does not hold it');
+        self::assertStringContainsString('`edu-model` is not allowed for this account', $resolver->refusalMessage(7, $named(41, self::EDU_MODEL)), 'the seat reaches it, the allow-list does not hold it');
+        self::assertStringContainsString('`open-chat` is not allowed for this account', $resolver->refusalMessage(7, $named(44, 'open-chat')), 'the seat reaches a model of a service that is not a frontier service, the allow-list does not hold it');
         self::assertStringContainsString('`claude-gone` is not allowed for this account', $resolver->refusalMessage(7, $named(43, 'claude-gone')), 'a row that is gone');
     }
 

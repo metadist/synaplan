@@ -1,6 +1,7 @@
 import { createI18n } from 'vue-i18n'
 import chat from '@/i18n/locales/en/chat.json'
 import core from '@/i18n/locales/en/core.json'
+import files from '@/i18n/locales/en/files.json'
 import type { ProjectSourceItem } from '@/services/api/projectsApi'
 
 export function projectFile(overrides: Partial<ProjectSourceItem> = {}): ProjectSourceItem {
@@ -10,6 +11,7 @@ export function projectFile(overrides: Partial<ProjectSourceItem> = {}): Project
     kind: 'file',
     state: 'ready',
     reason: null,
+    failure: null,
     sourceUrl: null,
     fetchedAt: null,
     size: 2048,
@@ -34,6 +36,6 @@ export function englishI18n() {
     locale: 'en',
     missingWarn: false,
     fallbackWarn: false,
-    messages: { en: { ...core, ...chat } },
+    messages: { en: { ...core, ...chat, files: files.files } },
   })
 }

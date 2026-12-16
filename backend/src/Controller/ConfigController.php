@@ -401,7 +401,7 @@ final class ConfigController extends AbstractController
     #[OA\Post(
         path: '/api/v1/config/models/defaults/reset',
         summary: 'Apply recommended model defaults to own configuration',
-        description: 'Replaces all per-user DEFAULTMODEL overrides with the recommended defaults (from DefaultModelConfigSeeder) that are usable on this installation: a recommended model whose provider has no key is replaced by the first usable model for that capability, and nothing is written when no provider is usable at all. Does NOT modify global defaults — other users are unaffected. Returns the newly written defaults; for an account whose plan limits its model classes, each capability is returned with the model that will answer for it.',
+        description: 'Replaces all per-user DEFAULTMODEL overrides with the recommended defaults (from DefaultModelConfigSeeder) that are usable on this installation: a recommended model whose provider has no key is replaced by the first usable model for that capability, and nothing is written when no provider is usable at all. Does NOT modify global defaults — other users are unaffected. Returns the newly written defaults; for an account whose plan limits its models, each capability is returned with the model that will answer for it.',
         security: [['Bearer' => []]],
         tags: ['Configuration']
     )]

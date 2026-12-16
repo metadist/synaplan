@@ -56,7 +56,7 @@ final class ProjectFileControllerTest extends WebTestCase
         self::assertSame('upload', $rows['offer.pdf']['origin']);
         self::assertNull($rows['offer.pdf']['parentId']);
         self::assertSame(2, $rows['Your offer.eml']['attachments']);
-        self::assertSame(['from' => 'Anna Vogt <anna@example.com>', 'date' => '2026-11-30 10:12', 'subject' => 'Your offer'], $rows['Your offer.eml']['mail']);
+        self::assertSame(['from' => 'Anna Vogt <anna@example.com>', 'date' => '2026-11-30 10:12', 'subject' => 'Your offer', 'leftOut' => []], $rows['Your offer.eml']['mail']);
         self::assertSame('mail', $rows['plan.pdf']['origin']);
         self::assertSame($mail->getId(), $rows['plan.pdf']['parentId']);
         self::assertSame('mail', $rows['photo.jpg']['origin'], 'a file without its row still says where it came from');

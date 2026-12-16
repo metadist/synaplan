@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Run;
 
+use App\Service\Run\RunCheckpointStore;
 use App\Service\Run\RunDelivery;
 use App\Service\Run\RunReaper;
 use App\Service\Run\RunUnit;
@@ -94,6 +95,37 @@ final class RunReaperTest extends RunKernelCase
 
         self::assertSame([$run->id.': interrupted'], $handler->chat);
         self::assertSame(0, $handler->paidCalls);
+    }
+
+    /**
+     * A run whose own unit could not deliver it (a lost lock while posting)
+     * must not leave the index unsettled: the reaper asks its policy again on
+     * every pass, after the run had a moment to settle itself.
+     */
+    public function testARunThatEndedIsSettledByTheReaperUntilItsPolicySaysItIsDone(): void
+    {
+        $policy = new TestRunReapPolicy();
+        $policy->settles = false;
+        $run = $this->openRun();
+        $token = $this->store->claim($run->id, 1, 1000);
+        self::assertNotNull($token);
+        $run->status = 'completed';
+        self::assertTrue($this->store->checkpoint($run, $token), 'the run ends the way a unit ends it');
+
+        $this->clock->sleep(RunCheckpointStore::ENDED_GRACE_SECONDS - 1);
+        $this->reaper($policy)->reap();
+        self::assertSame([], $policy->ended, 'its own unit settles a run first');
+
+        $this->clock->sleep(1);
+        $this->reaper($policy)->reap();
+        $this->reaper($policy)->reap();
+        self::assertSame([$run->id, $run->id], $policy->ended, 'a run that is not settled yet is asked about again');
+
+        $policy->settles = true;
+        $this->reaper($policy)->reap();
+        $this->reaper($policy)->reap();
+        self::assertSame([$run->id, $run->id, $run->id], $policy->ended, 'a settled run leaves the index');
+        self::assertSame([], $this->bus->queued, 'a run that ended is never run again');
     }
 
     public function testOneBrokenRunDoesNotStopTheOthers(): void

@@ -26,6 +26,8 @@ final readonly class ChatRunMediaWait
     public const GONE = 'It is no longer known; it was not made.';
     public const STOPPED = 'It was stopped.';
     public const NOT_DELIVERED = 'It was made but could not be added to this chat.';
+    /** A failed start with the same input fails again: only a passing cause is worth another try. */
+    public const RETRY = 'Start one again only when its error says it may pass (busy, timed out, rate limit). With the same input any other error comes back the same: do not retry it, say what failed.';
     public const ALL_TOLD = 'Every picture, film and speech of this run has ended and was handed to you. To get one again, pass its name in media_ids.';
     public const MORE = '%d more are not listed here: call wait_for_media again for them before you answer.';
 
@@ -211,7 +213,7 @@ final readonly class ChatRunMediaWait
         }
         $text = [] === $done ? '' : "Done; each is attached to your answer by itself (do not say where it shows):\n".implode("\n", $done);
         if ([] !== $failed) {
-            $text .= ('' === $text ? '' : "\n")."Not made; tell the person and do not claim them:\n".implode("\n", $failed);
+            $text .= ('' === $text ? '' : "\n")."Not made; tell the person and do not claim them:\n".implode("\n", $failed)."\n".self::RETRY;
         }
         if ($listed < \count($indexes)) {
             $text .= "\n".sprintf(self::MORE, \count($indexes) - $listed);

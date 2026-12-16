@@ -425,7 +425,7 @@ final readonly class ModelConfigService
     public function getDefaultModel(string $capability, ?int $userId = null): ?int
     {
         $setting = strtoupper($capability);
-        // A seat with model classes starts on its own chat default, before the configured ones.
+        // A seat starts on its own chat default, before the configured ones.
         $seatDefault = $this->groupPolicyService?->seatDefaultModel($userId, $setting, fn (int $id): ?int => $this->isModelProviderUsable($id) ? $id : $this->usableSuccessorOf($id, $userId, $setting));
         if (null !== $seatDefault) {
             return $seatDefault;

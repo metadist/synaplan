@@ -62,6 +62,7 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         'api_public_file' => 'Public by design: whoever holds the 64-character link token downloads that one file (FilePublicLinks).',
         'shared_chat_page_lang' => 'Public by design: whoever holds the share token reads the shared chat.',
         'api_chats_shared' => 'Public by design: whoever holds the share token reads the shared chat.',
+        'api_chats_shared_report' => 'Public by design: whoever holds the share token may report the shared chat; it reads only that public chat.',
         'api_widget_export_formats' => 'Answers the fixed list of export formats and never reads the widget.',
         'api_widget_sessions_typing' => 'Retired no-op kept for old dashboard bundles; reads and writes nothing.',
         'api_agent_templates_diff' => "The id names a catalog template, the same for everyone; the action finds only the caller's own install.",

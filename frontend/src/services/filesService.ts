@@ -1003,24 +1003,18 @@ export const downloadGuestFile = async (
  * @param expiryDays Days until expiry (default: 7, 0 = never)
  * @returns Share info
  */
-export const shareFile = async (
-  fileId: number,
-  expiryDays: number = 7
-): Promise<{
-  success: boolean
-  share_url: string
-  share_token: string
-  expires_at: number | null
-  is_public: boolean
-}> => {
-  const response = await api.post<{
+export const shareFile = async (fileId: number, expiryDays: number = 7) => {
+  // httpClient keeps the error code of a refusal (content_blocked).
+  return httpClient<{
     success: boolean
     share_url: string
     share_token: string
     expires_at: number | null
     is_public: boolean
-  }>(`/api/v1/files/${fileId}/public-link`, { expiry_days: expiryDays })
-  return response.data
+  }>(`/api/v1/files/${fileId}/public-link`, {
+    method: 'POST',
+    body: JSON.stringify({ expiry_days: expiryDays }),
+  })
 }
 
 /**
@@ -1050,6 +1044,7 @@ export const getShareInfo = async (
   share_token: string | null
   expires_at: number | null
   is_expired: boolean
+  share_blocked?: boolean
 }> => {
   const response = await api.get<{
     is_public: boolean
@@ -1057,6 +1052,7 @@ export const getShareInfo = async (
     share_token: string | null
     expires_at: number | null
     is_expired: boolean
+    share_blocked?: boolean
   }>(`/api/v1/files/${fileId}/public-link`)
   return response.data
 }

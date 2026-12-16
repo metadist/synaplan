@@ -11,6 +11,7 @@ use App\Service\Chat\Loop\ChatLoopGate;
 use App\Service\Chat\Loop\ChatRunMessageAnswer;
 use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Message\MessageForwardingService;
+use App\Service\Message\Processing\TurnHistoryLoader;
 use App\Service\Project\File\ProjectChatFullNotice;
 use App\Service\Project\File\ProjectFileIntake;
 use App\Service\Project\ProjectChatScope;
@@ -61,7 +62,7 @@ final readonly class StreamTurnPreparer
         // synthetic continuation, an "Again" (same prompt twice) or incognito
         // (no chat).
         $caller = $turn->caller;
-        if (!$caller->isWidget() && !$caller->isGuest() && !$turn->input->continueMessageId && !$turn->options->isAgain && null !== $state->chat) {
+        if (!$caller->isWidget() && !$caller->isGuest() && !$turn->input->continueMessageId && !$turn->options->isAgain() && null !== $state->chat) {
             $this->messageForwardingService->forwardUserPromptIfNeeded($state->chat, $state->messageText);
         }
 
@@ -80,6 +81,7 @@ final readonly class StreamTurnPreparer
             'web_search' => $options->webSearch,
             'voice_reply' => $options->voiceReply,
             'is_continuation' => (bool) $turn->input->continueMessageId,
+            ...(null !== $options->again?->replaces ? [TurnHistoryLoader::AGAIN_OF => $options->again->replaces] : []),
             'perf_timer' => $state->perfTimer,
             // #881: the memory job is dispatched after the reply is stored;
             // ChatHandler hands it back in `metadata.extraction_payload`.
@@ -391,7 +393,7 @@ final readonly class StreamTurnPreparer
     {
         $options = $turn->options;
         if ($options->modelId) {
-            if ($options->isAgain) {
+            if ($options->isAgain()) {
                 $processingOptions['model_id'] = (int) $options->modelId;
                 $processingOptions['is_again'] = true;
             } else {
@@ -399,7 +401,7 @@ final readonly class StreamTurnPreparer
             }
             $this->logger->info('StreamController: Model specified', [
                 'model_id' => $options->modelId,
-                'is_again' => $options->isAgain,
+                'is_again' => $options->isAgain(),
             ]);
         }
 

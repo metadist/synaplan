@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Document;
 
 use App\AI\Service\AiFacade;
+use App\AI\ToolCalling\ToolCallingCapability;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\Chat\ProviderTranscriptCapture;
@@ -46,6 +47,7 @@ final readonly class ChatToolLoop
         private ?ProviderTranscriptCapture $transcripts = null,
         private ?UserRepository $users = null,
         private AgentToolLoop $loop = new AgentToolLoop(),
+        private ?ToolCallingCapability $toolCalling = null,
     ) {
     }
 
@@ -62,6 +64,13 @@ final readonly class ChatToolLoop
         ?callable $onStep = null,
     ): ChatToolLoopResult {
         $options['tools'] = $this->resolveTools($session->kind(), $userId);
+        // The file schema asks for the whole file as one JSON answer, the tools
+        // for changes piece by piece. Given both, a model that can do both mostly
+        // writes the JSON. Where a provider cannot carry both, it drops the tools
+        // itself, so the schema stays there as before.
+        if (null !== $this->toolCalling && !$this->toolCalling->conflictsWithStructuredOutput((string) ($options['provider'] ?? ''))) {
+            unset($options['structured_output']);
+        }
         $options['tool_choice'] = $options['tool_choice'] ?? 'auto';
         $options['usage_turn_id'] = $options['usage_turn_id'] ?? ('doc-loop-'.bin2hex(random_bytes(8)));
 

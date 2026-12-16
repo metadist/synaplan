@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Chat\Run;
 
 use App\Entity\User;
+use App\Service\Chat\Stream\StreamAgain;
 use App\Service\Chat\Stream\StreamAgentPin;
 use App\Service\Chat\Stream\StreamCaller;
 use App\Service\Chat\Stream\StreamQuote;
@@ -48,7 +49,8 @@ final class ChatTurnJob
                 'disableMemories' => $turn->options->savedContext->disableMemories,
                 'disableKnowledge' => $turn->options->savedContext->disableKnowledge,
                 'modelId' => $turn->options->modelId,
-                'isAgain' => $turn->options->isAgain,
+                'isAgain' => $turn->options->isAgain(),
+                'againOf' => $turn->options->again?->replaces,
                 'fixedTaskPromptTopic' => $turn->options->fixedTaskPromptTopic,
                 'ragGroupKey' => $turn->options->ragGroupKey,
                 'agentId' => $turn->options->agent?->agentId,
@@ -96,13 +98,24 @@ final class ChatTurnJob
                     true === ($options['disableKnowledge'] ?? false),
                 ),
                 modelId: is_string($options['modelId'] ?? null) ? $options['modelId'] : (is_int($options['modelId'] ?? null) ? (string) $options['modelId'] : null),
-                isAgain: true === ($options['isAgain'] ?? false),
+                again: self::again($options),
                 fixedTaskPromptTopic: is_string($options['fixedTaskPromptTopic'] ?? null) ? $options['fixedTaskPromptTopic'] : null,
                 ragGroupKey: is_string($options['ragGroupKey'] ?? null) ? $options['ragGroupKey'] : null,
                 agent: $agent,
             ),
             assignedRunId: $runId,
         );
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private static function again(array $options): ?StreamAgain
+    {
+        $withModel = true === ($options['isAgain'] ?? false);
+        $replaces = is_int($options['againOf'] ?? null) && $options['againOf'] > 0 ? $options['againOf'] : null;
+
+        return $withModel || null !== $replaces ? new StreamAgain($replaces, $withModel) : null;
     }
 
     /**

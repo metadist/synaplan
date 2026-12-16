@@ -8,8 +8,11 @@
       data-testid="btn-run-group"
       @click="open = !open"
     >
-      <span class="flex-shrink-0">{{ t('chat.run.explored') }}</span>{{ ' ' }}
-      <span class="truncate txt-primary">{{ summary }}</span>
+      <span class="flex-shrink-0">{{ t(`chat.run.${groupVerbKey(tools)}`) }}</span>{{ ' ' }}
+      <span class="truncate txt-primary">{{ summary }}</span>{{ ' ' }}
+      <span v-if="failed > 0" class="flex-shrink-0 text-red-600 dark:text-red-400"
+        >{{ summary ? '· ' : '' }}{{ t('chat.run.count.failed', failed) }}</span
+      >
       <ChevronDownIcon
         class="w-3.5 h-3.5 flex-shrink-0 transition-all"
         :class="[CHEVRON, { 'rotate-180': open }]"
@@ -28,11 +31,11 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDownIcon } from '@heroicons/vue/24/outline'
-import { toolCounts, type RunToolStep } from '@/services/chat/run/runSteps'
+import { groupVerbKey, toolCounts, type RunToolStep } from '@/services/chat/run/runSteps'
 import RunToolRow from './RunToolRow.vue'
 import { CHEVRON, TOGGLE } from './runStepText'
 
-/** Tool calls the run made one after the other, folded into one line: "Explored 2 searches, 1 page". */
+/** Tool calls the run made one after the other, folded into one line: "Explored 2 searches, 1 page", "Worked on 1 search, 2 new files". */
 const props = defineProps<{
   tools: RunToolStep[]
 }>()
@@ -45,4 +48,5 @@ const summary = computed(() =>
     .map(({ kind, count }) => t(`chat.run.count.${kind}`, count))
     .join(', ')
 )
+const failed = computed(() => props.tools.filter((tool) => tool.failed).length)
 </script>

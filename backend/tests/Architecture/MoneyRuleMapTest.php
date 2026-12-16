@@ -73,7 +73,7 @@ use PHPUnit\Framework\TestCase;
  * - M9: without Stripe billing there is no charge, no refusal and no
  *   limit on the models of a level, and a budget of 0 means no limit.
  * - M10: switching automatic reloads off holds from the next request on,
- *   and so does switching the model classes of the seats off.
+ *   and so does switching the model rule of the seats off.
  * - M11: every setting can be set from the environment, and the
  *   environment wins.
  *

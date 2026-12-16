@@ -20,9 +20,11 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The model a person stores with a task prompt is one the seat of the
- * account reaches. A model with a class above the seat is refused when
- * the prompt is saved; a model without a class is stored, because what
- * the prompt is used for decides whether it is reached.
+ * account reaches. A chat model of a plan above the seat is refused when
+ * the prompt is saved; a chat model of a service that is not a frontier
+ * service is stored for every seat, and so is a model without a plan (a
+ * picture or an embedding model), because what the prompt is used for
+ * decides whether it is reached.
  */
 final class PromptModelSeatTest extends TestCase
 {
@@ -32,22 +34,26 @@ final class PromptModelSeatTest extends TestCase
     private const CORE = 8;
     private const PRO = 9;
 
-    private const BASIC = 1;
-    private const REGULAR = 2;
-    private const FRONTIER = 3;
+    private const EDU_ROW = 1;
+    private const CORE_ROW = 2;
+    private const PRO_ROW = 3;
     private const EMBEDDING = 4;
     private const PICTURES = 5;
+    private const OPEN_ROW = 6;
+    private const NO_PLAN_ROW = 7;
 
     /** @return iterable<string, array{int, int, bool}> */
     public static function saves(): iterable
     {
-        yield 'EDU stores a basic model' => [self::EDU, self::BASIC, true];
-        yield 'EDU does not store a regular model' => [self::EDU, self::REGULAR, false];
-        yield 'EDU does not store a frontier model' => [self::EDU, self::FRONTIER, false];
-        yield 'EDU stores a picture model, which has no class' => [self::EDU, self::PICTURES, true];
-        yield 'CORE stores a regular model' => [self::CORE, self::REGULAR, true];
-        yield 'CORE does not store a frontier model' => [self::CORE, self::FRONTIER, false];
-        yield 'a plan without a limit stores a frontier model' => [self::PRO, self::FRONTIER, true];
+        yield 'EDU stores an EDU model' => [self::EDU, self::EDU_ROW, true];
+        yield 'EDU does not store a CORE model' => [self::EDU, self::CORE_ROW, false];
+        yield 'EDU does not store a PRO model' => [self::EDU, self::PRO_ROW, false];
+        yield 'EDU stores a chat model of a service that is not a frontier service' => [self::EDU, self::OPEN_ROW, true];
+        yield 'EDU stores a picture model, which has no plan' => [self::EDU, self::PICTURES, true];
+        yield 'CORE stores a CORE model' => [self::CORE, self::CORE_ROW, true];
+        yield 'CORE does not store a PRO model' => [self::CORE, self::PRO_ROW, false];
+        yield 'PRO stores a PRO model' => [self::PRO, self::PRO_ROW, true];
+        yield 'PRO does not store a model no seat is offered' => [self::PRO, self::NO_PLAN_ROW, false];
     }
 
     #[DataProvider('saves')]
@@ -80,17 +86,17 @@ final class PromptModelSeatTest extends TestCase
     {
         $validator = $this->validator($stored, $billing);
 
-        foreach ([self::BASIC, self::REGULAR, self::FRONTIER, self::PICTURES] as $modelId) {
+        foreach ([self::EDU_ROW, self::CORE_ROW, self::PRO_ROW, self::NO_PLAN_ROW, self::PICTURES] as $modelId) {
             $validator->assertMetadataAllowed($this->account(self::EDU), ['aiModel' => $modelId]);
         }
-        $this->addToAssertionCount(4);
+        $this->addToAssertionCount(5);
     }
 
     public function testAValidatorBuiltWithoutTheGuardChecksAsBefore(): void
     {
         $validator = new PromptModelEligibilityValidator($this->catalog(), $this->createStub(EmbeddingModelChangeGuard::class));
 
-        $validator->assertMetadataAllowed($this->account(self::EDU), ['aiModel' => self::FRONTIER]);
+        $validator->assertMetadataAllowed($this->account(self::EDU), ['aiModel' => self::PRO_ROW]);
         $this->addToAssertionCount(1);
     }
 
@@ -112,11 +118,13 @@ final class PromptModelSeatTest extends TestCase
     private function catalog(): ModelRepository
     {
         $rows = [
-            self::BASIC => self::modelRow('small-model', 0.5),
-            self::REGULAR => self::modelRow('middle-model', 5.0),
-            self::FRONTIER => self::modelRow('big-model', 25.0),
-            self::EMBEDDING => self::modelRow('embedding-model', 60.0, 'vectorize'),
-            self::PICTURES => self::modelRow('picture-model', 60.0, 'text2pic', 'perpic'),
+            self::EDU_ROW => self::modelRow(self::EDU_MODEL),
+            self::CORE_ROW => self::modelRow(self::CORE_MODEL),
+            self::PRO_ROW => self::modelRow(self::PRO_MODEL),
+            self::EMBEDDING => self::modelRow('embedding-model', 'vectorize'),
+            self::PICTURES => self::modelRow('picture-model', 'text2pic'),
+            self::OPEN_ROW => self::modelRow('open-chat', 'chat', self::OPEN_SERVICE),
+            self::NO_PLAN_ROW => self::modelRow(self::NO_PLAN_MODEL),
         ];
         $catalog = $this->createStub(ModelRepository::class);
         $catalog->method('find')->willReturnCallback(static fn (mixed $id): ?Model => $rows[(int) $id] ?? null);

@@ -95,6 +95,7 @@ final readonly class ChatRunStarter
             $state->startedAt = $this->clock->now()->getTimestamp();
             $state->rates = $request->prompt->rates;
             $state->window = $request->prompt->window;
+            $state->maxOutput = $request->prompt->maxOutput;
             $state->head = \count($request->prompt->messages);
             if (null !== $request->first) {
                 $this->answers->seed($state, $request->first);

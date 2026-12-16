@@ -33,6 +33,7 @@ final readonly class ChatRunDocumentEdits
     public const FOREIGN = 'The instructions hold blocks that are not part of a document (tags such as <system_…> or <user_…>). Pass only what to change. Nothing was changed.';
     public const FAILED = 'The file could not be changed. Nothing was changed; tell the person so.';
     public const NOT_SHOWN = 'The changed file could not be put into this chat. Tell the person so.';
+    public const LOSSY = 'The copy keeps the text and headings only: images, headers, footers and most styles of the original are not in it. Tell the person so; never say the copy keeps them.';
 
     private const SYSTEM = <<<'PROMPT'
         You change one office document for another assistant. The document is open: use the listed document tools to make exactly the changes asked for, and leave everything else as it is. Do not return a file envelope and do not paste the document.
@@ -135,7 +136,9 @@ final readonly class ChatRunDocumentEdits
             $replaced = "\nThe draft with file_id ".$id.' is removed; use the new file_id from now on.';
         }
 
-        return ChatToolResult::text("Changed copy in this chat:\n".ChatRunReplyFiles::line($result->file)."\n".trim($result->content).($replaced ?? ''))
+        $lossy = $result->fidelityLossy ? "\n".self::LOSSY : '';
+
+        return ChatToolResult::text("Changed copy in this chat:\n".ChatRunReplyFiles::line($result->file)."\n".trim($result->content).($replaced ?? '').$lossy)
             ->named($result->file->getFileName(), 'document');
     }
 }

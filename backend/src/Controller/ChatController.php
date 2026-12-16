@@ -339,6 +339,7 @@ class ChatController extends AbstractController
                                 new OA\Property(property: 'updatedAt', type: 'string', format: 'date-time'),
                                 new OA\Property(property: 'isShared', type: 'boolean', description: 'Public link enabled'),
                                 new OA\Property(property: 'shareToken', type: 'string', nullable: true, description: 'Public link token; only returned to the owner'),
+                                new OA\Property(property: 'shareBlocked', type: 'boolean', description: 'Removed from sharing after a content report; always false for a non-owner'),
                                 new OA\Property(property: 'widgetSession', type: 'object', nullable: true),
                                 new OA\Property(property: 'access', type: 'string', enum: ['owner', 'read', 'use'], example: 'owner'),
                                 new OA\Property(
@@ -385,7 +386,6 @@ class ChatController extends AbstractController
                 )
             ),
             new OA\Response(response: 401, description: 'Not authenticated'),
-            new OA\Response(response: 403, description: 'Shared chat does not reach this user'),
             new OA\Response(response: 404, description: 'Chat not found'),
         ]
     )]
@@ -420,6 +420,7 @@ class ChatController extends AbstractController
                 // The public link is the owner's to hand out; a group share must
                 // not turn into a redistributable token.
                 'shareToken' => $isOwner ? $chat->getShareToken() : null,
+                'shareBlocked' => $isOwner && $this->chatActionPolicy->isShareBlocked($chat),
                 'widgetSession' => $isOwner ? ($sessionInfo[$chat->getId()] ?? null) : null,
                 'access' => $access,
                 'owner' => $this->conversationOwner($chat),
@@ -474,7 +475,6 @@ class ChatController extends AbstractController
                 )
             ),
             new OA\Response(response: 401, description: 'Not authenticated'),
-            new OA\Response(response: 403, description: 'Shared chat does not reach this user'),
             new OA\Response(response: 404, description: 'Chat not found'),
         ]
     )]
@@ -641,6 +641,7 @@ class ChatController extends AbstractController
                 )
             ),
             new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 403, description: 'Sharing is turned off, or the chat was removed from sharing after a content report (error content_blocked)'),
             new OA\Response(response: 404, description: 'Chat not found'),
         ]
     )]
@@ -661,8 +662,9 @@ class ChatController extends AbstractController
 
         $data = json_decode($request->getContent(), true);
         $enable = $data['enable'] ?? true;
-        if ($enable && !$this->chatActionPolicy->canShare($user->getId())) {
-            return $this->json(['error' => 'Sharing chats is turned off for your account'], Response::HTTP_FORBIDDEN);
+        $refusal = $enable ? $this->chatActionPolicy->shareRefusal($user->getId(), $chat) : null;
+        if (null !== $refusal) {
+            return $this->json($refusal, Response::HTTP_FORBIDDEN);
         }
 
         if ($enable) {
@@ -670,14 +672,10 @@ class ChatController extends AbstractController
                 $chat->generateShareToken();
             }
             $chat->setIsPublic(true);
-
-            // Generate OG image for social media sharing
             $ogImagePath = $this->ogImageService->generateOgImage($chat);
             $chat->setOgImagePath($ogImagePath);
         } else {
             $chat->setIsPublic(false);
-
-            // Delete OG image to free up storage space
             $this->ogImageService->deleteOgImage($chat);
             $chat->setOgImagePath(null);
         }
@@ -1131,11 +1129,12 @@ class ChatController extends AbstractController
         if (!$this->iamConfig->isSharingEnabled((int) $user->getId())) {
             return $this->json(['error' => 'Chat not found'], Response::HTTP_NOT_FOUND);
         }
-        if (!$this->accessGate->decide($user, ConversationKind::KEY, (string) $chat->getId(), $needed)) {
-            return $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
-        }
 
-        return null;
+        return match (true) { // unreadable answers like missing; 403 only when readable but not usable
+            $this->accessGate->decide($user, ConversationKind::KEY, (string) $chat->getId(), $needed) => null,
+            $this->accessGate->decide($user, ConversationKind::KEY, (string) $chat->getId(), Permission::Read) => $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN),
+            default => $this->json(['error' => 'Chat not found'], Response::HTTP_NOT_FOUND),
+        };
     }
 
     private function conversationAccess(User $user, Chat $chat): ?string

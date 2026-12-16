@@ -45,7 +45,6 @@ final class ChatLoopGateTest extends TestCase
         yield 'not the web chat stream' => [[]];
         yield 'incognito' => [[ChatLoopGate::OPTION => true, 'incognito' => true]];
         yield 'widget' => [[ChatLoopGate::OPTION => true, 'is_widget_mode' => true]];
-        yield 'again' => [[ChatLoopGate::OPTION => true, 'is_again' => true]];
         yield 'continue' => [[ChatLoopGate::OPTION => true, 'is_continuation' => true]];
         yield 'agent' => [[ChatLoopGate::OPTION => true, 'agentId' => 3]];
         yield 'saved task' => [[ChatLoopGate::OPTION => true, 'saved_task_id' => 4]];
@@ -58,6 +57,13 @@ final class ChatLoopGateTest extends TestCase
     public function testTurnsThatKeepTodaysPath(array $options): void
     {
         self::assertFalse($this->gate()->forTurn($this->message(), $options, []));
+    }
+
+    /** "Again with" another model answers the same question with the same tools. */
+    public function testAgainWithAModelThatCallsToolsRunsOnTheLoop(): void
+    {
+        self::assertTrue($this->gate()->forTurn($this->message(), [ChatLoopGate::OPTION => true, 'is_again' => true, 'model_id' => 249], []));
+        self::assertContains(249, $this->asked, 'the picked model decides');
     }
 
     public function testAGuestTurnInTheGuestChatRunsOnTheLoop(): void

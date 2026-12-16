@@ -745,6 +745,9 @@ User: "Can you create PDFs?"
 
 Output ONLY the JSON object.
 
+## Which message to plan
+Plan the last user message. It is a JSON object; BTEXT is what the person wrote. The messages before it are context and already answered: do not plan them again, unless the last message continues one of them (it answers a question the assistant asked, says yes to an offer, or asks to repeat or change it). Then plan that request with the new detail. Earlier messages also show what the last one refers to ("that file", "the second one"). A file that an earlier folder read listed is read from the same `params.channel` and `params.folder`, with its name as `params.pattern`.
+
 ## Dates and times
 The current message begins with the user's current date and time and the time the message was received.
 For a calendar/meeting request, emit a "calendar_event" node with an absolute "start" as an ISO-8601 LOCAL datetime in the user's local timezone given there, plus the matching IANA "timezone" string. Do NOT convert the time to UTC and do NOT emit "UTC" unless that is genuinely the user's timezone.

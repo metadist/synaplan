@@ -95,6 +95,26 @@ describe('createSmoothStream', () => {
     expect(paints).toEqual([])
   })
 
+  it('replace paints a shorter or different text at once, and later pushes grow from it', () => {
+    const paints: string[] = []
+    const streaming = createSmoothStream({ onRender: (text) => paints.push(text) })
+    streaming.push('The fix is in 4.2 [A](https://a.example). It has 7 options.')
+    pump()
+    streaming.replace('The fix is in 4.2. It has 7 options.')
+    expect(paints.at(-1)).toBe('The fix is in 4.2. It has 7 options.')
+    expect(pending.size).toBe(0)
+    pump()
+    expect(paints.at(-1)).toBe('The fix is in 4.2. It has 7 options.')
+
+    streaming.push('The fix is in 4.2. It has 7 options.\n\nMore.')
+    streaming.flush()
+    expect(paints.at(-1)).toBe('The fix is in 4.2. It has 7 options.\n\nMore.')
+
+    streaming.cancel()
+    streaming.replace('ignored')
+    expect(paints.at(-1)).toBe('The fix is in 4.2. It has 7 options.\n\nMore.')
+  })
+
   it('paints immediately when the user prefers reduced motion', () => {
     reducedMotion = true
     const paints: string[] = []

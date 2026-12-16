@@ -1,18 +1,16 @@
 /**
- * What a seat can use: the model picker of an EDU account lists no frontier
- * model where the install holds its seats to model classes, and the picker of
- * a PRO account does. Where the install holds no seat to a class (the switch
- * is off, or it sells nothing) both pickers list the same models, and no seat
- * card on the plan page claims a model line.
+ * What a seat can use: where the install holds its seats to the models of
+ * their plan, the model picker of an EDU account lists no frontier model that
+ * only PRO reaches, and lists nothing the picker of a PRO account does not.
+ * Where the install holds no seat to a plan (the switch is off, or it sells
+ * nothing) both pickers list the same models, and no seat card on the plan
+ * page claims a model line.
  *
  * The spec follows the install: the plans answer says whether the rule acts,
- * by carrying `modelClasses` on a plan or not. Nothing here can turn the
- * switch on, because a billing setting has no admin field; the PHPUnit test
+ * by carrying `frontierModels` on a plan or not, and names the frontier
+ * models each plan reaches. Nothing here can turn the switch on, because a
+ * billing setting has no admin field; the PHPUnit test
  * `SeatModelEnforcementTest` holds the rule with the switch on.
- *
- * With the rule acting, "frontier" is read from the price of a row, at the
- * line the rule draws by default. An install that moved the line, or named a
- * model in its overrides, is not what this spec describes.
  *
  * The seat cards are read only where the install runs billing and sells a
  * seat: without billing the plan page sends its visitor away, so there is no
@@ -30,17 +28,12 @@ import { selectors } from '../helpers/selectors'
 import { CREDENTIALS } from '../config/credentials'
 import { TIMEOUTS, getApiUrl } from '../config/config'
 
-/** Output price per million tokens from which a chat model is a frontier model. */
-const FRONTIER_FROM_USD = 20
+/** The model line of a seat card that names frontier models, and the one of a seat that reaches none. */
+const FRONTIER_LINE = 'Frontier models:'
+const OPEN_ONLY_LINE = 'Open models only'
 
-/** The model line of a seat card, by the highest class the seat may use. */
-const MODEL_LINES = {
-  basic: 'Everyday models',
-  regular: 'Adds the strong all-rounders',
-  frontier: 'Adds the frontier models',
-} as const
-
-type ModelClass = keyof typeof MODEL_LINES
+/** How many frontier models a seat card names before it counts the rest. */
+const NAMED_ON_CARD = 3
 
 /**
  * Local contracts for the fields read here. The E2E suite must not import the
@@ -53,7 +46,7 @@ const PlansSchema = z
         .object({
           id: z.string(),
           seat: z.boolean().nullish(),
-          modelClasses: z.array(z.enum(['basic', 'regular', 'frontier'])).nullish(),
+          frontierModels: z.array(z.string()).nullish(),
         })
         .passthrough()
     ),
@@ -65,7 +58,7 @@ const RuntimeSchema = z
   .passthrough()
 
 const ModelRowSchema = z
-  .object({ id: z.number().int(), service: z.string(), priceOut: z.number().nullish() })
+  .object({ id: z.number().int(), service: z.string(), name: z.string() })
   .passthrough()
 
 const ModelsSchema = z
@@ -88,9 +81,14 @@ async function billingEnabled(request: APIRequestContext): Promise<boolean> {
   return RuntimeSchema.parse(await response.json()).billing?.enabled === true
 }
 
-/** The rule acts on this install when the plans answer names classes for a plan. */
+/** The rule acts on this install when the plans answer names frontier models for a plan. */
 function ruleActs(plans: Plan[]): boolean {
-  return plans.some((plan) => Array.isArray(plan.modelClasses))
+  return plans.some((plan) => Array.isArray(plan.frontierModels))
+}
+
+/** The frontier models the plans answer gives a level, or null when it does not list that plan. */
+function frontierOf(plans: Plan[], level: string): string[] | null {
+  return plans.find((plan) => plan.id === level)?.frontierModels ?? null
 }
 
 /**
@@ -141,12 +139,8 @@ async function expectPickerLists(
     .toEqual(rows.map((row) => row.id).sort(ascending))
 }
 
-function highestClass(classes: readonly ModelClass[]): ModelClass | null {
-  return (['frontier', 'regular', 'basic'] as const).find((name) => classes.includes(name)) ?? null
-}
-
 test.describe('@ci Seat models', () => {
-  test('the picker of an EDU account lists no frontier model where the rule acts, and the picker of a PRO account does', async ({
+  test('where the rule acts, the picker of an EDU account lists no frontier model that only PRO reaches', async ({
     page,
     request,
   }) => {
@@ -159,7 +153,8 @@ test.describe('@ci Seat models', () => {
       await provisionUser(adminApi, { email: edu.user, password: edu.pass, level: 'EDU' })
       await provisionUser(adminApi, { email: pro.user, password: pro.pass, level: 'PRO' })
 
-      const acts = ruleActs(await plansOnSale(request))
+      const plans = await plansOnSale(request)
+      const acts = ruleActs(plans)
       const eduRows = await chatModelsOf(request, edu)
       const proRows = await chatModelsOf(request, pro)
       const eduIds = eduRows.map((row) => row.id).sort(ascending)
@@ -169,15 +164,22 @@ test.describe('@ci Seat models', () => {
       expect(proIds.length, 'chat models in the picker of a PRO account').toBeGreaterThan(0)
 
       if (acts) {
-        const frontier = proRows.filter((row) => (row.priceOut ?? 0) >= FRONTIER_FROM_USD)
-
-        expect(frontier.length, 'frontier models in the picker of a PRO account').toBeGreaterThan(0)
-        expect(
-          eduRows.filter((row) => (row.priceOut ?? 0) >= FRONTIER_FROM_USD),
-          'frontier models in the picker of an EDU account'
-        ).toEqual([])
         // A seat adds to the one below it: EDU reaches nothing PRO does not.
         expect(eduIds.filter((id) => !proIds.includes(id))).toEqual([])
+
+        const eduFrontier = frontierOf(plans, 'EDU')
+        const proFrontier = frontierOf(plans, 'PRO')
+        if (eduFrontier && proFrontier) {
+          expect(
+            eduFrontier.filter((name) => !proFrontier.includes(name)),
+            'frontier models of EDU that PRO does not reach'
+          ).toEqual([])
+          const proOnly = proFrontier.filter((name) => !eduFrontier.includes(name))
+          expect(
+            eduRows.filter((row) => proOnly.includes(row.name)).map((row) => row.name),
+            'frontier models only PRO reaches, in the picker of an EDU account'
+          ).toEqual([])
+        }
       } else {
         expect(eduIds, 'both seats list the same models while no rule acts').toEqual(proIds)
       }
@@ -208,13 +210,21 @@ test.describe('@ci Seat models', () => {
     for (const seat of seats) {
       const card = page.locator(`[data-testid="card-plan"][data-plan-id="${seat.id}"]`)
       await expect(card).toBeVisible({ timeout: TIMEOUTS.STANDARD })
-      const expected = highestClass(seat.modelClasses ?? [])
+      const names = seat.frontierModels
 
-      for (const [modelClass, line] of Object.entries(MODEL_LINES)) {
-        if (modelClass === expected) {
-          await expect(card).toContainText(line)
-        } else {
-          await expect(card).not.toContainText(line)
+      if (!names) {
+        await expect(card).not.toContainText(FRONTIER_LINE)
+        await expect(card).not.toContainText(OPEN_ONLY_LINE)
+      } else if (names.length === 0) {
+        await expect(card).toContainText(OPEN_ONLY_LINE)
+        await expect(card).not.toContainText(FRONTIER_LINE)
+      } else {
+        await expect(card).toContainText(FRONTIER_LINE)
+        for (const name of names.slice(0, NAMED_ON_CARD)) {
+          await expect(card).toContainText(name)
+        }
+        if (names.length > NAMED_ON_CARD) {
+          await expect(card).toContainText(`${names.length - NAMED_ON_CARD} more`)
         }
       }
     }

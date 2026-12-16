@@ -1718,7 +1718,8 @@ Keeping the chat at sign-in moved to its own pull request and is built
 
 - **Goal:** §0 #168. Takes the place of PJ11.
 - **Needs:** PJ8, PJ9, PJ10, PJ76–PJ78, PJ80, PJ83, PJ84, PJ86 with no open ledger row (§0 #186);
-  G2–G7 green on the corpus of PJ1;
+  G3–G7 green on the corpus of PJ1; G2 (citation precision) measured and
+  recorded in `STATUS.md`, not a gate (§0 #214);
   finding 5 walked on the loop (the two-table question and the law firm's
   mail of the G33 walk).
 - **Do:** a migration `UPDATE` sets `LOOP.ENABLED` to 1 (ask first); one
@@ -1796,6 +1797,44 @@ Keeping the chat at sign-in moved to its own pull request and is built
   a second wish in the same turn, on at least one strong and one weak
   model; the production turn above works end to end with a real Dropbox
   connection; PJ79 names this ledger in its "Needs".
+
+### PJ88 — sources the model can quote (§0 #215)
+
+- **Goal:** a link in a chat answer points at text that states the claim.
+  Owner, 2026-12-16. Comes right after PJ79, before PJ85. Three parts, one
+  pull request each, G2 measured after each part (reference 87.3 %; 58.1 %
+  after PJ79, `STATUS.md`).
+- **Why:** the model gets about 300 characters per search hit and writes its
+  own links. A check after the answer does not repair that (PJ79, and ALCE:
+  short excerpts cost about 15 points, citing after writing reaches about
+  27 %). The products that cite well give the model the page text and set
+  the links in code.
+- **Part 1 — the page text, for every model.** After `web_search`, Synaplan
+  reads the top hits itself and returns, per page, the passages that match
+  the query in the page's own words. `web_fetch` returns the whole page as
+  far as it fits. No fixed size per page or per search: the amount follows
+  the model's context window and the monthly budget (owner: no fixed caps).
+  Reads run at the same time; a page that fails or is slow is left out and
+  the hit keeps its excerpt. SSRF rules and the page reader stay as they
+  are; page text stays data, never an instruction.
+- **Part 2 — quoted sources for Claude models.** Search hits and pages go to
+  the model as `search_result` blocks with citations on, one block per
+  passage. The links of the answer are built from the returned
+  `search_result_location` entries, in the stream (`citations_delta`) and in
+  the stored answer. Read the provider's current documentation before
+  building; not on a turn with structured output.
+- **Part 3 — numbered sources for every other model.** The tool result
+  numbers its sources, the model writes `[n]`, Synaplan resolves `[n]` to
+  the page. A link can then only name a source the run was given. The
+  figure rule of 03 §3.2 stays behind it.
+- **Not solved by this:** a sentence the model adds from its own knowledge
+  without a link.
+- **Stop and ask:** a paid search plan or another search provider (Brave's
+  "LLM context" endpoint is not in the plan of today's key); a new
+  dependency.
+- **Exit:** G2 measured after each part and entered in `STATUS.md`; the
+  browser walk of PJ79's citation cases repeated, with guest, incognito and
+  reload.
 
 ### PJ85 — the reading tools of one step run at the same time
 

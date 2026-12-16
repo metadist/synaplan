@@ -13,6 +13,7 @@ use App\Service\Chat\Stream\StreamMessageMeta;
 use App\Service\Chat\StuckChatReaper;
 use App\Service\File\DataUrlFixer;
 use App\Service\Project\File\ProjectChatFullNotice;
+use App\Service\Usage\TurnUsageRows;
 
 /**
  * Serializes a persisted Message entity into the canonical API row shape.
@@ -131,7 +132,8 @@ final readonly class MessageApiFormatter
 
     private static function branchInactive(Message $m): bool
     {
-        return '1' === (string) $m->getMeta(MessageVersionService::BRANCH_INACTIVE);
+        return '1' === (string) $m->getMeta(MessageVersionService::BRANCH_INACTIVE)
+            || '1' === (string) $m->getMeta(MessageVersionService::AGAIN_QUESTION);
     }
 
     /**
@@ -470,21 +472,8 @@ final readonly class MessageApiFormatter
      */
     private function buildUsageExtra(Message $m): ?array
     {
-        $raw = $m->getMeta('ai_usage_extra');
-        if (null === $raw || '' === $raw) {
-            return null;
-        }
-
-        $decoded = json_decode($raw, true);
-        if (!is_array($decoded) || [] === $decoded) {
-            return null;
-        }
-
         $entries = [];
-        foreach ($decoded as $entry) {
-            if (!is_array($entry)) {
-                continue;
-            }
+        foreach (TurnUsageRows::all($m) as $entry) {
             $entries[] = [
                 'promptTokens' => (int) ($entry['promptTokens'] ?? 0),
                 'completionTokens' => (int) ($entry['completionTokens'] ?? 0),

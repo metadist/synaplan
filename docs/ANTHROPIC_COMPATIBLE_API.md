@@ -49,7 +49,7 @@ or `*`. See [key scopes](./OPENAI_COMPATIBLE_API.md#key-scopes).
 image model, answers `404` `not_found_error`. A model your group's
 allowed-models list leaves out answers `403` `permission_error`. The `404`
 message suggests only Anthropic chat models your list allows. On an
-installation that limits its seats to model classes, a model your plan does
+installation that limits its seats to the models of their plan, a model your plan does
 not include answers `403` `permission_error` too, with the message
 "The model `<id>` is not included in your plan. It is available on
 <plan>." (see [Model Resolution](./OPENAI_COMPATIBLE_API.md)). This

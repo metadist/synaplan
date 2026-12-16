@@ -279,6 +279,12 @@ final readonly class MediaUploadStore
             );
         }
 
+        // A name without a dot ("backend", a Docker service or an intranet
+        // host) only resolves inside its own network.
+        if (!str_contains($lowerHost, '.')) {
+            return false;
+        }
+
         // A non-IP hostname that isn't one of the local cases above is assumed
         // to resolve publicly (a real DNS name behind a proxy/tunnel).
         return true;

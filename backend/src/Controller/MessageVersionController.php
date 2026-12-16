@@ -86,6 +86,10 @@ final class MessageVersionController extends AbstractController
         try {
             if ('again' === $kind) {
                 $this->versions->linkAgain($newer, $older);
+                $question = $this->incomingFor($newer);
+                if ($question instanceof Message && $question->getId() !== $this->incomingFor($older)?->getId()) {
+                    $this->versions->hideAgainQuestion($question, $older);
+                }
             } else {
                 $incoming = $this->incomingFor($newer);
                 if (!$incoming instanceof Message) {

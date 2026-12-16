@@ -65,6 +65,37 @@ final class BraveSearchServiceTest extends TestCase
         $this->assertSame('DE', $capturedQuery['country']);
     }
 
+    public function testSearchAsksForMoreTextOfEachPageAndPassesItOn(): void
+    {
+        $capturedQuery = null;
+        $response = $this->createMock(ResponseInterface::class);
+        $response->method('getStatusCode')->willReturn(200);
+        $response->method('toArray')->willReturn([
+            'web' => ['results' => [[
+                'title' => 'Hob test',
+                'url' => 'https://example.com/hob',
+                'description' => 'The AEG hob in the test.',
+                'extra_snippets' => ['It costs <strong>799</strong> pounds.', 'Delivery takes 3 days.'],
+            ]]],
+            'query' => ['original' => 'hob'],
+        ]);
+        $this->httpClient
+            ->expects($this->once())
+            ->method('request')
+            ->with('GET', $this->anything(), $this->callback(function (array $options) use (&$capturedQuery): bool {
+                $capturedQuery = $options['query'] ?? null;
+
+                return true;
+            }))
+            ->willReturn($response);
+
+        $service = $this->createService();
+        $text = $service->formatResultsForAI($service->search('hob'));
+
+        $this->assertSame('true', $capturedQuery['extra_snippets'] ?? null);
+        $this->assertStringContainsString("Snippets:\n  - It costs 799 pounds.\n  - Delivery takes 3 days.\n", $text);
+    }
+
     public function testSearchAcceptsExplicitUiLangLocale(): void
     {
         $capturedQuery = null;

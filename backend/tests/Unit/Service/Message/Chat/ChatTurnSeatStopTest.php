@@ -62,9 +62,11 @@ use Symfony\Component\Translation\Loader\YamlFileLoader;
 use Symfony\Component\Translation\Translator;
 
 /**
- * An installation whose usable chat models are all regular or frontier has
- * no model for an EDU seat. The turn of such an account finds no model and
- * sends its call without one. The call is stopped before the provider, and
+ * An installation whose usable chat models are all above the EDU plan has
+ * no model for an EDU seat. Here the one model is the one the provider picks
+ * by itself; its service is a frontier service and the setting names no
+ * plan for it, so it is for PRO only. The turn of an EDU account finds no
+ * model and sends its call without one. The call is stopped before the provider, and
  * the person reads one sentence that says why. The sorting step before the
  * turn is stopped the same way and falls back, as it does for any model
  * that cannot answer.
@@ -142,17 +144,19 @@ final class ChatTurnSeatStopTest extends TestCase
     }
 
     /** @return iterable<string, array{array<string, string>, bool}> */
-    public static function whereTheRuleDoesNotAct(): iterable
+    public static function whereTheSeatDoesNotStopTheCall(): iterable
     {
         yield 'the switch is off' => [[BillingSetting::SEAT_MODEL_RULES->value => 'false'], true];
         yield 'no Stripe billing' => [[], false];
+        yield 'the setting gives the model of the provider to EDU' => [[BillingSetting::PLAN_MODELS->value => '{"house:house-model":"EDU"}'], true];
+        yield 'the service of the provider is no frontier service' => [[BillingSetting::FRONTIER_SERVICES->value => 'lab'], true];
     }
 
     /**
      * @param array<string, string> $stored
      */
-    #[DataProvider('whereTheRuleDoesNotAct')]
-    public function testWhileTheRuleDoesNotActTheTurnAndTheSorterRunOnTheModelOfTheProviderAsBefore(array $stored, bool $billing): void
+    #[DataProvider('whereTheSeatDoesNotStopTheCall')]
+    public function testWhereTheSeatDoesNotStopTheCallTheTurnAndTheSorterRunOnTheModelOfTheProviderAsBefore(array $stored, bool $billing): void
     {
         $facade = $this->facadeWithTheSeatStop($this->policy($stored, $billing));
 

@@ -7,10 +7,11 @@ namespace App\Service\Chat\Loop;
 use App\AI\Messages\Tools\WebFetchTool;
 use App\AI\Messages\Tools\WebSearchTool;
 use App\Service\Research\Run\Ledger\CanonicalUrl;
+use App\Service\Research\Run\Stage\DraftSentences;
 
 /**
  * The web sources a chat run read, and the answer's citations of them in
- * the form the research check reads.
+ * the form the check before delivery reads.
  *
  * A source is a page this run's `web_search` listed or its `web_fetch`
  * read, with the text the model saw of it: the result's title and
@@ -34,6 +35,8 @@ final class ChatRunSources
     private const BARE = '/(?<![\w\/\[<"=])(?<!\]\()'.self::URL.'/u';
     private const RESULT_START = '/\n(?=\[\d+\] )/';
     private const LABELLED = '/'.self::LABEL.'(\d+)'.self::LABEL.' ?/u';
+    /** Named or bare markers that open a part, as "⁣0⁣ [e1]" does after a full stop. */
+    private const LEADING_CITATION = '/^(?:(?:'.self::LABEL.'\d+'.self::LABEL.' ?)?\[\s*e\d+(?:\s*,\s*e\d+)*\s*\]\s*)+/u';
 
     /**
      * @param list<array<string, mixed>> $messages the run's transcript
@@ -111,6 +114,61 @@ final class ChatRunSources
         }
 
         return ['report' => $report, 'passages' => $passages, 'urls' => $urls, 'labels' => $labels];
+    }
+
+    /**
+     * The statements of a cited answer. A named link right after a full stop
+     * ("… in 2025. [symfony.com](…) Next …") cites the sentence before it,
+     * like a bare marker does: its text, fenced by {@see LABEL}, would
+     * otherwise open the next sentence and lend it the page. Every statement
+     * stays the text it holds in the report, so it is found there again.
+     *
+     * @return list<string>
+     */
+    public static function sentences(string $report): array
+    {
+        $out = [];
+        $at = [];
+        $offset = 0;
+        foreach (DraftSentences::split($report) as $part) {
+            $pos = strpos($report, $part, $offset);
+            $last = array_key_last($out);
+            if (false !== $pos && null !== $last && null !== $at[$last]
+                && 1 === preg_match(self::LEADING_CITATION, $part, $lead)
+                && 1 === preg_match('/[.!?]["”*_)]*$/u', $out[$last])) {
+                $end = $at[$last] + \strlen($out[$last]);
+                $gap = substr($report, $end, $pos - $end);
+                if ('' === trim($gap) && !str_contains($gap, "\n")) {
+                    $cite = rtrim($lead[0]);
+                    $out[$last] .= $gap.$cite;
+                    $rest = ltrim(substr($part, \strlen($cite)));
+                    $offset = $pos + \strlen($part);
+                    if ('' !== $rest) {
+                        $out[] = $rest;
+                        $at[] = $pos + \strlen($part) - \strlen($rest);
+                    }
+                    continue;
+                }
+            }
+            $out[] = $part;
+            $at[] = false === $pos ? null : $pos;
+            $offset = false === $pos ? $offset : $pos + \strlen($part);
+        }
+
+        return $out;
+    }
+
+    /**
+     * The sources a statement cites, by marker id.
+     *
+     * @return list<string>
+     */
+    public static function markerIds(string $sentence): array
+    {
+        preg_match_all(DraftSentences::MARKER, $sentence, $markers);
+        preg_match_all('/e\d+/i', implode(' ', $markers[0]), $ids);
+
+        return array_values(array_unique(array_map('strtolower', $ids[0])));
     }
 
     /** The text the check judges: a link's text is left out, its marker stays. */

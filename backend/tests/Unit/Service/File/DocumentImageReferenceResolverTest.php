@@ -6,7 +6,11 @@ namespace App\Tests\Unit\Service\File;
 
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\User;
 use App\Repository\FileRepository;
+use App\Repository\MessageRepository;
+use App\Repository\UserRepository;
+use App\Service\Document\Tool\DocumentFileAccess;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\File\DocumentImageCatalog;
 use App\Service\File\DocumentImageReferenceResolver;
@@ -119,9 +123,15 @@ class DocumentImageReferenceResolverTest extends TestCase
 
     private function resolver(FileRepository $repository): DocumentImageReferenceResolver
     {
+        $catalog = new ConversationFileCatalog($repository, $this->uploadDir);
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturnCallback(static fn (int $id): User => (new User())->setMail('person'.$id.'@example.com'));
+
         return new DocumentImageReferenceResolver(
             $repository,
-            new DocumentImageCatalog(new ConversationFileCatalog($repository, $this->uploadDir)),
+            new DocumentImageCatalog($catalog),
+            new DocumentFileAccess($repository, $users, $catalog),
+            $this->createStub(MessageRepository::class),
             new NullLogger(),
         );
     }

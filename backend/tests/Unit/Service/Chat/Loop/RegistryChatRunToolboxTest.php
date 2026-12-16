@@ -47,6 +47,8 @@ final class RegistryChatRunToolboxTest extends TestCase
 {
     private const RUN_ID = '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P';
     private const LOOKUPS = ['conversation_search', 'list_files', 'read_document', 'query_table'];
+    /** A person's chat searches their own library besides looking the chat up. */
+    private const PERSONAL = [KnowledgeSearchTool::NAME, ...self::LOOKUPS];
 
     public function testOnlyWebToolsAndThePersonsOwnToolsAreOffered(): void
     {
@@ -54,8 +56,8 @@ final class RegistryChatRunToolboxTest extends TestCase
 
         $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($this->scope()));
 
-        self::assertSame(['web_search', ConnectedToolCatalog::NAME, ...self::LOOKUPS], $names, 'the own tools stay behind the catalog until opened');
-        self::assertSame(['web_search', 'custom_order', ConnectedToolCatalog::NAME, ...self::LOOKUPS], array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($this->scope(), ['custom_order'])));
+        self::assertSame(['web_search', ConnectedToolCatalog::NAME, ...self::PERSONAL], $names, 'the own tools stay behind the catalog until opened');
+        self::assertSame(['web_search', 'custom_order', ConnectedToolCatalog::NAME, ...self::PERSONAL], array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($this->scope(), ['custom_order'])));
     }
 
     public function testTheCatalogListsTheOwnToolsAndOpensOnlyThose(): void
@@ -69,7 +71,8 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertStringContainsString('- custom_order', $listing->text);
         self::assertStringNotContainsString('web_search', $listing->text);
         self::assertSame(['custom_order'], $state->opened);
-        self::assertStringContainsString('Not in the list: web_search, code_run.', $opened->text);
+        self::assertStringContainsString('Not in the list: web_search, code_run. Use the names below.', $opened->text);
+        self::assertStringContainsString('- custom_order', $opened->text);
         self::assertTrue($toolbox->isRead(ConnectedToolCatalog::NAME));
     }
 
@@ -77,12 +80,12 @@ final class RegistryChatRunToolboxTest extends TestCase
     {
         $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $this->toolbox(registry: true, own: false)->declarations($this->scope()));
 
-        self::assertSame(['web_search', ...self::LOOKUPS], $names);
+        self::assertSame(['web_search', ...self::PERSONAL], $names);
     }
 
     public function testNothingFromTheRegistryWhileItIsOff(): void
     {
-        self::assertSame(self::LOOKUPS, array_map(static fn (array $d): string => (string) $d['function']['name'], $this->toolbox(registry: false)->declarations($this->scope())), 'the chat itself can always be looked up');
+        self::assertSame(self::PERSONAL, array_map(static fn (array $d): string => (string) $d['function']['name'], $this->toolbox(registry: false)->declarations($this->scope())), 'the chat itself can always be looked up');
     }
 
     public function testTheProjectSourcesAreSearchedInTheFolderOfThisUnit(): void
@@ -102,14 +105,38 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertSame('chunk', $result->text);
     }
 
-    public function testAChatOutsideAProjectCannotSearchSources(): void
+    public function testAChatOutsideAProjectSearchesThePersonsOwnLibrary(): void
     {
         $knowledge = $this->createMock(KnowledgeSearchTool::class);
+        $knowledge->method('declaration')->willReturn(['name' => KnowledgeSearchTool::NAME, 'description' => 'x', 'input_schema' => ['type' => 'object']]);
         $knowledge->expects(self::never())->method('executeInFolder');
-        $toolbox = $this->toolbox(registry: true, knowledge: $knowledge);
+        $knowledge->expects(self::once())->method('executeInLibrary')
+            ->with(['query' => 'bike'], self::anything())
+            ->willReturn(['text' => 'chunk', 'isError' => false, 'summary' => '']);
+        $toolbox = $this->toolbox(registry: false, knowledge: $knowledge);
 
-        $result = $toolbox->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => KnowledgeSearchTool::NAME, 'args' => ['query' => 'x']]);
+        $declarations = $toolbox->declarations($this->scope());
+        $search = array_values(array_filter($declarations, static fn (array $d): bool => KnowledgeSearchTool::NAME === $d['function']['name']));
+        $result = $toolbox->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => KnowledgeSearchTool::NAME, 'args' => ['query' => 'bike']]);
 
+        self::assertCount(1, $search);
+        self::assertSame(RegistryChatRunToolbox::LIBRARY_DESCRIPTION, $search[0]['function']['description']);
+        self::assertSame('chunk', $result->text);
+    }
+
+    public function testAnIncognitoRunHasNoLibraryToSearch(): void
+    {
+        $knowledge = $this->createMock(KnowledgeSearchTool::class);
+        $knowledge->method('declaration')->willReturn(['name' => KnowledgeSearchTool::NAME, 'description' => 'x', 'input_schema' => ['type' => 'object']]);
+        $knowledge->expects(self::never())->method('executeInLibrary');
+        $knowledge->expects(self::never())->method('executeInFolder');
+        $toolbox = $this->toolbox(registry: false, knowledge: $knowledge);
+        $scope = ChatRunScope::incognito(new User(), str_repeat('a', 64), []);
+
+        $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($scope));
+        $result = $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => KnowledgeSearchTool::NAME, 'args' => ['query' => 'x']]);
+
+        self::assertNotContains(KnowledgeSearchTool::NAME, $names);
         self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $result->text);
     }
 
@@ -126,7 +153,7 @@ final class RegistryChatRunToolboxTest extends TestCase
         $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($this->scope()));
         $result = $toolbox->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'create_document', 'args' => []], 42);
 
-        self::assertSame([...self::LOOKUPS, 'create_document'], $names, 'also while the registry is off');
+        self::assertSame([...self::PERSONAL, 'create_document'], $names, 'also while the registry is off');
         self::assertSame('made', $result->text);
         self::assertFalse($toolbox->isRead('create_document'), 'a made file is never answered from an earlier result');
     }
@@ -251,7 +278,7 @@ final class RegistryChatRunToolboxTest extends TestCase
 
         $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($this->scope(), ['finish', 'update_plan', 'custom_order']));
 
-        self::assertSame(['web_search', 'custom_order', ConnectedToolCatalog::NAME, ...self::LOOKUPS], $names);
+        self::assertSame(['web_search', 'custom_order', ConnectedToolCatalog::NAME, ...self::PERSONAL], $names);
     }
 
     /**

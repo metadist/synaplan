@@ -7,6 +7,8 @@ namespace App\Service\File;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\FileRepository;
+use App\Repository\MessageRepository;
+use App\Service\Document\Tool\DocumentFileAccess;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -14,9 +16,14 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class DocumentImageReferenceResolver
 {
+    /** Far more than the newest files the catalog offers from a conversation. */
+    private const CHAT_FILES = 200;
+
     public function __construct(
         private FileRepository $fileRepository,
         private DocumentImageCatalog $catalog,
+        private DocumentFileAccess $access,
+        private MessageRepository $messages,
         private LoggerInterface $logger,
     ) {
     }
@@ -60,7 +67,10 @@ final readonly class DocumentImageReferenceResolver
             $content,
         ) ?? $content;
 
-        $images = array_replace($images, $this->resolvePersistent($content, $message->getUserId()));
+        $person = $this->access->personOf($message);
+        $images = array_replace($images, null === $person
+            ? $this->resolveInChat($content, $message)
+            : $this->resolvePersistent($content, $person));
 
         return [
             'content' => $this->dropUnresolvedMarkers($content, $images, $message),
@@ -94,6 +104,48 @@ final readonly class DocumentImageReferenceResolver
         }
 
         return $images;
+    }
+
+    /**
+     * A widget visitor writes under the account of the widget's owner, and all
+     * guests share one. For them the account says nothing about whose image it
+     * is, so only an image of the same conversation counts. That is also all
+     * the catalog offered them.
+     *
+     * @return array<string, string>
+     */
+    private function resolveInChat(string $content, Message $message): array
+    {
+        $images = [];
+        if (!preg_match_all('/\{\{IMAGE:file:(\d+)}}/', $content, $matches)) {
+            return $images;
+        }
+        $allowed = [];
+        foreach ([...$this->catalog->attachments($message), ...$this->fileRepository->findFilesByChatId($message->getUserId(), $this->chatOf($message), self::CHAT_FILES)] as $file) {
+            $allowed[(int) $file->getId()] = $file;
+        }
+        foreach (array_unique($matches[1]) as $id) {
+            $file = $allowed[(int) $id] ?? null;
+            $path = null === $file ? null : $this->catalog->absolutePath($file);
+            if (null !== $path) {
+                $images['file:'.$id] = $path;
+            }
+        }
+
+        return $images;
+    }
+
+    /** A step of a planned turn writes from a copy of the message that has its id but not its chat. */
+    private function chatOf(Message $message): int
+    {
+        $chatId = (int) $message->getChatId();
+        $id = $message->getId();
+        if ($chatId > 0 || null === $id) {
+            return $chatId;
+        }
+        $stored = $this->messages->find($id);
+
+        return $stored instanceof Message && $stored->getUserId() === $message->getUserId() ? (int) $stored->getChatId() : 0;
     }
 
     /**

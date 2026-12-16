@@ -29,41 +29,42 @@ final class WidgetStepModelTest extends TestCase
     use SeatModelDoubles;
 
     private const OWNER = 7;
-    private const FRONTIER = 30;
-    private const BASIC = 10;
+    private const PRO_ROW = 30;
+    private const EDU_ROW = 10;
+    private const OPEN_ROW = 20;
     private const ANALYSIS_DEFAULT = 11;
     private const INSTALL_DEFAULT = 31;
 
     public function testAStoredModelTheSeatDoesNotReachIsPassedOverForTheModelTheOwnerWouldGet(): void
     {
-        $step = new WidgetStepModel($this->models(), $this->seatRefusing(self::FRONTIER));
+        $step = new WidgetStepModel($this->models(), $this->seatRefusing(self::PRO_ROW));
 
-        self::assertSame(self::ANALYSIS_DEFAULT, $step->resolve(self::OWNER, self::FRONTIER, 'widget setup')['model_id']);
-        self::assertSame(self::BASIC, $step->resolve(self::OWNER, self::BASIC, 'widget setup')['model_id'], 'a stored model the seat reaches runs the step');
-        self::assertFalse($step->reaches(self::OWNER, self::FRONTIER));
-        self::assertTrue($step->reaches(self::OWNER, self::BASIC));
+        self::assertSame(self::ANALYSIS_DEFAULT, $step->resolve(self::OWNER, self::PRO_ROW, 'widget setup')['model_id']);
+        self::assertSame(self::EDU_ROW, $step->resolve(self::OWNER, self::EDU_ROW, 'widget setup')['model_id'], 'a stored model the seat reaches runs the step');
+        self::assertFalse($step->reaches(self::OWNER, self::PRO_ROW));
+        self::assertTrue($step->reaches(self::OWNER, self::EDU_ROW));
     }
 
     public function testTheLastCandidateIsAskedAboutToo(): void
     {
         // The owner has no default of their own; the default of the installation is above the seat.
         $models = $this->models(analysis: null, chat: null);
-        $step = new WidgetStepModel($models, $this->seatRefusing(self::FRONTIER, self::INSTALL_DEFAULT));
+        $step = new WidgetStepModel($models, $this->seatRefusing(self::PRO_ROW, self::INSTALL_DEFAULT));
 
         $this->expectException(ModelNotConfiguredException::class);
         $this->expectExceptionMessage('No AI model configured for chat summary. Please configure a default CHAT model in settings.');
 
-        $step->resolve(self::OWNER, self::FRONTIER, 'chat summary');
+        $step->resolve(self::OWNER, self::PRO_ROW, 'chat summary');
     }
 
     public function testWithoutTheSeatQuestionEveryCandidateIsTakenAsBefore(): void
     {
         $step = new WidgetStepModel($this->models());
 
-        self::assertSame(['provider' => 'test', 'model' => 'model-30', 'model_id' => self::FRONTIER], $step->resolve(self::OWNER, self::FRONTIER, 'widget setup'));
+        self::assertSame(['provider' => 'test', 'model' => 'model-30', 'model_id' => self::PRO_ROW], $step->resolve(self::OWNER, self::PRO_ROW, 'widget setup'));
         self::assertSame(self::ANALYSIS_DEFAULT, $step->resolve(self::OWNER, null, 'widget setup')['model_id']);
-        self::assertTrue($step->reaches(self::OWNER, self::FRONTIER));
-        self::assertSame(self::FRONTIER, $step->storable(self::OWNER, self::FRONTIER));
+        self::assertTrue($step->reaches(self::OWNER, self::PRO_ROW));
+        self::assertSame(self::PRO_ROW, $step->storable(self::OWNER, self::PRO_ROW));
     }
 
     public function testTheModelASaveNamesIsReadAsBefore(): void
@@ -80,8 +81,9 @@ final class WidgetStepModelTest extends TestCase
     {
         $rows = $this->createStub(ModelRepository::class);
         $rows->method('find')->willReturnCallback(static fn (mixed $id): ?Model => match ($id) {
-            self::FRONTIER => self::modelRow('frontier-one', 25.0),
-            self::BASIC => self::modelRow('basic-one', 0.5),
+            self::PRO_ROW => self::modelRow(self::PRO_MODEL),
+            self::EDU_ROW => self::modelRow(self::EDU_MODEL),
+            self::OPEN_ROW => self::modelRow('open-chat', 'chat', self::OPEN_SERVICE),
             default => null,
         });
         $guardOf = fn (array $stored): ModelAllowListGuard => new ModelAllowListGuard(
@@ -92,17 +94,18 @@ final class WidgetStepModelTest extends TestCase
         );
         $step = new WidgetStepModel($this->models(), null, $guardOf([]));
 
-        self::assertSame(self::BASIC, $step->storable(self::OWNER, self::BASIC));
+        self::assertSame(self::EDU_ROW, $step->storable(self::OWNER, self::EDU_ROW));
+        self::assertSame(self::OPEN_ROW, $step->storable(self::OWNER, self::OPEN_ROW), 'a model of a service that is not a frontier service is stored for EDU');
         self::assertSame(-1, $step->storable(self::OWNER, null));
         // While the rule is off the same save stores the model.
         $off = new WidgetStepModel($this->models(), null, $guardOf([BillingSetting::SEAT_MODEL_RULES->value => 'false']));
-        self::assertSame(self::FRONTIER, $off->storable(self::OWNER, self::FRONTIER));
+        self::assertSame(self::PRO_ROW, $off->storable(self::OWNER, self::PRO_ROW));
 
         try {
-            $step->storable(self::OWNER, self::FRONTIER);
+            $step->storable(self::OWNER, self::PRO_ROW);
             self::fail('Expected ModelNotInPlanException.');
         } catch (ModelNotInPlanException $e) {
-            self::assertSame('The model `frontier-one` is not included in your plan. It is available on PRO.', $e->getMessage());
+            self::assertSame('The model `pro-model` is not included in your plan. It is available on PRO.', $e->getMessage());
         }
     }
 
@@ -116,7 +119,7 @@ final class WidgetStepModelTest extends TestCase
         return $seat;
     }
 
-    private function models(?int $analysis = self::ANALYSIS_DEFAULT, ?int $chat = self::BASIC): ModelConfigService
+    private function models(?int $analysis = self::ANALYSIS_DEFAULT, ?int $chat = self::EDU_ROW): ModelConfigService
     {
         $models = $this->createStub(ModelConfigService::class);
         $models->method('getSummaryModelConfig')->willReturn(['provider' => 'test', 'model' => 'x', 'model_id' => $analysis]);

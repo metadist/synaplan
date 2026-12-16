@@ -148,6 +148,7 @@ final readonly class ChatRunDelivery
         $reply->setText(self::text($state))
             ->setStatus('complete')
             ->setMeta(self::META, $state->runId);
+        ChatRunUsage::attach($reply, $state);
         $this->em->persist($reply);
         $incoming = null === $state->incomingMessageId ? null : $this->messages->find($state->incomingMessageId);
         if ($incoming instanceof Message && $incoming->getChatId() === $state->chatId && 'IN' === $incoming->getDirection()) {

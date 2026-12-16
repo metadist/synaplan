@@ -23,11 +23,15 @@ use Psr\Log\NullLogger;
 
 /**
  * Picture analysis walks a list of providers, and each one further down is
- * called with the model it picks by itself. For an account on a seat with
- * model classes the seat is asked about that model before the call.
+ * called with the model it picks by itself. For an account on a seat (EDU,
+ * CORE or PRO) the seat is asked about that model before the call.
  *
- * The providers here are objects of this test that count their calls and
- * answer with their own name. Nothing leaves the process.
+ * The providers `lab` and `house` are frontier services of the doubles: of
+ * their models, `lab:edu-model` is for EDU and every model the setting does
+ * not name is for PRO only. The provider `open` is of another service, so
+ * every plan reaches its models. The providers here are objects of this
+ * test that count their calls and answer with their own name. Nothing
+ * leaves the process.
  */
 final class AiVisionExecutorSeatTest extends TestCase
 {
@@ -36,35 +40,38 @@ final class AiVisionExecutorSeatTest extends TestCase
     private const EDU = 7;
     private const CORE = 8;
     private const PRO = 9;
+    private const TEAM = 10;
+
+    private const LEVELS = [self::EDU => 'EDU', self::CORE => 'CORE', self::PRO => 'PRO', self::TEAM => 'TEAM'];
 
     /** @var array<string, int> provider name → how often it was called */
     private array $calls = [];
 
     public function testAProviderThatWouldUseAModelAboveTheSeatIsNotCalled(): void
     {
-        // The model of the account cannot answer; the next provider would read the picture with a frontier model.
+        // The model of the account cannot answer; the next provider would read the picture with a PRO model.
         $executor = $this->executor(
-            providers: ['cheap' => ['model' => 'small-vision', 'fails' => true], 'dear' => ['model' => 'big-vision']],
-            rows: ['cheap:small-vision' => 0.5, 'dear:big-vision' => 25.0],
-            default: ['provider' => 'cheap', 'model' => 'small-vision', 'model_id' => 1],
+            providers: ['lab' => ['model' => self::EDU_MODEL, 'fails' => true], 'house' => ['model' => 'house-vision']],
+            default: ['provider' => 'lab', 'model' => self::EDU_MODEL, 'model_id' => 1],
+            visionRows: ['lab:edu-model', 'house:house-vision'],
         );
 
         try {
             $executor->analyzeImage('photo.png', 'What is on the picture?', self::EDU);
-            self::fail('The provider with the frontier model answered.');
+            self::fail('The provider with the PRO model answered.');
         } catch (ProviderException $e) {
             self::assertNotInstanceOf(AiCallRefusedException::class, $e, 'a provider was called and failed: that is what the caller reads');
         }
 
-        self::assertSame(['cheap' => 1], $this->calls);
+        self::assertSame(['lab' => 1], $this->calls);
     }
 
     public function testWhenTheSeatReachesNoCandidateTheAnalysisEndsAsARefusedCallAndNoProviderIsCalled(): void
     {
         $executor = $this->executor(
-            providers: ['dear' => ['model' => 'big-vision'], 'unlisted' => ['model' => 'house-vision']],
-            rows: ['dear:big-vision' => 25.0],
-            default: ['provider' => 'dear', 'model' => null, 'model_id' => null],
+            providers: ['house' => ['model' => 'house-vision'], 'lab' => ['model' => 'unlisted-vision']],
+            default: ['provider' => 'house', 'model' => null, 'model_id' => null],
+            visionRows: ['house:house-vision'],
         );
 
         try {
@@ -79,70 +86,106 @@ final class AiVisionExecutorSeatTest extends TestCase
         self::assertSame([], $this->calls, 'no provider call');
     }
 
-    public function testAModelWithoutARowIsRegular(): void
+    public function testAModelWithoutARowIsForProOnlyUnlessTheSettingNamesIt(): void
     {
-        $providers = ['unlisted' => ['model' => 'house-vision']];
-        $default = ['provider' => 'unlisted', 'model' => null, 'model_id' => null];
+        $providers = ['lab' => ['model' => 'unlisted-vision']];
+        $default = ['provider' => 'lab', 'model' => null, 'model_id' => null];
 
-        $core = $this->executor($providers, [], $default)->analyzeImage('photo.png', 'x', self::CORE);
-        self::assertSame('unlisted', $core['provider']);
-        self::assertSame('house-vision', $core['model']);
+        $pro = $this->executor($providers, $default)->analyzeImage('photo.png', 'x', self::PRO);
+        self::assertSame('lab', $pro['provider']);
+        self::assertSame('unlisted-vision', $pro['model']);
+
+        $core = $this->executor($providers, $default, stored: [BillingSetting::PLAN_MODELS->value => '{"lab:unlisted-vision":"CORE"}'])->analyzeImage('photo.png', 'x', self::CORE);
+        self::assertSame('unlisted-vision', $core['model'], 'the plan the setting names for it');
 
         $this->calls = [];
         $this->expectException(AiCallRefusedException::class);
         try {
-            $this->executor($providers, [], $default)->analyzeImage('photo.png', 'x', self::EDU);
+            $this->executor($providers, $default)->analyzeImage('photo.png', 'x', self::CORE);
         } finally {
             self::assertSame([], $this->calls);
         }
     }
 
+    public function testAModelOfAServiceThatIsNoFrontierServiceIsReadWithForEverySeat(): void
+    {
+        $providers = ['open' => ['model' => 'open-vision']];
+        $default = ['provider' => 'open', 'model' => null, 'model_id' => null];
+
+        foreach ([[], ['open:open-vision']] as $visionRows) {
+            self::assertSame('open-vision', $this->executor($providers, $default, $visionRows)->analyzeImage('photo.png', 'x', self::EDU)['model']);
+        }
+        self::assertSame(['open' => 2], $this->calls, 'with and without a row');
+    }
+
     public function testTheNextProviderWithAModelTheSeatReachesAnswers(): void
     {
         $executor = $this->executor(
-            providers: ['dear' => ['model' => 'big-vision'], 'cheap' => ['model' => 'small-vision']],
-            rows: ['dear:big-vision' => 25.0, 'cheap:small-vision' => 0.5],
-            default: ['provider' => 'dear', 'model' => null, 'model_id' => null],
+            providers: ['house' => ['model' => 'house-vision'], 'lab' => ['model' => self::EDU_MODEL]],
+            default: ['provider' => 'house', 'model' => null, 'model_id' => null],
+            visionRows: ['house:house-vision', 'lab:edu-model'],
         );
 
         $result = $executor->analyzeImage('photo.png', 'x', self::EDU);
 
-        self::assertSame('cheap', $result['provider']);
-        self::assertSame('small-vision', $result['model']);
-        self::assertSame(['cheap' => 1], $this->calls);
+        self::assertSame('lab', $result['provider']);
+        self::assertSame(self::EDU_MODEL, $result['model']);
+        self::assertSame(['lab' => 1], $this->calls);
+    }
+
+    public function testAModelNoPlanOffersIsReadWithForNoSeat(): void
+    {
+        $providers = ['lab' => ['model' => self::NO_PLAN_MODEL]];
+        $default = ['provider' => 'lab', 'model' => null, 'model_id' => null];
+
+        foreach ([self::EDU, self::CORE, self::PRO] as $userId) {
+            try {
+                $this->executor($providers, $default, ['lab:offered-to-none'])->analyzeImage('photo.png', 'x', $userId);
+                self::fail('The provider answered account '.$userId.'.');
+            } catch (AiCallRefusedException $refused) {
+                self::assertInstanceOf(ModelNotInPlanException::class, $refused->getPrevious());
+                self::assertSame('Team', $refused->getPrevious()->availableOn, 'no seat has it; a Team account is not limited by the plans of the seats');
+            }
+        }
+        self::assertSame([], $this->calls);
     }
 
     public function testAChatRowStandsInForAProviderWithoutAVisionRow(): void
     {
         $executor = $this->executor(
-            providers: ['dear' => ['model' => 'big-chat']],
-            rows: [],
-            default: ['provider' => 'dear', 'model' => null, 'model_id' => null],
-            chatRows: ['dear:big-chat' => 25.0],
+            providers: ['house' => ['model' => 'house-chat']],
+            default: ['provider' => 'house', 'model' => null, 'model_id' => null],
+            chatRows: ['house:house-chat'],
+            stored: [BillingSetting::PLAN_MODELS->value => '{"house:house-chat":"CORE"}'],
         );
 
-        $this->expectException(AiCallRefusedException::class);
-        $executor->analyzeImage('photo.png', 'x', self::CORE);
+        try {
+            $executor->analyzeImage('photo.png', 'x', self::EDU);
+            self::fail('The provider answered.');
+        } catch (AiCallRefusedException $refused) {
+            self::assertInstanceOf(ModelNotInPlanException::class, $refused->getPrevious());
+            self::assertSame('CORE', $refused->getPrevious()->availableOn, 'the refusal names the plan of the chat row');
+        }
+        self::assertSame('house-chat', $executor->analyzeImage('photo.png', 'x', self::CORE)['model']);
     }
 
-    /** @return iterable<string, array{float, float, int, bool}> */
-    public static function twoRowsOfOneModel(): iterable
+    /** @return iterable<string, array{int, bool}> */
+    public static function seatsOnAModelWithTwoRows(): iterable
     {
-        yield 'a basic vision row beside a frontier chat row: inside EDU' => [0.5, 25.0, self::EDU, true];
-        yield 'a frontier vision row beside a basic chat row: above EDU' => [25.0, 0.5, self::EDU, false];
-        yield 'a regular vision row beside a frontier chat row: inside CORE' => [5.0, 25.0, self::CORE, true];
-        yield 'a frontier vision row beside a regular chat row: above CORE' => [25.0, 5.0, self::CORE, false];
+        yield 'EDU is below the plan of the model' => [self::EDU, false];
+        yield 'CORE is its plan' => [self::CORE, true];
     }
 
-    #[DataProvider('twoRowsOfOneModel')]
-    public function testOfTwoRowsOfOneModelTheVisionRowDecidesTheClass(float $visionPrice, float $chatPrice, int $userId, bool $reached): void
+    #[DataProvider('seatsOnAModelWithTwoRows')]
+    public function testAModelWithAVisionRowAndAChatRowHasOnePlan(int $userId, bool $reached): void
     {
-        // One model, listed once to read pictures and once to chat, at two prices.
+        // One model, listed once to read pictures and once to chat.
         $executor = $this->executor(
-            providers: ['dual' => ['model' => 'dual-model']],
-            rows: ['dual:dual-model' => $visionPrice],
-            default: ['provider' => 'dual', 'model' => 'dual-model', 'model_id' => 1],
-            chatRows: ['dual:dual-model' => $chatPrice],
+            providers: ['lab' => ['model' => 'dual-model']],
+            default: ['provider' => 'lab', 'model' => 'dual-model', 'model_id' => 1],
+            visionRows: ['lab:dual-model'],
+            chatRows: ['lab:dual-model'],
+            stored: [BillingSetting::PLAN_MODELS->value => '{"lab:dual-model":"CORE"}'],
         );
 
         try {
@@ -152,9 +195,10 @@ final class AiVisionExecutorSeatTest extends TestCase
         } catch (AiCallRefusedException $refused) {
             self::assertFalse($reached, $refused->getMessage());
             self::assertInstanceOf(ModelNotInPlanException::class, $refused->getPrevious());
+            self::assertSame('CORE', $refused->getPrevious()->availableOn);
         }
 
-        self::assertSame($reached ? ['dual' => 1] : [], $this->calls);
+        self::assertSame($reached ? ['lab' => 1] : [], $this->calls);
     }
 
     /** @return iterable<string, array{array<string, string>, bool, ?int}> */
@@ -162,7 +206,7 @@ final class AiVisionExecutorSeatTest extends TestCase
     {
         yield 'the switch is off' => [[BillingSetting::SEAT_MODEL_RULES->value => 'false'], true, self::EDU];
         yield 'no Stripe billing' => [[], false, self::EDU];
-        yield 'a level without a limit' => [[], true, self::PRO];
+        yield 'a level without a limit' => [[], true, self::TEAM];
         yield 'a caller without an account' => [[], true, null];
     }
 
@@ -175,38 +219,39 @@ final class AiVisionExecutorSeatTest extends TestCase
         $rows = $this->createMock(ModelRepository::class);
         $rows->expects(self::never())->method('findIdByServiceProviderIdAndTag');
         $rows->expects(self::never())->method('find');
-        $seat = new SeatVisionCall($this->seatModelPolicy(stored: $stored, billing: $billing, levels: [self::EDU => 'EDU', self::PRO => 'PRO']), $rows);
+        $seat = new SeatVisionCall($this->seatModelPolicy(stored: $stored, billing: $billing, levels: self::LEVELS), $rows);
+        // The first provider reads with a PRO model: an EDU seat the rule limits would be refused it.
         $executor = $this->executor(
-            providers: ['dear' => ['model' => 'big-vision'], 'cheap' => ['model' => 'small-vision']],
-            rows: [],
-            default: ['provider' => 'dear', 'model' => null, 'model_id' => null],
+            providers: ['house' => ['model' => 'house-vision'], 'lab' => ['model' => self::EDU_MODEL]],
+            default: ['provider' => 'house', 'model' => null, 'model_id' => null],
             seat: $seat,
         );
 
         $result = $executor->analyzeImage('photo.png', 'x', $userId);
 
-        self::assertSame('dear', $result['provider']);
-        self::assertSame(['dear' => 1], $this->calls);
+        self::assertSame('house', $result['provider']);
+        self::assertSame(['house' => 1], $this->calls);
     }
 
     public function testAnExecutorBuiltWithoutTheSeatCallsAsBefore(): void
     {
-        $registry = $this->registry(['dear' => ['model' => 'big-vision']]);
+        $registry = $this->registry(['house' => ['model' => 'house-vision']]);
         $config = $this->createStub(ModelConfigService::class);
-        $config->method('resolveVisionDefault')->willReturn(['provider' => 'dear', 'model' => null, 'model_id' => null]);
+        $config->method('resolveVisionDefault')->willReturn(['provider' => 'house', 'model' => null, 'model_id' => null]);
 
         $result = (new AiVisionExecutor($registry, $config, new AiCallPipeline(), new NullLogger()))->analyzeImage('photo.png', 'x', self::EDU);
 
-        self::assertSame('dear', $result['provider']);
+        self::assertSame('house', $result['provider']);
     }
 
     /**
-     * @param array<string, array{model: string, fails?: bool}>       $providers in the order the registry lists them
-     * @param array<string, float>                                    $rows      `provider:model` → output price of its vision row
-     * @param array{provider: string, model: ?string, model_id: ?int} $default   the vision default of the account
-     * @param array<string, float>                                    $chatRows  `provider:model` → output price of its chat row
+     * @param array<string, array{model: string, fails?: bool}>       $providers  in the order the registry lists them
+     * @param array{provider: string, model: ?string, model_id: ?int} $default    the vision default of the account
+     * @param list<string>                                            $visionRows `provider:model` of each model the catalog has a vision row for
+     * @param list<string>                                            $chatRows   `provider:model` of each model the catalog has a chat row for
+     * @param array<string, string>                                   $stored     stored billing settings
      */
-    private function executor(array $providers, array $rows, array $default, ?SeatVisionCall $seat = null, array $chatRows = []): AiVisionExecutor
+    private function executor(array $providers, array $default, array $visionRows = [], array $chatRows = [], array $stored = [], ?SeatVisionCall $seat = null): AiVisionExecutor
     {
         $config = $this->createStub(ModelConfigService::class);
         $config->method('resolveVisionDefault')->willReturn($default);
@@ -218,25 +263,25 @@ final class AiVisionExecutorSeatTest extends TestCase
             new NullLogger(),
             null,
             $seat ?? new SeatVisionCall(
-                $this->seatModelPolicy(levels: [self::EDU => 'EDU', self::CORE => 'CORE', self::PRO => 'PRO']),
-                $this->catalog($rows, $chatRows),
+                $this->seatModelPolicy(stored: $stored, levels: self::LEVELS),
+                $this->catalog($visionRows, $chatRows),
             ),
         );
     }
 
     /**
-     * @param array<string, float> $visionRows
-     * @param array<string, float> $chatRows
+     * @param list<string> $visionRows
+     * @param list<string> $chatRows
      */
     private function catalog(array $visionRows, array $chatRows): ModelRepository
     {
         $byId = [];
         $ids = ['pic2text' => [], 'chat' => []];
-        foreach (['pic2text' => $visionRows, 'chat' => $chatRows] as $tag => $priced) {
-            foreach ($priced as $key => $priceOut) {
+        foreach (['pic2text' => $visionRows, 'chat' => $chatRows] as $tag => $keys) {
+            foreach ($keys as $key) {
                 [$service, $providerId] = explode(':', $key, 2);
                 $id = count($byId) + 1;
-                $byId[$id] = self::modelRow($providerId, $priceOut, $tag, 'per1M', $service);
+                $byId[$id] = self::modelRow($providerId, $tag, $service);
                 $ids[$tag][$key] = $id;
             }
         }

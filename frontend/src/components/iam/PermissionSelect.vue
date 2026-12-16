@@ -1,6 +1,7 @@
 <template>
   <div ref="root" class="relative" data-testid="iam-permission-select">
     <button
+      ref="trigger"
       type="button"
       class="dropdown-trigger w-full justify-between border border-light-border/30 dark:border-dark-border/8 bg-[var(--bg-card)] txt-primary text-sm rounded-xl px-3 py-2 min-h-[42px] disabled:opacity-50 disabled:cursor-not-allowed"
       :aria-expanded="open"
@@ -57,6 +58,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
+const trigger = ref<HTMLButtonElement | null>(null)
 
 const levels = computed(() =>
   ['read', 'use', 'edit', 'manage'].filter((level) => props.allowed.includes(level))
@@ -75,6 +77,20 @@ const onDocumentClick = (event: MouseEvent) => {
   }
 }
 
-onMounted(() => document.addEventListener('mousedown', onDocumentClick))
-onUnmounted(() => document.removeEventListener('mousedown', onDocumentClick))
+// Capture phase: the open menu takes Escape before the dialog around it does.
+const onDocumentKeydown = (event: KeyboardEvent) => {
+  if (event.key !== 'Escape' || !open.value) return
+  event.preventDefault()
+  open.value = false
+  trigger.value?.focus()
+}
+
+onMounted(() => {
+  document.addEventListener('mousedown', onDocumentClick)
+  document.addEventListener('keydown', onDocumentKeydown, true)
+})
+onUnmounted(() => {
+  document.removeEventListener('mousedown', onDocumentClick)
+  document.removeEventListener('keydown', onDocumentKeydown, true)
+})
 </script>

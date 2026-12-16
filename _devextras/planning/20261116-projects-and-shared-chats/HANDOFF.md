@@ -1,8 +1,12 @@
 # HANDOFF — Projects and shared chats
 
-**Last updated 2026-12-14. Section 0 is the current state and wins over
-everything below it; inside it, "Update 2026-12-14" wins, then "Update
-2026-12-11", then "Update 2026-12-10". Merged since 2026-12-10: PJ81
+**Last updated 2026-12-16. Section 0 is the current state and wins over
+everything below it; inside it, "Update 2026-12-16" wins, then "Update
+2026-12-14", then "Update 2026-12-11", then "Update 2026-12-10".
+Merged on 2026-12-15 and 2026-12-16: PJ78, PJ87, PJ80, PJ10, PJ79 part 1
+(#3784, the loop stays off) and PJ53 (#3778, projects are on); the next
+step is PJ79 part 2 and waits for the owner. The sentences that follow
+are the state of 2026-12-14. Merged since 2026-12-10: PJ81
 (#3653), PJ82 (#3657), PJ76 (#3659, #3672), PJ77 (#3674), PJ86 parts 1
 to 5b (#3685, #3694, #3717, #3719, #3723) and the project separation of
 the knowledge search (#3720), PJ86 part 6 (#3726), PJ83 (#3732), PJ84
@@ -38,6 +42,151 @@ zweiter Durchgang). Danach
 This section is newer than everything below and wins where they differ. It
 is in English because text that leaves the chat is English from now on
 (owner's rule); the older sections stay as they are.
+
+### Update 2026-12-16 — where the track stands, read this first
+
+Written for an agent without the chat. It wins over everything else in
+this file where they differ. Work stopped here on the owner's word; start
+nothing below without asking which step comes first.
+
+**Done and merged since the update of 2026-12-14**
+
+- **PJ78** (#3742), **PJ87** (#3743, §0 #211), **PJ80** (#3744),
+  **PJ10** (#3746) and reading and checking on the topic model (#3749,
+  §0 #212).
+- **PJ79 part 1** (#3784, squash `6ef66ccd5`): every tool and feature of
+  the chat walked on the loop and fixed. "Again with…" runs on the loop;
+  the check before delivery is a fixed rule on figures (§0 #214), the
+  model check, the answer rewrite and the note under the answer are
+  gone; a run keeps the output ceiling of its first call; a project chat
+  computes what the server did not count (`ChatLoopPrompt::TABLE_RULE`);
+  a chat whose first turn ran as a run gets its title; saving to a
+  connected folder names every file; `CONFIG_MCP_NODE_TIMEOUT`. The
+  numbers of G2, G3, G6, G7 and finding 5 are in `STATUS.md`. **The loop
+  is still off by default**: #3784 does not change `LOOP.ENABLED`.
+- **Projects, R1, by a second session** (branch prefix
+  `claude/projects-demo-ready`): sources an answer cites come first
+  (#3765), cited passages open in a chat shared with me (#3766), project
+  chats are listed only inside their project (#3767), groups are named in
+  the language of the files (#3770), the user guide and settings docs
+  (#3771), mail attachments (#3772, #3774), a project chat can be shared
+  from its row (#3775), the files and projects settings from the env
+  (#3776), the R1 retest recorded (#3777), foreign chats and files answer
+  404 (#3779), share dialogs close on Escape and keep the keyboard
+  (#3780, #3792, #3794), upload refusals in the person's language
+  (#3781).
+- **PJ53: projects are on** (#3778, squash `9b41e31e3`). A migration sets
+  `PROJECTS / ENABLED` and `FILES / MAIL_ENABLED` to 1; a stored `admins`
+  stays; `PROJECTS_ENABLED=0` in the environment keeps projects off.
+  R1 is delivered with this.
+
+**Not checked, say so before building on it**
+
+- **`main` after the merges of 2026-12-16.** Fourteen pull requests were
+  merged one after the other, each green on its own head. The CI runs on
+  `main` for the merged commits were still queued when this was written.
+  Look at `main`'s CI first; a red check there comes before anything
+  else.
+- **Commit `550160236`** ("close the gaps a review of the loop found", 34
+  files, part of #3784) was written by another session. Its CI was green;
+  nobody walked it in the browser.
+- **The R1 retest** behind #3778 is the second session's own record
+  (`STATUS.md`, #3777). It was not walked a second time.
+- **PJ79:** G7 is one green run on one model with a small window; a
+  two-hour run on the clock was not measured. Whether step sentences
+  drift to English in a German chat (finding F44) was not tested on
+  purpose. Local Playwright was not run; CI ran it.
+
+**Next, in this order** (ask the owner before each of the first two)
+
+1. **PJ79 part 2: the loop is on for everyone.** The migration, its test
+   and the `LOOP_ENABLED` entry for `docs/CONFIGURATION.md` exist only on
+   the local branch `feat/pj79-loop-on-for-everyone` (commit `1e8babd4b`)
+   of the worktree `projects-shared-chats-7699c2`. It is not pushed and
+   sits on an old base. Write it again on a branch off `main`: an
+   `UPDATE` that sets `LOOP / ENABLED` (owner 0) to 1 whatever it held, an
+   `INSERT` where the row is missing, raw idempotent SQL, a test under
+   `backend/tests/Migration/` with the cases 0, `admins`, 1, no row, and
+   "the environment still wins". Pick a version number after the newest
+   file in `backend/migrations/`. The owner said yes to preparing it on
+   2026-12-16; ask again before it is merged. In its CI every chat test
+   runs on the loop for the first time: expect red there and fix it on
+   that branch. Production runs `LOOP_ENABLED=admins` in the environment,
+   so the migration changes nothing there until the variable is removed
+   or set to 1.
+2. **PJ79 part 3**, one release later and only after another yes: remove
+   the flag, the `admins` stage (`ChatLoopAudience`,
+   `ChatLoopConfig::allows()`) and the classic web chat path, with the
+   characterization snapshots re-recorded and read line by line.
+3. **PJ88: sources the model can quote** (§0 #215, brief in
+   `04_sprints.md`), three pull requests, G2 measured after each:
+   (1) after each search Synaplan reads the top hits itself and hands the
+   model the matching passages verbatim, and `web_fetch` gives the whole
+   page as far as it fits, with no fixed size; (2) real citations for
+   Claude models; (3) numbered sources for every other model, the code
+   resolves `[n]`. G2 stands at 58 % (18 of 31), the target is 87 %.
+4. **PJ85** reading tools side by side (measure first).
+5. **Projects R2** (the dashboard of the mockup). It needs the owner's
+   direction before it starts.
+
+**What the owner decided on 2026-12-15 and 2026-12-16**
+
+- No note under an answer such as "not clearly backed, please check". An
+  unbacked statement keeps its text and loses the link.
+- No fixed caps, anywhere: not on calls of a check, not on the text a
+  page gives the model. Only the budget and the model's window limit.
+- G2 is no gate for PJ79 (§0 #214); it is the measure of PJ88.
+- Agents, the widget and saved tasks stay on the classic path (§0 #180).
+- Brave's "LLM Context" endpoint is not in our plan (the key answers
+  "Your plan does not include this endpoint"). PJ88 part 1 is built
+  without it; a paid search plan is ask-first.
+- Project chats are listed only inside their project.
+- Open pull requests of the owner are merged with an admin squash when
+  the owner says so. A conflict resolved by keeping both sides may be
+  merged without waiting for CI again (owner, 2026-12-16).
+
+**What to watch**
+
+- **Two sessions push to this repository at the same time.** Before
+  every push: `git fetch`, compare the remote head with yours, and
+  `gh pr view N --json state`. On 2026-12-16 a foreign commit and a
+  foreign merge of `main` landed on the PJ79 branch between two of this
+  session's pushes.
+- **One failed test cancels the whole CI run**
+  (`scripts/ci-cancel-on-failure.sh`). Every job then reads "fail" in
+  `gh pr checks`. Find the real one with
+  `gh run view <id> --json jobs` and the step whose conclusion is
+  `failure`; the others were only cancelled.
+- **`Security audit` red without a lockfile change** is a new advisory
+  on `main`, not the pull request (2026-12-16: Symfony, fixed by #3789).
+  Check for an open `fix(deps)` pull request before writing one.
+- **The frontend size ratchet** (`frontend/tests/unit/architecture/
+  sizeRatchet.spec.ts`): a function over 100 lines fails, and a frozen
+  one may only shrink. `createSmoothStream` and `createIncognitoSteps`
+  both hit it during PJ79; move code into a function of its own.
+- **Formatting on the M4 stack does not reach the local files.** Host
+  files sync one way to the Docker host. `php-cs-fixer fix` in the
+  container changes only the remote copy. Take
+  `php-cs-fixer fix --dry-run --diff` from the container and apply it
+  locally with `patch`, then run the dry run again.
+- **Under `m4wt ci` PHPStan can be killed for memory and a slow Vitest
+  file can time out.** Run the failed part alone before calling it a
+  failure of the change.
+- **Three PHPUnit tests fail on the local test database only**
+  (`GlobalSettingReadersTest`: `DEFAULTMODEL.READ` and `.VERIFY`;
+  `DefaultModelConfigImageDefaultTest`, twice). The local
+  `synaplan_test` holds rows of older branches. CI on a fresh database
+  is green.
+- **A report of another session is not proof.** Read the diff or run the
+  check before telling the owner it is done, and mark what was not
+  verified.
+- **Local leftovers of the PJ79 walk** on the stack of the worktree
+  `projects-shared-chats-7699c2` (app on :5273): the project "PJ79
+  Kessler-Kauf", eval chats from 110 up, the row `PROJECTS.ENABLED`
+  (owner 0), the containers `pj79-nextcloud` and `pj79-greenmail`, an
+  MCP test server and a mail handler. They are test data on a dev
+  stack; remove them before measuring anything there.
+- **Drafts #3349 and #3675** of the owner are open and were left alone.
 
 ### Update 2026-12-14 — where the track stands, read this first
 
@@ -92,8 +241,16 @@ budget ends a run. PJ10 is in review (§0 #20, `STATUS.md`, "PJ10"): the
 planner card is gone and the planner, reader and checker are instance
 settings. Reading and checking then lost their own model (§0 #212,
 `STATUS.md`, "reading and checking on the topic model"): both use the
-"Choosing a topic" model, and the loop checks every cited statement with it.
-Next: PJ79 → PJ85, then PJ53.
+"Choosing a topic" model. Since §0 #214 (PJ79) the loop's check before
+delivery asks no model: a fixed rule on figures moves or drops a link
+(03 §3.2); only research still checks with the topic model.
+Next: PJ79 → PJ88 (sources the model can quote, §0 #215) → PJ85, then PJ53.
+
+PJ79 stands at: part 1 (every feature walked and fixed on the loop, gates
+measured, `STATUS.md` has the numbers) is merged (#3784); see "Update
+2026-12-16" above. Part 2 is the migration that sets
+`LOOP.ENABLED` to 1 for everyone and the removal of the classic path: ask
+the owner first, it is not started.
 One pull request per part unless the owner says to put it into an open
 one. Briefs: `04_sprints.md`.
 
@@ -1154,9 +1311,10 @@ einer zweiten Sitzung und wurde hier nicht gegengelesen.
   Einheit, Handler, Reap-Policy, Reaper, Starter, Reader, Auslieferung). Seit PJ5b:
   `ChatLoopGate` (wer auf den Loop darf), `ChatLoopTurn` (erster Aufruf, Übergabe),
   `ChatRunTail` (Stream folgt dem Lauf), `ConnectedToolCatalog`. Seit PJ5c:
-  `ChatRunCheck` (Check vor der Auslieferung), `ChatRunSources`, `ChatRunCheckNote`,
-  `TopicChatRunCheckModel` (§0 #212); die Urteilsregeln teilt Research über
-  `Service/Research/Run/Stage/CheckVerdicts`. Seit PJ6: `ChatRunCostLimit`
+  `ChatRunCheck` (Check vor der Auslieferung), `ChatRunSources`; seit PJ79 (§0 #214)
+  dazu `ChatRunFigures` (Zahlen, Preise, Daten) und `ChatRunUnbackedLinks` (Link
+  umsetzen oder entfernen). `ChatRunCheckNote`, `ChatRunCheckModel` und
+  `TopicChatRunCheckModel` gibt es nicht mehr. Seit PJ6: `ChatRunCostLimit`
   (Anteil der Person, `BCONFIG` Owner = Person, `LOOP.RUN_COST_PERCENT`),
   `ChatRunCostGuard`, `ChatRunStallDetector`, `ChatRunWrapUp`, `ChatRunLoopLimits`;
   Einstellung `ChatRunLimitController` (`/api/v1/config/chat-run-limit`) und
@@ -1210,8 +1368,9 @@ Fehlercodes: 401, 404 (`feature_not_configured`), 409 (Limit/Speicher), 422, 429
   (`ChatRunState::$said`), danach die Antwort nur, wenn sie nicht gestreamt kam.
 - **PJ5c (Owner, 2026-11-20):** der Check entfernt nichts aus der schon gestreamten
   Antwort; ein Hinweis darunter nennt die Aussagen, die die gelesenen Seiten nicht
-  belegen. Seit §0 #212 prüft das Modell unter „Choosing a topic“ jede zitierte
-  Aussage, ohne Obergrenze an Aufrufen und ohne Familienregel.
+  belegen. Überholt durch §0 #213 und #214 (PJ79): kein Hinweis mehr, kein Modell
+  prüft; eine feste Regel setzt den Link auf die Seite des Laufs, die die Zahl
+  nennt, oder nimmt ihn weg (03 §3.2).
 - **PJ6 (Owner, 2026-11-20):** das Kostenlimit setzt die Person, nicht der Admin,
   als Anteil ihres Monatsbudgets (5/10/20/25/50/100 %, Standard 10 %); nie mehr als
   das Budget. Kein Token-Limit für Modelle ohne Preis. Kreiserkennung 3/6/5.

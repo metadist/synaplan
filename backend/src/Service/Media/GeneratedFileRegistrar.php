@@ -18,6 +18,12 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class GeneratedFileRegistrar
 {
+    /** Files of one second that get a number before the name is left as it is. */
+    private const MAX_SAME_NAME = 20;
+
+    /** `media_{user}_{provider}_{unix time}`: the name a media handler gives a file it stored. */
+    private const MACHINE_NAME = '/^media_\d+_[a-z0-9]+_\d{10}\.[a-z0-9]+$/i';
+
     public function __construct(
         private FileRepository $files,
         private LoggerInterface $logger,
@@ -82,7 +88,10 @@ final readonly class GeneratedFileRegistrar
             $file->setUserId($userId);
             $file->setFilePath($relativePath);
             $file->setFileType($fileType);
-            $file->setFileName(basename($relativePath));
+            $stored = basename($relativePath);
+            $shown = self::shownName($stored, $originKind, $extension, is_file($absolutePath) ? (filemtime($absolutePath) ?: null) : null);
+            // A name the file was given is kept as it is; only a name made here can repeat by itself.
+            $file->setFileName($shown === $stored ? $shown : $this->freeName($userId, $shown));
             $file->setFileSize($fileSize);
             $file->setFileMime($this->mimeForExtension($extension));
             $file->setStatus('generated');
@@ -161,6 +170,47 @@ final readonly class GeneratedFileRegistrar
         $path = null === $stripped ? $path : $stripped;
 
         return ltrim($path, '/');
+    }
+
+    /**
+     * The name the person sees. A stored media name is a machine name (a
+     * provider, a clock, or the 128-bit token that keeps a public link
+     * unguessable); it is shown as what the file is and when it was made, so
+     * the token never shows in a list, a download or a mail attachment.
+     *
+     * @param int|null $madeAt when the file was written, as Unix time; null takes now
+     */
+    public static function shownName(string $stored, string $originKind, string $extension, ?int $madeAt = null): string
+    {
+        if (!PublicMediaName::isUnguessable($stored) && 1 !== preg_match(self::MACHINE_NAME, $stored)) {
+            return $stored;
+        }
+        $kind = match ($originKind) {
+            'image' => 'image',
+            'video' => 'video',
+            'audio' => 'speech',
+            default => 'file',
+        };
+
+        return $kind.'_'.date('Y-m-d_H-i-s', $madeAt ?? time()).('' !== $extension ? '.'.$extension : '');
+    }
+
+    /**
+     * Two files made in the same second would share their shown name: in a
+     * list, a mail or a folder nobody could tell them apart, and a folder
+     * that overwrites would keep one. The later one gets a number.
+     */
+    private function freeName(int $userId, string $name): string
+    {
+        $dot = strrpos($name, '.');
+        $stem = false === $dot ? $name : substr($name, 0, $dot);
+        $extension = false === $dot ? '' : substr($name, $dot);
+        $free = $name;
+        for ($n = 2; $n <= self::MAX_SAME_NAME && $this->files->findOneBy(['userId' => $userId, 'fileName' => $free]) instanceof File; ++$n) {
+            $free = $stem.'_'.$n.$extension;
+        }
+
+        return $free;
     }
 
     /**

@@ -10,6 +10,8 @@ use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunModelFailed;
 use App\Service\Chat\Loop\ChatRunNotes;
 use App\Service\Chat\Loop\ChatRunReply;
+use App\Service\Chat\Loop\ChatRunState;
+use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Chat\Loop\TranscriptCompactor;
 
 /**
@@ -260,6 +262,78 @@ final class ChatRunNotesTest extends ChatLoopCase
         self::assertSame([], $model->compactions);
     }
 
+    public function testTheNotesCallMayWriteMoreWhenModelAndWindowAllowIt(): void
+    {
+        $this->window = 40_000;
+        $this->maxOutput = 64_000;
+        $this->longResults();
+        $model = $this->compacting(new CompactingChatRunModel(
+            new ScriptedChatRunModel(...[...$this->working('a', 30), ScriptedChatRunModel::says('Done.')]),
+            [$this->notes(['goal' => 'x'])],
+        ));
+        $this->open();
+
+        $this->drain(80);
+
+        self::assertGreaterThanOrEqual(1, \count($model->compactions));
+        // A quarter of the window: thinking over a large part does not use up the reply.
+        self::assertSame(10_000, $model->compactions[0]['maxTokens']);
+    }
+
+    public function testTheNotesAreWrittenFromThePersonsTask(): void
+    {
+        $this->tools->echo = true;
+        $model = $this->compacting(new CompactingChatRunModel(
+            new ScriptedChatRunModel(...[...$this->working('a', 14), ScriptedChatRunModel::says('Done.')]),
+            [$this->notes(['goal' => 'x'])],
+        ));
+        $state = $this->open('Add up every amount of Nordholz in the ledger.');
+
+        $this->drain(40);
+
+        self::assertGreaterThanOrEqual(1, \count($model->compactions));
+        $asked = $model->compactions[0]['messages'][1]['content'];
+        self::assertStringStartsWith("The person's task:\nAdd up every amount of Nordholz in the ledger.\n\nExisting notes: none", $asked);
+        self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
+    }
+
+    public function testALongResultIsFoldedWholeWhenTheWindowTakesIt(): void
+    {
+        $this->window = 40_000;
+        $this->longResults();
+        $model = $this->compacting(new CompactingChatRunModel(
+            new ScriptedChatRunModel(...[...$this->working('a', 30), ScriptedChatRunModel::says('Done.')]),
+            [$this->notes(['goal' => 'x'])],
+        ));
+        $this->open();
+
+        $this->drain(80);
+
+        self::assertGreaterThanOrEqual(1, \count($model->compactions));
+        $asked = $model->compactions[0]['messages'][1]['content'];
+        // The amount at the end of the first result is still there for the notes.
+        self::assertStringContainsString('last amount of a0: 4711', $asked);
+        self::assertStringNotContainsString('…', $asked);
+    }
+
+    public function testResultsTooLongForTheWindowAreCutEvenly(): void
+    {
+        $this->longResults();
+        $model = $this->compacting(new CompactingChatRunModel(
+            new ScriptedChatRunModel(...[...$this->working('a', 8), ScriptedChatRunModel::says('Done.')]),
+            [$this->notes(['goal' => 'x'])],
+        ));
+        $state = $this->open();
+
+        $this->drain(40);
+
+        self::assertGreaterThanOrEqual(1, \count($model->compactions));
+        $asked = $model->compactions[0]['messages'][1]['content'];
+        self::assertStringContainsString('first line of a0', $asked);
+        self::assertStringNotContainsString('last amount of a0', $asked);
+        self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
+    }
+
     public function testTheCompactionIsPaidByTheRun(): void
     {
         $this->tools->echo = true;
@@ -296,6 +370,16 @@ final class ChatRunNotesTest extends ChatLoopCase
         }
 
         return $out;
+    }
+
+    /** Every search answers with 6,000 characters: its first line, filler, and an amount at the very end. */
+    private function longResults(): void
+    {
+        $this->tools->played['web_search'] = static function (ChatRunState $state, array $call): ChatToolResult {
+            $query = (string) ($call['args']['query'] ?? '');
+
+            return ChatToolResult::text('first line of '.$query."\n".str_repeat('filler text. ', 460)."\nlast amount of ".$query.': 4711');
+        };
     }
 
     /** @param array<string, mixed> $notes */

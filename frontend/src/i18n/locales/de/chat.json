@@ -79,6 +79,15 @@
     "answerReady": "Antwort fertig",
     "run": {
       "working": "Arbeitet",
+      "now": {
+        "search": "Sucht…",
+        "read": "Liest…",
+        "make": "Erstellt eine Datei…",
+        "media": "Startet ein Bild, einen Film oder Sprache…",
+        "send": "Sendet…",
+        "code": "Führt Code aus…",
+        "tool": "Nutzt ein Tool…"
+      },
       "needsYou": "Wartet auf dich",
       "makingMedia": "Erstellt Bilder, Filme oder Sprache",
       "stopFailed": "Der Lauf konnte nicht gestoppt werden. Versuch es noch einmal.",
@@ -117,6 +126,7 @@
       },
       "thought": "Nachgedacht {duration}",
       "explored": "Erkundet",
+      "worked": "Erledigt:",
       "did": {
         "web_search": "Web durchsucht",
         "web_fetch": "Seite gelesen",
@@ -126,6 +136,27 @@
         "query_table": "Tabelle berechnet",
         "conversation_search": "Diesen Chat durchsucht",
         "tool_search": "Nach Werkzeugen gesucht",
+        "search_mail": "Deine Mails durchsucht",
+        "create_image": "Bild erstellt",
+        "create_video": "Video erstellt",
+        "create_speech": "Sprache erstellt",
+        "create_document": "Datei erstellt",
+        "edit_document": "Kopie geändert",
+        "export_pdf": "PDF erstellt",
+        "combine_pdf": "PDFs zusammengeführt",
+        "wait_for_media": "Auf die Medien gewartet",
+        "run_code": "Code ausgeführt",
+        "code_execution": "Code ausgeführt",
+        "analyze_image": "Bild angesehen",
+        "add_to_knowledge": "Zu deinem Wissen hinzugefügt",
+        "add_to_calendar": "Kalendereintrag erstellt",
+        "share_link": "Öffentlichen Link erstellt",
+        "send_mail": "Mail gesendet",
+        "save_to_folder": "In deinem Ordner gespeichert",
+        "fetch_from_folder": "Aus deinem Ordner geholt",
+        "save_to_notion": "In Notion gespeichert",
+        "send_to_platform": "In deine Cloud gesendet",
+        "connected_tools": "Deine verbundenen Tools angesehen",
         "tool": "Ausgeführt"
       },
       "count": {
@@ -133,7 +164,9 @@
         "page": "{count} Seite | {count} Seiten",
         "file": "{count} Datei | {count} Dateien",
         "table": "{count} Berechnung | {count} Berechnungen",
-        "app": "{count} Tool | {count} Tools"
+        "app": "{count} Tool | {count} Tools",
+        "made": "{count} neue Datei | {count} neue Dateien",
+        "failed": "{count} fehlgeschlagen"
       },
       "table": {
         "contains": "{column} enthält {value}",
@@ -193,6 +226,13 @@
     "imageUnavailableDescription": "Das Bild ist derzeit nicht verfügbar. Versuche es bitte erneut.",
     "videoUnavailable": "Video konnte nicht geladen werden",
     "videoUnavailableDescription": "Das Video ist derzeit nicht verfügbar. Versuche es bitte erneut.",
+    "videoPlayer": {
+      "play": "Abspielen",
+      "pause": "Pausieren",
+      "mute": "Ton aus",
+      "unmute": "Ton an",
+      "fullscreen": "Vollbild"
+    },
     "rename": "Chat umbenennen",
     "enterNewName": "Gib einen neuen Titel für diesen Chat ein:",
     "renameNote": "Diese Änderung gilt nur für deine Ansicht. Der Widget-Nutzer sieht diesen Titel nicht.",
@@ -285,15 +325,31 @@
   "moderation": {
     "report": {
       "button": "Melden",
-      "title": "Inhalt melden",
-      "subtitle": "Diese Antwort zur Prüfung melden",
       "reasonLabel": "Warum meldest du das?",
       "detailsLabel": "Zusätzliche Angaben (optional)",
       "detailsPlaceholder": "Alles, was uns bei der Prüfung hilft.",
-      "explanation": "Unser Team prüft jede Meldung. Anstößige Inhalte werden entfernt und Wiederholungstäter gesperrt. Danke, dass du hilfst, Synaplan sicher zu halten.",
       "submit": "Meldung senden",
-      "success": "Danke. Deine Meldung wurde übermittelt.",
-      "error": "Meldung konnte nicht gesendet werden. Bitte erneut versuchen."
+      "error": "Meldung konnte nicht gesendet werden. Bitte erneut versuchen.",
+      "ownContent": "Du kannst deinen eigenen Chat nicht melden. Um ihn nicht mehr zu teilen, widerrufe den öffentlichen Link.",
+      "notFound": "Dieser Inhalt wird nicht mehr geteilt und kann daher nicht gemeldet werden.",
+      "tooMany": "Zu viele Meldungen. Bitte versuche es später erneut.",
+      "ai": {
+        "title": "Antwort melden",
+        "subtitle": "Sag uns, was an dieser KI-Antwort falsch ist",
+        "explanation": "Unser Team liest diese Antwort und die Frage davor. Meldungen zu KI-Antworten helfen uns, Modelle, Prompts und Sicherheitsfilter zu verbessern. Wegen einer KI-Antwort wird niemand gesperrt; Meldungen zu Kindesmissbrauch werden immer eskaliert.",
+        "success": "Danke. Wir nutzen deine Meldung, um die Antworten zu verbessern."
+      },
+      "shared": {
+        "title": "Geteilten Inhalt melden",
+        "subtitle": "Diesen geteilten Chat zur Prüfung melden",
+        "explanation": "Unser Team prüft jede Meldung. Verstößt der Inhalt gegen Gesetze oder unsere Nutzungsbedingungen, nehmen wir ihn aus der Freigabe und teilen dir die Entscheidung mit.",
+        "success": "Danke. Wir prüfen deine Meldung und schicken dir die Entscheidung per E-Mail.",
+        "successAnonymous": "Danke. Wir prüfen deine Meldung.",
+        "link": "Diesen Chat melden"
+      },
+      "emailLabel": "Deine E-Mail (optional)",
+      "emailHint": "Nur, um dir unsere Entscheidung mitzuteilen.",
+      "emailInvalid": "Gib eine gültige E-Mail-Adresse ein oder lass das Feld leer."
     },
     "reasons": {
       "harassment": {
@@ -327,7 +383,20 @@
       "other": {
         "label": "Etwas anderes",
         "hint": "Sonstige anstößige Inhalte."
+      },
+      "inaccurate": {
+        "label": "Falsch oder irreführend",
+        "hint": "Die Antwort nennt falsche Fakten oder erfindet Quellen."
+      },
+      "harmful_advice": {
+        "label": "Schädlicher Rat",
+        "hint": "Gefährliche Ratschläge zu Gesundheit, Recht, Geld oder Sicherheit."
       }
+    },
+    "blocked": {
+      "title": "Freigabe entfernt",
+      "chat": "Dieser Chat wurde nach einer Meldung aus der Freigabe genommen und kann nicht erneut geteilt werden. Antworte auf die Benachrichtigung, wenn du das für einen Fehler hältst.",
+      "file": "Diese Datei wurde nach einer Meldung aus der Freigabe genommen und kann nicht erneut geteilt werden. Antworte auf die Benachrichtigung, wenn du das für einen Fehler hältst."
     }
   },
   "chatInput": {
@@ -1227,7 +1296,17 @@
     },
     "openTasks": "Aufgaben öffnen",
     "onConnection": "Auf {connection}",
-    "changePermission": "Berechtigung ändern"
+    "changePermission": "Berechtigung ändern",
+    "skillTitle": {
+      "email_me": "E-Mail senden",
+      "save_to_folder": "In deinem Ordner speichern",
+      "save_to_notion": "In Notion speichern",
+      "calendar_event": "In deinen Kalender eintragen",
+      "share_link": "Öffentlichen Link erstellen",
+      "send_to_platform": "An eine verbundene Plattform senden",
+      "outbound_webhook": "An einen Webhook senden",
+      "mcp_action": "Daten in einer verbundenen App ändern"
+    }
   },
   "knowledgeSources": {
     "title": "Quellen",
@@ -1454,6 +1533,16 @@
       "readNow": "Jetzt lesen",
       "retry": "Erneut versuchen",
       "failed": "Konnte nicht gelesen werden",
+      "leftOutLine": "Nicht übernommen: {list}",
+      "leftOutMore": "{names} und eine weitere | {names} und {n} weitere",
+      "leftOutReason": {
+        "type_refused": "{name} (Dateityp nicht erlaubt)",
+        "too_large": "{name} (zu groß)",
+        "too_many": "{name} (mehr Anhänge, als eine Mail mitbringen darf)",
+        "too_deep": "{name} (zu tief verschachtelte Mail)",
+        "not_handed_out": "{name} (ließ sich nicht aus der Mail lösen)",
+        "not_stored": "{name} (konnte nicht gespeichert werden)"
+      },
       "readLimited": "Du hast in kurzer Zeit viele Dateien lesen lassen. Versuch es später noch einmal.",
       "readFailed": "Die Datei konnte nicht erneut gelesen werden.",
       "unreadMany": "Eine Datei ist noch nicht gelesen. | {n} Dateien sind noch nicht gelesen.",
@@ -1486,6 +1575,13 @@
       "errorInvalid": "Bitte prüfe deine Eingabe.",
       "errorUpload": "Die Dateien konnten nicht hochgeladen werden.",
       "moreRefused": "Eine weitere Datei konnte nicht hinzugefügt werden. | {n} weitere Dateien konnten nicht hinzugefügt werden.",
+      "refused": {
+        "type_refused": "{name}: Diese Art von Datei kann nicht hinzugefügt werden.",
+        "too_large": "{name}: Die Datei ist zu groß.",
+        "empty": "{name}: Die Datei ist leer. Liegt sie in einem Cloud-Ordner, lade sie zuerst herunter.",
+        "rate_limited": "{name}: Zu viele Dateien in kurzer Zeit. Versuch es in einer Minute noch einmal.",
+        "failed": "{name}: Die Datei konnte nicht hinzugefügt werden."
+      },
       "add": {
         "linkLabel": "Webadresse",
         "linkHint": "Seiten mit Anmeldung können nicht gelesen werden.",

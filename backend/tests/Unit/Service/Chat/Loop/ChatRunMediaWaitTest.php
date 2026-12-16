@@ -141,6 +141,8 @@ final class ChatRunMediaWaitTest extends TestCase
         self::assertStringContainsString('m1 film "a boat": The provider refused the prompt.', $text);
         self::assertStringContainsString('m2 speech "hello": '.ChatRunMediaWait::STOPPED, $text);
         self::assertStringContainsString('m3 picture "gone": '.ChatRunMediaWait::GONE, $text);
+        // A refused start comes back the same: the model is told not to burn steps on it.
+        self::assertStringEndsWith(ChatRunMediaWait::RETRY, $text);
         self::assertSame([], $state->made);
     }
 

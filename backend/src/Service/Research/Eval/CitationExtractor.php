@@ -7,11 +7,14 @@ namespace App\Service\Research\Eval;
 /**
  * Splits a report into sentences that carry a citation: evidence ids such as
  * [e3], Markdown links, bare URLs, or numbered references resolved from a
- * sources list. Sentences without a citation are not returned.
+ * sources list. Sentences without a citation are not returned. Each one
+ * carries the heading above it and the sentence before it, so a judge reads
+ * "It is the current branch" knowing what "it" is.
  */
 final class CitationExtractor
 {
     private const MIN_WORDS = 3;
+    private const CONTEXT_CHARS = 400;
     private const SOURCES_HEADING = '/^(?:#{1,6}\s*|\*\*)?\s*(?:sources?|references?|citations?|quellen|fuentes|r[ée]f[ée]rences)\b/iu';
     private const EVIDENCE = '/\[((?:e\d+[\s,;]*)+)\]/u';
     private const LINK = '/\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/u';
@@ -20,7 +23,7 @@ final class CitationExtractor
     private const ABBREVIATION_END = '/(?:\b(?:Art|Abs|Buchst|Bst|Nr|Ziff|lit|Kap|Rn|Anh|bzw|ca|vgl|ggf|Mio|Mrd|etc|vs|No|Vol|Sec|Ch|pp|ff|Dr|Prof|St|Mr|Mrs|Ms|Mme|cf|al)|\b\p{L}|(?<![\d.])\d{1,2})\.$/u';
 
     /**
-     * @return list<array{statement: string, refs: list<string>}>
+     * @return list<array{statement: string, refs: list<string>, context: string}>
      */
     public function statements(string $report): array
     {
@@ -28,25 +31,28 @@ final class CitationExtractor
         $numbers = $this->referenceList($lines);
         $out = [];
         $inSources = false;
+        $heading = '';
+        $previous = '';
         foreach ($lines as $line) {
             $trimmed = trim($line);
             if ($this->isHeading($trimmed)) {
                 $inSources = 1 === preg_match(self::SOURCES_HEADING, $trimmed);
+                $heading = $this->clean((string) preg_replace('/^#{1,6}\s*/u', '', $trimmed));
+                $previous = '';
                 continue;
             }
             if ($inSources || '' === $trimmed || 1 === preg_match('/^\[\d+\]:/u', $trimmed)) {
                 continue;
             }
             foreach ($this->sentences($trimmed) as $sentence) {
-                $refs = $this->refs($sentence, $numbers);
-                if ([] === $refs) {
-                    continue;
-                }
                 $statement = $this->clean($sentence);
-                if (\count(preg_split('/\s+/u', $statement) ?: []) < self::MIN_WORDS) {
+                $context = mb_substr(implode(' — ', array_values(array_filter([$heading, $previous], static fn (string $part): bool => '' !== $part))), 0, self::CONTEXT_CHARS);
+                $previous = $statement;
+                $refs = $this->refs($sentence, $numbers);
+                if ([] === $refs || \count(preg_split('/\s+/u', $statement) ?: []) < self::MIN_WORDS || $this->onlySources($sentence)) {
                     continue;
                 }
-                $out[] = ['statement' => $statement, 'refs' => $refs];
+                $out[] = ['statement' => $statement, 'refs' => $refs, 'context' => $context];
             }
         }
 
@@ -78,6 +84,18 @@ final class CitationExtractor
         }
 
         return $numbers;
+    }
+
+    /**
+     * A line that names its sources and says nothing else ("Sources: [a](…),
+     * [b](…)") claims nothing a page could back.
+     */
+    private function onlySources(string $sentence): bool
+    {
+        $rest = (string) preg_replace([self::LINK, self::EVIDENCE, self::NUMBERED, self::BARE_URL], ' ', $sentence);
+        $words = array_filter(preg_split('/\s+/u', $rest) ?: [], static fn (string $word): bool => 1 === preg_match('/[\p{L}\p{N}]/u', $word));
+
+        return \count($words) < self::MIN_WORDS;
     }
 
     private function isHeading(string $line): bool

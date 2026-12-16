@@ -252,6 +252,12 @@
             {{ quotedText }}
           </div>
 
+          <!-- A decision the person still owes stands first: pictures, films and
+               text that arrive later go below it and never move it under a click. -->
+          <div v-if="$slots.approvals" class="space-y-3" data-testid="chat-approvals">
+            <slot name="approvals" />
+          </div>
+
           <!-- Pictures and videos keep the same thumb as the composer. The
                filename only appears in the large view. -->
           <MessageMediaStrip
@@ -388,9 +394,6 @@
             @ask-user="emit('askUser', $event)"
           />
 
-          <div v-if="$slots.approvals" class="px-4 pb-3 space-y-3" data-testid="chat-approvals">
-            <slot name="approvals" />
-          </div>
           <!-- Background async media job (Release 4.0 — e.g. detached video render) -->
           <div v-if="showMediaJobBanner" class="px-4 pt-3">
             <MediaJobStatus

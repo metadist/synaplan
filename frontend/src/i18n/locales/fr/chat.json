@@ -84,6 +84,15 @@
     "answerReady": "Réponse prête",
     "run": {
       "working": "En cours",
+      "now": {
+        "search": "Recherche…",
+        "read": "Lecture…",
+        "make": "Création d’un fichier…",
+        "media": "Lancement d’une image, d’une vidéo ou d’un audio…",
+        "send": "Envoi…",
+        "code": "Exécution du code…",
+        "tool": "Utilisation d’un outil…"
+      },
       "needsYou": "Vous attend",
       "makingMedia": "Création d’images, de vidéos ou d’audio",
       "stopFailed": "L'exécution n'a pas pu être arrêtée. Réessayez.",
@@ -122,6 +131,7 @@
       },
       "thought": "A réfléchi {duration}",
       "explored": "A exploré",
+      "worked": "A travaillé sur",
       "did": {
         "web_search": "A cherché sur le web",
         "web_fetch": "A lu la page",
@@ -131,6 +141,27 @@
         "query_table": "A calculé un tableau",
         "conversation_search": "A cherché dans ce chat",
         "tool_search": "A cherché des outils",
+        "search_mail": "A cherché dans vos e-mails",
+        "create_image": "A créé une image",
+        "create_video": "A créé une vidéo",
+        "create_speech": "A créé de la voix",
+        "create_document": "A créé un fichier",
+        "edit_document": "A modifié une copie",
+        "export_pdf": "A créé un PDF",
+        "combine_pdf": "A fusionné des PDF",
+        "wait_for_media": "A attendu les médias",
+        "run_code": "A exécuté du code",
+        "code_execution": "A exécuté du code",
+        "analyze_image": "A regardé l’image",
+        "add_to_knowledge": "A ajouté à vos connaissances",
+        "add_to_calendar": "A créé un événement",
+        "share_link": "A créé un lien public",
+        "send_mail": "A envoyé un e-mail",
+        "save_to_folder": "A enregistré dans votre dossier",
+        "fetch_from_folder": "A récupéré dans votre dossier",
+        "save_to_notion": "A enregistré dans Notion",
+        "send_to_platform": "A envoyé vers votre cloud",
+        "connected_tools": "A consulté vos outils connectés",
         "tool": "A exécuté"
       },
       "count": {
@@ -138,7 +169,9 @@
         "page": "{count} page | {count} pages",
         "file": "{count} fichier | {count} fichiers",
         "table": "{count} calcul | {count} calculs",
-        "app": "{count} outil | {count} outils"
+        "app": "{count} outil | {count} outils",
+        "made": "{count} nouveau fichier | {count} nouveaux fichiers",
+        "failed": "{count} en échec"
       },
       "table": {
         "contains": "{column} contient {value}",
@@ -198,6 +231,13 @@
     "imageUnavailableDescription": "L’image est actuellement indisponible. Veuillez réessayer.",
     "videoUnavailable": "La vidéo n’a pas pu être chargée",
     "videoUnavailableDescription": "La vidéo est actuellement indisponible. Veuillez réessayer.",
+    "videoPlayer": {
+      "play": "Lire",
+      "pause": "Mettre en pause",
+      "mute": "Couper le son",
+      "unmute": "Activer le son",
+      "fullscreen": "Plein écran"
+    },
     "rename": "Renommer le chat",
     "enterNewName": "Saisissez un nouveau titre pour ce chat :",
     "renameNote": "Cette modification n’affecte que votre vue. L’utilisateur du widget ne verra pas ce titre.",
@@ -290,15 +330,31 @@
   "moderation": {
     "report": {
       "button": "Signaler",
-      "title": "Signaler un contenu",
-      "subtitle": "Marquer cette réponse pour examen",
       "reasonLabel": "Pourquoi signalez-vous ceci ?",
       "detailsLabel": "Détails supplémentaires (facultatif)",
       "detailsPlaceholder": "Ajoutez tout ce qui peut nous aider à examiner ce signalement.",
-      "explanation": "Notre équipe examine chaque signalement. Les contenus répréhensibles sont retirés et les récidivistes sont suspendus. Merci de contribuer à la sécurité de Synaplan.",
       "submit": "Envoyer le signalement",
-      "success": "Merci. Votre signalement a été envoyé.",
-      "error": "Impossible d’envoyer le signalement. Veuillez réessayer."
+      "error": "Impossible d’envoyer le signalement. Veuillez réessayer.",
+      "ownContent": "Vous ne pouvez pas signaler votre propre chat. Pour ne plus le partager, révoquez le lien public.",
+      "notFound": "Ce contenu n'est plus partagé et ne peut donc pas être signalé.",
+      "tooMany": "Trop de signalements. Veuillez réessayer plus tard.",
+      "ai": {
+        "title": "Signaler cette réponse",
+        "subtitle": "Dites-nous ce qui ne va pas dans cette réponse IA",
+        "explanation": "Notre équipe lit cette réponse et la question qui la précède. Les signalements de réponses IA nous aident à améliorer les modèles, les prompts et les filtres de sécurité. Personne n'est suspendu pour une réponse IA ; les signalements d'abus sur mineurs sont toujours escaladés.",
+        "success": "Merci. Votre signalement nous aide à améliorer les réponses."
+      },
+      "shared": {
+        "title": "Signaler un contenu partagé",
+        "subtitle": "Signaler ce chat partagé pour examen",
+        "explanation": "Notre équipe examine chaque signalement. Si le contenu enfreint la loi ou nos conditions, nous le retirons du partage et vous informons de la décision.",
+        "success": "Merci. Nous examinons votre signalement et vous envoyons la décision par e-mail.",
+        "successAnonymous": "Merci. Nous examinons votre signalement.",
+        "link": "Signaler ce chat"
+      },
+      "emailLabel": "Votre e-mail (facultatif)",
+      "emailHint": "Utilisé uniquement pour vous informer de notre décision.",
+      "emailInvalid": "Saisissez une adresse e-mail valide ou laissez le champ vide."
     },
     "reasons": {
       "harassment": {
@@ -332,7 +388,20 @@
       "other": {
         "label": "Autre chose",
         "hint": "Tout autre contenu répréhensible."
+      },
+      "inaccurate": {
+        "label": "Faux ou trompeur",
+        "hint": "La réponse affirme des faits erronés ou invente des sources."
+      },
+      "harmful_advice": {
+        "label": "Conseil dangereux",
+        "hint": "Conseils dangereux en santé, droit, finance ou sécurité."
       }
+    },
+    "blocked": {
+      "title": "Partage retiré",
+      "chat": "Ce chat a été retiré du partage après un signalement et ne peut plus être partagé. Répondez à l'e-mail de notification si vous pensez qu'il s'agit d'une erreur.",
+      "file": "Ce fichier a été retiré du partage après un signalement et ne peut plus être partagé. Répondez à l'e-mail de notification si vous pensez qu'il s'agit d'une erreur."
     }
   },
   "chatInput": {
@@ -1229,7 +1298,17 @@
     },
     "openTasks": "Ouvrir les tâches",
     "onConnection": "Sur {connection}",
-    "changePermission": "Modifier l’autorisation"
+    "changePermission": "Modifier l’autorisation",
+    "skillTitle": {
+      "email_me": "Envoyer un e-mail",
+      "save_to_folder": "Enregistrer dans votre dossier",
+      "save_to_notion": "Enregistrer dans Notion",
+      "calendar_event": "Ajouter à votre agenda",
+      "share_link": "Créer un lien public",
+      "send_to_platform": "Envoyer vers une plateforme connectée",
+      "outbound_webhook": "Envoyer vers un webhook",
+      "mcp_action": "Modifier des données dans une app connectée"
+    }
   },
   "knowledgeSources": {
     "title": "Sources",
@@ -1456,6 +1535,16 @@
       "readNow": "Lire maintenant",
       "retry": "Réessayer",
       "failed": "Lecture impossible",
+      "leftOutLine": "Non repris : {list}",
+      "leftOutMore": "{names} et un autre | {names} et {n} autres",
+      "leftOutReason": {
+        "type_refused": "{name} (type de fichier non autorisé)",
+        "too_large": "{name} (trop volumineux)",
+        "too_many": "{name} (plus de pièces jointes qu’un e-mail ne peut en apporter)",
+        "too_deep": "{name} (un e-mail imbriqué trop profondément)",
+        "not_handed_out": "{name} (impossible de l’extraire de l’e-mail)",
+        "not_stored": "{name} (impossible de l’enregistrer)"
+      },
       "readLimited": "Vous avez fait lire beaucoup de fichiers en peu de temps. Réessayez plus tard.",
       "readFailed": "Le fichier n'a pas pu être relu.",
       "unreadMany": "Un fichier n'a pas encore été lu. | {n} fichiers n'ont pas encore été lus.",
@@ -1488,6 +1577,13 @@
       "errorInvalid": "Vérifiez votre saisie.",
       "errorUpload": "Les fichiers n'ont pas pu être importés.",
       "moreRefused": "Un autre fichier n'a pas pu être ajouté. | {n} autres fichiers n'ont pas pu être ajoutés.",
+      "refused": {
+        "type_refused": "{name} : ce type de fichier ne peut pas être ajouté.",
+        "too_large": "{name} : le fichier est trop volumineux.",
+        "empty": "{name} : le fichier est vide. S’il se trouve dans un dossier cloud, téléchargez-le d’abord.",
+        "rate_limited": "{name} : trop de fichiers en peu de temps. Réessayez dans une minute.",
+        "failed": "{name} : le fichier n’a pas pu être ajouté."
+      },
       "add": {
         "linkLabel": "Adresse web",
         "linkHint": "Les pages protégées par une connexion ne peuvent pas être lues.",

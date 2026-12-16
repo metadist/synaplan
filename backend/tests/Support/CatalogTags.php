@@ -13,25 +13,25 @@ use App\Model\ModelCatalog;
  * database: the catalog a release ships, the tags an import writes, and
  * the tags an admin can give a row by hand.
  *
- * The seat rule gives a class to chat rows and vision rows. A test of the
+ * The seat rule gives a plan to chat rows and vision rows. A test of the
  * rule walks every other tag with this list, so a tag that is added later
  * is tested without anyone remembering to add it.
  */
 final class CatalogTags
 {
-    /** The tags the seat rule gives a class. */
-    private const WITH_A_CLASS = ['chat', 'pic2text'];
+    /** The tags the seat rule gives a plan. */
+    private const WITH_A_PLAN = ['chat', 'pic2text'];
 
     /**
-     * The tags of the catalog in code that have no class.
+     * The tags of the catalog in code that have no plan.
      *
      * @return list<string>
      */
-    public static function ofTheCatalogWithoutAClass(): array
+    public static function ofTheCatalogWithoutAPlan(): array
     {
         $tags = array_map(static fn (array $row): string => strtolower((string) $row['tag']), ModelCatalog::all());
 
-        return array_values(array_diff(array_unique($tags), self::WITH_A_CLASS));
+        return array_values(array_diff(array_unique($tags), self::WITH_A_PLAN));
     }
 
     /**
@@ -45,7 +45,7 @@ final class CatalogTags
         $byHand = (new \ReflectionClassConstant(AdminModelCreateRequest::class, 'ALLOWED_TAGS'))->getValue();
         $tags = array_merge(ModelImportApplier::ALLOWED_TAGS, is_array($byHand) ? $byHand : []);
 
-        return array_values(array_diff(array_unique($tags), self::WITH_A_CLASS, self::ofTheCatalogWithoutAClass()));
+        return array_values(array_diff(array_unique($tags), self::WITH_A_PLAN, self::ofTheCatalogWithoutAPlan()));
     }
 
     /**
@@ -69,7 +69,7 @@ final class CatalogTags
     {
         return array_keys(array_filter(
             ModelCatalog::CAPABILITY_TAGS,
-            static fn (string $tag): bool => in_array($tag, self::WITH_A_CLASS, true),
+            static fn (string $tag): bool => in_array($tag, self::WITH_A_PLAN, true),
         ));
     }
 }

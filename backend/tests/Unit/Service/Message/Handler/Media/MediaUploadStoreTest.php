@@ -98,6 +98,8 @@ final class MediaUploadStoreTest extends TestCase
         yield 'a local suffix' => ['https://synaplan.test', false];
         yield 'a private address' => ['http://192.168.1.20', false];
         yield 'loopback IPv6' => ['http://[::1]:8000', false];
+        yield 'a docker service name' => ['http://backend:8000', false];
+        yield 'a public IPv6 address' => ['http://[2001:4860:4860::8888]', true];
     }
 
     private function store(string $fetched = '', bool $fetchFails = false, string $publicBaseUrl = 'https://app.example.com'): MediaUploadStore

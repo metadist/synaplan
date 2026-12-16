@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\AI\Provider\Concerns;
 
+use App\AI\Messages\AnthropicJsonSchemaNormalizer;
 use App\AI\Tool\CatalogToolUse;
 
 /**
@@ -39,7 +40,7 @@ trait ChatCompletionsToolSupport
     protected function applyChatCompletionsToolOptions(array $request, array $options): array
     {
         if (isset($options['tools']) && is_array($options['tools'])) {
-            $request['tools'] = $options['tools'];
+            $request['tools'] = array_map(self::withObjectSchema(...), $options['tools']);
         }
         if (array_key_exists('tool_choice', $options)) {
             $request['tool_choice'] = $options['tool_choice'];
@@ -49,6 +50,20 @@ trait ChatCompletionsToolSupport
         }
 
         return $request;
+    }
+
+    /**
+     * A tool without parameters is declared in PHP as `'properties' => []`,
+     * which JSON writes as a list. Some hosts behind a router then fail the
+     * whole request instead of reading it as an empty object.
+     */
+    private static function withObjectSchema(mixed $tool): mixed
+    {
+        if (is_array($tool) && is_array($tool['function']['parameters'] ?? null)) {
+            $tool['function']['parameters'] = (new AnthropicJsonSchemaNormalizer())->normalizeSchema($tool['function']['parameters']);
+        }
+
+        return $tool;
     }
 
     /**
