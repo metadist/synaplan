@@ -43,14 +43,19 @@ vi.mock('@/services/api/nativeRuntime', () => ({
   isNativeApp: () => native.app,
 }))
 
-vi.mock('@/services/authService', () => ({
-  authService: { getCurrentUser: vi.fn().mockResolvedValue({ id: 1 }) },
+const { getCurrentUser, refreshToken, handleOAuthCallback, refreshUser } = vi.hoisted(() => ({
+  getCurrentUser: vi.fn(),
+  refreshToken: vi.fn(),
+  handleOAuthCallback: vi.fn(),
+  refreshUser: vi.fn(),
 }))
 
-vi.mock('@/services/sessionHint', () => ({ setSessionHint: vi.fn() }))
+vi.mock('@/services/authService', () => ({
+  authService: { getCurrentUser, refreshToken },
+}))
 
 vi.mock('@/stores/auth', () => ({
-  useAuthStore: () => ({ refreshUser: vi.fn().mockResolvedValue(undefined) }),
+  useAuthStore: () => ({ refreshUser, handleOAuthCallback }),
 }))
 
 vi.mock('@/stores/config', () => ({
@@ -244,6 +249,97 @@ describe('Welcome page', () => {
   beforeEach(() => {
     current.route.query = { plan: 'PRO', session_id: 'cs_test_1' }
     getPlans.mockReset().mockResolvedValue({ plans: [] })
+    claim.mockReset()
+    replace.mockReset()
+    handleOAuthCallback.mockReset().mockResolvedValue(true)
+    getCurrentUser.mockReset().mockResolvedValue(null)
+    refreshToken.mockReset().mockResolvedValue(false)
+    refreshUser.mockReset().mockResolvedValue(undefined)
+  })
+
+  /** The answer of the claim for a payment Stripe has confirmed. */
+  function confirmed(status: 'ready' | 'existing', signedIn: boolean) {
+    return { status, plan: 'PRO', email: 'ada@example.com', signedIn, success: true }
+  }
+
+  it('signs the buyer in and opens the chat by itself', async () => {
+    vi.useFakeTimers()
+    claim.mockResolvedValue(confirmed('ready', true))
+    const page = mount(WelcomeView)
+    await flushPromises()
+
+    // The browser that paid was never signed in and holds no session hint:
+    // the session is taken over by the step that asks the server anyway.
+    expect(handleOAuthCallback).toHaveBeenCalledTimes(1)
+    expect(page.get('[data-testid="welcome-status"]').text()).toContain('Your PRO plan is active.')
+    expect(page.get('[data-testid="welcome-continuing"]').text()).toContain(
+      'Your chat opens in a moment.'
+    )
+    expect(replace).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(replace).toHaveBeenCalledWith('/')
+    page.unmount()
+    vi.useRealTimers()
+  })
+
+  it('points to the mailed link when the session cannot be taken over', async () => {
+    handleOAuthCallback.mockResolvedValue(false)
+    claim.mockResolvedValue(confirmed('ready', true))
+    const page = mount(WelcomeView)
+    await flushPromises()
+
+    expect(page.get('[data-testid="welcome-status"]').text()).toContain(
+      'Open the sign-in link we sent to ada@example.com'
+    )
+    expect(page.find('[data-testid="welcome-to-chat"]').exists()).toBe(false)
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('lets someone through who is already signed in with the address that paid', async () => {
+    // Like the real one: without a session hint it asks the server only when
+    // given retries. A buyer whose first visit left no hint has the cookies.
+    getCurrentUser.mockImplementation(async (retries = 0) =>
+      retries > 0 ? { id: 7, email: 'Ada@Example.com' } : null
+    )
+    claim.mockResolvedValue(confirmed('ready', false))
+    const page = mount(WelcomeView)
+    await flushPromises()
+
+    expect(page.get('[data-testid="welcome-status"]').text()).toContain('Your PRO plan is active.')
+    expect(refreshUser).toHaveBeenCalledTimes(1)
+    expect(handleOAuthCallback).not.toHaveBeenCalled()
+    page.unmount()
+  })
+
+  it('renews an expired session with the refresh cookie before falling back', async () => {
+    // No hint and an expired access token: the first ask finds nobody, the
+    // refresh cookie still works, and the second ask finds the buyer.
+    let renewed = false
+    refreshToken.mockImplementation(async () => (renewed = true))
+    getCurrentUser.mockImplementation(async (retries = 0) =>
+      retries > 0 && renewed ? { id: 7, email: 'ada@example.com' } : null
+    )
+    claim.mockResolvedValue(confirmed('ready', false))
+    const page = mount(WelcomeView)
+    await flushPromises()
+
+    expect(refreshToken).toHaveBeenCalledTimes(1)
+    expect(page.get('[data-testid="welcome-status"]').text()).toContain('Your PRO plan is active.')
+    page.unmount()
+  })
+
+  it('does not let another signed-in account through', async () => {
+    getCurrentUser.mockResolvedValue({ id: 8, email: 'bob@example.com' })
+    claim.mockResolvedValue(confirmed('existing', false))
+    const page = mount(WelcomeView)
+    await flushPromises()
+
+    expect(page.get('[data-testid="welcome-status"]').text()).toContain(
+      'This email already has a Synaplan account.'
+    )
+    expect(refreshUser).not.toHaveBeenCalled()
+    expect(page.find('[data-testid="welcome-to-chat"]').exists()).toBe(false)
   })
 
   it('says the plan is active once the payment is confirmed', async () => {
