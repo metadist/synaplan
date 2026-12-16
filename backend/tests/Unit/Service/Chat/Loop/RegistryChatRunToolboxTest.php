@@ -6,12 +6,14 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\AI\Messages\Tools\AnalyzeImageTool;
 use App\AI\Messages\Tools\KnowledgeSearchTool;
+use App\AI\Messages\Tools\WebFetchTool;
 use App\Entity\Approval;
 use App\Entity\Chat;
 use App\Entity\User;
 use App\Repository\ApprovalRepository;
 use App\Repository\ChatFileRepository;
 use App\Repository\ChatMessageSearchRepository;
+use App\Repository\ConfigRepository;
 use App\Service\Chat\GuestSessionService;
 use App\Service\Chat\Loop\ChatRunAccount;
 use App\Service\Chat\Loop\ChatRunActions;
@@ -34,6 +36,7 @@ use App\Service\Chat\Loop\ConnectedToolCatalog;
 use App\Service\Chat\Loop\RegistryChatRunToolbox;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Project\Table\TableCounter;
 use App\Service\Project\Table\TableFileCounts;
@@ -176,6 +179,24 @@ final class RegistryChatRunToolboxTest extends TestCase
         $result = $toolbox->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'code_run', 'args' => []]);
 
         self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $result->text);
+    }
+
+    /** "Fetch web pages" off: a run searches the web but reads no page by its address. */
+    public function testAPageIsReadByItsAddressOnlyWhileFetchingWebPagesIsOn(): void
+    {
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::once())->method('invoke')->willReturn(new ToolOutcome(ToolOutcomeKind::Done, 'page'));
+        $fetch = [self::descriptor(WebFetchTool::NAME, ToolSource::Builtin)];
+        $names = static fn (RegistryChatRunToolbox $toolbox, ChatRunScope $scope): array => array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($scope));
+        $call = ['id' => 'c1', 'name' => WebFetchTool::NAME, 'args' => ['url' => 'https://example.com']];
+
+        $off = $this->toolbox(registry: true, invoker: $invoker, extra: $fetch, readsPages: false);
+        self::assertSame(['web_search', ConnectedToolCatalog::NAME, ...self::PERSONAL], $names($off, $this->scope()));
+        self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $off->run($this->scope(), $this->state(), $call)->text);
+
+        $on = $this->toolbox(registry: true, invoker: $invoker, extra: $fetch);
+        self::assertContains(WebFetchTool::NAME, $names($on, $this->scope()));
+        self::assertSame('page', $on->run($this->scope(), $this->state(), $call)->text);
     }
 
     public function testAnIncognitoRunGetsOnlyTheWebAndItsOwnFiles(): void
@@ -361,7 +382,7 @@ final class RegistryChatRunToolboxTest extends TestCase
     /**
      * @param list<ToolDescriptor> $extra
      */
-    private function toolbox(bool $registry, ?KnowledgeSearchTool $knowledge = null, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null, array $extra = [], bool $own = true, ?ChatRunActions $actions = null, ?ChatRunBudget $budget = null): RegistryChatRunToolbox
+    private function toolbox(bool $registry, ?KnowledgeSearchTool $knowledge = null, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null, array $extra = [], bool $own = true, ?ChatRunActions $actions = null, ?ChatRunBudget $budget = null, bool $readsPages = true): RegistryChatRunToolbox
     {
         $gateway = $this->createStub(MessagesGatewayConfig::class);
         $gateway->method('webFetchMaxPerTurn')->willReturn(3);
@@ -393,7 +414,17 @@ final class RegistryChatRunToolboxTest extends TestCase
             ),
             $actions ?? $this->createStub(ChatRunActions::class),
             $this->createStub(ChatRunAccount::class),
+            self::routing($readsPages),
         );
+    }
+
+    /** MULTITASK.URL_FETCH_ENABLED as the person's config reads it. */
+    private static function routing(bool $readsPages): MultitaskRoutingConfig
+    {
+        $config = self::createStub(ConfigRepository::class);
+        $config->method('getValue')->willReturnCallback(static fn (int $userId, string $group, string $key): ?string => MultitaskRoutingConfig::KEY_URL_FETCH_ENABLED === $key ? ($readsPages ? '1' : '0') : null);
+
+        return new MultitaskRoutingConfig($config);
     }
 
     private static function descriptor(string $name, ToolSource $source): ToolDescriptor

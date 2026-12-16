@@ -47,7 +47,8 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /**
  * What a person sets for each tool of an MCP connection (Auto, Approve or
- * Block) holds on every path that calls it: a Hub call with an API key
+ * Block), and the switches that allow reading from and acting through
+ * connected tools, hold on every path that calls it: a Hub call with an API key
  * (`/mcp` relays to the same service), a step of the chat's plan, a Saved
  * Task step, a web chat turn on the chat loop, and the worker that runs a
  * call once it is approved. The
@@ -300,14 +301,46 @@ final class McpToolPermissionsEnforcedTest extends WebTestCase
         self::assertSame([self::READ, self::READ], $this->calls->getArrayCopy(), 'switched on again, the same steps call the server');
     }
 
-    public function testSwitchingTheMcpClientOffAfterTheApprovalStopsTheCall(): void
+    /**
+     * "Read from connected tools" (MULTITASK.MCP_FETCH_ENABLED) and "Act
+     * through connected tools" (MCP_ACTION_ENABLED) hold on every path: with
+     * one off, no path makes that kind of call, the other kind still runs, and
+     * switched on again the call runs.
+     */
+    #[TestWith([MultitaskRoutingConfig::KEY_MCP_FETCH_ENABLED, Capability::McpFetch, self::READ, self::WRITE])]
+    #[TestWith([MultitaskRoutingConfig::KEY_MCP_ACTION_ENABLED, Capability::McpAction, self::WRITE, self::READ])]
+    public function testWithReadingOrActingOffNoPathMakesThatKindOfCall(string $switch, Capability $capability, string $refused, string $other): void
+    {
+        $this->setSwitch(MultitaskRoutingConfig::CONFIG_GROUP, $switch, '0');
+
+        self::assertSame('not_found', $this->viaHub($refused), 'the Hub does not offer it');
+        self::assertFalse($this->viaChatStep($capability, $refused)->isSuccessful());
+        $this->viaToolStep($refused);
+        self::assertNull($this->viaLoop($refused), 'a web chat turn does not offer it');
+        self::assertSame([], $this->calls->getArrayCopy(), 'no path calls the server: Hub, plan step, Saved Task step, web chat turn');
+
+        self::assertNull($this->viaLoop($other));
+        self::assertSame([$other], $this->calls->getArrayCopy(), 'the other kind of call still runs');
+
+        $this->setSwitch(MultitaskRoutingConfig::CONFIG_GROUP, $switch, '1');
+        self::assertNull($this->viaLoop($refused));
+        self::assertSame([$other, $refused], $this->calls->getArrayCopy(), 'switched on again, the web chat turn makes the call');
+    }
+
+    /**
+     * Turned off between the approval and the call, the MCP client switch and
+     * "Act through connected tools" each stop the approved write.
+     */
+    #[TestWith([McpClientConfig::CONFIG_GROUP, McpClientConfig::KEY_CLIENT_ENABLED])]
+    #[TestWith([MultitaskRoutingConfig::CONFIG_GROUP, MultitaskRoutingConfig::KEY_MCP_ACTION_ENABLED])]
+    public function testSwitchingOffAfterTheApprovalStopsTheCall(string $group, string $switch): void
     {
         $this->permissions([self::READ => 'approve', self::WRITE => 'approve']);
         $loop = $this->viaLoop(self::WRITE, 'Meeting moved');
         self::assertNotNull($loop, 'the web chat turn waits for the person');
         $this->decide($loop, 'approve');
 
-        $this->clientSwitch('0');
+        $this->setSwitch($group, $switch, '0');
         $this->runWorker();
 
         self::assertSame(Approval::STATUS_FAILED, $this->approvalStatus($loop), 'the card says the approved call did not run');
@@ -316,7 +349,13 @@ final class McpToolPermissionsEnforcedTest extends WebTestCase
 
     private function clientSwitch(string $value): void
     {
-        $this->config()->setValue($this->ownerId, McpClientConfig::CONFIG_GROUP, McpClientConfig::KEY_CLIENT_ENABLED, $value);
+        $this->setSwitch(McpClientConfig::CONFIG_GROUP, McpClientConfig::KEY_CLIENT_ENABLED, $value);
+    }
+
+    /** The owner's own row of a switch, read fresh by the next request. */
+    private function setSwitch(string $group, string $key, string $value): void
+    {
+        $this->config()->setValue($this->ownerId, $group, $key, $value);
         static::getContainer()->get(LayeredConfigResolver::class)->reset();
     }
 

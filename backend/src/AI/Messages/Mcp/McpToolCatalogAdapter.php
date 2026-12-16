@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\AI\Messages\Mcp;
 
+use App\Service\Mcp\McpToolAnnotations;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Mcp\Permissions\McpToolPermissions;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Tool\Policy\PolicyOutcome;
 
 /**
@@ -38,12 +40,17 @@ final readonly class McpToolCatalogAdapter
     public function __construct(
         private McpToolRegistry $toolRegistry,
         private McpToolPermissions $permissions = new McpToolPermissions(),
+        private ?MultitaskRoutingConfig $routing = null,
     ) {
     }
 
     /**
      * Build a deterministic Anthropic tools list + reverse dispatch map.
      * Sorted by namespaced name so the cache prefix is session-stable.
+     * A tool that changes nothing is listed only while the person may read
+     * from connected tools, any other only while they may act through them
+     * (`MULTITASK.MCP_FETCH_ENABLED`, `MCP_ACTION_ENABLED`), as the tool
+     * registry offers them ({@see \App\Service\Tool\Source\McpClientToolSource}).
      *
      * @return CatalogSnapshot
      */
@@ -51,6 +58,11 @@ final readonly class McpToolCatalogAdapter
     {
         /** @var array<string, array{tool: AnthropicTool, dispatch: DispatchEntry}> $byName */
         $byName = [];
+        $reads = $this->routing?->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_FETCH_ENABLED, $userId, false) ?? true;
+        $acts = $this->routing?->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_ACTION_ENABLED, $userId, false) ?? true;
+        if (!$reads && !$acts) {
+            return ['tools' => [], 'dispatch' => []];
+        }
 
         foreach ($this->toolRegistry->catalogForUser($userId) as $entry) {
             $server = $entry['server'];
@@ -61,6 +73,9 @@ final readonly class McpToolCatalogAdapter
 
             foreach ($entry['tools'] as $tool) {
                 if (!$includeMutating && $this->isMutatingTool($tool['annotations'])) {
+                    continue;
+                }
+                if (!(McpToolAnnotations::changesSomething($tool['annotations']) ? $acts : $reads)) {
                     continue;
                 }
                 if (PolicyOutcome::Block === $this->permissions->outcomeForTool($server, $tool)) {

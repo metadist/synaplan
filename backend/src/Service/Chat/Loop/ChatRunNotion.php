@@ -11,6 +11,7 @@ use App\Service\Mcp\McpClientException;
 use App\Service\Mcp\Notion\NotionActionException;
 use App\Service\Mcp\Notion\NotionFileUpload;
 use App\Service\Mcp\Notion\NotionGateway;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Tool\ToolDescriptor;
 use Psr\Log\LoggerInterface;
 
@@ -19,6 +20,8 @@ use Psr\Log\LoggerInterface;
  * page the person names by link. It writes only with the person's own
  * Notion connection, and the connection's own rule for create-pages
  * decides (run, ask first, or blocked), as for every Notion tool (§0 #187).
+ * Offered only while the person may act through connected tools
+ * (`MULTITASK.MCP_ACTION_ENABLED`), as the planner's Notion step.
  */
 final readonly class ChatRunNotion
 {
@@ -45,12 +48,21 @@ final readonly class ChatRunNotion
         private ConversationFileCatalog $catalog,
         private ChatRunSendGate $gate,
         private LoggerInterface $logger,
+        private MultitaskRoutingConfig $routing,
     ) {
     }
 
-    /** @return array<string, mixed> */
-    public function declaration(ChatRunScope $scope): array
+    public function offered(ChatRunScope $scope): bool
     {
+        return $this->routing->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_ACTION_ENABLED, (int) $scope->user->getId(), false);
+    }
+
+    /** @return array<string, mixed>|null null while the person may not act through connected tools */
+    public function declaration(ChatRunScope $scope): ?array
+    {
+        if (!$this->offered($scope)) {
+            return null;
+        }
         $connected = null !== $this->notion->writable((int) $scope->user->getId());
 
         return [
@@ -77,6 +89,13 @@ final readonly class ChatRunNotion
     /** @param array<string, mixed> $args */
     public function run(ChatRunScope $scope, ChatRunState $state, array $args, ?int $approvalId = null): ChatToolResult
     {
+        if (!$this->offered($scope)) {
+            // Switched off since the model was offered the tool, or since the
+            // person approved the call: the card says it did not run.
+            $this->gate->gone($approvalId);
+
+            return ChatToolResult::failed(self::NOT_AVAILABLE);
+        }
         $userId = (int) $scope->user->getId();
         $server = $this->notion->writable($userId);
         if (null === $server) {
@@ -108,6 +127,8 @@ final readonly class ChatRunNotion
 
         $descriptor = $this->gate->descriptor($userId, $tool);
         if (!$descriptor instanceof ToolDescriptor) {
+            $this->gate->gone($approvalId);
+
             return ChatToolResult::failed(self::NOT_AVAILABLE);
         }
         // The page goes in as its link: an approval stores its arguments with

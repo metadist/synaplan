@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Chat\Loop;
 
+use App\Entity\Approval;
 use App\Entity\File;
 use App\Entity\McpServerConfig;
 use App\Repository\ApprovalRepository;
+use App\Repository\ConfigRepository;
 use App\Service\Chat\Loop\ChatRunNotion;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\Mcp\Notion\NotionActionException;
 use App\Service\Mcp\Notion\NotionFileUpload;
 use App\Service\Mcp\Notion\NotionGateway;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Tool\ApprovalArgsRedactor;
 use App\Service\Tool\Execution\ToolInvocation;
 use App\Service\Tool\Execution\ToolInvoker;
@@ -96,6 +99,29 @@ final class ChatRunNotionTest extends TestCase
         self::assertSame(ChatRunNotion::NO_NOTION, $result->text);
     }
 
+    /**
+     * "Act through connected tools" off: the tool is not offered, and a call
+     * the person approved before does not run and its card says so.
+     */
+    public function testWhileActingThroughConnectedToolsIsOffNothingIsOfferedOrSaved(): void
+    {
+        $notion = $this->createMock(NotionGateway::class);
+        $notion->expects(self::never())->method('call');
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+        $approvals = $this->approved(self::TOOL, ['page' => NotionGateway::pageUrl(self::PAGE_ID), 'title' => 'Plan', 'content' => 'x']);
+        $tool = $this->tool(notion: $notion, invoker: $invoker, approvals: $approvals, acts: false);
+
+        self::assertFalse($tool->offered($this->scope()));
+        self::assertNull($tool->declaration($this->scope()));
+        $result = $tool->run($this->scope(), $this->state(), ['page' => self::PAGE, 'title' => 'Plan', 'content' => 'x'], 91);
+
+        self::assertTrue($result->failed);
+        self::assertSame(ChatRunNotion::NOT_AVAILABLE, $result->text);
+        self::assertSame(Approval::STATUS_FAILED, $approvals->find(91)?->getStatus());
+        self::assertNotNull($this->tool()->declaration($this->scope()), 'switched on, the tool is offered');
+    }
+
     /** @return iterable<string, array{array<string, mixed>, string}> */
     public static function refused(): iterable
     {
@@ -119,7 +145,7 @@ final class ChatRunNotionTest extends TestCase
         self::assertSame($expected, $result->text);
     }
 
-    private function tool(?NotionGateway $notion = null, ?NotionFileUpload $upload = null, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null): ChatRunNotion
+    private function tool(?NotionGateway $notion = null, ?NotionFileUpload $upload = null, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null, bool $acts = true): ChatRunNotion
     {
         if (null === $notion) {
             $notion = $this->createStub(NotionGateway::class);
@@ -136,6 +162,16 @@ final class ChatRunNotionTest extends TestCase
             $catalog,
             $this->gate(self::TOOL, $invoker, $approvals),
             new NullLogger(),
+            self::routing($acts),
         );
+    }
+
+    /** MULTITASK.MCP_ACTION_ENABLED as the person's config reads it. */
+    private static function routing(bool $acts): MultitaskRoutingConfig
+    {
+        $config = self::createStub(ConfigRepository::class);
+        $config->method('getValue')->willReturnCallback(static fn (int $userId, string $group, string $key): ?string => MultitaskRoutingConfig::KEY_MCP_ACTION_ENABLED === $key ? ($acts ? '1' : '0') : null);
+
+        return new MultitaskRoutingConfig($config);
     }
 }

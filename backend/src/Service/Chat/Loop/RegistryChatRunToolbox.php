@@ -7,6 +7,7 @@ namespace App\Service\Chat\Loop;
 use App\AI\Messages\Tools\KnowledgeSearchTool;
 use App\AI\Messages\Tools\WebFetchTool;
 use App\AI\Messages\Tools\WebSearchTool;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Tool\Execution\GateRequest;
 use App\Service\Tool\Execution\ToolCaller;
 use App\Service\Tool\Execution\ToolChannel;
@@ -24,7 +25,10 @@ use App\Service\Tool\ToolSource;
  *
  * From the registry: web search, reading a page, and the person's own HTTP
  * and MCP tools, each through {@see ToolInvoker}, so the approval policy
- * applies as everywhere else. A web result takes the room the run's model
+ * applies as everywhere else. A page is read by its address only while the
+ * person may fetch web pages (`MULTITASK.URL_FETCH_ENABLED`); which MCP
+ * tools there are, the read and act switches decide at their source
+ * ({@see \App\Service\Tool\Source\McpClientToolSource}). A web result takes the room the run's model
  * and budget allow ({@see ChatRunWebPages}). The person's own tools are declared by name
  * only until the model opens them ({@see ConnectedToolCatalog}). Tools that read their folder or file from the
  * HTTP request, document tools and server-side code are not offered: a run
@@ -59,6 +63,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         private ChatRunLookups $lookups,
         private ChatRunActions $actions,
         private ChatRunAccount $account,
+        private MultitaskRoutingConfig $routing,
     ) {
     }
 
@@ -204,10 +209,14 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         if (!$this->toolsConfig->isRegistryEnabled($userId)) {
             return [];
         }
+        $readsPages = $this->routing->isFeatureEnabled(MultitaskRoutingConfig::KEY_URL_FETCH_ENABLED, $userId, true);
         $out = [];
         foreach ($this->registry->forUser($userId) as $descriptor) {
             $wire = self::wire($descriptor->callName());
             if ($scope->isAccountFree() && ToolSource::Builtin !== $descriptor->source) {
+                continue;
+            }
+            if (!$readsPages && ToolSource::Builtin === $descriptor->source && WebFetchTool::NAME === $descriptor->name) {
                 continue;
             }
             if (self::allowed($descriptor) && !\in_array($wire, self::RESERVED, true) && !isset($out[$wire])) {
