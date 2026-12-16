@@ -170,6 +170,29 @@ final class PlanFrontierModelsTest extends TestCase
         self::assertContains('Seat rule pro-model', $plans->namesFor('PRO'));
     }
 
+    public function testAPulledOllamaModelIsNamedWhileTheDefaultOllamaModelIsNotPulled(): void
+    {
+        // Ollama is marked unavailable because its default chat model is not pulled;
+        // the check of each model still finds the one that is.
+        $readiness = $this->createStub(ChatReadinessService::class);
+        $readiness->method('providerAvailability')->willReturn([self::LAB => true, 'ollama' => false]);
+        $readiness->method('modelAvailability')->willReturnCallback(
+            static fn (string $service, string $providerId): array => 'gpt-oss:120b' === $providerId
+                ? ['available' => true, 'reason' => null]
+                : ['available' => false, 'reason' => 'not_pulled']
+        );
+        $models = $this->createStub(ModelRepository::class);
+        $models->method('findActiveByTag')->willReturn([
+            self::modelRow('gpt-oss:120b', service: 'Ollama'),
+            self::modelRow('llama-default', service: 'Ollama'),
+        ]);
+        $policy = $this->seatModelPolicy(stored: [BillingSetting::FRONTIER_SERVICES->value => self::LAB.',ollama']);
+
+        $plans = new PlanFrontierModels($policy, $models, $readiness);
+
+        self::assertSame(['Seat rule gpt-oss:120b'], $plans->namesFor('PRO'));
+    }
+
     public function testAModelWithTwoChatRowsIsNamedOnce(): void
     {
         $plans = $this->planFrontierModels([
