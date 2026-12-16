@@ -476,7 +476,7 @@
           <KnowledgeSources
             v-if="role === 'assistant' && ragSources && ragSources.length > 0"
             :sources="ragSources"
-            :answer="answerText"
+            :answer="searchResults?.length ? '' : artifactSource"
           />
 
           <!-- Web Search Results Carousel (AFTER content) -->
@@ -1899,6 +1899,8 @@ const showUserBubble = computed(
 const editDraft = ref('')
 const openArtifact = ref<ChatArtifact | null>(null)
 
+// The answer text. The source list reads its citations from it; with web
+// results in the same answer, [1] may be a web page, so it gets none.
 const artifactSource = computed(() =>
   props.parts
     .filter((part) => part.type === 'text')
@@ -2120,25 +2122,11 @@ const showModelDetails = (modelType?: 'chat' | 'sorting' | 'audio' | 'voice') =>
   }
 }
 
-// The answer text, so the source list can show what it cites first.
-const answerText = computed(() =>
-  props.parts
-    .filter((p) => p.type === 'text')
-    .map((p) => p.content || '')
-    .join('\n')
-)
-
 // Handle retry for rate-limited messages
 const handleRetry = () => {
   if (props.canRewrite === false) return
-  // Extract text content from message
-  const textContent = props.parts
-    .filter((p) => p.type === 'text')
-    .map((p) => p.content || '')
-    .join('\n')
-
-  if (textContent) {
-    emit('retry', textContent)
+  if (artifactSource.value) {
+    emit('retry', artifactSource.value)
   }
 }
 

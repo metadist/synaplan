@@ -6,6 +6,7 @@ import MessageText from '@/components/MessageText.vue'
 import { httpClient } from '@/services/api/httpClient'
 import { GetApiRagChunkResponseSchema } from '@/generated/api-schemas'
 import type { RagSourceRef } from '@/stores/history'
+import { citedSourceNumbers } from '@/utils/citationLinks'
 
 const props = withDefaults(
   defineProps<{
@@ -24,27 +25,29 @@ const loading = ref(false)
 const failed = ref(false)
 const showAll = ref(false)
 
-// Numbers the answer cites, as [3], [3][18] or [3, 18].
-const citedNumbers = computed(() => {
-  const numbers = new Set<number>()
-  for (const match of props.answer.matchAll(/\[(\d+(?:\s*[,;]\s*\d+)*)\]/g)) {
-    for (const part of match[1].split(/[,;]/)) {
-      numbers.add(Number(part.trim()))
-    }
-  }
-  return numbers
-})
-
-const cited = computed(() => props.sources.filter((source) => citedNumbers.value.has(source.n)))
+const citedNumbers = computed(() =>
+  citedSourceNumbers(props.answer, Math.max(0, ...props.sources.map((source) => source.n)))
+)
 
 // An answer that cites none of its sources keeps the whole list in view.
-const primary = computed(() => (cited.value.length > 0 ? cited.value : props.sources))
+const cited = computed(() => props.sources.filter((source) => citedNumbers.value.has(source.n)))
 const others = computed(() =>
   cited.value.length > 0 ? props.sources.filter((source) => !citedNumbers.value.has(source.n)) : []
 )
-const visible = computed(() =>
-  showAll.value ? [...primary.value, ...others.value] : primary.value
-)
+const visible = computed(() => {
+  if (cited.value.length === 0) return props.sources
+  return showAll.value ? [...cited.value, ...others.value] : cited.value
+})
+
+// Folding the list away closes a passage that is open in the folded part.
+const toggleOthers = () => {
+  showAll.value = !showAll.value
+  if (!showAll.value && others.value.some((source) => source.chunkId === openId.value)) {
+    openId.value = null
+    passage.value = ''
+    failed.value = false
+  }
+}
 
 const toggle = async (source: RagSourceRef) => {
   if (openId.value === source.chunkId) {
@@ -129,7 +132,7 @@ const toggle = async (source: RagSourceRef) => {
       class="btn-secondary inline-flex items-center px-3 py-2 rounded-xl text-xs font-medium"
       :aria-expanded="showAll"
       data-testid="knowledge-sources-more"
-      @click="showAll = !showAll"
+      @click="toggleOthers"
     >
       {{
         showAll

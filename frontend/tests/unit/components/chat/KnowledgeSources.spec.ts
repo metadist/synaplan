@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import KnowledgeSources from '@/components/chat/KnowledgeSources.vue'
 import chat from '@/i18n/locales/en/chat.json'
@@ -61,6 +61,32 @@ describe('KnowledgeSources', () => {
     const wrapper = mountSources('Only [1], [2] and [3] matter.')
 
     expect(wrapper.get('[data-testid="knowledge-sources-more"]').text()).toBe('1 more source')
+  })
+
+  it('closes a passage that folding the list hides', async () => {
+    const wrapper = mount(KnowledgeSources, {
+      props: { sources, answer: 'Only [3].', loadPassage: async () => 'The folded passage' },
+      global: {
+        plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: chat } })],
+        stubs: {
+          MessageText: { props: ['content'], template: '<p>{{ content }}</p>' },
+          RouterLink: true,
+        },
+      },
+    })
+    const more = wrapper.get('[data-testid="knowledge-sources-more"]')
+
+    await more.trigger('click')
+    await wrapper.findAll('[data-testid="knowledge-source-open"]')[1].trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="knowledge-source-passage"]').text()).toBe(
+      'The folded passage'
+    )
+
+    await more.trigger('click')
+    await more.trigger('click')
+
+    expect(wrapper.find('[data-testid="knowledge-source-passage"]').exists()).toBe(false)
   })
 
   it('keeps every source in view when the answer cites none of them', () => {
