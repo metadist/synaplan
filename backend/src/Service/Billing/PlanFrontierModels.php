@@ -15,9 +15,9 @@ use Symfony\Contracts\Service\ResetInterface;
  * models of the frontier services that a person can pick, that this
  * installation can run and that the level reaches ({@see SeatModelPolicy}).
  * A model runs when its service is a provider this installation has and has
- * set up, and the provider has the model (a local model must be pulled). A
- * service no provider answers for is named on no card, though the picker
- * lists its rows. The models of every other service are
+ * set up, and the provider has the model (a local model must be pulled; for
+ * Ollama that alone decides). A service no provider answers for is named on
+ * no card, though the picker lists its rows. The models of every other service are
  * in every plan, so a plan is told apart by these.
  *
  * The names come in the order a card shows them ({@see cardOrder()}): the
@@ -32,6 +32,9 @@ use Symfony\Contracts\Service\ResetInterface;
 final class PlanFrontierModels implements ResetInterface
 {
     private const CHAT_TAG = 'chat';
+
+    /** The local provider, whose availability is decided per model. */
+    private const OLLAMA = 'ollama';
 
     /** @var list<Model>|null the selectable, runnable chat rows of the frontier services */
     private ?array $rows = null;
@@ -107,6 +110,24 @@ final class PlanFrontierModels implements ResetInterface
         return [...$newest, ...$older];
     }
 
+    /**
+     * Whether a provider of this installation answers for the service. A
+     * service no provider answers for runs nothing. Ollama is a provider
+     * even when it is marked unavailable: it is marked so when its default
+     * chat model is not pulled, and another pulled model still runs, which
+     * the check of the model decides.
+     *
+     * @param array<string, bool> $availability provider → set up
+     */
+    private static function providerRuns(string $provider, array $availability): bool
+    {
+        if (!array_key_exists($provider, $availability)) {
+            return false;
+        }
+
+        return self::OLLAMA === $provider || $availability[$provider];
+    }
+
     /** The name without its version numbers, in lower case and single spaces. */
     private static function familyOf(string $name): string
     {
@@ -124,7 +145,7 @@ final class PlanFrontierModels implements ResetInterface
                 $this->models->findActiveByTag(self::CHAT_TAG),
                 fn (Model $model): bool => 1 === $model->getSelectable()
                     && null !== $this->policy->planOf($model)
-                    && true === ($availability[ModelCatalog::normalizeProvider($model->getService())] ?? false)
+                    && self::providerRuns(ModelCatalog::normalizeProvider($model->getService()), $availability)
                     && $this->readiness->modelAvailability($model->getService(), $model->getProviderId(), $availability)['available'],
             ));
         }
