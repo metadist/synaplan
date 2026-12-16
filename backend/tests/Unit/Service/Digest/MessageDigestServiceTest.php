@@ -422,6 +422,32 @@ final class MessageDigestServiceTest extends TestCase
         self::assertStringNotContainsString('Return []', $userPrompt);
     }
 
+    public function testDigestInputHoldsTheAnswerNotItsReasoning(): void
+    {
+        $this->digestRepository->method('findDigestedMessageIds')->willReturn([]);
+        $this->digestRepository->method('findTitlesForChats')->willReturn([]);
+
+        $userPrompt = null;
+        $this->aiFacade->method('chat')->willReturnCallback(
+            function (array $messages) use (&$userPrompt): array {
+                $userPrompt = end($messages)['content'];
+
+                return ['content' => '{"digests": []}', 'usage' => []];
+            }
+        );
+
+        $answer = $this->makeMessage(102, '<think>'.str_repeat('weighing options ', 200).'</think>The office rent is EUR 1,200.');
+        $answer->setDirection('OUT');
+        $answer->setProviderIndex('openrouter');
+
+        $this->service->digestBatch($this->user, [$this->makeMessage(101, 'What is the office rent?'), $answer]);
+
+        self::assertIsString($userPrompt);
+        self::assertStringContainsString('The office rent is EUR 1,200.', $userPrompt);
+        self::assertStringNotContainsString('weighing options', $userPrompt);
+        self::assertStringNotContainsString('<think>', $userPrompt);
+    }
+
     public function testUsageIsRecordedWithDigestSource(): void
     {
         $messages = [$this->makeMessage(101, 'hello')];

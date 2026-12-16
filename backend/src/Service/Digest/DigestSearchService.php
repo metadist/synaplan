@@ -9,6 +9,7 @@ use App\Entity\MessageMeta;
 use App\Repository\MessageDigestRepository;
 use App\Repository\MessageRepository;
 use App\Repository\OtherChatTailRepository;
+use App\Service\Message\AiResponseSanitizer;
 use App\Service\VectorSearch\QdrantClientInterface;
 use Psr\Log\LoggerInterface;
 
@@ -294,11 +295,17 @@ final readonly class DigestSearchService
 
     /**
      * Chat text plus extracted file text — file-only messages have an empty
-     * `text` but still carry a digestable body in `fileText`.
+     * `text` but still carry a digestable body in `fileText`. An AI answer
+     * loses its stored `<think>` block: the reasoning is not what the user
+     * was told, and it must not become a reference title or excerpt.
      */
     private function messageBody(Message $message): string
     {
-        $text = trim($message->getText());
+        $text = trim(AiResponseSanitizer::transcriptText(
+            $message->getText(),
+            $message->getDirection(),
+            $message->getProviderIndex(),
+        ));
         $fileText = trim($message->getFileText());
         if ('' === $fileText) {
             return $text;
