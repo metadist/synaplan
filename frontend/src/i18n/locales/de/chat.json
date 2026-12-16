@@ -1483,6 +1483,16 @@
       "readNow": "Jetzt lesen",
       "retry": "Erneut versuchen",
       "failed": "Konnte nicht gelesen werden",
+      "leftOutLine": "Nicht übernommen: {list}",
+      "leftOutMore": "{names} und eine weitere | {names} und {n} weitere",
+      "leftOutReason": {
+        "type_refused": "{name} (Dateityp nicht erlaubt)",
+        "too_large": "{name} (zu groß)",
+        "too_many": "{name} (mehr Anhänge, als eine Mail mitbringen darf)",
+        "too_deep": "{name} (zu tief verschachtelte Mail)",
+        "not_handed_out": "{name} (ließ sich nicht aus der Mail lösen)",
+        "not_stored": "{name} (konnte nicht gespeichert werden)"
+      },
       "readLimited": "Du hast in kurzer Zeit viele Dateien lesen lassen. Versuch es später noch einmal.",
       "readFailed": "Die Datei konnte nicht erneut gelesen werden.",
       "unreadMany": "Eine Datei ist noch nicht gelesen. | {n} Dateien sind noch nicht gelesen.",

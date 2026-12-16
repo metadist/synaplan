@@ -1426,6 +1426,16 @@
       "readNow": "Şimdi oku",
       "retry": "Tekrar dene",
       "failed": "Okunamadı",
+      "leftOutLine": "Alınmadı: {list}",
+      "leftOutMore": "{names} ve bir dosya daha | {names} ve {n} dosya daha",
+      "leftOutReason": {
+        "type_refused": "{name} (dosya türüne izin verilmiyor)",
+        "too_large": "{name} (çok büyük)",
+        "too_many": "{name} (bir e-postanın getirebileceğinden fazla ek)",
+        "too_deep": "{name} (çok derin iç içe geçmiş e-posta)",
+        "not_handed_out": "{name} (e-postadan çıkarılamadı)",
+        "not_stored": "{name} (kaydedilemedi)"
+      },
       "readLimited": "Kısa sürede çok sayıda dosya okuttun. Daha sonra tekrar dene.",
       "readFailed": "Dosya yeniden okunamadı.",
       "unreadMany": "Bir dosya henüz okunmadı. | {n} dosya henüz okunmadı.",

@@ -56,13 +56,14 @@ nelmio_api_doc:
                         updatedAt: {type: string, format: date-time}
                 ProjectSource:
                     type: object
-                    required: [id, name, kind, state, reason, sourceUrl, fetchedAt, size, createdAt, group, summary, origin, parentId, attachments, mail, takenAt, thumbUrl, sorting]
+                    required: [id, name, kind, state, reason, failure, sourceUrl, fetchedAt, size, createdAt, group, summary, origin, parentId, attachments, mail, takenAt, thumbUrl, sorting]
                     properties:
                         id: {type: integer, example: 42}
                         name: {type: string, example: offer.pdf}
                         kind: {type: string, enum: [file, link, text]}
                         state: {type: string, enum: [reading, ready, failed, unread], description: "unread: a picture, film or recording that is stored but not read yet"}
                         reason: {type: string, nullable: true, description: Why a source is failed}
+                        failure: {type: string, nullable: true, example: mail_encrypted, description: "Why a failed file could not be read, as a code the page says in the person's language (files.failure.*)"}
                         sourceUrl: {type: string, nullable: true}
                         fetchedAt: {type: integer, nullable: true, description: Unix time of the last fetch of a link}
                         size: {type: integer}
@@ -76,11 +77,21 @@ nelmio_api_doc:
                             type: object
                             nullable: true
                             description: "Sender, date and subject of a read mail"
-                            required: [from, date, subject]
+                            required: [from, date, subject, leftOut]
                             properties:
                                 from: {type: string, nullable: true, example: "Anna Vogt <anna@example.com>"}
                                 date: {type: string, nullable: true, example: "2026-11-30 10:12"}
                                 subject: {type: string, nullable: true, example: "Your offer"}
+                                leftOut:
+                                    type: array
+                                    description: "Parts of the mail that were not taken into the project, with the reason; signatures and pictures inside the text are not named"
+                                    items:
+                                        type: object
+                                        required: [name, reason, count]
+                                        properties:
+                                            name: {type: string, example: invoice.pdf.exe}
+                                            reason: {type: string, enum: [type_refused, too_large, too_many, too_deep, not_handed_out, not_stored]}
+                                            count: {type: integer, example: 1, description: "How often a part of this name was left out for this reason"}
                         takenAt: {type: string, format: date-time, nullable: true, description: "When a picture or film was taken"}
                         thumbUrl: {type: string, nullable: true, example: "/api/v1/files/42/thumb"}
                         sorting: {type: boolean, example: false, description: "True while the sorter still decides the group of a read file; the list keeps asking."}
