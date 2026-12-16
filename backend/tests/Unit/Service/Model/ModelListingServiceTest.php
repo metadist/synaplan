@@ -56,6 +56,23 @@ final class ModelListingServiceTest extends TestCase
         self::assertArrayNotHasKey('endpoint', $rows[1]);
     }
 
+    public function testTheDescriptionFallsBackToTheCatalogText(): void
+    {
+        $seeded = $this->model(8, 'openai', 'chat')->setJson(['description' => 'Seeded by the catalog.']);
+        $edited = $this->model(9, 'openai', 'chat')
+            ->setJson(['description' => 'Seeded by the catalog.'])
+            ->setDescription('Written by an administrator.');
+        $blank = $this->model(10, 'openai', 'chat')->setDescription('  ');
+        $service = $this->listing([$seeded, $edited, $blank]);
+
+        $rows = $service->forUser($this->user(), includeUnavailable: false, applyGroupPolicy: false)['models']['CHAT'];
+
+        self::assertSame(
+            ['Seeded by the catalog.', 'Written by an administrator.', null],
+            array_column($rows, 'description'),
+        );
+    }
+
     public function testALockedDefaultStaysVisibleBehindTheAllowList(): void
     {
         $policy = $this->createStub(GroupPolicyService::class);
