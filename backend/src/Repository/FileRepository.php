@@ -247,33 +247,6 @@ class FileRepository extends ServiceEntityRepository
             return [];
         }
 
-        return $this->filesOfChat($userId, $chatId)
-            ->orderBy('f.id', 'DESC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
-    }
-
-    /**
-     * The file, when a message of this chat made it or carries it.
-     */
-    public function findOneInChat(int $fileId, int $userId, int $chatId): ?File
-    {
-        if ($fileId <= 0 || $chatId <= 0) {
-            return null;
-        }
-
-        $file = $this->filesOfChat($userId, $chatId)
-            ->andWhere('f.id = :fileId')
-            ->setParameter('fileId', $fileId)
-            ->getQuery()
-            ->getOneOrNullResult();
-
-        return $file instanceof File ? $file : null;
-    }
-
-    private function filesOfChat(int $userId, int $chatId): QueryBuilder
-    {
         $messageIdsDql = $this->getEntityManager()->createQueryBuilder()
             ->select('chatMessage.id')
             ->from(Message::class, 'chatMessage')
@@ -295,7 +268,11 @@ class FileRepository extends ServiceEntityRepository
             ->where('f.userId = :userId')
             ->andWhere('(f.messageId IN ('.$messageIdsDql.') OR f.id IN ('.$attachedIdsDql.'))')
             ->setParameter('userId', $userId)
-            ->setParameter('chatId', $chatId);
+            ->setParameter('chatId', $chatId)
+            ->orderBy('f.id', 'DESC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
     }
 
     /**

@@ -16,6 +16,9 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class DocumentImageReferenceResolver
 {
+    /** Far more than the newest files the catalog offers from a conversation. */
+    private const CHAT_FILES = 200;
+
     public function __construct(
         private FileRepository $fileRepository,
         private DocumentImageCatalog $catalog,
@@ -117,13 +120,12 @@ final readonly class DocumentImageReferenceResolver
         if (!preg_match_all('/\{\{IMAGE:file:(\d+)}}/', $content, $matches)) {
             return $images;
         }
-        $attached = [];
-        foreach ($this->catalog->attachments($message) as $file) {
-            $attached[(int) $file->getId()] = $file;
+        $allowed = [];
+        foreach ([...$this->catalog->attachments($message), ...$this->fileRepository->findFilesByChatId($message->getUserId(), $this->chatOf($message), self::CHAT_FILES)] as $file) {
+            $allowed[(int) $file->getId()] = $file;
         }
-        $chatId = $this->chatOf($message);
         foreach (array_unique($matches[1]) as $id) {
-            $file = $attached[(int) $id] ?? $this->fileRepository->findOneInChat((int) $id, $message->getUserId(), $chatId);
+            $file = $allowed[(int) $id] ?? null;
             $path = null === $file ? null : $this->catalog->absolutePath($file);
             if (null !== $path) {
                 $images['file:'.$id] = $path;
