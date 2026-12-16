@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Service\Iam\ResourceKind;
 
 use App\Entity\Chat;
+use App\Entity\ModerationBlock;
 use App\Repository\ChatRepository;
+use App\Repository\ModerationBlockRepository;
 use App\Service\Iam\ConversationFeedbackCleanup;
+use App\Service\Iam\Exception\ShareNotAllowedException;
 use App\Service\Iam\Permission;
+use App\Service\Moderation\ContentBlockedException;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -21,6 +25,7 @@ final readonly class ConversationKind implements ShareableResourceKindInterface
         private ChatRepository $chatRepository,
         private ConversationFeedbackCleanup $feedbackCleanup,
         private LoggerInterface $logger,
+        private ModerationBlockRepository $moderationBlocks,
     ) {
     }
 
@@ -118,8 +123,15 @@ final readonly class ConversationKind implements ShareableResourceKindInterface
         return [Permission::Read, Permission::Use];
     }
 
+    /**
+     * A chat an operator removed from sharing after a content report is not
+     * shared again, with anyone, until the block is lifted.
+     */
     public function assertShareable(string $resourceId): void
     {
+        if (ctype_digit($resourceId) && $this->moderationBlocks->isBlocked(ModerationBlock::CONTENT_TYPE_CHAT, (int) $resourceId)) {
+            throw new ShareNotAllowedException(ContentBlockedException::CHAT_MESSAGE);
+        }
     }
 
     private function findChat(string $resourceId): ?Chat

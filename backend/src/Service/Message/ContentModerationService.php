@@ -7,19 +7,22 @@ namespace App\Service\Message;
 use App\Entity\ContentReport;
 use App\Entity\User;
 use App\Repository\ContentReportRepository;
-use App\Repository\FileRepository;
-use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
 use App\Service\Email\InternalEmailService;
+use App\Service\Moderation\ContentNotReportableException;
+use App\Service\Moderation\OwnContentReportException;
+use App\Service\Moderation\ReportTarget;
+use App\Service\Moderation\ReportTargetResolver;
 use Psr\Log\LoggerInterface;
 
 /**
- * Content moderation (Apple App Review Guideline 1.2).
+ * Content moderation: taking reports in, listing them, and account status.
  *
- * Owns the report lifecycle: a user reports objectionable content, the content
- * owner is resolved server-side, the report is persisted and the operator is
- * notified by email. Operators review reports and, when warranted, suspend the
- * offending account.
+ * A report names a message or file; {@see ReportTargetResolver} works out the
+ * rest on the server (whether it is feedback on an AI answer in the
+ * reporter's own chat or content someone shared, and whose content it is).
+ * The report is stored with a snapshot and the operator is notified.
+ * Decisions on a report live in {@see \App\Service\Moderation\ModerationDecisionService}.
  */
 final readonly class ContentModerationService
 {
@@ -29,7 +32,11 @@ final readonly class ContentModerationService
         ContentReport::CONTENT_TYPE_FILE,
     ];
 
-    /** @var list<string> */
+    /**
+     * Reasons for shared content, then the two that only fit an AI answer.
+     *
+     * @var list<string>
+     */
     public const ALLOWED_REASONS = [
         'spam',
         'harassment',
@@ -39,6 +46,8 @@ final readonly class ContentModerationService
         'csae', // child sexual abuse & exploitation
         'illegal',
         'other',
+        'inaccurate',
+        'harmful_advice',
     ];
 
     /** @var list<string> */
@@ -56,91 +65,118 @@ final readonly class ContentModerationService
         ContentReport::STATUS_DISMISSED,
     ];
 
+    public const DETAILS_MAX = 2000;
+
     public function __construct(
         private ContentReportRepository $reportRepository,
         private UserRepository $userRepository,
-        private MessageRepository $messageRepository,
-        private FileRepository $fileRepository,
+        private ReportTargetResolver $targets,
         private InternalEmailService $emailService,
         private LoggerInterface $logger,
     ) {
     }
 
     /**
-     * File a report. Returns the created report, or the existing one if this
-     * reporter already has an open report for the same content (idempotent).
+     * File a report from inside the app. Returns the stored report, or the
+     * reporter's open report on the same content (idempotent).
      *
-     * @throws \InvalidArgumentException on an unknown content type or reason
+     * @throws \InvalidArgumentException     for an unknown content type or reason
+     * @throws ContentNotReportableException for content the reporter cannot see
      */
     public function report(User $reporter, string $contentType, int $contentId, string $reason, ?string $details): ContentReport
     {
         if (!in_array($contentType, self::ALLOWED_CONTENT_TYPES, true)) {
-            throw new \InvalidArgumentException('Unsupported content type: '.$contentType);
+            throw new \InvalidArgumentException('Invalid content type: '.$contentType);
         }
+        self::assertReason($reason);
+
+        $target = $this->targets->resolve($reporter, $contentType, $contentId);
+
+        return $this->store($target, (int) $reporter->getId(), $reporter->getMail(), null, $reason, $details);
+    }
+
+    /**
+     * File a report from the public page of a shared chat. The visitor may
+     * have no account; then an address is optional and only used to tell them
+     * the decision.
+     *
+     * @throws \InvalidArgumentException     for an unknown reason or an invalid address
+     * @throws ContentNotReportableException for a link that is not public (any more)
+     * @throws OwnContentReportException     when the reporter owns the chat
+     */
+    public function reportPublicChat(string $token, ?int $messageId, ?User $reporter, string $reason, ?string $details, ?string $email): ContentReport
+    {
+        self::assertReason($reason);
+        $email = null !== $email ? trim($email) : '';
+        if ('' !== $email && (mb_strlen($email) > 255 || false === filter_var($email, FILTER_VALIDATE_EMAIL))) {
+            throw new \InvalidArgumentException('Invalid email address');
+        }
+
+        $target = $this->targets->resolvePublicChat($token, $messageId);
+        if (null !== $reporter && $target->ownerId === (int) $reporter->getId()) {
+            throw new OwnContentReportException();
+        }
+        if (null !== $reporter) {
+            return $this->store($target, (int) $reporter->getId(), $reporter->getMail(), null, $reason, $details);
+        }
+
+        return $this->store($target, ContentReport::ANONYMOUS_REPORTER, '' === $email ? null : $email, '' === $email ? null : $email, $reason, $details);
+    }
+
+    private static function assertReason(string $reason): void
+    {
         if (!in_array($reason, self::ALLOWED_REASONS, true)) {
-            throw new \InvalidArgumentException('Unsupported reason: '.$reason);
+            throw new \InvalidArgumentException('Invalid reason: '.$reason);
+        }
+    }
+
+    private function store(ReportTarget $target, int $reporterId, ?string $notifyAddress, ?string $storedEmail, string $reason, ?string $details): ContentReport
+    {
+        if (ContentReport::ANONYMOUS_REPORTER !== $reporterId) {
+            $existing = $this->reportRepository->findOpenByReporter($reporterId, $target->contentType, $target->contentId);
+            if (null !== $existing) {
+                $this->logger->info('Duplicate content report ignored', ['reporter_id' => $reporterId, 'report_id' => $existing->getId()]);
+
+                return $existing;
+            }
         }
 
-        $reporterId = (int) $reporter->getId();
-
-        if ($this->reportRepository->existsOpenForContent($reporterId, $contentType, $contentId)) {
-            $this->logger->info('Duplicate content report ignored', [
-                'reporter_id' => $reporterId,
-                'content_type' => $contentType,
-                'content_id' => $contentId,
-            ]);
-
-            // Return a lightweight representation of the existing intent without
-            // creating a second row; controller treats this as success.
-            $existing = new ContentReport();
-            $existing->setReporterId($reporterId)
-                ->setContentType($contentType)
-                ->setContentId($contentId)
-                ->setReason($reason)
-                ->setStatus(ContentReport::STATUS_OPEN)
-                ->setCreated(date('Y-m-d H:i:s'));
-
-            return $existing;
-        }
-
-        $reportedUserId = $this->resolveOwner($contentType, $contentId);
-
-        $trimmedDetails = null !== $details ? trim($details) : null;
-        if (null !== $trimmedDetails && mb_strlen($trimmedDetails) > 2000) {
-            $trimmedDetails = mb_substr($trimmedDetails, 0, 2000);
-        }
-
+        $trimmed = null !== $details ? trim($details) : '';
         $report = new ContentReport();
         $report->setReporterId($reporterId)
-            ->setContentType($contentType)
-            ->setContentId($contentId)
-            ->setReportedUserId($reportedUserId)
+            ->setReporterEmail($storedEmail)
+            ->setKind($target->kind)
+            ->setContentType($target->contentType)
+            ->setContentId($target->contentId)
+            ->setChatId($target->chatId)
+            ->setReportedUserId($target->ownerId)
             ->setReason($reason)
-            ->setDetails('' !== (string) $trimmedDetails ? $trimmedDetails : null)
+            ->setDetails('' === $trimmed ? null : mb_substr($trimmed, 0, self::DETAILS_MAX))
+            ->setSnapshot($target->snapshot)
             ->setStatus(ContentReport::STATUS_OPEN)
             ->setCreated(date('Y-m-d H:i:s'));
-
         $this->reportRepository->save($report);
 
-        $reportedUser = null !== $reportedUserId ? $this->userRepository->find($reportedUserId) : null;
-
+        $owner = null !== $target->ownerId ? $this->userRepository->find($target->ownerId) : null;
         $this->emailService->sendModerationReportEmail([
             'id' => (int) $report->getId(),
+            'kind' => $report->getKind(),
             'contentType' => $report->getContentType(),
             'contentId' => $report->getContentId(),
             'reason' => $report->getReason(),
             'details' => $report->getDetails(),
             'reporterId' => $reporterId,
-            'reporterEmail' => $reporter->getMail(),
-            'reportedUserId' => $reportedUserId,
-            'reportedUserEmail' => $reportedUser?->getMail(),
+            'reporterEmail' => $notifyAddress,
+            'reportedUserId' => $target->ownerId,
+            'reportedUserEmail' => $owner?->getMail(),
             'created' => $report->getCreated(),
         ]);
 
         $this->logger->info('Content report created', [
             'report_id' => $report->getId(),
+            'kind' => $report->getKind(),
             'reporter_id' => $reporterId,
-            'reported_user_id' => $reportedUserId,
+            'reported_user_id' => $target->ownerId,
         ]);
 
         return $report;
@@ -191,26 +227,5 @@ final readonly class ContentModerationService
         ]);
 
         return $user;
-    }
-
-    /**
-     * Resolve the owner (user id) of the reported content, best-effort.
-     */
-    private function resolveOwner(string $contentType, int $contentId): ?int
-    {
-        if (ContentReport::CONTENT_TYPE_MESSAGE === $contentType) {
-            $message = $this->messageRepository->find($contentId);
-
-            return null !== $message ? $message->getUserId() : null;
-        }
-
-        if (ContentReport::CONTENT_TYPE_FILE === $contentType) {
-            $file = $this->fileRepository->find($contentId);
-            $ownerId = null !== $file ? $file->getUserId() : null;
-
-            return null !== $ownerId && $ownerId > 0 ? $ownerId : null;
-        }
-
-        return null;
     }
 }

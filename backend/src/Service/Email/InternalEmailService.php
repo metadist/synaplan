@@ -303,7 +303,7 @@ final readonly class InternalEmailService
      * @param string                                        $markdown    Result text in markdown
      * @param list<array{path: string, type?: string|null}> $attachments Absolute file paths (+ optional media kind)
      */
-    public function sendTaskResultEmail(string $to, string $subject, string $markdown, array $attachments = [], ?string $locale = null): void
+    public function sendTaskResultEmail(string $to, string $subject, string $markdown, array $attachments = [], ?string $locale = null, ?string $replyTo = null): void
     {
         $fromEmail = $this->configuredAddress('APP_SENDER_EMAIL') ?? 'noreply@synaplan.com';
         $fromName = $_ENV['APP_SENDER_NAME'] ?? 'Synaplan';
@@ -344,6 +344,9 @@ final readonly class InternalEmailService
             ->subject($subject)
             ->text($markdown)
             ->html($formatter->wrapDocument($htmlBody));
+        if (null !== $replyTo) {
+            $email->replyTo($replyTo);
+        }
 
         if (null !== $inlineImagePath) {
             $email->embedFromPath($inlineImagePath, 'generated-image');
@@ -366,6 +369,15 @@ final readonly class InternalEmailService
             ]);
             throw $e;
         }
+    }
+
+    /**
+     * A moderation decision, to a reporter or to the owner of reported content.
+     * Replies reach the operator inbox: that is where a person contests a decision.
+     */
+    public function sendModerationNotice(string $to, string $subject, string $markdown, string $locale): void
+    {
+        $this->sendTaskResultEmail($to, $subject, $markdown, [], $locale, $this->operatorInbox());
     }
 
     /**
@@ -641,7 +653,7 @@ final readonly class InternalEmailService
      * unusable address or a transport failure is logged, never surfaced to the
      * reporting user — the report itself is already stored.
      *
-     * @param array{id:int,contentType:string,contentId:int,reason:string,details:?string,reporterId:int,reporterEmail:?string,reportedUserId:?int,reportedUserEmail:?string,created:string} $report
+     * @param array{id:int,kind:string,contentType:string,contentId:int,reason:string,details:?string,reporterId:int,reporterEmail:?string,reportedUserId:?int,reportedUserEmail:?string,created:string} $report
      */
     public function sendModerationReportEmail(array $report): void
     {
@@ -653,7 +665,8 @@ final readonly class InternalEmailService
         $details = null !== $report['details'] && '' !== $report['details']
             ? nl2br(htmlspecialchars($report['details'], ENT_QUOTES))
             : '<em>(none)</em>';
-        $reporter = htmlspecialchars(($report['reporterEmail'] ?? '').' (#'.$report['reporterId'].')', ENT_QUOTES);
+        $reporter = htmlspecialchars(($report['reporterEmail'] ?? '').' ('.(0 === $report['reporterId'] ? 'visitor without an account' : '#'.$report['reporterId']).')', ENT_QUOTES);
+        $kind = 'ai_output' === $report['kind'] ? 'AI answer in the reporter\'s own chat (feedback)' : 'Content someone shared';
         $reportedUser = null !== $report['reportedUserId']
             ? htmlspecialchars(($report['reportedUserEmail'] ?? '').' (#'.$report['reportedUserId'].')', ENT_QUOTES)
             : '<em>(unresolved)</em>';
@@ -666,9 +679,11 @@ final readonly class InternalEmailService
                 <div style="background: #c62828; color: #fff; padding: 12px 16px; border-radius: 6px; margin-bottom: 16px;">
                     <strong style="font-size: 18px;">Content report #{$report['id']}</strong>
                 </div>
-                <p>A user reported potentially objectionable content. Please review within 24 hours
-                   and, if warranted, suspend the offending account in the admin moderation panel.</p>
+                <p>Someone reported potentially objectionable content. Review it in the admin moderation
+                   panel within 24 hours (child sexual abuse material at once), where the reported text is kept.</p>
                 <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
+                    <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Kind</td>
+                        <td style="padding: 8px; border: 1px solid #ddd;">{$kind}</td></tr>
                     <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Reason</td>
                         <td style="padding: 8px; border: 1px solid #ddd;">{$reason}</td></tr>
                     <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Content</td>
@@ -692,7 +707,7 @@ final readonly class InternalEmailService
             $email = (new Email())
                 ->from(sprintf('%s <%s>', $fromName, $fromEmail))
                 ->to($adminEmail)
-                ->subject('[MODERATION][Synaplan] Content report #'.$report['id'].' — '.$report['reason'])
+                ->subject(('csae' === $report['reason'] ? '[URGENT]' : '').'[MODERATION][Synaplan] Content report #'.$report['id'].' — '.$report['reason'])
                 ->priority(Email::PRIORITY_HIGH)
                 ->html($html);
 

@@ -1,0 +1,177 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import AdminModerationPanel from '@/components/admin/AdminModerationPanel.vue'
+import { adminModerationApi, type ModerationReport } from '@/services/api/moderationApi'
+
+const { success, error, confirm, prompt } = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  confirm: vi.fn(),
+  prompt: vi.fn(),
+}))
+
+vi.mock('@/services/api/moderationApi', () => ({
+  adminModerationApi: {
+    listReports: vi.fn(),
+    decide: vi.fn(),
+    restore: vi.fn(),
+    updateUserStatus: vi.fn(),
+  },
+}))
+vi.mock('@/composables/useNotification', () => ({ useNotification: () => ({ success, error }) }))
+vi.mock('@/composables/useDialog', () => ({ useDialog: () => ({ confirm, prompt }) }))
+
+const report = (over: Partial<ModerationReport> = {}): ModerationReport =>
+  ({
+    id: 1,
+    kind: 'shared_content',
+    contentType: 'chat',
+    contentId: 9,
+    chatId: 9,
+    reason: 'harassment',
+    details: 'Insults me',
+    snapshot: 'Shared chat text',
+    status: 'open',
+    action: null,
+    decisionNote: null,
+    notifiedAt: null,
+    blocked: false,
+    reporterId: 2,
+    reporterEmail: 'reporter@example.com',
+    reportedUserId: 3,
+    reportedUserEmail: 'owner@example.com',
+    reportedUserStatus: 'active',
+    created: '2026-12-16 10:00:00',
+    reviewedBy: null,
+    reviewedAt: null,
+    ...over,
+  }) as ModerationReport
+
+const mountPanel = async (reports: ModerationReport[]) => {
+  vi.mocked(adminModerationApi.listReports).mockResolvedValue({
+    success: true,
+    reports,
+    total: reports.length,
+  } as never)
+  const wrapper = mount(AdminModerationPanel)
+  await flushPromises()
+  return wrapper
+}
+
+describe('AdminModerationPanel', () => {
+  beforeEach(() => {
+    vi.mocked(adminModerationApi.listReports).mockReset()
+    vi.mocked(adminModerationApi.decide).mockReset()
+    vi.mocked(adminModerationApi.restore).mockReset()
+    success.mockReset()
+    error.mockReset()
+    confirm.mockReset()
+    prompt.mockReset()
+  })
+
+  it('shows what was reported and who reported it', async () => {
+    const wrapper = await mountPanel([report()])
+
+    expect(wrapper.get('[data-testid="report-kind-1"]').text()).toBe('Shared content')
+    expect(wrapper.get('[data-testid="report-snapshot-1"]').text()).toBe('Shared chat text')
+    expect(wrapper.text()).toContain('reporter@example.com')
+    expect(wrapper.text()).toContain('owner@example.com')
+  })
+
+  it('offers removal and account actions only for shared content', async () => {
+    const wrapper = await mountPanel([
+      report(),
+      report({ id: 2, kind: 'ai_output', reportedUserId: null, reportedUserEmail: null }),
+    ])
+
+    expect(wrapper.find('[data-testid="btn-remove-1"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="btn-account-suspended-1"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="btn-remove-2"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="btn-review-2"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="btn-account-suspended-2"]').exists()).toBe(false)
+  })
+
+  it('removes with the note the operator wrote', async () => {
+    prompt.mockResolvedValue('  Insults in the shared chat  ')
+    vi.mocked(adminModerationApi.decide).mockResolvedValue(
+      report({ status: 'actioned', blocked: true })
+    )
+    const wrapper = await mountPanel([report()])
+
+    await wrapper.get('[data-testid="btn-remove-1"]').trigger('click')
+    await flushPromises()
+
+    expect(adminModerationApi.decide).toHaveBeenCalledWith(
+      1,
+      'remove',
+      'Insults in the shared chat'
+    )
+    expect(success).toHaveBeenCalledWith('Content removed from sharing')
+    expect(adminModerationApi.listReports).toHaveBeenCalledTimes(2)
+  })
+
+  it('does nothing when the operator cancels', async () => {
+    prompt.mockResolvedValue(null)
+    const wrapper = await mountPanel([report()])
+
+    await wrapper.get('[data-testid="btn-dismiss-1"]').trigger('click')
+    await flushPromises()
+
+    expect(adminModerationApi.decide).not.toHaveBeenCalled()
+  })
+
+  it('marks AI feedback reviewed without asking for a note', async () => {
+    vi.mocked(adminModerationApi.decide).mockResolvedValue(
+      report({ id: 2, kind: 'ai_output', status: 'reviewed' })
+    )
+    const wrapper = await mountPanel([report({ id: 2, kind: 'ai_output', reportedUserId: null })])
+
+    await wrapper.get('[data-testid="btn-review-2"]').trigger('click')
+    await flushPromises()
+
+    expect(prompt).not.toHaveBeenCalled()
+    expect(adminModerationApi.decide).toHaveBeenCalledWith(2, 'review', null)
+  })
+
+  it('says dismissing AI feedback emails nobody', async () => {
+    prompt.mockResolvedValue(null)
+    const wrapper = await mountPanel([report({ id: 2, kind: 'ai_output', reportedUserId: null })])
+
+    await wrapper.get('[data-testid="btn-dismiss-2"]').trigger('click')
+    await flushPromises()
+
+    expect(prompt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining('Nothing is emailed'),
+        placeholder: 'Optional note. It stays on the report.',
+      })
+    )
+  })
+
+  it('restores removed content after confirmation', async () => {
+    confirm.mockResolvedValue(true)
+    vi.mocked(adminModerationApi.restore).mockResolvedValue(
+      report({ status: 'actioned', blocked: false })
+    )
+    const wrapper = await mountPanel([report({ status: 'actioned', blocked: true })])
+
+    expect(wrapper.find('[data-testid="report-blocked-1"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="btn-restore-1"]').trigger('click')
+    await flushPromises()
+
+    expect(adminModerationApi.restore).toHaveBeenCalledWith(1)
+    expect(success).toHaveBeenCalledWith('Sharing restored')
+  })
+
+  it('shows the server reason when a decision fails', async () => {
+    prompt.mockResolvedValue('')
+    vi.mocked(adminModerationApi.decide).mockRejectedValue(new Error('Report is already closed'))
+    const wrapper = await mountPanel([report()])
+
+    await wrapper.get('[data-testid="btn-dismiss-1"]').trigger('click')
+    await flushPromises()
+
+    expect(adminModerationApi.decide).toHaveBeenCalledWith(1, 'dismiss', null)
+    expect(error).toHaveBeenCalledWith('Report is already closed')
+  })
+})

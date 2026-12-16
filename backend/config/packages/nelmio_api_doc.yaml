@@ -14,6 +14,32 @@ nelmio_api_doc:
               description: Local development server
         components:
             schemas:
+                # A content report as an operator sees it (AdminModerationController).
+                ModerationReport:
+                    type: object
+                    required: [id, kind, contentType, contentId, chatId, reason, details, snapshot, status, action, decisionNote, notifiedAt, blocked, reporterId, reporterEmail, reportedUserId, reportedUserEmail, reportedUserStatus, created, reviewedBy, reviewedAt]
+                    properties:
+                        id: {type: integer, example: 42}
+                        kind: {type: string, enum: [ai_output, shared_content], description: "ai_output: feedback on an AI answer in the reporter's own chat. shared_content: content someone shared, with an owner"}
+                        contentType: {type: string, enum: [message, file, chat], example: message}
+                        contentId: {type: integer, example: 12345}
+                        chatId: {type: integer, nullable: true, example: 812}
+                        reason: {type: string, example: harassment}
+                        details: {type: string, nullable: true}
+                        snapshot: {type: string, nullable: true, description: "The reported text as it was when reported"}
+                        status: {type: string, enum: [open, reviewed, actioned, dismissed]}
+                        action: {type: string, nullable: true, enum: [content_removed, content_restored]}
+                        decisionNote: {type: string, nullable: true, description: "The operator's note, sent to the owner with a removal"}
+                        notifiedAt: {type: string, nullable: true, example: "2026-12-16 10:00:00"}
+                        blocked: {type: boolean, description: "Whether the content is removed from sharing now"}
+                        reporterId: {type: integer, example: 7, description: "0 for a visitor without an account"}
+                        reporterEmail: {type: string, nullable: true}
+                        reportedUserId: {type: integer, nullable: true, example: 9}
+                        reportedUserEmail: {type: string, nullable: true}
+                        reportedUserStatus: {type: string, nullable: true, example: active}
+                        created: {type: string, example: "2026-12-16 09:00:00"}
+                        reviewedBy: {type: integer, nullable: true}
+                        reviewedAt: {type: string, nullable: true}
                 # Projects: a name, instructions and sources (ProjectPresenter).
                 Project:
                     type: object

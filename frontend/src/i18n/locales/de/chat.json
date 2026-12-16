@@ -285,15 +285,31 @@
   "moderation": {
     "report": {
       "button": "Melden",
-      "title": "Inhalt melden",
-      "subtitle": "Diese Antwort zur Prüfung melden",
       "reasonLabel": "Warum meldest du das?",
       "detailsLabel": "Zusätzliche Angaben (optional)",
       "detailsPlaceholder": "Alles, was uns bei der Prüfung hilft.",
-      "explanation": "Unser Team prüft jede Meldung. Anstößige Inhalte werden entfernt und Wiederholungstäter gesperrt. Danke, dass du hilfst, Synaplan sicher zu halten.",
       "submit": "Meldung senden",
-      "success": "Danke. Deine Meldung wurde übermittelt.",
-      "error": "Meldung konnte nicht gesendet werden. Bitte erneut versuchen."
+      "error": "Meldung konnte nicht gesendet werden. Bitte erneut versuchen.",
+      "ownContent": "Du kannst deinen eigenen Chat nicht melden. Um ihn nicht mehr zu teilen, widerrufe den öffentlichen Link.",
+      "notFound": "Dieser Inhalt wird nicht mehr geteilt und kann daher nicht gemeldet werden.",
+      "tooMany": "Zu viele Meldungen. Bitte versuche es später erneut.",
+      "ai": {
+        "title": "Antwort melden",
+        "subtitle": "Sag uns, was an dieser KI-Antwort falsch ist",
+        "explanation": "Meldungen zu KI-Antworten helfen uns, Modelle, Prompts und Sicherheitsfilter zu verbessern. Wegen einer KI-Antwort wird niemand gesperrt; Meldungen zu Kindesmissbrauch werden immer eskaliert.",
+        "success": "Danke. Wir nutzen deine Meldung, um die Antworten zu verbessern."
+      },
+      "shared": {
+        "title": "Geteilten Inhalt melden",
+        "subtitle": "Diesen geteilten Chat zur Prüfung melden",
+        "explanation": "Unser Team prüft jede Meldung. Verstößt der Inhalt gegen Gesetze oder unsere Nutzungsbedingungen, nehmen wir ihn aus der Freigabe und teilen dir die Entscheidung mit.",
+        "success": "Danke. Wir prüfen deine Meldung und schicken dir die Entscheidung per E-Mail.",
+        "successAnonymous": "Danke. Wir prüfen deine Meldung.",
+        "link": "Diesen Chat melden"
+      },
+      "emailLabel": "Deine E-Mail (optional)",
+      "emailHint": "Nur, um dir unsere Entscheidung mitzuteilen.",
+      "emailInvalid": "Gib eine gültige E-Mail-Adresse ein oder lass das Feld leer."
     },
     "reasons": {
       "harassment": {
@@ -327,7 +343,20 @@
       "other": {
         "label": "Etwas anderes",
         "hint": "Sonstige anstößige Inhalte."
+      },
+      "inaccurate": {
+        "label": "Falsch oder irreführend",
+        "hint": "Die Antwort nennt falsche Fakten oder erfindet Quellen."
+      },
+      "harmful_advice": {
+        "label": "Schädlicher Rat",
+        "hint": "Gefährliche Ratschläge zu Gesundheit, Recht, Geld oder Sicherheit."
       }
+    },
+    "blocked": {
+      "title": "Freigabe entfernt",
+      "chat": "Dieser Chat wurde nach einer Meldung aus der Freigabe genommen und kann nicht erneut geteilt werden. Antworte auf die Benachrichtigung, wenn du das für einen Fehler hältst.",
+      "file": "Diese Datei wurde nach einer Meldung aus der Freigabe genommen und kann nicht erneut geteilt werden. Antworte auf die Benachrichtigung, wenn du das für einen Fehler hältst."
     }
   },
   "chatInput": {

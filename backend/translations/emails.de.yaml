@@ -94,3 +94,34 @@ email:
     button: 'Weiter'
     or_copy: 'Oder kopiere diesen Link in deinen Browser:'
     not_you: 'Wenn du das nicht angefordert hast, ignoriere diese Mail; ohne den Link kann niemand ein Konto öffnen.'
+
+  moderation:
+    no_note: 'Keine weitere Anmerkung.'
+    item:
+      chat: 'deinen Chat „%name%“'
+      chat_untitled: 'einen deiner Chats'
+      file: 'deine Datei „%name%“'
+      file_untitled: 'eine deiner Dateien'
+    reasons:
+      spam: 'Spam oder irreführend'
+      harassment: 'Belästigung oder Mobbing'
+      hate_speech: 'Hassrede'
+      violence: 'Gewalt oder Drohungen'
+      sexual_content: 'Sexuelle Inhalte'
+      csae: 'Sexueller Missbrauch oder Ausbeutung von Kindern'
+      illegal: 'Illegale Aktivitäten'
+      other: 'Etwas anderes'
+      inaccurate: 'Falsche oder erfundene Angaben'
+      harmful_advice: 'Schädlicher Rat'
+    reporter_removed:
+      subject: 'Deine Meldung #%id%: Der Inhalt wurde entfernt'
+      body: "Danke für deine Meldung #%id% (%reason%).\n\nWir haben den Inhalt geprüft und aus der Freigabe genommen. Er lässt sich nicht mehr per Link oder von den Personen öffnen, mit denen er geteilt war, und die Person, der er gehört, kann ihn nicht wieder teilen.\n\n%brand%"
+    reporter_dismissed:
+      subject: 'Deine Meldung #%id%: Kein Verstoß festgestellt'
+      body: "Danke für deine Meldung #%id% (%reason%).\n\nWir haben den Inhalt geprüft und keinen Verstoß gegen unsere Bedingungen oder das Gesetz gefunden. Er bleibt deshalb, wie er ist. Wenn du weitere Hinweise hast, antworte auf diese E-Mail.\n\n%brand%"
+    owner_removed:
+      subject: 'Wir haben deinen Inhalt aus der Freigabe genommen'
+      body: "Nach einer Meldung haben wir %item% geprüft und aus der Freigabe genommen.\n\n**Grund:** %reason%\n\n**Anmerkung unseres Teams:** %note%\n\nDas bedeutet:\n\n- Der öffentliche Link funktioniert nicht mehr. Personen und Gruppen, mit denen der Inhalt geteilt war, sehen ihn nicht mehr.\n- Du kannst den Inhalt nicht wieder teilen und keinen neuen Link dafür erstellen.\n- Der Inhalt selbst gehört weiter dir und bleibt in deinem Konto.\n\nWenn du das für einen Fehler hältst, antworte auf diese E-Mail und schreib uns, warum. Eine Person schaut es sich dann noch einmal an.\n\n%brand%"
+    owner_restored:
+      subject: 'Du kannst deinen Inhalt wieder teilen'
+      body: "Wir haben unsere Entscheidung zu %item% noch einmal geprüft. Du kannst den Inhalt wieder teilen.\n\nVon selbst wurde nichts wieder geteilt: Teile ihn in der App, wenn du das möchtest.\n\n%brand%"
