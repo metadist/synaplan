@@ -43,14 +43,15 @@ vi.mock('@/services/api/nativeRuntime', () => ({
   isNativeApp: () => native.app,
 }))
 
-const { getCurrentUser, handleOAuthCallback, refreshUser } = vi.hoisted(() => ({
+const { getCurrentUser, refreshToken, handleOAuthCallback, refreshUser } = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
+  refreshToken: vi.fn(),
   handleOAuthCallback: vi.fn(),
   refreshUser: vi.fn(),
 }))
 
 vi.mock('@/services/authService', () => ({
-  authService: { getCurrentUser },
+  authService: { getCurrentUser, refreshToken },
 }))
 
 vi.mock('@/stores/auth', () => ({
@@ -252,6 +253,7 @@ describe('Welcome page', () => {
     replace.mockReset()
     handleOAuthCallback.mockReset().mockResolvedValue(true)
     getCurrentUser.mockReset().mockResolvedValue(null)
+    refreshToken.mockReset().mockResolvedValue(false)
     refreshUser.mockReset().mockResolvedValue(undefined)
   })
 
@@ -307,6 +309,23 @@ describe('Welcome page', () => {
     expect(page.get('[data-testid="welcome-status"]').text()).toContain('Your PRO plan is active.')
     expect(refreshUser).toHaveBeenCalledTimes(1)
     expect(handleOAuthCallback).not.toHaveBeenCalled()
+    page.unmount()
+  })
+
+  it('renews an expired session with the refresh cookie before falling back', async () => {
+    // No hint and an expired access token: the first ask finds nobody, the
+    // refresh cookie still works, and the second ask finds the buyer.
+    let renewed = false
+    refreshToken.mockImplementation(async () => (renewed = true))
+    getCurrentUser.mockImplementation(async (retries = 0) =>
+      retries > 0 && renewed ? { id: 7, email: 'ada@example.com' } : null
+    )
+    claim.mockResolvedValue(confirmed('ready', false))
+    const page = mount(WelcomeView)
+    await flushPromises()
+
+    expect(refreshToken).toHaveBeenCalledTimes(1)
+    expect(page.get('[data-testid="welcome-status"]').text()).toContain('Your PRO plan is active.')
     page.unmount()
   })
 

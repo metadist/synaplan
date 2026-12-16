@@ -189,13 +189,24 @@ async function adoptSession(): Promise<boolean> {
  * here left none still holds the cookies of the new account.
  */
 async function signedInAs(address: string): Promise<boolean> {
-  // A retry count above zero makes getCurrentUser ask the server, and
-  // refresh an expired token, whether or not the browser holds a hint.
-  const me = await authService.getCurrentUser(1, 0)
+  const me = await askWhoIsSignedIn()
   if (!me || me.email.toLowerCase() !== address.toLowerCase()) return false
   await useAuthStore().refreshUser()
   await useConfigStore().reload()
   return true
+}
+
+/**
+ * The signed-in account, asked of the server whether or not the browser holds
+ * a session hint. A retry count above zero makes getCurrentUser ask without
+ * one, but it gives up after a 401 before refreshing; an expired access token
+ * is therefore renewed here with the refresh cookie, and the server asked
+ * again.
+ */
+async function askWhoIsSignedIn() {
+  const me = await authService.getCurrentUser(1, 0)
+  if (me || !(await authService.refreshToken())) return me
+  return authService.getCurrentUser(1, 0)
 }
 
 /** The chat opens by itself; the button is there for anyone quicker. */
