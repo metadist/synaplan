@@ -42,7 +42,8 @@ final readonly class ProjectSourcePresenter
         $out = [];
         foreach ($files as $file) {
             $id = (int) $file->getId();
-            $out[] = $this->present($file, $rows[$id] ?? null, $attachments[$id] ?? 0, self::waitsForMail($file, $rows[$id] ?? null, $rows));
+            $row = $rows[$id] ?? null;
+            $out[] = $this->source($file, $row, $attachments[$id] ?? 0, self::waitsForMail($file, $row, $rows));
         }
         usort($out, static fn (ProjectSource $a, ProjectSource $b): int => [$b->createdAt, $b->id] <=> [$a->createdAt, $a->id]);
 
@@ -78,14 +79,24 @@ final readonly class ProjectSourcePresenter
 
             $row ??= $rows[$id] ?? null;
 
-            return $this->present($file, $row, $attachments[$id] ?? 0, self::waitsForMail($file, $row, $rows));
+            return $this->source($file, $row, $attachments[$id] ?? 0, self::waitsForMail($file, $row, $rows));
         }, $changed);
+    }
+
+    /**
+     * One file on its own, without a look at the rest of the project: an
+     * attachment does not say here that it still waits for its mail
+     * ({@see presentInProject()} does).
+     */
+    public function present(File $file, ?ProjectFile $row = null, int $attachments = 0): ProjectSource
+    {
+        return $this->source($file, $row, $attachments, false);
     }
 
     /**
      * @param bool $waitsForMail the file is an attachment whose mail is still being sorted ({@see waitsForMail()})
      */
-    public function present(File $file, ?ProjectFile $row = null, int $attachments = 0, bool $waitsForMail = false): ProjectSource
+    private function source(File $file, ?ProjectFile $row, int $attachments, bool $waitsForMail): ProjectSource
     {
         $failed = File::VECTOR_STATE_FAILED === $file->getVectorState() || 'failed' === $file->getStatus() || 'error' === $file->getStatus();
         $ready = !$failed && File::VECTOR_STATE_VECTORIZED === $file->getVectorState();
@@ -154,12 +165,13 @@ final readonly class ProjectSourcePresenter
         if (null !== $row && (ProjectFile::BY_AI !== $row->getGroupBy() || null !== $row->getGroup())) {
             return false;
         }
+        $fresh = time() - self::SORT_STALE_SECONDS;
         $seen = [(int) $file->getId() => true];
         $parent = $row?->getParentFileId() ?? ProjectFileRows::parentOf($file);
         while (null !== $parent && !isset($seen[$parent]) && isset($rows[$parent])) {
             $seen[$parent] = true;
             $queuedAt = $rows[$parent]->getReadQueuedAt();
-            if (null !== $queuedAt && $queuedAt >= time() - self::SORT_STALE_SECONDS) {
+            if (null !== $queuedAt && $queuedAt >= $fresh) {
                 return true;
             }
             $parent = $rows[$parent]->getParentFileId();

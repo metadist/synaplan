@@ -66,6 +66,19 @@ final class ProjectSourcePresenterTest extends TestCase
         self::assertTrue($this->listed($rows)[self::INNER_ATTACHMENT]->place->sorting);
     }
 
+    public function testAnAttachmentInAMailInsideAMailWaitsWhileTheInnerMailHasNotPassedItsGroupOn(): void
+    {
+        $rows = [
+            $this->row(self::MAIL)->sortByAi('Loans', 'An offer.'),
+            $this->row(self::INNER, self::MAIL)->setReadQueuedAt(time())->sortByAi('Loans', null),
+        ];
+
+        $listed = $this->listed($rows, [self::INNER_ATTACHMENT => self::INNER]);
+
+        self::assertFalse($listed[self::INNER]->place->sorting);
+        self::assertTrue($listed[self::INNER_ATTACHMENT]->place->sorting);
+    }
+
     public function testAnAttachmentStopsSortingOnceItHasTheMailsGroup(): void
     {
         $mailRow = $this->row(self::MAIL)->setReadQueuedAt(time())->sortByAi('Loans', 'An offer.');
