@@ -210,12 +210,13 @@ final class MessageApiFormatterUsageTest extends TestCase
     {
         $made = (new File())->setFilePath('13/speech.wav')->setFileType('audio')->setFileName('speech.wav')->setSource('generated');
         $marked = (new File())->setFilePath('13/old.png')->setFileType('png')->setFileName('old.png')->setGenerated(true);
+        $computed = (new File())->setFilePath('13/tone.wav')->setFileType('audio')->setFileName('tone.wav')->setSource('compute');
         $own = (new File())->setFilePath('13/memo.m4a')->setFileType('m4a')->setFileName('memo.m4a')->setSource('nextcloud');
-        $message = $this->makeOutMessage()->addFile($made)->addFile($marked)->addFile($own);
+        $message = $this->makeOutMessage()->addFile($made)->addFile($marked)->addFile($computed)->addFile($own);
 
         $files = $this->formatter->format($message)['files'];
 
-        self::assertSame([true, true, false], array_column($files, 'generated'));
-        self::assertSame(['speech.wav', 'old.png', 'memo.m4a'], array_column($files, 'filename'));
+        self::assertSame([true, true, true, false], array_column($files, 'generated'));
+        self::assertSame(['speech.wav', 'old.png', 'tone.wav', 'memo.m4a'], array_column($files, 'filename'));
     }
 }

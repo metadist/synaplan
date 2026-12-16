@@ -27,6 +27,9 @@ use App\Service\Usage\TurnUsageRows;
  */
 final readonly class MessageApiFormatter
 {
+    /** The file sources of what the app made, as Files counts them under "AI created". */
+    private const MADE_BY_THE_APP = ['generated', 'compute'];
+
     public function __construct(
         private MessageRepository $messageRepository,
         private SearchResultRepository $searchResultRepository,
@@ -138,7 +141,8 @@ final readonly class MessageApiFormatter
 
     /**
      * The files of a message. `generated` is true for a file the app made (a
-     * picture, a film, speech, a document): the chat marks its media as AI
+     * picture, a film, speech, a document, the output of a code run; the
+     * sources Files counts as AI created): the chat marks its media as AI
      * generated. A person's own file that joined an answer is not marked.
      *
      * @return list<array{id: ?int, filename: string, fileType: string, filePath: string, fileSize: int, fileMime: string, generated: bool}>
@@ -154,7 +158,7 @@ final readonly class MessageApiFormatter
                 'filePath' => $file->getFilePath(),
                 'fileSize' => $file->getFileSize(),
                 'fileMime' => $file->getFileMime(),
-                'generated' => $file->isGenerated() || 'generated' === $file->getSource(),
+                'generated' => $file->isGenerated() || \in_array($file->getSource(), self::MADE_BY_THE_APP, true),
             ];
         }
 
