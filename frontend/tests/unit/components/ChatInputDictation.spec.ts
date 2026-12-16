@@ -9,7 +9,16 @@ import ChatInput from '@/components/ChatInput.vue'
 // a server without speech-to-text and on a second tap while already recording.
 
 let speechToTextAvailable = true
+let browserSpeech = false
 let recorderOptions: { onStart?: () => void } = {}
+let speechOptions: {
+  onStart?: () => void
+  onResult?: (snapshot: { final: string; interim: string }) => void
+  onEnd?: () => void
+} = {}
+const startRecognition = vi.fn(async () => {
+  speechOptions.onStart?.()
+})
 const startRecording = vi.fn(async () => {
   recorderOptions.onStart?.()
 })
@@ -39,7 +48,7 @@ vi.mock('@/composables/useNotification', () => ({
 vi.mock('@/stores/config', () => ({
   useConfigStore: () => ({
     speech: {
-      webSpeechEnabled: false,
+      webSpeechEnabled: true,
       whisperEnabled: speechToTextAvailable,
       speechToTextAvailable,
     },
@@ -47,11 +56,15 @@ vi.mock('@/stores/config', () => ({
 }))
 
 vi.mock('@/services/webSpeechService', () => ({
-  isWebSpeechSupported: () => false,
+  isWebSpeechSupported: () => browserSpeech,
   WebSpeechService: class {
-    start = vi.fn().mockResolvedValue(undefined)
+    start: () => Promise<void>
     stop = vi.fn()
     abort = vi.fn()
+    constructor(options: typeof speechOptions) {
+      speechOptions = options
+      this.start = startRecognition
+    }
   },
 }))
 
@@ -78,10 +91,12 @@ vi.mock('@/services/api/chatApi', () => ({
 
 interface DictationInput {
   startDictation: () => Promise<boolean>
+  message: string
 }
 
-const mountInput = (): VueWrapper =>
+const mountInput = (props: { isGuestMode?: boolean } = {}): VueWrapper =>
   mount(ChatInput, {
+    props,
     global: {
       mocks: { $t: (key: string) => key },
       stubs: {
@@ -107,8 +122,11 @@ describe('ChatInput.startDictation', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     speechToTextAvailable = true
+    browserSpeech = false
     recorderOptions = {}
+    speechOptions = {}
     startRecording.mockClear()
+    startRecognition.mockClear()
     showError.mockClear()
   })
 
@@ -129,6 +147,65 @@ describe('ChatInput.startDictation', () => {
 
     await expect(dictationOf(wrapper).startDictation()).resolves.toBe(true)
     expect(startRecording).toHaveBeenCalledTimes(1)
+  })
+
+  it('records for the server even where the browser has its own recognition', async () => {
+    // The browser engine hears only the interface language; the server
+    // detects the spoken one. German speech in an English UI must come back German.
+    browserSpeech = true
+    const wrapper = mountInput()
+
+    await expect(dictationOf(wrapper).startDictation()).resolves.toBe(true)
+    expect(startRecording).toHaveBeenCalledTimes(1)
+    expect(startRecognition).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the browser only when the server cannot transcribe', async () => {
+    speechToTextAvailable = false
+    browserSpeech = true
+    const wrapper = mountInput()
+
+    await expect(dictationOf(wrapper).startDictation()).resolves.toBe(true)
+    expect(startRecognition).toHaveBeenCalledTimes(1)
+    expect(startRecording).not.toHaveBeenCalled()
+  })
+
+  it('gives a guest the browser engine, because a guest cannot upload a recording', async () => {
+    browserSpeech = true
+    const wrapper = mountInput({ isGuestMode: true })
+
+    await expect(dictationOf(wrapper).startDictation()).resolves.toBe(true)
+    expect(startRecognition).toHaveBeenCalledTimes(1)
+    expect(startRecording).not.toHaveBeenCalled()
+  })
+
+  it('offers a guest no microphone where the browser has no engine', async () => {
+    const wrapper = mountInput({ isGuestMode: true })
+
+    await expect(dictationOf(wrapper).startDictation()).resolves.toBe(false)
+    expect(showError).toHaveBeenCalledWith('chatInput.dictationUnavailable')
+    expect(startRecording).not.toHaveBeenCalled()
+  })
+
+  it('never sends by itself after a pause, and keeps the words in the field', async () => {
+    vi.useFakeTimers()
+    try {
+      speechToTextAvailable = false
+      browserSpeech = true
+      const wrapper = mountInput()
+      await dictationOf(wrapper).startDictation()
+
+      speechOptions.onResult?.({ final: 'Erster Satz.', interim: '' })
+      await vi.advanceTimersByTimeAsync(10_000)
+      speechOptions.onResult?.({ final: 'Erster Satz. Zweiter Satz.', interim: '' })
+      speechOptions.onEnd?.()
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      expect(wrapper.emitted('send')).toBeUndefined()
+      expect(dictationOf(wrapper).message).toBe('Erster Satz. Zweiter Satz.')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('explains itself instead of opening a dead microphone without a transcription path', async () => {

@@ -452,8 +452,8 @@
     },
     "reasoningNotSupported": "Your current chat model does not support reasoning. Please select a reasoning-capable model (GPT-5, o3, DeepSeek-R1) in AI config → Models.",
     "voice": "Start voice",
-    "voiceRealtime": "Real-time speech recognition (Web Speech API)",
-    "voiceWhisper": "Record and transcribe with Whisper",
+    "voiceDictate": "Dictate. Press again to stop; the text goes into the field.",
+    "voiceDictateBrowser": "Dictate with your browser's speech recognition, in the interface language only. Press again to stop.",
     "listeningStarted": "🎙️ Listening... speak now",
     "recordingStarted": "🎙️ Recording started...",
     "voiceStatus": {

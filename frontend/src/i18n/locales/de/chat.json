@@ -452,8 +452,8 @@
     },
     "reasoningNotSupported": "Dein aktuelles Chat-Modell unterstützt kein Reasoning. Bitte wähle ein Reasoning-fähiges Modell (GPT-5, o3, DeepSeek-R1) in der KI-Konfiguration → Modelle.",
     "voice": "Spracheingabe starten",
-    "voiceRealtime": "Echtzeit-Spracherkennung (Web Speech API)",
-    "voiceWhisper": "Aufnehmen und mit Whisper transkribieren",
+    "voiceDictate": "Diktieren. Zum Beenden erneut drücken; der Text kommt ins Eingabefeld.",
+    "voiceDictateBrowser": "Mit der Spracherkennung des Browsers diktieren, nur in der Sprache der Oberfläche. Zum Beenden erneut drücken.",
     "listeningStarted": "🎙️ Hört zu... jetzt sprechen",
     "recordingStarted": "🎙️ Aufnahme gestartet...",
     "voiceStatus": {

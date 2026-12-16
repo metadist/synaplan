@@ -152,13 +152,9 @@
           the send actions. Nothing overlays the text.
         -->
         <div class="flex flex-col">
-          <!-- Voice activity strip.
-               Only shown on the record-then-transcribe path (see
-               `showVoiceActivity`): there the transcript arrives in one piece
-               when the user stops, so between tapping the microphone and
-               releasing it the composer is completely inert. The Web Speech
-               path writes recognised words into the textarea as they arrive
-               and is its own progress indicator. -->
+          <!-- Voice activity strip for server dictation (see `useDictation`):
+               the transcript arrives in one piece after stop, so without it
+               the composer looks inert while the microphone is live. -->
           <div
             v-if="showVoiceActivity"
             class="voice-activity"
@@ -429,6 +425,7 @@
                 :aria-label="liveLabels.mic"
                 :aria-pressed="liveCall ? liveMuted : undefined"
                 :title="liveLabels.micTitle"
+                :disabled="transcribing && !liveCall"
                 data-testid="btn-chat-voice"
                 @click="liveCall ? liveToggleMute() : toggleRecording()"
               >
@@ -553,12 +550,11 @@ import { useKeyboardOpen } from '@/composables/useKeyboardOpen'
 import { useSummarizeTool, type SummarizeLength } from '@/composables/useSummarizeTool'
 import { chatApi } from '@/services/api/chatApi'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
-import { isNativeApp } from '@/services/api/nativeRuntime'
 import type { FileItem } from '@/services/filesService'
 import { deleteFile, getFileGroups } from '@/services/filesService'
-import { AudioRecorder } from '@/services/audioRecorder'
 import { useLiveVoice } from '@/composables/useLiveVoice'
 import { useLiveComposerLabels } from '@/composables/useLiveComposerLabels'
+import { useDictation } from '@/composables/useDictation'
 import { useLivePlaybackHold } from '@/composables/useLivePlaybackHold'
 import { reportLiveCall } from '@/services/liveVoice/nativeCall'
 import { useComposerStop } from '@/composables/useComposerStop'
@@ -574,7 +570,6 @@ import LiveVoiceConsentDialog from '@/components/chat/LiveVoiceConsentDialog.vue
 import { speechFailureMessageKey } from '@/utils/speechFailure'
 import { partialReadNotice } from '@/utils/partialRead'
 import { folderLabel } from '@/utils/folderLabel'
-import { WebSpeechService, isWebSpeechSupported } from '@/services/webSpeechService'
 import { useConfigStore } from '@/stores/config'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -784,18 +779,28 @@ const fitControlBar = async (): Promise<void> => {
 const isDragging = ref(false)
 const isFocused = ref(false)
 const isMobile = ref(window.innerWidth < 768)
-const isRecording = ref(false)
-const transcribing = ref(false)
-const audioRecorder = ref<AudioRecorder | null>(null)
-const webSpeechService = ref<WebSpeechService | null>(null)
-const interimTranscript = ref('')
-const speechBaseMessage = ref('') // Message content before recording started
-const speechFinalTranscript = ref('') // Accumulated final transcripts during recording
 const fileSelectionModalVisible = ref(false)
 const voiceReply = ref(false)
-const discardNextRecording = ref(false)
-/** Set on unmount so a late recognition or recorder callback cannot write state or upload audio. */
-let dictationUnmounted = false
+const {
+  isRecording,
+  transcribing,
+  useWebSpeech,
+  showMicrophoneButton,
+  showVoiceActivity,
+  voiceActivityLabel,
+  toggleRecording,
+  settleBeforeSend,
+  startDictation,
+} = useDictation({
+  message,
+  uploading,
+  guest: () => props.isGuestMode === true,
+  focusField: () => textareaRef.value?.focus(),
+  // Using the microphone turns the spoken reply on.
+  onStart: () => {
+    voiceReply.value = true
+  },
+})
 // Knowledge-base folder ("group key") to scope this chat's RAG retrieval to.
 const knowledgeGroups = ref<Array<{ name: string; label?: string | null; count: number }>>([])
 const selectedGroupKey = ref<string>('')
@@ -805,11 +810,8 @@ const selectedGroupLabel = computed(() => {
   return key ? folderLabel(key, label, t('common.folder')) : ''
 })
 
-const SILENCE_TIMEOUT_MS = 4000
 /** A partial read is two sentences the person must not miss; the default toast is gone too fast. */
 const PARTIAL_READ_NOTICE_MS = 10000
-const silenceTimer = ref<ReturnType<typeof setTimeout> | null>(null)
-const autoSendPending = ref(false)
 
 const aiConfigStore = useAiConfigStore()
 const chatsStore = useChatsStore()
@@ -1010,7 +1012,7 @@ watch(
 onMounted(() => {
   void restoreDesktopJobs()
 })
-const { t, te, locale } = useI18n()
+const { t, te } = useI18n()
 watch([toolsSummaryText, selectedModelId, activeTool, isGuestMode], () => {
   void fitControlBar()
 })
@@ -1097,95 +1099,11 @@ watch([summarizeLength, summarizeLanguage], () => {
 })
 
 /**
- * Get the speech recognition language code from the current UI locale.
- * Maps short locale codes (en, de) to full BCP-47 codes (en-US, de-DE).
- */
-const speechLanguage = computed(() => {
-  const currentLocale = locale.value
-  // Map short codes to full BCP-47 language codes for better speech recognition
-  const languageMap: Record<string, string> = {
-    en: 'en-US',
-    de: 'de-DE',
-    fr: 'fr-FR',
-    es: 'es-ES',
-    tr: 'tr-TR',
-    it: 'it-IT',
-    pt: 'pt-BR',
-    nl: 'nl-NL',
-    pl: 'pl-PL',
-    ru: 'ru-RU',
-    ja: 'ja-JP',
-    zh: 'zh-CN',
-    ko: 'ko-KR',
-  }
-  return languageMap[currentLocale] || currentLocale || 'en-US'
-})
-
-/**
- * Determine if microphone button should be shown.
- * Show when: Web Speech API is usable (supported and not vetoed by
- * WEB_SPEECH_ENABLED) OR any backend speech-to-text is available.
- * Backend speech-to-text includes: local Whisper.cpp OR API models (Groq/OpenAI Whisper).
- *
- * MOBILE-APP SEAM: in the app the Web Speech API does not count (see
- * `useWebSpeech`), so the button only appears when the server can transcribe.
- * Offering it without a working path is what produced the review rejection.
- */
-const showMicrophoneButton = computed(() => {
-  const speechToTextAvailable = configStore.speech.speechToTextAvailable
-
-  // Show if either browser API (when the deployment allows it) or backend
-  // transcription is available
-  return useWebSpeech.value || speechToTextAvailable
-})
-
-/**
  * Icon-only enhance control on the text row, at the right. Visible when
  * there is text to act on. Desktop only — on a phone it stays in the Tools
  * menu so the narrow text line keeps its width.
  */
 const showEnhanceInInput = computed(() => message.value.trim().length > 0 && !isMobile.value)
-
-/**
- * Determine which speech recognition method to use.
- * Priority: Web Speech API FIRST (real-time streaming), Whisper as fallback.
- *
- * - Web Speech API: Real-time streaming, works in Chrome/Edge/Safari. Streams
- *   the audio to the browser vendor's cloud, so deployments can veto it with
- *   WEB_SPEECH_ENABLED=false (air-gapped / data residency); Chromium builds
- *   without Google API keys also advertise it without ever returning text.
- * - Whisper backend: Record-then-transcribe, works everywhere
- *
- * MOBILE-APP SEAM: never in the app. `isWebSpeechSupported()` only checks that
- * the constructor exists, and iOS WKWebView exposes `webkitSpeechRecognition`
- * without a working recognition service behind it. The request fails with
- * `not-allowed` before the system ever asks for the microphone, so the user
- * sees a permission error for a permission that was never requested. Going
- * straight to the recorder keeps `getUserMedia` in charge, which is what
- * triggers the real iOS/Android permission prompt.
- */
-const useWebSpeech = computed(() => {
-  return isWebSpeechSupported() && !isNativeApp() && configStore.speech.webSpeechEnabled
-})
-
-/**
- * Whether to show the animated "recording / transcribing" strip.
- *
- * Scoped to the record-then-transcribe path, which is what the native app
- * always uses (see the seam on `useWebSpeech`) and what any browser without
- * the Web Speech API falls back to. On that path no text reaches the textarea
- * until the upload completes, so a live microphone is otherwise indistinguishable
- * from a dead one. The Web Speech path already streams words in as it hears them.
- */
-const showVoiceActivity = computed(
-  () => !useWebSpeech.value && (isRecording.value || transcribing.value)
-)
-
-const voiceActivityLabel = computed(() =>
-  transcribing.value
-    ? t('chatInput.voiceStatus.transcribing')
-    : t('chatInput.voiceStatus.recording')
-)
 
 const { clearDrafts: clearPersistedDrafts } = useComposerDrafts(
   { text: message, files: uploadedFiles, pastedBlocks },
@@ -1374,54 +1292,14 @@ watch(paletteVisible, (visible) => {
   if (visible) void commandsStore.loadSavedPrompts()
 })
 
-/**
- * Stop Web Speech and the audio recorder.
- *
- * `keepText` absorbs the live transcript into the composer (send). Leaving
- * it false discards the recording so nothing is uploaded (unmount).
- */
-const stopDictation = (options: { keepText: boolean }) => {
-  const recording = isRecording.value
-  if (options.keepText && recording) {
-    const base = speechBaseMessage.value
-    const finals = speechFinalTranscript.value
-    const interim = interimTranscript.value
-    const separator = base && (finals || interim) ? ' ' : ''
-    const finalSeparator = finals && interim ? ' ' : ''
-    const absorbed = base + separator + finals + finalSeparator + interim
-    if (absorbed) {
-      message.value = absorbed
-    }
-  }
-
-  if (webSpeechService.value) {
-    webSpeechService.value.abort()
-    webSpeechService.value = null
-  }
-  if (audioRecorder.value && (recording || !options.keepText)) {
-    discardNextRecording.value = true
-    audioRecorder.value.stopRecording()
-  }
-  if (recording || !options.keepText) {
-    isRecording.value = false
-  }
-
-  speechBaseMessage.value = ''
-  speechFinalTranscript.value = ''
-  interimTranscript.value = ''
-  clearSilenceTimer()
-  autoSendPending.value = false
-}
-
 const sendMessage = async () => {
   if (isStreaming.value && !liveCall.value) {
     warning(t('chatInput.waitForStreaming'))
     return
   }
 
-  // Absorb any pending speech, then abort recognition so a late onresult
-  // cannot write text back after the composer is cleared for the next turn.
-  stopDictation({ keepText: true })
+  // A dictation still running lands in the field first; nothing unseen is sent.
+  if (settleBeforeSend()) return
 
   if (!canSend.value || acceptingSend.value) {
     return
@@ -1872,13 +1750,6 @@ const uploadFiles = async (files: File[]) => {
   uploadAbortController.value = null
 }
 
-const clearSilenceTimer = () => {
-  if (silenceTimer.value) {
-    clearTimeout(silenceTimer.value)
-    silenceTimer.value = null
-  }
-}
-
 onMounted(() => {
   const controls = controlsRef.value
   if (controls && typeof ResizeObserver !== 'undefined') {
@@ -1897,8 +1768,6 @@ onMounted(() => {
 onUnmounted(() => {
   controlsObserver?.disconnect()
   controlsObserver = null
-  dictationUnmounted = true
-  stopDictation({ keepText: false })
   document.removeEventListener('click', handlePlusClickOutside)
   document.removeEventListener('keydown', handlePlusEscape, true)
   if (uploadAbortController.value) {
@@ -1961,144 +1830,6 @@ watch(
     }
   }
 )
-
-/**
- * Toggle speech recording using hybrid approach.
- * Uses Web Speech API for real-time transcription when the browser has it and
- * the deployment allows it (see `useWebSpeech`), otherwise records for the
- * server-side transcription path.
- */
-const toggleRecording = async () => {
-  if (isRecording.value) {
-    // Manual stop — clear auto-send so user can review the transcription
-    clearSilenceTimer()
-    autoSendPending.value = false
-
-    if (webSpeechService.value) {
-      webSpeechService.value.stop()
-      webSpeechService.value = null
-    }
-    if (audioRecorder.value) {
-      // Do NOT clear `isRecording` here: MediaRecorder's onstop event fires
-      // asynchronously, so a synchronous clear would unmount the activity
-      // strip for a frame before `transcribeAudio` sets `transcribing`. The
-      // recorder's onStop/onError callbacks and transcribeAudio's `finally`
-      // own the flag from this point on.
-      audioRecorder.value.stopRecording()
-    } else {
-      isRecording.value = false
-    }
-    return
-  }
-
-  // Auto-enable voice reply when mic is used
-  voiceReply.value = true
-
-  // Start recording - Web Speech API has priority for real-time streaming
-  if (useWebSpeech.value) {
-    await startWebSpeechRecording()
-  } else {
-    await startWhisperRecording()
-  }
-}
-
-/**
- * Start real-time speech recognition using Web Speech API.
- * Text appears in input field live as user speaks.
- *
- * How it works:
- * - speechBaseMessage: Original text in input before recording started
- * - speechFinalTranscript: Accumulated finalized phrases during recording
- * - interimTranscript: Current partial phrase (updates rapidly as user speaks)
- * - message.value: Always shows baseMessage + finalTranscript + interimTranscript
- */
-const startWebSpeechRecording = async () => {
-  try {
-    // Save current message as base (text before recording)
-    speechBaseMessage.value = message.value
-    speechFinalTranscript.value = ''
-    interimTranscript.value = ''
-
-    webSpeechService.value = new WebSpeechService({
-      language: speechLanguage.value,
-      interimResults: true,
-      continuous: true,
-      onStart: () => {
-        isRecording.value = true
-        success(t('chatInput.listeningStarted'))
-      },
-      onEnd: () => {
-        if (dictationUnmounted) return
-        isRecording.value = false
-        clearSilenceTimer()
-
-        const base = speechBaseMessage.value
-        const finals = speechFinalTranscript.value
-        const interim = interimTranscript.value
-        const separator = base && (finals || interim) ? ' ' : ''
-        message.value = base + separator + finals + (finals && interim ? ' ' : '') + interim
-
-        const shouldAutoSend = autoSendPending.value
-        autoSendPending.value = false
-
-        speechBaseMessage.value = ''
-        speechFinalTranscript.value = ''
-        interimTranscript.value = ''
-
-        if (shouldAutoSend && message.value.trim()) {
-          nextTick(() => sendMessage())
-        }
-      },
-      onResult: ({ final, interim }) => {
-        if (dictationUnmounted) return
-        // Snapshot semantics: the service hands us the *whole* recognition
-        // session so far. Assigning (never appending) the snapshot is what
-        // makes the consumer immune to Android Chrome re-emitting the same
-        // final segment across multiple events (issue #898).
-        const base = speechBaseMessage.value
-        const separator = base && (final || interim) ? ' ' : ''
-
-        clearSilenceTimer()
-
-        speechFinalTranscript.value = final
-        interimTranscript.value = interim
-
-        const finalInterimSeparator = final && interim ? ' ' : ''
-        message.value = base + separator + final + finalInterimSeparator + interim
-
-        if (final.trim()) {
-          silenceTimer.value = setTimeout(() => {
-            if (speechFinalTranscript.value.trim()) {
-              autoSendPending.value = true
-              webSpeechService.value?.stop()
-              webSpeechService.value = null
-            }
-          }, SILENCE_TIMEOUT_MS)
-        }
-      },
-      onError: (error) => {
-        if (dictationUnmounted) return
-        console.error('Web Speech error:', error)
-        if (error.type !== 'no_speech') {
-          showError(error.userMessage)
-        }
-        isRecording.value = false
-      },
-    })
-
-    const service = webSpeechService.value
-    await service.start()
-    if (dictationUnmounted) {
-      service.abort()
-      webSpeechService.value = null
-    }
-  } catch (err: unknown) {
-    console.error('Failed to start Web Speech:', err)
-    const errMessage = err instanceof Error ? err.message : 'Unknown error'
-    showError(t('chatInput.speechError', { error: errMessage }))
-    isRecording.value = false
-  }
-}
 
 function liveBudgetResult(budget: LiveVoiceCostBudget): LimitCheckResult {
   return {
@@ -2219,116 +1950,6 @@ function onLiveTerminalAction() {
   }
 }
 
-/**
- * Start audio recording for Whisper.cpp backend transcription.
- * Records audio blob, uploads to backend for processing.
- */
-const startWhisperRecording = async () => {
-  try {
-    const recorder = new AudioRecorder({
-      onStart: () => {
-        if (dictationUnmounted) return
-        isRecording.value = true
-        success(t('chatInput.recordingStarted'))
-      },
-      onStop: () => {
-        if (dictationUnmounted) return
-        isRecording.value = false
-      },
-      onDataAvailable: async (audioBlob: Blob) => {
-        if (dictationUnmounted) return
-        console.log('🎵 Audio recorded:', audioBlob.size, 'bytes')
-        await transcribeAudio(audioBlob)
-      },
-      onError: (error) => {
-        if (dictationUnmounted) return
-        console.error('❌ Recording error:', error)
-        showError(t(error.messageKey))
-        isRecording.value = false
-      },
-    })
-    audioRecorder.value = recorder
-
-    // Check support first (with detailed diagnostics). Unmount can happen
-    // while permission is pending; stop again after each await so a stream
-    // created when getUserMedia later resolves is not left open.
-    const support = await recorder.checkSupport()
-    if (dictationUnmounted) {
-      recorder.stopRecording()
-      return
-    }
-    if (!support.supported || !support.hasDevices) {
-      if (support.error) {
-        showError(t(support.error.messageKey))
-      }
-      return
-    }
-
-    await recorder.startRecording()
-    if (dictationUnmounted) {
-      recorder.stopRecording()
-    }
-  } catch (err: unknown) {
-    console.error('❌ Failed to start recording:', err)
-    const error = err as { messageKey?: string; message?: string }
-    showError(
-      error.messageKey
-        ? t(error.messageKey)
-        : t('chatInput.recordingError', { error: error.message || 'Unknown error' })
-    )
-    isRecording.value = false
-  }
-}
-
-/**
- * Transcribe audio blob using Whisper.cpp backend.
- * Called after AudioRecorder stops and provides recorded audio.
- */
-const transcribeAudio = async (audioBlob: Blob) => {
-  if (dictationUnmounted || discardNextRecording.value) {
-    discardNextRecording.value = false
-    return
-  }
-
-  // Set before the first await so the activity strip switches straight from
-  // "recording" to "transcribing". This only avoids a blink because the stop
-  // tap in `toggleRecording` deliberately leaves `isRecording` true until the
-  // recorder's callbacks run, and AudioRecorder invokes this callback before
-  // its own onStop — so the strip is still mounted when `transcribing` is set.
-  transcribing.value = true
-  uploading.value = true
-
-  try {
-    // Upload for transcription (WhisperCPP on backend). Incognito recordings
-    // are ephemeral and tracked for the session-end cleanup.
-    const result = await chatApi.transcribeAudio(audioBlob, undefined, {
-      incognito: incognitoStore.active,
-    })
-    if (incognitoStore.active && result.file_id) {
-      incognitoStore.registerFile(result.file_id)
-    }
-
-    if (result.extraction_error === 'audio_transcription_failed') {
-      // Same upload-file endpoint as attachments: empty text here means STT
-      // is missing or failed, not "no speech" (issue #1908). The code names
-      // the recovery; the provider's text is not shown.
-      showError(t(speechFailureMessageKey(result.speech_failure, 'dictation')))
-    } else if (result.text) {
-      message.value += (message.value ? ' ' : '') + result.text
-      nextTick(() => textareaRef.value?.focus())
-    } else {
-      warning(t('chatInput.noSpeechDetected'))
-    }
-  } catch (err: unknown) {
-    console.error('❌ Transcription failed:', err)
-    showError(t('chatInput.dictationSttFailed'))
-  } finally {
-    isRecording.value = false
-    transcribing.value = false
-    uploading.value = false
-  }
-}
-
 const updateIsMobile = () => {
   isMobile.value = window.innerWidth < 768
 }
@@ -2404,26 +2025,10 @@ const setInputText = (text: string) => {
 const submitText = async (text: string): Promise<boolean> => {
   message.value = text
   await nextTick()
+  if (settleBeforeSend()) return false
   const sendable = !isStreaming.value && canSend.value
   sendMessage()
   return sendable
-}
-
-/**
- * MOBILE-APP SEAM: start voice dictation for the iOS Shortcuts "Start
- * dictation" action. No-op when already recording. Returns false (and a
- * toast) when this server has no speech-to-text path.
- */
-const startDictation = async (): Promise<boolean> => {
-  if (isRecording.value) {
-    return true
-  }
-  if (!showMicrophoneButton.value) {
-    showError(t('chatInput.dictationUnavailable'))
-    return false
-  }
-  await toggleRecording()
-  return isRecording.value
 }
 
 // Expose textarea ref, uploadFiles, setInputText, submitText for parent component

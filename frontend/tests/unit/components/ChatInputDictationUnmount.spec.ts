@@ -5,6 +5,7 @@ import ChatInput from '@/components/ChatInput.vue'
 import { chatApi } from '@/services/api/chatApi'
 
 let browserSpeech = false
+let speechToTextAvailable = true
 let speechOptions: {
   onStart?: () => void
   onResult?: (snapshot: { final: string; interim: string }) => void
@@ -44,8 +45,8 @@ vi.mock('@/stores/config', () => ({
   useConfigStore: () => ({
     speech: {
       webSpeechEnabled: true,
-      whisperEnabled: true,
-      speechToTextAvailable: true,
+      whisperEnabled: speechToTextAvailable,
+      speechToTextAvailable,
     },
   }),
 }))
@@ -130,6 +131,7 @@ describe('ChatInput dictation unmount', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     browserSpeech = false
+    speechToTextAvailable = true
     holdStart = false
     releaseStart = null
     speechOptions = {}
@@ -140,7 +142,9 @@ describe('ChatInput dictation unmount', () => {
   })
 
   it('aborts web speech on unmount and ignores a late result', async () => {
+    // The browser engine is only the fallback for a server that cannot transcribe.
     browserSpeech = true
+    speechToTextAvailable = false
     const wrapper = mountInput()
     await expect(dictationOf(wrapper).startDictation()).resolves.toBe(true)
 

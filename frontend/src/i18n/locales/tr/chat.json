@@ -449,8 +449,8 @@
     },
     "reasoningNotSupported": "Mevcut sohbet modeliniz akıl yürütmeyi desteklemiyor. Lütfen AI Yapılandırması → Modeller'den akıl yürütme özellikli bir model seçin (GPT-5, o3, DeepSeek-R1).",
     "voice": "Sesi başlat",
-    "voiceRealtime": "Gerçek zamanlı konuşma tanıma (Web Speech API)",
-    "voiceWhisper": "Kaydet ve Whisper ile yazıya dök",
+    "voiceDictate": "Dikte et. Durdurmak için tekrar basın; metin alana yazılır.",
+    "voiceDictateBrowser": "Tarayıcının konuşma tanımasıyla dikte edin, yalnızca arayüz dilinde. Durdurmak için tekrar basın.",
     "listeningStarted": "🎙️ Dinleniyor... şimdi konuşun",
     "recordingStarted": "🎙️ Kayıt başladı...",
     "voiceStatus": {
