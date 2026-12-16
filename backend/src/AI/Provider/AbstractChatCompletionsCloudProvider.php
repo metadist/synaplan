@@ -7,6 +7,7 @@ namespace App\AI\Provider;
 use App\AI\Catalog\DescribesProviderInterface;
 use App\AI\Credential\ProviderKeyStore;
 use App\AI\Exception\ProviderException;
+use App\AI\Exception\ProviderFailureFactory;
 use App\AI\Interface\ChatProviderInterface;
 use App\AI\Interface\MeteredVisionProviderInterface;
 use App\AI\Interface\ToolCallingChatProviderInterface;
@@ -173,7 +174,7 @@ abstract class AbstractChatCompletionsCloudProvider implements ChatProviderInter
                 'model' => $options['model'] ?? 'unknown',
             ]);
 
-            throw new ProviderException(sprintf('%s chat error: %s', $this->getDisplayName(), $e->getMessage()), $this->getName(), null, 0, $e);
+            throw $this->upstreamFailure($e, 'chat', 'chat error');
         }
     }
 
@@ -229,7 +230,7 @@ abstract class AbstractChatCompletionsCloudProvider implements ChatProviderInter
                 'model' => $options['model'] ?? 'unknown',
             ]);
 
-            throw new ProviderException(sprintf('%s streaming error: %s', $this->getDisplayName(), $e->getMessage()), $this->getName(), null, 0, $e);
+            throw $this->upstreamFailure($e, 'chat_stream', 'streaming error');
         }
     }
 
@@ -257,7 +258,7 @@ abstract class AbstractChatCompletionsCloudProvider implements ChatProviderInter
         } catch (ProviderException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new ProviderException(sprintf('%s vision error: %s', $this->getDisplayName(), $e->getMessage()), $this->getName(), null, 0, $e);
+            throw $this->upstreamFailure($e, 'vision', 'vision error');
         }
     }
 
@@ -295,8 +296,17 @@ abstract class AbstractChatCompletionsCloudProvider implements ChatProviderInter
         } catch (ProviderException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new ProviderException(sprintf('%s image comparison error: %s', $this->getDisplayName(), $e->getMessage()), $this->getName(), null, 0, $e);
+            throw $this->upstreamFailure($e, 'image_comparison', 'image comparison error');
         }
+    }
+
+    /**
+     * Wraps an SDK failure with the upstream HTTP status, so a rejected key
+     * counts as a credential failure and not against the model.
+     */
+    private function upstreamFailure(\Throwable $e, string $stage, string $label): ProviderException
+    {
+        return (new ProviderFailureFactory())->fromThrowable($e, $this->getName(), $stage, sprintf('%s %s', $this->getDisplayName(), $label));
     }
 
     /**
