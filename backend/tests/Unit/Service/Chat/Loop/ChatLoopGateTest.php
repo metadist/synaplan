@@ -44,7 +44,6 @@ final class ChatLoopGateTest extends TestCase
     {
         yield 'not the web chat stream' => [[]];
         yield 'incognito' => [[ChatLoopGate::OPTION => true, 'incognito' => true]];
-        yield 'guest' => [[ChatLoopGate::OPTION => true, 'is_guest_mode' => true]];
         yield 'widget' => [[ChatLoopGate::OPTION => true, 'is_widget_mode' => true]];
         yield 'again' => [[ChatLoopGate::OPTION => true, 'is_again' => true]];
         yield 'continue' => [[ChatLoopGate::OPTION => true, 'is_continuation' => true]];
@@ -59,6 +58,11 @@ final class ChatLoopGateTest extends TestCase
     public function testTurnsThatKeepTodaysPath(array $options): void
     {
         self::assertFalse($this->gate()->forTurn($this->message(), $options, []));
+    }
+
+    public function testAGuestTurnInTheGuestChatRunsOnTheLoop(): void
+    {
+        self::assertTrue($this->gate()->forTurn($this->message(), [ChatLoopGate::OPTION => true, 'is_guest_mode' => true], []));
     }
 
     public function testATurnWithAFileRunsOnTheLoop(): void

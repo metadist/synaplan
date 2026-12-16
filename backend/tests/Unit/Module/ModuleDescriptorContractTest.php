@@ -45,6 +45,7 @@ final class ModuleDescriptorContractTest extends TestCase
         'capacity',
         'cloud_files',
         'c2pa_signer',
+        'referral_attribution',
     ];
 
     public function testTheDescriptorSetIsExactlyThePlan(): void

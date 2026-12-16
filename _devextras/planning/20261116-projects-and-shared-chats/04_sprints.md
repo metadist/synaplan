@@ -232,6 +232,11 @@ their limits as profile input.
   planner card.
 - **Exit:** the five bullets; locale keys of the card removed in all five
   files.
+- **Done 2026-12-15 (owner):** no "answers in one step" line. Since PJ76
+  part 3 every chat model of an available provider runs on the loop; one
+  without native tool calls gets the tools as text, so the line would be
+  wrong. A member's own planner, reading or checking row is no longer
+  read (§0 #20).
 
 ### PJ11 — the loop is on by default
 
@@ -1571,6 +1576,14 @@ the first thing a person notices.
 
 ### PJ84 — a guest's turn runs on the loop 🔒
 
+**Built 2026-12-14 (§0 #209, `STATUS.md`, "PJ84").** No new sign-in was
+needed: the guest session travels in the `X-Guest-Session` header. A
+guest's run counts against the trial's messages and the shared guest
+account's budget. Concurrency: neither a member nor a guest has a cap on
+runs at once; each sends one message at a time through the same stream.
+Keeping the chat at sign-in moved to its own pull request and is built
+(#3738, §0 #210).
+
 - **Goal:** §0 #180. A guest gets the same chat as a member, inside the
   guest limits.
 - **Reads:** `ChatLoopGate::EXCLUDING_OPTIONS` (`is_guest_mode`), the guest
@@ -1604,8 +1617,79 @@ the first thing a person notices.
 - **Do:** the first slice of a table file carries the counts block; the
   rule of `KnowledgeContextFormatter::FILE_PART_RULE` for every slice.
 - **Not here:** the model computing a table itself; that follows as its
-  own step once this holds.
+  own step once this holds (PJ87, §0 #211).
 - **Exit:** the tests; the walk of #3560 repeated on the loop.
+- **Built** 2026-12-15 (#3742): every table a run may read, in a chat or
+  its project, not only project files (owner, 2026-12-15). A short table
+  that comes with the message gets the same counts. Walk: `STATUS.md`,
+  "PJ78".
+
+### PJ87 — a run computes a table instead of counting it
+
+- **Order:** right after PJ78, before PJ80 (owner, 2026-12-15).
+- **Goal:** §0 #211. A question about a table is answered by the server
+  over the whole file, whatever it asks: a count with a filter ("active
+  customers with a number over 0900"), a sum or an average per group.
+  The counts of PJ78 stay as the overview and the floor; the model never
+  counts rows from slices.
+- **Why:** ChatGPT, Claude and Gemini let the model write a script that
+  runs over the file in a sandbox. Synaplan has that tool (`run_code`),
+  but only where the operator runs the compute sidecar, which is off by
+  default (`COMPUTE_URL`, `COMPUTE_TOKEN`, `COMPUTE_ENABLED`), and a
+  guest never gets it (§0 #209). The PJ78 walk showed the gap: asked for
+  a count the block does not list, the model read slices and counted
+  itself.
+- **Reads:** `ChatRunCode`, `ChatRunFileTools`, `ChatLoopTools`,
+  `ChatRunIncognitoTools`, `Table/TableTextReader`, `Table/TableCounter`.
+- **Part 1, `run_code` for the rest:** settled in the build: for one
+  table `query_table` answers first (no sandbox, no script, no wait);
+  `run_code`'s description sends to a script only what `query_table`
+  cannot compute (across files, formulas, charts). The counts rule and
+  the parts rule name `query_table`.
+- **Part 2, `query_table`:** a reading tool, offered on every install, to
+  members, incognito tabs and guests. The model names a file of the chat
+  (`file_id`, a sheet), filters (`column`, an operator of `= != < <= > >=
+  contains empty not_empty`, a value; the ordered operators compare
+  numbers, dates, or text in a strict order), up to two columns to group
+  by, one measure (`count`, `count_distinct`, or `sum`, `avg`, `median`,
+  `min`, `max` of a column) and, for the groups, `order`, `limit` and a
+  `date_part` (day, week, month, quarter, year, weekday). Settled in the
+  build: dates are read in every common format (ISO with a time,
+  DD.MM.YYYY, slashed or dashed, month names in en, de, es, fr and tr,
+  am/pm, a leading weekday); a slash date takes its order from the cells
+  of its column that show it (a day over 12), and a column where no cell
+  shows it is refused until the person says which comes first
+  (`date_order`); a column that writes both orders is refused. A date
+  column in `group_by` is grouped by its dates. Text compares in order
+  only when every cell is the same words plus a number ("Customer 0900")
+  or no cell holds a digit (alphabetical); anything else is refused. Ties
+  at a limit are all shown. A result names a currency only where the
+  cells write one, and a mix of currencies is refused. The
+  server reads the stored text with `TableTextReader`, compares exactly,
+  reads numbers by the rules of `TableCounter` and answers with a small
+  table and the rows it went over. No code runs and no query language
+  reaches a database.
+- **Refusals, each with one sentence for the model:** a file outside the
+  chat or its project (as `read_document`); a text the server holds only
+  in part or a cut sheet; an unknown column (the answer lists the
+  columns); a number column that reads two ways for a sum; more than 50
+  groups (the answer keeps the first 50 and says how many there are); a
+  date that reads two ways; `sum` or `avg` of a date column.
+- **Security:** the tool joins the allow list of
+  `ChatRunIncognitoTools::NAMES` as a reading tool; only `$scope->file()`
+  resolves a file; read-only;
+  values from the file are escaped and marked as data; limits of
+  `TableTextReader` (50,000 rows, 4 MB); no new route.
+- **Tests first:** the three #3560 tables give 72 / 16, 214 / 69 and
+  972 / 309 through `query_table`; "active customers with a number over
+  0900" gives 71; a group by status and organic gives the pairs of the
+  block; each refusal above; a guest and an incognito tab get the tool,
+  a guest gets no `run_code`.
+- **Walk:** with the sidecar off (`query_table`) and on (`run_code`), the
+  three tables and the 0900 question, in a chat and in a project.
+- **Not here:** joins across files, charts (they already go through
+  `run_code`), writing back into a table.
+- **Exit:** the tests; both walks.
 
 ### PJ80 — the loop has no cost limit of its own
 

@@ -13,7 +13,6 @@
     "methodLines": {
         "src/Controller/AI/HiggsfieldCredentialController.php::HiggsfieldCredentialController::test": 62,
         "src/Controller/AdminController.php::AdminController::getRegistrationAnalytics": 98,
-        "src/Controller/AdminController.php::AdminController::getUsers": 98,
         "src/Controller/AdminProviderKeysController.php::AdminProviderKeysController::save": 73,
         "src/Controller/AppleAuthController.php::AppleAuthController::callback": 58,
         "src/Controller/AppleAuthController.php::AppleAuthController::findOrCreateUser": 72,

@@ -4,6 +4,7 @@ namespace App\AI\Provider\Google;
 
 use App\AI\Exception\ProviderCancelledException;
 use App\AI\Exception\ProviderException;
+use App\AI\Provider\Concerns\PutsTimeLimitBack;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 
@@ -15,6 +16,8 @@ use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
  */
 final class GoogleVideoGeneration
 {
+    use PutsTimeLimitBack;
+
     /**
      * Last-resort default resolution used when neither the caller nor the
      * model JSON declares one. Mirrors
@@ -90,12 +93,12 @@ final class GoogleVideoGeneration
                 ? $options['cancel_check']
                 : null;
 
-            $videoUri = $this->pollVideoUntilComplete(
+            $videoUri = $this->putTimeLimitBackAfter(fn (): string => $this->pollVideoUntilComplete(
                 $operationData['operationName'],
                 $progressCallback,
                 $operationData['resolution'],
                 $cancelCheck,
-            );
+            ));
 
             $videoDataUrl = $this->downloadVideoContent($videoUri);
 

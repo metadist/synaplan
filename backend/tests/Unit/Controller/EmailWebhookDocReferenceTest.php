@@ -8,6 +8,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Service\Auth\AccountActivityRecorder;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Email\EmailChatService;
 use App\Service\Email\EmailWebhookIdempotencyService;
@@ -120,6 +121,7 @@ final class EmailWebhookDocReferenceTest extends TestCase
             'references' => $references,
             'whatsApp' => $this->createStub(WhatsAppTurn::class),
             'injection' => $this->createStub(EmailInjectionReply::class),
+            'activity' => $this->createStub(AccountActivityRecorder::class),
             'uploadDir' => sys_get_temp_dir(),
         ]);
 

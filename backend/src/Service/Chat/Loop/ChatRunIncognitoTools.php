@@ -15,6 +15,11 @@ use App\AI\Messages\Tools\WebSearchTool;
  * stored: mail, calendar, links, folders, Notion, platforms, knowledge,
  * the mailbox, earlier chats, project sources, and their own HTTP and MCP
  * tools. A run that names one of them anyway gets "not available".
+ *
+ * A guest's run gets the same set without running code: every guest shares
+ * one account, so whatever the account holds is not one guest's
+ * ({@see ChatRunScope::isGuest()}), and a script would run in that
+ * account's name ({@see ChatRunSendGate::NOT_AS_GUEST}).
  */
 final class ChatRunIncognitoTools
 {
@@ -24,6 +29,7 @@ final class ChatRunIncognitoTools
         ChatRunFileTools::LIST_FILES,
         ChatRunFileTools::READ_DOCUMENT,
         ChatRunFileTools::ANALYZE_IMAGE,
+        ChatRunFileTools::QUERY_TABLE,
         ChatRunDocuments::NAME,
         ChatRunDocumentEdits::NAME,
         ChatRunPdfs::EXPORT,
@@ -32,9 +38,16 @@ final class ChatRunIncognitoTools
         ChatRunCode::NAME,
     ];
 
+    /** A script runs in the account's name; the account every guest shares runs none. */
+    private const NOT_FOR_GUESTS = [ChatRunCode::NAME];
+
     public static function allows(ChatRunScope $scope, string $name): bool
     {
-        return !$scope->isIncognito() || \in_array($name, self::NAMES, true);
+        if (!$scope->isAccountFree()) {
+            return true;
+        }
+
+        return \in_array($name, self::NAMES, true) && !($scope->isGuest() && \in_array($name, self::NOT_FOR_GUESTS, true));
     }
 
     /**
@@ -44,13 +57,13 @@ final class ChatRunIncognitoTools
      */
     public static function filter(ChatRunScope $scope, array $declarations): array
     {
-        if (!$scope->isIncognito()) {
+        if (!$scope->isAccountFree()) {
             return $declarations;
         }
 
         return array_values(array_filter(
             $declarations,
-            static fn (array $d): bool => \is_array($d['function'] ?? null) && \in_array($d['function']['name'] ?? null, self::NAMES, true),
+            static fn (array $d): bool => \is_array($d['function'] ?? null) && \is_string($d['function']['name'] ?? null) && self::allows($scope, $d['function']['name']),
         ));
     }
 }

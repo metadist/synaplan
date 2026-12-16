@@ -170,6 +170,7 @@ final readonly class GeneratedMediaStore
         $result = $this->folderDelivery->send(
             $message->getUserId(),
             [['path' => $absolute, 'name' => basename($localPath)]],
+            $this->folderDelivery->folderNamedIn($message->getUserId(), $text),
         );
 
         return $result['message'];

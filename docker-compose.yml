@@ -347,7 +347,8 @@ services:
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
       # Local Docker Nextcloud (http://nextcloud) — ignored unless APP_ENV=dev.
       DAV_ALLOW_INSECURE_LOCAL: "1"
-      # APP_SECRET loaded from backend/.env (env_file above)
+      # APP_SECRET comes from backend/.env (env_file above), or from the
+      # backend/.env.local the entrypoint writes when none is set.
       APP_URL: http://localhost:${SYNAPLAN_BACKEND_PORT:-8000}
       PLUGINS_DIR: /plugins
       FRONTEND_URL: http://localhost:${SYNAPLAN_FRONTEND_PORT:-5173}
@@ -550,7 +551,8 @@ services:
   # unless-stopped` to recycle the worker hourly, which is the standard
   # Symfony pattern to bound Doctrine EM growth on long-lived consumers.
   worker:
-    image: ghcr.io/metadist/synaplan:latest
+    # No image name: with the one of the backend, each build would replace the
+    # image of the others and `make up` would recreate the backend every time.
     # Build the same lightweight `dev` stage as the backend (base + phpredis).
     # The worker bind-mounts ./backend and consumes Redis Streams via
     # messenger:consume, which needs phpredis at runtime. Application source
@@ -788,7 +790,6 @@ services:
   # their frames. Idle while RUNTIME.STREAM_PUMP is off: it only wakes when
   # a job is queued. The source is bind-mounted, same as the worker.
   pump:
-    image: ghcr.io/metadist/synaplan:latest
     pull_policy: build
     build:
       context: .
@@ -823,6 +824,7 @@ services:
       COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
       QDRANT_URL: http://qdrant:6333
       TIKA_BASE_URL: http://tika:9998
+      LOCK_DSN: ${LOCK_DSN:-redis://redis:6379}
       SYNAPLAN_TTS_URL: ${SYNAPLAN_TTS_URL:-http://tts:10200}
     entrypoint: ["/bin/bash", "-ec"]
     command:
@@ -863,7 +865,6 @@ services:
   # host APP_ENV would send the scheduler to synaplan:prod while local
   # jobs stay under synaplan:dev.
   scheduler:
-    image: ghcr.io/metadist/synaplan:latest
     pull_policy: build
     build:
       context: .
@@ -897,6 +898,7 @@ services:
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
       COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
       QDRANT_URL: http://qdrant:6333
+      TIKA_BASE_URL: http://tika:9998
       LOCK_DSN: ${LOCK_DSN:-redis://redis:6379}
       REDIS_DSN: ${REDIS_DSN:-redis://redis:6379}
       REALTIME_ENABLED: ${REALTIME_ENABLED:-true}

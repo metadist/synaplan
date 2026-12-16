@@ -12,6 +12,7 @@ use App\Service\Destination\ShareableFile;
 use App\Service\Dropbox\DropboxClient;
 use App\Service\OAuth\ConnectionAccessTokenProvider;
 use App\Service\OAuth\OAuthReauthRequiredException;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -51,6 +52,25 @@ final class DropboxDestinationProviderTest extends TestCase
 
         $apiArg = json_decode($this->headerValue($captured[0]['options']['headers'], 'Dropbox-API-Arg'), true);
         self::assertSame('/Reports/plan.docx', $apiArg['path']);
+    }
+
+    /**
+     * @param array<string, int> $params
+     */
+    #[TestWith([[], 150])]
+    #[TestWith([['max_seconds' => 40], 40])]
+    #[TestWith([['max_seconds' => 9000], 150])]
+    public function testTheUploadEndsWithTheTimeTheCallerHasLeft(array $params, int $expected): void
+    {
+        $captured = [];
+        $provider = $this->provider($this->connection(), [
+            new MockResponse('{"name":"plan.docx","path_display":"/Synaplan/plan.docx"}', ['http_code' => 200]),
+        ], $captured);
+
+        $result = $provider->send($this->file('plan.docx'), ['connection_id' => 5] + $params);
+
+        self::assertTrue($result->ok);
+        self::assertEquals($expected, $captured[0]['options']['max_duration']);
     }
 
     public function testDefaultsToTheSynaplanFolderAndSanitizesTheName(): void

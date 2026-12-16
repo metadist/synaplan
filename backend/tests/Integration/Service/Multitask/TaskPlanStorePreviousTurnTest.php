@@ -65,6 +65,18 @@ final class TaskPlanStorePreviousTurnTest extends KernelTestCase
         self::assertSame([], $this->store->previousConnectionReads((int) $chat->getId(), (int) $afterFailure->getId()), 'only reads that worked are shown as examples');
     }
 
+    public function testAFollowUpFindsTheFolderThePreviousTurnRead(): void
+    {
+        $chat = $this->chat();
+        $read = $this->message($chat, 'IN', 'Which files are in my Nextcloud?');
+        $this->persistPlan($read, 'folder_fetch', '{"channel":"nextcloud"}');
+        $followUp = $this->message($chat, 'IN', 'And what does the price list say?');
+
+        self::assertTrue($this->store->previousTurnReadFolder((int) $chat->getId(), (int) $followUp->getId()));
+        self::assertFalse($this->store->previousTurnUsedConnection((int) $chat->getId(), (int) $followUp->getId()));
+        self::assertFalse($this->store->previousTurnReadFolder((int) $chat->getId(), (int) $read->getId()), 'the first turn has no turn before it');
+    }
+
     private function persistPlan(Message $message, string $capability, string $stepInput, string $status = 'done'): void
     {
         $plan = TaskPlan::fromArray([

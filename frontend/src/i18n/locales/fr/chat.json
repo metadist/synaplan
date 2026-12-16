@@ -90,6 +90,7 @@
       "keepGoing": "Continuer",
       "keepGoingFailed": "La réponse n'a pas pu être poursuivie. Réessayez.",
       "keepGoingGone": "Cette réponse ne peut plus être poursuivie. Envoyez plutôt un nouveau message.",
+      "keepGoingUsedUp": "Vous avez utilisé tous vos messages gratuits. Inscrivez-vous pour continuer.",
       "question": {
         "position": "{current} sur {total}",
         "previous": "Question précédente",
@@ -127,6 +128,7 @@
         "knowledge_search": "A cherché dans vos fichiers",
         "read_document": "A lu le fichier",
         "list_files": "A parcouru vos fichiers",
+        "query_table": "A calculé un tableau",
         "conversation_search": "A cherché dans ce chat",
         "tool_search": "A cherché des outils",
         "tool": "A exécuté"
@@ -135,7 +137,25 @@
         "search": "{count} recherche | {count} recherches",
         "page": "{count} page | {count} pages",
         "file": "{count} fichier | {count} fichiers",
+        "table": "{count} calcul | {count} calculs",
         "app": "{count} outil | {count} outils"
+      },
+      "table": {
+        "contains": "{column} contient {value}",
+        "empty": "{column} est vide",
+        "not_empty": "{column} n'est pas vide",
+        "count_distinct": "valeurs distinctes de {column}",
+        "sum": "somme de {column}",
+        "avg": "moyenne de {column}",
+        "median": "médiane de {column}",
+        "min": "minimum de {column}",
+        "max": "maximum de {column}",
+        "day": "{column} par jour",
+        "week": "{column} par semaine",
+        "month": "{column} par mois",
+        "quarter": "{column} par trimestre",
+        "year": "{column} par an",
+        "weekday": "{column} par jour de la semaine"
       },
       "input": "Entrée",
       "result": "Résultat",
@@ -262,7 +282,10 @@
     "archiveLoadFailed": "Les discussions archivées n'ont pas pu être chargées. Les discussions ouvertes sont inchangées. Réessayez.",
     "unarchivedDone": "De retour dans la barre latérale.",
     "showOpenChats": "Discussions ouvertes",
-    "versionLinkFailed": "La nouvelle réponse s'affiche, mais elle n'a pas été enregistrée comme une autre version de la précédente."
+    "versionLinkFailed": "La nouvelle réponse s'affiche, mais elle n'a pas été enregistrée comme une autre version de la précédente.",
+    "guestChatKept": "Votre chat invité est maintenant dans vos chats.",
+    "guestChatPending": "Votre chat invité est encore en train de répondre. Il apparaîtra dans vos chats dès qu'il aura terminé.",
+    "guestChatOpen": "Ouvrir le chat"
   },
   "moderation": {
     "report": {
@@ -831,6 +854,7 @@
       "refused": "Synaplan n’est pas autorisé à lire {folder} dans votre {app}. Rien n’a été lu.",
       "refusedAnywhere": "Synaplan n’est pas autorisé à lire ceci dans votre {app}. Rien n’a été lu.",
       "refusedHint": "Ouvrez le dossier dans {app} et choisissez « Autoriser Synaplan à lire ce dossier ».",
+      "nameFolderHint": "Synaplan est autorisé à lire : {folders}. Nommez un de ces dossiers dans votre question.",
       "notFound": "{app} n’a aucun dossier {folder} que vous pouvez ouvrir. Rien n’a été lu.",
       "notFoundHint": "Vérifiez le nom du dossier.",
       "unreachable": "Synaplan n’a pas pu joindre {host}. Rien n’a été lu.",
@@ -980,6 +1004,7 @@
     "documentStepUnknownTool": "Action de document inconnue",
     "documentStepInvalidRange": "Cette plage de cellules n’est pas valide",
     "documentStepInvalidCells": "Ces cellules n’ont pas pu être mises à jour",
+    "documentStepEmptyBlock": "Une section vide n’a pas été ajoutée",
     "documentStepInvalidSheetName": "Choisissez un nom de feuille valide",
     "documentStepSheetExists": "Une feuille nommée {sheet} existe déjà",
     "documentStepWrongKind": "Cette action ne s’applique pas à ce type de fichier",
@@ -1211,7 +1236,9 @@
     "hidePassage": "Masquer le passage",
     "openInLibrary": "Ouvrir dans la bibliothèque",
     "lines": "Lignes {start}–{end}",
-    "unavailable": "Ce passage n’a pas pu être ouvert."
+    "unavailable": "Ce passage n’a pas pu être ouvert.",
+    "showOthers": "1 autre source | {count} autres sources",
+    "hideOthers": "Masquer les autres sources"
   },
   "savedPrompts": {
     "title": "Raccourcis",

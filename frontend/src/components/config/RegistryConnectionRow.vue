@@ -29,7 +29,7 @@ const name = ref('')
 const username = ref('')
 const appPassword = ref('')
 const folder = ref('Synaplan')
-const calendar = ref('personal')
+const calendar = ref('')
 const serverUrl = ref('')
 
 const isDav = computed(() => props.item.type === 'webdav' || props.item.type === 'caldav')
@@ -50,25 +50,45 @@ const formatChecked = (timestamp: number | null): string =>
       })
     : ''
 
-const davMarker = (type: string): string =>
-  type === 'caldav' ? '/remote.php/dav/calendars/' : '/remote.php/dav/files/'
+const NEXTCLOUD_FILES = '/remote.php/dav/files/'
+const NEXTCLOUD_CALENDARS = '/remote.php/dav/calendars/'
+const OPENCLOUD_FILES = '/remote.php/webdav'
+const DEFAULT_CALENDAR = 'personal'
 
+/** What was stored when the form opened. `path` is empty when the form shows the full address. */
+const storedDav = ref({ address: '', server: '', path: '', pathUser: '', login: '', calendar: '' })
+
+/**
+ * Splits the address the way DavConnectionForm builds it: Nextcloud and
+ * OpenCloud show their server and keep the path aside. An address the user typed
+ * in full (channel "folder", or "folder-2" for a second one) is shown in full.
+ */
 const parseDavConfig = () => {
   const config = props.item.config ?? {}
-  username.value = typeof config.username === 'string' ? config.username : ''
-  folder.value = typeof config.folder === 'string' ? config.folder : 'Synaplan'
-  const base = typeof config.base_url === 'string' ? config.base_url.replace(/\/+$/, '') : ''
-  const marker = davMarker(props.item.type)
-  const at = base.indexOf(marker)
-  if (at >= 0) {
-    serverUrl.value = base.slice(0, at)
-    const rest = base.slice(at + marker.length)
-    const parts = rest.split('/').filter(Boolean).map(decodeURIComponent)
-    if (parts[0]) username.value = parts[0]
-    if (props.item.type === 'caldav' && parts[1]) calendar.value = parts[1]
-  } else {
-    serverUrl.value = base
+  const isCalendar = props.item.type === 'caldav'
+  const address = typeof config.base_url === 'string' ? config.base_url : ''
+  const base = address.replace(/\/+$/, '')
+  const at = base.indexOf('/remote.php/')
+  const path = at >= 0 ? base.slice(at) : ''
+  const isPreset = isCalendar
+    ? path.startsWith(NEXTCLOUD_CALENDARS)
+    : (path === OPENCLOUD_FILES || path.startsWith(NEXTCLOUD_FILES)) &&
+      !/^folder(-\d+)?$/.test(String(config.channel ?? ''))
+  const [pathUser = '', pathCalendar = ''] = isPreset
+    ? path.split('/').slice(4).map(decodeURIComponent)
+    : []
+  storedDav.value = {
+    address,
+    server: isPreset ? base.slice(0, at) : base,
+    path: isPreset ? path : '',
+    pathUser,
+    login: (typeof config.username === 'string' && config.username.trim()) || pathUser,
+    calendar: isPreset && isCalendar ? pathCalendar : DEFAULT_CALENDAR,
   }
+  serverUrl.value = storedDav.value.server
+  username.value = storedDav.value.login
+  calendar.value = storedDav.value.calendar || DEFAULT_CALENDAR
+  folder.value = typeof config.folder === 'string' ? config.folder : 'Synaplan'
 }
 
 const openEdit = () => {
@@ -79,15 +99,25 @@ const openEdit = () => {
 }
 
 const davBaseUrl = (): string => {
+  const stored = storedDav.value
   const server = serverUrl.value.trim().replace(/\/+$/, '')
-  const user = encodeURIComponent(username.value.trim())
-  if (props.item.type === 'caldav') {
-    return `${server}/remote.php/dav/calendars/${user}/${encodeURIComponent(calendar.value.trim())}`
+  const login = username.value.trim()
+  const sameLogin = login === stored.login
+  if (server === stored.server && sameLogin && calendar.value.trim() === stored.calendar) {
+    return stored.address
   }
-  if (server.includes('/remote.php/dav/')) {
+  // The login can differ from the user in the path (an email address, say).
+  const user = encodeURIComponent((sameLogin && stored.pathUser) || login)
+  if (props.item.type === 'caldav') {
+    return `${server}${NEXTCLOUD_CALENDARS}${user}/${encodeURIComponent(calendar.value.trim())}`
+  }
+  // A full WebDAV address in the server field is used as it is.
+  if (server.includes('/remote.php/')) {
     return server
   }
-  return `${server}/remote.php/dav/files/${user}`
+  return stored.path.startsWith(NEXTCLOUD_FILES) && !sameLogin
+    ? `${server}${NEXTCLOUD_FILES}${user}`
+    : `${server}${stored.path}`
 }
 
 const onTest = async () => {
@@ -264,7 +294,11 @@ const onDelete = async () => {
       </label>
       <template v-if="isDav">
         <label class="block text-sm">
-          <span class="txt-secondary">{{ $t('config.connections.providers.dav.serverUrl') }}</span>
+          <span class="txt-secondary">{{
+            item.type === 'caldav' || storedDav.path
+              ? $t('config.connections.providers.dav.serverUrl')
+              : $t('config.connections.providers.dav.davUrl')
+          }}</span>
           <input
             v-model="serverUrl"
             type="url"

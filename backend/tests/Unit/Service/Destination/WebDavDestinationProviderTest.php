@@ -9,9 +9,11 @@ use App\Repository\ConnectionRepository;
 use App\Service\Credential\CredentialVaultInterface;
 use App\Service\Dav\WebDavClient;
 use App\Service\Destination\DestinationFailureCode;
+use App\Service\Destination\DestinationResult;
 use App\Service\Destination\ShareableFile;
 use App\Service\Destination\WebDavDestinationProvider;
 use App\Service\Security\SsrfGuard;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -98,6 +100,45 @@ final class WebDavDestinationProviderTest extends TestCase
         self::assertSame(DestinationFailureCode::QuotaExceeded, $result->code);
     }
 
+    /**
+     * A caller that has to give up its run at some point hands its time on.
+     *
+     * @param array<string, int> $params
+     */
+    #[TestWith([[], 150])]
+    #[TestWith([['max_seconds' => 40], 40])]
+    #[TestWith([['max_seconds' => 9000], 150])]
+    public function testTheUploadEndsWithTheTimeTheCallerHasLeft(array $params, int $expected): void
+    {
+        $captured = [];
+        $provider = $this->provider([
+            new MockResponse('<m/>', ['http_code' => 207]),
+            new MockResponse('', ['http_code' => 404]),
+            new MockResponse('', ['http_code' => 201]),
+        ], $captured);
+
+        $result = $provider->send($this->file(), ['connection_id' => 7] + $params);
+
+        self::assertTrue($result->ok);
+        self::assertSame('PUT', $captured[2]['method']);
+        self::assertEquals($expected, $captured[2]['max_duration']);
+    }
+
+    public function testAServerThatStopsAnsweringIsUnreachable(): void
+    {
+        $provider = $this->provider([
+            new MockResponse('<m/>', ['http_code' => 207]),
+            new MockResponse('', ['http_code' => 404]),
+            new MockResponse('', ['error' => 'Connection timed out']),
+        ]);
+
+        $result = $provider->send($this->file(), ['connection_id' => 7]);
+
+        self::assertFalse($result->ok);
+        self::assertSame(DestinationFailureCode::Unreachable, $result->code);
+        self::assertSame(DestinationResult::REASON_NO_ANSWER, $result->context['reason'] ?? null);
+    }
+
     public function testOversizedFileFailsBeforeAnyRequest(): void
     {
         $provider = $this->provider([]);
@@ -115,8 +156,8 @@ final class WebDavDestinationProviderTest extends TestCase
     }
 
     /**
-     * @param list<MockResponse>                            $responses
-     * @param list<array{method: string, url: string}>|null $captured
+     * @param list<MockResponse>                                                 $responses
+     * @param list<array{method: string, url: string, max_duration: mixed}>|null $captured
      */
     private function provider(array $responses, ?array &$captured = null): WebDavDestinationProvider
     {
@@ -130,9 +171,9 @@ final class WebDavDestinationProviderTest extends TestCase
         $vault = $this->createMock(CredentialVaultInterface::class);
         $vault->expects(self::any())->method('reveal')->with(42, 1)->willReturn('app-password');
 
-        $http = new MockHttpClient(function (string $method, string $url) use (&$responses, &$captured) {
+        $http = new MockHttpClient(function (string $method, string $url, array $options) use (&$responses, &$captured) {
             if (null !== $captured) {
-                $captured[] = ['method' => $method, 'url' => $url];
+                $captured[] = ['method' => $method, 'url' => $url, 'max_duration' => $options['max_duration'] ?? null];
             }
 
             return array_shift($responses) ?? new MockResponse('', ['http_code' => 500]);

@@ -82,7 +82,8 @@ test.describe('@minimal @ci Minimal stack', () => {
     expect(expectedIds).toContain('capacity')
     expect(expectedIds).toContain('cloud_files')
     expect(expectedIds).toContain('projects')
-    expect(expectedIds).toHaveLength(25)
+    expect(expectedIds).toContain('referral_attribution')
+    expect(expectedIds).toHaveLength(26)
 
     await expect(page.locator(selectors.featureStatus.summary)).toBeVisible({
       timeout: TIMEOUTS.EXTREME,
@@ -195,7 +196,8 @@ test.describe('@minimal @ci Minimal stack', () => {
     expect(ids).toContain('capacity')
     expect(ids).toContain('cloud_files')
     expect(ids).toContain('projects')
-    expect(ids).toHaveLength(25)
+    expect(ids).toContain('referral_attribution')
+    expect(ids).toHaveLength(26)
     expect(modules.tika?.configured).toBe(false)
     expect(modules.opendesk_stt?.configured).toBe(false)
     expect(modules.higgsfield?.configured).toBe(false)
@@ -204,6 +206,7 @@ test.describe('@minimal @ci Minimal stack', () => {
     expect(modules.federation?.configured).toBe(false)
     expect(modules.live_voice?.configured).toBe(false)
     expect(modules.research?.configured).toBe(false)
+    expect(modules.referral_attribution?.configured).toBe(false)
     for (const id of ids) {
       expect(modules[id]?.configured, `${id} configured`).toBe(false)
       expect(modules[id]?.gated, `${id} gated`).toBe(true)

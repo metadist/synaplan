@@ -21,6 +21,5 @@ export const REFUSAL_KEYS: Record<string, string> = {
   sample_running: 'adminSetup.research.errors.sampleRunning',
   too_many: 'adminSetup.research.errors.tooMany',
   unavailable: 'adminSetup.research.errors.unavailable',
-  model_unavailable: 'adminSetup.research.errors.modelUnavailable',
   invalid: 'adminSetup.research.errors.invalid',
 }

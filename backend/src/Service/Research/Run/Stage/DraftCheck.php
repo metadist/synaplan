@@ -193,7 +193,7 @@ final readonly class DraftCheck
 
     private function bare(string $sentence): string
     {
-        $bare = preg_replace(DraftSentences::MARKER, '', $sentence) ?? $sentence;
+        $bare = DraftSentences::withoutMarkers($sentence);
 
         return trim((string) preg_replace('/\s+/u', ' ', $bare));
     }

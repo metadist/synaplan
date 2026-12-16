@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Model\AccountActivityChannel;
 use App\Model\AccountLanguage;
 use App\Model\AccountLevel;
 use App\Repository\UserRepository;
@@ -15,6 +16,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[ORM\Index(columns: ['BINTYPE'], name: 'BINTYPE')]
 #[ORM\Index(columns: ['BPROVIDERID'], name: 'BPROVIDERID')]
 #[ORM\Index(columns: ['BUSERLEVEL'], name: 'BUSERLEVEL')]
+#[ORM\Index(columns: ['BLASTACTIVE'], name: 'BLASTACTIVE')]
 class User implements UserInterface, PasswordAuthenticatedUserInterface
 {
     #[ORM\Id]
@@ -67,6 +69,20 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
      */
     #[ORM\Column(name: 'BMUSTCHANGEPW', type: 'boolean', options: ['default' => false])]
     private bool $mustChangePassword = false;
+
+    /**
+     * Unix time of the latest sign-in, token refresh, authenticated call or
+     * channel turn of this account; 0 when none was recorded. Written by
+     * {@see UserRepository::touchLastActive()} alone, never by the unit of
+     * work: a manager that loaded the account a minute earlier must not
+     * flush its older time back over a newer one.
+     */
+    #[ORM\Column(name: 'BLASTACTIVE', type: 'bigint', insertable: false, updatable: false, options: ['default' => 0])]
+    private int $lastActive = 0;
+
+    /** An {@see AccountActivityChannel} value; empty while no activity was recorded. */
+    #[ORM\Column(name: 'BLASTACTIVEVIA', length: 16, insertable: false, updatable: false, options: ['default' => ''])]
+    private string $lastActiveVia = '';
 
     #[ORM\Column(name: 'BUSERDETAILS', type: 'json')]
     private array $userDetails = [];
@@ -243,6 +259,29 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setMustChangePassword(bool $mustChangePassword): self
     {
         $this->mustChangePassword = $mustChangePassword;
+
+        return $this;
+    }
+
+    /** Unix time of the latest recorded activity; null when there was none. */
+    public function getLastActiveAt(): ?int
+    {
+        return $this->lastActive > 0 ? $this->lastActive : null;
+    }
+
+    public function getLastActiveVia(): ?AccountActivityChannel
+    {
+        return AccountActivityChannel::tryFrom($this->lastActiveVia);
+    }
+
+    /**
+     * Brings the loaded account in step with the row that
+     * {@see UserRepository::touchLastActive()} just wrote.
+     */
+    public function noteLastActive(int $at, AccountActivityChannel $via): self
+    {
+        $this->lastActive = $at;
+        $this->lastActiveVia = $via->value;
 
         return $this;
     }

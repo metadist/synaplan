@@ -99,7 +99,7 @@ final readonly class DefaultModelMover
         /** @var list<Config> $rows */
         $rows = $this->configs->findBy(['group' => 'DEFAULTMODEL']);
         foreach ($rows as $row) {
-            if ($this->storedId($row->getValue()) !== $id) {
+            if ($this->models->findIdByStoredReference($row->getValue()) !== $id) {
                 continue;
             }
             $bindings[] = [
@@ -113,7 +113,7 @@ final readonly class DefaultModelMover
         /** @var list<GroupConfig> $groupRows */
         $groupRows = $this->groupConfigs->findBy(['group' => 'DEFAULTMODEL']);
         foreach ($groupRows as $row) {
-            if ($this->storedId($row->getValue()) !== $id) {
+            if ($this->models->findIdByStoredReference($row->getValue()) !== $id) {
                 continue;
             }
             $bindings[] = [
@@ -125,21 +125,6 @@ final readonly class DefaultModelMover
         }
 
         return $bindings;
-    }
-
-    private function storedId(string $raw): ?int
-    {
-        $raw = trim($raw);
-        if ('' === $raw) {
-            return null;
-        }
-        if (is_numeric($raw)) {
-            $parsed = (int) $raw;
-
-            return 0 !== $parsed ? $parsed : null;
-        }
-
-        return $this->groupPolicy?->modelIdFromStored($raw);
     }
 
     /**

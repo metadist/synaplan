@@ -49,7 +49,7 @@ class ChatReadinessServiceTest extends TestCase
     {
         $this->providerRegistry = $this->createMock(ProviderRegistry::class);
         $this->configRepository = $this->createMock(ConfigRepository::class);
-        $this->modelRepository = $this->createMock(ModelRepository::class);
+        $this->modelRepository = CatalogKeyModels::storedReferences($this->createMock(ModelRepository::class));
     }
 
     private function service(): ChatReadinessService

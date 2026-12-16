@@ -24,7 +24,7 @@ final class ModuleGateSeederTest extends TestCase
 
         $rows = ModuleGateSeeder::defaultRows($ids);
 
-        $this->assertCount(25, $rows);
+        $this->assertCount(26, $rows);
         $bySetting = [];
         foreach ($rows as $row) {
             $this->assertSame(0, $row['ownerId']);
@@ -51,6 +51,7 @@ final class ModuleGateSeederTest extends TestCase
             'GATE_OPENDESK_STT',
             'GATE_PIPER_TTS',
             'GATE_PROJECTS',
+            'GATE_REFERRAL_ATTRIBUTION',
             'GATE_RESEARCH',
             'GATE_SEARXNG',
             'GATE_STRIPE_BILLING',

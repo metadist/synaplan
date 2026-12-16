@@ -637,9 +637,7 @@ final readonly class VoiceLiveSessionService
     private function defaultModel(User $user, array $models): ?Model
     {
         foreach ([(int) $user->getId(), 0] as $ownerId) {
-            $raw = trim((string) $this->config->getValue($ownerId, 'DEFAULTMODEL', 'VOICE_LIVE'));
-            // The AI Models page stores the BID; older seeds stored a catalog key.
-            $bid = ctype_digit($raw) ? (int) $raw : ('' !== $raw ? $this->models->findIdByCatalogKey($raw) : null);
+            $bid = $this->models->findIdByStoredReference($this->config->getValue($ownerId, 'DEFAULTMODEL', 'VOICE_LIVE'));
             foreach ($models as $model) {
                 if (null !== $bid && $model->getId() === $bid) {
                     return $model;

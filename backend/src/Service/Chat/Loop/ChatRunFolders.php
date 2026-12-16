@@ -28,6 +28,12 @@ final readonly class ChatRunFolders
 
     public const MAX_FILES = 5;
 
+    /**
+     * All files of one call share this much time. A unit holds its run for
+     * {@see ChatRunUnitHandler::LEASE_MS}, so the uploads stay well below it.
+     */
+    public const SAVE_SECONDS = 150;
+
     public const NO_FOLDER = 'No folder is connected to this account, so nothing was saved. The person connects Dropbox or a WebDAV folder under Settings → Connections.';
     public const NO_FILES = 'Pass the file_ids of the files to save. Use list_files to find them. Nothing was saved.';
     public const TOO_MANY = 'Pass at most five files in one call. Nothing was saved.';
@@ -123,7 +129,7 @@ final readonly class ChatRunFolders
         }
 
         $began = hrtime(true);
-        $result = $this->delivery->send($userId, $send, $folder->connectionId);
+        $result = $this->delivery->send($userId, $send, $folder->connectionId, self::SAVE_SECONDS);
         $ok = true === $result['ok'];
         $this->gate->ran($descriptor, $state, $ok, $began, $approvalId);
 

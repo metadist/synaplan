@@ -4,6 +4,7 @@ import {
   StartPayFirstCheckoutResponseSchema,
 } from '@/generated/api-schemas'
 import { httpClient } from './httpClient'
+import { referralClickId } from '@/utils/referralClick'
 
 export type CheckoutClaim = z.infer<typeof ClaimPayFirstCheckoutResponseSchema>
 
@@ -11,7 +12,7 @@ export const checkoutApi = {
   start(email: string, plan: string, challengeToken: string) {
     return httpClient('/api/v1/checkout/start', {
       method: 'POST',
-      body: JSON.stringify({ email, plan, challengeToken }),
+      body: JSON.stringify({ email, plan, challengeToken, referralClickId: referralClickId() }),
       schema: StartPayFirstCheckoutResponseSchema,
     })
   },

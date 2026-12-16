@@ -54,6 +54,18 @@ final class TableTextReader
         return null === $sheet ? [] : [$sheet];
     }
 
+    /** Whether the text holds a sheet whose rows were cut. */
+    public static function isCut(string $text): bool
+    {
+        foreach (explode("\n", str_replace(["\r\n", "\r"], "\n", $text)) as $line) {
+            if (1 === preg_match(self::ROWS_CUT, trim($line))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * @param list<string> $lines the non-empty lines
      */

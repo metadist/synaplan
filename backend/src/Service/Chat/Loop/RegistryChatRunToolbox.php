@@ -181,7 +181,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         $out = [];
         foreach ($this->registry->forUser($userId) as $descriptor) {
             $wire = self::wire($descriptor->callName());
-            if ($scope->isIncognito() && ToolSource::Builtin !== $descriptor->source) {
+            if ($scope->isAccountFree() && ToolSource::Builtin !== $descriptor->source) {
                 continue;
             }
             if (self::allowed($descriptor) && !\in_array($wire, self::RESERVED, true) && !isset($out[$wire])) {

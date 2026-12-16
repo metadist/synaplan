@@ -43,15 +43,17 @@ final class EgressBuiltinDestinations
     ];
 
     /**
-     * Integrations that are not AI providers: payments, messengers, web
-     * search, sign-in and app stores, source hosting, bot checks. Custom
-     * OpenAI-compatible base URLs are not here: in `report` mode they show
-     * up as `would_block` until an administrator lists them.
+     * Integrations that are not AI providers: payments, referral
+     * attribution, messengers, web search, sign-in and app stores, source
+     * hosting, bot checks. Custom OpenAI-compatible base URLs are not here:
+     * in `report` mode they show up as `would_block` until an administrator
+     * lists them.
      *
      * @var list<string>
      */
     public const INTEGRATIONS = [
         'api.stripe.com',
+        'api.dub.co',
         'api.telegram.org',
         'graph.facebook.com',
         'api.search.brave.com',

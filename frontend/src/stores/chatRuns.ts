@@ -7,8 +7,14 @@ import {
   type ChatRunAnswer,
   type ChatRunView,
 } from '@/services/api/chatRunApi'
+import { fetchGuestRuns } from '@/services/api/guestRunApi'
 import { ApiError } from '@/services/api/httpClient'
-import { incognitoSessionRuns, runSource, showIncognitoAnswer } from '@/services/chat/run/runSource'
+import {
+  guestSession,
+  incognitoSessionRuns,
+  runSource,
+  showIncognitoAnswer,
+} from '@/services/chat/run/runSource'
 import {
   applyRunEvent,
   emptyRunCard,
@@ -196,6 +202,10 @@ function createRunBook() {
 /** Shows the text a run wrote, when its chat is the open one and no stream writes there. */
 async function refreshOpenChat(chatId: number | null): Promise<void> {
   if (chatId === null) return
+  if (guestSession() !== null) {
+    await refreshGuestChat(chatId)
+    return
+  }
   const [{ useChatsStore }, { useHistoryStore }] = await Promise.all([
     import('@/stores/chats'),
     import('@/stores/history'),
@@ -203,6 +213,22 @@ async function refreshOpenChat(chatId: number | null): Promise<void> {
   const history = useHistoryStore()
   if (useChatsStore().activeChatId !== chatId || history.hasLiveStream()) return
   await history.loadMessages(chatId, 0, Math.max(50, history.messages.length), true)
+}
+
+/** The guest's one chat, read again through the guest's session. */
+async function refreshGuestChat(chatId: number): Promise<void> {
+  const [{ useGuestStore }, { useHistoryStore }, { mapApiMessageRow }] = await Promise.all([
+    import('@/stores/guest'),
+    import('@/stores/history'),
+    import('@/utils/messageMapper'),
+  ])
+  const guest = useGuestStore()
+  const history = useHistoryStore()
+  if (guest.chatId !== chatId || history.hasLiveStream()) return
+  const rows = await guest.loadMessages()
+  // An empty answer is a read that failed: the chat keeps what it shows.
+  if (rows.length === 0 || guest.chatId !== chatId || history.hasLiveStream()) return
+  history.messages.splice(0, history.messages.length, ...rows.map(mapApiMessageRow))
 }
 
 /** Reads what a run did since the last read. Returns false once it has ended or is gone. */
@@ -575,10 +601,12 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
 
   /** Reads the runs of a chat, so its answers get their cards back after a reload. */
   function openChat(chatId: number): Promise<void> {
-    if (!useAuthStore().isAuthenticated) return Promise.resolve()
+    // A guest has one chat, and its runs are read through the guest's session.
+    const guest = guestSession()
+    if (!useAuthStore().isAuthenticated && guest === null) return Promise.resolve()
     const known = chatLoads.get(chatId)
     if (known !== undefined && Date.now() - known.at < CHAT_FRESH_MS) return known.pending
-    const pending = fetchChatRuns(chatId)
+    const pending = (guest === null ? fetchChatRuns(chatId) : fetchGuestRuns(guest))
       .then((runs) => {
         for (const run of runs) book.mark(book.adopt(run))
       })

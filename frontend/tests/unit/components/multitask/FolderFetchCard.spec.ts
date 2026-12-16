@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import FolderFetchCard from '@/components/multitask/FolderFetchCard.vue'
 import TaskCard from '@/components/multitask/TaskCard.vue'
 import { createPinia, setActivePinia } from 'pinia'
-import type { FolderRead } from '@/utils/folderRead'
+import { parseFolderRead, type FolderRead } from '@/utils/folderRead'
 
 function read(overrides: Partial<FolderRead> = {}): FolderRead {
   return {
@@ -17,6 +17,7 @@ function read(overrides: Partial<FolderRead> = {}): FolderRead {
     files: Array.from({ length: 12 }, (_, i) => `inv-${String(i + 1).padStart(4, '0')}.pdf`),
     skipped: [],
     leftOut: { tooLarge: 0, overLimit: 0, other: 0 },
+    readable: [],
     openUrl: 'https://files.example.org/index.php/apps/files/?dir=%2FInvoices%2F2026',
     ...overrides,
   }
@@ -86,6 +87,19 @@ describe('FolderFetchCard', () => {
     const link = wrapper.get('[data-testid="folder-read-open"]')
     expect(link.text()).toBe('Open in Nextcloud')
     expect(link.attributes('rel')).toBe('noopener noreferrer')
+  })
+
+  it('names the folders to choose from when the question named none', () => {
+    const refused = parseFolderRead({
+      outcome: 'refused',
+      label: 'Nextcloud',
+      readable: ['Docs', 'Invoices/2026'],
+    })
+    const wrapper = mount(FolderFetchCard, { props: { read: refused as FolderRead } })
+
+    expect(wrapper.get('[data-testid="folder-read-hint"]').text()).toBe(
+      'Synaplan may read: Docs, Invoices/2026. Name one of these folders in your question.'
+    )
   })
 
   it('names the host it could not reach', () => {

@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
 
 final class ResearchRoleResolverTest extends TestCase
 {
-    public function testChainsFallThroughWhenTheNewSlotsAreUnbound(): void
+    public function testReadingAndCheckingRunOnTheTopicModel(): void
     {
         $roles = $this->resolver(new FakeLookup(
             slots: [
@@ -28,17 +28,55 @@ final class ResearchRoleResolverTest extends TestCase
         ))->resolve($this->user(), ResearchDepth::Standard, new ResearchWorld(false), new ResearchModelHints(), null);
 
         $this->assertSame(2, $roles->reader);
-        $this->assertSame(4, $roles->checker);
+        $this->assertSame(2, $roles->checker);
         $this->assertSame(2, $roles->sorter);
         $this->assertFalse($roles->checkerSameFamily);
+        $this->assertSame([], $roles->disclosures);
+    }
+
+    public function testAnOldReadingOrCheckingBindingIsNeverRead(): void
+    {
+        $roles = $this->resolver(new FakeLookup(
+            slots: [
+                'READ' => $this->choice(1, 'openai', 'openai'),
+                'VERIFY' => $this->choice(8, 'google', 'google'),
+                'SORT' => $this->choice(2, 'groq', 'openai'),
+                'CHAT' => $this->choice(9, 'anthropic', 'anthropic'),
+            ],
+        ))->resolve($this->user(), ResearchDepth::Standard, new ResearchWorld(false), new ResearchModelHints(), null);
+
+        $this->assertSame(2, $roles->reader);
+        $this->assertSame(2, $roles->checker);
+    }
+
+    public function testWithoutATopicModelTheDocumentModelThenTheChatModelStepsIn(): void
+    {
+        // Only a hinted sorter lets research run without a topic model.
+        $roles = $this->resolver(new FakeLookup(
+            slots: [
+                'ANALYZE' => $this->choice(4, 'google', 'google'),
+                'CHAT' => $this->choice(9, 'anthropic', 'anthropic'),
+            ],
+            byKey: ['groq:sorter' => $this->choice(3, 'groq', 'openai')],
+        ))->resolve($this->user(), ResearchDepth::Standard, new ResearchWorld(false), new ResearchModelHints(sorter: 'groq:sorter'), null);
+        $this->assertSame(4, $roles->reader);
+        $this->assertSame(4, $roles->checker);
+    }
+
+    public function testWithoutATopicModelThereIsNoSorter(): void
+    {
+        $lookup = new FakeLookup(slots: ['CHAT' => $this->choice(9, 'anthropic', 'anthropic')]);
+
+        $this->expectException(RoleUnavailable::class);
+        $this->expectExceptionMessage('No model is available for sorting sources.');
+        $this->resolver($lookup)->resolve($this->user(), ResearchDepth::Standard, new ResearchWorld(false), new ResearchModelHints(), null);
     }
 
     public function testARetiredBindingUsesItsSuccessor(): void
     {
         $roles = $this->resolver(new FakeLookup(
             slots: [
-                'READ' => $this->choice(1, 'openai', 'openai', retired: true, successorId: 5),
-                'SORT' => $this->choice(2, 'groq', 'openai'),
+                'SORT' => $this->choice(2, 'groq', 'openai', retired: true, successorId: 5),
                 'ANALYZE' => $this->choice(4, 'google', 'google'),
                 'CHAT' => $this->choice(9, 'anthropic', 'anthropic'),
             ],
@@ -46,41 +84,39 @@ final class ResearchRoleResolverTest extends TestCase
         ))->resolve($this->user(), ResearchDepth::Standard, new ResearchWorld(false), new ResearchModelHints(), null);
 
         $this->assertSame(5, $roles->reader);
+        $this->assertSame(5, $roles->checker);
     }
 
-    public function testADisallowedModelIsSkippedForTheNextSlot(): void
+    public function testADisallowedTopicModelIsSkippedForTheNextSlot(): void
     {
-        $roles = $this->resolver(new FakeLookup(
+        $lookup = new FakeLookup(
             slots: [
-                'READ' => $this->choice(1, 'openai', 'openai', allowed: false),
-                'SORT' => $this->choice(2, 'groq', 'openai'),
+                'SORT' => $this->choice(2, 'groq', 'openai', allowed: false),
                 'ANALYZE' => $this->choice(4, 'google', 'google'),
                 'CHAT' => $this->choice(9, 'anthropic', 'anthropic'),
             ],
-        ))->resolve($this->user(), ResearchDepth::Standard, new ResearchWorld(false), new ResearchModelHints(), null);
+        );
 
-        $this->assertSame(2, $roles->reader);
+        $this->assertSame(4, $this->readerOf($lookup));
     }
 
-    public function testAnUnhealthyModelIsSkipped(): void
+    public function testAnUnhealthyTopicModelIsSkipped(): void
     {
-        $roles = $this->resolver(new FakeLookup(
+        $lookup = new FakeLookup(
             slots: [
-                'READ' => $this->choice(1, 'openai', 'openai', healthy: false),
-                'SORT' => $this->choice(2, 'groq', 'openai'),
+                'SORT' => $this->choice(2, 'groq', 'openai', healthy: false),
                 'ANALYZE' => $this->choice(4, 'google', 'google'),
                 'CHAT' => $this->choice(9, 'anthropic', 'anthropic'),
             ],
-        ))->resolve($this->user(), ResearchDepth::Standard, new ResearchWorld(false), new ResearchModelHints(), null);
+        );
 
-        $this->assertSame(2, $roles->reader);
+        $this->assertSame(4, $this->readerOf($lookup));
     }
 
     public function testADesktopWorldRefusesAProviderItDoesNotAllow(): void
     {
         $lookup = new FakeLookup(
             slots: [
-                'READ' => $this->choice(1, 'groq', 'openai'),
                 'SORT' => $this->choice(2, 'groq', 'openai'),
                 'ANALYZE' => $this->choice(4, 'google', 'google'),
                 'CHAT' => $this->choice(9, 'anthropic', 'anthropic'),
@@ -99,34 +135,30 @@ final class ResearchRoleResolverTest extends TestCase
         }
     }
 
-    public function testTheCheckerMovesToAnotherFamilyWhenACandidateExists(): void
-    {
-        $roles = $this->resolver(new FakeLookup(
-            slots: [
-                'SORT' => $this->choice(2, 'groq', 'openai'),
-                'VERIFY' => $this->choice(8, 'anthropic', 'anthropic'),
-                'CHAT' => $this->choice(9, 'anthropic', 'anthropic'),
-            ],
-            candidates: [$this->choice(4, 'google', 'google')],
-        ))->resolve($this->user(), ResearchDepth::Standard, new ResearchWorld(false), new ResearchModelHints(), 9);
-
-        $this->assertSame(4, $roles->checker);
-        $this->assertFalse($roles->checkerSameFamily);
-    }
-
-    public function testTheCheckerStaysAndSaysSoWhenNoOtherFamilyExists(): void
+    public function testACheckerOfTheWritersFamilyChecksAndSaysSo(): void
     {
         $roles = $this->resolver(new FakeLookup(
             slots: [
                 'SORT' => $this->choice(2, 'anthropic', 'anthropic'),
-                'VERIFY' => $this->choice(8, 'anthropic', 'anthropic'),
                 'CHAT' => $this->choice(9, 'anthropic', 'anthropic'),
             ],
         ))->resolve($this->user(), ResearchDepth::Standard, new ResearchWorld(false), new ResearchModelHints(), 9);
 
-        $this->assertSame(8, $roles->checker);
+        $this->assertSame(2, $roles->checker);
         $this->assertTrue($roles->checkerSameFamily);
         $this->assertSame('same_family', $roles->disclosures[0]['code']);
+    }
+
+    public function testAModelWithoutAFamilyIsNotCalledTheWritersFamily(): void
+    {
+        $roles = $this->resolver(new FakeLookup(
+            slots: [
+                'SORT' => $this->choice(2, 'ollama', ''),
+                'CHAT' => $this->choice(9, 'ollama', ''),
+            ],
+        ))->resolve($this->user(), ResearchDepth::Standard, new ResearchWorld(false), new ResearchModelHints(), 9);
+
+        $this->assertFalse($roles->checkerSameFamily);
     }
 
     public function testA33kModelReadsOnlyWhatItsWindowHolds(): void
@@ -135,14 +167,20 @@ final class ResearchRoleResolverTest extends TestCase
 
         $roles = $this->resolver(new FakeLookup(
             slots: [
-                'READ' => $this->choice(7, 'ollama', 'alibaba', contextWindow: 33000),
-                'SORT' => $this->choice(2, 'ollama', 'openai'),
+                'SORT' => $this->choice(7, 'ollama', 'alibaba', contextWindow: 33000),
                 'ANALYZE' => $this->choice(4, 'google', 'google'),
                 'CHAT' => $this->choice(9, 'anthropic', 'anthropic'),
             ],
         ))->resolve($this->user(), ResearchDepth::Standard, new ResearchWorld(false), new ResearchModelHints(), 9);
 
         $this->assertSame(['code' => 'short_context', 'role' => 'reader', 'tokens' => 18300], $roles->disclosures[0]);
+    }
+
+    /** The sorter comes from a hint so the reader's own chain is what is tested. */
+    private function readerOf(FakeLookup $lookup): int
+    {
+        return $this->resolver($lookup->with('groq:sorter', $this->choice(3, 'groq', 'openai')))
+            ->resolve($this->user(), ResearchDepth::Standard, new ResearchWorld(false), new ResearchModelHints(sorter: 'groq:sorter'), null)->reader;
     }
 
     private function resolver(ResearchModelLookup $lookup): ResearchRoleResolver
@@ -179,13 +217,11 @@ final class FakeLookup implements ResearchModelLookup
      * @param array<string, ResearchModelChoice|null> $slots
      * @param array<int, ResearchModelChoice>         $byId
      * @param array<string, ResearchModelChoice>      $byKey
-     * @param list<ResearchModelChoice>               $candidates
      */
     public function __construct(
         private array $slots = [],
         private array $byId = [],
         private array $byKey = [],
-        private array $candidates = [],
     ) {
     }
 
@@ -204,8 +240,8 @@ final class FakeLookup implements ResearchModelLookup
         return $this->byId[$id] ?? null;
     }
 
-    public function verifyCandidates(int $userId): array
+    public function with(string $key, ResearchModelChoice $choice): self
     {
-        return $this->candidates;
+        return new self($this->slots, $this->byId, [...$this->byKey, $key => $choice]);
     }
 }

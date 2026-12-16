@@ -11,6 +11,7 @@ use App\Entity\Message;
 use App\Service\Message\Chat\ChatModelChoice;
 use App\Service\Message\Chat\ChatReply;
 use App\Service\Message\Chat\ChatTurn;
+use App\Service\Project\Table\TableFileCounts;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\TurnContextBlock;
 use Doctrine\ORM\EntityManagerInterface;
@@ -41,6 +42,7 @@ final readonly class ChatLoopTurn
         private ChatRunTail $tail,
         private ChatRunDelivery $delivery,
         private EntityManagerInterface $em,
+        private ?TableFileCounts $tables = null,
     ) {
     }
 
@@ -67,8 +69,8 @@ final readonly class ChatLoopTurn
         $transcript = $this->transcript(\array_slice($messages, 1), $turn, $options);
         $held = $this->gate->holdsBack($scope->user, $model->model, $messages);
         if (null !== $held) {
-            // No run that could only stop at once: an answer without tools that says which limit and why.
-            $messages[0]['content'] = rtrim($system['content'])."\n\n".(ChatRunEnd::CostLimit === $held ? ChatLoopPrompt::LOW_LIMIT : ChatLoopPrompt::LOW_BUDGET);
+            // No run that could only stop at once: an answer without tools that says why.
+            $messages[0]['content'] = rtrim($system['content'])."\n\n".ChatLoopPrompt::LOW_BUDGET;
 
             return new ChatLoopCall($messages, $aiOptions, $basePrompt, $transcript, $scope);
         }
@@ -106,7 +108,7 @@ final readonly class ChatLoopTurn
     public function attachedFiles(ChatTurn $turn, ChatModelChoice $model, array $options): ?string
     {
         return $turn->message->hasFiles() && $this->gate->forTurn($turn->message, $options, $turn->classification)
-            ? ChatLoopAttachments::block($turn->message, $model->includeImages)
+            ? ChatLoopAttachments::block($turn->message, $model->includeImages, $this->tables)
             : null;
     }
 
@@ -130,7 +132,7 @@ final readonly class ChatLoopTurn
                 (int) $scope->user->getId(),
                 $scope->chatId(),
                 $message->getId(),
-                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), $model->model?->getContextWindowTokens(), $remembers && !$scope->isIncognito(), $scope->incognito),
+                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), $model->model?->getContextWindowTokens(), $remembers && !$scope->isAccountFree(), $scope->incognito),
                 $scope->isIncognito() ? '' : mb_substr($message->getText(), 0, 500),
                 self::idempotencyKey($message, $turn, $scope),
                 new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null)),

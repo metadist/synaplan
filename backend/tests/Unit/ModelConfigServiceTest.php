@@ -222,6 +222,44 @@ class ModelConfigServiceTest extends TestCase
         $this->assertEquals($expectedModelId, $result);
     }
 
+    /** The planner is an instance setting (§0 #20): a member's row is not read. */
+    public function testGetDefaultModelIgnoresAPersonalRowForAnInstanceSlot(): void
+    {
+        foreach (['PLAN'] as $slot) {
+            $configs = $this->createMock(ConfigRepository::class);
+            $configs->method('findOneBy')->willReturnCallback(function (array $criteria): Config {
+                self::assertSame(0, $criteria['ownerId'], 'only the instance row is read');
+                $row = $this->createMock(Config::class);
+                $row->method('getValue')->willReturn('99');
+
+                return $row;
+            });
+            $service = new ModelConfigService($configs, $this->modelRepository, $this->userRepository, $this->cache, $this->providerRegistry, $this->ollamaModelInventory, $this->modelHealthRepository, new NullLogger());
+
+            $this->assertSame(99, $service->getDefaultModel($slot, 1), $slot);
+        }
+    }
+
+    /** With the layered config, the chain is asked without the personal row for an instance slot only. */
+    public function testTheConfigChainLeavesThePersonalRowOutForAnInstanceSlotOnly(): void
+    {
+        $asked = [];
+        $resolver = $this->createMock(LayeredConfigResolver::class);
+        $resolver->method('chain')->willReturnCallback(
+            static function (?int $userId, string $group, string $setting, bool $personal = true) use (&$asked): array {
+                $asked[$setting] = $personal;
+
+                return ['99'];
+            }
+        );
+        $service = new ModelConfigService($this->configRepository, $this->modelRepository, $this->userRepository, $this->cache, $this->providerRegistry, $this->ollamaModelInventory, $this->modelHealthRepository, new NullLogger(), $resolver);
+
+        foreach (['PLAN', 'CHAT'] as $slot) {
+            $this->assertSame(99, $service->getDefaultModel($slot, 1), $slot);
+        }
+        $this->assertSame(['PLAN' => false, 'CHAT' => true], $asked);
+    }
+
     public function testGetDefaultModelReturnsNullWhenNotFound(): void
     {
         $capability = 'CHAT';
@@ -387,9 +425,6 @@ class ModelConfigServiceTest extends TestCase
         );
         $policy = $this->createMock(GroupPolicyService::class);
         $policy->method('isModelAllowed')->willReturn(true);
-        $policy->method('modelIdFromStored')->willReturnCallback(
-            static fn (string $raw): ?int => is_numeric($raw) ? (int) $raw : null,
-        );
         $this->service = new ModelConfigService(
             $this->configRepository,
             $this->modelRepository,
@@ -426,9 +461,6 @@ class ModelConfigServiceTest extends TestCase
         // As the real method: the allow-list does not apply to a default an admin locked.
         $policy->method('isModelAllowed')->willReturnCallback(
             static fn (?int $userId, int $modelId, ?string $capability = null, bool $lockedDefault = false): bool => $lockedDefault || in_array($modelId, $allowedIds, true),
-        );
-        $policy->method('modelIdFromStored')->willReturnCallback(
-            static fn (string $raw): ?int => is_numeric($raw) ? (int) $raw : null,
         );
 
         $this->service = new ModelConfigService(

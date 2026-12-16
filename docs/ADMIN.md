@@ -374,7 +374,9 @@ Rotate `APP_SECRET`:
    `/auth/refresh` because the refresh tokens in `BTOKENS` do not depend on
    `APP_SECRET`. To force everyone out, clear `BTOKENS` as described under
    *Sessions survive restarts*. Provider API keys encrypted with the old
-   secret become unreadable and must be re-entered.
+   secret become unreadable and must be re-entered. Prompt cache keys are
+   derived from the secret too: each chat misses the provider's prompt cache
+   once and then caches again ([PROMPT_CACHING.md](PROMPT_CACHING.md)).
 
 ### Stored secrets after an update
 
@@ -659,6 +661,28 @@ When the flag is on:
   sign-in.
 - Sharing a folder or conversation with a group is gated separately by
   `IAM.SHARING_ENABLED` (effective only when groups are also on).
+
+### Last active
+
+**Last active** on the user list says when an account was last used and
+how: the web app, the mobile app, Synaplan Desktop, the API (a key or a
+connected cloud), MCP, or a mail, WhatsApp or Telegram message. A sign-in of
+any kind, a token refresh, each call with the account's session or keys, and
+those messages count. Calls an administrator makes while viewing as the user
+do not. The time is stored at most once a minute per account
+(`BUSER.BLASTACTIVE` and `BLASTACTIVEVIA`), so it can be up to a minute
+behind. **Never** means no activity was recorded: an account not used since
+the update that added the column reads **Never** until its next use.
+
+The sort menu next to the search box lists the newest accounts first (the
+default), the most recently active first, or the inactive accounts first
+(never active, then the longest unused). The API takes the same choice as
+`GET /api/v1/admin/users?sort=newest|lastActive|inactive` and returns
+`lastActive` (Unix time, `null` for never) and `lastActiveVia`.
+
+**Linked sign-in** (shown while groups are on) lists the external identities
+linked to an account, such as company login. It stays empty for an account
+that signs in with email and password.
 
 ## Sharing
 

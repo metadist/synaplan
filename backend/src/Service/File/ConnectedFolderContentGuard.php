@@ -14,9 +14,17 @@ final readonly class ConnectedFolderContentGuard
 {
     private const INSTRUCTION = "\n\n**CONNECTED FOLDER READ HONESTY:** The user asked for information that should come from files in a connected folder, but this turn has no extracted text from those files. Do NOT present table rows, vendors, amounts, dates, invoice numbers, or other file-specific facts as if you read the folder. Start with one clear sentence that the connected folder was not read, so you cannot list or summarize those file contents. Prior chat and stored memories are not substitutes for the folder files.";
 
+    private const NAMES_ONLY_INSTRUCTION = "\n\n**CONNECTED FOLDER READ HONESTY:** This turn read the names of the files in the connected folder, not what is in them. Answer from those names. Do NOT present vendors, amounts, dates, invoice numbers, or other facts from inside the files. When the user asked for such facts, say in one sentence that the files were not opened.";
+
     public static function instructionBlock(): string
     {
         return self::INSTRUCTION;
+    }
+
+    /** For a turn whose folder step listed the files without opening them. */
+    public static function namesOnlyBlock(): string
+    {
+        return self::NAMES_ONLY_INSTRUCTION;
     }
 
     /**

@@ -75,9 +75,9 @@ final readonly class ChatToolLoop
             fn (array $call): array => $this->callTool($call, $session, $userId),
             null !== $onStep ? $onStep(...) : null,
         );
-        $this->loop->run(ToolLoopLimits::defaults($this->config->maxIterations()), $adapter);
+        $run = $this->loop->run(ToolLoopLimits::defaults($this->config->maxIterations()), $adapter);
 
-        return $adapter->result($session);
+        return $adapter->result($session, $run->stop);
     }
 
     /**

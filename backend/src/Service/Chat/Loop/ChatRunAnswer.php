@@ -96,7 +96,7 @@ final readonly class ChatRunAnswer
     /** The wrap-up call answered or failed: the run ends either way, with what it has. */
     private function wrappedUp(ChatRunState $state, ?string $text): null
     {
-        $reason = $state->wrapUp ?? ChatRunEnd::CostLimit;
+        $reason = $state->wrapUp ?? ChatRunEnd::PayerEmpty;
         $this->end($state, $reason, ChatRunWrapUp::answer($state, $reason, $text));
 
         return null;

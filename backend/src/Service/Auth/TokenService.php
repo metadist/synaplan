@@ -53,6 +53,7 @@ final readonly class TokenService
         private UserRepository $userRepository,
         private LoggerInterface $logger,
         private AuthCookieFactory $authCookieFactory,
+        private AccountActivityRecorder $activity,
         #[Autowire('%env(APP_SECRET)%')]
         private string $appSecret,
     ) {
@@ -65,10 +66,18 @@ final readonly class TokenService
      * `$mailboxGeneration` null uses the account's current generation (a new
      * sign-in). A derived token passes the generation it already had, so it
      * cannot step past a mailbox proof.
+     *
+     * A token with neither is a sign-in of any kind or a refresh (app or
+     * OIDC), so it counts as the account's activity. An impersonation token
+     * is the administrator's doing, and a derived token adds nothing to the
+     * call that asked for it.
      */
     public function generateAccessToken(User $user, ?int $impersonatorId = null, ?int $mailboxGeneration = null): string
     {
         $this->refuseClosedSignIn($user);
+        if (null === $impersonatorId && null === $mailboxGeneration) {
+            $this->activity->recordSignIn($user);
+        }
 
         $payload = [
             'user_id' => $user->getId(),

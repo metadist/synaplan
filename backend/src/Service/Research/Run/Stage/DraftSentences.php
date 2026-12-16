@@ -31,7 +31,10 @@ final class DraftSentences
     private const ABBREVIATION_END = '/(?:\b(?:Art|Abs|Buchst|Bst|Nr|Ziff|lit|Kap|Rn|Anh|bzw|ca|vgl|ggf|Mio|Mrd|etc|vs|No|Vol|Sec|Ch|pp|ff|Dr|Prof|St|Mr|Mrs|Ms|Mme|cf|al|feat|Feat)|\b\p{L}|(?<![\d.])\d{1,2})\.$/u';
     private const CONTINUES = '/^(?:[,;:)\]]|\p{Ll})/u';
     private const CONTINUES_AFTER_MARKERS = '/^[,;:)\]]/u';
-    private const LEADING_MARKERS = '/^((?:\[\s*e\d+(?:\s*,\s*e\d+)*\s*\]\s*)+)(.*)$/isu';
+    /** Markers, alone or in a bracket that holds only markers: "[e1]", "([e1], [e2])". */
+    private const MARKER_RUN = '(?:\[\s*e\d+(?:\s*,\s*e\d+)*\s*\]|\(\s*\[\s*e\d+(?:\s*,\s*e\d+)*\s*\](?:\s*[,;]?\s*\[\s*e\d+(?:\s*,\s*e\d+)*\s*\])*\s*\))';
+    private const MARKER_BRACKET = '/\(\s*\[\s*e\d+(?:\s*,\s*e\d+)*\s*\](?:\s*[,;]?\s*\[\s*e\d+(?:\s*,\s*e\d+)*\s*\])*\s*\)/iu';
+    private const LEADING_MARKERS = '/^((?:'.self::MARKER_RUN.'\s*)+)(.*)$/isu';
     private const CLOSING_MARKS = '/^(\*+|_+|~+|`+|"|”)(\s*)(.*)$/su';
     private const BLOCK_START = '/^(?:#{1,6}\s|[-*+•]\s|\d{1,3}[.)]\s|>|`{3}|~{3})/u';
     private const WORD = '/[\p{L}\p{N}]/u';
@@ -68,7 +71,7 @@ final class DraftSentences
             }
             $trimmed = preg_replace(self::LIST_MARKER, '', $trimmed) ?? $trimmed;
             foreach (self::sentencesOf($trimmed) as $part) {
-                $markersOnly = '' === trim((string) preg_replace(self::MARKER, '', $part));
+                $markersOnly = '' === trim(self::withoutMarkers($part));
                 if ($markersOnly && [] !== $out) {
                     $out[array_key_last($out)] .= ' '.$part;
                     continue;
@@ -120,9 +123,15 @@ final class DraftSentences
     }
 
     /** The sentence without citation markers and the space they left before punctuation. */
+    /** The text without its citation markers, a bracket that held only markers included. */
+    public static function withoutMarkers(string $text): string
+    {
+        return (string) preg_replace([self::MARKER_BRACKET, self::MARKER], '', $text);
+    }
+
     public static function bare(string $sentence): string
     {
-        $text = (string) preg_replace(self::MARKER, '', $sentence);
+        $text = self::withoutMarkers($sentence);
         $text = (string) preg_replace('/\s+([,.;:!?])/u', '$1', $text);
 
         return trim((string) preg_replace('/\s+/u', ' ', $text));

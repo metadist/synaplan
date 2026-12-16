@@ -90,6 +90,7 @@
       "keepGoing": "Devam et",
       "keepGoingFailed": "Cevap sürdürülemedi. Tekrar deneyin.",
       "keepGoingGone": "Bu cevap artık sürdürülemez. Bunun yerine yeni bir mesaj gönderin.",
+      "keepGoingUsedUp": "Ücretsiz mesajlarınız bitti. Devam etmek için kaydolun.",
       "question": {
         "position": "{current} / {total}",
         "previous": "Önceki soru",
@@ -127,6 +128,7 @@
         "knowledge_search": "Dosyaların arandı:",
         "read_document": "Dosya okundu:",
         "list_files": "Dosyalarına bakıldı",
+        "query_table": "Tablo hesaplandı",
         "conversation_search": "Bu sohbet arandı:",
         "tool_search": "Araç arandı:",
         "tool": "Çalıştırıldı:"
@@ -135,7 +137,25 @@
         "search": "{count} arama | {count} arama",
         "page": "{count} sayfa | {count} sayfa",
         "file": "{count} dosya | {count} dosya",
+        "table": "{count} hesaplama | {count} hesaplama",
         "app": "{count} araç | {count} araç"
+      },
+      "table": {
+        "contains": "{column} şunu içeriyor: {value}",
+        "empty": "{column} boş",
+        "not_empty": "{column} boş değil",
+        "count_distinct": "{column} için farklı değerler",
+        "sum": "{column} toplamı",
+        "avg": "{column} ortalaması",
+        "median": "{column} medyanı",
+        "min": "en küçük {column}",
+        "max": "en büyük {column}",
+        "day": "güne göre {column}",
+        "week": "haftaya göre {column}",
+        "month": "aya göre {column}",
+        "quarter": "çeyreğe göre {column}",
+        "year": "yıla göre {column}",
+        "weekday": "haftanın gününe göre {column}"
       },
       "input": "Girdi",
       "result": "Sonuç",
@@ -262,7 +282,10 @@
     "archiveLoadFailed": "Arşivlenen sohbetler yüklenemedi. Açık sohbetler aynı kaldı. Yeniden deneyin.",
     "unarchivedDone": "Kenar çubuğuna geri döndü.",
     "showOpenChats": "Açık sohbetler",
-    "versionLinkFailed": "Yeni yanıt görünüyor, ancak önceki yanıtın başka bir sürümü olarak kaydedilmedi."
+    "versionLinkFailed": "Yeni yanıt görünüyor, ancak önceki yanıtın başka bir sürümü olarak kaydedilmedi.",
+    "guestChatKept": "Misafir sohbetin artık sohbetlerinde.",
+    "guestChatPending": "Misafir sohbetin hâlâ yanıt veriyor. Tamamlanınca sohbetlerinde görünecek.",
+    "guestChatOpen": "Sohbeti aç"
   },
   "moderation": {
     "report": {
@@ -845,6 +868,7 @@
       "refused": "Synaplan, {app} içindeki {folder} klasörünü okuyamaz. Hiçbir şey okunmadı.",
       "refusedAnywhere": "Synaplan bunu {app} içinde okuyamaz. Hiçbir şey okunmadı.",
       "refusedHint": "Klasörü {app} içinde açın ve “Synaplan'ın bu klasörü okumasına izin ver” seçeneğini seçin.",
+      "nameFolderHint": "Synaplan şunları okuyabilir: {folders}. Sorunuzda bu klasörlerden birini belirtin.",
       "notFound": "{app} içinde açabileceğiniz {folder} adlı bir klasör yok. Hiçbir şey okunmadı.",
       "notFoundHint": "Klasör adını kontrol edin.",
       "unreachable": "Synaplan {host} adresine ulaşamadı. Hiçbir şey okunmadı.",
@@ -994,6 +1018,7 @@
     "documentStepUnknownTool": "Bilinmeyen belge eylemi",
     "documentStepInvalidRange": "Bu hücre aralığı geçerli değil",
     "documentStepInvalidCells": "Bu hücreler güncellenemedi",
+    "documentStepEmptyBlock": "Boş bir bölüm eklenmedi",
     "documentStepInvalidSheetName": "Geçerli bir sayfa adı seçin",
     "documentStepSheetExists": "{sheet} adlı bir sayfa zaten var",
     "documentStepWrongKind": "Bu eylem bu dosya türüne uygulanamaz",
@@ -1152,7 +1177,9 @@
     "hidePassage": "Pasajı gizle",
     "openInLibrary": "Kitaplıkta aç",
     "lines": "Satırlar {start}–{end}",
-    "unavailable": "Bu pasaj açılamadı."
+    "unavailable": "Bu pasaj açılamadı.",
+    "showOthers": "1 kaynak daha | {count} kaynak daha",
+    "hideOthers": "Diğer kaynakları gizle"
   },
   "savedPrompts": {
     "title": "Kısayollar",

@@ -15,6 +15,13 @@ use App\Entity\User;
  */
 final readonly class ResearchRoleResolver
 {
+    /**
+     * Reading and checking run on the model under "Choosing a topic", then
+     * "Reading documents", then the chat model. Nobody picks a model for
+     * them: those are the models the installation already runs.
+     */
+    public const HELPER_SLOTS = ['SORT', 'ANALYZE', 'CHAT'];
+
     public function __construct(
         private ResearchModelLookup $models,
         private ResearchInputBudget $budgets = new ResearchInputBudget(),
@@ -26,7 +33,7 @@ final readonly class ResearchRoleResolver
         $userId = (int) $user->getId();
         $lead = $this->lead($userId, $depth, $world, $hints, $leadModelId);
         $writer = $this->writer($userId, $world, $hints, $lead);
-        $reader = $this->one($userId, $world, $hints->reader, ['READ', 'SORT', 'ANALYZE', 'CHAT'], 'reader');
+        $reader = $this->one($userId, $world, $hints->reader, self::HELPER_SLOTS, 'reader');
         $checker = $this->checker($userId, $world, $hints, $writer);
 
         return new ResearchRoles(
@@ -105,19 +112,9 @@ final readonly class ResearchRoleResolver
      */
     private function checker(int $userId, ResearchWorld $world, ResearchModelHints $hints, ResearchModelChoice $writer): array
     {
-        $choice = $this->one($userId, $world, $hints->checker, ['VERIFY', 'ANALYZE', 'CHAT'], 'checker');
-        if ('' === $choice->family || $choice->family !== $writer->family) {
-            return ['choice' => $choice, 'sameFamily' => false];
-        }
+        $choice = $this->one($userId, $world, $hints->checker, self::HELPER_SLOTS, 'checker');
 
-        foreach ($this->models->verifyCandidates($userId) as $candidate) {
-            $other = $this->accept($userId, $candidate, $world);
-            if (null !== $other && '' !== $other->family && $other->family !== $writer->family) {
-                return ['choice' => $other, 'sameFamily' => false];
-            }
-        }
-
-        return ['choice' => $choice, 'sameFamily' => true];
+        return ['choice' => $choice, 'sameFamily' => '' !== $choice->family && $choice->family === $writer->family];
     }
 
     private function accept(int $userId, ?ResearchModelChoice $choice, ResearchWorld $world): ?ResearchModelChoice

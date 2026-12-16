@@ -73,6 +73,34 @@ final readonly class ChatDocumentOutput
     }
 
     /**
+     * The messages for the classic envelope, after the document tools gave
+     * the turn back. Their hint forbids the very envelope the answer needs.
+     *
+     * @param list<array<string, mixed>> $messages
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function withoutToolsHint(array $messages): array
+    {
+        $hint = PromptCatalog::officeMakerToolsAppendix();
+        foreach ($messages as $i => $message) {
+            $content = $message['content'] ?? null;
+            if (is_string($content)) {
+                $messages[$i]['content'] = str_replace($hint, '', $content);
+            } elseif (is_array($content)) {
+                // A model without a system role gets the prompt inside the first text part.
+                foreach ($content as $j => $part) {
+                    if (is_array($part) && is_string($part['text'] ?? null)) {
+                        $messages[$i]['content'][$j]['text'] = str_replace($hint, '', $part['text']);
+                    }
+                }
+            }
+        }
+
+        return $messages;
+    }
+
+    /**
      * @param list<array<string, mixed>> $messages
      * @param array<string, mixed>       $aiOptions
      * @param callable(): void|null      $beat      the caller's sign of life, see {@see DocumentEditCoordinator::run()}

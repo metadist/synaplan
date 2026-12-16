@@ -144,7 +144,7 @@ final class ResultAssembler
 
         if ($replyHasOutput) {
             $content = $replyResult->text ?? '';
-            $files = $replyResult->files;
+            $files = $this->withCalendarFiles($plan, $context, $replyResult->files);
             $metadata = $replyResult->metadata;
         } else {
             // Best-effort recovery: use the last successful textual node + its files.
@@ -315,6 +315,38 @@ final class ResultAssembler
             'partial_failure' => $partialFailure,
             'all_failed' => $allFailed,
         ];
+    }
+
+    /**
+     * The reply's files, plus each calendar file a step made that the reply
+     * does not carry. The planner often leaves `attachments` off the reply
+     * step of an appointment, although the .ics is what the person asked for
+     * and only a file on the reply can be downloaded later. It goes after the
+     * reply's own files, because the first one is the answer's main file.
+     *
+     * Calendar steps only. The file of another step may be material for the
+     * next one (a picture for a document), and the planner names those.
+     *
+     * @param list<array<string, mixed>> $files
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function withCalendarFiles(TaskPlan $plan, NodeContext $context, array $files): array
+    {
+        $carried = array_column($files, 'path');
+        foreach ($plan->nodes as $node) {
+            $result = Capability::CalendarEvent === $node->capability ? $context->getResult($node->id) : null;
+            if (null === $result || !$result->isSuccessful()) {
+                continue;
+            }
+            foreach ($result->files as $file) {
+                if (!in_array($file['path'] ?? null, $carried, true)) {
+                    $files[] = $file;
+                }
+            }
+        }
+
+        return $files;
     }
 
     private function waitingSentence(TaskPlan $plan, NodeContext $context, string $language): string

@@ -1,5 +1,7 @@
 import { createApp } from 'vue'
 import { VueReCaptcha } from 'vue-recaptcha-v3'
+// Before the router: it reads the address when its module loads.
+import './utils/captureReferralClickOnLoad'
 import router from './router'
 import { i18n, preloadCore } from './i18n'
 import { persistLanguage, type SupportedLanguage } from './i18n/shared'

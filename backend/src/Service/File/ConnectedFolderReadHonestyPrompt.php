@@ -7,6 +7,7 @@ namespace App\Service\File;
 use App\Entity\Message;
 use App\Service\Multitask\Execution\InputFileText;
 use App\Service\Multitask\Execution\NodeContext;
+use App\Service\Multitask\Execution\Runner\FolderRead;
 use App\Service\Multitask\Execution\StepFiles;
 use App\Service\Multitask\Plan\TaskNode;
 
@@ -69,7 +70,22 @@ final readonly class ConnectedFolderReadHonestyPrompt
             return '';
         }
 
-        return ConnectedFolderContentGuard::instructionBlock();
+        return self::folderWasListed($node, $context)
+            ? ConnectedFolderContentGuard::namesOnlyBlock()
+            : ConnectedFolderContentGuard::instructionBlock();
+    }
+
+    private static function folderWasListed(TaskNode $node, NodeContext $context): bool
+    {
+        foreach ($node->dependsOn as $dependencyId) {
+            $result = $context->getResult($dependencyId);
+            if (null !== $result && $result->isSuccessful()
+                && FolderRead::LISTED === ($result->metadata['folder_read']['outcome'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

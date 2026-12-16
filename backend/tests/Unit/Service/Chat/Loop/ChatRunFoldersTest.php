@@ -91,7 +91,7 @@ final class ChatRunFoldersTest extends TestCase
     {
         $delivery = $this->createMock(RequestedFolderDelivery::class);
         $delivery->expects(self::once())->method('send')
-            ->with(self::USER, [['path' => '/up/7/concept.docx', 'name' => 'Concept.docx']], 3)
+            ->with(self::USER, [['path' => '/up/7/concept.docx', 'name' => 'Concept.docx']], 3, ChatRunFolders::SAVE_SECONDS)
             ->willReturn(['ok' => true, 'message' => 'Saved the file to dropbox (/Synaplan/Concept.docx).', 'sent' => 1, 'connection' => 'My box', 'channel' => 'dropbox']);
         $invoker = $this->createMock(ToolInvoker::class);
         $invoker->method('invoke')->willReturn(new ToolOutcome(ToolOutcomeKind::Done, ''));

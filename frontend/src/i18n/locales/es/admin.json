@@ -198,6 +198,25 @@
       "type": "Tipo",
       "provider": "Proveedor",
       "created": "Creado",
+      "lastActive": "Última actividad",
+      "lastActiveNever": "Nunca",
+      "lastActiveNeverHint": "Todavía no se ha registrado ningún inicio de sesión, llamada a la API ni mensaje de canal para esta cuenta.",
+      "lastActiveVia": {
+        "web": "Aplicación web",
+        "app": "Aplicación móvil",
+        "desktop": "Aplicación de escritorio",
+        "api": "API",
+        "mcp": "MCP",
+        "email": "Correo electrónico",
+        "whatsapp": "WhatsApp",
+        "telegram": "Telegram"
+      },
+      "sortLabel": "Ordenar usuarios",
+      "sort": {
+        "newest": "Cuentas más recientes",
+        "lastActive": "Activos recientemente",
+        "inactive": "Inactivos primero"
+      },
       "status": "Estado",
       "actions": "Acciones",
       "delete": "Eliminar usuario",
@@ -1194,7 +1213,7 @@
     },
     "users": {
       "groups": "Grupos",
-      "identities": "Inicio de sesión"
+      "identities": "Inicio de sesión vinculado"
     },
     "groups": {
       "name": "Nombre",
@@ -1653,6 +1672,9 @@
     },
     "stripe_billing": {
       "label": "Facturación Stripe"
+    },
+    "referral_attribution": {
+      "label": "Referencias de socios (Dub)"
     },
     "mobile_iap": {
       "label": "Compras dentro de la app móvil"

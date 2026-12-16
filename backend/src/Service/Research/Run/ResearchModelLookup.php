@@ -11,9 +11,4 @@ interface ResearchModelLookup
     public function byKey(int $userId, string $catalogKey): ?ResearchModelChoice;
 
     public function byId(int $userId, int $id): ?ResearchModelChoice;
-
-    /**
-     * @return list<ResearchModelChoice>
-     */
-    public function verifyCandidates(int $userId): array;
 }

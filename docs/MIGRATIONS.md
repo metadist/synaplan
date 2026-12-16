@@ -58,7 +58,7 @@ Don't edit migrations or fixtures — extend the catalog source of truth:
 
 - **Models** → add to `App\Model\ModelCatalog::all()`, then `make -C backend seed-models`
 - **Prompts** → add to `App\Prompt\PromptCatalog`, then `make -C backend seed-prompts`
-- **Default config** → add to `App\Seed\DefaultModelConfigSeeder::PROD_MODEL_DEFAULTS` / `PROD_FLAGS` (and `TEST_DEFAULTS` for PHPUnit/E2E coverage), then `make -C backend seed-defaults`. Model bindings use `service:providerId:tag` keys resolved via `ModelCatalog::findBidByKey()`; never hard-code numeric BIDs here.
+- **Default config** → add to `App\Seed\DefaultModelConfigSeeder::PROD_MODEL_DEFAULTS` / `PROD_FLAGS` (and `TEST_DEFAULTS` for PHPUnit/E2E coverage), then `make -C backend seed-defaults`. Model bindings use `service:providerId:tag` keys resolved via `ModelCatalog::localIdByKey()`; never hard-code numeric BIDs here.
 - **Rate-limit defaults** → add to `App\Seed\RateLimitConfigSeeder::DEFAULTS`, then `make -C backend seed-ratelimits`
 
 All seeders are idempotent and safe to re-run any number of times:
@@ -71,12 +71,28 @@ All seeders are idempotent and safe to re-run any number of times:
 
   | DB state                                         | Action     | Why |
   | ------------------------------------------------ | ---------- | --- |
-  | Row missing                                      | INSERT     | New model in code |
+  | No row has its key                               | INSERT     | New model in code |
   | Stored fingerprint matches row, code unchanged   | SKIP       | Already in sync, no write |
   | Stored fingerprint matches row, code changed     | UPDATE     | Roll out catalog update to a row nobody touched |
   | Stored fingerprint mismatches row                | PRESERVE   | Admin edited the row via `/config/ai-models`; never overwrite |
   | Legacy row with no fingerprint, matches catalog  | UPDATE     | Silently adopt as catalog-managed |
   | Legacy row with no fingerprint, diverges         | PRESERVE   | Could be a forgotten manual edit; err on safety |
+
+  **A catalog model is found by its key, never by its number.**
+  `BMODELS.BCATALOGKEY` holds `ModelCatalog::key()` (`service:providerId:tag`,
+  lower case, a colon in the provider id as `-`) on every row the catalog
+  wrote, under a unique index; a model an administrator added has none. A new
+  catalog model goes under the id the catalog names while that is free, else
+  under the next free id, and the seed notes say so. Code turns a key into
+  this install's id through `ModelRepository::findIdByCatalogKey()`
+  (services) or `ModelCatalog::localIdByKey()` (seeders), and a stored model
+  setting (a BID or a catalog key) through
+  `ModelRepository::findIdByStoredReference()`. Rows written before the
+  column existed get their key on the first seed run
+  (`ModelSeeder::adopt()`); the container entrypoint seeds right after the
+  migrations. `ModelCatalog::upsert()` does not write the key, because older
+  migrations call it on databases that predate the column; insert a catalog
+  model through `ModelCatalog::insert()` or `add()`.
 
   This means **container restarts no longer overwrite manual UI edits** to model
   prices, names, JSON, etc. — admin changes survive forever (until the admin

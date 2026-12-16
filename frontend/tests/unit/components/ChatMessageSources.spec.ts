@@ -26,13 +26,14 @@ const searchResults = [
   },
 ]
 
-const mountMessage = () =>
+const mountMessage = (extra: Record<string, unknown> = {}) =>
   mount(ChatMessage, {
     props: {
       role: 'assistant',
       parts: [{ type: 'text', content: 'Here is a summary.' }],
       timestamp: new Date('2026-09-30T12:00:00Z'),
       searchResults,
+      ...extra,
     },
     global: {
       stubs: {
@@ -47,6 +48,10 @@ const mountMessage = () =>
         TaskPlanBubble: true,
         MediaJobStatus: true,
         ExternalLinkWarning: true,
+        KnowledgeSources: {
+          props: ['sources', 'answer'],
+          template: '<i data-testid="knowledge-answer">{{ answer }}</i>',
+        },
       },
     },
   })
@@ -76,5 +81,26 @@ describe('ChatMessage web search sources', () => {
 
     expect(toggle.attributes('aria-expanded')).toBe('false')
     expect(list.attributes('style') ?? '').toContain('display: none')
+  })
+
+  it('gives the knowledge list no citations to fold by when web results share the numbers', () => {
+    const ragSources = [
+      {
+        n: 1,
+        chunkId: 'a',
+        fileId: 1,
+        fileName: 'a.pdf',
+        groupKey: 'docs',
+        startLine: 1,
+        endLine: 2,
+      },
+    ]
+    const parts = [{ type: 'text', content: 'From the web [1].' }]
+
+    const withWeb = mountMessage({ ragSources, parts })
+    expect(withWeb.get('[data-testid="knowledge-answer"]').text()).toBe('')
+
+    const knowledgeOnly = mountMessage({ ragSources, parts, searchResults: [] })
+    expect(knowledgeOnly.get('[data-testid="knowledge-answer"]').text()).toBe('From the web [1].')
   })
 })

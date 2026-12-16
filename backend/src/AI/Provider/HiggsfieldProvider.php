@@ -10,6 +10,7 @@ use App\AI\Exception\ProviderException;
 use App\AI\Interface\ImageGenerationProviderInterface;
 use App\AI\Interface\SupportsAsyncVideo;
 use App\AI\Interface\VideoGenerationProviderInterface;
+use App\AI\Provider\Concerns\PutsTimeLimitBack;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -42,6 +43,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 final class HiggsfieldProvider implements ImageGenerationProviderInterface, VideoGenerationProviderInterface, SupportsAsyncVideo
 {
+    use PutsTimeLimitBack;
+
     private const PROVIDER_NAME = 'higgsfield';
     private const DISPLAY_NAME = 'Higgsfield';
 
@@ -234,13 +237,13 @@ final class HiggsfieldProvider implements ImageGenerationProviderInterface, Vide
         ]);
 
         $submission = $this->submit($model, $body, $credentials);
-        $finalPayload = $this->pollUntilTerminal(
+        $finalPayload = $this->putTimeLimitBackAfter(fn (): array => $this->pollUntilTerminal(
             $submission['status_url'],
             $submission['request_id'],
             $credentials,
             self::POLL_MAX_ATTEMPTS_IMAGE,
             'image',
-        );
+        ));
 
         return $this->parseImagePayload($finalPayload);
     }
@@ -299,7 +302,7 @@ final class HiggsfieldProvider implements ImageGenerationProviderInterface, Vide
         }
 
         $submission = $this->submit($model, $body, $credentials);
-        $finalPayload = $this->pollUntilTerminal(
+        $finalPayload = $this->putTimeLimitBackAfter(fn (): array => $this->pollUntilTerminal(
             $submission['status_url'],
             $submission['request_id'],
             $credentials,
@@ -308,7 +311,7 @@ final class HiggsfieldProvider implements ImageGenerationProviderInterface, Vide
             $progressCallback,
             $submission['cancel_url'],
             $cancelCheck,
-        );
+        ));
 
         return $this->parseVideoPayload($finalPayload, $body);
     }

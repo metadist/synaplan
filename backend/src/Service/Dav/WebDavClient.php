@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Service\Dav;
 
+use App\Service\Egress\EgressRefusedException;
+use App\Service\Http\MovingUpload;
 use App\Service\Security\SsrfGuard;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\HttpClient\Response\StreamableInterface;
+use Symfony\Contracts\HttpClient\Exception\TimeoutExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -27,7 +29,15 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  */
 final readonly class WebDavClient
 {
-    private const TIMEOUT_SECONDS = 20;
+    /** A server may stay silent this long, and an upload may stand still this long. */
+    private const TIMEOUT_SECONDS = 20.0;
+
+    /**
+     * The longest one upload may take. 100 MB, the most Synaplan saves, fit at
+     * 6 Mbit/s. A chat step holds its run for 240 seconds, so the limit stays
+     * well below that. A caller with less time passes its own limit.
+     */
+    public const UPLOAD_SECONDS = 150;
 
     public function __construct(
         private HttpClientInterface $httpClient,
@@ -36,6 +46,7 @@ final readonly class WebDavClient
         private bool $allowInsecureLocal = false,
         #[Autowire('%kernel.environment%')]
         private string $environment = 'prod',
+        private float $timeoutSeconds = self::TIMEOUT_SECONDS,
     ) {
     }
 
@@ -76,13 +87,14 @@ final readonly class WebDavClient
      * the caller decides whether that is a conflict or an idempotent success.
      *
      * @param array<string, string> $extraHeaders
+     * @param int                   $maxSeconds   ends the upload earlier than {@see self::UPLOAD_SECONDS}
      *
      * @throws DavException
      */
-    public function put(DavTarget $target, string $path, string $content, string $contentType, array $extraHeaders = []): int
+    public function put(DavTarget $target, string $path, string $content, string $contentType, array $extraHeaders = [], int $maxSeconds = self::UPLOAD_SECONDS): int
     {
         $headers = ['Content-Type' => $contentType] + $extraHeaders;
-        $response = $this->request($target, 'PUT', $path, $headers, $content);
+        $response = $this->request($target, 'PUT', $path, $headers, $content, max(1, min($maxSeconds, self::UPLOAD_SECONDS)));
         if (412 === $response['status'] && isset($extraHeaders['If-None-Match'])) {
             return 412;
         }
@@ -130,15 +142,19 @@ final readonly class WebDavClient
     }
 
     /**
-     * @throws DavException when the server answers with an error, or the body
-     *                      grows past $maxBytes (0 means no cap)
+     * @throws DavException when the server answers with an error or breaks
+     *                      off, or the body grows past $maxBytes (0 means no cap)
      */
     public function get(DavTarget $target, string $path, int $maxBytes = 0): string
     {
-        $response = $this->send($target, 'GET', $path);
-        $this->assertSuccess($response->getStatusCode(), 'GET', $path);
+        try {
+            $response = $this->send($target, 'GET', $path);
+            $this->assertSuccess($response->getStatusCode(), 'GET', $path);
 
-        return $this->readCapped($response, $maxBytes);
+            return $this->readCapped($response, $maxBytes);
+        } catch (TransportExceptionInterface $e) {
+            throw $this->unreachable($target, $e);
+        }
     }
 
     /**
@@ -232,27 +248,45 @@ final readonly class WebDavClient
 
     /**
      * @param array<string, string> $headers
+     * @param int|null              $uploadSeconds set for an upload: the longest it may take
      *
      * @return array{status: int, body: string}
      *
      * @throws DavException
      */
-    private function request(DavTarget $target, string $method, string $path, array $headers = [], ?string $body = null): array
+    private function request(DavTarget $target, string $method, string $path, array $headers = [], ?string $body = null, ?int $uploadSeconds = null): array
     {
-        $response = $this->send($target, $method, $path, $headers, $body);
+        try {
+            $response = null === $uploadSeconds
+                ? $this->send($target, $method, $path, $headers, $body)
+                : MovingUpload::send(
+                    $this->httpClient,
+                    fn (array $options): ResponseInterface => $this->send($target, $method, $path, $headers, $body, $options),
+                    $this->timeoutSeconds,
+                    $uploadSeconds,
+                );
 
-        return [
-            'status' => $response->getStatusCode(),
-            'body' => $response->getContent(false),
-        ];
+            return [
+                'status' => $response->getStatusCode(),
+                'body' => $response->getContent(false),
+            ];
+        } catch (TransportExceptionInterface $e) {
+            throw $this->unreachable($target, $e);
+        }
     }
 
     /**
+     * The HTTP client is lazy: a refused connection, a timeout or a bad
+     * certificate is thrown where the answer is read. The callers turn it into
+     * a DavException through {@see unreachable}.
+     *
      * @param array<string, string> $headers
+     * @param array<string, mixed>  $options
      *
      * @throws DavException
+     * @throws TransportExceptionInterface
      */
-    private function send(DavTarget $target, string $method, string $path, array $headers = [], ?string $body = null): ResponseInterface
+    private function send(DavTarget $target, string $method, string $path, array $headers = [], ?string $body = null, array $options = []): ResponseInterface
     {
         $url = $this->buildUrl($target->baseUrl, $path);
         $insecureLocal = $this->allowsInsecureLocal();
@@ -261,47 +295,53 @@ final readonly class WebDavClient
             throw new DavException(0, 'Only https:// WebDAV addresses are allowed');
         }
         if (!$insecureLocal && $this->ssrfGuard->isBlockedUrl($url)) {
-            throw new DavException(0, 'This WebDAV address points at a private or reserved network and was blocked');
+            // One text for both: telling them apart would reveal which internal names exist.
+            throw new DavException(0, sprintf('No public server was found at %s. Check the address for a typo. An address in a private or reserved network is blocked.', $target->host()));
         }
 
-        try {
-            return $this->httpClient->request($method, $url, [
-                'auth_basic' => [$target->username, $target->password],
-                'headers' => $headers,
-                'body' => $body ?? '',
-                'timeout' => self::TIMEOUT_SECONDS,
-                'max_redirects' => 0,
-            ]);
-        } catch (TransportExceptionInterface $e) {
-            throw new DavException(0, sprintf('Could not reach %s: %s', $target->host(), $e->getMessage()));
-        }
+        return $this->httpClient->request($method, $url, $options + [
+            'auth_basic' => [$target->username, $target->password],
+            'headers' => $headers,
+            'body' => $body ?? '',
+            'timeout' => $this->timeoutSeconds,
+            'max_redirects' => 0,
+        ]);
+    }
+
+    /**
+     * A sentence the user can act on. The client's own text stays out of it:
+     * it carries the full address and can name an IP.
+     */
+    private function unreachable(DavTarget $target, TransportExceptionInterface $e): DavException
+    {
+        // The client ends its text with ` for "<address>"`. Without the address
+        // a folder or host called "certificates" does not decide the reason.
+        $detail = strtolower(str_ireplace($target->host(), '', explode(' for "', $e->getMessage())[0]));
+        $reason = match (true) {
+            $e instanceof EgressRefusedException => 'This installation does not allow connections to %s. An administrator has to allow this server.',
+            $e instanceof TimeoutExceptionInterface, str_contains($detail, 'timed out') => '%s did not answer in time.',
+            str_contains($detail, 'could not resolve host') => 'No server was found at %s. Check the address for a typo.',
+            str_contains($detail, 'ssl certificate problem'), str_contains($detail, 'certificate subject name') => 'The security certificate of %s is not valid.',
+            default => 'Could not reach %s. Check the address and that the server is running.',
+        };
+
+        return new DavException(0, sprintf($reason, $target->host()), $e);
     }
 
     /**
      * @throws DavException
+     * @throws TransportExceptionInterface when the server breaks off; a part of
+     *                                     a file is never returned as the file
      */
     private function readCapped(ResponseInterface $response, int $maxBytes): string
     {
-        if ($maxBytes > 0 && $response instanceof StreamableInterface) {
-            $stream = $response->toStream();
-            $body = '';
-            while (!feof($stream)) {
-                $chunk = fread($stream, 8192);
-                if (!is_string($chunk) || '' === $chunk) {
-                    break;
-                }
-                $body .= $chunk;
-                if (strlen($body) > $maxBytes) {
-                    throw new DavException(0, 'This file is larger than the limit and was not kept');
-                }
+        $body = '';
+        foreach ($this->httpClient->stream($response) as $chunk) {
+            $body .= $chunk->getContent();
+            if ($maxBytes > 0 && strlen($body) > $maxBytes) {
+                $response->cancel();
+                throw new DavException(0, 'This file is larger than the limit and was not kept');
             }
-
-            return $body;
-        }
-
-        $body = $response->getContent(false);
-        if ($maxBytes > 0 && strlen($body) > $maxBytes) {
-            throw new DavException(0, 'This file is larger than the limit and was not kept');
         }
 
         return $body;

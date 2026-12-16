@@ -18,6 +18,8 @@ final readonly class PaidCheckout
         public ?string $subscriptionId,
         public bool $paid,
         public string $startNonceHash,
+        /** The partner referral click id the checkout started with, if any. */
+        public ?string $referralClickId = null,
     ) {
     }
 

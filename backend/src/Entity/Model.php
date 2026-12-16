@@ -10,6 +10,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(columns: ['BTAG'], name: 'idx_tag')]
 #[ORM\Index(columns: ['BSERVICE'], name: 'idx_service')]
 #[ORM\Index(columns: ['BRETIREDON'], name: 'IDX_BMODELS_RETIREDON')]
+#[ORM\UniqueConstraint(name: 'uniq_bmodels_catalogkey', columns: ['BCATALOGKEY'])]
 class Model
 {
     #[ORM\Id]
@@ -83,6 +84,14 @@ class Model
      */
     #[ORM\Column(name: 'BSUCCESSORID', type: 'integer', nullable: true)]
     private ?int $successorId = null;
+
+    /**
+     * The catalog key (`service:providerId:tag`) of a row the catalog wrote,
+     * null for a model an administrator added. It is the model's identity:
+     * the BID differs between installs. Written by ModelSeeder only.
+     */
+    #[ORM\Column(name: 'BCATALOGKEY', length: 191, nullable: true)]
+    private ?string $catalogKey = null;
 
     #[ORM\Column(name: 'BJSON', type: 'json')]
     private array $json = [];

@@ -46,12 +46,14 @@ final class LayeredConfigResolver implements ResetInterface
 
     /**
      * Candidate values in precedence order (first wins for resolve()).
+     * Without `$personal` the member's own row is left out: the group layer
+     * and the instance row still apply.
      *
      * @return list<string>
      */
-    public function chain(?int $userId, string $group, string $setting): array
+    public function chain(?int $userId, string $group, string $setting, bool $personal = true): array
     {
-        $memoKey = ($userId ?? 0).'|'.$group.'|'.$setting;
+        $memoKey = ($userId ?? 0).'|'.$group.'|'.$setting.($personal ? '' : '|instance');
         if (isset($this->chainMemo[$memoKey])) {
             return $this->chainMemo[$memoKey];
         }
@@ -62,7 +64,7 @@ final class LayeredConfigResolver implements ResetInterface
         }
 
         $user = null;
-        if (null !== $userId && $userId > 0) {
+        if ($personal && null !== $userId && $userId > 0) {
             $user = $this->configRepository->getValue($userId, $group, $setting);
         }
         $globalRow = $this->configRepository->findByOwnerGroupAndSetting(0, $group, $setting);

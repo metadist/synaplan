@@ -85,6 +85,7 @@
       "keepGoing": "Weitermachen",
       "keepGoingFailed": "Die Antwort konnte nicht fortgesetzt werden. Versuche es erneut.",
       "keepGoingGone": "Diese Antwort lässt sich nicht mehr fortsetzen. Schicke stattdessen eine neue Nachricht.",
+      "keepGoingUsedUp": "Deine kostenlosen Nachrichten sind aufgebraucht. Registriere dich, um weiterzumachen.",
       "question": {
         "position": "{current} von {total}",
         "previous": "Vorherige Frage",
@@ -122,6 +123,7 @@
         "knowledge_search": "Deine Dateien durchsucht",
         "read_document": "Datei gelesen",
         "list_files": "Deine Dateien durchgesehen",
+        "query_table": "Tabelle berechnet",
         "conversation_search": "Diesen Chat durchsucht",
         "tool_search": "Nach Werkzeugen gesucht",
         "tool": "Ausgeführt"
@@ -130,7 +132,25 @@
         "search": "{count} Suche | {count} Suchen",
         "page": "{count} Seite | {count} Seiten",
         "file": "{count} Datei | {count} Dateien",
+        "table": "{count} Berechnung | {count} Berechnungen",
         "app": "{count} Tool | {count} Tools"
+      },
+      "table": {
+        "contains": "{column} enthält {value}",
+        "empty": "{column} ist leer",
+        "not_empty": "{column} ist nicht leer",
+        "count_distinct": "verschiedene Werte von {column}",
+        "sum": "Summe von {column}",
+        "avg": "Durchschnitt von {column}",
+        "median": "Median von {column}",
+        "min": "kleinster Wert von {column}",
+        "max": "größter Wert von {column}",
+        "day": "{column} nach Tag",
+        "week": "{column} nach Woche",
+        "month": "{column} nach Monat",
+        "quarter": "{column} nach Quartal",
+        "year": "{column} nach Jahr",
+        "weekday": "{column} nach Wochentag"
       },
       "input": "Eingabe",
       "result": "Ergebnis",
@@ -257,7 +277,10 @@
     "archiveLoadFailed": "Archivierte Chats konnten nicht geladen werden. Offene Chats sind unverändert. Versuche es erneut.",
     "unarchivedDone": "Wieder in der Seitenleiste.",
     "showOpenChats": "Offene Chats",
-    "versionLinkFailed": "Die neue Antwort wird angezeigt, wurde aber nicht als weitere Version der vorherigen gespeichert."
+    "versionLinkFailed": "Die neue Antwort wird angezeigt, wurde aber nicht als weitere Version der vorherigen gespeichert.",
+    "guestChatKept": "Dein Gast-Chat ist jetzt in deinen Chats.",
+    "guestChatPending": "Dein Gast-Chat antwortet noch. Er erscheint in deinen Chats, sobald er fertig ist.",
+    "guestChatOpen": "Chat öffnen"
   },
   "moderation": {
     "report": {
@@ -829,6 +852,7 @@
       "refused": "Synaplan darf {folder} in deinem {app} nicht lesen. Es wurde nichts gelesen.",
       "refusedAnywhere": "Synaplan darf das in deinem {app} nicht lesen. Es wurde nichts gelesen.",
       "refusedHint": "Öffne den Ordner in {app} und wähle „Synaplan diesen Ordner lesen lassen“.",
+      "nameFolderHint": "Synaplan darf lesen: {folders}. Nenne in deiner Frage einen dieser Ordner.",
       "notFound": "{app} hat keinen Ordner {folder}, den du öffnen kannst. Es wurde nichts gelesen.",
       "notFoundHint": "Prüfe den Ordnernamen.",
       "unreachable": "Synaplan konnte {host} nicht erreichen. Es wurde nichts gelesen.",
@@ -978,6 +1002,7 @@
     "documentStepUnknownTool": "Unbekannte Dokumentaktion",
     "documentStepInvalidRange": "Dieser Zellbereich ist ungültig",
     "documentStepInvalidCells": "Diese Zellen konnten nicht aktualisiert werden",
+    "documentStepEmptyBlock": "Ein leerer Abschnitt wurde nicht übernommen",
     "documentStepInvalidSheetName": "Bitte einen gültigen Tabellennamen wählen",
     "documentStepSheetExists": "Eine Tabelle namens {sheet} existiert bereits",
     "documentStepWrongKind": "Diese Aktion gilt nicht für diesen Dateityp",
@@ -1209,7 +1234,9 @@
     "hidePassage": "Textstelle ausblenden",
     "openInLibrary": "In der Bibliothek öffnen",
     "lines": "Zeilen {start}–{end}",
-    "unavailable": "Diese Textstelle konnte nicht geöffnet werden."
+    "unavailable": "Diese Textstelle konnte nicht geöffnet werden.",
+    "showOthers": "1 weitere Quelle | {count} weitere Quellen",
+    "hideOthers": "Weitere Quellen ausblenden"
   },
   "savedPrompts": {
     "title": "Schnellbefehle",

@@ -38,31 +38,33 @@ final class CalendarEventSpeech
         $named = '' !== trim($title) && 'Meeting' !== trim($title) ? trim($title) : '';
         $sink = self::sink($channel);
 
+        // Without a calendar the event exists as a file only: "created", not
+        // "added". The same holds for confirmedSeveral().
         $text = match ($lang) {
             'de' => match ($sink) {
                 'outlook' => sprintf('Ich habe einen Kalendereintrag%s für %s ab %s Uhr für %s in Outlook hinzugefügt.', self::quotedTitle($lang, $named), $when, $time, $duration),
                 'calendar' => sprintf('Ich habe einen Kalendereintrag%s für %s ab %s Uhr für %s in deinen Kalender hinzugefügt.', self::quotedTitle($lang, $named), $when, $time, $duration),
-                default => sprintf('Ich habe einen Kalendereintrag%s für %s ab %s Uhr für %s hinzugefügt.', self::quotedTitle($lang, $named), $when, $time, $duration),
+                default => sprintf('Ich habe einen Kalendereintrag%s für %s ab %s Uhr für %s erstellt.', self::quotedTitle($lang, $named), $when, $time, $duration),
             },
             'es' => match ($sink) {
                 'outlook' => sprintf('He añadido un evento de calendario%s para %s a las %s durante %s en Outlook.', self::quotedTitle($lang, $named), $when, $time, $duration),
                 'calendar' => sprintf('He añadido un evento de calendario%s para %s a las %s durante %s en tu calendario.', self::quotedTitle($lang, $named), $when, $time, $duration),
-                default => sprintf('He añadido un evento de calendario%s para %s a las %s durante %s.', self::quotedTitle($lang, $named), $when, $time, $duration),
+                default => sprintf('He creado un evento de calendario%s para %s a las %s durante %s.', self::quotedTitle($lang, $named), $when, $time, $duration),
             },
             'fr' => match ($sink) {
                 'outlook' => sprintf('J’ai ajouté un événement de calendrier%s pour %s à %s pendant %s dans Outlook.', self::quotedTitle($lang, $named), $when, $time, $duration),
                 'calendar' => sprintf('J’ai ajouté un événement de calendrier%s pour %s à %s pendant %s dans votre calendrier.', self::quotedTitle($lang, $named), $when, $time, $duration),
-                default => sprintf('J’ai ajouté un événement de calendrier%s pour %s à %s pendant %s.', self::quotedTitle($lang, $named), $when, $time, $duration),
+                default => sprintf('J’ai créé un événement de calendrier%s pour %s à %s pendant %s.', self::quotedTitle($lang, $named), $when, $time, $duration),
             },
             'tr' => match ($sink) {
                 'outlook' => sprintf('%s saat %s için %s süren%s bir takvim kaydını Outlook’a ekledim.', $when, $time, $duration, self::quotedTitle($lang, $named)),
                 'calendar' => sprintf('%s saat %s için %s süren%s bir takvim kaydını takviminize ekledim.', $when, $time, $duration, self::quotedTitle($lang, $named)),
-                default => sprintf('%s saat %s için %s süren%s bir takvim kaydı ekledim.', $when, $time, $duration, self::quotedTitle($lang, $named)),
+                default => sprintf('%s saat %s için %s süren%s bir takvim kaydı oluşturdum.', $when, $time, $duration, self::quotedTitle($lang, $named)),
             },
             default => match ($sink) {
                 'outlook' => sprintf('I added a calendar event%s for %s at %s for %s to Outlook.', self::quotedTitle($lang, $named), $when, $time, $duration),
                 'calendar' => sprintf('I added a calendar event%s for %s at %s for %s to your calendar.', self::quotedTitle($lang, $named), $when, $time, $duration),
-                default => sprintf('I added a calendar event%s for %s at %s for %s.', self::quotedTitle($lang, $named), $when, $time, $duration),
+                default => sprintf('I created a calendar event%s for %s at %s for %s.', self::quotedTitle($lang, $named), $when, $time, $duration),
             },
         };
 
@@ -106,7 +108,6 @@ final class CalendarEventSpeech
                 'calendar' => sprintf('Takviminize %d takvim kaydı ekledim:', $count),
                 default => sprintf('%d takvim kaydı oluşturdum:', $count),
             },
-            // Without a calendar the entries exist as a file only: "created", not "added".
             default => match ($sink) {
                 'outlook' => sprintf('I added %d calendar events to Outlook:', $count),
                 'calendar' => sprintf('I added %d calendar events to your calendar:', $count),

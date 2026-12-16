@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Plug;
 
 use App\AI\Credential\ProviderKeyStore;
+use App\AI\Service\AiFacade;
+use App\Entity\Model;
 use App\Plug\PlugConfigService;
 use App\Plug\PlugKeyStore;
 use App\Plug\WebSearch\Adapter\ExaAdapter;
@@ -23,6 +25,9 @@ use App\Plug\WebSearch\Client\TavilyClient;
 use App\Plug\WebSearch\Client\YouComClient;
 use App\Plug\WebSearch\WebSearchQuery;
 use App\Repository\ConfigRepository;
+use App\Repository\ModelRepository;
+use App\Tests\Support\CatalogKeyModels;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -74,6 +79,7 @@ final class WebSearchAdapterContractTest extends TestCase
         $adapter = new PerplexityAdapter(
             $this->perplexityClient(),
             $this->emptyConfigRepo(),
+            $this->createStub(ModelRepository::class),
             new NullLogger(),
         );
         $set = $adapter->search(new WebSearchQuery('synaplan', [], true));
@@ -81,6 +87,53 @@ final class WebSearchAdapterContractTest extends TestCase
         $this->assertSame('Synaplan', $set->results[0]['title'] ?? null);
         $this->assertNull($set->answer);
         $this->assertTrue($adapter->capabilities()->answer);
+    }
+
+    /**
+     * The WEBANSWER binding names the row on this install: an id as it is,
+     * a catalog key wherever that model sits. Here Sonar sits at 900 and
+     * another model holds the id the catalog gives Sonar.
+     */
+    #[DataProvider('webAnswerBindings')]
+    public function testPerplexityAnswersWithTheRowTheBindingNamesOnThisInstall(string $stored): void
+    {
+        $config = $this->createStub(ConfigRepository::class);
+        $config->method('getValue')->willReturnCallback(
+            static fn (int $owner, string $group, string $setting): ?string => 'WEBANSWER' === $setting ? $stored : null,
+        );
+        $models = $this->createStub(ModelRepository::class);
+        $models->method('findIdByCatalogKey')->willReturnCallback(
+            static fn (string $key): ?int => 'perplexity:sonar:chat' === $key ? 900 : null,
+        );
+        $models->method('find')->willReturnCallback(static fn (int $id): ?Model => match ($id) {
+            900 => (new Model())->setService('Perplexity')->setProviderId('sonar')->setTag('chat'),
+            342 => (new Model())->setService('Perplexity')->setProviderId('sonar-holder')->setTag('chat'),
+            default => null,
+        });
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects($this->once())->method('chat')
+            ->with($this->anything(), null, $this->callback(static fn (array $options): bool => 'sonar' === $options['model']))
+            ->willReturn(['content' => 'Synaplan is a platform.']);
+
+        $adapter = new PerplexityAdapter(
+            $this->perplexityClient(),
+            $config,
+            CatalogKeyModels::storedReferences($models),
+            new NullLogger(),
+            $ai,
+        );
+        $set = $adapter->search(new WebSearchQuery('synaplan', [], true));
+
+        $this->assertSame('Synaplan is a platform.', $set->answer?->text);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function webAnswerBindings(): iterable
+    {
+        yield 'the id on this install' => ['900'];
+        yield 'the catalog key' => ['perplexity:sonar:chat'];
     }
 
     public function testSpecstreamMapsFixtureTitlesAndAnswer(): void

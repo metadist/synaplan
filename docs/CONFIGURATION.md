@@ -972,16 +972,30 @@ See [Users and groups](ADMIN.md#users-and-groups) in the admin guide.
 
 ---
 
-## Research model slots
+## Research and checking models
 
-`DEFAULTMODEL.READ` (reading sources) and `DEFAULTMODEL.VERIFY` (fact-checking)
-are chat slots. **They are bound by the research bake-off.** Until that
-bake-off writes a default, neither slot has a model: reading sources uses the
-sorting model, then the analysis model, then the chat model. Fact-checking
-uses the analysis model, then the chat model, and prefers a model from a
-different lab than the one that writes the report. If no allowed model can
-fill a role, the run stops and names the job. The slots do not appear on the
-AI Models page yet.
+Reading sources and fact-checking have no model setting of their own. Both
+use the **Choosing a topic** model (`DEFAULTMODEL.SORT`), then the analysis
+model, then the chat model; a model the person's group, seat or provider
+policy does not allow, or one that is down, is skipped. If no allowed model
+can fill a role, a research run stops and names the job.
+
+The same model checks a chat answer before it is delivered: every statement
+that cites a page is judged against that page, in as many calls as the
+answer needs. Its verdict is the last word: the free check (numbers, dates
+and names must be in the page) decides only a statement the model gave no
+verdict. Only the monthly budget, a stop, or a checker that does not answer
+ends the check early. Without a usable topic model only the free check
+runs.
+
+When the checker belongs to the same model family as the model that writes
+a research report, the report keeps only statements backed by a verified
+quote and says so.
+
+`DEFAULTMODEL.READ`, `DEFAULTMODEL.VERIFY` and `RESEARCH.VERIFY_CANDIDATES`
+from older versions are no longer read. The planner slot `DEFAULTMODEL.PLAN`
+(set with a provider's default bindings) is an instance setting: a member's
+own row from an older version is not read.
 
 ---
 
@@ -1375,6 +1389,43 @@ cost board with its breakdown and its list of requests included.
 What a plan costs, what it includes and whether it is offered are rows of
 the plan table, edited under **Admin → Subscriptions**
 ([BILLING_SELFHOST.md](BILLING_SELFHOST.md#adjusting-plans)).
+
+---
+
+## Partner referrals (Dub)
+
+An installation that runs a partner programme on [Dub](https://dub.co) can
+report which accounts came through a partner link. It is off unless the
+variable below is set, and an install that does not run such a programme
+leaves it empty: then no click id is read, nothing is stored on an account,
+and nothing is sent.
+
+| Variable | Default | What it sets |
+|----------|---------|--------------|
+| `DUB_API_KEY` | *empty* | A Dub workspace API key. Set: sign-ups that arrived through a partner link are reported to Dub as leads, and each paid subscription invoice of those accounts as a sale. Pass it from a Secret, never as plain text in a values file |
+
+How a referral travels:
+
+- A partner link redirects to the website with `?dub_id=<click id>`. The
+  website passes the id on in the links to this app, and after the visitor
+  opts in it keeps it in a first-party `dub_id` cookie for the parent domain.
+- The app reads `dub_id` from its own address once, keeps it in memory, and
+  sends it as `referralClickId` with the email sign-up, the pay-first
+  checkout (`/start`) and the Google and GitHub sign-in. The backend also
+  reads the `dub_id` cookie when the request carries one.
+- A new account with a click id is marked in `BPAYMENTDETAILS.referral`. The
+  first referral of an account stays. The lead is queued on `async_index`.
+- Every paid subscription invoice of a marked account is queued as a sale:
+  the amount without tax, the currency, and the invoice id, which Dub uses to
+  count each invoice once. Reload invoices and invoices of zero are not sent.
+- When the queue refuses a lead, the marker keeps it as pending
+  (`leadQueued: false`) and the account's next paid invoice queues it again.
+  When it refuses a sale, the Stripe webhook answers with an error, so Stripe
+  sends the event again.
+
+Dub receives the account id, the email address of the lead, and the invoice
+amounts of referred accounts. Nothing about other accounts leaves the
+installation. The outbound host `api.dub.co` is on the built-in egress list.
 
 ---
 

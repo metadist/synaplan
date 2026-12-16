@@ -124,7 +124,82 @@ describe('run step rows', () => {
 
   it('names the tools it knows and calls every other one a tool', () => {
     expect(toolVerbKey('web_search')).toBe('web_search')
+    expect(toolVerbKey('query_table')).toBe('query_table')
     expect(toolVerbKey('mcp__crm__delete_everything')).toBe('tool')
+  })
+
+  it('counts a computed table apart from the files it read', () => {
+    expect(
+      toolCounts([
+        tool(1, 'query_table', '{}'),
+        tool(2, 'query_table', '{}'),
+        tool(3, 'read_document', '{}'),
+      ])
+    ).toEqual([
+      { kind: 'file', count: 1 },
+      { kind: 'table', count: 2 },
+    ])
+  })
+
+  it('says what a table question asked', () => {
+    const asked = JSON.stringify({
+      file_id: 15,
+      filters: [
+        { column: 'Status', op: '=', value: 'aktiv' },
+        { column: 'Kundennummer', op: '>', value: '0900' },
+        { column: 'Bio', op: 'not_empty' },
+      ],
+      measure: 'sum',
+      column: 'Umsatz',
+      group_by: ['Status', 'Bio'],
+    })
+    expect(toolSubject(tool(1, 'query_table', asked))).toBe(
+      'Status = aktiv · Kundennummer > 0900 · Bio not_empty · sum(Umsatz) · Status / Bio'
+    )
+    expect(toolSubject(tool(1, 'query_table', '{"file_id": 15, "filters": "Status"}'))).toBe('')
+    const top = JSON.stringify({
+      file_id: 15,
+      group_by: ['Datum'],
+      date_part: 'day',
+      order: 'desc',
+      limit: 1,
+    })
+    expect(toolSubject(tool(1, 'query_table', top))).toBe('Datum (day) · ↓1')
+    const fewest = JSON.stringify({
+      file_id: 15,
+      group_by: ['Kunde'],
+      measure: 'count_distinct',
+      column: 'Datum',
+      order: 'asc',
+    })
+    expect(toolSubject(tool(1, 'query_table', fewest))).toBe('count_distinct(Datum) · Kunde · ↑')
+  })
+
+  it('says the words of a table question in the language it is given', () => {
+    const words = (key: string, named: Record<string, string>) =>
+      `${key}[${Object.values(named).join('|')}]`
+    const asked = JSON.stringify({
+      filters: [
+        { column: 'Notiz', op: 'contains', value: 'Nuss' },
+        { column: 'Bio', op: 'not_empty' },
+        { column: 'Umsatz', op: '>=', value: '100' },
+        { column: 'Status', op: '!=', value: 'aktiv' },
+      ],
+      measure: 'sum',
+      column: 'Umsatz',
+      group_by: ['Datum'],
+      date_part: 'month',
+    })
+    expect(toolSubject(tool(1, 'query_table', asked), words)).toBe(
+      'contains[Notiz|Nuss] · not_empty[Bio|] · Umsatz ≥ 100 · Status ≠ aktiv · sum[Umsatz] · month[Datum]'
+    )
+    const madeUp = JSON.stringify({
+      measure: 'mode',
+      column: 'Umsatz',
+      group_by: ['Datum'],
+      date_part: 'decade',
+    })
+    expect(toolSubject(tool(1, 'query_table', madeUp), words)).toBe('mode(Umsatz) · Datum (decade)')
   })
 
   it('reads what a call was about from its arguments', () => {

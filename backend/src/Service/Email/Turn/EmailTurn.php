@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Service\Email\Turn;
 
+use App\Model\AccountActivityChannel;
+use App\Service\Auth\AccountActivityRecorder;
+
 /**
- * An accepted inbound email, from the stored message to the reply: it is
- * stored in the sender's chat, checked for prompt injection when the sender
- * has no account, and answered.
+ * An accepted inbound email, from the stored message to the reply: it counts
+ * as the sender's activity, is stored in the sender's chat, checked for
+ * prompt injection when the sender has no account, and answered.
  */
 final readonly class EmailTurn
 {
@@ -15,6 +18,7 @@ final readonly class EmailTurn
         private EmailConversation $conversation,
         private EmailInjectionReply $injection,
         private EmailReply $reply,
+        private AccountActivityRecorder $activity,
     ) {
     }
 
@@ -23,6 +27,7 @@ final readonly class EmailTurn
      */
     public function answer(InboundEmail $email): array
     {
+        $this->activity->record($email->user, AccountActivityChannel::Email);
         $stored = $this->conversation->store($email);
 
         return $this->injection->answer($email, $stored) ?? $this->reply->answer($email, $stored);

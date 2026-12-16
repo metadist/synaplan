@@ -3,7 +3,6 @@ import type { ResearchAdmin } from '@/services/api/researchAdminApi'
 import { REFUSAL_KEYS, researchRefusal } from './researchAdminErrors'
 
 export type ResearchTranslate = ReturnType<typeof useI18n>['t']
-export type ModelField = 'readingModelId' | 'checkingModelId'
 export type BudgetKey = keyof ResearchAdmin['budgets']['quick']
 export type LimitKey = keyof ResearchAdmin['limits']
 
@@ -28,33 +27,13 @@ export const LIMIT_FIELDS: { key: LimitKey; label: string; min: number; max: num
   { key: 'maxActiveRuns', label: 'adminSetup.research.maxActive', min: 1, max: 100 },
   { key: 'maxActiveThorough', label: 'adminSetup.research.maxThorough', min: 0, max: 10 },
 ]
-export const modelSlots: { field: ModelField; label: string; testid: string }[] = [
-  {
-    field: 'readingModelId',
-    label: 'adminSetup.research.readingLabel',
-    testid: 'research-admin-reading',
-  },
-  {
-    field: 'checkingModelId',
-    label: 'adminSetup.research.checkingLabel',
-    testid: 'research-admin-checking',
-  },
-]
-
-export function modelSelection(stored: ResearchAdmin | null): Record<ModelField, string> {
-  return {
-    readingModelId: stored?.readingModelId ? String(stored.readingModelId) : '',
-    checkingModelId: stored?.checkingModelId ? String(stored.checkingModelId) : '',
-  }
-}
-
-export function editable(view: ResearchAdmin | null, picked: Record<ModelField, string>): string {
+export function editable(view: ResearchAdmin | null): string {
   if (!view) return ''
   const budgets = DEPTHS.map((depth) =>
     BUDGET_FIELDS.map((field) => view.budgets[depth][field.key])
   )
   const limits = LIMIT_FIELDS.map((field) => view.limits[field.key])
-  return JSON.stringify([budgets, limits, picked])
+  return JSON.stringify([budgets, limits])
 }
 
 export function outOfRange(value: unknown, min: number, max: number, whole: boolean): boolean {
@@ -74,18 +53,6 @@ export function researchFieldLabel(t: ResearchTranslate, field: string | null): 
   }
   const limit = LIMIT_FIELDS.find((item) => `limits.${item.key}` === field)
   return limit ? t(limit.label) : ''
-}
-
-export function researchModelLabel(
-  t: ResearchTranslate,
-  model: ResearchAdmin['models'][number]
-): string {
-  if (model.available) return model.name
-  const reason =
-    model.reason === 'not_pulled'
-      ? t('adminSetup.research.reasonNotPulled')
-      : t('adminSetup.research.reasonUnavailable')
-  return `${model.name} — ${reason}`
 }
 
 export function researchRefusalText(

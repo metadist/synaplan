@@ -63,6 +63,18 @@ final class PickupServiceTest extends TestCase
         self::assertStringContainsString('Invoices/2026', $result['sentence']);
     }
 
+    public function testAReadableLinkCarriesWhatThePersonAllowed(): void
+    {
+        $identity = $this->identity();
+        $identity->setReadScope(['mode' => 'allowed', 'folders' => [['id' => '12', 'path' => 'Invoices/2026'], ['id' => '13', 'path' => '']]]);
+        $identities = $this->createStub(ExternalIdentityRepository::class);
+        $identities->method('findByUserId')->willReturn([$identity]);
+
+        $links = $this->service($this->createStub(CloudPickupRepository::class), $identities)->readableLinks(7);
+
+        self::assertSame([['nextcloud', 'allowed', ['Invoices/2026']]], array_map(static fn (array $link): array => [$link['channel'], $link['mode'], $link['folders']], $links));
+    }
+
     public function testTheHourlyLimitRefusesBeforeATicket(): void
     {
         $identity = $this->identity();

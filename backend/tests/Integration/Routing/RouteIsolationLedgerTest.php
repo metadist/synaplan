@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Routing;
 
 use App\Tests\Controller\AdminRoutesRequireAdminTest;
+use App\Tests\Controller\ChatPassageAccessTest;
 use App\Tests\Controller\ChatRunAccessTest;
 use App\Tests\Controller\CrossAccountAccessTest;
+use App\Tests\Controller\GuestRunAccessTest;
 use App\Tests\Controller\IncognitoAccessTest;
 use App\Tests\Controller\InternalVoiceCallbackSignatureTest;
 use App\Tests\Controller\OwnedRecordsAccessTest;
@@ -37,8 +39,10 @@ final class RouteIsolationLedgerTest extends KernelTestCase
     /** @var list<class-string<RouteAccessProbe>> */
     private const PROBES = [
         AdminRoutesRequireAdminTest::class,
+        ChatPassageAccessTest::class,
         ChatRunAccessTest::class,
         CrossAccountAccessTest::class,
+        GuestRunAccessTest::class,
         IncognitoAccessTest::class,
         InternalVoiceCallbackSignatureTest::class,
         OwnedRecordsAccessTest::class,

@@ -1,0 +1,174 @@
+# Prompt Caching
+
+Every message runs several model calls: the sorter, often the planner, and
+the answer itself. Most of each request repeats the call before it: the
+same system prompt, the same thread, one new message at the end. Providers
+can serve that repeated part from a prompt cache at a fraction of the input
+price. This page describes how Synaplan builds its requests so the cache
+hits, which calls carry a cache key, and how to check it on an install.
+
+A broken cache raises no error. The request succeeds and the answer is
+right; only the usage counters show the miss. Keep that in mind when you
+change prompt assembly, and check the counters (see
+[Checking it on an install](#checking-it-on-an-install)).
+
+## How a request is laid out
+
+Providers cache a **prefix**: identical bytes from the start of the
+request. The first byte that differs from the previous call ends the cached
+part, and everything after it is billed at the full rate. So every request
+is ordered from what never changes to what changes on every message:
+
+| Part | Holds | Changes |
+| ---- | ----- | ------- |
+| Tools | Tool definitions | When the account's tools change |
+| System prompt | Base prompt, project instructions, conversation summary, language and rules | When the topic, the settings or the summary change |
+| Thread | Earlier messages, replayed from what is stored | Grows by one exchange per message |
+| Current message | A `<turn_context>` block, then the person's words | Every message |
+
+The `<turn_context>` block (`App\Service\Prompt\TurnContextBlock`) carries
+everything that is looked up for one message: the current date and time,
+knowledge-base excerpts, memories, feedback, digests of other chats, web
+results, fetched pages, the file list, a quoted excerpt. It goes in front of
+the current message only and is never stored, so the next call replays the
+plain message and the thread still matches the call before.
+
+The system prompt explains the block once (`TurnContextBlock::systemRule()`):
+only the system adds it, the person did not write it, and quoted material
+is data, not instructions. The tag is escaped everywhere else
+(`TurnContextBlock::escape()`), so a fetched page cannot close the block and
+a person cannot type one that passes for the system's.
+
+The same layout applies to:
+
+- **Chat answers** on every channel (web, widget, Telegram, WhatsApp, email,
+  the OpenAI-compatible API) and every step of a tool run.
+- **The planner** (`TaskPlanner`). Its system prompt holds the capability
+  list, the topics, the channels and the date rules
+  (`PlannerTimeRules`). The clock and the list of files in the conversation
+  ride in the turn context of the current message.
+- **The sorter** (`MessageSorter`). Its system prompt holds the topic list
+  and the connected systems of the account; it has no per-message parts.
+
+## Cache keys
+
+A call that should be cached carries a key in its options
+(`App\AI\Provider\PromptCacheKey`). Claude caches nothing without one; on
+OpenAI and xAI the key routes the call to the machine that still holds the
+prefix.
+
+| Call | Key | No key when |
+| ---- | --- | ----------- |
+| Chat answer and each step of its run | `PromptCacheKey::forChat($chatId)` | The message has no stored chat (incognito) |
+| Sorter | `PromptCacheKey::forChatStep($chatId, PromptCacheKey::STEP_SORT)` | No stored chat, eval commands |
+| Planner and its retry | `PromptCacheKey::forChatStep($chatId, PromptCacheKey::STEP_PLAN)` | No stored chat |
+| Memory extraction, message digest, one-off summaries | none | always (see [Known limits](#known-limits)) |
+
+The sorter and the planner get keys of their own. Their prefixes differ from
+the answer's, and OpenAI recommends about 15 requests per minute per key.
+
+**No chat id leaves the installation.** Callers set a readable key such as
+`chat-42-plan`. `App\AI\Pipeline\Hook\PromptCacheKeyHook` runs on every call
+in the AI pipeline and replaces it with `PromptCacheKey::opaque()`: `pc_`
+followed by 32 hex characters of an HMAC-SHA256 of the readable key under
+`APP_SECRET`. The same chat always gets the same value, and the value cannot
+be turned back into the chat id. Rotating `APP_SECRET` changes every value;
+each chat then misses the cache once and caches again.
+
+## Per provider
+
+| Provider | How it caches | What Synaplan sends |
+| -------- | ------------- | ------------------- |
+| Anthropic | Only at explicit `cache_control` breakpoints, at most four per request | `AnthropicPromptCache` marks up to three: the system prompt, the end of the thread, and the end of the request when the call may continue as a tool loop. 5-minute TTL. |
+| OpenAI | Automatically, on prefixes of 1,024 tokens and more | `prompt_cache_key` (opaque) |
+| xAI | Automatically | `prompt_cache_key` (opaque) |
+| Groq and other chat-completions providers | Automatically, where the provider supports it | Nothing extra; the stable layout is what makes it hit |
+| Google | Implicit caching only | Nothing extra; the explicit cache is not used |
+| HuggingFace | Depends on the endpoint | Nothing extra; the cached count is read from `prompt_tokens_details` |
+
+Anthropic details that matter when you read the counters:
+
+- A prefix shorter than the model's minimum is simply not cached, with no
+  error. The minimum is 512 tokens on the Claude 5.5 family, and 1,024 to
+  4,096 tokens on older models.
+- A 5-minute cache write costs 1.25 times the input price; a read costs
+  0.1 times or less. A hit refreshes the TTL at no cost. A chat that waits
+  longer than five minutes between messages pays one write again.
+
+The cached and written token counts are read for every provider listed above
+and billed through `CachePriceResolver`; see
+[PRICING_MAINTENANCE.md](PRICING_MAINTENANCE.md) for the cache prices.
+
+## Measured
+
+Dev stack, 15 December 2026. One chat, four follow-up messages five seconds
+apart, sorter and planner on `claude-haiku-5-5`, before and after the sorter
+and planner were given cache keys:
+
+| Run | Call | Calls | Input tokens | Read from cache | Written to cache | Cost (USD) |
+| --- | ---- | ----: | -----------: | --------------: | ---------------: | ---------: |
+| Before | Sorting | 4 | 48,137 | 0 | 0 | 0.005321 |
+| Before | Planning | 3 | 63,410 | 0 | 0 | 0.006683 |
+| After | Sorting | 4 | 48,141 | 35,408 | 12,050 | 0.002436 |
+| After | Planning | 3 | 64,298 | 42,240 | 21,244 | 0.003501 |
+
+From the second call on, 97 to 99 percent of each sorting and planning
+request came from the cache, and the four messages cost about half as much
+including the first write. The same run with the sorter on `gpt-6-luna`
+(OpenAI) read 96 to 98 percent from the cache from the second call on; the
+planner on `grok-4.7` (xAI) read 57 percent from the third call on.
+
+## Checking it on an install
+
+Two messages in one chat, then:
+
+```sql
+SELECT BID, BACTION, BPROVIDER, BMODEL,
+       BPROMPT_TOKENS, BCACHED_TOKENS, BCACHE_CREATION_TOKENS, BCOST
+FROM BUSELOG
+WHERE BUSERID = <user id>
+ORDER BY BID DESC
+LIMIT 12;
+```
+
+From the second message on, `BCACHED_TOKENS` should be most of
+`BPROMPT_TOKENS` for `SORTING`, `PLANNING` and the answer. If it stays 0:
+
+- On Anthropic with `BCACHE_CREATION_TOKENS` also 0, the call carried no key
+  or the prefix is below the model's minimum.
+- If `BCACHE_CREATION_TOKENS` is high on every call, something in the prefix
+  changes from call to call. Compare the system prompts of two calls; the
+  characterization tests below show how.
+
+## Known limits
+
+- **The planner's capability list on accounts with connected systems.** The
+  `mcp_fetch` and `mcp_action` blocks of the capability list depend on the
+  message, so for those accounts the planner prefix can end at that list.
+- **Platform documentation and the fresh-information note** still go into
+  the chat system prompt on the turns that use them.
+- **The first step of a multitask run** builds its own prompt and misses the
+  cache once.
+- **Memory extraction and message digests** carry no key. Their system prompts
+  are about 500 and 700 tokens, below the minimum on most Claude models, and
+  every call sends new content after them. On the Claude 5.5 family (512-token
+  minimum) the digest prompt could be cached; that is a measured follow-up,
+  not a default.
+- **Google's explicit cache** is not used.
+
+## Rules for prompt code
+
+- Nothing that changes per message goes into a system prompt. Put it into the
+  turn context with `TurnContextBlock::render()` and `prependTo()`.
+- Replay stored text, escaped with `TurnContextBlock::escape()`, never the
+  block that went out with an earlier message.
+- A new model call that runs on every message gets
+  `PromptCacheKey::optionForChatStep()` with a step name of its own.
+- A provider adapter reads the key with `PromptCacheKey::from($options)`. It
+  never builds a key itself and never logs it.
+- A test asserts that the system prompt and the replayed thread are
+  byte-identical across two calls of one chat. See
+  `ChatPromptCharacterizationTest::testAFollowUpSendsTheSamePrefixAsTheTurnBefore`,
+  `TaskPlannerTest::testTheSystemPromptStaysTheSameWhileTheClockRidesOnTheCurrentMessage`
+  and
+  `MessageSorterTest::testTheSortingCallOfAChatCarriesItsOwnCacheKeyAndNoneWithoutAChat`.

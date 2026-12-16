@@ -150,10 +150,11 @@ final readonly class MessageSorter
      * @param array    $messageData         Message data (BTEXT, BFILETEXT, etc.)
      * @param array    $conversationHistory Previous messages in thread
      * @param int|null $userId              User ID for model config
+     * @param int|null $chatId              the chat, for the sorter's prompt cache key; none without one
      *
      * @return array ['topic' => string, 'language' => string, 'raw_response' => string]
      */
-    public function classify(array $messageData, array $conversationHistory = [], ?int $userId = null): array
+    public function classify(array $messageData, array $conversationHistory = [], ?int $userId = null, ?int $chatId = null): array
     {
         $this->logger->info('MessageSorter: Starting classification', [
             'user_id' => $userId,
@@ -308,11 +309,10 @@ final readonly class MessageSorter
 
         try {
             $aiOptions = [
-                'provider' => $provider,
-                'model' => $modelName,
+                'provider' => $provider, 'model' => $modelName,
                 'temperature' => 0.1, // Low temperature for consistent classification
                 'max_tokens' => self::CLASSIFICATION_MAX_TOKENS, 'caller_meters' => true, 'usage_action' => 'SORTING',
-            ];
+            ] + \App\AI\Provider\PromptCacheKey::optionForChatStep($chatId, \App\AI\Provider\PromptCacheKey::STEP_SORT);
 
             // Enum-constrains BTOPIC/BLANG/BMEDIA/BINPUTMODE/BRESOLUTION on
             // providers that support it (StructuredOutputCapability decides
