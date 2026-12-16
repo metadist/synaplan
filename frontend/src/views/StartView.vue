@@ -1,5 +1,9 @@
 <template>
-  <div class="app-screen relative flex items-start justify-center bg-chat px-4 pt-20 pb-10">
+  <div
+    class="app-screen relative flex items-start justify-center bg-chat px-4 pb-10"
+    style="padding-top: calc(env(safe-area-inset-top, 0px) + 5rem)"
+  >
+    <!-- The top padding clears these buttons, which sit below a notch as well. -->
     <AuthCornerToggles />
     <div class="w-full max-w-md my-auto surface-card rounded-2xl p-6 sm:p-8">
       <h1 class="text-xl font-semibold txt-primary mb-1">{{ heading }}</h1>
