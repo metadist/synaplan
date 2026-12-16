@@ -20,7 +20,7 @@ final class SeedAllCommandOrderTest extends KernelTestCase
         'subscriptions', 'multitask', 'mcp', 'media-jobs', 'branding', 'mobile',
         'marketing-news', 'usage-taximeter', 'progress-narration', 'updates',
         'messages-gateway', 'saved-tasks', 'research', 'file-context', 'desktop-agent', 'iam',
-        'agents', 'bundle', 'platform-links', 'self-aware', 'structured-output',
+        'agents', 'chat-loop', 'bundle', 'platform-links', 'self-aware', 'structured-output',
         'embedding-router', 'native-tool-routing', 'document-tools', 'smart-search',
         'ai-pipeline', 'egress', 'stream_pump_config', 'plugs', 'tools', 'workflows', 'compute', 'module-gates', 'bundled-plugins', 'demo-widget',
         'oidc-cloud',

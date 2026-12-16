@@ -1849,7 +1849,8 @@ Keeping the chat at sign-in moved to its own pull request and is built
 - **Do:** the calls of one step that only read (`search_files`,
   `read_document`, `analyze_image`, `web_search`, `conversation_search`,
   `list_files`) go out as jobs of their own and the run waits for all of
-  them; three or four at once at most. A call that writes, asks the
+  them, with no fixed count at once (owner, 2026-12-16: no fixed caps;
+  the budget and the provider's rate limit are the brake). A call that writes, asks the
   person or needs approval runs alone and in order, as today. Budget,
   the picture limit and the repeat detector reserve before the calls
   start, so a step cannot overdraw. Results go back in the order the

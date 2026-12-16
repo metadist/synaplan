@@ -46,13 +46,61 @@ to them.
 | PJ83, PJ84 | PJ83 merged (#3732), PJ84 merged (#3736) | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Changed 2026-12-14 (§0 #207, #208): PJ83 keeps nothing in the database; the tab and Redis hold the chat, with a 30-minute lifetime. |
 | PJ86 | parts 1 to 5a merged (#3685, #3694, #3717, #3719); part 5b in review | `feat/pj86-part5b-run-code-and-plugins` | Owner, 2026-12-11 (§0 #186, #187): the loop can do everything the classic web chat can. Part 1: a run makes a document (`create_document`) and saves files to a connected folder (`save_to_folder`), with a working "Always allow". Part 2: a run changes an office file into a copy (`edit_document`), exports one to PDF (`export_pdf`), joins files into one PDF (`combine_pdf`); a turn the classifier marks `officemaker` runs on the loop; an "Always allow" is taken back under Settings → Data & privacy. Ledger rows 5 to 9 and 23. Four more parts follow; PJ79 waits for the ledger. |
 | PJ10 | in review | `feat/pj10-chat-model-runs-the-turn` | Owner, 2026-12-15 (§0 #20): the planner card is gone from Settings → AI Models; the planner, reader and checker are instance settings. See "2026-12-15 — PJ10" below. |
-| PJ79 | part 1 merged, part 2 waits for the owner | #3784 | Part 1: every tool and feature walked on the loop and fixed ("Again with…" on the loop, the check before delivery as a fixed rule §0 #214, output ceiling, notes, project sums, chat title), the eval runner for loop runs, gates G2 (58 %, no gate, §0 #214), G3, G6, G7 and finding 5 measured. Part 2, not started and only after the owner's yes: the migration `LOOP.ENABLED` = 1 for everyone and the removal of the classic path. See the PJ79 blocks below. |
+| PJ79 | part 1 merged, part 2 in review (`feat/pj79-loop-on-for-everyone-2`: the migration `Version20261216150000` sets `LOOP.ENABLED` to 1; the removal of the classic path is part 3) | #3784 | Part 1: every tool and feature walked on the loop and fixed ("Again with…" on the loop, the check before delivery as a fixed rule §0 #214, output ceiling, notes, project sums, chat title), the eval runner for loop runs, gates G2 (58 %, no gate, §0 #214), G3, G6, G7 and finding 5 measured. Part 2, not started and only after the owner's yes: the migration `LOOP.ENABLED` = 1 for everyone and the removal of the classic path. See the PJ79 blocks below. |
 | PJ85 | plan | — | Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | merged 2026-12-16 | #3778 | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
 ---
+
+## 2026-12-16 — PJ79 part 2: the loop is on for everyone
+
+**Built**
+
+- `Version20261216150000`: `LOOP.ENABLED` (owner 0) becomes 1 whatever it
+  held, `admins` included; the row is added where it is missing.
+  `LOOP_ENABLED` in the environment still wins (`0`, `admins`, `1`).
+- `ChatLoopConfigSeeder`: inserts the row as 1 where it is missing. Found
+  on the walk: a dev or CI stack loads fixtures after the migrations, the
+  fixtures purge `BCONFIG`, and no seeder put the row back, so the loop was
+  off there after the migration. The first Playwright run of this step was
+  green for that reason and proved nothing. PJ53 has the same gap for
+  `PROJECTS.ENABLED` and `FILES.MAIL_ENABLED`: on a dev stack without the
+  variable projects are off. Not fixed here.
+- `docs/CONFIGURATION.md` names `LOOP_ENABLED`; the projects defaults in
+  `CONFIGURATION.md`, `PROJECTS.md` and `FEATURE_FLAGS.md` say "on".
+- `multitask.spec.ts`: with the loop on, a web chat turn never reaches the
+  task planner, so the two specs that waited for task cards failed. They
+  now assert what the page does: one answer without a task plan, and the
+  voice reply's player live and after a reload. The planner stays for
+  agents, the widget, saved tasks and `LOOP_ENABLED=0`; it has no
+  Playwright spec any more, only backend tests.
+- §0 #185 and the PJ85 brief: no fixed count of side-by-side reads (owner,
+  2026-12-16).
+
+**Gate, local** (M4): the whole Playwright suite with the loop seeded on:
+267 passed, 2 failed (the two multitask specs above, green after the
+rewrite).
+
+**Walked in the browser** (dev stack, a member account without the admin
+level, Claude Sonnet 5, row `LOOP.ENABLED` = 1, no variable):
+
+| Case | Result |
+| --- | --- |
+| Web question with "Suche bitte im Web" | a run ("Worked 6 s"), answer with two linked sources |
+| "Write this as a Word file" in the same chat | a run, `Buchpreis 2025.docx` in the answer |
+| Reload | both answers, the run lines and the file are still there |
+| Incognito chat, web question | a run, answer with linked sources |
+
+**Not walked:** `LOOP_ENABLED=0` and `admins` on a running stack (the
+migration test covers the three values), a guest, pictures, films and
+speech, a project chat (projects are off on a dev stack, see above).
+
+**Production:** the nodes run `LOOP_ENABLED=admins`; nothing changes there
+until the variable is removed, and it must stay until this step is rolled
+out: without it and without the migration the stored 0 turns the loop off
+for everyone.
 
 ## 2026-12-16 — PJ79: the check before delivery is a fixed rule (§0 #214)
 

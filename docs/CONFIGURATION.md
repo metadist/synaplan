@@ -663,21 +663,37 @@ pins the switch on and `RESEARCH_ENABLED=0` pins it off. See `docs/RESEARCH.md`.
 | `RESEARCH / MAX_ACTIVE_RUNS` | `5` | How many of one person's runs may be going at once. |
 | `RESEARCH / MAX_ACTIVE_THOROUGH_PER_USER` | `1` | How many thorough runs one person may have going at once. |
 
+## Chat loop (BCONFIG)
+
+A chat turn in the web app runs as a run: the model works in steps with its
+tools (search, files, documents, media, connected tools) until it has an
+answer. On for everyone. `LOOP_ENABLED=0` pins the classic single-call
+path, `LOOP_ENABLED=admins` runs only the turns of administrators as runs,
+and `LOOP_ENABLED=1` pins the loop on. Empty follows the stored row. Set
+the variable on the backend and on the workers. The widget, agents and
+saved tasks keep the classic path either way.
+
+| Group / Key | Default | Description |
+|-------------|---------|-------------|
+| `LOOP / ENABLED` | `1` | `1`, `admins` or `0`. Env: `LOOP_ENABLED`. |
+
+---
+
 ## Projects (BCONFIG)
 
-One place per undertaking, with its files and chats. Off on a new install.
+One place per undertaking, with its files and chats. On for everyone.
 `PROJECTS_ENABLED=1` pins projects on for everyone, `PROJECTS_ENABLED=admins`
 for administrators only, and `PROJECTS_ENABLED=0` pins them off. Empty
 follows the stored row. See `docs/PROJECTS.md`.
 
 | Group / Key | Default | Description |
 |-------------|---------|-------------|
-| `PROJECTS / ENABLED` | `0` | Master switch: `1`, `admins` or `0`. Off means every project route answers `404 feature_not_configured`, and a chat in a project works as a plain chat. Env: `PROJECTS_ENABLED`. |
+| `PROJECTS / ENABLED` | `1` | Master switch: `1`, `admins` or `0`. Off means every project route answers `404 feature_not_configured`, and a chat in a project works as a plain chat. Env: `PROJECTS_ENABLED`. |
 | `PROJECTS / MAX_SOURCES` | `500` | Most files one project holds. A lower value lowers the limit; a higher one is capped at `500`. |
 | `PROJECTS / INSTRUCTIONS_MAX_CHARS` | `4000` | Longest project instructions. |
 | `PROJECTS / MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. |
 | `PROJECTS / MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. |
-| `FILES / MAIL_ENABLED` | `0` | `1` accepts `.eml` and `.msg` files and reads them. Off, a mail is refused like any unknown file type. |
+| `FILES / MAIL_ENABLED` | `1` | `1` accepts `.eml` and `.msg` files and reads them. Off, a mail is refused like any unknown file type. |
 
 ---
 
@@ -1492,7 +1508,7 @@ follow the stored value.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `FEATURE_FILES_MAIL_ENABLED` | *unset* | `true` accepts `.eml` and `.msg` files and reads them; `false` refuses them. Stored as `FILES.MAIL_ENABLED`, which is off until someone stores `1`. A feature flag like the ones above: a value that is neither true nor false is passed over |
+| `FEATURE_FILES_MAIL_ENABLED` | *unset* | `true` accepts `.eml` and `.msg` files and reads them; `false` refuses them. Stored as `FILES.MAIL_ENABLED`, which is on. A feature flag like the ones above: a value that is neither true nor false is passed over |
 | `CONFIG_PROJECTS_MAX_SOURCES` | `500` | Most files one project holds. A lower value lowers the limit; a higher one stays at `500` |
 | `CONFIG_PROJECTS_INSTRUCTIONS_MAX_CHARS` | `4000` | Longest project instructions |
 | `CONFIG_PROJECTS_MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. A higher value stays at `25` |
