@@ -1581,6 +1581,7 @@
         "too_large": "{name}: Die Datei ist zu groß.",
         "empty": "{name}: Die Datei ist leer. Liegt sie in einem Cloud-Ordner, lade sie zuerst herunter.",
         "rate_limited": "{name}: Zu viele Dateien in kurzer Zeit. Versuch es in einer Minute noch einmal.",
+        "storage_full": "{name}: Dein Speicher ist voll. Lösche Dateien oder wechsle zu einem größeren Plan.",
         "failed": "{name}: Die Datei konnte nicht hinzugefügt werden."
       },
       "add": {

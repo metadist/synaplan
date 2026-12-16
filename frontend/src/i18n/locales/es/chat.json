@@ -1524,6 +1524,7 @@
         "too_large": "{name}: el archivo es demasiado grande.",
         "empty": "{name}: el archivo está vacío. Si está en una carpeta en la nube, descárgalo primero.",
         "rate_limited": "{name}: demasiados archivos en poco tiempo. Inténtalo de nuevo en un minuto.",
+        "storage_full": "{name}: tu almacenamiento está lleno. Borra archivos o cambia a un plan más grande para tener más espacio.",
         "failed": "{name}: no se pudo añadir el archivo."
       },
       "add": {

@@ -1524,6 +1524,7 @@
         "too_large": "{name}: dosya çok büyük.",
         "empty": "{name}: dosya boş. Bir bulut klasöründeyse önce indirin.",
         "rate_limited": "{name}: kısa sürede çok fazla dosya. Bir dakika sonra tekrar deneyin.",
+        "storage_full": "{name}: depolama alanınız dolu. Dosya silin veya daha büyük bir plana geçin.",
         "failed": "{name}: dosya eklenemedi."
       },
       "add": {

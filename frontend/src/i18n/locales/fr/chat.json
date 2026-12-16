@@ -1583,6 +1583,7 @@
         "too_large": "{name} : le fichier est trop volumineux.",
         "empty": "{name} : le fichier est vide. S’il se trouve dans un dossier cloud, téléchargez-le d’abord.",
         "rate_limited": "{name} : trop de fichiers en peu de temps. Réessayez dans une minute.",
+        "storage_full": "{name} : votre espace de stockage est plein. Supprimez des fichiers ou passez à une offre plus grande.",
         "failed": "{name} : le fichier n’a pas pu être ajouté."
       },
       "add": {

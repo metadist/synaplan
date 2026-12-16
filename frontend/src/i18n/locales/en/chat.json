@@ -1583,6 +1583,7 @@
         "too_large": "{name}: the file is too large.",
         "empty": "{name}: the file is empty. If it sits in a cloud folder, download it first.",
         "rate_limited": "{name}: too many files in a short time. Try again in a minute.",
+        "storage_full": "{name}: your storage is full. Delete files or move to a larger plan for more space.",
         "failed": "{name}: the file could not be added."
       },
       "add": {
