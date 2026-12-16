@@ -90,10 +90,11 @@ final readonly class WebSearchTool
      * tool result so the model can recover in the same turn.
      *
      * @param array<string, mixed> $input
+     * @param WebFetchBudget|null  $pages the message's page budget; it says how much text the result may take
      *
      * @return array{text: string, isError: bool, query: string, resultCount: int}
      */
-    public function execute(array $input): array
+    public function execute(array $input, ?WebFetchBudget $pages = null): array
     {
         $query = \is_string($input['query'] ?? null) ? trim($input['query']) : '';
         if ('' === $query) {

@@ -82,7 +82,7 @@ final readonly class BuiltinToolExecutor implements ToolExecutorInterface
         if (null === $this->webSearch) {
             return $this->unknown(WebSearchTool::NAME);
         }
-        $result = $this->webSearch->execute($invocation->arguments);
+        $result = $this->webSearch->execute($invocation->arguments, $invocation->pages);
 
         return new ToolExecution($result['text'], $result['isError'], 'builtin', 'read', details: [
             'usageSource' => 'WEB_SEARCH',

@@ -52,7 +52,7 @@ final readonly class NativeToolRegistry
     public function tryExecute(string $name, array $arguments, User $user, WebFetchBudget $pages, ?RuntimeProfile $assistant = null): ?array
     {
         if (WebSearchTool::NAME === $name) {
-            $result = $this->webSearch->execute($arguments);
+            $result = $this->webSearch->execute($arguments, $pages);
 
             return [
                 'text' => $result['text'],
