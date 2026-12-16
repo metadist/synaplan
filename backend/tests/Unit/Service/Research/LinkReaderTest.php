@@ -58,6 +58,22 @@ final class LinkReaderTest extends TestCase
         self::assertSame('https://cdn.example.org/get/3', $result->finalUrl);
     }
 
+    public function testALinkWithoutAnExtensionThatServesAWordFileIsReadAsDocx(): void
+    {
+        $pages = $this->pages([
+            'https://files.example.org/share/7' => new MockResponse("PK\x03\x04...", ['http_code' => 200, 'response_headers' => ['content-type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']]),
+        ]);
+        $documents = $this->createMock(ResearchSourceReader::class);
+        $documents->expects(self::once())->method('read')
+            ->with('https://files.example.org/share/7', false, 7, 5000, self::anything(), 'docx')
+            ->willReturn(new SourceRead('https://files.example.org/share/7', false, 'Minutes of the board meeting.', ''));
+
+        $result = (new LinkReader($pages, $documents))->read('https://files.example.org/share/7', 5000, 7);
+
+        self::assertTrue($result->success);
+        self::assertSame('Minutes of the board meeting.', $result->extractedText);
+    }
+
     public function testAnImageStaysUnsupported(): void
     {
         $pages = $this->pages([

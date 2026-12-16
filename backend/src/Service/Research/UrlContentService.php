@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Research;
 
+use App\Model\FileTypes;
 use App\Service\Egress\EgressCall;
 use App\Service\File\FileHelper;
 use App\Service\Security\GuardedHttpFetch;
@@ -398,7 +399,8 @@ final readonly class UrlContentService
 
                 $contentType = strtolower($headers['content-type'][0] ?? '');
                 $plain = str_contains($contentType, 'application/json') || str_starts_with($contentType, 'text/plain');
-                if (!$plain && '' !== $contentType && !str_contains($contentType, 'html') && !str_contains($contentType, 'xml')) {
+                $document = null !== FileTypes::researchExtensionForMime($contentType); // An Office type contains "xml" too.
+                if ($document || (!$plain && '' !== $contentType && !str_contains($contentType, 'html') && !str_contains($contentType, 'xml'))) {
                     return $this->unsupported($response, $url, $hostname, $current, $contentType);
                 }
                 $content = $response->getContent(false);
