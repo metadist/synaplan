@@ -402,9 +402,7 @@
               class="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5"
               data-testid="section-chat-primary-actions"
             >
-              <!-- What the chat runs in, beside the model it runs on (the project picker). -->
               <slot name="beside-model" />
-              <!-- The tour step about the model points at the model chip alone. -->
               <ModelDropdown
                 v-if="!liveCall"
                 v-model="selectedModelId"

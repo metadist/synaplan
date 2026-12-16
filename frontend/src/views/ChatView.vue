@@ -478,8 +478,7 @@
           @guest-feature-gate="handleGuestFeatureGate"
           @clear-quote="quoting.clearPendingQuote"
         >
-          <!-- The shared chat stays selected during incognito, so its files must
-             not become attachable or deletable from this session. -->
+          <!-- In incognito the shared chat stays selected: its files stay out of reach. -->
           <template #beside-plus>
             <ConversationFilesBar
               v-if="!incognitoStore.active"
@@ -1011,7 +1010,6 @@ const sharedConversationOwnerName = computed(
   () => chatsStore.conversationSource?.owner?.name?.trim() || null
 )
 const projectPicker = ref<InstanceType<typeof ChatProjectPicker> | null>(null)
-
 /** Own chats of a signed-in person, outside incognito; the server checks ownership again. */
 const projectPickerEnabled = computed(
   () => authStore.isAuthenticated && !incognitoStore.active && canComposeSharedChat.value
