@@ -62,4 +62,41 @@ final readonly class OtherChatTailRepository
             static fn (Message $message): bool => null === $message->getMeta(MessageMeta::KEY_PROJECT),
         ));
     }
+
+    /**
+     * The messages among the given ids that a tail could have quoted: the
+     * person's own, in a chat that is still theirs, under the same rules as
+     * the tail. A message of another person or in a deleted chat is left out.
+     *
+     * @param list<int> $messageIds
+     *
+     * @return list<Message>
+     */
+    public function findQuotable(int $userId, array $messageIds): array
+    {
+        if ([] === $messageIds) {
+            return [];
+        }
+
+        /** @var list<Message> $messages */
+        $messages = $this->em->createQueryBuilder()
+            ->select('m')
+            ->from(Message::class, 'm')
+            ->join('m.chat', 'c')
+            ->where('m.id IN (:messageIds)')
+            ->andWhere('m.userId = :userId')
+            ->andWhere('c.userId = :userId')
+            ->andWhere('c.source NOT IN (:excludedSources)')
+            ->andWhere('c.projectId IS NULL')
+            ->andWhere('NOT EXISTS (SELECT pm.id FROM '.MessageMeta::class.' pm WHERE pm.message = m AND pm.metaKey = :projectMark)')
+            ->setParameter('messageIds', $messageIds)
+            ->setParameter('userId', $userId)
+            ->setParameter('excludedSources', self::EXCLUDED_SOURCES)
+            ->setParameter('projectMark', MessageMeta::KEY_PROJECT)
+            ->orderBy('m.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $messages;
+    }
 }

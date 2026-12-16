@@ -65,7 +65,10 @@ search — no extra model call) searches the digest index. Hits are re-ranked by
 message pulled verbatim** into the prompt so the model can quote amounts and
 dates. The model cites sources as `[Message:ID]`, rendered in the web UI as a
 clickable badge that opens the source chat; WhatsApp/email/MCP receive the
-quoted digest title instead.
+quoted digest title instead. After a page reload the badge asks
+`GET /api/v1/user/message-digests` again. A message without a digest, as
+most messages of the other-chat tail below are, keeps the title the live turn
+showed: the start of its own text. Only the person's own messages resolve.
 
 - **Job:** `app:digest:run` — self-locking, scheduler-driven (daily, wired in
   `container-runtime.sh`). Per-user cost caps (`BATCH_SIZE` ×
