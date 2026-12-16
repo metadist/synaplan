@@ -15,6 +15,21 @@ const MESSAGE_FOR_CODE: Record<string, string> = {
 }
 
 /**
+ * The checkout request sent last on this page, from any form. Each answer
+ * sets the one nonce cookie the welcome page signs in with, so a request
+ * waits until the one before it has its answer: the cookie that stays is
+ * always the one of the latest request, also when a person changed the
+ * plan while a payment page was still being made.
+ */
+let lastRequest: Promise<unknown> = Promise.resolve()
+
+function inTurn<T>(request: () => Promise<T>): Promise<T> {
+  const turn = lastRequest.then(request)
+  lastRequest = turn.catch(() => undefined)
+  return turn
+}
+
+/**
  * Sends an email address and a plan to the payment page of pay first: the
  * start page and the plan step of the register page both end here. The
  * account is made after the payment, and the browser that paid is signed
@@ -47,10 +62,13 @@ export function usePayFirstStart() {
     busy.value = true
     message.value = ''
     try {
-      const challengeToken = await getToken('checkout_start')
-      if (mine !== attempt) return
-      const started = await checkoutApi.start(email.value.trim(), plan, challengeToken)
-      if (mine !== attempt) return
+      const started = await inTurn(async () => {
+        if (mine !== attempt) return null
+        const challengeToken = await getToken('checkout_start')
+        if (mine !== attempt) return null
+        return checkoutApi.start(email.value.trim(), plan, challengeToken)
+      })
+      if (started === null || mine !== attempt) return
       window.location.assign(started.checkoutUrl)
     } catch (err) {
       if (mine !== attempt) return

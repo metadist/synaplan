@@ -29,10 +29,12 @@ const { t } = useI18n()
 const selectedPlan = ref<string | null>(props.native ? null : props.initialPlan)
 const code = ref('')
 
+const payFirst = getConfigSync().auth?.payFirst === true
+
 /** A picked plan is paid for on this step: pay first is on and the plan is one of the cards. */
 const paysHere = computed(
   () =>
-    getConfigSync().auth?.payFirst === true &&
+    payFirst &&
     selectedPlan.value !== null &&
     props.plans.some((plan) => plan.id === selectedPlan.value)
 )
@@ -41,7 +43,14 @@ watch(code, (value) => {
   if (value.trim() !== '') selectedPlan.value = null
 })
 
-const canContinue = computed(() => selectedPlan.value !== null || code.value.trim() !== '')
+/**
+ * Where pay first is on, a plan is paid for on this step and never goes on
+ * to the register form, also while the cards are still loading or when they
+ * did not load. An invitation code always goes on.
+ */
+const canContinue = computed(
+  () => code.value.trim() !== '' || (!payFirst && selectedPlan.value !== null)
+)
 
 function pickPlan(id: string) {
   selectedPlan.value = id
