@@ -82,12 +82,10 @@ final readonly class FolderFetchRunner implements TaskRunner
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
         $userId = $context->userId ?? (int) $context->message->getUserId();
-        // A plan sometimes has them under `inputs`. Ignoring that would read another folder.
-        $params = $node->params + $node->inputs;
-        $folder = is_string($params['folder'] ?? null) ? trim($params['folder']) : '';
-        $pattern = is_string($params['pattern'] ?? null) ? trim($params['pattern']) : '';
-        $mode = 'list' === ($params['mode'] ?? null) ? CloudPickup::MODE_LIST : CloudPickup::MODE_FETCH;
-        $channel = is_string($params['channel'] ?? null) ? trim($params['channel']) : '';
+        $folder = self::setting($node, 'folder');
+        $pattern = self::setting($node, 'pattern');
+        $mode = 'list' === self::setting($node, 'mode') ? CloudPickup::MODE_LIST : CloudPickup::MODE_FETCH;
+        $channel = self::setting($node, 'channel');
 
         $link = '' !== $channel ? $this->pickups->linkForChannel($userId, $channel, $this->usedChannels($userId)) : null;
         if (null !== $link) {
@@ -103,6 +101,7 @@ final readonly class FolderFetchRunner implements TaskRunner
                 return $this->fromAllowedFolder($node->id, $context, $userId, $link, $pattern, $mode);
             }
             $folder = $meant[0] ?? $folder;
+            $pattern = self::withoutFolder($pattern, $folder);
 
             return $this->fromCloud($node->id, $context, $userId, $link['identity_id'], $this->linkedSource($link, $folder), $pattern, $mode);
         }
@@ -114,7 +113,34 @@ final readonly class FolderFetchRunner implements TaskRunner
             return NodeResult::failed('Synaplan has no connected folder to read. Nothing was read.', $nowhere->metadata(FolderRead::NOT_CONNECTED));
         }
 
-        return $this->fromWebDav($node->id, $context, $connection, $folder, $pattern, $mode);
+        return $this->fromWebDav($node->id, $context, $connection, $folder, self::withoutFolder($pattern, $folder), $mode);
+    }
+
+    /**
+     * A plan sometimes puts a setting under `inputs`. Ignoring it would read
+     * another folder. There only a plain value counts, not a reference such
+     * as "$n1.text", and an empty one under `params` does not hide it.
+     */
+    private static function setting(TaskNode $node, string $key): string
+    {
+        $value = is_string($node->params[$key] ?? null) ? trim($node->params[$key]) : '';
+        $input = is_string($node->inputs[$key] ?? null) ? trim($node->inputs[$key]) : '';
+
+        return '' === $value && !str_starts_with($input, '$') ? $input : $value;
+    }
+
+    /**
+     * A list of an allowed folder names its files "Docs/offer.pdf". The plan
+     * may put that whole name beside the folder.
+     */
+    private static function withoutFolder(string $pattern, string $folder): string
+    {
+        $prefix = trim($folder, '/').'/';
+        if ('/' === $prefix || !str_starts_with(mb_strtolower($pattern), mb_strtolower($prefix))) {
+            return $pattern;
+        }
+
+        return substr($pattern, strlen($prefix));
     }
 
     /**

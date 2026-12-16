@@ -278,6 +278,29 @@ final class FolderFetchRunnerTest extends TestCase
         $this->cloudRunner($pickups)->run($node, $this->context());
     }
 
+    public function testAnEmptyParamOrAReferenceUnderInputsNamesNoFolder(): void
+    {
+        $pickups = $this->createMock(PickupService::class);
+        $pickups->method('linkForChannel')->willReturn($this->link(folders: ['Docs', 'Invoices/2026']));
+        $pickups->expects(self::exactly(2))->method('open')
+            ->with(1, 4, ['folder_path' => 'Invoices/2026', 'pattern' => ''], CloudPickup::MODE_FETCH)
+            ->willReturn(['ok' => false, 'error' => 'unreachable', 'pickup_id' => 0, 'sentence' => 'Nothing was read.']);
+
+        $this->cloudRunner($pickups)->run(new TaskNode('n1', Capability::FolderFetch, [], ['folder' => 'Invoices/2026', 'pattern' => '$n1.text'], ['channel' => 'nextcloud', 'folder' => '']), $this->context());
+        $this->cloudRunner($pickups)->run(new TaskNode('n1', Capability::FolderFetch, [], ['folder' => 'Docs'], ['channel' => 'nextcloud', 'folder' => 'Invoices/2026']), $this->context());
+    }
+
+    public function testTheFolderIsNotReadTwiceWhenThePatternRepeatsIt(): void
+    {
+        $pickups = $this->createMock(PickupService::class);
+        $pickups->method('linkForChannel')->willReturn($this->link(folders: ['Docs', 'Invoices/2026']));
+        $pickups->expects(self::once())->method('open')
+            ->with(1, 4, ['folder_path' => 'Invoices/2026', 'pattern' => 'offer.pdf'], CloudPickup::MODE_FETCH)
+            ->willReturn(['ok' => false, 'error' => 'unreachable', 'pickup_id' => 0, 'sentence' => 'Nothing was read.']);
+
+        $this->cloudRunner($pickups)->run($this->node(['channel' => 'nextcloud', 'folder' => 'invoices/2026', 'pattern' => 'Invoices/2026/offer.pdf']), $this->context());
+    }
+
     public function testATypedNameOfTwoAllowedFoldersAsksWhichOne(): void
     {
         $pickups = $this->createMock(PickupService::class);

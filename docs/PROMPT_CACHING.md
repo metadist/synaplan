@@ -45,9 +45,10 @@ The same layout applies to:
   the OpenAI-compatible API) and every step of a tool run.
 - **The planner** (`TaskPlanner`). Its system prompt holds the capability
   list, the topics, the channels, the date rules (`PlannerTimeRules`) and the
-  rule that only the last message is the request (`PlannerRequestRule`): the
+  rule that the last message is the request (`PlannerRequestRule`): the
   thread is replayed as plain turns, and without it a follow-up could be
-  planned as the question before it. The clock and the list of files in the
+  planned as the question before it. A message that continues an earlier
+  request, such as the time the planner asked for, still plans that request. The clock and the list of files in the
   conversation ride in the turn context of the current message.
 - **The sorter** (`MessageSorter`). Its system prompt holds the topic list
   and the connected systems of the account; it has no per-message parts.
