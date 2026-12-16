@@ -24,6 +24,8 @@ final class UnsavedMediaNoteTest extends TestCase
                 'Die Audiodatei wurde nicht gespeichert: Es ist kein Ordner verbunden. Unter Apps kannst du einen verbinden.',
                 'L’image n’a pas été enregistrée : aucun dossier Dropbox n’est connecté. Vous pouvez en connecter un dans Apps.',
                 'Le fichier audio n’a pas été enregistré : Synaplan ne peut pas enregistrer dans OneDrive.',
+                'Görsel kaydedilmedi: Synaplan SharePoint’e kaydedemez.',
+                'Video kaydedilmedi: Bağlı bir Nextcloud klasörü yok. Uygulamalar bölümünden bir klasör bağlayabilirsiniz.',
             ],
             [
                 UnsavedMediaNote::sentence('nextcloud', 'image', 'de'),
@@ -32,6 +34,8 @@ final class UnsavedMediaNoteTest extends TestCase
                 UnsavedMediaNote::sentence('', 'audio', 'de'),
                 UnsavedMediaNote::sentence('dropbox', 'image', 'fr'),
                 UnsavedMediaNote::sentence('onedrive', 'audio', 'fr'),
+                UnsavedMediaNote::sentence('sharepoint', 'image', 'tr'),
+                UnsavedMediaNote::sentence('nextcloud', 'video', 'tr'),
             ],
         );
     }

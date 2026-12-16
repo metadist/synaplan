@@ -59,6 +59,20 @@ final class RequestedFolderDeliveryTest extends TestCase
                 $this->delivery([$dropbox])->missingFolderFor(1, 'Draw an apple, but do not save it to my Nextcloud'),
             ],
         );
+        self::assertSame(
+            ['nextcloud', 'nextcloud', 'nextcloud', '', 'onedrive', 'nextcloud', null, null, null],
+            [
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Save it to the shared team Nextcloud folder'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Leg es in der Nextcloud unter Fotos/Urlaub ab'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Kaydet onu Nextcloud\'a'),
+                $this->delivery([])->missingFolderFor(1, 'Enregistre l’image dans mon dossier'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Draw a cat and save it to my OneDrive'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Speichere es in meinen Nextcloud-Bilder-Ordner'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Bir elma çiz ama Nextcloud\'a kaydetme'),
+                $this->delivery([])->missingFolderFor(1, 'Draw a file in a folder'),
+                $this->delivery([])->missingFolderFor(1, 'Draw a dog with a broken leg next to a folder'),
+            ],
+        );
     }
 
     public function testSendsToTheOnlyWebDavConnection(): void

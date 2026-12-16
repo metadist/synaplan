@@ -186,7 +186,7 @@ final readonly class MediaJobMessageSync
                 $message->setText($errorText);
             }
         } elseif (MediaJob::STATUS_CANCELLED === $job->getStatus() && null !== $note) {
-            $message->setText('__'.strtoupper($job->getType()).'_GENERATING__');
+            $message->setText(GeneratedMediaTextRenderer::generatingMarker($job->getType()));
         } elseif (MediaJob::STATUS_COMPLETED === $job->getStatus()) {
             $message->setText(GeneratedMediaTextRenderer::storageMarker($job->getType()).(null !== $note ? "\n\n".$note : ''));
         }

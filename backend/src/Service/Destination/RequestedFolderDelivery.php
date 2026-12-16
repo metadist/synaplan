@@ -32,11 +32,14 @@ final readonly class RequestedFolderDelivery
     private const WEBDAV_CLOUDS = ['nextcloud', 'owncloud', 'opencloud', 'webdav'];
 
     /** Where a save goes, after "in", "to", "auf": a cloud or a folder. */
-    private const SAVE_PLACE = '(?<!\bnot\s|\bnicht\s)\b(?:to|into|in|on|im|ins|in\s+den|auf|nach|en|a\s+mi|dans|sur)\s+(?:\p{L}+\s+){0,2}?'
-        .'(?:(?:next\s?cloud|owncloud|opencloud|dropbox|webdav|one\s?drive|google\s?drive|icloud|sharepoint)|folder|ordner|carpeta|dossier)';
+    private const SAVE_PLACE = '(?<!\bnot\s|\bnicht\s)\b(?:to|into|onto|in|on|under|im|ins|auf|nach|bei|unter|en|dentro\s+de|a\s+(?:mi|la|tu|su)|dans|sur|vers)\s+(?:\S+\s+){0,3}?'
+        .'\S*?(?:next\s?cloud|owncloud|opencloud|dropbox|webdav|one\s?drive|google\s?drive|icloud|sharepoint|folder|ordner|carpeta|dossier)';
 
-    /** "Save" as people write it: "speichere es", "leg es ab", "guárdalo". */
-    private const SAVE_VERBS = 'save|put|store|upload|leg(?:e|en|t)?|ableg\\w*|speicher(?:e|n|t)?|gu[aá]rd\\w*|enregistr\\w*|sauvegard\\w*';
+    /** "Save" as people write it: "speichere es", "leg es ab" (not the English "leg"), "guárdalo". */
+    private const SAVE_VERBS = 'save|put|store|upload|leg(?:e|en|t|(?=\s+(?:es|sie|ihn|das|die|den|dies)\b))|ableg\\w*|speicher(?:e|n|t)?|gu[aá]rd[aeo]\\w*|enregistr\\w*|sauvegard\\w*';
+
+    /** "Kaydet", not "kaydetme" (do not save). */
+    private const TR_SAVE = 'kayde[dt](?!me(?:\b|yin|yiniz))\w*';
 
     /**
      * All files of one call share this much time. It is meant for a chat turn:
@@ -68,7 +71,7 @@ final readonly class RequestedFolderDelivery
             || str_contains($haystack, 'webdav')
             || str_contains($haystack, 'opencloud')
             || str_contains($haystack, 'dropbox')
-            || (bool) preg_match('/\b(folder|ordner|carpeta|klasör)\b/u', $haystack);
+            || (bool) preg_match('/(?:\b(?:folder|ordner|carpeta|dossier)\b|klasör|one\s?drive|google\s?drive|icloud|sharepoint)/u', $haystack);
 
         if (!$mentionsFolder) {
             return false;
@@ -102,11 +105,12 @@ final readonly class RequestedFolderDelivery
      */
     private static function namesASavePlace(string $text): bool
     {
-        $verb = '(?<!n\'t\s|n’t\s|\bnot\s|\bnever\s|\bnicht\s)\b(?:'.self::SAVE_VERBS.'|file)\b';
+        $verb = '(?<!n\'t\s|n’t\s|\bnot\s|\bnever\s|\bnicht\s)\b(?:'.self::SAVE_VERBS.')\b';
 
         return 1 === preg_match('/'.$verb.'.*?'.self::SAVE_PLACE.'/isu', $text)
-            || 1 === preg_match('/'.self::SAVE_PLACE.'\S*\s+(?:\p{L}+\s+){0,3}?'.$verb.'/isu', $text)
-            || 1 === preg_match('/(?:next\s?cloud|owncloud|opencloud|dropbox|klasör)\S*\s+(?:\p{L}+\s+){0,2}?kayde[dt]\w*/iu', $text);
+            || 1 === preg_match('/'.self::SAVE_PLACE.'\S*\s+(?:\S+\s+){0,4}?'.$verb.'/isu', $text)
+            || 1 === preg_match('/(?:next\s?cloud|owncloud|opencloud|dropbox|klasör)\S*\s+(?:\S+\s+){0,2}?'.self::TR_SAVE.'/iu', $text)
+            || 1 === preg_match('/\b'.self::TR_SAVE.'\s+(?:\S+\s+){0,2}?\S*?(?:next\s?cloud|owncloud|opencloud|dropbox|klasör)/iu', $text);
     }
 
     /**
