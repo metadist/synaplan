@@ -176,6 +176,38 @@ final readonly class SeatModelPolicy
     }
 
     /**
+     * The levels this installation sells, cheapest first. A caller that
+     * names the plan of many models reads them once and hands them to
+     * {@see availableOnAmong()}: whether a plan is for sale is a query.
+     *
+     * @return list<string>
+     */
+    public function levelsOnSale(): array
+    {
+        return array_values(array_filter(
+            AccountLevel::SELLABLE,
+            fn (string $level): bool => $this->plans->isPurchasable($level),
+        ));
+    }
+
+    /**
+     * {@see availableOn()} over levels the caller read once with
+     * {@see levelsOnSale()}.
+     *
+     * @param list<string> $levelsOnSale
+     */
+    public function availableOnAmong(Model $model, array $levelsOnSale, ?string $capability = null): ?string
+    {
+        foreach ($levelsOnSale as $level) {
+            if ($this->levelAllows($level, $model, $capability)) {
+                return AccountLevel::displayName($level);
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Whether a level reaches the model, without asking whether the rule
      * acts. A row without a plan is reached for what it is, and not for a
      * step that asks for a chat or a vision model.

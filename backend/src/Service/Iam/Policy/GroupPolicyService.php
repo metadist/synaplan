@@ -234,12 +234,15 @@ final readonly class GroupPolicyService
         }
 
         $locked = [];
+        // Read once for the whole list, and only when a row is locked.
+        $levelsOnSale = null;
         foreach ($this->withinAllowList($userId, $models) as $row) {
             $model = isset($row['id']) ? $this->modelRepository->find((int) $row['id']) : null;
             if (!$model instanceof Model || $this->seatModels->allowsAccount($userId, $model, $capability)) {
                 continue;
             }
-            $plan = $this->seatModels->availableOn($model, $capability);
+            $levelsOnSale ??= $this->seatModels->levelsOnSale();
+            $plan = $this->seatModels->availableOnAmong($model, $levelsOnSale, $capability);
             if (null !== $plan) {
                 $locked[] = ['row' => $row, 'availableOn' => $plan];
             }

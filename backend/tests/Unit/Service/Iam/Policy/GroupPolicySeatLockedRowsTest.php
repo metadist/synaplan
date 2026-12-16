@@ -5,11 +5,19 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Iam\Policy;
 
 use App\Entity\Model;
+use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Repository\GroupConfigRepository;
 use App\Repository\ModelRepository;
+use App\Repository\SubscriptionRepository;
+use App\Repository\UserLevelGrantRepository;
+use App\Repository\UserRepository;
+use App\Service\Billing\BillingService;
 use App\Service\Billing\BillingSetting;
+use App\Service\Billing\LegacyPriceSlot;
+use App\Service\Billing\PlanAvailability;
 use App\Service\Billing\SeatModelPolicy;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Config\LayeredConfigResolver;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\Policy\GroupPolicyService;
@@ -97,6 +105,31 @@ final class GroupPolicySeatLockedRowsTest extends TestCase
         self::assertSame([], $this->lockedFor(self::EDU_ACCOUNT, $this->service(policy: $policy)));
     }
 
+    public function testThePlansOnSaleAreReadOnceForTheWholeList(): void
+    {
+        $levels = ['EDU', 'CORE', 'PRO'];
+        // Made-up price ids, one per plan on sale.
+        $prices = new StripePriceMap(array_combine($levels, ['price_1TestSuiteEdu', 'price_1TestSuiteCore', 'price_1TestSuitePro']));
+        $subscriptions = $this->createMock(SubscriptionRepository::class);
+        $subscriptions->expects(self::exactly(count($levels)))->method('findByLevelAnyState')->willReturn(null);
+        $plans = new PlanAvailability(
+            new BillingService('sk_test_suite', $prices),
+            $subscriptions,
+            $prices,
+            new LegacyPriceSlot($prices, $this->createStub(UserLevelGrantRepository::class)),
+        );
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturnCallback(static fn (mixed $id): ?User => isset(self::LEVELS[$id]) ? self::accountOn(self::LEVELS[$id]) : null);
+
+        $rows = [];
+        for ($id = 1; $id <= 12; ++$id) {
+            $rows[$id] = ['pro-only-'.$id, self::LAB];
+        }
+        $service = $this->service(policy: new SeatModelPolicy($this->seatModelRules(), $users, $plans), rows: $rows);
+
+        self::assertCount(12, $service->seatLockedRows(self::EDU_ACCOUNT, $this->rows($rows), 'CHAT'));
+    }
+
     public function testTheListTheSeatReachesIsUnchanged(): void
     {
         $rows = $this->service()->filterModelsByAllowList(self::EDU_ACCOUNT, $this->rows(), 'CHAT');
@@ -118,15 +151,16 @@ final class GroupPolicySeatLockedRowsTest extends TestCase
     }
 
     /**
-     * @param list<string> $allowed the catalog keys of the group allow-list; empty is no list
+     * @param list<string>                      $allowed the catalog keys of the group allow-list; empty is no list
+     * @param array<int, array{string, string}> $rows    row id → provider id and service
      */
-    private function service(array $allowed = [], ?SeatModelPolicy $policy = null): GroupPolicyService
+    private function service(array $allowed = [], ?SeatModelPolicy $policy = null, array $rows = self::ROWS): GroupPolicyService
     {
         $resolver = $this->createStub(LayeredConfigResolver::class);
         $resolver->method('allowedCatalogKeys')->willReturn($allowed);
 
         $models = [];
-        foreach (self::ROWS as $id => [$providerId, $service]) {
+        foreach ($rows as $id => [$providerId, $service]) {
             $models[$id] = self::modelRow($providerId, 'chat', $service);
         }
         $repository = $this->createStub(ModelRepository::class);
@@ -146,12 +180,14 @@ final class GroupPolicySeatLockedRowsTest extends TestCase
     /**
      * The rows as the picker lists them.
      *
+     * @param array<int, array{string, string}> $models row id → provider id and service
+     *
      * @return list<array<string, mixed>>
      */
-    private function rows(): array
+    private function rows(array $models = self::ROWS): array
     {
         $rows = [];
-        foreach (self::ROWS as $id => [$providerId, $service]) {
+        foreach ($models as $id => [$providerId, $service]) {
             $rows[] = ['id' => $id, 'service' => $service, 'providerId' => $providerId, 'name' => 'Seat rule '.$providerId, 'tag' => 'CHAT'];
         }
 
