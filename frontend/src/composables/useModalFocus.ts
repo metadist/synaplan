@@ -20,6 +20,8 @@ export function useModalFocus(
 
   function onKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
+      // A dialog above this one (a confirm) already took this Escape.
+      if (event.defaultPrevented) return
       event.preventDefault()
       onEscape()
       return
@@ -47,19 +49,23 @@ export function useModalFocus(
     document.removeEventListener('keydown', onKeydown)
   }
 
-  watch(open, (isOpen) => {
-    if (isOpen) {
-      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      document.addEventListener('keydown', onKeydown)
-      return
-    }
-    stop()
-    const restore = opener
-    opener = null
-    void nextTick(() => {
-      if (restore?.isConnected) restore.focus()
-    })
-  })
+  watch(
+    open,
+    (isOpen) => {
+      if (isOpen) {
+        opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        document.addEventListener('keydown', onKeydown)
+        return
+      }
+      stop()
+      const restore = opener
+      opener = null
+      void nextTick(() => {
+        if (restore?.isConnected) restore.focus()
+      })
+    },
+    { immediate: true }
+  )
 
   onBeforeUnmount(stop)
 }

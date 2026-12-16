@@ -8,6 +8,7 @@
         @click.self="close"
       >
         <div
+          ref="panel"
           class="modal-panel surface-elevated w-full max-w-lg p-6 overflow-y-auto scroll-thin"
           role="dialog"
           aria-modal="true"
@@ -166,9 +167,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDialog } from '@/composables/useDialog'
+import { useModalFocus } from '@/composables/useModalFocus'
 import { useNotification } from '@/composables/useNotification'
 import { iamApi, type IamShare, type IamSubject } from '@/services/api/iamApi'
 import {
@@ -253,6 +255,8 @@ watch(
 )
 
 const close = () => emit('close')
+const panel = ref<HTMLElement | null>(null)
+useModalFocus(panel, toRef(props, 'isOpen'), close)
 
 const subjectLabel = (item: IamSubject) => {
   if (item.type === 'everyone') return t('iam.everyone')
