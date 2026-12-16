@@ -296,7 +296,7 @@
       "ai": {
         "title": "Antwort melden",
         "subtitle": "Sag uns, was an dieser KI-Antwort falsch ist",
-        "explanation": "Meldungen zu KI-Antworten helfen uns, Modelle, Prompts und Sicherheitsfilter zu verbessern. Wegen einer KI-Antwort wird niemand gesperrt; Meldungen zu Kindesmissbrauch werden immer eskaliert.",
+        "explanation": "Unser Team liest diese Antwort und die Frage davor. Meldungen zu KI-Antworten helfen uns, Modelle, Prompts und Sicherheitsfilter zu verbessern. Wegen einer KI-Antwort wird niemand gesperrt; Meldungen zu Kindesmissbrauch werden immer eskaliert.",
         "success": "Danke. Wir nutzen deine Meldung, um die Antworten zu verbessern."
       },
       "shared": {

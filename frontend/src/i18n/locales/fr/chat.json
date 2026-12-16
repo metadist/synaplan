@@ -301,7 +301,7 @@
       "ai": {
         "title": "Signaler cette réponse",
         "subtitle": "Dites-nous ce qui ne va pas dans cette réponse IA",
-        "explanation": "Les signalements de réponses IA nous aident à améliorer les modèles, les prompts et les filtres de sécurité. Personne n'est suspendu pour une réponse IA ; les signalements d'abus sur mineurs sont toujours escaladés.",
+        "explanation": "Notre équipe lit cette réponse et la question qui la précède. Les signalements de réponses IA nous aident à améliorer les modèles, les prompts et les filtres de sécurité. Personne n'est suspendu pour une réponse IA ; les signalements d'abus sur mineurs sont toujours escaladés.",
         "success": "Merci. Votre signalement nous aide à améliorer les réponses."
       },
       "shared": {

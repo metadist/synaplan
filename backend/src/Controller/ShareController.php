@@ -182,7 +182,7 @@ final class ShareController extends AbstractController
                 (string) ($request->getClientIp() ?? ''),
             );
         } catch (ShareNotAllowedException $e) {
-            if (ContentBlockedException::CHAT_MESSAGE === $e->getMessage()) {
+            if (ContentBlockedException::CODE === $e->errorCode) {
                 return $this->json(['error' => ContentBlockedException::CODE, 'message' => $e->getMessage()], Response::HTTP_FORBIDDEN);
             }
             $status = str_contains($e->getMessage(), 'cannot be shared')

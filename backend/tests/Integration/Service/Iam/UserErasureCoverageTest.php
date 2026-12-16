@@ -19,7 +19,7 @@ final class UserErasureCoverageTest extends KernelTestCase
 {
     private const ORDER = [
         'AccessCredentialsEraser', 'ConnectionEraser', 'OAuthTokenEraser', 'KnowledgeEraser', 'DesktopEraser',
-        'UsageLogEraser', 'WidgetEraser', 'ShareEraser', 'RunEraser', 'AgentEraser',
+        'UsageLogEraser', 'WidgetEraser', 'ShareEraser', 'ModerationEraser', 'RunEraser', 'AgentEraser',
         'ApprovalEraser', 'SavedTaskEraser', 'CloudWatchEraser', 'UrlWatchEraser', 'NotionEraser', 'ConversationEraser',
         'VoiceSessionEraser', 'FileEraser', 'ComputeEraser', 'InboxEraser',
         'ConfigEraser', 'ProjectEraser', 'PromptEraser', 'DisclosureEraser', 'AccountRecordsEraser', 'SignupCodeUseEraser', 'LevelGrantEraser',

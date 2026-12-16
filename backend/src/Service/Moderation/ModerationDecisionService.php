@@ -69,7 +69,7 @@ final readonly class ModerationDecisionService
      */
     public function restore(ContentReport $report, int $operatorId): ContentReport
     {
-        $block = $this->blocks->find($this->blockType($report), $this->blockId($report));
+        $block = $report->isSharedContent() ? $this->blocks->find($this->blockType($report), $this->blockId($report)) : null;
         if (null === $block) {
             throw new \DomainException('This content is not removed from sharing.');
         }

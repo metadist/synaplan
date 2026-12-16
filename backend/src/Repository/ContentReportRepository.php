@@ -95,4 +95,30 @@ class ContentReportRepository extends ServiceEntityRepository
 
         return $rows;
     }
+
+    /**
+     * Account deletion. Reports that copy the person's content go: reports on
+     * content they own, and their feedback on answers in their own chats.
+     * A report they filed on someone else's content stays open for review,
+     * as a report without a reporter.
+     */
+    public function eraseForUser(int $userId): void
+    {
+        $this->createQueryBuilder('r')
+            ->delete()
+            ->where('r.reportedUserId = :user OR (r.reporterId = :user AND r.kind = :feedback)')
+            ->setParameter('user', $userId)
+            ->setParameter('feedback', ContentReport::KIND_AI_OUTPUT)
+            ->getQuery()
+            ->execute();
+
+        $this->createQueryBuilder('r')
+            ->update()
+            ->set('r.reporterId', ':anonymous')
+            ->where('r.reporterId = :user')
+            ->setParameter('anonymous', ContentReport::ANONYMOUS_REPORTER)
+            ->setParameter('user', $userId)
+            ->getQuery()
+            ->execute();
+    }
 }

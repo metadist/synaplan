@@ -665,6 +665,11 @@ are limited per account (30 an hour) and per IP address for visitors
 (10 an hour). Copies made before a removal (continue as copy) are not
 followed.
 
+A report keeps a copy of the reported text. When an account is deleted,
+the reports on its content, its feedback on AI answers and the blocks on
+its content are deleted with it. A report it filed on someone else's
+content stays for review, without the reporter.
+
 ## Users and groups
 
 Groups, the Users page under Admin, and the group API are gated by

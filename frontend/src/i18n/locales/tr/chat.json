@@ -301,7 +301,7 @@
       "ai": {
         "title": "Bu yanıtı bildir",
         "subtitle": "Bu yapay zekâ yanıtında neyin yanlış olduğunu söyleyin",
-        "explanation": "Yapay zekâ yanıtlarına ilişkin bildirimler modelleri, istemleri ve güvenlik filtrelerini iyileştirmemize yardımcı olur. Bir yapay zekâ yanıtı nedeniyle kimse askıya alınmaz; çocuk istismarı bildirimleri her zaman üst birime iletilir.",
+        "explanation": "Ekibimiz bu yanıtı ve ondan önceki soruyu okur. Yapay zekâ yanıtlarına ilişkin bildirimler modelleri, istemleri ve güvenlik filtrelerini iyileştirmemize yardımcı olur. Bir yapay zekâ yanıtı nedeniyle kimse askıya alınmaz; çocuk istismarı bildirimleri her zaman üst birime iletilir.",
         "success": "Teşekkürler. Bildiriminizi yanıtları iyileştirmek için kullanıyoruz."
       },
       "shared": {

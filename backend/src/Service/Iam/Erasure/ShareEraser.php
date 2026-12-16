@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service\Iam\Erasure;
 
-use App\Entity\ModerationBlock;
 use App\Entity\Share;
 use App\Repository\AgentRepository;
 use App\Repository\ChatRepository;
-use App\Repository\ModerationBlockRepository;
 use App\Repository\PluginDataRepository;
 use App\Repository\PromptRepository;
 use App\Repository\SavedTaskRepository;
@@ -18,9 +16,9 @@ use App\Service\Iam\ResourceKind\AgentKind;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 
 /**
- * Shares the user received or granted, every share on a resource the user
- * owns, and the moderation blocks on that content. Runs before the resources
- * themselves are removed, while they can still be found.
+ * Shares the user received or granted, and every share on a resource the user
+ * owns. Runs before the resources themselves are removed, while they can
+ * still be found.
  */
 #[AsTaggedItem(priority: 160)]
 final readonly class ShareEraser implements UserDataEraserInterface
@@ -33,7 +31,6 @@ final readonly class ShareEraser implements UserDataEraserInterface
         private SavedTaskRepository $savedTasks,
         private AgentRepository $agents,
         private PluginDataRepository $pluginData,
-        private ModerationBlockRepository $moderationBlocks,
     ) {
     }
 
@@ -69,11 +66,10 @@ final readonly class ShareEraser implements UserDataEraserInterface
             }
         }
         $this->shares->deleteByPluginDataIds($pluginDataIds);
-        $this->moderationBlocks->deleteByOwner($userId);
     }
 
     public static function covers(): array
     {
-        return [Share::class, ModerationBlock::class];
+        return [Share::class];
     }
 }

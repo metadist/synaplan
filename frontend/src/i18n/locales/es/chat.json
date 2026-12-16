@@ -301,7 +301,7 @@
       "ai": {
         "title": "Reportar esta respuesta",
         "subtitle": "Cuéntanos qué falla en esta respuesta de IA",
-        "explanation": "Los reportes sobre respuestas de IA nos ayudan a mejorar modelos, prompts y filtros de seguridad. Nadie es suspendido por una respuesta de IA; los reportes sobre abuso infantil siempre se escalan.",
+        "explanation": "Nuestro equipo lee esta respuesta y la pregunta anterior. Los reportes sobre respuestas de IA nos ayudan a mejorar modelos, prompts y filtros de seguridad. Nadie es suspendido por una respuesta de IA; los reportes sobre abuso infantil siempre se escalan.",
         "success": "Gracias. Usamos tu reporte para mejorar las respuestas."
       },
       "shared": {

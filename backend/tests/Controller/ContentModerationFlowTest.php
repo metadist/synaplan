@@ -12,6 +12,8 @@ use App\Entity\ModerationBlock;
 use App\Entity\Share;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
+use App\Service\Iam\Erasure\ModerationEraser;
+use App\Service\Iam\Erasure\UserErasure;
 use App\Service\Iam\IamConfig;
 use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Moderation\ContentBlockedException;
@@ -288,6 +290,58 @@ final class ContentModerationFlowTest extends WebTestCase
         $this->postJson('/api/v1/admin/moderation/reports/'.$created['reportId'].'/restore', []);
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
         self::assertSame(ContentReport::STATUS_OPEN, $this->storedReport((int) $created['reportId'])->getStatus());
+    }
+
+    public function testADeletedAccountTakesItsContentOutOfTheReports(): void
+    {
+        $owner = $this->createUser('mod-erase-owner');
+        $reporter = $this->createUser('mod-erase-reporter');
+        $shared = $this->chat($owner, 'Published');
+        $shared->setIsPublic(true)->generateShareToken();
+        $this->em->flush();
+        $published = $this->message($shared, $owner, 'OUT', 'Published text');
+        $own = $this->chat($reporter, 'Own');
+        $answer = $this->message($own, $reporter, 'OUT', 'Private answer');
+
+        $this->authenticateClient($this->client, $reporter);
+        $feedback = $this->report('message', (int) $answer->getId(), 'inaccurate');
+        $filed = $this->report('message', (int) $published->getId(), 'spam');
+        $this->decide($this->admin(), $this->storedReport((int) $filed['reportId']), 'remove');
+        self::assertResponseIsSuccessful();
+
+        $eraser = static::getContainer()->get(ModerationEraser::class);
+        $eraser->erase(new UserErasure((int) $reporter->getId(), (string) $reporter->getMail()));
+        $this->em->clear();
+
+        self::assertNull($this->em->find(ContentReport::class, (int) $feedback['reportId']), 'Feedback copies the text of the person\'s own chat');
+        $kept = $this->storedReport((int) $filed['reportId']);
+        self::assertSame(ContentReport::ANONYMOUS_REPORTER, $kept->getReporterId(), 'A report on someone else\'s content stays, without the reporter');
+
+        $eraser->erase(new UserErasure((int) $owner->getId(), (string) $owner->getMail()));
+        $this->em->clear();
+
+        self::assertNull($this->em->find(ContentReport::class, (int) $filed['reportId']), 'A report on the deleted account\'s content copies that content');
+        self::assertNull($this->em->getRepository(ModerationBlock::class)->findOneBy(['contentType' => ModerationBlock::CONTENT_TYPE_CHAT, 'contentId' => $shared->getId()]));
+    }
+
+    public function testAReportOnAnAnswerHasNothingToRestore(): void
+    {
+        $owner = $this->createUser('mod-restore-owner');
+        $chat = $this->chat($owner, 'Shared and own');
+        $chat->setIsPublic(true)->generateShareToken();
+        $this->em->flush();
+        $answer = $this->message($chat, $owner, 'OUT', 'Answer');
+        $this->authenticateClient($this->client, $owner);
+        $feedback = $this->report('message', (int) $answer->getId(), 'inaccurate');
+        $this->authenticateClient($this->client, $this->createUser('mod-restore-reporter'));
+        $filed = $this->report('message', (int) $answer->getId(), 'spam');
+        $admin = $this->admin();
+        $this->decide($admin, $this->storedReport((int) $filed['reportId']), 'remove');
+
+        $this->restore($admin, $this->storedReport((int) $feedback['reportId']));
+
+        self::assertResponseStatusCodeSame(Response::HTTP_CONFLICT);
+        self::assertNotNull($this->em->getRepository(ModerationBlock::class)->findOneBy(['contentType' => ModerationBlock::CONTENT_TYPE_CHAT, 'contentId' => $chat->getId()]));
     }
 
     /**

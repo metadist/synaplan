@@ -301,7 +301,7 @@
       "ai": {
         "title": "Report this answer",
         "subtitle": "Tell us what went wrong with this AI answer",
-        "explanation": "Reports on AI answers help us improve models, prompts and safety filters. Nobody is suspended for an AI answer; reports about child abuse are always escalated.",
+        "explanation": "Our team reads this answer and the question before it. Reports on AI answers help us improve models, prompts and safety filters. Nobody is suspended for an AI answer; reports about child abuse are always escalated.",
         "success": "Thank you. We use your report to improve the answers."
       },
       "shared": {

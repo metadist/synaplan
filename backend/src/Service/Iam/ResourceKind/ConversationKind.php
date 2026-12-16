@@ -130,7 +130,7 @@ final readonly class ConversationKind implements ShareableResourceKindInterface
     public function assertShareable(string $resourceId): void
     {
         if (ctype_digit($resourceId) && $this->moderationBlocks->isBlocked(ModerationBlock::CONTENT_TYPE_CHAT, (int) $resourceId)) {
-            throw new ShareNotAllowedException(ContentBlockedException::CHAT_MESSAGE);
+            throw new ShareNotAllowedException(ContentBlockedException::CHAT_MESSAGE, ContentBlockedException::CODE);
         }
     }
 
