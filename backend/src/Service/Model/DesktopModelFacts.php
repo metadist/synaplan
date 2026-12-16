@@ -52,7 +52,7 @@ final class DesktopModelFacts
     {
         $facts = ['priceKnown' => $model->isPriceKnown()];
 
-        $description = self::description($model);
+        $description = $model->displayDescription();
         if (null !== $description) {
             $facts['description'] = $description;
         }
@@ -137,25 +137,6 @@ final class DesktopModelFacts
         $lowest = OpenAiMessagesTranslator::lowestResponsesEffort($model->getProviderId());
 
         return null !== $lowest && \in_array($lowest, $levels, true) ? $lowest : null;
-    }
-
-    /**
-     * The row's own description, or the one the catalog seeds into its JSON:
-     * a seeded row has no description column.
-     */
-    private static function description(Model $model): ?string
-    {
-        $description = trim((string) $model->getDescription());
-        if ('' !== $description) {
-            return $description;
-        }
-
-        $seeded = $model->getJson()['description'] ?? null;
-        if (!\is_string($seeded) || '' === trim($seeded)) {
-            return null;
-        }
-
-        return trim($seeded);
     }
 
     /**
