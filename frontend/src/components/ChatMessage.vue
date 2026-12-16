@@ -476,6 +476,7 @@
           <KnowledgeSources
             v-if="role === 'assistant' && ragSources && ragSources.length > 0"
             :sources="ragSources"
+            :shared-chat-id="sharedChatId"
           />
 
           <!-- Web Search Results Carousel (AFTER content) -->
@@ -1391,6 +1392,8 @@ interface Props {
    * MessageText renders a terminal badge and never looks the id up.
    */
   foreignMemory?: boolean
+  /** Set on a chat someone shared with me, so its sources open through that chat. */
+  sharedChatId?: number | null
   /** User text that produced this plan — used to save it as a scheduled task. */
   scheduleSource?: string
   status?: 'sent' | 'failed' | 'rate_limited'

@@ -4,7 +4,10 @@ import { useI18n } from 'vue-i18n'
 import { EyeIcon } from '@heroicons/vue/24/outline'
 import MessageText from '@/components/MessageText.vue'
 import { httpClient } from '@/services/api/httpClient'
-import { GetApiRagChunkResponseSchema } from '@/generated/api-schemas'
+import {
+  GetApiRagChunkResponseSchema,
+  GetChatRagChunkResponseSchema,
+} from '@/generated/api-schemas'
 import type { RagSourceRef } from '@/stores/history'
 
 const props = withDefaults(
@@ -12,8 +15,10 @@ const props = withDefaults(
     sources: RagSourceRef[]
     showLibraryLink?: boolean
     loadPassage?: (chunkId: string) => Promise<string>
+    /** A chat shared with me: its passages come through the chat, not my library. */
+    sharedChatId?: number | null
   }>(),
-  { showLibraryLink: true, loadPassage: undefined }
+  { showLibraryLink: true, loadPassage: undefined, sharedChatId: null }
 )
 
 const { t } = useI18n()
@@ -34,10 +39,16 @@ const toggle = async (source: RagSourceRef) => {
   failed.value = false
   loading.value = true
   try {
+    const chunk = encodeURIComponent(source.chunkId)
     if (props.loadPassage) {
       passage.value = await props.loadPassage(source.chunkId)
+    } else if (props.sharedChatId) {
+      const data = await httpClient(`/api/v1/chats/${props.sharedChatId}/rag/chunks/${chunk}`, {
+        schema: GetChatRagChunkResponseSchema,
+      })
+      passage.value = data.text
     } else {
-      const data = await httpClient(`/api/v1/rag/chunks/${encodeURIComponent(source.chunkId)}`, {
+      const data = await httpClient(`/api/v1/rag/chunks/${chunk}`, {
         schema: GetApiRagChunkResponseSchema,
       })
       passage.value = data.text
@@ -79,7 +90,7 @@ const toggle = async (source: RagSourceRef) => {
             }}
           </button>
           <RouterLink
-            v-if="showLibraryLink && source.fileId > 0"
+            v-if="showLibraryLink && !sharedChatId && source.fileId > 0"
             :to="{ path: '/files', query: { file: String(source.fileId) } }"
             class="btn-secondary inline-flex items-center px-3 py-2 rounded-xl text-xs font-medium"
           >
