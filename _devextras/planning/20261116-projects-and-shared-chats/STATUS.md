@@ -72,9 +72,13 @@ to them.
   to the page with that number, in the stream (a number cut between two
   chunks is held back until it is decided), in the stored answer and in
   the answer of a `finish` call alike. An unknown number is dropped, so a
-  link can only name a page the run was given. `items[1]`, a Markdown
-  link, code and a `<use_tool>` block stay as written. A page linked
-  right before is not linked again. A JSON answer and a compaction get no
+  link can only name a page the run was given. A number right after a
+  word (`in 2026[1]`) is a source only when it names a page, so
+  `items[7]` stays; a Markdown link, code and a `<use_tool>` block stay
+  as written, and inline code ends with its line. A site linked
+  right before is not linked again, nor a page whose address the model
+  wrote itself on the same line; the model's own link or address right
+  after a mark, to the page it just linked, is dropped. A JSON answer and a compaction get no
   numbers.
 - `CitationLink`: the link text is the plain host name, the address is
   percent-encoded where Markdown would break; shared with Claude's

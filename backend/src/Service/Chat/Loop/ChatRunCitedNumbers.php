@@ -6,18 +6,24 @@ namespace App\Service\Chat\Loop;
 
 use App\AI\Stream\CitationLink;
 use App\AI\Tool\TextToolProtocol;
+use App\Service\Research\Run\Ledger\CanonicalUrl;
 
 /**
  * One answer of a model other than Claude, piece by piece as it streams,
  * with each source number `[n]` written as a link to its page
  * ({@see ChatRunNumberedSources}).
  *
- * `[3]`, `[3, 5]` and `[3][5]` are sources. Not a source: a number right
- * after a letter or a digit (`items[3]`), the text of a Markdown link
- * (`[3](…)`), and anything in code or in a tool block of a model that calls
- * tools through text. A number no tool of the run gave is left out, so the
- * fact keeps its words and has no link. A page linked right before, with no
- * word in between, is not linked again.
+ * `[3]`, `[3, 5]` and `[3][5]` are sources, also right after a word
+ * (`in 2026[3]`) when a number names a page of the run. Not a source: such a
+ * number after a word that names no page (`items[3]`), the text of a
+ * Markdown link (`[3](…)`), and anything in code or in a tool block of a
+ * model that calls tools through text. A number no tool of the run gave is
+ * left out, so the fact keeps its words and has no link. A site linked right
+ * before, with no word in between, is not linked again, as in Claude's
+ * citations: two pages of one site read as one stutter ("php.net php.net").
+ * Nor is a page whose address the model wrote itself on the same line, and
+ * a link or address of the model's own right after a mark, to a page the
+ * mark just linked, is dropped as Claude's copies are.
  *
  * Text that may still become a source number is held back until it is
  * decided; {@see self::end()} gives what is left.
@@ -30,6 +36,17 @@ final class ChatRunCitedNumbers
 
     private const FENCE = '```';
 
+    /** A link of the model's own, an address in angle brackets, a bare address. */
+    private const COPY_LINK = '/\A\[[^\]\n]{1,200}\]\(<?([^()\s<>]+)>?\)/';
+    private const COPY_AUTOLINK = '/\A<(https?:\/\/[^\s<>]+)>/';
+    private const COPY_BARE = '/\Ahttps?:\/\/[^\s()<>\[\]]+/';
+    /** Text that may still become one of them. */
+    private const COPY_START = '/\A(?:\[[^\]\n]{0,200}(?:\]\(?[^()\s]*)?|<[^\s<>]*|h(?:t(?:t(?:p(?:s?(?::(?:\/\/?)?)?)?)?)?)?|https?:\/\/[^\s()<>\[\]]*)\z/';
+    private const COPY_MAX_BYTES = 2048;
+
+    /** How much of the current line is kept to find an address the model wrote. */
+    private const LINE_BYTES = 4096;
+
     private string $pending = '';
     private bool $inFence = false;
     private bool $inCode = false;
@@ -41,8 +58,14 @@ final class ChatRunCitedNumbers
     /** The text shown last, to tell `items[3]` from a source. */
     private string $before = '';
 
-    /** @var list<string> the pages linked since the last word */
+    /** @var list<string> the sites linked since the last word */
     private array $linked = [];
+
+    /** The model's own text on the current line, to skip a page it already wrote out. */
+    private string $line = '';
+
+    /** @var list<string> the pages the last mark linked, while a copy of the model's own may follow */
+    private array $copies = [];
 
     /**
      * @param array<int, string> $pages number => the page's address
@@ -104,7 +127,7 @@ final class ChatRunCitedNumbers
             $step = match (true) {
                 $this->inTool => $this->through(TextToolProtocol::CLOSE, $final),
                 $this->inFence => $this->through(self::FENCE, $final),
-                $this->inCode => $this->through('`', $final),
+                $this->inCode => $this->code(),
                 default => $this->plain($final),
             };
             if (null === $step) {
@@ -135,8 +158,33 @@ final class ChatRunCitedNumbers
         return $length > 0 ? $this->take($length, false) : null;
     }
 
+    /**
+     * Inline code, shown as it is up to and with its closing backtick. It
+     * ends at the end of its line too, so a stray backtick does not keep
+     * the rest of the answer from its links.
+     */
+    private function code(): string
+    {
+        $at = strcspn($this->pending, "`\n");
+        if ($at < \strlen($this->pending)) {
+            $this->inCode = false;
+            ++$at;
+        }
+
+        return $this->take($at, false);
+    }
+
     private function plain(bool $final): ?string
     {
+        if ([] !== $this->copies) {
+            $copy = $this->copy($final);
+            if (null === $copy) {
+                return null;
+            }
+            if ($copy) {
+                return '';
+            }
+        }
         $at = strcspn($this->pending, '[`<');
         if ($at > 0) {
             return $this->take($at, true);
@@ -179,7 +227,8 @@ final class ChatRunCitedNumbers
             if ('' === $after && !$final) {
                 return null;
             }
-            if ('(' === $after || ('' === $this->spaces && 1 === preg_match('/[\p{L}\p{N}_]\z/u', $this->before))) {
+            $afterWord = '' === $this->spaces && 1 === preg_match('/[\p{L}\p{N}_]\z/u', $this->before);
+            if ('(' === $after || ($afterWord && !$this->namesAPage($m[1]))) {
                 return $this->take(\strlen($m[0]), true);
             }
             $this->pending = substr($rest, \strlen($m[0]));
@@ -197,14 +246,15 @@ final class ChatRunCitedNumbers
     private function links(string $numbers): string
     {
         $out = '';
-        foreach (preg_split('/\s*[,;]\s*/', trim($numbers)) ?: [] as $number) {
-            $url = $this->pages[(int) $number] ?? null;
+        foreach (self::numbers($numbers) as $number) {
+            $url = $this->pages[$number] ?? null;
             $site = null === $url ? null : CitationLink::site($url);
-            if (null === $url || null === $site || \in_array($url, $this->linked, true)) {
+            if (null === $url || null === $site || \in_array($site, $this->linked, true) || $this->wroteOut($url)) {
                 continue;
             }
-            $out .= ('' === $out && [] === $this->linked ? '' : ' ').CitationLink::markdown($site, $url);
-            $this->linked[] = $url;
+            $out .= ' '.CitationLink::markdown($site, $url);
+            $this->linked[] = $site;
+            $this->copies[] = $url;
         }
         if ('' === $out) {
             // The fact keeps its words; the space before the mark goes with it.
@@ -212,9 +262,93 @@ final class ChatRunCitedNumbers
 
             return '';
         }
+        // The first link takes the place of the space before the mark; a mark
+        // right after a word or a full stop gets one.
+        $spaces = $this->flushSpaces();
+        if ('' !== $spaces || '' === $this->before || 1 === preg_match('/\s\z/', $this->before)) {
+            $out = $spaces.substr($out, 1);
+        }
         $this->before = ')';
 
-        return $this->flushSpaces().$out;
+        return $out;
+    }
+
+    /**
+     * A link or an address of the model's own to a page the last mark linked,
+     * with the spaces before it: dropped. True when one was dropped, null
+     * while the text may still become one, false when it is none.
+     */
+    private function copy(bool $final): ?bool
+    {
+        $rest = ltrim($this->pending, " \t");
+        $lead = \strlen($this->pending) - \strlen($rest);
+        if (1 === preg_match(self::COPY_LINK, $rest, $m) || 1 === preg_match(self::COPY_AUTOLINK, $rest, $m)) {
+            $url = $m[1];
+            $length = \strlen($m[0]);
+        } elseif (1 === preg_match(self::COPY_BARE, $rest, $m) && ($final || \strlen($m[0]) < \strlen($rest))) {
+            // A full stop after the address ends the sentence; it is no part of it.
+            $url = rtrim($m[0], '.,;:!?');
+            $length = \strlen($url);
+        } elseif (!$final && ('' === $rest || (\strlen($rest) < self::COPY_MAX_BYTES && 1 === preg_match(self::COPY_START, $rest)))) {
+            return null;
+        } else {
+            $this->copies = [];
+
+            return false;
+        }
+        if (!$this->isCopy($url)) {
+            $this->copies = [];
+
+            return false;
+        }
+        $this->pending = substr($this->pending, $lead + $length);
+
+        return true;
+    }
+
+    private function isCopy(string $written): bool
+    {
+        $key = CanonicalUrl::key(rawurldecode($written));
+        foreach ($this->copies as $url) {
+            if ($written === $url || $written === CitationLink::target($url) || (null !== $key && $key === CanonicalUrl::key($url))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Whether the model's own text on this line holds the page's address already. */
+    private function wroteOut(string $url): bool
+    {
+        foreach (array_unique([$url, CitationLink::target($url)]) as $written) {
+            // The whole address, not the start of a longer one.
+            if (1 === preg_match('~'.preg_quote($written, '~').'(?![^\s)\]>"\'.,;:!?])~', $this->line)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Whether a number of the mark names a page the run can link. */
+    private function namesAPage(string $numbers): bool
+    {
+        foreach (self::numbers($numbers) as $number) {
+            if (null !== CitationLink::site($this->pages[$number] ?? '')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function numbers(string $numbers): array
+    {
+        return array_map('intval', preg_split('/\s*[,;]\s*/', trim($numbers)) ?: []);
     }
 
     /** The first bytes of the pending text, shown. */
@@ -222,6 +356,8 @@ final class ChatRunCitedNumbers
     {
         $text = substr($this->pending, 0, $length);
         $this->pending = substr($this->pending, $length);
+        $newline = strrpos($text, "\n");
+        $this->line = false === $newline ? substr($this->line.$text, -self::LINE_BYTES) : substr($text, $newline + 1);
         if (1 === preg_match('/[\p{L}\p{N}]/u', $text)) {
             $this->linked = [];
         }

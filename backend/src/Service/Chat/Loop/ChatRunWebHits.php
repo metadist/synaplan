@@ -23,16 +23,6 @@ final class ChatRunWebHits
     private const FETCHED = '/\ATitle: ([^\n]*)\nURL: (\S+)\n/';
 
     /**
-     * The hits of a search result, in their order.
-     *
-     * @return list<array{number: int, title: string, url: string, offset: int, length: int}> offset and length of the "[k] " label in bytes
-     */
-    public static function hits(string $content): array
-    {
-        return array_values(array_filter(self::labels($content), static fn (array $hit): bool => !$hit['ambiguous']));
-    }
-
-    /**
      * Every line that starts a hit, also one whose number starts another
      * hit as well ("ambiguous"): its label must not stay where a model reads it.
      *

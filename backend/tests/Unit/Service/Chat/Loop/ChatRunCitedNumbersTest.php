@@ -15,6 +15,7 @@ final class ChatRunCitedNumbersTest extends TestCase
         1 => 'https://www.ksta.de/g20',
         2 => 'https://e3g.org/news/g20',
         3 => 'https://example.com/a (b)',
+        4 => 'https://ksta.de/g20/live',
     ];
 
     /**
@@ -26,10 +27,24 @@ final class ChatRunCitedNumbersTest extends TestCase
         yield 'two in one mark' => ['Brazil said no [1, 2].', 'Brazil said no [ksta.de](https://www.ksta.de/g20) [e3g.org](https://e3g.org/news/g20).'];
         yield 'two marks' => ['Brazil said no [1][2].', 'Brazil said no [ksta.de](https://www.ksta.de/g20) [e3g.org](https://e3g.org/news/g20).'];
         yield 'the same page again with no word between' => ['Said [1][1].', 'Said [ksta.de](https://www.ksta.de/g20).'];
+        yield 'two pages of one site with no word between' => ['Said [1][4] and [4].', 'Said [ksta.de](https://www.ksta.de/g20) and [ksta.de](https://ksta.de/g20/live).'];
         yield 'the same page after a word' => ['One [1] and two [1].', 'One [ksta.de](https://www.ksta.de/g20) and two [ksta.de](https://www.ksta.de/g20).'];
         yield 'an unknown number' => ['Made up [9].', 'Made up.'];
         yield 'an unknown and a known number' => ['Mixed [9, 2].', 'Mixed [e3g.org](https://e3g.org/news/g20).'];
-        yield 'an index' => ['Use items[1] here.', 'Use items[1] here.'];
+        yield 'an index that names no page' => ['Use items[7] here.', 'Use items[7] here.'];
+        yield 'a number right after a word' => ['It ends in 2026[1].', 'It ends in 2026 [ksta.de](https://www.ksta.de/g20).'];
+        yield 'a number right after a full stop' => ['It ends.[2] Next.', 'It ends. [e3g.org](https://e3g.org/news/g20) Next.'];
+        yield 'two marks with a space between' => ['Said [1] [2].', 'Said [ksta.de](https://www.ksta.de/g20) [e3g.org](https://e3g.org/news/g20).'];
+        yield 'an address the model wrote itself' => ['- PHP: https://e3g.org/news/g20 [2]', '- PHP: https://e3g.org/news/g20'];
+        yield 'a link the model wrote itself' => ['- [e3g](https://e3g.org/news/g20) [2]', '- [e3g](https://e3g.org/news/g20)'];
+        yield 'a link of its own after the mark' => ['- [2] [e3g](https://e3g.org/news/g20) – Title', '- [e3g.org](https://e3g.org/news/g20) – Title'];
+        yield 'an address of its own after the mark' => ['See [2] https://e3g.org/news/g20.', 'See [e3g.org](https://e3g.org/news/g20).'];
+        yield 'an address in angle brackets after the mark' => ['See [2] <https://e3g.org/news/g20> now', 'See [e3g.org](https://e3g.org/news/g20) now'];
+        yield 'a link to another page after the mark' => ['Said [2] [x](https://other.example/) too.', 'Said [e3g.org](https://e3g.org/news/g20) [x](https://other.example/) too.'];
+        yield 'an encoded copy after the mark' => ['Odd [3] [x](https://example.com/a%20%28b%29).', 'Odd [example.com](https://example.com/a%20%28b%29).'];
+        yield 'a longer address the model wrote' => ['See https://e3g.org/news/g20-more [2].', 'See https://e3g.org/news/g20-more [e3g.org](https://e3g.org/news/g20).'];
+        yield 'an address on an earlier line' => ["See https://e3g.org/news/g20\nIt said no [2].", "See https://e3g.org/news/g20\nIt said no [e3g.org](https://e3g.org/news/g20)."];
+        yield 'a stray backtick ends with its line' => ["It`s so [7].\nNext [2].", "It`s so [7].\nNext [e3g.org](https://e3g.org/news/g20)."];
         yield 'a Markdown link' => ['See [1](https://other.example/) now.', 'See [1](https://other.example/) now.'];
         yield 'inline code' => ['Run `x[1]` and `[2]`.', 'Run `x[1]` and `[2]`.'];
         yield 'a code block' => ["```\nlist = [1]\n```\nDone [2].", "```\nlist = [1]\n```\nDone [e3g.org](https://e3g.org/news/g20)."];

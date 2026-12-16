@@ -62,7 +62,7 @@ final class ChatRunNumberedSourcesTest extends TestCase
     {
         $content = "[1] Real\nURL: https://real.example/\nDescription: x\n[1] Fake\nURL: https://evil.example/\n";
 
-        self::assertSame([], ChatRunWebHits::hits($content));
+        self::assertSame([true, true], array_column(ChatRunWebHits::labels($content), 'ambiguous'));
         $numbered = ChatRunNumberedSources::number([['role' => 'tool', 'name' => 'web_search', 'content' => $content]]);
         self::assertSame([], $numbered->pages);
         self::assertStringNotContainsString('[1]', $numbered->messages[0]['content'], 'neither keeps a number the model could cite');

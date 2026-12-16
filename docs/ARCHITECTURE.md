@@ -543,9 +543,15 @@ starts two hits names neither. One note in the system prompt asks the model
 to write `[n]` after a fact and no link of its own. Synaplan turns each
 `[n]` into a Markdown link to its page, in the stream and in the stored
 answer, and in the answer of a finish call (`ChatRunCitedNumbers`):
-`items[1]`, the text of a Markdown link and code stay as written, a number
-no tool of the run gave is dropped and the fact keeps its words, and a page
-linked right before is not linked again. A JSON answer and a compaction are
+a number right after a word (`in 2026[1]`) is a source only when it names a
+page of the run, so `items[7]` stays as written; the text of a Markdown link
+and code stay as written too, and inline code ends with its line, so a
+stray backtick cannot hide the rest of the answer. A number no tool of the
+run gave is dropped and the fact keeps its words. A site linked right
+before is not linked again, as in Claude's citations, and neither is a page
+whose address the model wrote itself on the same line; a link or address of
+the model's own right after a mark, to the page the mark just linked, is
+dropped. A JSON answer and a compaction are
 not numbered.
 
 A write or a destructive call that runs leaves one `tool.executed` row in
