@@ -65,9 +65,11 @@ to them.
   on the walk: a dev or CI stack loads fixtures after the migrations, the
   fixtures purge `BCONFIG`, and no seeder put the row back, so the loop was
   off there after the migration. The first Playwright run of this step was
-  green for that reason and proved nothing. PJ53 has the same gap for
-  `PROJECTS.ENABLED` and `FILES.MAIL_ENABLED`: on a dev stack without the
-  variable projects are off. Not fixed here.
+  green for that reason and proved nothing.
+- `ProjectsConfigSeeder`: PJ53 had the same gap for `PROJECTS.ENABLED` and
+  `FILES.MAIL_ENABLED`; on a dev stack without the variable projects were
+  off. The seeder inserts both as 1 where they are missing (owner,
+  2026-12-16: same pull request).
 - `docs/CONFIGURATION.md` names `LOOP_ENABLED`; the projects defaults in
   `CONFIGURATION.md`, `PROJECTS.md` and `FEATURE_FLAGS.md` say "on".
 - `multitask.spec.ts`: with the loop on, a web chat turn never reaches the
@@ -92,10 +94,12 @@ level, Claude Sonnet 5, row `LOOP.ENABLED` = 1, no variable):
 | "Write this as a Word file" in the same chat | a run, `Buchpreis 2025.docx` in the answer |
 | Reload | both answers, the run lines and the file are still there |
 | Incognito chat, web question | a run, answer with linked sources |
+| Both project rows deleted, `app:seed` | `projects` 2 inserted; "Projects" is in the sidebar |
+| New project, a chat in it | the project page opens; the chat answers and the composer names the project |
 
 **Not walked:** `LOOP_ENABLED=0` and `admins` on a running stack (the
 migration test covers the three values), a guest, pictures, films and
-speech, a project chat (projects are off on a dev stack, see above).
+speech, files in a project chat.
 
 **Production:** the nodes run `LOOP_ENABLED=admins`; nothing changes there
 until the variable is removed, and it must stay until this step is rolled
