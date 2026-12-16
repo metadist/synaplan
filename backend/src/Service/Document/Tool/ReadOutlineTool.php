@@ -56,6 +56,9 @@ final class ReadOutlineTool extends AbstractDocumentTool
                 $shown = [];
                 foreach (array_slice($rows, $row, null, true) as $index => $line) {
                     $left -= self::size($line);
+                    if ($left < 0 && [] === $shown && [] !== $outline) {
+                        return $this->part($outline, $number, $index);
+                    }
                     if ($left < 0 && [] !== $shown) {
                         $outline[] = $entry + ['preview' => implode("\n", $shown)];
 

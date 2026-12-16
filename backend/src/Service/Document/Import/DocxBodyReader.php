@@ -22,6 +22,9 @@ final class DocxBodyReader
     /** Word has no table with more columns. */
     private const MAX_COLUMNS = 63;
 
+    /** Word's own style ids, for a file without a styles part. */
+    private const DEFAULT_HEADINGS = ['Title' => 1, 'Heading1' => 1, 'Heading2' => 2, 'Heading3' => 3, 'Heading4' => 4, 'Heading5' => 5, 'Heading6' => 6];
+
     /** Text that tracked changes took out, and parts that are no text of the document. */
     private const SKIPPED = ['del', 'moveFrom', 'instrText', 'delText', 'delInstrText', 'pPr', 'rPr', 'sdtPr', 'sdtEndPr', 'tblPr', 'tblPrEx', 'tblGrid', 'trPr', 'tcPr', 'rt', 'footnoteRef', 'Fallback'];
 
@@ -33,6 +36,9 @@ final class DocxBodyReader
 
     /** @var list<WordBlock> */
     private array $blocks = [];
+
+    /** Set when a table of contents has no end: its lines are then read as text. */
+    private bool $contentsAsText = false;
 
     /**
      * @return list<WordBlock>
@@ -56,12 +62,23 @@ final class DocxBodyReader
         if (null === $body) {
             throw new \RuntimeException('Document has no readable body');
         }
-        $this->headings = null === $styles ? [] : $this->headingStyles($styles);
+        $this->headings = null === $styles ? self::DEFAULT_HEADINGS : $this->headingStyles($styles);
+        $this->contentsAsText = false;
+        $this->readBody($body);
+        if (\in_array('contents', array_column($this->fields, 'state'), true)) {
+            // A damaged table of contents would hide the rest of the file.
+            $this->contentsAsText = true;
+            $this->readBody($body);
+        }
+
+        return $this->blocks;
+    }
+
+    private function readBody(\DOMElement $body): void
+    {
         $this->fields = [];
         $this->blocks = [];
         $this->readBlocks($body);
-
-        return $this->blocks;
     }
 
     private function readBlocks(\DOMElement $container): void
@@ -79,13 +96,8 @@ final class DocxBodyReader
     private function readParagraph(\DOMElement $paragraph): void
     {
         $level = $this->headings[$this->value($this->child($this->child($paragraph, 'pPr'), 'pStyle'))] ?? null;
-        if (null !== $level) {
-            // A table of contents without its end must not swallow the document.
-            $this->fields = [];
-        }
         $boxes = [];
-        $parts = explode("\f", $this->text($paragraph, $boxes));
-        $this->fields = array_values(array_filter($this->fields, static fn (array $field): bool => 'code' !== $field['state']));
+        $parts = explode("\f", $this->paragraphText($paragraph, $boxes));
         foreach ($parts as $i => $text) {
             if ($i > 0) {
                 $this->add(WordBlock::TYPE_PAGE_BREAK);
@@ -183,7 +195,7 @@ final class DocxBodyReader
                 array_push($lines, ...array_map(static fn (array $cells): string => implode(', ', $cells), $this->rows($element)));
             } elseif ('p' === $element->localName) {
                 $boxes = [];
-                $lines[] = trim(str_replace("\f", "\n", $this->text($element, $boxes)));
+                $lines[] = trim(str_replace("\f", "\n", $this->paragraphText($element, $boxes)));
                 foreach ($boxes as $box) {
                     array_push($lines, ...$this->lines($box));
                 }
@@ -193,6 +205,20 @@ final class DocxBodyReader
         }
 
         return array_values(array_filter($lines, static fn (string $line): bool => '' !== $line));
+    }
+
+    /**
+     * A field whose code runs past its paragraph has lost its marks, so it
+     * hides nothing after it.
+     *
+     * @param list<\DOMElement> $boxes
+     */
+    private function paragraphText(\DOMElement $paragraph, array &$boxes): string
+    {
+        $text = $this->text($paragraph, $boxes);
+        $this->fields = array_values(array_filter($this->fields, static fn (array $field): bool => 'code' !== $field['state']));
+
+        return $text;
     }
 
     /**
@@ -239,7 +265,7 @@ final class DocxBodyReader
             $this->fields[] = ['code' => '', 'state' => 'code'];
         } elseif ('separate' === $type && null !== $last) {
             // Word builds a table of contents from the headings, its lines are no text.
-            $isContents = 1 === preg_match('/^\s*TOC\b/', $this->fields[$last]['code']);
+            $isContents = !$this->contentsAsText && 1 === preg_match('/^\s*TOC\b/', $this->fields[$last]['code']);
             $this->fields[$last]['state'] = $isContents ? 'contents' : 'text';
             if ($isContents) {
                 $this->add(WordBlock::TYPE_TOC);

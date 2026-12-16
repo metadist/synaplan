@@ -69,7 +69,7 @@ final class DocumentTextProjector
     private static function table(array $rows): string
     {
         $lines = [];
-        $columns = max(0, ...array_map(count(...), $rows));
+        $columns = max([0, ...array_map(count(...), $rows)]);
         foreach ($rows as $number => $row) {
             $cells = array_map(static fn (mixed $cell): string => str_replace(["\n", '|'], [' ', '\\|'], is_scalar($cell) ? (string) $cell : ''), array_pad($row, $columns, ''));
             $lines[] = '| '.implode(' | ', $cells).' |';

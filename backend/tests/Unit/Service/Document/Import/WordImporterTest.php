@@ -169,6 +169,35 @@ final class WordImporterTest extends TestCase
         self::assertSame(array_map(static fn (int $row): string => $row.': Item '.$row.' | '.str_repeat('x', 60), range(0, 299)), $lines);
     }
 
+    /** A long row is shown in short, so it fills no part and hides no block after it. */
+    public function testLongRowsDoNotOverflowTheOutline(): void
+    {
+        $blocks = [];
+        for ($i = 0; $i < 50; ++$i) {
+            $blocks[] = new WordBlock('p'.$i, WordBlock::TYPE_PARAGRAPH, ['text' => str_repeat('x', 200)]);
+        }
+        $blocks[] = new WordBlock('wide', WordBlock::TYPE_TABLE, ['rows' => [[str_repeat('a', 2_400)], [str_repeat('b', 20_000)]]]);
+        $blocks[] = new WordBlock('last', WordBlock::TYPE_PARAGRAPH, ['text' => 'The end']);
+        $session = new DocumentSession(new WordModel($blocks));
+
+        $seen = [];
+        $input = [];
+        for ($part = 0; $part < 10 && null !== $input; ++$part) {
+            $result = (new ReadOutlineTool())->execute($session, $input)->message;
+            self::assertSame($result, ToolLimits::clamp($result), 'nothing is cut off');
+            $entries = json_decode($result, true);
+            $input = $entries[array_key_last($entries)]['more'] ?? null;
+            array_push($seen, ...array_filter(array_column($entries, 'id')));
+        }
+
+        self::assertSame(array_column($blocks, 'id'), array_values(array_unique($seen)));
+    }
+
+    public function testATableWithoutRowsIsProjected(): void
+    {
+        self::assertSame('', trim((new DocumentTextProjector())->project(new WordModel([new WordBlock('t', WordBlock::TYPE_TABLE, ['rows' => []])]))));
+    }
+
     /** In a later turn the model has only this text of the file. Loose rows came back as paragraphs. */
     public function testTheTextOfTheFileKeepsTheTableATable(): void
     {

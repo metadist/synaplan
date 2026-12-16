@@ -120,6 +120,37 @@ final class DocxBodyReaderTest extends TestCase
         self::assertSame([['paragraph', ['text' => 'Still here']]], $this->read($open.'<w:p>'.self::textRun('Still here').'</w:p>'));
     }
 
+    /** A table of contents without its end: its lines come as text, and nothing after it is lost. */
+    public function testATableOfContentsWithoutItsEndHidesNothing(): void
+    {
+        $contents = '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> TOC \o "1-3" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'.self::textRun('Scope 2').'</w:p>';
+        $table = '<w:tbl><w:tr><w:tc><w:p>'.self::textRun('Cell').'</w:p></w:tc></w:tr></w:tbl>';
+
+        self::assertSame(
+            [['paragraph', ['text' => 'Scope 2']], ['paragraph', ['text' => 'After it']], ['table', ['rows' => [['Cell']]]]],
+            $this->read($contents.'<w:p>'.self::textRun('After it').'</w:p>'.$table),
+        );
+    }
+
+    public function testAFieldWithoutAnEndInACellHidesNothingAfterIt(): void
+    {
+        $open = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r>';
+        $table = '<w:tbl><w:tr><w:tc><w:p>'.self::textRun('One').$open.'</w:p></w:tc><w:tc><w:p>'.self::textRun('Two').'</w:p></w:tc></w:tr></w:tbl>';
+
+        self::assertSame(
+            [['table', ['rows' => [['One', 'Two']]]], ['paragraph', ['text' => 'After']]],
+            $this->read($table.'<w:p>'.self::textRun('After').'</w:p>'),
+        );
+    }
+
+    public function testWithoutAStylesPartWordsOwnHeadingIdsCount(): void
+    {
+        self::assertSame(
+            [['heading', ['text' => 'Scope', 'level' => 2]], ['paragraph', ['text' => 'Text']]],
+            $this->read('<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr>'.self::textRun('Scope').'</w:p><w:p>'.self::textRun('Text').'</w:p>', null),
+        );
+    }
+
     private static function textRun(string $text): string
     {
         return '<w:r><w:t xml:space="preserve">'.$text.'</w:t></w:r>';
@@ -128,12 +159,14 @@ final class DocxBodyReaderTest extends TestCase
     /**
      * @return list<array{string, array<string, mixed>}>
      */
-    private function read(string $body, string $styles = ''): array
+    private function read(string $body, ?string $styles = ''): array
     {
         $zip = new \ZipArchive();
         $zip->open($this->path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
         $zip->addFromString('word/document.xml', '<?xml version="1.0"?><w:document '.self::NAMESPACES.'><w:body>'.$body.'<w:sectPr/></w:body></w:document>');
-        $zip->addFromString('word/styles.xml', '<?xml version="1.0"?><w:styles '.self::NAMESPACES.'>'.$styles.'</w:styles>');
+        if (null !== $styles) {
+            $zip->addFromString('word/styles.xml', '<?xml version="1.0"?><w:styles '.self::NAMESPACES.'>'.$styles.'</w:styles>');
+        }
         $zip->close();
 
         return array_map(static fn (WordBlock $block): array => [$block->type, $block->payload], (new DocxBodyReader())->read($this->path));

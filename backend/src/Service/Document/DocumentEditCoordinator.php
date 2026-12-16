@@ -37,6 +37,9 @@ final readonly class DocumentEditCoordinator
     /** Characters of the open file an edit of a named file shows its editor. */
     private const OPEN_FILE_CHARS = 24_000;
     private const BLOCK_CHARS = 400;
+
+    /** Rows of a table in the open file; the blocks after a big table keep their ids in view. */
+    private const TABLE_ROWS = 30;
     private const EXPLANATION_CHARS = 600;
 
     public function __construct(
@@ -232,6 +235,9 @@ final readonly class DocumentEditCoordinator
         $lines = [];
         foreach ($model->blocks as $block) {
             $rows = $block->shownRows();
+            if (null !== $rows && \count($rows) > self::TABLE_ROWS) {
+                $rows = [...\array_slice($rows, 0, self::TABLE_ROWS), sprintf('… %d more rows, read_outline shows them', \count($rows) - self::TABLE_ROWS)];
+            }
             $lines[] = sprintf('[%s] %s:%s', $block->id, $block->type, null === $rows
                 ? ' '.mb_substr((string) ($block->payload['text'] ?? ''), 0, self::BLOCK_CHARS)
                 : "\n".implode("\n", $rows));

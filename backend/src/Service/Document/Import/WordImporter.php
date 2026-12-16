@@ -18,7 +18,7 @@ final class WordImporter
     {
         return [
             'model' => new WordModel((new DocxBodyReader())->read($absolutePath)),
-            'report' => ImportFidelityReport::lossy(['Images, headers, footers, notes and most styles are not imported.']),
+            'report' => ImportFidelityReport::lossy(['Images, headers, footers, notes, hidden text and most styles are not imported.']),
         ];
     }
 }
