@@ -247,9 +247,9 @@ final class MediaJobMessageSyncTest extends TestCase
     }
 
     /**
-     * Pictures, films and speech of a chat run and every detached job reach
-     * Files here. Without the provider and the model, Files read "Made by AI
-     * generated" and the AI mark signed with the word "model".
+     * Pictures, films and speech that a media job makes reach Files here.
+     * Without the provider and the model, Files read "Made by AI generated"
+     * and the AI mark signed with the word "model".
      */
     public function testAJobsFileNamesTheProviderAndTheModelThatMadeIt(): void
     {
@@ -261,6 +261,38 @@ final class MediaJobMessageSyncTest extends TestCase
         $job = $this->completedJob(MediaJob::TYPE_IMAGE, 'a fox')->setProvider('openai')->setModel('gpt-image-1');
         $this->sync->syncTerminalState($job);
 
+        self::assertSame('openai', $captured['provider']);
+        self::assertSame('openai gpt-image-1', $captured['model']);
+    }
+
+    public function testWhatTheWorkerRanWinsOverWhatTheJobAskedFor(): void
+    {
+        $captured = [];
+        $this->fileRegistrar->method('register')->willReturnCallback($this->captureRegisterArgs($captured));
+
+        // A detached job of a retired model asks for no provider; the worker
+        // renders with the default and reports what ran.
+        $job = $this->completedJob(MediaJob::TYPE_IMAGE, 'a fox')->setProvider('')->setModel('dall-e-2');
+        $job->setResult(['file' => ['url' => '/api/v1/files/uploads/7/2026/07/fox.png', 'type' => 'image'], 'provider' => 'openai', 'model' => 'gpt-image-1']);
+        $this->sync->syncTerminalState($job);
+
+        self::assertSame('openai', $captured['provider']);
+        self::assertSame('openai gpt-image-1', $captured['model']);
+    }
+
+    public function testAnIncognitoRunsFileNamesTheModelAndStaysEphemeral(): void
+    {
+        $captured = [];
+        $this->fileRegistrar->expects(self::once())->method('register')->willReturnCallback($this->captureRegisterArgs($captured));
+
+        $job = $this->runJob(MediaJob::STATUS_COMPLETED)
+            ->setOptions([MediaJob::OPT_CHAT_RUN => ['run' => 'run-1', 'message' => 0, 'incognito' => true]])
+            ->setProvider('openai')
+            ->setModel('gpt-image-1');
+        $this->sync->syncTerminalState($job);
+
+        self::assertTrue($captured['ephemeral']);
+        self::assertNull($captured['messageId']);
         self::assertSame('openai', $captured['provider']);
         self::assertSame('openai gpt-image-1', $captured['model']);
     }
@@ -411,7 +443,7 @@ final class MediaJobMessageSyncTest extends TestCase
             ?string $fileText = null,
             ?string $model = null,
         ) use (&$captured): File {
-            $captured = compact('userId', 'relativePath', 'type', 'messageId', 'provider', 'fileText', 'model');
+            $captured = compact('userId', 'relativePath', 'type', 'messageId', 'provider', 'ephemeral', 'fileText', 'model');
 
             return new File();
         };

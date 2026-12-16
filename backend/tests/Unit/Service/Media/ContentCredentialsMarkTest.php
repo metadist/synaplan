@@ -79,13 +79,13 @@ final class ContentCredentialsMarkTest extends TestCase
         self::assertSame(strlen($stored), $file->getFileSize());
     }
 
-    public function testTheModelLabelNamesTheProviderOnceAndNeverReadsEmpty(): void
+    public function testTheModelLabelNamesTheProviderOnce(): void
     {
         self::assertSame('openai gpt-image-1', ContentCredentialsMark::modelLabel('openai', 'gpt-image-1'));
         self::assertSame('google/veo-3', ContentCredentialsMark::modelLabel('Google', 'google/veo-3'), 'a name that already says the provider is not doubled');
         self::assertSame('openai', ContentCredentialsMark::modelLabel(' openai ', null));
         self::assertSame('gpt-image-1', ContentCredentialsMark::modelLabel(null, 'gpt-image-1'));
-        self::assertSame('', ContentCredentialsMark::modelLabel(null, ' '));
+        self::assertSame('', ContentCredentialsMark::modelLabel(null, ' '), 'nothing known names nothing; the caller falls back');
     }
 
     public function testReSignPassesParentWhenTheModelLabelIsRefined(): void

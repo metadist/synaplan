@@ -480,7 +480,7 @@ final readonly class MediaJobMessageSync
         if (null === $relativePath) {
             return;
         }
-        $file = $this->fileRegistrar->register($job->getUserId(), $relativePath, $job->getType(), null, self::provider($job), true, self::spokenText($job), self::model($job));
+        $file = $this->fileRegistrar->register($job->getUserId(), $relativePath, $job->getType(), provider: self::provider($job), ephemeral: true, fileText: self::spokenText($job), model: self::model($job));
         if (null === $file) {
             return;
         }
@@ -578,12 +578,13 @@ final readonly class MediaJobMessageSync
         return $relativePath;
     }
 
-    /** The provider that made the job's file, or null when the job never learned it. */
+    /**
+     * The provider that made the job's file: what the worker reports it ran,
+     * else what the job asked for; null when neither is known.
+     */
     private static function provider(MediaJob $job): ?string
     {
-        $provider = trim($job->getProvider());
-
-        return '' === $provider || 'unknown' === $provider ? null : $provider;
+        return self::known($job->getResult()['provider'] ?? null) ?? self::known($job->getProvider());
     }
 
     /**
@@ -592,9 +593,17 @@ final readonly class MediaJobMessageSync
      */
     private static function model(MediaJob $job): ?string
     {
-        $label = ContentCredentialsMark::modelLabel(self::provider($job), $job->getModel());
+        $name = self::known($job->getResult()['model'] ?? null) ?? self::known($job->getModel());
 
-        return '' === $label ? null : $label;
+        return self::known(ContentCredentialsMark::modelLabel(self::provider($job), $name));
+    }
+
+    /** A name the job really knows; the job default "unknown" is none. */
+    private static function known(mixed $name): ?string
+    {
+        $name = \is_string($name) ? trim($name) : '';
+
+        return '' === $name || 'unknown' === strtolower($name) ? null : $name;
     }
 
     /**
