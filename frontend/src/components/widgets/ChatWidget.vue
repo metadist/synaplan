@@ -743,8 +743,6 @@ const props = withDefaults(defineProps<Props>(), {
   hideButton: false,
   fullscreenMode: false,
   allowFullscreen: false,
-  externalUserId: undefined,
-  externalUserIdSignature: undefined,
   privacyPolicyUrl: undefined,
   disclosureCompany: undefined,
   sessionMode: 'browser',
