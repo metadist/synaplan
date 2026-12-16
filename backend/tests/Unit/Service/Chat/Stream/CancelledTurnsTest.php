@@ -10,6 +10,8 @@ use App\Entity\User;
 use App\Service\Chat\Stream\CancelledTurns;
 use App\Service\Media\MediaCancellationStore;
 use App\Service\RateLimitService;
+use App\Service\Usage\LegacyUsageWriter;
+use App\Service\Usage\RecordedUsage;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 use PHPUnit\Framework\TestCase;
@@ -60,7 +62,38 @@ final class CancelledTurnsTest extends TestCase
         self::assertSame('OUT', $reply->getDirection());
     }
 
-    private function turns(Message $incoming): CancelledTurns
+    /**
+     * The stream that stopped bills the model call itself. The row written
+     * here is only the message allowance, as for a finished turn: no model,
+     * no tokens, so the stopped call is not billed twice.
+     */
+    public function testTheStoppedTurnRowIsOnlyTheAllowance(): void
+    {
+        LegacyUsageWriter::bind(null);
+        $incoming = $this->incoming()->setMeta('ai_chat_model_id', '464');
+        $limits = $this->createMock(RateLimitService::class);
+        $limits->expects($this->once())->method('recordUsage')->with(
+            $this->anything(),
+            'MESSAGES',
+            $this->callback(static function (array $metadata): bool {
+                return null === $metadata['model_id']
+                    && '' === $metadata['provider']
+                    && [] === $metadata['usage']
+                    && '' === $metadata['input_text']
+                    && '' === $metadata['response_text']
+                    && 'cancelled' === $metadata['status']
+                    && self::CHAT_ID === $metadata['chat_id'];
+            }),
+        )->willReturn(new RecordedUsage('0.000000', '0.000000', 0, 0, 0));
+
+        $this->turns($incoming, $limits)->saveReply($this->user(), [
+            'trackId' => self::TRACK_ID,
+            'chatId' => self::CHAT_ID,
+            'content' => 'Half an answer',
+        ]);
+    }
+
+    private function turns(Message $incoming, ?RateLimitService $limits = null): CancelledTurns
     {
         $chat = $this->createStub(Chat::class);
         $chat->method('getUserId')->willReturn(self::USER_ID);
@@ -81,7 +114,7 @@ final class CancelledTurnsTest extends TestCase
 
         return new CancelledTurns(
             $em,
-            $this->createStub(RateLimitService::class),
+            $limits ?? $this->createStub(RateLimitService::class),
             $this->createStub(MediaCancellationStore::class),
             new NullLogger(),
         );

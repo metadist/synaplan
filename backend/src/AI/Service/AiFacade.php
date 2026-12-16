@@ -381,6 +381,7 @@ class AiFacade
                 $answer,
             )->value;
         } catch (ProviderException|StreamCancelledException $e) {
+            $this->usageMeter?->recordStopped($e, $call, $answer, $billTo);
             throw $e;
         } catch (\Exception $e) {
             $this->logger->error('🔴 AiFacade: Chat stream failed', [
