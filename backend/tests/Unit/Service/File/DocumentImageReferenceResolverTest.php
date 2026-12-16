@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\FileRepository;
+use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
 use App\Service\Document\Tool\DocumentFileAccess;
 use App\Service\File\ConversationFileCatalog;
@@ -130,6 +131,7 @@ class DocumentImageReferenceResolverTest extends TestCase
             $repository,
             new DocumentImageCatalog($catalog),
             new DocumentFileAccess($repository, $users, $catalog),
+            $this->createStub(MessageRepository::class),
             new NullLogger(),
         );
     }

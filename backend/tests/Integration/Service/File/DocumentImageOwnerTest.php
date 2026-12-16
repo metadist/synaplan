@@ -52,6 +52,20 @@ final class DocumentImageOwnerTest extends KernelTestCase
         self::assertSame(['own'], $this->placed($this->message($own), ['own' => $this->image($own), 'other' => $this->image($other)]));
     }
 
+    /** A planned step writes from a copy of the message without its chat, as `DocumentGenerationRunner` makes it. */
+    public function testAGuestStepOfAPlannedTurnKeepsTheImagesOfTheConversation(): void
+    {
+        $guests = static::getContainer()->get(GuestSessionService::class)->getProcessingUser();
+        self::assertInstanceOf(User::class, $guests);
+        $own = $this->chat($guests, 'web');
+        $images = ['own' => $this->image($own), 'other' => $this->image($this->chat($guests, 'web'))];
+        $step = (new Message())->setUserId((int) $guests->getId())->setText('Write a document with the picture');
+        (new \ReflectionProperty(Message::class, 'id'))->setValue($step, $this->message($own)->getId());
+
+        self::assertSame(['own'], $this->placed($step, $images));
+        self::assertSame([], $this->placed((new Message())->setUserId((int) $guests->getId()), $images), 'a copy without an id names no conversation');
+    }
+
     public function testAWidgetVisitorPlacesOnlyImagesOfTheOwnConversation(): void
     {
         $owner = $this->person();
