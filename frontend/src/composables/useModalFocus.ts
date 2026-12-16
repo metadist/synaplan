@@ -3,14 +3,23 @@ import { nextTick, onBeforeUnmount, watch, type Ref } from 'vue'
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+export interface ModalFocusOptions {
+  /** True while another modal sits on top of this one and owns the keyboard. */
+  paused?: () => boolean
+}
+
 /**
  * Keeps Tab and Shift+Tab inside an open modal panel, calls `onEscape` on
  * Escape, and gives focus back to the control that opened the modal.
+ *
+ * A key that something else already handled (`defaultPrevented`: an open
+ * menu, a dialog on top) is left alone, so Escape closes one layer at a time.
  */
 export function useModalFocus(
   panel: Ref<HTMLElement | null>,
   open: Ref<boolean>,
-  onEscape: () => void
+  onEscape: () => void,
+  options: ModalFocusOptions = {}
 ) {
   let opener: HTMLElement | null = null
 
@@ -19,6 +28,7 @@ export function useModalFocus(
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (event.defaultPrevented || options.paused?.()) return
     if (event.key === 'Escape') {
       event.preventDefault()
       onEscape()
