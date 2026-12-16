@@ -351,3 +351,41 @@ describe('ShareDialog', () => {
     wrapper.unmount()
   })
 })
+
+describe('ShareDialog keyboard', () => {
+  const escape = (defaultPrevented = false) => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+    if (defaultPrevented) event.preventDefault()
+    document.dispatchEvent(event)
+  }
+
+  it('closes on Escape', async () => {
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    escape()
+
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('stays open when a dialog above it already took the Escape', async () => {
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    escape(true)
+
+    expect(wrapper.emitted('close')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('ignores Escape while closed', async () => {
+    const wrapper = mountDialog({ isOpen: false })
+    await flushPromises()
+
+    escape()
+
+    expect(wrapper.emitted('close')).toBeUndefined()
+    wrapper.unmount()
+  })
+})
