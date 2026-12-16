@@ -42,13 +42,24 @@ final class TaskPlanTest extends TestCase
     {
         $written = ['path' => '/api/v1/files/uploads/a.png', 'local_path' => 'a.png', 'type' => 'image'];
         $node = $this->node($capability, [
-            $key => [$written, '$n1.file', [$written], ['local_path' => 'b.png']],
+            $key => [$written, '$n1.file', [$written], ['local_path' => '$n1.text'], ['path' => ['path' => 'b.png']]],
             'single' => $written,
-            'nested' => ['file' => $written, 'note' => 'keep'],
             'text' => 'The path is a.png',
         ]);
 
-        self::assertSame([$key => ['$n1.file', []], 'nested' => ['note' => 'keep'], 'text' => 'The path is a.png'], $node->inputs);
+        // The emptied entries stay: a step must not take them for "no file was named".
+        self::assertSame([
+            $key => [['type' => 'image'], '$n1.file', [['type' => 'image']], [], []],
+            'single' => ['type' => 'image'],
+            'text' => 'The path is a.png',
+        ], $node->inputs);
+    }
+
+    public function testAReferenceWrappedInAnEntryStillHandsOverTheFile(): void
+    {
+        $inputs = ['file' => ['path' => '$n1.file'], 'files' => [['local_path' => '$message.files'], ['path' => '$n1.files']]];
+
+        self::assertSame($inputs, $this->node('file_analysis', $inputs)->inputs);
     }
 
     /**
@@ -61,6 +72,7 @@ final class TaskPlanTest extends TestCase
         yield 'an email' => ['email_me', 'attachments'];
         yield 'reading a file' => ['file_analysis', 'files'];
         yield 'changing a picture' => ['image_generation', 'image'];
+        yield 'merging documents' => ['document_combine', 'files'];
     }
 
     public function testAPathInTheArgumentsForAnotherSystemStays(): void

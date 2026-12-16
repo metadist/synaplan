@@ -7,9 +7,9 @@ namespace App\Service\Multitask\Plan;
 /**
  * A written plan, from the model or from a saved task, names a file only by a
  * reference such as `$n1.file` or `$message.files`. The description behind it,
- * with the path of the file, comes from the step that made the file. One that
- * is written into the plan itself is dropped, because no later step can tell
- * the two apart.
+ * with the path of the file, comes from the step that made the file. A path
+ * that is written into the plan itself is dropped, because no later step can
+ * tell the two apart.
  */
 final class PlanFileReferences
 {
@@ -37,14 +37,8 @@ final class PlanFileReferences
         if (in_array($capability, self::ARGUMENT_STEPS, true)) {
             return $inputs;
         }
-        $kept = [];
-        foreach ($inputs as $key => $value) {
-            if (!self::describesAFile($value)) {
-                $kept[$key] = is_array($value) ? self::withoutDescriptions($value) : $value;
-            }
-        }
 
-        return $kept;
+        return array_map(static fn (mixed $value): mixed => is_array($value) ? self::withoutWrittenPaths($value) : $value, $inputs);
     }
 
     /**
@@ -58,24 +52,29 @@ final class PlanFileReferences
     }
 
     /**
+     * The rest of the entry stays, so a step that was asked for a certain file
+     * says that it is missing instead of picking another one.
+     *
      * @param array<mixed> $value
      *
      * @return array<mixed>
      */
-    private static function withoutDescriptions(array $value): array
+    private static function withoutWrittenPaths(array $value): array
     {
         $kept = [];
         foreach ($value as $key => $item) {
-            if (!self::describesAFile($item)) {
-                $kept[$key] = is_array($item) ? self::withoutDescriptions($item) : $item;
+            if (in_array($key, self::FILE_KEYS, true) && !self::isFileReference($item)) {
+                continue;
             }
+            $kept[$key] = is_array($item) ? self::withoutWrittenPaths($item) : $item;
         }
 
-        return array_is_list($value) ? array_values($kept) : $kept;
+        return $kept;
     }
 
-    private static function describesAFile(mixed $value): bool
+    /** `{"path": "$n1.file"}` still hands over what the step before made. */
+    private static function isFileReference(mixed $value): bool
     {
-        return is_array($value) && [] !== array_intersect_key($value, array_flip(self::FILE_KEYS));
+        return is_string($value) && 1 === preg_match('/^\$(?:message\.files|[A-Za-z0-9_]+\.files?)$/D', $value);
     }
 }
