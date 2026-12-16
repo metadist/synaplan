@@ -276,7 +276,7 @@ final class WebFetchToolTest extends TestCase
         $pages = $this->createMock(UrlContentService::class);
         $pages->expects($this->once())
             ->method('fetchForReading')
-            ->with('https://example.com/ok')
+            ->with('https://example.com/ok', \PHP_INT_MAX)
             ->willReturn($this->page('https://example.com/ok', 'Ok.'));
 
         $tool = $this->tool($pages);

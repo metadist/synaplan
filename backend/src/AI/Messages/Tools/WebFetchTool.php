@@ -42,6 +42,13 @@ final readonly class WebFetchTool
 
     public const PAGE_LIMIT_MESSAGE = 'Page limit for this message reached. Answer from the pages you already read.';
 
+    /**
+     * The reader returns all the text of the page (its own response limit
+     * still applies), so the focus picks from the whole page and a page that
+     * fits its room is whole, not the first part of it.
+     */
+    private const WHOLE_PAGE = \PHP_INT_MAX;
+
     public function __construct(
         private UrlContentService $pages,
         private ContextCondenser $condenser,
@@ -95,7 +102,7 @@ final readonly class WebFetchTool
         }
 
         try {
-            $page = $this->pages->fetchForReading($url);
+            $page = $this->pages->fetchForReading($url, self::WHOLE_PAGE);
         } catch (\Throwable $e) {
             $this->logger->warning('WebFetchTool: read failed', [
                 'url' => FileHelper::redactUrlForLogging($url),

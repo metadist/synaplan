@@ -219,7 +219,7 @@ final class SearchHitPassagesTest extends TestCase
                 self::assertNotNull($deadlineAt, 'Later hops of a read are bound by the search deadline too.');
                 self::assertSame([$deadlineAt, $deadlineAt], $deadlines, 'Every page of one search shares one deadline.');
                 self::assertGreaterThan(microtime(true), $deadlineAt);
-                self::assertGreaterThanOrEqual(UrlContentService::DEFAULT_READ_TEXT_LENGTH, $maxChars);
+                self::assertSame(\PHP_INT_MAX, $maxChars, 'The passages are picked from the whole page.');
 
                 return $this->page($url, 'The induction hob price is 1 euro.');
             },

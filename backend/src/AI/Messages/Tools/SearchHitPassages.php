@@ -36,6 +36,9 @@ final readonly class SearchHitPassages
      */
     private const READ_DEADLINE_SECONDS = 8;
 
+    /** All the text of a page, so the passages are picked from the whole page and not from its first part. */
+    private const WHOLE_PAGE = \PHP_INT_MAX;
+
     public const OPEN = '<page_text>';
     public const CLOSE = '</page_text>';
 
@@ -70,7 +73,7 @@ final readonly class SearchHitPassages
             return $plain;
         }
 
-        $texts = $this->read($urls, $roomChars);
+        $texts = $this->read($urls);
         $passages = $this->fit($results, $texts, $query, $roomChars);
         $this->logger->info('SearchHitPassages: pages read for a web search', [
             'hits' => \count($urls),
@@ -110,10 +113,9 @@ final readonly class SearchHitPassages
      *
      * @return array<int, string> hit index => page text
      */
-    private function read(array $urls, int $roomChars): array
+    private function read(array $urls): array
     {
         $deadlineAt = microtime(true) + self::READ_DEADLINE_SECONDS;
-        $maxChars = max(UrlContentService::DEFAULT_READ_TEXT_LENGTH, $roomChars);
 
         /** @var array<string, ResponseInterface> $firstHops */
         $firstHops = [];
@@ -133,7 +135,7 @@ final readonly class SearchHitPassages
                 continue;
             }
             try {
-                $read[$url] = $this->pages->fetchForReading($url, $maxChars, $response, $deadlineAt);
+                $read[$url] = $this->pages->fetchForReading($url, self::WHOLE_PAGE, $response, $deadlineAt);
             } catch (\Throwable $e) {
                 $this->logger->warning('SearchHitPassages: page read failed', ['error' => $e::class]);
                 $read[$url] = null;
