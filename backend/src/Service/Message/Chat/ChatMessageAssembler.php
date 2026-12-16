@@ -521,15 +521,6 @@ final readonly class ChatMessageAssembler
     }
 
     /**
-     * The current turn of a buffered channel: the turn context, the legacy
-     * BTEXT JSON envelope, and the images a vision model should see.
-     *
-     * @param array<string, mixed>                      $options
-     * @param array{urls: list<string>, notice: string} $generatedImages
-     *
-     * @return string|array<int, array<string, mixed>>
-     */
-    /**
      * Notes the model reads on earlier answers: the media they delivered and
      * the tools their run called.
      *
@@ -563,6 +554,15 @@ final readonly class ChatMessageAssembler
         return $content;
     }
 
+    /**
+     * The current turn of a buffered channel: the turn context, the legacy
+     * BTEXT JSON envelope, and the images a vision model should see.
+     *
+     * @param array<string, mixed>                      $options
+     * @param array{urls: list<string>, notice: string} $generatedImages
+     *
+     * @return string|array<int, array<string, mixed>>
+     */
     private function bufferedCurrentTurn(Message $currentMessage, array $options, array $generatedImages, bool $includeImages): string|array
     {
         $msgArr = [

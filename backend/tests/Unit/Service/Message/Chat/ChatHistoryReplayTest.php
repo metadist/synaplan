@@ -6,11 +6,8 @@ namespace App\Tests\Unit\Service\Message\Chat;
 
 use App\Entity\File;
 use App\Entity\Message;
-use App\Entity\RunStep;
 use App\Repository\ModelRepository;
 use App\Repository\RunStepRepository;
-use App\Service\Chat\Loop\ChatRunDelivery;
-use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\File\GeneratedImageVisionFlag;
 use App\Service\Message\Chat\ChatMessageAssembler;
@@ -147,13 +144,11 @@ final class ChatHistoryReplayTest extends TestCase
 
     public function testAnAnswerOfARunTellsTheModelWhichToolsItUsed(): void
     {
-        $answer = $this->turn(2, 'OUT', self::ANSWER);
-        $answer->setMeta(ChatRunDelivery::META, '01KCRUN0000000000000000001');
-        $thread = [$this->turn(1, 'IN', 'Sag mir was zum 2. Weltkrieg'), $answer];
+        $thread = [$this->turn(1, 'IN', 'Sag mir was zum 2. Weltkrieg'), $this->turn(2, 'OUT', self::ANSWER)];
 
         $steps = $this->createStub(RunStepRepository::class);
-        $steps->method('ofRunsByEvent')->willReturn([
-            new RunStep('01KCRUN0000000000000000001', 3, ChatRunEvents::TOOL_RESULT, ['tool' => 'web_search', 'failed' => false, 'args' => '{"query": "Zweiter Weltkrieg"}'], 0),
+        $steps->method('toolCallsOfReplies')->willReturn([
+            ['message' => 2, 'tool' => 'web_search', 'failed' => false, 'args' => '{"query": "Zweiter Weltkrieg"}'],
         ]);
         $assembler = $this->assembler(new ReplayedToolUse($steps));
 

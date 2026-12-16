@@ -35,31 +35,24 @@ final readonly class ReplayedToolUse
      */
     public function notes(array $thread): array
     {
-        $runOf = [];
+        $replies = [];
         foreach ($thread as $message) {
-            if (!$message instanceof Message || 'OUT' !== $message->getDirection() || null === $message->getId()) {
-                continue;
-            }
-            $runId = $message->getMeta(ChatRunDelivery::META);
-            if (null !== $runId && '' !== $runId) {
-                $runOf[$message->getId()] = $runId;
+            if ($message instanceof Message && 'OUT' === $message->getDirection() && null !== $message->getId()) {
+                $replies[] = $message->getId();
             }
         }
-        if ([] === $runOf) {
+        if ([] === $replies) {
             return [];
         }
 
         $calls = [];
-        foreach ($this->steps->ofRunsByEvent(array_values($runOf), ChatRunEvents::TOOL_RESULT) as $step) {
-            $calls[$step->getRunId()][] = $step->getData();
+        foreach ($this->steps->toolCallsOfReplies($replies, ChatRunDelivery::META, ChatRunEvents::TOOL_RESULT) as $call) {
+            $calls[$call['message']][] = $call;
         }
 
         $notes = [];
-        foreach ($runOf as $messageId => $runId) {
-            if (!isset($calls[$runId])) {
-                continue;
-            }
-            $note = self::note($calls[$runId]);
+        foreach ($calls as $messageId => $ofReply) {
+            $note = self::note($ofReply);
             if (null !== $note) {
                 $notes[$messageId] = $note;
             }
@@ -69,21 +62,21 @@ final readonly class ReplayedToolUse
     }
 
     /**
-     * @param list<array<string, mixed>> $calls
+     * @param list<array{message: int, tool: string, failed: bool, args: string}> $calls
      */
     private static function note(array $calls): ?string
     {
         $parts = [];
         $searches = [];
         foreach ($calls as $call) {
-            $tool = $call['tool'] ?? null;
-            if (!is_string($tool) || 1 !== preg_match('/^[a-z0-9_]{1,64}$/', $tool)) {
+            $tool = $call['tool'];
+            if (1 !== preg_match('/^[a-z0-9_]{1,64}$/', $tool)) {
                 continue;
             }
-            $failed = true === ($call['failed'] ?? false);
+            $failed = $call['failed'];
             $parts[$tool][$failed ? 'failed' : 'ok'] = ($parts[$tool][$failed ? 'failed' : 'ok'] ?? 0) + 1;
 
-            $query = 'web_search' === $tool && !$failed ? self::query($call['args'] ?? null) : null;
+            $query = 'web_search' === $tool && !$failed ? self::query($call['args']) : null;
             if (null !== $query) {
                 $searches[] = '"'.$query.'"';
             }
@@ -113,17 +106,14 @@ final readonly class ReplayedToolUse
         return $note.')';
     }
 
-    private static function query(mixed $args): ?string
+    private static function query(string $args): ?string
     {
-        if (!is_string($args)) {
-            return null;
-        }
         $decoded = json_decode($args, true);
         $query = is_array($decoded) ? ($decoded['query'] ?? null) : null;
         if (!is_string($query)) {
             return null;
         }
-        $query = trim((string) preg_replace('/[\s"]+/u', ' ', $query));
+        $query = trim((string) preg_replace('/[\s"\p{C}]+/u', ' ', $query));
         if ('' === $query) {
             return null;
         }
