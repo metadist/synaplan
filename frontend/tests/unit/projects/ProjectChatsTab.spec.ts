@@ -20,11 +20,11 @@ vi.mock('@/composables/useNotification', () => ({
 
 const PROJECT = '11111111-1111-1111-1111-111111111111'
 
-function mountTab() {
+function mountTab(title = 'Keys and costs') {
   const store = useProjectChatsStore()
   vi.spyOn(store, 'refresh').mockResolvedValue(undefined as never)
   vi.spyOn(store, 'chatsOf').mockReturnValue([
-    { id: 42, title: 'Keys and costs', updatedAt: '2026-12-16T08:46:00Z' },
+    { id: 42, title, updatedAt: '2026-12-16T08:46:00Z' },
   ] as never)
   return mount(ProjectChatsTab, {
     props: { projectId: PROJECT },
@@ -46,6 +46,14 @@ describe('ProjectChatsTab', () => {
     expect(share.attributes('aria-label')).toBe('Share')
     await share.trigger('click')
     expect(openChatShare).toHaveBeenCalledWith(42, 'Keys and costs')
+  })
+
+  it('names a chat without a title of its own in the language of the page', async () => {
+    const wrapper = mountTab('New Chat')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="btn-project-chat-open"]').text()).toContain('New chat')
+    await wrapper.find('[data-testid="btn-project-chat-share"]').trigger('click')
+    expect(openChatShare).toHaveBeenCalledWith(42, 'New chat')
   })
 
   it('offers no sharing where the instance turned it off', async () => {

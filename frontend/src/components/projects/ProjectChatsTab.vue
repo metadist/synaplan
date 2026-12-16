@@ -33,7 +33,7 @@
           data-testid="btn-project-chat-open"
           @click="open(chat.id)"
         >
-          <span class="block truncate text-sm font-medium txt-primary">{{ chat.title }}</span>
+          <span class="block truncate text-sm font-medium txt-primary">{{ titleOf(chat) }}</span>
           <span class="block text-xs txt-secondary">{{ formatDate(chat.updatedAt) }}</span>
         </button>
         <button
@@ -43,7 +43,7 @@
           :aria-label="$t('common.share')"
           :title="$t('common.share')"
           data-testid="btn-project-chat-share"
-          @click="openChatShare(chat.id, chat.title)"
+          @click="openChatShare(chat.id, titleOf(chat))"
         >
           <ShareIcon class="h-4 w-4" aria-hidden="true" />
         </button>
@@ -67,11 +67,13 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ArrowUturnLeftIcon, ShareIcon } from '@heroicons/vue/24/outline'
+import { isDefaultChatTitle } from '@/stores/chats'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { useNotification } from '@/composables/useNotification'
 import { useDialog } from '@/composables/useDialog'
 import { openChatShare } from '@/composables/useChatHistory'
 import { canShareChats } from '@/composables/useChatWelcome'
+import { displaySessionTitle } from '@/utils/displaySessionTitle'
 
 const props = defineProps<{ projectId: string }>()
 
@@ -91,6 +93,11 @@ watch(
   (projectId) => void store.refresh(projectId).catch(() => undefined),
   { immediate: true }
 )
+
+/** The row and the share dialog name a chat as the chat history does. */
+function titleOf(chat: { title: string }): string {
+  return isDefaultChatTitle(chat.title) ? t('chat.newChat') : displaySessionTitle(chat.title)
+}
 
 function formatDate(iso: string): string {
   const time = Date.parse(iso)
