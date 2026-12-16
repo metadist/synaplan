@@ -1,5 +1,10 @@
 <template>
-  <div class="app-screen flex items-start justify-center bg-chat px-4 py-10">
+  <div
+    class="app-screen relative flex items-start justify-center bg-chat px-4 pb-10"
+    style="padding-top: calc(env(safe-area-inset-top, 0px) + 5rem)"
+  >
+    <!-- The top padding clears these buttons, which sit below a notch as well. -->
+    <AuthCornerToggles />
     <div class="w-full max-w-md my-auto surface-card rounded-2xl p-6 sm:p-8">
       <h1 class="text-xl font-semibold txt-primary mb-1">{{ heading }}</h1>
       <p v-if="unknownPlan && cards.length > 0" class="text-sm txt-secondary">
@@ -44,11 +49,14 @@
  * card says what its plan includes, from the plans API. What is for sale is
  * what the plans API lists with a Stripe price; a plan only an app store
  * sells cannot be paid for here. Picking a card writes the plan into the
- * address, so a reload or a shared link keeps it.
+ * address, so a reload or a shared link keeps it. A visitor often comes from
+ * the website, whose link names the language (`?lang=en`); the button in
+ * the corner changes it.
  */
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import AuthCornerToggles from '@/components/auth/AuthCornerToggles.vue'
 import PlanCards from '@/components/auth/PlanCards.vue'
 import PayFirstEmailForm from '@/components/auth/PayFirstEmailForm.vue'
 import { usePlanCards } from '@/composables/usePlanCards'

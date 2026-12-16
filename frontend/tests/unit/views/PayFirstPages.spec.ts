@@ -110,6 +110,11 @@ describe('Start page', () => {
     expect(replace).toHaveBeenCalledWith('/register')
   })
 
+  it('lets a visitor change the language of the page', () => {
+    const page = mountStart()
+    expect(page.get('[data-testid="btn-language-toggle"]').text()).toBe('EN')
+  })
+
   it('opens the payment page for the chosen plan', async () => {
     start.mockResolvedValue({ success: true, checkoutUrl: 'https://checkout.stripe.test/s/1' })
     const assign = vi.fn()
