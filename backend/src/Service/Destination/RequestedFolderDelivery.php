@@ -38,8 +38,12 @@ final readonly class RequestedFolderDelivery
     /** "Save" as people write it: "speichere es", "leg es ab" (not the English "leg"), "guárdalo". */
     private const SAVE_VERBS = 'save|put|store|upload|leg(?:e|en|t|(?=\s+(?:es|sie|ihn|das|die|den|dies)\b))|ableg\\w*|speicher(?:e|n|t)?|gu[aá]rd[aeo]\\w*|enregistr\\w*|sauvegard\\w*';
 
-    /** "File it in my Nextcloud": the verb, not the noun of "the file in my Nextcloud". */
-    private const FILE_VERB = 'file(?=\s+(?:it|them|this|that|these|those)\b)';
+    /**
+     * "File it / the image in my Nextcloud": the verb. After an article or a
+     * possessive it is the noun of "summarize the file in my Nextcloud".
+     */
+    private const FILE_VERB = '(?<!\bthe\s|\ba\s|\ban\s|\bthis\s|\bthat\s|\bmy\s|\byour\s|\bour\s|\bits\s|\btheir\s|\beach\s|\bevery\s|\bwhich\s)'
+        .'file(?=\s+(?:it|them|this|that|these|those|the|a|an)\b)';
 
     /** "Kaydet", not "kaydetme" (do not save). */
     private const TR_SAVE = 'kayde[dt](?!me(?:\b|yin|yiniz))\w*';
