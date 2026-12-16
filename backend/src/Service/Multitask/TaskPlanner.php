@@ -376,7 +376,7 @@ final readonly class TaskPlanner
         // ask for the web, the plan is told to leave it out.
         $filesFirst = isset($catalogContext['hiddenCapabilities']) ? "\n\n".ProjectFilesFirst::PLANNER_NOTE : '';
 
-        return $text."\n\n".PlannerTimeRules::forSystemPrompt().TurnContextBlock::systemRule().$this->assistantInstructionBlock($options).$filesFirst;
+        return $text."\n\n".PlannerRequestRule::forSystemPrompt().PlannerTimeRules::forSystemPrompt().TurnContextBlock::systemRule().$this->assistantInstructionBlock($options).$filesFirst;
     }
 
     /**
