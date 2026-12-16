@@ -10,9 +10,11 @@ use App\Repository\ConfigRepository;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Mcp\Permissions\McpToolPermissions;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Tool\Policy\McpToolMeta;
 use App\Service\Tool\SideEffect;
 use App\Service\Tool\Source\McpClientToolSource;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class McpClientToolSourceTest extends TestCase
@@ -89,7 +91,7 @@ final class McpClientToolSourceTest extends TestCase
         $registry->expects(self::never())->method('sharedCatalogFor');
         $adapter = $this->createStub(McpToolCatalogAdapter::class);
 
-        $tools = (new McpClientToolSource($registry, $adapter, new McpToolPermissions(), self::client(true)))->describe(7, [McpClientToolSource::CONTEXT_SERVER_IDS => [9, 'x']]);
+        $tools = (new McpClientToolSource($registry, $adapter, new McpToolPermissions(), self::client(true), self::routing()))->describe(7, [McpClientToolSource::CONTEXT_SERVER_IDS => [9, 'x']]);
 
         self::assertSame(['mcp:9:search'], array_map(static fn ($tool): string => $tool->name, $tools));
     }
@@ -100,9 +102,29 @@ final class McpClientToolSourceTest extends TestCase
         $registry->expects(self::never())->method('catalogForUser');
         $registry->expects(self::never())->method('sharedCatalogFor');
 
-        $tools = (new McpClientToolSource($registry, $this->createStub(McpToolCatalogAdapter::class), new McpToolPermissions(), self::client(false)))->describe(7);
+        $tools = (new McpClientToolSource($registry, $this->createStub(McpToolCatalogAdapter::class), new McpToolPermissions(), self::client(false), self::routing()))->describe(7);
 
         self::assertSame([], $tools);
+    }
+
+    /**
+     * "Read from connected tools" and "Act through connected tools": a tool
+     * that only reads needs the first, any other the second.
+     *
+     * @param list<string> $expected
+     */
+    #[TestWith([true, false, ['mcp:9:search', 'mcp:9:search-shared']])]
+    #[TestWith([false, true, ['mcp:9:update', 'mcp:9:remove']])]
+    #[TestWith([false, false, []])]
+    public function testTheReadAndActSwitchesDecideWhichToolsThereAre(bool $reads, bool $acts, array $expected): void
+    {
+        $tools = $this->describe(
+            own: [$this->tool('search', true), $this->tool('update', false), $this->tool('remove', false, true)],
+            shared: [$this->tool('search-shared', true)],
+            routing: self::routing($reads, $acts),
+        );
+
+        self::assertSame($expected, array_map(static fn ($tool): string => $tool->name, $tools));
     }
 
     /** The MCP client switch as the person's config reads it. */
@@ -114,13 +136,26 @@ final class McpClientToolSourceTest extends TestCase
         return new McpClientConfig($config);
     }
 
+    /** MULTITASK.MCP_FETCH_ENABLED and MCP_ACTION_ENABLED as the person's config reads them. */
+    private static function routing(bool $reads = true, bool $acts = true): MultitaskRoutingConfig
+    {
+        $config = self::createStub(ConfigRepository::class);
+        $config->method('getValue')->willReturnCallback(static fn (int $userId, string $group, string $key): ?string => match ($key) {
+            MultitaskRoutingConfig::KEY_MCP_FETCH_ENABLED => $reads ? '1' : '0',
+            MultitaskRoutingConfig::KEY_MCP_ACTION_ENABLED => $acts ? '1' : '0',
+            default => null,
+        });
+
+        return new MultitaskRoutingConfig($config);
+    }
+
     /**
      * @param list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}> $own
      * @param list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}> $shared
      *
      * @return list<\App\Service\Tool\ToolDescriptor>
      */
-    private function describe(array $own = [], array $shared = [], string $policy = '{}'): array
+    private function describe(array $own = [], array $shared = [], string $policy = '{}', ?MultitaskRoutingConfig $routing = null): array
     {
         $server = (new McpServerConfig())->setName('Company')->setUrl('https://crm.example.com/mcp')->setToolPolicy($policy);
         (new \ReflectionProperty($server, 'id'))->setValue($server, 9);
@@ -130,7 +165,7 @@ final class McpClientToolSourceTest extends TestCase
         $adapter = $this->createStub(McpToolCatalogAdapter::class);
         $adapter->method('namespace')->willReturnCallback(static fn (int $id, string $tool): string => 'mcp__'.$id.'__'.$tool);
 
-        return (new McpClientToolSource($registry, $adapter, new McpToolPermissions(), self::client(true)))->describe(7);
+        return (new McpClientToolSource($registry, $adapter, new McpToolPermissions(), self::client(true), $routing ?? self::routing()))->describe(7);
     }
 
     /**

@@ -63,7 +63,7 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
         'FEATURE_IAM_GROUPS_ENABLED' => ['request' => ['GET', '/api/v1/groups/mine', []], 'off' => [404, []], 'on' => [200, ['groups' => []]], 'runtime' => 'features.iamGroups'],
         'FEATURE_IAM_SHARING_ENABLED' => ['request' => ['GET', '/api/v1/me/shared?kind=conversation', []], 'off' => [404, []], 'on' => [200, ['items' => []]], 'runtime' => 'features.iamSharing', 'needs' => ['FEATURE_IAM_GROUPS_ENABLED' => 'true']],
         'FEATURE_IAM_USER_SEARCH_ENABLED' => ['request' => ['GET', '/api/v1/iam/subjects?q=ab', []], 'off' => [200, ['personScope' => 'shared-group']], 'on' => [200, ['personScope' => 'everyone']], 'needs' => ['FEATURE_IAM_GROUPS_ENABLED' => 'true', 'FEATURE_IAM_SHARING_ENABLED' => 'true']],
-        'FEATURE_MULTITASK_URL_FETCH_ENABLED' => ['request' => ['GET', '/api/v1/url-watches', []], 'off' => [404, []], 'on' => [200, ['watches' => []]]],
+        'FEATURE_MULTITASK_URL_FETCH_ENABLED' => ['request' => ['GET', '/api/v1/url-watches', []], 'off' => [404, []], 'on' => [200, ['watches' => []]], 'loop' => 'web_fetch'],
         'FEATURE_TOOLS_REGISTRY_ENABLED' => ['request' => ['GET', '/api/v1/tools', []], 'off' => [404, ['success' => false]], 'on' => [200, ['success' => true]], 'runtime' => 'features.toolsRegistryEnabled', 'loop' => 'web_fetch'],
         'FEATURE_TOOLS_APPROVALS_ENABLED' => ['request' => ['GET', '/api/v1/approvals', []], 'off' => [404, ['success' => false]], 'on' => [200, ['approvals' => []]], 'runtime' => 'features.toolsApprovalsEnabled'],
         'FEATURE_TOOLS_CUSTOM_HTTP_ENABLED' => ['request' => ['GET', '/api/v1/tools/custom', []], 'off' => [404, ['success' => false]], 'on' => [200, ['tools' => []]], 'runtime' => 'features.toolsCustomHttpEnabled'],
@@ -112,13 +112,24 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
 
     private const TURN_PLAN_ONLY = 'Decides which steps the planner may use inside a chat turn; the chat loop does not read it, and it has no admin field and no route of its own. FeatureFlagChainTest covers how it resolves.';
 
+    private const GROUP_DECIDES_LOOP = 'No admin field to beat; testAGroupPolicyDecidesWhatTheChatLoopOffers covers the group.';
+
+    /**
+     * Group policy keys without an admin field that decide a tool of the
+     * member's web chat: policy key => the tool.
+     */
+    private const GROUP_ONLY_LOOP = [
+        'MULTITASK.EMAIL_SEARCH_ENABLED' => 'search_mail',
+        'MULTITASK.MCP_ACTION_ENABLED' => 'save_to_notion',
+    ];
+
     /** Group policy keys without a member probe of their own. */
     private const NO_GROUP_PROBE = [
         'MULTITASK.ROUTING_ENABLED' => 'Its admin switch has no member probe either; see NO_MEMBER_PROBE.',
         'MULTITASK.PARALLEL_ENABLED' => self::TURN_PLAN_ONLY,
-        'MULTITASK.MCP_FETCH_ENABLED' => self::TURN_PLAN_ONLY,
-        'MULTITASK.MCP_ACTION_ENABLED' => self::TURN_PLAN_ONLY,
-        'MULTITASK.EMAIL_SEARCH_ENABLED' => 'No admin field to beat; testAGroupPolicyDecidesWhetherTheChatLoopSearchesMail covers the group.',
+        'MULTITASK.MCP_FETCH_ENABLED' => 'No admin field to beat; it decides the read tools of an MCP connection, which McpToolPermissionsEnforcedTest walks on every path.',
+        'MULTITASK.MCP_ACTION_ENABLED' => self::GROUP_DECIDES_LOOP,
+        'MULTITASK.EMAIL_SEARCH_ENABLED' => self::GROUP_DECIDES_LOOP,
         'MULTITASK.RESEARCH_ENABLED' => self::TURN_PLAN_ONLY,
         'AGENTS.PUBLISH_REVIEW' => 'A group-only policy with no instance switch to beat; FeatureFlagChainTest covers how it resolves.',
     ];
@@ -246,10 +257,22 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
     }
 
     /**
-     * Searching mail has no admin field, only a row a group policy sets: the
-     * member's web chat offers search_mail exactly while their group allows it.
+     * @return iterable<string, array{string, string}>
      */
-    public function testAGroupPolicyDecidesWhetherTheChatLoopSearchesMail(): void
+    public static function groupOnlyLoopSwitches(): iterable
+    {
+        foreach (self::GROUP_ONLY_LOOP as $key => $tool) {
+            yield $key => [$key, $tool];
+        }
+    }
+
+    /**
+     * Searching mail and saving to Notion have no admin field, only a row a
+     * group policy sets: the member's web chat offers the tool exactly while
+     * their group allows it.
+     */
+    #[DataProvider('groupOnlyLoopSwitches')]
+    public function testAGroupPolicyDecidesWhatTheChatLoopOffers(string $policyKey, string $tool): void
     {
         $this->admin = $this->createUser('ADMIN');
         $this->member = $this->createUser('PRO');
@@ -259,9 +282,9 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
         $groupId = $this->createGroupWith($this->member);
 
         foreach (['true', 'false', 'true'] as $group) {
-            $this->setGroupPolicy($groupId, 'MULTITASK.EMAIL_SEARCH_ENABLED', $group);
+            $this->setGroupPolicy($groupId, $policyKey, $group);
             $offered = $this->loopTools($chatId);
-            self::assertSame('true' === $group, \in_array('search_mail', $offered, true), sprintf('group=%s: the chat loop offers %s', $group, implode(', ', $offered)));
+            self::assertSame('true' === $group, \in_array($tool, $offered, true), sprintf('%s: group=%s: the chat loop offers %s', $policyKey, $group, implode(', ', $offered)));
         }
     }
 

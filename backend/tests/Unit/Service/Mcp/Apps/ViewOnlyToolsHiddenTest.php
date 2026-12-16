@@ -12,6 +12,7 @@ use App\Service\Mcp\McpClient;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Mcp\Permissions\McpToolPermissions;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Security\EncryptionService;
 use App\Service\Security\SsrfGuard;
 use App\Service\Tool\Source\McpClientToolSource;
@@ -71,7 +72,7 @@ final class ViewOnlyToolsHiddenTest extends TestCase
     {
         $clientOn = $this->createStub(ConfigRepository::class);
         $clientOn->method('getValue')->willReturn('1');
-        $source = new McpClientToolSource($this->registry, new McpToolCatalogAdapter($this->registry), new McpToolPermissions(), new McpClientConfig($clientOn));
+        $source = new McpClientToolSource($this->registry, new McpToolCatalogAdapter($this->registry), new McpToolPermissions(), new McpClientConfig($clientOn), new MultitaskRoutingConfig($clientOn));
         $descriptors = $source->describe(7);
         $byTitle = [];
         foreach ($descriptors as $descriptor) {

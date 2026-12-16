@@ -10,6 +10,7 @@ use App\Model\Mcp\McpToolUi;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpToolRegistry;
 use App\Service\Mcp\Permissions\McpToolPermissions;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Tool\Policy\McpToolMeta;
 use App\Service\Tool\Policy\PolicyOutcome;
 use App\Service\Tool\SideEffect;
@@ -22,6 +23,10 @@ use App\Service\Tool\ToolSourceInterface;
  * Hub and the Notion steps find them here. While the MCP client is off for
  * the person ({@see McpClientConfig::isClientEnabled()}) there are none, so
  * no path offers or calls a connection (admin field `MCP_CLIENT_ENABLED`).
+ * A tool that only reads is one while the person may read from connected
+ * tools (`MULTITASK.MCP_FETCH_ENABLED`); any other while they may act
+ * through them (`MULTITASK.MCP_ACTION_ENABLED`). Both resolve as for the
+ * planner's steps: the person, their group, the instance.
  */
 final readonly class McpClientToolSource implements ToolSourceInterface
 {
@@ -36,6 +41,7 @@ final readonly class McpClientToolSource implements ToolSourceInterface
         private McpToolCatalogAdapter $catalogAdapter,
         private McpToolPermissions $permissions,
         private McpClientConfig $clientConfig,
+        private MultitaskRoutingConfig $routing,
     ) {
     }
 
@@ -47,6 +53,11 @@ final readonly class McpClientToolSource implements ToolSourceInterface
     public function describe(int $userId, array $context = []): array
     {
         if ($userId < 1 || !$this->clientConfig->isClientEnabled($userId)) {
+            return [];
+        }
+        $reads = $this->routing->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_FETCH_ENABLED, $userId, false);
+        $acts = $this->routing->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_ACTION_ENABLED, $userId, false);
+        if (!$reads && !$acts) {
             return [];
         }
 
@@ -67,6 +78,9 @@ final readonly class McpClientToolSource implements ToolSourceInterface
                 $gatewayName = $this->catalogAdapter->namespace($serverId, (string) $tool['name']);
                 $schema = $tool['inputSchema'];
                 $class = SideEffect::fromHints($readOnly, $destructive);
+                if (!(SideEffect::Read === $class ? $reads : $acts)) {
+                    continue;
+                }
                 $descriptors[] = new ToolDescriptor(
                     name: sprintf('mcp:%d:%s', $serverId, (string) $tool['name']),
                     title: (string) $tool['name'],
@@ -88,7 +102,7 @@ final readonly class McpClientToolSource implements ToolSourceInterface
                 );
             }
         }
-        if (null !== $only) {
+        if (null !== $only || !$reads) {
             return $descriptors;
         }
         foreach ($this->mcpToolRegistry->sharedCatalogFor($userId) as $entry) {
