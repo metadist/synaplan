@@ -52,7 +52,7 @@ final readonly class ChatRunAnswer
         $state->modelFailures = 0;
 
         return match ($state->mode) {
-            ChatRunState::MODE_WRAP_UP => $this->wrappedUp($state, $reply->content),
+            ChatRunState::MODE_WRAP_UP => $this->wrappedUp($state, self::visible($reply->content)),
             ChatRunState::MODE_FINISH => $this->finishCall($state, $reply),
             ChatRunState::MODE_FINISH_JSON => $this->finishJson($state, $reply),
             default => [] === $reply->toolCalls ? $this->noTool($state, $reply) : $this->toolCalls($state, $reply),
@@ -95,6 +95,12 @@ final readonly class ChatRunAnswer
         return ChatRunStep::UNIT;
     }
 
+    /** A reply without a thinking block stays exactly as written. */
+    private static function visible(string $content): string
+    {
+        return VisibleAnswer::containsReasoning($content) ? VisibleAnswer::withoutReasoning($content) : $content;
+    }
+
     /**
      * A reply with no text and no tool call is no answer: the run would end
      * with nothing to show. It counts like a failed call: the model is told
@@ -109,9 +115,8 @@ final readonly class ChatRunAnswer
         if (ChatRunState::MODE_FREE !== $state->mode || [] !== $reply->toolCalls || [] !== $state->plan) {
             return false;
         }
-        $text = VisibleAnswer::containsReasoning($reply->content) ? VisibleAnswer::withoutReasoning($reply->content) : $reply->content;
 
-        return '' === trim($text) && ('' === trim($state->said) || self::workWaits($state));
+        return '' === trim(self::visible($reply->content)) && ('' === trim($state->said) || self::workWaits($state));
     }
 
     /** Whether the transcript ends on the results of a tool other than the plan's own. */
@@ -173,14 +178,16 @@ final readonly class ChatRunAnswer
 
     private function noTool(ChatRunState $state, ChatRunReply $reply): ?string
     {
+        // The stored answer is what was said: thinking in the text stays out, as it did from the stream.
+        $answer = self::visible($reply->content);
         if ([] === $state->plan) {
-            $this->end($state, ChatRunEnd::Answered, $reply->content);
+            $this->end($state, ChatRunEnd::Answered, $answer);
 
             return null;
         }
-        if ($state->budgetNudged && '' !== trim($reply->content)) {
+        if ($state->budgetNudged && '' !== trim($answer)) {
             // Told to finish up: text without a tool call is the answer, not another step.
-            $this->end($state, ChatRunEnd::Answered, $reply->content);
+            $this->end($state, ChatRunEnd::Answered, $answer);
 
             return null;
         }
@@ -220,7 +227,7 @@ final readonly class ChatRunAnswer
         $state->streamedMicro = max(0, $reply->costMicro);
         $state->streamedTokens = max(0, $reply->tokens);
         // The request streamed it already; the stored answer starts with it.
-        $state->said = ChatRunSpeaker::cap(VisibleAnswer::containsReasoning($reply->content) ? VisibleAnswer::withoutReasoning($reply->content) : $reply->content);
+        $state->said = ChatRunSpeaker::cap(self::visible($reply->content));
         $this->toolCalls($state, $reply, false);
     }
 
