@@ -184,13 +184,17 @@ export const iamApi = {
     })
   },
 
-  async listShares(kind: string, resource: string): Promise<IamShare[]> {
+  /** Who the item is shared with, and whether moderation removed it from sharing. */
+  async listShares(
+    kind: string,
+    resource: string
+  ): Promise<{ shares: IamShare[]; shareBlocked: boolean }> {
     const data = await httpClient('/api/v1/shares', {
       method: 'GET',
       params: { kind, resource },
       schema: ListSharesResponseSchema,
     })
-    return data.shares ?? []
+    return { shares: data.shares ?? [], shareBlocked: data.shareBlocked === true }
   },
 
   async grantShare(payload: {

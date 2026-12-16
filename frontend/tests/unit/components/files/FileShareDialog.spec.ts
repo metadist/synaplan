@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import FileShareDialog from '@/components/files/FileShareDialog.vue'
 import { getShareInfo, shareFile, unshareFile } from '@/services/filesService'
+import { ApiError } from '@/services/api/httpClient'
 
 const { showSuccess, showError, confirm } = vi.hoisted(() => ({
   showSuccess: vi.fn(),
@@ -126,5 +127,37 @@ describe('FileShareDialog', () => {
 
     expect(wrapper.find('[data-testid="file-share-error"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="btn-file-share-create"]').exists()).toBe(false)
+  })
+
+  it('explains a file removed from sharing and keeps the create button off', async () => {
+    vi.mocked(getShareInfo).mockResolvedValue(NONE)
+    vi.mocked(shareFile).mockRejectedValue(
+      new ApiError(403, 'This file was removed from sharing.', 'content_blocked')
+    )
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="btn-file-share-create"]').trigger('click')
+    await flushPromises()
+
+    expect(showError).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="notice-content-blocked"]').text()).toContain(
+      'cannot be shared again'
+    )
+    expect(
+      wrapper.get('[data-testid="btn-file-share-create"]').attributes('disabled')
+    ).toBeDefined()
+  })
+
+  it('shows the removal as soon as it opens, before anyone tries', async () => {
+    vi.mocked(getShareInfo).mockResolvedValue({ ...NONE, share_blocked: true })
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="notice-content-blocked"]').exists()).toBe(true)
+    expect(
+      wrapper.get('[data-testid="btn-file-share-create"]').attributes('disabled')
+    ).toBeDefined()
+    expect(shareFile).not.toHaveBeenCalled()
   })
 })

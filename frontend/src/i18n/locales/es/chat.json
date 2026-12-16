@@ -290,15 +290,31 @@
   "moderation": {
     "report": {
       "button": "Reportar",
-      "title": "Reportar contenido",
-      "subtitle": "Marca esta respuesta para revisión",
       "reasonLabel": "¿Por qué lo reportas?",
       "detailsLabel": "Detalles adicionales (opcional)",
       "detailsPlaceholder": "Añade lo que nos ayude a revisar este reporte.",
-      "explanation": "Nuestro equipo revisa cada reporte. El contenido objetable se elimina y los infractores reincidentes son suspendidos. Gracias por ayudar a mantener Synaplan seguro.",
       "submit": "Enviar reporte",
-      "success": "Gracias. Tu reporte ha sido enviado.",
-      "error": "No se pudo enviar el reporte. Inténtalo de nuevo."
+      "error": "No se pudo enviar el reporte. Inténtalo de nuevo.",
+      "ownContent": "No puedes denunciar tu propio chat. Para dejar de compartirlo, revoca el enlace público.",
+      "notFound": "Este contenido ya no se comparte, así que no se puede denunciar.",
+      "tooMany": "Demasiadas denuncias. Inténtalo de nuevo más tarde.",
+      "ai": {
+        "title": "Reportar esta respuesta",
+        "subtitle": "Cuéntanos qué falla en esta respuesta de IA",
+        "explanation": "Nuestro equipo lee esta respuesta y la pregunta anterior. Los reportes sobre respuestas de IA nos ayudan a mejorar modelos, prompts y filtros de seguridad. Nadie es suspendido por una respuesta de IA; los reportes sobre abuso infantil siempre se escalan.",
+        "success": "Gracias. Usamos tu reporte para mejorar las respuestas."
+      },
+      "shared": {
+        "title": "Reportar contenido compartido",
+        "subtitle": "Marcar este chat compartido para revisión",
+        "explanation": "Nuestro equipo revisa cada reporte. Si el contenido infringe la ley o nuestros términos, lo retiramos y te comunicamos la decisión.",
+        "success": "Gracias. Revisamos tu reporte y te enviamos la decisión por correo.",
+        "successAnonymous": "Gracias. Revisamos tu reporte.",
+        "link": "Reportar este chat"
+      },
+      "emailLabel": "Tu correo (opcional)",
+      "emailHint": "Solo para comunicarte nuestra decisión.",
+      "emailInvalid": "Introduce un correo válido o deja el campo vacío."
     },
     "reasons": {
       "harassment": {
@@ -332,7 +348,20 @@
       "other": {
         "label": "Otra cosa",
         "hint": "Cualquier otro contenido objetable."
+      },
+      "inaccurate": {
+        "label": "Falso o engañoso",
+        "hint": "La respuesta afirma hechos falsos o inventa fuentes."
+      },
+      "harmful_advice": {
+        "label": "Consejo dañino",
+        "hint": "Consejos peligrosos de salud, legales, financieros o de seguridad."
       }
+    },
+    "blocked": {
+      "title": "Uso compartido retirado",
+      "chat": "Este chat se retiró tras un reporte y no se puede volver a compartir. Responde al correo de aviso si crees que es un error.",
+      "file": "Este archivo se retiró tras un reporte y no se puede volver a compartir. Responde al correo de aviso si crees que es un error."
     }
   },
   "chatInput": {

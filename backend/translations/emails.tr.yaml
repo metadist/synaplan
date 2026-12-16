@@ -93,3 +93,34 @@ email:
     button: 'Devam'
     or_copy: 'Ya da bu bağlantıyı tarayıcınıza kopyalayın:'
     not_you: 'Bunu siz istemediyseniz bu e-postayı yok sayın; bağlantı olmadan kimse hesap açamaz.'
+
+  moderation:
+    no_note: 'Ek not yok.'
+    item:
+      chat: '"%name%" adlı sohbetin'
+      chat_untitled: 'sohbetlerinden biri'
+      file: '"%name%" adlı dosyan'
+      file_untitled: 'dosyalarından biri'
+    reasons:
+      spam: 'Spam veya yanıltıcı'
+      harassment: 'Taciz veya zorbalık'
+      hate_speech: 'Nefret söylemi'
+      violence: 'Şiddet veya tehdit'
+      sexual_content: 'Cinsel içerik'
+      csae: 'Çocuk cinsel istismarı'
+      illegal: 'Yasa dışı faaliyet'
+      other: 'Başka bir şey'
+      inaccurate: 'Yanlış veya uydurma bilgi'
+      harmful_advice: 'Zararlı tavsiye'
+    reporter_removed:
+      subject: '#%id% numaralı bildirimin: içerik kaldırıldı'
+      body: "#%id% numaralı bildirimin (%reason%) için teşekkürler.\n\nİçeriği inceledik ve paylaşımdan kaldırdık. Artık bağlantıyla veya paylaşıldığı kişiler tarafından açılamıyor ve sahibi onu yeniden paylaşamıyor.\n\n%brand%"
+    reporter_dismissed:
+      subject: '#%id% numaralı bildirimin: ihlal bulunamadı'
+      body: "#%id% numaralı bildirimin (%reason%) için teşekkürler.\n\nİçeriği inceledik ve koşullarımızın veya yasanın ihlal edildiğini bulmadık, bu yüzden olduğu gibi kalıyor. Başka bilgin varsa bu e-postayı yanıtla.\n\n%brand%"
+    owner_removed:
+      subject: 'İçeriğini paylaşımdan kaldırdık'
+      body: "Bir bildirimin ardından %item% inceledik ve paylaşımdan kaldırdık.\n\n**Neden:** %reason%\n\n**Ekibimizin notu:** %note%\n\nBunun anlamı:\n\n- Herkese açık bağlantı artık çalışmıyor ve paylaşıldığı kişiler ile gruplar onu artık görmüyor.\n- Onu yeniden paylaşamaz veya yeni bir bağlantı oluşturamazsın.\n- İçeriğin kendisi senin olmaya devam ediyor ve hesabında kalıyor.\n\nBunun bir hata olduğunu düşünüyorsan bu e-postayı yanıtla ve nedenini yaz. Bir kişi yeniden inceleyecek.\n\n%brand%"
+    owner_restored:
+      subject: 'İçeriğini yeniden paylaşabilirsin'
+      body: "%item% hakkındaki kararımızı yeniden inceledik. Onu yeniden paylaşabilirsin.\n\nHiçbir şey kendiliğinden yeniden paylaşılmadı: istersen uygulamadan paylaş.\n\n%brand%"

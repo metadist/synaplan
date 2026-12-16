@@ -450,6 +450,24 @@ class MessageRepository extends ServiceEntityRepository
         return $counts;
     }
 
+    /** The person's message right before this one in its chat (the question an answer replies to). */
+    public function findQuestionBefore(Message $message): ?Message
+    {
+        $before = $this->createQueryBuilder('m')
+            ->andWhere('m.chatId = :chat')
+            ->andWhere('m.direction = :in')
+            ->andWhere('m.id < :id')
+            ->setParameter('chat', $message->getChatId())
+            ->setParameter('in', 'IN')
+            ->setParameter('id', $message->getId())
+            ->orderBy('m.id', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $before instanceof Message ? $before : null;
+    }
+
     public function findUserFileMessage(int $messageId, int $userId): ?Message
     {
         return $this->findOneBy([

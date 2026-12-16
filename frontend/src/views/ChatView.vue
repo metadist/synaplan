@@ -669,6 +669,7 @@
     <ReportContentModal
       :is-open="reportModalOpen"
       :is-submitting="reportSubmitting"
+      :kind="sharedConversationAccess ? 'shared_content' : 'ai_output'"
       @close="closeReportModal"
       @submit="submitReport"
     />
@@ -870,7 +871,11 @@ import { deleteFeedback as deleteFeedbackApi } from '@/services/api/userFeedback
 import MemoryToast from '@/components/MemoryToast.vue'
 import FalsePositiveModal from '@/components/feedback/FalsePositiveModal.vue'
 import ReportContentModal from '@/components/feedback/ReportContentModal.vue'
-import { submitContentReport, type ReportReason } from '@/services/api/moderationApi'
+import {
+  reportErrorKey,
+  submitContentReport,
+  type ReportReason,
+} from '@/services/api/moderationApi'
 import ContradictionModal from '@/components/feedback/ContradictionModal.vue'
 import {
   previewFalsePositive,
@@ -1700,7 +1705,8 @@ let memoryToastIdCounter = 0
 const { memoryToastVisible, memoryToastMessage, scheduleMemoryPoll } =
   useExtractedMemoryPoll(openMemoryDeleteDialog)
 
-// Content report modal (Apple Guideline 1.2)
+// Report an answer: feedback on the AI in your own chat, a report against
+// the content in a chat someone shared with you. The server decides which.
 const reportModalOpen = ref(false)
 const reportSubmitting = ref(false)
 const reportMessageId = ref<number | null>(null)
@@ -3982,17 +3988,22 @@ async function submitReport(data: { reason: ReportReason; details: string }) {
   }
   reportSubmitting.value = true
   try {
-    await submitContentReport({
+    const result = await submitContentReport({
       contentType: 'message',
       contentId: reportMessageId.value,
       reason: data.reason,
       details: data.details || null,
     })
     closeReportModal()
-    showSuccessToast(t('moderation.report.success'))
+    showSuccessToast(
+      t(
+        result.kind === 'shared_content'
+          ? 'moderation.report.shared.success'
+          : 'moderation.report.ai.success'
+      )
+    )
   } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : t('moderation.report.error')
-    showErrorToast(errorMsg)
+    showErrorToast(t(reportErrorKey(err)))
   } finally {
     reportSubmitting.value = false
   }

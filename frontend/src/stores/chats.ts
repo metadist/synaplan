@@ -1257,12 +1257,12 @@ export const useChatsStore = defineStore('chats', () => {
 
       const chat = data.chat
       const shareTok = typeof chat.shareToken === 'string' ? chat.shareToken : null
-      const isShared = Boolean(chat.isShared)
 
       return {
-        isShared,
+        isShared: Boolean(chat.isShared),
         shareToken: shareTok,
         shareUrl: shareTok ? buildChatShareUrl(shareTok) : null,
+        shareBlocked: chat.shareBlocked === true,
       }
     } catch (err: unknown) {
       error.value = getErrorMessage(err) || 'Failed to get share info'
