@@ -301,7 +301,6 @@
                 :can-rewrite="canRewriteConversation && liveStage === null"
                 :call-paused="canRewriteConversation && liveStage !== null"
                 :foreign-memory="sharedConversationLocked"
-                :shared-chat-id="sharedConversationAccess ? chatsStore.activeChatId : null"
                 @regenerate="handleRegenerate(message, $event)"
                 @again="handleAgain"
                 @select-version="selectMessageVersion"

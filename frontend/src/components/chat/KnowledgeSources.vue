@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { EyeIcon } from '@heroicons/vue/24/outline'
 import MessageText from '@/components/MessageText.vue'
@@ -8,6 +8,7 @@ import {
   GetApiRagChunkResponseSchema,
   GetChatRagChunkResponseSchema,
 } from '@/generated/api-schemas'
+import { useChatsStore } from '@/stores/chats'
 import type { RagSourceRef } from '@/stores/history'
 
 const props = withDefaults(
@@ -15,10 +16,16 @@ const props = withDefaults(
     sources: RagSourceRef[]
     showLibraryLink?: boolean
     loadPassage?: (chunkId: string) => Promise<string>
-    /** A chat shared with me: its passages come through the chat, not my library. */
-    sharedChatId?: number | null
   }>(),
-  { showLibraryLink: true, loadPassage: undefined, sharedChatId: null }
+  { showLibraryLink: true, loadPassage: undefined }
+)
+
+// A chat shared with me: its passages come through the chat, not my library.
+const chats = useChatsStore()
+const sharedChatId = computed(() =>
+  chats.conversationAccess === 'read' || chats.conversationAccess === 'use'
+    ? chats.activeChatId
+    : null
 )
 
 const { t } = useI18n()
@@ -42,8 +49,8 @@ const toggle = async (source: RagSourceRef) => {
     const chunk = encodeURIComponent(source.chunkId)
     if (props.loadPassage) {
       passage.value = await props.loadPassage(source.chunkId)
-    } else if (props.sharedChatId) {
-      const data = await httpClient(`/api/v1/chats/${props.sharedChatId}/rag/chunks/${chunk}`, {
+    } else if (sharedChatId.value) {
+      const data = await httpClient(`/api/v1/chats/${sharedChatId.value}/rag/chunks/${chunk}`, {
         schema: GetChatRagChunkResponseSchema,
       })
       passage.value = data.text
