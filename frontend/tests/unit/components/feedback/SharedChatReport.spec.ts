@@ -89,6 +89,25 @@ describe('SharedChatReport', () => {
     expect(renewed).toBeLessThan(sent)
   })
 
+  it.each([
+    [{ success: false }, 'Sign in again'],
+    [{ success: false, transient: true }, 'Could not submit the report'],
+  ])(
+    'sends nothing and keeps the form open when the session cannot be renewed (%o)',
+    async (renewal, text) => {
+      auth.isAuthenticated = true
+      vi.mocked(refreshAccessToken).mockResolvedValue(renewal)
+      const wrapper = mountReport()
+
+      await report(wrapper)
+
+      expect(submitPublicChatReport).not.toHaveBeenCalled()
+      expect(error).toHaveBeenCalledWith(expect.stringContaining(text))
+      expect(success).not.toHaveBeenCalled()
+      expect(wrapper.find('[data-testid="modal-report-content"]').exists()).toBe(true)
+    }
+  )
+
   it('sends a visitor report without touching a session', async () => {
     vi.mocked(submitPublicChatReport).mockResolvedValue({ success: true })
     const wrapper = mountReport()

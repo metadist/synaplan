@@ -338,6 +338,7 @@
       "ownContent": "No puedes denunciar tu propio chat. Para dejar de compartirlo, revoca el enlace público.",
       "notFound": "Este contenido ya no se comparte, así que no se puede denunciar.",
       "tooMany": "Demasiadas denuncias. Inténtalo de nuevo más tarde.",
+      "signInAgain": "Tu sesión ha caducado. Vuelve a iniciar sesión para enviar la denuncia con tu cuenta.",
       "ai": {
         "title": "Reportar esta respuesta",
         "subtitle": "Cuéntanos qué falla en esta respuesta de IA",

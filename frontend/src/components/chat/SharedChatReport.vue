@@ -30,8 +30,17 @@ async function submit(data: { reason: ReportReason; details: string; email: stri
   try {
     // The access cookie lives minutes. Once it lapses the browser stops
     // sending it, and the report would arrive without the reporter, who was
-    // never asked for an address. Renew the session first.
-    if (authStore.isAuthenticated) await refreshAccessToken()
+    // never asked for an address. Renew the session first, and send nothing
+    // when it cannot be renewed: the form stays open.
+    if (authStore.isAuthenticated) {
+      const renewed = await refreshAccessToken()
+      if (!renewed.success) {
+        notification.error(
+          t(renewed.transient ? 'moderation.report.error' : 'moderation.report.signInAgain')
+        )
+        return
+      }
+    }
     await submitPublicChatReport(props.token, {
       reason: data.reason,
       details: data.details || null,

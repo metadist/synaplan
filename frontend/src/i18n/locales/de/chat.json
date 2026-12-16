@@ -333,6 +333,7 @@
       "ownContent": "Du kannst deinen eigenen Chat nicht melden. Um ihn nicht mehr zu teilen, widerrufe den öffentlichen Link.",
       "notFound": "Dieser Inhalt wird nicht mehr geteilt und kann daher nicht gemeldet werden.",
       "tooMany": "Zu viele Meldungen. Bitte versuche es später erneut.",
+      "signInAgain": "Deine Anmeldung ist abgelaufen. Melde dich erneut an, um die Meldung mit deinem Konto zu senden.",
       "ai": {
         "title": "Antwort melden",
         "subtitle": "Sag uns, was an dieser KI-Antwort falsch ist",

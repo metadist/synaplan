@@ -338,6 +338,7 @@
       "ownContent": "You can't report your own chat. To stop sharing it, revoke the public link.",
       "notFound": "This content is no longer shared, so it can't be reported.",
       "tooMany": "Too many reports. Please try again later.",
+      "signInAgain": "Your sign-in has ended. Sign in again to send the report from your account.",
       "ai": {
         "title": "Report this answer",
         "subtitle": "Tell us what went wrong with this AI answer",

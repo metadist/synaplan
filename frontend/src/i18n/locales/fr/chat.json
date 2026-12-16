@@ -338,6 +338,7 @@
       "ownContent": "Vous ne pouvez pas signaler votre propre chat. Pour ne plus le partager, révoquez le lien public.",
       "notFound": "Ce contenu n'est plus partagé et ne peut donc pas être signalé.",
       "tooMany": "Trop de signalements. Veuillez réessayer plus tard.",
+      "signInAgain": "Votre session a expiré. Reconnectez-vous pour envoyer le signalement avec votre compte.",
       "ai": {
         "title": "Signaler cette réponse",
         "subtitle": "Dites-nous ce qui ne va pas dans cette réponse IA",

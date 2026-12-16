@@ -338,6 +338,7 @@
       "ownContent": "Kendi sohbetini bildiremezsin. Paylaşımı durdurmak için genel bağlantıyı iptal et.",
       "notFound": "Bu içerik artık paylaşılmıyor, bu yüzden bildirilemez.",
       "tooMany": "Çok fazla bildirim. Lütfen daha sonra tekrar dene.",
+      "signInAgain": "Oturumun sona erdi. Bildirimi hesabınla göndermek için tekrar giriş yap.",
       "ai": {
         "title": "Bu yanıtı bildir",
         "subtitle": "Bu yapay zekâ yanıtında neyin yanlış olduğunu söyleyin",
