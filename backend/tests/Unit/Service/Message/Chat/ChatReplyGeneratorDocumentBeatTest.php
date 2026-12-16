@@ -99,7 +99,7 @@ final class ChatReplyGeneratorDocumentBeatTest extends TestCase
      * the token limit. The answer is taken as it stands instead of waiting.
      */
     #[DataProvider('blankRuns')]
-    public function testAnAnswerThatGoesOnAsBlankSpaceIsStopped(array $chunks, bool $schema, int $chunksRead, string $content, string $finish): void
+    public function testAnAnswerThatGoesOnAsBlankSpaceIsStopped(array $chunks, bool $schema, int $chunksRead, string $content, string $finish, string $provider = 'openrouter'): void
     {
         $read = 0;
         $aiFacade = $this->createStub(AiFacade::class);
@@ -112,7 +112,7 @@ final class ChatReplyGeneratorDocumentBeatTest extends TestCase
 
             return ['provider' => 'openrouter', 'model' => 'test-model'];
         });
-        $aiOptions = $schema ? ['provider' => 'openrouter', 'structured_output' => FileGenerationSchema::build()] : ['provider' => 'openrouter'];
+        $aiOptions = $schema ? ['provider' => $provider, 'structured_output' => FileGenerationSchema::build()] : ['provider' => $provider];
 
         $reply = $this->generator($aiFacade, $this->createStub(ChatDocumentOutput::class))
             ->complete($this->turn(), $this->model(), $this->messages(), $aiOptions, ['heartbeat' => static function (): void {}], null);
@@ -122,8 +122,42 @@ final class ChatReplyGeneratorDocumentBeatTest extends TestCase
         self::assertSame($finish, $reply->finishReason);
     }
 
+    /** The web chat streams the answer to the person as it comes. */
+    public function testTheStreamedChatStopsAnAnswerThatGoesOnAsBlankSpace(): void
+    {
+        $read = 0;
+        $whole = '{"BFILEPATH":"a.docx","BFILETEXT":"Hi","BSUMMARY":"Hi","BEXPORT":null}';
+        $aiFacade = $this->createStub(AiFacade::class);
+        $aiFacade->method('chatStream')->willReturnCallback(static function (array $messages, callable $callback) use ($whole, &$read): array {
+            foreach ([$whole, ...array_fill(0, 600, "\r\n")] as $chunk) {
+                ++$read;
+                $callback($chunk);
+            }
+
+            return ['provider' => 'openrouter', 'model' => 'test-model'];
+        });
+        $shown = '';
+
+        $reply = $this->generator($aiFacade, $this->createStub(ChatDocumentOutput::class))->stream(
+            $this->turn(),
+            $this->model(),
+            $this->messages(),
+            ['provider' => 'openrouter', 'structured_output' => FileGenerationSchema::build()],
+            static function (string|array $chunk) use (&$shown): void {
+                $shown .= is_string($chunk) ? $chunk : '';
+            },
+            false,
+            null,
+        );
+
+        self::assertSame(502, $read);
+        self::assertSame($whole, rtrim((string) $reply->content));
+        self::assertSame('stop', $reply->finishReason);
+        self::assertStringStartsWith($whole, $shown);
+    }
+
     /**
-     * @return iterable<string, array{list<string>, bool, int, string, string}>
+     * @return iterable<string, array{0: list<string>, 1: bool, 2: int, 3: string, 4: string, 5?: string}>
      */
     public static function blankRuns(): iterable
     {
@@ -133,6 +167,7 @@ final class ChatReplyGeneratorDocumentBeatTest extends TestCase
         yield 'after the whole answer' => [[$whole, ...$blank], true, 502, $whole, 'stop'];
         yield 'inside the answer' => [['{"BFILEPATH":"a.docx",', "\t       ", ...$blank], true, 499, '{"BFILEPATH":"a.docx",', 'length'];
         yield 'without a schema it is the model\'s answer' => [[$whole, ...$blank], false, 601, $whole, 'length'];
+        yield 'a provider that streams without the schema' => [[$whole, ...$blank], true, 601, $whole, 'length', 'groq'];
     }
 
     private function generator(AiFacade $aiFacade, ChatDocumentOutput $documents): ChatReplyGenerator

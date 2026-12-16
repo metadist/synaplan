@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Document;
 
+use App\AI\StructuredOutput\Schema\FileGenerationSchema;
 use App\Entity\Chat;
 use App\Entity\DocumentRevision;
 use App\Entity\File;
@@ -541,6 +542,19 @@ final class DocumentEditCoordinatorTest extends TestCase
         $loop->method('run')->willReturnCallback(static fn (array $messages, DocumentSession $session): ChatToolLoopResult => new ChatToolLoopResult('I will write the offer now.', $session, finished: false));
 
         self::assertNull($this->storingNothing($loop)->run([], $this->wordRequest(), []));
+    }
+
+    /**
+     * The loop runs without the file schema where the provider takes the tools.
+     * A model that used no tool there answered in prose, and the person asked for a file.
+     */
+    public function testProseWithoutAnyToolIsLeftToTheFileAnswer(): void
+    {
+        $loop = $this->createStub(ChatToolLoop::class);
+        $loop->method('run')->willReturnCallback(static fn (array $messages, DocumentSession $session): ChatToolLoopResult => new ChatToolLoopResult('# Offer\n\nWe offer consulting for 800 euros.', $session));
+
+        self::assertNull($this->storingNothing($loop)->run([], $this->wordRequest(), ['structured_output' => FileGenerationSchema::build()]));
+        self::assertNotNull($this->storingNothing($loop)->run([], $this->wordRequest(), []), 'without a wish for a file the prose is the answer');
     }
 
     #[DataProvider('envelopesWithAFile')]

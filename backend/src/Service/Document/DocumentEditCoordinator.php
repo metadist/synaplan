@@ -139,13 +139,7 @@ final readonly class DocumentEditCoordinator
         }
 
         if (!$session->hasMutations()) {
-            if (!$loopResult->finished || self::holdsNoAnswer($loopResult->content)) {
-                $this->logger->warning('DocumentEditCoordinator: the tool loop ended without a change and without an answer, falling back');
-
-                return null;
-            }
-
-            return new DocumentEditResult($loopResult->content, null, $session->operations, $loopResult->usage, null, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown);
+            return $this->unchanged($loopResult, $session, isset($options['structured_output']), $fidelityLossy);
         }
 
         if (ProvidedWordBody::restore($session, $this->documentBody($options, $message))) {
@@ -221,6 +215,29 @@ final readonly class DocumentEditCoordinator
         $said = '' !== $explanation && mb_strlen($explanation) <= self::EXPLANATION_CHARS && !\in_array($explanation[0], ['[', '{'], true);
 
         return new DocumentEditResult($said ? $explanation : $summary, $copy, $session->operations, $loopResult->usage, $version, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown);
+    }
+
+    /**
+     * The answer of a loop that changed nothing, or null for the classic file answer.
+     *
+     * @param bool $fileWanted the caller asked for the file schema
+     */
+    private function unchanged(ChatToolLoopResult $loopResult, DocumentSession $session, bool $fileWanted, bool $fidelityLossy): ?DocumentEditResult
+    {
+        if (!$loopResult->finished || self::holdsNoAnswer($loopResult->content)) {
+            $this->logger->warning('DocumentEditCoordinator: the tool loop ended without a change and without an answer, falling back');
+
+            return null;
+        }
+        if ($fileWanted && [] === $session->operations && !FileGenerationEnvelope::hasSignature($loopResult->content)) {
+            // Where the loop ran without the file schema, a model that used
+            // no tool answered in prose instead of with the file.
+            $this->logger->info('DocumentEditCoordinator: the model used no document tool, falling back to the file answer');
+
+            return null;
+        }
+
+        return new DocumentEditResult($loopResult->content, null, $session->operations, $loopResult->usage, null, $fidelityLossy, $loopResult->facadeMetered, $loopResult->facadeChargedCost, $loopResult->facadePriceKnown);
     }
 
     /** A Word file with the id of each block, any other file as its text. */
