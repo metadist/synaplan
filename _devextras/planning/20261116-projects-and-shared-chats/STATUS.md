@@ -78,6 +78,11 @@ to them.
   voice reply's player live and after a reload. The planner stays for
   agents, the widget, saved tasks and `LOOP_ENABLED=0`; it has no
   Playwright spec any more, only backend tests.
+- `TestMcpLoopCalls`: red in CI only (`opencloud-mcp.spec.ts`, its stack
+  does not start locally). The dev model planned `mcp:<tool> {arguments}`
+  for the task planner; on a run nothing called the connection. It now
+  takes the steps of a real model: list `connected_tools`, open the tool,
+  call it, answer with its text.
 - §0 #185 and the PJ85 brief: no fixed count of side-by-side reads (owner,
   2026-12-16).
 
