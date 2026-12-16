@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import SharedChatReport from '@/components/chat/SharedChatReport.vue'
 import { submitPublicChatReport } from '@/services/api/moderationApi'
-import { ApiError } from '@/services/api/httpClient'
+import { ApiError, refreshAccessToken } from '@/services/api/httpClient'
 
 const { success, error, auth } = vi.hoisted(() => ({
   success: vi.fn(),
@@ -13,6 +13,10 @@ const { success, error, auth } = vi.hoisted(() => ({
 vi.mock('@/services/api/moderationApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/api/moderationApi')>()),
   submitPublicChatReport: vi.fn(),
+}))
+vi.mock('@/services/api/httpClient', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/api/httpClient')>()),
+  refreshAccessToken: vi.fn(),
 }))
 vi.mock('@/composables/useNotification', () => ({ useNotification: () => ({ success, error }) }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
@@ -34,6 +38,7 @@ async function report(wrapper: ReturnType<typeof mountReport>, email = '') {
 describe('SharedChatReport', () => {
   beforeEach(() => {
     vi.mocked(submitPublicChatReport).mockReset()
+    vi.mocked(refreshAccessToken).mockReset().mockResolvedValue({ success: true })
     success.mockReset()
     error.mockReset()
     auth.isAuthenticated = false
@@ -69,6 +74,29 @@ describe('SharedChatReport', () => {
     await wrapper.get('[data-testid="btn-shared-chat-report"]').trigger('click')
 
     expect(wrapper.find('[data-testid="input-report-email"]').exists()).toBe(false)
+  })
+
+  it('renews a signed-in session before the report so it is not filed anonymously', async () => {
+    auth.isAuthenticated = true
+    vi.mocked(submitPublicChatReport).mockResolvedValue({ success: true })
+    const wrapper = mountReport()
+
+    await report(wrapper)
+
+    expect(refreshAccessToken).toHaveBeenCalledTimes(1)
+    const renewed = vi.mocked(refreshAccessToken).mock.invocationCallOrder[0]
+    const sent = vi.mocked(submitPublicChatReport).mock.invocationCallOrder[0]
+    expect(renewed).toBeLessThan(sent)
+  })
+
+  it('sends a visitor report without touching a session', async () => {
+    vi.mocked(submitPublicChatReport).mockResolvedValue({ success: true })
+    const wrapper = mountReport()
+
+    await report(wrapper)
+
+    expect(refreshAccessToken).not.toHaveBeenCalled()
+    expect(submitPublicChatReport).toHaveBeenCalledTimes(1)
   })
 
   it.each([

@@ -36,13 +36,12 @@ final readonly class MessageShareBlock
         if ('' === $path) {
             return false;
         }
-        foreach ($this->files->findBy(['filePath' => $path]) as $file) {
-            if ($this->blocks->isBlocked(ModerationBlock::CONTENT_TYPE_FILE, (int) $file->getId())) {
-                return true;
-            }
-        }
+        $fileIds = array_map(
+            static fn (File $file): int => (int) $file->getId(),
+            $this->files->findBy(['filePath' => $path]),
+        );
 
-        return false;
+        return [] !== $this->blocks->blockedIds(ModerationBlock::CONTENT_TYPE_FILE, $fileIds);
     }
 
     public function closeForChat(int $chatId): void

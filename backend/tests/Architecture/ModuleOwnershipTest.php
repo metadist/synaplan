@@ -194,6 +194,10 @@ final class ModuleOwnershipTest extends TestCase
             'CODE_SIGNUP_IP_LIMIT',
             'CODE_SIGNUP_ADDRESS_LIMIT',
             'PAID_SIGNUP_ALERT_LIMIT',
+            // Content reports email the operator inbox; the caps are core
+            // anti-abuse like the sign-up limits.
+            'CONTENT_REPORT_USER_LIMIT',
+            'CONTENT_REPORT_IP_LIMIT',
         ],
         // Native app shell identity (deep links, Sign in with Apple audience).
         'mobile_shell' => [

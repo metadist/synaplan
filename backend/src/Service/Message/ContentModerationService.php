@@ -57,14 +57,6 @@ final readonly class ContentModerationService
         User::ACCOUNT_STATUS_BANNED,
     ];
 
-    /** @var list<string> */
-    public const ALLOWED_REPORT_STATUSES = [
-        ContentReport::STATUS_OPEN,
-        ContentReport::STATUS_REVIEWED,
-        ContentReport::STATUS_ACTIONED,
-        ContentReport::STATUS_DISMISSED,
-    ];
-
     public const DETAILS_MAX = 2000;
 
     public function __construct(
@@ -195,21 +187,6 @@ final readonly class ContentModerationService
             'reports' => $this->reportRepository->findFiltered($status, $perPage, $offset),
             'total' => $this->reportRepository->countFiltered($status),
         ];
-    }
-
-    public function updateReportStatus(ContentReport $report, string $status, int $adminId): ContentReport
-    {
-        if (!in_array($status, self::ALLOWED_REPORT_STATUSES, true)) {
-            throw new \InvalidArgumentException('Invalid report status: '.$status);
-        }
-
-        $report->setStatus($status)
-            ->setReviewedBy($adminId)
-            ->setReviewedAt(date('Y-m-d H:i:s'));
-
-        $this->reportRepository->save($report);
-
-        return $report;
     }
 
     public function setAccountStatus(User $user, string $status): User

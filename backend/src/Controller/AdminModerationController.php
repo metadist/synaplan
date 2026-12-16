@@ -70,48 +70,6 @@ final class AdminModerationController extends AbstractController
         ]);
     }
 
-    #[Route('/reports/{id}', name: 'admin_moderation_report_update', methods: ['PATCH'], requirements: ['id' => '\d+'])]
-    #[OA\Patch(
-        path: '/api/v1/admin/moderation/reports/{id}',
-        summary: 'Update a content report status',
-        tags: ['Admin Moderation']
-    )]
-    #[OA\RequestBody(
-        required: true,
-        content: new OA\JsonContent(
-            required: ['status'],
-            properties: [
-                new OA\Property(property: 'status', type: 'string', enum: ['open', 'reviewed', 'actioned', 'dismissed']),
-            ]
-        )
-    )]
-    #[OA\Response(
-        response: 200,
-        description: 'Updated report',
-        content: new OA\JsonContent(ref: '#/components/schemas/ModerationReport')
-    )]
-    #[OA\Response(response: 400, description: 'Invalid status')]
-    #[OA\Response(response: 404, description: 'Report not found')]
-    public function updateReport(int $id, Request $request, #[CurrentUser] ?User $admin): JsonResponse
-    {
-        $report = $this->reportRepository->find($id);
-        if (null === $report) {
-            return $this->json(['error' => 'Report not found'], Response::HTTP_NOT_FOUND);
-        }
-
-        $decoded = json_decode($request->getContent(), true);
-        $body = is_array($decoded) ? $decoded : [];
-        $status = isset($body['status']) && is_string($body['status']) ? $body['status'] : '';
-
-        try {
-            $this->moderationService->updateReportStatus($report, $status, (int) $admin?->getId());
-        } catch (\InvalidArgumentException $e) {
-            return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
-        }
-
-        return $this->json($this->serializeReport($report));
-    }
-
     #[Route('/reports/{id}/decision', name: 'admin_moderation_report_decision', methods: ['POST'], requirements: ['id' => '\d+'])]
     #[OA\Post(
         path: '/api/v1/admin/moderation/reports/{id}/decision',
