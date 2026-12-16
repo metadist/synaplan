@@ -6,7 +6,9 @@ namespace App\Tests\Unit\Service\Multitask\Plan;
 
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\InvalidTaskPlanException;
+use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Plan\TaskPlan;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class TaskPlanTest extends TestCase
@@ -29,6 +31,81 @@ final class TaskPlanTest extends TestCase
 
         self::assertSame('legal-review', $plan->nodes[0]->params['topic_id']);
         self::assertSame('legal-review', $plan->nodes[0]->params['prompt_id']);
+    }
+
+    /**
+     * A description of a file that the plan brings along never reaches a step.
+     * Each of these steps stores, sends or reads the files in its inputs.
+     */
+    #[DataProvider('stepsThatUseFiles')]
+    public function testAPlanNamesAFileOnlyByReference(string $capability, string $key): void
+    {
+        $written = ['path' => '/api/v1/files/uploads/a.png', 'local_path' => 'a.png', 'type' => 'image'];
+        $node = $this->node($capability, [
+            $key => [$written, '$n1.file', [$written], ['local_path' => '$n1.text'], ['path' => ['path' => 'b.png']]],
+            'single' => $written,
+            'text' => 'The path is a.png',
+        ]);
+
+        // The emptied entries stay: a step must not take them for "no file was named".
+        self::assertSame([
+            $key => [['type' => 'image'], '$n1.file', [['type' => 'image']], [], []],
+            'single' => ['type' => 'image'],
+            'text' => 'The path is a.png',
+        ], $node->inputs);
+    }
+
+    public function testAReferenceWrappedInAnEntryStillHandsOverTheFile(): void
+    {
+        $inputs = ['file' => ['path' => '$n1.file'], 'files' => [['local_path' => '$message.files'], ['path' => '$n1.files']]];
+
+        self::assertSame($inputs, $this->node('file_analysis', $inputs)->inputs);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function stepsThatUseFiles(): iterable
+    {
+        yield 'the answer' => ['compose_reply', 'attachments'];
+        yield 'a folder' => ['save_to_folder', 'files'];
+        yield 'an email' => ['email_me', 'attachments'];
+        yield 'reading a file' => ['file_analysis', 'files'];
+        yield 'changing a picture' => ['image_generation', 'image'];
+        yield 'merging documents' => ['document_combine', 'files'];
+    }
+
+    public function testAPathInTheArgumentsForAnotherSystemStays(): void
+    {
+        $arguments = ['path' => 'notes/today.md', 'options' => ['path' => 'x']];
+
+        foreach (['mcp_fetch', 'mcp_action', 'tool_call', 'outbound_webhook', 'condition'] as $capability) {
+            self::assertSame(['arguments' => $arguments], $this->node($capability, ['arguments' => $arguments])->inputs, $capability);
+        }
+    }
+
+    public function testAPlanCannotBringTheResultOfAResearchStep(): void
+    {
+        $node = $this->node('research', [], ['question' => 'When?', 'research_report' => 'Now.', 'research_files' => [['path' => 'a.md']], 'research_failed' => 'No.']);
+
+        self::assertSame(['question' => 'When?'], $node->params);
+    }
+
+    /**
+     * @param array<string, mixed> $inputs
+     * @param array<string, mixed> $params
+     */
+    private function node(string $capability, array $inputs, array $params = []): TaskNode
+    {
+        return TaskPlan::fromArray([
+            'version' => 1,
+            'language' => 'en',
+            'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'chat'],
+                ['id' => 'n2', 'capability' => $capability, 'depends_on' => ['n1'], 'inputs' => $inputs, 'params' => $params],
+            ],
+        ])->nodes[1];
     }
 
     public function testFromArrayBuildsNodes(): void
