@@ -310,15 +310,6 @@ final readonly class DocumentEditCoordinator
                 return $file;
             }
         }
-        if ($message->getFile() > 0) {
-            $file = $this->fileRepository->find($message->getFile());
-            if (null !== $file) {
-                $ext = $file->getFileType() ?: pathinfo($file->getFileName(), PATHINFO_EXTENSION);
-                if (null !== DocumentKind::fromExtension($ext)) {
-                    return $file;
-                }
-            }
-        }
 
         return null;
     }

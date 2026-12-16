@@ -337,6 +337,26 @@ final class DocumentEditCoordinatorTest extends TestCase
         yield 'no account' => ['WEB', 'web', 0, null];
     }
 
+    /** The number on the message says how many files came along. It is not the id of one. */
+    public function testOnlyAFileOfTheMessageIsOpened(): void
+    {
+        $files = $this->createMock(FileRepository::class);
+        $files->expects(self::never())->method('find');
+        $message = $this->wordRequest();
+        $message->setFile(2);
+        $message->addFile((new File())->setUserId(2)->setFileName('a.png')->setFileType('png')->setFilePath('2/a.png'));
+        $loop = $this->createMock(ChatToolLoop::class);
+        $loop->expects(self::once())->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session): ChatToolLoopResult {
+            unset($messages);
+            self::assertNull($session->fileId);
+            self::assertSame([], $session->word()?->blocks);
+
+            return new ChatToolLoopResult('Nothing to change.', $session);
+        });
+
+        self::assertNotNull($this->storingNothing($loop, files: $files)->run([], $message, []));
+    }
+
     public function testAFileOfAnotherAccountIsNotOpened(): void
     {
         $loop = $this->createMock(ChatToolLoop::class);
@@ -623,7 +643,7 @@ final class DocumentEditCoordinatorTest extends TestCase
     }
 
     /** A coordinator that fails the test when it renders or records a document. */
-    private function storingNothing(ChatToolLoop $loop, ?DocumentImporter $importer = null): DocumentEditCoordinator
+    private function storingNothing(ChatToolLoop $loop, ?DocumentImporter $importer = null, ?FileRepository $files = null): DocumentEditCoordinator
     {
         $renderer = $this->createMock(DocumentRenderer::class);
         $renderer->expects(self::never())->method('render');
@@ -638,7 +658,7 @@ final class DocumentEditCoordinatorTest extends TestCase
             $this->createStub(DocumentModelSerializer::class),
             $renderer,
             new DocumentTextProjector(),
-            $this->createStub(FileRepository::class),
+            $files ?? $this->createStub(FileRepository::class),
             new UserUploadPathBuilder(),
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
