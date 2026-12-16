@@ -466,6 +466,38 @@ because TensorX accepts `strict` schemas without enforcing them. Document and
 conversation summaries follow the analysis model, then the chat model. Create a key at [app.tensorx.ai](https://app.tensorx.ai). Docs:
 [docs.tensorx.ai](https://docs.tensorx.ai/).
 
+### Hetzner (Germany, Finland)
+
+```bash
+HETZNER_API_KEY=your_inference_token_here
+```
+
+OpenAI-compatible chat and embeddings at `https://inference.hetzner.com/v1`,
+hosted by Hetzner in Germany and Finland. Hetzner keeps no prompts or answers
+and trains on none; the regular Hetzner data processing agreement covers it.
+The token is an Inference token (it starts with `hit_`), not a Hetzner Cloud
+API token: create it in the [Hetzner Console](https://console.hetzner.com)
+under your project → Inference. It is checked against `GET /v1/models`.
+
+A token allows 100 requests per minute per model and has a monthly spending
+cap (default €10 excl. VAT, adjustable in the Console). When the cap is
+reached Hetzner refuses every request until it is raised; Synaplan says so
+instead of retrying. Prices come from Hetzner's own list (EUR, converted to
+USD in the catalog), not from LiteLLM. There is no SLA.
+
+The catalog has six rows: GLM 5.3 (chat, text only), GLM 5.3 Flash (chat
+and Vision), Bienenelfe 1 by Aleph Alpha (chat, German and English), Qwen4
+35B (chat and images; in languages other than English it can slip in Chinese
+words) and BGE M3 (embeddings, 1024 dimensions). "Use as default" binds GLM
+5.3 to chat and GLM 5.3 Flash to image reading and to the routing summary
+model (`SUMMARIZE`). Sorting, planning, tools and analysis stay with the
+provider that has them. The search index (`VECTORIZE`) is not changed:
+switching it to Hetzner's BGE M3 means indexing the files again. Every
+request sends a reasoning level the model lists, so GLM does not fall back to
+its most expensive level. Images go up inline: PNG, JPEG, GIF and WebP as
+they are, other raster formats such as HEIC converted to PNG first. Hetzner
+reads no image links, so the API refuses one before the call. Docs: [docs.hetzner.com/ai/inference-api](https://docs.hetzner.com/ai/inference-api/).
+
 ### OpenRouter
 
 ```bash

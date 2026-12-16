@@ -69,6 +69,8 @@ export const getProviderIcon = (provider: string): string => {
     return 'mdi:chip'
   } else if (providerLower.includes('openrouter')) {
     return 'simple-icons:openrouter'
+  } else if (providerLower.includes('hetzner')) {
+    return 'simple-icons:hetzner'
   }
 
   return 'mdi:robot'
@@ -118,6 +120,9 @@ export const getProviderFlag = (provider: string): string => {
     return 'circle-flags:tr'
   } else if (p.replace(/[\s_-]/g, '').includes('tensorx')) {
     // TensorX hosts every model it serves in the EU.
+    return 'circle-flags:eu'
+  } else if (p.includes('hetzner')) {
+    // Hetzner runs its Inference API in Germany and Finland.
     return 'circle-flags:eu'
   } else if (p.includes('mistral') || p.includes('scaleway')) {
     // Scaleway Generative APIs run in Paris. Every model on that provider

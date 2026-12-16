@@ -1186,6 +1186,10 @@
       "title": "TensorX API key",
       "message": "Create an API key at TensorX, then paste it here. This adds GLM 5.3 for chat and GLM 5.3 Flash for fast answers and images, both hosted in the EU. TensorX says it keeps no prompt data. A key allows 60 requests per minute."
     },
+    "hetzner": {
+      "title": "Hetzner Inference token",
+      "message": "Create an Inference token in the Hetzner Console (your project → Inference), then paste it here. It starts with hit_. This adds GLM 5.3 for chat, GLM 5.3 Flash for fast answers and images, Bienenelfe 1 for German, Qwen4 35B and BGE M3 embeddings, all hosted by Hetzner in Germany and Finland. Hetzner keeps no prompts. A token allows 100 requests per minute per model and stops at its monthly spending cap (default €10), which you can raise in the Console."
+    },
     "openrouter": {
       "title": "OpenRouter API key",
       "message": "Create an API key at OpenRouter, then paste it here. One key reaches models from many labs. OpenRouter picks the host for each request; Synaplan asks only for hosts that, according to OpenRouter, keep no prompt data. Hosts that keep prompts for abuse checks (\"Safety Retention\") stay allowed unless your OpenRouter privacy settings say \"ZDR only\". Hosts may be outside the EU. This adds GLM 5.4 for chat and images and DeepSeek V4.1 Flash for fast answers."
