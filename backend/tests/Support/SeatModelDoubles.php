@@ -53,6 +53,9 @@ trait SeatModelDoubles
 
     public const NO_PLAN_MODEL = 'offered-to-none';
 
+    /** The services the rows of the tests belong to, besides those of the default frontier list. */
+    public const KNOWN_SERVICES = [self::LAB, 'house', self::OPEN_SERVICE, 'huggingface', 'ollama', 'x.ai_2', 'test', 'openai', 'anthropic', 'google', 'meta', 'xai'];
+
     /** The plans of the lab's models, as the doubles store them unless a test stores its own. */
     public const LAB_PLANS = '{"lab:edu-model":"EDU","lab:core-model":"CORE","lab:offered-to-none":"NONE"}';
 
@@ -80,6 +83,7 @@ trait SeatModelDoubles
             $this->billingSettings($env, $stored, $logger),
             $logger,
             $clock ?? new MockClock(),
+            self::KNOWN_SERVICES,
         );
     }
 

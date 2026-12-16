@@ -36,6 +36,15 @@ final class HetznerReasoning
     /** Used when thinking is on and the row names no level of its own. */
     private const THINKING_ON = 'high';
 
+    /**
+     * Model id prefixes (lowercase) whose upstream default is their most
+     * expensive level. A call without any signal, such as a chat loop step or
+     * a title, gets {@see THINKING_ON} for them instead.
+     *
+     * @var list<string>
+     */
+    private const MAX_BY_DEFAULT = ['zai-org/glm-5'];
+
     private function __construct()
     {
     }
@@ -55,6 +64,18 @@ final class HetznerReasoning
         return null;
     }
 
+    private static function maxByDefault(string $model): bool
+    {
+        $id = strtolower(trim($model));
+        foreach (self::MAX_BY_DEFAULT as $prefix) {
+            if (str_starts_with($id, $prefix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static function lowest(string $model): ?string
     {
         return self::levels($model)[0] ?? null;
@@ -63,8 +84,9 @@ final class HetznerReasoning
     /**
      * An explicit level wins (clamped onto the model's list). Then the
      * Thinking toggle: off is the cheapest level, on is the row's default or
-     * `high`. No signal at all sends the row's default, so GLM does not fall
-     * back to `max`.
+     * `high`. No signal at all sends the row's default, or `high` for a model
+     * that would fall back to `max` (GLM), so a chat loop step does not think
+     * at the most expensive level.
      *
      * @param array<string, mixed> $options
      */
@@ -87,7 +109,7 @@ final class HetznerReasoning
 
         $rowDefault = self::rowDefault($options, $levels);
         if (!array_key_exists('reasoning', $options)) {
-            return $rowDefault;
+            return $rowDefault ?? (self::maxByDefault($model) ? ReasoningLevelCatalog::clamp($levels, self::THINKING_ON) : null);
         }
 
         if (!self::isOn($options['reasoning'])) {

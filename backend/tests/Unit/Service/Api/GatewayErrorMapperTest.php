@@ -29,6 +29,22 @@ final class GatewayErrorMapperTest extends TestCase
         self::assertStringEndsWith('Request id: req-42.', $error->message);
     }
 
+    /** A spending cap is a 429 as well, but no retry helps: the client is told so. */
+    public function testAProviderQuotaThatIsUsedUpIsInsufficientQuotaNotARateLimit(): void
+    {
+        $cap = new ProviderException('The monthly spending cap of the Hetzner Inference token is reached.', 'Hetzner', ['error_code' => 'quota_exceeded', 'status_code' => 429], 429);
+
+        $error = GatewayErrorMapper::fromThrowable(new \RuntimeException('chat failed', 0, $cap));
+
+        self::assertSame(429, $error->status);
+        self::assertSame('insufficient_quota', $error->code);
+        self::assertSame(GatewayErrorMapper::UPSTREAM_QUOTA_MESSAGE, $error->message);
+        self::assertStringNotContainsString('Hetzner Inference token', $error->message);
+
+        $limit = new ProviderException('Too many requests', 'Hetzner', ['error_code' => 'rate_limit_exceeded', 'status_code' => 429], 429);
+        self::assertSame('rate_limit_exceeded', GatewayErrorMapper::fromThrowable($limit)->code, 'a short rate limit stays one');
+    }
+
     public function testAProvider403IsTreatedLikeA401(): void
     {
         $error = GatewayErrorMapper::fromUpstreamStatus(403, 'project does not have access');

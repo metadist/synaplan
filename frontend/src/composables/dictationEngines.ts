@@ -2,6 +2,7 @@ import { nextTick, type Ref } from 'vue'
 import { AudioRecorder } from '@/services/audioRecorder'
 import { WebSpeechService } from '@/services/webSpeechService'
 import { chatApi } from '@/services/api/chatApi'
+import { ApiError } from '@/services/api/httpClient'
 import type { useNotification } from '@/composables/useNotification'
 import type { useIncognitoStore } from '@/stores/incognito'
 import { speechFailureMessageKey } from '@/utils/speechFailure'
@@ -20,6 +21,8 @@ export interface DictationContext {
   t: (key: string, params?: Record<string, unknown>) => string
   notify: Pick<ReturnType<typeof useNotification>, 'error' | 'warning' | 'success'>
   incognito: ReturnType<typeof useIncognitoStore>
+  /** True once the server refused a recording because the allowance is used up. */
+  serverSpent: Ref<boolean>
 }
 
 /**
@@ -208,8 +211,15 @@ async function transcribeInto(ctx: DictationContext, audioBlob: Blob) {
     } else {
       ctx.notify.warning(ctx.t('chatInput.noSpeechDetected'))
     }
-  } catch {
-    ctx.notify.error(ctx.t('chatInput.dictationSttFailed'))
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 429) {
+      // The allowance is used up: the next dictation takes the browser's
+      // recognition where there is one, and no recording is sent in vain.
+      ctx.serverSpent.value = true
+      ctx.notify.error(ctx.t('chatInput.dictationLimitReached'))
+    } else {
+      ctx.notify.error(ctx.t('chatInput.dictationSttFailed'))
+    }
   } finally {
     ctx.isRecording.value = false
     ctx.transcribing.value = false

@@ -118,6 +118,18 @@ final class SeatModelRulesTest extends TestCase
         self::assertSame('PRO', $rules->planOf('house', 'house-model'));
     }
 
+    /** A typo in a service name keeps the name, but the operator is told the catalog has no such service. */
+    public function testAFrontierServiceNoModelHasIsKeptAndWarnedOf(): void
+    {
+        $rules = $this->seatModelRules(
+            stored: [BillingSetting::FRONTIER_SERVICES->value => 'openai,antropic'],
+            logger: $this->loggerWarnedOnce(),
+        );
+
+        self::assertSame(['openai', 'antropic'], $rules->frontierServices());
+        self::assertSame(['openai', 'antropic'], $rules->frontierServices(), 'read once, warned once');
+    }
+
     public function testFrontierServicesAreNamedInAnyCaseWithSpacesAndEachOnce(): void
     {
         $rules = $this->seatModelRules(

@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ChatInput from '@/components/ChatInput.vue'
+import { ApiError } from '@/services/api/httpClient'
 
 // MOBILE-APP SEAM: `startDictation()` is exposed for the iOS "Start dictation"
 // App Shortcut, so it is reached from outside the component and never through
@@ -10,7 +11,11 @@ import ChatInput from '@/components/ChatInput.vue'
 
 let speechToTextAvailable = true
 let browserSpeech = false
-let recorderOptions: { onStart?: () => void } = {}
+let recorderOptions: {
+  onStart?: () => void
+  onDataAvailable?: (blob: Blob) => void
+  onStop?: () => void
+} = {}
 let speechOptions: {
   onStart?: () => void
   onResult?: (snapshot: { final: string; interim: string }) => void
@@ -71,7 +76,7 @@ vi.mock('@/services/webSpeechService', () => ({
 vi.mock('@/services/audioRecorder', () => ({
   AudioRecorder: class {
     startRecording: () => Promise<void>
-    constructor(options: { onStart?: () => void }) {
+    constructor(options: typeof recorderOptions) {
       recorderOptions = options
       // Assigned here rather than as a class field: the mock factory runs
       // while the outer `const` is still in its temporal dead zone.
@@ -82,10 +87,12 @@ vi.mock('@/services/audioRecorder', () => ({
   },
 }))
 
+const transcribeAudio = vi.fn()
+
 vi.mock('@/services/api/chatApi', () => ({
   chatApi: {
     uploadChatFile: vi.fn(),
-    transcribeAudio: vi.fn().mockResolvedValue({ text: '', file_id: 1 }),
+    transcribeAudio: (...args: unknown[]) => transcribeAudio(...args),
   },
 }))
 
@@ -128,6 +135,8 @@ describe('ChatInput.startDictation', () => {
     startRecording.mockClear()
     startRecognition.mockClear()
     showError.mockClear()
+    transcribeAudio.mockReset()
+    transcribeAudio.mockResolvedValue({ text: '', file_id: 1 })
   })
 
   it('starts recording when the server can transcribe', async () => {
@@ -206,6 +215,25 @@ describe('ChatInput.startDictation', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('says the allowance is used up and takes the browser engine for the next dictation', async () => {
+    browserSpeech = true
+    transcribeAudio.mockRejectedValueOnce(
+      new ApiError(429, 'Rate limit exceeded for TRANSCRIPTION')
+    )
+    const wrapper = mountInput()
+    await dictationOf(wrapper).startDictation()
+
+    recorderOptions.onDataAvailable?.(new Blob(['audio']))
+    recorderOptions.onStop?.()
+    await flushPromises()
+
+    expect(showError).toHaveBeenCalledWith('chatInput.dictationLimitReached')
+    expect(showError).not.toHaveBeenCalledWith('chatInput.dictationSttFailed')
+    await expect(dictationOf(wrapper).startDictation()).resolves.toBe(true)
+    expect(startRecognition).toHaveBeenCalledTimes(1)
+    expect(startRecording).toHaveBeenCalledTimes(1)
   })
 
   it('explains itself instead of opening a dead microphone without a transcription path', async () => {

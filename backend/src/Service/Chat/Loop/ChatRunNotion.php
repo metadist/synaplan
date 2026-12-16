@@ -7,6 +7,7 @@ namespace App\Service\Chat\Loop;
 use App\Entity\File;
 use App\Repository\ChatFileRepository;
 use App\Service\File\ConversationFileCatalog;
+use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpClientException;
 use App\Service\Mcp\Notion\NotionActionException;
 use App\Service\Mcp\Notion\NotionFileUpload;
@@ -20,8 +21,9 @@ use Psr\Log\LoggerInterface;
  * page the person names by link. It writes only with the person's own
  * Notion connection, and the connection's own rule for create-pages
  * decides (run, ask first, or blocked), as for every Notion tool (§0 #187).
- * Offered only while the person may act through connected tools
- * (`MULTITASK.MCP_ACTION_ENABLED`), as the planner's Notion step.
+ * Offered only while the MCP client is on (`MCP.CLIENT_ENABLED`) and the
+ * person may act through connected tools (`MULTITASK.MCP_ACTION_ENABLED`),
+ * as the planner's Notion step.
  */
 final readonly class ChatRunNotion
 {
@@ -49,15 +51,19 @@ final readonly class ChatRunNotion
         private ChatRunSendGate $gate,
         private LoggerInterface $logger,
         private MultitaskRoutingConfig $routing,
+        private McpClientConfig $client,
     ) {
     }
 
     public function offered(ChatRunScope $scope): bool
     {
-        return $this->routing->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_ACTION_ENABLED, (int) $scope->user->getId(), false);
+        $userId = (int) $scope->user->getId();
+
+        return $this->client->isClientEnabled($userId)
+            && $this->routing->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_ACTION_ENABLED, $userId, false);
     }
 
-    /** @return array<string, mixed>|null null while the person may not act through connected tools */
+    /** @return array<string, mixed>|null null while the MCP client is off or the person may not act through connected tools */
     public function declaration(ChatRunScope $scope): ?array
     {
         if (!$this->offered($scope)) {
@@ -99,6 +105,10 @@ final readonly class ChatRunNotion
         $userId = (int) $scope->user->getId();
         $server = $this->notion->writable($userId);
         if (null === $server) {
+            // Disconnected since the person approved the call: the card says
+            // it did not run.
+            $this->gate->gone($approvalId);
+
             return ChatToolResult::failed(self::NO_NOTION);
         }
         $tool = $this->notion->descriptorName($server, self::CREATE_TOOL);

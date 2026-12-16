@@ -391,19 +391,6 @@ final readonly class MediaJobMessageSync
     }
 
     /**
-     * Register the file the worker wrote during finalize as a `File` entity and
-     * link it to the message. Without this, a reload would still show an empty
-     * bubble: the live poll picks up `result.file.url` and adds the part on the
-     * client, but that part is lost on refresh because nothing connects it to
-     * the message row in the DB.
-     */
-    /**
-     * A job a chat run started: its file joins the run's message, the job is
-     * billed, and the run hears of it through the terminal event. The
-     * message's text belongs to the run and is left alone; a message of
-     * another account or chat takes nothing.
-     */
-    /**
      * Bills a finished render once and returns what it cost: from this
      * recording, or from the stash an earlier sync left on the job.
      */
@@ -439,6 +426,12 @@ final readonly class MediaJobMessageSync
         ];
     }
 
+    /**
+     * A job a chat run started: its file joins the run's message, the job is
+     * billed, and the run hears of it through the terminal event. The
+     * message's text belongs to the run and is left alone; a message of
+     * another account or chat takes nothing.
+     */
     private function settleForRun(MediaJob $job): void
     {
         $run = $job->chatRun();
@@ -514,9 +507,10 @@ final readonly class MediaJobMessageSync
     }
 
     /**
-     * Registers the job's file and adds it to the message, with a poster for
-     * a video. Returns the file's path inside the upload directory, or null
-     * when there was nothing to add.
+     * Registers the job's file as a `File` entity and adds it to the message,
+     * with a poster for a video, so a reload shows it and not an empty bubble.
+     * Returns the file's path inside the upload directory, or null when there
+     * was nothing to add.
      */
     private function attachFile(MediaJob $job, \App\Entity\Message $message): ?string
     {

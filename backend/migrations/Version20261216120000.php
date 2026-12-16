@@ -16,8 +16,8 @@ use Doctrine\Migrations\AbstractMigration;
  * and a migration does not hand the feature to more people than they did.
  *
  * An install that wants them off pins them from the environment:
- * `PROJECTS_ENABLED=0` (or `admins`) and `CONFIG_FILES_MAIL_ENABLED=0`. The
- * variable wins over the row this migration writes.
+ * `PROJECTS_ENABLED=0` (or `admins`) and `FEATURE_FILES_MAIL_ENABLED=false`.
+ * The variable wins over the row this migration writes.
  *
  * Idempotent: an UPDATE, then an INSERT guarded by NOT EXISTS.
  */

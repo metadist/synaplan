@@ -174,7 +174,11 @@ final readonly class GatewayToolCatalog
             return $this->empty();
         }
 
-        $cacheKey = self::MCP_CACHE_PREFIX.hash('sha256', $sessionKey.':'.$userId);
+        // The read and act switches are part of the key: a switch turned off
+        // holds on the next request, not when the cached catalog expires.
+        $kinds = $this->mcpCatalogAdapter->allowedKinds($userId);
+        $switches = ($kinds['reads'] ? 'r' : '-').($kinds['acts'] ? 'a' : '-');
+        $cacheKey = self::MCP_CACHE_PREFIX.hash('sha256', $sessionKey.':'.$userId.':'.$switches);
         $item = $this->cache->getItem($cacheKey);
         if ($item->isHit()) {
             $cached = $item->get();

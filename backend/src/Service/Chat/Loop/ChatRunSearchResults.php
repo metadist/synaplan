@@ -35,8 +35,6 @@ final class ChatRunSearchResults
     /** Passages are joined up to this size, so a long page gives passages a claim can cite and not one block per line. */
     private const PASSAGE_CHARS = 1200;
 
-    private const RESULT_START = '/\n(?=\[\d+\] )/';
-    private const PAGES_READ_NOTE = "\nThe full text of ";
     private const PAGE_CONTENT_LABEL = '/^Page content \(read by the system[^\n]*\n/m';
 
     /**
@@ -94,20 +92,11 @@ final class ChatRunSearchResults
     private static function searchBlocks(string $content): ?array
     {
         $content = str_replace(SearchHitPassages::DATA_NOTE, '', $content);
-        $cut = strpos($content, self::PAGES_READ_NOTE);
-        if (false !== $cut) {
-            $content = substr($content, 0, $cut);
-        }
-        $parts = preg_split(self::RESULT_START, $content) ?: [];
-        array_shift($parts);
         $results = [];
-        foreach ($parts as $part) {
-            if (1 !== preg_match('/\A\[\d+\] ([^\n]*)\nURL: (\S+)\n?/', $part, $m)) {
-                continue;
-            }
-            $body = (string) preg_replace(self::PAGE_CONTENT_LABEL, '', substr($part, \strlen($m[0])));
+        foreach (ChatRunWebHits::blocks($content) as $hit) {
+            $body = (string) preg_replace(self::PAGE_CONTENT_LABEL, '', $hit['body']);
             $body = str_replace([SearchHitPassages::OPEN, SearchHitPassages::CLOSE], '', $body);
-            $result = self::result($m[2], $m[1], $body);
+            $result = self::result($hit['url'], $hit['title'], $body);
             if (null !== $result) {
                 $results[] = $result;
             }
