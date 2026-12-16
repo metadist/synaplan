@@ -11,8 +11,8 @@ use App\Service\Usage\CostCalculationService;
 use Symfony\Component\Clock\Clock;
 
 /**
- * The price of the run's model in what the person is billed, markup
- * included: micro-dollars per character sent, and for an answer of
+ * The price of the run's model in what the person is billed, markup and
+ * the service's fee included: micro-dollars per character sent, and for an answer of
  * {@see ANSWER_TOKENS}. Fixed when the run starts, so an estimate never
  * needs the catalog. A price the provider announced for a fixed date counts
  * from that date on, as in billing, even before the stored row follows.
@@ -35,8 +35,12 @@ final readonly class ChatRunRates
     ) {
     }
 
-    /** The rates of a model, or null when it has no price. */
-    public static function of(?Model $model, float $markupPercent): ?self
+    /**
+     * The rates of a model, or null when it has no price. The fee is what
+     * the installation pays on the price of the model's service
+     * ({@see \App\Service\Billing\ProviderFee}); the markup comes on top, as in billing.
+     */
+    public static function of(?Model $model, float $markupPercent, float $feePercent = 0.0): ?self
     {
         if (null === $model || !$model->isPriceKnown() || ($model->getPriceIn() <= 0.0 && $model->getPriceOut() <= 0.0)) {
             return null;
@@ -50,7 +54,7 @@ final readonly class ChatRunRates
         ], Clock::get()->now());
         $priceIn = $inForce['priceIn'] ?? $model->getPriceIn();
         $priceOut = $inForce['priceOut'] ?? $model->getPriceOut();
-        $markup = 1 + max(0.0, $markupPercent) / 100;
+        $markup = (1 + max(0.0, $markupPercent) / 100) * (1 + max(0.0, $feePercent) / 100);
         $in = CostCalculationService::normaliseToPerUnit($priceIn, $model->getInUnit()) * $markup * self::MICRO / self::CHARS_PER_TOKEN;
         $answer = CostCalculationService::normaliseToPerUnit($priceOut, $model->getOutUnit()) * $markup * self::MICRO * self::ANSWER_TOKENS;
 

@@ -20,6 +20,7 @@ use App\Exception\VoiceLiveBusyException;
 use App\Repository\ConfigRepository;
 use App\Repository\VoiceSessionRepository;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\ProviderFee;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
 use App\Service\Usage\RecordedUsage;
@@ -55,6 +56,7 @@ final class VoiceLiveUsageService
         private readonly RateLimitService $rateLimit,
         private readonly PremiumFeatureGate $budgetGate,
         private readonly ConfigRepository $config,
+        private readonly ?ProviderFee $providerFee = null,
     ) {
     }
 
@@ -291,8 +293,9 @@ final class VoiceLiveUsageService
             default => 0.0,
         };
         $markup = 1.0 + ($this->rateLimit->getMarkupPercent() / 100.0);
+        $fee = 1.0 + (($this->providerFee?->percent($model->getService()) ?? 0.0) / 100.0);
 
-        return $raw * (1.0 + self::ANSWER_ALLOWANCE) * $markup;
+        return $raw * (1.0 + self::ANSWER_ALLOWANCE) * $markup * $fee;
     }
 
     /**
