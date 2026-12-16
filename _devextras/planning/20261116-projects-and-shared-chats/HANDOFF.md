@@ -123,7 +123,7 @@ nothing below without asking which step comes first.
    page as far as it fits, with no fixed size; (2) real citations for
    Claude models; (3) numbered sources for every other model, the code
    resolves `[n]`. G2 stands at 58 % (18 of 31), the target is 87 %.
-4. **PJ85** reading tools side by side (measure first).
+4. **PJ85** reading tools side by side: set aside. Measured on production, 2026-12-16 (14 days, 36 chat runs of admins, the loop was admins-only): 1,282 s in all, 257 s in tools (20 %); 33 of 54 steps with tools made more than one read call, but running them side by side would have saved 65 s, 5 % of the time, 1.8 s a run. The time is in the model. Set aside by the owner, 2026-12-16: measure again with the same query once the loop is on for everyone.
 5. **Projects R2** (the dashboard of the mockup). It needs the owner's
    direction before it starts.
 
