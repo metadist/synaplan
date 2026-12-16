@@ -38,6 +38,9 @@ final readonly class RequestedFolderDelivery
     /** "Save" as people write it: "speichere es", "leg es ab" (not the English "leg"), "guárdalo". */
     private const SAVE_VERBS = 'save|put|store|upload|leg(?:e|en|t|(?=\s+(?:es|sie|ihn|das|die|den|dies)\b))|ableg\\w*|speicher(?:e|n|t)?|gu[aá]rd[aeo]\\w*|enregistr\\w*|sauvegard\\w*';
 
+    /** "File it in my Nextcloud": the verb, not the noun of "the file in my Nextcloud". */
+    private const FILE_VERB = 'file(?=\s+(?:it|them|this|that|these|those)\b)';
+
     /** "Kaydet", not "kaydetme" (do not save). */
     private const TR_SAVE = 'kayde[dt](?!me(?:\b|yin|yiniz))\w*';
 
@@ -107,7 +110,7 @@ final readonly class RequestedFolderDelivery
      */
     private static function namesASavePlace(string $text): bool
     {
-        $verb = '(?<!n\'t\s|n’t\s|\bnot\s|\bnever\s|\bnicht\s)\b(?:'.self::SAVE_VERBS.')\b';
+        $verb = '(?<!n\'t\s|n’t\s|\bnot\s|\bnever\s|\bnicht\s)\b(?:'.self::SAVE_VERBS.'|'.self::FILE_VERB.')\b';
 
         return 1 === preg_match('/'.$verb.'.*?'.self::SAVE_PLACE.'/isu', $text)
             || 1 === preg_match('/'.self::SAVE_PLACE.'\S*\s+(?:\S+\s+){0,4}?'.$verb.'/isu', $text)
