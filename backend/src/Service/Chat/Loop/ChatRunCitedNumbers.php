@@ -67,7 +67,7 @@ final class ChatRunCitedNumbers
      * The calls with the answer of a `finish` call linked.
      *
      * @param list<array{id: string, name: string, args: array<string, mixed>, signature?: string}> $calls
-     * @param array<int, string>                                                                   $pages number => the page's address
+     * @param array<int, string>                                                                    $pages number => the page's address
      *
      * @return list<array{id: string, name: string, args: array<string, mixed>, signature?: string}>
      */

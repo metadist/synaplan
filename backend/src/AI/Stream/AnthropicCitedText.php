@@ -123,5 +123,4 @@ final class AnthropicCitedText
 
         return $out;
     }
-
 }
