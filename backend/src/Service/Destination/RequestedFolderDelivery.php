@@ -61,7 +61,8 @@ final readonly class RequestedFolderDelivery
 
     /**
      * True when the user explicitly asked to put a result in Nextcloud / a
-     * connected folder — not when they merely mentioned a cloud in passing.
+     * connected folder — not when they merely mentioned a cloud in passing,
+     * named a folder as a subject ("draw a folder icon") or said not to save.
      */
     public function userAskedToSaveToFolder(string $text): bool
     {
@@ -77,7 +78,8 @@ final readonly class RequestedFolderDelivery
             return false;
         }
 
-        return (bool) preg_match('/\b(?:'.self::SAVE_VERBS.'|file|ablage|kayde[dt]\w*)\b/u', $haystack);
+        return (bool) preg_match('/\b(?:'.self::SAVE_VERBS.'|file|ablage|kayde[dt]\w*)\b/u', $haystack)
+            && self::namesASavePlace($text);
     }
 
     /**
@@ -87,7 +89,7 @@ final readonly class RequestedFolderDelivery
      */
     public function missingFolderFor(int $ownerId, string $text): ?string
     {
-        if (!$this->userAskedToSaveToFolder($text) || !self::namesASavePlace($text)) {
+        if (!$this->userAskedToSaveToFolder($text)) {
             return null;
         }
         $channel = $this->folderNamedIn($ownerId, $text);

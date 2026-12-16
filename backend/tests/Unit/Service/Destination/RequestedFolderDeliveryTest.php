@@ -35,6 +35,9 @@ final class RequestedFolderDeliveryTest extends TestCase
         self::assertTrue($delivery->userAskedToSaveToFolder('Leg das Bild in meinem Dropbox-Ordner ab'));
         self::assertTrue($delivery->userAskedToSaveToFolder('Haz una imagen y guárdala en mi Dropbox'));
         self::assertFalse($delivery->userAskedToSaveToFolder('Wie viel Speicherplatz hat meine Nextcloud?'));
+        self::assertFalse($delivery->userAskedToSaveToFolder('Draw an apple. Do not save it to Nextcloud.'));
+        self::assertFalse($delivery->userAskedToSaveToFolder('Draw a file folder icon'));
+        self::assertFalse($delivery->userAskedToSaveToFolder('Male einen Apfel, aber speichere ihn nicht in der Nextcloud'));
     }
 
     public function testNamesTheCloudThatTakesNoFilesBeforeAnythingIsSent(): void
