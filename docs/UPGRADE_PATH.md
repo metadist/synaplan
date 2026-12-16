@@ -68,6 +68,19 @@ The price slots are in [Configuration](CONFIGURATION.md#seats-and-billing-billin
 
 ---
 
+## Seat Models by Service (after 6.3.0)
+
+6.3.0 decided which models a seat reaches by price classes. The release after it decides by the service a model belongs to. Four settings of 6.3.0 are gone, and their variables and stored rows do nothing now:
+
+- `CONFIG_BILLING_SEAT_MODEL_CLASSES`
+- `CONFIG_BILLING_MODEL_CLASS_OVERRIDES`
+- `CONFIG_BILLING_FRONTIER_MIN_OUT_USD`
+- `CONFIG_BILLING_BASIC_MAX_OUT_USD`
+
+If you set one of them, set their successors before the update. `CONFIG_BILLING_FRONTIER_SERVICES` names the services whose models a seat reaches only when a plan includes them (default `openai,anthropic,google,meta,xai`). `CONFIG_BILLING_PLAN_MODELS` gives the lowest plan of each of their models. The models of every other service are open to every seat. A name in the list that no model of the catalog has is kept, and the log warns of it. As before, the rule acts only while `CONFIG_BILLING_SEAT_MODEL_RULES` is on and Stripe billing is set up. The details are in [Configuration](CONFIGURATION.md#seats-and-billing-billing).
+
+---
+
 ## Where the Rule Ends
 
 - **Upgrades go forward.** A database that a newer release has migrated does not run under an older one. Going back means restoring the pre-update backup and the old version pin.

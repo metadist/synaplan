@@ -71,11 +71,18 @@ final class SeatModelRules implements ResetInterface
     /** @var list<string>|null the tags the catalog in code knows */
     private static ?array $catalogTags = null;
 
+    /** @var list<string>|null the services the catalog in code knows */
+    private static ?array $catalogServices = null;
+
+    /**
+     * @param list<string>|null $knownServices the services a model can belong to, in normal form; null for the services of the catalog in code
+     */
     public function __construct(
         private readonly BillingService $billing,
         private readonly BillingSettings $settings,
         private readonly LoggerInterface $logger,
         private readonly ClockInterface $clock = new Clock(),
+        private readonly ?array $knownServices = null,
     ) {
     }
 
@@ -158,6 +165,8 @@ final class SeatModelRules implements ResetInterface
             if (null === $services) {
                 $this->ignored(BillingSetting::FRONTIER_SERVICES, 'is not a comma-separated list of service names');
                 $services = self::serviceList(BillingSetting::FRONTIER_SERVICES->default()) ?? [];
+            } else {
+                $this->warnOfUnknownServices($services);
             }
             $this->frontier = $services;
         }
@@ -336,6 +345,28 @@ final class SeatModelRules implements ResetInterface
      *
      * @return list<string>
      */
+    /**
+     * A frontier service that no model has is most likely a typo, and the
+     * models of the service meant stay open to every seat. The name still
+     * counts: models added by hand may carry it.
+     *
+     * @param list<string> $services
+     */
+    private function warnOfUnknownServices(array $services): void
+    {
+        $known = $this->knownServices ?? self::$catalogServices ??= array_values(array_unique(array_map(
+            static fn (array $row): string => ModelCatalog::normalizeProvider((string) ($row['service'] ?? '')),
+            ModelCatalog::all(),
+        )));
+        $unknown = array_diff($services, $known);
+        if ([] !== $unknown) {
+            $this->logger->warning('Billing setting {setting} names {services}, which no model of the catalog has. A misspelled name leaves the models of the service it meant open to every seat.', [
+                'setting' => BillingSetting::FRONTIER_SERVICES->value,
+                'services' => implode(', ', $unknown),
+            ]);
+        }
+    }
+
     private static function catalogTags(): array
     {
         return self::$catalogTags ??= array_values(array_unique(array_map(
