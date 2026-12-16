@@ -11,7 +11,11 @@ import { onMounted, onBeforeUnmount, watchEffect, type Ref } from 'vue'
  */
 export function useEscapeKey(callback: () => void, isActive?: Ref<boolean>): void {
   const handler = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') callback()
+    if (e.key !== 'Escape') return
+    // Tells the layers further out (the sidebar overlay and the mobile drawer
+    // listen on window) that this one took the key: one Escape, one layer.
+    e.preventDefault()
+    callback()
   }
 
   if (isActive) {

@@ -295,8 +295,9 @@ const removeNavGuard = router.beforeEach((_to, _from, next) => {
   next()
 })
 
+/** On window, after a dialog's handler on document: one Escape closes one layer. */
 const handleEscape = (event: KeyboardEvent) => {
-  if (event.key === 'Escape' && sidebarStore.mobileDrawerOpen) {
+  if (event.key === 'Escape' && !event.defaultPrevented && sidebarStore.mobileDrawerOpen) {
     sidebarStore.closeMobileDrawer()
   }
 }
@@ -359,13 +360,13 @@ const scrollToTopOnBandTap = (event: PointerEvent) => {
 onMounted(() => {
   playPageEnter()
   measureTopTapBand()
-  document.addEventListener('keydown', handleEscape)
+  window.addEventListener('keydown', handleEscape)
   document.addEventListener('pointerdown', scrollToTopOnBandTap)
   window.addEventListener('resize', measureTopTapBand)
   window.addEventListener('resize', closeDrawerOnDesktopChrome)
 })
 onBeforeUnmount(() => {
-  document.removeEventListener('keydown', handleEscape)
+  window.removeEventListener('keydown', handleEscape)
   document.removeEventListener('pointerdown', scrollToTopOnBandTap)
   window.removeEventListener('resize', measureTopTapBand)
   window.removeEventListener('resize', closeDrawerOnDesktopChrome)
