@@ -45,6 +45,21 @@ final readonly class McpToolCatalogAdapter
     }
 
     /**
+     * The kinds of connection tool the person may use now: tools that change
+     * nothing while `MULTITASK.MCP_FETCH_ENABLED` is on, any other while
+     * `MCP_ACTION_ENABLED` is on.
+     *
+     * @return array{reads: bool, acts: bool}
+     */
+    public function allowedKinds(int $userId): array
+    {
+        return [
+            'reads' => $this->routing?->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_FETCH_ENABLED, $userId, false) ?? true,
+            'acts' => $this->routing?->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_ACTION_ENABLED, $userId, false) ?? true,
+        ];
+    }
+
+    /**
      * Build a deterministic Anthropic tools list + reverse dispatch map.
      * Sorted by namespaced name so the cache prefix is session-stable.
      * A tool that changes nothing is listed only while the person may read
@@ -58,8 +73,7 @@ final readonly class McpToolCatalogAdapter
     {
         /** @var array<string, array{tool: AnthropicTool, dispatch: DispatchEntry}> $byName */
         $byName = [];
-        $reads = $this->routing?->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_FETCH_ENABLED, $userId, false) ?? true;
-        $acts = $this->routing?->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_ACTION_ENABLED, $userId, false) ?? true;
+        ['reads' => $reads, 'acts' => $acts] = $this->allowedKinds($userId);
         if (!$reads && !$acts) {
             return ['tools' => [], 'dispatch' => []];
         }

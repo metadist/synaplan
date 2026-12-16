@@ -11,6 +11,7 @@ use App\Repository\ApprovalRepository;
 use App\Repository\ConfigRepository;
 use App\Service\Chat\Loop\ChatRunNotion;
 use App\Service\File\ConversationFileCatalog;
+use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\Notion\NotionActionException;
 use App\Service\Mcp\Notion\NotionFileUpload;
 use App\Service\Mcp\Notion\NotionGateway;
@@ -99,6 +100,28 @@ final class ChatRunNotionTest extends TestCase
         self::assertSame(ChatRunNotion::NO_NOTION, $result->text);
     }
 
+    /** Notion disconnected after the person approved: the card says the call did not run. */
+    public function testAnApprovedCallWhoseNotionIsGoneClosesItsCard(): void
+    {
+        $notion = $this->createStub(NotionGateway::class);
+        $notion->method('writable')->willReturn(null);
+        $approvals = $this->approved(self::TOOL, ['page' => NotionGateway::pageUrl(self::PAGE_ID), 'title' => 'Plan', 'content' => 'x']);
+
+        $result = $this->tool(notion: $notion, approvals: $approvals)->run($this->scope(), $this->state(), ['page' => self::PAGE, 'title' => 'Plan', 'content' => 'x'], 91);
+
+        self::assertSame(ChatRunNotion::NO_NOTION, $result->text);
+        self::assertSame(Approval::STATUS_FAILED, $approvals->find(91)?->getStatus());
+    }
+
+    /** The MCP client switched off: no connection can be called, so the tool is not offered. */
+    public function testWhileTheMcpClientIsOffTheToolIsNotOffered(): void
+    {
+        $tool = $this->tool(client: false);
+
+        self::assertFalse($tool->offered($this->scope()));
+        self::assertNull($tool->declaration($this->scope()));
+    }
+
     /**
      * "Act through connected tools" off: the tool is not offered, and a call
      * the person approved before does not run and its card says so.
@@ -145,7 +168,7 @@ final class ChatRunNotionTest extends TestCase
         self::assertSame($expected, $result->text);
     }
 
-    private function tool(?NotionGateway $notion = null, ?NotionFileUpload $upload = null, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null, bool $acts = true): ChatRunNotion
+    private function tool(?NotionGateway $notion = null, ?NotionFileUpload $upload = null, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null, bool $acts = true, bool $client = true): ChatRunNotion
     {
         if (null === $notion) {
             $notion = $this->createStub(NotionGateway::class);
@@ -163,7 +186,17 @@ final class ChatRunNotionTest extends TestCase
             $this->gate(self::TOOL, $invoker, $approvals),
             new NullLogger(),
             self::routing($acts),
+            self::client($client),
         );
+    }
+
+    /** MCP.CLIENT_ENABLED as the person's config reads it. */
+    private static function client(bool $on): McpClientConfig
+    {
+        $config = self::createStub(ConfigRepository::class);
+        $config->method('getValue')->willReturnCallback(static fn (int $userId, string $group, string $key): ?string => McpClientConfig::KEY_CLIENT_ENABLED === $key ? ($on ? '1' : '0') : null);
+
+        return new McpClientConfig($config);
     }
 
     /** MULTITASK.MCP_ACTION_ENABLED as the person's config reads it. */
