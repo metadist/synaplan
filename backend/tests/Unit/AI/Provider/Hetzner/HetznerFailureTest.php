@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\AI\Provider\Hetzner;
 
-use App\AI\Exception\ProviderException;
-use App\AI\Provider\Hetzner\HetznerFailure;
 use App\AI\Exception\ChatFailureClassifier;
 use App\AI\Exception\ChatFailureReason;
+use App\AI\Exception\ProviderException;
+use App\AI\Provider\Hetzner\HetznerFailure;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
