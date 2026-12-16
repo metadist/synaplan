@@ -198,6 +198,13 @@
     "imageUnavailableDescription": "Görsel şu anda kullanılamıyor. Lütfen tekrar deneyin.",
     "videoUnavailable": "Video yüklenemedi",
     "videoUnavailableDescription": "Video şu anda kullanılamıyor. Lütfen tekrar deneyin.",
+    "videoPlayer": {
+      "play": "Oynat",
+      "pause": "Duraklat",
+      "mute": "Sesi kapat",
+      "unmute": "Sesi aç",
+      "fullscreen": "Tam ekran"
+    },
     "rename": "Sohbeti Yeniden Adlandır",
     "enterNewName": "Bu sohbet için yeni bir başlık girin:",
     "renameNote": "Bu değişiklik yalnızca sizin görünümünüzü etkiler. Widget kullanıcısı bu başlığı görmez.",
@@ -1468,6 +1475,13 @@
       "errorInvalid": "Lütfen girdiğini kontrol et.",
       "errorUpload": "Dosyalar yüklenemedi.",
       "moreRefused": "Bir dosya daha eklenemedi. | {n} dosya daha eklenemedi.",
+      "refused": {
+        "type_refused": "{name}: bu tür bir dosya eklenemez.",
+        "too_large": "{name}: dosya çok büyük.",
+        "empty": "{name}: dosya boş. Bir bulut klasöründeyse önce indirin.",
+        "rate_limited": "{name}: kısa sürede çok fazla dosya. Bir dakika sonra tekrar deneyin.",
+        "failed": "{name}: dosya eklenemedi."
+      },
       "add": {
         "linkLabel": "Web adresi",
         "linkHint": "Giriş gerektiren sayfalar okunamaz.",

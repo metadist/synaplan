@@ -14,6 +14,7 @@ use App\Service\File\FileUploadService;
 use App\Service\Project\File\ProjectFileQueue;
 use App\Service\Project\File\ProjectFileRows;
 use App\Service\Project\File\ProjectSourcePresenter;
+use App\Service\Project\File\UploadRefusal;
 use App\Service\Research\UrlContentService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -65,7 +66,7 @@ final readonly class ProjectSourceService
     /**
      * @param list<UploadedFile> $uploaded
      *
-     * @return array{added: list<ProjectSource>, errors: list<array{filename: string, error: string}>}
+     * @return array{added: list<ProjectSource>, errors: list<array{filename: string, error: string, code: string}>}
      */
     public function addFiles(Project $project, User $user, array $uploaded): array
     {
@@ -88,9 +89,11 @@ final readonly class ProjectSourceService
         $errors = [];
         foreach ($result['errors'] as $error) {
             if (\is_array($error)) {
+                $message = \is_string($error['error'] ?? null) ? $error['error'] : 'Upload failed';
                 $errors[] = [
                     'filename' => \is_string($error['filename'] ?? null) ? $error['filename'] : '',
-                    'error' => \is_string($error['error'] ?? null) ? $error['error'] : 'Upload failed',
+                    'error' => $message,
+                    'code' => UploadRefusal::codeOf($message),
                 ];
             }
         }

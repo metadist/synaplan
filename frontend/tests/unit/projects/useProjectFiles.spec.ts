@@ -112,17 +112,32 @@ describe('useProjectFiles', () => {
   it('names the first refused files and counts the rest', async () => {
     api.addFiles.mockImplementation(async (_id, part) => ({
       sources: [],
-      errors: part.map((file) => ({ filename: file.name, error: 'Not allowed.' })),
+      errors: part.map((file) => ({
+        filename: file.name,
+        error: 'File type not allowed. Allowed: pdf, docx',
+        code: 'type_refused',
+      })),
     }))
     const files = await start()
     await files.upload(photos(25))
 
     expect(error.mock.calls.map((call) => call[0])).toEqual([
-      'IMG_0.jpg: Not allowed.',
-      'IMG_1.jpg: Not allowed.',
-      'IMG_2.jpg: Not allowed.',
+      'IMG_0.jpg: this kind of file cannot be added.',
+      'IMG_1.jpg: this kind of file cannot be added.',
+      'IMG_2.jpg: this kind of file cannot be added.',
       '22 more files could not be added.',
     ])
+  })
+
+  it('never shows the English sentence of the server, also without a code', async () => {
+    api.addFiles.mockResolvedValue({
+      sources: [],
+      errors: [{ filename: 'a.bin', error: 'Upload failed: disk full' }],
+    })
+    const files = await start()
+    await files.upload(photos(1))
+
+    expect(error.mock.calls.map((call) => call[0])).toEqual(['a.bin: the file could not be added.'])
   })
 
   it('does not lose an uploaded file to a list that was asked for before it', async () => {

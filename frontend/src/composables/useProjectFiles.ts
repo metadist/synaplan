@@ -29,6 +29,14 @@ interface Move {
 type Translate = ReturnType<typeof useI18n>['t']
 type Notify = ReturnType<typeof useNotification>
 
+const REFUSAL_CODES = ['type_refused', 'too_large', 'empty', 'rate_limited', 'failed'] as const
+
+/** The reason in the person's language; the server's English sentence is never shown. */
+export function refusalText(failure: AddSourcesResult['errors'][number], t: Translate): string {
+  const code = REFUSAL_CODES.find((known) => known === failure.code) ?? 'failed'
+  return t(`projects.files.refused.${code}`, { name: failure.filename }).replace(/^\s*:\s*/, '')
+}
+
 /** The files an action is working on right now. */
 function createBusy() {
   const busyIds = ref(new Set<number>())
@@ -232,6 +240,7 @@ function createMoves(projectId: Ref<string>, list: FileList, t: Translate, notif
 function createIntake(
   list: FileList,
   notify: Notify,
+  t: Translate,
   announce: (group: string, undo: Move[]) => void
 ) {
   /** A drop brought no file: the page says what to do with a mail program. */
@@ -264,7 +273,7 @@ function createIntake(
 
   function sayRefused(failures: AddSourcesResult['errors']): void {
     for (const failure of failures) {
-      notify.error(`${failure.filename}: ${failure.error}`.replace(/^: /, ''))
+      notify.error(refusalText(failure, t))
     }
   }
 
@@ -415,7 +424,7 @@ export function useProjectFiles(projectId: Ref<string>) {
   const notify = useNotification()
   const list = createFileList(projectId)
   const moves = createMoves(projectId, list, t, notify)
-  const intake = createIntake(list, notify, moves.announce)
+  const intake = createIntake(list, notify, t, moves.announce)
   const sending = createUpload(projectId, list, intake, t, notify)
   const upkeep = createUpkeep(projectId, list, t, notify)
 

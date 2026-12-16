@@ -198,6 +198,13 @@
     "imageUnavailableDescription": "La imagen no está disponible por el momento. Inténtalo de nuevo.",
     "videoUnavailable": "No se pudo cargar el vídeo",
     "videoUnavailableDescription": "El vídeo no está disponible por el momento. Inténtalo de nuevo.",
+    "videoPlayer": {
+      "play": "Reproducir",
+      "pause": "Pausar",
+      "mute": "Silenciar",
+      "unmute": "Activar sonido",
+      "fullscreen": "Pantalla completa"
+    },
     "rename": "Renombrar Chat",
     "enterNewName": "Ingresa un nuevo título para este chat:",
     "renameNote": "Este cambio solo afecta a tu vista. Quien use el widget no verá este título.",
@@ -1468,6 +1475,13 @@
       "errorInvalid": "Revisa lo que has escrito.",
       "errorUpload": "No se pudieron subir los archivos.",
       "moreRefused": "No se pudo añadir otro archivo. | No se pudieron añadir otros {n} archivos.",
+      "refused": {
+        "type_refused": "{name}: no se puede añadir este tipo de archivo.",
+        "too_large": "{name}: el archivo es demasiado grande.",
+        "empty": "{name}: el archivo está vacío. Si está en una carpeta en la nube, descárgalo primero.",
+        "rate_limited": "{name}: demasiados archivos en poco tiempo. Inténtalo de nuevo en un minuto.",
+        "failed": "{name}: no se pudo añadir el archivo."
+      },
       "add": {
         "linkLabel": "Dirección web",
         "linkHint": "Las páginas que requieren inicio de sesión no se pueden leer.",

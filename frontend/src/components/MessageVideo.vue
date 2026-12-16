@@ -87,7 +87,7 @@
         <div class="flex items-center gap-3">
           <button
             class="text-white hover:text-white/80 transition-colors"
-            :aria-label="isPlaying ? 'Pause' : 'Play'"
+            :aria-label="isPlaying ? $t('chat.videoPlayer.pause') : $t('chat.videoPlayer.play')"
             data-testid="btn-video-play"
             @click="togglePlay"
           >
@@ -113,7 +113,7 @@
 
           <button
             class="text-white hover:text-white/80 transition-colors"
-            :aria-label="isMuted ? 'Unmute' : 'Mute'"
+            :aria-label="isMuted ? $t('chat.videoPlayer.unmute') : $t('chat.videoPlayer.mute')"
             data-testid="btn-video-mute"
             @click="toggleMute"
           >
@@ -143,7 +143,7 @@
 
           <button
             class="text-white hover:text-white/80 transition-colors"
-            aria-label="Fullscreen"
+            :aria-label="$t('chat.videoPlayer.fullscreen')"
             data-testid="btn-video-fullscreen"
             @click="toggleFullscreen"
           >
