@@ -183,9 +183,15 @@ async function adoptSession(): Promise<boolean> {
   return true
 }
 
-/** True when this browser is already signed in to the account of this address. */
+/**
+ * True when this browser is already signed in to the account of this
+ * address. Asked even without a session hint: a buyer whose first visit
+ * here left none still holds the cookies of the new account.
+ */
 async function signedInAs(address: string): Promise<boolean> {
-  const me = await authService.getCurrentUser()
+  // A retry count above zero makes getCurrentUser ask the server, and
+  // refresh an expired token, whether or not the browser holds a hint.
+  const me = await authService.getCurrentUser(1, 0)
   if (!me || me.email.toLowerCase() !== address.toLowerCase()) return false
   await useAuthStore().refreshUser()
   await useConfigStore().reload()

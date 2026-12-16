@@ -295,7 +295,11 @@ describe('Welcome page', () => {
   })
 
   it('lets someone through who is already signed in with the address that paid', async () => {
-    getCurrentUser.mockResolvedValue({ id: 7, email: 'Ada@Example.com' })
+    // Like the real one: without a session hint it asks the server only when
+    // given retries. A buyer whose first visit left no hint has the cookies.
+    getCurrentUser.mockImplementation(async (retries = 0) =>
+      retries > 0 ? { id: 7, email: 'Ada@Example.com' } : null
+    )
     claim.mockResolvedValue(confirmed('ready', false))
     const page = mount(WelcomeView)
     await flushPromises()
