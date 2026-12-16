@@ -89,7 +89,7 @@ final class RequestedFolderDeliveryTest extends TestCase
             public function send(ShareableFile $file, array $params): DestinationResult
             {
                 return 'broken.mp4' === $file->name
-                    ? DestinationResult::failure(\App\Service\Destination\DestinationFailureCode::Unreachable)
+                    ? DestinationResult::failure(DestinationFailureCode::Unreachable)
                     : DestinationResult::success('Synaplan/'.$file->name);
             }
         };

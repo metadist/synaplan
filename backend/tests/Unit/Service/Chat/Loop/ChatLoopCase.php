@@ -69,7 +69,6 @@ abstract class ChatLoopCase extends TestCase
     protected array $history = [];
     protected User $user;
 
-
     /** @var list<string> the run statuses the row was synced to */
     protected array $synced = [];
 

@@ -88,8 +88,8 @@ final readonly class ChatRunCheck
      * The answer changes only where the delivered text ends with it.
      *
      * @param array{report: string, passages: array<string, string>, urls: array<string, string>, labels: list<string>} $cited
-     * @param list<string>                                                                                                $failed the statements that lose their links
-     * @param array<string, list<string>>                                                                                 $moved  the statements that name other pages instead, each with those pages
+     * @param list<string>                                                                                              $failed the statements that lose their links
+     * @param array<string, list<string>>                                                                               $moved  the statements that name other pages instead, each with those pages
      */
     private function relink(ChatRunState $state, string $answer, array $cited, array $failed, array $moved): bool
     {

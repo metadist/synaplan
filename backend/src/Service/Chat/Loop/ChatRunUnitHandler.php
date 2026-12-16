@@ -87,7 +87,7 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
      */
     public function settle(ChatRunState $state): bool
     {
-        for ($try = 1; ; ++$try) {
+        for ($try = 1;; ++$try) {
             try {
                 return $this->settleOnce($state);
             } catch (RetryableException|EntityManagerClosed $e) {

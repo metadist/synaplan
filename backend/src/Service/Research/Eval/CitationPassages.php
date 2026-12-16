@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service\Research\Eval;
 
-use App\Service\Research\UrlContentService;
 use App\Service\Research\Spike\PassageSplitter;
 use App\Service\Research\Spike\SpikeSources;
+use App\Service\Research\UrlContentService;
 
 /**
  * Finds the text a citation points at. An evidence id uses the passage the

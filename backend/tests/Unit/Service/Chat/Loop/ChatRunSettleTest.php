@@ -147,4 +147,3 @@ final class ChatRunSettleTest extends TestCase
         );
     }
 }
-

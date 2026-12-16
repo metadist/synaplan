@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\Service\Chat\Loop\ChatLoopTools;
+use App\Service\Chat\Loop\ChatRunAnswer;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
-use App\Service\Chat\Loop\ChatRunAnswer;
 use App\Service\Chat\Loop\ChatRunModelFailed;
 use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Chat\Loop\ChatRunReply;

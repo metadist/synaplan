@@ -234,7 +234,7 @@ class InternalEmailServiceTest extends TestCase
 
         $captured = null;
         $this->taskResultService($captured)->sendTaskResultEmail('owner@example.com', 'Files', 'Here.', [
-            ['path' => $stored, 'type' => null, 'name' => "speech_2026-12-15.wav"],
+            ['path' => $stored, 'type' => null, 'name' => 'speech_2026-12-15.wav'],
             ['path' => $plain, 'type' => null, 'name' => "../evil\r\nname.pdf"],
         ]);
 

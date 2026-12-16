@@ -128,16 +128,7 @@ export function createSmoothStream(options: SmoothStreamOptions): SmoothStream {
     const backlog = target.length - shown.length
     const timeLeft = catchUpDeadline - time
 
-    let count: number
-    if (timeLeft <= dt) {
-      count = backlog
-    } else {
-      const catchUp = Math.ceil((backlog * dt) / timeLeft)
-      const floor = Math.ceil((MIN_CHARS_PER_SECOND * dt) / 1000)
-      count = Math.min(backlog, Math.max(1, catchUp, floor))
-    }
-
-    const next = clampReveal(target, shown.length, count)
+    const next = clampReveal(target, shown.length, charsThisFrame(backlog, dt, timeLeft))
     if (next <= shown.length) {
       catchUpDeadline = 0
       lastTime = 0
@@ -192,6 +183,14 @@ export function createSmoothStream(options: SmoothStreamOptions): SmoothStream {
       detachVisibility()
     },
   }
+}
+
+/** How many characters one frame shows: the backlog is gone by the deadline, and never slower than the floor. */
+function charsThisFrame(backlog: number, dt: number, timeLeft: number): number {
+  if (timeLeft <= dt) return backlog
+  const catchUp = Math.ceil((backlog * dt) / timeLeft)
+  const floor = Math.ceil((MIN_CHARS_PER_SECOND * dt) / 1000)
+  return Math.min(backlog, Math.max(1, catchUp, floor))
 }
 
 /**

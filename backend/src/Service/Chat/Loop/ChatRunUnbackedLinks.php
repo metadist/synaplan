@@ -6,7 +6,6 @@ namespace App\Service\Chat\Loop;
 
 use App\Service\Research\Run\Ledger\CanonicalUrl;
 
-
 /**
  * Takes the links off statements the check found unbacked
  * ({@see ChatRunCheck}). The statement stays, so the answer still reads whole, but it
@@ -31,8 +30,8 @@ final class ChatRunUnbackedLinks
 
     /**
      * @param array{report: string, passages: array<string, string>, urls: array<string, string>, labels: list<string>} $cited     from {@see ChatRunSources::cite()} of the answer
-     * @param list<string>                                                                                                $sentences the statements to unlink, as the check names them
-     * @param array<string, list<string>>                                                                                 $moved     the statements whose figures stand on other pages the run saw, each with those pages
+     * @param list<string>                                                                                              $sentences the statements to unlink, as the check names them
+     * @param array<string, list<string>>                                                                               $moved     the statements whose figures stand on other pages the run saw, each with those pages
      *
      * @return string the answer in Markdown, or the answer unchanged when no sentence was found
      */
@@ -65,7 +64,7 @@ final class ChatRunUnbackedLinks
     /**
      * The sentence with the given pages as its citations, before the mark that ends it.
      *
-     * @param list<string>                                                                                                $urls
+     * @param list<string>                                                                                              $urls
      * @param array{report: string, passages: array<string, string>, urls: array<string, string>, labels: list<string>} $cited gains the pages it did not name yet
      */
     private static function citing(string $sentence, array $urls, array &$cited): string

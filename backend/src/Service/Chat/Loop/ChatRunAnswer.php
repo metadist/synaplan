@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Service\Chat\Loop;
 
 use App\AI\Stream\VisibleAnswer;
-
 use App\AI\Tool\TextToolProtocol;
 use App\Service\Tool\Execution\ToolLimits;
 

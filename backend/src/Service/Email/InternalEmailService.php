@@ -298,9 +298,9 @@ final readonly class InternalEmailService
      * the FIRST image attachment is embedded inline (CID) for broad client
      * compatibility, every other file is attached as a regular MIME part.
      *
-     * @param string                                        $to          Recipient (account owner) address
-     * @param string                                        $subject     Localized subject (caller resolves the locale)
-     * @param string                                        $markdown    Result text in markdown
+     * @param string                                                            $to          Recipient (account owner) address
+     * @param string                                                            $subject     Localized subject (caller resolves the locale)
+     * @param string                                                            $markdown    Result text in markdown
      * @param list<array{path: string, type?: string|null, name?: string|null}> $attachments Absolute file paths (+ optional media kind and the name the person knows)
      */
     public function sendTaskResultEmail(string $to, string $subject, string $markdown, array $attachments = [], ?string $locale = null): void

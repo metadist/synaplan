@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
-use App\Service\Research\Run\Stage\DraftSentences;
-
 use App\AI\Messages\Tools\WebFetchTool;
 use App\AI\Messages\Tools\WebSearchTool;
 use App\Service\Research\Run\Ledger\CanonicalUrl;
+use App\Service\Research\Run\Stage\DraftSentences;
 
 /**
  * The web sources a chat run read, and the answer's citations of them in

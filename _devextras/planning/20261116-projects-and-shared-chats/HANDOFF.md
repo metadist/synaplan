@@ -96,6 +96,12 @@ settings. Reading and checking then lost their own model (§0 #212,
 delivery asks no model: a fixed rule on figures moves or drops a link
 (03 §3.2); only research still checks with the topic model.
 Next: PJ79 → PJ88 (sources the model can quote, §0 #215) → PJ85, then PJ53.
+
+PJ79 stands at: part 1 (every feature walked and fixed on the loop, gates
+measured, `STATUS.md` has the numbers) is in review on
+`feat/pj79-loop-on-for-good`. Part 2 is the migration that sets
+`LOOP.ENABLED` to 1 for everyone and the removal of the classic path: ask
+the owner first, it is not started.
 One pull request per part unless the owner says to put it into an open
 one. Briefs: `04_sprints.md`.
 
