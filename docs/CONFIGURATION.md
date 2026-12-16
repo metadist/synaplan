@@ -1446,6 +1446,28 @@ change.
 
 ---
 
+## Files and projects settings (`CONFIG_FILES_*`, `CONFIG_PROJECTS_*`)
+
+The settings of projects and of mails as files have no field in the admin
+pages. An env file sets them; the variable wins over the stored value, and
+the stored value wins over the default. Leave a variable unset or empty to
+follow the stored value.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `CONFIG_FILES_MAIL_ENABLED` | `0` | `1` accepts `.eml` and `.msg` files and reads them. Stored as `FILES.MAIL_ENABLED` |
+| `CONFIG_PROJECTS_MAX_SOURCES` | `500` | Most files one project holds. A lower value lowers the limit; a higher one stays at `500` |
+| `CONFIG_PROJECTS_INSTRUCTIONS_MAX_CHARS` | `4000` | Longest project instructions |
+| `CONFIG_PROJECTS_MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. A higher value stays at `25` |
+| `CONFIG_PROJECTS_MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. A higher value stays at `2` |
+| `CONFIG_PROJECTS_MAX_ITEMS` | `1000` | Most board items one project holds |
+
+The projects switches keep their own names: `PROJECTS_ENABLED` (`1`,
+`admins` or `0`) and `PROJECTS_BOARD_ENABLED`. `CONFIG_PROJECTS_ENABLED` and
+`CONFIG_PROJECTS_BOARD_ENABLED` do nothing.
+
+---
+
 ## All Environment Variables
 
 See `backend/.env.example` for the complete list with descriptions.
