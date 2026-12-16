@@ -27,11 +27,12 @@ const locked = (id: number): LockedChatModel => ({
   service: 'OpenAI',
   providerId: `frontier-${id}`,
   availableOn: 'PRO',
+  purchasable: true,
 })
 
 type SignedIn = ReturnType<typeof useAuthStore>['user']
-const signIn = (id: number | null) => {
-  useAuthStore().user = (id === null ? null : { id }) as SignedIn
+const signIn = (id: number | null, level = 'EDU') => {
+  useAuthStore().user = (id === null ? null : { id, level }) as SignedIn
 }
 
 describe('aiConfig store', () => {
@@ -155,6 +156,48 @@ describe('aiConfig store', () => {
       await flushPromises()
 
       expect(store.lockedChat).toEqual([locked(2)])
+    })
+
+    it('asks again when a purchase changes the level of the same account', async () => {
+      signIn(1, 'EDU')
+      const store = useAiConfigStore()
+      getModelsMock.mockResolvedValueOnce({
+        success: true,
+        models: { CHAT: [] },
+        providers: [],
+        lockedChat: [locked(1)],
+      })
+      await store.loadModels()
+
+      getModelsMock.mockResolvedValueOnce({
+        success: true,
+        models: { CHAT: [] },
+        providers: [],
+        lockedChat: [],
+      })
+      signIn(1, 'PRO')
+      await flushPromises()
+
+      expect(getModelsMock).toHaveBeenCalledTimes(2)
+      expect(store.lockedChat).toEqual([])
+    })
+
+    it('keeps the lists when the same account is read again unchanged', async () => {
+      signIn(1, 'EDU')
+      const store = useAiConfigStore()
+      getModelsMock.mockResolvedValueOnce({
+        success: true,
+        models: { CHAT: [] },
+        providers: [],
+        lockedChat: [locked(1)],
+      })
+      await store.loadModels()
+
+      signIn(1, 'EDU')
+      await flushPromises()
+
+      expect(getModelsMock).toHaveBeenCalledTimes(1)
+      expect(store.lockedChat).toEqual([locked(1)])
     })
 
     it('forgets the lists and asks for nothing when the account signs out', async () => {

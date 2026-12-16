@@ -65,8 +65,13 @@ export function createModelListRequests(loading: Ref<boolean>) {
   }
 }
 
-/** Calls back with the id of the account signed in whenever it changes; null after sign-out. */
+/**
+ * Calls back with the id of the account signed in whenever that account or its
+ * level changes; null after sign-out. A purchase or a restore in the app keeps
+ * the id and changes the level, and with it the models the account may use.
+ * Reading the same account again with the same level calls nothing.
+ */
 export function onSignedInAccountChange(callback: (next: number | null) => void): void {
   const auth = useAuthStore()
-  watch(() => auth.user?.id ?? null, callback)
+  watch([() => auth.user?.id ?? null, () => auth.user?.level ?? null], ([id]) => callback(id))
 }

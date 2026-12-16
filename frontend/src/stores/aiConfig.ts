@@ -68,8 +68,9 @@ export const useAiConfigStore = defineStore('aiConfig', () => {
     defaults.value = {}
   }
 
-  // After a sign-in, an impersonation or a sign-in in another tab the page may
-  // stay open: lists that were in use are asked for again for the new account.
+  // After a sign-in, an impersonation, a sign-in in another tab or a purchase
+  // that changes the level the page may stay open: lists that were in use are
+  // asked for again for the account as it is now.
   onSignedInAccountChange((next) => {
     const inUse = Object.keys(models.value).length > 0 || requests.pending()
     reset()
