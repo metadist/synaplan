@@ -508,7 +508,11 @@ After a `web_search`, Synaplan reads the pages of the hits itself
 only, and adds to each hit the passages that match the query, in the page's
 own words and framed as data. Of a page only the paragraphs that hold a
 word of the query are sent: menus, cookie notes and lists around the
-article are left out, however much room the model's window gives. A page
+article are left out, however much room the model's window gives. A
+heading that names the query also keeps the paragraph under it, since
+that paragraph often answers without repeating the query's words. A query
+word of up to four characters counts only at the start of a word ("eu" is
+not found in "neutral"); a longer one also inside a compound. A page
 whose paragraphs hold fewer than two different words of the query (all of
 a one-word query) is not about it, such as a video page whose only match
 is the year in its footer. A page that fails, is not about the query or is

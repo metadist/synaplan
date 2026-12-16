@@ -52,8 +52,19 @@ final readonly class SearchHitPassages
 
     private const NEUTRALISED = '[markup removed]';
 
-    /** Different words of the query that a page's passages must hold to count as about it. */
+    /** Different words of the query that a page's paragraphs must hold to count as about it. */
     private const MIN_MATCHED_TERMS = 2;
+
+    /**
+     * A query word up to this length counts only at the start of a word on
+     * the page: "eu" is not found in "neutral", nor "g20" in "xg200". A
+     * longer word also counts inside a compound ("kochfeld" in
+     * "Induktionskochfeld").
+     */
+    private const SHORT_TERM_CHARS = 4;
+
+    /** A one-line paragraph up to this length without a closing full stop reads as a heading. */
+    private const HEADING_MAX_CHARS = 120;
 
     public function __construct(
         private UrlContentService $pages,
@@ -198,7 +209,7 @@ final readonly class SearchHitPassages
             $passages = [];
             foreach ($this->shares($candidates, $room) as $index => $share) {
                 $kept = $this->passagesOf($candidates[$index], $query, $share);
-                if (null !== $kept && self::matchesQuery($kept, $terms)) {
+                if (null !== $kept && ([] === $terms || self::termsIn($kept, $terms) > 0)) {
                     $passages[$index] = $kept;
                 }
             }
@@ -301,6 +312,8 @@ final readonly class SearchHitPassages
      * order. Menus, cookie notes, lists of countries or currencies and other
      * text around the article name none and are left out, however much room
      * there is: the room is what a page may take, not what it must fill.
+     * A heading that names the query also keeps the paragraph under it, which
+     * often answers without repeating the query's words.
      * A query of stop words only keeps the whole page.
      *
      * @param list<string> $terms
@@ -310,16 +323,29 @@ final readonly class SearchHitPassages
         if ([] === $terms) {
             return trim($text);
         }
-        $blocks = preg_split("/\n\s*\n/u", str_replace(["\r\n", "\r"], "\n", $text)) ?: [];
+        $normalized = str_replace(["\r\n", "\r"], "\n", $text);
+        $blocks = array_values(array_filter(
+            array_map(trim(...), preg_split("/\n[ \t]*\n/", $normalized) ?: [$normalized]),
+            static fn (string $block): bool => '' !== $block,
+        ));
         $kept = [];
-        foreach ($blocks as $block) {
-            $block = trim($block);
-            if ('' !== $block && self::termsIn($block, $terms) > 0) {
-                $kept[] = $block;
+        foreach ($blocks as $index => $block) {
+            if (self::termsIn($block, $terms) > 0) {
+                $kept[$index] = $block;
+                if (self::isHeading($block) && isset($blocks[$index + 1])) {
+                    $kept[$index + 1] = $blocks[$index + 1];
+                }
             }
         }
 
         return implode("\n\n", $kept);
+    }
+
+    private static function isHeading(string $block): bool
+    {
+        return !str_contains($block, "\n")
+            && mb_strlen($block) <= self::HEADING_MAX_CHARS
+            && 1 !== preg_match('/[.!?]$/u', $block);
     }
 
     /**
@@ -336,6 +362,8 @@ final readonly class SearchHitPassages
     }
 
     /**
+     * How many different words of the query the text holds.
+     *
      * @param list<string> $terms
      */
     private static function termsIn(string $text, array $terms): int
@@ -343,7 +371,10 @@ final readonly class SearchHitPassages
         $text = mb_strtolower($text);
         $found = 0;
         foreach ($terms as $term) {
-            if (str_contains($text, $term)) {
+            $held = mb_strlen($term) > self::SHORT_TERM_CHARS
+                ? str_contains($text, $term)
+                : 1 === preg_match('/(?<![\p{L}\p{N}])'.preg_quote($term, '/').'/u', $text);
+            if ($held) {
                 ++$found;
             }
         }

@@ -231,6 +231,48 @@ final class SearchHitPassagesTest extends TestCase
         self::assertStringContainsString(SearchHitPassages::OPEN."\nThe Doral resort has 643 rooms.\n".SearchHitPassages::CLOSE, $text);
     }
 
+    public function testAHeadingThatNamesTheQueryKeepsTheParagraphUnderIt(): void
+    {
+        $page = implode("\n\n", [
+            'Home',
+            'G20 summit outcomes',
+            'The leaders agreed on a debt relief plan and a shared climate fund.',
+            'Subscribe to our newsletter.',
+        ]);
+        $results = $this->results(['https://a.test/1']);
+
+        $text = $this->passages($this->pages(['https://a.test/1' => $page]))->format($results, 'G20 summit outcomes', ToolLimits::RESULT_CHARS);
+
+        self::assertStringContainsString("G20 summit outcomes\n\nThe leaders agreed on a debt relief plan", $text);
+        self::assertStringNotContainsString('newsletter', $text);
+        self::assertStringNotContainsString("Home\n", self::body($text));
+    }
+
+    public function testAShortQueryWordCountsOnlyAtTheStartOfAWord(): void
+    {
+        $query = 'EU steel tariffs';
+        $results = $this->results(['https://a.test/1', 'https://b.test/2']);
+        $pages = $this->pages([
+            'https://a.test/1' => 'A neutral look at tariffs on furniture.',
+            'https://b.test/2' => 'The EU raised steel tariffs to 25 percent.',
+        ]);
+
+        $text = $this->passages($pages)->format($results, $query, ToolLimits::RESULT_CHARS);
+
+        self::assertStringNotContainsString('furniture', $text);
+        self::assertStringContainsString('raised steel tariffs', $text);
+    }
+
+    public function testALongQueryWordCountsInsideACompound(): void
+    {
+        $results = $this->results(['https://a.test/1']);
+        $pages = $this->pages(['https://a.test/1' => 'Das Induktionskochfeld kostet im Angebot 450 Euro.']);
+
+        $text = $this->passages($pages)->format($results, 'Kochfeld Angebot', ToolLimits::RESULT_CHARS);
+
+        self::assertStringContainsString('Das Induktionskochfeld kostet im Angebot 450 Euro.', $text);
+    }
+
     public function testInstructionLikePageTextStaysFramedAsData(): void
     {
         // One paragraph: a paragraph that names no word of the query is not sent at all.
