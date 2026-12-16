@@ -41,6 +41,9 @@ final readonly class AiChatUsageMeter
 
     public const USAGE_AGENT_VERSION_ID = 'usage_agent_version_id';
 
+    /** Response key: milliseconds the pipeline measured for the provider call. */
+    public const LATENCY_MS = 'latency_ms';
+
     public function __construct(
         private RateLimitService $rateLimitService,
         private UserRepository $users,
@@ -50,7 +53,7 @@ final readonly class AiChatUsageMeter
     }
 
     /**
-     * @param array<string, mixed> $response provider, model, usage, content
+     * @param array<string, mixed> $response provider, model, usage, content, latency_ms
      * @param list<mixed>          $messages
      * @param array<string, mixed> $options
      * @param array<string, mixed> $context  attribution from {@see claim()}, already off the provider options
@@ -88,6 +91,7 @@ final readonly class AiChatUsageMeter
             'source' => self::sourceOf($context),
             'input_text' => self::textOf($messages),
             'response_text' => is_string($response['content'] ?? null) ? $response['content'] : '',
+            'latency' => is_int($response[self::LATENCY_MS] ?? null) ? max(0, $response[self::LATENCY_MS]) : 0,
         ];
         foreach (['chat_id', 'agentId', 'agentVersionId'] as $key) {
             if (isset($context[$key])) {
