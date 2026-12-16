@@ -663,8 +663,8 @@ group in the `BCONFIG` table.
 | `MULTITASK / NODE_TIMEOUT` | `120` | Per-node subprocess timeout (seconds) |
 | `MULTITASK / EMAIL_SEARCH_ENABLED` | `true` (seeded)² | `email_search` DAG node and a chat run's `search_mail` tool: live read-only search over the user's IMAP accounts and Microsoft 365 connections. Off: neither is offered |
 | `MULTITASK / URL_FETCH_ENABLED` | `true` | `url_fetch` DAG node, Watched pages, and a chat run's `web_fetch` tool (read a page by its address). Off: none of them; web search still works |
-| `MULTITASK / MCP_FETCH_ENABLED` | `true` (seeded)² | Reading from MCP connections: the `mcp_fetch` DAG node and every read-only tool of a connection on every path (chat run, Saved Task step, Hub, Messages API). Off: no read-only tool of a connection is offered or called |
-| `MULTITASK / MCP_ACTION_ENABLED` | `true` (seeded)² | Acting through MCP connections: the `mcp_action` DAG node, every other tool of a connection on every path, and a chat run's `save_to_notion`. Off: none of them is offered or called; an approved call that has not run yet does not run |
+| `MULTITASK / MCP_FETCH_ENABLED` | `true` (seeded)² | Reading from MCP connections: the `mcp_fetch` DAG node and the tools of a connection that change nothing, in a chat run, a Saved Task step "Use a tool", the Hub, the Messages API and the OpenAI-compatible API. Off: none of them offers or calls such a tool |
+| `MULTITASK / MCP_ACTION_ENABLED` | `true` (seeded)² | Acting through MCP connections: the `mcp_action` DAG node, every other tool of a connection on the same paths, and a chat run's `save_to_notion`. Off: none of them is offered or called; an approved call that has not run yet does not run |
 | `CLASSIFIER / FAST_PATH_ENABLED` | `false` | Skip the AI sorter for trivial chat messages (heuristic) |
 
 ¹ Existing installations are grandfathered to `0` by migration so behavior

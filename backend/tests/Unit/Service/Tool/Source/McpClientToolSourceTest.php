@@ -109,17 +109,19 @@ final class McpClientToolSourceTest extends TestCase
 
     /**
      * "Read from connected tools" and "Act through connected tools": a tool
-     * that only reads needs the first, any other the second.
+     * that changes nothing needs the first, any other the second.
      *
      * @param list<string> $expected
      */
-    #[TestWith([true, false, ['mcp:9:search', 'mcp:9:search-shared']])]
+    #[TestWith([true, false, ['mcp:9:search', 'mcp:9:lookup', 'mcp:9:search-shared']])]
     #[TestWith([false, true, ['mcp:9:update', 'mcp:9:remove']])]
     #[TestWith([false, false, []])]
     public function testTheReadAndActSwitchesDecideWhichToolsThereAre(bool $reads, bool $acts, array $expected): void
     {
+        // A tool without hints counts as a read here, as for the planner's mcp_fetch step.
+        $bare = ['name' => 'lookup', 'description' => 'lookup', 'inputSchema' => ['type' => 'object'], 'annotations' => []];
         $tools = $this->describe(
-            own: [$this->tool('search', true), $this->tool('update', false), $this->tool('remove', false, true)],
+            own: [$this->tool('search', true), $this->tool('update', false), $this->tool('remove', false, true), $bare],
             shared: [$this->tool('search-shared', true)],
             routing: self::routing($reads, $acts),
         );

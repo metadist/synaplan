@@ -127,7 +127,7 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
     private const NO_GROUP_PROBE = [
         'MULTITASK.ROUTING_ENABLED' => 'Its admin switch has no member probe either; see NO_MEMBER_PROBE.',
         'MULTITASK.PARALLEL_ENABLED' => self::TURN_PLAN_ONLY,
-        'MULTITASK.MCP_FETCH_ENABLED' => 'No admin field to beat; it decides the read tools of an MCP connection, which McpToolPermissionsEnforcedTest walks on every path.',
+        'MULTITASK.MCP_FETCH_ENABLED' => 'No admin field to beat; FeatureFlagChainTest covers how it resolves, McpToolPermissionsEnforcedTest what it stops on each path.',
         'MULTITASK.MCP_ACTION_ENABLED' => self::GROUP_DECIDES_LOOP,
         'MULTITASK.EMAIL_SEARCH_ENABLED' => self::GROUP_DECIDES_LOOP,
         'MULTITASK.RESEARCH_ENABLED' => self::TURN_PLAN_ONLY,
