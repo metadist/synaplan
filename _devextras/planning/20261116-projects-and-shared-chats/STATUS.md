@@ -3837,13 +3837,18 @@ flag migration was not written.
 | H: a project chat cannot be shared | #3775 |
 | B: `FILES` and `PROJECTS` settings cannot be set from the env | #3776 |
 
+### Found later, fixed after the retest (older, not from projects)
+
+| Finding | PR |
+|---|---|
+| The older chat and file routes answer 403 instead of 404 for another account's id, so they tell that the id exists | #3779 |
+| The share dialog does not close on Escape (every share dialog) | #3780 |
+| The upload refusal toast is English and lists file endings; the video player has English aria-labels | #3781 |
+
+The flag migration that turns projects and mails as files on is #3778.
+
 ### Found, not fixed (older, not from projects)
 
-- The older chat and file routes answer 403 instead of 404 for another
-  account's id, so they tell that the id exists.
-- The share dialog does not close on Escape (every share dialog).
-- The upload refusal toast is English and lists file endings.
-- The video player has English aria-labels.
 - Minor: after the AI tab saves, focus jumps to the top of the page.
 - Minor: the passage API returns `fileName: null`.
 
