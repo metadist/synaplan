@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { configApi, ModelsResponse, type LockedChatModel } from '@/services/api/configApi'
+import { isSessionTerminating } from '@/services/sessionTeardown'
 import { createModelListRequests, onSignedInAccountChange } from '@/stores/aiConfigRequests'
 import type { AIModel, Capability } from '@/types/ai-models'
 
@@ -70,10 +71,15 @@ export const useAiConfigStore = defineStore('aiConfig', () => {
 
   // After a sign-in, an impersonation, a sign-in in another tab or a purchase
   // that changes the level the page may stay open: lists that were in use are
-  // asked for again for the account as it is now.
+  // asked for again for the account as it is now. That holds across a moment
+  // without an account too, such as a sign-out and a sign-in in another tab or
+  // a refresh of the account that failed once; not after a sign-out in this
+  // tab, which leaves the chat, and the chat asks for the lists itself.
+  let inUseBeforeSignOut = false
   onSignedInAccountChange((next) => {
-    const inUse = Object.keys(models.value).length > 0 || requests.pending()
+    const inUse = inUseBeforeSignOut || Object.keys(models.value).length > 0 || requests.pending()
     reset()
+    inUseBeforeSignOut = next === null && inUse && !isSessionTerminating()
     if (next !== null && inUse) void Promise.all([loadModels(), loadDefaults()])
   })
 

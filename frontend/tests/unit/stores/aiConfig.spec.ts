@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useAiConfigStore } from '@/stores/aiConfig'
 import { useAuthStore } from '@/stores/auth'
 import { configApi, type LockedChatModel, type ModelsResponse } from '@/services/api/configApi'
+import { beginSessionTeardown, endSessionTeardown } from '@/services/sessionTeardown'
 
 // Booting the chat asks for the model catalog from two places in the same tick
 // (ChatView directly, the model-mix store via ensureLoaded). The backend
@@ -198,6 +199,63 @@ describe('aiConfig store', () => {
 
       expect(getModelsMock).toHaveBeenCalledTimes(1)
       expect(store.lockedChat).toEqual([locked(1)])
+    })
+
+    it('asks again at the next sign-in for the lists in use before a sign-out', async () => {
+      signIn(1)
+      const store = useAiConfigStore()
+      getModelsMock.mockResolvedValueOnce({
+        success: true,
+        models: { CHAT: [] },
+        providers: [],
+        lockedChat: [locked(1)],
+      })
+      await store.loadModels()
+
+      // A refresh of the account that failed once, or a sign-out in another tab.
+      signIn(null)
+      await flushPromises()
+      getModelsMock.mockResolvedValueOnce({
+        success: true,
+        models: { CHAT: [] },
+        providers: [],
+        lockedChat: [locked(2)],
+      })
+      signIn(1)
+      await flushPromises()
+
+      expect(getModelsMock).toHaveBeenCalledTimes(2)
+      expect(store.lockedChat).toEqual([locked(2)])
+    })
+
+    it('leaves the lists to the chat after a sign-out in this tab', async () => {
+      signIn(1)
+      const store = useAiConfigStore()
+      getModelsMock.mockResolvedValueOnce({ success: true, models: { CHAT: [] }, providers: [] })
+      await store.loadModels()
+
+      beginSessionTeardown()
+      try {
+        signIn(null)
+        await flushPromises()
+      } finally {
+        endSessionTeardown()
+      }
+      signIn(2)
+      await flushPromises()
+
+      expect(getModelsMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('asks for nothing at a sign-in when no list was in use', async () => {
+      signIn(1)
+      useAiConfigStore()
+      signIn(null)
+      await flushPromises()
+      signIn(2)
+      await flushPromises()
+
+      expect(getModelsMock).not.toHaveBeenCalled()
     })
 
     it('forgets the lists and asks for nothing when the account signs out', async () => {
