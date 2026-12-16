@@ -52,11 +52,17 @@ interface DictationOptions {
  *
  * Nothing is sent by itself: the text waits in the field until the person
  * sends it, however long they pause.
+ *
+ * When the server refuses a recording because the person's transcription
+ * allowance is used up, the rest of the session takes the browser engine
+ * where there is one.
  */
 /** Which engine the microphone uses, and whether there is one at all. */
-function engineChoice(guest: () => boolean) {
+function engineChoice(guest: () => boolean, serverSpent: Ref<boolean>) {
   const configStore = useConfigStore()
-  const serverTranscribes = computed(() => configStore.speech.speechToTextAvailable && !guest())
+  const serverTranscribes = computed(
+    () => configStore.speech.speechToTextAvailable && !guest() && !serverSpent.value
+  )
   const useWebSpeech = computed(
     () =>
       !serverTranscribes.value &&
@@ -72,6 +78,7 @@ export function useDictation(options: DictationOptions) {
   const { t, locale } = useI18n()
   const isRecording = ref(false)
   const transcribing = ref(false)
+  const serverSpent = ref(false)
   let unmounted = false
   const ctx: DictationContext = {
     message: options.message,
@@ -83,11 +90,12 @@ export function useDictation(options: DictationOptions) {
     t: (key, params) => (params ? t(key, params) : t(key)),
     notify: useNotification(),
     incognito: useIncognitoStore(),
+    serverSpent,
   }
   const browser = browserEngine(ctx, () => browserLanguage(locale.value))
   const recorder = recorderEngine(ctx)
 
-  const { useWebSpeech, showMicrophoneButton } = engineChoice(options.guest)
+  const { useWebSpeech, showMicrophoneButton } = engineChoice(options.guest, serverSpent)
   // The strip belongs to the server path, where no text arrives before the
   // upload completes; the browser fallback writes words into the field itself.
   const showVoiceActivity = computed(
