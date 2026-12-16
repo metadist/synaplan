@@ -539,7 +539,12 @@ the whole run, the same page always under the same number, in the order the
 pages came, so the start of each call stays the same and a prompt cache
 still hits. Only the call is numbered; the transcript keeps each search's
 own numbers. A line inside a page's text is never a hit, and a number that
-starts two hits names neither. One note in the system prompt asks the model
+starts two hits names neither. The fields a search provider sends (title,
+address, description, date, snippets) and the title of a page `web_fetch`
+read are written on one line, and the provider's answer is indented
+(`SearchResultSet::formatForAi()`, `WebFetchTool`), so no text from the web
+can start a hit or a `URL:` line of its own and pass its address off as a
+page of the run. One note in the system prompt asks the model
 to write `[n]` after a fact and no link of its own. Synaplan turns each
 `[n]` into a Markdown link to its page, in the stream and in the stored
 answer, and in the answer of a finish call (`ChatRunCitedNumbers`):
