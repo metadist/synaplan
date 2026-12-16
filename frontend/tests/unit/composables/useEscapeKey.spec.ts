@@ -3,7 +3,8 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { useEscapeKey } from '@/composables/useEscapeKey'
 
-const escape = () => new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+const escape = () =>
+  new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
 
 describe('useEscapeKey', () => {
   it('closes its layer and tells the layers further out that the key was taken', async () => {
