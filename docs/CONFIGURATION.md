@@ -1309,11 +1309,16 @@ of its seat for that step. The plans answer
 as `frontierModels`, most capable first, and the plan cards show them;
 while the rule does not act it names none and the cards show none. The
 chat picker shows the chat models a plan on sale would add below the
-models the account can pick, each locked with the lowest plan on sale that
-includes it (`lockedChat` in `GET /api/v1/config/models`). They cannot be
-picked; where the app can sell a plan, each opens the plans page. A model
-the group's allowed-models list leaves out, and a model no plan on sale
-includes, is not shown.
+models the account can pick, each locked with a plan that includes it
+(`lockedChat` in `GET /api/v1/config/models`). They cannot be picked. A row
+names the lowest plan that the plans page of the caller sells to the
+account and opens that page: the web sells the plans with a Stripe price,
+the app the plans with a store product, and the app sells nothing to an
+account Stripe or a partner bills. When that page sells no plan that
+includes the model, the row names the lowest plan on sale that does,
+without a link (`purchasable` is false). A model the group's
+allowed-models list leaves out, and a model no plan on sale includes, is
+not shown.
 
 An installation can hold no usable chat model in the plan of a seat: an EDU
 seat where no model of an open service and no model assigned to EDU has a

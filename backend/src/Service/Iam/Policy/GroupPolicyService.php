@@ -216,18 +216,25 @@ final readonly class GroupPolicyService
 
     /**
      * The rows the seat of the account does not reach and its group
-     * allow-list holds, each with the name of the lowest plan on sale that
-     * reaches it, so the picker can name what moving up would open. A row
-     * that no plan on sale reaches is left out, and so is a row the
-     * allow-list leaves out: moving up opens neither. Empty while the seat
-     * rule does not limit the account.
+     * allow-list holds, each with the plan that would open it, so the
+     * picker can name what moving up would open. A row that no plan on
+     * sale reaches is left out, and so is a row the allow-list leaves out:
+     * moving up opens neither. Empty while the seat rule does not limit the
+     * account.
      *
-     * @param list<array<string, mixed>> $models     the rows of one picker, before any filter
-     * @param string|null                $capability what the rows are listed for, e.g. `CHAT`
+     * The plan named is the lowest of the plans the caller can buy that
+     * reaches the row, and the row is `purchasable`. When none of those
+     * reaches it, the row names the lowest plan on sale that does and is
+     * not purchasable: the caller can read where the model is, and buy it
+     * elsewhere.
      *
-     * @return list<array{row: array<string, mixed>, availableOn: string}>
+     * @param list<array<string, mixed>>      $models     the rows of one picker, before any filter
+     * @param string|null                     $capability what the rows are listed for, e.g. `CHAT`
+     * @param (\Closure(): list<string>)|null $plansToBuy the levels the caller can buy, lowest first, read once when a row is locked; null: the plans on sale
+     *
+     * @return list<array{row: array<string, mixed>, availableOn: string, purchasable: bool}>
      */
-    public function seatLockedRows(?int $userId, array $models, ?string $capability = null): array
+    public function seatLockedRows(?int $userId, array $models, ?string $capability = null, ?\Closure $plansToBuy = null): array
     {
         if (null === $this->seatModels || null === $this->seatModels->limitedSeatOf($userId)) {
             return [];
@@ -236,6 +243,7 @@ final readonly class GroupPolicyService
         $locked = [];
         // Read once for the whole list, and only when a row is locked.
         $levelsOnSale = null;
+        $levelsToBuy = null;
         foreach ($this->withinAllowList($userId, $models) as $row) {
             $model = isset($row['id']) ? $this->modelRepository->find((int) $row['id']) : null;
             if (!$model instanceof Model || $this->seatModels->allowsAccount($userId, $model, $capability)) {
@@ -243,9 +251,12 @@ final readonly class GroupPolicyService
             }
             $levelsOnSale ??= $this->seatModels->levelsOnSale();
             $plan = $this->seatModels->availableOnAmong($model, $levelsOnSale, $capability);
-            if (null !== $plan) {
-                $locked[] = ['row' => $row, 'availableOn' => $plan];
+            if (null === $plan) {
+                continue;
             }
+            $levelsToBuy ??= null === $plansToBuy ? $levelsOnSale : $plansToBuy();
+            $toBuy = $this->seatModels->availableOnAmong($model, $levelsToBuy, $capability);
+            $locked[] = ['row' => $row, 'availableOn' => $toBuy ?? $plan, 'purchasable' => null !== $toBuy];
         }
 
         return $locked;

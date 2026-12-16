@@ -269,6 +269,7 @@ describe('ModelDropdown', () => {
             service: 'OpenAI',
             providerId: 'gpt-6.2-sol',
             availableOn: 'PRO',
+            purchasable: true,
           },
           {
             id: 91,
@@ -276,6 +277,7 @@ describe('ModelDropdown', () => {
             service: 'Anthropic',
             providerId: 'opus',
             availableOn: 'PRO',
+            purchasable: true,
           },
         ]
       })
@@ -316,6 +318,7 @@ describe('ModelDropdown', () => {
           service: 'OpenAI',
           providerId: `frontier-${i}`,
           availableOn: 'PRO',
+          purchasable: true,
         }))
         wrapper = mountPicker()
         await wrapper.get('[data-testid="btn-model-toggle"]').trigger('click')

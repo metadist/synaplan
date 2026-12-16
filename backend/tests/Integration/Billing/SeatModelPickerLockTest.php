@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Billing;
 
 use App\Repository\ConfigRepository;
 use App\Service\Billing\BillingSetting;
+use App\Service\Iap\IapPricingService;
 use App\Tests\Support\SeatRuleStack;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -21,11 +22,18 @@ use Symfony\Component\HttpFoundation\Response;
  * rows of {@see SeatRuleStack}: `edu` for EDU, `core` for CORE, `pro` for
  * PRO only. Only those rows are read from the answer; the test database
  * may hold other rows of the test provider.
+ *
+ * A locked row names a plan the plans page of the caller sells to the
+ * account: the web sells the Stripe plans, the app the store's plans, and
+ * the app sells nothing to an account Stripe bills. A row whose plan the
+ * caller cannot buy names the plan on sale and is not `purchasable`.
  */
 final class SeatModelPickerLockTest extends WebTestCase
 {
     use AuthenticatedTestTrait;
     use SeatRuleStack;
+
+    private const APP = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Synaplan Mobile V6.3';
 
     protected function setUp(): void
     {
@@ -100,18 +108,73 @@ final class SeatModelPickerLockTest extends WebTestCase
             'service' => 'test',
             'providerId' => $this->rowNames['pro'],
             'availableOn' => 'PRO',
+            'purchasable' => true,
         ], $pro);
+    }
+
+    public function testInTheAppALockedModelNamesThePlanTheStoreSells(): void
+    {
+        $this->storeSellsLegacyProTeamAndBusiness();
+
+        $answer = $this->modelList($this->account('EDU'), self::APP);
+
+        self::assertSame([
+            'core' => ['Legacy Pro', true],
+            'pro' => ['Legacy Pro', true],
+        ], $this->lockedEntries($answer), 'the store product "Pro" grants Legacy Pro, which reaches every model');
+    }
+
+    public function testInTheAppAnAccountStripeBillsSeesThePlanOnSaleWithoutALink(): void
+    {
+        $this->storeSellsLegacyProTeamAndBusiness();
+        $edu = $this->account('EDU');
+        $edu['user']->setSubscriptionData([
+            'source' => 'stripe',
+            'stripe_subscription_id' => 'sub_test_picker_lock',
+            'status' => 'active',
+            'plan' => 'EDU',
+        ]);
+        $this->em()->flush();
+
+        self::assertSame([
+            'core' => ['CORE', false],
+            'pro' => ['PRO', false],
+        ], $this->lockedEntries($this->modelList($edu, self::APP)), 'the app sells nothing to an account Stripe bills');
+    }
+
+    public function testOnTheWebAnAccountStripeBillsCanBuyTheHigherPlan(): void
+    {
+        $edu = $this->account('EDU');
+        $edu['user']->setSubscriptionData([
+            'source' => 'stripe',
+            'stripe_subscription_id' => 'sub_test_picker_lock_web',
+            'status' => 'active',
+            'plan' => 'EDU',
+        ]);
+        $this->em()->flush();
+
+        self::assertSame([
+            'core' => ['CORE', true],
+            'pro' => ['PRO', true],
+        ], $this->lockedEntries($this->modelList($edu)));
+    }
+
+    /** Store products for Legacy Pro, Team and Business, set before the first request asks for them. */
+    private function storeSellsLegacyProTeamAndBusiness(): void
+    {
+        $this->client->getContainer()->set(IapPricingService::class, new IapPricingService('store_test_pro', 'store_test_team', 'store_test_business'));
     }
 
     /**
      * @param array{user: \App\Entity\User} $account
+     * @param string|null                   $userAgent null for the default User-Agent of the test client, a web caller
      *
      * @return array<string, mixed>
      */
-    private function modelList(array $account): array
+    private function modelList(array $account, ?string $userAgent = null): array
     {
         $this->authenticateClient($this->client, $account['user']);
-        $this->client->request('GET', '/api/v1/config/models');
+        $this->client->request('GET', '/api/v1/config/models', server: null === $userAgent ? [] : ['HTTP_USER_AGENT' => $userAgent]);
         self::assertSame(Response::HTTP_OK, $this->httpStatus(), (string) $this->client->getResponse()->getContent());
         $body = json_decode((string) $this->client->getResponse()->getContent(), true);
         self::assertIsArray($body);
@@ -132,6 +195,25 @@ final class SeatModelPickerLockTest extends WebTestCase
         foreach ($answer['lockedChat'] as $row) {
             if (isset($names[$row['id']])) {
                 $locked[$names[$row['id']]] = $row['availableOn'];
+            }
+        }
+        ksort($locked);
+
+        return $locked;
+    }
+
+    /**
+     * @param array<string, mixed> $answer
+     *
+     * @return array<string, array{string, bool}> the name of each of this test's rows shown locked → its plan, and whether the caller can buy it
+     */
+    private function lockedEntries(array $answer): array
+    {
+        $names = array_flip($this->rowIds);
+        $locked = [];
+        foreach ($answer['lockedChat'] as $row) {
+            if (isset($names[$row['id']])) {
+                $locked[$names[$row['id']]] = [$row['availableOn'], $row['purchasable']];
             }
         }
         ksort($locked);

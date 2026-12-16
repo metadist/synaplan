@@ -13,6 +13,8 @@ use App\Entity\User;
 use App\Model\ModelCatalog;
 use App\Repository\GroupRepository;
 use App\Repository\ModelRepository;
+use App\Service\Billing\PlanCatalogue;
+use App\Service\Client\ClientContext;
 use App\Service\Config\LayeredConfigResolver;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\ModelConfigService;
@@ -39,16 +41,18 @@ final readonly class ModelListingService
         private ?GroupPolicyService $groupPolicyService = null,
         private ?LayeredConfigResolver $layeredConfigResolver = null,
         private ?GroupRepository $groupRepository = null,
+        private ?PlanCatalogue $planCatalogue = null,
     ) {
     }
 
     /**
-     * @param bool $includeUnavailable also list models whose provider is not configured, flagged (admin views)
-     * @param bool $applyGroupPolicy   hold the user to their group allow-list (everyone but admins)
+     * @param bool               $includeUnavailable also list models whose provider is not configured, flagged (admin views)
+     * @param bool               $applyGroupPolicy   hold the user to their group allow-list (everyone but admins)
+     * @param ClientContext|null $client             the caller, so a locked model names a plan its channel sells; null: the web
      *
-     * @return array{models: array<string, list<array<string, mixed>>>, lockedChat: list<array{id: int, name: string, service: string, providerId: string, availableOn: string}>, providers: list<array{name: string, displayName: string, available: bool, requiresKey: bool}>, restricted: list<string>, groupLimits: array{names: list<string>, combined: bool}}
+     * @return array{models: array<string, list<array<string, mixed>>>, lockedChat: list<array{id: int, name: string, service: string, providerId: string, availableOn: string, purchasable: bool}>, providers: list<array{name: string, displayName: string, available: bool, requiresKey: bool}>, restricted: list<string>, groupLimits: array{names: list<string>, combined: bool}}
      */
-    public function forUser(User $user, bool $includeUnavailable, bool $applyGroupPolicy): array
+    public function forUser(User $user, bool $includeUnavailable, bool $applyGroupPolicy, ?ClientContext $client = null): array
     {
         $availability = $this->chatReadiness->providerAvailability();
         $grouped = PickerCapabilities::group($this->rows($availability, $includeUnavailable));
@@ -58,7 +62,7 @@ final readonly class ModelListingService
         $lockedChat = [];
         if (null !== $this->groupPolicyService && $applyGroupPolicy) {
             $userId = (int) $user->getId();
-            $lockedChat = $this->lockedChat($userId, $grouped['CHAT'] ?? []);
+            $lockedChat = $this->lockedChat($user, $grouped['CHAT'] ?? [], $client ?? ClientContext::web());
             foreach ($grouped as $capability => $rows) {
                 if ($this->groupPolicyService->rowsAreRestricted($userId, $rows)) {
                     $restricted[] = $capability;
@@ -154,16 +158,20 @@ final readonly class ModelListingService
 
     /**
      * The chat models the seat of the account leaves out and a plan on sale
-     * includes, with that plan, so the picker can show them locked.
+     * includes, with that plan, so the picker can show them locked. A row
+     * is `purchasable` when the plans page of the caller's channel sells
+     * the plan it names to this account ({@see PlanCatalogue::planIds()}).
      *
      * @param list<array<string, mixed>> $rows the chat rows before any filter
      *
-     * @return list<array{id: int, name: string, service: string, providerId: string, availableOn: string}>
+     * @return list<array{id: int, name: string, service: string, providerId: string, availableOn: string, purchasable: bool}>
      */
-    private function lockedChat(int $userId, array $rows): array
+    private function lockedChat(User $user, array $rows, ClientContext $client): array
     {
+        $catalogue = $this->planCatalogue;
+        $plansToBuy = null === $catalogue ? null : static fn (): array => $catalogue->planIds($client, $user);
         $locked = [];
-        foreach ($this->groupPolicyService?->seatLockedRows($userId, $rows, 'CHAT') ?? [] as $entry) {
+        foreach ($this->groupPolicyService?->seatLockedRows((int) $user->getId(), $rows, 'CHAT', $plansToBuy) ?? [] as $entry) {
             $row = $entry['row'];
             $locked[] = [
                 'id' => (int) ($row['id'] ?? 0),
@@ -171,6 +179,7 @@ final readonly class ModelListingService
                 'service' => (string) ($row['service'] ?? ''),
                 'providerId' => (string) ($row['providerId'] ?? ''),
                 'availableOn' => $entry['availableOn'],
+                'purchasable' => $entry['purchasable'],
             ];
         }
 

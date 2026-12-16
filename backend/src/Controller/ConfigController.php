@@ -12,6 +12,7 @@ use App\Attribute\OpenApi\Config\ModelListResponse;
 use App\Attribute\OpenApi\Config\RuntimeConfigResponse;
 use App\Entity\User;
 use App\Service\Capability\CapabilityService;
+use App\Service\Client\ClientContextResolver;
 use App\Service\Config\FeatureStatusReporter;
 use App\Service\Config\Readiness\ServiceReadinessReporter;
 use App\Service\Config\Runtime\RuntimeConfigAssembler;
@@ -50,6 +51,7 @@ final class ConfigController extends AbstractController
         private ModelDefaultsService $modelDefaults,
         private ModelAvailabilityCheck $modelAvailability,
         private RoutingModelsService $routingModels,
+        private ClientContextResolver $clientContextResolver,
     ) {
     }
 
@@ -161,6 +163,7 @@ final class ConfigController extends AbstractController
             $user,
             includeUnavailable: $request->query->getBoolean('includeUnavailable') && $isAdmin,
             applyGroupPolicy: !$isAdmin,
+            client: $this->clientContextResolver->fromRequest($request),
         ));
     }
 

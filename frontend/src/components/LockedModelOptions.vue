@@ -8,7 +8,7 @@
         {{ $t('chatInput.modelDropdown.lockedHeading') }}
       </p>
       <router-link
-        v-if="canUpgrade"
+        v-if="anyToBuy"
         :to="PLANS_PAGE"
         class="rounded text-xs font-medium txt-brand hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
         data-testid="link-model-locked-plans"
@@ -19,11 +19,11 @@
     </div>
 
     <component
-      :is="canUpgrade ? RouterLink : 'div'"
+      :is="toBuy(model) ? RouterLink : 'div'"
       v-for="model in models"
       :key="model.id"
       v-bind="rowAttrs(model)"
-      :class="['dropdown-item locked-option', !canUpgrade && 'cursor-default']"
+      :class="['dropdown-item locked-option', !toBuy(model) && 'cursor-default']"
       :data-testid="`locked-model-${model.id}`"
     >
       <ServiceIcon :service="model.service" :size="18" class="flex-shrink-0" />
@@ -53,11 +53,12 @@ import { useConfigStore } from '@/stores/config'
 
 /**
  * The chat models a higher plan would open, below the models the account can
- * pick: each with the lowest plan on sale that includes it. They are not
- * options of the listbox. Where this app can sell a plan, each row and the
- * heading link open the plans page; elsewhere the rows only inform.
+ * pick: each with the plan that would open it. They are not options of the
+ * listbox. A row whose plan the plans page of this client sells to the account
+ * opens that page, and so does the heading link while one row does; the other
+ * rows only inform.
  */
-defineProps<{
+const props = defineProps<{
   models: LockedChatModel[]
 }>()
 
@@ -74,9 +75,14 @@ const config = useConfigStore()
 // native app, and none where billing is off.
 const canUpgrade = computed(() => isPurchaseAllowed() && config.billing.enabled)
 
+// A row links only when the plans page of this client sells the plan it names
+// to this account: the app lists the store's plans, the web Stripe's.
+const toBuy = (model: LockedChatModel): boolean => canUpgrade.value && model.purchasable
+const anyToBuy = computed(() => props.models.some(toBuy))
+
 const rowAttrs = (model: LockedChatModel): Record<string, unknown> => {
   const names = { model: model.name, plan: model.availableOn }
-  if (!canUpgrade.value) {
+  if (!toBuy(model)) {
     return { title: t('chatInput.modelDropdown.lockedInfo', names) }
   }
   return {

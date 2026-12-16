@@ -29,6 +29,11 @@ use PHPUnit\Framework\TestCase;
  * out, each with the lowest plan on sale that includes it. A row that no
  * plan on sale includes, or that the group allow-list leaves out, is not
  * shown, because moving up would not open it.
+ *
+ * The caller may buy other plans than the ones on sale through Stripe: the
+ * app sells the store's plans, and nothing to an account Stripe bills. A
+ * row then names the lowest plan the caller can buy, and is not
+ * purchasable when the caller can buy none that includes it.
  */
 final class GroupPolicySeatLockedRowsTest extends TestCase
 {
@@ -130,6 +135,57 @@ final class GroupPolicySeatLockedRowsTest extends TestCase
         self::assertCount(12, $service->seatLockedRows(self::EDU_ACCOUNT, $this->rows($rows), 'CHAT'));
     }
 
+    public function testEveryRowIsPurchasableWhenTheCallerBuysThePlansOnSale(): void
+    {
+        self::assertSame([
+            self::CORE_MODEL => ['CORE', true],
+            self::PRO_MODEL => ['PRO', true],
+        ], $this->entriesFor(self::EDU_ACCOUNT, null));
+    }
+
+    public function testARowNamesTheLowestPlanTheCallerCanBuy(): void
+    {
+        // The app: the store sells Legacy Pro, Team and Business, no seat.
+        $inTheApp = static fn (): array => ['LPRO', 'TEAM', 'BUSINESS'];
+
+        self::assertSame([
+            self::CORE_MODEL => ['Legacy Pro', true],
+            self::PRO_MODEL => ['Legacy Pro', true],
+        ], $this->entriesFor(self::EDU_ACCOUNT, $inTheApp));
+    }
+
+    public function testARowNoPlanOfTheCallerIncludesNamesThePlanOnSaleAndIsNotPurchasable(): void
+    {
+        // The app offers nothing to an account that Stripe bills.
+        self::assertSame([
+            self::CORE_MODEL => ['CORE', false],
+            self::PRO_MODEL => ['PRO', false],
+        ], $this->entriesFor(self::EDU_ACCOUNT, static fn (): array => []));
+
+        // A caller that buys only CORE: the PRO model is on sale, not to this caller.
+        self::assertSame([
+            self::CORE_MODEL => ['CORE', true],
+            self::PRO_MODEL => ['PRO', false],
+        ], $this->entriesFor(self::EDU_ACCOUNT, static fn (): array => ['CORE']));
+    }
+
+    public function testThePlansOfTheCallerAreReadOnceAndOnlyWhenARowIsLocked(): void
+    {
+        $reads = 0;
+        $plansToBuy = static function () use (&$reads): array {
+            ++$reads;
+
+            return ['EDU', 'CORE', 'PRO'];
+        };
+        $service = $this->service();
+
+        $service->seatLockedRows(self::EDU_ACCOUNT, $this->rows(), 'CHAT', $plansToBuy);
+        self::assertSame(1, $reads, 'two locked rows, one read');
+
+        $service->seatLockedRows(self::PRO_ACCOUNT, $this->rows(), 'CHAT', $plansToBuy);
+        self::assertSame(1, $reads, 'nothing locked, nothing read');
+    }
+
     public function testTheListTheSeatReachesIsUnchanged(): void
     {
         $rows = $this->service()->filterModelsByAllowList(self::EDU_ACCOUNT, $this->rows(), 'CHAT');
@@ -148,6 +204,21 @@ final class GroupPolicySeatLockedRowsTest extends TestCase
         }
 
         return $locked;
+    }
+
+    /**
+     * @param (\Closure(): list<string>)|null $plansToBuy
+     *
+     * @return array<string, array{string, bool}> provider id → the plan the row names, and whether the caller can buy it
+     */
+    private function entriesFor(int $userId, ?\Closure $plansToBuy): array
+    {
+        $entries = [];
+        foreach ($this->service()->seatLockedRows($userId, $this->rows(), 'CHAT', $plansToBuy) as $entry) {
+            $entries[(string) $entry['row']['providerId']] = [$entry['availableOn'], $entry['purchasable']];
+        }
+
+        return $entries;
     }
 
     /**

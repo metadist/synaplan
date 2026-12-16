@@ -34,6 +34,7 @@ const LOCKED: LockedChatModel[] = [
     service: 'OpenAI',
     providerId: 'gpt-6.2-sol',
     availableOn: 'PRO',
+    purchasable: true,
   },
   {
     id: 181,
@@ -41,10 +42,11 @@ const LOCKED: LockedChatModel[] = [
     service: 'Anthropic',
     providerId: 'claude-sonnet-5',
     availableOn: 'CORE',
+    purchasable: true,
   },
 ]
 
-const mountLocked = async () => {
+const mountLocked = async (models: LockedChatModel[] = LOCKED) => {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -54,7 +56,7 @@ const mountLocked = async () => {
   })
   await router.push('/')
   const wrapper = mount(LockedModelOptions, {
-    props: { models: LOCKED },
+    props: { models },
     global: {
       plugins: [router],
       mocks: { $t: (key: string) => key },
@@ -118,5 +120,26 @@ describe('LockedModelOptions', () => {
 
     await row.trigger('click')
     expect(wrapper.emitted('navigate')).toBeUndefined()
+  })
+
+  it('links only the rows whose plan the plans page of this client sells', async () => {
+    const [sol, sonnet] = LOCKED as [LockedChatModel, LockedChatModel]
+    const { wrapper } = await mountLocked([sol, { ...sonnet, purchasable: false }])
+
+    expect(wrapper.get('[data-testid="locked-model-180"]').element.tagName).toBe('A')
+    const sold = wrapper.get('[data-testid="locked-model-181"]')
+    expect(sold.element.tagName).toBe('DIV')
+    expect(sold.attributes('title')).toBe('chatInput.modelDropdown.lockedInfo|Claude Sonnet 5|CORE')
+    expect(wrapper.find('[data-testid="link-model-locked-plans"]').exists()).toBe(true)
+  })
+
+  it('only informs when the plans page of this client sells none of the plans', async () => {
+    const { wrapper } = await mountLocked(LOCKED.map((model) => ({ ...model, purchasable: false })))
+
+    expect(wrapper.find('[data-testid="link-model-locked-plans"]').exists()).toBe(false)
+    expect(wrapper.findAll('a[data-testid^="locked-model-"]')).toHaveLength(0)
+    expect(wrapper.get('[data-testid="locked-model-180"]').attributes('title')).toBe(
+      'chatInput.modelDropdown.lockedInfo|GPT-6.2 Sol|PRO'
+    )
   })
 })
