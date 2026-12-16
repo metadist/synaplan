@@ -16,7 +16,7 @@ final class InsertBlockTool extends AbstractDocumentTool
 
     public function declaration(): array
     {
-        return $this->fn($this->name(), 'Insert a Word block with its whole content. Send all blocks you add in one turn, in reading order. Types: heading, paragraph, table, image, toc, pagebreak. afterId puts it after that block, atStart puts it first; with neither it goes to the end.', [
+        return $this->fn($this->name(), 'Insert a Word block with its whole content. Send all blocks you add in one turn, in reading order. Types: heading, paragraph, table, toc, pagebreak. Use insert_image for an image. afterId puts it after that block, atStart puts it first; with neither it goes to the end.', [
             'type' => ['type' => 'string'],
             'text' => ['type' => 'string', 'description' => 'The whole text of a heading or paragraph. "" for every other type.'],
             'level' => ['type' => 'integer'],
@@ -38,6 +38,9 @@ final class InsertBlockTool extends AbstractDocumentTool
             return DocumentToolResult::error('Not a Word document', 'processing.documentStepWrongKind');
         }
         $type = (string) ($input['type'] ?? WordBlock::TYPE_PARAGRAPH);
+        if (WordBlock::TYPE_IMAGE === $type) {
+            return DocumentToolResult::error('Nothing was changed: use insert_image for an image.', 'processing.documentStepEmptyBlock');
+        }
         $rows = WordTableRows::from($input['rows'] ?? null);
         if (WordBlock::TYPE_TABLE === $type && null === $rows) {
             return DocumentToolResult::error(WordTableRows::EXPECTED, 'processing.documentStepEmptyBlock');
@@ -49,7 +52,6 @@ final class InsertBlockTool extends AbstractDocumentTool
             'text' => (string) ($input['text'] ?? ''),
             'level' => (int) ($input['level'] ?? 1),
             'rows' => $rows ?? [],
-            'path' => $input['path'] ?? null,
         ]);
         $after = isset($input['afterId']) ? (string) $input['afterId'] : '';
         if ('' === $after && true === ($input['atStart'] ?? false)) {
