@@ -266,6 +266,18 @@ final class FolderFetchRunnerTest extends TestCase
         $this->cloudRunner($pickups)->run($this->node(['channel' => 'nextcloud', 'pattern' => 'Invoices/2026/offer.pdf']), $this->context());
     }
 
+    public function testAFolderThePlanPutUnderInputsIsRead(): void
+    {
+        $pickups = $this->createMock(PickupService::class);
+        $pickups->method('linkForChannel')->willReturn($this->link(folders: ['Docs', 'Invoices/2026']));
+        $pickups->expects(self::once())->method('open')
+            ->with(1, 4, ['folder_path' => 'Invoices/2026', 'pattern' => 'offer.pdf'], CloudPickup::MODE_LIST)
+            ->willReturn(['ok' => false, 'error' => 'unreachable', 'pickup_id' => 0, 'sentence' => 'Nothing was read.']);
+        $node = new TaskNode('n1', Capability::FolderFetch, [], ['folder' => 'Invoices/2026', 'pattern' => 'offer.pdf', 'mode' => 'list'], ['channel' => 'nextcloud']);
+
+        $this->cloudRunner($pickups)->run($node, $this->context());
+    }
+
     public function testATypedNameOfTwoAllowedFoldersAsksWhichOne(): void
     {
         $pickups = $this->createMock(PickupService::class);

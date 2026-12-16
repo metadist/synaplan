@@ -82,10 +82,12 @@ final readonly class FolderFetchRunner implements TaskRunner
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
         $userId = $context->userId ?? (int) $context->message->getUserId();
-        $folder = is_string($node->params['folder'] ?? null) ? trim($node->params['folder']) : '';
-        $pattern = is_string($node->params['pattern'] ?? null) ? trim($node->params['pattern']) : '';
-        $mode = 'list' === ($node->params['mode'] ?? null) ? CloudPickup::MODE_LIST : CloudPickup::MODE_FETCH;
-        $channel = is_string($node->params['channel'] ?? null) ? trim($node->params['channel']) : '';
+        // A plan sometimes has them under `inputs`. Ignoring that would read another folder.
+        $params = $node->params + $node->inputs;
+        $folder = is_string($params['folder'] ?? null) ? trim($params['folder']) : '';
+        $pattern = is_string($params['pattern'] ?? null) ? trim($params['pattern']) : '';
+        $mode = 'list' === ($params['mode'] ?? null) ? CloudPickup::MODE_LIST : CloudPickup::MODE_FETCH;
+        $channel = is_string($params['channel'] ?? null) ? trim($params['channel']) : '';
 
         $link = '' !== $channel ? $this->pickups->linkForChannel($userId, $channel, $this->usedChannels($userId)) : null;
         if (null !== $link) {

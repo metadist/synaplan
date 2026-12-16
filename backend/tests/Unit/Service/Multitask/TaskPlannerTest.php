@@ -23,6 +23,7 @@ use App\Service\File\ConversationFileCatalog;
 use App\Service\ModelConfigService;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskPlanValidator;
+use App\Service\Multitask\PlannerRequestRule;
 use App\Service\Multitask\PlannerTimeRules;
 use App\Service\Multitask\TaskPlanner;
 use App\Service\PlatformLink\PickupService;
@@ -448,6 +449,7 @@ final class TaskPlannerTest extends TestCase
         $system = (string) $calls[0]['messages'][0]['content'];
         self::assertSame($system, (string) $calls[1]['messages'][0]['content'], 'the system prompt is one cacheable prefix');
         self::assertSame($calls[0]['messages'][1], $calls[1]['messages'][1], 'the replayed thread repeats byte for byte');
+        self::assertStringContainsString(PlannerRequestRule::forSystemPrompt(), $system, 'the replayed thread is not the request');
         self::assertStringContainsString(PlannerTimeRules::forSystemPrompt(), $system);
         self::assertStringNotContainsString('## Current date and time', $system);
         self::assertStringNotContainsString('20261215120000', $system);
