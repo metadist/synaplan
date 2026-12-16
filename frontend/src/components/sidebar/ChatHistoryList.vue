@@ -547,6 +547,8 @@ const onKeydown = (event: KeyboardEvent) => {
 window.addEventListener('scroll', onScroll, true)
 document.addEventListener('keydown', onKeydown)
 
+let menuTrigger: HTMLElement | null = null
+
 const toggleMenu = (chatId: number, event: MouseEvent) => {
   triggerHapticImpact('light')
   hidePreview()
@@ -559,6 +561,7 @@ const toggleMenu = (chatId: number, event: MouseEvent) => {
   const rect = btn.getBoundingClientRect()
   const row = btn.closest<HTMLElement>('[role="listitem"]')?.getBoundingClientRect() ?? rect
   menuStyle.value = { top: `${row.top}px`, left: `${row.right + MENU_SIDE_GAP}px` }
+  menuTrigger = btn
   menuChatId.value = chatId
   void nextTick(() => placeMenu(rect, row))
 }
@@ -601,7 +604,11 @@ const takeMenuId = (): number | null => {
 
 const onShare = () => {
   const id = takeMenuId()
-  if (id !== null) emit('share', id)
+  if (id === null) return
+  // The menu item unmounts with the menu. Focus goes to the row's button, so
+  // the share dialog can give it back there when it closes.
+  if (menuTrigger?.isConnected) menuTrigger.focus()
+  emit('share', id)
 }
 
 const onRename = () => {
