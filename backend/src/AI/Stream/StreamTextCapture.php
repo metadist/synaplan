@@ -10,11 +10,15 @@ namespace App\AI\Stream;
  * The facade's chunks are plain text or {@see StreamChunk} arrays. The
  * Messages API emits either those same text deltas as event arrays, or raw
  * SSE bytes that can split mid-line. Both shapes land in {@see text()} so a
- * usage row can estimate tokens when the provider sent none.
+ * usage row can estimate tokens when the provider sent none. Streamed
+ * reasoning is kept apart in {@see reasoning()}: it is never part of the
+ * answer, but the provider bills it as output.
  */
 final class StreamTextCapture
 {
     private string $text = '';
+
+    private string $reasoning = '';
 
     private string $pending = '';
 
@@ -48,6 +52,11 @@ final class StreamTextCapture
         return $this->text;
     }
 
+    public function reasoning(): string
+    {
+        return $this->reasoning;
+    }
+
     private function absorb(mixed $chunk): void
     {
         if (is_string($chunk)) {
@@ -62,6 +71,11 @@ final class StreamTextCapture
         $delta = is_array($data) ? ($data['delta'] ?? null) : ($chunk['delta'] ?? null);
         if (is_array($delta) && 'text_delta' === ($delta['type'] ?? null) && is_string($delta['text'] ?? null)) {
             $this->text .= $delta['text'];
+
+            return;
+        }
+        if ('reasoning' === ($chunk['type'] ?? null) && is_string($chunk['content'] ?? null)) {
+            $this->reasoning .= $chunk['content'];
 
             return;
         }

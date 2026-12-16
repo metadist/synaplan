@@ -9,6 +9,8 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Service\Media\MediaCancellationStore;
 use App\Service\RateLimitService;
+use App\Service\Usage\FacadeMeteredChat;
+use App\Service\Usage\LegacyUsageWriter;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
@@ -100,7 +102,7 @@ final readonly class CancelledTurns
 
         $provider = $data['provider'] ?? $incoming->getMeta('ai_chat_provider');
         $model = $data['model'] ?? $incoming->getMeta('ai_chat_model');
-        $this->recordUsage($user, $incoming, $data, $provider, $model);
+        $this->recordUsage($user, $data);
 
         return [
             'success' => true,
@@ -212,7 +214,7 @@ final readonly class CancelledTurns
         $incoming->setStatus('cancelled');
         $this->em->flush();
 
-        $this->recordUsage($user, $incoming, $data, $chatProvider, $chatModel);
+        $this->recordUsage($user, $data);
 
         $this->logger->info('Cancelled message saved', [
             'user_id' => $user->getId(),
@@ -230,28 +232,26 @@ final readonly class CancelledTurns
     }
 
     /**
-     * #1146: whatever streamed before Stop still cost tokens, so a best-effort
-     * entry is recorded from the partial answer. Without a model id the cost
-     * resolves to 0, but the counters move. It is only accounting: a failure
-     * here must not turn a stored cancellation into an error.
+     * #1146: a stopped turn still uses one message of the allowance. What it
+     * cost is billed by the stream that stopped: the chat call writes its own
+     * row at the model that streamed, from the prompt it sent and the text it
+     * streamed ({@see \App\Service\Usage\AiChatUsageMeter::recordStopped()}).
+     * This row is only the allowance, as for a finished turn, so the call is
+     * not billed twice. It is only accounting: a failure here must not turn a
+     * stored cancellation into an error.
      *
      * @param array<string, mixed> $data
      */
-    private function recordUsage(User $user, Message $incoming, array $data, mixed $chatProvider, mixed $chatModel): void
+    private function recordUsage(User $user, array $data): void
     {
         try {
-            $cancelledModelId = $incoming->getMeta('ai_chat_model_id');
-            $content = $data['content'] ?? '';
-            \App\Service\Usage\LegacyUsageWriter::record($this->rateLimitService, $user, 'MESSAGES', [
-                'provider' => $chatProvider ?? 'unknown',
-                'model' => $chatModel ?? 'unknown',
-                'model_id' => null !== $cancelledModelId && '' !== $cancelledModelId ? (int) $cancelledModelId : null,
-                'chat_id' => (int) $data['chatId'],
-                'source' => 'WEB',
-                'response_text' => is_string($content) ? $content : '',
-                'input_text' => $incoming->getText(),
-                'status' => 'cancelled',
-            ]);
+            LegacyUsageWriter::record($this->rateLimitService, $user, 'MESSAGES', FacadeMeteredChat::messages(
+                ['facade_metered' => true],
+                'WEB',
+                '',
+                '',
+                ['chat_id' => (int) $data['chatId'], 'status' => 'cancelled'],
+            ));
         } catch (\Throwable $usageError) {
             $this->logger->warning('Failed to record usage for cancelled chat turn', [
                 'user_id' => $user->getId(),
