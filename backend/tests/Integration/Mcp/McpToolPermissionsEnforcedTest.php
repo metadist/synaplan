@@ -47,9 +47,10 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /**
  * What a person sets for each tool of an MCP connection (Auto, Approve or
- * Block) holds on the paths of the planner and the Hub: a Hub call with an
- * API key (`/mcp` relays to the same service), a step of the chat's plan, a
- * Saved Task step, and the worker that runs a call once it is approved. The
+ * Block) holds on every path that calls it: a Hub call with an API key
+ * (`/mcp` relays to the same service), a step of the chat's plan, a Saved
+ * Task step, a web chat turn on the chat loop, and the worker that runs a
+ * call once it is approved. The
  * connection, its stored permissions, the tool registry, the gate, the
  * approvals and the worker's handlers are the real ones; only the remote MCP
  * server is a stand-in that counts its tool calls.
@@ -283,20 +284,40 @@ final class McpToolPermissionsEnforcedTest extends WebTestCase
     public function testWithTheMcpClientOffNoPathCallsTheServer(bool $approvals): void
     {
         $this->approvals($approvals);
-        $this->config()->setValue($this->ownerId, McpClientConfig::CONFIG_GROUP, McpClientConfig::KEY_CLIENT_ENABLED, '0');
-        static::getContainer()->get(LayeredConfigResolver::class)->reset();
+        $this->clientSwitch('0');
 
         self::assertSame('not_found', $this->viaHub(self::READ), 'the Hub offers no connection while the client is off');
         self::assertFalse($this->viaChatStep(Capability::McpFetch, self::READ)->isSuccessful());
         self::assertFalse($this->viaChatStep(Capability::McpAction, self::WRITE)->isSuccessful());
+        $this->viaToolStep(self::READ);
         self::assertNull($this->viaLoop(self::READ, offered: false), 'a web chat turn offers no connection while the client is off');
         self::assertNull($this->viaLoop(self::WRITE, offered: false));
         self::assertSame([], $this->calls->getArrayCopy());
 
-        $this->config()->setValue($this->ownerId, McpClientConfig::CONFIG_GROUP, McpClientConfig::KEY_CLIENT_ENABLED, '1');
-        static::getContainer()->get(LayeredConfigResolver::class)->reset();
+        $this->clientSwitch('1');
+        self::assertSame(SavedTaskRun::STATUS_COMPLETED, $this->viaToolStep(self::READ)->getStatus());
         self::assertNull($this->viaLoop(self::READ));
-        self::assertSame([self::READ], $this->calls->getArrayCopy(), 'switched on again, the same turn calls the server');
+        self::assertSame([self::READ, self::READ], $this->calls->getArrayCopy(), 'switched on again, the same steps call the server');
+    }
+
+    public function testSwitchingTheMcpClientOffAfterTheApprovalStopsTheCall(): void
+    {
+        $this->permissions([self::READ => 'approve', self::WRITE => 'approve']);
+        $loop = $this->viaLoop(self::WRITE, 'Meeting moved');
+        self::assertNotNull($loop, 'the web chat turn waits for the person');
+        $this->decide($loop, 'approve');
+
+        $this->clientSwitch('0');
+        $this->runWorker();
+
+        self::assertSame(Approval::STATUS_FAILED, $this->approvalStatus($loop), 'the card says the approved call did not run');
+        self::assertSame([], $this->calls->getArrayCopy());
+    }
+
+    private function clientSwitch(string $value): void
+    {
+        $this->config()->setValue($this->ownerId, McpClientConfig::CONFIG_GROUP, McpClientConfig::KEY_CLIENT_ENABLED, $value);
+        static::getContainer()->get(LayeredConfigResolver::class)->reset();
     }
 
     /**
@@ -405,11 +426,21 @@ final class McpToolPermissionsEnforcedTest extends WebTestCase
     /** A Saved Task whose one step calls the tool, run the way "Run now" runs it. */
     private function viaSavedTask(Capability $capability, string $tool, bool $unattended = false): SavedTaskRun
     {
+        return $this->viaTaskStep($this->step($capability, $tool), $unattended);
+    }
+
+    /** A Saved Task step "Use a tool" that names the connection's tool, as the task editor saves it. */
+    private function viaToolStep(string $tool): SavedTaskRun
+    {
+        return $this->viaTaskStep(new TaskNode('n1', Capability::ToolCall, [], ['text' => 'Q3'], ['tool' => sprintf('mcp:%d:%s', $this->serverId, $tool)]));
+    }
+
+    private function viaTaskStep(TaskNode $step, bool $unattended = false): SavedTaskRun
+    {
         $owner = $this->em->find(User::class, $this->ownerId);
         self::assertNotNull($owner);
-        $step = $this->step($capability, $tool);
         $task = $this->taskWithSteps($owner, 'Notes task', [[
-            'id' => $step->id, 'capability' => $capability->value, 'depends_on' => [], 'inputs' => $step->inputs, 'params' => $step->params,
+            'id' => $step->id, 'capability' => $step->capability->value, 'depends_on' => [], 'inputs' => $step->inputs, 'params' => $step->params,
         ]], null);
         $task->setAllowUnattended($unattended);
         $prompt = $this->em->find(Prompt::class, $task->getPromptId());

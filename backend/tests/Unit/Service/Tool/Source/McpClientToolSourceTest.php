@@ -106,7 +106,7 @@ final class McpClientToolSourceTest extends TestCase
     }
 
     /** The MCP client switch as the person's config reads it. */
-    public static function client(bool $on): McpClientConfig
+    private static function client(bool $on): McpClientConfig
     {
         $config = self::createStub(ConfigRepository::class);
         $config->method('getValue')->willReturnCallback(static fn (int $userId, string $group, string $key): ?string => McpClientConfig::KEY_CLIENT_ENABLED === $key ? ($on ? '1' : '0') : null);
