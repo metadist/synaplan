@@ -127,6 +127,10 @@ final readonly class FailureClassifier
         'could not resolve host',
         'network',
         'try again',
+        // OpenRouter's 404 when its routing finds no host for this request:
+        // price cap, data policy or tool use. The model still exists, so the
+        // status must not file it as retired.
+        'no endpoints found',
     ];
 
     public function classify(\Throwable $error): FailureKind
