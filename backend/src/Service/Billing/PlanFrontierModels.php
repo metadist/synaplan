@@ -6,14 +6,18 @@ namespace App\Service\Billing;
 
 use App\AI\Credential\ChatReadinessService;
 use App\Entity\Model;
+use App\Model\ModelCatalog;
 use App\Repository\ModelRepository;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * The frontier models a plan includes, for the plans answer: the chat
  * models of the frontier services that a person can pick, that this
- * installation can run (the provider is configured) and that the level
- * reaches ({@see SeatModelPolicy}). The models of every other service are
+ * installation can run and that the level reaches ({@see SeatModelPolicy}).
+ * A model runs when its service is a provider this installation has and has
+ * set up, and the provider has the model (a local model must be pulled). A
+ * service no provider answers for is named on no card, though the picker
+ * lists its rows. The models of every other service are
  * in every plan, so a plan is told apart by these.
  *
  * The names come in the order a card shows them ({@see cardOrder()}): the
@@ -120,6 +124,7 @@ final class PlanFrontierModels implements ResetInterface
                 $this->models->findActiveByTag(self::CHAT_TAG),
                 fn (Model $model): bool => 1 === $model->getSelectable()
                     && null !== $this->policy->planOf($model)
+                    && true === ($availability[ModelCatalog::normalizeProvider($model->getService())] ?? false)
                     && $this->readiness->modelAvailability($model->getService(), $model->getProviderId(), $availability)['available'],
             ));
         }
