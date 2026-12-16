@@ -48,6 +48,9 @@ final class McpClientConfigTest extends TestCase
         self::assertSame(200, $timeout('200'));
         self::assertSame(300, $timeout('9999'));
         self::assertSame(3, $timeout('0'));
+        self::assertSame(60, $timeout('1m'), 'a value that is no whole number is no timeout');
+        self::assertSame(60, $timeout('abc'));
+        self::assertSame(90, $timeout(' 90 '));
     }
 
     public function testOAuthConnectorsDefaultOffAndSurviveAnOperatorOverride(): void

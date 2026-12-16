@@ -98,13 +98,24 @@ final class ChatTurnJob
                     true === ($options['disableKnowledge'] ?? false),
                 ),
                 modelId: is_string($options['modelId'] ?? null) ? $options['modelId'] : (is_int($options['modelId'] ?? null) ? (string) $options['modelId'] : null),
-                again: true === ($options['isAgain'] ?? false) ? new StreamAgain(is_int($options['againOf'] ?? null) && $options['againOf'] > 0 ? $options['againOf'] : null) : null,
+                again: self::again($options),
                 fixedTaskPromptTopic: is_string($options['fixedTaskPromptTopic'] ?? null) ? $options['fixedTaskPromptTopic'] : null,
                 ragGroupKey: is_string($options['ragGroupKey'] ?? null) ? $options['ragGroupKey'] : null,
                 agent: $agent,
             ),
             assignedRunId: $runId,
         );
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private static function again(array $options): ?StreamAgain
+    {
+        $withModel = true === ($options['isAgain'] ?? false);
+        $replaces = is_int($options['againOf'] ?? null) && $options['againOf'] > 0 ? $options['againOf'] : null;
+
+        return $withModel || null !== $replaces ? new StreamAgain($replaces, $withModel) : null;
     }
 
     /**

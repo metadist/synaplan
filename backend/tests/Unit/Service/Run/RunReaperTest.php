@@ -107,8 +107,10 @@ final class RunReaperTest extends RunKernelCase
         $policy = new TestRunReapPolicy();
         $policy->settles = false;
         $run = $this->openRun();
+        $token = $this->store->claim($run->id, 1, 1000);
+        self::assertNotNull($token);
         $run->status = 'completed';
-        $this->keys->set($this->keyspace->state($run->id), $run->stored(1, 0, $this->clock->now()->getTimestamp(), null), null);
+        self::assertTrue($this->store->checkpoint($run, $token), 'the run ends the way a unit ends it');
 
         $this->clock->sleep(RunCheckpointStore::ENDED_GRACE_SECONDS - 1);
         $this->reaper($policy)->reap();

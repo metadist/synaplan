@@ -68,6 +68,21 @@ final class GeneratedFileRegistrarTest extends TestCase
         self::assertInstanceOf(File::class, $video);
         self::assertStringStartsWith('video_', $video->getFileName());
         self::assertSame('Offer.docx', GeneratedFileRegistrar::shownName('Offer.docx', 'document', 'docx'));
+        self::assertSame('image_2026-12-16_10-11-12.png', GeneratedFileRegistrar::shownName('media_1_openai_1797343145.png', 'image', 'png', mktime(10, 11, 12, 12, 16, 2026) ?: null), 'the name says when the file was made');
+    }
+
+    public function testTwoPicturesOfTheSameSecondGetNamesThatDiffer(): void
+    {
+        file_put_contents($this->uploadDir.'/media_1_openai_1797343145.png', 'png');
+        touch($this->uploadDir.'/media_1_openai_1797343145.png', mktime(10, 11, 12, 12, 16, 2026) ?: 0);
+        $this->files->method('findOneBy')->willReturnCallback(
+            static fn (array $by): ?File => 'image_2026-12-16_10-11-12.png' === ($by['fileName'] ?? null) ? new File() : null,
+        );
+
+        $second = $this->registrar()->register(1, 'media_1_openai_1797343145.png', 'image');
+
+        self::assertInstanceOf(File::class, $second);
+        self::assertSame('image_2026-12-16_10-11-12_2.png', $second->getFileName());
     }
 
     public function testFallsBackToExtensionWhenTypeEmpty(): void

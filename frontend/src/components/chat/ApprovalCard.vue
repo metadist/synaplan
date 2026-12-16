@@ -37,6 +37,8 @@ const details = computed(() => {
   const preview = props.approval.preview || ''
   const prefix = `${skill.value} — `
   if (skillTitle.value && preview.startsWith(prefix)) return preview.slice(prefix.length)
+  // The title already names the tool: its bare name below it says nothing more.
+  if (skillTitle.value && (preview === '' || preview === skill.value)) return ''
   return preview || props.approval.tool
 })
 const connection = computed(() => props.approval.connection ?? null)
@@ -125,6 +127,7 @@ const onReject = async () => {
         {{ skillTitle }}
       </p>
       <p
+        v-if="details"
         class="txt-primary whitespace-pre-wrap break-words max-h-64 overflow-y-auto"
         :class="skillTitle ? 'text-sm' : 'font-medium'"
         data-testid="approval-preview"

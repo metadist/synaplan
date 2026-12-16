@@ -10,9 +10,9 @@
     >
       <span class="flex-shrink-0">{{ t(`chat.run.${groupVerbKey(tools)}`) }}</span>{{ ' ' }}
       <span class="truncate txt-primary">{{ summary }}</span>{{ ' ' }}
-      <span v-if="failed > 0" class="flex-shrink-0 text-red-600 dark:text-red-400">{{
-        t('chat.run.count.failed', failed)
-      }}</span>
+      <span v-if="failed > 0" class="flex-shrink-0 text-red-600 dark:text-red-400"
+        >{{ summary ? '· ' : '' }}{{ t('chat.run.count.failed', failed) }}</span
+      >
       <ChevronDownIcon
         class="w-3.5 h-3.5 flex-shrink-0 transition-all"
         :class="[CHEVRON, { 'rotate-180': open }]"

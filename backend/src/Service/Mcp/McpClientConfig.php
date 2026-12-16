@@ -37,8 +37,8 @@ final readonly class McpClientConfig
     private const DEFAULT_CLIENT_ENABLED = false;
     private const DEFAULT_OAUTH_CONNECTORS_ENABLED = false;
     /**
-     * A tool call runs in a worker, not in the request a person waits on, and
-     * a server that thinks before it answers (a wiki that writes its answer)
+     * A tool call of a chat runs in a worker, not in the request a person
+     * waits on, and a server that thinks before it answers (a wiki that writes its answer)
      * sends nothing for half a minute. The timeout is the quiet time a call
      * may have, so it only cuts off a server that stopped answering.
      */
@@ -127,7 +127,8 @@ final readonly class McpClientConfig
     public function nodeTimeoutSeconds(): int
     {
         $value = $this->configRepository->getValue(0, self::CONFIG_GROUP, self::KEY_NODE_TIMEOUT);
-        $n = null !== $value ? (int) $value : self::DEFAULT_NODE_TIMEOUT;
+        // A value that is no whole number ("1m", "abc") is no timeout: read as 0 or 1 it would cut every call off.
+        $n = null !== $value && ctype_digit(trim($value)) ? (int) trim($value) : self::DEFAULT_NODE_TIMEOUT;
 
         return max(self::MIN_NODE_TIMEOUT, min(self::MAX_NODE_TIMEOUT, $n));
     }

@@ -110,7 +110,7 @@ final class WebFetchToolTest extends TestCase
     public function testALongPageReachesTheModelAsThePassagesThatMatchTheFocus(): void
     {
         $long = str_repeat('paragraph ', 2000);
-        $budget = WebFetchTool::RESULT_CHAR_BUDGET - mb_strlen(WebFetchTool::CUT_BY_FOCUS);
+        $budget = WebFetchTool::RESULT_CHAR_BUDGET - mb_strlen(WebFetchTool::CUT_NO_MATCH);
         $condenser = $this->createMock(ContextCondenser::class);
         $condenser->expects($this->never())->method('fit');
         $condenser->expects($this->once())
@@ -132,7 +132,7 @@ final class WebFetchToolTest extends TestCase
     public function testALongPageWithoutAFocusIsCutAndNeverSummarised(): void
     {
         $long = str_repeat('paragraph ', 2000);
-        $budget = WebFetchTool::RESULT_CHAR_BUDGET - mb_strlen(WebFetchTool::CUT_BY_FOCUS);
+        $budget = WebFetchTool::RESULT_CHAR_BUDGET - mb_strlen(WebFetchTool::CUT_NO_MATCH);
         $condenser = $this->createMock(ContextCondenser::class);
         $condenser->expects($this->never())->method('fit');
         $condenser->expects($this->never())->method('extracted');
@@ -148,7 +148,34 @@ final class WebFetchToolTest extends TestCase
         );
 
         self::assertStringContainsString(WebFetchTool::CUT_PLAIN."\n\nstart … end", $result['text']);
-        self::assertLessThanOrEqual(mb_strlen(WebFetchTool::CUT_BY_FOCUS), mb_strlen(WebFetchTool::CUT_PLAIN), 'the room is taken for the longer note');
+        self::assertLessThanOrEqual(mb_strlen(WebFetchTool::CUT_NO_MATCH), mb_strlen(WebFetchTool::CUT_PLAIN), 'the room is taken for the longest note');
+        self::assertLessThanOrEqual(mb_strlen(WebFetchTool::CUT_NO_MATCH), mb_strlen(WebFetchTool::CUT_BY_FOCUS));
+    }
+
+    /** The start of a page is not "the passages that match": the model is told that nothing matched. */
+    public function testALongPageWithoutAMatchSaysSoInsteadOfClaimingOne(): void
+    {
+        $long = str_repeat('paragraph ', 2000);
+        $budget = WebFetchTool::RESULT_CHAR_BUDGET - mb_strlen(WebFetchTool::CUT_NO_MATCH);
+        $read = function (CondensedText $kept, string $focus) use ($long): string {
+            $condenser = $this->createStub(ContextCondenser::class);
+            $condenser->method('extracted')->willReturn($kept);
+
+            return $this->tool($this->longPage($long), condenser: $condenser)->execute(
+                ['url' => 'https://example.com/long', 'focus' => $focus],
+                $this->user(),
+                new WebFetchBudget(3),
+            )['text'];
+        };
+
+        $lede = new CondensedText('Welcome to our shop. Founded 1999.', CondensedText::STRATEGY_EXTRACTED, mb_strlen($long), $budget);
+        self::assertStringContainsString(WebFetchTool::CUT_NO_MATCH."\n\nWelcome", $read($lede, 'release date 4.2'));
+
+        $cut = new CondensedText('start … end with 4.2', CondensedText::STRATEGY_TRIMMED, mb_strlen($long), $budget);
+        self::assertStringContainsString(WebFetchTool::CUT_NO_MATCH, $read($cut, 'release date 4.2'), 'a page cut at its start and end was not searched');
+
+        $hit = new CondensedText('Version 4.2 came out in May.', CondensedText::STRATEGY_EXTRACTED, mb_strlen($long), $budget);
+        self::assertStringContainsString(WebFetchTool::CUT_BY_FOCUS, $read($hit, 'release date 4.2'));
     }
 
     public function testAPageThatFitsComesWhole(): void

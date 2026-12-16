@@ -178,9 +178,13 @@ const KINDS: Readonly<Record<string, ToolKind>> = {
   knowledge_search: 'search',
   conversation_search: 'search',
   search_mail: 'search',
+  tool_search: 'search',
+  connected_tools: 'search',
   web_fetch: 'page',
   read_document: 'file',
   list_files: 'file',
+  analyze_image: 'file',
+  fetch_from_folder: 'file',
   query_table: 'table',
   create_image: 'made',
   create_video: 'made',
@@ -201,7 +205,13 @@ export function toolKind(tool: string): ToolKind {
 export function toolCounts(tools: RunToolStep[]): { kind: ToolKind; count: number }[] {
   const order: ToolKind[] = ['search', 'page', 'file', 'table', 'made', 'app']
   return order
-    .map((kind) => ({ kind, count: tools.filter((tool) => toolKind(tool.tool) === kind).length }))
+    .map((kind) => ({
+      kind,
+      // A file that was not made is no new file: the failed calls are counted apart.
+      count: tools.filter(
+        (tool) => toolKind(tool.tool) === kind && !(kind === 'made' && tool.failed)
+      ).length,
+    }))
     .filter((entry) => entry.count > 0)
 }
 
@@ -246,7 +256,7 @@ const NAMED: ReadonlySet<string> = new Set([
   'connected_tools',
 ])
 
-/** Named tools whose title says what they made: the file's name or the picture's prompt. */
+/** Named tools whose title says what they made: the file's name. A call that failed has none. */
 const TITLED: ReadonlySet<string> = new Set([
   'create_image',
   'create_video',

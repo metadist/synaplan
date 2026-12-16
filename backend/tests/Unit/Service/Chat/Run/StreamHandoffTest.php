@@ -184,6 +184,17 @@ final class StreamHandoffTest extends TestCase
         ), 'run-10'), $user);
         self::assertNotNull($plain);
         self::assertFalse($plain->options->isAgain());
+
+        $unpicked = ChatTurnJob::restore(ChatTurnJob::payload(new StreamTurnRequest(
+            caller: new StreamCaller($user, 'en', null),
+            chatId: '12',
+            trackId: 99,
+            input: new StreamUserInput('Hello', [], null, null),
+            options: new StreamTurnOptions(again: new StreamAgain(41, false)),
+        ), 'run-11'), $user);
+        self::assertNotNull($unpicked);
+        self::assertFalse($unpicked->options->isAgain(), '"Again" without a model pick is sorted like any message');
+        self::assertSame(41, $unpicked->options->again?->replaces);
     }
 
     public function testAChatTurnRoundTripsWithoutAKey(): void

@@ -145,7 +145,7 @@ final readonly class StreamRequestResolver
                 voiceReply: $flags['voiceReply'],
                 savedContext: new StreamSavedContext($disableMemories, $disableKnowledge),
                 modelId: $modelId,
-                again: $flags['isAgain'] ? new StreamAgain($againOf) : null,
+                again: $flags['isAgain'] || null !== $againOf ? new StreamAgain($againOf, $flags['isAgain']) : null,
                 fixedTaskPromptTopic: $fixedTaskPrompt,
                 ragGroupKey: $ragGroupKey,
                 agent: $agent,

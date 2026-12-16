@@ -67,11 +67,15 @@ export interface RunCardState {
   continuable: boolean | null
   /** Tools the run called whose result has not come yet, in the order they run. */
   calling?: string[]
+  /** Sequence number of the last call or result counted in `calling`: the same event read twice counts once. */
+  callingSeq?: number
 }
 
 export interface RunEvent {
   event: string
   data: Record<string, unknown>
+  /** The event's place in the run's log; null or absent when the sender did not number it. */
+  seq?: number | null
 }
 
 const LIVE: ReadonlySet<RunStatus> = new Set(['queued', 'running', 'waiting_for_you'])
@@ -155,8 +159,25 @@ export function questionsFrom(items: unknown): RunQuestion[] | null {
   return questions.length > 0 ? questions : null
 }
 
+/**
+ * An event `calling` already took in. The stream and the log bring the same
+ * events: a log read from its start after the stream would name a running
+ * tool twice, and its one result would leave it "running" for good; an old
+ * wait read again would forget the tool that runs now.
+ */
+function alreadyCounted(card: RunCardState, seq: number | null | undefined): boolean {
+  if (typeof seq !== 'number') return false
+  if (seq <= (card.callingSeq ?? 0)) return true
+  card.callingSeq = seq
+  return false
+}
+
 /** Applies one event of the run to its card. Unknown events change nothing. */
-export function applyRunEvent(card: RunCardState, { event, data }: RunEvent, now: number): void {
+export function applyRunEvent(
+  card: RunCardState,
+  { event, data, seq }: RunEvent,
+  now: number
+): void {
   switch (event) {
     case 'run.started':
       card.sawStart = true
@@ -166,11 +187,13 @@ export function applyRunEvent(card: RunCardState, { event, data }: RunEvent, now
       if (typeof data.step === 'number') card.steps = Math.max(card.steps, data.step)
       break
     case 'tool.call':
+      if (alreadyCounted(card, seq)) break
       if (typeof data.tool === 'string' && data.tool !== '') {
         card.calling = [...(card.calling ?? []), data.tool]
       }
       break
     case 'tool.result': {
+      if (alreadyCounted(card, seq)) break
       const calling = card.calling ?? []
       const at = calling.indexOf(typeof data.tool === 'string' ? data.tool : '')
       card.calling = at < 0 ? calling : calling.filter((_, index) => index !== at)
@@ -183,7 +206,7 @@ export function applyRunEvent(card: RunCardState, { event, data }: RunEvent, now
     }
     case 'run.waiting':
       // A call that waits for its person runs anew once approved; the server names it again then.
-      card.calling = []
+      if (!alreadyCounted(card, seq)) card.calling = []
       card.status = 'waiting_for_you'
       card.waitReason = waitReasonFrom(data.reason)
       card.questions = data.reason === 'question' ? questionsFrom(data.questions) : null
@@ -194,7 +217,7 @@ export function applyRunEvent(card: RunCardState, { event, data }: RunEvent, now
       card.questions = null
       break
     case 'run.ended':
-      card.calling = []
+      if (!alreadyCounted(card, seq)) card.calling = []
       card.status = isRunStatus(data.status) ? data.status : 'completed'
       card.finishedAt ??= now
       card.stopping = false

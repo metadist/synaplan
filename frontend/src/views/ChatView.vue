@@ -265,7 +265,7 @@
                 :processing-metadata="message.isStreaming ? processingMetadata : undefined"
                 :processing-steps="
                   runOwns(message)
-                    ? []
+                    ? NO_STEPS
                     : message.isStreaming
                       ? processingTimeline.steps
                       : message.processingSteps
@@ -818,6 +818,7 @@ import {
   createTimelineState,
   ingestTimelineEvent,
   type TimelineState,
+  type TimelineStep,
 } from '@/utils/processingTimeline'
 import { useLimitCheck, type LimitCheckResult } from '@/composables/useLimitCheck'
 import { useNotification } from '@/composables/useNotification'
@@ -915,6 +916,9 @@ const SaveCancelledMessageResponseSchema = z
     model: z.string().optional(),
   })
   .passthrough()
+
+/** A message whose run card shows the steps brings none of its own. */
+const NO_STEPS: TimelineStep[] = []
 
 const { t, locale } = useI18n()
 const route = useRoute()

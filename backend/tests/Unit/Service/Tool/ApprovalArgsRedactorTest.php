@@ -69,4 +69,18 @@ final class ApprovalArgsRedactorTest extends TestCase
 
         self::assertSame('share_link — file_id: 97, days: 7', $preview);
     }
+
+    public function testALongFileNameIsShownAndNotTakenForAToken(): void
+    {
+        $preview = (new ApprovalArgsRedactor())->preview('share_link', ['file' => 'Quarterly_Report_2026_final_v2.docx', 'file_id' => 97]);
+
+        self::assertSame('share_link — file: Quarterly_Report_2026_final_v2.docx', $preview);
+    }
+
+    public function testAMaskedNameKeepsTheFileNumberSoTheCardStillSaysWhichFile(): void
+    {
+        $preview = (new ApprovalArgsRedactor())->preview('share_link', ['file' => str_repeat('a1B2', 10), 'file_id' => 97]);
+
+        self::assertSame('share_link — file: '.ApprovalArgsRedactor::MASK.', file_id: 97', $preview);
+    }
 }

@@ -18,6 +18,8 @@ final readonly class ApprovalArgsRedactor
     private const SENSITIVE_KEY = '/token|secret|password|passwd|authorization|credential|api[_-]?key/i';
     private const AUTH_SCHEME_VALUE = '/^\s*(bearer|basic|token|apikey)\s+\S+/i';
     private const OPAQUE_TOKEN_VALUE = '/^[A-Za-z0-9_\-.=\/+]{32,}$/';
+    /** A long name without spaces that ends in a file extension is a file, not a token. */
+    private const FILE_NAME_VALUE = '/^[^\/]+\.[A-Za-z][A-Za-z0-9]{1,4}$/';
 
     /**
      * @param array<string, mixed> $args
@@ -45,7 +47,7 @@ final readonly class ApprovalArgsRedactor
     private function looksLikeCredential(string $value): bool
     {
         return 1 === preg_match(self::AUTH_SCHEME_VALUE, $value)
-            || 1 === preg_match(self::OPAQUE_TOKEN_VALUE, $value);
+            || (1 === preg_match(self::OPAQUE_TOKEN_VALUE, $value) && 1 !== preg_match(self::FILE_NAME_VALUE, $value));
     }
 
     /**
@@ -57,7 +59,7 @@ final readonly class ApprovalArgsRedactor
         $redacted = $this->redact($args);
         foreach ($redacted as $key => $value) {
             // A file the person sees by name needs no internal number next to it.
-            if (('file_id' === $key && isset($redacted['file'])) || ('file_ids' === $key && isset($redacted['files']))) {
+            if (('file_id' === $key && self::shows($redacted['file'] ?? null)) || ('file_ids' === $key && self::shows($redacted['files'] ?? null))) {
                 continue;
             }
             if (is_scalar($value) || null === $value) {
@@ -73,5 +75,25 @@ final readonly class ApprovalArgsRedactor
         }
 
         return $title.' — '.$summary;
+    }
+
+    /**
+     * Whether the preview names the file itself: a name that was masked, or a
+     * value that is not a name, leaves the number as the only thing that says
+     * which file the person approves.
+     */
+    private static function shows(mixed $name): bool
+    {
+        $names = is_array($name) ? $name : [$name];
+        if ([] === $names) {
+            return false;
+        }
+        foreach ($names as $one) {
+            if (!is_string($one) || '' === trim($one) || self::MASK === $one) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

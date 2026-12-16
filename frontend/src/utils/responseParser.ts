@@ -203,7 +203,7 @@ const EMPHASIS_BEFORE_LINK_REGEX = /(\*{1,3}|_{1,3})$/
 
 // A line that opens with a link, after an optional list marker: `- [`,
 // `1. [`, `* https://…`. Each line of a link list does; a cited sentence does not.
-const LINE_OPENS_WITH_LINK_REGEX = /^\s*(?:[-*+]|\d+[.)])?\s*(?:\[[^\]]+\]\(|https?:\/\/)/
+const LINE_OPENS_WITH_LINK_REGEX = /^\s*(?:(?:[-*+]|\d+[.)])\s*)?(?:\[[^\]]+\]\(|https?:\/\/)/
 
 // Markdown table separator row, e.g. `| --- | --- |` or `|:---|---:|`.
 // Used to detect markdown tables so we can keep their content (including

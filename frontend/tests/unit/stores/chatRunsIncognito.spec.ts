@@ -201,6 +201,7 @@ describe('incognito runs in the run store', () => {
     )
     await vi.advanceTimersByTimeAsync(0)
     expect(history.messages[0].files?.map((file) => file.id)).toEqual([8])
+    expect(runs.cards[RUN].status).toBe('completed')
 
     await vi.advanceTimersByTimeAsync(2000)
 

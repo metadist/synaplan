@@ -60,6 +60,12 @@ describe('ApprovalCard', () => {
     )
   })
 
+  it('shows no second line when the preview only repeats the action name', () => {
+    const wrapper = mountCard(approval({ tool: 'skill:save_to_folder', preview: 'save_to_folder' }))
+    expect(wrapper.get('[data-testid="approval-title"]').text()).toBe('Save to your folder')
+    expect(wrapper.find('[data-testid="approval-preview"]').exists()).toBe(false)
+  })
+
   it('keeps the full preview for a built-in action it has no words for', () => {
     const wrapper = mountCard(
       approval({ tool: 'skill:unknown_thing', preview: 'unknown_thing — a: 1' })

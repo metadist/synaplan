@@ -57,6 +57,26 @@ describe('run card events', () => {
     expect(card.calling).toEqual([])
   })
 
+  it('counts a tool once when the stream and the log both bring its call', () => {
+    const card = emptyRunCard('run-1', NOW)
+    const log = [
+      { seq: 1, event: 'tool.call', data: { tool: 'send_mail' } },
+      { seq: 2, event: 'run.waiting', data: { reason: 'approval' } },
+      { seq: 3, event: 'run.resumed', data: { decision: 'approved' } },
+      { seq: 4, event: 'tool.call', data: { tool: 'create_video' } },
+    ]
+    for (const event of log) applyRunEvent(card, event, NOW)
+    expect(card.calling).toEqual(['create_video'])
+
+    // The stream detached; the follower reads the log from its start.
+    for (const event of log) applyRunEvent(card, event, NOW)
+    expect(card.calling).toEqual(['create_video'])
+
+    applyRunEvent(card, { seq: 5, event: 'tool.result', data: { tool: 'create_video' } }, NOW)
+    applyRunEvent(card, { seq: 6, event: 'tool.call', data: { tool: 'web_search' } }, NOW)
+    expect(card.calling).toEqual(['web_search'])
+  })
+
   it('counts steps and never backwards', () => {
     const card = cardAfter([
       ['step', { step: 3 }],

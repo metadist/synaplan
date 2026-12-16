@@ -337,11 +337,10 @@ final readonly class RunCheckpointStore
             $this->keys->expire($this->keyspace->events($state->runId()), $logTtl);
             $this->keys->expire($this->keyspace->eventSeq($state->runId()), $logTtl);
         }
-        if ($state->isTerminal()) {
-            $this->keys->removeMember($this->keyspace->active(), $state->runId());
-        } else {
-            $this->keys->addMember($this->keyspace->active(), $state->runId());
-        }
+        // A finished run stays in the index until the reaper has seen that it
+        // reached its chat ({@see activeRuns()}): its own unit may die between
+        // this write and the delivery.
+        $this->keys->addMember($this->keyspace->active(), $state->runId());
         if (null !== $this->written) {
             ($this->written)($state);
         }

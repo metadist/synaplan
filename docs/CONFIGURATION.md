@@ -672,7 +672,7 @@ Tools of a connected MCP server. Each key can be pinned from the environment as
 
 | Group / Key | Default | Description |
 |-------------|---------|-------------|
-| `MCP / NODE_TIMEOUT` | `60` | How long one call to a connected server may stay quiet, in seconds (3–300). A call runs in the worker, so a slow server delays its own step, never the page. |
+| `MCP / NODE_TIMEOUT` | `60` | How long one call to a connected server may stay quiet, in seconds (3–300). A tool call of a chat or a task runs in the worker, so a slow server delays its own step. The settings pages that list a server's tools wait the same time for it. A value that is no whole number counts as the default. |
 
 ---
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\AI\Messages\Tools;
 
 use App\Entity\User;
+use App\Service\Context\CondensedText;
 use App\Service\Context\ContextCondenser;
 use App\Service\File\FileHelper;
 use App\Service\Research\UrlContentResult;
@@ -34,6 +35,7 @@ final readonly class WebFetchTool
 
     /** The first line of a page that did not fit whole. The longer of the two sets the room it takes. */
     public const CUT_BY_FOCUS = '[Long page: the passages that match your focus follow word for word, the rest is left out. Read it again with another focus for other parts.]';
+    public const CUT_NO_MATCH = '[Long page: no passage matched your focus. Its start and other parts follow word for word, the rest is left out. Read it again with other words for the part you need.]';
     public const CUT_PLAIN = '[Long page: its start and its end follow word for word, the middle is left out. Read it again with a focus to get the part you need.]';
 
     /** A focus is a few words; more is cut. */
@@ -124,19 +126,37 @@ final readonly class WebFetchTool
      * A page over the budget reaches the model as its own words, never as
      * another model's summary: the passages that match the focus, or the
      * start and the end of the page when no focus was given. A first line
-     * says that parts were left out.
+     * says that parts were left out, and says so when nothing matched the
+     * focus: the model must not take the start of the page for the match.
      */
     private function fit(string $text, string $focus): string
     {
         if (mb_strlen($text) <= self::RESULT_CHAR_BUDGET) {
             return $text;
         }
-        $budget = self::RESULT_CHAR_BUDGET - mb_strlen(self::CUT_BY_FOCUS);
+        // Room for the first line: the longest of the three notes.
+        $budget = self::RESULT_CHAR_BUDGET - mb_strlen(self::CUT_NO_MATCH);
         if ('' === $focus) {
             return self::CUT_PLAIN."\n\n".$this->condenser->trimmed($text, $budget)->text;
         }
+        $kept = $this->condenser->extracted($text, $focus, $budget);
+        $matched = CondensedText::STRATEGY_EXTRACTED === $kept->strategy && self::holdsFocus($kept->text, $focus);
 
-        return self::CUT_BY_FOCUS."\n\n".$this->condenser->extracted($text, $focus, $budget)->text;
+        return ($matched ? self::CUT_BY_FOCUS : self::CUT_NO_MATCH)."\n\n".$kept->text;
+    }
+
+    /** Whether the kept text holds a word or a number of the focus. */
+    private static function holdsFocus(string $text, string $focus): bool
+    {
+        $text = mb_strtolower($text);
+        preg_match_all('/\d+(?:[.,]\d+)+|[\p{L}\p{N}]{2,}/u', mb_strtolower($focus), $words);
+        foreach ($words[0] as $word) {
+            if (str_contains($text, $word)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
