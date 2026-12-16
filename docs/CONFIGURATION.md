@@ -1446,7 +1446,7 @@ change.
 
 ---
 
-## Files and projects settings (`CONFIG_FILES_*`, `CONFIG_PROJECTS_*`)
+## Projects and mails as files (`CONFIG_PROJECTS_*`, `FEATURE_FILES_MAIL_ENABLED`)
 
 The settings of projects and of mails as files have no field in the admin
 pages. An env file sets them; the variable wins over the stored value, and
@@ -1455,16 +1455,20 @@ follow the stored value.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `CONFIG_FILES_MAIL_ENABLED` | `0` | `1` accepts `.eml` and `.msg` files and reads them. Stored as `FILES.MAIL_ENABLED` |
+| `FEATURE_FILES_MAIL_ENABLED` | *unset* | `true` accepts `.eml` and `.msg` files and reads them; `false` refuses them. Stored as `FILES.MAIL_ENABLED`, which is off until someone stores `1`. A feature flag like the ones above: a value that is neither true nor false is passed over |
 | `CONFIG_PROJECTS_MAX_SOURCES` | `500` | Most files one project holds. A lower value lowers the limit; a higher one stays at `500` |
 | `CONFIG_PROJECTS_INSTRUCTIONS_MAX_CHARS` | `4000` | Longest project instructions |
 | `CONFIG_PROJECTS_MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. A higher value stays at `25` |
 | `CONFIG_PROJECTS_MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. A higher value stays at `2` |
 | `CONFIG_PROJECTS_MAX_ITEMS` | `1000` | Most board items one project holds |
 
+A limit is a whole number of at least 1. A variable that holds anything else
+(a word, `0`, `2.5`) is passed over and the stored value applies, so a typo
+never replaces a limit that is stored.
+
 The projects switches keep their own names: `PROJECTS_ENABLED` (`1`,
-`admins` or `0`) and `PROJECTS_BOARD_ENABLED`. `CONFIG_PROJECTS_ENABLED` and
-`CONFIG_PROJECTS_BOARD_ENABLED` do nothing.
+`admins` or `0`) and `PROJECTS_BOARD_ENABLED`. `CONFIG_PROJECTS_ENABLED`,
+`CONFIG_PROJECTS_BOARD_ENABLED` and `CONFIG_FILES_MAIL_ENABLED` do nothing.
 
 ---
 

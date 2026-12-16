@@ -87,6 +87,7 @@ deliberately off by default ([#2060](https://github.com/metadist/synaplan/issues
 | 5 | File-work workspace | **Files → Workspace** and **Open workspace** on a finished run. One folder per user between runs. Off = B1/B2 ephemeral behaviour, no tab, no chip. Needs file work itself. | `COMPUTE.WORKSPACES_ENABLED` | `FEATURE_COMPUTE_WORKSPACES_ENABLED` | **on** (same rule as ENABLED) | Wave 5 B3 |
 | 5 | File-work websites | A run may fetch from a short, pinned list of public websites. Off = every run stays offline. Private addresses are always refused. Can only be switched on when the sidecar reports `features.egress: true`; the bundled sidecar does not yet. | `COMPUTE.EGRESS_ENABLED` | `FEATURE_COMPUTE_EGRESS_ENABLED` | **off** | Wave 5 B3 |
 | Intermezzo | Optional module gates | While a module with its own API routes is not configured (Collabora, WhatsApp, Telegram, Stripe, mobile IAP, compute, federation, live voice, Free API, capacity, projects, research, cloud files, openDesk transcription), those routes answer 404 `feature_not_configured` instead of failing when used. A configured module is never gated. Which cards the interface shows follows `configured` alone, not the gate. Modules without routes of their own (Tika, Docling, SearXNG, Piper TTS, office conversion, local AI, Google AI, Higgsfield, TheHive, C2PA signer, chat artifacts) have no switch on the Features tab. | `MODULES.GATE_<ID>` | `FEATURE_MODULES_GATE_<ID>` | **On for new installs** for ids in `ModuleGateSeeder` (`DEFAULT_ON`); others **off**. Existing rows are never overwritten. | [#1815](https://github.com/metadist/synaplan/pull/1815), [#1816](https://github.com/metadist/synaplan/pull/1816), [#1817](https://github.com/metadist/synaplan/pull/1817) |
+| – | Mails as files | `.eml` and `.msg` files can be uploaded to Files, a project or a chat, and the mail and its attachments are read. Off = both endings are refused like any unknown file type. No switch on the Features tab. | `FILES.MAIL_ENABLED` | `FEATURE_FILES_MAIL_ENABLED` | **off** | [#3776](https://github.com/metadist/synaplan/pull/3776) |
 
 Two related switches keep their previous defaults on purpose:
 
@@ -159,7 +160,8 @@ switch it off for a group. See [HUB.md](HUB.md).
   `*Config` resolver (`IamConfig`, `AgentConfig`, `ToolsConfig`,
   `WorkflowsConfig`, `PlatformLinksConfig`, `DesktopAgentConfig`,
   `DocumentToolsConfig`, `BundleConfig`, `MultitaskRoutingConfig`,
-  `SavedTaskConfig`, `ModuleGateConfig`) checks it before the BCONFIG layers.
+  `SavedTaskConfig`, `ModuleGateConfig`, `MailFilesConfig`) checks it before
+  the BCONFIG layers.
 - The admin schema (`SystemConfigService::featureSections()`) keys every
   Features-tab field by that same variable name; a unit test asserts the two
   never drift.
