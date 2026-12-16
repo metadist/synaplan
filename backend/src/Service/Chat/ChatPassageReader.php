@@ -7,6 +7,7 @@ namespace App\Service\Chat;
 use App\Entity\Chat;
 use App\Entity\User;
 use App\Repository\ChatRepository;
+use App\Repository\MessageMetaRepository;
 use App\Repository\MessageRepository;
 use App\Service\Iam\AccessGate;
 use App\Service\Iam\ConversationCopyService;
@@ -30,6 +31,7 @@ final readonly class ChatPassageReader
     public function __construct(
         private ChatRepository $chatRepository,
         private MessageRepository $messageRepository,
+        private MessageMetaRepository $messageMetaRepository,
         private VectorSearchService $vectorSearchService,
         private AccessGate $accessGate,
         private IamConfig $iamConfig,
@@ -64,7 +66,7 @@ final readonly class ChatPassageReader
 
         // A copy of a shared chat cites the original owner's files: read them
         // through the original, which checks that the share still holds.
-        $sourceChatId = $this->messageRepository->chatIdInMeta($chatId, ConversationCopyService::SOURCE_CHAT_META);
+        $sourceChatId = $this->messageMetaRepository->chatIdInMeta($chatId, ConversationCopyService::SOURCE_CHAT_META);
 
         return null === $sourceChatId ? null : $this->readThrough($viewer, $sourceChatId, $chunkId, $hops + 1);
     }

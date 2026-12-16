@@ -250,37 +250,6 @@ class MessageRepository extends ServiceEntityRepository
     }
 
     /**
-     * The chat id a message of this chat names under the given meta key, or
-     * null. One query, whatever the length of the chat.
-     */
-    public function chatIdInMeta(int $chatId, string $metaKey): ?int
-    {
-        if ($chatId <= 0 || '' === $metaKey) {
-            return null;
-        }
-
-        $values = $this->getEntityManager()->createQueryBuilder()
-            ->select('meta.metaValue')
-            ->distinct()
-            ->from(MessageMeta::class, 'meta')
-            ->innerJoin(Message::class, 'message', 'WITH', 'message.id = meta.messageId')
-            ->where('message.chatId = :chatId')
-            ->andWhere('meta.metaKey = :metaKey')
-            ->setParameter('chatId', $chatId)
-            ->setParameter('metaKey', $metaKey)
-            ->getQuery()
-            ->getSingleColumnResult();
-
-        foreach ($values as $raw) {
-            if (is_string($raw) && ctype_digit($raw) && (int) $raw > 0 && (int) $raw !== $chatId) {
-                return (int) $raw;
-            }
-        }
-
-        return null;
-    }
-
-    /**
      * Id of the newest message in a chat that sits strictly before the given
      * one in the {@see findChatHistory()} ordering (unixTimestamp, then id).
      *
