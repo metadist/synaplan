@@ -31,7 +31,9 @@ final class ProjectDropSorterTest extends TestCase
             self::assertInstanceOf(StructuredOutputSchema::class, $options['structured_output']);
             self::assertSame('SORTING', $options['usage_action']);
             $prompt = $messages[1]['content'];
-            self::assertStringContainsString('Project language: German (de)', $prompt);
+            self::assertStringContainsString("Person's language, only when no file shows one: German (de)", $prompt);
+            self::assertStringNotContainsString('Project language:', $prompt, "the person's account does not set the project's language");
+            self::assertStringContainsString('the language the files are written in', $messages[0]['content']);
             self::assertStringContainsString('Project groups: Angebote', $prompt);
             self::assertStringContainsString('- alt.pdf → Angebote', $prompt);
             self::assertStringNotContainsString('wartet.pdf', $prompt, 'a file without a group is not listed as placed');
