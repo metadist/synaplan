@@ -81,6 +81,42 @@ final class DubClientTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
+    public function testASaleDubRecordedIsDone(): void
+    {
+        $answer = '{"eventName":"Invoice paid","customer":{"id":"cus_1","externalId":"7"},"sale":{"amount":2521,"currency":"eur","invoiceId":"in_123"}}';
+        $client = new DubClient(new MockHttpClient(new MockResponse($answer, ['http_code' => 200])), self::KEY);
+
+        $client->trackSale(7, 'in_123', 2521, 'eur');
+        $this->addToAssertionCount(1);
+    }
+
+    /**
+     * Dub answers 200 and records nothing while the account's customer is not
+     * known yet, because the lead is still on its way. The first invoice of a
+     * new account races its lead, so this must be tried again.
+     */
+    public function testASaleWithoutACustomerYetIsTriedAgain(): void
+    {
+        $answer = '{"eventName":"Invoice paid","customer":null,"sale":null}';
+        $client = new DubClient(new MockHttpClient(new MockResponse($answer, ['http_code' => 200])), self::KEY);
+
+        try {
+            $client->trackSale(7, 'in_123', 2521, 'eur');
+            self::fail('A sale Dub did not record must throw');
+        } catch (DubRequestFailed $e) {
+            self::assertTrue($e->isRetryable());
+            self::assertStringNotContainsString(self::KEY, $e->getMessage());
+        }
+    }
+
+    public function testALeadAnswerIsNotReadAsASale(): void
+    {
+        $client = new DubClient(new MockHttpClient(new MockResponse('{"click":{"id":"Rk4jQnU2tV9xLb1A"},"customer":null}', ['http_code' => 200])), self::KEY);
+
+        $client->trackLead('Rk4jQnU2tV9xLb1A', 7, null);
+        $this->addToAssertionCount(1);
+    }
+
     /**
      * @return iterable<string, array{0: int, 1: bool, 2: bool}>
      */
