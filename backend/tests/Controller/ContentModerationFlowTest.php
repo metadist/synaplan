@@ -256,6 +256,12 @@ final class ContentModerationFlowTest extends WebTestCase
         $this->authenticateClient($this->client, $owner);
         $this->postJson('/api/v1/files/'.$file->getId().'/public-link', ['expiry_days' => 7]);
         self::assertResponseIsSuccessful();
+        // The older share of the same file through its chat message (`/up/…`).
+        $carrier = $this->message($this->chat($owner, 'With the file'), $owner, 'OUT', 'Here it is');
+        $carrier->setFile(1);
+        $carrier->setFilePath($file->getFilePath());
+        $carrier->setPublic(true);
+        $this->em->flush();
 
         $this->authenticateClient($this->client, $owner);
         $this->report('file', (int) $file->getId(), 'illegal');
@@ -275,6 +281,14 @@ final class ContentModerationFlowTest extends WebTestCase
         $refused = $this->postJson('/api/v1/files/'.$file->getId().'/public-link', ['expiry_days' => 7]);
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
         self::assertSame(ContentBlockedException::CODE, $refused['error']);
+
+        $this->em->clear();
+        $stored = $this->em->find(Message::class, $carrier->getId());
+        self::assertInstanceOf(Message::class, $stored);
+        self::assertFalse($stored->isPublic(), 'The older message share of the file is closed too');
+        $this->authenticateClient($this->client, $owner);
+        $this->postJson('/api/v1/files/'.$carrier->getId().'/share', ['expiry_days' => 7]);
+        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN, 'Nor can the message share it again');
     }
 
     public function testOnlyAnOperatorDecides(): void
