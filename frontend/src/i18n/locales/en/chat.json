@@ -198,6 +198,13 @@
     "imageUnavailableDescription": "The image is currently unavailable. Please try again.",
     "videoUnavailable": "Video could not be loaded",
     "videoUnavailableDescription": "The video is currently unavailable. Please try again.",
+    "videoPlayer": {
+      "play": "Play",
+      "pause": "Pause",
+      "mute": "Mute",
+      "unmute": "Unmute",
+      "fullscreen": "Full screen"
+    },
     "rename": "Rename chat",
     "enterNewName": "Enter a new title for this chat:",
     "renameNote": "This change only affects your view. The widget user won't see this title.",
@@ -1488,6 +1495,13 @@
       "errorInvalid": "Please check your input.",
       "errorUpload": "The files could not be uploaded.",
       "moreRefused": "One more file could not be added. | {n} more files could not be added.",
+      "refused": {
+        "type_refused": "{name}: this kind of file cannot be added.",
+        "too_large": "{name}: the file is too large.",
+        "empty": "{name}: the file is empty. If it sits in a cloud folder, download it first.",
+        "rate_limited": "{name}: too many files in a short time. Try again in a minute.",
+        "failed": "{name}: the file could not be added."
+      },
       "add": {
         "linkLabel": "Web address",
         "linkHint": "Pages that need a login cannot be read.",

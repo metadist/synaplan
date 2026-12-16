@@ -198,6 +198,13 @@
     "imageUnavailableDescription": "L’image est actuellement indisponible. Veuillez réessayer.",
     "videoUnavailable": "La vidéo n’a pas pu être chargée",
     "videoUnavailableDescription": "La vidéo est actuellement indisponible. Veuillez réessayer.",
+    "videoPlayer": {
+      "play": "Lire",
+      "pause": "Mettre en pause",
+      "mute": "Couper le son",
+      "unmute": "Activer le son",
+      "fullscreen": "Plein écran"
+    },
     "rename": "Renommer le chat",
     "enterNewName": "Saisissez un nouveau titre pour ce chat :",
     "renameNote": "Cette modification n’affecte que votre vue. L’utilisateur du widget ne verra pas ce titre.",
@@ -1488,6 +1495,13 @@
       "errorInvalid": "Vérifiez votre saisie.",
       "errorUpload": "Les fichiers n'ont pas pu être importés.",
       "moreRefused": "Un autre fichier n'a pas pu être ajouté. | {n} autres fichiers n'ont pas pu être ajoutés.",
+      "refused": {
+        "type_refused": "{name} : ce type de fichier ne peut pas être ajouté.",
+        "too_large": "{name} : le fichier est trop volumineux.",
+        "empty": "{name} : le fichier est vide. S’il se trouve dans un dossier cloud, téléchargez-le d’abord.",
+        "rate_limited": "{name} : trop de fichiers en peu de temps. Réessayez dans une minute.",
+        "failed": "{name} : le fichier n’a pas pu être ajouté."
+      },
       "add": {
         "linkLabel": "Adresse web",
         "linkHint": "Les pages protégées par une connexion ne peuvent pas être lues.",

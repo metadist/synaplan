@@ -193,6 +193,13 @@
     "imageUnavailableDescription": "Das Bild ist derzeit nicht verfügbar. Versuche es bitte erneut.",
     "videoUnavailable": "Video konnte nicht geladen werden",
     "videoUnavailableDescription": "Das Video ist derzeit nicht verfügbar. Versuche es bitte erneut.",
+    "videoPlayer": {
+      "play": "Abspielen",
+      "pause": "Pausieren",
+      "mute": "Ton aus",
+      "unmute": "Ton an",
+      "fullscreen": "Vollbild"
+    },
     "rename": "Chat umbenennen",
     "enterNewName": "Gib einen neuen Titel für diesen Chat ein:",
     "renameNote": "Diese Änderung gilt nur für deine Ansicht. Der Widget-Nutzer sieht diesen Titel nicht.",
@@ -1486,6 +1493,13 @@
       "errorInvalid": "Bitte prüfe deine Eingabe.",
       "errorUpload": "Die Dateien konnten nicht hochgeladen werden.",
       "moreRefused": "Eine weitere Datei konnte nicht hinzugefügt werden. | {n} weitere Dateien konnten nicht hinzugefügt werden.",
+      "refused": {
+        "type_refused": "{name}: Diese Art von Datei kann nicht hinzugefügt werden.",
+        "too_large": "{name}: Die Datei ist zu groß.",
+        "empty": "{name}: Die Datei ist leer. Liegt sie in einem Cloud-Ordner, lade sie zuerst herunter.",
+        "rate_limited": "{name}: Zu viele Dateien in kurzer Zeit. Versuch es in einer Minute noch einmal.",
+        "failed": "{name}: Die Datei konnte nicht hinzugefügt werden."
+      },
       "add": {
         "linkLabel": "Webadresse",
         "linkHint": "Seiten mit Anmeldung können nicht gelesen werden.",
