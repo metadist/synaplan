@@ -11,8 +11,9 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
- * Dub answers 404 while the lead of this account is not recorded yet; that
- * is retryable, so the transport tries again after the lead.
+ * Dub answers 404, or 200 without a sale, while the lead of this account is
+ * not recorded yet; both are retryable, so the transport tries again after
+ * the lead.
  */
 #[AsMessageHandler]
 final readonly class TrackReferralSaleHandler

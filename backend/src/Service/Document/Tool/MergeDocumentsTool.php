@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service\Document\Tool;
 
-use App\Repository\FileRepository;
 use App\Service\Document\DocumentKind;
 use App\Service\Document\DocumentModelMerger;
 use App\Service\Document\Import\DocumentImporter;
@@ -15,10 +14,9 @@ use App\Service\Document\Import\DocumentImporter;
 final class MergeDocumentsTool extends AbstractDocumentTool
 {
     public function __construct(
-        private FileRepository $fileRepository,
+        private DocumentFileAccess $access,
         private DocumentImporter $importer,
         private DocumentModelMerger $merger,
-        private string $uploadDir,
     ) {
     }
 
@@ -45,18 +43,22 @@ final class MergeDocumentsTool extends AbstractDocumentTool
         if (!is_array($ids) || [] === $ids) {
             return DocumentToolResult::error('fileIds required', 'processing.documentStepInvalidCells');
         }
-        $added = 0;
+        $models = [];
         foreach ($ids as $id) {
-            $file = $this->fileRepository->find((int) $id);
-            if (null === $file) {
-                continue;
-            }
-            $absolute = $this->uploadDir.'/'.ltrim($file->getFilePath(), '/');
-            $imported = $this->importer->import($absolute, $file->getFileType() ?: pathinfo($file->getFileName(), PATHINFO_EXTENSION));
+            $fileId = is_scalar($id) ? (int) $id : 0;
+            $file = $this->access->find($session, $fileId);
+            $path = null !== $file ? $this->access->path($file) : null;
+            $imported = null !== $file && null !== $path
+                ? $this->importer->import($path, $file->getFileType() ?: pathinfo($file->getFileName(), PATHINFO_EXTENSION))
+                : null;
             if (null === $imported) {
-                continue;
+                return DocumentToolResult::error(sprintf('Nothing was merged: file %d is not available.', $fileId), 'processing.documentStepFailed', ['name' => $this->name()]);
             }
-            $added += $this->merger->merge($session->model, $imported['model']);
+            $models[] = $imported['model'];
+        }
+        $added = 0;
+        foreach ($models as $model) {
+            $added += $this->merger->merge($session->model, $model);
         }
 
         return DocumentToolResult::ok(
