@@ -156,6 +156,12 @@ final readonly class McpClient
         if ((new McpToolPermissions())->isBlockedByOwner($server, $tool)) {
             throw new McpClientException(sprintf('The tool "%s" is blocked in the permissions of %s. Nothing was sent.', $tool, $server->getName()));
         }
+        // While the MCP client is off for the connection's owner (admin field
+        // MCP_CLIENT_ENABLED), no call leaves, also for a caller that still
+        // holds a tool list from before.
+        if (!$this->config->isClientEnabled($server->getUserId())) {
+            throw new McpClientException(sprintf('The MCP client is turned off, so %s was not called. Nothing was sent.', $server->getName()));
+        }
         $arguments = NotionWriteGuard::normalize($server->getUrl(), $tool, $arguments);
         // Arguments that delete content only leave after a person approved
         // this exact call.

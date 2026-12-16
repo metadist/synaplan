@@ -111,6 +111,12 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         }
         $descriptor = $this->find($scope, $call['name']);
         if (null === $descriptor) {
+            if (null !== $approvalId) {
+                // The tool is gone since the person approved it (switched off or
+                // removed): the card says it did not run.
+                $this->approvals->executed($approvalId, false);
+            }
+
             return ChatToolResult::failed(self::NOT_AVAILABLE);
         }
         $args = $call['args'];

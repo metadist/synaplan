@@ -69,7 +69,9 @@ final class ViewOnlyToolsHiddenTest extends TestCase
 
     public function testTheChatLoopAndTheHubDoNotGetIt(): void
     {
-        $source = new McpClientToolSource($this->registry, new McpToolCatalogAdapter($this->registry), new McpToolPermissions());
+        $clientOn = $this->createStub(ConfigRepository::class);
+        $clientOn->method('getValue')->willReturn('1');
+        $source = new McpClientToolSource($this->registry, new McpToolCatalogAdapter($this->registry), new McpToolPermissions(), new McpClientConfig($clientOn));
         $descriptors = $source->describe(7);
         $byTitle = [];
         foreach ($descriptors as $descriptor) {

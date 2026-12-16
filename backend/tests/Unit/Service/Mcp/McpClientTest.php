@@ -126,6 +126,21 @@ final class McpClientTest extends TestCase
         self::assertSame(['query' => 'acme'], $body['params']['arguments']);
     }
 
+    /** The admin field MCP_CLIENT_ENABLED: while it is off, no call leaves, whoever asks. */
+    public function testWhileTheMcpClientIsOffNoCallLeaves(): void
+    {
+        $captured = [];
+        $client = $this->client([], $captured, clientOn: false);
+
+        try {
+            $client->callTool($this->server(), 'search_customers', ['query' => 'acme']);
+            self::fail('A call left while the MCP client is off.');
+        } catch (McpClientException $e) {
+            self::assertStringContainsString('turned off', $e->getMessage());
+        }
+        self::assertSame([], $captured, 'nothing reached the server');
+    }
+
     public function testArgumentsThatDeleteNotionContentAreRefusedUnlessAPersonApprovedThem(): void
     {
         $captured = [];
@@ -335,7 +350,7 @@ final class McpClientTest extends TestCase
      * @param list<MockResponse>                                                      $responses
      * @param list<array{method: string, url: string, options: array<string, mixed>}> $captured
      */
-    private function client(array $responses, array &$captured = [], ?McpOAuthTokenProvider $tokens = null): McpClient
+    private function client(array $responses, array &$captured = [], ?McpOAuthTokenProvider $tokens = null, bool $clientOn = true): McpClient
     {
         $factory = function (string $method, string $url, array $options) use (&$captured, &$responses): MockResponse {
             $captured[] = ['method' => $method, 'url' => $url, 'options' => $options];
@@ -345,7 +360,7 @@ final class McpClientTest extends TestCase
         };
 
         $configRepo = $this->createMock(ConfigRepository::class);
-        $configRepo->method('getValue')->willReturn(null);
+        $configRepo->method('getValue')->willReturnCallback(static fn (int $userId, string $group, string $key): ?string => McpClientConfig::KEY_CLIENT_ENABLED === $key ? ($clientOn ? '1' : '0') : null);
 
         return new McpClient(
             new MockHttpClient($factory),

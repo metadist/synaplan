@@ -154,7 +154,7 @@ final class McpClientOidcTest extends TestCase
         });
 
         $configRepo = $this->createStub(ConfigRepository::class);
-        $configRepo->method('getValue')->willReturn(null);
+        $configRepo->method('getValue')->willReturnCallback(static fn (int $userId, string $group, string $key): ?string => McpClientConfig::KEY_CLIENT_ENABLED === $key ? '1' : null);
 
         return new McpClient(
             $guarded,

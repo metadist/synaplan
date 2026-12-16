@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\MessagesGateway;
 
 use App\Repository\ConfigRepository;
+use App\Service\Mcp\McpClientConfig;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\Security\SsrfGuard;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -43,6 +44,22 @@ final class MessagesGatewayConfigTest extends TestCase
         $this->assertSame(MessagesGatewayConfig::VISION_AUTO, $this->config->visionMode(1));
         $this->assertSame(MessagesGatewayConfig::DEFAULT_UPSTREAM_URL, $this->config->upstreamUrl());
         $this->assertSame([], $this->config->modelAliases());
+    }
+
+    /** MCP tools on the Messages API end with the MCP client switch (admin field MCP_CLIENT_ENABLED). */
+    public function testMcpToolsNeedTheMcpClient(): void
+    {
+        foreach (['1' => true, '0' => false] as $client => $expected) {
+            $repository = $this->createStub(ConfigRepository::class);
+            $repository->method('getValue')->willReturnCallback(static fn (int $ownerId, string $group, string $setting): ?string => match ($setting) {
+                MessagesGatewayConfig::KEY_MCP_TOOLS_ENABLED => '1',
+                McpClientConfig::KEY_CLIENT_ENABLED => (string) $client,
+                default => null,
+            });
+            $config = new MessagesGatewayConfig($repository, $this->ssrfGuard, $this->createStub(LoggerInterface::class), '', new McpClientConfig($repository));
+
+            $this->assertSame($expected, $config->isMcpToolsEnabled(7), 'MCP client '.$client);
+        }
     }
 
     public function testUpstreamUrlPrefersDbOverEnv(): void
