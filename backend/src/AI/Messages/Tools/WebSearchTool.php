@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\AI\Messages\Tools;
 
 use App\Plug\WebSearch\WebSearchGateway;
+use App\Service\Tool\Execution\ToolLimits;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -19,6 +20,10 @@ use Psr\Log\LoggerInterface;
  * training data. This tool closes that gap: the declaration is replaced by an
  * executable function tool of the same name and Synaplan runs the search
  * itself, so behaviour no longer depends on the upstream provider.
+ *
+ * Synaplan then reads the pages of the hits ({@see SearchHitPassages}) and
+ * adds to each the passages that match the query, word for word, so the
+ * model can quote a page instead of a 300-character excerpt.
  */
 final readonly class WebSearchTool
 {
@@ -37,6 +42,7 @@ final readonly class WebSearchTool
     public function __construct(
         private WebSearchGateway $webSearch,
         private LoggerInterface $logger,
+        private ?SearchHitPassages $passages = null,
     ) {
     }
 
@@ -55,8 +61,11 @@ final readonly class WebSearchTool
         return [
             'name' => self::NAME,
             'description' => 'Search the live web and get back ranked results with title, URL and snippet. '
+                .'Synaplan also reads the pages of the results: a result whose page could be read carries the '
+                .'passages of that page that match your query, word for word. '
                 .'Use it whenever the answer depends on current events, prices, releases, documentation or '
-                .'anything else that may have changed since training. Cite the URLs you used in your answer.',
+                .'anything else that may have changed since training. Cite the URLs you used in your answer. '
+                .'To read one page in full, call web_fetch with its URL.',
             'input_schema' => [
                 'type' => 'object',
                 'properties' => [
@@ -126,11 +135,30 @@ final readonly class WebSearchTool
         ]);
 
         return [
-            'text' => $this->webSearch->formatResultsForAI($results),
+            'text' => $this->resultText($results, $query, $pages?->textChars() ?? ToolLimits::RESULT_CHARS),
             'isError' => false,
             'query' => $query,
             'resultCount' => $count,
         ];
+    }
+
+    /**
+     * The results with the passages of their pages. Reading the pages never
+     * fails the search: on any error the plain results come back.
+     *
+     * @param array<string, mixed> $results
+     */
+    private function resultText(array $results, string $query, int $roomChars): string
+    {
+        if (null !== $this->passages && [] !== ($results['results'] ?? [])) {
+            try {
+                return $this->passages->format($results, $query, $roomChars);
+            } catch (\Throwable $e) {
+                $this->logger->warning('WebSearchTool: reading the result pages failed', ['error' => $e::class]);
+            }
+        }
+
+        return $this->webSearch->formatResultsForAI($results);
     }
 
     /**
