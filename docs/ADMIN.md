@@ -630,6 +630,46 @@ Old links keep working: `/admin/model-status`, `/admin?tab=prompts`,
 `/admin?tab=moderation`, `/admin/setup?tab=models|extraction|rerank|web-search`
 and `/admin/config?tab=ai|processing|vectordb|routing` land on the new home.
 
+## Content reports
+
+People report content from the **More** menu of an answer, and visitors
+report a public chat from the link in its footer. The server decides what a
+report is, so a client cannot choose whom it flags:
+
+- **AI answer** (`ai_output`): an answer in the person's own chat. It is
+  feedback on models, prompts and safety filters. No account is flagged, and
+  the operator marks it reviewed or dismisses it.
+- **Shared content** (`shared_content`): a chat shared with the reporter,
+  a public chat link, or a public file link. The owner of that content is
+  recorded. A report on something the reporter cannot see answers like a
+  missing item.
+
+Every report emails the operator inbox. A report for child sexual abuse
+material carries `[URGENT]` in the subject. Reports are listed under
+**Admin → Users → Moderation** with the reported text as it was at the time
+of the report.
+
+**Remove from sharing** (shared content only) ends the public link, every
+share with people and groups, and the link preview at once, and blocks the
+chat or file. While blocked, the owner cannot make a public link, share it
+with anyone, or let a chat tool make a file link; the share dialogs say why.
+All open reports on the same content close with the decision. The owner gets
+a statement of reasons and every reporter with an address hears the
+decision; both mails answer to the operator inbox, which is where an owner
+appeals. **Restore sharing** lifts the block; old links stay dead and the
+owner shares again by hand. Suspending or banning the owner stays a separate
+step for repeated or severe cases.
+
+Visitors without an account may leave an address for the decision. Reports
+are limited per account (30 an hour) and per IP address for visitors
+(10 an hour). Copies made before a removal (continue as copy) are not
+followed.
+
+A report keeps a copy of the reported text. When an account is deleted,
+the reports on its content, its feedback on AI answers and the blocks on
+its content are deleted with it. A report it filed on someone else's
+content stays for review, without the reporter.
+
 ## Users and groups
 
 Groups, the Users page under Admin, and the group API are gated by

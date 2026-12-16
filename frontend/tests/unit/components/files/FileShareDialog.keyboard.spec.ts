@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import FileShareDialog from '@/components/files/FileShareDialog.vue'
+import { ApiError } from '@/services/api/httpClient'
 import { getShareInfo, shareFile, unshareFile } from '@/services/filesService'
 
 const { confirm } = vi.hoisted(() => ({ confirm: vi.fn() }))
@@ -165,6 +166,19 @@ describe('FileShareDialog keyboard', () => {
     await flushPromises()
 
     expect(document.activeElement).toBe(wrapper.get(testId('file-share-url')).element)
+  })
+
+  it('keeps focus in the dialog when the file turns out to be removed from sharing', async () => {
+    vi.mocked(shareFile).mockRejectedValue(
+      new ApiError(403, 'This file was removed from sharing.', 'content_blocked')
+    )
+    await openFromButton()
+
+    wrapper.get<HTMLButtonElement>(testId('btn-file-share-create')).element.focus()
+    await wrapper.get(testId('btn-file-share-create')).trigger('click')
+    await flushPromises()
+
+    expect(document.activeElement).toBe(wrapper.get(testId('btn-file-share-close')).element)
   })
 
   it('puts focus on the create form after the link is revoked', async () => {

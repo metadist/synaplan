@@ -36,6 +36,7 @@
             </button>
           </div>
 
+          <ContentBlockedNotice v-if="blocked" kind="chat" class="mt-4" />
           <div class="mt-4 flex flex-col sm:flex-row gap-2" data-testid="iam-share-add-row">
             <SubjectPicker
               ref="picker"
@@ -53,7 +54,7 @@
             <button
               type="button"
               class="btn-primary px-4 py-2.5 rounded-xl text-sm font-medium w-full sm:w-auto shrink-0"
-              :disabled="!subject || saving"
+              :disabled="!subject || saving || blocked"
               data-testid="btn-iam-share-confirm"
               @click="grant"
             >
@@ -171,6 +172,8 @@ import { useI18n } from 'vue-i18n'
 import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
 import { iamApi, type IamShare, type IamSubject } from '@/services/api/iamApi'
+import { ApiError } from '@/services/api/httpClient'
+import { CONTENT_BLOCKED } from '@/services/api/moderationApi'
 import {
   defaultSharePermission,
   SHARE_PERMISSIONS,
@@ -179,6 +182,7 @@ import {
   shareRemoveConfirmKey,
   type ShareKind,
 } from '@/utils/shareCopy'
+import ContentBlockedNotice from '@/components/feedback/ContentBlockedNotice.vue'
 import PermissionSelect from './PermissionSelect.vue'
 import SubjectPicker from './SubjectPicker.vue'
 
@@ -207,6 +211,7 @@ const permission = ref(defaultSharePermission(props.kind))
 const shares = ref<IamShare[]>([])
 const saving = ref(false)
 const loadError = ref(false)
+const blocked = ref(false)
 const highlightedShareKey = ref('')
 const picker = ref<{ resetQuery: () => void } | null>(null)
 let highlightTimer: ReturnType<typeof setTimeout> | null = null
@@ -228,7 +233,9 @@ const markHighlighted = (key: string) => {
 const load = async () => {
   if (!props.isOpen || !props.resourceId) return
   try {
-    shares.value = await iamApi.listShares(props.kind, props.resourceId)
+    const result = await iamApi.listShares(props.kind, props.resourceId)
+    shares.value = result.shares
+    blocked.value = result.shareBlocked
     loadError.value = false
   } catch {
     shares.value = []
@@ -282,8 +289,12 @@ const grant = async () => {
     await load()
     markHighlighted(key)
     showSuccess(t('iam.dialog.sharedFind', { name: who, find: t(shareFindKey(props.kind)) }))
-  } catch {
-    showError(t('iam.dialog.saveFailed'))
+  } catch (err) {
+    if (err instanceof ApiError && err.code === CONTENT_BLOCKED) {
+      blocked.value = true
+    } else {
+      showError(t('iam.dialog.saveFailed'))
+    }
   } finally {
     saving.value = false
   }

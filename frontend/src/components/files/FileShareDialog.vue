@@ -83,6 +83,7 @@
           </div>
 
           <div v-else class="mt-5 space-y-3" data-testid="file-share-none">
+            <ContentBlockedNotice v-if="blocked" kind="file" />
             <label for="file-share-days" class="block text-sm font-medium txt-primary">
               {{ $t('files.share.validFor') }}
             </label>
@@ -91,6 +92,7 @@
                 id="file-share-days"
                 ref="daysSelect"
                 v-model.number="days"
+                :disabled="blocked"
                 class="flex-1 px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:ring-2 focus:ring-[var(--brand)] focus:outline-none"
                 data-testid="file-share-days"
               >
@@ -101,7 +103,7 @@
               <button
                 type="button"
                 class="btn-primary px-4 py-2.5 text-sm font-medium shrink-0"
-                :disabled="busy"
+                :disabled="busy || blocked"
                 data-testid="btn-file-share-create"
                 @click="create"
               >
@@ -124,6 +126,9 @@ import { useModalFocus } from '@/composables/useModalFocus'
 import { useNotification } from '@/composables/useNotification'
 import { getShareInfo, shareFile, unshareFile } from '@/services/filesService'
 import { useConfigStore } from '@/stores/config'
+import { ApiError } from '@/services/api/httpClient'
+import { CONTENT_BLOCKED } from '@/services/api/moderationApi'
+import ContentBlockedNotice from '@/components/feedback/ContentBlockedNotice.vue'
 
 /**
  * The public link of one file: anyone with the address downloads the file
@@ -150,6 +155,8 @@ const config = useConfigStore()
 const loading = ref(false)
 const loadFailed = ref(false)
 const busy = ref(false)
+/** An operator removed this file from sharing after a report. */
+const blocked = ref(false)
 const days = ref<number>(7)
 const path = ref<string | null>(null)
 const expiresAt = ref<number | null>(null)
@@ -199,7 +206,9 @@ const load = async () => {
   loading.value = true
   loadFailed.value = false
   try {
-    show(await getShareInfo(props.fileId))
+    const info = await getShareInfo(props.fileId)
+    show(info)
+    blocked.value = info.share_blocked === true
   } catch {
     loadFailed.value = true
   } finally {
@@ -212,6 +221,7 @@ watch(
   ([open]) => {
     if (open) {
       path.value = null
+      blocked.value = false
       days.value = 7
       void load()
     }
@@ -229,7 +239,14 @@ const create = async () => {
     // The Create button is gone now; focus goes to the link it made.
     await nextTick()
     urlInput.value?.focus()
-  } catch {
+  } catch (err) {
+    if (err instanceof ApiError && err.code === CONTENT_BLOCKED) {
+      blocked.value = true
+      // The form is switched off now; focus stays in the dialog, on the one button left.
+      await nextTick()
+      closeButton.value?.focus()
+      return
+    }
     showError(t('files.share.createFailed'))
   } finally {
     busy.value = false

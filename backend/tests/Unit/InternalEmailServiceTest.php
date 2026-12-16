@@ -493,12 +493,13 @@ class InternalEmailServiceTest extends TestCase
     }
 
     /**
-     * @return array{id:int,contentType:string,contentId:int,reason:string,details:?string,reporterId:int,reporterEmail:?string,reportedUserId:?int,reportedUserEmail:?string,created:string}
+     * @return array{id:int,kind:string,contentType:string,contentId:int,reason:string,details:?string,reporterId:int,reporterEmail:?string,reportedUserId:?int,reportedUserEmail:?string,created:string}
      */
     private function moderationReport(): array
     {
         return [
             'id' => 7,
+            'kind' => 'shared_content',
             'contentType' => 'message',
             'contentId' => 42,
             'reason' => 'hate_speech',

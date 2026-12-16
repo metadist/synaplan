@@ -366,11 +366,10 @@
     },
     "moderation": {
       "title": "İçerik moderasyonu",
-      "description": "Bildirilen içeriği inceleyin ve gerekirse ilgili hesabı askıya alın veya yasaklayın.",
+      "description": "Yapay zekâ yanıtlarına ve paylaşılan sohbet ve dosyalara ilişkin bildirimleri inceleyin. Yasaları veya koşulları ihlal eden paylaşılan içeriği kaldırın; bildirenler ve sahipler e-postayla bilgilendirilir.",
       "empty": "Bu filtreye uyan bildirim yok.",
       "loadError": "Bildirimler yüklenemedi",
       "updateError": "Güncelleme başarısız",
-      "reportUpdated": "Bildirim güncellendi",
       "userStatusUpdated": "Hesap durumu güncellendi",
       "unresolvedUser": "Sahibi belirlenemedi",
       "totalCount": "{count} bildirim",
@@ -385,12 +384,7 @@
         "dismissed": "Reddedildi"
       },
       "col": {
-        "reason": "Neden",
-        "content": "İçerik",
-        "reportedUser": "Bildirilen kullanıcı",
-        "created": "Bildirildi",
-        "status": "Durum",
-        "actions": "İşlemler"
+        "content": "İçerik"
       },
       "reportStatus": {
         "open": "Açık",
@@ -415,7 +409,52 @@
         "active": {
           "title": "Hesap yeniden etkinleştirilsin mi?",
           "message": "{user} yeniden etkinleştirilsin mi? Yeniden giriş yapıp platformu kullanabilir."
+        },
+        "remove": {
+          "title": "Paylaşımdan kaldırılsın mı?",
+          "message": "Bağlantılar ve paylaşımlar hemen sona erer ve siz geri yükleyene kadar sahip bu içeriği yeniden paylaşamaz. Sahip ve tüm bildirenler e-posta alır."
+        },
+        "dismiss": {
+          "title": "Bildirim reddedilsin mi?",
+          "message": "İçerik paylaşılmaya devam eder. E-posta adresi olan bildiren kararı öğrenir."
+        },
+        "dismissAi": {
+          "message": "Bildirimi kapatır. E-posta gönderilmez ve yanıt sohbette kalır."
+        },
+        "restore": {
+          "title": "Paylaşım geri yüklensin mi?",
+          "message": "Sahip bu içeriği yeniden paylaşabilir. Eski bağlantılar çalışmamaya devam eder. Sahip e-posta alır."
         }
+      },
+      "kind": {
+        "ai_output": "Yapay zekâ yanıtı",
+        "shared_content": "Paylaşılan içerik"
+      },
+      "blocked": "Paylaşımdan kaldırıldı",
+      "reporter": "Bildiren",
+      "visitor": "Hesabı olmayan ziyaretçi",
+      "owner": "Sahip",
+      "snapshot": "Bildirilen içerik",
+      "note": "Not",
+      "notePlaceholder": "İsteğe bağlı not. E-postaya eklenir.",
+      "notePlaceholderInternal": "İsteğe bağlı not. Bildirimde kalır.",
+      "notified": "Bildirildi {at}",
+      "content": {
+        "message": "#{chat} sohbetindeki #{id} mesajı",
+        "chat": "Sohbet #{id}",
+        "file": "Dosya #{id}"
+      },
+      "actions": {
+        "remove": "Paylaşımdan kaldır",
+        "dismiss": "Reddet",
+        "review": "İncelendi olarak işaretle",
+        "restore": "Paylaşımı geri yükle"
+      },
+      "done": {
+        "remove": "İçerik paylaşımdan kaldırıldı",
+        "dismiss": "Bildirim reddedildi",
+        "review": "Bildirim incelendi olarak işaretlendi",
+        "restore": "Paylaşım geri yüklendi"
       }
     },
     "config": {

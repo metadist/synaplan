@@ -62,9 +62,11 @@
               </div>
             </div>
 
+            <ContentBlockedNotice v-if="blocked" kind="chat" class="mb-4" />
+
             <!-- Not Public Yet -->
             <div v-if="!shareInfo?.isShared" class="space-y-4">
-              <p class="txt-secondary">
+              <p v-if="!blocked" class="txt-secondary">
                 {{ $t('chatShare.notPublic') }}
                 <span class="font-semibold text-[var(--brand)]">{{
                   $t('chatShare.private')
@@ -73,7 +75,7 @@
               </p>
 
               <!-- Benefits -->
-              <div class="p-4 rounded-lg bg-[var(--brand)]/10 space-y-2">
+              <div v-if="!blocked" class="p-4 rounded-lg bg-[var(--brand)]/10 space-y-2">
                 <div class="font-medium txt-primary">{{ $t('chatShare.benefits') }}</div>
                 <ul class="text-sm txt-secondary space-y-1">
                   <li class="flex items-start gap-2">
@@ -129,7 +131,7 @@
 
               <!-- Make Public Button -->
               <button
-                :disabled="sharing"
+                :disabled="sharing || blocked"
                 class="btn-primary w-full py-3 rounded-xl font-medium disabled:opacity-50"
                 data-testid="btn-chat-share-make-public"
                 @click="makePublic"
@@ -232,6 +234,9 @@ import { useChatsStore } from '@/stores/chats'
 import { useEscapeKey } from '@/composables/useEscapeKey'
 import { useNotification } from '@/composables/useNotification'
 import { buildChatShareUrl } from '@/utils/urlHelper'
+import { ApiError } from '@/services/api/httpClient'
+import { CONTENT_BLOCKED } from '@/services/api/moderationApi'
+import ContentBlockedNotice from '@/components/feedback/ContentBlockedNotice.vue'
 
 const { success: showSuccess, error: showError } = useNotification()
 const chatsStore = useChatsStore()
@@ -256,10 +261,13 @@ const loading = ref(false)
 const sharing = ref(false)
 const revoking = ref(false)
 const copied = ref(false)
+/** An operator removed this chat from sharing after a report. */
+const blocked = ref(false)
 const shareInfo = ref<{
   isShared: boolean
   shareUrl: string | null
   shareToken: string | null
+  shareBlocked?: boolean
 } | null>(null)
 
 const fullShareUrl = computed(() => {
@@ -275,6 +283,7 @@ const loadShareInfo = async () => {
   loading.value = true
   try {
     shareInfo.value = await chatsStore.getShareInfo(props.chatId)
+    blocked.value = shareInfo.value?.shareBlocked === true
   } catch (error) {
     console.error('Failed to load share info:', error)
     showError('Failed to load share information')
@@ -286,6 +295,7 @@ const loadShareInfo = async () => {
 watch(
   () => props.isOpen,
   async (open) => {
+    blocked.value = false
     if (open && props.chatId) {
       await loadShareInfo()
     }
@@ -312,6 +322,10 @@ const makePublic = async () => {
     showSuccess('Chat is now public and will be indexed by Google!')
     emit('shared')
   } catch (error) {
+    if (error instanceof ApiError && error.code === CONTENT_BLOCKED) {
+      blocked.value = true
+      return
+    }
     console.error('Failed to share chat:', error)
     showError('Failed to make chat public')
   } finally {
