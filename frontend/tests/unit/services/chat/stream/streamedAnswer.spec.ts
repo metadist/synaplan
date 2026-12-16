@@ -23,6 +23,22 @@ describe('paintStreamedAnswer', () => {
     expect(message.parts[0]).toMatchObject({ type: 'thinking', content: 'Still weighing' })
   })
 
+  it('keeps reasoning that is still streaming out of the answer', () => {
+    const { message, paint } = painter()
+
+    paint('<think>Still weighing')
+    expect(message.parts.map(({ type, content }) => ({ type, content }))).toEqual([
+      { type: 'thinking', content: 'Still weighing' },
+    ])
+
+    paint('<think>Weighed</think>The answer<think>A second thought')
+    expect(message.parts.map(({ type, content }) => ({ type, content }))).toEqual([
+      { type: 'thinking', content: 'Weighed' },
+      { type: 'thinking', content: 'A second thought' },
+      { type: 'text', content: 'The answer' },
+    ])
+  })
+
   it('grows a part in place, so its key survives the stream', () => {
     const { message, paint } = painter()
 
