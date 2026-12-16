@@ -401,8 +401,8 @@
             <div
               class="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5"
               data-testid="section-chat-primary-actions"
-              data-tour="chat-model"
             >
+              <slot name="beside-model" />
               <ModelDropdown
                 v-if="!liveCall"
                 v-model="selectedModelId"
@@ -411,6 +411,7 @@
                 :levels="reasoningLevels"
                 :guest="isGuestMode"
                 :collapse-name="collapseModelName"
+                data-tour="chat-model"
                 @gate="emit('guestFeatureGate', 'models')"
               />
 
