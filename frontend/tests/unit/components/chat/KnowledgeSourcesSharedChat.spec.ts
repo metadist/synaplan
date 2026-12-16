@@ -48,9 +48,7 @@ describe('KnowledgeSources in a chat shared with me', () => {
     await flushPromises()
 
     expect(vi.mocked(httpClient).mock.calls[0][0]).toBe('/api/v1/chats/42/rag/chunks/doc_2_24_0')
-    expect(wrapper.get('[data-testid="knowledge-source-passage"]').text()).toContain(
-      'Section 14.3'
-    )
+    expect(wrapper.get('[data-testid="knowledge-source-passage"]').text()).toContain('Section 14.3')
   })
 
   it('opens my own passage from my library', async () => {
