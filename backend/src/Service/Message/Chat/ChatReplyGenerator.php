@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Message\Chat;
 
 use App\AI\Exception\ProviderException;
+use App\AI\Exception\StructuredOutputViolationException;
 use App\AI\Service\AiFacade;
 use App\AI\Stream\StreamChunk;
 use App\AI\Stream\VisibleAnswer;
@@ -26,6 +27,14 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class ChatReplyGenerator
 {
+    /**
+     * Under a JSON schema some models write blank space after the answer
+     * until the token limit, for minutes. Real JSON never has this much in a row.
+     */
+    private const MAX_BLANK_RUN = 1_000;
+
+    private const BLANK_RUN = 'the answer went on as blank space';
+
     /**
      * Models copy the old "[YmdHis]: " history prefix into their answer.
      * One leading stamp is removed so it never reaches the person.
@@ -258,24 +267,46 @@ final readonly class ChatReplyGenerator
     {
         $collected = '';
         $streamFinishReason = null;
-        $streamMeta = $this->aiFacade->chatStream(
-            $messages,
-            function (string|array $chunk) use (&$collected, &$streamFinishReason, $heartbeat, $listener): void {
-                if (is_array($chunk) && 'finish' === ($chunk['type'] ?? null) && is_string($chunk['finish_reason'] ?? null)) {
-                    $streamFinishReason = $chunk['finish_reason'];
-                }
-                $visible = StreamChunk::visibleText($chunk);
-                $collected .= $visible;
-                if (null !== $heartbeat) {
-                    $heartbeat();
-                }
-                if (null !== $listener && '' !== $visible) {
-                    $listener($visible);
-                }
-            },
-            $userId,
-            $aiOptions,
-        );
+        $blank = 0;
+        $schema = isset($aiOptions['structured_output']);
+        $provider = (string) ($aiOptions['provider'] ?? $model->provider ?? 'unknown');
+        try {
+            $streamMeta = $this->aiFacade->chatStream(
+                $messages,
+                function (string|array $chunk) use (&$collected, &$streamFinishReason, &$blank, $schema, $provider, $heartbeat, $listener): void {
+                    if (is_array($chunk) && 'finish' === ($chunk['type'] ?? null) && is_string($chunk['finish_reason'] ?? null)) {
+                        $streamFinishReason = $chunk['finish_reason'];
+                    }
+                    $visible = StreamChunk::visibleText($chunk);
+                    $collected .= $visible;
+                    if (null !== $heartbeat) {
+                        $heartbeat();
+                    }
+                    if (null !== $listener && '' !== $visible) {
+                        $listener($visible);
+                    }
+                    $blank = '' === trim($visible) ? $blank + strlen($visible) : strlen($visible) - strlen(rtrim($visible));
+                    if ($schema && $blank > self::MAX_BLANK_RUN) {
+                        throw new StructuredOutputViolationException($provider, self::BLANK_RUN);
+                    }
+                },
+                $userId,
+                $aiOptions,
+            );
+        } catch (StructuredOutputViolationException $e) {
+            if (self::BLANK_RUN !== $e->getValidationError()) {
+                throw $e;
+            }
+            $streamMeta = [];
+            $collected = rtrim($collected);
+            $streamFinishReason = json_validate($collected) ? 'stop' : 'length';
+            $this->logger->warning('ChatHandler: stopped an answer that went on as blank space', [
+                'provider' => $provider,
+                'model' => $model->modelName,
+                'chars' => strlen($collected),
+                'complete' => 'stop' === $streamFinishReason,
+            ]);
+        }
 
         return new ChatReply(
             content: $collected,

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Message\Chat;
 
 use App\AI\Service\AiFacade;
+use App\AI\StructuredOutput\Schema\FileGenerationSchema;
 use App\Entity\Message;
 use App\Service\Chat\ProviderTranscriptCapture;
 use App\Service\Document\ChatDocumentOutput;
@@ -16,6 +17,7 @@ use App\Service\Message\Chat\ChatReplyGenerator;
 use App\Service\Message\Chat\ChatTurn;
 use App\Tests\Support\StubConnectionRegistry;
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -90,6 +92,47 @@ final class ChatReplyGeneratorDocumentBeatTest extends TestCase
         $reply = $this->generator($aiFacade, $documents)->complete($this->turn(), $this->model(), $this->messages(), [], [], null);
 
         self::assertSame('Paris.', $reply->content);
+    }
+
+    /**
+     * Under a JSON schema some models write blank space after the answer until
+     * the token limit. The answer is taken as it stands instead of waiting.
+     */
+    #[DataProvider('blankRuns')]
+    public function testAnAnswerThatGoesOnAsBlankSpaceIsStopped(array $chunks, bool $schema, int $chunksRead, string $content, string $finish): void
+    {
+        $read = 0;
+        $aiFacade = $this->createStub(AiFacade::class);
+        $aiFacade->method('chatStream')->willReturnCallback(static function (array $messages, callable $callback) use ($chunks, &$read): array {
+            foreach ($chunks as $chunk) {
+                ++$read;
+                $callback($chunk);
+            }
+            $callback(['type' => 'finish', 'finish_reason' => 'length']);
+
+            return ['provider' => 'openrouter', 'model' => 'test-model'];
+        });
+        $aiOptions = $schema ? ['provider' => 'openrouter', 'structured_output' => FileGenerationSchema::build()] : ['provider' => 'openrouter'];
+
+        $reply = $this->generator($aiFacade, $this->createStub(ChatDocumentOutput::class))
+            ->complete($this->turn(), $this->model(), $this->messages(), $aiOptions, ['heartbeat' => static function (): void {}], null);
+
+        self::assertSame($chunksRead, $read);
+        self::assertSame($content, rtrim((string) $reply->content));
+        self::assertSame($finish, $reply->finishReason);
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, bool, int, string, string}>
+     */
+    public static function blankRuns(): iterable
+    {
+        $whole = '{"BFILEPATH":"a.docx","BFILETEXT":"Hi","BSUMMARY":"Hi","BEXPORT":null}';
+        $blank = array_fill(0, 600, "\r\n");
+
+        yield 'after the whole answer' => [[$whole, ...$blank], true, 502, $whole, 'stop'];
+        yield 'inside the answer' => [['{"BFILEPATH":"a.docx",', "\t       ", ...$blank], true, 499, '{"BFILEPATH":"a.docx",', 'length'];
+        yield 'without a schema it is the model\'s answer' => [[$whole, ...$blank], false, 601, $whole, 'length'];
     }
 
     private function generator(AiFacade $aiFacade, ChatDocumentOutput $documents): ChatReplyGenerator

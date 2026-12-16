@@ -130,4 +130,40 @@ final class ChatCompletionsToolSupportTest extends TestCase
         self::assertInstanceOf(ToolCallingChatProviderInterface::class, $provider);
         self::assertTrue($provider->supportsToolCalling('local-llama'));
     }
+
+    /**
+     * A tool without parameters is `'properties' => []` in PHP. Sent as a JSON
+     * list, some hosts behind a router fail the request.
+     */
+    public function testAToolWithoutParametersIsSentWithAnObject(): void
+    {
+        $harness = new class {
+            use ChatCompletionsToolSupport;
+
+            public function getName(): string
+            {
+                return 'openrouter';
+            }
+
+            /**
+             * @param array<string, mixed> $options
+             *
+             * @return array<string, mixed>
+             */
+            public function apply(array $options): array
+            {
+                return $this->applyChatCompletionsToolOptions([], $options);
+            }
+        };
+        $tools = [
+            ['type' => 'function', 'function' => ['name' => 'read_outline', 'description' => 'List blocks', 'parameters' => ['type' => 'object', 'properties' => [], 'required' => []]]],
+            ['type' => 'function', 'function' => ['name' => 'set_cell', 'parameters' => ['type' => 'object', 'properties' => ['row' => ['type' => 'integer']], 'required' => ['row']]], 'strict' => false],
+        ];
+
+        $sent = json_encode($harness->apply(['tools' => $tools]), JSON_THROW_ON_ERROR);
+
+        self::assertStringContainsString('"name":"read_outline","description":"List blocks","parameters":{"type":"object","properties":{},"required":[]}', $sent);
+        self::assertStringContainsString('"properties":{"row":{"type":"integer"}},"required":["row"]}},"strict":false', $sent);
+    }
+
 }
