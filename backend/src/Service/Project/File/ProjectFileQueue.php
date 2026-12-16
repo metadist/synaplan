@@ -11,6 +11,7 @@ use App\Entity\User;
 use App\Message\ProcessProjectFile;
 use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
+use App\Service\File\Mail\MailFilesConfig;
 use App\Service\Project\ProjectException;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -37,9 +38,12 @@ final readonly class ProjectFileQueue
      * After a file was added or read. A picture, film or recording that
      * waits unread goes to the background reader and its row says
      * "Reading…". A read file the sorter will place is marked too, so the
-     * list keeps asking until the group lands. A file that is neither read
-     * nor waiting to be read (it failed, or is still being read in the
-     * request) is left alone.
+     * list keeps asking until the group lands. So is every read mail,
+     * also one that sits in another mail and has that mail's group already:
+     * its unit still has to pass the group on to its own attachments, and
+     * they wait for its mark ({@see ProjectSourcePresenter}). A file that
+     * is neither read nor waiting to be read (it failed, or is still being
+     * read in the request) is left alone.
      */
     public function added(Project $project, File $file, ?ProjectFile $row = null): void
     {
@@ -65,13 +69,18 @@ final readonly class ProjectFileQueue
                 $row->setReadQueuedAt(time());
             } elseif (File::VECTOR_STATE_VECTORIZED !== $file->getVectorState()) {
                 continue;
-            } elseif (ProjectFile::BY_AI === $row->getGroupBy() && null === $row->getGroup() && null === $row->getParentFileId()) {
+            } elseif (self::waitsForSorter($row) || MailFilesConfig::isMailExtension($file->getFileType())) {
                 $row->setReadQueuedAt(time());
             }
             $handOver[] = (int) $file->getId();
         }
         $this->em->flush();
         $this->lane->handOver((int) $project->getId(), $handOver);
+    }
+
+    private static function waitsForSorter(ProjectFile $row): bool
+    {
+        return ProjectFile::BY_AI === $row->getGroupBy() && null === $row->getGroup() && null === $row->getParentFileId();
     }
 
     /**

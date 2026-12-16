@@ -18,6 +18,7 @@ use OpenApi\Attributes as OA;
         new OA\Property(property: 'share_token', type: 'string', nullable: true, example: '3f2a…'),
         new OA\Property(property: 'expires_at', type: 'integer', nullable: true, example: 1767225600, description: 'Unix seconds; null for no end'),
         new OA\Property(property: 'is_expired', type: 'boolean', example: false),
+        new OA\Property(property: 'share_blocked', type: 'boolean', example: false, description: 'Only on GET: the file was removed from sharing after a content report and cannot get a link'),
     ],
     type: 'object'
 )]

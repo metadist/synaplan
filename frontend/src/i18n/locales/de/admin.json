@@ -367,11 +367,10 @@
     },
     "moderation": {
       "title": "Inhaltsmoderation",
-      "description": "Gemeldete Inhalte prüfen und bei Bedarf das betreffende Konto sperren oder bannen.",
+      "description": "Meldungen zu KI-Antworten sowie zu geteilten Chats und Dateien prüfen. Geteilte Inhalte, die gegen Gesetze oder Nutzungsbedingungen verstoßen, entfernen; Meldende und Eigentümer werden per E-Mail informiert.",
       "empty": "Keine Meldungen für diesen Filter.",
       "loadError": "Meldungen konnten nicht geladen werden",
       "updateError": "Aktualisierung fehlgeschlagen",
-      "reportUpdated": "Meldung aktualisiert",
       "userStatusUpdated": "Kontostatus aktualisiert",
       "unresolvedUser": "Urheber nicht ermittelt",
       "totalCount": "{count} Meldungen",
@@ -386,12 +385,7 @@
         "dismissed": "Verworfen"
       },
       "col": {
-        "reason": "Grund",
-        "content": "Inhalt",
-        "reportedUser": "Gemeldeter Nutzer",
-        "created": "Gemeldet",
-        "status": "Status",
-        "actions": "Aktionen"
+        "content": "Inhalt"
       },
       "reportStatus": {
         "open": "Offen",
@@ -416,7 +410,52 @@
         "active": {
           "title": "Konto reaktivieren?",
           "message": "{user} reaktivieren? Die Person kann sich wieder anmelden und die Plattform nutzen."
+        },
+        "remove": {
+          "title": "Aus Freigabe entfernen?",
+          "message": "Links und Freigaben enden sofort, und der Eigentümer kann den Inhalt erst wieder teilen, wenn du ihn wiederherstellst. Eigentümer und alle Meldenden bekommen eine E-Mail."
+        },
+        "dismiss": {
+          "title": "Meldung ablehnen?",
+          "message": "Der Inhalt bleibt geteilt. Meldende mit E-Mail-Adresse erfahren die Entscheidung."
+        },
+        "dismissAi": {
+          "message": "Schließt die Meldung. Es geht keine E-Mail raus, und die Antwort bleibt im Chat."
+        },
+        "restore": {
+          "title": "Freigabe wiederherstellen?",
+          "message": "Der Eigentümer kann den Inhalt wieder teilen. Alte Links bleiben ungültig. Der Eigentümer bekommt eine E-Mail."
         }
+      },
+      "kind": {
+        "ai_output": "KI-Antwort",
+        "shared_content": "Geteilter Inhalt"
+      },
+      "blocked": "Aus Freigabe entfernt",
+      "reporter": "Meldende Person",
+      "visitor": "Besucher ohne Konto",
+      "owner": "Eigentümer",
+      "snapshot": "Gemeldeter Inhalt",
+      "note": "Notiz",
+      "notePlaceholder": "Optionale Notiz. Sie steht in der E-Mail.",
+      "notePlaceholderInternal": "Optionale Notiz. Sie bleibt an der Meldung.",
+      "notified": "Benachrichtigt {at}",
+      "content": {
+        "message": "Nachricht #{id} in Chat #{chat}",
+        "chat": "Chat #{id}",
+        "file": "Datei #{id}"
+      },
+      "actions": {
+        "remove": "Aus Freigabe entfernen",
+        "dismiss": "Ablehnen",
+        "review": "Als geprüft markieren",
+        "restore": "Freigabe wiederherstellen"
+      },
+      "done": {
+        "remove": "Inhalt aus der Freigabe entfernt",
+        "dismiss": "Meldung abgelehnt",
+        "review": "Meldung als geprüft markiert",
+        "restore": "Freigabe wiederhergestellt"
       }
     },
     "config": {

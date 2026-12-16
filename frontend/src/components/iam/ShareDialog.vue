@@ -12,10 +12,11 @@
           class="modal-panel surface-elevated w-full max-w-lg p-6 overflow-y-auto scroll-thin"
           role="dialog"
           aria-modal="true"
+          :aria-labelledby="titleId"
         >
           <div class="flex items-start justify-between gap-3 mb-1">
             <div class="min-w-0">
-              <h2 class="text-lg font-semibold txt-primary">
+              <h2 :id="titleId" class="text-lg font-semibold txt-primary">
                 {{ $t('iam.dialog.title', { name: resourceName }) }}
               </h2>
               <p class="text-sm txt-secondary mt-0.5" data-testid="iam-share-owner">
@@ -27,6 +28,7 @@
               </p>
             </div>
             <button
+              ref="closeButton"
               type="button"
               class="icon-ghost shrink-0"
               data-testid="btn-iam-share-close"
@@ -37,6 +39,7 @@
             </button>
           </div>
 
+          <ContentBlockedNotice v-if="blocked" kind="chat" class="mt-4" />
           <div class="mt-4 flex flex-col sm:flex-row gap-2" data-testid="iam-share-add-row">
             <SubjectPicker
               ref="picker"
@@ -54,7 +57,7 @@
             <button
               type="button"
               class="btn-primary px-4 py-2.5 rounded-xl text-sm font-medium w-full sm:w-auto shrink-0"
-              :disabled="!subject || saving"
+              :disabled="!subject || saving || blocked"
               data-testid="btn-iam-share-confirm"
               @click="grant"
             >
@@ -167,12 +170,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref, toRef, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, toRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDialog } from '@/composables/useDialog'
 import { useModalFocus } from '@/composables/useModalFocus'
 import { useNotification } from '@/composables/useNotification'
 import { iamApi, type IamShare, type IamSubject } from '@/services/api/iamApi'
+import { ApiError } from '@/services/api/httpClient'
+import { CONTENT_BLOCKED } from '@/services/api/moderationApi'
 import {
   defaultSharePermission,
   SHARE_PERMISSIONS,
@@ -181,6 +186,7 @@ import {
   shareRemoveConfirmKey,
   type ShareKind,
 } from '@/utils/shareCopy'
+import ContentBlockedNotice from '@/components/feedback/ContentBlockedNotice.vue'
 import PermissionSelect from './PermissionSelect.vue'
 import SubjectPicker from './SubjectPicker.vue'
 
@@ -209,8 +215,13 @@ const permission = ref(defaultSharePermission(props.kind))
 const shares = ref<IamShare[]>([])
 const saving = ref(false)
 const loadError = ref(false)
+const blocked = ref(false)
 const highlightedShareKey = ref('')
 const picker = ref<{ resetQuery: () => void } | null>(null)
+const panel = ref<HTMLElement | null>(null)
+const closeButton = ref<HTMLButtonElement | null>(null)
+const confirmingRemove = ref(false)
+const titleId = useId()
 let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
 const allowedPermissions = computed(() => [...SHARE_PERMISSIONS[props.kind]])
@@ -230,7 +241,9 @@ const markHighlighted = (key: string) => {
 const load = async () => {
   if (!props.isOpen || !props.resourceId) return
   try {
-    shares.value = await iamApi.listShares(props.kind, props.resourceId)
+    const result = await iamApi.listShares(props.kind, props.resourceId)
+    shares.value = result.shares
+    blocked.value = result.shareBlocked
     loadError.value = false
   } catch {
     shares.value = []
@@ -255,8 +268,20 @@ watch(
 )
 
 const close = () => emit('close')
-const panel = ref<HTMLElement | null>(null)
-useModalFocus(panel, toRef(props, 'isOpen'), close)
+
+// The remove confirmation opens on top and owns the keyboard while it is open.
+useModalFocus(panel, toRef(props, 'isOpen'), close, { paused: () => confirmingRemove.value })
+
+watch(
+  () => props.isOpen,
+  async (isOpen) => {
+    if (!isOpen) return
+    await nextTick()
+    // The close button, not the search field: focusing the field opens the
+    // suggestion list over the explanation lines.
+    closeButton.value?.focus()
+  }
+)
 
 const subjectLabel = (item: IamSubject) => {
   if (item.type === 'everyone') return t('iam.everyone')
@@ -286,8 +311,12 @@ const grant = async () => {
     await load()
     markHighlighted(key)
     showSuccess(t('iam.dialog.sharedFind', { name: who, find: t(shareFindKey(props.kind)) }))
-  } catch {
-    showError(t('iam.dialog.saveFailed'))
+  } catch (err) {
+    if (err instanceof ApiError && err.code === CONTENT_BLOCKED) {
+      blocked.value = true
+    } else {
+      showError(t('iam.dialog.saveFailed'))
+    }
   } finally {
     saving.value = false
   }
@@ -312,10 +341,13 @@ const changePermission = async (row: IamShare, next: string) => {
 }
 
 const remove = async (row: IamShare) => {
+  confirmingRemove.value = true
   const ok = await confirm({
     title: t('iam.dialog.removeTitle'),
     message: t(shareRemoveConfirmKey(props.kind), { name: rowLabel(row) }),
     danger: true,
+  }).finally(() => {
+    confirmingRemove.value = false
   })
   if (!ok) return
   try {

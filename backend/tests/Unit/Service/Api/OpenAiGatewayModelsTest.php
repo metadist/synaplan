@@ -98,13 +98,15 @@ final class OpenAiGatewayModelsTest extends TestCase
         $policy->expects(self::never())->method('isModelAllowed');
         $guard = new ModelAllowListGuard($policy, $this->createStub(ModelConfigService::class), $this->seatModelPolicy(levels: [7 => 'EDU', 9 => 'PRO']));
         $service = new OpenAiGatewayModels($this->createStub(ModelRepository::class), $this->createStub(ModelConfigService::class), $guard);
-        $frontier = self::modelRow('frontier-one', 25.0);
-        $basic = self::modelRow('basic-one', 0.5);
+        $proRow = self::modelRow(self::PRO_MODEL);
+        $eduRow = self::modelRow(self::EDU_MODEL);
+        $openRow = self::modelRow('open-chat', 'chat', self::OPEN_SERVICE);
 
-        self::assertSame($basic, $service->ofAssistant($basic, 'assistant:helper', 7));
-        self::assertSame($frontier, $service->ofAssistant($frontier, 'assistant:helper', 9), 'a PRO caller runs the assistant');
+        self::assertSame($eduRow, $service->ofAssistant($eduRow, 'assistant:helper', 7));
+        self::assertSame($openRow, $service->ofAssistant($openRow, 'assistant:helper', 7), 'an EDU caller runs an assistant on a model of a service that is not a frontier service');
+        self::assertSame($proRow, $service->ofAssistant($proRow, 'assistant:helper', 9), 'a PRO caller runs the assistant');
 
-        $failure = $this->failure(static fn () => $service->ofAssistant($frontier, 'assistant:helper', 7));
+        $failure = $this->failure(static fn () => $service->ofAssistant($proRow, 'assistant:helper', 7));
         self::assertSame(403, $failure->httpStatus);
         self::assertSame('model_not_in_plan', $failure->errorCode);
         self::assertSame('The model `assistant:helper` is not included in your plan. It is available on PRO.', $failure->getMessage());
@@ -112,7 +114,7 @@ final class OpenAiGatewayModelsTest extends TestCase
 
     public function testWhileTheRuleDoesNotActTheAssistantRunsOnItsModel(): void
     {
-        $frontier = self::modelRow('frontier-one', 25.0);
+        $proRow = self::modelRow(self::PRO_MODEL);
         foreach ([
             $this->seatModelPolicy(stored: [BillingSetting::SEAT_MODEL_RULES->value => 'false'], levels: [7 => 'EDU']),
             $this->seatModelPolicy(billing: false, levels: [7 => 'EDU']),
@@ -121,7 +123,7 @@ final class OpenAiGatewayModelsTest extends TestCase
             $guard = new ModelAllowListGuard($this->createStub(GroupPolicyService::class), $this->createStub(ModelConfigService::class), $seat);
             $service = new OpenAiGatewayModels($this->createStub(ModelRepository::class), $this->createStub(ModelConfigService::class), $guard);
 
-            self::assertSame($frontier, $service->ofAssistant($frontier, 'assistant:helper', 7));
+            self::assertSame($proRow, $service->ofAssistant($proRow, 'assistant:helper', 7));
         }
     }
 

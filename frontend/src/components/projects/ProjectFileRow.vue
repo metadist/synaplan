@@ -81,7 +81,7 @@
         <p class="text-xs font-medium text-red-600 dark:text-red-400">
           {{ $t('projects.files.failed') }}
         </p>
-        <p v-if="file.reason" class="break-words text-xs txt-secondary">{{ file.reason }}</p>
+        <p v-if="failureText" class="break-words text-xs txt-secondary">{{ failureText }}</p>
       </div>
       <p
         v-else-if="file.summary"
@@ -89,6 +89,13 @@
         data-testid="text-project-file-summary"
       >
         {{ $t('projects.files.readLine', { summary: file.summary }) }}
+      </p>
+      <p
+        v-if="leftOutLine"
+        class="mt-0.5 break-words text-xs txt-secondary"
+        data-testid="text-project-file-left-out"
+      >
+        {{ leftOutLine }}
       </p>
     </div>
 
@@ -137,7 +144,13 @@ import FileRowActions, { type FileRowAction } from '@/components/files/FileRowAc
 import type { ProjectSourceItem } from '@/services/api/projectsApi'
 import { getApiBaseUrl } from '@/services/api/httpClient'
 import { useMediaSrc } from '@/services/api/mediaAuth'
-import { mailSender, mailSentAt, previewKindOf } from '@/utils/projectFiles'
+import {
+  failureTextOf,
+  leftOutLineOf,
+  mailSender,
+  mailSentAt,
+  previewKindOf,
+} from '@/utils/projectFiles'
 
 const props = defineProps<{
   file: ProjectSourceItem
@@ -158,7 +171,7 @@ const emit = defineEmits<{
   remove: [fileId: number]
 }>()
 
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 const { mediaSrc } = useMediaSrc()
 
 const kind = computed(() => previewKindOf(props.file))
@@ -232,8 +245,19 @@ const shownState = computed(() =>
     : props.file.state
 )
 
-/** A link is fetched again; a file is read again. Pasted text has nothing to read. */
-const canRetry = computed(() => shownState.value === 'failed' && props.file.kind !== 'text')
+const failureText = computed(() => failureTextOf(props.file, t, te))
+const leftOutLine = computed(() => leftOutLineOf(props.file, t))
+
+/**
+ * A link is fetched again; a file is read again. Pasted text has nothing to
+ * read, and an encrypted mail stays sealed however often it is read.
+ */
+const canRetry = computed(
+  () =>
+    shownState.value === 'failed' &&
+    props.file.kind !== 'text' &&
+    props.file.failure !== 'mail_encrypted'
+)
 
 const actions = computed<FileRowAction[]>(() => {
   const id = props.file.id

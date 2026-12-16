@@ -10,6 +10,7 @@ use App\Entity\FileLink;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Service\File\FilePublicLinks;
+use App\Service\Moderation\ContentBlockedException;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -48,6 +49,7 @@ final class FilePublicLinkController extends AbstractController
             new OA\Response(response: 200, description: 'The new link', content: new OA\JsonContent(ref: new Model(type: FilePublicLink::class))),
             new OA\Response(response: 400, description: 'expiry_days is not a whole number from 0 to 365'),
             new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 403, description: 'The file was removed from sharing after a content report (code content_blocked)'),
             new OA\Response(response: 404, description: 'File not found'),
         ]
     )]
@@ -63,7 +65,11 @@ final class FilePublicLinkController extends AbstractController
             return $this->json(['error' => 'expiry_days must be a whole number from 0 to 365'], Response::HTTP_BAD_REQUEST);
         }
 
-        return $this->json(self::shown($this->links->open($file, $days)));
+        try {
+            return $this->json(self::shown($this->links->open($file, $days)));
+        } catch (ContentBlockedException $e) {
+            return $this->json(['error' => ContentBlockedException::CODE, 'message' => $e->getMessage()], Response::HTTP_FORBIDDEN);
+        }
     }
 
     #[Route('/{id}/public-link', name: 'show', methods: ['GET'], requirements: ['id' => '\d+'])]
@@ -85,8 +91,10 @@ final class FilePublicLinkController extends AbstractController
             return $this->json(['error' => 'File not found'], null === $user ? Response::HTTP_UNAUTHORIZED : Response::HTTP_NOT_FOUND);
         }
         $link = $this->links->current($file);
+        $body = null === $link ? self::none() : self::shown($link);
+        $body['share_blocked'] = $this->links->isBlocked($file);
 
-        return $this->json(null === $link ? self::none() : self::shown($link));
+        return $this->json($body);
     }
 
     #[Route('/{id}/public-link', name: 'close', methods: ['DELETE'], requirements: ['id' => '\d+'])]

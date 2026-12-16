@@ -105,11 +105,11 @@ final class ModelAllowListGuardTest extends TestCase
         $guard = new ModelAllowListGuard($policy, $this->createStub(ModelConfigService::class), $this->seatModelPolicy(levels: [self::EDU_ACCOUNT => 'EDU']));
 
         try {
-            $guard->assertAllowed(self::EDU_ACCOUNT, self::modelRow('frontier-one', 25.0), 'frontier-one');
+            $guard->assertAllowed(self::EDU_ACCOUNT, self::modelRow(self::PRO_MODEL), self::PRO_MODEL);
             self::fail('Expected ModelNotInPlanException.');
         } catch (ModelNotInPlanException $e) {
-            self::assertSame('The model `frontier-one` is not included in your plan. It is available on PRO.', $e->getMessage());
-            self::assertSame('frontier-one', $e->model);
+            self::assertSame('The model `pro-model` is not included in your plan. It is available on PRO.', $e->getMessage());
+            self::assertSame(self::PRO_MODEL, $e->model);
             self::assertSame('PRO', $e->availableOn);
             self::assertSame('model_not_in_plan', $e->errorCode());
         }
@@ -122,7 +122,7 @@ final class ModelAllowListGuardTest extends TestCase
         $this->expectException(ModelNotAllowedException::class);
         $this->expectExceptionMessage('not included in your plan');
 
-        $guard->assertAllowed(self::EDU_ACCOUNT, self::modelRow('regular-one', 5.0), 'regular-one');
+        $guard->assertAllowed(self::EDU_ACCOUNT, self::modelRow(self::CORE_MODEL), self::CORE_MODEL);
     }
 
     public function testWhenNoPlanOnSaleHasTheModelTheRefusalNamesNone(): void
@@ -131,11 +131,23 @@ final class ModelAllowListGuardTest extends TestCase
         $guard = new ModelAllowListGuard($this->createStub(GroupPolicyService::class), $this->createStub(ModelConfigService::class), $seat);
 
         try {
-            $guard->assertAllowed(self::EDU_ACCOUNT, self::modelRow('frontier-one', 25.0), 'frontier-one');
+            $guard->assertAllowed(self::EDU_ACCOUNT, self::modelRow(self::PRO_MODEL), self::PRO_MODEL);
             self::fail('Expected ModelNotInPlanException.');
         } catch (ModelNotInPlanException $e) {
-            self::assertSame('The model `frontier-one` is not included in your plan.', $e->getMessage());
+            self::assertSame('The model `pro-model` is not included in your plan.', $e->getMessage());
             self::assertNull($e->availableOn);
+        }
+    }
+
+    public function testAModelNoSeatIsOfferedIsRefusedToProAndNamesTheTeamPlan(): void
+    {
+        $guard = new ModelAllowListGuard($this->policyAnswering(true), $this->createStub(ModelConfigService::class), $this->seatModelPolicy(levels: [self::EDU_ACCOUNT => 'PRO']));
+
+        try {
+            $guard->assertAllowed(self::EDU_ACCOUNT, self::modelRow(self::NO_PLAN_MODEL), self::NO_PLAN_MODEL, 'CHAT');
+            self::fail('Expected ModelNotInPlanException.');
+        } catch (ModelNotInPlanException $e) {
+            self::assertSame('The model `offered-to-none` is not included in your plan. It is available on Team.', $e->getMessage());
         }
     }
 
@@ -144,7 +156,7 @@ final class ModelAllowListGuardTest extends TestCase
         $guard = new ModelAllowListGuard($this->policyAnswering(false), $this->createStub(ModelConfigService::class), $this->seatModelPolicy(levels: [self::EDU_ACCOUNT => 'EDU']));
 
         try {
-            $guard->assertAllowed(self::EDU_ACCOUNT, self::modelRow('basic-one', 0.5), 'basic-one');
+            $guard->assertAllowed(self::EDU_ACCOUNT, self::modelRow(self::EDU_MODEL), self::EDU_MODEL);
             self::fail('Expected ModelNotAllowedException.');
         } catch (ModelNotAllowedException $e) {
             self::assertNotInstanceOf(ModelNotInPlanException::class, $e);
@@ -155,26 +167,26 @@ final class ModelAllowListGuardTest extends TestCase
 
     public function testALockedDefaultDoesNotReachPastTheSeat(): void
     {
-        // The configured default is the frontier row itself, as after an admin locked it.
+        // The configured default is the PRO row itself, as after an admin locked it.
         $config = $this->createStub(ModelConfigService::class);
         $config->method('getConfiguredDefaultModel')->willReturn(5);
-        $frontier = self::modelRow('frontier-one', 25.0);
-        (new \ReflectionProperty(Model::class, 'id'))->setValue($frontier, 5);
+        $proRow = self::modelRow(self::PRO_MODEL);
+        (new \ReflectionProperty(Model::class, 'id'))->setValue($proRow, 5);
         $guard = new ModelAllowListGuard($this->policyAnswering(true), $config, $this->seatModelPolicy(levels: [self::EDU_ACCOUNT => 'EDU']));
 
         $this->expectException(ModelNotInPlanException::class);
 
-        $guard->assertAllowed(self::EDU_ACCOUNT, $frontier, 'frontier-one', 'CHAT');
+        $guard->assertAllowed(self::EDU_ACCOUNT, $proRow, self::PRO_MODEL, 'CHAT');
     }
 
     public function testWhileTheRuleDoesNotActTheSeatSaysNothing(): void
     {
-        $frontier = self::modelRow('frontier-one', 25.0);
+        $proRow = self::modelRow(self::PRO_MODEL);
         $off = $this->seatModelPolicy(stored: [BillingSetting::SEAT_MODEL_RULES->value => 'false'], levels: [self::EDU_ACCOUNT => 'EDU']);
         $noBilling = $this->seatModelPolicy(billing: false, levels: [self::EDU_ACCOUNT => 'EDU']);
 
-        (new ModelAllowListGuard($this->policyAnswering(true), $this->createStub(ModelConfigService::class), $off))->assertAllowed(self::EDU_ACCOUNT, $frontier, 'frontier-one');
-        (new ModelAllowListGuard($this->policyAnswering(true), $this->createStub(ModelConfigService::class), $noBilling))->assertAllowed(self::EDU_ACCOUNT, $frontier, 'frontier-one');
+        (new ModelAllowListGuard($this->policyAnswering(true), $this->createStub(ModelConfigService::class), $off))->assertAllowed(self::EDU_ACCOUNT, $proRow, self::PRO_MODEL);
+        (new ModelAllowListGuard($this->policyAnswering(true), $this->createStub(ModelConfigService::class), $noBilling))->assertAllowed(self::EDU_ACCOUNT, $proRow, self::PRO_MODEL);
 
         $this->addToAssertionCount(2);
     }
@@ -187,11 +199,11 @@ final class ModelAllowListGuardTest extends TestCase
         $config->expects(self::never())->method('getConfiguredDefaultModel');
         $guard = new ModelAllowListGuard($policy, $config, $this->seatModelPolicy(levels: [self::EDU_ACCOUNT => 'EDU', 9 => 'PRO']));
 
-        $guard->assertInPlan(self::EDU_ACCOUNT, self::modelRow('basic-one', 0.5), 'basic-one', 'CHAT');
-        $guard->assertInPlan(9, self::modelRow('frontier-one', 25.0), 'frontier-one', 'CHAT');
+        $guard->assertInPlan(self::EDU_ACCOUNT, self::modelRow(self::EDU_MODEL), self::EDU_MODEL, 'CHAT');
+        $guard->assertInPlan(9, self::modelRow(self::PRO_MODEL), self::PRO_MODEL, 'CHAT');
 
         try {
-            $guard->assertInPlan(self::EDU_ACCOUNT, self::modelRow('frontier-one', 25.0), 'assistant:helper', 'CHAT');
+            $guard->assertInPlan(self::EDU_ACCOUNT, self::modelRow(self::PRO_MODEL), 'assistant:helper', 'CHAT');
             self::fail('Expected ModelNotInPlanException.');
         } catch (ModelNotInPlanException $e) {
             self::assertSame('The model `assistant:helper` is not included in your plan. It is available on PRO.', $e->getMessage());
@@ -199,32 +211,43 @@ final class ModelAllowListGuardTest extends TestCase
         }
     }
 
+    public function testAnEduSeatReachesAChatModelOfAServiceThatIsNotAFrontierService(): void
+    {
+        $guard = new ModelAllowListGuard($this->policyAnswering(true), $this->createStub(ModelConfigService::class), $this->seatModelPolicy(levels: [self::EDU_ACCOUNT => 'EDU']));
+        $open = self::modelRow('open-chat', 'chat', self::OPEN_SERVICE);
+
+        $guard->assertInPlan(self::EDU_ACCOUNT, $open, 'open-chat', 'CHAT');
+        $guard->assertAllowed(self::EDU_ACCOUNT, $open, 'open-chat', 'CHAT');
+
+        $this->addToAssertionCount(2);
+    }
+
     public function testTheSeatRuleAloneRefusesARowOfAnotherTagNamedForAChatStep(): void
     {
         $guard = new ModelAllowListGuard($this->createStub(GroupPolicyService::class), $this->createStub(ModelConfigService::class), $this->seatModelPolicy(levels: [self::EDU_ACCOUNT => 'EDU']));
-        $memory = self::modelRow('memory-one', 25.0, 'mem');
+        $memory = self::modelRow(self::PRO_MODEL, 'mem');
 
-        $guard->assertInPlan(self::EDU_ACCOUNT, $memory, 'memory-one', 'MEM');
-        $guard->assertInPlan(self::EDU_ACCOUNT, $memory, 'memory-one');
+        $guard->assertInPlan(self::EDU_ACCOUNT, $memory, self::PRO_MODEL, 'MEM');
+        $guard->assertInPlan(self::EDU_ACCOUNT, $memory, self::PRO_MODEL);
 
         $this->expectException(ModelNotInPlanException::class);
-        $guard->assertInPlan(self::EDU_ACCOUNT, $memory, 'memory-one', 'CHAT');
+        $guard->assertInPlan(self::EDU_ACCOUNT, $memory, self::PRO_MODEL, 'CHAT');
     }
 
     public function testTheSeatRuleAloneSaysNothingWhileTheRuleDoesNotAct(): void
     {
-        $frontier = self::modelRow('frontier-one', 25.0);
+        $proRow = self::modelRow(self::PRO_MODEL);
         $rows = $this->createMock(ModelRepository::class);
         // No row is looked up for an account the rule does not limit.
         $rows->expects(self::never())->method('find');
         $off = $this->seatModelPolicy(stored: [BillingSetting::SEAT_MODEL_RULES->value => 'false'], levels: [self::EDU_ACCOUNT => 'EDU']);
         $noBilling = $this->seatModelPolicy(billing: false, levels: [self::EDU_ACCOUNT => 'EDU']);
-        $pro = $this->seatModelPolicy(levels: [self::EDU_ACCOUNT => 'PRO']);
+        $team = $this->seatModelPolicy(levels: [self::EDU_ACCOUNT => 'TEAM']);
 
-        foreach ([$off, $noBilling, $pro, null] as $seat) {
+        foreach ([$off, $noBilling, $team, null] as $seat) {
             $guard = new ModelAllowListGuard($this->createStub(GroupPolicyService::class), $this->createStub(ModelConfigService::class), $seat, $rows);
 
-            $guard->assertInPlan(self::EDU_ACCOUNT, $frontier, 'frontier-one', 'CHAT');
+            $guard->assertInPlan(self::EDU_ACCOUNT, $proRow, self::PRO_MODEL, 'CHAT');
             $guard->assertIdInPlan(self::EDU_ACCOUNT, 5, 'CHAT');
         }
 
@@ -233,12 +256,12 @@ final class ModelAllowListGuardTest extends TestCase
 
     public function testAnIdASaveNamesIsRefusedByTheNameOfItsRow(): void
     {
-        $frontier = self::modelRow('frontier-one', 25.0);
-        $basic = self::modelRow('basic-one', 0.5);
+        $proRow = self::modelRow(self::PRO_MODEL);
+        $eduRow = self::modelRow(self::EDU_MODEL);
         $rows = $this->createStub(ModelRepository::class);
         $rows->method('find')->willReturnCallback(static fn (mixed $id): ?Model => match ($id) {
-            5 => $frontier,
-            6 => $basic,
+            5 => $proRow,
+            6 => $eduRow,
             default => null,
         });
         $guard = new ModelAllowListGuard($this->createStub(GroupPolicyService::class), $this->createStub(ModelConfigService::class), $this->seatModelPolicy(levels: [self::EDU_ACCOUNT => 'EDU']), $rows);
@@ -253,7 +276,7 @@ final class ModelAllowListGuardTest extends TestCase
             $guard->assertIdInPlan(self::EDU_ACCOUNT, 5, 'CHAT');
             self::fail('Expected ModelNotInPlanException.');
         } catch (ModelNotInPlanException $e) {
-            self::assertSame('frontier-one', $e->model);
+            self::assertSame(self::PRO_MODEL, $e->model);
             self::assertSame('PRO', $e->availableOn);
         }
     }

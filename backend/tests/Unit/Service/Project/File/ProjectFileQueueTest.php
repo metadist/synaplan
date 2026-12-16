@@ -163,6 +163,23 @@ final class ProjectFileQueueTest extends TestCase
         self::assertFalse($this->presenter()->present($file, $row)->place->sorting);
     }
 
+    public function testAMailInsideAMailIsMarkedUntilItHasPassedItsGroupOn(): void
+    {
+        $inner = (new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('eml');
+        $inner->markVectorized();
+        $innerRow = (new ProjectFile(0, 0, ProjectFile::ORIGIN_MAIL, 7, 41))->sortByAi('Offers', null);
+        $pdf = (new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('pdf');
+        $pdf->markVectorized();
+        $pdfRow = (new ProjectFile(0, 0, ProjectFile::ORIGIN_MAIL, 7, 41))->sortByAi('Offers', null);
+
+        $this->queue([], $this->createStub(ProjectFileRows::class), true)->addedAll($this->project(), [[$inner, $innerRow], [$pdf, $pdfRow]]);
+
+        self::assertCount(2, $this->sent);
+        self::assertNotNull($innerRow->getReadQueuedAt(), 'its own attachments wait for this mark');
+        self::assertFalse($this->presenter()->present($inner, $innerRow)->place->sorting, 'the mail itself has its group');
+        self::assertNull($pdfRow->getReadQueuedAt(), 'an attachment that passes nothing on is not marked');
+    }
+
     /**
      * @param list<File> $files
      */

@@ -101,6 +101,21 @@ function channelIconClass(chat: StoreChat): string {
   }
 }
 
+/**
+ * Opens the share dialog that SidebarV2 renders for one chat: sharing with
+ * people where that is on, else the public link.
+ */
+export function openChatShare(chatId: number, title: string): void {
+  shareModalChatId.value = chatId
+  shareModalChatTitle.value = title
+  if (isIamSharingEnabled()) {
+    iamShareResourceId.value = String(chatId)
+    iamShareOpen.value = true
+    return
+  }
+  shareModalOpen.value = true
+}
+
 /** Share dialogs render once in SidebarV2; every chat row opens the same pair. */
 export function useChatShareDialog() {
   return {
@@ -297,14 +312,7 @@ export function useChatHistory() {
 
   const shareChat = (chatId: number) => {
     const chat = findOwnChat(chatId)
-    shareModalChatId.value = chatId
-    shareModalChatTitle.value = chat ? displayTitle(chat) : t('chat.newChat')
-    if (isIamSharingEnabled()) {
-      iamShareResourceId.value = String(chatId)
-      iamShareOpen.value = true
-      return
-    }
-    shareModalOpen.value = true
+    openChatShare(chatId, chat ? displayTitle(chat) : t('chat.newChat'))
   }
 
   const openPublicLinkFromIam = () => {

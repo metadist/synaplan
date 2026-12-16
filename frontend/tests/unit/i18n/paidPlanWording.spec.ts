@@ -95,9 +95,9 @@ describe('the benefit lines of the plan cards', () => {
     const lines = [
       'includedUsage',
       'usageIncluded',
-      'everydayModels',
-      'allRounderModels',
-      'frontierModels',
+      'frontierModelsNamed',
+      'moreModels',
+      'openModelsOnly',
       'apiKeys',
       'reloadsItself',
     ]
@@ -105,6 +105,8 @@ describe('the benefit lines of the plan cards', () => {
 
     expect(missing).toEqual([])
     expect(catalogues[locale]['subscription.features.includedUsage']).toContain('{amount}')
+    expect(catalogues[locale]['subscription.features.frontierModelsNamed']).toContain('{models}')
+    expect(catalogues[locale]['subscription.features.moreModels']).toContain('{count}')
   })
 
   it.each(LOCALES)('no longer says "Everything in Pro" in %s', (locale) => {

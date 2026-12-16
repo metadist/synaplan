@@ -198,6 +198,13 @@
     "imageUnavailableDescription": "Görsel şu anda kullanılamıyor. Lütfen tekrar deneyin.",
     "videoUnavailable": "Video yüklenemedi",
     "videoUnavailableDescription": "Video şu anda kullanılamıyor. Lütfen tekrar deneyin.",
+    "videoPlayer": {
+      "play": "Oynat",
+      "pause": "Duraklat",
+      "mute": "Sesi kapat",
+      "unmute": "Sesi aç",
+      "fullscreen": "Tam ekran"
+    },
     "rename": "Sohbeti Yeniden Adlandır",
     "enterNewName": "Bu sohbet için yeni bir başlık girin:",
     "renameNote": "Bu değişiklik yalnızca sizin görünümünüzü etkiler. Widget kullanıcısı bu başlığı görmez.",
@@ -290,15 +297,31 @@
   "moderation": {
     "report": {
       "button": "Bildir",
-      "title": "İçeriği bildir",
-      "subtitle": "Bu yanıtı inceleme için işaretle",
       "reasonLabel": "Bunu neden bildiriyorsun?",
       "detailsLabel": "Ek ayrıntılar (isteğe bağlı)",
       "detailsPlaceholder": "İncelememize yardımcı olacak her şeyi ekle.",
-      "explanation": "Ekibimiz her bildirimi inceler. Sakıncalı içerik kaldırılır ve tekrar ihlal edenler askıya alınır. Synaplan'ı güvende tutmaya yardımcı olduğun için teşekkürler.",
       "submit": "Bildirimi gönder",
-      "success": "Teşekkürler. Bildirimin gönderildi.",
-      "error": "Bildirim gönderilemedi. Lütfen tekrar dene."
+      "error": "Bildirim gönderilemedi. Lütfen tekrar dene.",
+      "ownContent": "Kendi sohbetini bildiremezsin. Paylaşımı durdurmak için genel bağlantıyı iptal et.",
+      "notFound": "Bu içerik artık paylaşılmıyor, bu yüzden bildirilemez.",
+      "tooMany": "Çok fazla bildirim. Lütfen daha sonra tekrar dene.",
+      "ai": {
+        "title": "Bu yanıtı bildir",
+        "subtitle": "Bu yapay zekâ yanıtında neyin yanlış olduğunu söyleyin",
+        "explanation": "Ekibimiz bu yanıtı ve ondan önceki soruyu okur. Yapay zekâ yanıtlarına ilişkin bildirimler modelleri, istemleri ve güvenlik filtrelerini iyileştirmemize yardımcı olur. Bir yapay zekâ yanıtı nedeniyle kimse askıya alınmaz; çocuk istismarı bildirimleri her zaman üst birime iletilir.",
+        "success": "Teşekkürler. Bildiriminizi yanıtları iyileştirmek için kullanıyoruz."
+      },
+      "shared": {
+        "title": "Paylaşılan içeriği bildir",
+        "subtitle": "Bu paylaşılan sohbeti incelemeye gönder",
+        "explanation": "Ekibimiz her bildirimi inceler. İçerik yasaları veya koşullarımızı ihlal ediyorsa paylaşımdan kaldırır ve kararı size bildiririz.",
+        "success": "Teşekkürler. Bildiriminizi inceleyip kararı e-postayla göndereceğiz.",
+        "successAnonymous": "Teşekkürler. Bildiriminizi inceleyeceğiz.",
+        "link": "Bu sohbeti bildir"
+      },
+      "emailLabel": "E-posta adresiniz (isteğe bağlı)",
+      "emailHint": "Yalnızca kararımızı size bildirmek için kullanılır.",
+      "emailInvalid": "Geçerli bir e-posta adresi girin veya alanı boş bırakın."
     },
     "reasons": {
       "harassment": {
@@ -332,7 +355,20 @@
       "other": {
         "label": "Başka bir şey",
         "hint": "Diğer sakıncalı içerikler."
+      },
+      "inaccurate": {
+        "label": "Yanlış veya yanıltıcı",
+        "hint": "Yanıt yanlış bilgiler veriyor veya kaynak uyduruyor."
+      },
+      "harmful_advice": {
+        "label": "Zararlı tavsiye",
+        "hint": "Sağlık, hukuk, finans veya güvenlik konusunda tehlikeli tavsiye."
       }
+    },
+    "blocked": {
+      "title": "Paylaşım kaldırıldı",
+      "chat": "Bu sohbet bir bildirimin ardından paylaşımdan kaldırıldı ve yeniden paylaşılamaz. Bunun bir hata olduğunu düşünüyorsanız bildirim e-postasını yanıtlayın.",
+      "file": "Bu dosya bir bildirimin ardından paylaşımdan kaldırıldı ve yeniden paylaşılamaz. Bunun bir hata olduğunu düşünüyorsanız bildirim e-postasını yanıtlayın."
     }
   },
   "chatInput": {
@@ -1397,6 +1433,16 @@
       "readNow": "Şimdi oku",
       "retry": "Tekrar dene",
       "failed": "Okunamadı",
+      "leftOutLine": "Alınmadı: {list}",
+      "leftOutMore": "{names} ve bir dosya daha | {names} ve {n} dosya daha",
+      "leftOutReason": {
+        "type_refused": "{name} (dosya türüne izin verilmiyor)",
+        "too_large": "{name} (çok büyük)",
+        "too_many": "{name} (bir e-postanın getirebileceğinden fazla ek)",
+        "too_deep": "{name} (çok derin iç içe geçmiş e-posta)",
+        "not_handed_out": "{name} (e-postadan çıkarılamadı)",
+        "not_stored": "{name} (kaydedilemedi)"
+      },
       "readLimited": "Kısa sürede çok sayıda dosya okuttun. Daha sonra tekrar dene.",
       "readFailed": "Dosya yeniden okunamadı.",
       "unreadMany": "Bir dosya henüz okunmadı. | {n} dosya henüz okunmadı.",
@@ -1429,6 +1475,13 @@
       "errorInvalid": "Lütfen girdiğini kontrol et.",
       "errorUpload": "Dosyalar yüklenemedi.",
       "moreRefused": "Bir dosya daha eklenemedi. | {n} dosya daha eklenemedi.",
+      "refused": {
+        "type_refused": "{name}: bu tür bir dosya eklenemez.",
+        "too_large": "{name}: dosya çok büyük.",
+        "empty": "{name}: dosya boş. Bir bulut klasöründeyse önce indirin.",
+        "rate_limited": "{name}: kısa sürede çok fazla dosya. Bir dakika sonra tekrar deneyin.",
+        "failed": "{name}: dosya eklenemedi."
+      },
       "add": {
         "linkLabel": "Web adresi",
         "linkHint": "Giriş gerektiren sayfalar okunamaz.",

@@ -40,7 +40,8 @@ export interface ProjectPatch {
 
 export interface AddSourcesResult {
   sources: ProjectSourceItem[]
-  errors: { filename: string; error: string }[]
+  /** `code` says why in a word the app translates; `error` is the server's English text. */
+  errors: { filename: string; error: string; code?: string }[]
 }
 
 export type DeleteChatsMode = 'keep' | 'delete'
@@ -106,7 +107,11 @@ export const projectsApi = {
     })
     return {
       sources: data.sources,
-      errors: data.errors.map((e) => ({ filename: e.filename ?? '', error: e.error ?? '' })),
+      errors: data.errors.map((e) => ({
+        filename: e.filename ?? '',
+        error: e.error ?? '',
+        code: e.code,
+      })),
     }
   },
 
@@ -118,7 +123,11 @@ export const projectsApi = {
     })
     return {
       sources: data.sources,
-      errors: data.errors.map((e) => ({ filename: e.filename ?? '', error: e.error ?? '' })),
+      errors: data.errors.map((e) => ({
+        filename: e.filename ?? '',
+        error: e.error ?? '',
+        code: e.code,
+      })),
     }
   },
 

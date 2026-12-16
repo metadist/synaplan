@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ShareDialog from '@/components/iam/ShareDialog.vue'
 import { iamApi } from '@/services/api/iamApi'
+import { ApiError } from '@/services/api/httpClient'
 import type { ShareKind } from '@/utils/shareCopy'
 
 const { showSuccess, showError } = vi.hoisted(() => ({
@@ -11,7 +12,7 @@ const { showSuccess, showError } = vi.hoisted(() => ({
 
 vi.mock('@/services/api/iamApi', () => ({
   iamApi: {
-    listShares: vi.fn().mockResolvedValue([]),
+    listShares: vi.fn().mockResolvedValue({ shares: [], shareBlocked: false }),
     searchSubjects: vi.fn().mockResolvedValue({ subjects: [], personScope: 'shared-group' }),
     grantShare: vi.fn(),
     revokeShare: vi.fn(),
@@ -59,7 +60,7 @@ describe('ShareDialog', () => {
   beforeEach(() => {
     showSuccess.mockReset()
     showError.mockReset()
-    vi.mocked(iamApi.listShares).mockResolvedValue([])
+    vi.mocked(iamApi.listShares).mockResolvedValue({ shares: [], shareBlocked: false })
     vi.mocked(iamApi.searchSubjects).mockResolvedValue({
       subjects: [],
       personScope: 'shared-group',
@@ -157,7 +158,7 @@ describe('ShareDialog', () => {
     expect(wrapper.find('[data-testid="iam-share-load-error"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="iam-share-empty"]').exists()).toBe(false)
 
-    vi.mocked(iamApi.listShares).mockResolvedValueOnce([])
+    vi.mocked(iamApi.listShares).mockResolvedValueOnce({ shares: [], shareBlocked: false })
     await wrapper.get('[data-testid="btn-iam-share-retry"]').trigger('click')
     await flushPromises()
 
@@ -179,18 +180,21 @@ describe('ShareDialog', () => {
       name: 'Sales',
     })
     vi.mocked(iamApi.listShares)
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        {
-          id: 9,
-          kind: 'conversation',
-          resourceId: '1',
-          subjectType: 'group',
-          subjectId: 1,
-          permission: 'use',
-          name: 'Sales',
-        },
-      ])
+      .mockResolvedValueOnce({ shares: [], shareBlocked: false })
+      .mockResolvedValueOnce({
+        shareBlocked: false,
+        shares: [
+          {
+            id: 9,
+            kind: 'conversation',
+            resourceId: '1',
+            subjectType: 'group',
+            subjectId: 1,
+            permission: 'use',
+            name: 'Sales',
+          },
+        ],
+      })
 
     vi.useFakeTimers()
     try {
@@ -212,18 +216,64 @@ describe('ShareDialog', () => {
     }
   })
 
+  it('shows a removal from sharing as soon as it opens and keeps Share off', async () => {
+    vi.mocked(iamApi.listShares).mockResolvedValueOnce({ shares: [], shareBlocked: true })
+
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="notice-content-blocked"]').exists()).toBe(true)
+    expect(
+      wrapper.get('[data-testid="btn-iam-share-confirm"]').attributes('disabled')
+    ).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('says a chat removed from sharing cannot be shared again', async () => {
+    vi.mocked(iamApi.searchSubjects).mockResolvedValue({
+      subjects: [{ type: 'group', id: 1, name: 'Sales', pinned: false }],
+      personScope: 'shared-group',
+    })
+    vi.mocked(iamApi.grantShare).mockRejectedValueOnce(
+      new ApiError(403, 'Removed from sharing.', 'content_blocked')
+    )
+
+    vi.useFakeTimers()
+    try {
+      const wrapper = mountDialog()
+      await vi.advanceTimersByTimeAsync(250)
+      await flushPromises()
+
+      await wrapper.get('[data-testid="input-iam-subject-search"]').trigger('focus')
+      await wrapper.get('[data-testid="btn-iam-subject-group-1"]').trigger('click')
+      await wrapper.get('[data-testid="btn-iam-share-confirm"]').trigger('click')
+      await flushPromises()
+
+      expect(showError).not.toHaveBeenCalled()
+      expect(wrapper.get('[data-testid="notice-content-blocked"]').text()).toContain(
+        'cannot be shared again'
+      )
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('saves an in-list permission change and restores the previous value on failure', async () => {
-    vi.mocked(iamApi.listShares).mockResolvedValue([
-      {
-        id: 9,
-        kind: 'conversation',
-        resourceId: '1',
-        subjectType: 'group',
-        subjectId: 1,
-        permission: 'use',
-        name: 'Sales',
-      },
-    ])
+    vi.mocked(iamApi.listShares).mockResolvedValue({
+      shareBlocked: false,
+      shares: [
+        {
+          id: 9,
+          kind: 'conversation',
+          resourceId: '1',
+          subjectType: 'group',
+          subjectId: 1,
+          permission: 'use',
+          name: 'Sales',
+        },
+      ],
+    })
 
     const wrapper = mountDialog()
     await flushPromises()
@@ -257,28 +307,31 @@ describe('ShareDialog', () => {
   })
 
   it('keeps an inert everyone share listed, explains it, and offers only Remove', async () => {
-    vi.mocked(iamApi.listShares).mockResolvedValue([
-      {
-        id: 12,
-        kind: 'conversation',
-        resourceId: '1',
-        subjectType: 'everyone',
-        subjectId: 0,
-        permission: 'use',
-        name: '',
-        effective: false,
-      },
-      {
-        id: 13,
-        kind: 'conversation',
-        resourceId: '1',
-        subjectType: 'group',
-        subjectId: 1,
-        permission: 'use',
-        name: 'Sales',
-        effective: true,
-      },
-    ])
+    vi.mocked(iamApi.listShares).mockResolvedValue({
+      shareBlocked: false,
+      shares: [
+        {
+          id: 12,
+          kind: 'conversation',
+          resourceId: '1',
+          subjectType: 'everyone',
+          subjectId: 0,
+          permission: 'use',
+          name: '',
+          effective: false,
+        },
+        {
+          id: 13,
+          kind: 'conversation',
+          resourceId: '1',
+          subjectType: 'group',
+          subjectId: 1,
+          permission: 'use',
+          name: 'Sales',
+          effective: true,
+        },
+      ],
+    })
 
     const wrapper = mountDialog()
     await flushPromises()

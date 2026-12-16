@@ -33,6 +33,10 @@ final class AssistantAliasResolverTest extends TestCase
     private const EDU = 7;
     private const CORE = 8;
     private const PRO = 9;
+    private const TEAM = 10;
+
+    /** The assistants {@see resolverWithFiveAssistants()} publishes, in the order of the gallery. */
+    private const EVERY_ALIAS = ['assistant:edu', 'assistant:core', 'assistant:pro', 'assistant:open', 'assistant:plain'];
 
     public function testListAliasesOnlyWhenEnabledAndApiEvent(): void
     {
@@ -114,9 +118,10 @@ final class AssistantAliasResolverTest extends TestCase
     /** @return iterable<string, array{int, list<string>}> */
     public static function seats(): iterable
     {
-        yield 'EDU: the basic model and the assistant without one' => [self::EDU, ['assistant:small', 'assistant:plain']];
-        yield 'CORE: not the frontier model' => [self::CORE, ['assistant:small', 'assistant:middle', 'assistant:plain']];
-        yield 'a plan without a limit: every assistant' => [self::PRO, ['assistant:small', 'assistant:middle', 'assistant:big', 'assistant:plain']];
+        yield 'EDU: the EDU model, the model of an open service and the assistant without one' => [self::EDU, ['assistant:edu', 'assistant:open', 'assistant:plain']];
+        yield 'CORE: not the PRO model' => [self::CORE, ['assistant:edu', 'assistant:core', 'assistant:open', 'assistant:plain']];
+        yield 'PRO: every assistant' => [self::PRO, self::EVERY_ALIAS];
+        yield 'a plan without a limit: every assistant' => [self::TEAM, self::EVERY_ALIAS];
     }
 
     /**
@@ -125,7 +130,7 @@ final class AssistantAliasResolverTest extends TestCase
     #[DataProvider('seats')]
     public function testTheApiListsLeaveOutAnAliasWhoseChatModelTheSeatOfTheCallerDoesNotReach(int $userId, array $listed): void
     {
-        $resolver = $this->resolverWithFourAssistants();
+        $resolver = $this->resolverWithFiveAssistants();
         $user = $this->user($userId);
 
         self::assertSame($listed, array_column($resolver->listAliases($user), 'id'), 'GET /v1/models');
@@ -138,9 +143,9 @@ final class AssistantAliasResolverTest extends TestCase
 
     public function testTheMcpListKeepsEveryAssistant(): void
     {
-        $listed = $this->resolverWithFourAssistants()->listAssistants($this->user(self::EDU), [AssistantAliasResolver::EVENT_API]);
+        $listed = $this->resolverWithFiveAssistants()->listAssistants($this->user(self::EDU), [AssistantAliasResolver::EVENT_API]);
 
-        self::assertSame(['small', 'middle', 'big', 'plain'], array_column($listed, 'slug'));
+        self::assertSame(['edu', 'core', 'pro', 'open', 'plain'], array_column($listed, 'slug'));
     }
 
     /** @return iterable<string, array{array<string, string>, bool}> */
@@ -160,12 +165,9 @@ final class AssistantAliasResolverTest extends TestCase
         $models->expects(self::never())->method('findIdByCatalogKey');
         $models->expects(self::never())->method('find');
 
-        $resolver = $this->resolverWithFourAssistants($stored, $billing, $models);
+        $resolver = $this->resolverWithFiveAssistants($stored, $billing, $models);
 
-        self::assertSame(
-            ['assistant:small', 'assistant:middle', 'assistant:big', 'assistant:plain'],
-            array_column($resolver->listAliases($this->user(self::EDU)), 'id'),
-        );
+        self::assertSame(self::EVERY_ALIAS, array_column($resolver->listAliases($this->user(self::EDU)), 'id'));
     }
 
     public function testAPlanWithoutALimitLooksUpNoModelForTheList(): void
@@ -173,7 +175,7 @@ final class AssistantAliasResolverTest extends TestCase
         $models = $this->createMock(ModelRepository::class);
         $models->expects(self::never())->method('findIdByCatalogKey');
 
-        self::assertCount(4, $this->resolverWithFourAssistants(models: $models)->listAliases($this->user(self::PRO)));
+        self::assertCount(5, $this->resolverWithFiveAssistants(models: $models)->listAliases($this->user(self::TEAM)));
     }
 
     public function testListAssistantsFiltersByEventKind(): void
@@ -290,15 +292,16 @@ final class AssistantAliasResolverTest extends TestCase
     }
 
     /**
-     * Four published assistants with the API event on: three bring a chat
-     * model of one class each, the fourth brings none.
+     * Five published assistants with the API event on: three bring a chat
+     * model of the lab for one plan each, the fourth brings a chat model of
+     * a service that is not a frontier service, the fifth brings none.
      *
      * @param array<string, string> $stored the stored settings of the seat rule
      */
-    private function resolverWithFourAssistants(array $stored = [], bool $billing = true, ?ModelRepository $models = null): AssistantAliasResolver
+    private function resolverWithFiveAssistants(array $stored = [], bool $billing = true, ?ModelRepository $models = null): AssistantAliasResolver
     {
-        $chatKeys = [11 => 'test:small-model:chat', 12 => 'test:middle-model:chat', 13 => 'test:big-model:chat', 14 => null];
-        $slugs = [11 => 'small', 12 => 'middle', 13 => 'big', 14 => 'plain'];
+        $chatKeys = [11 => 'lab:edu-model:chat', 12 => 'lab:core-model:chat', 13 => 'lab:pro-model:chat', 14 => 'open:open-chat:chat', 15 => null];
+        $slugs = [11 => 'edu', 12 => 'core', 13 => 'pro', 14 => 'open', 15 => 'plain'];
         $agents = [];
         foreach ($slugs as $id => $slug) {
             $agents[$id] = $this->agent($id, 3, $slug);
@@ -313,9 +316,10 @@ final class AssistantAliasResolverTest extends TestCase
         ]));
         if (null === $models) {
             $rows = [
-                'test:small-model:chat' => [1, self::modelRow('small-model', 0.5)],
-                'test:middle-model:chat' => [2, self::modelRow('middle-model', 5.0)],
-                'test:big-model:chat' => [3, self::modelRow('big-model', 25.0)],
+                'lab:edu-model:chat' => [1, self::modelRow(self::EDU_MODEL)],
+                'lab:core-model:chat' => [2, self::modelRow(self::CORE_MODEL)],
+                'lab:pro-model:chat' => [3, self::modelRow(self::PRO_MODEL)],
+                'open:open-chat:chat' => [4, self::modelRow('open-chat', 'chat', self::OPEN_SERVICE)],
             ];
             $models = $this->createStub(ModelRepository::class);
             $models->method('findIdByCatalogKey')->willReturnCallback(static fn (string $key): ?int => $rows[$key][0] ?? null);
@@ -337,7 +341,7 @@ final class AssistantAliasResolverTest extends TestCase
         return new AssistantAliasResolver($config, $agentRepository, $access, $service, $models, new ModelAllowListGuard(
             $this->createStub(GroupPolicyService::class),
             $this->createStub(ModelConfigService::class),
-            $this->seatModelPolicy(stored: $stored, billing: $billing, levels: [self::EDU => 'EDU', self::CORE => 'CORE', self::PRO => 'PRO']),
+            $this->seatModelPolicy(stored: $stored, billing: $billing, levels: [self::EDU => 'EDU', self::CORE => 'CORE', self::PRO => 'PRO', self::TEAM => 'TEAM']),
         ));
     }
 

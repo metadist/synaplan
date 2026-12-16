@@ -6,14 +6,18 @@ namespace App\Service\File;
 
 use App\Entity\File;
 use App\Entity\FileLink;
+use App\Entity\ModerationBlock;
 use App\Repository\FileLinkRepository;
 use App\Repository\FileRepository;
+use App\Repository\ModerationBlockRepository;
+use App\Service\Moderation\ContentBlockedException;
 
 /**
  * Public links to a person's files. Only the owner opens, reads or revokes
  * a file's link; anyone with the token reads the file until the link ends.
  * A link whose file is gone or changed hands serves nothing and is
- * removed the first time someone opens it.
+ * removed the first time someone opens it. A file an operator removed from
+ * sharing after a report gets no new link ({@see ModerationBlock}).
  */
 final readonly class FilePublicLinks
 {
@@ -28,6 +32,7 @@ final readonly class FilePublicLinks
         private FileRepository $files,
         private string $frontendUrl,
         private string $appUrl,
+        private ModerationBlockRepository $blocks,
     ) {
     }
 
@@ -35,9 +40,14 @@ final readonly class FilePublicLinks
      * Opens a new link to the file, replacing the one it had.
      *
      * @param int $days 1 to MAX_DAYS; 0 for a link without an end
+     *
+     * @throws ContentBlockedException when an operator removed the file from sharing
      */
     public function open(File $file, int $days): FileLink
     {
+        if ($this->isBlocked($file)) {
+            throw ContentBlockedException::file();
+        }
         $now = time();
         $days = max(0, min(self::MAX_DAYS, $days));
         $link = new FileLink(
@@ -50,6 +60,12 @@ final readonly class FilePublicLinks
         $this->links->replace($link);
 
         return $link;
+    }
+
+    /** Whether an operator removed this file from sharing after a report. */
+    public function isBlocked(File $file): bool
+    {
+        return $this->blocks->isBlocked(ModerationBlock::CONTENT_TYPE_FILE, (int) $file->getId());
     }
 
     public function current(File $file): ?FileLink

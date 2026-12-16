@@ -3774,3 +3774,91 @@ helps nobody.
 
 With Claude Sonnet 5 a turn now starts a run only with about $0.13 left
 (before about $0.09): the reserve is a longer answer.
+
+## 2026-12-16 — R1 retest before the flag goes on
+
+A full walk of R1 on the dev stack, on main at a9c7cf01d plus the open fixes
+below, signed in as admin (German UI) and as demo. Every step was clicked or
+typed in the browser, or called with curl where the step is a route. The
+flag migration was not written.
+
+### Tested, works
+
+- **Files.** Drop several files at once; each sorts into a group. PDF,
+  Markdown, CSV, Office, picture, film, `.eml`, a mail inside a mail, a link
+  (shown as its page title), and a text written by keyboard. 30 attachments
+  in one mail; `.exe` refused; a mail with HTML tricks. Previews of mail,
+  film, picture and PDF.
+- **Groups.** Move to a new group, then undo. Renaming to an existing name
+  merges the two groups. Group names follow the language of the files
+  (Finding 7, #3770).
+- **Chats.** A project chat answers from the files. The cited sources come
+  first, and "Textstelle anzeigen" opens the passage. The composer shows the
+  project chip. "Aus Projekt entfernen" asks first; the chat stays and
+  shows in the plain history.
+- **AI tab.** The memory line shows. Saving instructions by keyboard works,
+  and the next answer follows them.
+- **J-PJ-24.** A fact said in a project chat is not known in a plain chat
+  ("Ich kenne Ihr Kauflimit … nicht").
+- **Delete.** "Chats behalten" removes the project and its files and keeps
+  the chat without a project. "Chats auch löschen" removes both. Deleting a
+  source asks first, with no undo, as planned.
+- **Sharing.** A project chat can be shared from its row (Finding H, #3775).
+  The other account reads it and opens the passages it cites (200); a passage
+  it does not cite gives 404; signed out gives 401. "Continue as a copy"
+  gives a copy without a project. After the share is revoked the original
+  gives 403, and the copy keeps its messages but loses the passages of the
+  owner's files (404).
+- **Isolation.** Signed out, all 34 project, chat and file routes give 401.
+  As demo against admin's project, file and chat: 25 × 404, 8 × 403, and
+  only `GET /projects` 200, listing demo's own projects. A delete aimed at
+  admin's project left it in place.
+- **Env switch.** `PROJECTS_ENABLED=0`: 404 for both accounts, no menu
+  entry, a direct link says projects are not available, and the project
+  chats show and open in the plain history. `admins`: admin 200, demo 404.
+  `1`: both 200. Empty: the stored value applies.
+- **Phone width and dark mode.** At 375 px nothing runs over the edge.
+  Measured contrast in dark mode: "Neuer Chat" 6.7:1, the tab picker 9.2:1,
+  the row icons 9.8:1, chat titles 16:1.
+- **Reference projects (demo).** All four load with every file ready:
+  Wohnung Lindenstraße 12 (13 files, 5 groups), Vertrieb Nordwind (7, 5),
+  Firmenkauf Müller (5, 3), Annas 50. Geburtstag (5, 3).
+- **Gates.** G24–G29, G31, ChatPassageAccessTest and RouteIsolationLedgerTest
+  pass (303 tests).
+
+### Found and fixed (one PR each)
+
+| Finding | PR |
+|---|---|
+| 7: group names in the language of the files | #3770 |
+| PJ53 docs: `docs/PROJECTS.md`, FEATURES, CONFIGURATION | #3771 |
+| A: mail attachments show as ready before their mail is placed | #3772 |
+| G: a mail row says nothing about what it left out | #3774 (after #3772) |
+| H: a project chat cannot be shared | #3775 |
+| B: `FILES` and `PROJECTS` settings cannot be set from the env | #3776 |
+
+### Found later, fixed after the retest (older, not from projects)
+
+| Finding | PR |
+|---|---|
+| The older chat and file routes answer 403 instead of 404 for another account's id, so they tell that the id exists | #3779 |
+| The share dialog does not close on Escape (every share dialog) | #3780 |
+| The upload refusal toast is English and lists file endings; the video player has English aria-labels | #3781 |
+
+The flag migration that turns projects and mails as files on is #3778.
+
+### Found, not fixed (older, not from projects)
+
+- Minor: after the AI tab saves, focus jumps to the top of the page.
+- Minor: the passage API returns `fileName: null`.
+
+### Not tested, and why
+
+- **G32 (Playwright) and the G27 live run.** Not run locally; CI runs them.
+- **G33 (staging plus 5 days).** There is no staging.
+- **A third account.** test@example.com cannot sign in (not verified);
+  isolation used admin and demo.
+- **Create with AI and "a second chat finds a file a chat made".** Not
+  walked.
+- **Keyboard only.** Each walked step was done with focus and Enter, but
+  there was no full pass of the tab order.

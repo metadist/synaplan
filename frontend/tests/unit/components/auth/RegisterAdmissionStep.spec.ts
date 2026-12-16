@@ -36,7 +36,12 @@ import type { PlanCard } from '@/composables/usePlanCards'
 import { ApiError } from '@/services/api/httpClient'
 
 const PLANS: PlanCard[] = [
-  { id: 'EDU', name: 'EDU', price: '€10.00 / month', lines: ['€3.00 of usage', 'Everyday models'] },
+  {
+    id: 'EDU',
+    name: 'EDU',
+    price: '€10.00 / month',
+    lines: ['€3.00 of usage', 'Frontier models: GPT-6 Luna'],
+  },
   { id: 'CORE', name: 'CORE', price: '€30.00 / month', lines: ['€10.00 of usage'] },
 ]
 
@@ -59,7 +64,7 @@ describe('RegisterAdmissionStep', () => {
     expect(edu.text()).toContain('€10.00 / month')
     expect(edu.findAll('[data-testid="plan-line"]').map((line) => line.text())).toEqual([
       '€3.00 of usage',
-      'Everyday models',
+      'Frontier models: GPT-6 Luna',
     ])
   })
 

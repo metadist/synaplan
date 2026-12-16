@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Service\Billing;
 
 use App\Entity\Model;
-use App\Model\ModelClass;
 use App\Repository\ModelRepository;
 use App\Service\Iam\Policy\NoModelInPlanException;
 use Psr\Log\LoggerInterface;
@@ -19,12 +18,14 @@ use Symfony\Contracts\Service\ResetInterface;
  * one, and the provider answers with the model it picks by itself. Nobody
  * was asked about that model. This class is asked about it before the
  * call. The model is known by its chat row in the catalog. A model without
- * a row has no price, and a model without a price is regular.
+ * a row has the plan the setting names for it, and a model of a frontier
+ * service that it does not name is for PRO only
+ * ({@see SeatModelPolicy::allowsUnlisted()}).
  *
- * A refused call means the installation has no usable model in the classes
+ * A refused call means the installation has no usable model in the plan
  * of the seat, which an operator has to know. The first refusal of a
- * request is logged as a warning with the seat and its classes, the later
- * ones of the same request are not.
+ * request is logged as a warning with the seat, the later ones of the same
+ * request are not.
  *
  * It answers "reached" for every account while the seat rule does not act,
  * and for every account whose level the rule does not limit, without a
@@ -70,16 +71,15 @@ final class SeatChatCall implements ResetInterface
         $row = null === $id ? null : $this->models->find($id);
         $reached = $row instanceof Model
             ? $this->policy->allowsAccount($userId, $row, self::CAPABILITY)
-            : $this->policy->allowsUnlisted($userId);
+            : $this->policy->allowsUnlisted($userId, $provider, $model);
         if ($reached) {
             return null;
         }
 
         if (!$this->warned) {
             $this->warned = true;
-            $this->logger->warning('No usable model in the classes of the {seat} seat: a call without a model was stopped before the provider.', [
+            $this->logger->warning('No usable model in the plan of the {seat} seat: a call without a model was stopped before the provider.', [
                 'seat' => $seat,
-                'classes' => array_map(static fn (ModelClass $class): string => $class->value, $this->policy->classesFor($seat) ?? []),
                 'user_id' => $userId,
                 'provider' => $provider,
                 'model' => $model,

@@ -27,8 +27,8 @@ use PHPUnit\Framework\TestCase;
  * that stores a default for an account asks the seat by itself
  * ({@see SEAT_ALONE}), so the answer does not depend on any other switch.
  *
- * The rule itself has to know what a model is asked for: a row without a
- * model class is reached for its own purpose and not for a chat step. A
+ * The rule itself has to know what a model is asked for: a row of a tag
+ * without a plan is reached for its own purpose and not for a chat step. A
  * question that leaves the capability out is listed in
  * {@see ASK_WITHOUT_A_CAPABILITY} with the reason that it may.
  *
@@ -38,15 +38,15 @@ use PHPUnit\Framework\TestCase;
  */
 final class SeatModelTakersTest extends TestCase
 {
-    private const EMBEDDING = 'An embedding model: a purpose without a model class, limited by the usage budget.';
-    private const SPEECH = 'A speech model: a purpose without a model class, limited by the usage budget.';
+    private const EMBEDDING = 'An embedding model: a purpose without a plan, limited by the usage budget.';
+    private const SPEECH = 'A speech model: a purpose without a plan, limited by the usage budget.';
     private const INSTALLATION = 'An admin sets this model for the whole installation; no account names it.';
     private const REPORTS = 'Names the model that answered in a reply, a usage record or a log line; it picks none.';
-    private const SEARCH_VECTOR = 'Reads the embedding model a search vector was made with; embedding has no model class.';
+    private const SEARCH_VECTOR = 'Reads the embedding model a search vector was made with; embedding has no plan.';
     private const PRICE = 'Looks up the row of a model that has answered, for its price.';
     private const TURN_ASKS = 'Carries the model a turn names; ChatModelSelector asks before the turn uses it.';
-    private const RERANK = 'The reranking model of the installation: no account names it, and a reranking row has no model class.';
-    private const VOICE = 'A live voice session runs on a row tagged voice2voice only; a voice row has no model class.';
+    private const RERANK = 'The reranking model of the installation: no account names it, and a reranking row has no plan.';
+    private const VOICE = 'A live voice session runs on a row tagged voice2voice only; a voice row has no plan.';
 
     /**
      * The questions a place may ask, by the class that answers. The first
@@ -132,6 +132,7 @@ final class SeatModelTakersTest extends TestCase
         'Service/AgentTemplate/AgentTemplateRequirementChecker.php#list' => [1, 'Tells whether the installation has an active model of a tag; it picks none.'],
         'Service/Api/OpenAiGatewayModels.php#row' => [1, 'ModelAllowListGuard::assertAllowed'],
         'Service/Api/OpenAiModelList.php#list' => [1, 'ModelAllowListGuard::filterAllowed'],
+        'Service/Billing/PlanFrontierModels.php#list' => [1, 'Lists the chat models of the frontier services that each plan includes, for the plans answer; it picks no model for an account.'],
         'Service/Billing/SeatDefaultModel.php#list' => [2, 'Is handed the answer: GroupPolicyService passes isModelAllowed() in, and every candidate goes through it.'],
         'Service/Billing/SeatDefaultModel.php#row' => [2, 'Is handed the answer: GroupPolicyService passes isModelAllowed() in, and every candidate goes through it.'],
         'Service/Chat/Loop/ChatLoopGate.php#named' => [1, 'Decides only whether the tool loop runs for the model of a turn; ChatModelSelector asks before the turn uses it.'],
@@ -152,7 +153,7 @@ final class SeatModelTakersTest extends TestCase
         'Service/Embedding/EmbeddingMetadataService.php#provider' => [1, self::EMBEDDING],
         'Service/Embedding/VectorizeBindingService.php#stores' => [1, self::INSTALLATION],
         'Service/File/FileGroupSorter.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
-        'Service/File/ProcessModelHints.php#row' => [1, 'Takes the embedding model an upload names, a purpose without a model class; the analysis key is checked and not used.'],
+        'Service/File/ProcessModelHints.php#row' => [1, 'Takes the embedding model an upload names, a purpose without a plan; the analysis key is checked and not used.'],
         'Service/Guard/PromptInjectionGuard.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/Iam/Policy/GroupPolicyService.php#row' => [5, 'GroupPolicyService::isModelAllowed'],
         'Service/Media/MediaGenerationService.php#named' => [4, 'MediaModelGate::assertUsable'],
@@ -225,10 +226,10 @@ final class SeatModelTakersTest extends TestCase
     private const ASK_WITHOUT_A_CAPABILITY = [
         'Service/Api/OpenAiGatewayModels.php' => [1, 'The row carries the tag the route asks for, so it is asked about as what it is.'],
         'Service/Iam/Policy/ModelAllowListGuard.php' => [2, 'The rows come from a route of the API that takes one tag, so each is asked about as what it is; assertAllowed() has asked with the capability before.'],
-        'Service/Message/Handler/Media/MediaModelResolver.php' => [1, 'A media turn names a media row, which is asked about as what it is; a named chat or vision row has a class with or without the capability.'],
+        'Service/Message/Handler/Media/MediaModelResolver.php' => [1, 'A media turn names a media row, which is asked about as what it is; a named chat or vision row is asked about by its plan with or without the capability.'],
         'Service/Model/ModelDefaultsService.php' => [1, 'assertSeatReaches() asks with the capability before this line.'],
         'Service/Model/PromptModelEligibilityValidator.php' => [1, 'A task prompt names a chat row or a media row, each asked about as what it is; the chat turn asks with the capability when the prompt is used.'],
-        'Service/Research/Run/ConfigResearchModelLookup.php' => [1, 'Only a chat row gets this far, and a chat row has a class with or without the capability.'],
+        'Service/Research/Run/ConfigResearchModelLookup.php' => [1, 'Only a chat row gets this far, and a chat row is asked about by its plan with or without the capability.'],
     ];
 
     /** Guard against a pass because the scan read nothing. */
@@ -315,7 +316,7 @@ final class SeatModelTakersTest extends TestCase
         $listed = array_map(static fn (array $row): int => $row[0], self::ASK_WITHOUT_A_CAPABILITY);
         ksort($listed);
 
-        self::assertSame($listed, $found, 'A question about a model leaves out what the model is asked for. A row without a model class is then reached where a chat model is meant. Pass the capability, or list the call in ASK_WITHOUT_A_CAPABILITY with the reason.');
+        self::assertSame($listed, $found, 'A question about a model leaves out what the model is asked for. A row of a tag without a plan is then reached where a chat model is meant. Pass the capability, or list the call in ASK_WITHOUT_A_CAPABILITY with the reason.');
     }
 
     /**

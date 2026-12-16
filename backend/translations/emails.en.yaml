@@ -94,3 +94,34 @@ email:
     button: 'Continue'
     or_copy: 'Or copy this link into your browser:'
     not_you: 'If you did not ask for this, ignore this mail; nobody can open an account without the link.'
+
+  moderation:
+    no_note: 'No further note.'
+    item:
+      chat: 'your chat "%name%"'
+      chat_untitled: 'one of your chats'
+      file: 'your file "%name%"'
+      file_untitled: 'one of your files'
+    reasons:
+      spam: 'Spam or misleading'
+      harassment: 'Harassment or bullying'
+      hate_speech: 'Hate speech'
+      violence: 'Violence or threats'
+      sexual_content: 'Sexual content'
+      csae: 'Child sexual abuse or exploitation'
+      illegal: 'Illegal activity'
+      other: 'Something else'
+      inaccurate: 'Wrong or made-up information'
+      harmful_advice: 'Harmful advice'
+    reporter_removed:
+      subject: 'Your report #%id%: the content was removed'
+      body: "Thank you for your report #%id% (%reason%).\n\nWe reviewed the content and removed it from sharing. It can no longer be opened by link or by the people it was shared with, and its owner cannot share it again.\n\n%brand%"
+    reporter_dismissed:
+      subject: 'Your report #%id%: no violation found'
+      body: "Thank you for your report #%id% (%reason%).\n\nWe reviewed the content and found no violation of our terms or the law, so it stays as it is. If you have more information, reply to this email.\n\n%brand%"
+    owner_removed:
+      subject: 'We removed your content from sharing'
+      body: "After a report, we reviewed %item% and removed it from sharing.\n\n**Reason:** %reason%\n\n**Note from our team:** %note%\n\nWhat this means:\n\n- The public link no longer works, and the people and groups it was shared with no longer see it.\n- You cannot share it or make a link to it again.\n- The content itself is still yours and stays in your account.\n\nIf you think this is a mistake, reply to this email and tell us why. A person will look at it again.\n\n%brand%"
+    owner_restored:
+      subject: 'You can share your content again'
+      body: "We reviewed our decision on %item% again. You can share it again.\n\nNothing was shared again by itself: share it from the app if you want to.\n\n%brand%"
