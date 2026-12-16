@@ -53,6 +53,17 @@ class ModerationBlockRepository extends ServiceEntityRepository
         return array_values(array_map('intval', $rows));
     }
 
+    /** Blocks on the content of one owner; used when the account is deleted. */
+    public function deleteByOwner(int $ownerId): void
+    {
+        $this->createQueryBuilder('b')
+            ->delete()
+            ->where('b.ownerId = :owner')
+            ->setParameter('owner', $ownerId)
+            ->getQuery()
+            ->execute();
+    }
+
     public function save(ModerationBlock $block): void
     {
         $this->getEntityManager()->persist($block);
