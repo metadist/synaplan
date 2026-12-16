@@ -21,7 +21,7 @@ use Psr\Clock\ClockInterface;
  * what the run already said while it worked, then its answer when that was
  * not said as it came; a run that ended without one gets the one true
  * sentence for why it ended, except a run its person stopped: that one keeps
- * what it said and adds nothing. The note of the check before delivery closes it.
+ * what it said and adds nothing.
  * Once posted, the run queues the project brief and the memory step.
  */
 final readonly class ChatRunDelivery
