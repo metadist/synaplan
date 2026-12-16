@@ -93,12 +93,12 @@ function plan(id: string, price: number, includedBudget: number | null = null) {
 
 /**
  * The three seats as an install sells them, with what each includes a month
- * and the classes of model it may use, which pick its model line.
+ * and the frontier models it reaches, which make its model line.
  */
 const SEATS = [
-  { ...plan('EDU', 10, 3), modelClasses: ['basic'] },
-  { ...plan('CORE', 30, 10), modelClasses: ['basic', 'regular'] },
-  { ...plan('PRO', 50, 20), modelClasses: ['basic', 'regular', 'frontier'] },
+  { ...plan('EDU', 10, 3), frontierModels: ['GPT-6 Luna'] },
+  { ...plan('CORE', 30, 10), frontierModels: ['GPT-6.2 Sol', 'GPT-6 Luna'] },
+  { ...plan('PRO', 50, 20), frontierModels: ['Claude Opus 5.5', 'GPT-6.2 Sol', 'GPT-6 Luna'] },
 ]
 
 async function mountPaywall() {
@@ -165,10 +165,12 @@ describe('SubscriptionPaywallModal', () => {
 
     const eduCard = wrapper.get('[data-plan-id="EDU"]')
     expect(eduCard.text()).toContain('€3.00 of usage included every month')
-    expect(eduCard.text()).toContain('Everyday models')
+    expect(eduCard.text()).toContain('Frontier models: GPT-6 Luna')
     expect(eduCard.text()).toContain('API keys')
     expect(eduCard.text()).not.toContain('from the server')
-    expect(wrapper.get('[data-plan-id="PRO"]').text()).toContain('Adds the frontier models')
+    expect(wrapper.get('[data-plan-id="PRO"]').text()).toContain(
+      'Frontier models: Claude Opus 5.5, GPT-6.2 Sol, and GPT-6 Luna'
+    )
   })
 
   it('keeps the lines of Team, and no card says "Everything in Pro"', async () => {

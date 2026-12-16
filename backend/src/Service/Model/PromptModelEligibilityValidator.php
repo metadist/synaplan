@@ -43,10 +43,11 @@ use App\Service\Model\Exception\InvalidPromptModelException;
  *     {@see EmbeddingModelChangeGuard::assertCanChange()} so the same
  *     subscription tier rule applies on both surfaces. Premium and
  *     admin users keep working as before.
- *   - A model with a class above the seat of the account is refused
- *     with {@see ModelNotInPlanException} (HTTP 403), as a default the
- *     person saves is. A model without a class is reached for what it
- *     is: what the prompt is used for decides that, when it is used.
+ *   - A chat or vision model outside the plan of the account's seat is
+ *     refused with {@see ModelNotInPlanException} (HTTP 403), as a
+ *     default the person saves is. A model of another kind is reached
+ *     for what it is: what the prompt is used for decides that, when it
+ *     is used.
  */
 final readonly class PromptModelEligibilityValidator
 {
@@ -135,7 +136,7 @@ final readonly class PromptModelEligibilityValidator
             $this->embeddingChangeGuard->assertCanChange($user);
         }
 
-        // The seat rule alone: the class of the row decides, whatever the prompt is used for.
+        // The seat rule alone: the plan of the row decides, whatever the prompt is used for.
         $this->plan?->assertIdInPlan((int) $user->getId(), $modelId);
     }
 }

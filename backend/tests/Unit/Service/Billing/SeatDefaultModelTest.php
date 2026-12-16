@@ -8,6 +8,7 @@ use App\Entity\Model;
 use App\Repository\ModelRepository;
 use App\Service\Billing\BillingSetting;
 use App\Service\Billing\SeatDefaultModel;
+use App\Service\Billing\SeatModelRules;
 use App\Service\Config\LayeredConfigResolver;
 use App\Tests\Support\CatalogKeyModels;
 use App\Tests\Support\SeatModelDoubles;
@@ -22,11 +23,15 @@ use Psr\Log\NullLogger;
  * default of the installation if allowed, the cheapest chat model the seat
  * reaches.
  *
- * A new EDU account chats on `groq:openai/gpt-oss-120b`. Without the Groq
- * key the next rule applies. Nothing is stored for the account, so the
- * class under test holds nothing it could write with.
+ * A new EDU account chats on `groq:openai/gpt-oss-120b`. Groq is no
+ * frontier service, so every seat reaches its models. Without the Groq key
+ * the next rule applies. Nothing is stored for the account, so the class
+ * under test holds nothing it could write with.
  *
- * The rows are built here, with the prices the three classes need.
+ * The rows are built here. The plan of a lab model is the one {@see PLANS}
+ * names, or PRO when it names none; the models of the open service are
+ * open to every plan. The prices only order the search for the cheapest
+ * model, and the cheapest rows are deliberately of the higher plans.
  */
 final class SeatDefaultModelTest extends TestCase
 {
@@ -35,24 +40,29 @@ final class SeatDefaultModelTest extends TestCase
     private const ACCOUNT = 7;
 
     private const SEAT_DEFAULT = 76;
-    private const BASIC_CHEAP = 10;
-    private const BASIC_DEAR = 11;
-    private const REGULAR = 20;
-    private const FRONTIER = 30;
+    private const EDU_CHEAP = 10;
+    private const EDU_DEAR = 11;
+    private const CORE = 20;
+    private const PRO = 30;
+    private const PRO_CHEAP = 31;
+    private const NOT_OFFERED = 32;
     private const FREE = 40;
     private const UNPRICED = 41;
-    private const HIDDEN_BASIC = 42;
+    private const HIDDEN_EDU = 42;
     private const EMBEDDING = 60;
     private const PICTURE_READER = 61;
     private const IMAGE = 62;
 
+    /** The plans of the lab's models in this test: two EDU models a person can pick, one they cannot, one CORE model, one offered to no plan. */
+    private const PLANS = '{"lab:edu-cheap":"EDU","lab:edu-model":"EDU","lab:hidden-edu":"EDU","lab:core-model":"CORE","lab:offered-to-none":"NONE"}';
+
     /** The catalog keys the catalog of this test knows, and the row each names. */
     private const CATALOG = [
         'groq:openai/gpt-oss-120b:chat' => self::SEAT_DEFAULT,
-        'test:embed-one:vectorize' => self::EMBEDDING,
-        'test:embed-one' => self::EMBEDDING,
-        'test:reader-one:pic2text' => self::PICTURE_READER,
-        'test:image-one:text2pic' => self::IMAGE,
+        'lab:embed-one:vectorize' => self::EMBEDDING,
+        'lab:embed-one' => self::EMBEDDING,
+        'lab:reader-one:pic2text' => self::PICTURE_READER,
+        'lab:image-one:text2pic' => self::IMAGE,
     ];
 
     /** @var array<int, Model> */
@@ -61,20 +71,23 @@ final class SeatDefaultModelTest extends TestCase
     protected function setUp(): void
     {
         $this->rows = [
-            self::SEAT_DEFAULT => self::modelRow('openai/gpt-oss-120b', 0.71, 'chat', 'per1M', 'groq'),
-            self::BASIC_CHEAP => self::modelRow('basic-cheap', 0.2),
-            self::BASIC_DEAR => self::modelRow('basic-dear', 0.9),
-            self::REGULAR => self::modelRow('regular-one', 5.0),
-            self::FRONTIER => self::modelRow('frontier-one', 25.0),
-            // Regular by the rule for a row without a price, and never the "cheapest".
-            self::FREE => self::modelRow('free-one', 0.0),
-            self::UNPRICED => self::modelRow('unpriced-one', 0.1)->setJson(['meta' => ['import' => ['priceKnown' => false]]]),
-            // Cheaper than every other basic row, but not a row a person can pick.
-            self::HIDDEN_BASIC => self::modelRow('hidden-basic', 0.05)->setSelectable(0),
+            self::SEAT_DEFAULT => self::modelRow('openai/gpt-oss-120b', 'chat', 'groq', 0.71),
+            self::EDU_CHEAP => self::modelRow('edu-cheap', priceOut: 0.2),
+            self::EDU_DEAR => self::modelRow(self::EDU_MODEL, priceOut: 0.9),
+            self::CORE => self::modelRow(self::CORE_MODEL, priceOut: 5.0),
+            self::PRO => self::modelRow(self::PRO_MODEL, priceOut: 25.0),
+            // Cheaper than every EDU model: the plan, not the price, says who reaches a model.
+            self::PRO_CHEAP => self::modelRow('pro-cheap', priceOut: 0.1),
+            self::NOT_OFFERED => self::modelRow(self::NO_PLAN_MODEL, priceOut: 0.05),
+            // Every seat reaches these two, but neither is ever the "cheapest".
+            self::FREE => self::modelRow('free-one', 'chat', self::OPEN_SERVICE, 0.0),
+            self::UNPRICED => self::modelRow('unpriced-one', 'chat', self::OPEN_SERVICE, 0.1)->setJson(['meta' => ['import' => ['priceKnown' => false]]]),
+            // Cheaper than every other EDU row, but not a row a person can pick.
+            self::HIDDEN_EDU => self::modelRow('hidden-edu', priceOut: 0.03)->setSelectable(0),
             // Rows of the catalog that are no chat rows.
-            self::EMBEDDING => self::modelRow('embed-one', 0.02, 'vectorize'),
-            self::PICTURE_READER => self::modelRow('reader-one', 0.3, 'pic2text'),
-            self::IMAGE => self::modelRow('image-one', 0.04, 'text2pic'),
+            self::EMBEDDING => self::modelRow('embed-one', 'vectorize', priceOut: 0.02),
+            self::PICTURE_READER => self::modelRow('reader-one', 'pic2text', priceOut: 0.3),
+            self::IMAGE => self::modelRow('image-one', 'text2pic', priceOut: 0.04),
         ];
         foreach ($this->rows as $id => $row) {
             (new \ReflectionProperty(Model::class, 'id'))->setValue($row, $id);
@@ -83,143 +96,168 @@ final class SeatDefaultModelTest extends TestCase
 
     public function testANewEduAccountStartsOnTheModelOfItsSeat(): void
     {
-        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::FRONTIER]));
-        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::BASIC_DEAR]), 'also before a default of the installation the seat reaches');
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::PRO]));
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::EDU_DEAR]), 'also before a default of the installation the seat reaches');
         self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: []));
     }
 
     public function testWithoutTheGroqKeyTheDefaultOfTheInstallationAppliesWhenTheSeatReachesIt(): void
     {
-        self::assertSame(self::BASIC_DEAR, $this->pick('EDU', configured: [(string) self::BASIC_DEAR], unusable: [self::SEAT_DEFAULT]));
+        self::assertSame(self::EDU_DEAR, $this->pick('EDU', configured: [(string) self::EDU_DEAR], unusable: [self::SEAT_DEFAULT]));
     }
 
-    public function testWithoutTheGroqKeyAndWithADefaultTheSeatDoesNotReachTheCheapestAllowedModelApplies(): void
+    public function testWithoutTheGroqKeyAndWithADefaultTheSeatDoesNotReachTheCheapestModelOfItsPlanApplies(): void
     {
-        self::assertSame(self::BASIC_CHEAP, $this->pick('EDU', configured: [(string) self::FRONTIER], unusable: [self::SEAT_DEFAULT]));
-        self::assertSame(self::BASIC_DEAR, $this->pick('EDU', configured: [(string) self::FRONTIER], unusable: [self::SEAT_DEFAULT, self::BASIC_CHEAP]), 'the next cheapest when the cheapest cannot answer');
+        self::assertSame(self::EDU_CHEAP, $this->pick('EDU', configured: [(string) self::PRO], unusable: [self::SEAT_DEFAULT]), 'not the cheaper PRO model, not the model no plan offers');
+        self::assertSame(self::EDU_DEAR, $this->pick('EDU', configured: [(string) self::PRO], unusable: [self::SEAT_DEFAULT, self::EDU_CHEAP]), 'the next cheapest when the cheapest cannot answer');
     }
 
     public function testThePersonsOwnChoiceComesFirstWhenTheSeatReachesIt(): void
     {
-        self::assertSame(self::BASIC_DEAR, $this->pick('EDU', configured: [(string) self::BASIC_DEAR, (string) self::FRONTIER], source: 'user'));
+        self::assertSame(self::EDU_DEAR, $this->pick('EDU', configured: [(string) self::EDU_DEAR, (string) self::PRO], source: 'user'));
+        self::assertSame(self::FREE, $this->pick('EDU', configured: [(string) self::FREE], source: 'user'), 'a model of a service that is no frontier service is in every plan');
     }
 
     public function testAChoiceTheSeatDoesNotReachIsSkippedForTheModelOfTheSeat(): void
     {
-        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::FRONTIER, (string) self::BASIC_DEAR], source: 'user'));
-        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: ['no-such:model', (string) self::BASIC_DEAR], source: 'user'), 'a stored choice that names no model is not replaced by the next stored value');
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::PRO, (string) self::EDU_DEAR], source: 'user'));
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::CORE, (string) self::EDU_DEAR], source: 'user'), 'a CORE model is above an EDU seat');
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: ['no-such:model', (string) self::EDU_DEAR], source: 'user'), 'a stored choice that names no model is not replaced by the next stored value');
     }
 
     public function testALockedDefaultComesFirstAndOnlyTheSeatCanRefuseIt(): void
     {
         // The allow-list of the account holds the model of the seat and nothing else.
-        self::assertSame(self::BASIC_DEAR, $this->pick('EDU', configured: [(string) self::BASIC_DEAR], locked: true, allowList: [self::SEAT_DEFAULT]), 'a lock reaches past the allow-list');
-        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::FRONTIER], locked: true), 'a lock does not reach past the seat');
+        self::assertSame(self::EDU_DEAR, $this->pick('EDU', configured: [(string) self::EDU_DEAR], locked: true, allowList: [self::SEAT_DEFAULT]), 'a lock reaches past the allow-list');
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::PRO], locked: true), 'a lock does not reach past the seat');
     }
 
     public function testAPinnedDefaultOfTheInstallationComesFirstWhenTheSeatReachesIt(): void
     {
         // A pin is the one configured value: nothing of the person or of an admin stands beside it.
-        self::assertSame(self::BASIC_DEAR, $this->pick('EDU', configured: [(string) self::BASIC_DEAR], source: 'environment'), 'the operator pinned it, so it is used before the model of the level');
-        self::assertSame(self::REGULAR, $this->pick('CORE', configured: [(string) self::REGULAR], source: 'environment'));
-        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::BASIC_DEAR], source: 'admin'), 'a stored default of the installation still comes after the model of the level');
+        self::assertSame(self::EDU_DEAR, $this->pick('EDU', configured: [(string) self::EDU_DEAR], source: 'environment'), 'the operator pinned it, so it is used before the model of the level');
+        self::assertSame(self::CORE, $this->pick('CORE', configured: [(string) self::CORE], source: 'environment'));
+        self::assertSame(self::PRO, $this->pick('PRO', configured: [(string) self::PRO], source: 'environment'));
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::EDU_DEAR], source: 'admin'), 'a stored default of the installation still comes after the model of the level');
     }
 
     public function testAPinnedDefaultTheSeatDoesNotReachGivesWayToTheModelOfTheSeat(): void
     {
-        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::FRONTIER], source: 'environment'), 'a pin does not reach past the seat');
-        self::assertSame(self::BASIC_CHEAP, $this->pick('EDU', configured: [(string) self::FRONTIER], source: 'environment', unusable: [self::SEAT_DEFAULT]), 'and the order goes on as without the pin');
-        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::BASIC_DEAR], source: 'environment', unusable: [self::BASIC_DEAR]), 'a pinned model without a usable provider is passed over too');
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::PRO], source: 'environment'), 'a pin does not reach past the seat');
+        self::assertSame(self::EDU_CHEAP, $this->pick('EDU', configured: [(string) self::PRO], source: 'environment', unusable: [self::SEAT_DEFAULT]), 'and the order goes on as without the pin');
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::EDU_DEAR], source: 'environment', unusable: [self::EDU_DEAR]), 'a pinned model without a usable provider is passed over too');
     }
 
     public function testAPinChangesNothingWhileTheRuleDoesNotAct(): void
     {
-        self::assertNull($this->pick('EDU', configured: [(string) self::FRONTIER], source: 'environment', stored: [BillingSetting::SEAT_MODEL_RULES->value => 'false']));
-        self::assertNull($this->pick('EDU', configured: [(string) self::FRONTIER], source: 'environment', billing: false));
-        self::assertNull($this->pick('PRO', configured: [(string) self::FRONTIER], source: 'environment'), 'a plan without a limit is left to the caller, which uses the pin as before');
+        self::assertNull($this->pick('EDU', configured: [(string) self::PRO], source: 'environment', stored: [BillingSetting::SEAT_MODEL_RULES->value => 'false']));
+        self::assertNull($this->pick('EDU', configured: [(string) self::PRO], source: 'environment', billing: false));
+        self::assertNull($this->pick('TEAM', configured: [(string) self::PRO], source: 'environment'), 'a plan without a limit is left to the caller, which uses the pin as before');
     }
 
     public function testAGroupAllowListNarrowsEveryStep(): void
     {
-        self::assertSame(self::BASIC_CHEAP, $this->pick('EDU', configured: [(string) self::BASIC_DEAR], allowList: [self::BASIC_CHEAP, self::FRONTIER]), 'neither the model of the seat nor the default of the installation is on the list');
-        self::assertNull($this->pick('EDU', configured: [], allowList: [self::FRONTIER]), 'nothing the seat reaches is on the list: the caller goes on as before');
+        self::assertSame(self::EDU_CHEAP, $this->pick('EDU', configured: [(string) self::EDU_DEAR], allowList: [self::EDU_CHEAP, self::PRO_CHEAP]), 'neither the model of the seat nor the default of the installation is on the list');
+        self::assertNull($this->pick('EDU', configured: [], allowList: [self::PRO, self::PRO_CHEAP]), 'nothing the seat reaches is on the list: the caller goes on as before');
     }
 
     public function testCoreHasNoModelOfItsOwnAndKeepsADefaultItReaches(): void
     {
-        self::assertSame(self::REGULAR, $this->pick('CORE', configured: [(string) self::REGULAR]));
-        self::assertSame(self::BASIC_CHEAP, $this->pick('CORE', configured: [(string) self::FRONTIER]), 'the cheapest model the seat reaches, not a row without a price');
+        self::assertSame(self::CORE, $this->pick('CORE', configured: [(string) self::CORE]));
+        self::assertSame(self::EDU_DEAR, $this->pick('CORE', configured: [(string) self::EDU_DEAR]), 'a CORE seat reaches the EDU models too');
+        self::assertSame(self::EDU_CHEAP, $this->pick('CORE', configured: [(string) self::PRO]), 'the cheapest model the seat reaches, not a cheaper one above its plan and not a row without a price');
     }
 
-    public function testTheCheapestModelIsOneAPersonCanPickWithAKnownPrice(): void
+    public function testTheCheapestModelIsOneAPersonCanPickWithAKnownPriceInThePlanOfTheSeat(): void
     {
-        $withoutBasic = [self::BASIC_CHEAP, self::BASIC_DEAR, self::SEAT_DEFAULT];
+        $withoutEdu = [self::EDU_CHEAP, self::EDU_DEAR, self::SEAT_DEFAULT];
 
-        self::assertSame(self::REGULAR, $this->pick('CORE', configured: [], unusable: $withoutBasic), 'not the free row, not the row without a price, not the hidden row');
+        self::assertSame(self::CORE, $this->pick('CORE', configured: [], unusable: $withoutEdu), 'not the free row, not the row without a price, not the hidden row, not a PRO row, not a row no plan offers');
+    }
+
+    public function testAProSeatKeepsTheModelsOfEveryPlanAndGetsTheCheapestWhenNothingElseCanAnswer(): void
+    {
+        self::assertSame(self::PRO, $this->pick('PRO', configured: [(string) self::PRO]), 'a PRO seat reaches a model the setting does not name');
+        self::assertSame(self::EDU_DEAR, $this->pick('PRO', configured: [(string) self::EDU_DEAR]), 'and the models of the cheaper plans');
+        self::assertSame(self::PRO_CHEAP, $this->pick('PRO', configured: [(string) self::PRO], unusable: [self::PRO]), 'the cheapest model the seat reaches answers');
+    }
+
+    public function testAModelNoPlanOffersIsReachedByNoSeat(): void
+    {
+        // The person chose it, and it is the cheapest row: each seat goes on to the cheapest model of its plan.
+        foreach (['EDU' => self::EDU_CHEAP, 'CORE' => self::EDU_CHEAP, 'PRO' => self::PRO_CHEAP] as $level => $expected) {
+            self::assertSame($expected, $this->pick($level, configured: [(string) self::NOT_OFFERED], source: 'user', unusable: [self::SEAT_DEFAULT]), $level);
+        }
+        self::assertSame(self::NOT_OFFERED, $this->pick('TEAM', configured: [(string) self::NOT_OFFERED], source: 'user', stored: [BillingSetting::SEAT_DEFAULT_CHAT->value => '{"TEAM":"lab:offered-to-none"}']), 'a level without a limit is not refused it');
     }
 
     public function testALevelWithoutALimitAndWithoutAModelOfItsOwnIsLeftAlone(): void
     {
-        foreach (['NEW', 'PRO', 'LPRO', 'TEAM', 'BUSINESS', 'ADMIN'] as $level) {
-            self::assertNull($this->pick($level, configured: [(string) self::FRONTIER]), $level);
+        foreach (['NEW', 'LPRO', 'TEAM', 'BUSINESS', 'ADMIN'] as $level) {
+            self::assertNull($this->pick($level, configured: [(string) self::PRO]), $level);
         }
     }
 
     public function testAnAccountThatChangesItsPlanGetsTheDefaultOfTheNewLevelAtOnce(): void
     {
-        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::FRONTIER]));
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::PRO]));
         // Nothing was stored for the account, so on PRO the configured default applies again.
-        self::assertNull($this->pick('PRO', configured: [(string) self::FRONTIER]));
+        self::assertSame(self::PRO, $this->pick('PRO', configured: [(string) self::PRO]));
     }
 
     public function testWithoutTheRuleNothingIsPicked(): void
     {
-        self::assertNull($this->pick('EDU', configured: [(string) self::FRONTIER], stored: [BillingSetting::SEAT_MODEL_RULES->value => 'false']));
-        self::assertNull($this->pick('EDU', configured: [(string) self::FRONTIER], billing: false));
-        self::assertNull($this->pick('EDU', configured: [(string) self::FRONTIER], userId: null), 'a caller without an account has no seat');
+        self::assertNull($this->pick('EDU', configured: [(string) self::PRO], stored: [BillingSetting::SEAT_MODEL_RULES->value => 'false']));
+        self::assertNull($this->pick('EDU', configured: [(string) self::PRO], billing: false));
+        self::assertNull($this->pick('EDU', configured: [(string) self::PRO], userId: null), 'a caller without an account has no seat');
     }
 
     public function testOnlyTheChatDefaultIsPicked(): void
     {
         foreach (['SORT', 'TOOLS', 'SUMMARIZE', 'PIC2TEXT', 'TEXT2PIC', 'VECTORIZE'] as $capability) {
-            self::assertNull($this->pick('EDU', configured: [(string) self::FRONTIER], capability: $capability), $capability);
+            self::assertNull($this->pick('EDU', configured: [(string) self::PRO], capability: $capability), $capability);
         }
         self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [], capability: 'chat'));
     }
 
     public function testAnOperatorCanNameAStartingModelForAnyLevel(): void
     {
-        $stored = [BillingSetting::SEAT_DEFAULT_CHAT->value => '{"PRO":"test:basic-dear:chat","CORE":"test:regular-one"}'];
+        $stored = [BillingSetting::SEAT_DEFAULT_CHAT->value => '{"PRO":"lab:edu-model:chat","CORE":"lab:core-model","TEAM":"lab:edu-model"}'];
 
-        self::assertSame(self::BASIC_DEAR, $this->pick('PRO', configured: [(string) self::FRONTIER], stored: $stored), 'a model added at runtime is found by the key of its row');
-        self::assertSame(self::REGULAR, $this->pick('CORE', configured: [(string) self::BASIC_CHEAP], stored: $stored), 'a key without the tag names the chat row');
-        self::assertSame(self::FRONTIER, $this->pick('PRO', configured: [(string) self::FRONTIER], source: 'user', stored: $stored), 'the person\'s choice still comes first');
-        self::assertNull($this->pick('PRO', configured: [], unusable: [self::BASIC_DEAR], stored: $stored), 'a level without a limit gets no "cheapest" model');
-        self::assertSame(self::BASIC_CHEAP, $this->pick('EDU', configured: [], stored: $stored), 'the map is the whole map: EDU has no model of its own here');
+        self::assertSame(self::EDU_DEAR, $this->pick('PRO', configured: [(string) self::PRO], stored: $stored), 'a model added at runtime is found by the key of its row');
+        self::assertSame(self::CORE, $this->pick('CORE', configured: [(string) self::EDU_CHEAP], stored: $stored), 'a key without the tag names the chat row');
+        self::assertSame(self::PRO, $this->pick('PRO', configured: [(string) self::PRO], source: 'user', stored: $stored), 'the person\'s choice still comes first');
+        self::assertSame(self::PRO_CHEAP, $this->pick('PRO', configured: [], unusable: [self::EDU_DEAR], stored: $stored), 'a seat gets the cheapest model it reaches when its own cannot answer');
+        self::assertNull($this->pick('TEAM', configured: [], unusable: [self::EDU_DEAR], stored: $stored), 'a level without a limit gets no "cheapest" model');
+        self::assertSame(self::EDU_CHEAP, $this->pick('EDU', configured: [], stored: $stored), 'the map is the whole map: EDU has no model of its own here');
     }
 
-    public function testAModelOfTheSeatThatTheSeatDoesNotReachIsNotUsed(): void
+    public function testAModelOfTheLevelThatTheSeatDoesNotReachIsNotUsed(): void
     {
-        $stored = [BillingSetting::SEAT_DEFAULT_CHAT->value => '{"EDU":"test:frontier-one:chat"}'];
+        $abovePlan = [BillingSetting::SEAT_DEFAULT_CHAT->value => '{"EDU":"lab:pro-model:chat","CORE":"lab:pro-model"}'];
+        $offeredToNone = [BillingSetting::SEAT_DEFAULT_CHAT->value => '{"EDU":"lab:offered-to-none","PRO":"lab:offered-to-none:chat"}'];
 
-        self::assertSame(self::BASIC_DEAR, $this->pick('EDU', configured: [(string) self::BASIC_DEAR], stored: $stored));
+        self::assertSame(self::EDU_DEAR, $this->pick('EDU', configured: [(string) self::EDU_DEAR], stored: $abovePlan));
+        self::assertSame(self::EDU_DEAR, $this->pick('CORE', configured: [(string) self::EDU_DEAR], stored: $abovePlan));
+        self::assertSame(self::EDU_DEAR, $this->pick('EDU', configured: [(string) self::EDU_DEAR], stored: $offeredToNone), 'a model no plan offers');
+        self::assertSame(self::EDU_DEAR, $this->pick('PRO', configured: [(string) self::EDU_DEAR], stored: $offeredToNone), 'not even for PRO');
     }
 
     public function testARetiredModelIsAnsweredByItsSuccessor(): void
     {
-        self::assertSame(self::BASIC_DEAR, $this->pick('EDU', configured: [], successors: [self::SEAT_DEFAULT => self::BASIC_DEAR]));
+        self::assertSame(self::EDU_DEAR, $this->pick('EDU', configured: [], successors: [self::SEAT_DEFAULT => self::EDU_DEAR]));
     }
 
     public function testWhenNothingCanAnswerTheCallerGoesOnAsBefore(): void
     {
-        self::assertNull($this->pick('EDU', configured: [(string) self::BASIC_DEAR], unusable: array_keys($this->rows)));
+        self::assertNull($this->pick('EDU', configured: [(string) self::EDU_DEAR], unusable: array_keys($this->rows)));
     }
 
     public function testTheAnswerIsWorkedOutOncePerRequest(): void
     {
-        $rules = $this->seatModelRules();
+        $rules = $this->rules();
         $policy = $this->seatModelPolicy(levels: [self::ACCOUNT => 'EDU', 8 => 'EDU'], rules: $rules);
-        $stored = [(string) self::FRONTIER];
+        $stored = [(string) self::PRO];
         $layers = $this->createStub(LayeredConfigResolver::class);
         $layers->method('chain')->willReturnCallback(static function () use (&$stored): array {
             return $stored;
@@ -256,9 +294,9 @@ final class SeatDefaultModelTest extends TestCase
         self::assertGreaterThan($afterFive, $asked);
 
         // The person stores a default of their own: the next question is answered from it.
-        $stored = [(string) self::BASIC_DEAR, (string) self::FRONTIER];
+        $stored = [(string) self::EDU_DEAR, (string) self::PRO];
         $source = 'user';
-        self::assertSame(self::BASIC_DEAR, $default->pick(self::ACCOUNT, 'CHAT', $allowed, $serving), 'a changed default is not answered from the old one');
+        self::assertSame(self::EDU_DEAR, $default->pick(self::ACCOUNT, 'CHAT', $allowed, $serving), 'a changed default is not answered from the old one');
 
         // The container resets the rules between two requests.
         $rules->reset();
@@ -271,10 +309,10 @@ final class SeatDefaultModelTest extends TestCase
     public static function keysThatNameNoChatRow(): iterable
     {
         foreach (['PRO', 'EDU', 'CORE'] as $level) {
-            yield $level.', an embedding row' => [$level, 'test:embed-one:vectorize'];
-            yield $level.', an embedding row named without its tag' => [$level, 'test:embed-one'];
-            yield $level.', a row that only reads pictures' => [$level, 'test:reader-one:pic2text'];
-            yield $level.', an image row' => [$level, 'test:image-one:text2pic'];
+            yield $level.', an embedding row' => [$level, 'lab:embed-one:vectorize'];
+            yield $level.', an embedding row named without its tag' => [$level, 'lab:embed-one'];
+            yield $level.', a row that only reads pictures' => [$level, 'lab:reader-one:pic2text'];
+            yield $level.', an image row' => [$level, 'lab:image-one:text2pic'];
         }
     }
 
@@ -288,11 +326,11 @@ final class SeatDefaultModelTest extends TestCase
         );
         $stored = [BillingSetting::SEAT_DEFAULT_CHAT->value => (string) json_encode([$level => $key])];
 
-        // The default of the installation is a chat row every level reaches; a row without a class would pass the seat.
-        $picked = $this->pick($level, configured: [(string) self::BASIC_DEAR], stored: $stored, logger: $logger);
+        // The default of the installation is a chat row every seat reaches; a row without a plan would pass the seat.
+        $picked = $this->pick($level, configured: [(string) self::EDU_DEAR], stored: $stored, logger: $logger);
 
         self::assertNotSame(self::CATALOG[$key], $picked, 'a row that cannot answer a chat is not the chat default');
-        self::assertSame(self::BASIC_DEAR, $picked, 'the order goes on as if the level had no model of its own');
+        self::assertSame(self::EDU_DEAR, $picked, 'the order goes on as if the level had no model of its own');
     }
 
     public function testAKeyThatNamesAChatRowIsStillTheChatModelOfItsLevel(): void
@@ -300,7 +338,7 @@ final class SeatDefaultModelTest extends TestCase
         foreach (['PRO', 'EDU', 'CORE'] as $level) {
             $stored = [BillingSetting::SEAT_DEFAULT_CHAT->value => (string) json_encode([$level => 'groq:openai/gpt-oss-120b:chat'])];
 
-            self::assertSame(self::SEAT_DEFAULT, $this->pick($level, configured: [(string) self::BASIC_DEAR], stored: $stored, logger: $this->loggerNeverWarned()), $level);
+            self::assertSame(self::SEAT_DEFAULT, $this->pick($level, configured: [(string) self::EDU_DEAR], stored: $stored, logger: $this->loggerNeverWarned()), $level);
         }
     }
 
@@ -309,10 +347,10 @@ final class SeatDefaultModelTest extends TestCase
         $logger = $this->createMock(LoggerInterface::class);
         // Once for the request, and once more after the container reset the rules.
         $logger->expects(self::exactly(2))->method('warning');
-        $rules = $this->seatModelRules(stored: [BillingSetting::SEAT_DEFAULT_CHAT->value => '{"PRO":"test:embed-one:vectorize"}']);
+        $rules = $this->rules([BillingSetting::SEAT_DEFAULT_CHAT->value => '{"PRO":"lab:embed-one:vectorize"}']);
         $policy = $this->seatModelPolicy(levels: [self::ACCOUNT => 'PRO', 8 => 'PRO'], rules: $rules);
         $layers = $this->createStub(LayeredConfigResolver::class);
-        $layers->method('chain')->willReturn([(string) self::BASIC_DEAR]);
+        $layers->method('chain')->willReturn([(string) self::EDU_DEAR]);
         $layers->method('source')->willReturn('admin');
         $default = new SeatDefaultModel($policy, $rules, $this->catalog(), $layers, $logger);
         $allowed = static fn (): bool => true;
@@ -320,26 +358,38 @@ final class SeatDefaultModelTest extends TestCase
 
         // The same account asks twice in one request, then another account of the level asks.
         foreach ([self::ACCOUNT, self::ACCOUNT, 8] as $account) {
-            self::assertSame(self::BASIC_DEAR, $default->pick($account, 'CHAT', $allowed, $serving));
+            self::assertSame(self::EDU_DEAR, $default->pick($account, 'CHAT', $allowed, $serving));
         }
         $rules->reset();
-        self::assertSame(self::BASIC_DEAR, $default->pick(8, 'CHAT', $allowed, $serving));
+        self::assertSame(self::EDU_DEAR, $default->pick(8, 'CHAT', $allowed, $serving));
     }
 
     public function testTheStartingModelIsFoundByEitherSpellingOfAProviderIdWithAColon(): void
     {
-        $local = self::modelRow('gpt-oss:120b', 0.0, 'chat', 'per1M', 'Ollama');
+        $local = self::modelRow('gpt-oss:120b', 'chat', 'Ollama', 0.0);
         (new \ReflectionProperty(Model::class, 'id'))->setValue($local, 50);
         $this->rows[50] = $local;
 
         foreach (['ollama:gpt-oss:120b', 'ollama:gpt-oss-120b', 'ollama:gpt-oss:120b:chat', 'Ollama:gpt-oss-120b:chat'] as $key) {
-            $picked = $this->pick('EDU', [(string) self::FRONTIER], stored: [
+            $picked = $this->pick('EDU', [(string) self::PRO], stored: [
                 BillingSetting::SEAT_DEFAULT_CHAT->value => (string) json_encode(['EDU' => $key]),
-                // A local model has no price; the operator says it is basic.
-                BillingSetting::MODEL_CLASS_OVERRIDES->value => (string) json_encode([$key => 'basic']),
+                // The operator counts the local service as a frontier service and gives its model to EDU, in the same spelling.
+                BillingSetting::FRONTIER_SERVICES->value => 'lab,ollama',
+                BillingSetting::PLAN_MODELS->value => (string) json_encode([$key => 'EDU']),
             ]);
 
             self::assertSame(50, $picked, $key);
+        }
+    }
+
+    public function testALocalModelOfAServiceThatIsNoFrontierServiceIsTheStartingModelOfAnySeat(): void
+    {
+        $local = self::modelRow('gpt-oss:120b', 'chat', 'Ollama', 0.0);
+        (new \ReflectionProperty(Model::class, 'id'))->setValue($local, 50);
+        $this->rows[50] = $local;
+
+        foreach (['EDU', 'CORE', 'PRO'] as $level) {
+            self::assertSame(50, $this->pick($level, [(string) self::PRO_CHEAP], stored: [BillingSetting::SEAT_DEFAULT_CHAT->value => (string) json_encode([$level => 'ollama:gpt-oss:120b'])]), $level);
         }
     }
 
@@ -367,7 +417,7 @@ final class SeatDefaultModelTest extends TestCase
         ?int $userId = self::ACCOUNT,
         ?LoggerInterface $logger = null,
     ): ?int {
-        $rules = $this->seatModelRules(stored: $stored, billing: $billing);
+        $rules = $this->rules($stored, $billing);
         $policy = $this->seatModelPolicy(levels: [self::ACCOUNT => $level], rules: $rules);
 
         $layers = $this->createStub(LayeredConfigResolver::class);
@@ -389,6 +439,16 @@ final class SeatDefaultModelTest extends TestCase
         };
 
         return (new SeatDefaultModel($policy, $rules, $models, $layers, $logger ?? new NullLogger()))->pick($userId, $capability, $allowed, $serving);
+    }
+
+    /**
+     * The settings of the rule with the plans of this test, unless the test stores its own.
+     *
+     * @param array<string, string> $stored
+     */
+    private function rules(array $stored = [], bool $billing = true): SeatModelRules
+    {
+        return $this->seatModelRules(stored: $stored + [BillingSetting::PLAN_MODELS->value => self::PLANS], billing: $billing);
     }
 
     /**

@@ -315,7 +315,7 @@ final readonly class GroupPolicyService
     }
 
     /**
-     * The chat model a seat with model classes starts on, or null when the
+     * The chat model a seat starts on, or null when the
      * seat rule has nothing to say and the configured default applies.
      * {@see SeatDefaultModel} holds the order; this hands it the answer to
      * "is it allowed" so the seat rule and the allow-list are asked here

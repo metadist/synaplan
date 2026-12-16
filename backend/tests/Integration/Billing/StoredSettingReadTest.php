@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Billing;
 
 use App\Entity\Config;
-use App\Model\ModelClass;
 use App\Repository\ConfigRepository;
 use App\Service\Billing\BillingSetting;
 use App\Service\Billing\Reload\ReloadLimits;
@@ -34,7 +33,7 @@ use Symfony\Component\Clock\NativeClock;
  */
 final class StoredSettingReadTest extends KernelTestCase
 {
-    private const SETTINGS = [BillingSetting::SEAT_MODEL_CLASSES, BillingSetting::AUTO_RELOAD];
+    private const SETTINGS = [BillingSetting::PLAN_MODELS, BillingSetting::AUTO_RELOAD];
 
     private Connection $connection;
 
@@ -67,17 +66,17 @@ final class StoredSettingReadTest extends KernelTestCase
         Clock::set($clock);
         $rules = static::getContainer()->get(SeatModelRules::class);
         $rules->reset();
-        $this->store(BillingSetting::SEAT_MODEL_CLASSES, '{"EDU":["basic"]}');
-        $row = $this->loadedAsAnEntity(BillingSetting::SEAT_MODEL_CLASSES);
+        $this->store(BillingSetting::PLAN_MODELS, '{"test:seat-model":"EDU"}');
+        $row = $this->loadedAsAnEntity(BillingSetting::PLAN_MODELS);
 
-        self::assertSame([ModelClass::Basic], $rules->classesOf('EDU'));
+        self::assertSame(['test:seat-model' => 'EDU'], $rules->planModels());
 
-        $this->anotherProcessStores(BillingSetting::SEAT_MODEL_CLASSES, '{"EDU":["basic","regular"]}');
+        $this->anotherProcessStores(BillingSetting::PLAN_MODELS, '{"test:seat-model":"CORE"}');
 
-        self::assertSame([ModelClass::Basic], $rules->classesOf('EDU'), 'the value read is kept for a few seconds');
+        self::assertSame(['test:seat-model' => 'EDU'], $rules->planModels(), 'the value read is kept for a few seconds');
         $clock->sleep(SeatModelRules::KEEP_SECONDS);
-        self::assertSame([ModelClass::Basic, ModelClass::Regular], $rules->classesOf('EDU'), 'after the keep the row is read as it is stored now');
-        self::assertSame('{"EDU":["basic"]}', $row->getValue(), 'the entity this process loaded still holds the old value: nothing was cleared');
+        self::assertSame(['test:seat-model' => 'CORE'], $rules->planModels(), 'after the keep the row is read as it is stored now');
+        self::assertSame('{"test:seat-model":"EDU"}', $row->getValue(), 'the entity this process loaded still holds the old value: nothing was cleared');
     }
 
     public function testTheReloadSwitchAnotherProcessStoredHoldsAtTheNextQuestion(): void

@@ -6,14 +6,13 @@ namespace App\Service\Billing;
 
 use App\Model\AccountLevel;
 use App\Model\ModelCatalog;
-use App\Model\ModelClass;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\Clock;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
- * The operator's settings for the model classes of a seat, as
+ * The operator's settings for the models a seat reaches, as
  * {@see SeatModelPolicy} and {@see SeatDefaultModel} may use them.
  *
  * Every value comes through {@see BillingSettings}, so the environment pin
@@ -21,10 +20,10 @@ use Symfony\Contracts\Service\ResetInterface;
  * default. This class adds the rules a value has to meet beyond its kind.
  * A value that breaks one is logged and ignored as a whole, and the default
  * in code applies. So a typo never opens every model to a seat and never
- * closes every model: a level that does not exist, a class that does not
- * exist, a level with an empty list, a list where an object belongs, a
- * limit at or below zero, and a basic limit that is not below the frontier
- * limit all give the default.
+ * closes every model: an empty list of frontier services, a service name
+ * with characters no service has, a plan model under something that is no
+ * catalog key, and a plan that is not `EDU`, `CORE`, `PRO` or `NONE` all
+ * give the default.
  *
  * The rule acts only on an installation that bills through Stripe and has
  * `BILLING/SEAT_MODEL_RULES` on ({@see active()}). The switch fails to
@@ -43,16 +42,22 @@ final class SeatModelRules implements ResetInterface
     /** The longest a value read here is used without being read again, in seconds. */
     public const KEEP_SECONDS = 5;
 
+    /** The plan of a model that no plan reaches. */
+    public const NOT_OFFERED = 'NONE';
+
+    /** The plan of a model of a frontier service that the setting does not name. */
+    public const UNASSIGNED_PLAN = 'PRO';
+
+    /** What a service name may hold: the catalog names services in letters, digits, spaces, dots, dashes and underscores. */
+    private const SERVICE_NAME = '/^[a-z0-9][a-z0-9 ._-]*$/';
+
     private ?bool $active = null;
 
-    /** @var array<string, list<ModelClass>>|null */
-    private ?array $classes = null;
+    /** @var list<string>|null */
+    private ?array $frontier = null;
 
-    /** @var array<string, ModelClass>|null */
-    private ?array $overrides = null;
-
-    /** @var array{0: float, 1: float}|null */
-    private ?array $limits = null;
+    /** @var array<string, string>|null */
+    private ?array $planModels = null;
 
     /** @var array<string, string>|null */
     private ?array $defaultChat = null;
@@ -82,16 +87,15 @@ final class SeatModelRules implements ResetInterface
     public function reset(): void
     {
         $this->active = null;
-        $this->classes = null;
-        $this->overrides = null;
-        $this->limits = null;
+        $this->frontier = null;
+        $this->planModels = null;
         $this->defaultChat = null;
         $this->answers = [];
         $this->readAt = null;
     }
 
     /**
-     * Whether a seat reaches only its model classes: Stripe billing is
+     * Whether a seat reaches only the models of its plan: Stripe billing is
      * configured and the switch is on. A pin that cannot be read as a
      * boolean means off, and {@see BillingSettings} logs it: an operator
      * who pins the switch means to decide it, and off is the state in
@@ -139,62 +143,65 @@ final class SeatModelRules implements ResetInterface
     }
 
     /**
-     * The classes a level may use, or null when the setting does not name
-     * the level: such a level may use every class.
+     * The services whose models a plan reaches only when they are assigned
+     * to it, in the normal form of a service name
+     * ({@see ModelCatalog::normalizeProvider()}). The models of every other
+     * service are open to every plan.
      *
-     * @return list<ModelClass>|null
+     * @return list<string>
      */
-    public function classesOf(string $level): ?array
+    public function frontierServices(): array
     {
         $this->dropWhatIsOld();
-        if (null === $this->classes) {
-            $map = self::classMap($this->settings->json(BillingSetting::SEAT_MODEL_CLASSES));
-            if (null === $map) {
-                $this->ignored(BillingSetting::SEAT_MODEL_CLASSES, 'is not an object of level codes and lists of model classes');
-                $map = self::classMap(self::defaultOf(BillingSetting::SEAT_MODEL_CLASSES)) ?? [];
+        if (null === $this->frontier) {
+            $services = self::serviceList($this->settings->string(BillingSetting::FRONTIER_SERVICES));
+            if (null === $services) {
+                $this->ignored(BillingSetting::FRONTIER_SERVICES, 'is not a comma-separated list of service names');
+                $services = self::serviceList(BillingSetting::FRONTIER_SERVICES->default()) ?? [];
             }
-            $this->classes = $map;
+            $this->frontier = $services;
         }
 
-        return $this->classes[strtoupper($level)] ?? null;
+        return $this->frontier;
     }
 
     /**
-     * The class an override gives a model, or null when none names it.
-     * The first key that has an override wins, so the caller passes the
-     * most exact key first, each in the normal form ({@see normalKey()}).
+     * The lowest plan that reaches a model: `EDU`, `CORE`, `PRO`, or
+     * {@see NOT_OFFERED} when no plan does. Null for a model of a service
+     * that is not a frontier service: every plan reaches it. A model of a
+     * frontier service that the setting does not name is for
+     * {@see UNASSIGNED_PLAN} only, so a new model never lands in a cheaper
+     * plan by itself.
      */
-    public function overrideFor(string ...$keys): ?ModelClass
+    public function planOf(string $service, string $providerId): ?string
+    {
+        if (!in_array(ModelCatalog::normalizeProvider($service), $this->frontierServices(), true)) {
+            return null;
+        }
+
+        return $this->planModels()[self::planKey(ModelCatalog::shortKeyOf($service, $providerId))] ?? self::UNASSIGNED_PLAN;
+    }
+
+    /**
+     * The plan of each model the setting names, by catalog key without a
+     * tag. One model has one plan, so its chat row and its vision row go
+     * together.
+     *
+     * @return array<string, string>
+     */
+    public function planModels(): array
     {
         $this->dropWhatIsOld();
-        if (null === $this->overrides) {
-            $map = self::overrideMap($this->settings->json(BillingSetting::MODEL_CLASS_OVERRIDES));
+        if (null === $this->planModels) {
+            $map = self::planMap($this->settings->json(BillingSetting::PLAN_MODELS));
             if (null === $map) {
-                $this->ignored(BillingSetting::MODEL_CLASS_OVERRIDES, 'is not an object of catalog keys and model classes');
-                $map = self::overrideMap(self::defaultOf(BillingSetting::MODEL_CLASS_OVERRIDES)) ?? [];
+                $this->ignored(BillingSetting::PLAN_MODELS, 'is not an object of catalog keys and plans (EDU, CORE, PRO, NONE)');
+                $map = self::planMap(self::defaultOf(BillingSetting::PLAN_MODELS)) ?? [];
             }
-            $this->overrides = $map;
-        }
-        foreach ($keys as $key) {
-            $class = $this->overrides[strtolower(trim($key))] ?? null;
-            if (null !== $class) {
-                return $class;
-            }
+            $this->planModels = $map;
         }
 
-        return null;
-    }
-
-    /** The output price in US dollars per million tokens at or under which a model is basic. */
-    public function basicMaxOutUsd(): float
-    {
-        return $this->limits()[0];
-    }
-
-    /** The output price in US dollars per million tokens at or above which a model is frontier. */
-    public function frontierMinOutUsd(): float
-    {
-        return $this->limits()[1];
+        return $this->planModels;
     }
 
     /** The catalog key of the chat model a level starts on, or null when the setting names none for it. */
@@ -214,117 +221,84 @@ final class SeatModelRules implements ResetInterface
     }
 
     /**
-     * The basic limit and the frontier limit. A limit at or below zero
-     * counts as not set. A basic limit that is not below the frontier limit
-     * counts as not set for both, because a price would then be basic and
-     * frontier at once.
+     * The service names of a comma-separated list in their normal form,
+     * or null when the list names none or a name holds characters no
+     * service name has. No frontier service at all would open every model
+     * to every seat, which is what the switch is for.
      *
-     * @return array{0: float, 1: float}
+     * @return list<string>|null
      */
-    private function limits(): array
+    private static function serviceList(string $text): ?array
     {
-        $this->dropWhatIsOld();
-        if (null !== $this->limits) {
-            return $this->limits;
-        }
-        $basic = $this->limit(BillingSetting::BASIC_MAX_OUT_USD);
-        $frontier = $this->limit(BillingSetting::FRONTIER_MIN_OUT_USD);
-        if ($basic >= $frontier) {
-            $this->ignored(BillingSetting::BASIC_MAX_OUT_USD, 'is not below '.BillingSetting::FRONTIER_MIN_OUT_USD->value);
-            $this->ignored(BillingSetting::FRONTIER_MIN_OUT_USD, 'is not above '.BillingSetting::BASIC_MAX_OUT_USD->value);
-            $basic = (float) BillingSetting::BASIC_MAX_OUT_USD->default();
-            $frontier = (float) BillingSetting::FRONTIER_MIN_OUT_USD->default();
-        }
-
-        return $this->limits = [$basic, $frontier];
-    }
-
-    /** One limit: the setting, or its default when it is not above zero. */
-    private function limit(BillingSetting $setting): float
-    {
-        $value = $this->settings->float($setting);
-        if ($value > 0.0) {
-            return $value;
-        }
-        $this->ignored($setting, 'is not above zero');
-
-        return (float) $setting->default();
-    }
-
-    /**
-     * The decoded class map with upper-case level codes, or null when it
-     * is empty or a list, names a level no account can be given, or holds
-     * anything but a non-empty list of classes. An empty map would open
-     * every model to every seat, which is what the switch is for. ADMIN is
-     * not a level this map can name: it always reaches every model. The
-     * classes of a level are a JSON list: an object in that place is no
-     * list, whatever its keys are.
-     *
-     * @param array<array-key, mixed>|null $decoded the entries of the JSON object, null for a JSON list
-     *
-     * @return array<string, list<ModelClass>>|null
-     */
-    private static function classMap(?array $decoded): ?array
-    {
-        if (null === $decoded || [] === $decoded) {
-            return null;
-        }
-        $map = [];
-        // Every entry has to be a level with at least one class.
-        foreach ($decoded as $level => $names) {
-            if (!is_string($level) || !in_array(strtoupper($level), AccountLevel::ASSIGNABLE, true) || !is_array($names) || !array_is_list($names) || [] === $names) {
+        $services = [];
+        foreach (explode(',', $text) as $name) {
+            $service = ModelCatalog::normalizeProvider($name);
+            if ('' === $service) {
+                continue;
+            }
+            if (1 !== preg_match(self::SERVICE_NAME, $service)) {
                 return null;
             }
-            $named = [];
-            foreach ($names as $name) {
-                $class = self::classNamed($name);
-                if (null === $class) {
-                    return null;
-                }
-                $named[$class->value] = true;
-            }
-            // Cheapest first, whatever the order in the setting.
-            $map[strtoupper($level)] = array_values(array_filter(ModelClass::cases(), static fn (ModelClass $class): bool => isset($named[$class->value])));
+            $services[$service] = true;
         }
 
-        return $map;
+        return [] === $services ? null : array_keys($services);
     }
 
     /**
-     * The decoded override map with catalog keys in their normal form
-     * ({@see normalKey()}), or null when it is a list or holds anything
-     * but a class under a catalog key (`service:providerid`, with or
-     * without `:tag`). An empty map (`{}`) is a value: no model has an
-     * override. An empty list (`[]`) is a list.
+     * The decoded map of plan models with catalog keys in their normal
+     * form without a tag and plans in upper case, or null when it is a
+     * list or holds anything but a plan under a catalog key. An empty map
+     * (`{}`) is a value: every model of a frontier service is for PRO
+     * only. An empty list (`[]`) is a list.
      *
      * @param array<array-key, mixed>|null $decoded the entries of the JSON object, null for a JSON list
      *
-     * @return array<string, ModelClass>|null
+     * @return array<string, string>|null
      */
-    private static function overrideMap(?array $decoded): ?array
+    private static function planMap(?array $decoded): ?array
     {
         if (null === $decoded) {
             return null;
         }
         $map = [];
-        foreach ($decoded as $key => $name) {
-            $class = self::classNamed($name);
-            if (!is_string($key) || !self::isCatalogKey($key) || null === $class) {
+        foreach ($decoded as $key => $plan) {
+            $plan = is_string($plan) ? strtoupper(trim($plan)) : '';
+            if (!is_string($key) || !self::isCatalogKey($key) || !in_array($plan, [...AccountLevel::SEATS, self::NOT_OFFERED], true)) {
                 return null;
             }
-            $map[self::normalKey($key)] = $class;
+            $map[self::planKey(self::untagged(self::normalKey($key)))] = $plan;
         }
 
         return $map;
+    }
+
+    /**
+     * A key without a tag with its service spelled as the frontier list
+     * spells it ({@see ModelCatalog::normalizeProvider()}), so a model of
+     * a service written another way ("Hugging Face") finds its plan.
+     */
+    private static function planKey(string $untaggedKey): string
+    {
+        [$service, $model] = explode(':', $untaggedKey, 2) + [1 => ''];
+
+        return ModelCatalog::normalizeProvider($service).':'.$model;
+    }
+
+    /** A key in its normal form without the tag at its end, if it has one. */
+    private static function untagged(string $normalKey): string
+    {
+        $parts = explode(':', $normalKey);
+
+        return count($parts) > 2 ? $parts[0].':'.$parts[1] : $normalKey;
     }
 
     /**
      * The decoded map of starting chat models with upper-case level codes
      * and catalog keys in their normal form ({@see normalKey()}), or null
      * when it is a list, names a level no account can be given, or holds
-     * anything but a catalog key. ADMIN is not a level this map can name,
-     * as in {@see classMap()}: an administrator starts on the default of
-     * the installation. An empty map (`{}`) is a value: no level has a
+     * anything but a catalog key. ADMIN is not a level this map can name:
+     * an administrator starts on the default of the installation. An empty map (`{}`) is a value: no level has a
      * starting model of its own. An empty list (`[]`) is a list.
      *
      * @param array<array-key, mixed>|null $decoded the entries of the JSON object, null for a JSON list
@@ -345,11 +319,6 @@ final class SeatModelRules implements ResetInterface
         }
 
         return $map;
-    }
-
-    private static function classNamed(mixed $name): ?ModelClass
-    {
-        return is_string($name) ? ModelClass::tryFrom(strtolower(trim($name))) : null;
     }
 
     /** Whether the text has the shape of a catalog key: a service, a colon, a provider id. */

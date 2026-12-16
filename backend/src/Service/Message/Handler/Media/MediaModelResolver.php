@@ -15,7 +15,7 @@ use Psr\Log\LoggerInterface;
  * sound). A retired model follows its successor. Without a media type the
  * turn asks the user which media they want.
  *
- * A media row has no model class, so the seat of the account reaches it.
+ * A media row has no plan, so the seat of the account reaches it.
  * A named row that has one (a chat or a vision model) is taken only when
  * the seat reaches it; otherwise the default answers.
  */

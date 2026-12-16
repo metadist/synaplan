@@ -21,12 +21,46 @@ use App\Model\ConfigEnvOverride;
  * {@see PayFirst\PayFirstConfig}. The reload settings are read by
  * {@see Reload\ReloadLimits}, which also decides what a readable value has
  * to be to count (a minimum that is not above the maximum, a known tax
- * behavior). The six settings of the model classes of a seat are read by
+ * behavior). The settings of the models a seat reaches are read by
  * {@see SeatModelRules}, which does the same for them.
  */
 enum BillingSetting: string
 {
     public const GROUP = 'BILLING';
+
+    /**
+     * The plans the models of the frontier services started on when the
+     * plan of a model replaced its price class (December 2026): what each
+     * seat reached then. A model that is not named is for PRO only.
+     */
+    private const STARTING_PLAN_MODELS = [
+        'anthropic:claude-haiku-4-5-20251001' => 'CORE',
+        'anthropic:claude-haiku-5-5' => 'EDU',
+        'anthropic:claude-sonnet-5' => 'CORE',
+        'anthropic:claude-sonnet-5-5' => 'CORE',
+        'google:gemini-2.5-flash' => 'CORE',
+        'google:gemini-2.5-flash-lite' => 'EDU',
+        'google:gemini-2.5-pro' => 'CORE',
+        'google:gemini-3-flash-preview' => 'CORE',
+        'google:gemini-3.1-flash-lite' => 'CORE',
+        'google:gemini-3.1-pro-preview' => 'CORE',
+        'google:gemini-3.5-flash' => 'CORE',
+        'google:gemini-3.5-flash-lite' => 'CORE',
+        'google:gemini-3.6-flash' => 'CORE',
+        'google:gemini-3.7-flash' => 'CORE',
+        'google:gemini-3.8-flash' => 'EDU',
+        'google:gemini-4-hydrogen' => 'CORE',
+        'google:gemini-4-neon' => 'CORE',
+        'meta:muse-spark-1.3' => 'CORE',
+        'openai:gpt-6-luna' => 'EDU',
+        'openai:gpt-6-sol' => 'CORE',
+        'openai:gpt-6.1-sol' => 'CORE',
+        'openai:gpt-6.1-terra' => 'CORE',
+        'openai:gpt-6.2-sol' => 'CORE',
+        'xai:grok-4.5' => 'CORE',
+        'xai:grok-4.6' => 'CORE',
+        'xai:grok-4.7' => 'CORE',
+    ];
 
     /** Percent added to the provider cost when a usage budget is read. */
     case MARKUP_PERCENT = 'MARKUP_PERCENT';
@@ -55,20 +89,14 @@ enum BillingSetting: string
     /** Whether tax comes on top of a reload (`exclusive`) or is part of it (`inclusive`). */
     case RELOAD_TAX_BEHAVIOR = 'RELOAD_TAX_BEHAVIOR';
 
-    /** Whether a seat reaches only its model classes. Off lifts every model rule. Acts only with Stripe billing. */
+    /** Whether a seat reaches only the models of its plan. Off lifts every model rule. Acts only with Stripe billing. */
     case SEAT_MODEL_RULES = 'SEAT_MODEL_RULES';
 
-    /** The model classes a level may use: a JSON object, level code to a list of `basic`, `regular`, `frontier`. */
-    case SEAT_MODEL_CLASSES = 'SEAT_MODEL_CLASSES';
+    /** The services whose models a plan reaches only when they are assigned to it: catalog service names, comma-separated. */
+    case FRONTIER_SERVICES = 'FRONTIER_SERVICES';
 
-    /** The class of single models, whatever they cost: a JSON object, catalog key to class. */
-    case MODEL_CLASS_OVERRIDES = 'MODEL_CLASS_OVERRIDES';
-
-    /** The output price in US dollars per million tokens at or above which a model is frontier. */
-    case FRONTIER_MIN_OUT_USD = 'FRONTIER_MIN_OUT_USD';
-
-    /** The output price in US dollars per million tokens at or under which a model is basic. */
-    case BASIC_MAX_OUT_USD = 'BASIC_MAX_OUT_USD';
+    /** The lowest plan of each model of a frontier service: a JSON object, catalog key to `EDU`, `CORE`, `PRO` or `NONE`. */
+    case PLAN_MODELS = 'PLAN_MODELS';
 
     /** The chat model a level starts on: a JSON object, level code to catalog key. */
     case SEAT_DEFAULT_CHAT = 'SEAT_DEFAULT_CHAT';
@@ -77,11 +105,11 @@ enum BillingSetting: string
     public function kind(): BillingSettingKind
     {
         return match ($this) {
-            self::MARKUP_PERCENT, self::RELOAD_TRIGGER_EUR, self::FRONTIER_MIN_OUT_USD, self::BASIC_MAX_OUT_USD => BillingSettingKind::Float,
+            self::MARKUP_PERCENT, self::RELOAD_TRIGGER_EUR => BillingSettingKind::Float,
             self::PAY_FIRST, self::AUTO_RELOAD, self::SEAT_MODEL_RULES => BillingSettingKind::Bool,
             self::RELOAD_MAX_PER_PERIOD, self::RELOAD_MIN_EUR, self::RELOAD_MAX_EUR => BillingSettingKind::Int,
-            self::RELOAD_DEFAULT_EUR, self::SEAT_MODEL_CLASSES, self::MODEL_CLASS_OVERRIDES, self::SEAT_DEFAULT_CHAT => BillingSettingKind::Json,
-            self::RELOAD_TAX_BEHAVIOR => BillingSettingKind::Text,
+            self::RELOAD_DEFAULT_EUR, self::PLAN_MODELS, self::SEAT_DEFAULT_CHAT => BillingSettingKind::Json,
+            self::RELOAD_TAX_BEHAVIOR, self::FRONTIER_SERVICES => BillingSettingKind::Text,
         };
     }
 
@@ -105,11 +133,9 @@ enum BillingSetting: string
             self::RELOAD_DEFAULT_EUR => '{"EDU":10,"CORE":30,"PRO":50}',
             self::RELOAD_TAX_BEHAVIOR => 'exclusive',
             self::SEAT_MODEL_RULES => 'false',
-            // A level that is not named here may use every class.
-            self::SEAT_MODEL_CLASSES => '{"EDU":["basic"],"CORE":["basic","regular"]}',
-            self::MODEL_CLASS_OVERRIDES => '{"google:gemini-3.8-flash":"basic"}',
-            self::FRONTIER_MIN_OUT_USD => '20',
-            self::BASIC_MAX_OUT_USD => '1.0',
+            self::FRONTIER_SERVICES => 'openai,anthropic,google,meta,xai',
+            // A model of a frontier service that is not named here is for PRO only.
+            self::PLAN_MODELS => (string) json_encode(self::STARTING_PLAN_MODELS, \JSON_UNESCAPED_SLASHES),
             // A level that is not named here starts on the default of the installation.
             self::SEAT_DEFAULT_CHAT => '{"EDU":"groq:openai/gpt-oss-120b:chat"}',
         };

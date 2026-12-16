@@ -28,12 +28,13 @@ use Psr\Log\NullLogger;
 
 /**
  * A chat call that names no model runs on the model the provider picks by
- * itself. For an account on a seat with model classes the seat is asked
+ * itself. For an account on a seat (EDU, CORE or PRO) the seat is asked
  * about that model before the call, at the one place every such call
  * passes: the pipeline of the facade.
  *
- * The provider here is an object of this test that counts its calls.
- * Nothing leaves the process.
+ * The provider here is an object of this test that counts its calls. Its
+ * service is a frontier service, and its model is for PRO only unless a
+ * test gives it a plan. Nothing leaves the process.
  */
 final class SeatModelHookTest extends TestCase
 {
@@ -42,8 +43,9 @@ final class SeatModelHookTest extends TestCase
     private const EDU = 7;
     private const CORE = 8;
     private const PRO = 9;
+    private const TEAM = 10;
 
-    private const LEVELS = [self::EDU => 'EDU', self::CORE => 'CORE', self::PRO => 'PRO'];
+    private const LEVELS = [self::EDU => 'EDU', self::CORE => 'CORE', self::PRO => 'PRO', self::TEAM => 'TEAM'];
 
     /** @return iterable<string, array{array<string, mixed>}> */
     public static function callsWithoutAModel(): iterable
@@ -59,7 +61,7 @@ final class SeatModelHookTest extends TestCase
     #[DataProvider('callsWithoutAModel')]
     public function testACallWithoutAModelIsStoppedBeforeTheProviderWhenTheSeatDoesNotReachItsModel(array $options): void
     {
-        // The model of the house has no row, so it is regular: above an EDU seat.
+        // The model of the house has no row and the setting names no plan for it, so it is for PRO only: above an EDU seat.
         $facade = $this->facadeWithTheSeatStop($this->seatModelPolicy(levels: self::LEVELS));
 
         foreach (['chat', 'chatStream'] as $path) {
@@ -85,12 +87,12 @@ final class SeatModelHookTest extends TestCase
 
     public function testTheModelOfTheProviderAnswersWhenTheSeatReachesIt(): void
     {
-        // Regular is inside a CORE seat.
-        $core = $this->facadeWithTheSeatStop($this->seatModelPolicy(levels: self::LEVELS));
-        self::assertSame(self::HOUSE_MODEL, $core->chat('Hello', self::CORE)['model']);
+        // A model the setting does not name is inside a PRO seat.
+        $pro = $this->facadeWithTheSeatStop($this->seatModelPolicy(levels: self::LEVELS));
+        self::assertSame(self::HOUSE_MODEL, $pro->chat('Hello', self::PRO)['model']);
 
-        // With a basic chat row the model of the house is inside an EDU seat too.
-        $edu = $this->facadeWithTheSeatStop($this->seatModelPolicy(levels: self::LEVELS), ['house:house-model' => 0.5]);
+        // Given to EDU, the model of the house is inside an EDU seat too.
+        $edu = $this->facadeWithTheSeatStop($this->seatModelPolicy(stored: self::houseModelIn('EDU'), levels: self::LEVELS), ['house:house-model']);
         self::assertSame(self::HOUSE_MODEL, $edu->chat('Hello', self::EDU)['model']);
         $edu->chatStream('Hello', static function (): void {
         }, self::EDU);
@@ -100,17 +102,45 @@ final class SeatModelHookTest extends TestCase
         self::assertSame(3, $this->usageRecords, 'metered as before');
     }
 
-    public function testAFrontierRowOfTheModelOfTheProviderStopsACoreSeatToo(): void
+    public function testAChatRowOfAModelTheSettingDoesNotNameStopsACoreSeatToo(): void
     {
-        $facade = $this->facadeWithTheSeatStop($this->seatModelPolicy(levels: self::LEVELS), ['house:house-model' => 25.0]);
+        $facade = $this->facadeWithTheSeatStop($this->seatModelPolicy(levels: self::LEVELS), ['house:house-model']);
 
         try {
             $facade->chat('Hello', self::CORE);
             self::fail('The provider answered.');
         } catch (AiCallRefusedException) {
         }
-        self::assertSame(self::HOUSE_MODEL, $facade->chat('Hello', self::PRO)['model'], 'a plan without a limit is not asked');
+        self::assertSame(self::HOUSE_MODEL, $facade->chat('Hello', self::PRO)['model'], 'a PRO seat reaches it');
         self::assertSame(1, $this->providerCalls);
+    }
+
+    public function testAModelNoPlanOffersStopsEverySeat(): void
+    {
+        $facade = $this->facadeWithTheSeatStop($this->seatModelPolicy(stored: self::houseModelIn('NONE'), levels: self::LEVELS), ['house:house-model']);
+
+        foreach ([self::EDU, self::CORE, self::PRO] as $userId) {
+            try {
+                $facade->chat('Hello', $userId);
+                self::fail('The provider answered account '.$userId.'.');
+            } catch (AiCallRefusedException $stopped) {
+                self::assertInstanceOf(NoModelInPlanException::class, $stopped->getPrevious());
+            }
+        }
+        self::assertSame(self::HOUSE_MODEL, $facade->chat('Hello', self::TEAM)['model'], 'a level without a limit is not asked');
+        self::assertSame(1, $this->providerCalls);
+    }
+
+    public function testTheModelOfAProviderOfAnotherServiceAnswersEverySeat(): void
+    {
+        // The house is no frontier service here, so every plan reaches its models.
+        $facade = $this->facadeWithTheSeatStop($this->seatModelPolicy(stored: [BillingSetting::FRONTIER_SERVICES->value => 'lab'], levels: self::LEVELS));
+
+        foreach ([self::EDU, self::CORE, self::PRO] as $userId) {
+            self::assertSame(self::HOUSE_MODEL, $facade->chat('Hello', $userId)['model']);
+        }
+        self::assertSame(3, $this->providerCalls);
+        self::assertSame(['ok', 'ok', 'ok'], $this->outcomes);
     }
 
     public function testACallThatNamesItsModelIsNotAskedHere(): void
@@ -135,14 +165,14 @@ final class SeatModelHookTest extends TestCase
     }
 
     /** @return iterable<string, array{AiCapability}> */
-    public static function capabilitiesWithoutAClass(): iterable
+    public static function capabilitiesWithoutAPlan(): iterable
     {
         foreach ([AiCapability::Embed, AiCapability::Image, AiCapability::Transcribe, AiCapability::Synthesize, AiCapability::VideoStart, AiCapability::Vision, AiCapability::Passthrough] as $capability) {
             yield $capability->value => [$capability];
         }
     }
 
-    #[DataProvider('capabilitiesWithoutAClass')]
+    #[DataProvider('capabilitiesWithoutAPlan')]
     public function testAnyOtherKindOfCallPassesUnchanged(AiCapability $capability): void
     {
         $users = $this->createMock(UserRepository::class);
@@ -174,7 +204,7 @@ final class SeatModelHookTest extends TestCase
     {
         yield 'the switch is off' => [[BillingSetting::SEAT_MODEL_RULES->value => 'false'], true, self::EDU];
         yield 'no Stripe billing' => [[], false, self::EDU];
-        yield 'a level without a limit' => [[], true, self::PRO];
+        yield 'a level without a limit' => [[], true, self::TEAM];
         yield 'a caller without an account' => [[], true, null];
     }
 
@@ -208,6 +238,16 @@ final class SeatModelHookTest extends TestCase
         $call = $this->call(AiCapability::Chat, self::EDU, []);
 
         self::assertSame($call, $hook->before($call));
+    }
+
+    /**
+     * The stored plan setting that gives the model of the house a plan.
+     *
+     * @return array<string, string>
+     */
+    private static function houseModelIn(string $plan): array
+    {
+        return [BillingSetting::PLAN_MODELS->value => (string) json_encode(['house:house-model' => $plan])];
     }
 
     /**
