@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Document;
 
+use App\Entity\Chat;
 use App\Entity\DocumentRevision;
 use App\Entity\File;
 use App\Entity\Message;
@@ -295,6 +296,67 @@ final class DocumentEditCoordinatorTest extends TestCase
         self::assertNull($method->invoke($coordinator, 'erzähl mir was über Synaplan'));
     }
 
+    /**
+     * A tool may open stored files of the person who asked. A widget visitor
+     * writes under the account of the widget's owner and gets none of them.
+     */
+    #[DataProvider('peopleWhoAsk')]
+    public function testTheToolsGetTheFilesOfThePersonWhoAsked(string $messageType, string $chatSource, int $userId, ?int $expected): void
+    {
+        $message = $this->wordRequest();
+        $message->setUserId($userId);
+        $message->setMessageType($messageType);
+        $message->setChat((new Chat())->setSource($chatSource));
+        $owners = [];
+        $loop = $this->createMock(ChatToolLoop::class);
+        $loop->expects(self::exactly(2))->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session) use (&$owners): ChatToolLoopResult {
+            unset($messages);
+            $owners[] = $session->filesOwnerId;
+
+            return new ChatToolLoopResult('Nothing to change.', $session);
+        });
+        $importer = $this->createStub(DocumentImporter::class);
+        $importer->method('import')->willReturn(['model' => new WordModel(), 'report' => new ImportFidelityReport()]);
+        $file = (new File())->setUserId($userId)->setFileName('plan.docx')->setFileType('docx')->setFilePath('2/plan.docx');
+
+        $coordinator = $this->storingNothing($loop, $importer);
+        $coordinator->run([], $message, []);
+        $coordinator->editCopy($file, $message, [], []);
+
+        self::assertSame([$expected, $expected], $owners);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, int, ?int}>
+     */
+    public static function peopleWhoAsk(): iterable
+    {
+        yield 'a signed-in person' => ['WEB', 'web', 2, 2];
+        yield 'a widget visitor by the message' => ['WDGT', 'web', 2, null];
+        yield 'a widget visitor by the chat' => ['WEB', 'widget', 2, null];
+        yield 'no account' => ['WEB', 'web', 0, null];
+    }
+
+    /** The number on the message says how many files came along. It is not the id of one. */
+    public function testOnlyAFileOfTheMessageIsOpened(): void
+    {
+        $files = $this->createMock(FileRepository::class);
+        $files->expects(self::never())->method('find');
+        $message = $this->wordRequest();
+        $message->setFile(2);
+        $message->addFile((new File())->setUserId(2)->setFileName('a.png')->setFileType('png')->setFilePath('2/a.png'));
+        $loop = $this->createMock(ChatToolLoop::class);
+        $loop->expects(self::once())->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session): ChatToolLoopResult {
+            unset($messages);
+            self::assertNull($session->fileId);
+            self::assertSame([], $session->word()?->blocks);
+
+            return new ChatToolLoopResult('Nothing to change.', $session);
+        });
+
+        self::assertNotNull($this->storingNothing($loop, files: $files)->run([], $message, []));
+    }
+
     public function testAFileOfAnotherAccountIsNotOpened(): void
     {
         $loop = $this->createMock(ChatToolLoop::class);
@@ -421,7 +483,12 @@ final class DocumentEditCoordinatorTest extends TestCase
         $loop = $this->createStub(ChatToolLoop::class);
         $loop->method('run')->willReturnCallback(static function (array $messages, DocumentSession $session) use ($block, $body, $note): ChatToolLoopResult {
             unset($messages);
-            $session->record((new InsertBlockTool())->execute($session, $block));
+            if (WordBlock::TYPE_IMAGE === $block['type']) {
+                $session->word()->blocks[] = new WordBlock('img', WordBlock::TYPE_IMAGE, ['path' => $block['path']]);
+                $session->record(DocumentToolResult::ok('Image block added', 'processing.documentStepInsertImage'));
+            } else {
+                $session->record((new InsertBlockTool())->execute($session, $block));
+            }
 
             return new ChatToolLoopResult((string) json_encode(['BFILEPATH' => 'berlin.docx', 'BFILETEXT' => $body, 'BSUMMARY' => $note, 'BEXPORT' => null]), $session);
         });
@@ -576,7 +643,7 @@ final class DocumentEditCoordinatorTest extends TestCase
     }
 
     /** A coordinator that fails the test when it renders or records a document. */
-    private function storingNothing(ChatToolLoop $loop, ?DocumentImporter $importer = null): DocumentEditCoordinator
+    private function storingNothing(ChatToolLoop $loop, ?DocumentImporter $importer = null, ?FileRepository $files = null): DocumentEditCoordinator
     {
         $renderer = $this->createMock(DocumentRenderer::class);
         $renderer->expects(self::never())->method('render');
@@ -591,7 +658,7 @@ final class DocumentEditCoordinatorTest extends TestCase
             $this->createStub(DocumentModelSerializer::class),
             $renderer,
             new DocumentTextProjector(),
-            $this->createStub(FileRepository::class),
+            $files ?? $this->createStub(FileRepository::class),
             new UserUploadPathBuilder(),
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),

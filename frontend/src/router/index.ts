@@ -110,7 +110,13 @@ const router = createRouter({
       path: '/register',
       name: 'register',
       component: () => import('@/views/RegisterView.vue'),
-      meta: { requiresAuth: false, public: true, titleKey: 'pageTitles.register', i18n: ['auth'] },
+      // The plan cards print the plan lines of the settings namespace.
+      meta: {
+        requiresAuth: false,
+        public: true,
+        titleKey: 'pageTitles.register',
+        i18n: ['auth', 'settings'],
+      },
     },
     ...payFirstRoutes,
     ...codeSignupRoutes,
