@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\AI\Provider;
 
 use App\AI\Catalog\Attribute\AsAiProvider;
+use App\AI\Catalog\InlineImageRule;
 use App\AI\Catalog\ModelListing;
 use App\AI\Catalog\ProviderBranding;
 use App\AI\Catalog\ProviderCapability;
@@ -27,6 +28,7 @@ use App\AI\Provider\Hetzner\HetznerReasoning;
 use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\AI\StructuredOutput\StructuredOutputDialect;
 use App\AI\StructuredOutput\StructuredOutputTranslator;
+use App\AI\Vision\VisionReply;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -106,6 +108,8 @@ class HetznerProvider extends AbstractChatCompletionsCloudProvider implements Em
                 // Tool use is the row's `tool_use` feature.
                 catalogToolUse: false,
                 reasoning: ReasoningLadder::prefixes(HetznerReasoning::LEVELS),
+                // The public API refuses an image link before the call.
+                inlineImages: InlineImageRule::DataUrlsOnly,
             ),
             // The strong model answers; the fast one reads images and writes
             // the routing summaries. Sort, plan, tools and analyze need a
@@ -196,6 +200,30 @@ class HetznerProvider extends AbstractChatCompletionsCloudProvider implements Em
         }
 
         return $result;
+    }
+
+    /**
+     * Image reading is a default binding (PIC2TEXT), so its failures get the
+     * same Hetzner reading as chat: a spending cap is not a rate limit.
+     */
+    public function explainImageMetered(string $imageUrl, string $prompt = '', array $options = []): VisionReply
+    {
+        try {
+            return parent::explainImageMetered($imageUrl, $prompt, $options);
+        } catch (ProviderException $e) {
+            $model = $this->modelOf($options);
+
+            throw HetznerFailure::translate($e, '' !== $model ? $model : self::DEFAULT_FAST_MODEL);
+        }
+    }
+
+    public function compareImages(string $imageUrl1, string $imageUrl2): array
+    {
+        try {
+            return parent::compareImages($imageUrl1, $imageUrl2);
+        } catch (ProviderException $e) {
+            throw HetznerFailure::translate($e, self::DEFAULT_FAST_MODEL);
+        }
     }
 
     public function embed(string $text, array $options = []): array

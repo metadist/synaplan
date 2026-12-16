@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\AI\Provider;
 
+use App\AI\Catalog\InlineImageRule;
 use App\AI\Catalog\ModelListing;
 use App\AI\Catalog\ProviderCapability;
 use App\AI\Catalog\ProviderCatalog;
@@ -42,6 +43,7 @@ final class HetznerProviderTest extends TestCase
         self::assertSame('circle-flags:eu', $descriptor->branding->flag);
         self::assertSame('hetzner', $descriptor->branding->helpKey);
         self::assertSame(1024, $provider->getDimensions('BAAI/bge-m3'));
+        self::assertSame(InlineImageRule::DataUrlsOnly, $descriptor->dialects->inlineImages, 'the public API refuses an image link before the call');
     }
 
     public function testTheTokenIsCheckedAgainstTheModelListThatNeedsIt(): void

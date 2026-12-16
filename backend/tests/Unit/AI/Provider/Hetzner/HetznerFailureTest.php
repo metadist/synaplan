@@ -9,6 +9,8 @@ use App\AI\Exception\ChatFailureReason;
 use App\AI\Exception\ProviderException;
 use App\AI\Provider\Hetzner\HetznerFailure;
 use GuzzleHttp\Psr7\Response;
+use OpenAI\Exceptions\ErrorException;
+use OpenAI\Exceptions\RateLimitException;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -135,18 +137,36 @@ final class HetznerFailureTest extends TestCase
         self::assertSame(502, HetznerFailure::silentStream($http, 'https://inference.hetzner.com/v1/models', 'fake-key', self::MODEL)->getUpstreamStatus());
     }
 
+    public function testAForbiddenTokenIsABadToken(): void
+    {
+        $error = HetznerFailure::translate($this->wrapped(new Response(403, [], 'forbidden')), self::MODEL);
+
+        self::assertSame(HetznerFailure::CODE_BAD_TOKEN, $error->getContext()['error_code'] ?? null);
+        self::assertSame(ChatFailureReason::AuthFailed, $this->classify($error));
+    }
+
+    public function testAPrivateResponseOfAnotherExceptionIsNotRead(): void
+    {
+        $other = new class(new Response(429, [], 'token limit exceeded')) extends \RuntimeException {
+            public function __construct(private readonly ResponseInterface $response)
+            {
+                parent::__construct('other client error: '.$this->response->getStatusCode());
+            }
+        };
+        $error = new ProviderException('Hetzner API error', 'hetzner', null, 0, $other);
+
+        self::assertSame($error, HetznerFailure::translate($error, self::MODEL));
+    }
+
     /**
      * The openai-php exceptions keep the PSR response in a public
      * `$response`; the chat wrapper puts them behind a ProviderException.
      */
     private function wrapped(ResponseInterface $response): ProviderException
     {
-        $sdk = new class($response) extends \RuntimeException {
-            public function __construct(public readonly ResponseInterface $response)
-            {
-                parent::__construct('upstream error');
-            }
-        };
+        $sdk = 429 === $response->getStatusCode()
+            ? new RateLimitException($response)
+            : new ErrorException('upstream error', $response);
 
         return new ProviderException('Hetzner API error: upstream error', 'hetzner', null, 0, $sdk);
     }

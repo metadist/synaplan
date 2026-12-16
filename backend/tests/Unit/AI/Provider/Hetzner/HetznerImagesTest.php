@@ -41,11 +41,34 @@ final class HetznerImagesTest extends TestCase
     }
 
     #[DataProvider('refusedFormats')]
-    public function testAFormatHetznerCannotReadIsNamedBeforeTheCall(string $url): void
+    public function testAnImageThatCannotBeConvertedIsNamedBeforeTheCall(string $url): void
     {
-        $this->expectException(ProviderException::class);
-        $this->expectExceptionMessage('PNG, JPEG, GIF and WebP');
-        HetznerImages::inlineUrl($url);
+        try {
+            HetznerImages::inlineUrl($url);
+            self::fail('expected a provider exception');
+        } catch (ProviderException $e) {
+            self::assertSame(400, $e->getUpstreamStatus());
+            self::assertStringContainsString('PNG, JPEG, GIF or WebP', $e->getMessage());
+        }
+    }
+
+    public function testAnotherRasterFormatIsConvertedToPng(): void
+    {
+        if (!extension_loaded('imagick')) {
+            self::markTestSkipped('Imagick is not loaded.');
+        }
+        $bmp = new \Imagick();
+        $bmp->newImage(2, 2, new \ImagickPixel('red'));
+        $bmp->setImageFormat('bmp');
+        $url = 'data:image/bmp;base64,'.base64_encode($bmp->getImageBlob());
+
+        $messages = [['role' => 'user', 'content' => [
+            ['type' => 'image_url', 'image_url' => ['url' => $url, 'detail' => 'high']],
+        ]]];
+        $converted = HetznerImages::inlineOnly($messages)[0]['content'][0]['image_url'];
+
+        self::assertStringStartsWith('data:image/png;base64,', $converted['url']);
+        self::assertSame('high', $converted['detail']);
     }
 
     /**

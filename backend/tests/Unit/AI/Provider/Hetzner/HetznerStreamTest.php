@@ -84,6 +84,19 @@ final class HetznerStreamTest extends TestCase
         return new HetznerProvider(new NullLogger(), apiKey: 'fake-key', http: $http);
     }
 
+    public function testImageReadingNamesTheSpendingCap(): void
+    {
+        $http = new MockHttpClient(new MockResponse('ResourceExhausted - token limit exceeded', ['http_code' => 429, 'response_headers' => ['Content-Type' => 'text/plain']]));
+
+        try {
+            $this->provider($http)->explainImageMetered('data:image/png;base64,iVBORw0KGgo=');
+            self::fail('expected a provider exception');
+        } catch (ProviderException $e) {
+            self::assertSame(HetznerFailure::CODE_SPENDING_CAP, $e->getContext()['error_code'] ?? null);
+            self::assertSame('zai-org/GLM-5.3-Flash', $e->getContext()['model'] ?? null);
+        }
+    }
+
     private function failureOf(HetznerProvider $provider, string $model): ProviderException
     {
         $events = [];

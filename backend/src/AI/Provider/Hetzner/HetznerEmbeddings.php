@@ -6,6 +6,7 @@ namespace App\AI\Provider\Hetzner;
 
 use App\AI\Exception\ProviderException;
 use App\AI\Provider\HetznerProvider;
+use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
@@ -78,16 +79,24 @@ final class HetznerEmbeddings
      */
     private function request(string $key, string $model, array $batch): array
     {
-        $response = $this->http->request('POST', $this->url, [
-            'headers' => ['Authorization' => 'Bearer '.$key],
-            'json' => ['model' => $model, 'input' => 1 === count($batch) ? $batch[0] : $batch, 'encoding_format' => 'float'],
-        ]);
-        $status = $response->getStatusCode();
-        if ($status < 400) {
-            return $response->toArray(false);
+        try {
+            $response = $this->http->request('POST', $this->url, [
+                'headers' => ['Authorization' => 'Bearer '.$key],
+                'json' => ['model' => $model, 'input' => 1 === count($batch) ? $batch[0] : $batch, 'encoding_format' => 'float'],
+            ]);
+            $status = $response->getStatusCode();
+            if ($status < 400) {
+                return $response->toArray(false);
+            }
+            $body = substr($response->getContent(false), 0, ProviderException::TEXT_EXCERPT_CHARS);
+            $retryAfter = $this->retryAfter($response);
+        } catch (ExceptionInterface $e) {
+            throw HetznerFailure::unreachable($e);
         }
 
-        throw $this->failure($status, strtolower($response->getContent(false)), $model, $this->retryAfter($response));
+        $fallback = new ProviderException(sprintf('Hetzner embedding error (HTTP %d).', $status), HetznerProvider::PROVIDER_NAME, ['status_code' => $status], $status);
+
+        throw HetznerFailure::fromStatus($status, $body, $model, $retryAfter, null) ?? $fallback;
     }
 
     private function retryAfter(ResponseInterface $response): ?int
@@ -95,41 +104,5 @@ final class HetznerEmbeddings
         $value = trim($response->getHeaders(false)['retry-after'][0] ?? '');
 
         return ctype_digit($value) ? (int) $value : null;
-    }
-
-    private function failure(int $status, string $content, string $model, ?int $retryAfter): ProviderException
-    {
-        return match (true) {
-            429 === $status && str_contains($content, 'token limit') => new ProviderException(
-                'The monthly spending cap of the Hetzner Inference token is reached. An administrator can raise it in the Hetzner Console.',
-                HetznerProvider::PROVIDER_NAME,
-                ['error_code' => HetznerFailure::CODE_SPENDING_CAP, 'status_code' => 429],
-                429,
-            ),
-            429 === $status => new ProviderException(
-                'Hetzner is receiving too many requests for this model right now (100 per minute per token). Try again in a moment.',
-                HetznerProvider::PROVIDER_NAME,
-                ['error_code' => HetznerFailure::CODE_RATE_LIMIT, 'status_code' => 429] + (null === $retryAfter ? [] : ['retry_after' => $retryAfter]),
-                429,
-            ),
-            401 === $status && str_contains($content, 'inference error') => new ProviderException(
-                sprintf('Hetzner does not offer the embedding model "%s".', $model),
-                HetznerProvider::PROVIDER_NAME,
-                ['error_code' => HetznerFailure::CODE_UNKNOWN_MODEL, 'requested_model' => $model, 'status_code' => 404],
-                404,
-            ),
-            401 === $status || 403 === $status => new ProviderException(
-                HetznerFailure::BAD_TOKEN_MESSAGE,
-                HetznerProvider::PROVIDER_NAME,
-                ['error_code' => HetznerFailure::CODE_BAD_TOKEN, 'status_code' => 401],
-                401,
-            ),
-            default => new ProviderException(
-                sprintf('Hetzner embedding error (HTTP %d).', $status),
-                HetznerProvider::PROVIDER_NAME,
-                ['status_code' => $status],
-                $status,
-            ),
-        };
     }
 }

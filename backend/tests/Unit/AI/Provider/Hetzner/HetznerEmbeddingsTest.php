@@ -125,6 +125,27 @@ final class HetznerEmbeddingsTest extends TestCase
         }
     }
 
+    public function testANetworkErrorIsAProviderFailure(): void
+    {
+        $http = new MockHttpClient(new MockResponse('', ['error' => 'Could not resolve host']));
+
+        try {
+            $this->embeddings($http)->embed('fake-key', 'BAAI/bge-m3', ['x']);
+            self::fail('expected a provider exception');
+        } catch (ProviderException $e) {
+            self::assertSame(502, $e->getUpstreamStatus());
+            self::assertStringNotContainsString('fake-key', $e->getMessage());
+        }
+    }
+
+    public function testAnAnswerThatIsNotJsonIsAProviderFailure(): void
+    {
+        $http = new MockHttpClient(new MockResponse('<html>gateway</html>', ['response_headers' => ['Content-Type' => 'text/html']]));
+
+        $this->expectException(ProviderException::class);
+        $this->embeddings($http)->embed('fake-key', 'BAAI/bge-m3', ['x']);
+    }
+
     public function testAShortAnswerIsAnError(): void
     {
         $http = new MockHttpClient($this->ok([[0, [1.0]]], 2));

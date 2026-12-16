@@ -494,8 +494,9 @@ model (`SUMMARIZE`). Sorting, planning, tools and analysis stay with the
 provider that has them. The search index (`VECTORIZE`) is not changed:
 switching it to Hetzner's BGE M3 means indexing the files again. Every
 request sends a reasoning level the model lists, so GLM does not fall back to
-its most expensive level. Images go up inline (PNG, JPEG, GIF, WebP); Hetzner
-reads no image links. Docs: [docs.hetzner.com/ai/inference-api](https://docs.hetzner.com/ai/inference-api/).
+its most expensive level. Images go up inline: PNG, JPEG, GIF and WebP as
+they are, other raster formats such as HEIC converted to PNG first. Hetzner
+reads no image links, so the API refuses one before the call. Docs: [docs.hetzner.com/ai/inference-api](https://docs.hetzner.com/ai/inference-api/).
 
 ### OpenRouter
 
