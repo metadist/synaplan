@@ -87,4 +87,40 @@ describe('SubjectPicker', () => {
       vi.useRealTimers()
     }
   })
+
+  it('keeps focus on the field, with the list closed, after a suggestion is picked', async () => {
+    vi.mocked(iamApi.searchSubjects).mockResolvedValue({
+      subjects: [{ type: 'group', id: 3, name: 'Finance', pinned: false }],
+      personScope: 'shared-group',
+    })
+    vi.useFakeTimers()
+    try {
+      const wrapper = mount(SubjectPicker, {
+        attachTo: document.body,
+        props: { modelValue: null, active: true },
+      })
+      await wrapper.get('[data-testid="input-iam-subject-search"]').trigger('focus')
+      await vi.advanceTimersByTimeAsync(250)
+      await flushPromises()
+
+      const suggestion = wrapper.get('[data-testid="btn-iam-subject-group-3"]')
+      ;(suggestion.element as HTMLElement).focus()
+      await suggestion.trigger('click')
+
+      expect(document.activeElement).toBe(
+        wrapper.get('[data-testid="input-iam-subject-search"]').element
+      )
+      expect(wrapper.find('[data-testid="list-iam-subjects"]').exists()).toBe(false)
+      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([
+        { type: 'group', id: 3, name: 'Finance', pinned: false },
+      ])
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+      vi.mocked(iamApi.searchSubjects).mockResolvedValue({
+        subjects: [],
+        personScope: 'shared-group',
+      })
+    }
+  })
 })

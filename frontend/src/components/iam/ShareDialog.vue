@@ -8,13 +8,15 @@
         @click.self="close"
       >
         <div
+          ref="panel"
           class="modal-panel surface-elevated w-full max-w-lg p-6 overflow-y-auto scroll-thin"
           role="dialog"
           aria-modal="true"
+          :aria-labelledby="titleId"
         >
           <div class="flex items-start justify-between gap-3 mb-1">
             <div class="min-w-0">
-              <h2 class="text-lg font-semibold txt-primary">
+              <h2 :id="titleId" class="text-lg font-semibold txt-primary">
                 {{ $t('iam.dialog.title', { name: resourceName }) }}
               </h2>
               <p class="text-sm txt-secondary mt-0.5" data-testid="iam-share-owner">
@@ -26,6 +28,7 @@
               </p>
             </div>
             <button
+              ref="closeButton"
               type="button"
               class="icon-ghost shrink-0"
               data-testid="btn-iam-share-close"
@@ -167,9 +170,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, toRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDialog } from '@/composables/useDialog'
+import { useModalFocus } from '@/composables/useModalFocus'
 import { useNotification } from '@/composables/useNotification'
 import { iamApi, type IamShare, type IamSubject } from '@/services/api/iamApi'
 import { ApiError } from '@/services/api/httpClient'
@@ -214,6 +218,10 @@ const loadError = ref(false)
 const blocked = ref(false)
 const highlightedShareKey = ref('')
 const picker = ref<{ resetQuery: () => void } | null>(null)
+const panel = ref<HTMLElement | null>(null)
+const closeButton = ref<HTMLButtonElement | null>(null)
+const confirmingRemove = ref(false)
+const titleId = useId()
 let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
 const allowedPermissions = computed(() => [...SHARE_PERMISSIONS[props.kind]])
@@ -260,6 +268,20 @@ watch(
 )
 
 const close = () => emit('close')
+
+// The remove confirmation opens on top and owns the keyboard while it is open.
+useModalFocus(panel, toRef(props, 'isOpen'), close, { paused: () => confirmingRemove.value })
+
+watch(
+  () => props.isOpen,
+  async (isOpen) => {
+    if (!isOpen) return
+    await nextTick()
+    // The close button, not the search field: focusing the field opens the
+    // suggestion list over the explanation lines.
+    closeButton.value?.focus()
+  }
+)
 
 const subjectLabel = (item: IamSubject) => {
   if (item.type === 'everyone') return t('iam.everyone')
@@ -319,10 +341,13 @@ const changePermission = async (row: IamShare, next: string) => {
 }
 
 const remove = async (row: IamShare) => {
+  confirmingRemove.value = true
   const ok = await confirm({
     title: t('iam.dialog.removeTitle'),
     message: t(shareRemoveConfirmKey(props.kind), { name: rowLabel(row) }),
     danger: true,
+  }).finally(() => {
+    confirmingRemove.value = false
   })
   if (!ok) return
   try {
