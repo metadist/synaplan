@@ -476,6 +476,7 @@
           <KnowledgeSources
             v-if="role === 'assistant' && ragSources && ragSources.length > 0"
             :sources="ragSources"
+            :answer="answerText"
           />
 
           <!-- Web Search Results Carousel (AFTER content) -->
@@ -2118,6 +2119,14 @@ const showModelDetails = (modelType?: 'chat' | 'sorting' | 'audio' | 'voice') =>
     router.push('/ai/models')
   }
 }
+
+// The answer text, so the source list can show what it cites first.
+const answerText = computed(() =>
+  props.parts
+    .filter((p) => p.type === 'text')
+    .map((p) => p.content || '')
+    .join('\n')
+)
 
 // Handle retry for rate-limited messages
 const handleRetry = () => {

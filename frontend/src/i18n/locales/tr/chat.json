@@ -1178,7 +1178,9 @@
     "hidePassage": "Pasajı gizle",
     "openInLibrary": "Kitaplıkta aç",
     "lines": "Satırlar {start}–{end}",
-    "unavailable": "Bu pasaj açılamadı."
+    "unavailable": "Bu pasaj açılamadı.",
+    "showOthers": "1 kaynak daha | {count} kaynak daha",
+    "hideOthers": "Diğer kaynakları gizle"
   },
   "savedPrompts": {
     "title": "Kısayollar",

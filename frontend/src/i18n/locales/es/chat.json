@@ -1178,7 +1178,9 @@
     "hidePassage": "Ocultar el pasaje",
     "openInLibrary": "Abrir en la biblioteca",
     "lines": "Líneas {start}–{end}",
-    "unavailable": "No se pudo abrir este pasaje."
+    "unavailable": "No se pudo abrir este pasaje.",
+    "showOthers": "1 fuente más | {count} fuentes más",
+    "hideOthers": "Ocultar las demás fuentes"
   },
   "savedPrompts": {
     "title": "Atajos",

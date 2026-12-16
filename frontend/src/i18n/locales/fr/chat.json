@@ -1237,7 +1237,9 @@
     "hidePassage": "Masquer le passage",
     "openInLibrary": "Ouvrir dans la bibliothèque",
     "lines": "Lignes {start}–{end}",
-    "unavailable": "Ce passage n’a pas pu être ouvert."
+    "unavailable": "Ce passage n’a pas pu être ouvert.",
+    "showOthers": "1 autre source | {count} autres sources",
+    "hideOthers": "Masquer les autres sources"
   },
   "savedPrompts": {
     "title": "Raccourcis",
