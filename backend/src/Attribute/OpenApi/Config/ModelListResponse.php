@@ -47,7 +47,7 @@ final class ModelListResponse extends OA\Response
                     new OA\Property(
                         property: 'lockedChat',
                         type: 'array',
-                        description: 'Chat models the plan of this account does not include and a plan on sale does, each with the plan that would open it, so the picker can show them locked. Empty unless the installation holds its seats to the models of their plan (BILLING.SEAT_MODEL_RULES with Stripe billing on). A model the group allow-list leaves out is not listed.',
+                        description: 'Chat models the plan of this account does not include and a plan this client sells or a plan on sale does, each with the plan that would open it, so the picker can show them locked. Empty unless the installation holds its seats to the models of their plan (BILLING.SEAT_MODEL_RULES with Stripe billing on). A model the group allow-list leaves out is not listed.',
                         items: new OA\Items(
                             required: ['id', 'name', 'service', 'providerId', 'availableOn', 'purchasable'],
                             properties: [

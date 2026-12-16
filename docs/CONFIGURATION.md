@@ -1317,8 +1317,8 @@ the app the plans with a store product, and the app sells nothing to an
 account Stripe or a partner bills. When that page sells no plan that
 includes the model, the row names the lowest plan on sale that does,
 without a link (`purchasable` is false). A model the group's
-allowed-models list leaves out, and a model no plan on sale includes, is
-not shown.
+allowed-models list leaves out, and a model that neither a plan of that
+page nor a plan on sale includes, is not shown.
 
 An installation can hold no usable chat model in the plan of a seat: an EDU
 seat where no model of an open service and no model assigned to EDU has a

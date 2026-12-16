@@ -151,6 +151,8 @@ final class GroupPolicySeatLockedRowsTest extends TestCase
         self::assertSame([
             self::CORE_MODEL => ['Legacy Pro', true],
             self::PRO_MODEL => ['Legacy Pro', true],
+            // Legacy Pro is no seat and reaches every model, the one offered to no seat too.
+            self::NO_PLAN_MODEL => ['Legacy Pro', true],
         ], $this->entriesFor(self::EDU_ACCOUNT, $inTheApp));
     }
 
@@ -169,6 +171,20 @@ final class GroupPolicySeatLockedRowsTest extends TestCase
         ], $this->entriesFor(self::EDU_ACCOUNT, static fn (): array => ['CORE']));
     }
 
+    public function testARowThatOnlyAPlanOfTheCallerIncludesIsShown(): void
+    {
+        // Stripe sells EDU only; the app sells Legacy Pro, which reaches every model.
+        $policy = $this->seatModelPolicy(levels: self::LEVELS, forSale: ['EDU']);
+        $service = $this->service(policy: $policy);
+
+        self::assertSame([
+            self::CORE_MODEL => ['Legacy Pro', true],
+            self::PRO_MODEL => ['Legacy Pro', true],
+            self::NO_PLAN_MODEL => ['Legacy Pro', true],
+        ], $this->entriesFor(self::EDU_ACCOUNT, static fn (): array => ['LPRO'], $service));
+        self::assertSame([], $this->entriesFor(self::EDU_ACCOUNT, static fn (): array => [], $service), 'neither the caller nor Stripe sells a plan that opens them');
+    }
+
     public function testThePlansOfTheCallerAreReadOnceAndOnlyWhenARowIsLocked(): void
     {
         $reads = 0;
@@ -180,10 +196,10 @@ final class GroupPolicySeatLockedRowsTest extends TestCase
         $service = $this->service();
 
         $service->seatLockedRows(self::EDU_ACCOUNT, $this->rows(), 'CHAT', $plansToBuy);
-        self::assertSame(1, $reads, 'two locked rows, one read');
+        self::assertSame(1, $reads, 'three refused rows, one read');
 
-        $service->seatLockedRows(self::PRO_ACCOUNT, $this->rows(), 'CHAT', $plansToBuy);
-        self::assertSame(1, $reads, 'nothing locked, nothing read');
+        $service->seatLockedRows(self::TEAM_ACCOUNT, $this->rows(), 'CHAT', $plansToBuy);
+        self::assertSame(1, $reads, 'a level that is no seat reaches every row: nothing read');
     }
 
     public function testTheListTheSeatReachesIsUnchanged(): void
@@ -211,10 +227,10 @@ final class GroupPolicySeatLockedRowsTest extends TestCase
      *
      * @return array<string, array{string, bool}> provider id → the plan the row names, and whether the caller can buy it
      */
-    private function entriesFor(int $userId, ?\Closure $plansToBuy): array
+    private function entriesFor(int $userId, ?\Closure $plansToBuy, ?GroupPolicyService $service = null): array
     {
         $entries = [];
-        foreach ($this->service()->seatLockedRows($userId, $this->rows(), 'CHAT', $plansToBuy) as $entry) {
+        foreach (($service ?? $this->service())->seatLockedRows($userId, $this->rows(), 'CHAT', $plansToBuy) as $entry) {
             $entries[(string) $entry['row']['providerId']] = [$entry['availableOn'], $entry['purchasable']];
         }
 
