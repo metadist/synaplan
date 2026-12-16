@@ -153,7 +153,8 @@ final class HetznerProviderTest extends TestCase
         $elf = 'Aleph-Alpha/Bienenelfe-1';
 
         yield 'GLM without a signal sends the row default, not its own max' => [$glm, ['modelConfig' => ['reasoning_effort_default' => 'high']], 'high'];
-        yield 'GLM without a signal and without a row default sends nothing' => [$glm, [], null];
+        yield 'GLM without a signal and without a row default sends high, not its own max' => [$glm, [], 'high'];
+        yield 'Qwen without a signal and without a row default sends nothing' => [$qwen, [], null];
         yield 'GLM thinking off is its cheapest level' => [$glm, ['reasoning' => false], 'low'];
         yield 'GLM none is clamped to low, not sent as an unknown name' => [$glm, ['reasoning_effort' => 'none'], 'low'];
         yield 'GLM medium is clamped down to low' => [$glm, ['reasoning_effort' => 'medium'], 'low'];
