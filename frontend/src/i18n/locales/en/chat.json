@@ -1237,7 +1237,9 @@
     "hidePassage": "Hide the passage",
     "openInLibrary": "Open in Library",
     "lines": "Lines {start}–{end}",
-    "unavailable": "This passage could not be opened."
+    "unavailable": "This passage could not be opened.",
+    "showOthers": "1 more source | {count} more sources",
+    "hideOthers": "Hide the other sources"
   },
   "savedPrompts": {
     "title": "Shortcuts",
