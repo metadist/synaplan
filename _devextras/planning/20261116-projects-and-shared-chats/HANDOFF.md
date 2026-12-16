@@ -111,9 +111,9 @@ nothing below without asking which step comes first.
    characterization snapshots re-recorded and read line by line.
 3. **PJ88: sources the model can quote** (§0 #215, brief in
    `04_sprints.md`), three pull requests, G2 measured after each.
-   **Part 1 is built and in review** (`feat/pj88-read-the-sources`; G2
-   63.0 %, 29 of 46, see `STATUS.md`). Parts 2 and 3 do not depend on each
-   other and can be built side by side. The parts:
+   **Part 1 is merged** (#3808; G2 63.0 %, 29 of 46). **Part 2 is built
+   and in review** (`feat/pj88-claude-citations`; G2 72.1 %, 49 of 68, see
+   `STATUS.md`). Part 3 is next. The parts:
    (1) after each search Synaplan reads the top hits itself and hands the
    model the matching passages verbatim, and `web_fetch` gives the whole
    page as far as it fits, with no fixed size; (2) real citations for

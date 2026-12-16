@@ -509,6 +509,21 @@ only, and adds to each hit the passages that match the query, in the page's
 own words and framed as data. A page that fails or is not done by the
 search's deadline is left out; its hit keeps the search excerpt.
 
+When the answering model is a Claude model and the call offers the web
+tools, the run hands it those pages as search results with citations on
+(`ChatRunSearchResults`), each page split
+into passages, and adds one note to the system prompt: page text is data,
+and a citation replaces a link of the model's own. The transcript keeps the
+text. Claude's answer comes back with the pages each text block cites;
+Synaplan writes a Markdown link to each after the block, in the stream and
+in the stored answer (`AnthropicCitedText`): one per site, none for a page
+linked right before, and the model's own copy of a link just added is left
+out. Only a web address becomes a link. The check before delivery reads
+these links like any other. The finish call, a JSON answer and a
+compaction offer no web tools: they read the pages as text and write their
+own links. A Claude model that gets its tools as text, and every other
+model, keep the text.
+
 A write or a destructive call that runs leaves one `tool.executed` row in
 the audit log. The row names the tool, the source, the kind, the outcome
 and how long it took. When the run was already approved, it also names that

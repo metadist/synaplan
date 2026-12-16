@@ -11,11 +11,18 @@ use Psr\Log\NullLogger;
 /**
  * Anthropic SSE decoder. The provider loop feeds the raw body and forwards
  * each chunk to its existing callback.
+ *
+ * A text block that cites `search_result` blocks ends with the links to
+ * the pages it cites ({@see AnthropicCitedText}).
  */
 final class AnthropicStreamDecoder implements StreamDecoderInterface
 {
     private string $buffer = '';
     private ?string $blockType = null;
+    /** @var list<mixed> the citations streamed for the open text block */
+    private array $blockCitations = [];
+    /** The answer's text with the links to the pages it cites. */
+    private ?AnthropicCitedText $cited = null;
     private int $inputTokens = 0;
     private int $outputTokens = 0;
     private int $cacheCreationTokens = 0;
@@ -90,6 +97,8 @@ final class AnthropicStreamDecoder implements StreamDecoderInterface
                 break;
             case 'content_block_start':
                 $this->blockType = $event['data']['content_block']['type'] ?? null;
+                $started = $event['data']['content_block']['citations'] ?? null;
+                $this->blockCitations = is_array($started) ? array_values($started) : [];
                 if ('thinking' === $this->blockType) {
                     $this->logger->info('🧠 Anthropic: Thinking block started');
                 } elseif ('tool_use' === $this->blockType) {
@@ -107,7 +116,14 @@ final class AnthropicStreamDecoder implements StreamDecoderInterface
                 $delta = is_array($event['data']['delta'] ?? null) ? $event['data']['delta'] : [];
                 $deltaType = $delta['type'] ?? '';
                 if ('text_delta' === $deltaType) {
-                    $chunks[] = new DecodedEvent('callback', ['type' => 'content', 'content' => $delta['text'] ?? '']);
+                    $text = is_string($delta['text'] ?? null) ? $delta['text'] : '';
+                    $this->cited ??= new AnthropicCitedText();
+                    $shown = $this->cited->text($text);
+                    if ('' !== $shown) {
+                        $chunks[] = new DecodedEvent('callback', ['type' => 'content', 'content' => $shown]);
+                    }
+                } elseif ('citations_delta' === $deltaType) {
+                    $this->blockCitations[] = $delta['citation'] ?? null;
                 } elseif ('thinking_delta' === $deltaType) {
                     $chunks[] = new DecodedEvent('callback', ['type' => 'reasoning', 'content' => $delta['thinking'] ?? '']);
                 } elseif ('input_json_delta' === $deltaType && $this->toolArgumentsAreCalls) {
@@ -126,7 +142,12 @@ final class AnthropicStreamDecoder implements StreamDecoderInterface
                 if ('thinking' === $this->blockType) {
                     $this->logger->info('🧠 Anthropic: Thinking block completed');
                 }
+                $links = 'text' === $this->blockType ? ($this->cited ??= new AnthropicCitedText())->blockEnd($this->blockCitations) : '';
+                if ('' !== $links) {
+                    $chunks[] = new DecodedEvent('callback', ['type' => 'content', 'content' => $links]);
+                }
                 $this->blockType = null;
+                $this->blockCitations = [];
                 break;
             case 'message_delta':
                 $deltaUsage = is_array($event['data']['usage'] ?? null) ? $event['data']['usage'] : [];
