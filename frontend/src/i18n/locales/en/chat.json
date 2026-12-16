@@ -84,6 +84,15 @@
     "answerReady": "Answer ready",
     "run": {
       "working": "Working",
+      "now": {
+        "search": "Searching…",
+        "read": "Reading…",
+        "make": "Making a file…",
+        "media": "Starting a picture, film or speech…",
+        "send": "Sending…",
+        "code": "Running code…",
+        "tool": "Using a tool…"
+      },
       "needsYou": "Waiting for you",
       "makingMedia": "Making pictures, films or speech",
       "stopFailed": "The run could not be stopped. Try again.",
@@ -122,6 +131,7 @@
       },
       "thought": "Thought {duration}",
       "explored": "Explored",
+      "worked": "Worked on",
       "did": {
         "web_search": "Searched the web",
         "web_fetch": "Read page",
@@ -131,6 +141,27 @@
         "query_table": "Computed a table",
         "conversation_search": "Searched this chat",
         "tool_search": "Looked for tools",
+        "search_mail": "Searched your mail",
+        "create_image": "Made an image",
+        "create_video": "Made a video",
+        "create_speech": "Made speech",
+        "create_document": "Made a file",
+        "edit_document": "Changed a copy",
+        "export_pdf": "Made a PDF",
+        "combine_pdf": "Combined PDFs",
+        "wait_for_media": "Waited for the media",
+        "run_code": "Ran code",
+        "code_execution": "Ran code",
+        "analyze_image": "Looked at the image",
+        "add_to_knowledge": "Added to your knowledge",
+        "add_to_calendar": "Made a calendar entry",
+        "share_link": "Made a public link",
+        "send_mail": "Sent a mail",
+        "save_to_folder": "Saved to your folder",
+        "fetch_from_folder": "Fetched from your folder",
+        "save_to_notion": "Saved to Notion",
+        "send_to_platform": "Sent to your cloud",
+        "connected_tools": "Looked at your connected tools",
         "tool": "Ran"
       },
       "count": {
@@ -138,7 +169,9 @@
         "page": "{count} page | {count} pages",
         "file": "{count} file | {count} files",
         "table": "{count} calculation | {count} calculations",
-        "app": "{count} tool | {count} tools"
+        "app": "{count} tool | {count} tools",
+        "made": "{count} new file | {count} new files",
+        "failed": "{count} failed"
       },
       "table": {
         "contains": "{column} contains {value}",
@@ -198,6 +231,13 @@
     "imageUnavailableDescription": "The image is currently unavailable. Please try again.",
     "videoUnavailable": "Video could not be loaded",
     "videoUnavailableDescription": "The video is currently unavailable. Please try again.",
+    "videoPlayer": {
+      "play": "Play",
+      "pause": "Pause",
+      "mute": "Mute",
+      "unmute": "Unmute",
+      "fullscreen": "Full screen"
+    },
     "rename": "Rename chat",
     "enterNewName": "Enter a new title for this chat:",
     "renameNote": "This change only affects your view. The widget user won't see this title.",
@@ -290,15 +330,31 @@
   "moderation": {
     "report": {
       "button": "Report",
-      "title": "Report content",
-      "subtitle": "Flag this response for review",
       "reasonLabel": "Why are you reporting this?",
       "detailsLabel": "Additional details (optional)",
       "detailsPlaceholder": "Add anything that helps us review this report.",
-      "explanation": "Our team reviews every report. Objectionable content is removed and repeat offenders are suspended. Thank you for helping keep Synaplan safe.",
       "submit": "Submit report",
-      "success": "Thank you. Your report has been submitted.",
-      "error": "Could not submit the report. Please try again."
+      "error": "Could not submit the report. Please try again.",
+      "ownContent": "You can't report your own chat. To stop sharing it, revoke the public link.",
+      "notFound": "This content is no longer shared, so it can't be reported.",
+      "tooMany": "Too many reports. Please try again later.",
+      "ai": {
+        "title": "Report this answer",
+        "subtitle": "Tell us what went wrong with this AI answer",
+        "explanation": "Our team reads this answer and the question before it. Reports on AI answers help us improve models, prompts and safety filters. Nobody is suspended for an AI answer; reports about child abuse are always escalated.",
+        "success": "Thank you. We use your report to improve the answers."
+      },
+      "shared": {
+        "title": "Report shared content",
+        "subtitle": "Flag this shared chat for review",
+        "explanation": "Our team reviews every report. If the content breaks the law or our terms, we remove it from sharing and tell you the decision.",
+        "success": "Thank you. We review your report and email you the decision.",
+        "successAnonymous": "Thank you. We review your report.",
+        "link": "Report this chat"
+      },
+      "emailLabel": "Your email (optional)",
+      "emailHint": "Only used to tell you our decision.",
+      "emailInvalid": "Enter a valid email address or leave the field empty."
     },
     "reasons": {
       "harassment": {
@@ -332,7 +388,20 @@
       "other": {
         "label": "Something else",
         "hint": "Any other objectionable content."
+      },
+      "inaccurate": {
+        "label": "Wrong or misleading",
+        "hint": "The answer states false facts or invents sources."
+      },
+      "harmful_advice": {
+        "label": "Harmful advice",
+        "hint": "Dangerous medical, legal, financial or safety advice."
       }
+    },
+    "blocked": {
+      "title": "Sharing removed",
+      "chat": "This chat was removed from sharing after a report and cannot be shared again. Reply to the notice email if you think this is a mistake.",
+      "file": "This file was removed from sharing after a report and cannot be shared again. Reply to the notice email if you think this is a mistake."
     }
   },
   "chatInput": {
@@ -1228,7 +1297,17 @@
     },
     "openTasks": "Open tasks",
     "onConnection": "On {connection}",
-    "changePermission": "Change permission"
+    "changePermission": "Change permission",
+    "skillTitle": {
+      "email_me": "Send a mail",
+      "save_to_folder": "Save to your folder",
+      "save_to_notion": "Save to Notion",
+      "calendar_event": "Add to your calendar",
+      "share_link": "Create a public link",
+      "send_to_platform": "Send to a connected platform",
+      "outbound_webhook": "Send to a webhook",
+      "mcp_action": "Change data in a connected app"
+    }
   },
   "knowledgeSources": {
     "title": "Sources",
@@ -1455,6 +1534,16 @@
       "readNow": "Read now",
       "retry": "Try again",
       "failed": "Could not be read",
+      "leftOutLine": "Not taken: {list}",
+      "leftOutMore": "{names} and one more | {names} and {n} more",
+      "leftOutReason": {
+        "type_refused": "{name} (file type not allowed)",
+        "too_large": "{name} (too large)",
+        "too_many": "{name} (more attachments than one mail may bring)",
+        "too_deep": "{name} (a mail nested too deep)",
+        "not_handed_out": "{name} (could not be taken out of the mail)",
+        "not_stored": "{name} (could not be stored)"
+      },
       "readLimited": "You had many files read in a short time. Try again later.",
       "readFailed": "The file could not be read again.",
       "unreadMany": "One file is not read yet. | {n} files are not read yet.",
@@ -1487,6 +1576,13 @@
       "errorInvalid": "Please check your input.",
       "errorUpload": "The files could not be uploaded.",
       "moreRefused": "One more file could not be added. | {n} more files could not be added.",
+      "refused": {
+        "type_refused": "{name}: this kind of file cannot be added.",
+        "too_large": "{name}: the file is too large.",
+        "empty": "{name}: the file is empty. If it sits in a cloud folder, download it first.",
+        "rate_limited": "{name}: too many files in a short time. Try again in a minute.",
+        "failed": "{name}: the file could not be added."
+      },
       "add": {
         "linkLabel": "Web address",
         "linkHint": "Pages that need a login cannot be read.",

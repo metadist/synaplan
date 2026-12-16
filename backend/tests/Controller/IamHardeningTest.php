@@ -256,7 +256,7 @@ final class IamHardeningTest extends WebTestCase
             );
 
             $this->client->request('GET', '/api/v1/chats/'.$chat->getId());
-            self::assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode(), 'admin still cannot read the chat');
+            self::assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode(), 'admin still cannot read the chat');
         }
 
         $this->postJson('/api/v1/shares', [

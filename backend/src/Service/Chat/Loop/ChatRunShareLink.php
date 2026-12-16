@@ -26,6 +26,7 @@ final readonly class ChatRunShareLink
     public const NO_FILE = 'Pass the file_id of the file to share. Use list_files to find it. No link was made.';
     public const NOT_IN_CHAT = 'There is no file with this file_id in this chat. Use list_files to find it. No link was made.';
     public const NOT_OWN = 'Only a file of the person\'s own can get a public link; this one belongs to someone else in the project. No link was made.';
+    public const BLOCKED = 'This file was removed from sharing after a content report and cannot get a public link. No link was made. Tell the person to contact support if they think this is a mistake.';
     public const NOT_AVAILABLE = 'Public links are not available for this account. No link was made.';
 
     public function __construct(
@@ -76,6 +77,9 @@ final readonly class ChatRunShareLink
         }
         if ($file->getUserId() !== $userId) {
             return ChatToolResult::failed(self::NOT_OWN);
+        }
+        if ($this->links->isBlocked($file)) {
+            return ChatToolResult::failed(self::BLOCKED);
         }
         $days = \is_int($args['days'] ?? null) || (\is_string($args['days'] ?? null) && ctype_digit($args['days'])) ? (int) $args['days'] : self::DEFAULT_DAYS;
         $days = max(1, min(self::MAX_DAYS, $days));

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Chat\Loop;
 
 use App\Prompt\PromptCatalog;
+use App\Service\Project\ProjectTableCounts;
 use App\Service\Prompt\ChatPromptBlocks;
 
 /**
@@ -20,6 +21,21 @@ final class ChatLoopPrompt
     public const LOW_BUDGET = 'The monthly budget of this person is nearly used up, so this answer cannot use tools or search. '
         .'Answer from what you already know. Say in one short sentence, in the language of your answer, '
         .'that a deeper answer was not possible because the monthly budget is nearly used up.';
+
+    /**
+     * Ends the first call's prompt when the person asked for a search for
+     * this message (in its words, with the chat's web switch or `/search`).
+     * The general rule alone lost against an answer the model thought it knew.
+     */
+    public const SEARCH_ASKED = 'The user asked for a web search for this message. Call web_search before you answer: '
+        .'do not answer this message from memory or from the earlier conversation alone.';
+
+    /** Stands under the server's counts of a project's tables on a run: what is not listed is computed, not refused. */
+    public const TABLE_RULE = 'These numbers were counted by the server over every row of the whole file, also where you only see a part of it. '
+        .'For a count or a sum over one of these tables, give these numbers and do not count rows yourself. '
+        .'They count rows: when one row can stand for more than one person or thing, say what the number counts. '
+        .'For a count, a sum or a filter that is not listed here, call query_table with the file_id of the file (list_files gives it): '
+        .'the server computes it over the whole file. Never count or add up rows yourself, and do not offer to compute it later: compute it now.';
 
     /** Above the notes in the system prompt: they come from tool results, so they are data. */
     public const NOTES_HEAD = 'Notes of your earlier work in this answer (the older steps were summarized to save room). '
@@ -44,6 +60,20 @@ final class ChatLoopPrompt
    Never pretend to attach anything.
 RULE;
 
+    /**
+     * Stands in the chat prompt where the classic rule says the system
+     * searches the web: a run searches itself, and a weaker model that read
+     * the old rule left its answer without links.
+     */
+    public const SEARCH_RULE = <<<'RULE'
+4. If the answer needs current information (news, prices, weather, recent
+   events, releases), search the web with your tools and link every fact you
+   take from a page to that page. Link only pages a tool showed you in this
+   answer: a page named in an earlier conversation or known from memory gets
+   no link. When the user asks you to search or to link sources, search
+   in this answer, even when an earlier conversation already holds the answer.
+RULE;
+
     public static function system(ChatRunState $state, ChatRunScope $scope): string
     {
         $text = rtrim(self::withFileRule($state->basePrompt))."\n\n".self::rules();
@@ -61,10 +91,49 @@ RULE;
         return $text;
     }
 
-    /** The chat prompt as a run reads it: the run's own rule for a file request in place of the classic one. */
+    /**
+     * The chat prompt as a run reads it: the run's own rules for a file
+     * request and for current information in place of the classic ones.
+     */
     public static function withFileRule(string $prompt): string
     {
-        return str_replace(PromptCatalog::GENERAL_FILE_RULE, self::FILE_RULE, $prompt);
+        return str_replace(
+            [PromptCatalog::GENERAL_FILE_RULE, PromptCatalog::GENERAL_SEARCH_RULE],
+            [self::FILE_RULE, self::SEARCH_RULE],
+            $prompt,
+        );
+    }
+
+    /**
+     * The first call's messages as a run reads them in a project chat: the
+     * classic rule under the server's counts ends in "say that you cannot
+     * count it", and a run can. It is told to compute with its tool instead.
+     *
+     * @param list<array<string, mixed>> $messages
+     * @param list<array<string, mixed>> $tools    the tools of the call
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function withTableRule(array $messages, array $tools): array
+    {
+        if (!\in_array(ChatRunFileTools::QUERY_TABLE, array_map(static fn (array $tool): mixed => $tool['function']['name'] ?? null, $tools), true)) {
+            return $messages;
+        }
+        foreach ($messages as $i => $message) {
+            $content = $message['content'] ?? null;
+            if (\is_string($content)) {
+                $messages[$i]['content'] = str_replace(ProjectTableCounts::RULE, self::TABLE_RULE, $content);
+            } elseif (\is_array($content)) {
+                foreach ($content as $j => $part) {
+                    if (\is_array($part) && \is_string($part['text'] ?? null)) {
+                        $content[$j]['text'] = str_replace(ProjectTableCounts::RULE, self::TABLE_RULE, $part['text']);
+                    }
+                }
+                $messages[$i]['content'] = $content;
+            }
+        }
+
+        return $messages;
     }
 
     public static function rules(): string

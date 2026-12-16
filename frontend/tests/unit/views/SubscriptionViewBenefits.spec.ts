@@ -129,12 +129,12 @@ describe('SubscriptionView — plan benefits', () => {
 
   it('shows on each seat what it includes, with the amount the server sends', async () => {
     i18n.global.locale.value = 'en'
-    // The model line of a seat follows the classes the plans answer gives it.
+    // The model line of a seat follows the frontier models the plans answer gives it.
     mockGetPlans.mockResolvedValue({
       plans: [
-        { ...plan('EDU', 3), modelClasses: ['basic'] },
-        { ...plan('CORE', 10), modelClasses: ['basic', 'regular'] },
-        { ...plan('PRO', 20), modelClasses: ['basic', 'regular', 'frontier'] },
+        { ...plan('EDU', 3), frontierModels: ['GPT-6 Luna'] },
+        { ...plan('CORE', 10), frontierModels: ['GPT-6.2 Sol', 'GPT-6 Luna'] },
+        { ...plan('PRO', 20), frontierModels: ['Claude Opus 5.5', 'GPT-6.2 Sol', 'GPT-6 Luna'] },
       ],
       stripeConfigured: true,
     })
@@ -144,17 +144,17 @@ describe('SubscriptionView — plan benefits', () => {
 
     const edu = wrapper.get('[data-plan-id="EDU"]').text()
     expect(edu).toContain('€3.00 of usage included every month')
-    expect(edu).toContain('Everyday models')
+    expect(edu).toContain('Frontier models: GPT-6 Luna')
     expect(edu).toContain('API keys')
     expect(edu).not.toContain(SERVER_FEATURE)
 
     const core = wrapper.get('[data-plan-id="CORE"]').text()
     expect(core).toContain('€10.00 of usage included every month')
-    expect(core).toContain('Adds the strong all-rounders')
+    expect(core).toContain('Frontier models: GPT-6.2 Sol and GPT-6 Luna')
 
     const pro = wrapper.get('[data-plan-id="PRO"]').text()
     expect(pro).toContain('€20.00 of usage included every month')
-    expect(pro).toContain('Adds the frontier models')
+    expect(pro).toContain('Frontier models: Claude Opus 5.5, GPT-6.2 Sol, and GPT-6 Luna')
     // The lines of the Pro plan of before are gone from the seat that has its name.
     expect(pro).not.toContain('more usage than the free plan')
     expect(pro).not.toContain('Priority support')

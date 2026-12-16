@@ -198,7 +198,7 @@ final readonly class ModelDefaultsService
      * are not touched.
      *
      * The recommended models are stored as the settings of the person. For
-     * an account on a seat with model classes the answer names the model
+     * an account on a seat the answer names the model
      * each capability will answer with, as {@see save()} does.
      *
      * @return array{message: string, defaults: array<string, int>}
@@ -218,7 +218,7 @@ final readonly class ModelDefaultsService
     }
 
     /**
-     * The defaults just stored, as an account on a seat with model classes
+     * The defaults just stored, as an account on a seat
      * gets them: each capability with the model that answers for it. A
      * capability the seat has no usable model for is left out. Any other
      * account gets the stored defaults back unchanged.

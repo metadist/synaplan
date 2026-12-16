@@ -29,8 +29,9 @@ use App\Service\Tool\ToolSource;
  * applies as everywhere else. The person's own tools are declared by name
  * only until the model opens them ({@see ConnectedToolCatalog}). Tools that read their folder or file from the
  * HTTP request, document tools and server-side code are not offered: a run
- * has no request. The project's sources are searched by the loop itself, in
- * the folder resolved for this unit, and only while the chat is in it.
+ * has no request. Knowledge is searched by the loop itself: in a project
+ * chat the folder resolved for this unit, in any other chat of a person
+ * their own library without their project folders.
  * Earlier messages and the chat's files are looked up by the loop as well
  * ({@see ChatRunLookups}), and it makes and delivers files itself
  * ({@see ChatRunActions}). What it reads from and keeps in the person's
@@ -41,6 +42,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
     public const NOT_AVAILABLE = 'This tool is not available in this chat.';
     public const ALREADY_RAN = 'This action already ran earlier in this run, but its result was lost. Do not run it again; tell the person to check the outcome.';
     public const SOURCES_DESCRIPTION = 'Search the sources of this chat\'s project. Returns the file name, file id, chunk id, score and text.';
+    public const LIBRARY_DESCRIPTION = 'Search the person\'s own library: files they uploaded and texts they added to their knowledge, and folders shared with them; not their project folders. Use it when they ask about their documents, notes or knowledge. Returns the file name, file id, chunk id, score and text.';
 
     private const BUILTINS = [WebSearchTool::NAME, WebFetchTool::NAME];
     private const MAX_NAME_LENGTH = 64;
@@ -77,9 +79,10 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         if ($connected) {
             $out[] = ConnectedToolCatalog::declaration();
         }
-        if (null !== $scope->project) {
+        if ($this->searchesKnowledge($scope)) {
             $declaration = $this->knowledge->declaration();
-            $out[] = self::fn(KnowledgeSearchTool::NAME, self::SOURCES_DESCRIPTION, $declaration['input_schema']);
+            $description = null !== $scope->project ? self::SOURCES_DESCRIPTION : self::LIBRARY_DESCRIPTION;
+            $out[] = self::fn(KnowledgeSearchTool::NAME, $description, $declaration['input_schema']);
         }
 
         return ChatRunIncognitoTools::filter($scope, [...$out, ...$this->lookups->declarations($scope), ...$this->actions->declarations($scope), ...$this->account->declarations($scope)]);
@@ -152,12 +155,24 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
      */
     private function sources(ChatRunScope $scope, array $args): ChatToolResult
     {
-        if (null === $scope->project) {
+        if (!$this->searchesKnowledge($scope)) {
             return ChatToolResult::text(self::NOT_AVAILABLE);
         }
-        $result = $this->knowledge->executeInFolder($args, $scope->user, $scope->project->groupKey);
+        $result = null !== $scope->project
+            ? $this->knowledge->executeInFolder($args, $scope->user, $scope->project->groupKey)
+            : $this->knowledge->executeInLibrary($args, $scope->user);
 
         return ChatToolResult::text($result['text']);
+    }
+
+    /**
+     * A project chat searches its project's folder. Any other chat of a
+     * person searches their own library, as the chat does by itself when
+     * asked about it; incognito and guests have no library to search.
+     */
+    private function searchesKnowledge(ChatRunScope $scope): bool
+    {
+        return null !== $scope->project || !$scope->isAccountFree();
     }
 
     private function find(ChatRunScope $scope, string $name): ?ToolDescriptor

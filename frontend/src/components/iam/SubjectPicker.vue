@@ -2,6 +2,7 @@
   <div ref="root" class="relative min-w-0" data-testid="iam-subject-picker">
     <input
       id="iam-subject-search"
+      ref="input"
       v-model="query"
       type="search"
       autocomplete="off"
@@ -15,6 +16,7 @@
       aria-controls="iam-subject-results"
       data-testid="input-iam-subject-search"
       @focus="focused = true"
+      @input="focused = true"
     />
     <div
       v-if="panelOpen"
@@ -97,6 +99,7 @@ const loaded = ref(false)
 const searchError = ref(false)
 const focused = ref(false)
 const root = ref<HTMLElement | null>(null)
+const input = ref<HTMLInputElement | null>(null)
 let timer: ReturnType<typeof setTimeout> | null = null
 
 const panelOpen = computed(() => focused.value && (props.active === undefined || props.active))
@@ -151,13 +154,22 @@ const onDocumentClick = (event: MouseEvent) => {
   }
 }
 
+// Capture phase: the open list takes Escape before the dialog around it does.
+const onDocumentKeydown = (event: KeyboardEvent) => {
+  if (event.key !== 'Escape' || !panelOpen.value) return
+  event.preventDefault()
+  focused.value = false
+}
+
 if (typeof document !== 'undefined') {
   document.addEventListener('mousedown', onDocumentClick)
+  document.addEventListener('keydown', onDocumentKeydown, true)
 }
 
 onUnmounted(() => {
   if (timer) clearTimeout(timer)
   document.removeEventListener('mousedown', onDocumentClick)
+  document.removeEventListener('keydown', onDocumentKeydown, true)
 })
 
 const label = (subject: IamSubject) => {
@@ -171,6 +183,9 @@ const isSelected = (subject: IamSubject) =>
 const select = (subject: IamSubject) => {
   emit('update:modelValue', subject)
   query.value = label(subject)
+  // A suggestion picked with the keyboard unmounts under the focus. Put it
+  // back on the field; the list stays closed until the person types again.
+  input.value?.focus()
   focused.value = false
 }
 

@@ -32,7 +32,9 @@ final class ProjectFileSorterTest extends TestCase
             self::assertInstanceOf(StructuredOutputSchema::class, $options['structured_output']);
             self::assertSame(ProjectFileSorter::MAX_TOKENS, $options['max_tokens'], 'a reasoning model thinks before it answers');
             $prompt = $messages[1]['content'];
-            self::assertStringContainsString('Project language: German (de)', $prompt);
+            self::assertStringContainsString("Person's language, only when no file shows one: German (de)", $prompt);
+            self::assertStringNotContainsString('Project language:', $prompt, "the person's account does not set the project's language");
+            self::assertStringContainsString('the language the files are written in', $messages[0]['content']);
             self::assertStringContainsString('Project groups: Angebote | Pläne', $prompt);
             self::assertSame(1, substr_count($prompt, '</file>'));
             self::assertSame(1, substr_count($prompt, '</project>'), 'a file name cannot close the frame');

@@ -199,7 +199,7 @@ Flags resolve per-user row → global row → built-in default (see
 `MultitaskRoutingConfig::isFeatureEnabled`).
 
 The outbound MCP client rolls out via seed rows, not a code default:
-`McpConfigSeeder` (`MCP.CLIENT_ENABLED = 1`, `MCP.NODE_TIMEOUT = 15`) and
+`McpConfigSeeder` (`MCP.CLIENT_ENABLED = 1`, `MCP.NODE_TIMEOUT = 60`) and
 `MultitaskConfigSeeder` (`MULTITASK.MCP_FETCH_ENABLED = 1`) run inside
 `app:seed` on every container start, insert-if-missing — so a deploy
 activates the client, while an operator's explicit `0` override survives

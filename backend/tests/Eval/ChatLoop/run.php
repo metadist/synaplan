@@ -23,7 +23,7 @@ require dirname(__DIR__, 3).'/vendor/autoload.php';
 const PASSWORD_ENV = 'CHAT_LOOP_EVAL_PASSWORD';
 const DEFAULT_TURN_TIMEOUT = 1800.0;
 
-const OPTIONS = ['base-url:', 'email:', 'group:', 'only:', 'script:', 'report:', 'answers:', 'turn-timeout:', 'live', 'keep-chats'];
+const OPTIONS = ['base-url:', 'email:', 'group:', 'only:', 'script:', 'report:', 'answers:', 'turn-timeout:', 'live', 'keep-chats', 'no-memories'];
 
 $fail = static function (string $message): never {
     fwrite(STDERR, $message."\n");
@@ -70,7 +70,9 @@ try {
         ? selectTurns((new ChatLoopCorpus())->load(), $option('group'), $option('only'))
         : ScriptedChats::conversation(ScriptedChats::DIR.'/'.basename($script, '.json').'.json');
 
-    $stack = new StackClient(HttpClient::create(), $option('base-url', 'http://localhost:8000'));
+    // --no-memories: every turn answers fresh, so an earlier run's answers
+    // (as memories or old-chat references) do not stand in for a search.
+    $stack = new StackClient(HttpClient::create(), $option('base-url', 'http://localhost:8000'), isset($options['no-memories']));
     $stack->signIn($email, $password);
     SpendGuard::check($stack->defaultModels(), $live, null === $script ? SpendGuard::CORPUS : SpendGuard::SCRIPT);
 

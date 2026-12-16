@@ -259,10 +259,16 @@
                 :backend-message-id="message.backendMessageId"
                 :quoted-text="message.quotedText"
                 :quoted-message-id="message.quotedMessageId"
-                :processing-status="message.isStreaming ? processingStatus : undefined"
+                :processing-status="
+                  message.isStreaming && !runOwns(message) ? processingStatus : undefined
+                "
                 :processing-metadata="message.isStreaming ? processingMetadata : undefined"
                 :processing-steps="
-                  message.isStreaming ? processingTimeline.steps : message.processingSteps
+                  runOwns(message)
+                    ? NO_STEPS
+                    : message.isStreaming
+                      ? processingTimeline.steps
+                      : message.processingSteps
                 "
                 :processing-model="
                   message.isStreaming ? processingTimeline.model : message.processingModel
@@ -669,6 +675,7 @@
     <ReportContentModal
       :is-open="reportModalOpen"
       :is-submitting="reportSubmitting"
+      :kind="sharedConversationAccess ? 'shared_content' : 'ai_output'"
       @close="closeReportModal"
       @submit="submitReport"
     />
@@ -812,6 +819,7 @@ import {
   createTimelineState,
   ingestTimelineEvent,
   type TimelineState,
+  type TimelineStep,
 } from '@/utils/processingTimeline'
 import { useLimitCheck, type LimitCheckResult } from '@/composables/useLimitCheck'
 import { useNotification } from '@/composables/useNotification'
@@ -870,7 +878,11 @@ import { deleteFeedback as deleteFeedbackApi } from '@/services/api/userFeedback
 import MemoryToast from '@/components/MemoryToast.vue'
 import FalsePositiveModal from '@/components/feedback/FalsePositiveModal.vue'
 import ReportContentModal from '@/components/feedback/ReportContentModal.vue'
-import { submitContentReport, type ReportReason } from '@/services/api/moderationApi'
+import {
+  reportErrorKey,
+  submitContentReport,
+  type ReportReason,
+} from '@/services/api/moderationApi'
 import ContradictionModal from '@/components/feedback/ContradictionModal.vue'
 import {
   previewFalsePositive,
@@ -909,6 +921,9 @@ const SaveCancelledMessageResponseSchema = z
     model: z.string().optional(),
   })
   .passthrough()
+
+/** A message whose run card shows the steps brings none of its own. */
+const NO_STEPS: TimelineStep[] = []
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -978,6 +993,10 @@ const historyStore = useHistoryStore()
 const chatsStore = useChatsStore()
 const { working: runWorking, stop: stopRun, answerParts, stepsOnly } = useChatRunView()
 const chatRunsStore = useChatRunsStore()
+// A run shows its own steps; the pipeline's steps before the hand-off would say the turn twice.
+const runOwns = (message: Message): boolean =>
+  message.role === 'assistant' &&
+  chatRunsStore.forMessage(message.id, message.backendMessageId) !== null
 const sharedConversationLocked = computed(() =>
   isSharedConversationLocked(chatsStore.conversationAccess, incognitoStore.active)
 )
@@ -1700,7 +1719,8 @@ let memoryToastIdCounter = 0
 const { memoryToastVisible, memoryToastMessage, scheduleMemoryPoll } =
   useExtractedMemoryPoll(openMemoryDeleteDialog)
 
-// Content report modal (Apple Guideline 1.2)
+// Report an answer: feedback on the AI in your own chat, a report against
+// the content in a chat someone shared with you. The server decides which.
 const reportModalOpen = ref(false)
 const reportSubmitting = ref(false)
 const reportMessageId = ref<number | null>(null)
@@ -3366,6 +3386,7 @@ function memberStreamRequest(
     fileIds: options?.fileIds || [],
     voiceReply: options?.voiceReply,
     isAgain: options?.isAgain,
+    againOf: options?.linkVersion?.kind === 'again' ? options.linkVersion.previousId : undefined,
     ragGroupKey: options?.ragGroupKey,
     quotedText: options?.quotedText,
     quotedMessageId: options?.quotedMessageId,
@@ -3982,17 +4003,22 @@ async function submitReport(data: { reason: ReportReason; details: string }) {
   }
   reportSubmitting.value = true
   try {
-    await submitContentReport({
+    const result = await submitContentReport({
       contentType: 'message',
       contentId: reportMessageId.value,
       reason: data.reason,
       details: data.details || null,
     })
     closeReportModal()
-    showSuccessToast(t('moderation.report.success'))
+    showSuccessToast(
+      t(
+        result.kind === 'shared_content'
+          ? 'moderation.report.shared.success'
+          : 'moderation.report.ai.success'
+      )
+    )
   } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : t('moderation.report.error')
-    showErrorToast(errorMsg)
+    showErrorToast(t(reportErrorKey(err)))
   } finally {
     reportSubmitting.value = false
   }

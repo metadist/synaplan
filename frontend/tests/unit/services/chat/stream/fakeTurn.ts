@@ -36,7 +36,7 @@ export function fakeTurn(message: Message = assistantMessage()): StreamTurn & In
     indicator,
     messageId: message.id,
     text: { content: '', thinkOpen: false },
-    smoother: { push: vi.fn(), flush: vi.fn(), cancel: vi.fn() },
+    smoother: { push: vi.fn(), flush: vi.fn(), replace: vi.fn(), cancel: vi.fn() },
     fallbackModel: { provider: 'openai', model: 'Fallback', model_id: 9 },
     status: {
       set: (status, metadata = {}) => {
@@ -131,7 +131,7 @@ export function fakeContinueTurn(message: Message): ContinueTurn {
   return {
     message,
     text: { content: 'Earlier text', thinkOpen: false },
-    smoother: { push: vi.fn(), flush: vi.fn(), cancel: vi.fn() },
+    smoother: { push: vi.fn(), flush: vi.fn(), replace: vi.fn(), cancel: vi.fn() },
     history: fakeTurn(message).history,
     usage: {
       active: true,

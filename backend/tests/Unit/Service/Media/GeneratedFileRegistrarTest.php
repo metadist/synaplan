@@ -54,6 +54,37 @@ final class GeneratedFileRegistrarTest extends TestCase
         self::assertSame('generated', $file->getStatus());
     }
 
+    public function testAMachineNameIsShownAsWhatTheFileIsSoTheLinkTokenNeverShows(): void
+    {
+        $speech = $this->registrar()->register(1, 'tts_0ea4859acb77e29c6c6a1fadd270ef2e.wav', 'audio');
+        $image = $this->registrar()->register(1, 'media_1_openai_1797343145.png', 'image');
+        $video = $this->registrar()->register(1, '1/000/00001/2026/12/media_1_google_1797342667.mp4', 'video');
+
+        self::assertInstanceOf(File::class, $speech);
+        self::assertMatchesRegularExpression('/^speech_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.wav$/', $speech->getFileName());
+        self::assertSame('tts_0ea4859acb77e29c6c6a1fadd270ef2e.wav', $speech->getFilePath());
+        self::assertInstanceOf(File::class, $image);
+        self::assertStringStartsWith('image_', $image->getFileName());
+        self::assertInstanceOf(File::class, $video);
+        self::assertStringStartsWith('video_', $video->getFileName());
+        self::assertSame('Offer.docx', GeneratedFileRegistrar::shownName('Offer.docx', 'document', 'docx'));
+        self::assertSame('image_2026-12-16_10-11-12.png', GeneratedFileRegistrar::shownName('media_1_openai_1797343145.png', 'image', 'png', mktime(10, 11, 12, 12, 16, 2026) ?: null), 'the name says when the file was made');
+    }
+
+    public function testTwoPicturesOfTheSameSecondGetNamesThatDiffer(): void
+    {
+        file_put_contents($this->uploadDir.'/media_1_openai_1797343145.png', 'png');
+        touch($this->uploadDir.'/media_1_openai_1797343145.png', mktime(10, 11, 12, 12, 16, 2026) ?: 0);
+        $this->files->method('findOneBy')->willReturnCallback(
+            static fn (array $by): ?File => 'image_2026-12-16_10-11-12.png' === ($by['fileName'] ?? null) ? new File() : null,
+        );
+
+        $second = $this->registrar()->register(1, 'media_1_openai_1797343145.png', 'image');
+
+        self::assertInstanceOf(File::class, $second);
+        self::assertSame('image_2026-12-16_10-11-12_2.png', $second->getFileName());
+    }
+
     public function testFallsBackToExtensionWhenTypeEmpty(): void
     {
         file_put_contents($this->uploadDir.'/pic.png', 'png');

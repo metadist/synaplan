@@ -8,6 +8,7 @@ use App\AI\Exception\ProviderException;
 use App\AI\Service\AiFacade;
 use App\AI\Stream\StreamChunk;
 use App\AI\Stream\VisibleAnswer;
+use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\Service\Chat\ProviderTranscriptCapture;
 use App\Service\Document\ChatDocumentOutput;
 use App\Service\Infrastructure\DatabaseConnectionRelease;
@@ -45,6 +46,7 @@ final readonly class ChatReplyGenerator
         private LoggerInterface $logger,
         private ProviderTranscriptCapture $transcripts,
         private DatabaseConnectionRelease $connections,
+        private StructuredOutputCapability $structuredOutput = new StructuredOutputCapability(),
     ) {
     }
 
@@ -172,6 +174,7 @@ final readonly class ChatReplyGenerator
             $this->transcripts->enable();
         }
         $documentEdit = $this->documents->tryToolsEdit($turn->topic(), $model->modelId, $messages, $message, $this->withDocumentBody($aiOptions, $turn), $progressCallback, $incognito);
+        $stoppedAs = null;
         if (null !== $documentEdit) {
             $metadata = self::chosenModelMetadata($model, $documentEdit->usage, $documentEdit->facadeMetered, $documentEdit->facadeChargedCost, $documentEdit->facadePriceKnown);
             $this->documents->applyEditResult($documentEdit, $message, $metadata);
@@ -184,7 +187,12 @@ final readonly class ChatReplyGenerator
             // The worker now waits on the provider for the whole answer; the
             // reply is stored afterwards on a fresh connection.
             $this->connections->release('chat stream');
-            $metadata = $this->aiFacade->chatStream($messages, $this->connections->releaseOnFirstCall($answer, 'chat stream'), $message->getUserId(), $aiOptions);
+            try {
+                $metadata = $this->aiFacade->chatStream($messages, $this->blankRunStop($aiOptions, $model, $this->connections->releaseOnFirstCall($answer, 'chat stream')), $message->getUserId(), $aiOptions);
+            } catch (ProviderException $e) {
+                $stoppedAs = $this->stoppedOnBlankRun($e, $answer->text, $model);
+                $metadata = ['provider' => $model->provider, 'model' => $model->modelName];
+            }
         }
         $this->transcripts->seal();
         $turn->perfTimer->stop('provider_total');
@@ -194,7 +202,7 @@ final readonly class ChatReplyGenerator
             content: $answer->text,
             metadata: $metadata,
             toolCalls: $metadata['tool_calls'] ?? [],
-            finishReason: self::finishReason($metadata, $answer->finishReason),
+            finishReason: $stoppedAs ?? self::finishReason($metadata, $answer->finishReason),
             documentEdit: $documentEdit,
             sawVisibleText: $answer->sawVisibleToken,
             webSearchQuery: $guard?->requestedQuery(),
@@ -258,24 +266,26 @@ final readonly class ChatReplyGenerator
     {
         $collected = '';
         $streamFinishReason = null;
-        $streamMeta = $this->aiFacade->chatStream(
-            $messages,
-            function (string|array $chunk) use (&$collected, &$streamFinishReason, $heartbeat, $listener): void {
-                if (is_array($chunk) && 'finish' === ($chunk['type'] ?? null) && is_string($chunk['finish_reason'] ?? null)) {
-                    $streamFinishReason = $chunk['finish_reason'];
-                }
-                $visible = StreamChunk::visibleText($chunk);
-                $collected .= $visible;
-                if (null !== $heartbeat) {
-                    $heartbeat();
-                }
-                if (null !== $listener && '' !== $visible) {
-                    $listener($visible);
-                }
-            },
-            $userId,
-            $aiOptions,
-        );
+        $collect = function (string|array $chunk) use (&$collected, &$streamFinishReason, $heartbeat, $listener): void {
+            if (is_array($chunk) && 'finish' === ($chunk['type'] ?? null) && is_string($chunk['finish_reason'] ?? null)) {
+                $streamFinishReason = $chunk['finish_reason'];
+            }
+            $visible = StreamChunk::visibleText($chunk);
+            $collected .= $visible;
+            if (null !== $heartbeat) {
+                $heartbeat();
+            }
+            if (null !== $listener && '' !== $visible) {
+                $listener($visible);
+            }
+        };
+        try {
+            $streamMeta = $this->aiFacade->chatStream($messages, $this->blankRunStop($aiOptions, $model, $collect), $userId, $aiOptions);
+        } catch (ProviderException $e) {
+            $streamFinishReason = $this->stoppedOnBlankRun($e, $collected, $model);
+            $streamMeta = [];
+            $collected = rtrim($collected);
+        }
 
         return new ChatReply(
             content: $collected,
@@ -288,6 +298,45 @@ final readonly class ChatReplyGenerator
             toolCalls: $streamMeta['tool_calls'] ?? [],
             finishReason: self::finishReason($streamMeta, $streamFinishReason),
         );
+    }
+
+    /**
+     * The stream with {@see BlankRunStop} around it, where the provider is
+     * sent the schema while streaming. A provider that drops it then never
+     * runs on as blank space.
+     *
+     * @param array<string, mixed> $aiOptions
+     */
+    private function blankRunStop(array $aiOptions, ChatModelChoice $model, callable $callback): callable
+    {
+        $provider = (string) ($aiOptions['provider'] ?? $model->provider);
+        $model = is_string($aiOptions['model'] ?? null) ? $aiOptions['model'] : $model->modelName;
+        if (!isset($aiOptions['structured_output']) || !$this->structuredOutput->supports($provider, $model, true)) {
+            return $callback;
+        }
+
+        return (new BlankRunStop($provider))->guard($callback);
+    }
+
+    /**
+     * @return string the finish reason of the answer, when the stop ended the stream
+     *
+     * @throws ProviderException when the stream failed for another reason
+     */
+    private function stoppedOnBlankRun(ProviderException $error, string $answer, ChatModelChoice $model): string
+    {
+        if (!BlankRunStop::stopped($error)) {
+            throw $error;
+        }
+        $finish = BlankRunStop::finishReason($answer);
+        $this->logger->warning('ChatHandler: stopped an answer that went on as blank space', [
+            'provider' => $model->provider,
+            'model' => $model->modelName,
+            'chars' => strlen(rtrim($answer)),
+            'complete' => 'stop' === $finish,
+        ]);
+
+        return $finish;
     }
 
     /**

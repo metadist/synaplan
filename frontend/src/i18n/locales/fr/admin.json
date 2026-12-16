@@ -367,11 +367,10 @@
     },
     "moderation": {
       "title": "Modération des contenus",
-      "description": "Examinez les contenus signalés et, si nécessaire, suspendez ou bannissez le compte concerné.",
+      "description": "Examinez les signalements de réponses IA et de chats et fichiers partagés. Retirez du partage les contenus contraires à la loi ou aux conditions ; auteurs des signalements et propriétaires sont prévenus par e-mail.",
       "empty": "Aucun signalement ne correspond à ce filtre.",
       "loadError": "Échec du chargement des signalements",
       "updateError": "Échec de la mise à jour",
-      "reportUpdated": "Signalement mis à jour",
       "userStatusUpdated": "Statut du compte mis à jour",
       "unresolvedUser": "Propriétaire non résolu",
       "totalCount": "{count} signalements",
@@ -386,12 +385,7 @@
         "dismissed": "Rejetés"
       },
       "col": {
-        "reason": "Motif",
-        "content": "Contenu",
-        "reportedUser": "Utilisateur signalé",
-        "created": "Signalé",
-        "status": "Statut",
-        "actions": "Actions"
+        "content": "Contenu"
       },
       "reportStatus": {
         "open": "Ouvert",
@@ -416,7 +410,52 @@
         "active": {
           "title": "Réactiver le compte ?",
           "message": "Réactiver {user} ? Cet utilisateur pourra de nouveau se connecter et utiliser la plateforme."
+        },
+        "remove": {
+          "title": "Retirer du partage ?",
+          "message": "Les liens et partages prennent fin immédiatement, et le propriétaire ne peut plus partager ce contenu tant que vous ne l'avez pas rétabli. Le propriétaire et chaque auteur de signalement reçoivent un e-mail."
+        },
+        "dismiss": {
+          "title": "Rejeter le signalement ?",
+          "message": "Le contenu reste partagé. L'auteur du signalement est informé s'il a laissé une adresse e-mail."
+        },
+        "dismissAi": {
+          "message": "Clôt le signalement. Aucun e-mail n'est envoyé et la réponse reste dans le chat."
+        },
+        "restore": {
+          "title": "Rétablir le partage ?",
+          "message": "Le propriétaire peut à nouveau partager ce contenu. Les anciens liens restent inactifs. Le propriétaire reçoit un e-mail."
         }
+      },
+      "kind": {
+        "ai_output": "Réponse IA",
+        "shared_content": "Contenu partagé"
+      },
+      "blocked": "Retiré du partage",
+      "reporter": "Signalé par",
+      "visitor": "Visiteur sans compte",
+      "owner": "Propriétaire",
+      "snapshot": "Contenu signalé",
+      "note": "Note",
+      "notePlaceholder": "Note facultative. Elle figure dans l'e-mail.",
+      "notePlaceholderInternal": "Note facultative. Elle reste sur le signalement.",
+      "notified": "Notifié {at}",
+      "content": {
+        "message": "Message #{id} dans le chat #{chat}",
+        "chat": "Chat #{id}",
+        "file": "Fichier #{id}"
+      },
+      "actions": {
+        "remove": "Retirer du partage",
+        "dismiss": "Rejeter",
+        "review": "Marquer comme examiné",
+        "restore": "Rétablir le partage"
+      },
+      "done": {
+        "remove": "Contenu retiré du partage",
+        "dismiss": "Signalement rejeté",
+        "review": "Signalement marqué comme examiné",
+        "restore": "Partage rétabli"
       }
     },
     "config": {

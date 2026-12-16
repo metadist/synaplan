@@ -225,6 +225,27 @@ class InternalEmailServiceTest extends TestCase
         @unlink($ics);
     }
 
+    public function testATaskResultFileIsAttachedUnderItsShownNameNotItsStoredOne(): void
+    {
+        $stored = sys_get_temp_dir().'/tts_'.uniqid().'.wav';
+        $plain = sys_get_temp_dir().'/task_'.uniqid().'.pdf';
+        file_put_contents($stored, 'audio-bytes');
+        file_put_contents($plain, 'pdf-bytes');
+
+        $captured = null;
+        $this->taskResultService($captured)->sendTaskResultEmail('owner@example.com', 'Files', 'Here.', [
+            ['path' => $stored, 'type' => null, 'name' => 'speech_2026-12-15.wav'],
+            ['path' => $plain, 'type' => null, 'name' => "../evil\r\nname.pdf"],
+        ]);
+
+        self::assertNotNull($captured);
+        $names = array_map(static fn ($part): ?string => $part->getFilename(), $captured->getAttachments());
+        self::assertSame(['speech_2026-12-15.wav', 'evil_name.pdf'], $names);
+
+        @unlink($stored);
+        @unlink($plain);
+    }
+
     public function testTaskResultEmailWithTextOnly(): void
     {
         $captured = null;
@@ -493,12 +514,13 @@ class InternalEmailServiceTest extends TestCase
     }
 
     /**
-     * @return array{id:int,contentType:string,contentId:int,reason:string,details:?string,reporterId:int,reporterEmail:?string,reportedUserId:?int,reportedUserEmail:?string,created:string}
+     * @return array{id:int,kind:string,contentType:string,contentId:int,reason:string,details:?string,reporterId:int,reporterEmail:?string,reportedUserId:?int,reportedUserEmail:?string,created:string}
      */
     private function moderationReport(): array
     {
         return [
             'id' => 7,
+            'kind' => 'shared_content',
             'contentType' => 'message',
             'contentId' => 42,
             'reason' => 'hate_speech',

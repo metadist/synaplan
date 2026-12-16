@@ -32,6 +32,8 @@ const FOLLOW_MS = 2000
 const WAITING_MS = 5000
 /** The longest pause after reads that failed. */
 const FOLLOW_MAX_MS = 15000
+/** How often an incognito run that reported its end is read again for its last state. */
+const ENDED_READ_TRIES = 8
 /** How often the marks are read while a run works or waits somewhere. */
 const MARKS_MS = 20000
 /** How often, and how many times, an ended run is asked for until the server stored its end. */
@@ -49,7 +51,7 @@ function take(
   event: string,
   data: Record<string, unknown>
 ): void {
-  applyRunEvent(card, { event, data }, Date.now())
+  applyRunEvent(card, { event, data, seq }, Date.now())
   if (seq === null) return
   const step = stepFrom(seq, event, data)
   if (step !== null) addStep(card.trail, step)
@@ -492,6 +494,20 @@ function createMessageAnswer(book: RunBook, follower: ReturnType<typeof createRu
   }
 }
 
+/** The newest of these incognito runs the session still has. */
+async function newestIncognitoRun(ids: string[]): Promise<ChatRunView | undefined> {
+  const views = await Promise.all(
+    ids.map((id) =>
+      runSource(true)
+        .show(id)
+        .catch(() => null)
+    )
+  )
+  return views
+    .filter((view): view is ChatRunView => view !== null)
+    .sort((a, b) => b.startedAt - a.startedAt)[0]
+}
+
 /** What the store does for this tab's incognito chat: its runs are read through the session. */
 function createIncognitoSteps(book: RunBook, follower: ReturnType<typeof createRunFollower>) {
   /**
@@ -511,11 +527,24 @@ function createIncognitoSteps(book: RunBook, follower: ReturnType<typeof createR
     }
   }
 
-  async function showEndedIncognito(id: string): Promise<void> {
+  /**
+   * The run reports its end before it has stored its last state: a view
+   * read that early still works and lacks the last files. Its files are
+   * shown, its state is not: the card already says the run ended. It is
+   * read again until it has ended, a few times at most.
+   */
+  async function showEndedIncognito(id: string, tries = 0): Promise<void> {
     try {
       const view = await runSource(true).show(id)
-      book.mark(book.adopt(view))
+      const early = isLive(view.status)
+      if (!early) book.mark(book.adopt(view))
       await showIncognitoAnswer(book.runOfLocalMessage.value, view)
+      if (early && tries < ENDED_READ_TRIES) {
+        setTimeout(
+          () => void showEndedIncognito(id, tries + 1),
+          Math.min(FOLLOW_MAX_MS, FOLLOW_MS * (1 + tries))
+        )
+      }
     } catch {
       // The session ended meanwhile: there is nothing left to show.
     }
@@ -549,17 +578,7 @@ function createIncognitoSteps(book: RunBook, follower: ReturnType<typeof createR
   ): Promise<boolean> {
     if (book.runOfLocalMessage.value[localMessageId] !== undefined) return true
     try {
-      const ids = sessionRuns ?? (await incognitoSessionRuns())
-      const views = await Promise.all(
-        ids.map((id) =>
-          runSource(true)
-            .show(id)
-            .catch(() => null)
-        )
-      )
-      const newest = views
-        .filter((view): view is ChatRunView => view !== null)
-        .sort((a, b) => b.startedAt - a.startedAt)[0]
+      const newest = await newestIncognitoRun(sessionRuns ?? (await incognitoSessionRuns()))
       if (newest === undefined || Object.values(book.runOfLocalMessage.value).includes(newest.id)) {
         return false
       }

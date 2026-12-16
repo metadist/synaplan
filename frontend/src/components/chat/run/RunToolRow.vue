@@ -67,12 +67,9 @@ const props = defineProps<{
 const { t } = useI18n()
 const open = ref(false)
 
-const named = computed(() => toolVerbKey(props.step.tool) !== 'tool')
 const verb = computed(() => t(`chat.run.did.${toolVerbKey(props.step.tool)}`))
-/** A named tool shows what it was about; any other shows which tool it was. */
+/** What the call was about: a query, a page, a made file; any other tool shows which tool it was. */
 const subject = computed(() =>
-  named.value
-    ? toolSubject(props.step, (key, parts) => t(`chat.run.table.${key}`, parts))
-    : (props.step.title ?? props.step.tool)
+  toolSubject(props.step, (key, parts) => t(`chat.run.table.${key}`, parts))
 )
 </script>

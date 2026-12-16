@@ -110,21 +110,32 @@ final class SeatModelCallersTest extends TestCase
      * The files that hold the seat rule, and whether they may ask it if a
      * model is allowed. The two that give the answer may, and the two that
      * are asked about a model by its name, before a provider is called with
-     * it. The others read the level of an account or the classes of a plan.
+     * it. The others read the level of an account or the models of a plan.
      *
      * @var array<string, bool>
      */
     private const HOLD_THE_SEAT_RULE = [
         'Service/Iam/Policy/GroupPolicyService.php' => true,
         'Service/Iam/Policy/ModelAllowListGuard.php' => true,
-        // The classes of each plan, for the plans answer.
-        'Service/Billing/PlanCatalogue.php' => false,
+        // The frontier models each plan includes, for the plans answer.
+        'Service/Billing/PlanFrontierModels.php' => false,
         // The model a provider would answer with when a chat call names none, which has a name and no id.
         'Service/Billing/SeatChatCall.php' => true,
         // The level of the account, for the model it starts on.
         'Service/Billing/SeatDefaultModel.php' => false,
         // The model a provider would read a picture with, which has a name and no id.
         'Service/Billing/SeatVisionCall.php' => true,
+    ];
+
+    /**
+     * The files that ask what a level reaches, without an account and
+     * without asking whether the rule acts. That answers what a plan
+     * includes, never whether an account may use a model.
+     *
+     * @var list<string>
+     */
+    private const ASK_WHAT_A_LEVEL_REACHES = [
+        'Service/Billing/PlanFrontierModels.php',
     ];
 
     /**
@@ -206,6 +217,18 @@ final class SeatModelCallersTest extends TestCase
         }
 
         self::assertSame([], $asking);
+    }
+
+    public function testOnlyThePlansAnswerAsksWhatALevelReaches(): void
+    {
+        $askers = [];
+        foreach ($this->sources() as $file => $code) {
+            if (1 === preg_match('/->levelReaches\(/', $code)) {
+                $askers[] = $file;
+            }
+        }
+
+        self::assertSame(self::ASK_WHAT_A_LEVEL_REACHES, $askers, 'A file asks what a level reaches. That answer does not know whether the rule acts or which account asks: ask allows() or allowsAccount() for an account.');
     }
 
     public function testOnlyTheSeatRuleReadsItsSettings(): void

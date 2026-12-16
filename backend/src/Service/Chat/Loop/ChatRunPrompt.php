@@ -10,6 +10,10 @@ namespace App\Service\Chat\Loop;
  * transcript after it, the model's price for the cost estimate, and its
  * context window in tokens for the compaction.
  *
+ * `maxOutput` is the most tokens one call may write, thinking included: the
+ * smaller of the model's own ceiling and the plan's. Null leaves it to the
+ * provider's default.
+ *
  * `remembers` is true when the base prompt told the model that memories
  * change after this turn: the run then runs the memory step once it has
  * answered ({@see ChatRunMemory}). A continued run takes the decision over
@@ -33,6 +37,7 @@ final readonly class ChatRunPrompt
         public ?int $window = null,
         public bool $remembers = false,
         public ?string $incognito = null,
+        public ?int $maxOutput = null,
     ) {
     }
 }

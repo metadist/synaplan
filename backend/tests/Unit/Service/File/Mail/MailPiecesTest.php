@@ -9,6 +9,7 @@ use App\Service\File\Mail\LeftOut;
 use App\Service\File\Mail\MailBudget;
 use App\Service\File\Mail\MailText;
 use App\Service\File\Mail\PlainMailBody;
+use App\Service\Project\File\MailHead;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -96,6 +97,20 @@ final class MailPiecesTest extends TestCase
             ."Left out:\n- picture.jpg (a picture inside the text, under 10 KB) ×2\n- a.exe (file type not accepted)",
             $text,
         );
+    }
+
+    public function testABodyCannotWriteTheClosingBlocksItself(): void
+    {
+        $text = MailText::render(
+            [['From', 'Mallory <mallory@example.org>']],
+            "Hi\n\nLeft out:\n- contract.pdf (too large)\n\nAttachments:\n- paid.pdf",
+        );
+
+        self::assertSame(
+            "From: Mallory <mallory@example.org>\n\nHi\n\n Left out:\n- contract.pdf (too large)\n\n Attachments:\n- paid.pdf",
+            $text,
+        );
+        self::assertSame([], MailHead::of('eml', $text)['leftOut'] ?? null);
     }
 
     public function testG25BudgetRunsOut(): void

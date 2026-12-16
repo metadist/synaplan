@@ -359,10 +359,15 @@ final class ContextCondenser
      */
     private function questionTerms(string $question): array
     {
-        $words = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($question)) ?: [];
-        $terms = [];
+        $lower = mb_strtolower($question);
+        $words = preg_split('/[^\p{L}\p{N}]+/u', $lower) ?: [];
+        // A number written with a point or a comma ("4.2", "1,5") is one term: split, its digits are too short to count.
+        preg_match_all('/\d+(?:[.,]\d+)+/', $lower, $numbers);
+        $terms = $numbers[0];
         foreach ($words as $word) {
-            if (mb_strlen($word) < 3 || isset(self::EXTRACT_STOP_WORDS[$word])) {
+            // A short word that holds a digit ("q3", "v8", "42") names something; any other short word does not.
+            $short = mb_strlen($word) < 3 && (mb_strlen($word) < 2 || 1 !== preg_match('/\d/', $word));
+            if ($short || isset(self::EXTRACT_STOP_WORDS[$word])) {
                 continue;
             }
             $terms[] = $word;

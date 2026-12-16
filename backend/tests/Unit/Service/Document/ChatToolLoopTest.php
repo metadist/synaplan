@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Document;
 
 use App\AI\Service\AiFacade;
+use App\AI\StructuredOutput\Schema\FileGenerationSchema;
+use App\AI\ToolCalling\ToolCallingCapability;
 use App\Service\Document\ChatToolLoop;
 use App\Service\Document\DocumentToolsConfig;
 use App\Service\Document\Tool\DocumentSession;
@@ -58,6 +60,41 @@ final class ChatToolLoopTest extends TestCase
         self::assertTrue($session->hasMutations());
         self::assertSame('Hi', $session->spreadsheet()?->sheet('Sheet1')?->getCell('A1')?->value);
         self::assertSame(5, $result->usage['prompt_tokens']);
+    }
+
+    /**
+     * Given the file schema next to the tools, a model that can do both mostly
+     * answers with the whole file as JSON and changes nothing step by step.
+     */
+    #[DataProvider('schemaProviders')]
+    public function testTheToolsAreNotSentNextToTheFileSchema(string $provider, bool $schemaSent): void
+    {
+        $config = $this->createStub(DocumentToolsConfig::class);
+        $config->method('maxIterations')->willReturn(2);
+        $config->method('maxOpsPerTurn')->willReturn(2);
+        $sent = [];
+        $facade = $this->createStub(AiFacade::class);
+        $facade->method('chat')->willReturnCallback(static function (array $messages, ?int $userId, array $options) use (&$sent): array {
+            $sent[] = $options;
+
+            return ['content' => 'Done.', 'tool_calls' => []];
+        });
+        $tools = new DocumentToolRegistry([new SetCellsTool()]);
+        $loop = new ChatToolLoop($facade, $tools, $config, DocumentLoopInvoker::create($tools), toolCalling: new ToolCallingCapability());
+
+        $loop->run([['role' => 'user', 'content' => 'Write Hi']], DocumentSession::empty('xlsx'), ['provider' => $provider, 'structured_output' => FileGenerationSchema::build()], 1);
+
+        self::assertNotEmpty($sent[0]['tools'] ?? []);
+        self::assertSame($schemaSent, isset($sent[0]['structured_output']));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function schemaProviders(): iterable
+    {
+        yield 'a provider that carries both' => ['openrouter', false];
+        yield 'a provider that drops the tools for the schema' => ['anthropic', true];
     }
 
     /**

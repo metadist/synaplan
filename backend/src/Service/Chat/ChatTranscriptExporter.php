@@ -96,6 +96,9 @@ final class ChatTranscriptExporter
         if ('1' === $message->getMeta(MessageVersionService::BRANCH_INACTIVE)) {
             return false;
         }
+        if ('1' === $message->getMeta(MessageVersionService::AGAIN_QUESTION)) {
+            return false;
+        }
 
         return true;
     }

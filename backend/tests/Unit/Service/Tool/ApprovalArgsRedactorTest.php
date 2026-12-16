@@ -51,4 +51,36 @@ final class ApprovalArgsRedactorTest extends TestCase
 
         $this->assertSame('Send mail — to: anna@example.com, ben@example.org, subject: Offer, header: '.ApprovalArgsRedactor::MASK, $preview);
     }
+
+    public function testThePreviewDropsFileNumbersNextToTheirNames(): void
+    {
+        $preview = (new ApprovalArgsRedactor())->preview('save_to_folder', [
+            'files' => 'report.pdf, film.mp4',
+            'destination' => 'nextcloud',
+            'file_ids' => [111, 112],
+        ]);
+
+        self::assertSame('save_to_folder — files: report.pdf, film.mp4, destination: nextcloud', $preview);
+    }
+
+    public function testThePreviewKeepsFileNumbersWithoutNames(): void
+    {
+        $preview = (new ApprovalArgsRedactor())->preview('share_link', ['file_id' => 97, 'days' => 7]);
+
+        self::assertSame('share_link — file_id: 97, days: 7', $preview);
+    }
+
+    public function testALongFileNameIsShownAndNotTakenForAToken(): void
+    {
+        $preview = (new ApprovalArgsRedactor())->preview('share_link', ['file' => 'Quarterly_Report_2026_final_v2.docx', 'file_id' => 97]);
+
+        self::assertSame('share_link — file: Quarterly_Report_2026_final_v2.docx', $preview);
+    }
+
+    public function testAMaskedNameKeepsTheFileNumberSoTheCardStillSaysWhichFile(): void
+    {
+        $preview = (new ApprovalArgsRedactor())->preview('share_link', ['file' => str_repeat('a1B2', 10), 'file_id' => 97]);
+
+        self::assertSame('share_link — file: '.ApprovalArgsRedactor::MASK.', file_id: 97', $preview);
+    }
 }

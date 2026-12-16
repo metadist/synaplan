@@ -25,18 +25,22 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * The seat rule on every path that picks a model, through the real kernel
  * and the real settings table: the chat turn, the default, the public
- * `/v1/*` routes and the model list.
+ * `/v1/*` routes, the model list and the plans answer.
  *
  * The rule is stored as on for the length of a test and set back
  * afterwards. The models are three chat rows and an embedding row this
- * test writes, priced for the three classes; the catalog of the test
- * database is not asked. No request leaves the process: a refused call
- * ends before a provider is reached, and the rows belong to the test
- * provider.
+ * test writes, of the test provider, which is the one frontier service:
+ * `edu` is assigned to EDU, `core` to CORE, and `pro` to no plan, so it is
+ * for PRO only. The catalog of the test database is not asked. No request
+ * leaves the process: a refused call ends before a provider is reached,
+ * and the rows belong to the test provider.
  */
 final class SeatModelEnforcementTest extends WebTestCase
 {
     use SeatRuleStack;
+
+    /** The chat rows this test writes, most capable first, as the plans answer orders them. */
+    private const CHAT_ROWS = ['pro', 'core', 'edu'];
 
     protected function setUp(): void
     {
@@ -49,25 +53,20 @@ final class SeatModelEnforcementTest extends WebTestCase
         parent::tearDown();
     }
 
-    public function testTheChatTurnOfAnEduAccountSwapsAFrontierModelForTheSeatDefault(): void
+    public function testTheChatTurnOfAnEduAccountSwapsAProModelForTheSeatDefault(): void
     {
         $edu = $this->account('EDU');
         $pro = $this->account('PRO');
-        $selector = new ChatModelSelector(
-            static::getContainer()->get(ModelConfigService::class),
-            static::getContainer()->get(ModelRepository::class),
-            static::getContainer()->get(VisionAttachmentEncoder::class),
-            new NullLogger(),
-        );
+        $selector = $this->chatModelSelector();
 
         // "Again" replays the turn with the model the person picked.
-        $picked = ['model_id' => $this->rowIds['frontier']];
+        $picked = ['model_id' => $this->rowIds['pro']];
 
-        self::assertSame($this->rowIds['basic'], $selector->forStreamedTurn($this->turn($edu['id'], $picked))->modelId, 'the streamed turn of an EDU account');
-        self::assertSame($this->rowIds['basic'], $selector->forBufferedTurn($this->turn($edu['id'], $picked))->modelId, 'the buffered turn of an EDU account');
-        self::assertSame($this->rowIds['basic'], $selector->forStreamedTurn($this->turn($edu['id'], ['override_model_id' => $this->rowIds['regular']]))->modelId, 'a model a widget names');
-        self::assertSame($this->rowIds['basic'], $selector->forStreamedTurn($this->turn($edu['id'], []))->modelId, 'no model named: the seat default');
-        self::assertSame($this->rowIds['frontier'], $selector->forStreamedTurn($this->turn($pro['id'], $picked))->modelId, 'a PRO account keeps the model it picked');
+        self::assertSame($this->rowIds['edu'], $selector->forStreamedTurn($this->turn($edu['id'], $picked))->modelId, 'the streamed turn of an EDU account');
+        self::assertSame($this->rowIds['edu'], $selector->forBufferedTurn($this->turn($edu['id'], $picked))->modelId, 'the buffered turn of an EDU account');
+        self::assertSame($this->rowIds['edu'], $selector->forStreamedTurn($this->turn($edu['id'], ['override_model_id' => $this->rowIds['core']]))->modelId, 'a model a widget names');
+        self::assertSame($this->rowIds['edu'], $selector->forStreamedTurn($this->turn($edu['id'], []))->modelId, 'no model named: the seat default');
+        self::assertSame($this->rowIds['pro'], $selector->forStreamedTurn($this->turn($pro['id'], $picked))->modelId, 'a PRO account keeps the model it picked');
     }
 
     public function testChatCompletionsAnswerAnEduKeyWith403ModelNotInPlan(): void
@@ -75,7 +74,7 @@ final class SeatModelEnforcementTest extends WebTestCase
         $edu = $this->account('EDU');
 
         $body = $this->post($edu['key'], '/v1/chat/completions', [
-            'model' => $this->rowNames['frontier'],
+            'model' => $this->rowNames['pro'],
             'messages' => [['role' => 'user', 'content' => 'hi']],
         ]);
 
@@ -84,7 +83,7 @@ final class SeatModelEnforcementTest extends WebTestCase
         self::assertSame('model', $body['error']['param']);
         self::assertStringContainsString('not included in your plan', $body['error']['message']);
         self::assertSame(
-            'The model `'.$this->rowNames['frontier'].'` is not included in your plan. It is available on PRO.',
+            'The model `'.$this->rowNames['pro'].'` is not included in your plan. It is available on PRO.',
             $body['error']['message'],
         );
     }
@@ -96,7 +95,7 @@ final class SeatModelEnforcementTest extends WebTestCase
             ->setValue($edu['id'], MessagesGatewayConfig::CONFIG_GROUP, MessagesGatewayConfig::KEY_ENABLED, '1');
 
         $body = $this->post($edu['key'], '/v1/messages', [
-            'model' => $this->rowNames['frontier'],
+            'model' => $this->rowNames['pro'],
             'max_tokens' => 16,
             'messages' => [['role' => 'user', 'content' => 'hi']],
         ]);
@@ -107,27 +106,27 @@ final class SeatModelEnforcementTest extends WebTestCase
         self::assertStringContainsString('It is available on PRO.', $body['error']['message']);
     }
 
-    public function testTheModelListOfAnEduKeyHoldsNoRegularAndNoFrontierRow(): void
+    public function testTheModelListOfAnEduKeyHoldsNeitherTheCoreNorTheProModel(): void
     {
         $listed = $this->listedModels($this->account('EDU')['key']);
 
-        self::assertContains($this->rowNames['basic'], $listed);
-        self::assertNotContains($this->rowNames['regular'], $listed);
-        self::assertNotContains($this->rowNames['frontier'], $listed);
-        self::assertContains($this->rowNames['embedding'], $listed, 'an embedding row is never refused, whatever it costs');
+        self::assertContains($this->rowNames['edu'], $listed);
+        self::assertNotContains($this->rowNames['core'], $listed);
+        self::assertNotContains($this->rowNames['pro'], $listed);
+        self::assertContains($this->rowNames['embedding'], $listed, 'an embedding row has no plan and is never refused, whatever it costs');
     }
 
-    public function testCoreGetsARegularRowAndIsRefusedAFrontierOne(): void
+    public function testCoreGetsTheCoreModelButNotTheProModel(): void
     {
         $core = $this->account('CORE');
 
         $listed = $this->listedModels($core['key']);
-        self::assertContains($this->rowNames['basic'], $listed);
-        self::assertContains($this->rowNames['regular'], $listed);
-        self::assertNotContains($this->rowNames['frontier'], $listed);
+        self::assertContains($this->rowNames['edu'], $listed, 'a plan reaches the models of the plans below it');
+        self::assertContains($this->rowNames['core'], $listed);
+        self::assertNotContains($this->rowNames['pro'], $listed);
 
         $body = $this->post($core['key'], '/v1/chat/completions', [
-            'model' => $this->rowNames['frontier'],
+            'model' => $this->rowNames['pro'],
             'messages' => [['role' => 'user', 'content' => 'hi']],
         ]);
         self::assertSame(Response::HTTP_FORBIDDEN, $this->httpStatus());
@@ -135,43 +134,76 @@ final class SeatModelEnforcementTest extends WebTestCase
         self::assertStringContainsString('It is available on PRO.', $body['error']['message']);
 
         $policy = static::getContainer()->get(GroupPolicyService::class);
-        self::assertTrue($policy->isModelAllowed($core['id'], $this->rowIds['regular'], 'CHAT'));
-        self::assertFalse($policy->isModelAllowed($core['id'], $this->rowIds['frontier'], 'CHAT'));
+        self::assertTrue($policy->isModelAllowed($core['id'], $this->rowIds['core'], 'CHAT'));
+        self::assertFalse($policy->isModelAllowed($core['id'], $this->rowIds['pro'], 'CHAT'));
         // No model named: the default of a CORE account is a row its seat reaches.
-        self::assertNotSame($this->rowIds['frontier'], static::getContainer()->get(ModelConfigService::class)->getDefaultModel('CHAT', $core['id']));
+        self::assertNotSame($this->rowIds['pro'], static::getContainer()->get(ModelConfigService::class)->getDefaultModel('CHAT', $core['id']));
+    }
+
+    public function testProGetsEveryModelAPlanIsOfferedForAndNotOneThatNoPlanIsOfferedFor(): void
+    {
+        $this->assign('core', 'NONE');
+        $pro = $this->account('PRO');
+        $policy = static::getContainer()->get(GroupPolicyService::class);
+
+        $listed = $this->listedModels($pro['key']);
+        self::assertContains($this->rowNames['edu'], $listed);
+        self::assertContains($this->rowNames['pro'], $listed, 'a model no plan is assigned is for PRO');
+        self::assertNotContains($this->rowNames['core'], $listed, 'no seat reaches a model that is offered to none');
+        self::assertContains($this->rowNames['embedding'], $listed);
+
+        self::assertTrue($policy->isModelAllowed($pro['id'], $this->rowIds['pro'], 'CHAT'));
+        self::assertFalse($policy->isModelAllowed($pro['id'], $this->rowIds['core'], 'CHAT'));
     }
 
     /** @return iterable<string, array{string}> */
     public static function levelsWithoutALimit(): iterable
     {
-        foreach (['NEW', 'PRO', 'LPRO', 'TEAM', 'BUSINESS', 'ADMIN'] as $level) {
+        foreach (['NEW', 'LPRO', 'TEAM', 'BUSINESS', 'ADMIN'] as $level) {
             yield $level => [$level];
         }
     }
 
     #[DataProvider('levelsWithoutALimit')]
-    public function testEveryOtherLevelGetsEverything(string $level): void
+    public function testEveryLevelThatIsNoSeatGetsEverything(string $level): void
     {
+        // Even a model that no seat is offered.
+        $this->assign('pro', 'NONE');
         $account = $this->account($level);
         $policy = static::getContainer()->get(GroupPolicyService::class);
         $guard = static::getContainer()->get(ModelAllowListGuard::class);
 
-        foreach (['basic', 'regular', 'frontier'] as $class) {
-            self::assertTrue($policy->isModelAllowed($account['id'], $this->rowIds[$class], 'CHAT'), $level.' '.$class);
-            $guard->assertAllowed($account['id'], $this->row($class), $this->rowNames[$class]);
+        foreach (self::CHAT_ROWS as $name) {
+            self::assertTrue($policy->isModelAllowed($account['id'], $this->rowIds[$name], 'CHAT'), $level.' '.$name);
+            $guard->assertAllowed($account['id'], $this->row($name), $this->rowNames[$name]);
         }
-        $rows = array_map(fn (string $class): array => ['id' => $this->rowIds[$class], 'service' => 'test', 'providerId' => $this->rowNames[$class], 'tag' => 'chat'], ['basic', 'regular', 'frontier']);
+        $rows = array_map(fn (string $name): array => ['id' => $this->rowIds[$name], 'service' => 'test', 'providerId' => $this->rowNames[$name], 'tag' => 'chat'], self::CHAT_ROWS);
         self::assertSame($rows, $policy->filterModelsByAllowList($account['id'], $rows));
 
         // An API key is part of a paid plan, so a NEW account has no model list to ask for.
         if ('NEW' !== $level) {
             $listed = $this->listedModels($account['key']);
-            self::assertContains($this->rowNames['regular'], $listed);
-            self::assertContains($this->rowNames['frontier'], $listed);
+            self::assertContains($this->rowNames['core'], $listed);
+            self::assertContains($this->rowNames['pro'], $listed);
         }
     }
 
-    public function testALockedFrontierDefaultIsNotUsedForEdu(): void
+    public function testAModelOfAServiceThatIsNoFrontierServiceIsOpenToEverySeat(): void
+    {
+        // The variable names the frontier services, whatever is stored: the test provider is not one of them now.
+        $this->pin(BillingSetting::FRONTIER_SERVICES, 'openai,anthropic');
+        $edu = $this->account('EDU');
+
+        $listed = $this->listedModels($edu['key']);
+        foreach (self::CHAT_ROWS as $name) {
+            self::assertContains($this->rowNames[$name], $listed, $name);
+        }
+        self::assertTrue(static::getContainer()->get(GroupPolicyService::class)->isModelAllowed($edu['id'], $this->rowIds['pro'], 'CHAT'));
+        self::assertSame($this->rowIds['pro'], $this->chatModelSelector()->forStreamedTurn($this->turn($edu['id'], ['model_id' => $this->rowIds['pro']]))->modelId, 'the chat turn keeps the model the person picked');
+        self::assertSame([], $this->ours($this->frontierModelsOfThePlans()['EDU']), 'and the plans answer counts none of them as a frontier model');
+    }
+
+    public function testALockedProDefaultIsNotUsedForEdu(): void
     {
         $edu = $this->account('EDU');
         $pro = $this->account('PRO');
@@ -181,28 +213,28 @@ final class SeatModelEnforcementTest extends WebTestCase
             $config->setValue($userId, 'IAM', 'GROUPS_ENABLED', '1');
             $config->setValue($userId, 'IAM', 'GROUP_POLICIES_ENABLED', '1');
         }
-        $this->setGlobalDefault('CHAT', $this->rowIds['frontier'], locked: true);
+        $this->setGlobalDefault('CHAT', $this->rowIds['pro'], locked: true);
 
         $models = static::getContainer()->get(ModelConfigService::class);
 
-        self::assertSame($this->rowIds['frontier'], $models->getDefaultModel('CHAT', $pro['id']), 'the lock holds for a PRO account');
-        self::assertSame($this->rowIds['basic'], $models->getDefaultModel('CHAT', $edu['id']), 'the seat default applies');
-        self::assertNotSame($this->rowIds['frontier'], $models->getConfiguredDefaultModel('CHAT', $edu['id']));
-        self::assertSame($this->rowIds['basic'], $models->reportedDefault('CHAT', $edu['id'])['id'], 'the settings page names the model that answers');
+        self::assertSame($this->rowIds['pro'], $models->getDefaultModel('CHAT', $pro['id']), 'the lock holds for a PRO account');
+        self::assertSame($this->rowIds['edu'], $models->getDefaultModel('CHAT', $edu['id']), 'the seat default applies');
+        self::assertNotSame($this->rowIds['pro'], $models->getConfiguredDefaultModel('CHAT', $edu['id']));
+        self::assertSame($this->rowIds['edu'], $models->reportedDefault('CHAT', $edu['id'])['id'], 'the settings page names the model that answers');
         // Naming the locked default over the API does not get around the seat.
-        self::assertFalse(static::getContainer()->get(ModelAllowListGuard::class)->isAllowed($edu['id'], $this->rowIds['frontier'], 'CHAT'));
-        self::assertTrue(static::getContainer()->get(ModelAllowListGuard::class)->isAllowed($pro['id'], $this->rowIds['frontier'], 'CHAT'));
+        self::assertFalse(static::getContainer()->get(ModelAllowListGuard::class)->isAllowed($edu['id'], $this->rowIds['pro'], 'CHAT'));
+        self::assertTrue(static::getContainer()->get(ModelAllowListGuard::class)->isAllowed($pro['id'], $this->rowIds['pro'], 'CHAT'));
     }
 
     public function testTheSeatDefaultIsResolvedWhenAModelIsNeededAndNothingIsWritten(): void
     {
-        $this->setGlobalDefault('CHAT', $this->rowIds['frontier']);
+        $this->setGlobalDefault('CHAT', $this->rowIds['pro']);
         $edu = $this->account('EDU');
         $models = static::getContainer()->get(ModelConfigService::class);
 
-        self::assertSame($this->rowIds['basic'], $models->getDefaultModel('CHAT', $edu['id']));
+        self::assertSame($this->rowIds['edu'], $models->getDefaultModel('CHAT', $edu['id']));
         self::assertSame(
-            (string) $this->rowIds['frontier'],
+            (string) $this->rowIds['pro'],
             (string) $this->connection()->fetchOne("SELECT BVALUE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = 'DEFAULTMODEL' AND BSETTING = 'CHAT'"),
             'the default of the installation is unchanged',
         );
@@ -211,13 +243,13 @@ final class SeatModelEnforcementTest extends WebTestCase
         // The account moves to PRO: the default of the installation applies at once.
         $this->connection()->executeStatement("UPDATE BUSER SET BUSERLEVEL = 'PRO' WHERE BID = ?", [$edu['id']]);
         $this->em()->clear();
-        self::assertSame($this->rowIds['frontier'], $models->getDefaultModel('CHAT', $edu['id']));
+        self::assertSame($this->rowIds['pro'], $models->getDefaultModel('CHAT', $edu['id']));
     }
 
     public function testAnInternalDefaultTheSeatDoesNotReachIsSwappedForOneItReaches(): void
     {
-        // The sorter is a chat row too. An installation that sorts with a frontier row gives EDU a row its seat reaches.
-        $this->setGlobalDefault('SORT', $this->rowIds['frontier']);
+        // The sorter is a chat row too. An installation that sorts with a PRO model gives EDU a row its seat reaches.
+        $this->setGlobalDefault('SORT', $this->rowIds['pro']);
         $edu = $this->account('EDU');
         $pro = $this->account('PRO');
         $models = static::getContainer()->get(ModelConfigService::class);
@@ -226,9 +258,9 @@ final class SeatModelEnforcementTest extends WebTestCase
         $sorter = $models->getDefaultModel('SORT', $edu['id']);
 
         self::assertNotNull($sorter, 'a turn never ends without a model');
-        self::assertNotSame($this->rowIds['frontier'], $sorter);
+        self::assertNotSame($this->rowIds['pro'], $sorter);
         self::assertTrue($policy->isModelAllowed($edu['id'], (int) $sorter, 'SORT'));
-        self::assertSame($this->rowIds['frontier'], $models->getDefaultModel('SORT', $pro['id']));
+        self::assertSame($this->rowIds['pro'], $models->getDefaultModel('SORT', $pro['id']));
     }
 
     public function testAGroupAllowListStillNarrowsWhatTheSeatAllows(): void
@@ -238,34 +270,34 @@ final class SeatModelEnforcementTest extends WebTestCase
             $core['id'],
             'MODELS',
             'ALLOWED',
-            (string) json_encode(['test:'.$this->rowNames['basic'].':chat']),
+            (string) json_encode(['test:'.$this->rowNames['edu'].':chat']),
         );
 
         $guard = static::getContainer()->get(ModelAllowListGuard::class);
         $policy = static::getContainer()->get(GroupPolicyService::class);
 
-        self::assertTrue($policy->isModelAllowed($core['id'], $this->rowIds['basic'], 'CHAT'));
-        self::assertFalse($policy->isModelAllowed($core['id'], $this->rowIds['regular'], 'CHAT'), 'the seat reaches it, the allow-list does not hold it');
+        self::assertTrue($policy->isModelAllowed($core['id'], $this->rowIds['edu'], 'CHAT'));
+        self::assertFalse($policy->isModelAllowed($core['id'], $this->rowIds['core'], 'CHAT'), 'the seat reaches it, the allow-list does not hold it');
 
         try {
-            $guard->assertAllowed($core['id'], $this->row('regular'), $this->rowNames['regular']);
-            self::fail('The allow-list did not refuse the regular row.');
+            $guard->assertAllowed($core['id'], $this->row('core'), $this->rowNames['core']);
+            self::fail('The allow-list did not refuse the core model.');
         } catch (ModelNotAllowedException $e) {
             self::assertNotInstanceOf(ModelNotInPlanException::class, $e, 'the allow-list refused it, not the plan');
             self::assertSame('model_not_allowed', $e->errorCode());
         }
         try {
-            $guard->assertAllowed($core['id'], $this->row('frontier'), $this->rowNames['frontier']);
-            self::fail('The seat did not refuse the frontier row.');
+            $guard->assertAllowed($core['id'], $this->row('pro'), $this->rowNames['pro']);
+            self::fail('The seat did not refuse the pro model.');
         } catch (ModelNotAllowedException $e) {
             self::assertInstanceOf(ModelNotInPlanException::class, $e, 'the seat is asked first');
             self::assertSame('model_not_in_plan', $e->errorCode());
         }
 
         $listed = $this->listedModels($core['key']);
-        self::assertContains($this->rowNames['basic'], $listed);
-        self::assertNotContains($this->rowNames['regular'], $listed);
-        self::assertNotContains($this->rowNames['frontier'], $listed);
+        self::assertContains($this->rowNames['edu'], $listed);
+        self::assertNotContains($this->rowNames['core'], $listed);
+        self::assertNotContains($this->rowNames['pro'], $listed);
     }
 
     public function testSwitchedOffTheRuleIsLiftedFromTheNextRequest(): void
@@ -277,19 +309,19 @@ final class SeatModelEnforcementTest extends WebTestCase
         $this->client->disableReboot();
         $rules = static::getContainer()->get(SeatModelRules::class);
 
-        self::assertNotContains($this->rowNames['frontier'], $this->listedModels($edu['key']));
+        self::assertNotContains($this->rowNames['pro'], $this->listedModels($edu['key']));
 
         // An administrator, or another node, switches the rule off.
         $this->store(BillingSetting::SEAT_MODEL_RULES, 'false');
 
         $listed = $this->listedModels($edu['key']);
         self::assertSame($rules, static::getContainer()->get(SeatModelRules::class), 'the same service answered both requests');
-        self::assertContains($this->rowNames['regular'], $listed);
-        self::assertContains($this->rowNames['frontier'], $listed, 'the next request reads the row as it is now');
+        self::assertContains($this->rowNames['core'], $listed);
+        self::assertContains($this->rowNames['pro'], $listed, 'the next request reads the row as it is now');
 
         // And on again: the request after that is limited again.
         $this->store(BillingSetting::SEAT_MODEL_RULES, 'true');
-        self::assertNotContains($this->rowNames['frontier'], $this->listedModels($edu['key']));
+        self::assertNotContains($this->rowNames['pro'], $this->listedModels($edu['key']));
     }
 
     public function testWithoutAStoredSwitchNothingIsRefused(): void
@@ -297,80 +329,144 @@ final class SeatModelEnforcementTest extends WebTestCase
         $this->store(BillingSetting::SEAT_MODEL_RULES, null);
         $edu = $this->account('EDU');
 
-        self::assertContains($this->rowNames['frontier'], $this->listedModels($edu['key']), 'the default in code is off');
-        self::assertTrue(static::getContainer()->get(GroupPolicyService::class)->isModelAllowed($edu['id'], $this->rowIds['frontier'], 'CHAT'));
+        self::assertContains($this->rowNames['pro'], $this->listedModels($edu['key']), 'the default in code is off');
+        self::assertTrue(static::getContainer()->get(GroupPolicyService::class)->isModelAllowed($edu['id'], $this->rowIds['pro'], 'CHAT'));
     }
 
-    public function testTheVariableWinsOverTheStoredClassMap(): void
+    public function testTheVariableWinsOverTheStoredPlanModels(): void
     {
-        $this->store(BillingSetting::SEAT_MODEL_CLASSES, '{"EDU":["basic"]}');
-        $this->pin(BillingSetting::SEAT_MODEL_CLASSES, '{"EDU":["basic","regular"]}');
+        // Stored: the core model is for CORE. The variable gives it to EDU.
+        $this->pin(BillingSetting::PLAN_MODELS, $this->plansOf(['edu' => 'EDU', 'core' => 'EDU']));
         $edu = $this->account('EDU');
 
         $listed = $this->listedModels($edu['key']);
-        self::assertContains($this->rowNames['regular'], $listed, 'the variable gives EDU the regular class, whatever is stored');
-        self::assertNotContains($this->rowNames['frontier'], $listed);
+        self::assertContains($this->rowNames['edu'], $listed);
+        self::assertContains($this->rowNames['core'], $listed, 'the variable gives EDU the core model, whatever is stored');
+        self::assertNotContains($this->rowNames['pro'], $listed);
     }
 
     public function testAVariableThatDoesNotParseNeitherOpensNorClosesEveryModel(): void
     {
-        $this->pin(BillingSetting::SEAT_MODEL_CLASSES, '{broken');
+        $this->pin(BillingSetting::PLAN_MODELS, '{broken');
         $edu = $this->account('EDU');
 
         $listed = $this->listedModels($edu['key']);
-        self::assertContains($this->rowNames['basic'], $listed, 'not every model is closed');
-        self::assertNotContains($this->rowNames['regular'], $listed, 'the default in code applies: EDU reaches basic only');
-        self::assertNotContains($this->rowNames['frontier'], $listed, 'not every model is open');
+        self::assertContains($this->rowNames['edu'], $listed, 'not every model is closed: the stored plans apply');
+        self::assertNotContains($this->rowNames['core'], $listed);
+        self::assertNotContains($this->rowNames['pro'], $listed, 'not every model is open');
     }
 
-    public function testThePlansAnswerNamesTheModelClassesOfEachPlan(): void
+    public function testAVariableWithAPlanThatDoesNotExistGivesTheDefaultInCodeAndOpensNothing(): void
     {
-        $classes = $this->modelClassesOfThePlans();
+        $this->pin(BillingSetting::PLAN_MODELS, $this->plansOf(['edu' => 'EDU', 'core' => 'GOLD']));
+        $edu = $this->account('EDU');
+        $pro = $this->account('PRO');
 
-        self::assertSame(['basic'], $classes['EDU']);
-        self::assertSame(['basic', 'regular'], $classes['CORE']);
-        self::assertSame(['basic', 'regular', 'frontier'], $classes['PRO']);
-        self::assertSame(['basic', 'regular', 'frontier'], $classes['TEAM']);
+        // The default in code names no model of the test provider, so each of them is for PRO only.
+        $listed = $this->listedModels($edu['key']);
+        foreach (self::CHAT_ROWS as $name) {
+            self::assertNotContains($this->rowNames[$name], $listed, $name);
+        }
+        self::assertContains($this->rowNames['embedding'], $listed, 'a model without a plan is still reached');
+        $listed = $this->listedModels($pro['key']);
+        foreach (self::CHAT_ROWS as $name) {
+            self::assertContains($this->rowNames[$name], $listed, $name);
+        }
     }
 
-    public function testThePlansAnswerFollowsThePinnedClassMap(): void
+    public function testThePlansAnswerNamesTheFrontierModelsOfEachPlan(): void
     {
-        $this->pin(BillingSetting::SEAT_MODEL_CLASSES, '{"EDU":["regular","basic"]}');
+        $models = $this->frontierModelsOfThePlans();
 
-        $classes = $this->modelClassesOfThePlans();
+        self::assertSame(['Seat rule edu'], $models['EDU']);
+        self::assertSame(['Seat rule core', 'Seat rule edu'], $models['CORE'], 'a plan lists the models of the plans below it, most capable first');
+        self::assertSame(['Seat rule pro', 'Seat rule core', 'Seat rule edu'], $this->ours($models['PRO']));
+        self::assertSame(['Seat rule pro', 'Seat rule core', 'Seat rule edu'], $this->ours($models['TEAM']));
+        self::assertNotContains('Seat rule embedding', $models['PRO'], 'only chat models are listed');
+    }
 
-        self::assertSame(['basic', 'regular'], $classes['EDU'], 'cheapest first, whatever the order in the variable');
-        self::assertSame(['basic', 'regular', 'frontier'], $classes['CORE'], 'a level the pinned map leaves out reaches every class');
+    public function testThePlansAnswerFollowsThePinnedPlanModels(): void
+    {
+        $this->pin(BillingSetting::PLAN_MODELS, $this->plansOf(['pro' => 'CORE', 'core' => 'NONE']));
+
+        $models = $this->frontierModelsOfThePlans();
+
+        self::assertSame([], $models['EDU'], 'the pin replaces the stored plans: no model is for EDU now');
+        self::assertSame(['Seat rule pro'], $models['CORE']);
+        self::assertSame(['Seat rule pro', 'Seat rule edu'], $this->ours($models['PRO']), 'a model the pin does not name is for PRO, and no seat gets a model offered to none');
+        self::assertSame(['Seat rule pro', 'Seat rule core', 'Seat rule edu'], $this->ours($models['TEAM']), 'a level that is no seat reaches every model');
     }
 
     public function testThePlansAnswerSaysNothingAboutModelsWhileTheRuleIsOff(): void
     {
         $this->store(BillingSetting::SEAT_MODEL_RULES, 'false');
 
-        $classes = $this->modelClassesOfThePlans();
+        $models = $this->frontierModelsOfThePlans();
 
-        self::assertNotSame([], $classes);
-        foreach ($classes as $plan => $ofPlan) {
+        self::assertNotSame([], $models);
+        foreach ($models as $plan => $ofPlan) {
             self::assertNull($ofPlan, $plan);
         }
     }
 
     /**
-     * @return array<string, list<string>|null> plan id → its `modelClasses`
+     * @return array<string, list<string>|null> plan id → its `frontierModels`
      */
-    private function modelClassesOfThePlans(): array
+    private function frontierModelsOfThePlans(): array
     {
         $this->client->request('GET', '/api/v1/subscription/plans');
         self::assertSame(Response::HTTP_OK, $this->httpStatus());
         $body = json_decode((string) $this->client->getResponse()->getContent(), true);
         self::assertIsArray($body);
-        $classes = [];
+        $models = [];
         foreach ($body['plans'] as $plan) {
-            self::assertArrayHasKey('modelClasses', $plan);
-            $classes[$plan['id']] = $plan['modelClasses'];
+            self::assertArrayHasKey('frontierModels', $plan);
+            $models[$plan['id']] = $plan['frontierModels'];
         }
 
-        return $classes;
+        return $models;
+    }
+
+    /**
+     * The names of a plan that belong to the chat rows of this test, in
+     * their order. The test database has chat rows of the test provider
+     * of its own, which a plan without a limit lists as well.
+     *
+     * @param list<string>|null $names
+     *
+     * @return list<string>
+     */
+    private function ours(?array $names): array
+    {
+        self::assertNotNull($names);
+        $ours = array_map(static fn (string $name): string => 'Seat rule '.$name, self::CHAT_ROWS);
+
+        return array_values(array_intersect($names, $ours));
+    }
+
+    /**
+     * The plan setting as JSON, for rows of this test by their name.
+     *
+     * @param array<string, string> $plans row name → plan
+     */
+    private function plansOf(array $plans): string
+    {
+        $byKey = [];
+        foreach ($plans as $name => $plan) {
+            $byKey['test:'.$this->rowNames[$name]] = $plan;
+        }
+
+        return (string) json_encode($byKey, \JSON_UNESCAPED_SLASHES);
+    }
+
+    private function chatModelSelector(): ChatModelSelector
+    {
+        return new ChatModelSelector(
+            static::getContainer()->get(ModelConfigService::class),
+            static::getContainer()->get(ModelRepository::class),
+            static::getContainer()->get(VisionAttachmentEncoder::class),
+            new NullLogger(),
+        );
     }
 
     /**

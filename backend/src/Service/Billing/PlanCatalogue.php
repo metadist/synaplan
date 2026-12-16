@@ -7,7 +7,6 @@ namespace App\Service\Billing;
 use App\Entity\Subscription;
 use App\Entity\User;
 use App\Model\AccountLevel;
-use App\Model\ModelClass;
 use App\Repository\SubscriptionRepository;
 use App\Service\Billing\Reload\ReloadPayer;
 use App\Service\Client\ClientContext;
@@ -44,12 +43,12 @@ use App\Service\Iap\IapPricingService;
  * state an amount: what a plan includes is set on its row and can change
  * without a release, so a client shows the `includedBudget` it is sent.
  *
- * Which models a plan reaches is the seat rule's answer
- * ({@see SeatModelPolicy::classesFor()}), sent as `modelClasses`. It is
- * null while the rule does not act, and then a plan card says nothing
- * about models.
+ * Which frontier models a plan reaches is the seat rule's answer
+ * ({@see PlanFrontierModels}), sent as `frontierModels`. Every plan
+ * reaches the models of the other services. It is null while the rule
+ * does not act, and then a plan card says nothing about models.
  *
- * @phpstan-type PlanEntry array{id: string, name: string, seat: bool, stripePriceId: ?string, iapProductId: ?string, price: float, appPrice: float, currency: string, interval: string, includedBudget: ?float, modelClasses: ?list<string>, features: list<string>}
+ * @phpstan-type PlanEntry array{id: string, name: string, seat: bool, stripePriceId: ?string, iapProductId: ?string, price: float, appPrice: float, currency: string, interval: string, includedBudget: ?float, frontierModels: ?list<string>, features: list<string>}
  */
 final readonly class PlanCatalogue
 {
@@ -121,7 +120,7 @@ final readonly class PlanCatalogue
         private PlanAvailability $availability,
         private BillingService $billing,
         private IapPricingService $storeProducts,
-        private SeatModelPolicy $seatModels,
+        private PlanFrontierModels $frontierModels,
     ) {
     }
 
@@ -178,7 +177,6 @@ final readonly class PlanCatalogue
         }
 
         $price = $row instanceof Subscription ? (float) $row->getPriceMonthly() : $reference['price'];
-        $classes = $this->seatModels->classesFor($level);
 
         return [
             'id' => $level,
@@ -194,8 +192,8 @@ final readonly class PlanCatalogue
             'interval' => 'month',
             // What the plan includes each billing month; 0 is "no limit". Unknown without a row.
             'includedBudget' => $row instanceof Subscription ? (float) $row->getCostBudgetMonthly() : null,
-            // The model classes the level reaches, cheapest first; null while the seat rule does not act.
-            'modelClasses' => null === $classes ? null : array_map(static fn (ModelClass $class): string => $class->value, $classes),
+            // The frontier models the level reaches, newest of each family first; null while the seat rule does not act.
+            'frontierModels' => $this->frontierModels->namesFor($level),
             'features' => $reference['features'],
         ];
     }

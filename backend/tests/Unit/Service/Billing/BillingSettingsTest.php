@@ -153,33 +153,37 @@ final class BillingSettingsTest extends TestCase
         self::assertSame([10, 500], $limits->range());
     }
 
-    public function testThePinnedSeatClassesLetEduUseARegularRowWhileTheStoredRowSaysBasicOnly(): void
+    public function testThePinnedPlanMapLetsEduUseACoreModelWhileTheStoredMapKeepsItForCore(): void
     {
         $policy = $this->seatModelPolicy(
-            env: [BillingSetting::SEAT_MODEL_CLASSES->envVar() => '{"EDU":["basic","regular"]}'],
-            stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{"EDU":["basic"]}'],
+            env: [BillingSetting::PLAN_MODELS->envVar() => '{"lab:core-model":"EDU"}'],
+            stored: [BillingSetting::PLAN_MODELS->value => self::LAB_PLANS],
         );
-        $stored = $this->seatModelPolicy(stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{"EDU":["basic"]}']);
-        $regular = self::modelRow('regular-one', 5.0);
+        $stored = $this->seatModelPolicy(stored: [BillingSetting::PLAN_MODELS->value => self::LAB_PLANS]);
+        $core = self::modelRow(self::CORE_MODEL);
 
-        self::assertFalse($stored->allows(self::accountOn('EDU'), $regular), 'the stored row alone keeps EDU on basic');
-        self::assertTrue($policy->allows(self::accountOn('EDU'), $regular), 'the variable wins');
-        self::assertFalse($policy->allows(self::accountOn('EDU'), self::modelRow('frontier-one', 25.0)));
+        self::assertFalse($stored->allows(self::accountOn('EDU'), $core), 'the stored map alone keeps the model for CORE');
+        self::assertTrue($policy->allows(self::accountOn('EDU'), $core), 'the variable wins');
+        self::assertFalse($policy->allows(self::accountOn('EDU'), self::modelRow(self::PRO_MODEL)));
     }
 
-    public function testSeatClassesThatDoNotParseGiveTheCodeDefault(): void
+    public function testAPlanMapThatDoesNotParseGivesTheCodeDefault(): void
     {
         $policy = $this->seatModelPolicy(
-            env: [BillingSetting::SEAT_MODEL_CLASSES->envVar() => '{broken'],
-            stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{broken'],
+            env: [BillingSetting::PLAN_MODELS->envVar() => '{broken'],
+            stored: [
+                BillingSetting::FRONTIER_SERVICES->value => 'lab,google',
+                BillingSetting::PLAN_MODELS->value => '{broken',
+            ],
         );
+        $flash = self::modelRow('gemini-3.8-flash', 'chat', 'Google');
 
-        // EDU basic only: not every model is open, and not every model is closed.
-        self::assertTrue($policy->allows(self::accountOn('EDU'), self::modelRow('basic-one', 0.5)));
-        self::assertFalse($policy->allows(self::accountOn('EDU'), self::modelRow('regular-one', 5.0)));
-        self::assertFalse($policy->allows(self::accountOn('EDU'), self::modelRow('frontier-one', 25.0)));
-        self::assertTrue($policy->allows(self::accountOn('CORE'), self::modelRow('regular-one', 5.0)));
-        self::assertFalse($policy->allows(self::accountOn('CORE'), self::modelRow('frontier-one', 25.0)));
+        // Not every model is open, and not every model is closed.
+        self::assertTrue($policy->allows(self::accountOn('EDU'), $flash), 'the default map gives this model to EDU');
+        self::assertFalse($policy->allows(self::accountOn('EDU'), self::modelRow(self::EDU_MODEL)), 'the default map does not name the lab models, so they are for PRO only');
+        self::assertFalse($policy->allows(self::accountOn('CORE'), self::modelRow(self::CORE_MODEL)));
+        self::assertTrue($policy->allows(self::accountOn('PRO'), self::modelRow(self::CORE_MODEL)));
+        self::assertTrue($policy->allows(self::accountOn('EDU'), self::modelRow('any-model', 'chat', self::OPEN_SERVICE)));
     }
 
     /** @return iterable<string, array{BillingSetting}> */
@@ -216,14 +220,14 @@ final class BillingSettingsTest extends TestCase
 
     public function testBelowTheRootAnObjectStaysAnObjectAndAListAList(): void
     {
-        $entries = $this->billingSettings(stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{"EDU":{"0":"frontier"},"CORE":["basic"],"PRO":{},"NEW":[]}'])
-            ->json(BillingSetting::SEAT_MODEL_CLASSES);
+        $entries = $this->billingSettings(stored: [BillingSetting::PLAN_MODELS->value => '{"lab:one":{"0":"EDU"},"lab:two":["EDU"],"lab:three":{},"lab:four":[]}'])
+            ->json(BillingSetting::PLAN_MODELS);
 
         self::assertIsArray($entries);
-        self::assertInstanceOf(\stdClass::class, $entries['EDU'], 'an object with the keys of a list is still an object');
-        self::assertSame(['basic'], $entries['CORE']);
-        self::assertInstanceOf(\stdClass::class, $entries['PRO']);
-        self::assertSame([], $entries['NEW']);
+        self::assertInstanceOf(\stdClass::class, $entries['lab:one'], 'an object with the keys of a list is still an object');
+        self::assertSame(['EDU'], $entries['lab:two']);
+        self::assertInstanceOf(\stdClass::class, $entries['lab:three']);
+        self::assertSame([], $entries['lab:four']);
     }
 
     public function testAScalarIsNoJsonSettingAndTheNextSourceApplies(): void
@@ -242,14 +246,14 @@ final class BillingSettingsTest extends TestCase
     public function testAnObjectWithANameThatCannotBeHeldIsSkippedLikeBrokenJson(): void
     {
         // A name that starts with a NUL character is JSON, and PHP cannot hold it as the name of an entry.
-        foreach (['{"\u0000EDU":["frontier"]}', '{"EDU":{"\u0000":"frontier"}}'] as $raw) {
+        foreach (['{"\u0000lab:one":"EDU"}', '{"lab:one":{"\u0000":"EDU"}}'] as $raw) {
             $settings = $this->billingSettings(
-                env: [BillingSetting::SEAT_MODEL_CLASSES->envVar() => $raw],
-                stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{"TEST_ONLY":1}'],
+                env: [BillingSetting::PLAN_MODELS->envVar() => $raw],
+                stored: [BillingSetting::PLAN_MODELS->value => '{"TEST_ONLY":1}'],
                 logger: $this->loggerExpectingWarnings(1, $raw),
             );
 
-            self::assertSame(['TEST_ONLY' => 1], $settings->json(BillingSetting::SEAT_MODEL_CLASSES), 'the value is not used and the next source applies');
+            self::assertSame(['TEST_ONLY' => 1], $settings->json(BillingSetting::PLAN_MODELS), 'the value is not used and the next source applies');
         }
     }
 

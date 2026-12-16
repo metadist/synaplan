@@ -371,9 +371,13 @@ final class StreamChunkRelay
             return;
         }
 
-        $this->reasoningBuffer .= '</think>';
-        $this->sse->send('data', ['chunk' => $this->reasoningBuffer]);
-        $this->responseText .= $this->reasoningBuffer;
+        // A model that only signals reasoning sends no reasoning text: an
+        // empty block is not written into the answer.
+        if ('' !== trim(substr($this->reasoningBuffer, \strlen('<think>')))) {
+            $this->reasoningBuffer .= '</think>';
+            $this->sse->send('data', ['chunk' => $this->reasoningBuffer]);
+            $this->responseText .= $this->reasoningBuffer;
+        }
         $this->reasoningBuffer = '';
         $this->hasReasoningStarted = false;
     }

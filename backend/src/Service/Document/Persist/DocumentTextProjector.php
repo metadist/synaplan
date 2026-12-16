@@ -53,16 +53,32 @@ final class DocumentTextProjector
                 if (!is_array($rows)) {
                     continue;
                 }
-                foreach ($rows as $row) {
-                    if (!is_array($row)) {
-                        continue;
-                    }
-                    $parts[] = implode(' | ', array_map(static fn (mixed $cell): string => (string) $cell, $row));
-                }
+                $parts[] = self::table(array_values(array_filter($rows, is_array(...))));
             }
         }
 
         return implode("\n\n", $parts);
+    }
+
+    /**
+     * As Markdown: a later turn only has this text, and loose rows would come
+     * back as paragraphs.
+     *
+     * @param list<array<mixed>> $rows
+     */
+    private static function table(array $rows): string
+    {
+        $lines = [];
+        $columns = max([0, ...array_map(count(...), $rows)]);
+        foreach ($rows as $number => $row) {
+            $cells = array_map(static fn (mixed $cell): string => str_replace(["\n", '|'], [' ', '\\|'], is_scalar($cell) ? (string) $cell : ''), array_pad($row, $columns, ''));
+            $lines[] = '| '.implode(' | ', $cells).' |';
+            if (0 === $number) {
+                $lines[] = '|'.str_repeat(' --- |', $columns);
+            }
+        }
+
+        return implode("\n", $lines);
     }
 
     private function deck(DeckModel $model): string

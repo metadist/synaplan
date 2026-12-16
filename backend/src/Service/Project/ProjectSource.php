@@ -27,11 +27,12 @@ final readonly class ProjectSource
         public string $kind,
         public string $state,
         public ?string $reason,
-        public ?string $sourceUrl,
-        public ?int $fetchedAt,
+        public ProjectSourceLink $link,
         public int $size,
         public int $createdAt,
         public ProjectSourcePlace $place = new ProjectSourcePlace(),
+        /** Why a failed file could not be read, as a `files.failure.*` code. */
+        public ?string $failure = null,
     ) {
     }
 
@@ -46,8 +47,8 @@ final readonly class ProjectSource
             'kind' => $this->kind,
             'state' => $this->state,
             'reason' => $this->reason,
-            'sourceUrl' => $this->sourceUrl,
-            'fetchedAt' => $this->fetchedAt,
+            'failure' => $this->failure,
+            ...$this->link->toArray(),
             'size' => $this->size,
             'createdAt' => $this->createdAt,
             ...$this->place->toArray(),

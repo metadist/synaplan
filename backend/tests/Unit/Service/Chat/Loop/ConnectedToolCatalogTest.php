@@ -43,7 +43,8 @@ final class ConnectedToolCatalogTest extends TestCase
         $text = ConnectedToolCatalog::run($this->connected(10), $state, ['use' => ['tool_3', 'nope']]);
 
         self::assertCount(ConnectedToolCatalog::MAX_OPEN, $state->opened);
-        self::assertSame("Open now: tool_3. Call them directly.\nNot in the list: nope.", $text);
+        self::assertStringStartsWith("Open now: tool_3. Call them directly.\nNot in the list: nope. Use the names below.\n- tool_1", $text);
+        self::assertStringContainsString('- tool_10', $text);
     }
 
     public function testNoArgumentsListTheToolsWithCappedDescriptions(): void

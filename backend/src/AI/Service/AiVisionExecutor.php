@@ -30,7 +30,7 @@ use Psr\Log\LoggerInterface;
  * carries `facade_charged_cost` the same way {@see AiFacade::chat()} does.
  *
  * A provider further down the chain is called with the model it picks by
- * itself. For an account on a seat with model classes each candidate is
+ * itself. For an account on a seat each candidate is
  * asked about before its call ({@see SeatVisionCall}), and one the seat
  * does not reach is passed over. When the seat reaches none of them, the
  * analysis ends as a refused call does, and no provider is called.

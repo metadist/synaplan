@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 use App\Repository\ApprovalRepository;
 use App\Repository\FileLinkRepository;
 use App\Repository\FileRepository;
+use App\Repository\ModerationBlockRepository;
 use App\Service\Chat\Loop\ChatRunShareLink;
 use App\Service\File\FilePublicLinks;
 use App\Service\Tool\Execution\ToolInvocation;
@@ -91,11 +92,26 @@ final class ChatRunShareLinkTest extends TestCase
         $this->tool($this->createStub(FileLinkRepository::class), $invoker)->run($this->scope(), $this->state(), ['file_id' => 55, 'days' => 400]);
     }
 
-    private function tool(FileLinkRepository $links, ToolInvoker $invoker, ?ApprovalRepository $approvals = null): ChatRunShareLink
+    public function testAFileRemovedFromSharingGetsNoLinkAndAsksNobody(): void
+    {
+        $links = $this->createMock(FileLinkRepository::class);
+        $links->expects(self::never())->method('replace');
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+        $blocks = $this->createStub(ModerationBlockRepository::class);
+        $blocks->method('isBlocked')->willReturn(true);
+
+        $result = $this->tool($links, $invoker, null, $blocks)->run($this->scope(), $this->state(), ['file_id' => 55]);
+
+        self::assertTrue($result->failed);
+        self::assertSame(ChatRunShareLink::BLOCKED, $result->text);
+    }
+
+    private function tool(FileLinkRepository $links, ToolInvoker $invoker, ?ApprovalRepository $approvals = null, ?ModerationBlockRepository $blocks = null): ChatRunShareLink
     {
         return new ChatRunShareLink(
             $this->chatFiles(),
-            new FilePublicLinks($links, $this->createStub(FileRepository::class), 'https://app.example.com', 'http://backend'),
+            new FilePublicLinks($links, $this->createStub(FileRepository::class), 'https://app.example.com', 'http://backend', $blocks ?? $this->createStub(ModerationBlockRepository::class)),
             $this->gate(self::TOOL, $invoker, $approvals),
         );
     }

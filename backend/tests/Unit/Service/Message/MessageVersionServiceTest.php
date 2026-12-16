@@ -41,6 +41,38 @@ final class MessageVersionServiceTest extends TestCase
         self::assertSame([$third], $service->activeForContext([$first, $second, $third]));
     }
 
+    public function testTheQuestionAnAgainRepeatsIsShownAndReadOnce(): void
+    {
+        $service = new MessageVersionService();
+        $question = $this->message(9)->setDirection('IN')->setChatId(3);
+        $older = $this->message(10)->setDirection('OUT')->setChatId(3);
+        $repeated = $this->message(11)->setDirection('IN')->setChatId(3);
+        $newer = $this->message(12)->setDirection('OUT')->setChatId(3);
+        $service->linkAgain($newer, $older);
+        $service->hideAgainQuestion($repeated, $older);
+
+        self::assertSame([$question, $newer], $service->activeForContext([$question, $older, $repeated, $newer]));
+    }
+
+    public function testOnlyALaterQuestionOfTheSameChatIsHidden(): void
+    {
+        $service = new MessageVersionService();
+        $older = $this->message(10)->setDirection('OUT')->setChatId(3);
+
+        foreach ([
+            'an answer' => $this->message(11)->setDirection('OUT')->setChatId(3),
+            'another chat' => $this->message(11)->setDirection('IN')->setChatId(4),
+            'an earlier question' => $this->message(9)->setDirection('IN')->setChatId(3),
+        ] as $case => $row) {
+            try {
+                $service->hideAgainQuestion($row, $older);
+                self::fail($case.' was hidden');
+            } catch (\InvalidArgumentException) {
+                self::assertNull($row->getMeta(MessageVersionService::AGAIN_QUESTION), $case);
+            }
+        }
+    }
+
     public function testSelectingAnOlderAnswerRestoresIt(): void
     {
         $service = new MessageVersionService();

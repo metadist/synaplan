@@ -17,11 +17,11 @@ use App\Service\Iam\Policy\ModelNotInPlanException;
  * picks by itself, and that model was never asked about. This class is
  * asked for each provider before the call, with the model the call would
  * use. The model is known by its catalog row. One model can have two
- * rows, a vision row and a chat row, at different prices. Reading a
- * picture is what the vision row is for and what the call is charged by,
- * so the vision row decides the class. The chat row stands in only for a
- * model that has no vision row. A model without a row has no price, and a
- * model without a price is regular.
+ * rows, a vision row and a chat row. Reading a picture is what the vision
+ * row is for, so the vision row decides; the chat row stands in only for a
+ * model that has no vision row. Both rows of a model have the same plan.
+ * A model without a row has the plan the setting names for it, and a
+ * model of a frontier service that it does not name is for PRO only.
  *
  * It answers "reached" for every account while the seat rule does not act,
  * and for every account whose level the rule does not limit, without a
@@ -54,7 +54,7 @@ final readonly class SeatVisionCall
         }
         $row = $this->rowOf($provider, $model);
         if (null === $row) {
-            return $this->policy->allowsUnlisted($userId) ? null : new ModelNotInPlanException($model);
+            return $this->policy->allowsUnlisted($userId, $provider, $model) ? null : new ModelNotInPlanException($model);
         }
 
         return $this->policy->allowsAccount($userId, $row, self::CAPABILITY)
@@ -62,7 +62,7 @@ final readonly class SeatVisionCall
             : new ModelNotInPlanException($model, $this->policy->availableOn($row, self::CAPABILITY));
     }
 
-    /** The catalog row that decides the class of a provider's model: its vision row, else its chat row, else null. */
+    /** The catalog row that decides the plan of a provider's model: its vision row, else its chat row, else null. */
     private function rowOf(string $provider, string $model): ?Model
     {
         foreach (self::TAGS as $tag) {

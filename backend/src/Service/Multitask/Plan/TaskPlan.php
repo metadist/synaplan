@@ -50,8 +50,8 @@ final readonly class TaskPlan
                 id: (string) $task['id'],
                 capability: $capability,
                 dependsOn: array_values(array_map('strval', $task['depends_on'] ?? [])),
-                inputs: $task['inputs'] ?? [],
-                params: $task['params'] ?? [],
+                inputs: PlanFileReferences::inputs($capability, $task['inputs'] ?? []),
+                params: PlanFileReferences::params($task['params'] ?? []),
             );
         }
 

@@ -33,6 +33,7 @@ final class StackClient
     public function __construct(
         private readonly HttpClientInterface $http,
         private readonly string $baseUrl,
+        private readonly bool $withoutMemories = false,
     ) {
         $parts = parse_url($baseUrl);
         $scheme = \is_array($parts) ? ($parts['scheme'] ?? '') : '';
@@ -159,6 +160,9 @@ final class StackClient
             'webSearch' => $turn->webSearch ? '1' : '0',
             'language' => $turn->language,
         ];
+        if ($this->withoutMemories) {
+            $body['disableMemories'] = '1';
+        }
         if ([] !== $fileIds) {
             $body['fileIds'] = implode(',', $fileIds);
         }
@@ -211,6 +215,65 @@ final class StackClient
         }
 
         return true;
+    }
+
+    /**
+     * @return array<mixed> the body of GET /api/v1/runs/{id}
+     */
+    public function chatRun(string $runId): array
+    {
+        return $this->json('GET', '/api/v1/runs/'.rawurlencode($runId));
+    }
+
+    /**
+     * @return list<array<mixed>> the run's log after that sequence number
+     */
+    public function chatRunEvents(string $runId, int $after): array
+    {
+        $events = $this->json('GET', '/api/v1/runs/'.rawurlencode($runId).'/events?after='.$after)['events'] ?? [];
+
+        return \is_array($events) ? array_values(array_filter($events, 'is_array')) : [];
+    }
+
+    /**
+     * Leaves every open question to the run, as "you decide" does.
+     *
+     * @param list<string> $questionIds
+     */
+    public function leaveQuestionsToTheRun(string $runId, array $questionIds): void
+    {
+        $answers = array_map(static fn (string $id): array => ['id' => $id, 'skipped' => true], $questionIds);
+        $this->json('POST', '/api/v1/runs/'.rawurlencode($runId).'/answer', ['json' => ['answers' => $answers]]);
+    }
+
+    public function stopChatRun(string $runId): void
+    {
+        $this->json('POST', '/api/v1/runs/'.rawurlencode($runId).'/stop');
+    }
+
+    /**
+     * The text of one message of a chat, among its latest hundred.
+     */
+    public function messageText(int $chatId, int $messageId): ?string
+    {
+        $messages = $this->json('GET', '/api/v1/chats/'.$chatId.'/messages?limit=100')['messages'] ?? [];
+        foreach (\is_array($messages) ? $messages : [] as $message) {
+            if (\is_array($message) && $messageId === ($message['id'] ?? null)) {
+                return \is_string($message['text'] ?? null) ? $message['text'] : null;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * What the account was charged since local midnight.
+     */
+    public function chargedToday(): float
+    {
+        $cost = $this->json('GET', '/api/v1/usage/summary')['todayCost'] ?? null;
+
+        return is_numeric($cost) ? (float) $cost : 0.0;
     }
 
     /**

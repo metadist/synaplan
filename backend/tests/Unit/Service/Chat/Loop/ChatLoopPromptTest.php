@@ -8,8 +8,10 @@ use App\Entity\Chat;
 use App\Entity\User;
 use App\Prompt\PromptCatalog;
 use App\Service\Chat\Loop\ChatLoopPrompt;
+use App\Service\Chat\Loop\ChatRunFileTools;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
+use App\Service\Project\ProjectTableCounts;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -34,7 +36,7 @@ final class ChatLoopPromptTest extends TestCase
         self::assertStringNotContainsString('create/generate', $system, 'a weaker model reads those words as the rule for every file');
         self::assertStringContainsString(ChatLoopPrompt::FILE_RULE, $system);
         self::assertStringContainsString('2. NEVER claim you have done something you did not do.', $system, 'the rules around it stay');
-        self::assertStringContainsString("4. If the user asks for current information you don't have", $system);
+        self::assertStringContainsString('4. If the answer needs current information', $system, 'the run reads its own search rule in the same place');
     }
 
     public function testTheFileRuleSendsAPictureAFilmOrSpeechToItsTool(): void
@@ -53,6 +55,50 @@ final class ChatLoopPromptTest extends TestCase
         self::assertStringStartsWith('You are the helpdesk of Acme.', $system);
         self::assertStringNotContainsString(ChatLoopPrompt::FILE_RULE, $system);
         self::assertStringContainsString('call create_document yourself in this answer', $system, 'the loop rules still say who makes the file');
+    }
+
+    public function testARunSearchesItselfAndLinksWhatItFound(): void
+    {
+        self::assertStringContainsString(PromptCatalog::GENERAL_SEARCH_RULE, $this->general(), 'the rule drifted from its constant: the run would keep the classic rule');
+
+        $system = $this->system($this->general());
+
+        self::assertStringNotContainsString('The system handles web search', $system, 'runs answered from the web without a single link');
+        self::assertStringContainsString(ChatLoopPrompt::SEARCH_RULE, $system);
+        self::assertStringContainsString('A list of sources at the end, a bare URL or a site name in brackets does not replace it.', $system);
+        self::assertStringContainsString('A linked sentence says only what its page says', $system, 'answers tied an affiliation from memory to the press release link');
+        self::assertStringContainsString('Link only pages a tool showed you in this', $system, 'an answer without a search linked pages from an earlier chat, and no check ran');
+        self::assertStringContainsString('even when an earlier conversation already holds the answer', $system, '"search the web" was answered from an earlier chat without a search');
+    }
+
+    public function testAProjectsCountsTellARunToComputeWhatIsNotListed(): void
+    {
+        $block = "## Tables counted by the server\n### kunden.csv\nRows: 940\n\n".ProjectTableCounts::RULE."\n";
+        $messages = [
+            ['role' => 'system', 'content' => 'You help.'],
+            ['role' => 'user', 'content' => 'How many?'.$block],
+            ['role' => 'user', 'content' => [['type' => 'text', 'text' => $block], ['type' => 'image_url', 'image_url' => ['url' => 'x']]]],
+        ];
+        $with = [['type' => 'function', 'function' => ['name' => ChatRunFileTools::QUERY_TABLE]]];
+
+        $read = ChatLoopPrompt::withTableRule($messages, $with);
+
+        self::assertStringContainsString(ChatLoopPrompt::TABLE_RULE, $read[1]['content']);
+        self::assertStringNotContainsString('say that you cannot count it', $read[1]['content']);
+        self::assertStringContainsString(ChatLoopPrompt::TABLE_RULE, $read[2]['content'][0]['text']);
+        self::assertSame($messages[2]['content'][1], $read[2]['content'][1]);
+        self::assertStringContainsString('query_table', ChatLoopPrompt::TABLE_RULE);
+        // Without the tool the classic rule stays: it is the only true one then.
+        self::assertSame($messages, ChatLoopPrompt::withTableRule($messages, [['type' => 'function', 'function' => ['name' => 'web_search']]]));
+    }
+
+    public function testARunWithoutCodeSaysSoAndShowsItsArithmetic(): void
+    {
+        $rules = ChatLoopPrompt::rules();
+
+        self::assertStringContainsString('no run_code tool is listed, say in one short sentence that code cannot run in this chat', $rules, 'a guest asking for code got a silent estimate with a wrong digit');
+        self::assertStringContainsString('show the calculation step by step and check each number', $rules);
+        self::assertStringContainsString('never a number before the step that computes it', $rules, 'the answer stated a wrong total before its own working');
     }
 
     private function system(string $base): string

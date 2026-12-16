@@ -32,6 +32,9 @@ final readonly class TurnHistoryLoader
 
     public const HISTORY_MAX_CHARS = 15000;
 
+    /** Turn option: the id of the answer an "Again" replaces. */
+    public const AGAIN_OF = 'again_of';
+
     public function __construct(
         private MessageRepository $messageRepository,
         private ConversationSummaryService $conversationSummaryService,
@@ -56,7 +59,8 @@ final readonly class TurnHistoryLoader
         }
 
         if ($message->getChatId()) {
-            $history = $this->activeChatHistory($message);
+            $againOf = $options[self::AGAIN_OF] ?? null;
+            $history = $this->activeChatHistory($message, \is_int($againOf) ? $againOf : null);
             $this->logger->debug('Using chat history', ['chat_id' => $message->getChatId(), 'history_count' => count($history)]);
 
             return $history;
@@ -147,13 +151,14 @@ final readonly class TurnHistoryLoader
     }
 
     /**
-     * Active turns only, then the message and character caps. Unselected
+     * Active turns only, without the answer an "Again" replaces, then the
+     * message and character caps. Unselected
      * versions are dropped before the cap so a long "Again" trail cannot push
      * the real conversation out of the window.
      *
      * @return list<Message>
      */
-    private function activeChatHistory(Message $message): array
+    private function activeChatHistory(Message $message, ?int $againOf): array
     {
         $chatId = $message->getChatId();
         if (null === $chatId) {
@@ -167,6 +172,15 @@ final readonly class TurnHistoryLoader
             $message->getId(),
         );
         $active = (new MessageVersionService())->activeForContext($fetched);
+        if (null !== $againOf) {
+            // The answer being replaced is linked as an older version only
+            // once the new one is saved; until then it would show the model
+            // the work as done, and the model would copy it instead of doing it.
+            $active = array_values(array_filter(
+                $active,
+                static fn (Message $row): bool => $row->getId() !== $againOf || 'OUT' !== $row->getDirection(),
+            ));
+        }
         $newestFirst = [];
         $chars = 0;
         foreach (array_reverse($active) as $row) {

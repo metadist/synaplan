@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\AI\Stream\VisibleAnswer;
 use App\AI\Tool\TextToolProtocol;
 use App\Service\Tool\Execution\ToolLimits;
 
@@ -18,6 +19,8 @@ final readonly class ChatRunAnswer
 
     /** Model calls that may fail in a row before the run ends. */
     public const MAX_MODEL_FAILURES = 2;
+
+    public const EMPTY_REPLY = 'Your last reply was empty. Go on with the task: call the next tool, or write the answer.';
 
     /** Replies in a row whose tool call could not be read, before the run answers with what it has. */
     public const MAX_REJECTED = 2;
@@ -36,12 +39,17 @@ final readonly class ChatRunAnswer
     public function apply(ChatRunState $state, ChatRunReply $reply): ?string
     {
         ++$state->steps;
-        $state->modelFailures = 0;
         $this->spent($state, $reply);
 
         if (self::endsBeforeMedia($state, $reply)) {
+            $state->modelFailures = 0;
+
             return self::awaitMedia($state, $reply);
         }
+        if (self::saidNothing($state, $reply)) {
+            return $this->empty($state);
+        }
+        $state->modelFailures = 0;
 
         return match ($state->mode) {
             ChatRunState::MODE_WRAP_UP => $this->wrappedUp($state, $reply->content),
@@ -87,6 +95,56 @@ final readonly class ChatRunAnswer
         return ChatRunStep::UNIT;
     }
 
+    /**
+     * A reply with no text and no tool call is no answer: the run would end
+     * with nothing to show. It counts like a failed call: the model is told
+     * once, and a second one in a row ends the run with the true reason.
+     *
+     * A run that already wrote to the person may end on an empty reply, but
+     * not straight after a tool brought work back: what it wrote then was
+     * about the step, and the results are still unanswered.
+     */
+    private static function saidNothing(ChatRunState $state, ChatRunReply $reply): bool
+    {
+        if (ChatRunState::MODE_FREE !== $state->mode || [] !== $reply->toolCalls || [] !== $state->plan) {
+            return false;
+        }
+        $text = VisibleAnswer::containsReasoning($reply->content) ? VisibleAnswer::withoutReasoning($reply->content) : $reply->content;
+
+        return '' === trim($text) && ('' === trim($state->said) || self::workWaits($state));
+    }
+
+    /** Whether the transcript ends on the results of a tool other than the plan's own. */
+    private static function workWaits(ChatRunState $state): bool
+    {
+        for ($i = \count($state->messages) - 1; $i >= 0; --$i) {
+            $message = $state->messages[$i];
+            if ('tool' === ($message['role'] ?? null)) {
+                continue;
+            }
+            $calls = 'assistant' === ($message['role'] ?? null) && \is_array($message['tool_calls'] ?? null) ? $message['tool_calls'] : [];
+            foreach ($calls as $call) {
+                if (\is_array($call) && ChatLoopTools::UPDATE_PLAN !== ($call['function']['name'] ?? null)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return false;
+    }
+
+    private function empty(ChatRunState $state): ?string
+    {
+        $next = $this->failed($state);
+        if (null !== $next) {
+            $state->messages[] = ['role' => 'user', 'content' => self::EMPTY_REPLY];
+        }
+
+        return $next;
+    }
+
     public function end(ChatRunState $state, ChatRunEnd $end, ?string $answer = null): void
     {
         $state->finish($end, $answer);
@@ -106,6 +164,7 @@ final readonly class ChatRunAnswer
     {
         $cost = max(0, $reply->costMicro);
         $state->costMicro += $cost;
+        $state->tokens += max(0, $reply->tokens);
         $state->dearestMicro = max($state->dearestMicro, $cost);
         // Before the reply joins the transcript: the size of what the call sent.
         $state->lastCallMicro = $cost;
@@ -158,8 +217,10 @@ final readonly class ChatRunAnswer
     {
         ++$state->steps;
         $this->spent($state, $reply);
+        $state->streamedMicro = max(0, $reply->costMicro);
+        $state->streamedTokens = max(0, $reply->tokens);
         // The request streamed it already; the stored answer starts with it.
-        $state->said = ChatRunSpeaker::cap($reply->content);
+        $state->said = ChatRunSpeaker::cap(VisibleAnswer::containsReasoning($reply->content) ? VisibleAnswer::withoutReasoning($reply->content) : $reply->content);
         $this->toolCalls($state, $reply, false);
     }
 

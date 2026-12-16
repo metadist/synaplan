@@ -9,7 +9,6 @@ use App\Entity\User;
 use App\Repository\ApprovalRepository;
 use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Chat\Loop\ChatRunCheck;
-use App\Service\Chat\Loop\ChatRunCheckModel;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunLoopLimits;
@@ -23,12 +22,11 @@ use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\Loop\ChatRunUnitHandler;
 use App\Service\Project\ProjectTurnContext;
-use App\Service\Research\Run\Lead\ScriptedModelCaller;
-use App\Service\Research\Run\ResearchModelChoice;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunUnit;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
 use App\Tests\Unit\Service\Run\RecordingRunUnitBus;
+use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
@@ -61,16 +59,15 @@ abstract class ChatLoopCase extends TestCase
     /** The model's context window a new run carries, in tokens. */
     protected ?int $window = null;
 
+    /** The output ceiling a new run carries, in tokens. */
+    protected ?int $maxOutput = null;
+
     /** @var list<int> pictures a new run has already looked at */
     protected array $analyzed = [];
 
     /** @var list<array{role: string, content: string}> the chat history a new run starts from, before the question */
     protected array $history = [];
     protected User $user;
-
-    /** The checking model's answers; it is asked only while {@see $checkModel} is set. */
-    protected ScriptedModelCaller $checker;
-    protected ?ResearchModelChoice $checkModel = null;
 
     /** @var list<string> the run statuses the row was synced to */
     protected array $synced = [];
@@ -89,7 +86,6 @@ abstract class ChatLoopCase extends TestCase
         $user->method('isActive')->willReturn(true);
         $this->user = $user;
         $this->world = new FixedChatRunWorld($this->scope());
-        $this->checker = new ScriptedModelCaller();
     }
 
     protected function scope(?ProjectTurnContext $project = null): ChatRunScope
@@ -124,23 +120,8 @@ abstract class ChatLoopCase extends TestCase
             $this->synced[] = $state->status->value;
         });
         $this->delivery = $this->createStub(ChatRunDelivery::class);
-        $picker = new class($this) implements ChatRunCheckModel {
-            public function __construct(private readonly ChatLoopCase $case)
-            {
-            }
-
-            public function pick(ChatRunState $state): ?ResearchModelChoice
-            {
-                return $this->case->checkModel();
-            }
-        };
-        $check = new ChatRunCheck($this->world, $this->budget, $picker, $this->checker, $this->events);
-        $this->handler = new ChatRunUnitHandler($this->step, $check, $records, $this->delivery, new ChatRunApprovals($this->approvalRows(), $this->clock), new NullLogger(), $this->createStub(ChatRunMediaWait::class));
-    }
-
-    public function checkModel(): ?ResearchModelChoice
-    {
-        return $this->checkModel;
+        $check = new ChatRunCheck($this->events);
+        $this->handler = new ChatRunUnitHandler($this->step, $check, $records, $this->delivery, new ChatRunApprovals($this->approvalRows(), $this->clock), new NullLogger(), $this->createStub(ChatRunMediaWait::class), $this->createStub(ManagerRegistry::class));
     }
 
     /** The approval rows the run's handler sees; a test that needs some overrides this. */
@@ -166,6 +147,7 @@ abstract class ChatLoopCase extends TestCase
         );
         $state->rates = $this->rates;
         $state->window = $this->window;
+        $state->maxOutput = $this->maxOutput;
         $state->head = \count($state->messages);
         $state->analyzed = $this->analyzed;
         $state->incognito = $incognito;

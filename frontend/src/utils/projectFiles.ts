@@ -128,3 +128,56 @@ export function commonGroup(files: ProjectSourceItem[]): string | null {
   }
   return best
 }
+
+export type MailLeftOut = NonNullable<ProjectSourceItem['mail']>['leftOut'][number]
+
+/** How many left-out parts of one reason a row names before it counts the rest. */
+const LEFT_OUT_NAMED = 2
+
+/**
+ * The parts a mail did not bring into the project, one entry per reason:
+ * the first names, and how many parts it stands for in all.
+ */
+export function leftOutByReason(
+  parts: MailLeftOut[]
+): { reason: MailLeftOut['reason']; names: string[]; count: number }[] {
+  const byReason = new Map<MailLeftOut['reason'], { names: string[]; count: number }>()
+  for (const part of parts) {
+    const seen = byReason.get(part.reason) ?? { names: [], count: 0 }
+    if (seen.names.length < LEFT_OUT_NAMED && !seen.names.includes(part.name)) {
+      seen.names.push(part.name)
+    }
+    seen.count += part.count
+    byReason.set(part.reason, seen)
+  }
+  return [...byReason].map(([reason, entry]) => ({ reason, ...entry }))
+}
+
+type Translate = (key: string, named?: Record<string, unknown>, plural?: number) => string
+
+/**
+ * Why a file could not be read: the stored reason in the page's language,
+ * else the reader's own words.
+ */
+export function failureTextOf(
+  file: ProjectSourceItem,
+  t: Translate,
+  te: (key: string) => boolean
+): string {
+  const key = `files.failure.${file.failure}`
+  return file.failure && te(key) ? t(key) : (file.reason ?? '')
+}
+
+/** What a mail did not bring into the project, and why; empty when it brought everything. */
+export function leftOutLineOf(file: ProjectSourceItem, t: Translate): string {
+  const parts = leftOutByReason(file.mail?.leftOut ?? [])
+  if (parts.length === 0) return ''
+  const list = parts.map(({ reason, names, count }) => {
+    const more = count - names.length
+    const named = names.join(', ')
+    return t(`projects.files.leftOutReason.${reason}`, {
+      name: more > 0 ? t('projects.files.leftOutMore', { names: named, n: more }, more) : named,
+    })
+  })
+  return t('projects.files.leftOutLine', { list: list.join('; ') })
+}

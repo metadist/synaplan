@@ -10,6 +10,7 @@ use App\Entity\ProjectFile;
 use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
 use App\Service\Project\ProjectSource;
+use App\Service\Project\ProjectSourceLink;
 use App\Service\Project\ProjectSourcePlace;
 use App\Service\Project\ProjectSourceService;
 
@@ -42,7 +43,8 @@ final readonly class ProjectSourcePresenter
         $out = [];
         foreach ($files as $file) {
             $id = (int) $file->getId();
-            $out[] = $this->present($file, $rows[$id] ?? null, $attachments[$id] ?? 0);
+            $row = $rows[$id] ?? null;
+            $out[] = $this->source($file, $row, $attachments[$id] ?? 0, self::waitsForMail($file, $row, $rows));
         }
         usort($out, static fn (ProjectSource $a, ProjectSource $b): int => [$b->createdAt, $b->id] <=> [$a->createdAt, $a->id]);
 
@@ -76,11 +78,26 @@ final readonly class ProjectSourcePresenter
             [$file, $row] = $pair;
             $id = (int) $file->getId();
 
-            return $this->present($file, $row ?? $rows[$id] ?? null, $attachments[$id] ?? 0);
+            $row ??= $rows[$id] ?? null;
+
+            return $this->source($file, $row, $attachments[$id] ?? 0, self::waitsForMail($file, $row, $rows));
         }, $changed);
     }
 
+    /**
+     * One file on its own, without a look at the rest of the project: an
+     * attachment does not say here that it still waits for its mail
+     * ({@see presentInProject()} does).
+     */
     public function present(File $file, ?ProjectFile $row = null, int $attachments = 0): ProjectSource
+    {
+        return $this->source($file, $row, $attachments, false);
+    }
+
+    /**
+     * @param bool $waitsForMail the file is an attachment whose mail is still being sorted ({@see waitsForMail()})
+     */
+    private function source(File $file, ?ProjectFile $row, int $attachments, bool $waitsForMail): ProjectSource
     {
         $failed = File::VECTOR_STATE_FAILED === $file->getVectorState() || 'failed' === $file->getStatus() || 'error' === $file->getStatus();
         $ready = !$failed && File::VECTOR_STATE_VECTORIZED === $file->getVectorState();
@@ -94,8 +111,10 @@ final readonly class ProjectSourcePresenter
             $isLink ? ProjectSource::KIND_LINK : (ProjectSourceService::SOURCE_TEXT === $source ? ProjectSource::KIND_TEXT : ProjectSource::KIND_FILE),
             self::state($file, $row, $failed, $ready),
             $failed ? ('' !== $file->getFileText() ? $file->getFileText() : null) : null,
-            $isLink ? $file->getSourceId() : null,
-            $isLink && $ready ? $file->getUpdatedAt() : null,
+            new ProjectSourceLink(
+                $isLink ? $file->getSourceId() : null,
+                $isLink && $ready ? $file->getUpdatedAt() : null,
+            ),
             $file->getFileSize(),
             $file->getCreatedAt(),
             new ProjectSourcePlace(
@@ -107,8 +126,9 @@ final readonly class ProjectSourcePresenter
                 $failed ? null : MailHead::of($file->getFileType(), $file->getFileText()),
                 $row?->getTakenAt()?->format(\DATE_ATOM),
                 null !== $file->getThumbPath() ? '/api/v1/files/'.$id.'/thumb' : null,
-                $ready && self::isSorting($row),
+                $ready && (self::isSorting($row) || $waitsForMail),
             ),
+            $failed ? $file->getFailure() : null,
         );
     }
 
@@ -129,6 +149,39 @@ final readonly class ProjectSourcePresenter
         }
 
         return $out;
+    }
+
+    /**
+     * An attachment is not sorted on its own: it follows its mail into the
+     * group the sorter gives the mail. While that mail, or a mail it sits in,
+     * still waits for the sorter, the attachment without a group waits too,
+     * so the list keeps asking until the group reaches it. The mail's mark
+     * stays until it has passed the group on; a sorter that never answers
+     * stops the asking after {@see SORT_STALE_SECONDS}, and an attachment a
+     * person placed stops it at once. An attachment gets its own row only
+     * when its mail passes the group on, so until then its mail is read from
+     * the file.
+     *
+     * @param array<int, ProjectFile> $rows the project's rows by file ID
+     */
+    private static function waitsForMail(File $file, ?ProjectFile $row, array $rows): bool
+    {
+        if (null !== $row && (ProjectFile::BY_AI !== $row->getGroupBy() || null !== $row->getGroup())) {
+            return false;
+        }
+        $fresh = time() - self::SORT_STALE_SECONDS;
+        $seen = [(int) $file->getId() => true];
+        $parent = $row?->getParentFileId() ?? ProjectFileRows::parentOf($file);
+        while (null !== $parent && !isset($seen[$parent]) && isset($rows[$parent])) {
+            $seen[$parent] = true;
+            $queuedAt = $rows[$parent]->getReadQueuedAt();
+            if (null !== $queuedAt && $queuedAt >= $fresh) {
+                return true;
+            }
+            $parent = $rows[$parent]->getParentFileId();
+        }
+
+        return false;
     }
 
     private static function state(File $file, ?ProjectFile $row, bool $failed, bool $ready): string

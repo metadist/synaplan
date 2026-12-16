@@ -10,7 +10,7 @@ use App\Service\Config\LayeredConfigResolver;
 use Psr\Log\LoggerInterface;
 
 /**
- * The chat model a seat with model classes starts on.
+ * The chat model a seat starts on.
  *
  * It is resolved when a model is needed. Nothing is written at sign-up, so
  * an account that changes its plan gets the default of the new level at
@@ -36,7 +36,7 @@ use Psr\Log\LoggerInterface;
  * and the order goes on as if the level had no model of its own.
  *
  * {@see pick()} answers only for a chat default and only for a level the
- * seat rule names, in its classes or in its starting models. For every
+ * seat rule limits or names a starting model for. For every
  * other account it returns null and `ModelConfigService` goes on as
  * before. One chat turn asks for the default several times, so the answer
  * is worked out once and kept with the settings it came from
@@ -84,7 +84,7 @@ final readonly class SeatDefaultModel
             return null;
         }
         $seatKey = $this->rules->defaultChatKey($seat);
-        $limited = null !== $this->rules->classesOf($seat);
+        $limited = SeatModelPolicy::limitsLevel($seat);
         if (null === $seatKey && !$limited) {
             return null;
         }

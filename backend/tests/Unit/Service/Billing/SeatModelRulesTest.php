@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Billing;
 
-use App\Model\ModelClass;
 use App\Service\Billing\BillingSetting;
 use App\Service\Billing\SeatModelRules;
 use App\Tests\Support\SeatModelDoubles;
@@ -15,218 +14,291 @@ use Symfony\Component\Clock\MockClock;
 
 /**
  * What a setting of the seat rule has to be to count, beyond being
- * readable ({@see SeatModelRules}). A value that
- * breaks a rule is ignored as a whole and the
- * default in code applies. So a typo in a values file never opens every
- * model to a seat and never closes every model.
+ * readable ({@see SeatModelRules}). A value that breaks a rule is ignored
+ * as a whole and the default in code applies. So a typo in a values file
+ * never opens every model to a seat and never closes every model.
  *
- * The defaults: EDU reaches basic, CORE basic and regular; basic ends at
- * 1.00 US dollars per million output tokens and frontier starts at 20.00;
- * `google:gemini-3.8-flash` is basic; EDU starts on
+ * The defaults: the frontier services are `openai`, `anthropic`, `google`,
+ * `meta` and `xai`; the plan setting names the plans their models started
+ * on, `google:gemini-3.8-flash` for EDU among them; a model of a frontier
+ * service it does not name is for PRO only; EDU starts on
  * `groq:openai/gpt-oss-120b:chat`.
  */
 final class SeatModelRulesTest extends TestCase
 {
     use SeatModelDoubles;
 
+    private const DEFAULT_FRONTIER = ['openai', 'anthropic', 'google', 'meta', 'xai'];
+
+    public function testWithNothingSetTheBigLabsAreFrontierServicesAndTheirModelsHaveTheirStartingPlans(): void
+    {
+        $rules = $this->seatModelRules(
+            stored: [BillingSetting::FRONTIER_SERVICES->value => '', BillingSetting::PLAN_MODELS->value => ''],
+            logger: $this->loggerNeverWarned(),
+        );
+
+        self::assertSame(self::DEFAULT_FRONTIER, $rules->frontierServices());
+        self::assertSame('EDU', $rules->planOf('Google', 'gemini-3.8-flash'));
+        self::assertSame('CORE', $rules->planOf('OpenAI', 'gpt-6-sol'));
+        self::assertSame('PRO', $rules->planOf('Anthropic', 'a-model-nobody-assigned'), 'a model of a frontier service that the setting does not name');
+        self::assertNull($rules->planOf('Groq', 'openai/gpt-oss-120b'), 'the model EDU starts on belongs to a service every plan reaches');
+    }
+
+    public function testEveryModelTheDefaultPlanMapNamesBelongsToADefaultFrontierService(): void
+    {
+        $rules = $this->seatModelRules(
+            stored: [BillingSetting::FRONTIER_SERVICES->value => '', BillingSetting::PLAN_MODELS->value => ''],
+            logger: $this->loggerNeverWarned(),
+        );
+
+        self::assertNotSame([], $rules->planModels());
+        foreach ($rules->planModels() as $key => $plan) {
+            self::assertContains(explode(':', $key)[0], $rules->frontierServices(), $key.' would have no plan: its service is open to every plan');
+            self::assertContains($plan, ['EDU', 'CORE', 'PRO', SeatModelRules::NOT_OFFERED], $key);
+        }
+    }
+
     /** @return iterable<string, array{string}> */
-    public static function classMapsThatDoNotCount(): iterable
+    public static function frontierServicesThatDoNotCount(): iterable
     {
-        yield 'a level that does not exist' => ['{"EDUU":["basic"]}'];
-        yield 'a level that does not exist beside one that does' => ['{"EDU":["basic","regular","frontier"],"GOLD":["basic"]}'];
-        yield 'ADMIN, which always reaches every model' => ['{"ADMIN":["basic"]}'];
-        yield 'an empty list for a level' => ['{"EDU":[]}'];
-        yield 'a class that does not exist' => ['{"EDU":["cheap"]}'];
-        yield 'a class that is no text' => ['{"EDU":[1]}'];
-        yield 'a class where a list belongs' => ['{"EDU":"basic"}'];
-        yield 'an object where the list of a level belongs' => ['{"EDU":{"unexpected":"frontier"}}'];
-        yield 'an object with the keys of a list where the list of a level belongs' => ['{"EDU":{"0":"frontier"}}'];
-        yield 'an object beside a level that is right' => ['{"CORE":["basic"],"EDU":{"0":"basic","1":"regular","2":"frontier"}}'];
-        yield 'an empty object where the list of a level belongs' => ['{"EDU":{}}'];
-        yield 'a list with a class and something that is no text' => ['{"EDU":["basic",2]}'];
-        yield 'a list with a class and a list' => ['{"EDU":["basic",["frontier"]]}'];
-        yield 'a list where an object belongs' => ['["basic"]'];
-        yield 'a list of objects' => ['[{"EDU":["basic","regular","frontier"]}]'];
-        yield 'an empty object, which would open every model' => ['{}'];
-        yield 'an empty list' => ['[]'];
+        yield 'commas without a name, which would open every model' => [' , ,'];
+        yield 'a semicolon where a comma belongs' => ['openai;anthropic'];
+        yield 'a name with a slash' => ['lab,openai/azure'];
+        yield 'a name with a colon' => ['lab:edu-model'];
+        yield 'a name that starts with a dash' => ['-lab'];
+        yield 'a wildcard' => ['*'];
+        yield 'a JSON list' => ['["lab","house"]'];
     }
 
-    #[DataProvider('classMapsThatDoNotCount')]
-    public function testAClassMapThatBreaksARuleGivesTheDefaultMap(string $raw): void
+    #[DataProvider('frontierServicesThatDoNotCount')]
+    public function testAFrontierServiceListThatBreaksARuleGivesTheDefaultList(string $raw): void
     {
         $rules = $this->seatModelRules(
-            env: [BillingSetting::SEAT_MODEL_CLASSES->envVar() => $raw],
+            env: [BillingSetting::FRONTIER_SERVICES->envVar() => $raw],
             logger: $this->loggerWarnedOnce(),
         );
 
-        self::assertSame([ModelClass::Basic], $rules->classesOf('EDU'), 'not every model is open, and not every model is closed');
-        self::assertSame([ModelClass::Basic, ModelClass::Regular], $rules->classesOf('CORE'));
-        self::assertNull($rules->classesOf('PRO'));
+        self::assertSame(self::DEFAULT_FRONTIER, $rules->frontierServices());
+        self::assertSame('PRO', $rules->planOf('OpenAI', 'a-new-model'), 'not every model is open');
+        self::assertNull($rules->planOf(self::OPEN_SERVICE, 'any-model'), 'and not every model is closed');
     }
 
-    #[DataProvider('classMapsThatDoNotCount')]
-    public function testAStoredClassMapThatBreaksARuleGivesTheDefaultMapToo(string $raw): void
+    #[DataProvider('frontierServicesThatDoNotCount')]
+    public function testAStoredFrontierServiceListThatBreaksARuleGivesTheDefaultListToo(string $raw): void
     {
         $rules = $this->seatModelRules(
-            stored: [BillingSetting::SEAT_MODEL_CLASSES->value => $raw],
+            stored: [BillingSetting::FRONTIER_SERVICES->value => $raw],
             logger: $this->loggerWarnedOnce(),
         );
 
-        self::assertSame([ModelClass::Basic], $rules->classesOf('EDU'), 'EDU does not reach the frontier models by a value that is no list of classes');
-        self::assertSame([ModelClass::Basic, ModelClass::Regular], $rules->classesOf('CORE'));
-        self::assertNull($rules->classesOf('PRO'));
+        self::assertSame(self::DEFAULT_FRONTIER, $rules->frontierServices());
+        self::assertNull($rules->planOf(self::LAB, self::EDU_MODEL), 'the lab is not a frontier service of the default list');
     }
 
-    public function testAClassMapThatBreaksARuleInTheVariableGivesTheDefaultNotTheStoredMap(): void
+    public function testAFrontierServiceListThatBreaksARuleInTheVariableGivesTheDefaultNotTheStoredList(): void
     {
         $rules = $this->seatModelRules(
-            env: [BillingSetting::SEAT_MODEL_CLASSES->envVar() => '{"EDU":[]}'],
-            stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{"EDU":["basic","regular","frontier"]}'],
+            env: [BillingSetting::FRONTIER_SERVICES->envVar() => 'lab;house'],
+            stored: [BillingSetting::FRONTIER_SERVICES->value => self::LAB],
         );
 
-        self::assertSame([ModelClass::Basic], $rules->classesOf('EDU'), 'the variable is readable JSON, so it is the value; it breaks a rule, so the default applies');
+        self::assertSame(self::DEFAULT_FRONTIER, $rules->frontierServices(), 'the variable is readable text, so it is the value; it breaks a rule, so the default applies');
+    }
+
+    public function testThePinnedFrontierServicesWinOverTheStoredOnes(): void
+    {
+        $rules = $this->seatModelRules(
+            env: [BillingSetting::FRONTIER_SERVICES->envVar() => 'house'],
+            stored: [BillingSetting::FRONTIER_SERVICES->value => self::LAB],
+            logger: $this->loggerNeverWarned(),
+        );
+
+        self::assertSame(['house'], $rules->frontierServices());
+        self::assertNull($rules->planOf(self::LAB, self::PRO_MODEL), 'the pinned list is the whole list: the lab is open');
+        self::assertSame('PRO', $rules->planOf('house', 'house-model'));
+    }
+
+    public function testFrontierServicesAreNamedInAnyCaseWithSpacesAndEachOnce(): void
+    {
+        $rules = $this->seatModelRules(
+            stored: [BillingSetting::FRONTIER_SERVICES->value => ' Lab , HOUSE,lab,, Hugging Face,x.ai_2 '],
+            logger: $this->loggerNeverWarned(),
+        );
+
+        self::assertSame(['lab', 'house', 'huggingface', 'x.ai_2'], $rules->frontierServices());
+        self::assertSame('EDU', $rules->planOf('LAB', self::EDU_MODEL), 'a row names its service in any case too');
+        self::assertSame('PRO', $rules->planOf('HuggingFace', 'some-org/some-model'));
+    }
+
+    public function testAModelOfAFrontierServiceHasThePlanTheSettingNamesAndProOtherwise(): void
+    {
+        $rules = $this->seatModelRules(logger: $this->loggerNeverWarned());
+
+        self::assertSame('EDU', $rules->planOf(self::LAB, self::EDU_MODEL));
+        self::assertSame('CORE', $rules->planOf(self::LAB, self::CORE_MODEL));
+        self::assertSame(SeatModelRules::NOT_OFFERED, $rules->planOf(self::LAB, self::NO_PLAN_MODEL));
+        self::assertSame(SeatModelRules::UNASSIGNED_PLAN, $rules->planOf(self::LAB, self::PRO_MODEL), 'a new model never lands in a cheaper plan by itself');
+        self::assertSame(SeatModelRules::UNASSIGNED_PLAN, $rules->planOf('house', 'house-model'), 'a frontier service without any model in the setting');
+        self::assertSame('EDU', $rules->planOf('Lab', 'EDU-Model'), 'service and model id in any case');
+    }
+
+    public function testAModelOfAServiceThatIsNotAFrontierServiceHasNoPlanEvenWhenTheSettingNamesIt(): void
+    {
+        $rules = $this->seatModelRules(stored: [
+            BillingSetting::PLAN_MODELS->value => '{"open:named":"NONE","lab:edu-model":"EDU"}',
+        ]);
+
+        self::assertNull($rules->planOf(self::OPEN_SERVICE, 'named'), 'every plan reaches the models of an open service');
+        self::assertNull($rules->planOf(self::OPEN_SERVICE, 'not-named'));
+    }
+
+    public function testAPlanMapNamesModelsInTheNormalFormOfTheirKeyWithoutTheTagAndPlansInAnyCase(): void
+    {
+        $rules = $this->seatModelRules(
+            stored: [BillingSetting::PLAN_MODELS->value => (string) json_encode([
+                ' Lab:GPT-OSS:120b:chat ' => 'core',
+                'lab:Vision-One:pic2text' => ' Edu ',
+                'lab:withdrawn' => 'none',
+                'HuggingFace:moonshotai/Kimi-K2.6:deepinfra' => 'PRO',
+            ])],
+            logger: $this->loggerNeverWarned(),
+        );
+
+        self::assertSame([
+            'lab:gpt-oss-120b' => 'CORE',
+            'lab:vision-one' => 'EDU',
+            'lab:withdrawn' => 'NONE',
+            'huggingface:moonshotai/kimi-k2.6-deepinfra' => 'PRO',
+        ], $rules->planModels());
+        self::assertSame('CORE', $rules->planOf(self::LAB, 'gpt-oss:120b'), 'the colon of a provider id matches the dash of the key');
+        self::assertSame('EDU', $rules->planOf(self::LAB, 'vision-one'), 'a key with a tag names the model in every tag');
+    }
+
+    public function testAPlanKeyFindsTheModelsOfAServiceWhateverSpellingOfItTheRowOrTheKeyUses(): void
+    {
+        $rules = $this->seatModelRules(
+            stored: [
+                BillingSetting::FRONTIER_SERVICES->value => 'huggingface',
+                BillingSetting::PLAN_MODELS->value => (string) json_encode([
+                    'huggingface:moonshotai/kimi-k2.6' => 'EDU',
+                    'Hugging Face:qwen/qwen3' => 'CORE',
+                ]),
+            ],
+            logger: $this->loggerNeverWarned(),
+        );
+
+        self::assertSame('EDU', $rules->planOf('Hugging Face', 'moonshotai/Kimi-K2.6'), 'a row that spells the service another way');
+        self::assertSame('CORE', $rules->planOf('HuggingFace', 'qwen/qwen3'), 'a key that spells the service another way');
+        self::assertSame('PRO', $rules->planOf('Hugging Face', 'deepseek/r2'), 'a model the setting does not name');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function planMapsThatDoNotCount(): iterable
+    {
+        yield 'a plan that does not exist' => ['{"lab:edu-model":"GOLD"}'];
+        yield 'a plan that does not exist beside one that does' => ['{"lab:edu-model":"EDU","lab:core-model":"PREMIUM"}'];
+        yield 'a level that is no seat' => ['{"lab:edu-model":"TEAM"}'];
+        yield 'NEW, which is no plan' => ['{"lab:edu-model":"NEW"}'];
+        yield 'ADMIN, which is no plan' => ['{"lab:edu-model":"ADMIN"}'];
+        yield 'an empty plan' => ['{"lab:edu-model":""}'];
+        yield 'a plan that is no text' => ['{"lab:edu-model":1}'];
+        yield 'a plan that is a list' => ['{"lab:edu-model":["EDU"]}'];
+        yield 'a plan that is an object' => ['{"lab:edu-model":{"plan":"EDU"}}'];
+        yield 'a key that is no catalog key' => ['{"edu-model":"EDU"}'];
+        yield 'a key without a model id' => ['{"lab:":"EDU"}'];
+        yield 'a key without a service' => ['{":edu-model":"EDU"}'];
+        yield 'a key that is a number' => ['{"0":"EDU"}'];
+        yield 'a list where an object belongs' => ['["lab:edu-model"]'];
+        yield 'a list of objects' => ['[{"lab:edu-model":"EDU"}]'];
+        yield 'an empty list, which is no empty map' => ['[]'];
+    }
+
+    #[DataProvider('planMapsThatDoNotCount')]
+    public function testAPlanMapThatBreaksARuleGivesTheDefaultMap(string $raw): void
+    {
+        $rules = $this->seatModelRules(
+            env: [BillingSetting::PLAN_MODELS->envVar() => $raw],
+            logger: $this->loggerWarnedOnce(),
+        );
+
+        self::assertSame(self::defaultPlanModels(), $rules->planModels());
+        self::assertSame('PRO', $rules->planOf(self::LAB, self::EDU_MODEL), 'the readable half of a broken map is not used either, and the model is not opened');
+        self::assertSame('PRO', $rules->planOf(self::LAB, self::NO_PLAN_MODEL));
+    }
+
+    #[DataProvider('planMapsThatDoNotCount')]
+    public function testAStoredPlanMapThatBreaksARuleGivesTheDefaultMapToo(string $raw): void
+    {
+        $rules = $this->seatModelRules(
+            stored: [BillingSetting::PLAN_MODELS->value => $raw],
+            logger: $this->loggerWarnedOnce(),
+        );
+
+        self::assertSame(self::defaultPlanModels(), $rules->planModels());
+        self::assertSame('EDU', $rules->planModels()['google:gemini-3.8-flash']);
+    }
+
+    public function testAnEmptyPlanMapLeavesEveryModelOfAFrontierServiceToPro(): void
+    {
+        $stored = $this->seatModelRules(stored: [BillingSetting::PLAN_MODELS->value => '{}'], logger: $this->loggerNeverWarned());
+        $pinned = $this->seatModelRules(env: [BillingSetting::PLAN_MODELS->envVar() => ' {} '], logger: $this->loggerNeverWarned());
+
+        foreach ([$stored, $pinned] as $rules) {
+            self::assertSame([], $rules->planModels(), 'an empty object is a map without entries, from the variable too');
+            self::assertSame('PRO', $rules->planOf(self::LAB, self::EDU_MODEL));
+            self::assertSame('PRO', $rules->planOf(self::LAB, self::NO_PLAN_MODEL));
+            self::assertNull($rules->planOf(self::OPEN_SERVICE, 'any-model'));
+        }
+    }
+
+    public function testThePinnedPlanMapIsTheWholeMapAndWinsOverTheStoredOne(): void
+    {
+        $rules = $this->seatModelRules(
+            env: [BillingSetting::PLAN_MODELS->envVar() => '{"lab:pro-model":"EDU"}'],
+            stored: [BillingSetting::PLAN_MODELS->value => self::LAB_PLANS],
+            logger: $this->loggerNeverWarned(),
+        );
+
+        self::assertSame('EDU', $rules->planOf(self::LAB, self::PRO_MODEL));
+        self::assertSame('PRO', $rules->planOf(self::LAB, self::EDU_MODEL), 'a model only the stored map names');
+    }
+
+    public function testAPlanMapThatBreaksARuleInTheVariableGivesTheDefaultNotTheStoredMap(): void
+    {
+        $rules = $this->seatModelRules(
+            env: [BillingSetting::PLAN_MODELS->envVar() => '{"lab:edu-model":"GOLD"}'],
+            stored: [BillingSetting::PLAN_MODELS->value => '{"lab:edu-model":"EDU"}'],
+        );
+
+        self::assertSame('PRO', $rules->planOf(self::LAB, self::EDU_MODEL), 'the variable is readable JSON, so it is the value; it breaks a rule, so the default applies');
     }
 
     public function testAVariableThatIsNoJsonFallsBackToTheStoredMap(): void
     {
         $rules = $this->seatModelRules(
-            env: [BillingSetting::SEAT_MODEL_CLASSES->envVar() => '{broken'],
-            stored: [BillingSetting::SEAT_MODEL_CLASSES->value => '{"EDU":["basic","regular"]}'],
+            env: [BillingSetting::PLAN_MODELS->envVar() => '{broken'],
+            stored: [BillingSetting::PLAN_MODELS->value => '{"lab:pro-model":"CORE"}'],
         );
 
-        self::assertSame([ModelClass::Basic, ModelClass::Regular], $rules->classesOf('EDU'), 'the next source that can be read applies');
-    }
-
-    public function testAClassMapNamesLevelsAndClassesInAnyCaseAndListsThemCheapestFirst(): void
-    {
-        $rules = $this->seatModelRules(stored: [
-            BillingSetting::SEAT_MODEL_CLASSES->value => '{"edu":["Regular"," BASIC ","regular"],"New":["basic"]}',
-        ]);
-
-        self::assertSame([ModelClass::Basic, ModelClass::Regular], $rules->classesOf('EDU'));
-        self::assertSame([ModelClass::Basic], $rules->classesOf('new'), 'NEW can be limited when an operator names it');
-        self::assertNull($rules->classesOf('CORE'), 'the map is the whole map: a level it leaves out reaches every class');
-    }
-
-    /** @return iterable<string, array{string}> */
-    public static function overrideMapsThatDoNotCount(): iterable
-    {
-        yield 'a class that does not exist' => ['{"test:some-model":"cheap"}'];
-        yield 'a class that does not exist beside one that does' => ['{"test:one":"basic","test:two":"premium"}'];
-        yield 'a class that is no text' => ['{"test:some-model":["basic"]}'];
-        yield 'a key that is no catalog key' => ['{"some-model":"basic"}'];
-        yield 'a list where an object belongs' => ['["basic"]'];
-        yield 'an empty list, which is no empty map' => ['[]'];
-        yield 'a class that is an object' => ['{"test:some-model":{"class":"basic"}}'];
-    }
-
-    #[DataProvider('overrideMapsThatDoNotCount')]
-    public function testAnOverrideMapThatBreaksARuleGivesTheDefaultMap(string $raw): void
-    {
-        $rules = $this->seatModelRules(
-            env: [BillingSetting::MODEL_CLASS_OVERRIDES->envVar() => $raw],
-            logger: $this->loggerWarnedOnce(),
-        );
-
-        self::assertSame(ModelClass::Basic, $rules->overrideFor('google:gemini-3.8-flash'), 'the starter override of the default map');
-        self::assertNull($rules->overrideFor('test:some-model'));
-        self::assertNull($rules->overrideFor('test:one'), 'the readable half of a broken map is not used either');
-    }
-
-    #[DataProvider('overrideMapsThatDoNotCount')]
-    public function testAStoredOverrideMapThatBreaksARuleGivesTheDefaultMapToo(string $raw): void
-    {
-        $rules = $this->seatModelRules(
-            stored: [BillingSetting::MODEL_CLASS_OVERRIDES->value => $raw],
-            logger: $this->loggerWarnedOnce(),
-        );
-
-        self::assertSame(ModelClass::Basic, $rules->overrideFor('google:gemini-3.8-flash'), 'the starter override of the default map');
-        self::assertNull($rules->overrideFor('test:some-model'));
-    }
-
-    public function testAnEmptyOverrideMapMeansNoOverride(): void
-    {
-        $stored = $this->seatModelRules(stored: [BillingSetting::MODEL_CLASS_OVERRIDES->value => '{}'], logger: $this->loggerNeverWarned());
-        $pinned = $this->seatModelRules(env: [BillingSetting::MODEL_CLASS_OVERRIDES->envVar() => ' {} '], logger: $this->loggerNeverWarned());
-
-        self::assertNull($stored->overrideFor('google:gemini-3.8-flash:chat', 'google:gemini-3.8-flash'));
-        self::assertNull($pinned->overrideFor('google:gemini-3.8-flash:chat', 'google:gemini-3.8-flash'), 'an empty object is a map without entries, from the variable too');
+        self::assertSame('CORE', $rules->planOf(self::LAB, self::PRO_MODEL), 'the next source that can be read applies');
     }
 
     public function testAListInTheVariableIsItsValueAndTheStoredMapIsNotAsked(): void
     {
         $rules = $this->seatModelRules(
             env: [
-                BillingSetting::MODEL_CLASS_OVERRIDES->envVar() => '[]',
+                BillingSetting::PLAN_MODELS->envVar() => '[]',
                 BillingSetting::SEAT_DEFAULT_CHAT->envVar() => '[]',
-                BillingSetting::SEAT_MODEL_CLASSES->envVar() => '[]',
             ],
             stored: [
-                BillingSetting::MODEL_CLASS_OVERRIDES->value => '{"test:one":"frontier"}',
+                BillingSetting::PLAN_MODELS->value => '{"lab:pro-model":"EDU"}',
                 BillingSetting::SEAT_DEFAULT_CHAT->value => '{"EDU":"test:other:chat"}',
-                BillingSetting::SEAT_MODEL_CLASSES->value => '{"EDU":["basic","regular","frontier"]}',
             ],
         );
 
-        self::assertNull($rules->overrideFor('test:one'), 'a list is readable JSON, so it is the value; it is no map, so the default applies');
-        self::assertSame(ModelClass::Basic, $rules->overrideFor('google:gemini-3.8-flash'));
+        self::assertSame('PRO', $rules->planOf(self::LAB, self::PRO_MODEL), 'a list is readable JSON, so it is the value; it is no map, so the default applies');
+        self::assertSame(self::defaultPlanModels(), $rules->planModels());
         self::assertSame('groq:openai/gpt-oss-120b:chat', $rules->defaultChatKey('EDU'));
-        self::assertSame([ModelClass::Basic], $rules->classesOf('EDU'));
-    }
-
-    public function testTheFirstKeyWithAnOverrideWins(): void
-    {
-        $rules = $this->seatModelRules(stored: [
-            BillingSetting::MODEL_CLASS_OVERRIDES->value => '{"test:one":"basic","test:one:pic2text":"frontier"}',
-        ]);
-
-        self::assertSame(ModelClass::Frontier, $rules->overrideFor('test:one:pic2text', 'test:one'));
-        self::assertSame(ModelClass::Basic, $rules->overrideFor('test:one:chat', 'test:one'));
-    }
-
-    /** @return iterable<string, array{array<string, string>, int}> */
-    public static function limitsThatDoNotCount(): iterable
-    {
-        $basic = BillingSetting::BASIC_MAX_OUT_USD->envVar();
-        $frontier = BillingSetting::FRONTIER_MIN_OUT_USD->envVar();
-
-        yield 'a negative basic limit' => [[$basic => '-1'], 1];
-        yield 'a basic limit of zero' => [[$basic => '0'], 1];
-        yield 'a negative frontier limit' => [[$frontier => '-20'], 1];
-        yield 'a frontier limit of zero' => [[$frontier => '0'], 1];
-        yield 'a basic limit that is no number' => [[$basic => 'one'], 1];
-        yield 'a frontier limit that is no number' => [[$frontier => 'twenty'], 1];
-        yield 'a basic limit above the frontier limit' => [[$basic => '30', $frontier => '20'], 2];
-        yield 'a basic limit above the default frontier limit' => [[$basic => '25'], 2];
-        yield 'a frontier limit under the default basic limit' => [[$frontier => '0.5'], 2];
-        yield 'a basic limit equal to the frontier limit' => [[$basic => '5', $frontier => '5'], 2];
-    }
-
-    /**
-     * @param array<string, string> $env
-     */
-    #[DataProvider('limitsThatDoNotCount')]
-    public function testALimitThatBreaksARuleGivesTheDefaultLimits(array $env, int $warnings): void
-    {
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects(self::exactly($warnings))->method('warning');
-        $rules = $this->seatModelRules(env: $env, logger: $logger);
-
-        self::assertSame(1.0, $rules->basicMaxOutUsd());
-        self::assertSame(20.0, $rules->frontierMinOutUsd());
-    }
-
-    public function testLimitsThatFitEachOtherAreUsed(): void
-    {
-        $rules = $this->seatModelRules(
-            env: [BillingSetting::BASIC_MAX_OUT_USD->envVar() => '2.5'],
-            stored: [BillingSetting::BASIC_MAX_OUT_USD->value => '0.5', BillingSetting::FRONTIER_MIN_OUT_USD->value => '15'],
-            logger: $this->loggerNeverWarned(),
-        );
-
-        self::assertSame(2.5, $rules->basicMaxOutUsd(), 'the variable wins over the stored limit');
-        self::assertSame(15.0, $rules->frontierMinOutUsd());
     }
 
     /** @return iterable<string, array{string}> */
@@ -275,7 +347,7 @@ final class SeatModelRulesTest extends TestCase
         $nonePinned = $this->seatModelRules(env: [BillingSetting::SEAT_DEFAULT_CHAT->envVar() => '{}'], logger: $this->loggerNeverWarned());
 
         self::assertSame('test:some-model:chat', $named->defaultChatKey('CORE'));
-        self::assertSame('test:other:chat', $named->defaultChatKey('new'), 'NEW can be named, as in the class map');
+        self::assertSame('test:other:chat', $named->defaultChatKey('new'), 'NEW can be named too');
         self::assertNull($named->defaultChatKey('EDU'), 'the map is the whole map');
         self::assertNull($none->defaultChatKey('EDU'));
         self::assertNull($nonePinned->defaultChatKey('EDU'), 'an empty object is a map without entries, from the variable too');
@@ -295,16 +367,23 @@ final class SeatModelRulesTest extends TestCase
     public function testAValueIsReadOncePerRequest(): void
     {
         $logger = $this->createMock(LoggerInterface::class);
-        // One warning for each time the broken map is read: once, and once more after the reset.
-        $logger->expects(self::exactly(2))->method('warning');
-        $rules = $this->seatModelRules(env: [BillingSetting::SEAT_MODEL_CLASSES->envVar() => '{"EDU":[]}'], logger: $logger);
+        // One warning for each time a broken value is read: once, and once more after the reset.
+        $logger->expects(self::exactly(4))->method('warning');
+        $rules = $this->seatModelRules(
+            env: [
+                BillingSetting::FRONTIER_SERVICES->envVar() => 'lab;house',
+                BillingSetting::PLAN_MODELS->envVar() => '{"lab:edu-model":"GOLD"}',
+            ],
+            logger: $logger,
+        );
 
-        $rules->classesOf('EDU');
-        $rules->classesOf('CORE');
-        $rules->classesOf('PRO');
+        $rules->planOf('openai', 'one');
+        $rules->planOf('openai', 'two');
+        $rules->planModels();
+        $rules->frontierServices();
         // The container does this between two requests and between two worker jobs.
         $rules->reset();
-        $rules->classesOf('EDU');
+        $rules->planOf('openai', 'one');
     }
 
     public function testAValueIsReadAgainOnceItIsAFewSecondsOld(): void
@@ -313,15 +392,15 @@ final class SeatModelRulesTest extends TestCase
         // One warning for each time the broken map is read: at the start, and once it is five seconds old.
         $logger->expects(self::exactly(2))->method('warning');
         $clock = new MockClock('2030-01-01 12:00:00');
-        $rules = $this->seatModelRules(env: [BillingSetting::SEAT_MODEL_CLASSES->envVar() => '{"EDU":[]}'], logger: $logger, clock: $clock);
+        $rules = $this->seatModelRules(env: [BillingSetting::PLAN_MODELS->envVar() => '{"lab:edu-model":"GOLD"}'], logger: $logger, clock: $clock);
 
         // A command that watches a mailbox for hours never comes back to the container.
-        $rules->classesOf('EDU');
+        $rules->planOf(self::LAB, self::EDU_MODEL);
         $clock->sleep(SeatModelRules::KEEP_SECONDS - 1);
-        $rules->classesOf('EDU');
+        $rules->planOf(self::LAB, self::EDU_MODEL);
         $clock->sleep(1);
-        $rules->classesOf('EDU');
-        $rules->classesOf('CORE');
+        $rules->planOf(self::LAB, self::EDU_MODEL);
+        $rules->planOf(self::LAB, self::CORE_MODEL);
     }
 
     public function testAnAnswerIsKeptAsLongAsTheSettingsItCameFrom(): void
@@ -401,6 +480,15 @@ final class SeatModelRulesTest extends TestCase
 
             self::assertStringStartsWith('ollama:gpt-oss-120b', (string) $rules->defaultChatKey('EDU'), $written);
         }
+    }
+
+    /** @return array<string, string> the plan map in code, as the rule reads it */
+    private static function defaultPlanModels(): array
+    {
+        $decoded = json_decode(BillingSetting::PLAN_MODELS->default(), true);
+        self::assertIsArray($decoded);
+
+        return $decoded;
     }
 
     private function loggerWarnedOnce(): LoggerInterface

@@ -50,7 +50,15 @@ final readonly class RunReaper
                 $this->reapClaim($claim, $counts);
             });
         }
-        foreach ($this->store->activeRuns($broken) as $state) {
+        $ended = function (RunState $state): bool {
+            $settled = false;
+            $this->guarded($state->runId(), function () use ($state, &$settled): void {
+                $settled = $this->policy->ended($state);
+            });
+
+            return $settled;
+        };
+        foreach ($this->store->activeRuns($broken, $ended) as $state) {
             $this->guarded($state->runId(), function () use ($state, &$counts): void {
                 $this->reapActive($state, $counts);
             });

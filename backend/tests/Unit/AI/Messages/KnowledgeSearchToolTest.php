@@ -100,6 +100,19 @@ final class KnowledgeSearchToolTest extends TestCase
         $this->assertStringContainsString('when the passages above are not enough', $tool->declaration()['description']);
     }
 
+    public function testTheLibrarySearchNeedsNoPinnedFolderAndSaysWhatItLeftOut(): void
+    {
+        $knowledge = $this->createMock(KnowledgeSearchHelper::class);
+        $knowledge->expects($this->never())->method('searchForTool');
+        $knowledge->expects($this->once())->method('searchLibraryForTool')->with(3, 'bike', 5)->willReturn(['hits' => [], 'error' => null]);
+
+        $tool = new KnowledgeSearchTool($knowledge, new RequestStack(), new NullLogger());
+        $result = $tool->executeInLibrary(['query' => ' bike '], $this->user());
+
+        $this->assertFalse($result['isError']);
+        $this->assertSame(KnowledgeSearchTool::NO_LIBRARY_MATCH, $result['text']);
+    }
+
     public function testASearchFailureDoesNotLeakTheInternalError(): void
     {
         $knowledge = $this->createMock(KnowledgeSearchHelper::class);

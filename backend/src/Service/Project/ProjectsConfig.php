@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Project;
 
 use App\Repository\ConfigRepository;
+use App\Service\Config\PositiveIntSetting;
 
 /**
  * The switches of the projects feature. Off means every project route
@@ -133,9 +134,6 @@ final readonly class ProjectsConfig
 
     private function positiveInt(string $setting, int $default): int
     {
-        $stored = $this->configRepository->getValue(0, self::GROUP, $setting);
-        $value = null === $stored ? 0 : (int) $stored;
-
-        return $value > 0 ? $value : $default;
+        return PositiveIntSetting::read($this->configRepository, self::GROUP, $setting) ?? $default;
     }
 }

@@ -9,6 +9,7 @@ use App\Entity\User;
 use App\Repository\ContentReportRepository;
 use App\Repository\UserRepository;
 use App\Service\Message\ContentModerationService;
+use App\Service\Moderation\ModerationDecisionService;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -19,8 +20,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Operator-facing content moderation (Apple App Review Guideline 1.2):
- * review reports and suspend/ban abusive accounts.
+ * Operator-facing content moderation: review reports, remove shared content
+ * from sharing (or restore it), and suspend or ban accounts.
  */
 #[Route('/api/v1/admin/moderation')]
 #[OA\Tag(name: 'Admin Moderation')]
@@ -31,6 +32,7 @@ final class AdminModerationController extends AbstractController
         private readonly ContentModerationService $moderationService,
         private readonly ContentReportRepository $reportRepository,
         private readonly UserRepository $userRepository,
+        private readonly ModerationDecisionService $decisions,
     ) {
     }
 
@@ -49,23 +51,7 @@ final class AdminModerationController extends AbstractController
         response: 200,
         description: 'Paginated content reports',
         content: new OA\JsonContent(properties: [
-            new OA\Property(property: 'reports', type: 'array', items: new OA\Items(
-                properties: [
-                    new OA\Property(property: 'id', type: 'integer', example: 42),
-                    new OA\Property(property: 'contentType', type: 'string', example: 'message'),
-                    new OA\Property(property: 'contentId', type: 'integer', example: 12345),
-                    new OA\Property(property: 'reason', type: 'string', example: 'harassment'),
-                    new OA\Property(property: 'details', type: 'string', nullable: true),
-                    new OA\Property(property: 'status', type: 'string', example: 'open'),
-                    new OA\Property(property: 'reporterId', type: 'integer', example: 7),
-                    new OA\Property(property: 'reportedUserId', type: 'integer', nullable: true, example: 9),
-                    new OA\Property(property: 'reportedUserEmail', type: 'string', nullable: true),
-                    new OA\Property(property: 'reportedUserStatus', type: 'string', nullable: true, example: 'active'),
-                    new OA\Property(property: 'created', type: 'string', example: '2026-07-16 12:00:00'),
-                    new OA\Property(property: 'reviewedBy', type: 'integer', nullable: true),
-                    new OA\Property(property: 'reviewedAt', type: 'string', nullable: true),
-                ]
-            )),
+            new OA\Property(property: 'reports', type: 'array', items: new OA\Items(ref: '#/components/schemas/ModerationReport')),
             new OA\Property(property: 'total', type: 'integer', example: 3),
         ])
     )]
@@ -102,21 +88,7 @@ final class AdminModerationController extends AbstractController
     #[OA\Response(
         response: 200,
         description: 'Updated report',
-        content: new OA\JsonContent(properties: [
-            new OA\Property(property: 'id', type: 'integer', example: 42),
-            new OA\Property(property: 'contentType', type: 'string', example: 'message'),
-            new OA\Property(property: 'contentId', type: 'integer', example: 12345),
-            new OA\Property(property: 'reason', type: 'string', example: 'harassment'),
-            new OA\Property(property: 'details', type: 'string', nullable: true),
-            new OA\Property(property: 'status', type: 'string', example: 'reviewed'),
-            new OA\Property(property: 'reporterId', type: 'integer', example: 7),
-            new OA\Property(property: 'reportedUserId', type: 'integer', nullable: true, example: 9),
-            new OA\Property(property: 'reportedUserEmail', type: 'string', nullable: true),
-            new OA\Property(property: 'reportedUserStatus', type: 'string', nullable: true, example: 'active'),
-            new OA\Property(property: 'created', type: 'string', example: '2026-07-16 12:00:00'),
-            new OA\Property(property: 'reviewedBy', type: 'integer', nullable: true),
-            new OA\Property(property: 'reviewedAt', type: 'string', nullable: true),
-        ])
+        content: new OA\JsonContent(ref: '#/components/schemas/ModerationReport')
     )]
     #[OA\Response(response: 400, description: 'Invalid status')]
     #[OA\Response(response: 404, description: 'Report not found')]
@@ -135,6 +107,78 @@ final class AdminModerationController extends AbstractController
             $this->moderationService->updateReportStatus($report, $status, (int) $admin?->getId());
         } catch (\InvalidArgumentException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
+        }
+
+        return $this->json($this->serializeReport($report));
+    }
+
+    #[Route('/reports/{id}/decision', name: 'admin_moderation_report_decision', methods: ['POST'], requirements: ['id' => '\d+'])]
+    #[OA\Post(
+        path: '/api/v1/admin/moderation/reports/{id}/decision',
+        summary: 'Decide a content report',
+        description: 'remove: shared content leaves sharing for good (public link, shares with people and groups, public file link), the owner cannot share it again, every open report on it closes, and reporter and owner are emailed. dismiss: no violation; the reporter of shared content is emailed. review: feedback on an AI answer was read; nobody is emailed.',
+        tags: ['Admin Moderation']
+    )]
+    #[OA\RequestBody(
+        required: true,
+        content: new OA\JsonContent(
+            required: ['decision'],
+            properties: [
+                new OA\Property(property: 'decision', type: 'string', enum: ['remove', 'dismiss', 'review'], example: 'remove'),
+                new OA\Property(property: 'note', type: 'string', maxLength: 2000, nullable: true, example: 'Insults aimed at a named person.', description: 'Sent to the owner with a removal'),
+            ]
+        )
+    )]
+    #[OA\Response(response: 200, description: 'Decided report', content: new OA\JsonContent(ref: '#/components/schemas/ModerationReport'))]
+    #[OA\Response(response: 400, description: 'Unknown decision, or one that does not fit the report')]
+    #[OA\Response(response: 404, description: 'Report not found')]
+    #[OA\Response(response: 409, description: 'The report is already decided, or the reported content no longer exists')]
+    public function decide(int $id, Request $request, #[CurrentUser] User $admin): JsonResponse
+    {
+        $report = $this->reportRepository->find($id);
+        if (null === $report) {
+            return $this->json(['error' => 'Report not found'], Response::HTTP_NOT_FOUND);
+        }
+        if (ContentReport::STATUS_OPEN !== $report->getStatus()) {
+            return $this->json(['error' => 'This report is already decided.'], Response::HTTP_CONFLICT);
+        }
+        $body = json_decode($request->getContent(), true);
+        $body = is_array($body) ? $body : [];
+        $decision = is_string($body['decision'] ?? null) ? $body['decision'] : '';
+        $note = is_string($body['note'] ?? null) ? $body['note'] : null;
+
+        try {
+            $this->decisions->decide($report, $decision, $note, (int) $admin->getId());
+        } catch (\InvalidArgumentException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_CONFLICT);
+        }
+
+        return $this->json($this->serializeReport($report));
+    }
+
+    #[Route('/reports/{id}/restore', name: 'admin_moderation_report_restore', methods: ['POST'], requirements: ['id' => '\d+'])]
+    #[OA\Post(
+        path: '/api/v1/admin/moderation/reports/{id}/restore',
+        summary: 'Let the owner share removed content again',
+        description: 'Lifts the block a removal set. Nothing is shared again by itself; the owner is emailed that they may share it again.',
+        tags: ['Admin Moderation']
+    )]
+    #[OA\Response(response: 200, description: 'Report with the block lifted', content: new OA\JsonContent(ref: '#/components/schemas/ModerationReport'))]
+    #[OA\Response(response: 404, description: 'Report not found')]
+    #[OA\Response(response: 409, description: 'The content is not removed from sharing')]
+    public function restore(int $id, #[CurrentUser] User $admin): JsonResponse
+    {
+        $report = $this->reportRepository->find($id);
+        if (null === $report) {
+            return $this->json(['error' => 'Report not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        try {
+            $this->decisions->restore($report, (int) $admin->getId());
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_CONFLICT);
         }
 
         return $this->json($this->serializeReport($report));
@@ -200,15 +244,24 @@ final class AdminModerationController extends AbstractController
     private function serializeReport(ContentReport $r): array
     {
         $reportedUser = null !== $r->getReportedUserId() ? $this->userRepository->find($r->getReportedUserId()) : null;
+        $reporter = ContentReport::ANONYMOUS_REPORTER !== $r->getReporterId() ? $this->userRepository->find($r->getReporterId()) : null;
 
         return [
             'id' => $r->getId(),
+            'kind' => $r->getKind(),
             'contentType' => $r->getContentType(),
             'contentId' => $r->getContentId(),
+            'chatId' => $r->getChatId(),
             'reason' => $r->getReason(),
             'details' => $r->getDetails(),
+            'snapshot' => $r->getSnapshot(),
             'status' => $r->getStatus(),
+            'action' => $r->getAction(),
+            'decisionNote' => $r->getDecisionNote(),
+            'notifiedAt' => $r->getNotifiedAt(),
+            'blocked' => $this->decisions->isBlocked($r),
             'reporterId' => $r->getReporterId(),
+            'reporterEmail' => $reporter?->getMail() ?? $r->getReporterEmail(),
             'reportedUserId' => $r->getReportedUserId(),
             'reportedUserEmail' => $reportedUser?->getMail(),
             'reportedUserStatus' => $reportedUser?->getAccountStatus(),
