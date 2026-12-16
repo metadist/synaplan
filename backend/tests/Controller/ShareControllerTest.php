@@ -117,7 +117,7 @@ final class ShareControllerTest extends WebTestCase
         $this->authenticateClient($this->client, $admin);
         $this->client->request('GET', '/api/v1/chats/'.$chat->getId());
 
-        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
     }
 
     public function testAdminCannotDownloadForeignFileWithoutShare(): void
@@ -140,7 +140,7 @@ final class ShareControllerTest extends WebTestCase
         $this->authenticateClient($this->client, $admin);
         $this->client->request('GET', '/api/v1/files/'.$file->getId().'/download');
 
-        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
     }
 
     public function testContinueCreatesOwnerCopy(): void
@@ -518,7 +518,7 @@ final class ShareControllerTest extends WebTestCase
             $ids = array_column($this->json()['items'], 'id');
             self::assertNotContains((string) $chat->getId(), $ids);
             $this->client->request('GET', '/api/v1/chats/'.$chat->getId());
-            self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+            self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
 
             $stillThere = $this->em->getRepository(Share::class)->findOneBy([
                 'resourceKind' => 'conversation',

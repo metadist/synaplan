@@ -385,7 +385,6 @@ class ChatController extends AbstractController
                 )
             ),
             new OA\Response(response: 401, description: 'Not authenticated'),
-            new OA\Response(response: 403, description: 'Shared chat does not reach this user'),
             new OA\Response(response: 404, description: 'Chat not found'),
         ]
     )]
@@ -474,7 +473,6 @@ class ChatController extends AbstractController
                 )
             ),
             new OA\Response(response: 401, description: 'Not authenticated'),
-            new OA\Response(response: 403, description: 'Shared chat does not reach this user'),
             new OA\Response(response: 404, description: 'Chat not found'),
         ]
     )]
@@ -1131,11 +1129,11 @@ class ChatController extends AbstractController
         if (!$this->iamConfig->isSharingEnabled((int) $user->getId())) {
             return $this->json(['error' => 'Chat not found'], Response::HTTP_NOT_FOUND);
         }
-        if (!$this->accessGate->decide($user, ConversationKind::KEY, (string) $chat->getId(), $needed)) {
-            return $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
-        }
-
-        return null;
+        return match (true) { // unreadable answers like missing; 403 only when readable but not usable
+            $this->accessGate->decide($user, ConversationKind::KEY, (string) $chat->getId(), $needed) => null,
+            $this->accessGate->decide($user, ConversationKind::KEY, (string) $chat->getId(), Permission::Read) => $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN),
+            default => $this->json(['error' => 'Chat not found'], Response::HTTP_NOT_FOUND),
+        };
     }
 
     private function conversationAccess(User $user, Chat $chat): ?string
