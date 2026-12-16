@@ -439,8 +439,10 @@ applies on top as for every provider.
   price nor `usage.cost`. `BILLING.PROVIDER_FEE_PERCENT` (`{"openrouter":5.5}`)
   adds it to the cost of every OpenRouter call, the reported amount included;
   the snapshot then names it (`provider_fee_percent`) and keeps the amount as
-  reported (`reported_cost`). Without it, the default markup of 2.5 % does not
-  cover the fee.
+  reported (`reported_cost`). `catalog_cost` then holds the fee as well, so
+  compare it with the cost, not with `reported_cost`. A call without a model
+  row has no service to look the fee up by and is billed without it. Without
+  the setting, the default markup of 2.5 % does not cover the fee.
 - The catalog price (`priceIn` / `priceOut`) is the estimate before the call
   and the fallback. Keep it at the highest price any zero-retention host lists
   (`GET https://openrouter.ai/api/v1/endpoints/zdr`), so the fallback never

@@ -39,6 +39,14 @@ final class ProviderFeeTest extends TestCase
         self::assertSame(0.0, $fee->percent('anthropic'));
     }
 
+    public function testANameTheCatalogDoesNotKnowCountsAndIsLogged(): void
+    {
+        $fee = $this->fee(env: [BillingSetting::PROVIDER_FEE_PERCENT->envVar() => '{"open-router":5.5}'], logger: $this->loggerWarnedOnce());
+
+        self::assertSame(5.5, $fee->percent('open-router'), 'a service added by hand may be missing from the catalog');
+        self::assertSame(0.0, $fee->percent('openrouter'));
+    }
+
     public function testThePinWinsOverTheStoredValueAndTheStoredValueCounts(): void
     {
         $stored = [BillingSetting::PROVIDER_FEE_PERCENT->value => '{"openrouter":3}'];

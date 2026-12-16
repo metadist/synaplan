@@ -25,6 +25,8 @@ use Symfony\Contracts\Service\ResetInterface;
  * statistics all count it, and the markup comes on top. A service the
  * object does not name has no fee.
  *
+ * A name the model catalog does not know still counts, since a service can
+ * be added by hand, but it is logged: `open-router` is a typo, not a fee.
  * A value that breaks the rules is logged and ignored as a whole, and no
  * service has a fee: a name with characters no service has, two names for
  * the same service, a percent that is no number, below 0 or above
@@ -104,15 +106,24 @@ final class ProviderFee implements ResetInterface
         foreach ($entries as $name => $percent) {
             $service = ModelCatalog::normalizeProvider((string) $name);
             if (1 !== preg_match(self::SERVICE_NAME, $service)) {
-                return $this->ignored(sprintf('names "%s", which is no service name', $name));
+                return $this->ignored('holds a key that is no service name');
             }
             if (isset($fees[$service])) {
-                return $this->ignored(sprintf('names the service "%s" twice', $service));
+                return $this->ignored('names one service twice');
             }
             if (!(is_int($percent) || is_float($percent)) || !is_finite((float) $percent) || $percent < 0 || $percent > self::MAX_PERCENT) {
-                return $this->ignored(sprintf('gives "%s" a fee that is no number from 0 to %s', $service, self::MAX_PERCENT));
+                return $this->ignored(sprintf('holds a fee that is no number from 0 to %s', self::MAX_PERCENT));
             }
             $fees[$service] = (float) $percent;
+        }
+
+        $unknown = count(array_filter(array_keys($fees), static fn (string $service): bool => [] === ModelCatalog::findByService($service)));
+        if ($unknown > 0) {
+            // A service added by hand may be missing from the catalog, so its fee still counts; a typo shows here.
+            $this->logger->warning('Billing setting {setting} names {count} service(s) the model catalog does not know; check the spelling.', [
+                'setting' => BillingSetting::PROVIDER_FEE_PERCENT->value,
+                'count' => $unknown,
+            ]);
         }
 
         return $fees;
