@@ -527,7 +527,11 @@ planning, tools and analysis stay with the provider that has them. A row's
 price is the highest any zero-retention host listed for the model when the row
 was written. It is the estimate before a call. After the call, usage is billed
 at what OpenRouter charged (`usage.cost` of the answer, in US dollars), plus
-the instance's markup: less when a cheaper host answered. When an answer names
+the instance's markup: less when a cheaper host answered. OpenRouter takes a
+fee when credit is bought by card (5.5 %, at least $0.80, in its FAQ on
+2026-12-16) that this amount does not hold; set
+`CONFIG_BILLING_PROVIDER_FEE_PERCENT={"openrouter":5.5}` so every call counts
+it (see "Seats and billing"). When an answer names
 no amount, the call is billed at the row's price, with cached input as input,
 and the usage row's price snapshot says `cost_source: catalog`. Every other
 OpenRouter model is added from the model library. Create a key at
@@ -1205,7 +1209,8 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 | `BILLING_PAY_FIRST` | *unset* | A person without an account pays first and gets the account afterwards. A plan picked on `/start` or on the plan step of `/register` goes straight to the payment page with an email address; an invitation code still leads to the register form. Unset: the stored setting `BILLING.PAY_FIRST` decides, and that is off by default |
 | `IAP_PRODUCT_PRO`, `IAP_PRODUCT_TEAM`, `IAP_PRODUCT_BUSINESS` | *empty* | App-store product ids. Empty keeps in-app purchase off. `IAP_PRODUCT_PRO` is the product of the Pro plan of before the seats: a purchase or renewal on it gives Legacy Pro. The app lists exactly the plans that have a product here |
 | `IAP_STORE_PRICE_PRO`, `IAP_STORE_PRICE_TEAM`, `IAP_STORE_PRICE_BUSINESS`, `IAP_PRICE_MARKUP_PERCENT` | see `backend/.env.example` | The price the mobile app shows before the store answers |
-| `CONFIG_BILLING_MARKUP_PERCENT` | `2.5` | Percent added to the provider cost when a usage budget is read. Stored as `BILLING.MARKUP_PERCENT`. Between 0 and 1000; text that is not a number gives the default |
+| `CONFIG_BILLING_MARKUP_PERCENT` | `2.5` | Percent added to the provider cost when a usage budget is read. Stored as `BILLING.MARKUP_PERCENT`. Between 0 and 1000; text that is not a number gives the default. One value for every service: a fee that only one service costs belongs in `PROVIDER_FEE_PERCENT` |
+| `CONFIG_BILLING_PROVIDER_FEE_PERCENT` | `{}` | What the installation pays on top of a service's price, in percent: a JSON object, catalog service name → percent, upper and lower case the same, such as `{"openrouter":5.5}`. OpenRouter charges a fee when prepaid credit is bought by card, and neither its prices nor the amount it reports for a call hold it. The fee goes into the cost of every call of that service, the reported amount included, so the budgets, the month's bill and the usage statistics count it, and `MARKUP_PERCENT` comes on top. A service the object does not name has no fee; `{}` gives none. A change holds from the next request on, and after at most five seconds in a process that runs on without a request. JSON that does not parse is skipped. A value that parses and holds a name with characters other than letters, digits, spaces, dots, dashes and underscores, one service twice, a percent that is no number or is below 0 or above 100, or is a list (`[]` included), gives no service a fee, with a warning in the log |
 | `CONFIG_BILLING_PAY_FIRST` | `false` | The same switch as `BILLING_PAY_FIRST`, under the name every billing setting has. `BILLING_PAY_FIRST` wins when both are set |
 | `CONFIG_BILLING_AUTO_RELOAD` | `false` | Whether the installation may reload a budget by itself. Off stops every new automatic reload from the next request on, whatever a person chose. Stored as `BILLING.AUTO_RELOAD`. An install that wants "off" to stay one stored change leaves the variable unset. This switch fails closed: a variable that is set and is not readable as true or false switches automatic reloads off, whatever is stored |
 | `CONFIG_BILLING_RELOAD_TRIGGER_EUR` | `1.00` | The remaining budget in euros at or under which an automatic reload starts. Below zero gives the default |

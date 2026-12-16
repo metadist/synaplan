@@ -434,6 +434,13 @@ applies on top as for every provider.
   billed at the row's price and marked `cost_source: catalog`. A call is never
   stored as free by mistake.
 - A call made with the user's own key stays at zero, as for every provider.
+- The fee the installation pays when it buys OpenRouter credit by card
+  (5.5 %, at least $0.80, in OpenRouter's FAQ on 2026-12-16) is in neither the
+  price nor `usage.cost`. `BILLING.PROVIDER_FEE_PERCENT` (`{"openrouter":5.5}`)
+  adds it to the cost of every OpenRouter call, the reported amount included;
+  the snapshot then names it (`provider_fee_percent`) and keeps the amount as
+  reported (`reported_cost`). Without it, the default markup of 2.5 % does not
+  cover the fee.
 - The catalog price (`priceIn` / `priceOut`) is the estimate before the call
   and the fallback. Keep it at the highest price any zero-retention host lists
   (`GET https://openrouter.ai/api/v1/endpoints/zdr`), so the fallback never
