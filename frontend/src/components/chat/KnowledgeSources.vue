@@ -10,6 +10,8 @@ import {
 } from '@/generated/api-schemas'
 import { useChatsStore } from '@/stores/chats'
 import type { RagSourceRef } from '@/stores/history'
+import { useIncognitoStore } from '@/stores/incognito'
+import { isSharedConversationLocked } from '@/utils/sharedConversationLock'
 
 const props = withDefaults(
   defineProps<{
@@ -21,11 +23,11 @@ const props = withDefaults(
 )
 
 // A chat shared with me: its passages come through the chat, not my library.
+// An incognito session on top of it shows my own answers, from my knowledge.
 const chats = useChatsStore()
+const incognito = useIncognitoStore()
 const sharedChatId = computed(() =>
-  chats.conversationAccess === 'read' || chats.conversationAccess === 'use'
-    ? chats.activeChatId
-    : null
+  isSharedConversationLocked(chats.conversationAccess, incognito.active) ? chats.activeChatId : null
 )
 
 const { t } = useI18n()
@@ -34,6 +36,24 @@ const passage = ref('')
 const loading = ref(false)
 const failed = ref(false)
 
+const load = async (chunkId: string): Promise<string> => {
+  if (props.loadPassage) {
+    return props.loadPassage(chunkId)
+  }
+  const chunk = encodeURIComponent(chunkId)
+  if (sharedChatId.value) {
+    const data = await httpClient(`/api/v1/chats/${sharedChatId.value}/rag/chunks/${chunk}`, {
+      schema: GetChatRagChunkResponseSchema,
+    })
+    return data.text
+  }
+  const data = await httpClient(`/api/v1/rag/chunks/${chunk}`, {
+    schema: GetApiRagChunkResponseSchema,
+  })
+  return data.text
+}
+
+// A slow answer for a source that is no longer the open one is dropped.
 const toggle = async (source: RagSourceRef) => {
   if (openId.value === source.chunkId) {
     openId.value = null
@@ -46,25 +66,14 @@ const toggle = async (source: RagSourceRef) => {
   failed.value = false
   loading.value = true
   try {
-    const chunk = encodeURIComponent(source.chunkId)
-    if (props.loadPassage) {
-      passage.value = await props.loadPassage(source.chunkId)
-    } else if (sharedChatId.value) {
-      const data = await httpClient(`/api/v1/chats/${sharedChatId.value}/rag/chunks/${chunk}`, {
-        schema: GetChatRagChunkResponseSchema,
-      })
-      passage.value = data.text
-    } else {
-      const data = await httpClient(`/api/v1/rag/chunks/${chunk}`, {
-        schema: GetApiRagChunkResponseSchema,
-      })
-      passage.value = data.text
-    }
+    const text = await load(source.chunkId)
+    if (openId.value !== source.chunkId) return
+    passage.value = text
   } catch {
+    if (openId.value !== source.chunkId) return
     failed.value = true
-  } finally {
-    loading.value = false
   }
+  loading.value = false
 }
 </script>
 

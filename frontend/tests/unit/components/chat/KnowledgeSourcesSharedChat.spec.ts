@@ -7,6 +7,7 @@ import chat from '@/i18n/locales/en/chat.json'
 import { httpClient } from '@/services/api/httpClient'
 import { useChatsStore } from '@/stores/chats'
 import type { RagSourceRef } from '@/stores/history'
+import { useIncognitoStore } from '@/stores/incognito'
 
 vi.mock('@/services/api/httpClient', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/api/httpClient')>()
@@ -79,5 +80,50 @@ describe('KnowledgeSources and who owns the chat', () => {
     await openFirst(wrapper)
 
     expect(vi.mocked(httpClient).mock.calls[0][0]).toBe('/api/v1/rag/chunks/doc_2_24_0')
+  })
+
+  it('opens my own passage in an incognito session on top of a shared chat', async () => {
+    const chats = useChatsStore()
+    chats.activeChatId = 42
+    chats.conversationAccess = 'read'
+    useIncognitoStore().active = true
+    const wrapper = mountSources()
+
+    expect(wrapper.text()).toContain('Open in Library')
+    await openFirst(wrapper)
+
+    expect(vi.mocked(httpClient).mock.calls[0][0]).toBe('/api/v1/rag/chunks/doc_2_24_0')
+  })
+
+  it('drops a slow passage when another source was opened meanwhile', async () => {
+    useChatsStore().conversationAccess = 'owner'
+    const second: RagSourceRef = { ...source, n: 2, chunkId: 'doc_2_24_1' }
+    let finishFirst: (text: string) => void = () => {}
+    const loadPassage = vi.fn((chunkId: string) =>
+      chunkId === source.chunkId
+        ? new Promise<string>((resolve) => (finishFirst = resolve))
+        : Promise.resolve('The second passage')
+    )
+    const wrapper = mount(KnowledgeSources, {
+      props: { sources: [source, second], loadPassage },
+      global: {
+        plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: chat } })],
+        stubs: {
+          MessageText: { props: ['content'], template: '<p>{{ content }}</p>' },
+          RouterLink: true,
+        },
+      },
+    })
+    const open = wrapper.findAll('[data-testid="knowledge-source-open"]')
+
+    await open[0].trigger('click')
+    await open[1].trigger('click')
+    await flushPromises()
+    finishFirst('The first passage')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="knowledge-source-passage"]').text()).toBe(
+      'The second passage'
+    )
   })
 })
