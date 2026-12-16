@@ -599,7 +599,6 @@ class FileController extends AbstractController
         responses: [
             new OA\Response(response: 200, description: 'File content'),
             new OA\Response(response: 401, description: 'Not authenticated'),
-            new OA\Response(response: 403, description: 'Access denied'),
             new OA\Response(response: 404, description: 'File not found'),
         ]
     )]
@@ -624,7 +623,7 @@ class FileController extends AbstractController
         }
 
         if (!$this->isFileAccessibleByUser($file, $user)) {
-            return $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
+            return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
 
         $absolutePath = $this->uploadDir.'/'.$file->getFilePath();
@@ -669,7 +668,6 @@ class FileController extends AbstractController
             new OA\Response(response: 200, description: 'File content'),
             new OA\Response(response: 400, description: 'Unsupported format'),
             new OA\Response(response: 401, description: 'Not authenticated'),
-            new OA\Response(response: 403, description: 'Access denied'),
             new OA\Response(response: 404, description: 'File not found'),
             new OA\Response(response: 503, description: 'Office conversion is not configured'),
         ]
@@ -685,7 +683,7 @@ class FileController extends AbstractController
             return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
         if (!$this->isFileAccessibleByUser($file, $user)) {
-            return $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
+            return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
         if ('pdf' !== strtolower((string) $request->query->get('format', ''))) {
             return $this->json(['error' => 'Unsupported export format'], Response::HTTP_BAD_REQUEST);
@@ -796,7 +794,6 @@ class FileController extends AbstractController
         responses: [
             new OA\Response(response: 200, description: 'Thumbnail image'),
             new OA\Response(response: 401, description: 'Not authenticated'),
-            new OA\Response(response: 403, description: 'Access denied'),
             new OA\Response(response: 404, description: 'File or thumbnail not found'),
         ]
     )]
@@ -820,7 +817,7 @@ class FileController extends AbstractController
         }
 
         if (!$this->isFileAccessibleByUser($file, $user)) {
-            return $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
+            return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
 
         $thumbPath = $file->getThumbPath();
@@ -899,7 +896,6 @@ class FileController extends AbstractController
         responses: [
             new OA\Response(response: 200, description: 'File content and metadata'),
             new OA\Response(response: 401, description: 'Not authenticated'),
-            new OA\Response(response: 403, description: 'Access denied'),
             new OA\Response(response: 404, description: 'File not found'),
         ]
     )]
@@ -918,7 +914,7 @@ class FileController extends AbstractController
             return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
         if (!$this->isFileAccessibleByUser($file, $user)) {
-            return $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
+            return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
 
         return $this->json([
@@ -1499,7 +1495,6 @@ class FileController extends AbstractController
             new OA\Response(response: 200, description: 'GroupKey updated'),
             new OA\Response(response: 400, description: 'Missing groupKey, or the folder is a project\'s folder'),
             new OA\Response(response: 401, description: 'Not authenticated'),
-            new OA\Response(response: 403, description: 'Access denied'),
             new OA\Response(response: 404, description: 'File not found'),
         ]
     )]
@@ -1514,7 +1509,7 @@ class FileController extends AbstractController
             return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
         if ($file->getUserId() !== $user->getId()) {
-            return $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
+            return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
 
         $data = $request->toArray();
@@ -1547,7 +1542,6 @@ class FileController extends AbstractController
         responses: [
             new OA\Response(response: 200, description: 'File removed from its group'),
             new OA\Response(response: 401, description: 'Not authenticated'),
-            new OA\Response(response: 403, description: 'Access denied'),
             new OA\Response(response: 404, description: 'File not found'),
         ]
     )]
@@ -1562,7 +1556,7 @@ class FileController extends AbstractController
             return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
         if ($file->getUserId() !== $user->getId()) {
-            return $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
+            return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
 
         $previousGroupKey = $file->getGroupKey();
@@ -1673,7 +1667,6 @@ class FileController extends AbstractController
         responses: [
             new OA\Response(response: 200, description: 'File marked stale'),
             new OA\Response(response: 401, description: 'Not authenticated'),
-            new OA\Response(response: 403, description: 'Access denied'),
             new OA\Response(response: 404, description: 'File not found'),
         ]
     )]
@@ -1688,7 +1681,7 @@ class FileController extends AbstractController
             return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
         if ($file->getUserId() !== $user->getId()) {
-            return $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
+            return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
 
         $data = json_decode((string) $request->getContent(), true);
@@ -1729,7 +1722,6 @@ class FileController extends AbstractController
         responses: [
             new OA\Response(response: 200, description: 'File re-vectorized'),
             new OA\Response(response: 401, description: 'Not authenticated'),
-            new OA\Response(response: 403, description: 'Access denied'),
             new OA\Response(response: 404, description: 'File not found or missing on disk'),
             new OA\Response(response: 422, description: 'Text extraction produced no content'),
             new OA\Response(response: 500, description: 'Vectorization or extraction failed'),
@@ -1746,7 +1738,7 @@ class FileController extends AbstractController
             return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
         if ($file->getUserId() !== $user->getId()) {
-            return $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
+            return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
         }
 
         $data = $request->toArray();
