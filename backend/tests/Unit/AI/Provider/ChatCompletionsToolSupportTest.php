@@ -165,5 +165,4 @@ final class ChatCompletionsToolSupportTest extends TestCase
         self::assertStringContainsString('"name":"read_outline","description":"List blocks","parameters":{"type":"object","properties":{},"required":[]}', $sent);
         self::assertStringContainsString('"properties":{"row":{"type":"integer"}},"required":["row"]}},"strict":false', $sent);
     }
-
 }

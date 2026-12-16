@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Document;
 
-use App\AI\ToolCalling\ToolCallingCapability;
 use App\AI\Service\AiFacade;
+use App\AI\ToolCalling\ToolCallingCapability;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\Chat\ProviderTranscriptCapture;
