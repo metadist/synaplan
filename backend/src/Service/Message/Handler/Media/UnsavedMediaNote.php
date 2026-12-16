@@ -20,6 +20,10 @@ final readonly class UnsavedMediaNote
         'opencloud' => 'OpenCloud',
         'dropbox' => 'Dropbox',
         'webdav' => 'WebDAV',
+    ];
+
+    /** Clouds no folder here can be: the file cannot be saved there at all. */
+    private const NOT_A_TARGET = [
         'onedrive' => 'OneDrive',
         'googledrive' => 'Google Drive',
         'icloud' => 'iCloud',
@@ -33,6 +37,9 @@ final readonly class UnsavedMediaNote
         'tr' => ['image' => 'Görsel', 'video' => 'Video', 'audio' => 'Ses dosyası'],
         'en' => ['image' => 'The image', 'video' => 'The video', 'audio' => 'The audio'],
     ];
+
+    /** French past participles agree with the thing. */
+    private const FR_SAVED = ['image' => 'enregistrée', 'video' => 'enregistrée', 'audio' => 'enregistré'];
 
     public function __construct(
         private RequestedFolderDelivery $folders,
@@ -60,24 +67,38 @@ final readonly class UnsavedMediaNote
     {
         $things = self::THINGS[$lang] ?? self::THINGS['en'];
         $thing = $things[$mediaType] ?? $things['image'];
-        $name = self::CLOUDS[$cloud] ?? $cloud;
+        $saved = self::FR_SAVED[$mediaType] ?? self::FR_SAVED['image'];
 
-        if ('' === $name) {
+        if (isset(self::NOT_A_TARGET[$cloud])) {
+            $name = self::NOT_A_TARGET[$cloud];
+
+            return match ($lang) {
+                'de' => $thing.' wurde nicht gespeichert: In '.$name.' kann Synaplan nicht speichern.',
+                'es' => $thing.' no se ha guardado: Synaplan no puede guardar en '.$name.'.',
+                'fr' => $thing.' n’a pas été '.$saved.' : Synaplan ne peut pas enregistrer dans '.$name.'.',
+                'tr' => $thing.' kaydedilmedi: Synaplan '.$name.' için kaydetmeyi desteklemiyor.',
+                default => $thing.' was not saved: Synaplan cannot save to '.$name.'.',
+            };
+        }
+
+        if ('' === $cloud) {
             return match ($lang) {
                 'de' => $thing.' wurde nicht gespeichert: Es ist kein Ordner verbunden. Unter Apps kannst du einen verbinden.',
                 'es' => $thing.' no se ha guardado: no hay ninguna carpeta conectada. Puedes conectar una en Apps.',
-                'fr' => $thing.' n’a pas été enregistré(e) : aucun dossier n’est connecté. Tu peux en connecter un dans Apps.',
+                'fr' => $thing.' n’a pas été '.$saved.' : aucun dossier n’est connecté. Vous pouvez en connecter un dans Apps.',
                 'tr' => $thing.' kaydedilmedi: Bağlı bir klasör yok. Uygulamalar bölümünden bir klasör bağlayabilirsin.',
                 default => $thing.' was not saved: no folder is connected. You can connect one under Apps.',
             };
         }
 
+        $name = self::CLOUDS[$cloud] ?? $cloud;
+
         return match ($lang) {
-            'de' => $thing.' wurde nicht gespeichert: '.$name.' ist hier nicht verbunden. Unter Apps kannst du es verbinden.',
-            'es' => $thing.' no se ha guardado: '.$name.' no está conectado aquí. Puedes conectarlo en Apps.',
-            'fr' => $thing.' n’a pas été enregistré(e) : '.$name.' n’est pas connecté ici. Tu peux le connecter dans Apps.',
-            'tr' => $thing.' kaydedilmedi: '.$name.' burada bağlı değil. Uygulamalar bölümünden bağlayabilirsin.',
-            default => $thing.' was not saved: '.$name.' is not connected here. You can connect it under Apps.',
+            'de' => $thing.' wurde nicht gespeichert: Es ist kein '.$name.'-Ordner verbunden. Unter Apps kannst du einen verbinden.',
+            'es' => $thing.' no se ha guardado: no hay ninguna carpeta de '.$name.' conectada. Puedes conectar una en Apps.',
+            'fr' => $thing.' n’a pas été '.$saved.' : aucun dossier '.$name.' n’est connecté. Vous pouvez en connecter un dans Apps.',
+            'tr' => $thing.' kaydedilmedi: Bağlı bir '.$name.' klasörü yok. Uygulamalar bölümünden bir klasör bağlayabilirsin.',
+            default => $thing.' was not saved: no '.$name.' folder is connected. You can connect one under Apps.',
         };
     }
 }

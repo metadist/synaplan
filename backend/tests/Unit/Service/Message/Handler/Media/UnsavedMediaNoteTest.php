@@ -18,16 +18,20 @@ final class UnsavedMediaNoteTest extends TestCase
     {
         self::assertSame(
             [
-                'Das Bild wurde nicht gespeichert: Nextcloud ist hier nicht verbunden. Unter Apps kannst du es verbinden.',
-                'The video was not saved: Google Drive is not connected here. You can connect it under Apps.',
-                'The image was not saved: nextcloud-2 is not connected here. You can connect it under Apps.',
+                'Das Bild wurde nicht gespeichert: Es ist kein Nextcloud-Ordner verbunden. Unter Apps kannst du einen verbinden.',
+                'The video was not saved: Synaplan cannot save to Google Drive.',
+                'The image was not saved: no nextcloud-2 folder is connected. You can connect one under Apps.',
                 'Die Audiodatei wurde nicht gespeichert: Es ist kein Ordner verbunden. Unter Apps kannst du einen verbinden.',
+                'L’image n’a pas été enregistrée : aucun dossier Dropbox n’est connecté. Vous pouvez en connecter un dans Apps.',
+                'Le fichier audio n’a pas été enregistré : Synaplan ne peut pas enregistrer dans OneDrive.',
             ],
             [
                 UnsavedMediaNote::sentence('nextcloud', 'image', 'de'),
                 UnsavedMediaNote::sentence('googledrive', 'video', 'it'),
                 UnsavedMediaNote::sentence('nextcloud-2', 'image', 'en'),
                 UnsavedMediaNote::sentence('', 'audio', 'de'),
+                UnsavedMediaNote::sentence('dropbox', 'image', 'fr'),
+                UnsavedMediaNote::sentence('onedrive', 'audio', 'fr'),
             ],
         );
     }
@@ -39,7 +43,7 @@ final class UnsavedMediaNoteTest extends TestCase
         $note = new UnsavedMediaNote($folders);
 
         self::assertSame(
-            ['The image was not saved: Nextcloud is not connected here. You can connect it under Apps.', null, null],
+            ['The image was not saved: no Nextcloud folder is connected. You can connect one under Apps.', null, null],
             [
                 $note->forRequest($this->request('draw a fox and save it to my Nextcloud')),
                 $note->forRequest($this->request('draw a fox and save it to my Nextcloud', ['skip_folder_delivery' => true])),

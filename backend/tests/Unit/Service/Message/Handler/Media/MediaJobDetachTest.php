@@ -68,7 +68,7 @@ final class MediaJobDetachTest extends TestCase
 
     public function testASingleRenderSaysAtOnceThatTheNamedCloudTakesNoFiles(): void
     {
-        $note = 'Das Bild wurde nicht gespeichert: Nextcloud ist hier nicht verbunden. Unter Apps kannst du es verbinden.';
+        $note = 'Das Bild wurde nicht gespeichert: Es ist kein Nextcloud-Ordner verbunden. Unter Apps kannst du einen verbinden.';
 
         $answer = $this->detacher(missing: 'nextcloud')->detach(MediaJob::TYPE_IMAGE, $this->request(classification: ['language' => 'de']), [], null, $this->stream(...), null);
 

@@ -31,6 +31,10 @@ final readonly class RequestedFolderDelivery
 
     private const WEBDAV_CLOUDS = ['nextcloud', 'owncloud', 'opencloud', 'webdav'];
 
+    /** Where a save goes, after "in", "to", "auf": a cloud or a folder. */
+    private const SAVE_PLACE = '(?<!\bnot\s|\bnicht\s)\b(?:to|into|in|on|im|ins|in\s+den|auf|nach|en|a\s+mi|dans|sur)\s+(?:\p{L}+\s+){0,2}?'
+        .'(?:(?:next\s?cloud|owncloud|opencloud|dropbox|webdav|one\s?drive|google\s?drive|icloud|sharepoint)|folder|ordner|carpeta|dossier)';
+
     /** "Save" as people write it: "speichere es", "leg es ab", "guárdalo". */
     private const SAVE_VERBS = 'save|put|store|upload|leg(?:e|en|t)?|ableg\\w*|speicher(?:e|n|t)?|gu[aá]rd\\w*|enregistr\\w*|sauvegard\\w*';
 
@@ -80,7 +84,7 @@ final readonly class RequestedFolderDelivery
      */
     public function missingFolderFor(int $ownerId, string $text): ?string
     {
-        if (!$this->userAskedToSaveToFolder($text)) {
+        if (!$this->userAskedToSaveToFolder($text) || !self::namesASavePlace($text)) {
             return null;
         }
         $channel = $this->folderNamedIn($ownerId, $text);
@@ -89,6 +93,20 @@ final readonly class RequestedFolderDelivery
         }
 
         return is_string($channel) ? $channel : '';
+    }
+
+    /**
+     * A save with its place, in either order: "save it to my Nextcloud",
+     * "in meiner Nextcloud speichern", "Nextcloud'uma kaydet". "Draw a file
+     * folder icon" names no place.
+     */
+    private static function namesASavePlace(string $text): bool
+    {
+        $verb = '(?<!n\'t\s|n’t\s|\bnot\s|\bnever\s|\bnicht\s)\b(?:'.self::SAVE_VERBS.'|file)\b';
+
+        return 1 === preg_match('/'.$verb.'.*?'.self::SAVE_PLACE.'/isu', $text)
+            || 1 === preg_match('/'.self::SAVE_PLACE.'\S*\s+(?:\p{L}+\s+){0,3}?'.$verb.'/isu', $text)
+            || 1 === preg_match('/(?:next\s?cloud|owncloud|opencloud|dropbox|klasör)\S*\s+(?:\p{L}+\s+){0,2}?kayde[dt]\w*/iu', $text);
     }
 
     /**

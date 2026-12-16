@@ -43,13 +43,20 @@ final class RequestedFolderDeliveryTest extends TestCase
         $nextcloud = $this->connection(2, 'cloud.example.org folder (sam)', ['channel' => 'nextcloud']);
 
         self::assertSame(
-            ['nextcloud', null, null, '', null],
+            ['nextcloud', null, null, '', null, 'nextcloud', 'onedrive', 'nextcloud', null, null, null, null],
             [
                 $this->delivery([$dropbox])->missingFolderFor(1, 'Male ein Bild und speichere es in meiner Nextcloud'),
                 $this->delivery([$dropbox, $nextcloud])->missingFolderFor(1, 'Male ein Bild und speichere es in meiner Nextcloud'),
                 $this->delivery([$dropbox])->missingFolderFor(1, 'Male ein Bild mit dem Nextcloud-Logo'),
                 $this->delivery([])->missingFolderFor(1, 'save it to my folder'),
                 $this->delivery([$nextcloud])->missingFolderFor(1, 'save it to my folder'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Kannst du das Bild in meiner Nextcloud ablegen?'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Speichere das Bild in meinem OneDrive-Ordner'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Bir elma çiz ve Nextcloud\'uma kaydet'),
+                $this->delivery([])->missingFolderFor(1, 'Draw a file folder icon'),
+                $this->delivery([])->missingFolderFor(1, 'Draw a security guard holding a folder'),
+                $this->delivery([])->missingFolderFor(1, 'Design a folder icon and put a star on it'),
+                $this->delivery([$dropbox])->missingFolderFor(1, 'Draw an apple, but do not save it to my Nextcloud'),
             ],
         );
     }

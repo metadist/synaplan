@@ -230,11 +230,22 @@ final class MediaJobMessageSyncTest extends TestCase
     {
         $this->fileRegistrar->method('register')->willReturn(new File());
         $job = $this->completedJob(MediaJob::TYPE_IMAGE, 'a fox');
-        $job->setOptions([MediaJob::OPT_FOLDER_NOTE => 'The image was not saved: Nextcloud is not connected here.']);
+        $job->setOptions([MediaJob::OPT_FOLDER_NOTE => 'The image was not saved: no Nextcloud folder is connected.']);
 
         $this->sync->syncTerminalState($job);
 
-        self::assertSame("__IMAGE_GENERATED__\n\nThe image was not saved: Nextcloud is not connected here.", $this->syncedMessage?->getText());
+        self::assertSame("__IMAGE_GENERATED__\n\nThe image was not saved: no Nextcloud folder is connected.", $this->syncedMessage?->getText());
+    }
+
+    public function testACancelledJobDropsTheNoteAboutSaving(): void
+    {
+        $job = $this->terminalJob(MediaJob::TYPE_IMAGE, MediaJob::STATUS_CANCELLED, 'a fox');
+        $job->setOptions([MediaJob::OPT_FOLDER_NOTE => 'The image was not saved: no Nextcloud folder is connected.']);
+        $this->syncedMessage->setText('The image was not saved: no Nextcloud folder is connected.');
+
+        $this->sync->syncTerminalState($job);
+
+        self::assertSame('__IMAGE_GENERATING__', $this->syncedMessage->getText());
     }
 
     public function testMultitaskPlaceholderReplyIsReplacedWithTheStorageMarker(): void
