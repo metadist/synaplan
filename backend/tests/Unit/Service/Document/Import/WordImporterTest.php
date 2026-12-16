@@ -12,6 +12,7 @@ use App\Service\Document\Render\DocxRenderer;
 use App\Service\Document\Tool\DocumentSession;
 use App\Service\Document\Tool\ReadOutlineTool;
 use App\Service\Document\Tool\SetTableCellTool;
+use App\Service\Tool\Execution\ToolLimits;
 use PhpOffice\PhpWord\Element\Section;
 use PhpOffice\PhpWord\Element\TextRun;
 use PhpOffice\PhpWord\IOFactory;
@@ -90,7 +91,7 @@ final class WordImporterTest extends TestCase
     {
         $model = new WordModel([
             new WordBlock('h', WordBlock::TYPE_HEADING, ['text' => 'Miller & Sons', 'level' => 1]),
-            new WordBlock('p', WordBlock::TYPE_PARAGRAPH, ['text' => 'a < b & c']),
+            new WordBlock('p', WordBlock::TYPE_PARAGRAPH, ['text' => "a < b & c\nMain Street 1"]),
             new WordBlock('t', WordBlock::TYPE_TABLE, ['rows' => [['Item', 'Price'], ["R&D\nTraining", '<800>']]]),
             new WordBlock('b', WordBlock::TYPE_PAGE_BREAK),
         ]);
@@ -130,6 +131,42 @@ final class WordImporterTest extends TestCase
 
         self::assertTrue((new SetTableCellTool())->execute($session, ['id' => 't1', 'row' => 1, 'col' => 1, 'text' => '1500'])->ok);
         self::assertSame(['Training', '1500'], $session->word()?->blocks[0]->payload['rows'][1]);
+    }
+
+    /** A result is cut at 12,000 characters. The blocks behind the cut had no id, so they could not be changed. */
+    public function testALongDocumentIsShownInParts(): void
+    {
+        $blocks = [];
+        for ($i = 0; $i < 90; ++$i) {
+            $blocks[] = new WordBlock('p'.$i, WordBlock::TYPE_PARAGRAPH, ['text' => str_repeat('Text ', 40)]);
+        }
+        $rows = array_map(static fn (int $row): array => ['Item '.$row, str_repeat('x', 60)], range(0, 299));
+        $blocks[] = new WordBlock('t', WordBlock::TYPE_TABLE, ['rows' => $rows]);
+        $blocks[] = new WordBlock('last', WordBlock::TYPE_PARAGRAPH, ['text' => 'The end']);
+        $session = new DocumentSession(new WordModel($blocks));
+
+        $seen = [];
+        $lines = [];
+        $input = [];
+        for ($part = 0; $part < 20; ++$part) {
+            $result = (new ReadOutlineTool())->execute($session, $input)->message;
+            self::assertSame($result, ToolLimits::clamp($result), 'nothing is cut off');
+            $entries = json_decode($result, true);
+            $input = $entries[array_key_last($entries)]['more'] ?? null;
+            foreach ($entries as $entry) {
+                $seen[$entry['id'] ?? ''] = true;
+                if ('t' === ($entry['id'] ?? null)) {
+                    array_push($lines, ...explode("\n", $entry['preview']));
+                }
+            }
+            if (null === $input) {
+                break;
+            }
+        }
+
+        unset($seen['']);
+        self::assertSame(array_column($blocks, 'id'), array_map(strval(...), array_keys($seen)));
+        self::assertSame(array_map(static fn (int $row): string => $row.': Item '.$row.' | '.str_repeat('x', 60), range(0, 299)), $lines);
     }
 
     /** In a later turn the model has only this text of the file. Loose rows came back as paragraphs. */

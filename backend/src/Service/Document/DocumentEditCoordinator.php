@@ -231,7 +231,10 @@ final readonly class DocumentEditCoordinator
         }
         $lines = [];
         foreach ($model->blocks as $block) {
-            $lines[] = sprintf('[%s] %s:%s%s', $block->id, $block->type, WordBlock::TYPE_TABLE === $block->type ? "\n" : ' ', $block->preview(self::BLOCK_CHARS));
+            $rows = $block->shownRows();
+            $lines[] = sprintf('[%s] %s:%s', $block->id, $block->type, null === $rows
+                ? ' '.mb_substr((string) ($block->payload['text'] ?? ''), 0, self::BLOCK_CHARS)
+                : "\n".implode("\n", $rows));
         }
 
         return implode("\n", $lines);
