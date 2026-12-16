@@ -79,7 +79,7 @@ class RunStepRepository extends ServiceEntityRepository
         }
 
         $rows = $this->getEntityManager()->getConnection()->executeQuery(
-            "SELECT mm.BMESSAGEID AS message_id,"
+            'SELECT mm.BMESSAGEID AS message_id,'
             ." JSON_UNQUOTE(JSON_EXTRACT(s.BDATA, '$.tool')) AS tool,"
             ." JSON_EXTRACT(s.BDATA, '$.failed') AS failed,"
             ." JSON_UNQUOTE(JSON_EXTRACT(s.BDATA, '$.args')) AS args"
