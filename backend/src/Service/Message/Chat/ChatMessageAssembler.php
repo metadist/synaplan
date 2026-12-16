@@ -128,8 +128,7 @@ final readonly class ChatMessageAssembler
         // Check if we should include images (only if vision model is available)
         $includeImages = $options['include_images'] ?? false;
         $generatedImages = $this->vision->generatedImagesForVision($currentMessage, $thread, $options);
-        $mediaReferences = $this->history->mediaReferences($currentMessage, $thread);
-        $toolNotes = $this->toolUse?->notes($thread) ?? [];
+        $notes = $this->historyNotes($currentMessage, $thread);
 
         // Earlier turns as plain role/content messages.
         foreach ($thread as $msg) {
@@ -142,13 +141,8 @@ final readonly class ChatMessageAssembler
 
             // See streaming(): keep generated media visible so the
             // model does not deny it exists on a later turn (#1596).
-            if ('assistant' === $role && isset($mediaReferences[$msg->getId()])) {
-                $content = '' === trim($content)
-                    ? $mediaReferences[$msg->getId()]
-                    : $content."\n\n".$mediaReferences[$msg->getId()];
-            }
-            if ('assistant' === $role && isset($toolNotes[$msg->getId()]) && '' !== trim($content)) {
-                $content .= "\n\n".$toolNotes[$msg->getId()];
+            if ('assistant' === $role) {
+                $content = self::withNotes($content, $notes, $msg->getId());
             }
 
             // For user messages in thread, include images for vision (if enabled)
@@ -189,8 +183,7 @@ final readonly class ChatMessageAssembler
         // Check if we should include images (only if vision model is available)
         $includeImages = $options['include_images'] ?? false;
         $generatedImages = $this->vision->generatedImagesForVision($currentMessage, $thread, $options);
-        $mediaReferences = $this->history->mediaReferences($currentMessage, $thread);
-        $toolNotes = $this->toolUse?->notes($thread) ?? [];
+        $notes = $this->historyNotes($currentMessage, $thread);
 
         // Add system message if supported (o1 models don't support it)
         if (null !== $systemPrompt) {
@@ -239,13 +232,8 @@ final readonly class ChatMessageAssembler
             // Generated image/video/audio has no file text, so without this the
             // assistant turn looks text-only and the model denies the media
             // exists on a follow-up (#1596).
-            if ('assistant' === $role && isset($mediaReferences[$msg->getId()])) {
-                $content = '' === trim($content)
-                    ? $mediaReferences[$msg->getId()]
-                    : $content."\n\n".$mediaReferences[$msg->getId()];
-            }
-            if ('assistant' === $role && isset($toolNotes[$msg->getId()]) && '' !== trim($content)) {
-                $content .= "\n\n".$toolNotes[$msg->getId()];
+            if ('assistant' === $role) {
+                $content = self::withNotes($content, $notes, $msg->getId());
             }
 
             // For user messages, include images as multimodal content (only if enabled)
@@ -541,6 +529,40 @@ final readonly class ChatMessageAssembler
      *
      * @return string|array<int, array<string, mixed>>
      */
+    /**
+     * Notes the model reads on earlier answers: the media they delivered and
+     * the tools their run called.
+     *
+     * @param array<int, Message|array{role: string, content: string}> $thread
+     *
+     * @return array{media: array<int, string>, tools: array<int, string>}
+     */
+    private function historyNotes(Message $currentMessage, array $thread): array
+    {
+        return [
+            'media' => $this->history->mediaReferences($currentMessage, $thread),
+            'tools' => $this->toolUse?->notes($thread) ?? [],
+        ];
+    }
+
+    /**
+     * @param array{media: array<int, string>, tools: array<int, string>} $notes
+     */
+    private static function withNotes(string $content, array $notes, ?int $messageId): string
+    {
+        if (null === $messageId) {
+            return $content;
+        }
+        if (isset($notes['media'][$messageId])) {
+            $content = '' === trim($content) ? $notes['media'][$messageId] : $content."\n\n".$notes['media'][$messageId];
+        }
+        if (isset($notes['tools'][$messageId]) && '' !== trim($content)) {
+            $content .= "\n\n".$notes['tools'][$messageId];
+        }
+
+        return $content;
+    }
+
     private function bufferedCurrentTurn(Message $currentMessage, array $options, array $generatedImages, bool $includeImages): string|array
     {
         $msgArr = [
