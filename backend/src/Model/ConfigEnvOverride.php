@@ -31,6 +31,12 @@ namespace App\Model;
  * pinned because a partner who installs with the Helm chart configures billing
  * from env files and has no other way to set them.
  *
+ * `PROJECTS` has no field on that page either. Its limits are pinned the
+ * same way. `PROJECTS.ENABLED` and `PROJECTS.BOARD_ENABLED` are left out:
+ * `PROJECTS_ENABLED` and `PROJECTS_BOARD_ENABLED` pin them, and one switch
+ * has one name. For the same reason `FILES` is not listed: its one setting
+ * is the switch `FILES.MAIL_ENABLED`, which `FEATURE_FILES_MAIL_ENABLED` pins.
+ *
  * The group list lives here, not on the services that own the groups, so the
  * repository that reads BCONFIG can apply the pin without depending on them.
  * A new database-backed field in a group that is missing fails
@@ -74,12 +80,15 @@ final readonly class ConfigEnvOverride
         'SIGNUP',
         'SYSTEM_FLAGS',
         'BILLING',
+        'PROJECTS',
     ];
 
     private const EXCLUDED_KEYS = [
         'M365.CLIENT_SECRET',
         'DROPBOX.APP_SECRET',
         'DIGEST.CURSOR',
+        'PROJECTS.ENABLED',
+        'PROJECTS.BOARD_ENABLED',
     ];
 
     /**
