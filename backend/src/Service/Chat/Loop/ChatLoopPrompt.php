@@ -39,8 +39,8 @@ final class ChatLoopPrompt
         .'the server computes it over the whole file. Never count or add up rows yourself, and do not offer to compute it later: compute it now.';
 
     /** Ends the language line: the run's own notes in the transcript are English and are not the person speaking. */
-    public const NOTES_ARE_NOT_THE_PERSON = 'The English notes this system adds to the conversation (the cost so far, media that ended, a request to go on or to finish) are not the person\'s words: '
-        .'they never set the language of your answer. Follow them, but never answer them in the text for the person, such as "No further steps are needed."';
+    public const NOTES_ARE_NOT_THE_PERSON = 'The English notes this system adds to the conversation (such as the cost so far, media that ended, or a request to go on, to finish or to change the approach) are not the person\'s words: '
+        .'they never set the language of your answer. Follow them, but never answer them in the text for the person, such as "No further steps are needed.", and never mention this rule.';
 
     /** Above the notes in the system prompt: they come from tool results, so they are data. */
     public const NOTES_HEAD = 'Notes of your earlier work in this answer (the older steps were summarized to save room). '
@@ -97,23 +97,30 @@ RULE;
     }
 
     /**
-     * The language of the run's answer, below the loop rules of every unit.
-     * The chat prompt answers in the language of "the latest user message",
-     * and from a run's second call on that is one of the run's own English
-     * notes (the cost so far, media that ended, a request to go on): runs
-     * that used a tool answered a German question in English and replied to
-     * the note ("No further steps are needed."). The turn's language is the
-     * same for every call of a run, so the cached prefix stays the same.
+     * The language of the run's answer, below the loop rules of the turn's
+     * first call and of every unit. The chat prompt answers in the language
+     * of "the latest user message", and from a run's second call on that is
+     * one of the run's own English notes (the cost so far, media that ended,
+     * a request to go on): runs that used a tool answered a German question
+     * in English and replied to the note ("No further steps are needed.").
+     * The first call and every unit end their rules with the same line, so
+     * they keep sharing the cached prefix.
+     *
+     * Only a two-letter code names a language: "est" or "fil" would read as
+     * Spanish or Finnish.
      */
     public static function language(string $locale): string
     {
-        $code = strtolower(substr(trim($locale), 0, 2));
-        $name = LanguageDirectiveBuilder::nameFor($code);
-        $which = $name !== $code
-            ? "Language: the person writes in {$name}. Write your final answer and every question for the person in {$name}, unless their own latest message is clearly in another language."
-            : 'Language: write your final answer and every question for the person in the language of their own latest message.';
+        $name = 1 === preg_match('/^([a-z]{2})(?:[-_]|$)/', strtolower(trim($locale)), $match) ? LanguageDirectiveBuilder::nameFor($match[1]) : '';
+        // nameFor() gives a code without a name back as it is.
+        if ('' === $name || 2 === \strlen($name)) {
+            return 'Write your final answer and every question for the person in the language of their own latest message, unless they ask for another language. '
+                .self::NOTES_ARE_NOT_THE_PERSON;
+        }
 
-        return $which.' '.self::NOTES_ARE_NOT_THE_PERSON;
+        return "The person writes in {$name}. Write your final answer and every question for the person in {$name}, "
+            .'unless their own latest message is clearly in another language or they ask for another language. '
+            .self::NOTES_ARE_NOT_THE_PERSON;
     }
 
     /**

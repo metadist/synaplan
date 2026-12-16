@@ -269,9 +269,9 @@ final class ChatRunGuardsTest extends ChatLoopCase
         self::assertStringContainsString('left of the monthly budget', (string) $messages[\count($messages) - 1]['content'], 'the budget line is still the last message');
         $system = (string) $messages[0]['content'];
         self::assertSame('system', $messages[0]['role']);
-        self::assertStringContainsString('the person writes in German. Write your final answer and every question for the person in German', $system);
+        self::assertStringContainsString(ChatLoopPrompt::language('de'), $system);
+        self::assertStringContainsString('The person writes in German. Write your final answer and every question for the person in German', $system);
         self::assertStringContainsString(ChatLoopPrompt::NOTES_ARE_NOT_THE_PERSON, $system);
-        self::assertStringEndsWith(ChatLoopPrompt::language('de'), $system, 'nothing after it in a chat without a project');
     }
 
     public function testAPlanWithoutAMonthlyBudgetGetsNoBudgetLine(): void

@@ -103,14 +103,15 @@ final class ChatLoopPromptTest extends TestCase
 
     public function testARunNamesTheTurnsLanguageAndFallsBackToThePersonsMessage(): void
     {
-        self::assertStringContainsString('the person writes in German.', ChatLoopPrompt::language('de'));
-        self::assertStringContainsString('the person writes in German.', ChatLoopPrompt::language('de-DE'));
-        self::assertStringContainsString('the person writes in English.', $this->system('You help.'));
+        foreach (['de', 'de-DE', 'pt_BR', ' DE '] as $code) {
+            self::assertStringStartsWith('The person writes in '.('pt_BR' === $code ? 'Portuguese' : 'German').'.', ChatLoopPrompt::language($code));
+        }
+        self::assertStringContainsString('The person writes in English.', $this->system('You help.'));
+        self::assertStringContainsString('or they ask for another language', ChatLoopPrompt::language('de'), '"Fass das auf Englisch zusammen" is a German message that asks for English');
 
-        foreach (['auto', '', 'xx'] as $unknown) {
+        foreach (['auto', '', 'xx', 'est', 'fil', 'deu', 'German'] as $unknown) {
             $line = ChatLoopPrompt::language($unknown);
-            self::assertStringContainsString('in the language of their own latest message', $line, 'a code without a name is never written as a language');
-            self::assertStringNotContainsString('writes in', $line);
+            self::assertStringStartsWith('Write your final answer and every question for the person in the language of their own latest message', $line, $unknown.' is not read as a language: "est" would be Spanish');
             self::assertStringEndsWith(ChatLoopPrompt::NOTES_ARE_NOT_THE_PERSON, $line);
         }
     }
