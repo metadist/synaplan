@@ -117,8 +117,9 @@ final readonly class WebFetchTool
         }
 
         $focus = \is_string($input['focus'] ?? null) ? trim($input['focus']) : '';
-        $title = '' !== $page->title ? $page->title : $page->finalHostname();
-        $shown = $page->finalUrl ?? $url;
+        // One line each: a line break in a page's title could add a "URL: …" line of its own to the head.
+        $title = trim(str_replace(["\r\n", "\r", "\n"], ' ', '' !== $page->title ? $page->title : $page->finalHostname()));
+        $shown = trim(str_replace(["\r\n", "\r", "\n"], ' ', $page->finalUrl ?? $url));
         $head = "Title: {$title}\nURL: {$shown}\n\n";
         $text = $this->fit($page->extractedText, mb_substr($focus, 0, self::FOCUS_CHARS), $budget->textChars() - mb_strlen($head));
 

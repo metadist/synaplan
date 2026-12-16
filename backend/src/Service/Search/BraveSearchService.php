@@ -416,22 +416,22 @@ final readonly class BraveSearchService
 
         foreach ($searchResults['results'] as $index => $result) {
             $num = $index + 1;
-            $formatted .= "[{$num}] {$result['title']}\n";
-            $formatted .= "URL: {$result['url']}\n";
+            $formatted .= '['.$num.'] '.self::oneLine((string) $result['title'])."\n";
+            $formatted .= 'URL: '.self::oneLine((string) $result['url'])."\n";
 
             if (!empty($result['description'])) {
-                $formatted .= "Description: {$result['description']}\n";
+                $formatted .= 'Description: '.self::oneLine((string) $result['description'])."\n";
             }
 
             if (!empty($result['age'])) {
-                $formatted .= "Published: {$result['age']}\n";
+                $formatted .= 'Published: '.self::oneLine((string) $result['age'])."\n";
             }
 
             // Add extra snippets if available
             if (!empty($result['extra_snippets'])) {
                 $formatted .= "Snippets:\n";
                 foreach ($result['extra_snippets'] as $snippet) {
-                    $formatted .= '  - '.strip_tags($snippet)."\n";
+                    $formatted .= '  - '.self::oneLine(strip_tags($snippet))."\n";
                 }
             }
 
@@ -439,5 +439,11 @@ final readonly class BraveSearchService
         }
 
         return $formatted;
+    }
+
+    /** A field from the web on one line, as {@see \App\Plug\WebSearch\SearchResultSet::formatForAi()} writes it. */
+    private static function oneLine(string $text): string
+    {
+        return trim(str_replace(["\r\n", "\r", "\n"], ' ', $text));
     }
 }

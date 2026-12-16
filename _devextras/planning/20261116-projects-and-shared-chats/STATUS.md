@@ -41,19 +41,68 @@ to them.
 | PJ9 | merged | #3622 | The chat asks you: `ask_user`, `POST /api/v1/runs/{id}/answer`, the question card. §0 #31: no deadline (owner, 2026-12-09). See "2026-12-09 — PJ9" below. |
 | PJ81 | merged | #3653 | A project chat always knows its project (§0 #173): `<project_facts>` in every project turn, classic path and loop. No schema, no setting. See "2026-12-10 — PJ81" below. |
 | PJ82 | merged | #3657 | The project brief (§0 #174, #183): the AI's own note per project, table `BPROJECTBRIEFS`, never shown in the app. See "2026-12-10 — PJ82" below. |
-| PJ77 | in review | `feat/loop-messages-with-files` | A message with files runs on the loop (§0 #166). The run's first prompt lists the attached files by ID; short files come with their text, long ones are read with `read_document`, pictures go as image parts. Section "2026-12-11 — PJ77". |
+| PJ77 | merged (#3674) | — | A message with files runs on the loop (§0 #166). The run's first prompt lists the attached files by ID; short files come with their text, long ones are read with `read_document`, pictures go as image parts. Section "2026-12-11 — PJ77". |
 | PJ76 | merged | #3659, #3672 | The loop runs with every provider (§0 #165). Part 1: OpenAI and Google join. Part 2: every model that calls tools, whatever its provider. Part 3 (branch `feat/loop-text-protocol`): the text protocol, so every chat model of an available provider runs on the loop. See "2026-12-10 — PJ76" below. |
 | PJ83, PJ84 | PJ83 merged (#3732), PJ84 merged (#3736) | — | Owner, 2026-12-10: the loop also takes incognito turns and guests (§0 #180), after PJ77 and before PJ78; PJ79 needs both. Decided the same day: an incognito run is stored only while the person is in the chat and deleted when they leave; a guest run may cost more per message than today. The page tells the server when the chat is left, the timed clean-up is the fallback, the whole chat is deleted and the person lands on a new chat that is not incognito. A reload keeps the chat: the server waits about a minute for the same tab (§0 #182). Changed 2026-12-14 (§0 #207, #208): PJ83 keeps nothing in the database; the tab and Redis hold the chat, with a 30-minute lifetime. |
-| PJ86 | parts 1 to 5a merged (#3685, #3694, #3717, #3719); part 5b in review | `feat/pj86-part5b-run-code-and-plugins` | Owner, 2026-12-11 (§0 #186, #187): the loop can do everything the classic web chat can. Part 1: a run makes a document (`create_document`) and saves files to a connected folder (`save_to_folder`), with a working "Always allow". Part 2: a run changes an office file into a copy (`edit_document`), exports one to PDF (`export_pdf`), joins files into one PDF (`combine_pdf`); a turn the classifier marks `officemaker` runs on the loop; an "Always allow" is taken back under Settings → Data & privacy. Ledger rows 5 to 9 and 23. Four more parts follow; PJ79 waits for the ledger. |
-| PJ10 | in review | `feat/pj10-chat-model-runs-the-turn` | Owner, 2026-12-15 (§0 #20): the planner card is gone from Settings → AI Models; the planner, reader and checker are instance settings. See "2026-12-15 — PJ10" below. |
+| PJ86 | parts 1 to 5a merged (#3685, #3694, #3717, #3719); part 5b merged (#3723) | — | Owner, 2026-12-11 (§0 #186, #187): the loop can do everything the classic web chat can. Part 1: a run makes a document (`create_document`) and saves files to a connected folder (`save_to_folder`), with a working "Always allow". Part 2: a run changes an office file into a copy (`edit_document`), exports one to PDF (`export_pdf`), joins files into one PDF (`combine_pdf`); a turn the classifier marks `officemaker` runs on the loop; an "Always allow" is taken back under Settings → Data & privacy. Ledger rows 5 to 9 and 23. Four more parts follow; PJ79 waits for the ledger. |
+| PJ10 | merged (#3746) | — | Owner, 2026-12-15 (§0 #20): the planner card is gone from Settings → AI Models; the planner, reader and checker are instance settings. See "2026-12-15 — PJ10" below. |
 | PJ79 | parts 1 and 2 merged (part 2: #3807, the migration `Version20261216150000` sets `LOOP.ENABLED` to 1; the removal of the classic path is part 3) | #3784, #3807 | Part 1: every tool and feature walked on the loop and fixed ("Again with…" on the loop, the check before delivery as a fixed rule §0 #214, output ceiling, notes, project sums, chat title), the eval runner for loop runs, gates G2 (58 %, no gate, §0 #214), G3, G6, G7 and finding 5 measured. Part 2, not started and only after the owner's yes: the migration `LOOP.ENABLED` = 1 for everyone and the removal of the classic path. See the PJ79 blocks below. |
-| PJ88 | part 1 merged (#3808); part 2 in review (`feat/pj88-claude-citations`); part 3 open | #3808 | Sources the model can quote (§0 #215). Part 1: a search reads its hits and returns the matching passages verbatim; web text is sized by the model's window and the budget. G2 63.0 % (29 of 46). Part 2: Claude reads the pages as search results and cites them; the cited pages become links. G2 72.1 % (49 of 68). See "2026-12-16 — PJ88 part 1" and "part 2" below. |
+| PJ88 | part 1 merged (#3808); part 2 merged (#3811); part 3 in review (`feat/pj88-numbered-sources`) | #3808, #3811 | Sources the model can quote (§0 #215). Part 1: a search reads its hits and returns the matching passages verbatim; web text is sized by the model's window and the budget. G2 63.0 % (29 of 46). Part 2: Claude reads the pages as search results and cites them; the cited pages become links. G2 72.1 % (49 of 68). See "2026-12-16 — PJ88 part 1" and "part 2" below. |
 | PJ85 | plan | — | Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | merged 2026-12-16 | #3778 | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
 | PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
 
 ---
+
+## 2026-12-16 — PJ88 part 3: numbered sources for every other model
+
+**Built**
+
+- `ChatRunNumberedSources`: for a model that is not a Claude model with
+  real tools, the pages of `web_search` and `web_fetch` are numbered
+  `[1]`, `[2]`, … across the whole run; the same page (by canonical URL)
+  keeps its number, so earlier steps stay byte for byte the same and the
+  provider's cache still hits. A line inside page text is never read as a
+  hit, a number that starts two hits names none, and a hit without a web
+  address loses its number. One note at the end of the system prompt
+  asks for the number after each fact and replaces the links of the
+  loop rules.
+- `ChatRunCitedNumbers`: the code turns each `[n]` into a Markdown link
+  to the page with that number, in the stream (a number cut between two
+  chunks is held back until it is decided), in the stored answer and in
+  the answer of a `finish` call alike. An unknown number is dropped, so a
+  link can only name a page the run was given. A number right after a
+  word (`in 2026[1]`) is a source only when it names a page, so
+  `items[7]` stays; a Markdown link, code and a `<use_tool>` block stay
+  as written, and inline code ends with its line. A site linked
+  right before is not linked again, nor a page whose address the model
+  wrote itself on the same line; the model's own link or address right
+  after a mark, to the page it just linked, is dropped. A JSON answer and a compaction get no
+  numbers.
+- `CitationLink`: the link text is the plain host name, the address is
+  percent-encoded where Markdown would break; shared with Claude's
+  citations (part 2).
+
+**G2, citation precision** (same 22 questions and judges as rounds k and
+l, `--no-memories`, answering model Gemini 4 Hydrogen, both rounds on the
+same stack on the same day):
+
+| Round | State | Backed |
+| --- | --- | --- |
+| m0 | before part 3 | 65.6 % (63 of 96; 2 pages unreadable for the judge) |
+| m | PJ88 part 3 | 68.9 % (71 of 103; 2 uncertain; judges agree 91.4 %) |
+
+The rounds before (k, l) ran on Claude Sonnet 5, so m0 is the baseline
+for this part. The unbacked ones are again details beside a source:
+prices from shop pages, a weather figure taken from one of four pages, a
+release date. Cost: 1.80 for 22 turns with part 3, 2.31 without.
+
+**Walked** on the dev stack with Gemini 4 Hydrogen: a new chat (G20
+question, 55 links, no number left as text), reload (the same answer and
+links), an incognito chat (PHP version, links to php.net) and a guest chat
+(Symfony version, links to symfony.com and github.com, the same after
+reload). Every link names a page of the run's results.
 
 ## 2026-12-16 — PJ88 part 2: Claude cites the pages it read
 

@@ -115,7 +115,7 @@ final readonly class SearchResultSet
         if ([] === $results) {
             $empty = 'No search results found for query: '.($legacy['query'] ?? 'unknown');
             if ($wantAnswer && null !== $this->answer && '' !== trim($this->answer->text)) {
-                return "Answer:\n".$this->answer->text."\n\n".$empty;
+                return $this->answerBlock().$empty;
             }
 
             return $empty;
@@ -133,23 +133,23 @@ final readonly class SearchResultSet
                 continue;
             }
             $num = $index + 1;
-            $title = \is_scalar($result['title'] ?? null) ? (string) $result['title'] : '';
-            $url = \is_scalar($result['url'] ?? null) ? (string) $result['url'] : '';
+            $title = self::oneLine(\is_scalar($result['title'] ?? null) ? (string) $result['title'] : '');
+            $url = self::oneLine(\is_scalar($result['url'] ?? null) ? (string) $result['url'] : '');
             $formatted .= "[{$num}] {$title}\n";
             $formatted .= "URL: {$url}\n";
 
             if (!empty($result['description'])) {
-                $formatted .= "Description: {$result['description']}\n";
+                $formatted .= 'Description: '.self::oneLine((string) $result['description'])."\n";
             }
 
             if (!empty($result['age'])) {
-                $formatted .= "Published: {$result['age']}\n";
+                $formatted .= 'Published: '.self::oneLine((string) $result['age'])."\n";
             }
 
             if (!empty($result['extra_snippets']) && \is_array($result['extra_snippets'])) {
                 $formatted .= "Snippets:\n";
                 foreach ($result['extra_snippets'] as $snippet) {
-                    $formatted .= '  - '.strip_tags((string) $snippet)."\n";
+                    $formatted .= '  - '.self::oneLine(strip_tags((string) $snippet))."\n";
                 }
             }
 
@@ -172,9 +172,31 @@ final readonly class SearchResultSet
         }
 
         if ($wantAnswer && null !== $this->answer && '' !== trim($this->answer->text)) {
-            return "Answer:\n".$this->answer->text."\n\n".$formatted;
+            return $this->answerBlock().$formatted;
         }
 
         return $formatted;
+    }
+
+    /**
+     * A field from the web on one line. Title, address, description and
+     * snippets come from the search provider and the pages it indexed; a line
+     * break in them could start a line that reads like a hit of its own
+     * ("[7] …" then "URL: …") and pass an address off as a result.
+     */
+    private static function oneLine(string $text): string
+    {
+        return trim(str_replace("\n", ' ', self::lines($text)));
+    }
+
+    /** The provider's answer, each line indented so none of them reads like a hit. */
+    private function answerBlock(): string
+    {
+        return "Answer:\n  ".str_replace("\n", "\n  ", self::lines((string) $this->answer?->text))."\n\n";
+    }
+
+    private static function lines(string $text): string
+    {
+        return str_replace(["\r\n", "\r"], "\n", $text);
     }
 }
