@@ -1,8 +1,8 @@
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { usePlanCards, type PlanCard } from '@/composables/usePlanCards'
+import { usePlanCards } from '@/composables/usePlanCards'
 import { isNativeApp } from '@/services/api/nativeRuntime'
-import { subscriptionApi } from '@/services/api/subscriptionApi'
+import { subscriptionApi, type SubscriptionPlan } from '@/services/api/subscriptionApi'
 import { useConfigStore } from '@/stores/config'
 import { isSellableLevel } from '@/utils/accountLevels'
 
@@ -18,7 +18,10 @@ export function useRegisterAdmission() {
 
   const admissionMode = computed(() => config.auth.registrationMode === 'admission')
   const admissionChoice = ref<{ plan: string | null; code: string } | null>(null)
-  const admissionPlans = ref<PlanCard[]>([])
+  /** The seats for sale as the plans API sends them. */
+  const sellable = ref<SubscriptionPlan[]>([])
+  // Cards are made from the plans each time the language changes, so their lines follow it.
+  const admissionPlans = computed(() => sellable.value.map(cardOf))
 
   const showIdentity = computed(() => !admissionMode.value || admissionChoice.value !== null)
   const initialPlan = computed(() => {
@@ -44,9 +47,9 @@ export function useRegisterAdmission() {
     try {
       const response = await subscriptionApi.getPlans()
       if (!response.stripeConfigured) return
-      admissionPlans.value = response.plans.filter((plan) => isSellableLevel(plan.id)).map(cardOf)
+      sellable.value = response.plans.filter((plan) => isSellableLevel(plan.id))
     } catch {
-      admissionPlans.value = []
+      sellable.value = []
     }
   }
 

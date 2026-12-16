@@ -7,12 +7,20 @@ const { start, config } = vi.hoisted(() => ({
 }))
 
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), resolve: (path: string) => ({ href: path }) }),
 }))
 
 vi.mock('@/services/api/httpClient', () => ({
   getConfigSync: () => ({ auth: { payFirst: config.payFirst } }),
-  ApiError: class ApiError extends Error {},
+  ApiError: class ApiError extends Error {
+    constructor(
+      public status: number,
+      message: string,
+      public code?: string
+    ) {
+      super(message)
+    }
+  },
 }))
 
 vi.mock('@/services/api/checkoutApi', () => ({
@@ -25,6 +33,7 @@ vi.mock('@/composables/useSignupChallenge', () => ({
 
 import RegisterAdmissionStep from '@/components/auth/RegisterAdmissionStep.vue'
 import type { PlanCard } from '@/composables/usePlanCards'
+import { ApiError } from '@/services/api/httpClient'
 
 const PLANS: PlanCard[] = [
   { id: 'EDU', name: 'EDU', price: '€10.00 / month', lines: ['€3.00 of usage', 'Everyday models'] },
@@ -72,6 +81,59 @@ describe('RegisterAdmissionStep', () => {
     expect(start).toHaveBeenCalledWith('ada@example.com', 'CORE', 'challenge')
     expect(assign).toHaveBeenCalledWith('https://checkout.stripe.test/s/2')
     expect(step.emitted('continue')).toBeUndefined()
+    vi.unstubAllGlobals()
+  })
+
+  it('drops a payment page still under way when another plan is picked', async () => {
+    let answer: (value: { success: boolean; checkoutUrl: string }) => void = () => undefined
+    start.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    const step = mountStep()
+
+    await step.get('[data-testid="plan-CORE"]').trigger('click')
+    await step.get('[data-testid="start-email"]').setValue('ada@example.com')
+    await step.get('[data-testid="start-form"]').trigger('submit')
+    await flushPromises()
+    await step.get('[data-testid="plan-EDU"]').trigger('click')
+    answer({ success: true, checkoutUrl: 'https://checkout.stripe.test/core' })
+    await flushPromises()
+
+    expect(start).toHaveBeenCalledWith('ada@example.com', 'CORE', 'challenge')
+    expect(assign).not.toHaveBeenCalled()
+    expect(step.get('[data-testid="start-continue"]').attributes('disabled')).toBeUndefined()
+    vi.unstubAllGlobals()
+  })
+
+  it('drops it too when an invitation code takes the form away', async () => {
+    let answer: (value: { success: boolean; checkoutUrl: string }) => void = () => undefined
+    start.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    const step = mountStep({ initialPlan: 'CORE' })
+
+    await step.get('[data-testid="start-email"]').setValue('ada@example.com')
+    await step.get('[data-testid="start-form"]').trigger('submit')
+    await flushPromises()
+    await step.get('[data-testid="input-invitation-code"]').setValue('FRIENDS-2026')
+    answer({ success: true, checkoutUrl: 'https://checkout.stripe.test/core' })
+    await flushPromises()
+
+    expect(assign).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('loads the register page afresh when pay first was switched off meanwhile', async () => {
+    start.mockRejectedValue(new ApiError(409, 'Pay first is off', 'PAY_FIRST_OFF'))
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    const step = mountStep({ initialPlan: 'EDU' })
+
+    await step.get('[data-testid="start-email"]').setValue('ada@example.com')
+    await step.get('[data-testid="start-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(assign).toHaveBeenCalledWith('/register')
     vi.unstubAllGlobals()
   })
 

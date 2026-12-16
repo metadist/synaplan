@@ -40,13 +40,18 @@
  * button to the payment page. Shown under the plan cards once a plan is
  * picked, on the start page and on the plan step of the register page.
  */
-import { useId } from 'vue'
+import { onUnmounted, useId, watch } from 'vue'
 import { usePayFirstStart } from '@/composables/usePayFirstStart'
 
-defineProps<{
+const props = defineProps<{
   plan: string
 }>()
 
 const inputId = `start-email-${useId()}`
-const { email, busy, message, startPayment } = usePayFirstStart()
+const { email, busy, message, startPayment, cancel } = usePayFirstStart()
+
+// A payment page that is still being asked for belongs to the plan it was
+// asked for: another plan, or a form that goes away, drops it.
+watch(() => props.plan, cancel)
+onUnmounted(cancel)
 </script>

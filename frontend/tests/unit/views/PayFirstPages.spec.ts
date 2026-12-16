@@ -84,13 +84,15 @@ function mountStart() {
 
 /** The plans the page offers as cards, by their code. */
 function offeredPlans(page: ReturnType<typeof mountStart>): string[] {
-  return page.findAll('[role="radio"]').map((card) => card.attributes('data-testid').slice(5))
+  return page
+    .findAll('[role="radio"]')
+    .map((card) => (card.attributes('data-testid') ?? '').slice(5))
 }
 
 /** The card that is picked, by its code, or null. */
 function pickedPlan(page: ReturnType<typeof mountStart>): string | null {
   const card = page.find('[role="radio"][aria-checked="true"]')
-  return card.exists() ? card.attributes('data-testid').slice(5) : null
+  return card.exists() ? (card.attributes('data-testid') ?? '').slice(5) : null
 }
 
 describe('Start page', () => {

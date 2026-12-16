@@ -19,6 +19,11 @@ const MESSAGE_FOR_CODE: Record<string, string> = {
  * start page and the plan step of the register page both end here. The
  * account is made after the payment, and the browser that paid is signed
  * in on the welcome page.
+ *
+ * Only the latest attempt may lead anywhere. {@link cancel} drops the one
+ * that is under way: the form calls it when its plan changes or when it
+ * goes away, so an answer for a plan the person no longer wants never opens
+ * a payment page.
  */
 export function usePayFirstStart() {
   const { t } = useI18n()
@@ -28,26 +33,40 @@ export function usePayFirstStart() {
   const email = ref('')
   const busy = ref(false)
   const message = ref('')
+  /** The number of the attempt whose answer still counts. */
+  let attempt = 0
+
+  function cancel(): void {
+    attempt += 1
+    busy.value = false
+  }
 
   async function startPayment(plan: string): Promise<void> {
     if (busy.value) return
+    const mine = ++attempt
     busy.value = true
     message.value = ''
     try {
       const challengeToken = await getToken('checkout_start')
+      if (mine !== attempt) return
       const started = await checkoutApi.start(email.value.trim(), plan, challengeToken)
+      if (mine !== attempt) return
       window.location.assign(started.checkoutUrl)
     } catch (err) {
+      if (mine !== attempt) return
       if (err instanceof ApiError && err.code === 'PAY_FIRST_OFF') {
-        void router.replace('/register')
+        // The operator switched pay first off after this page loaded. The
+        // configuration this page holds still says on, so the register page
+        // is loaded afresh: it then offers the register form.
+        window.location.assign(router.resolve('/register').href)
         return
       }
       const key = err instanceof ApiError ? MESSAGE_FOR_CODE[err.code ?? ''] : undefined
       message.value = t(key ?? 'auth.start.unavailable')
     } finally {
-      busy.value = false
+      if (mine === attempt) busy.value = false
     }
   }
 
-  return { email, busy, message, startPayment }
+  return { email, busy, message, startPayment, cancel }
 }
