@@ -129,7 +129,9 @@ final readonly class MediaJobMessageSync
                     $message->setText($errorText);
                 }
             } elseif (MediaJob::STATUS_COMPLETED === $job->getStatus()) {
-                $message->setText(GeneratedMediaTextRenderer::storageMarker($job->getType()));
+                $note = $job->getOptions()[MediaJob::OPT_FOLDER_NOTE] ?? null;
+                $message->setText(GeneratedMediaTextRenderer::storageMarker($job->getType())
+                    .(is_string($note) && '' !== $note ? "\n\n".$note : ''));
                 $prompt = trim((string) $job->getPrompt());
                 if ('' !== $prompt) {
                     $message->setMeta('media_prompt', $prompt);
