@@ -78,6 +78,26 @@ final class Version20261216120000Test extends KernelTestCase
         self::assertSame(['0'], $this->values('FILES', 'MAIL_ENABLED'));
     }
 
+    public function testItKeepsProjectsForAdministratorsOnlyWhereThatWasChosen(): void
+    {
+        $this->store('PROJECTS', 'ENABLED', ' Admins ');
+
+        $this->migrate('up');
+        self::assertSame([' Admins '], $this->values('PROJECTS', 'ENABLED'));
+
+        $this->migrate('down');
+        self::assertSame([' Admins '], $this->values('PROJECTS', 'ENABLED'));
+    }
+
+    public function testItTurnsMailsOnWhateverTheRowSaid(): void
+    {
+        $this->store('FILES', 'MAIL_ENABLED', 'admins');
+
+        $this->migrate('up');
+
+        self::assertSame(['1'], $this->values('FILES', 'MAIL_ENABLED'));
+    }
+
     public function testItLeavesAPersonsOwnRowAlone(): void
     {
         $this->connection->executeStatement(

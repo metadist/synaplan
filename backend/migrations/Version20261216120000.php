@@ -12,6 +12,9 @@ use Doctrine\Migrations\AbstractMigration;
  * 1 for every install, and a row is added where it is missing. Both were
  * seeded off by Version20261117120000 and Version20261201100000.
  *
+ * A stored `PROJECTS.ENABLED` of `admins` stays: someone chose that audience,
+ * and a migration does not hand the feature to more people than they did.
+ *
  * An install that wants them off pins them from the environment:
  * `PROJECTS_ENABLED=0` (or `admins`) and `CONFIG_FILES_MAIL_ENABLED=0`. The
  * variable wins over the row this migration writes.
@@ -47,7 +50,9 @@ final class Version20261216120000 extends AbstractMigration
     private function store(string $group, string $setting, string $value): void
     {
         $this->addSql(
-            'UPDATE BCONFIG SET BVALUE = :val WHERE BOWNERID = 0 AND BGROUP = :grp AND BSETTING = :setting',
+            "UPDATE BCONFIG SET BVALUE = :val
+            WHERE BOWNERID = 0 AND BGROUP = :grp AND BSETTING = :setting
+            AND NOT (BGROUP = 'PROJECTS' AND BSETTING = 'ENABLED' AND LOWER(TRIM(BVALUE)) IN ('admins', 'admin'))",
             ['val' => $value, 'grp' => $group, 'setting' => $setting],
         );
         $this->addSql(

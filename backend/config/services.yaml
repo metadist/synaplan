@@ -254,7 +254,7 @@ parameters:
     env(SEARXNG_BASE_URL): ''
     # HTML/SVG chat preview. Empty = off. The dev compose defaults this to 1.
     env(CHAT_ARTIFACTS_ENABLED): ''
-    # Projects (sources and instructions). Empty = the admin row decides, off by default.
+    # Projects (sources and instructions). Empty = the stored row decides, on by default.
     # 1 = on for everyone, admins = on for admin accounts only, 0 = off.
     env(PROJECTS_ENABLED): ''
     env(PROJECTS_BOARD_ENABLED): ''
