@@ -13,7 +13,7 @@
       role="radio"
       :aria-checked="modelValue === plan.id"
       :tabindex="plan.id === tabStop ? 0 : -1"
-      class="w-full text-left rounded-xl px-3.5 py-3 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+      class="w-full text-left rounded-xl px-3.5 py-3 transition-colors outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--brand)]"
       :class="
         modelValue === plan.id
           ? 'bg-[var(--brand-alpha-light)] ring-2 ring-[var(--brand)]'
@@ -48,7 +48,8 @@
  *
  * The cards work as one radio group: Tab reaches the picked card, or the
  * first one while none is picked, and the arrow keys, Home and End move
- * the choice from card to card.
+ * the choice from card to card. Focus is an outline outside the card, the
+ * choice a ring inside it, so a focused card never looks picked.
  */
 import { computed, ref } from 'vue'
 import { CheckIcon } from '@heroicons/vue/24/outline'
