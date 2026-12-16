@@ -480,7 +480,7 @@ final readonly class MediaJobMessageSync
         if (null === $relativePath) {
             return;
         }
-        $file = $this->fileRegistrar->register($job->getUserId(), $relativePath, $job->getType(), null, ephemeral: true, fileText: self::spokenText($job));
+        $file = $this->fileRegistrar->register($job->getUserId(), $relativePath, $job->getType(), provider: self::provider($job), ephemeral: true, fileText: self::spokenText($job), model: self::model($job));
         if (null === $file) {
             return;
         }
@@ -545,7 +545,9 @@ final readonly class MediaJobMessageSync
             $relativePath,
             $job->getType(),
             $message->getId(),
+            self::provider($job),
             fileText: self::spokenText($job),
+            model: self::model($job),
         );
         if (null === $file) {
             $this->logger->warning('MediaJobMessageSync: failed to register generated file', [
@@ -574,6 +576,34 @@ final readonly class MediaJobMessageSync
         }
 
         return $relativePath;
+    }
+
+    /**
+     * The provider that made the job's file: what the worker reports it ran,
+     * else what the job asked for; null when neither is known.
+     */
+    private static function provider(MediaJob $job): ?string
+    {
+        return self::known($job->getResult()['provider'] ?? null) ?? self::known($job->getProvider());
+    }
+
+    /**
+     * The model that made the job's file, named as the inline path names it,
+     * so Files says who made it and the AI mark signs with it, not with "model".
+     */
+    private static function model(MediaJob $job): ?string
+    {
+        $name = self::known($job->getResult()['model'] ?? null) ?? self::known($job->getModel());
+
+        return self::known(ContentCredentialsMark::modelLabel(self::provider($job), $name));
+    }
+
+    /** A name the job really knows; the job default "unknown" is none. */
+    private static function known(mixed $name): ?string
+    {
+        $name = \is_string($name) ? trim($name) : '';
+
+        return '' === $name || 'unknown' === strtolower($name) ? null : $name;
     }
 
     /**

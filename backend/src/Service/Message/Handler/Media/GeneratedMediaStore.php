@@ -133,16 +133,7 @@ final readonly class GeneratedMediaStore
 
     private function modelLabel(MediaTurnRequest $request): string
     {
-        $name = trim((string) $request->model->name);
-        $provider = trim((string) $request->model->provider);
-        if ('' === $name) {
-            return $provider;
-        }
-        if ('' === $provider || str_contains(strtolower($name), strtolower($provider))) {
-            return $name;
-        }
-
-        return $provider.' '.$name;
+        return ContentCredentialsMark::modelLabel($request->model->provider, $request->model->name);
     }
 
     /**
