@@ -481,7 +481,6 @@
           <!-- The shared chat stays selected during incognito, so its files must
              not become attachable or deletable from this session. -->
           <template #beside-plus>
-            <ChatProjectPicker ref="projectPicker" :enabled="projectPickerEnabled" />
             <ConversationFilesBar
               v-if="!incognitoStore.active"
               :files="conversationFiles"
@@ -491,6 +490,9 @@
               @preview="previewConversationFile"
               @remove="removeConversationFile"
             />
+          </template>
+          <template #beside-model>
+            <ChatProjectPicker ref="projectPicker" :enabled="projectPickerEnabled" />
           </template>
           <template #plus-extra="{ anchor, close }">
             <ChatProjectPlusRow

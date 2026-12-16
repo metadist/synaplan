@@ -403,6 +403,8 @@
               data-testid="section-chat-primary-actions"
               data-tour="chat-model"
             >
+              <!-- What the chat runs in, beside the model it runs on (the project picker). -->
+              <slot name="beside-model" />
               <ModelDropdown
                 v-if="!liveCall"
                 v-model="selectedModelId"
