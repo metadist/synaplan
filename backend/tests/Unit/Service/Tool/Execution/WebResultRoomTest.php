@@ -11,6 +11,7 @@ use App\AI\Messages\Tools\WebSearchTool;
 use App\Entity\User;
 use App\Service\Context\CondensedText;
 use App\Service\Context\ContextCondenser;
+use App\Service\Research\LinkReader;
 use App\Service\Research\UrlContentResult;
 use App\Service\Research\UrlContentService;
 use App\Service\Tool\Execution\BuiltinToolExecutor;
@@ -102,7 +103,7 @@ final class WebResultRoomTest extends TestCase
         ));
         $native = new NativeToolRegistry(
             $this->createStub(WebSearchTool::class),
-            new WebFetchTool($pages, $condenser ?? $this->createStub(ContextCondenser::class), new NullLogger()),
+            new WebFetchTool(new LinkReader($pages), $condenser ?? $this->createStub(ContextCondenser::class), new NullLogger()),
         );
 
         return new ToolInvoker([new BuiltinToolExecutor($native)]);

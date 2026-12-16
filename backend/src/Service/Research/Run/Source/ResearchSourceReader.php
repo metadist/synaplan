@@ -61,20 +61,26 @@ final class ResearchSourceReader implements ResearchSourceReaderInterface
     ) {
     }
 
+    /**
+     * @param string|null $extension the document type when the URL does not end in it,
+     *                               such as `pdf` for a server that answered `application/pdf`
+     */
     public function read(
         string $url,
         bool $allowCloud = false,
         ?int $userId = null,
         int $maxChars = self::MAX_TEXT_CHARS,
         int $timeoutSeconds = GuardedDocumentDownload::TIMEOUT_SECONDS,
+        ?string $extension = null,
     ): SourceRead {
         $cached = $this->remembered($url, $allowCloud);
         if (null !== $cached) {
             return $cached->trimmed($maxChars);
         }
 
-        $read = self::isDocumentUrl($url)
-            ? $this->readDocument($url, $allowCloud, $userId, $timeoutSeconds)
+        $extension ??= self::extensionOf($url);
+        $read = self::isDocumentExtension($extension)
+            ? $this->readDocument($url, $extension, $allowCloud, $userId, $timeoutSeconds)
             : $this->readHtml($url, $maxChars);
 
         return $read->trimmed($maxChars);
@@ -118,7 +124,7 @@ final class ResearchSourceReader implements ResearchSourceReaderInterface
         return $read;
     }
 
-    private function readDocument(string $url, bool $allowCloud, ?int $userId, int $timeoutSeconds): SourceRead
+    private function readDocument(string $url, string $extension, bool $allowCloud, ?int $userId, int $timeoutSeconds): SourceRead
     {
         $host = strtolower((string) parse_url($url, \PHP_URL_HOST));
         if ('' === $host) {
@@ -128,7 +134,6 @@ final class ResearchSourceReader implements ResearchSourceReaderInterface
             return new SourceRead($url, true, '', 'host_busy');
         }
 
-        $extension = self::extensionOf($url);
         $this->busyHosts[$host] = true;
         try {
             $downloaded = $this->documents->fetch($url, $extension, $timeoutSeconds);

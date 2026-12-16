@@ -183,6 +183,21 @@ final class UrlContentServiceReadingTest extends TestCase
 
         self::assertFalse($result->success);
         self::assertSame('unsupported_content', $result->blockedReason);
+        self::assertSame('application/pdf', $result->contentType, 'the type tells LinkReader to read it as a document');
+    }
+
+    public function testAnOfficeTypeIsRefusedAlthoughItNamesXml(): void
+    {
+        $docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        $service = $this->service([
+            new MockResponse("PK\x03\x04...", ['http_code' => 200, 'response_headers' => ['content-type' => $docx]]),
+        ]);
+
+        $result = $service->fetchForReading('https://example.com/download/42');
+
+        self::assertFalse($result->success);
+        self::assertSame('unsupported_content', $result->blockedReason);
+        self::assertSame($docx, $result->contentType);
     }
 
     public function testJsonAndPlainTextAreReturnedVerbatimAndCapped(): void

@@ -9,6 +9,7 @@ use App\AI\Messages\Tools\WebFetchTool;
 use App\Entity\User;
 use App\Service\Context\CondensedText;
 use App\Service\Context\ContextCondenser;
+use App\Service\Research\LinkReader;
 use App\Service\Research\UrlContentResult;
 use App\Service\Research\UrlContentService;
 use App\Service\Tool\Execution\ToolLimits;
@@ -326,7 +327,7 @@ final class WebFetchToolTest extends TestCase
     private function tool(UrlContentService $pages, ?ContextCondenser $condenser = null): WebFetchTool
     {
         return new WebFetchTool(
-            $pages,
+            new LinkReader($pages),
             $condenser ?? $this->createStub(ContextCondenser::class),
             new NullLogger(),
         );

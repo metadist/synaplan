@@ -12,6 +12,7 @@ use App\Service\Multitask\Execution\Runner\UrlFetchRunner;
 use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
+use App\Service\Research\LinkReader;
 use App\Service\Research\UrlContentService;
 use App\Service\Security\SsrfGuard;
 use App\Service\UrlWatch\UrlWatchCompareResult;
@@ -44,8 +45,11 @@ final class UrlFetchRunnerTest extends TestCase
                 : null,
         );
 
+        $pages = new UrlContentService(new MockHttpClient($responses), new SsrfGuard(), new NullLogger());
+
         return new UrlFetchRunner(
-            new UrlContentService(new MockHttpClient($responses), new SsrfGuard(), new NullLogger()),
+            $pages,
+            new LinkReader($pages),
             new MultitaskRoutingConfig($configRepo),
             new NullLogger(),
             $watches,

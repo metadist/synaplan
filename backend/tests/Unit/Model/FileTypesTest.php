@@ -119,6 +119,18 @@ final class FileTypesTest extends TestCase
         self::assertFalse(FileTypes::is('webm', FileCategory::Video));
     }
 
+    public function testAServersContentTypeNamesTheDocumentToRead(): void
+    {
+        self::assertSame('pdf', FileTypes::researchExtensionForMime('application/pdf'));
+        self::assertSame('pdf', FileTypes::researchExtensionForMime('Application/PDF; charset=binary'));
+        self::assertSame('docx', FileTypes::researchExtensionForMime('application/vnd.openxmlformats-officedocument.wordprocessingml.document'));
+        self::assertSame('xls', FileTypes::researchExtensionForMime('application/vnd.ms-excel'));
+        self::assertNull(FileTypes::researchExtensionForMime('image/png'));
+        self::assertNull(FileTypes::researchExtensionForMime('application/zip'));
+        self::assertNull(FileTypes::researchExtensionForMime(''));
+        self::assertNull(FileTypes::researchExtensionForMime(null));
+    }
+
     /**
      * @param list<string> $values
      *

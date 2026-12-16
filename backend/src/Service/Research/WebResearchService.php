@@ -41,6 +41,9 @@ final readonly class WebResearchService
     /** File-like URLs the HTML reader cannot turn into text. */
     private const SKIP_EXTENSIONS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'zip', 'rar', 'gz', 'mp3', 'mp4', 'mov', 'avi', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
 
+    /** Pasted links: pages, and PDF or Office files read on this server. */
+    private LinkReader $links;
+
     public function __construct(
         private UrlContentService $urlContentService,
         private ContextCondenser $condenser,
@@ -48,6 +51,7 @@ final readonly class WebResearchService
         private LoggerInterface $logger,
         private ?ResearchSourceReader $sourceReader = null,
     ) {
+        $this->links = new LinkReader($urlContentService, $sourceReader);
     }
 
     public function isDeepSearchEnabled(): bool
@@ -221,12 +225,12 @@ final readonly class WebResearchService
         $perPageBudget = max(self::MIN_PAGE_BUDGET_CHARS, (int) floor($budgetChars / count($urls)));
         $firstHops = [];
         foreach ($urls as $url) {
-            $firstHops[$url] = $this->urlContentService->startReading($url);
+            $firstHops[$url] = $this->links->startReading($url);
         }
 
         $pages = [];
         foreach ($urls as $url) {
-            $pages[] = $this->urlContentService->fetchForReading($url, max($perPageBudget * 3, UrlContentService::DEFAULT_READ_TEXT_LENGTH), $firstHops[$url]);
+            $pages[] = $this->links->read($url, max($perPageBudget * 3, UrlContentService::DEFAULT_READ_TEXT_LENGTH), $userId, $firstHops[$url]);
         }
 
         $fitted = [];
@@ -392,6 +396,8 @@ final readonly class WebResearchService
                 'login_wall' => 'The page requires a login; only the public preview (if any) is shown.',
                 'bot_blocked' => 'The site refused automated access.',
                 'unsupported_content' => 'The link points to a file type that cannot be read as text.',
+                'unreadable' => 'The document has no text that could be extracted (it may be a scan).',
+                'too_large' => 'The file is larger than Synaplan reads.',
                 'no_text' => 'The page has no readable text (it is rendered by JavaScript or empty).',
                 'blocked_address' => 'The link points to a private network address and was not fetched.',
                 default => sprintf('The page could not be read (%s).', $page->error ?? 'unknown error'),

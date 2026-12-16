@@ -26,6 +26,7 @@ use App\Service\Context\ContextCondenser;
 use App\Service\Mcp\McpClient;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RateLimitService;
+use App\Service\Research\LinkReader;
 use App\Service\Research\UrlContentResult;
 use App\Service\Research\UrlContentService;
 use App\Service\Tool\Loop\SpendGuard;
@@ -1919,7 +1920,7 @@ final class GatewayToolLoopTest extends TestCase
                 success: true,
                 finalUrl: 'https://example.com/one',
             ));
-        $fetch = new WebFetchTool($pages, $this->createStub(ContextCondenser::class), new NullLogger());
+        $fetch = new WebFetchTool(new LinkReader($pages), $this->createStub(ContextCondenser::class), new NullLogger());
 
         $loop = $this->webSearchLoop($this->createMock(WebSearchTool::class), webFetch: $fetch, webFetchMax: 1);
         $calls = 0;
