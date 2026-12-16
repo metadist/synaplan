@@ -125,7 +125,7 @@ import { useDialog } from '@/composables/useDialog'
 import { useModalFocus } from '@/composables/useModalFocus'
 import { useNotification } from '@/composables/useNotification'
 import { getShareInfo, shareFile, unshareFile } from '@/services/filesService'
-import { useConfigStore } from '@/stores/config'
+import { absoluteApiUrl } from '@/utils/urlHelper'
 import { ApiError } from '@/services/api/httpClient'
 import { CONTENT_BLOCKED } from '@/services/api/moderationApi'
 import ContentBlockedNotice from '@/components/feedback/ContentBlockedNotice.vue'
@@ -150,7 +150,6 @@ const DAY_OPTIONS = [1, 7, 30] as const
 const { t, locale } = useI18n()
 const { confirm } = useDialog()
 const { error: showError, success: showSuccess } = useNotification()
-const config = useConfigStore()
 
 const loading = ref(false)
 const loadFailed = ref(false)
@@ -166,17 +165,7 @@ const urlInput = ref<HTMLInputElement | null>(null)
 const daysSelect = ref<HTMLSelectElement | null>(null)
 const confirmingRevoke = ref(false)
 
-/**
- * The server gives the path on the origin that serves the API. A relative
- * API base (the app and the API on one origin) gets this page's origin, so
- * the copied link works outside the app.
- */
-const activeUrl = computed(() => {
-  if (!path.value) return null
-  const base = config.apiBaseUrl.replace(/\/$/, '')
-  const origin = /^https?:\/\//i.test(base) ? base : window.location.origin + base
-  return origin + path.value
-})
+const activeUrl = computed(() => (path.value ? absoluteApiUrl(path.value) : null))
 
 const expiryLine = computed(() =>
   expiresAt.value === null

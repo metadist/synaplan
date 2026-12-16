@@ -55,6 +55,17 @@ export function publicAppOrigin(): string {
 }
 
 /**
+ * The absolute address of a path the server gave on the origin that serves
+ * the API. A relative API base (the app and the API on one origin) gets this
+ * page's origin, so a copied link works outside the app.
+ */
+export function absoluteApiUrl(path: string): string {
+  const base = useConfigStore().apiBaseUrl.replace(/\/$/, '')
+  const origin = /^https?:\/\//i.test(base) ? base : window.location.origin + base
+  return origin + path
+}
+
+/**
  * Normalize media URLs to absolute URLs
  * Converts relative paths to absolute URLs using appBaseUrl
  */
