@@ -246,6 +246,36 @@ final class MediaJobMessageSyncTest extends TestCase
         self::assertNull($captured['fileText']);
     }
 
+    /**
+     * Pictures, films and speech of a chat run and every detached job reach
+     * Files here. Without the provider and the model, Files read "Made by AI
+     * generated" and the AI mark signed with the word "model".
+     */
+    public function testAJobsFileNamesTheProviderAndTheModelThatMadeIt(): void
+    {
+        $captured = [];
+        $this->fileRegistrar->expects(self::once())
+            ->method('register')
+            ->willReturnCallback($this->captureRegisterArgs($captured));
+
+        $job = $this->completedJob(MediaJob::TYPE_IMAGE, 'a fox')->setProvider('openai')->setModel('gpt-image-1');
+        $this->sync->syncTerminalState($job);
+
+        self::assertSame('openai', $captured['provider']);
+        self::assertSame('openai gpt-image-1', $captured['model']);
+    }
+
+    public function testAJobThatNeverLearnedItsProviderNamesNone(): void
+    {
+        $captured = [];
+        $this->fileRegistrar->method('register')->willReturnCallback($this->captureRegisterArgs($captured));
+
+        $this->sync->syncTerminalState($this->completedJob(MediaJob::TYPE_IMAGE, 'a fox'));
+
+        self::assertNull($captured['provider'], 'the job default "unknown" is no provider');
+        self::assertNull($captured['model']);
+    }
+
     public function testCompletedImageJobPersistsTheStorageMarkerAndPrompt(): void
     {
         $this->fileRegistrar->method('register')->willReturn(new File());
@@ -379,8 +409,9 @@ final class MediaJobMessageSyncTest extends TestCase
             ?string $provider = null,
             bool $ephemeral = false,
             ?string $fileText = null,
+            ?string $model = null,
         ) use (&$captured): File {
-            $captured = compact('userId', 'relativePath', 'type', 'messageId', 'fileText');
+            $captured = compact('userId', 'relativePath', 'type', 'messageId', 'provider', 'fileText', 'model');
 
             return new File();
         };

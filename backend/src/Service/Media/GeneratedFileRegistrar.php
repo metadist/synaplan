@@ -41,8 +41,11 @@ final readonly class GeneratedFileRegistrar
      * @param bool        $ephemeral    incognito-session artefact: hidden from listings, deleted after the session
      * @param string|null $fileText     optional searchable body (e.g. TTS source script — #1251). Prefer this over
      *                                  later Tika/Whisper extraction for generated audio.
+     * @param string|null $model        the model that made the file, as Files and the content credentials name it
+     *                                  ({@see ContentCredentialsMark::modelLabel()}); set before the row is stored,
+     *                                  so the AI mark signs with it
      */
-    public function register(int $userId, ?string $relativePath, string $type, ?int $messageId = null, ?string $provider = null, bool $ephemeral = false, ?string $fileText = null): ?File
+    public function register(int $userId, ?string $relativePath, string $type, ?int $messageId = null, ?string $provider = null, bool $ephemeral = false, ?string $fileText = null, ?string $model = null): ?File
     {
         if (null === $relativePath || '' === $relativePath) {
             return null;
@@ -102,6 +105,9 @@ final readonly class GeneratedFileRegistrar
             $file->setOriginKind($originKind);
             $file->setMessageId($messageId);
             $file->setProvider($provider);
+            if (null !== $model && '' !== trim($model)) {
+                $file->setGeneratedModel(mb_substr(trim($model), 0, 96));
+            }
             // Every generated artefact starts un-indexed; the user can add its
             // generation prompt to the knowledge base on demand from the file
             // manager ("Add prompt to knowledge base").

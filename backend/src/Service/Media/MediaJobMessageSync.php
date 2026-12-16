@@ -480,7 +480,7 @@ final readonly class MediaJobMessageSync
         if (null === $relativePath) {
             return;
         }
-        $file = $this->fileRegistrar->register($job->getUserId(), $relativePath, $job->getType(), null, ephemeral: true, fileText: self::spokenText($job));
+        $file = $this->fileRegistrar->register($job->getUserId(), $relativePath, $job->getType(), null, self::provider($job), true, self::spokenText($job), self::model($job));
         if (null === $file) {
             return;
         }
@@ -545,7 +545,9 @@ final readonly class MediaJobMessageSync
             $relativePath,
             $job->getType(),
             $message->getId(),
+            self::provider($job),
             fileText: self::spokenText($job),
+            model: self::model($job),
         );
         if (null === $file) {
             $this->logger->warning('MediaJobMessageSync: failed to register generated file', [
@@ -574,6 +576,25 @@ final readonly class MediaJobMessageSync
         }
 
         return $relativePath;
+    }
+
+    /** The provider that made the job's file, or null when the job never learned it. */
+    private static function provider(MediaJob $job): ?string
+    {
+        $provider = trim($job->getProvider());
+
+        return '' === $provider || 'unknown' === $provider ? null : $provider;
+    }
+
+    /**
+     * The model that made the job's file, named as the inline path names it,
+     * so Files says who made it and the AI mark signs with it, not with "model".
+     */
+    private static function model(MediaJob $job): ?string
+    {
+        $label = ContentCredentialsMark::modelLabel(self::provider($job), $job->getModel());
+
+        return '' === $label ? null : $label;
     }
 
     /**

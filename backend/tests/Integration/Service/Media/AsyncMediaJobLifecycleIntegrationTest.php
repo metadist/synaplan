@@ -691,6 +691,8 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
         $this->em->refresh($file);
         self::assertTrue($file->isGenerated(), 'the generated image is not marked as generated');
         self::assertSame(ContentCredentialsMark::NONE, $file->getCredentials());
+        self::assertSame('openai', $file->getProvider(), 'Files names no provider for the picture');
+        self::assertSame('openai gpt-image-1', $file->getGeneratedModel(), 'Files and the AI mark name no model for the picture');
         self::assertStringContainsString('trainedAlgorithmicMedia', (string) file_get_contents($uploadDir.'/'.$relative), 'the saved image carries no machine-readable mark');
     }
 
