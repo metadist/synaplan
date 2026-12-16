@@ -291,6 +291,30 @@ final class ContentModerationFlowTest extends WebTestCase
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN, 'Nor can the message share it again');
     }
 
+    /**
+     * A chat or file removed before message shares were closed with it still
+     * has a public message: `/up/…` must not serve it to anyone but the owner.
+     */
+    public function testAMessageShareOfContentBlockedEarlierIsNotServed(): void
+    {
+        $owner = $this->createUser('mod-old-block-owner');
+        $file = $this->file($owner);
+        $withFile = $this->message($this->chat($owner, 'With the file'), $owner, 'OUT', 'Here it is');
+        $withFile->setFile(1)->setFilePath($file->getFilePath())->setPublic(true);
+        $blockedChat = $this->chat($owner, 'Removed chat');
+        $inChat = $this->message($blockedChat, $owner, 'OUT', 'A picture');
+        $inChat->setFile(1)->setFilePath('moderation-test/'.bin2hex(random_bytes(4)).'.png')->setPublic(true);
+        $this->em->persist(new ModerationBlock(ModerationBlock::CONTENT_TYPE_FILE, (int) $file->getId(), (int) $owner->getId(), null, 1, date('Y-m-d H:i:s')));
+        $this->em->persist(new ModerationBlock(ModerationBlock::CONTENT_TYPE_CHAT, (int) $blockedChat->getId(), (int) $owner->getId(), null, 1, date('Y-m-d H:i:s')));
+        $this->em->flush();
+
+        $this->client->getCookieJar()->clear();
+        $this->client->request('GET', '/up/'.$withFile->getFilePath());
+        self::assertResponseStatusCodeSame(Response::HTTP_UNAUTHORIZED, 'a blocked file is not served by its message share');
+        $this->client->request('GET', '/up/'.$inChat->getFilePath());
+        self::assertResponseStatusCodeSame(Response::HTTP_UNAUTHORIZED, 'nor a file of a blocked chat');
+    }
+
     public function testOnlyAnOperatorDecides(): void
     {
         $owner = $this->createUser('mod-member');
