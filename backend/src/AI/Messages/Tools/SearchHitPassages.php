@@ -18,14 +18,17 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  *
  * Every page is opened through {@see UrlContentService} only, so its SSRF
  * rules, redirect checks and login or bot walls apply unchanged. The reads
- * start at the same time; a page that fails, is blocked, holds no word of
- * the query or has not answered by the deadline is left out, and its hit
- * keeps the search excerpt. Passages are picked by
- * {@see ContextCondenser::extracted()}, never written by a model.
+ * start at the same time; a page that fails, is blocked, is not about the
+ * query or has not answered by the deadline is left out, and its hit keeps
+ * the search excerpt. Of a page only the paragraphs that hold a word of the
+ * query are kept; when they need more than the page's share, the best of
+ * them are picked by {@see ContextCondenser::extracted()}. No model writes
+ * a passage.
  *
- * The whole result fits the room it is given. That room is split across the
- * pages that were read; a page that needs less than its share leaves the
- * rest to the others.
+ * The whole result fits the room it is given, and takes no more than the
+ * relevant paragraphs need. That room is split across the pages that are
+ * about the query; a page that needs less than its share leaves the rest to
+ * the others.
  */
 final readonly class SearchHitPassages
 {
@@ -48,6 +51,9 @@ final readonly class SearchHitPassages
         .'To read one page in full, call web_fetch with its URL.';
 
     private const NEUTRALISED = '[markup removed]';
+
+    /** Different words of the query that a page's passages must hold to count as about it. */
+    private const MIN_MATCHED_TERMS = 2;
 
     public function __construct(
         private UrlContentService $pages,
@@ -162,9 +168,10 @@ final readonly class SearchHitPassages
     }
 
     /**
-     * Split the room left after the plain results across the pages, keep
-     * the pages whose passages hold a word of the query, and split again
-     * when one dropped out, so the others get its share.
+     * Keep of every page only the paragraphs that hold a word of the query,
+     * and only the pages whose paragraphs are about it. Split the room left
+     * after the plain results across those, and split again when one dropped
+     * out, so the others get its share.
      *
      * @param array<string, mixed> $results
      * @param array<int, string>   $texts   hit index => page text
@@ -174,7 +181,13 @@ final readonly class SearchHitPassages
     private function fit(array $results, array $texts, string $query, int $roomChars): array
     {
         $terms = self::queryTerms($query);
-        $candidates = $texts;
+        $candidates = [];
+        foreach ($texts as $index => $text) {
+            $relevant = self::relevantBlocks(self::neutralised($text), $terms);
+            if ('' !== $relevant && self::matchesQuery($relevant, $terms)) {
+                $candidates[$index] = $relevant;
+            }
+        }
         while ([] !== $candidates) {
             $framed = array_map(static fn (): string => '', $candidates);
             $room = $roomChars - mb_strlen($this->render($results, $framed));
@@ -185,7 +198,7 @@ final readonly class SearchHitPassages
             $passages = [];
             foreach ($this->shares($candidates, $room) as $index => $share) {
                 $kept = $this->passagesOf($candidates[$index], $query, $share);
-                if (null !== $kept && self::holdsTerm($kept, $terms)) {
+                if (null !== $kept && self::matchesQuery($kept, $terms)) {
                     $passages[$index] = $kept;
                 }
             }
@@ -204,13 +217,13 @@ final readonly class SearchHitPassages
      * Water filling: pages are served from the shortest up; a page shorter
      * than an even share takes what it needs and the rest goes to the others.
      *
-     * @param array<int, string> $texts
+     * @param array<int, string> $texts hit index => the page's relevant paragraphs
      *
      * @return array<int, int> hit index => characters
      */
     private function shares(array $texts, int $room): array
     {
-        $lengths = array_map(static fn (string $text): int => mb_strlen(self::neutralised($text)), $texts);
+        $lengths = array_map(static fn (string $text): int => mb_strlen($text), $texts);
         asort($lengths);
         $left = \count($lengths);
         $shares = [];
@@ -224,12 +237,12 @@ final readonly class SearchHitPassages
         return $shares;
     }
 
+    /** The relevant paragraphs as they are, or the best of them when they need more than the share. */
     private function passagesOf(string $text, string $query, int $share): ?string
     {
         if ($share <= 0) {
             return null;
         }
-        $text = self::neutralised($text);
         $kept = mb_strlen($text) <= $share
             ? $text
             : $this->condenser->extracted($text, $query, $share)->text;
@@ -284,20 +297,57 @@ final readonly class SearchHitPassages
     }
 
     /**
+     * The paragraphs of a page that hold a word of the query, in the page's
+     * order. Menus, cookie notes, lists of countries or currencies and other
+     * text around the article name none and are left out, however much room
+     * there is: the room is what a page may take, not what it must fill.
+     * A query of stop words only keeps the whole page.
+     *
      * @param list<string> $terms
      */
-    private static function holdsTerm(string $text, array $terms): bool
+    private static function relevantBlocks(string $text, array $terms): string
     {
         if ([] === $terms) {
-            return true;
+            return trim($text);
         }
-        $text = mb_strtolower($text);
-        foreach ($terms as $term) {
-            if (str_contains($text, $term)) {
-                return true;
+        $blocks = preg_split("/\n\s*\n/u", str_replace(["\r\n", "\r"], "\n", $text)) ?: [];
+        $kept = [];
+        foreach ($blocks as $block) {
+            $block = trim($block);
+            if ('' !== $block && self::termsIn($block, $terms) > 0) {
+                $kept[] = $block;
             }
         }
 
-        return false;
+        return implode("\n\n", $kept);
+    }
+
+    /**
+     * Whether the passages are about the query: they hold
+     * {@see MIN_MATCHED_TERMS} different words of it, or all of a shorter
+     * query. One word alone, such as a year or a site name, also stands in
+     * a footer ("© 2026 …") or a menu of a page that is about something else.
+     *
+     * @param list<string> $terms
+     */
+    private static function matchesQuery(string $text, array $terms): bool
+    {
+        return self::termsIn($text, $terms) >= min(self::MIN_MATCHED_TERMS, \count($terms));
+    }
+
+    /**
+     * @param list<string> $terms
+     */
+    private static function termsIn(string $text, array $terms): int
+    {
+        $text = mb_strtolower($text);
+        $found = 0;
+        foreach ($terms as $term) {
+            if (str_contains($text, $term)) {
+                ++$found;
+            }
+        }
+
+        return $found;
     }
 }

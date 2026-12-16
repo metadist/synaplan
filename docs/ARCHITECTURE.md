@@ -506,8 +506,14 @@ and Saved Tasks keep the standard size.
 After a `web_search`, Synaplan reads the pages of the hits itself
 (`SearchHitPassages`), all at the same time and through `UrlContentService`
 only, and adds to each hit the passages that match the query, in the page's
-own words and framed as data. A page that fails or is not done by the
-search's deadline is left out; its hit keeps the search excerpt.
+own words and framed as data. Of a page only the paragraphs that hold a
+word of the query are sent: menus, cookie notes and lists around the
+article are left out, however much room the model's window gives. A page
+whose paragraphs hold fewer than two different words of the query (all of
+a one-word query) is not about it, such as a video page whose only match
+is the year in its footer. A page that fails, is not about the query or is
+not done by the search's deadline is left out; its hit keeps the search
+excerpt.
 
 A write or a destructive call that runs leaves one `tool.executed` row in
 the audit log. The row names the tool, the source, the kind, the outcome
