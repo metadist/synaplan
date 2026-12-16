@@ -29,7 +29,13 @@ export const payFirstRoutes: RouteRecordRaw[] = [
     name: 'start',
     component: () => import('@/views/StartView.vue'),
     beforeEnter: payFirstStartGuard,
-    meta: { requiresAuth: false, public: true, titleKey: 'pageTitles.start', i18n: ['auth'] },
+    // The plan cards print the plan lines of the settings namespace.
+    meta: {
+      requiresAuth: false,
+      public: true,
+      titleKey: 'pageTitles.start',
+      i18n: ['auth', 'settings'],
+    },
   },
   {
     path: '/welcome',

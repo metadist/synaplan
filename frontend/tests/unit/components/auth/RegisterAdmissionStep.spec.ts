@@ -1,0 +1,108 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+
+const { start, config } = vi.hoisted(() => ({
+  start: vi.fn(),
+  config: { payFirst: true },
+}))
+
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+}))
+
+vi.mock('@/services/api/httpClient', () => ({
+  getConfigSync: () => ({ auth: { payFirst: config.payFirst } }),
+  ApiError: class ApiError extends Error {},
+}))
+
+vi.mock('@/services/api/checkoutApi', () => ({
+  checkoutApi: { start },
+}))
+
+vi.mock('@/composables/useSignupChallenge', () => ({
+  useSignupChallenge: () => ({ getToken: vi.fn().mockResolvedValue('challenge') }),
+}))
+
+import RegisterAdmissionStep from '@/components/auth/RegisterAdmissionStep.vue'
+import type { PlanCard } from '@/composables/usePlanCards'
+
+const PLANS: PlanCard[] = [
+  { id: 'EDU', name: 'EDU', price: '€10.00 / month', lines: ['€3.00 of usage', 'Everyday models'] },
+  { id: 'CORE', name: 'CORE', price: '€30.00 / month', lines: ['€10.00 of usage'] },
+]
+
+function mountStep(props: Partial<{ native: boolean; initialPlan: string | null }> = {}) {
+  return mount(RegisterAdmissionStep, {
+    props: { plans: PLANS, native: false, initialPlan: null, ...props },
+  })
+}
+
+describe('RegisterAdmissionStep', () => {
+  beforeEach(() => {
+    config.payFirst = true
+    start.mockReset()
+  })
+
+  it('says on each card what the plan includes', () => {
+    const step = mountStep()
+
+    const edu = step.get('[data-testid="plan-EDU"]')
+    expect(edu.text()).toContain('€10.00 / month')
+    expect(edu.findAll('[data-testid="plan-line"]').map((line) => line.text())).toEqual([
+      '€3.00 of usage',
+      'Everyday models',
+    ])
+  })
+
+  it('goes from a picked plan straight to the payment page where pay first is on', async () => {
+    start.mockResolvedValue({ success: true, checkoutUrl: 'https://checkout.stripe.test/s/2' })
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    const step = mountStep()
+    expect(step.find('[data-testid="start-email"]').exists()).toBe(false)
+
+    await step.get('[data-testid="plan-CORE"]').trigger('click')
+
+    // No register form in between: the address, then the payment page.
+    expect(step.find('[data-testid="btn-admission-continue"]').exists()).toBe(false)
+    await step.get('[data-testid="start-email"]').setValue('ada@example.com')
+    await step.get('[data-testid="start-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(start).toHaveBeenCalledWith('ada@example.com', 'CORE', 'challenge')
+    expect(assign).toHaveBeenCalledWith('https://checkout.stripe.test/s/2')
+    expect(step.emitted('continue')).toBeUndefined()
+    vi.unstubAllGlobals()
+  })
+
+  it('takes an invitation code to the register form instead', async () => {
+    const step = mountStep({ initialPlan: 'EDU' })
+    expect(step.find('[data-testid="start-email"]').exists()).toBe(true)
+
+    await step.get('[data-testid="input-invitation-code"]').setValue('FRIENDS-2026')
+
+    expect(step.find('[data-testid="start-email"]').exists()).toBe(false)
+    expect(step.find('[role="radio"][aria-checked="true"]').exists()).toBe(false)
+    await step.get('[data-testid="btn-admission-continue"]').trigger('click')
+    expect(step.emitted('continue')).toEqual([[{ plan: null, code: 'FRIENDS-2026' }]])
+  })
+
+  it('keeps the register form after a plan where pay first is off', async () => {
+    config.payFirst = false
+    const step = mountStep()
+
+    await step.get('[data-testid="plan-EDU"]').trigger('click')
+
+    expect(step.find('[data-testid="start-email"]').exists()).toBe(false)
+    await step.get('[data-testid="btn-admission-continue"]').trigger('click')
+    expect(step.emitted('continue')).toEqual([[{ plan: 'EDU', code: '' }]])
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('asks the app for a code only', () => {
+    const step = mountStep({ native: true })
+
+    expect(step.find('[role="radio"]').exists()).toBe(false)
+    expect(step.find('[data-testid="input-invitation-code"]').exists()).toBe(true)
+  })
+})

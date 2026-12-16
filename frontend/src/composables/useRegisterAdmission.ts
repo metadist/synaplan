@@ -1,7 +1,6 @@
 import { computed, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import type { AdmissionPlan } from '@/components/auth/RegisterAdmissionStep.vue'
+import { usePlanCards, type PlanCard } from '@/composables/usePlanCards'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { subscriptionApi } from '@/services/api/subscriptionApi'
 import { useConfigStore } from '@/stores/config'
@@ -15,11 +14,11 @@ import { isSellableLevel } from '@/utils/accountLevels'
 export function useRegisterAdmission() {
   const config = useConfigStore()
   const route = useRoute()
-  const { locale } = useI18n()
+  const { cardOf } = usePlanCards()
 
   const admissionMode = computed(() => config.auth.registrationMode === 'admission')
   const admissionChoice = ref<{ plan: string | null; code: string } | null>(null)
-  const admissionPlans = ref<AdmissionPlan[]>([])
+  const admissionPlans = ref<PlanCard[]>([])
 
   const showIdentity = computed(() => !admissionMode.value || admissionChoice.value !== null)
   const initialPlan = computed(() => {
@@ -45,16 +44,7 @@ export function useRegisterAdmission() {
     try {
       const response = await subscriptionApi.getPlans()
       if (!response.stripeConfigured) return
-      admissionPlans.value = response.plans
-        .filter((plan) => isSellableLevel(plan.id))
-        .map((plan) => ({
-          id: plan.id,
-          name: plan.name,
-          priceLabel: new Intl.NumberFormat(String(locale.value), {
-            style: 'currency',
-            currency: plan.currency || 'EUR',
-          }).format(plan.price),
-        }))
+      admissionPlans.value = response.plans.filter((plan) => isSellableLevel(plan.id)).map(cardOf)
     } catch {
       admissionPlans.value = []
     }
