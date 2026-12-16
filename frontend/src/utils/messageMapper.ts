@@ -286,6 +286,8 @@ export interface ApiLoadedAttachmentFile {
   file_size?: number
   fileMime?: string
   file_mime?: string
+  /** A file the app made: its media in an answer carry the "AI generated" badge. */
+  generated?: boolean
 }
 
 /** Message row from GET /chats/{id}/messages and GET /messages/{id} */
@@ -449,6 +451,7 @@ export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
         filePath: f.filePath || f.file_path || '',
         fileSize: f.fileSize ?? f.file_size,
         fileMime: f.fileMime ?? f.file_mime,
+        ...(f.generated === true ? { generated: true } : {}),
       }))
     )
   }
@@ -465,9 +468,10 @@ export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
   // for voice notes, `video/webm` for screen recordings) instead
   // of falling into the audio default purely by extension.
   //
-  // Audio in an answer is speech a chat run made: it carries the "AI
-  // generated" badge like the answer's pictures and films (#2990). Audio
-  // the legacy `file` field already plays is not played twice.
+  // Audio the app made (speech of a chat run) carries the "AI generated"
+  // badge like an answer's pictures and films (#2990); a recording of the
+  // person's own that a task brought into the answer does not. Audio the
+  // legacy `file` field already plays is not played twice.
   const shownAudio = new Set(
     parts.flatMap((part) => (part.type === 'audio' && part.url ? [mediaUrlKey(part.url)] : []))
   )
@@ -482,7 +486,7 @@ export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
       partId: generatePartId(),
       type: 'audio',
       url,
-      ...(role === 'assistant' ? { generated: true } : {}),
+      ...(file.generated ? { generated: true } : {}),
     })
   }
 

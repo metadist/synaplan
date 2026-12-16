@@ -132,13 +132,14 @@ describe('messageMapper (issue #1070)', () => {
       expect(message.files).toHaveLength(1)
     })
 
-    it('marks the speech a run added to its answer as generated and plays it once', () => {
+    it('marks the speech a run made as generated and plays it once', () => {
       const speech = {
         id: 5,
         filename: 'speech.wav',
         fileType: 'audio',
         filePath: '13/speech.wav',
         fileMime: 'audio/wav',
+        generated: true,
       }
       const message = mapApiMessageRow(baseRow({ files: [speech] } as never))
 
@@ -152,6 +153,37 @@ describe('messageMapper (issue #1070)', () => {
         baseRow({ file: { path: '13/speech.wav', type: 'audio' }, files: [speech] } as never)
       )
       expect(both.parts.filter((p) => p.type === 'audio')).toHaveLength(1)
+    })
+
+    it('keeps a recording of the person in an answer without the generated badge', () => {
+      const message = mapApiMessageRow(
+        baseRow({
+          files: [
+            {
+              id: 5,
+              filename: 'speech.wav',
+              fileType: 'audio',
+              filePath: '13/speech.wav',
+              fileMime: 'audio/wav',
+              generated: true,
+            },
+            {
+              id: 6,
+              filename: 'memo.m4a',
+              fileType: 'm4a',
+              filePath: '13/memo.m4a',
+              fileMime: 'audio/mp4',
+              generated: false,
+            },
+          ],
+        } as never)
+      )
+
+      const audio = message.parts.filter((p) => p.type === 'audio')
+      expect(audio.map((p) => [p.url?.split('/').pop(), Boolean(p.generated)])).toEqual([
+        ['speech.wav', true],
+        ['memo.m4a', false],
+      ])
     })
 
     it('keeps a voice message a person sent without the generated badge', () => {
@@ -172,7 +204,7 @@ describe('messageMapper (issue #1070)', () => {
 
       const audio = message.parts.filter((p) => p.type === 'audio')
       expect(audio).toHaveLength(1)
-      expect(audio[0].generated).toBeUndefined()
+      expect(audio[0].generated).toBeFalsy()
     })
 
     it('maps metadata (aiModels, webSearch, multitask, topic)', () => {
