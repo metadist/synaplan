@@ -1397,6 +1397,16 @@
       "readNow": "Leer ahora",
       "retry": "Reintentar",
       "failed": "No se pudo leer",
+      "leftOutLine": "No incluido: {list}",
+      "leftOutFiles": "un archivo | {n} archivos",
+      "leftOutReason": {
+        "type_refused": "{name} (tipo de archivo no permitido)",
+        "too_large": "{name} (demasiado grande)",
+        "too_many": "{name} (más adjuntos de los que puede traer un correo)",
+        "too_deep": "{name} (un correo anidado demasiado hondo)",
+        "not_handed_out": "{name} (no se pudo sacar del correo)",
+        "not_stored": "{name} (no se pudo guardar)"
+      },
       "readLimited": "Has hecho leer muchos archivos en poco tiempo. Inténtalo más tarde.",
       "readFailed": "No se pudo volver a leer el archivo.",
       "unreadMany": "Un archivo aún no se ha leído. | {n} archivos aún no se han leído.",

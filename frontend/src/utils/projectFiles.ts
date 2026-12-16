@@ -128,3 +128,52 @@ export function commonGroup(files: ProjectSourceItem[]): string | null {
   }
   return best
 }
+
+export type MailLeftOut = NonNullable<ProjectSourceItem['mail']>['leftOut'][number]
+
+/**
+ * The parts a mail did not bring into the project, one entry per reason:
+ * the name when one part was left out for it, else how many.
+ */
+export function leftOutByReason(
+  parts: MailLeftOut[]
+): { reason: MailLeftOut['reason']; name: string | null; count: number }[] {
+  const byReason = new Map<MailLeftOut['reason'], { name: string; count: number }>()
+  for (const part of parts) {
+    const seen = byReason.get(part.reason)
+    byReason.set(part.reason, {
+      name: seen?.name ?? part.name,
+      count: (seen?.count ?? 0) + part.count,
+    })
+  }
+  return [...byReason].map(([reason, { name, count }]) => ({
+    reason,
+    name: count === 1 ? name : null,
+    count,
+  }))
+}
+
+type Translate = (key: string, named?: Record<string, unknown> | number) => string
+
+/** Why a file could not be read: the reader's words, else the stored reason in the page's language. */
+export function failureTextOf(
+  file: ProjectSourceItem,
+  t: Translate,
+  te: (key: string) => boolean
+): string {
+  if (file.reason) return file.reason
+  const key = `files.failure.${file.failure}`
+  return file.failure && te(key) ? t(key) : ''
+}
+
+/** What a mail did not bring into the project, and why; empty when it brought everything. */
+export function leftOutLineOf(file: ProjectSourceItem, t: Translate): string {
+  const parts = leftOutByReason(file.mail?.leftOut ?? [])
+  if (parts.length === 0) return ''
+  const list = parts.map(({ reason, name, count }) =>
+    t(`projects.files.leftOutReason.${reason}`, {
+      name: name ?? t('projects.files.leftOutFiles', count),
+    })
+  )
+  return t('projects.files.leftOutLine', { list: list.join('; ') })
+}

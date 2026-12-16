@@ -1456,6 +1456,16 @@
       "readNow": "Read now",
       "retry": "Try again",
       "failed": "Could not be read",
+      "leftOutLine": "Not taken: {list}",
+      "leftOutFiles": "one file | {n} files",
+      "leftOutReason": {
+        "type_refused": "{name} (file type not allowed)",
+        "too_large": "{name} (too large)",
+        "too_many": "{name} (more attachments than one mail may bring)",
+        "too_deep": "{name} (a mail nested too deep)",
+        "not_handed_out": "{name} (could not be taken out of the mail)",
+        "not_stored": "{name} (could not be stored)"
+      },
       "readLimited": "You had many files read in a short time. Try again later.",
       "readFailed": "The file could not be read again.",
       "unreadMany": "One file is not read yet. | {n} files are not read yet.",

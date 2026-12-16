@@ -109,6 +109,7 @@ final readonly class ProjectSourcePresenter
                 null !== $file->getThumbPath() ? '/api/v1/files/'.$id.'/thumb' : null,
                 $ready && self::isSorting($row),
             ),
+            $failed ? $file->getFailure() : null,
         );
     }
 

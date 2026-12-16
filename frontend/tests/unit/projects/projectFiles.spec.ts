@@ -6,6 +6,7 @@ import {
   commonGroup,
   groupFiles,
   groupNames,
+  leftOutByReason,
   mailSender,
   mailSentAt,
   previewKindOf,
@@ -30,7 +31,7 @@ describe('projectFiles helpers', () => {
   })
 
   it('tells a mail, a document, a film, a sound and plain text apart', () => {
-    const mail = { from: 'a@example.org', date: null, subject: 'Hi' }
+    const mail = { from: 'a@example.org', date: null, subject: 'Hi', leftOut: [] }
     expect(previewKindOf(projectFile({ name: 'x.eml' }))).toBe('mail')
     expect(previewKindOf(projectFile({ name: 'note', mail }))).toBe('mail')
     expect(previewKindOf(projectFile({ name: 'Offer.docx' }))).toBe('pdf')
@@ -80,7 +81,7 @@ describe('projectFiles helpers', () => {
       projectFile({
         id: 3,
         name: 'mail.eml',
-        mail: { from: 'kitchen@example.org', date: null, subject: 'Dates' },
+        mail: { from: 'kitchen@example.org', date: null, subject: 'Dates', leftOut: [] },
       }),
       projectFile({ id: 4, name: 'Car.pdf' }),
     ]
@@ -118,5 +119,29 @@ describe('mailSentAt', () => {
     ]) {
       expect(mailSentAt(value)).toBeNull()
     }
+  })
+})
+
+describe('leftOutByReason', () => {
+  it('names one part, counts several, one entry per reason', () => {
+    expect(
+      leftOutByReason([
+        { name: 'a.exe', reason: 'type_refused', count: 1 },
+        { name: 'r26.txt', reason: 'too_many', count: 1 },
+        { name: 'r27.txt', reason: 'too_many', count: 2 },
+        { name: 'b.exe', reason: 'type_refused', count: 1 },
+        { name: 'huge.mov', reason: 'too_large', count: 1 },
+      ])
+    ).toEqual([
+      { reason: 'type_refused', name: null, count: 2 },
+      { reason: 'too_many', name: null, count: 3 },
+      { reason: 'too_large', name: 'huge.mov', count: 1 },
+    ])
+  })
+
+  it('counts a repeated name as several parts', () => {
+    expect(leftOutByReason([{ name: 'logo.exe', reason: 'type_refused', count: 3 }])).toEqual([
+      { reason: 'type_refused', name: null, count: 3 },
+    ])
   })
 })

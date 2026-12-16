@@ -195,6 +195,7 @@ describe('ProjectFilesTab', () => {
             from: 'Dr. Weiss <weiss@example.org>',
             date: '2026-12-08 10:00 UTC',
             subject: 'Hi',
+            leftOut: [],
           },
         }),
         projectFile({

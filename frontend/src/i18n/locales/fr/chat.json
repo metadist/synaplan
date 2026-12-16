@@ -1456,6 +1456,16 @@
       "readNow": "Lire maintenant",
       "retry": "Réessayer",
       "failed": "Lecture impossible",
+      "leftOutLine": "Non repris : {list}",
+      "leftOutFiles": "un fichier | {n} fichiers",
+      "leftOutReason": {
+        "type_refused": "{name} (type de fichier non autorisé)",
+        "too_large": "{name} (trop volumineux)",
+        "too_many": "{name} (plus de pièces jointes qu’un e-mail ne peut en apporter)",
+        "too_deep": "{name} (un e-mail imbriqué trop profondément)",
+        "not_handed_out": "{name} (impossible de l’extraire de l’e-mail)",
+        "not_stored": "{name} (impossible de l’enregistrer)"
+      },
       "readLimited": "Vous avez fait lire beaucoup de fichiers en peu de temps. Réessayez plus tard.",
       "readFailed": "Le fichier n'a pas pu être relu.",
       "unreadMany": "Un fichier n'a pas encore été lu. | {n} fichiers n'ont pas encore été lus.",
