@@ -16,6 +16,7 @@ use App\Entity\User;
 use App\Repository\MessageDigestRepository;
 use App\Repository\PromptRepository;
 use App\Service\Memory\MemoryEmbeddingModelResolver;
+use App\Service\Message\AiResponseSanitizer;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\VectorSearch\QdrantClientInterface;
@@ -497,9 +498,17 @@ PROMPT;
         }
     }
 
+    /**
+     * An AI answer loses its stored `<think>` block before the clip, so a
+     * long reasoning block cannot push the answer out of the digest input.
+     */
     private function renderMessage(Message $message): string
     {
-        $text = trim($message->getText());
+        $text = trim(AiResponseSanitizer::transcriptText(
+            $message->getText(),
+            $message->getDirection(),
+            $message->getProviderIndex(),
+        ));
         if (mb_strlen($text) > self::MESSAGE_CLIP_CHARS) {
             $text = mb_substr($text, 0, self::MESSAGE_CLIP_CHARS).'…';
         }
