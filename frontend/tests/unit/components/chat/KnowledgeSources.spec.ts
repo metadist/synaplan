@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
+import { createPinia } from 'pinia'
 import KnowledgeSources from '@/components/chat/KnowledgeSources.vue'
 import chat from '@/i18n/locales/en/chat.json'
 import type { RagSourceRef } from '@/stores/history'
@@ -26,7 +27,7 @@ const mountSources = (answer: string, list: RagSourceRef[] = sources) =>
   mount(KnowledgeSources, {
     props: { sources: list, answer },
     global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: chat } })],
+      plugins: [createPinia(), createI18n({ legacy: false, locale: 'en', messages: { en: chat } })],
       stubs: { MessageText: true, RouterLink: true },
     },
   })
