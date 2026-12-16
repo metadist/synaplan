@@ -47,6 +47,7 @@ final readonly class PerplexitySearchClient
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/json',
                 'Authorization' => 'Bearer '.$key,
+                'X-Pplx-Integration' => 'synaplan',
             ],
             'json' => $body,
         ]);
