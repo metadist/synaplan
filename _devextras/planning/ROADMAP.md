@@ -53,7 +53,8 @@ timeline
 
 - **On `main` since 6.3.0:** projects are on
   ([#3778](https://github.com/metadist/synaplan/pull/3778)) and the chat
-  loop runs for everyone ([#3807](https://github.com/metadist/synaplan/pull/3807)).
+  loop runs for everyone by default; an install that sets `LOOP_ENABLED`
+  keeps its audience ([#3807](https://github.com/metadist/synaplan/pull/3807)).
   A web search reads its hits and its sources become links
   ([#3808](https://github.com/metadist/synaplan/pull/3808)): a Claude model
   with real tools cites through Anthropic's own citations

@@ -215,8 +215,9 @@ nothing below without asking which step comes first.
    `04_sprints.md`), three pull requests, G2 measured after each.
    **Part 1 is merged** (#3808; G2 63.0 %, 29 of 46). **Part 2 is
    merged** (#3811; G2 72.1 %, 49 of 68). **Part 3 is merged** (#3826,
-   2026-12-16; with Gemini G2 68.9 %, 71 of 103, against 65.6 %, 63 of 96,
-   without it; see `STATUS.md`). After it,
+   2026-12-16; measured on its branch before the merge, with Gemini G2
+   68.9 %, 71 of 103, with numbered sources against 65.6 %, 63 of 96,
+   without them; see `STATUS.md`). After it,
    the loop rules (`ChatLoopPrompt::SEARCH_RULE`) still ask every model
    for links of its own; both notes replace that today, and a later
    change may fold the rule into them. The parts:
