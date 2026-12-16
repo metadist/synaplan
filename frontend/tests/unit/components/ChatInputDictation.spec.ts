@@ -94,8 +94,9 @@ interface DictationInput {
   message: string
 }
 
-const mountInput = (): VueWrapper =>
+const mountInput = (props: { isGuestMode?: boolean } = {}): VueWrapper =>
   mount(ChatInput, {
+    props,
     global: {
       mocks: { $t: (key: string) => key },
       stubs: {
@@ -166,6 +167,23 @@ describe('ChatInput.startDictation', () => {
 
     await expect(dictationOf(wrapper).startDictation()).resolves.toBe(true)
     expect(startRecognition).toHaveBeenCalledTimes(1)
+    expect(startRecording).not.toHaveBeenCalled()
+  })
+
+  it('gives a guest the browser engine, because a guest cannot upload a recording', async () => {
+    browserSpeech = true
+    const wrapper = mountInput({ isGuestMode: true })
+
+    await expect(dictationOf(wrapper).startDictation()).resolves.toBe(true)
+    expect(startRecognition).toHaveBeenCalledTimes(1)
+    expect(startRecording).not.toHaveBeenCalled()
+  })
+
+  it('offers a guest no microphone where the browser has no engine', async () => {
+    const wrapper = mountInput({ isGuestMode: true })
+
+    await expect(dictationOf(wrapper).startDictation()).resolves.toBe(false)
+    expect(showError).toHaveBeenCalledWith('chatInput.dictationUnavailable')
     expect(startRecording).not.toHaveBeenCalled()
   })
 

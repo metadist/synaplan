@@ -28,6 +28,8 @@ const browserLanguage = (locale: string) => BROWSER_LANGUAGES[locale] || locale 
 interface DictationOptions {
   message: Ref<string>
   uploading: Ref<boolean>
+  /** A guest cannot upload, so the server cannot transcribe for them. */
+  guest: () => boolean
   /** Puts the cursor back into the field once the transcript is there. */
   focusField: () => void
   /** Runs when the person starts a dictation. */
@@ -37,7 +39,8 @@ interface DictationOptions {
 /**
  * The composer's microphone.
  *
- * The server transcribes whenever it can. It detects the spoken language, so
+ * The server transcribes whenever it can for a signed-in person (a guest
+ * cannot upload). It detects the spoken language, so
  * German speech in an English interface comes back in German. The browser's
  * own recognition is only the fallback for a server without transcription:
  * it hears the interface language only and sends the audio to the browser
@@ -51,9 +54,9 @@ interface DictationOptions {
  * sends it, however long they pause.
  */
 /** Which engine the microphone uses, and whether there is one at all. */
-function engineChoice() {
+function engineChoice(guest: () => boolean) {
   const configStore = useConfigStore()
-  const serverTranscribes = computed(() => configStore.speech.speechToTextAvailable)
+  const serverTranscribes = computed(() => configStore.speech.speechToTextAvailable && !guest())
   const useWebSpeech = computed(
     () =>
       !serverTranscribes.value &&
@@ -84,7 +87,7 @@ export function useDictation(options: DictationOptions) {
   const browser = browserEngine(ctx, () => browserLanguage(locale.value))
   const recorder = recorderEngine(ctx)
 
-  const { useWebSpeech, showMicrophoneButton } = engineChoice()
+  const { useWebSpeech, showMicrophoneButton } = engineChoice(options.guest)
   // The strip belongs to the server path, where no text arrives before the
   // upload completes; the browser fallback writes words into the field itself.
   const showVoiceActivity = computed(

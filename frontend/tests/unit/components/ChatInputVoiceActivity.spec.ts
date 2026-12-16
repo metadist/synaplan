@@ -234,7 +234,7 @@ describe('ChatInput voice activity strip', () => {
     }
 
     await wrapper.get(MIC_BUTTON).trigger('click')
-    await input.submitText('Typed first.')
+    await expect(input.submitText('Typed first.')).resolves.toBe(false)
     // Real recorder order on stop: onDataAvailable first, then onStop.
     recorderOptions.onDataAvailable?.(new Blob(['audio']))
     recorderOptions.onStop?.()

@@ -29,7 +29,7 @@ recorded.
 ## DI1 built and walked, 2026-12-16
 
 The owner approved D1, D2 and D7 as proposed. The dictation code left
-`ChatInput.vue` (2542 → 2145 lines; the size ledger is lowered to match)
+`ChatInput.vue` (2542 → 2146 lines; the size ledger is lowered to match)
 for `frontend/src/composables/useDictation.ts` (engine choice, state,
 the iOS shortcut seam) and `dictationEngines.ts` (the browser engine and
 the recorder). The microphone records for the server whenever
@@ -65,6 +65,12 @@ retry forced `language=en` on German speech detected correctly, and
 Whisper translated. A direct Groq call on the clip gave German unhinted
 and English with `language=en`. English alone is no retry hint any more;
 after the change both clips came back German in all three calls.
+
+A guest cannot upload a recording, so a guest keeps the browser engine
+where the browser has one and gets no microphone where it has none
+(review of #3827). Walked as a guest on `/`: the microphone shows with
+the browser title. `submitText()` now answers false while a recording
+holds the send, so the search page's "not sent" notice still shows.
 
 Not walked: the browser engine's recognition itself (headless Chromium
 has no recognition service; the unit tests cover its snapshots and that

@@ -793,6 +793,7 @@ const {
 } = useDictation({
   message,
   uploading,
+  guest: () => props.isGuestMode === true,
   focusField: () => textareaRef.value?.focus(),
   // Using the microphone turns the spoken reply on.
   onStart: () => {
@@ -2023,6 +2024,7 @@ const setInputText = (text: string) => {
 const submitText = async (text: string): Promise<boolean> => {
   message.value = text
   await nextTick()
+  if (settleBeforeSend()) return false
   const sendable = !isStreaming.value && canSend.value
   sendMessage()
   return sendable
