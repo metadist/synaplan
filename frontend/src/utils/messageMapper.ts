@@ -464,14 +464,25 @@ export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
   // `.webm` get classified by the actual upload mime (`audio/webm`
   // for voice notes, `video/webm` for screen recordings) instead
   // of falling into the audio default purely by extension.
+  //
+  // Audio in an answer is speech a chat run made: it carries the "AI
+  // generated" badge like the answer's pictures and films (#2990). Audio
+  // the legacy `file` field already plays is not played twice.
+  const shownAudio = new Set(
+    parts.flatMap((part) => (part.type === 'audio' && part.url ? [mediaUrlKey(part.url)] : []))
+  )
   for (const file of files) {
     if (!isAudioFileType(file.fileType, file.fileMime)) continue
     const audioUrl = buildUploadUrl(file.filePath)
     if (!audioUrl) continue
+    const url = normalizeMediaUrl(audioUrl)
+    if (shownAudio.has(mediaUrlKey(url))) continue
+    shownAudio.add(mediaUrlKey(url))
     parts.push({
       partId: generatePartId(),
       type: 'audio',
-      url: normalizeMediaUrl(audioUrl),
+      url,
+      ...(role === 'assistant' ? { generated: true } : {}),
     })
   }
 
