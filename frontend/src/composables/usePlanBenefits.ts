@@ -127,16 +127,18 @@ export function usePlanBenefits() {
     return key ? line(key) : null
   }
 
-  function seatBenefits(plan: SubscriptionPlan): string[] {
-    // 0 is "no usage limit" and null "no plan row yet": neither is an amount to name.
+  /** The usage line of a seat. 0 is "no usage limit" and null "no plan row yet": neither is an amount to name. */
+  function usageLine(plan: SubscriptionPlan): string {
     const included = plan.includedBudget ?? 0
-    const lines = [
-      included > 0
-        ? line('includedUsage', { amount: formatPlanPrice(included, USAGE_CURRENCY) })
-        : line('usageIncluded'),
-    ]
+    return included > 0
+      ? line('includedUsage', { amount: formatPlanPrice(included, USAGE_CURRENCY) })
+      : line('usageIncluded')
+  }
+
+  function seatBenefits(plan: SubscriptionPlan): string[] {
+    const lines = [usageLine(plan)]
     // Only an amount that can be used up can be reloaded.
-    if (autoReload.value && included > 0) lines.push(line('reloadsItself'))
+    if (autoReload.value && (plan.includedBudget ?? 0) > 0) lines.push(line('reloadsItself'))
     const models = modelLine(plan)
     if (models) lines.push(models)
     lines.push(line('apiKeys'))
@@ -149,5 +151,16 @@ export function usePlanBenefits() {
     return fixed ? fixed.map((benefit) => line(benefit.key, benefit.params)) : plan.features
   }
 
-  return { planBenefits, loadAutoReload }
+  /**
+   * The lines that set a plan apart where an account starts: a seat's usage
+   * a month and the models it reaches. What every seat has, such as API
+   * keys, is said once under the cards there, not on each one.
+   */
+  function planSummary(plan: SubscriptionPlan): string[] {
+    if (!plan.seat) return planBenefits(plan)
+    const models = modelLine(plan)
+    return models ? [usageLine(plan), models] : [usageLine(plan)]
+  }
+
+  return { planBenefits, planSummary, loadAutoReload }
 }

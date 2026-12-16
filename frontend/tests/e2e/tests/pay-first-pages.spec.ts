@@ -61,25 +61,26 @@ test.describe('@ci Pay first pages', () => {
 
     // An old link: Business is a level, and this install does not sell it.
     await page.goto('/start?plan=BUSINESS')
-    const seats = page.getByTestId('start-plan-link')
+    const seats = page.getByTestId('plan-cards').getByRole('radio')
     await expect(seats).toHaveCount(3)
     await expect(seats.nth(0)).toContainText('EDU')
     await expect(seats.nth(1)).toContainText('CORE')
     await expect(seats.nth(2)).toContainText('PRO')
     await expect(page.getByTestId('start-email')).toHaveCount(0)
 
-    // Each seat is a link to the same page with that seat in its address.
-    await seats.nth(1).click()
+    // A pick puts the seat into the address and opens the form on the same page.
+    await page.getByTestId('plan-CORE').click()
     await expect(page).toHaveURL(/\/start\?plan=CORE/)
+    await expect(page.getByTestId('plan-CORE')).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByTestId('start-email')).toBeVisible()
-    await expect(page.getByTestId('start-plan-link')).toHaveCount(0)
+    await expect(seats).toHaveCount(3)
   })
 
   test('a start page without a plan shows the seats too', async ({ page }) => {
     await sellTheSeatsPayFirst(page)
 
     await page.goto('/start')
-    await expect(page.getByTestId('start-plan-link')).toHaveCount(3)
+    await expect(page.getByTestId('plan-cards').getByRole('radio')).toHaveCount(3)
     await expect(page.getByTestId('start-email')).toHaveCount(0)
   })
 
