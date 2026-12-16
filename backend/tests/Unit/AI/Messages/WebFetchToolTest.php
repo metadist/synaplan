@@ -11,11 +11,14 @@ use App\Service\Context\CondensedText;
 use App\Service\Context\ContextCondenser;
 use App\Service\Research\UrlContentResult;
 use App\Service\Research\UrlContentService;
+use App\Service\Tool\Execution\ToolLimits;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 final class WebFetchToolTest extends TestCase
 {
+    private const HEAD = "Title: A long page\nURL: https://example.com/long\n\n";
+
     public function testBlockedPageIsAnErrorAndDoesNotLeakTheBody(): void
     {
         $pages = $this->createMock(UrlContentService::class);
@@ -110,7 +113,7 @@ final class WebFetchToolTest extends TestCase
     public function testALongPageReachesTheModelAsThePassagesThatMatchTheFocus(): void
     {
         $long = str_repeat('paragraph ', 2000);
-        $budget = WebFetchTool::RESULT_CHAR_BUDGET - mb_strlen(WebFetchTool::CUT_NO_MATCH);
+        $budget = self::bodyRoom(ToolLimits::RESULT_CHARS);
         $condenser = $this->createMock(ContextCondenser::class);
         $condenser->expects($this->never())->method('fit');
         $condenser->expects($this->once())
@@ -132,7 +135,7 @@ final class WebFetchToolTest extends TestCase
     public function testALongPageWithoutAFocusIsCutAndNeverSummarised(): void
     {
         $long = str_repeat('paragraph ', 2000);
-        $budget = WebFetchTool::RESULT_CHAR_BUDGET - mb_strlen(WebFetchTool::CUT_NO_MATCH);
+        $budget = self::bodyRoom(ToolLimits::RESULT_CHARS);
         $condenser = $this->createMock(ContextCondenser::class);
         $condenser->expects($this->never())->method('fit');
         $condenser->expects($this->never())->method('extracted');
@@ -156,7 +159,7 @@ final class WebFetchToolTest extends TestCase
     public function testALongPageWithoutAMatchSaysSoInsteadOfClaimingOne(): void
     {
         $long = str_repeat('paragraph ', 2000);
-        $budget = WebFetchTool::RESULT_CHAR_BUDGET - mb_strlen(WebFetchTool::CUT_NO_MATCH);
+        $budget = self::bodyRoom(ToolLimits::RESULT_CHARS);
         $read = function (CondensedText $kept, string $focus) use ($long): string {
             $condenser = $this->createStub(ContextCondenser::class);
             $condenser->method('extracted')->willReturn($kept);
@@ -190,6 +193,49 @@ final class WebFetchToolTest extends TestCase
         );
 
         self::assertSame("Title: A long page\nURL: https://example.com/long\n\nA short page.", $result['text']);
+    }
+
+    /** A page longer than the standard room comes whole when the message's room takes it. */
+    public function testAPageThatFitsALargerRoomComesWholeAndUncut(): void
+    {
+        $page = str_repeat('Every word of this page matters. ', 1_200);
+        $condenser = $this->createMock(ContextCondenser::class);
+        $condenser->expects($this->never())->method($this->anything());
+
+        $result = $this->tool($this->longPage($page), condenser: $condenser)->execute(
+            ['url' => 'https://example.com/long'],
+            $this->user(),
+            new WebFetchBudget(3, 80_000),
+        );
+
+        self::assertGreaterThan(ToolLimits::RESULT_CHARS, mb_strlen($page));
+        self::assertSame(self::HEAD.$page, $result['text']);
+    }
+
+    public function testAPageAboveItsRoomIsCutByFocusToThatRoom(): void
+    {
+        $long = str_repeat('paragraph ', 5_000);
+        $budget = self::bodyRoom(20_000);
+        $condenser = $this->createMock(ContextCondenser::class);
+        $condenser->expects($this->once())
+            ->method('extracted')
+            ->with($long, 'hob', $budget)
+            ->willReturn(new CondensedText('The hob costs 799.', CondensedText::STRATEGY_EXTRACTED, mb_strlen($long), $budget));
+
+        $result = $this->tool($this->longPage($long), condenser: $condenser)->execute(
+            ['url' => 'https://example.com/long', 'focus' => 'hob'],
+            $this->user(),
+            new WebFetchBudget(3, 20_000),
+        );
+
+        self::assertSame(self::HEAD.WebFetchTool::CUT_BY_FOCUS."\n\nThe hob costs 799.", $result['text']);
+        self::assertLessThanOrEqual(20_000, mb_strlen(self::HEAD.WebFetchTool::CUT_NO_MATCH."\n\n") + $budget, 'title, note and passages stay inside the room');
+    }
+
+    /** What the page text may take inside a room, after the title lines and the longest note. */
+    private static function bodyRoom(int $room): int
+    {
+        return $room - mb_strlen(self::HEAD) - mb_strlen(WebFetchTool::CUT_NO_MATCH) - 2;
     }
 
     private function longPage(string $text): UrlContentService

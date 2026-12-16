@@ -16,9 +16,16 @@ use App\Service\Tool\ToolSource;
  * Synaplan's built-in gateway tools: web search, page fetch, and image
  * analysis. File work stays on {@see \App\AI\Messages\Tools\CodeExecutionTool}
  * because that path already runs through the file-work runner.
+ *
+ * A web result (a search, a page) is sized for the room its page budget
+ * names ({@see WebFetchBudget::textChars()}) and carries that room, so the
+ * invoker does not cut it again. Every other result keeps the standard clamp.
  */
 final readonly class BuiltinToolExecutor implements ToolExecutorInterface
 {
+    /** The usage sources of the results that are sized by the page budget. */
+    private const WEB_SOURCES = ['WEB_SEARCH', 'WEB_FETCH'];
+
     public function __construct(
         private ?NativeToolRegistry $native = null,
         private ?AnalyzeImageTool $image = null,
@@ -51,7 +58,7 @@ final readonly class BuiltinToolExecutor implements ToolExecutorInterface
             $invocation->assistant,
         );
         if (null !== $native) {
-            return $this->fromNative($native);
+            return $this->fromNative($native, $invocation);
         }
         if (AnalyzeImageTool::NAME === $tool->name && null !== $this->image) {
             $result = $this->image->execute($invocation->arguments, $user->getId(), $user->getLocale());
@@ -76,7 +83,7 @@ final readonly class BuiltinToolExecutor implements ToolExecutorInterface
                 $invocation->assistant,
             );
             if (null !== $native) {
-                return $this->fromNative($native);
+                return $this->fromNative($native, $invocation);
             }
         }
         if (null === $this->webSearch) {
@@ -87,18 +94,26 @@ final readonly class BuiltinToolExecutor implements ToolExecutorInterface
         return new ToolExecution($result['text'], $result['isError'], 'builtin', 'read', details: [
             'usageSource' => 'WEB_SEARCH',
             'usageInput' => $result['query'],
-        ]);
+        ], roomChars: self::webRoom($invocation));
     }
 
     /**
      * @param array{text: string, isError: bool, summary: string, source: string} $native
      */
-    private function fromNative(array $native): ToolExecution
+    private function fromNative(array $native, ToolInvocation $invocation): ToolExecution
     {
+        $web = \in_array($native['source'], self::WEB_SOURCES, true);
+
         return new ToolExecution($native['text'], $native['isError'], 'builtin', 'read', details: [
             'usageSource' => $native['source'],
             'usageInput' => $native['summary'],
-        ]);
+        ], roomChars: $web ? self::webRoom($invocation) : ToolLimits::RESULT_CHARS);
+    }
+
+    /** The room of a web result: what the call's page budget allows, the standard room without one. */
+    private static function webRoom(ToolInvocation $invocation): int
+    {
+        return $invocation->pages?->textChars() ?? ToolLimits::RESULT_CHARS;
     }
 
     private function unknown(string $name): ToolExecution

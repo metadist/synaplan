@@ -12,7 +12,9 @@ use App\Service\Document\Tool\DocumentToolResult;
 final readonly class ToolExecution
 {
     /**
-     * @param array<string, mixed> $details caller-specific fields (usage labels, raw MCP content). Never arguments.
+     * @param array<string, mixed> $details   caller-specific fields (usage labels, raw MCP content). Never arguments.
+     * @param int                  $roomChars the room the text was sized for; the invoker clamps it there
+     *                                        and never below {@see ToolLimits::RESULT_CHARS}
      */
     public function __construct(
         public string $text,
@@ -21,6 +23,7 @@ final readonly class ToolExecution
         public string $kind,
         public ?DocumentToolResult $document = null,
         public array $details = [],
+        public int $roomChars = ToolLimits::RESULT_CHARS,
     ) {
     }
 }
