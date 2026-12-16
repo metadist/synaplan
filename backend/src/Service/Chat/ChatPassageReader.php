@@ -64,21 +64,9 @@ final readonly class ChatPassageReader
 
         // A copy of a shared chat cites the original owner's files: read them
         // through the original, which checks that the share still holds.
-        $sourceChatId = $this->copiedFrom($chatId);
+        $sourceChatId = $this->messageRepository->chatIdInMeta($chatId, ConversationCopyService::SOURCE_CHAT_META);
 
         return null === $sourceChatId ? null : $this->readThrough($viewer, $sourceChatId, $chunkId, $hops + 1);
-    }
-
-    private function copiedFrom(int $chatId): ?int
-    {
-        foreach ($this->messageRepository->findBy(['chatId' => $chatId]) as $message) {
-            $value = $message->getMeta(ConversationCopyService::SOURCE_CHAT_META);
-            if (null !== $value && ctype_digit($value) && (int) $value !== $chatId) {
-                return (int) $value;
-            }
-        }
-
-        return null;
     }
 
     private function mayRead(User $viewer, Chat $chat): bool
