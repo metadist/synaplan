@@ -33,7 +33,6 @@ final class ChatRunSources
     private const AUTOLINK = '/<(https?:\/\/[^\s>]+)>/u';
     /** A URL on its own, also in brackets after a sentence; not the target of a link `[..](url`. */
     private const BARE = '/(?<![\w\/\[<"=])(?<!\]\()'.self::URL.'/u';
-    private const RESULT_START = '/\n(?=\[\d+\] )/';
     private const LABELLED = '/'.self::LABEL.'(\d+)'.self::LABEL.' ?/u';
     /** Named or bare markers that open a part, as "⁣0⁣ [e1]" does after a full stop. */
     private const LEADING_CITATION = '/^(?:(?:'.self::LABEL.'\d+'.self::LABEL.' ?)?\[\s*e\d+(?:\s*,\s*e\d+)*\s*\]\s*)+/u';
@@ -197,16 +196,12 @@ final class ChatRunSources
     private static function results(string $content): array
     {
         $out = [];
-        foreach (preg_split(self::RESULT_START, $content) ?: [] as $block) {
-            if (1 !== preg_match('/^URL: (\S+)$/m', $block, $url)) {
-                continue;
-            }
-            $key = CanonicalUrl::key($url[1]);
+        foreach (ChatRunWebHits::blocks($content) as $hit) {
+            $key = CanonicalUrl::key($hit['url']);
             if (null === $key) {
                 continue;
             }
-            $text = trim((string) preg_replace('/^URL: \S+$\n?/m', '', $block));
-            $text = trim((string) preg_replace('/^\[\d+\] /', '', $text));
+            $text = trim($hit['title']."\n".trim($hit['body']));
             $out[$key] = isset($out[$key]) ? $out[$key]."\n".$text : $text;
         }
 
