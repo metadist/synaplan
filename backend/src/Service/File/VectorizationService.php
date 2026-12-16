@@ -2,6 +2,7 @@
 
 namespace App\Service\File;
 
+use App\AI\Provider\Concerns\PutsTimeLimitBack;
 use App\AI\Service\AiFacade;
 use App\Entity\User;
 use App\Service\ModelConfigService;
@@ -19,6 +20,8 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class VectorizationService
 {
+    use PutsTimeLimitBack;
+
     private const VECTOR_DIMENSION = 1024;
 
     /**
@@ -87,6 +90,7 @@ final readonly class VectorizationService
         }
 
         $persistedAny = false;
+        $timeLimitBefore = (int) ini_get('max_execution_time');
         try {
             $this->extendExecutionTime();
 
@@ -185,22 +189,6 @@ final readonly class VectorizationService
                         continue;
                     }
 
-                    $embeddingLength = count($embedding);
-                    if (self::VECTOR_DIMENSION !== $embeddingLength) {
-                        $this->logger->warning('VectorizationService: Embedding dimension mismatch', [
-                            'expected' => self::VECTOR_DIMENSION,
-                            'actual' => $embeddingLength,
-                            'model' => $modelName,
-                            'provider' => $provider,
-                        ]);
-
-                        if ($embeddingLength > self::VECTOR_DIMENSION) {
-                            $embedding = array_slice($embedding, 0, self::VECTOR_DIMENSION);
-                        } else {
-                            $embedding = array_pad($embedding, self::VECTOR_DIMENSION, 0.0);
-                        }
-                    }
-
                     $pending[] = new VectorChunk(
                         userId: $userId,
                         fileId: $messageId,
@@ -210,7 +198,7 @@ final readonly class VectorizationService
                         startLine: $chunk['start_line'],
                         endLine: $chunk['end_line'],
                         text: $chunk['content'],
-                        vector: array_map('floatval', $embedding),
+                        vector: array_map('floatval', $this->fitDimension($embedding, $provider, $modelName)),
                         embeddingModelId: $embeddingModelId,
                         embeddingProvider: $provider,
                         embeddingModelName: $modelName,
@@ -312,7 +300,35 @@ final readonly class VectorizationService
                 'error' => $e->getMessage(),
                 'provider' => $this->vectorStorage->getProviderName(),
             ];
+        } finally {
+            $this->putTimeLimitBack($timeLimitBefore);
         }
+    }
+
+    /**
+     * Cut or pad a vector to the size the storage expects.
+     *
+     * @param array<float> $embedding
+     *
+     * @return array<float>
+     */
+    private function fitDimension(array $embedding, string $provider, string $modelName): array
+    {
+        $length = count($embedding);
+        if (self::VECTOR_DIMENSION === $length) {
+            return $embedding;
+        }
+
+        $this->logger->warning('VectorizationService: Embedding dimension mismatch', [
+            'expected' => self::VECTOR_DIMENSION,
+            'actual' => $length,
+            'model' => $modelName,
+            'provider' => $provider,
+        ]);
+
+        return $length > self::VECTOR_DIMENSION
+            ? array_slice($embedding, 0, self::VECTOR_DIMENSION)
+            : array_pad($embedding, self::VECTOR_DIMENSION, 0.0);
     }
 
     /**

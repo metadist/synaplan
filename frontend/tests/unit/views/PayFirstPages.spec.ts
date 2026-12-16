@@ -71,21 +71,28 @@ function listed(id: string, price: number, stripePriceId: string | null = `price
   return { id, name: id, price, currency: 'EUR', stripePriceId }
 }
 
+/** A seat as the plans API describes it: its usage a month and the model classes it reaches. */
+function seatWith(id: string, price: number, includedBudget: number, modelClasses: string[]) {
+  return { ...listed(id, price), seat: true, includedBudget, modelClasses }
+}
+
 const SEATS = [listed('EDU', 10), listed('CORE', 30), listed('PRO', 50)]
 
 function mountStart() {
   return mount(StartView, { global: { stubs: { RouterLink: RouterLinkStub } } })
 }
 
-/** Where the link of an offered plan leads: this page, with the plan in its address. */
-type PlanLink = { path: string; query: { plan: string } }
-
-/** The plans the page offers as links, with where each link leads. */
-function offeredPlans(page: ReturnType<typeof mountStart>) {
+/** The plans the page offers as cards, by their code. */
+function offeredPlans(page: ReturnType<typeof mountStart>): string[] {
   return page
-    .findAllComponents(RouterLinkStub)
-    .filter((link) => link.attributes('data-testid') === 'start-plan-link')
-    .map((link) => ({ text: link.text(), to: link.props('to') as PlanLink }))
+    .findAll('[role="radio"]')
+    .map((card) => (card.attributes('data-testid') ?? '').slice(5))
+}
+
+/** The card that is picked, by its code, or null. */
+function pickedPlan(page: ReturnType<typeof mountStart>): string | null {
+  const card = page.find('[role="radio"][aria-checked="true"]')
+  return card.exists() ? (card.attributes('data-testid') ?? '').slice(5) : null
 }
 
 describe('Start page', () => {
@@ -125,7 +132,7 @@ describe('Start page', () => {
 
     await flushPromises()
     expect(page.get('h1').text()).toBe('Start with PRO seat')
-    expect(page.text()).toContain('50 EUR / month')
+    expect(page.get('[data-testid="plan-PRO"]').text()).toContain('€50.00 / month')
   })
 
   it('names and prices the plan in the address when only the address changes', async () => {
@@ -144,9 +151,37 @@ describe('Start page', () => {
     await flushPromises()
 
     expect(page.get('h1').text()).toBe('Start with CORE seat')
-    expect(page.text()).toContain('30 EUR / month')
-    expect(page.text()).not.toContain('10 EUR')
+    expect(pickedPlan(page)).toBe('CORE')
     expect(getPlans).toHaveBeenCalledTimes(1)
+  })
+
+  it('says on each card what the plan includes', async () => {
+    current.route.query = {}
+    getPlans.mockResolvedValue({
+      plans: [
+        seatWith('EDU', 10, 3, ['basic']),
+        seatWith('CORE', 30, 10, ['basic', 'regular']),
+        seatWith('PRO', 50, 20, ['basic', 'regular', 'frontier']),
+      ],
+    })
+    const page = mountStart()
+    await flushPromises()
+
+    const lines = (id: string) =>
+      page
+        .get(`[data-testid="plan-${id}"]`)
+        .findAll('[data-testid="plan-line"]')
+        .map((line) => line.text())
+    expect(lines('EDU')).toEqual(['€3.00 of usage included every month', 'Everyday models'])
+    expect(lines('CORE')).toEqual([
+      '€10.00 of usage included every month',
+      'Adds the strong all-rounders',
+    ])
+    expect(lines('PRO')).toEqual([
+      '€20.00 of usage included every month',
+      'Adds the frontier models',
+    ])
+    expect(page.text()).toContain('Every plan: chat, API keys and the apps for iPhone and Android.')
   })
 
   it('keeps the code as the name when the plan list does not come', async () => {
@@ -165,11 +200,8 @@ describe('Start page', () => {
 
     expect(page.get('h1').text()).toBe('That plan is not available.')
     expect(page.find('[data-testid="start-email"]').exists()).toBe(false)
-    expect(offeredPlans(page)).toEqual([
-      { text: 'EDU10 EUR / month', to: { path: '/start', query: { plan: 'EDU' } } },
-      { text: 'CORE30 EUR / month', to: { path: '/start', query: { plan: 'CORE' } } },
-      { text: 'PRO50 EUR / month', to: { path: '/start', query: { plan: 'PRO' } } },
-    ])
+    expect(offeredPlans(page)).toEqual(['EDU', 'CORE', 'PRO'])
+    expect(pickedPlan(page)).toBeNull()
   })
 
   it('lists them too when the link names no plan', async () => {
@@ -178,7 +210,7 @@ describe('Start page', () => {
     await flushPromises()
 
     expect(page.get('h1').text()).toBe('Choose your plan')
-    expect(offeredPlans(page).map((plan) => plan.to.query.plan)).toEqual(['EDU', 'CORE', 'PRO'])
+    expect(offeredPlans(page)).toEqual(['EDU', 'CORE', 'PRO'])
   })
 
   it('lists them for a plan that is no plan at all', async () => {
@@ -187,7 +219,7 @@ describe('Start page', () => {
     await flushPromises()
 
     expect(page.get('h1').text()).toBe('That plan is not available.')
-    expect(offeredPlans(page).map((plan) => plan.to.query.plan)).toEqual(['EDU', 'CORE', 'PRO'])
+    expect(offeredPlans(page)).toEqual(['EDU', 'CORE', 'PRO'])
   })
 
   it('leaves out a plan that only an app store sells', async () => {
@@ -196,7 +228,7 @@ describe('Start page', () => {
     const page = mountStart()
     await flushPromises()
 
-    expect(offeredPlans(page).map((plan) => plan.to.query.plan)).toEqual(['EDU', 'CORE', 'PRO'])
+    expect(offeredPlans(page)).toEqual(['EDU', 'CORE', 'PRO'])
   })
 
   it('names a listed plan as the server names it', async () => {
@@ -205,24 +237,29 @@ describe('Start page', () => {
     const page = mountStart()
     await flushPromises()
 
-    expect(offeredPlans(page)).toEqual([
-      { text: 'EDU seat10 EUR / month', to: { path: '/start', query: { plan: 'EDU' } } },
-    ])
+    expect(page.get('[data-testid="plan-EDU"]').text()).toContain('EDU seat')
+    expect(page.get('[data-testid="plan-EDU"]').text()).toContain('€10.00 / month')
   })
 
-  it('shows the form of the plan a person picked from the list', async () => {
-    current.route.query = {}
+  it('shows the form on the same page once a person picks a plan', async () => {
+    current.route.query = { ref: 'partner' }
     const page = mountStart()
     await flushPromises()
     expect(page.find('[data-testid="start-email"]').exists()).toBe(false)
 
-    // The link leads to the same page with the plan in its address.
-    current.route.query = { plan: 'EDU' }
+    // A pick writes the plan into the address and keeps the rest of it.
+    await page.get('[data-testid="plan-EDU"]').trigger('click')
+    expect(replace).toHaveBeenCalledWith({
+      path: '/start',
+      query: { ref: 'partner', plan: 'EDU', cancelled: undefined },
+    })
+    current.route.query = { ref: 'partner', plan: 'EDU' }
     await flushPromises()
 
     expect(page.get('h1').text()).toBe('Start with EDU')
     expect(page.find('[data-testid="start-email"]').exists()).toBe(true)
-    expect(offeredPlans(page)).toEqual([])
+    expect(offeredPlans(page)).toEqual(['EDU', 'CORE', 'PRO'])
+    expect(pickedPlan(page)).toBe('EDU')
   })
 
   it('offers the register page when nothing is for sale', async () => {
