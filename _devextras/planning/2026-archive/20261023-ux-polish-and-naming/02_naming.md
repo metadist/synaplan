@@ -11,7 +11,7 @@ and "agent" has five, and in one list the two words are swapped.
 
 The split was a decision, not an accident: Agent Builder §0 row 1
 (2026-09-03, archived in
-[`2026-archive/20260903_agent_builder/`](../2026-archive/20260903_agent_builder/00_master_plan.md))
+[`2026-archive/20260903_agent_builder/`](../20260903_agent_builder/00_master_plan.md))
 chose "User-facing word: Assistant. Code name `agent`", to match the
 glossary line "AI assistant — the AI that answers inside a widget" and the
 existing nav group. Seven weeks later the object reacts to mail, schedules,
@@ -112,7 +112,7 @@ Fix §2 d, §3 b, §3 c and §4; leave "Assistant" in the web app and "Agent"
 everywhere else. Smallest change; the three-names problem of §1 stays.
 
 **Same-day conflict.** The agent handling plan
-([`../20261023-agent-handling/`](../20261023-agent-handling/00_master_plan.md),
+([`../20261023-agent-handling/`](../../20261023-agent-handling/00_master_plan.md),
 row 25) chooses B in its §0 #3 and adds Run, Helper, Notes, Hint and
 Needs you as new user words for the same object. Its words work under
 either option ("Runs", "Notes"); only "helper assistant" becomes "helper

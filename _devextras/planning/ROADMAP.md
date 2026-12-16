@@ -51,9 +51,29 @@ timeline
 
 ## Recently shipped
 
-- **On `main` since 6.3.0:** the document tools open only the person's
-  own files, indexing leaves no short time limit behind, and Symfony
-  8.2.2.
+- **On `main` since 6.3.0:** projects are on
+  ([#3778](https://github.com/metadist/synaplan/pull/3778)) and the chat
+  loop runs for everyone ([#3807](https://github.com/metadist/synaplan/pull/3807)).
+  A web search reads its hits and every model cites numbered sources that
+  become links ([#3808](https://github.com/metadist/synaplan/pull/3808),
+  [#3811](https://github.com/metadist/synaplan/pull/3811),
+  [#3826](https://github.com/metadist/synaplan/pull/3826)); a pasted PDF or
+  Office link is read as its text ([#3832](https://github.com/metadist/synaplan/pull/3832)).
+  Dictation goes through the server first and never sends by itself
+  ([#3827](https://github.com/metadist/synaplan/pull/3827)). Content
+  reports get a review flow that also closes shares
+  ([#3783](https://github.com/metadist/synaplan/pull/3783)), a plan reaches
+  frontier models by provider instead of by price
+  ([#3795](https://github.com/metadist/synaplan/pull/3795)), a provider can
+  carry a fee on the cost of its calls
+  ([#3828](https://github.com/metadist/synaplan/pull/3828)), and the
+  Hetzner Inference API is a provider hosted in Germany and Finland
+  ([#3813](https://github.com/metadist/synaplan/pull/3813)). Also: the
+  document tools open only the person's own files, indexing leaves no
+  short time limit behind, and Symfony 8.2.2. A review sweep fixed the
+  small faults of these changes before the deploy
+  ([#3833](https://github.com/metadist/synaplan/pull/3833)).
+  `feat(moderation)` landed after 6.3.0, so the next release is 6.4.0.
 - **[6.3.0](https://github.com/metadist/synaplan/releases/tag/v6.3.0), 2026-12-16:**
   EDU, CORE and PRO seats with a usage budget
   that a person reloads by hand, Pro kept as Legacy Pro, and model
@@ -112,7 +132,7 @@ never changes.
 
 | # | Plan | State and next step |
 | - | ---- | ------------------- |
-| 46 | [Projects and shared chats](./20261116-projects-and-shared-chats/00_master_plan.md) | Projects are on ([#3778](https://github.com/metadist/synaplan/pull/3778)) and the chat loop is on for everyone ([#3807](https://github.com/metadist/synaplan/pull/3807)); production keeps `LOOP_ENABLED=admins` until that release is rolled out. Before them on `main`: PJ8–PJ10, PJ76–PJ84, PJ86, PJ87 and PJ79 part 1 ([#3784](https://github.com/metadist/synaplan/pull/3784)). PJ88, sources the model can quote: a search reads its hits ([#3808](https://github.com/metadist/synaplan/pull/3808)), Claude cites the pages it read ([#3811](https://github.com/metadist/synaplan/pull/3811)), numbered sources for every other model in review ([#3826](https://github.com/metadist/synaplan/pull/3826)). Next, each after the owner's yes: PJ79 part 3 removes the flag and the classic web chat path. Current state: the folder's `HANDOFF.md` §0 |
+| 46 | [Projects and shared chats](./20261116-projects-and-shared-chats/00_master_plan.md) | Projects are on ([#3778](https://github.com/metadist/synaplan/pull/3778)) and the chat loop is on for everyone ([#3807](https://github.com/metadist/synaplan/pull/3807)); production keeps `LOOP_ENABLED=admins` until that release is rolled out. Before them on `main`: PJ8–PJ10, PJ76–PJ84, PJ86, PJ87 and PJ79 part 1 ([#3784](https://github.com/metadist/synaplan/pull/3784)). PJ88, sources the model can quote: a search reads its hits ([#3808](https://github.com/metadist/synaplan/pull/3808)), Claude cites the pages it read ([#3811](https://github.com/metadist/synaplan/pull/3811)), numbered sources for every other model ([#3826](https://github.com/metadist/synaplan/pull/3826)). Next, each after the owner's yes: PJ79 part 3 removes the flag and the classic web chat path. Current state: the folder's `HANDOFF.md` §0 |
 | 51 | [MCP tool calls and views](./20261202-mcp-tool-calls/00_sprint.md) | Self-correcting calls (S1) and the view-aware client (S4.1) shipped. Next: S3 sound and pictures on the card, then the views host (S4.2–S4.10) |
 | 9 | [Cloud file sharing](./20261013-cloud-file-sharing/00_master_plan.md) | Copy, pickup and watches on `main`, `cloud_files` off. Next: watch templates and tab (CF5.2, CF5.3), watch files in the run (CF5.7), contract v1 (CF5.10), the Nextcloud release |
 | 22 | [Architecture update](./20261021-architecture-update/00_master_plan.md) | S0–S4, the stream pump and watchdog (S5) and Server load on `main`; pump and relay off, `EGRESS.MODE` off, `AI.USAGE_HOOK` legacy. Next: soak, AU32 on by default, AU34 in `synaplan-charts`, AU35 sizing guide |
@@ -127,9 +147,8 @@ never changes.
 | # | Plan | State and next step |
 | - | ---- | ------------------- |
 | 5 | [Secure Compute](./20260903_secure_compute/STATUS.md) | Sandbox, workspaces, the egress proxy and the reapers on `main`. Open: signing and a release job for the compute images (CP29, a CI change), the T2 gVisor node and the staging rehearsal (operations), CS24 and CS25 (other repositories) |
-| 21 | [Research quality](./20261017-research-quality/00_master_plan.md) | Engine, web chat and Desktop shipped; research is on by default. Open: tool parity on the OpenAI chat-completions API, the live walks. A pasted PDF or Office link is read as its text (in review on `fix/read-linked-pdf`, 2026-12-16); PDFs among search hits stay behind `WEB_SEARCH.READ_DOCUMENTS` |
+| 21 | [Research quality](./20261017-research-quality/00_master_plan.md) | Engine, web chat and Desktop shipped; research is on by default. Open: tool parity on the OpenAI chat-completions API, the live walks. A pasted PDF or Office link is read as its text ([#3832](https://github.com/metadist/synaplan/pull/3832)); PDFs among search hits stay behind `WEB_SEARCH.READ_DOCUMENTS` |
 | 43 | [Hosted plugins](./20261104-hosted-plugins/00_master_plan.md) | Synamail, synafastbill and Synaform are in `plugins/`. Next: HP1–HP3, the Synaform split (HP8), a translated plugin header (from row 24) |
-| 26 | [UX polish and naming](./20261023-ux-polish-and-naming/00_master_plan.md) | Every step but UP8 merged: UP6, UP7 ("agent" everywhere), UP1 tours ([#3574](https://github.com/metadist/synaplan/pull/3574)), UP2 contrast ([#3576](https://github.com/metadist/synaplan/pull/3576)), UP4 folder names ([#3577](https://github.com/metadist/synaplan/pull/3577)), UP3 heading scale ([#3594](https://github.com/metadist/synaplan/pull/3594)), the D8 regroup of the Agents sidebar ([#3597](https://github.com/metadist/synaplan/pull/3597)). UP5, English labels in sentence case with a test that keeps them so ([#3619](https://github.com/metadist/synaplan/pull/3619)), merged too. Left: UP8 Desktop's "Assistant" strings (the docs already say agents), then the folder is archived |
 | 44 | [Assistant onboarding UX](./20261106-assistant-onboarding-ux/00_master_plan.md) | Scheduled search and the delivery choice shipped. §0 D1–D3 open |
 | 52 | [Agent creation made simple](./20261120-agent-creation-made-simple/00_master_plan.md) | S1, S4 and S5 shipped. Next: S2 after §0 D1; S6 the sentence on the agent card |
 | 25 | [Agent handling](./20261023-agent-handling/00_master_plan.md) | Run kernel and `BRUNS` shipped (AH8a, AH8b). Not ordered |
@@ -203,3 +222,4 @@ the ten jobs and the Q-list (Q2–Q9).
 | 2026-12-15 | **Rows 53, 54 and 56 brought up to `main`.** Row 53: every pull request the row listed as in review merged on 2026-12-10, with OR2, OR3, TX2 and the moved-model follow-up #3640; today #3745 adds `BMODELS.BCATALOGKEY`, a unique key column that every catalog row carries, and `ModelRepository::findIdByStoredReference()` as the one reader of a stored model setting. No id ranges and no negative ids (owner, 2026-12-10 and 2026-12-15). The seeder still writes the `__catalog_id` mark on a model under another id for one release, so nodes of the release before find it during a rolling update; a model that leaves the catalog keeps its key in its `RETIREMENTS` record. Row 54 moves from Planned to Now: PA1–PA6 merged on 2026-12-10 and 12-11; its `STATUS.md` still shows PA6 part 2 in review, merged as #3693. Row 56: step 1 merged on 2026-12-13. Row 46 moved too: PJ83, PJ84, PJ78, PJ87 and PJ80 merged, PJ10 is in review; `HANDOFF.md` §0 still shows PJ80 in review (#3744 merged). |
 | 2026-12-16 | **Row 56: a plan reaches models by provider, not by price** (owner). OpenAI, Anthropic, Google, Meta and xAI are the frontier services (`BILLING.FRONTIER_SERVICES`). Each of their models has a lowest plan (`BILLING.PLAN_MODELS`: EDU, CORE, PRO or none), a higher plan has the models of the plans below, and a model nobody assigned is for PRO only. The models of every other service are open to every plan; each plan's budget limits what they cost. The price classes and their four settings go. The starting plans keep what each seat reached: EDU the 3 models that were basic, CORE 14 more, PRO the other 11. The plans answer sends each plan's frontier models instead of its classes. An admin page for the plans, with their budgets, follows. 6.3.0 shipped today with #3768 and #3773. |
 | 2026-12-16 | **Row 58 in work** (owner): D1, D2 and D7 approved as proposed; DI1 is built and walked (the folder's `STATUS.md`). Row 46 brought up to `main`: projects and the loop are on since #3778 and #3807, PJ88 parts 1 and 2 merged. |
+| 2026-12-16 | **Row 26 archived** to [`2026-archive/20261023-ux-polish-and-naming/`](./2026-archive/20261023-ux-polish-and-naming/STATUS.md). Every step in this repository is on `main`; UP8, the Desktop strings that still say "Assistant", is left for `synaplan-desktop`, and the note at the top of its STATUS names the follow-ups the owner parked. Rows moved today: DI1 of row 58 ([#3827](https://github.com/metadist/synaplan/pull/3827)), the PDF and Office links of row 21 ([#3832](https://github.com/metadist/synaplan/pull/3832)) and the numbered sources of row 46 ([#3826](https://github.com/metadist/synaplan/pull/3826)) merged. The plans in `synaplan-platform/planning/` were checked the same day: none is finished, each has open steps, decisions or owner to-dos, so nothing there moved to its archive. |
