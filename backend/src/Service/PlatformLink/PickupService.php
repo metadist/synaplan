@@ -6,6 +6,7 @@ namespace App\Service\PlatformLink;
 
 use App\Entity\CloudPickup;
 use App\Entity\CloudPickupFile;
+use App\Entity\CloudWatch;
 use App\Entity\ExternalIdentity;
 use App\Entity\File;
 use App\Entity\PlatformInstance;
@@ -407,21 +408,9 @@ final readonly class PickupService
     private function scopeAllows(ExternalIdentity $identity, array $selector): bool
     {
         $scope = $identity->readScope();
-        if ('all' === $scope['mode']) {
-            return true;
-        }
-        $folderId = is_string($selector['folder_id'] ?? null) ? $selector['folder_id'] : '';
-        $folderPath = is_string($selector['folder_path'] ?? null) ? $selector['folder_path'] : '';
-        foreach ($scope['folders'] as $folder) {
-            if ('' !== $folderId && $folder['id'] === $folderId) {
-                return true;
-            }
-            if ('' !== $folderPath && $folder['path'] === $folderPath) {
-                return true;
-            }
-        }
 
-        return false;
+        return 'all' === $scope['mode']
+            || PickupScope::allows($scope, $selector, $this->em->getRepository(CloudWatch::class)->forIdentity((int) $identity->getId()));
     }
 
     private function nameMatches(CloudPickup $pickup, string $name): bool

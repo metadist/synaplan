@@ -6,12 +6,14 @@ namespace App\Tests\Unit\Service\PlatformLink;
 
 use App\Entity\CloudPickup;
 use App\Entity\CloudPickupFile;
+use App\Entity\CloudWatch;
 use App\Entity\ExternalIdentity;
 use App\Entity\File;
 use App\Entity\PlatformInstance;
 use App\Exception\CloudDeliveryException;
 use App\Repository\CloudPickupFileRepository;
 use App\Repository\CloudPickupRepository;
+use App\Repository\CloudWatchRepository;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\PlatformInstanceRepository;
 use App\Service\File\FileStorageService;
@@ -61,6 +63,29 @@ final class PickupServiceTest extends TestCase
         self::assertSame('outside_scope', $result['error']);
         self::assertStringContainsString('Nothing was read.', $result['sentence']);
         self::assertStringContainsString('Invoices/2026', $result['sentence']);
+    }
+
+    public function testAWatchedFolderIsReadInTheWatchedModeAndItsParentIsNot(): void
+    {
+        $identity = $this->identity();
+        $identity->setReadScope(['mode' => 'watched', 'folders' => []]);
+        $identities = $this->createStub(ExternalIdentityRepository::class);
+        $identities->method('find')->willReturn($identity);
+        $watches = $this->createStub(CloudWatchRepository::class);
+        $watches->method('forIdentity')->willReturn([(new CloudWatch(7, CloudWatch::KIND_FOLDER, '41'))->setTargetPath('Invoices/2026')]);
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('getRepository')->willReturn($watches);
+        $pickups = $this->createMock(CloudPickupRepository::class);
+        $pickups->expects(self::once())->method('save');
+        $service = $this->service($pickups, $identities, em: $em);
+
+        self::assertSame(
+            [true, 'outside_scope'],
+            [
+                $service->open(7, 4, ['folder_path' => 'Invoices/2026'], 'fetch')['ok'],
+                $service->open(7, 4, ['folder_path' => 'Invoices'], 'fetch')['error'],
+            ],
+        );
     }
 
     public function testAReadableLinkCarriesWhatThePersonAllowed(): void
@@ -820,6 +845,7 @@ final class PickupServiceTest extends TestCase
     {
         $em = $this->createStub(EntityManagerInterface::class);
         $em->method('wrapInTransaction')->willReturnCallback(static fn (callable $work): mixed => $work());
+        $em->method('getRepository')->willReturn($this->createStub(CloudWatchRepository::class));
 
         return $em;
     }
