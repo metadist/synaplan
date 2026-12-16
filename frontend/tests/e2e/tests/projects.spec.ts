@@ -10,9 +10,9 @@ const PROJECTS = selectors.projects
 
 /**
  * J-PJ-1: create a project, fill it with a note, open a chat in it, take it
- * apart again. Skipped where the module is off (the dev stack seeds it off).
+ * apart again. Skipped where the module is off (an install can pin PROJECTS_ENABLED=0).
  */
-/** Projects ship off; the test environment turns them on (backend/.env.test). */
+/** Projects ship on; the test environment pins them on as well (backend/.env.test). */
 async function projectsEnabled(
   request: import('@playwright/test').APIRequestContext
 ): Promise<boolean> {
