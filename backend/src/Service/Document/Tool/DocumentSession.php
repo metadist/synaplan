@@ -17,6 +17,9 @@ final class DocumentSession
     /** @var list<DocumentToolResult> */
     public array $operations = [];
 
+    /** Whose stored files the tools may open, see {@see DocumentFileAccess}. Null opens none. */
+    public ?int $filesOwnerId = null;
+
     public function __construct(
         public SpreadsheetModel|WordModel|DeckModel $model,
         public ?int $fileId = null,
