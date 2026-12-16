@@ -23,7 +23,9 @@ use App\Service\Usage\CostCalculationService;
  *
  * Lists every active model this installation can run, grouped by the
  * capability it can be bound to, the provider list, and — for members of a
- * group with an allow-list — which pickers are restricted and by whom.
+ * group with an allow-list — which pickers are restricted and by whom. For
+ * an account whose seat is held to the models of its plan, it also lists
+ * the chat models a plan on sale would add, with that plan.
  */
 final readonly class ModelListingService
 {
@@ -44,7 +46,7 @@ final readonly class ModelListingService
      * @param bool $includeUnavailable also list models whose provider is not configured, flagged (admin views)
      * @param bool $applyGroupPolicy   hold the user to their group allow-list (everyone but admins)
      *
-     * @return array{models: array<string, list<array<string, mixed>>>, providers: list<array{name: string, displayName: string, available: bool, requiresKey: bool}>, restricted: list<string>, groupLimits: array{names: list<string>, combined: bool}}
+     * @return array{models: array<string, list<array<string, mixed>>>, lockedChat: list<array{id: int, name: string, service: string, providerId: string, availableOn: string}>, providers: list<array{name: string, displayName: string, available: bool, requiresKey: bool}>, restricted: list<string>, groupLimits: array{names: list<string>, combined: bool}}
      */
     public function forUser(User $user, bool $includeUnavailable, bool $applyGroupPolicy): array
     {
@@ -53,8 +55,10 @@ final readonly class ModelListingService
         $providers = $this->providers($availability);
 
         $restricted = [];
+        $lockedChat = [];
         if (null !== $this->groupPolicyService && $applyGroupPolicy) {
             $userId = (int) $user->getId();
+            $lockedChat = $this->lockedChat($userId, $grouped['CHAT'] ?? []);
             foreach ($grouped as $capability => $rows) {
                 if ($this->groupPolicyService->rowsAreRestricted($userId, $rows)) {
                     $restricted[] = $capability;
@@ -66,6 +70,7 @@ final readonly class ModelListingService
 
         return [
             'models' => $grouped,
+            'lockedChat' => $lockedChat,
             'providers' => $providers,
             'restricted' => $restricted,
             'groupLimits' => $this->groupLimitSummary((int) $user->getId(), $restricted),
@@ -145,6 +150,31 @@ final readonly class ModelListingService
         }
 
         return $row;
+    }
+
+    /**
+     * The chat models the seat of the account leaves out and a plan on sale
+     * includes, with that plan, so the picker can show them locked.
+     *
+     * @param list<array<string, mixed>> $rows the chat rows before any filter
+     *
+     * @return list<array{id: int, name: string, service: string, providerId: string, availableOn: string}>
+     */
+    private function lockedChat(int $userId, array $rows): array
+    {
+        $locked = [];
+        foreach ($this->groupPolicyService?->seatLockedRows($userId, $rows, 'CHAT') ?? [] as $entry) {
+            $row = $entry['row'];
+            $locked[] = [
+                'id' => (int) ($row['id'] ?? 0),
+                'name' => (string) ($row['name'] ?? ''),
+                'service' => (string) ($row['service'] ?? ''),
+                'providerId' => (string) ($row['providerId'] ?? ''),
+                'availableOn' => $entry['availableOn'],
+            ];
+        }
+
+        return $locked;
     }
 
     /**

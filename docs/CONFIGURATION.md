@@ -1307,7 +1307,13 @@ too: an account whose seat does not reach one of them gets the best model
 of its seat for that step. The plans answer
 (`GET /api/v1/subscription/plans`) names the frontier models of each plan
 as `frontierModels`, most capable first, and the plan cards show them;
-while the rule does not act it names none and the cards show none.
+while the rule does not act it names none and the cards show none. The
+chat picker shows the chat models a plan on sale would add below the
+models the account can pick, each locked with the lowest plan on sale that
+includes it (`lockedChat` in `GET /api/v1/config/models`). They cannot be
+picked; where the app can sell a plan, each opens the plans page. A model
+the group's allowed-models list leaves out, and a model no plan on sale
+includes, is not shown.
 
 An installation can hold no usable chat model in the plan of a seat: an EDU
 seat where no model of an open service and no model assigned to EDU has a

@@ -259,6 +259,63 @@ describe('ModelDropdown', () => {
       expect((input.element as HTMLInputElement).value).toBe('l')
       expect(document.activeElement).toBe(input.element)
     })
+
+    describe('models of a higher plan', () => {
+      beforeEach(() => {
+        useAiConfigStore().lockedChat = [
+          {
+            id: 90,
+            name: 'GPT-6.2 Sol',
+            service: 'OpenAI',
+            providerId: 'gpt-6.2-sol',
+            availableOn: 'PRO',
+          },
+          {
+            id: 91,
+            name: 'Claude Opus 5',
+            service: 'Anthropic',
+            providerId: 'opus',
+            availableOn: 'PRO',
+          },
+        ]
+      })
+
+      const lockedIds = () =>
+        wrapper!
+          .findAll('[data-testid^="locked-model-9"]')
+          .map((row) => row.attributes('data-testid'))
+
+      it('lists them below the models, by provider and name, and never as an option', async () => {
+        await openWithFilter()
+
+        expect(lockedIds()).toEqual(['locked-model-91', 'locked-model-90'])
+        const listbox = wrapper!.get('[role="listbox"]')
+        expect(listbox.find('[data-testid="section-model-locked"]').exists()).toBe(false)
+        expect(visibleIds()).not.toContain('locked-model-90')
+      })
+
+      it('narrows them with the filter, and a match among them is not an empty result', async () => {
+        const input = await openWithFilter()
+
+        await input.setValue('sol')
+        expect(lockedIds()).toEqual(['locked-model-90'])
+        expect(visibleIds()).toEqual([])
+        expect(wrapper!.find('[data-testid="text-model-filter-empty"]').exists()).toBe(false)
+
+        await input.setValue('zzz')
+        expect(wrapper!.find('[data-testid="section-model-locked"]').exists()).toBe(false)
+        expect(wrapper!.find('[data-testid="text-model-filter-empty"]').exists()).toBe(true)
+      })
+
+      it('does not pick a locked model on Enter', async () => {
+        const input = await openWithFilter()
+        await input.setValue('sol')
+        await input.trigger('keydown.enter')
+        await flushPromises()
+
+        expect(wrapper!.emitted('update:modelValue')).toBeUndefined()
+      })
+    })
   })
 
   it('asks a guest to sign in instead of opening the list', async () => {

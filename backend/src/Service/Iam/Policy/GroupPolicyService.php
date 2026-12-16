@@ -30,7 +30,9 @@ use App\Service\Iam\Exception\MissingInstanceDefaultException;
  * allow-list (`MODELS.ALLOWED`), so a rule added to either reaches every
  * path. {@see seatReaches()} is the seat rule alone, for a place that
  * takes a model id from a request or from a stored object of the account.
- * `Architecture\SeatModelCallersTest` lists the callers of all three.
+ * {@see seatLockedRows()} names what the seat leaves out, for the picker;
+ * it decides nothing.
+ * `Architecture\SeatModelCallersTest` lists the callers of each.
  */
 final readonly class GroupPolicyService
 {
@@ -209,7 +211,53 @@ final readonly class GroupPolicyService
      */
     public function filterModelsByAllowList(?int $userId, array $models, ?string $capability = null): array
     {
-        $models = $this->withoutSeatRefused($userId, $models, $capability);
+        return $this->withinAllowList($userId, $this->withoutSeatRefused($userId, $models, $capability));
+    }
+
+    /**
+     * The rows the seat of the account does not reach and its group
+     * allow-list holds, each with the name of the lowest plan on sale that
+     * reaches it, so the picker can name what moving up would open. A row
+     * that no plan on sale reaches is left out, and so is a row the
+     * allow-list leaves out: moving up opens neither. Empty while the seat
+     * rule does not limit the account.
+     *
+     * @param list<array<string, mixed>> $models     the rows of one picker, before any filter
+     * @param string|null                $capability what the rows are listed for, e.g. `CHAT`
+     *
+     * @return list<array{row: array<string, mixed>, availableOn: string}>
+     */
+    public function seatLockedRows(?int $userId, array $models, ?string $capability = null): array
+    {
+        if (null === $this->seatModels || null === $this->seatModels->limitedSeatOf($userId)) {
+            return [];
+        }
+
+        $locked = [];
+        foreach ($this->withinAllowList($userId, $models) as $row) {
+            $model = isset($row['id']) ? $this->modelRepository->find((int) $row['id']) : null;
+            if (!$model instanceof Model || $this->seatModels->allowsAccount($userId, $model, $capability)) {
+                continue;
+            }
+            $plan = $this->seatModels->availableOn($model, $capability);
+            if (null !== $plan) {
+                $locked[] = ['row' => $row, 'availableOn' => $plan];
+            }
+        }
+
+        return $locked;
+    }
+
+    /**
+     * The rows the group allow-list of the account holds, in their given
+     * order. The seat rule is not asked here.
+     *
+     * @param list<array<string, mixed>> $models
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function withinAllowList(?int $userId, array $models): array
+    {
         $allowed = $this->resolver->allowedCatalogKeys($userId);
         $scope = $this->allowScope($allowed);
         if ($scope['open']) {

@@ -594,7 +594,11 @@
       "filterPlaceholder": "Modelle filtern…",
       "clearFilter": "Filter löschen",
       "noMatch": "Kein Modell passt zu „{query}“.",
-      "assistants": "Agenten"
+      "assistants": "Agenten",
+      "lockedHeading": "In einem höheren Tarif",
+      "seePlans": "Tarife ansehen",
+      "lockedOption": "{model}: im Tarif {plan} enthalten. Tarife ansehen",
+      "lockedInfo": "{model}: im Tarif {plan} enthalten"
     },
     "defaultModelOffer": {
       "body": "{name} war in der letzten Stunde {count}-mal nicht erreichbar.",

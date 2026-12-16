@@ -596,7 +596,11 @@
       "filterPlaceholder": "Filtrar modelos…",
       "clearFilter": "Borrar filtro",
       "noMatch": "Ningún modelo coincide con «{query}».",
-      "assistants": "Agentes"
+      "assistants": "Agentes",
+      "lockedHeading": "En un plan superior",
+      "seePlans": "Ver planes",
+      "lockedOption": "{model}: incluido en el plan {plan}. Ver planes",
+      "lockedInfo": "{model}: incluido en el plan {plan}"
     },
     "defaultModelOffer": {
       "body": "{name} no ha estado disponible {count} veces en la última hora.",

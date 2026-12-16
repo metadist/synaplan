@@ -599,7 +599,11 @@
       "filterPlaceholder": "Filtrer les modèles…",
       "clearFilter": "Effacer le filtre",
       "noMatch": "Aucun modèle ne correspond à « {query} ».",
-      "assistants": "Agents"
+      "assistants": "Agents",
+      "lockedHeading": "Dans une offre supérieure",
+      "seePlans": "Voir les offres",
+      "lockedOption": "{model} : inclus dans l’offre {plan}. Voir les offres",
+      "lockedInfo": "{model} : inclus dans l’offre {plan}"
     },
     "defaultModelOffer": {
       "body": "{name} a été injoignable {count} fois au cours de la dernière heure.",

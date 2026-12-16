@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { configApi, ModelsResponse } from '@/services/api/configApi'
+import { configApi, ModelsResponse, type LockedChatModel } from '@/services/api/configApi'
 import type { AIModel, Capability } from '@/types/ai-models'
 
 // Local state can have nulls (no model selected for a capability)
@@ -8,6 +8,8 @@ export type DefaultModels = Partial<Record<Capability, number | null>>
 
 export const useAiConfigStore = defineStore('aiConfig', () => {
   const models = ref<ModelsResponse['models']>({})
+  /** Chat models a higher plan would open, for the picker to show locked. */
+  const lockedChat = ref<LockedChatModel[]>([])
   const defaults = ref<DefaultModels>({})
   const loading = ref(false)
 
@@ -30,6 +32,7 @@ export const useAiConfigStore = defineStore('aiConfig', () => {
         const response = await configApi.getModels()
         if (response.success) {
           models.value = response.models
+          lockedChat.value = response.lockedChat ?? []
         }
       } catch (error) {
         console.error('Failed to load models:', error)
@@ -88,6 +91,7 @@ export const useAiConfigStore = defineStore('aiConfig', () => {
 
   return {
     models,
+    lockedChat,
     defaults,
     loading,
     loadModels,
