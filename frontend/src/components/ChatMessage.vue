@@ -11,12 +11,12 @@
   >
     <!-- E2E: role marker for message-user / message-assistant -->
     <span :data-testid="`message-${role}`" class="sr-only" aria-hidden="true" />
-    <!-- Avatar with provider logo for assistant -->
-    <div
-      v-if="role === 'assistant'"
-      class="hidden md:flex w-10 h-10 rounded-full items-center justify-center flex-shrink-0 surface-card"
-    >
-      <ServiceIcon :service="displayProvider" :size="24" />
+    <!-- Avatar with provider logo for assistant. The h-12 slot matches the
+         first text line plus its py-3 padding, so the avatar centers on it. -->
+    <div v-if="role === 'assistant'" class="hidden md:flex h-12 items-center flex-shrink-0">
+      <div class="flex w-10 h-10 rounded-full items-center justify-center surface-card">
+        <ServiceIcon :service="displayProvider" :size="24" />
+      </div>
     </div>
 
     <!-- Wrapper for thinking blocks + bubble. The assistant bubble grows
@@ -608,9 +608,9 @@
           </div>
         </div>
 
-        <!-- Footer, outside any bubble. The time always shows; every other
-             control fades in while the message is hovered or holds keyboard
-             focus, and stays visible on touch, where there is no hover. -->
+        <!-- Footer, outside any bubble. The time and every control fade in
+             while the message is hovered or holds keyboard focus, and stay
+             visible on touch, where there is no hover. -->
         <div
           :class="[
             'flex items-center gap-2 min-h-9 flex-wrap',
@@ -624,6 +624,7 @@
               :class="[
                 'text-xs flex-shrink-0 whitespace-nowrap txt-secondary',
                 role === 'user' ? 'ml-1' : 'mr-1',
+                footerRevealClass,
               ]"
               data-testid="message-time"
             >
@@ -1080,12 +1081,11 @@
       </div>
     </div>
 
-    <!-- Avatar on right for user -->
-    <div
-      v-if="role === 'user'"
-      class="hidden md:flex w-10 h-10 rounded-full surface-chip items-center justify-center flex-shrink-0"
-    >
-      <UserIcon class="w-5 h-5 txt-secondary" />
+    <!-- User avatar, centered on a one-line bubble incl. its border (h-13). -->
+    <div v-if="role === 'user'" class="hidden md:flex h-13 items-center flex-shrink-0">
+      <div class="flex w-10 h-10 rounded-full surface-chip items-center justify-center">
+        <UserIcon class="w-5 h-5 txt-secondary" />
+      </div>
     </div>
   </div>
 
