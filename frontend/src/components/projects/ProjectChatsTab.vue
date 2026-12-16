@@ -37,6 +37,17 @@
           <span class="block text-xs txt-secondary">{{ formatDate(chat.updatedAt) }}</span>
         </button>
         <button
+          v-if="shareAllowed"
+          type="button"
+          class="icon-ghost inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg"
+          :aria-label="$t('common.share')"
+          :title="$t('common.share')"
+          data-testid="btn-project-chat-share"
+          @click="openChatShare(chat.id, chat.title)"
+        >
+          <ShareIcon class="h-4 w-4" aria-hidden="true" />
+        </button>
+        <button
           type="button"
           class="icon-ghost inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg"
           :aria-label="$t('projects.chats.leave')"
@@ -55,10 +66,12 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { ArrowUturnLeftIcon } from '@heroicons/vue/24/outline'
+import { ArrowUturnLeftIcon, ShareIcon } from '@heroicons/vue/24/outline'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { useNotification } from '@/composables/useNotification'
 import { useDialog } from '@/composables/useDialog'
+import { openChatShare } from '@/composables/useChatHistory'
+import { canShareChats } from '@/composables/useChatWelcome'
 
 const props = defineProps<{ projectId: string }>()
 
@@ -69,6 +82,7 @@ const { error: showError, success } = useNotification()
 const { confirm } = useDialog()
 
 const creating = ref(false)
+const shareAllowed = computed(() => canShareChats())
 const chats = computed(() => store.chatsOf(props.projectId))
 
 // The sidebar index is read once per session; the page shows the current titles.
