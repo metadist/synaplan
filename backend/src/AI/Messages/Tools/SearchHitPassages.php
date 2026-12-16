@@ -30,8 +30,9 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 final readonly class SearchHitPassages
 {
     /**
-     * Wall clock for the reads of one search. A page whose transfer has not
-     * answered by then is cancelled and its hit keeps the excerpt.
+     * Wall clock for the reads of one search. Every hop of every read must
+     * be done by then ({@see UrlContentService::startReading()}); a page that
+     * is not keeps its hit's excerpt.
      */
     private const READ_DEADLINE_SECONDS = 8;
 
@@ -111,13 +112,13 @@ final readonly class SearchHitPassages
      */
     private function read(array $urls, int $roomChars): array
     {
-        $started = microtime(true);
+        $deadlineAt = microtime(true) + self::READ_DEADLINE_SECONDS;
         $maxChars = max(UrlContentService::DEFAULT_READ_TEXT_LENGTH, $roomChars);
 
         /** @var array<string, ResponseInterface> $firstHops */
         $firstHops = [];
         foreach (array_unique($urls) as $url) {
-            $response = $this->pages->startReading($url);
+            $response = $this->pages->startReading($url, $deadlineAt);
             if (null !== $response) {
                 $firstHops[$url] = $response;
             }
@@ -126,13 +127,13 @@ final readonly class SearchHitPassages
         /** @var array<string, UrlContentResult|null> $read */
         $read = [];
         foreach ($firstHops as $url => $response) {
-            if (microtime(true) - $started > self::READ_DEADLINE_SECONDS && !self::hasAnswered($response)) {
+            if (microtime(true) > $deadlineAt && !self::hasAnswered($response)) {
                 $response->cancel();
                 $read[$url] = null;
                 continue;
             }
             try {
-                $read[$url] = $this->pages->fetchForReading($url, $maxChars, $response);
+                $read[$url] = $this->pages->fetchForReading($url, $maxChars, $response, $deadlineAt);
             } catch (\Throwable $e) {
                 $this->logger->warning('SearchHitPassages: page read failed', ['error' => $e::class]);
                 $read[$url] = null;

@@ -57,6 +57,8 @@ final readonly class UrlContentService
 
     /** Reading mode (user-initiated, like a link preview): per-request timeout. */
     private const READ_TIMEOUT_SECONDS = 12;
+    /** A hop started at or past its caller's deadline still gets this long, so the client fails it fast instead of waiting unbounded. */
+    private const MIN_HOP_SECONDS = 0.1;
 
     /** Reading mode: default text cap; callers pass their own budget. */
     public const DEFAULT_READ_TEXT_LENGTH = 24000;
@@ -344,8 +346,10 @@ final readonly class UrlContentService
      *    guessing the content;
      *  - the text cap is the caller's budget (default 24 000 chars), large
      *    enough for a full article to be condensed downstream.
+     *
+     * @param float|null $deadlineAt `microtime(true)` by which every hop of this read must be done; null for no deadline
      */
-    public function fetchForReading(string $url, int $maxChars = self::DEFAULT_READ_TEXT_LENGTH, ?ResponseInterface $firstHop = null): UrlContentResult
+    public function fetchForReading(string $url, int $maxChars = self::DEFAULT_READ_TEXT_LENGTH, ?ResponseInterface $firstHop = null, ?float $deadlineAt = null): UrlContentResult
     {
         $hostname = $this->getHostname($url);
         $current = $url;
@@ -366,7 +370,7 @@ final readonly class UrlContentService
                 // of queueing behind each other's timeout.
                 $response = 0 === $hop && null !== $firstHop
                     ? $firstHop
-                    : $this->startReadingRequest($current);
+                    : $this->startReadingRequest($current, $deadlineAt);
 
                 $statusCode = $response->getStatusCode();
                 $headers = $response->getHeaders(false);
@@ -475,15 +479,17 @@ final readonly class UrlContentService
      * background; reading three result pages sequentially therefore costs the
      * slowest page, not the sum. Pass the response to {@see fetchForReading()}.
      * Blocked addresses are not started — fetchForReading() rejects them first.
+     *
+     * @param float|null $deadlineAt `microtime(true)` by which the transfer must be done; it fails after that
      */
-    public function startReading(string $url): ?ResponseInterface
+    public function startReading(string $url, ?float $deadlineAt = null): ?ResponseInterface
     {
         if ($this->isBlockedUrl($url)) {
             return null;
         }
 
         try {
-            return $this->startReadingRequest($url);
+            return $this->startReadingRequest($url, $deadlineAt);
         } catch (\Throwable $e) {
             $this->logger->warning('Failed to start URL read', [
                 'url' => FileHelper::redactUrlForLogging($url),
@@ -494,9 +500,11 @@ final readonly class UrlContentService
         }
     }
 
-    private function startReadingRequest(string $url): ResponseInterface
+    private function startReadingRequest(string $url, ?float $deadlineAt = null): ResponseInterface
     {
-        return $this->httpClient->request('GET', $url, EgressCall::typed($this->ssrfGuard->pinnedResolveOption($url) + [
+        $deadline = null === $deadlineAt ? [] : ['max_duration' => max(self::MIN_HOP_SECONDS, $deadlineAt - microtime(true))];
+
+        return $this->httpClient->request('GET', $url, EgressCall::typed($this->ssrfGuard->pinnedResolveOption($url) + $deadline + [
             'timeout' => self::READ_TIMEOUT_SECONDS,
             'max_redirects' => 0,
             'headers' => [

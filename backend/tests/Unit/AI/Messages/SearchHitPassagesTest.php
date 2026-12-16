@@ -205,15 +205,20 @@ final class SearchHitPassagesTest extends TestCase
         $results = $this->results(['https://a.test/1', 'https://a.test/1', 'https://b.test/2']);
         $pages = $this->createMock(UrlContentService::class);
         $started = [];
-        $pages->expects($this->exactly(2))->method('startReading')->willReturnCallback(function (string $url) use (&$started): ResponseInterface {
+        $deadlines = [];
+        $pages->expects($this->exactly(2))->method('startReading')->willReturnCallback(function (string $url, ?float $deadlineAt) use (&$started, &$deadlines): ResponseInterface {
             $started[] = $url;
+            $deadlines[] = $deadlineAt;
 
             return $this->response();
         });
         $pages->expects($this->exactly(2))->method('fetchForReading')->willReturnCallback(
-            function (string $url, int $maxChars, ?ResponseInterface $firstHop) use (&$started): UrlContentResult {
+            function (string $url, int $maxChars, ?ResponseInterface $firstHop, ?float $deadlineAt) use (&$started, &$deadlines): UrlContentResult {
                 self::assertCount(2, $started, 'Every read starts before the first one is consumed.');
                 self::assertNotNull($firstHop);
+                self::assertNotNull($deadlineAt, 'Later hops of a read are bound by the search deadline too.');
+                self::assertSame([$deadlineAt, $deadlineAt], $deadlines, 'Every page of one search shares one deadline.');
+                self::assertGreaterThan(microtime(true), $deadlineAt);
                 self::assertGreaterThanOrEqual(UrlContentService::DEFAULT_READ_TEXT_LENGTH, $maxChars);
 
                 return $this->page($url, 'The induction hob price is 1 euro.');
