@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { replaceCitationMarkers } from '@/utils/citationLinks'
+import { citedSourceNumbers, replaceCitationMarkers } from '@/utils/citationLinks'
 
 describe('replaceCitationMarkers', () => {
   it('replaces a bare [1] marker with a source-ref anchor', () => {
@@ -69,5 +69,31 @@ describe('replaceCitationMarkers', () => {
     // No inline onclick: DOMPurify strips event-handler attributes, so the
     // default navigation is prevented in the Vue click handler instead.
     expect(result).not.toContain('onclick')
+  })
+})
+
+describe('citedSourceNumbers', () => {
+  const cited = (answer: string, highest = 20) =>
+    [...citedSourceNumbers(answer, highest)].sort((a, b) => a - b)
+
+  it('reads single, adjacent and listed citations', () => {
+    expect(cited('See [3], then [1][18] and [2, 4; 5].')).toEqual([1, 2, 3, 4, 5, 18])
+  })
+
+  it('reads the label the context gives a source, and a provider suffix', () => {
+    expect(cited('In [Source 3] and [sources 4, 5], also [7†source].')).toEqual([3, 4, 5, 7])
+  })
+
+  it('reads a range and stops at the highest source', () => {
+    expect(cited('Covered in [3-5] and [18–99999999999].')).toEqual([3, 4, 5, 18, 19, 20])
+  })
+
+  it('skips code and Markdown links', () => {
+    const answer = 'Use `rows[1]`, see [2](https://example.com).\n```js\nconst a = list[3]\n```'
+    expect(cited(answer)).toEqual([])
+  })
+
+  it('reads nothing from other brackets', () => {
+    expect(cited('In [2024-2025], [Memory:4], [x] and [0].')).toEqual([])
   })
 })

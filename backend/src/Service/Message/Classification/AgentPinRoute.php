@@ -181,7 +181,7 @@ final readonly class AgentPinRoute
             return $noVote;
         }
 
-        $result = $this->messageSorter->classify($this->sorterInput->for($message), $conversationHistory, $message->getUserId());
+        $result = $this->messageSorter->classify($this->sorterInput->for($message), $conversationHistory, $message->getUserId(), $message->getChatId());
         $readPages = $result['read_pages'] ?? null;
 
         return [

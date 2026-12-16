@@ -886,6 +886,7 @@
       "refused": "Synaplan darf {folder} in deinem {app} nicht lesen. Es wurde nichts gelesen.",
       "refusedAnywhere": "Synaplan darf das in deinem {app} nicht lesen. Es wurde nichts gelesen.",
       "refusedHint": "Öffne den Ordner in {app} und wähle „Synaplan diesen Ordner lesen lassen“.",
+      "nameFolderHint": "Synaplan darf lesen: {folders}. Nenne in deiner Frage einen dieser Ordner.",
       "notFound": "{app} hat keinen Ordner {folder}, den du öffnen kannst. Es wurde nichts gelesen.",
       "notFoundHint": "Prüfe den Ordnernamen.",
       "unreachable": "Synaplan konnte {host} nicht erreichen. Es wurde nichts gelesen.",
@@ -1035,6 +1036,7 @@
     "documentStepUnknownTool": "Unbekannte Dokumentaktion",
     "documentStepInvalidRange": "Dieser Zellbereich ist ungültig",
     "documentStepInvalidCells": "Diese Zellen konnten nicht aktualisiert werden",
+    "documentStepEmptyBlock": "Ein leerer Abschnitt wurde nicht übernommen",
     "documentStepInvalidSheetName": "Bitte einen gültigen Tabellennamen wählen",
     "documentStepSheetExists": "Eine Tabelle namens {sheet} existiert bereits",
     "documentStepWrongKind": "Diese Aktion gilt nicht für diesen Dateityp",
@@ -1276,7 +1278,9 @@
     "hidePassage": "Textstelle ausblenden",
     "openInLibrary": "In der Bibliothek öffnen",
     "lines": "Zeilen {start}–{end}",
-    "unavailable": "Diese Textstelle konnte nicht geöffnet werden."
+    "unavailable": "Diese Textstelle konnte nicht geöffnet werden.",
+    "showOthers": "1 weitere Quelle | {count} weitere Quellen",
+    "hideOthers": "Weitere Quellen ausblenden"
   },
   "savedPrompts": {
     "title": "Schnellbefehle",

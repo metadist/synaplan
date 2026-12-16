@@ -43,14 +43,19 @@ vi.mock('@/services/api/nativeRuntime', () => ({
   isNativeApp: () => native.app,
 }))
 
-vi.mock('@/services/authService', () => ({
-  authService: { getCurrentUser: vi.fn().mockResolvedValue({ id: 1 }) },
+const { getCurrentUser, refreshToken, handleOAuthCallback, refreshUser } = vi.hoisted(() => ({
+  getCurrentUser: vi.fn(),
+  refreshToken: vi.fn(),
+  handleOAuthCallback: vi.fn(),
+  refreshUser: vi.fn(),
 }))
 
-vi.mock('@/services/sessionHint', () => ({ setSessionHint: vi.fn() }))
+vi.mock('@/services/authService', () => ({
+  authService: { getCurrentUser, refreshToken },
+}))
 
 vi.mock('@/stores/auth', () => ({
-  useAuthStore: () => ({ refreshUser: vi.fn().mockResolvedValue(undefined) }),
+  useAuthStore: () => ({ refreshUser, handleOAuthCallback }),
 }))
 
 vi.mock('@/stores/config', () => ({
@@ -66,21 +71,28 @@ function listed(id: string, price: number, stripePriceId: string | null = `price
   return { id, name: id, price, currency: 'EUR', stripePriceId }
 }
 
+/** A seat as the plans API describes it: its usage a month and the model classes it reaches. */
+function seatWith(id: string, price: number, includedBudget: number, modelClasses: string[]) {
+  return { ...listed(id, price), seat: true, includedBudget, modelClasses }
+}
+
 const SEATS = [listed('EDU', 10), listed('CORE', 30), listed('PRO', 50)]
 
 function mountStart() {
   return mount(StartView, { global: { stubs: { RouterLink: RouterLinkStub } } })
 }
 
-/** Where the link of an offered plan leads: this page, with the plan in its address. */
-type PlanLink = { path: string; query: { plan: string } }
-
-/** The plans the page offers as links, with where each link leads. */
-function offeredPlans(page: ReturnType<typeof mountStart>) {
+/** The plans the page offers as cards, by their code. */
+function offeredPlans(page: ReturnType<typeof mountStart>): string[] {
   return page
-    .findAllComponents(RouterLinkStub)
-    .filter((link) => link.attributes('data-testid') === 'start-plan-link')
-    .map((link) => ({ text: link.text(), to: link.props('to') as PlanLink }))
+    .findAll('[role="radio"]')
+    .map((card) => (card.attributes('data-testid') ?? '').slice(5))
+}
+
+/** The card that is picked, by its code, or null. */
+function pickedPlan(page: ReturnType<typeof mountStart>): string | null {
+  const card = page.find('[role="radio"][aria-checked="true"]')
+  return card.exists() ? (card.attributes('data-testid') ?? '').slice(5) : null
 }
 
 describe('Start page', () => {
@@ -120,7 +132,7 @@ describe('Start page', () => {
 
     await flushPromises()
     expect(page.get('h1').text()).toBe('Start with PRO seat')
-    expect(page.text()).toContain('50 EUR / month')
+    expect(page.get('[data-testid="plan-PRO"]').text()).toContain('€50.00 / month')
   })
 
   it('names and prices the plan in the address when only the address changes', async () => {
@@ -139,9 +151,37 @@ describe('Start page', () => {
     await flushPromises()
 
     expect(page.get('h1').text()).toBe('Start with CORE seat')
-    expect(page.text()).toContain('30 EUR / month')
-    expect(page.text()).not.toContain('10 EUR')
+    expect(pickedPlan(page)).toBe('CORE')
     expect(getPlans).toHaveBeenCalledTimes(1)
+  })
+
+  it('says on each card what the plan includes', async () => {
+    current.route.query = {}
+    getPlans.mockResolvedValue({
+      plans: [
+        seatWith('EDU', 10, 3, ['basic']),
+        seatWith('CORE', 30, 10, ['basic', 'regular']),
+        seatWith('PRO', 50, 20, ['basic', 'regular', 'frontier']),
+      ],
+    })
+    const page = mountStart()
+    await flushPromises()
+
+    const lines = (id: string) =>
+      page
+        .get(`[data-testid="plan-${id}"]`)
+        .findAll('[data-testid="plan-line"]')
+        .map((line) => line.text())
+    expect(lines('EDU')).toEqual(['€3.00 of usage included every month', 'Everyday models'])
+    expect(lines('CORE')).toEqual([
+      '€10.00 of usage included every month',
+      'Adds the strong all-rounders',
+    ])
+    expect(lines('PRO')).toEqual([
+      '€20.00 of usage included every month',
+      'Adds the frontier models',
+    ])
+    expect(page.text()).toContain('Every plan: chat, API keys and the apps for iPhone and Android.')
   })
 
   it('keeps the code as the name when the plan list does not come', async () => {
@@ -160,11 +200,8 @@ describe('Start page', () => {
 
     expect(page.get('h1').text()).toBe('That plan is not available.')
     expect(page.find('[data-testid="start-email"]').exists()).toBe(false)
-    expect(offeredPlans(page)).toEqual([
-      { text: 'EDU10 EUR / month', to: { path: '/start', query: { plan: 'EDU' } } },
-      { text: 'CORE30 EUR / month', to: { path: '/start', query: { plan: 'CORE' } } },
-      { text: 'PRO50 EUR / month', to: { path: '/start', query: { plan: 'PRO' } } },
-    ])
+    expect(offeredPlans(page)).toEqual(['EDU', 'CORE', 'PRO'])
+    expect(pickedPlan(page)).toBeNull()
   })
 
   it('lists them too when the link names no plan', async () => {
@@ -173,7 +210,7 @@ describe('Start page', () => {
     await flushPromises()
 
     expect(page.get('h1').text()).toBe('Choose your plan')
-    expect(offeredPlans(page).map((plan) => plan.to.query.plan)).toEqual(['EDU', 'CORE', 'PRO'])
+    expect(offeredPlans(page)).toEqual(['EDU', 'CORE', 'PRO'])
   })
 
   it('lists them for a plan that is no plan at all', async () => {
@@ -182,7 +219,7 @@ describe('Start page', () => {
     await flushPromises()
 
     expect(page.get('h1').text()).toBe('That plan is not available.')
-    expect(offeredPlans(page).map((plan) => plan.to.query.plan)).toEqual(['EDU', 'CORE', 'PRO'])
+    expect(offeredPlans(page)).toEqual(['EDU', 'CORE', 'PRO'])
   })
 
   it('leaves out a plan that only an app store sells', async () => {
@@ -191,7 +228,7 @@ describe('Start page', () => {
     const page = mountStart()
     await flushPromises()
 
-    expect(offeredPlans(page).map((plan) => plan.to.query.plan)).toEqual(['EDU', 'CORE', 'PRO'])
+    expect(offeredPlans(page)).toEqual(['EDU', 'CORE', 'PRO'])
   })
 
   it('names a listed plan as the server names it', async () => {
@@ -200,24 +237,29 @@ describe('Start page', () => {
     const page = mountStart()
     await flushPromises()
 
-    expect(offeredPlans(page)).toEqual([
-      { text: 'EDU seat10 EUR / month', to: { path: '/start', query: { plan: 'EDU' } } },
-    ])
+    expect(page.get('[data-testid="plan-EDU"]').text()).toContain('EDU seat')
+    expect(page.get('[data-testid="plan-EDU"]').text()).toContain('€10.00 / month')
   })
 
-  it('shows the form of the plan a person picked from the list', async () => {
-    current.route.query = {}
+  it('shows the form on the same page once a person picks a plan', async () => {
+    current.route.query = { ref: 'partner' }
     const page = mountStart()
     await flushPromises()
     expect(page.find('[data-testid="start-email"]').exists()).toBe(false)
 
-    // The link leads to the same page with the plan in its address.
-    current.route.query = { plan: 'EDU' }
+    // A pick writes the plan into the address and keeps the rest of it.
+    await page.get('[data-testid="plan-EDU"]').trigger('click')
+    expect(replace).toHaveBeenCalledWith({
+      path: '/start',
+      query: { ref: 'partner', plan: 'EDU', cancelled: undefined },
+    })
+    current.route.query = { ref: 'partner', plan: 'EDU' }
     await flushPromises()
 
     expect(page.get('h1').text()).toBe('Start with EDU')
     expect(page.find('[data-testid="start-email"]').exists()).toBe(true)
-    expect(offeredPlans(page)).toEqual([])
+    expect(offeredPlans(page)).toEqual(['EDU', 'CORE', 'PRO'])
+    expect(pickedPlan(page)).toBe('EDU')
   })
 
   it('offers the register page when nothing is for sale', async () => {
@@ -244,6 +286,97 @@ describe('Welcome page', () => {
   beforeEach(() => {
     current.route.query = { plan: 'PRO', session_id: 'cs_test_1' }
     getPlans.mockReset().mockResolvedValue({ plans: [] })
+    claim.mockReset()
+    replace.mockReset()
+    handleOAuthCallback.mockReset().mockResolvedValue(true)
+    getCurrentUser.mockReset().mockResolvedValue(null)
+    refreshToken.mockReset().mockResolvedValue(false)
+    refreshUser.mockReset().mockResolvedValue(undefined)
+  })
+
+  /** The answer of the claim for a payment Stripe has confirmed. */
+  function confirmed(status: 'ready' | 'existing', signedIn: boolean) {
+    return { status, plan: 'PRO', email: 'ada@example.com', signedIn, success: true }
+  }
+
+  it('signs the buyer in and opens the chat by itself', async () => {
+    vi.useFakeTimers()
+    claim.mockResolvedValue(confirmed('ready', true))
+    const page = mount(WelcomeView)
+    await flushPromises()
+
+    // The browser that paid was never signed in and holds no session hint:
+    // the session is taken over by the step that asks the server anyway.
+    expect(handleOAuthCallback).toHaveBeenCalledTimes(1)
+    expect(page.get('[data-testid="welcome-status"]').text()).toContain('Your PRO plan is active.')
+    expect(page.get('[data-testid="welcome-continuing"]').text()).toContain(
+      'Your chat opens in a moment.'
+    )
+    expect(replace).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(replace).toHaveBeenCalledWith('/')
+    page.unmount()
+    vi.useRealTimers()
+  })
+
+  it('points to the mailed link when the session cannot be taken over', async () => {
+    handleOAuthCallback.mockResolvedValue(false)
+    claim.mockResolvedValue(confirmed('ready', true))
+    const page = mount(WelcomeView)
+    await flushPromises()
+
+    expect(page.get('[data-testid="welcome-status"]').text()).toContain(
+      'Open the sign-in link we sent to ada@example.com'
+    )
+    expect(page.find('[data-testid="welcome-to-chat"]').exists()).toBe(false)
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('lets someone through who is already signed in with the address that paid', async () => {
+    // Like the real one: without a session hint it asks the server only when
+    // given retries. A buyer whose first visit left no hint has the cookies.
+    getCurrentUser.mockImplementation(async (retries = 0) =>
+      retries > 0 ? { id: 7, email: 'Ada@Example.com' } : null
+    )
+    claim.mockResolvedValue(confirmed('ready', false))
+    const page = mount(WelcomeView)
+    await flushPromises()
+
+    expect(page.get('[data-testid="welcome-status"]').text()).toContain('Your PRO plan is active.')
+    expect(refreshUser).toHaveBeenCalledTimes(1)
+    expect(handleOAuthCallback).not.toHaveBeenCalled()
+    page.unmount()
+  })
+
+  it('renews an expired session with the refresh cookie before falling back', async () => {
+    // No hint and an expired access token: the first ask finds nobody, the
+    // refresh cookie still works, and the second ask finds the buyer.
+    let renewed = false
+    refreshToken.mockImplementation(async () => (renewed = true))
+    getCurrentUser.mockImplementation(async (retries = 0) =>
+      retries > 0 && renewed ? { id: 7, email: 'ada@example.com' } : null
+    )
+    claim.mockResolvedValue(confirmed('ready', false))
+    const page = mount(WelcomeView)
+    await flushPromises()
+
+    expect(refreshToken).toHaveBeenCalledTimes(1)
+    expect(page.get('[data-testid="welcome-status"]').text()).toContain('Your PRO plan is active.')
+    page.unmount()
+  })
+
+  it('does not let another signed-in account through', async () => {
+    getCurrentUser.mockResolvedValue({ id: 8, email: 'bob@example.com' })
+    claim.mockResolvedValue(confirmed('existing', false))
+    const page = mount(WelcomeView)
+    await flushPromises()
+
+    expect(page.get('[data-testid="welcome-status"]').text()).toContain(
+      'This email already has a Synaplan account.'
+    )
+    expect(refreshUser).not.toHaveBeenCalled()
+    expect(page.find('[data-testid="welcome-to-chat"]').exists()).toBe(false)
   })
 
   it('says the plan is active once the payment is confirmed', async () => {

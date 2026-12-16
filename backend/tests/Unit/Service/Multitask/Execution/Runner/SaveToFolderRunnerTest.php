@@ -13,6 +13,7 @@ use App\Service\Multitask\Execution\StepApprovalGate;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use Doctrine\Common\Collections\ArrayCollection;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -72,6 +73,28 @@ final class SaveToFolderRunnerTest extends TestCase
         self::assertSame([['n2', 'Saved the file to nextcloud (Synaplan/cat.png).']], $chunks);
     }
 
+    /**
+     * @param array<string, mixed> $options
+     */
+    #[TestWith([['saved_task' => true], 'cli', 900])]
+    #[TestWith([['saved_task_run_id' => 5], 'cli', 900])]
+    #[TestWith([['saved_task' => true], 'frankenphp', 240])]
+    #[TestWith([[], 'cli', 240])]
+    public function testOnlyATaskInTheBackgroundGetsMoreTime(array $options, string $sapi, int $expected): void
+    {
+        $seconds = null;
+        $delivery = $this->createStub(RequestedFolderDelivery::class);
+        $delivery->method('send')->willReturnCallback(static function (int $userId, array $files, string|int|null $channel, int $withinSeconds = 240) use (&$seconds): array {
+            $seconds = $withinSeconds;
+
+            return ['ok' => true, 'message' => 'Saved.', 'sent' => 1, 'connection' => 'My cloud', 'channel' => 'nextcloud'];
+        });
+
+        $this->runner($delivery, sapi: $sapi)->run($this->node(), $this->context($options));
+
+        self::assertSame($expected, $seconds);
+    }
+
     public function testFailsWhenDeliveryReportsNoConnection(): void
     {
         $delivery = $this->createMock(RequestedFolderDelivery::class);
@@ -113,17 +136,21 @@ final class SaveToFolderRunnerTest extends TestCase
         self::assertTrue($descriptors[0]->requiresDynamicNote);
     }
 
-    private function runner(RequestedFolderDelivery $delivery, ?StepApprovalGate $gate = null): SaveToFolderRunner
+    private function runner(RequestedFolderDelivery $delivery, ?StepApprovalGate $gate = null, ?string $sapi = null): SaveToFolderRunner
     {
         return new SaveToFolderRunner(
             $delivery,
             $this->createMock(LoggerInterface::class),
             $this->uploadDir,
             $gate,
+            $sapi,
         );
     }
 
-    private function context(): NodeContext
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function context(array $options = []): NodeContext
     {
         $m = $this->createMock(Message::class);
         $m->method('getText')->willReturn('erstelle das bild einer katze und lege es in meinen nextcloud account');
@@ -134,7 +161,7 @@ final class SaveToFolderRunnerTest extends TestCase
         $m->method('getFiles')->willReturn(new ArrayCollection());
         $m->method('getUserId')->willReturn(7);
 
-        return new NodeContext($m, [], 7, ['language' => 'de']);
+        return new NodeContext($m, [], 7, ['language' => 'de'], $options);
     }
 
     private function node(): TaskNode

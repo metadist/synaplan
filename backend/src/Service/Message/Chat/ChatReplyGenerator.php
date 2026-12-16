@@ -76,6 +76,7 @@ final readonly class ChatReplyGenerator
             );
         }
 
+        $messages = ChatDocumentOutput::withoutToolsHint($messages);
         if ($capture) {
             $this->transcripts->record($messages);
         }
@@ -176,6 +177,7 @@ final readonly class ChatReplyGenerator
             $this->documents->applyEditResult($documentEdit, $message, $metadata);
             $answer($documentEdit->content);
         } else {
+            $messages = ChatDocumentOutput::withoutToolsHint($messages);
             if ($capture) {
                 $this->transcripts->record($messages);
             }

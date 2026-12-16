@@ -60,6 +60,7 @@ import { useI18n } from 'vue-i18n'
 import { useConfigStore } from '@/stores/config'
 import { httpClient } from '@/services/api/httpClient'
 import { GetApiOidcDiscoveryResponseSchema } from '@/generated/api-schemas'
+import { withReferralClick } from '@/utils/referralClick'
 
 const { t, locale } = useI18n()
 const loading = ref(false)
@@ -91,7 +92,9 @@ const loginWithGoogle = () => {
     error.value = null
 
     // Redirect to Google OAuth
-    window.location.href = `${API_BASE_URL}/api/v1/auth/google/login?language=${encodeURIComponent(locale.value)}`
+    window.location.href = withReferralClick(
+      `${API_BASE_URL}/api/v1/auth/google/login?language=${encodeURIComponent(locale.value)}`
+    )
   } catch (e: unknown) {
     error.value = getErrorMessage(e) || t('auth.socialLoginError')
     loading.value = false
@@ -104,7 +107,9 @@ const loginWithGitHub = () => {
     error.value = null
 
     // Redirect to GitHub OAuth
-    window.location.href = `${API_BASE_URL}/api/v1/auth/github/login?language=${encodeURIComponent(locale.value)}`
+    window.location.href = withReferralClick(
+      `${API_BASE_URL}/api/v1/auth/github/login?language=${encodeURIComponent(locale.value)}`
+    )
   } catch (e: unknown) {
     error.value = getErrorMessage(e) || t('auth.socialLoginError')
     loading.value = false

@@ -1138,7 +1138,7 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 | `STRIPE_AUTOMATIC_TAX` | `false` | Stripe Tax calculates VAT in Checkout |
 | `CONFIG_SYSTEM_FLAGS_COST_BUDGET_GATE_ENABLED` | *unset* | With billing on: a new chat turn is refused once the plan's usage budget is used up. Stored as `SYSTEM_FLAGS.COST_BUDGET_GATE_ENABLED` (Admin → Configuration → Authentication); `app:seed` stores it as on where no value is stored yet. This variable wins over the stored value, so set it to `false` to keep the gate off from an env file |
 | `COST_BUDGET_GATE_ENABLED` | `false` | The older name of the same switch. It decides only while no value is stored: a stored value replaces it, and the variable above wins over both |
-| `BILLING_PAY_FIRST` | *unset* | A person without an account pays first and gets the account afterwards. Unset: the stored setting `BILLING.PAY_FIRST` decides, and that is off by default |
+| `BILLING_PAY_FIRST` | *unset* | A person without an account pays first and gets the account afterwards. A plan picked on `/start` or on the plan step of `/register` goes straight to the payment page with an email address; an invitation code still leads to the register form. Unset: the stored setting `BILLING.PAY_FIRST` decides, and that is off by default |
 | `IAP_PRODUCT_PRO`, `IAP_PRODUCT_TEAM`, `IAP_PRODUCT_BUSINESS` | *empty* | App-store product ids. Empty keeps in-app purchase off. `IAP_PRODUCT_PRO` is the product of the Pro plan of before the seats: a purchase or renewal on it gives Legacy Pro. The app lists exactly the plans that have a product here |
 | `IAP_STORE_PRICE_PRO`, `IAP_STORE_PRICE_TEAM`, `IAP_STORE_PRICE_BUSINESS`, `IAP_PRICE_MARKUP_PERCENT` | see `backend/.env.example` | The price the mobile app shows before the store answers |
 | `CONFIG_BILLING_MARKUP_PERCENT` | `2.5` | Percent added to the provider cost when a usage budget is read. Stored as `BILLING.MARKUP_PERCENT`. Between 0 and 1000; text that is not a number gives the default |
@@ -1399,6 +1399,43 @@ cost board with its breakdown and its list of requests included.
 What a plan costs, what it includes and whether it is offered are rows of
 the plan table, edited under **Admin → Subscriptions**
 ([BILLING_SELFHOST.md](BILLING_SELFHOST.md#adjusting-plans)).
+
+---
+
+## Partner referrals (Dub)
+
+An installation that runs a partner programme on [Dub](https://dub.co) can
+report which accounts came through a partner link. It is off unless the
+variable below is set, and an install that does not run such a programme
+leaves it empty: then no click id is read, nothing is stored on an account,
+and nothing is sent.
+
+| Variable | Default | What it sets |
+|----------|---------|--------------|
+| `DUB_API_KEY` | *empty* | A Dub workspace API key. Set: sign-ups that arrived through a partner link are reported to Dub as leads, and each paid subscription invoice of those accounts as a sale. Pass it from a Secret, never as plain text in a values file |
+
+How a referral travels:
+
+- A partner link redirects to the website with `?dub_id=<click id>`. The
+  website passes the id on in the links to this app, and after the visitor
+  opts in it keeps it in a first-party `dub_id` cookie for the parent domain.
+- The app reads `dub_id` from its own address once, keeps it in memory, and
+  sends it as `referralClickId` with the email sign-up, the pay-first
+  checkout (`/start`) and the Google and GitHub sign-in. The backend also
+  reads the `dub_id` cookie when the request carries one.
+- A new account with a click id is marked in `BPAYMENTDETAILS.referral`. The
+  first referral of an account stays. The lead is queued on `async_index`.
+- Every paid subscription invoice of a marked account is queued as a sale:
+  the amount without tax, the currency, and the invoice id, which Dub uses to
+  count each invoice once. Reload invoices and invoices of zero are not sent.
+- When the queue refuses a lead, the marker keeps it as pending
+  (`leadQueued: false`) and the account's next paid invoice queues it again.
+  When it refuses a sale, the Stripe webhook answers with an error, so Stripe
+  sends the event again.
+
+Dub receives the account id, the email address of the lead, and the invoice
+amounts of referred accounts. Nothing about other accounts leaves the
+installation. The outbound host `api.dub.co` is on the built-in egress list.
 
 ---
 

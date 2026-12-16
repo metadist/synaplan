@@ -13,6 +13,7 @@ use App\Module\Chat\ProjectsModule;
 use App\Module\Chat\ResearchModule;
 use App\Module\CloudFiles\CloudFilesModule;
 use App\Module\Commerce\MobileIapModule;
+use App\Module\Commerce\ReferralAttributionModule;
 use App\Module\Commerce\StripeBillingModule;
 use App\Module\Contract\FeatureModuleInterface;
 use App\Module\Federation\FederationModule;
@@ -49,11 +50,13 @@ use App\Service\Iap\GooglePlayVerifierInterface;
 use App\Service\Iap\IapPricingService;
 use App\Service\Observability\CapacityService;
 use App\Service\Project\ProjectsConfig;
+use App\Service\Referral\DubClient;
 use App\Service\Research\Run\ResearchConfig;
 use App\Service\Research\Run\ResearchQueueWait;
 use App\Service\Research\Run\ResearchStateStore;
 use App\Service\Security\EncryptionService;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\HttpClient\MockHttpClient;
 
 /**
  * Builds every v1 feature-module descriptor with stub collaborators, in the
@@ -119,6 +122,7 @@ trait BuildsAllModules
             new CloudFilesModule(new CloudFilesConfig($this->createStub(ConfigRepository::class), '')),
             // '0' is the one value that turns the watchdog off; unset means on.
             new CapacityModule($this->createStub(CapacityService::class), '0'),
+            new ReferralAttributionModule(new DubClient(new MockHttpClient(), '')),
         ];
 
         $byId = [];

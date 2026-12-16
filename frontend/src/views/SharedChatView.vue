@@ -231,6 +231,7 @@
                   message.direction === 'OUT' && message.ragSources && message.ragSources.length > 0
                 "
                 :sources="message.ragSources"
+                :answer="message.text"
                 :show-library-link="false"
                 :load-passage="loadSharedPassage"
               />

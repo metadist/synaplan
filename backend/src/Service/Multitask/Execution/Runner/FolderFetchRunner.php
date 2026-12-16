@@ -42,6 +42,9 @@ final readonly class FolderFetchRunner implements TaskRunner
     /** Names the step text lists for the answer. */
     private const NAMES_IN_TEXT = 50;
 
+    /** What people write around the name when they answer "name one of them". */
+    private const AROUND_A_NAME = '[\s.,:;!?"\'„“”«»]+|\b(?:in|from|the|my|folder|please|im|in|aus|dem|den|meinem|ordner|bitte|en|de|la|mi|carpeta|por\s+favor|dans|du|le|mon|dossier|klasör\p{L}*|lütfen)\b';
+
     public function __construct(
         private ConnectionRepository $connections,
         private CredentialVaultInterface $vault,
@@ -86,15 +89,20 @@ final readonly class FolderFetchRunner implements TaskRunner
 
         $link = '' !== $channel ? $this->pickups->linkForChannel($userId, $channel, $this->usedChannels($userId)) : null;
         if (null !== $link) {
-            $source = new FolderRead(
-                $link['client'],
-                FolderRead::clientLabel($link['client']),
-                $link['host'],
-                $folder,
-                $this->folderLinks->to($link['client'], $link['host'], $folder),
-            );
+            // In the other modes the folders the app reports do not say what may be read.
+            $allowed = 'allowed' === $link['mode'] ? $link['folders'] : [];
+            if ('' === trim($folder, '/') && [] !== self::foldersCalled($allowed, dirname($pattern))) {
+                // The list names its files "Docs/offer.pdf".
+                $folder = dirname($pattern);
+                $pattern = basename($pattern);
+            }
+            $meant = self::foldersCalled($allowed, $folder);
+            if ([] !== $allowed && ('' === trim($folder, '/') || count($meant) > 1)) {
+                return $this->fromAllowedFolder($node->id, $context, $userId, $link, $pattern, $mode);
+            }
+            $folder = $meant[0] ?? $folder;
 
-            return $this->fromCloud($node->id, $context, $userId, $link['identity_id'], $source, $pattern, $mode);
+            return $this->fromCloud($node->id, $context, $userId, $link['identity_id'], $this->linkedSource($link, $folder), $pattern, $mode);
         }
 
         $connection = $this->folderConnection($userId, $channel, $node->params['connection_id'] ?? null);
@@ -105,6 +113,84 @@ final readonly class FolderFetchRunner implements TaskRunner
         }
 
         return $this->fromWebDav($node->id, $context, $connection, $folder, $pattern, $mode);
+    }
+
+    /**
+     * The plan names no folder. The person allowed some, so only those count:
+     * the one the message names, or the only one. With several, the step
+     * reads nothing and asks.
+     *
+     * @param array{identity_id: int, channel: string, host: string, client: string, mode: string, folders: list<string>} $link
+     */
+    private function fromAllowedFolder(string $nodeId, NodeContext $context, int $userId, array $link, string $pattern, string $mode): NodeResult
+    {
+        $allowed = $link['folders'];
+        $meant = 1 === count($allowed) ? $allowed : self::foldersInReply($allowed, (string) $context->message->getText());
+        $folder = 1 === count($meant) ? $meant[0] : null;
+        $source = $this->linkedSource($link, $folder ?? '');
+        if (null === $folder) {
+            return NodeResult::failed(
+                'Synaplan may read these folders in your '.$source->label.$this->nameList($allowed).'. Name one of them. Nothing was read.',
+                $source->metadata(FolderRead::REFUSED, readable: $allowed),
+            );
+        }
+        $result = $this->fromCloud($nodeId, $context, $userId, $link['identity_id'], $source, $pattern, $mode);
+        if (CloudPickup::MODE_LIST !== $mode || !$result->isSuccessful()) {
+            return $result;
+        }
+        // Bare names would read like everything in the cloud.
+        $names = array_map(static fn (string $name): string => $folder.'/'.$name, explode("\n", (string) $result->text));
+
+        return NodeResult::ok(implode("\n", $names), $result->files, $result->metadata);
+    }
+
+    /**
+     * The allowed folders a message names when it says nothing else. In "which
+     * documents are in my Nextcloud?" the name of a folder is an everyday word.
+     *
+     * @param list<string> $allowed
+     *
+     * @return list<string>
+     */
+    private static function foldersInReply(array $allowed, string $text): array
+    {
+        $name = (string) preg_replace('/^(?:'.self::AROUND_A_NAME.')+|(?:'.self::AROUND_A_NAME.')+$/iu', '', $text);
+
+        return self::foldersCalled($allowed, trim($text)) ?: self::foldersCalled($allowed, $name);
+    }
+
+    /**
+     * The allowed folders with this path, or else with this last part, as a
+     * person types it: "docs" for "Docs", "2026" for "Invoices/2026".
+     *
+     * @param list<string> $allowed
+     *
+     * @return list<string>
+     */
+    private static function foldersCalled(array $allowed, string $name): array
+    {
+        $name = trim($name, '/');
+        if (in_array($name, $allowed, true)) {
+            return [$name];
+        }
+        $same = static fn (string $one): bool => mb_strtolower($one) === mb_strtolower($name);
+
+        return array_values(array_filter($allowed, $same))
+            ?: array_values(array_filter($allowed, static fn (string $path): bool => $same(basename($path))));
+    }
+
+    /**
+     * @param array{identity_id: int, channel: string, host: string, client: string, mode: string, folders: list<string>} $link
+     */
+    private function linkedSource(array $link, string $folder): FolderRead
+    {
+        return new FolderRead(
+            $link['client'],
+            FolderRead::clientLabel($link['client']),
+            $link['host'],
+            $folder,
+            $this->folderLinks->to($link['client'], $link['host'], $folder),
+        );
     }
 
     private function fromCloud(string $nodeId, NodeContext $context, int $userId, int $identityId, FolderRead $source, string $pattern, string $mode): NodeResult

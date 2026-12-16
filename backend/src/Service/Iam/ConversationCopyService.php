@@ -19,6 +19,10 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final readonly class ConversationCopyService
 {
+    /** On a copied answer: the chat it was copied from, so its cited passages stay readable while the share lasts. */
+    public const SOURCE_CHAT_META = 'copied_from_chat';
+    private const RAG_SOURCES_META = 'rag_sources';
+
     public function __construct(
         private EntityManagerInterface $em,
         private MessageRepository $messageRepository,
@@ -45,12 +49,18 @@ final readonly class ConversationCopyService
 
         /** @var list<array{0: Message, 1: list<int>}> $pendingRefs */
         $pendingRefs = [];
+        /** @var list<array{0: Message, 1: string}> $pendingSources */
+        $pendingSources = [];
         foreach ($messages as $original) {
             $copied = $this->copyMessage($original, $copy, (int) $user->getId());
             ProjectMemoryWall::carry($original, $copied, $source->getProjectId());
             $fileIds = $this->sourceFileIds($original);
             if ([] !== $fileIds) {
                 $pendingRefs[] = [$copied, $fileIds];
+            }
+            $ragSources = $original->getMeta(self::RAG_SOURCES_META);
+            if (null !== $ragSources && '' !== $ragSources) {
+                $pendingSources[] = [$copied, $ragSources];
             }
         }
 
@@ -60,7 +70,11 @@ final readonly class ConversationCopyService
             $message->setFile(1);
             $message->setMeta(RagScopeResolver::SHARED_FILE_REF, implode(',', $fileIds));
         }
-        if ([] !== $pendingRefs) {
+        foreach ($pendingSources as [$message, $ragSources]) {
+            $message->setMeta(self::RAG_SOURCES_META, $ragSources);
+            $message->setMeta(self::SOURCE_CHAT_META, (string) $source->getId());
+        }
+        if ([] !== $pendingRefs || [] !== $pendingSources) {
             $this->em->flush();
         }
 

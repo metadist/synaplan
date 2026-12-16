@@ -28,6 +28,7 @@ describe('parseFolderRead', () => {
       files: ['inv-0101.pdf'],
       skipped: [{ name: 'scan.tiff', reason: 'too_large' }],
       leftOut: { tooLarge: 1, overLimit: 0, other: 1 },
+      readable: [],
       openUrl: 'https://files.example.org/index.php/apps/files/?dir=%2FInvoices%2F2026',
     })
   })

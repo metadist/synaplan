@@ -14,6 +14,7 @@ use App\AI\Interface\ToolCallingChatProviderInterface;
 use App\AI\Interface\VideoGenerationProviderInterface;
 use App\AI\Interface\VisionProviderInterface;
 use App\AI\Provider\Concerns\ChatCompletionsToolSupport;
+use App\AI\Provider\Concerns\PutsTimeLimitBack;
 use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\AI\StructuredOutput\StructuredOutputTranslator;
@@ -40,6 +41,7 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProviderInterface, EmbeddingProviderInterface, ImageGenerationProviderInterface, VideoGenerationProviderInterface, VisionProviderInterface
 {
     use ChatCompletionsToolSupport;
+    use PutsTimeLimitBack;
 
     private const PROVIDER_NAME = 'huggingface';
     private const DISPLAY_NAME = 'HuggingFace';
@@ -589,7 +591,7 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
                 ? $options['cancel_check']
                 : null;
 
-            $this->pollUntilComplete($submitData['status_url'], $submitData['request_id'], $falModelId, $cancelCheck);
+            $this->putTimeLimitBackAfter(fn () => $this->pollUntilComplete($submitData['status_url'], $submitData['request_id'], $falModelId, $cancelCheck));
 
             $resultResponse = $this->httpClient->request('GET', $submitData['response_url'], [
                 'headers' => $this->buildAuthHeaders(),

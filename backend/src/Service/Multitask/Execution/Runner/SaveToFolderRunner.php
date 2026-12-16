@@ -25,11 +25,18 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class SaveToFolderRunner implements TaskRunner
 {
+    /**
+     * All files of a saved task that runs in the background share this much
+     * time. The run counts as abandoned only after 1800 seconds.
+     */
+    private const BACKGROUND_TASK_SECONDS = 900;
+
     public function __construct(
         private RequestedFolderDelivery $delivery,
         private LoggerInterface $logger,
         private string $uploadDir = '/var/www/backend/var/uploads',
         private ?StepApprovalGate $approvalGate = null,
+        private ?string $sapi = null,
     ) {
     }
 
@@ -71,7 +78,10 @@ final readonly class SaveToFolderRunner implements TaskRunner
             return $gated;
         }
 
-        $result = $this->delivery->send($userId, $files, '' === $channel ? null : $channel);
+        $channel = '' === $channel ? null : $channel;
+        $result = $this->runsAsBackgroundTask($context)
+            ? $this->delivery->send($userId, $files, $channel, self::BACKGROUND_TASK_SECONDS)
+            : $this->delivery->send($userId, $files, $channel);
         if (!$result['ok']) {
             $this->logger->warning('SaveToFolderRunner: delivery failed', [
                 'user_id' => $userId,
@@ -88,6 +98,18 @@ final readonly class SaveToFolderRunner implements TaskRunner
             'folder_channel' => $result['channel'],
             'files_saved' => $result['sent'],
         ]);
+    }
+
+    /**
+     * "Run now" runs the task inside the web request, where PHP limits the time.
+     * A worker and a cron command run on the command line, without a limit.
+     */
+    private function runsAsBackgroundTask(NodeContext $context): bool
+    {
+        $isSavedTask = true === ($context->options['saved_task'] ?? false)
+            || (int) ($context->options['saved_task_run_id'] ?? 0) > 0;
+
+        return $isSavedTask && 'cli' === ($this->sapi ?? \PHP_SAPI);
     }
 
     /**

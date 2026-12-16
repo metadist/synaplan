@@ -61,6 +61,7 @@ final class ModuleOwnershipTest extends TestCase
         'capacity',
         'cloud_files',
         'c2pa_signer',
+        'referral_attribution',
     ];
 
     /**
@@ -280,7 +281,7 @@ final class ModuleOwnershipTest extends TestCase
 
     public function testModuleIdsMatchThePlan(): void
     {
-        $this->assertCount(25, self::MODULE_IDS);
+        $this->assertCount(26, self::MODULE_IDS);
 
         $declared = array_keys($this->allModules());
         sort($declared);

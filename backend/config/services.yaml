@@ -190,6 +190,8 @@ parameters:
     env(OIDC_CLIENT_SECRET): ''
     env(STRIPE_SECRET_KEY): ''
     env(STRIPE_WEBHOOK_SECRET): ''
+    # Partner referral attribution through Dub. Empty: off, nothing is read or sent.
+    env(DUB_API_KEY): ''
     # One Stripe price per paid level. An empty slot means the level has no
     # price: it is not sold, and no payment maps to it. STRIPE_PRICE_LPRO holds
     # the price the Pro subscribers of before the seats are on.
@@ -1594,6 +1596,10 @@ services:
 
     # The watchdog is on unless SYNAPLAN_WATCHDOG says otherwise, exactly as
     # the container entrypoint reads it; the module follows the same default.
+    App\Service\Referral\DubClient:
+        arguments:
+            $dubApiKey: '%env(DUB_API_KEY)%'
+
     App\Module\Observability\CapacityModule:
         arguments:
             $watchdog: '%env(default:synaplan_watchdog_default:SYNAPLAN_WATCHDOG)%'

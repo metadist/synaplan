@@ -18,6 +18,7 @@ use App\AI\Interface\TextToSpeechProviderInterface;
 use App\AI\Interface\ToolCallingChatProviderInterface;
 use App\AI\Interface\VideoGenerationProviderInterface;
 use App\AI\Provider\Concerns\ChatCompletionsToolSupport;
+use App\AI\Provider\Concerns\PutsTimeLimitBack;
 use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\AI\StructuredOutput\StructuredOutputTranslator;
@@ -55,6 +56,7 @@ final class XaiProvider implements ChatProviderInterface, ToolCallingChatProvide
 {
     use ChatCompletionsToolSupport;
     use ExplainsImageFromMeteredCall;
+    use PutsTimeLimitBack;
 
     private const PROVIDER_NAME = 'xai';
     private const DISPLAY_NAME = 'xAI';
@@ -548,56 +550,58 @@ final class XaiProvider implements ChatProviderInterface, ToolCallingChatProvide
         $handle = $this->encodeOperation($requestId, $body);
         $startedAt = time();
 
-        for ($attempt = 1; $attempt <= self::POLL_MAX_ATTEMPTS; ++$attempt) {
-            // A video render takes minutes and FrankenPHP's max_execution_time
-            // is wall-clock, so re-arm a per-iteration budget (set_time_limit
-            // restarts the counter) instead of being killed mid-render.
-            $this->extendExecutionTime($this->pollIntervalSeconds + self::TIMEOUT_POLL_SECONDS + 30);
+        return $this->putTimeLimitBackAfter(function () use ($body, $cancelCheck, $handle, $options, $progressCallback, $requestId, $startedAt): array {
+            for ($attempt = 1; $attempt <= self::POLL_MAX_ATTEMPTS; ++$attempt) {
+                // A video render takes minutes and FrankenPHP's max_execution_time
+                // is wall-clock, so re-arm a per-iteration budget (set_time_limit
+                // restarts the counter) instead of being killed mid-render.
+                $this->extendExecutionTime($this->pollIntervalSeconds + self::TIMEOUT_POLL_SECONDS + 30);
 
-            if (null !== $cancelCheck && $cancelCheck()) {
-                // xAI has no cancel endpoint — the render (and its cost) keeps
-                // running upstream; we only stop waiting for it.
-                $this->logger->info('xAI: video generation abandoned after cancel request', ['request_id' => $requestId]);
+                if (null !== $cancelCheck && $cancelCheck()) {
+                    // xAI has no cancel endpoint — the render (and its cost) keeps
+                    // running upstream; we only stop waiting for it.
+                    $this->logger->info('xAI: video generation abandoned after cancel request', ['request_id' => $requestId]);
 
-                throw new ProviderCancelledException('xAI video generation cancelled', self::PROVIDER_NAME, ['request_id' => $requestId]);
+                    throw new ProviderCancelledException('xAI video generation cancelled', self::PROVIDER_NAME, ['request_id' => $requestId]);
+                }
+
+                if ($this->pollIntervalSeconds > 0) {
+                    sleep($this->pollIntervalSeconds);
+                }
+
+                $result = $this->pollVideoOperationOnce($handle, $options);
+
+                if (null !== $progressCallback) {
+                    // Same payload shape GoogleProvider and HiggsfieldProvider emit;
+                    // MediaGenerationHandler's callback is typed `array` and reads
+                    // these keys to render the live progress bar.
+                    $progressCallback([
+                        'status' => $result['status'],
+                        'attempt' => $attempt,
+                        'max_attempts' => self::POLL_MAX_ATTEMPTS,
+                        'elapsed_seconds' => time() - $startedAt,
+                        'percent' => $result['percent'],
+                        'request_id' => $requestId,
+                    ]);
+                }
+
+                if (!$result['done']) {
+                    continue;
+                }
+
+                if (null !== $result['error'] || null === $result['videoUri']) {
+                    throw new ProviderException('xAI video generation failed: '.($result['error'] ?? 'no media URL returned'), self::PROVIDER_NAME, ['request_id' => $requestId]);
+                }
+
+                return [[
+                    'url' => $result['videoUri'],
+                    'duration' => (int) $body['duration'],
+                    'resolution' => isset($body['resolution']) && is_string($body['resolution']) ? $body['resolution'] : null,
+                ]];
             }
 
-            if ($this->pollIntervalSeconds > 0) {
-                sleep($this->pollIntervalSeconds);
-            }
-
-            $result = $this->pollVideoOperationOnce($handle, $options);
-
-            if (null !== $progressCallback) {
-                // Same payload shape GoogleProvider and HiggsfieldProvider emit;
-                // MediaGenerationHandler's callback is typed `array` and reads
-                // these keys to render the live progress bar.
-                $progressCallback([
-                    'status' => $result['status'],
-                    'attempt' => $attempt,
-                    'max_attempts' => self::POLL_MAX_ATTEMPTS,
-                    'elapsed_seconds' => time() - $startedAt,
-                    'percent' => $result['percent'],
-                    'request_id' => $requestId,
-                ]);
-            }
-
-            if (!$result['done']) {
-                continue;
-            }
-
-            if (null !== $result['error'] || null === $result['videoUri']) {
-                throw new ProviderException('xAI video generation failed: '.($result['error'] ?? 'no media URL returned'), self::PROVIDER_NAME, ['request_id' => $requestId]);
-            }
-
-            return [[
-                'url' => $result['videoUri'],
-                'duration' => (int) $body['duration'],
-                'resolution' => isset($body['resolution']) && is_string($body['resolution']) ? $body['resolution'] : null,
-            ]];
-        }
-
-        throw new ProviderException(sprintf('xAI video generation timed out after %d seconds', time() - $startedAt), self::PROVIDER_NAME, ['request_id' => $requestId]);
+            throw new ProviderException(sprintf('xAI video generation timed out after %d seconds', time() - $startedAt), self::PROVIDER_NAME, ['request_id' => $requestId]);
+        });
     }
 
     /**

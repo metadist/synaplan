@@ -13,6 +13,7 @@ use App\Service\Auth\SignupBlockedException;
 use App\Service\Auth\SignupDoor;
 use App\Service\Chat\GuestSessionService;
 use App\Service\ModelConfigService;
+use App\Service\Referral\ReferralTracker;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -41,6 +42,7 @@ final readonly class UserLifecycleService
         private AccessRevocation $access,
         private RegistrationConfig $registration,
         private LevelGrantService $levelGrants,
+        private ReferralTracker $referrals,
     ) {
     }
 
@@ -75,13 +77,14 @@ final readonly class UserLifecycleService
         }
 
         $user = $this->createUser($email, $plainPassword, SignupDoor::Email->value, 'WEB', 'NEW', false, $userDetails);
-        if (null === $admission) {
-            return $user;
+        if (null !== $admission) {
+            $this->signupAdmission->apply($user, $admission);
+            if ($admission['code'] instanceof \App\Entity\SignupCode) {
+                $this->signupAdmission->commitCode($user, $admission['code']);
+            }
         }
-        $this->signupAdmission->apply($user, $admission);
-        if ($admission['code'] instanceof \App\Entity\SignupCode) {
-            $this->signupAdmission->commitCode($user, $admission['code']);
-        }
+        // A partner referral of this visit (request field or cookie), when the install reports them.
+        $this->referrals->signedUp($user);
 
         return $user;
     }

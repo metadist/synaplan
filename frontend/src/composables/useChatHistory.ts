@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth'
 import { useChatsStore, isDefaultChatTitle, type Chat as StoreChat } from '../stores/chats'
 import { useChatArchiveStore } from '../stores/chatArchive'
 import { useIncomingStore } from '../stores/incoming'
+import { useProjectChatsStore } from '../stores/projectChats'
 import { useDialog } from './useDialog'
 import { useNotification } from './useNotification'
 import { useDateFormat } from './useDateFormat'
@@ -41,6 +42,23 @@ export function splitPinnedChats<T extends { pinned?: boolean; pinnedAt?: string
     .sort((a, b) => (Date.parse(b.pinnedAt ?? '') || 0) - (Date.parse(a.pinnedAt ?? '') || 0))
   const unpinned = chats.filter((chat) => chat.pinned !== true)
   return { pinned, unpinned }
+}
+
+/**
+ * A chat in a project lives in that project, not in the chat history.
+ * It comes back once it leaves the project.
+ */
+export function withoutProjectChats<T extends { id: number }>(
+  chats: readonly T[],
+  projectIdOfChat: ReadonlyMap<number, string>
+): T[] {
+  return chats.filter((chat) => !projectIdOfChat.has(chat.id))
+}
+
+/** The archive keeps every archived chat, project chats included. */
+function visibleInHistory<T extends { id: number }>(chats: readonly T[]): T[] {
+  if (useChatArchiveStore().viewingArchived) return [...chats]
+  return withoutProjectChats(chats, useProjectChatsStore().projectIdOfChat)
 }
 
 const shareModalOpen = ref(false)
@@ -137,7 +155,7 @@ export function useChatHistory() {
   })
 
   const ownChatList = computed<HistoryChat[]>(() => {
-    return sidebarChats.value
+    return visibleInHistory(sidebarChats.value)
       .filter((chat) => {
         if (chat.widgetSession) return false
         // New Chat stays out of the list until the user has written something,

@@ -52,6 +52,17 @@ final class PayFirstCheckoutTest extends TestCase
         self::assertSame('https://app.example/start?plan=PRO&cancelled=1', $params['cancel_url']);
     }
 
+    public function testAReferralClickIdRidesInTheMetadataOnlyWhenItIsWellFormed(): void
+    {
+        $this->checkout()->start('ada@example.com', 'PRO', '203.0.113.1', 'Rk4jQnU2tV9xLb1A');
+        $this->checkout()->start('ada@example.com', 'PRO', '203.0.113.1', 'not a click id');
+        $this->checkout()->start('ada@example.com', 'PRO', '203.0.113.1');
+
+        self::assertSame('Rk4jQnU2tV9xLb1A', $this->gateway->created[0]['metadata'][PayFirstCheckout::REFERRAL_METADATA]);
+        self::assertArrayNotHasKey(PayFirstCheckout::REFERRAL_METADATA, $this->gateway->created[1]['metadata']);
+        self::assertArrayNotHasKey(PayFirstCheckout::REFERRAL_METADATA, $this->gateway->created[2]['metadata']);
+    }
+
     public function testEachStartGetsItsOwnNonce(): void
     {
         $checkout = $this->checkout();

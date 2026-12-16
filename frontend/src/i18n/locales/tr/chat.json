@@ -902,6 +902,7 @@
       "refused": "Synaplan, {app} içindeki {folder} klasörünü okuyamaz. Hiçbir şey okunmadı.",
       "refusedAnywhere": "Synaplan bunu {app} içinde okuyamaz. Hiçbir şey okunmadı.",
       "refusedHint": "Klasörü {app} içinde açın ve “Synaplan'ın bu klasörü okumasına izin ver” seçeneğini seçin.",
+      "nameFolderHint": "Synaplan şunları okuyabilir: {folders}. Sorunuzda bu klasörlerden birini belirtin.",
       "notFound": "{app} içinde açabileceğiniz {folder} adlı bir klasör yok. Hiçbir şey okunmadı.",
       "notFoundHint": "Klasör adını kontrol edin.",
       "unreachable": "Synaplan {host} adresine ulaşamadı. Hiçbir şey okunmadı.",
@@ -1051,6 +1052,7 @@
     "documentStepUnknownTool": "Bilinmeyen belge eylemi",
     "documentStepInvalidRange": "Bu hücre aralığı geçerli değil",
     "documentStepInvalidCells": "Bu hücreler güncellenemedi",
+    "documentStepEmptyBlock": "Boş bir bölüm eklenmedi",
     "documentStepInvalidSheetName": "Geçerli bir sayfa adı seçin",
     "documentStepSheetExists": "{sheet} adlı bir sayfa zaten var",
     "documentStepWrongKind": "Bu eylem bu dosya türüne uygulanamaz",
@@ -1219,7 +1221,9 @@
     "hidePassage": "Pasajı gizle",
     "openInLibrary": "Kitaplıkta aç",
     "lines": "Satırlar {start}–{end}",
-    "unavailable": "Bu pasaj açılamadı."
+    "unavailable": "Bu pasaj açılamadı.",
+    "showOthers": "1 kaynak daha | {count} kaynak daha",
+    "hideOthers": "Diğer kaynakları gizle"
   },
   "savedPrompts": {
     "title": "Kısayollar",
