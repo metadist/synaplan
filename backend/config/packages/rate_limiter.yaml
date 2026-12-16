@@ -239,3 +239,17 @@ framework:
             limit: 1
             interval: '10 minutes'
             cache_pool: 'cache.rate_limiter'
+        # Content reports. Each report emails the operator inbox, so a cap
+        # keeps one account or one address from flooding it. Signed-in
+        # reports are keyed per user; reports from the public page of a
+        # shared chat (no account needed) per client IP.
+        content_report:
+            policy: 'sliding_window'
+            limit: 30
+            interval: '1 hour'
+            cache_pool: 'cache.rate_limiter'
+        content_report_anon:
+            policy: 'sliding_window'
+            limit: 10
+            interval: '1 hour'
+            cache_pool: 'cache.rate_limiter'

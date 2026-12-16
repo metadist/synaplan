@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Entity\ModerationBlock;
 use App\Entity\User;
 use App\Service\Iam\AccessGate;
 use App\Service\Iam\Exception\ShareNotAllowedException;
 use App\Service\Iam\Exception\UnknownResourceKindException;
 use App\Service\Iam\IamConfig;
 use App\Service\Iam\Permission;
+use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Iam\SharedInbox;
 use App\Service\Iam\ShareService;
+use App\Service\Moderation\ContentBlockedException;
+use App\Service\Moderation\ModerationBlocks;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -30,6 +34,7 @@ final class ShareController extends AbstractController
         private readonly AccessGate $accessGate,
         private readonly SharedInbox $sharedInbox,
         private readonly RateLimiterFactoryInterface $iamSubjectSearchLimiter,
+        private readonly ModerationBlocks $moderationBlocks,
     ) {
     }
 
@@ -48,8 +53,9 @@ final class ShareController extends AbstractController
                 response: 200,
                 description: 'Shares',
                 content: new OA\JsonContent(
-                    required: ['shares'],
+                    required: ['shares', 'shareBlocked'],
                     properties: [
+                        new OA\Property(property: 'shareBlocked', type: 'boolean', example: false, description: 'True when an operator removed this chat from sharing after a report. New grants are refused.'),
                         new OA\Property(
                             property: 'shares',
                             type: 'array',
@@ -98,6 +104,8 @@ final class ShareController extends AbstractController
             'shares' => $this->shareService->serializeShares(
                 $this->shareService->listForResource($kind, $resource),
             ),
+            'shareBlocked' => ConversationKind::KEY === $kind && ctype_digit($resource)
+                && null !== $this->moderationBlocks->find(ModerationBlock::CONTENT_TYPE_CHAT, (int) $resource),
         ]);
     }
 
@@ -149,7 +157,7 @@ final class ShareController extends AbstractController
             ),
             new OA\Response(response: 400, description: 'Invalid input'),
             new OA\Response(response: 401, description: 'Not authenticated'),
-            new OA\Response(response: 403, description: 'Not allowed'),
+            new OA\Response(response: 403, description: 'Not allowed, or the item was removed from sharing after a content report (error content_blocked)'),
             new OA\Response(response: 404, description: 'Feature disabled'),
             new OA\Response(response: 422, description: 'Permission not supported for this item'),
         ]
@@ -174,6 +182,9 @@ final class ShareController extends AbstractController
                 (string) ($request->getClientIp() ?? ''),
             );
         } catch (ShareNotAllowedException $e) {
+            if (ContentBlockedException::CODE === $e->errorCode) {
+                return $this->json(['error' => ContentBlockedException::CODE, 'message' => $e->getMessage()], Response::HTTP_FORBIDDEN);
+            }
             $status = str_contains($e->getMessage(), 'cannot be shared')
                 ? Response::HTTP_UNPROCESSABLE_ENTITY
                 : Response::HTTP_FORBIDDEN;

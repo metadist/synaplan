@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Iam;
 use App\Repository\AgentRepository;
 use App\Repository\ChatRepository;
 use App\Repository\FileRepository;
+use App\Repository\ModerationBlockRepository;
 use App\Repository\PromptRepository;
 use App\Repository\WidgetRepository;
 use App\Service\File\KnowledgeFolderLabels;
@@ -61,7 +62,8 @@ final class ResourceKindRegistryTest extends TestCase
         $kind = new ConversationKind(
             $this->createStub(ChatRepository::class),
             $this->createStub(ConversationFeedbackCleanup::class),
-            new NullLogger()
+            new NullLogger(),
+            $this->createStub(ModerationBlockRepository::class),
         );
 
         self::assertSame('conversation', $kind->key());

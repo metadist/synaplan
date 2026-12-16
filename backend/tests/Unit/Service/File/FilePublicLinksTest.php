@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Entity\FileLink;
 use App\Repository\FileLinkRepository;
 use App\Repository\FileRepository;
+use App\Repository\ModerationBlockRepository;
 use App\Service\File\FilePublicLinks;
 use PHPUnit\Framework\TestCase;
 
@@ -97,7 +98,7 @@ final class FilePublicLinksTest extends TestCase
     public function testWithoutAWebOriginTheAddressIsTheAppOrigin(): void
     {
         $link = new FileLink(5, 7, self::TOKEN, null, time());
-        $service = new FilePublicLinks($this->createStub(FileLinkRepository::class), $this->createStub(FileRepository::class), ' ', 'https://api.example.com/');
+        $service = new FilePublicLinks($this->createStub(FileLinkRepository::class), $this->createStub(FileRepository::class), ' ', 'https://api.example.com/', $this->createStub(ModerationBlockRepository::class));
 
         self::assertSame('https://api.example.com/api/v1/public/files/'.self::TOKEN, $service->url($link));
     }
@@ -115,7 +116,7 @@ final class FilePublicLinksTest extends TestCase
         $files = $this->createStub(FileRepository::class);
         $files->method('find')->willReturn($file);
 
-        return new FilePublicLinks($links, $files, 'https://app.example.com/', 'http://backend');
+        return new FilePublicLinks($links, $files, 'https://app.example.com/', 'http://backend', $this->createStub(ModerationBlockRepository::class));
     }
 
     private function file(int $id, int $owner): File

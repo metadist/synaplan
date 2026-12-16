@@ -55,24 +55,70 @@ class ContentReportRepository extends ServiceEntityRepository
     }
 
     /**
-     * Whether this reporter already has an open report for the same content
-     * (prevents duplicate spam of the operator inbox).
+     * The reporter's open report on the same content, if any.
      */
-    public function existsOpenForContent(int $reporterId, string $contentType, int $contentId): bool
+    public function findOpenByReporter(int $reporterId, string $contentType, int $contentId): ?ContentReport
     {
-        $count = (int) $this->createQueryBuilder('r')
-            ->select('COUNT(r.id)')
-            ->andWhere('r.reporterId = :reporterId')
-            ->andWhere('r.contentType = :contentType')
-            ->andWhere('r.contentId = :contentId')
-            ->andWhere('r.status = :status')
-            ->setParameter('reporterId', $reporterId)
-            ->setParameter('contentType', $contentType)
-            ->setParameter('contentId', $contentId)
-            ->setParameter('status', ContentReport::STATUS_OPEN)
-            ->getQuery()
-            ->getSingleScalarResult();
+        return $this->findOneBy([
+            'reporterId' => $reporterId,
+            'contentType' => $contentType,
+            'contentId' => $contentId,
+            'status' => ContentReport::STATUS_OPEN,
+        ]);
+    }
 
-        return $count > 0;
+    /**
+     * Open reports about shared content that point at the same chat (any of
+     * its messages, or the chat as a whole) or the same file.
+     *
+     * @return list<ContentReport>
+     */
+    public function findOpenSharedFor(?int $chatId, ?int $fileId): array
+    {
+        $qb = $this->createQueryBuilder('r')
+            ->andWhere('r.status = :open')
+            ->andWhere('r.kind = :shared')
+            ->setParameter('open', ContentReport::STATUS_OPEN)
+            ->setParameter('shared', ContentReport::KIND_SHARED_CONTENT);
+        if (null !== $chatId) {
+            $qb->andWhere('r.chatId = :chat')->setParameter('chat', $chatId);
+        } elseif (null !== $fileId) {
+            $qb->andWhere('r.contentType = :file AND r.contentId = :id')
+                ->setParameter('file', ContentReport::CONTENT_TYPE_FILE)
+                ->setParameter('id', $fileId);
+        } else {
+            return [];
+        }
+
+        /** @var list<ContentReport> $rows */
+        $rows = $qb->getQuery()->getResult();
+
+        return $rows;
+    }
+
+    /**
+     * Account deletion. Reports that copy the person's content go: reports on
+     * content they own, and their feedback on answers in their own chats.
+     * A report they filed on someone else's content stays open for review,
+     * as a report without a reporter.
+     */
+    public function eraseForUser(int $userId): void
+    {
+        $this->createQueryBuilder('r')
+            ->delete()
+            ->where('r.reportedUserId = :user OR (r.reporterId = :user AND r.kind = :feedback)')
+            ->setParameter('user', $userId)
+            ->setParameter('feedback', ContentReport::KIND_AI_OUTPUT)
+            ->getQuery()
+            ->execute();
+
+        $this->createQueryBuilder('r')
+            ->update()
+            ->set('r.reporterId', ':anonymous')
+            ->where('r.reporterId = :user')
+            ->setParameter('anonymous', ContentReport::ANONYMOUS_REPORTER)
+            ->setParameter('user', $userId)
+            ->getQuery()
+            ->execute();
     }
 }

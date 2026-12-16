@@ -381,6 +381,10 @@
             <a :href="config.branding.termsUrl" target="_blank" class="hover:underline">{{
               $t('shared.terms')
             }}</a>
+            <template v-if="token && chat && !error">
+              ·
+              <SharedChatReport :token="token" />
+            </template>
           </p>
         </div>
       </footer>
@@ -403,6 +407,7 @@ import KnowledgeSources from '@/components/chat/KnowledgeSources.vue'
 import SharedAnswerPending from '@/components/chat/SharedAnswerPending.vue'
 import { useSharedAnswerPoll } from '@/composables/useSharedAnswerPoll'
 import BrandAttribution from '../components/BrandAttribution.vue'
+import SharedChatReport from '@/components/chat/SharedChatReport.vue'
 import { GetSharedChatRagChunkResponseSchema } from '@/generated/api-schemas'
 import type { RagSourceRef } from '@/stores/history'
 import {

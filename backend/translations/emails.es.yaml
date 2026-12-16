@@ -93,3 +93,34 @@ email:
     button: 'Continuar'
     or_copy: 'O copia este enlace en tu navegador:'
     not_you: 'Si no lo has pedido, ignora este correo; nadie puede abrir una cuenta sin el enlace.'
+
+  moderation:
+    no_note: 'Sin más comentarios.'
+    item:
+      chat: 'tu chat «%name%»'
+      chat_untitled: 'uno de tus chats'
+      file: 'tu archivo «%name%»'
+      file_untitled: 'uno de tus archivos'
+    reasons:
+      spam: 'Spam o engañoso'
+      harassment: 'Acoso o intimidación'
+      hate_speech: 'Discurso de odio'
+      violence: 'Violencia o amenazas'
+      sexual_content: 'Contenido sexual'
+      csae: 'Abuso o explotación sexual infantil'
+      illegal: 'Actividad ilegal'
+      other: 'Otro motivo'
+      inaccurate: 'Información falsa o inventada'
+      harmful_advice: 'Consejo dañino'
+    reporter_removed:
+      subject: 'Tu denuncia #%id%: el contenido se ha retirado'
+      body: "Gracias por tu denuncia #%id% (%reason%).\n\nHemos revisado el contenido y lo hemos dejado de compartir. Ya no se puede abrir por enlace ni lo ven las personas con quienes se compartió, y su propietario no puede volver a compartirlo.\n\n%brand%"
+    reporter_dismissed:
+      subject: 'Tu denuncia #%id%: no hemos encontrado ninguna infracción'
+      body: "Gracias por tu denuncia #%id% (%reason%).\n\nHemos revisado el contenido y no infringe nuestras condiciones ni la ley, así que se queda como está. Si tienes más información, responde a este correo.\n\n%brand%"
+    owner_removed:
+      subject: 'Hemos dejado de compartir tu contenido'
+      body: "Tras una denuncia, hemos revisado %item% y lo hemos dejado de compartir.\n\n**Motivo:** %reason%\n\n**Nota de nuestro equipo:** %note%\n\nQué significa:\n\n- El enlace público ya no funciona, y las personas y grupos con quienes se compartió ya no lo ven.\n- No puedes volver a compartirlo ni crear un enlace nuevo.\n- El contenido sigue siendo tuyo y se queda en tu cuenta.\n\nSi crees que es un error, responde a este correo y explícanos por qué. Una persona lo revisará de nuevo.\n\n%brand%"
+    owner_restored:
+      subject: 'Puedes volver a compartir tu contenido'
+      body: "Hemos revisado de nuevo nuestra decisión sobre %item%. Puedes volver a compartirlo.\n\nNo se ha vuelto a compartir nada automáticamente: compártelo desde la aplicación si quieres.\n\n%brand%"

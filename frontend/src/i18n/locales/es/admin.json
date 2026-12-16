@@ -366,11 +366,10 @@
     },
     "moderation": {
       "title": "Moderación de contenido",
-      "description": "Revisa el contenido reportado y, si es necesario, suspende o bloquea la cuenta infractora.",
+      "description": "Revisa reportes sobre respuestas de IA y sobre chats y archivos compartidos. Retira el contenido compartido que infrinja la ley o los términos; quien reporta y el propietario reciben un correo.",
       "empty": "Ningún reporte coincide con este filtro.",
       "loadError": "No se pudieron cargar los reportes",
       "updateError": "Error al actualizar",
-      "reportUpdated": "Reporte actualizado",
       "userStatusUpdated": "Estado de la cuenta actualizado",
       "unresolvedUser": "Autor no identificado",
       "totalCount": "{count} reportes",
@@ -385,12 +384,7 @@
         "dismissed": "Descartados"
       },
       "col": {
-        "reason": "Motivo",
-        "content": "Contenido",
-        "reportedUser": "Usuario reportado",
-        "created": "Reportado",
-        "status": "Estado",
-        "actions": "Acciones"
+        "content": "Contenido"
       },
       "reportStatus": {
         "open": "Abierto",
@@ -415,7 +409,52 @@
         "active": {
           "title": "¿Reactivar la cuenta?",
           "message": "¿Reactivar a {user}? Podrá iniciar sesión y usar la plataforma de nuevo."
+        },
+        "remove": {
+          "title": "¿Retirar el contenido?",
+          "message": "Los enlaces y accesos terminan al instante y el propietario no puede volver a compartir este contenido hasta que lo restaures. El propietario y quienes reportaron reciben un correo."
+        },
+        "dismiss": {
+          "title": "¿Desestimar el reporte?",
+          "message": "El contenido sigue compartido. Quien reportó con correo recibe la decisión."
+        },
+        "dismissAi": {
+          "message": "Cierra el reporte. No se envía ningún correo y la respuesta sigue en el chat."
+        },
+        "restore": {
+          "title": "¿Restaurar el uso compartido?",
+          "message": "El propietario puede volver a compartir este contenido. Los enlaces antiguos siguen sin funcionar. El propietario recibe un correo."
         }
+      },
+      "kind": {
+        "ai_output": "Respuesta de IA",
+        "shared_content": "Contenido compartido"
+      },
+      "blocked": "Retirado",
+      "reporter": "Quien reporta",
+      "visitor": "Visitante sin cuenta",
+      "owner": "Propietario",
+      "snapshot": "Contenido reportado",
+      "note": "Nota",
+      "notePlaceholder": "Nota opcional. Se incluye en el correo.",
+      "notePlaceholderInternal": "Nota opcional. Se queda en el reporte.",
+      "notified": "Notificado {at}",
+      "content": {
+        "message": "Mensaje #{id} en el chat #{chat}",
+        "chat": "Chat #{id}",
+        "file": "Archivo #{id}"
+      },
+      "actions": {
+        "remove": "Retirar",
+        "dismiss": "Desestimar",
+        "review": "Marcar como revisado",
+        "restore": "Restaurar"
+      },
+      "done": {
+        "remove": "Contenido retirado",
+        "dismiss": "Reporte desestimado",
+        "review": "Reporte marcado como revisado",
+        "restore": "Uso compartido restaurado"
       }
     },
     "config": {
