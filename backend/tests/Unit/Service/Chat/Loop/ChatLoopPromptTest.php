@@ -101,6 +101,20 @@ final class ChatLoopPromptTest extends TestCase
         self::assertStringContainsString('never a number before the step that computes it', $rules, 'the answer stated a wrong total before its own working');
     }
 
+    public function testARunNamesTheTurnsLanguageAndFallsBackToThePersonsMessage(): void
+    {
+        self::assertStringContainsString('the person writes in German.', ChatLoopPrompt::language('de'));
+        self::assertStringContainsString('the person writes in German.', ChatLoopPrompt::language('de-DE'));
+        self::assertStringContainsString('the person writes in English.', $this->system('You help.'));
+
+        foreach (['auto', '', 'xx'] as $unknown) {
+            $line = ChatLoopPrompt::language($unknown);
+            self::assertStringContainsString('in the language of their own latest message', $line, 'a code without a name is never written as a language');
+            self::assertStringNotContainsString('writes in', $line);
+            self::assertStringEndsWith(ChatLoopPrompt::NOTES_ARE_NOT_THE_PERSON, $line);
+        }
+    }
+
     private function system(string $base): string
     {
         $state = new ChatRunState('run-1', 7, 9, null, 'anthropic', 'm', 'en', $base, [], 1);

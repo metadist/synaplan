@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Chat\Loop;
 
+use App\Service\Chat\Loop\ChatLoopPrompt;
 use App\Service\Chat\Loop\ChatLoopTools;
 use App\Service\Chat\Loop\ChatRunCostGuard;
 use App\Service\Chat\Loop\ChatRunEnd;
@@ -248,6 +249,29 @@ final class ChatRunGuardsTest extends ChatLoopCase
         foreach ($this->stored($state->runId)->messages as $message) {
             self::assertStringNotContainsString('left of the monthly budget', (string) $message['content']);
         }
+    }
+
+    /**
+     * The chat prompt answers in the language of the latest user message. From
+     * the second call on that is the English budget line, and runs with a tool
+     * answered a German question in English and replied to the line ("No
+     * further steps are needed.").
+     */
+    public function testACallAfterAToolKeepsThePersonsLanguageAboveTheEnglishBudgetLine(): void
+    {
+        $model = $this->model(new ScriptedChatRunModel($this->search('a'), ScriptedChatRunModel::says('Fertig.')));
+        $state = $this->open('Was hat sich im Release geändert?');
+        $this->leftThisMonth(200_000, $state);
+
+        $this->drain();
+
+        $messages = $model->calls[1]['messages'];
+        self::assertStringContainsString('left of the monthly budget', (string) $messages[\count($messages) - 1]['content'], 'the budget line is still the last message');
+        $system = (string) $messages[0]['content'];
+        self::assertSame('system', $messages[0]['role']);
+        self::assertStringContainsString('the person writes in German. Write your final answer and every question for the person in German', $system);
+        self::assertStringContainsString(ChatLoopPrompt::NOTES_ARE_NOT_THE_PERSON, $system);
+        self::assertStringEndsWith(ChatLoopPrompt::language('de'), $system, 'nothing after it in a chat without a project');
     }
 
     public function testAPlanWithoutAMonthlyBudgetGetsNoBudgetLine(): void

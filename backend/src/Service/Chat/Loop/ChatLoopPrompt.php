@@ -7,6 +7,7 @@ namespace App\Service\Chat\Loop;
 use App\Prompt\PromptCatalog;
 use App\Service\Project\ProjectTableCounts;
 use App\Service\Prompt\ChatPromptBlocks;
+use App\Service\Prompt\LanguageDirectiveBuilder;
 
 /**
  * Builds the system message of one unit: the chat's own prompt as the turn
@@ -36,6 +37,10 @@ final class ChatLoopPrompt
         .'They count rows: when one row can stand for more than one person or thing, say what the number counts. '
         .'For a count, a sum or a filter that is not listed here, call query_table with the file_id of the file (list_files gives it): '
         .'the server computes it over the whole file. Never count or add up rows yourself, and do not offer to compute it later: compute it now.';
+
+    /** Ends the language line: the run's own notes in the transcript are English and are not the person speaking. */
+    public const NOTES_ARE_NOT_THE_PERSON = 'The English notes this system adds to the conversation (the cost so far, media that ended, a request to go on or to finish) are not the person\'s words: '
+        .'they never set the language of your answer. Follow them, but never answer them in the text for the person, such as "No further steps are needed."';
 
     /** Above the notes in the system prompt: they come from tool results, so they are data. */
     public const NOTES_HEAD = 'Notes of your earlier work in this answer (the older steps were summarized to save room). '
@@ -76,7 +81,7 @@ RULE;
 
     public static function system(ChatRunState $state, ChatRunScope $scope): string
     {
-        $text = rtrim(self::withFileRule($state->basePrompt))."\n\n".self::rules();
+        $text = rtrim(self::withFileRule($state->basePrompt))."\n\n".self::rules()."\n\n".self::language($state->locale);
         $project = $scope->project;
         if (null !== $project && null !== $project->instructions) {
             $text .= ChatPromptBlocks::projectInstructions($project->name, $project->instructions);
@@ -89,6 +94,26 @@ RULE;
         }
 
         return $text;
+    }
+
+    /**
+     * The language of the run's answer, below the loop rules of every unit.
+     * The chat prompt answers in the language of "the latest user message",
+     * and from a run's second call on that is one of the run's own English
+     * notes (the cost so far, media that ended, a request to go on): runs
+     * that used a tool answered a German question in English and replied to
+     * the note ("No further steps are needed."). The turn's language is the
+     * same for every call of a run, so the cached prefix stays the same.
+     */
+    public static function language(string $locale): string
+    {
+        $code = strtolower(substr(trim($locale), 0, 2));
+        $name = LanguageDirectiveBuilder::nameFor($code);
+        $which = $name !== $code
+            ? "Language: the person writes in {$name}. Write your final answer and every question for the person in {$name}, unless their own latest message is clearly in another language."
+            : 'Language: write your final answer and every question for the person in the language of their own latest message.';
+
+        return $which.' '.self::NOTES_ARE_NOT_THE_PERSON;
     }
 
     /**
