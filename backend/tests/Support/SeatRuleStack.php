@@ -23,10 +23,14 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * The rule is stored as on for the length of a test and set back
  * afterwards. The models are three chat rows and an embedding row this
- * trait writes, priced for the three classes, and whatever row a test
- * adds; the catalog of the test database is not asked. Every row belongs
- * to the test provider, which answers inside the process, so no request
- * leaves it. Accounts, widgets and rows are deleted again.
+ * trait writes, and whatever row a test adds; the catalog of the test
+ * database is not asked. Every row belongs to the test provider, which
+ * answers inside the process, so no request leaves it. The test provider
+ * is the one frontier service, and the chat rows `edu` and `core` are
+ * assigned to EDU and CORE; `pro` is not assigned, so it is for PRO only.
+ * {@see assign()} gives a row a plan. The rows are priced cheapest first
+ * (`edu`, `core`, `pro`), for the paths that look for the cheapest model.
+ * Accounts, widgets and rows are deleted again.
  *
  * A test class calls {@see switchTheSeatRuleOn()} in `setUp()` and
  * {@see putEverythingBack()} in `tearDown()`.
@@ -36,10 +40,8 @@ trait SeatRuleStack
     /** @var list<BillingSetting> the settings a test may store; each is set back afterwards */
     private const SEAT_SETTINGS = [
         BillingSetting::SEAT_MODEL_RULES,
-        BillingSetting::SEAT_MODEL_CLASSES,
-        BillingSetting::MODEL_CLASS_OVERRIDES,
-        BillingSetting::FRONTIER_MIN_OUT_USD,
-        BillingSetting::BASIC_MAX_OUT_USD,
+        BillingSetting::FRONTIER_SERVICES,
+        BillingSetting::PLAN_MODELS,
         BillingSetting::SEAT_DEFAULT_CHAT,
     ];
 
@@ -60,11 +62,14 @@ trait SeatRuleStack
     /** @var list<int> */
     private array $widgetIds = [];
 
-    /** @var array<string, int> class or kind → row id */
+    /** @var array<string, int> row name → row id */
     private array $rowIds = [];
 
-    /** @var array<string, string> class or kind → the id a client sends as `model` */
+    /** @var array<string, string> row name → the id a client sends as `model` */
     private array $rowNames = [];
+
+    /** @var array<string, string> catalog key → plan, as stored in the plan setting */
+    private array $plans = [];
 
     private function switchTheSeatRuleOn(): void
     {
@@ -77,14 +82,17 @@ trait SeatRuleStack
             $this->store($setting, null);
         }
 
-        $this->addRow('basic', 'chat', 0.5);
-        $this->addRow('regular', 'chat', 5.0);
-        $this->addRow('frontier', 'chat', 25.0);
-        // An embedding row priced like a frontier model: the rule leaves its tag alone.
+        $this->addRow('edu', 'chat', 0.5);
+        $this->addRow('core', 'chat', 5.0);
+        $this->addRow('pro', 'chat', 25.0);
+        // An embedding row dearer than every chat row: the rule leaves its tag alone.
         $this->addRow('embedding', 'vectorize', 60.0);
 
         $this->store(BillingSetting::SEAT_MODEL_RULES, 'true');
-        $this->store(BillingSetting::SEAT_DEFAULT_CHAT, (string) json_encode(['EDU' => 'test:'.$this->rowNames['basic'].':chat']));
+        $this->store(BillingSetting::FRONTIER_SERVICES, 'test');
+        $this->assign('edu', 'EDU');
+        $this->assign('core', 'CORE');
+        $this->store(BillingSetting::SEAT_DEFAULT_CHAT, (string) json_encode(['EDU' => 'test:'.$this->rowNames['edu'].':chat']));
         $this->em()->clear();
     }
 
@@ -201,6 +209,13 @@ trait SeatRuleStack
         $this->em()->flush();
         $this->rowIds[$name] = (int) $model->getId();
         $this->rowNames[$name] = $model->getProviderId();
+    }
+
+    /** Stores the lowest plan of a row's model: `EDU`, `CORE`, `PRO` or `NONE`. */
+    private function assign(string $name, string $plan): void
+    {
+        $this->plans['test:'.strtolower($this->rowNames[$name])] = $plan;
+        $this->store(BillingSetting::PLAN_MODELS, (string) json_encode($this->plans, \JSON_UNESCAPED_SLASHES));
     }
 
     private function row(string $name): Model

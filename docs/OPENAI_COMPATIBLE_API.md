@@ -191,7 +191,7 @@ Your configured default model is never refused, even when an admin locked
 it outside the allowed-models list: naming it runs the same model as leaving
 `model` out.
 
-On an installation that limits its seats to model classes
+On an installation that limits its seats to the models of their plan
 (`BILLING/SEAT_MODEL_RULES`, see
 [Configuration](CONFIGURATION.md#seats-and-billing-billing)), a chat or
 vision model your plan does not include answers `403` `model_not_in_plan`

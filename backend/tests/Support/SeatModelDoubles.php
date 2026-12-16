@@ -26,22 +26,52 @@ use Symfony\Component\Clock\MockClock;
  * accounts the test names, for tests of the rule and of the code that asks
  * it. The models are rows a test builds itself: the live catalog changes
  * every week.
+ *
+ * Unless a test stores its own, the frontier services are `lab` and
+ * `house`, and the plans of the lab's models are: {@see EDU_MODEL} for EDU,
+ * {@see CORE_MODEL} for CORE, {@see NO_PLAN_MODEL} for no plan. Every other
+ * model of `lab` or `house`, {@see PRO_MODEL} among them, is not assigned
+ * and so for PRO only. A model of any other service ({@see OPEN_SERVICE})
+ * is open to every plan.
  */
 trait SeatModelDoubles
 {
     use BillingSettingsDoubles;
 
+    /** The frontier service of the rows a test builds. */
+    public const LAB = 'lab';
+
+    /** A service that is not a frontier service: its models are open to every plan. */
+    public const OPEN_SERVICE = 'open';
+
+    public const EDU_MODEL = 'edu-model';
+
+    public const CORE_MODEL = 'core-model';
+
+    /** Not named in the plan setting, so for PRO only. */
+    public const PRO_MODEL = 'pro-model';
+
+    public const NO_PLAN_MODEL = 'offered-to-none';
+
+    /** The plans of the lab's models, as the doubles store them unless a test stores its own. */
+    public const LAB_PLANS = '{"lab:edu-model":"EDU","lab:core-model":"CORE","lab:offered-to-none":"NONE"}';
+
     /**
-     * The settings of the rule. The switch is stored as on unless the test
-     * stores or pins it itself. The clock stands still unless the test
-     * hands in one it moves.
+     * The settings of the rule. The switch is stored as on, and the
+     * frontier services and the plans of the lab's models as the class
+     * comment says, unless the test stores or pins them itself. The clock
+     * stands still unless the test hands in one it moves.
      *
      * @param array<string, string> $env    variable name → text
      * @param array<string, string> $stored BCONFIG setting name → text
      */
     private function seatModelRules(array $env = [], array $stored = [], bool $billing = true, ?LoggerInterface $logger = null, ?ClockInterface $clock = null): SeatModelRules
     {
-        $stored += [BillingSetting::SEAT_MODEL_RULES->value => 'true'];
+        $stored += [
+            BillingSetting::SEAT_MODEL_RULES->value => 'true',
+            BillingSetting::FRONTIER_SERVICES->value => self::LAB.',house',
+            BillingSetting::PLAN_MODELS->value => self::LAB_PLANS,
+        ];
         $logger ??= new NullLogger();
 
         return new SeatModelRules(
@@ -96,8 +126,12 @@ trait SeatModelDoubles
         return (new User())->setUserLevel($level);
     }
 
-    /** A model row with an output price, as the catalog stores one. */
-    private static function modelRow(string $providerId, float $priceOut, string $tag = 'chat', string $outUnit = 'per1M', string $service = 'test'): Model
+    /**
+     * A model row as the catalog stores one, of the lab unless the test
+     * names another service. The price matters only where the cheapest
+     * model is looked for; the plan of a model does not depend on it.
+     */
+    private static function modelRow(string $providerId, string $tag = 'chat', string $service = self::LAB, float $priceOut = 1.0): Model
     {
         return (new Model())
             ->setService($service)
@@ -108,6 +142,6 @@ trait SeatModelDoubles
             ->setActive(1)
             ->setPriceIn(0.0)
             ->setPriceOut($priceOut)
-            ->setOutUnit($outUnit);
+            ->setOutUnit('per1M');
     }
 }

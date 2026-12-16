@@ -71,9 +71,9 @@ function listed(id: string, price: number, stripePriceId: string | null = `price
   return { id, name: id, price, currency: 'EUR', stripePriceId }
 }
 
-/** A seat as the plans API describes it: its usage a month and the model classes it reaches. */
-function seatWith(id: string, price: number, includedBudget: number, modelClasses: string[]) {
-  return { ...listed(id, price), seat: true, includedBudget, modelClasses }
+/** A seat as the plans API describes it: its usage a month and the frontier models it reaches. */
+function seatWith(id: string, price: number, includedBudget: number, frontierModels: string[]) {
+  return { ...listed(id, price), seat: true, includedBudget, frontierModels }
 }
 
 const SEATS = [listed('EDU', 10), listed('CORE', 30), listed('PRO', 50)]
@@ -159,9 +159,15 @@ describe('Start page', () => {
     current.route.query = {}
     getPlans.mockResolvedValue({
       plans: [
-        seatWith('EDU', 10, 3, ['basic']),
-        seatWith('CORE', 30, 10, ['basic', 'regular']),
-        seatWith('PRO', 50, 20, ['basic', 'regular', 'frontier']),
+        seatWith('EDU', 10, 3, ['GPT-6 Luna']),
+        seatWith('CORE', 30, 10, ['GPT-6.2 Sol', 'Claude Sonnet 5.5', 'GPT-6 Luna']),
+        seatWith('PRO', 50, 20, [
+          'Claude Opus 5.5',
+          'GPT-6.3 Astra',
+          'GPT-6.2 Sol',
+          'Claude Sonnet 5.5',
+          'GPT-6 Luna',
+        ]),
       ],
     })
     const page = mountStart()
@@ -172,16 +178,21 @@ describe('Start page', () => {
         .get(`[data-testid="plan-${id}"]`)
         .findAll('[data-testid="plan-line"]')
         .map((line) => line.text())
-    expect(lines('EDU')).toEqual(['€3.00 of usage included every month', 'Everyday models'])
+    expect(lines('EDU')).toEqual([
+      '€3.00 of usage included every month',
+      'Frontier models: GPT-6 Luna',
+    ])
     expect(lines('CORE')).toEqual([
       '€10.00 of usage included every month',
-      'Adds the strong all-rounders',
+      'Frontier models: GPT-6.2 Sol, Claude Sonnet 5.5, and GPT-6 Luna',
     ])
     expect(lines('PRO')).toEqual([
       '€20.00 of usage included every month',
-      'Adds the frontier models',
+      'Frontier models: Claude Opus 5.5, GPT-6.3 Astra, GPT-6.2 Sol, and 2 more',
     ])
-    expect(page.text()).toContain('Every plan: chat, API keys and the apps for iPhone and Android.')
+    expect(page.text()).toContain(
+      'Every plan: open models such as Mistral, Qwen and DeepSeek, chat, API keys and the apps for iPhone and Android.'
+    )
   })
 
   it('keeps the code as the name when the plan list does not come', async () => {

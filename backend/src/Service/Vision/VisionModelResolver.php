@@ -35,7 +35,7 @@ final readonly class VisionModelResolver
      *      preserves, and those never receive newly-shipped feature flags.
      *   2. The global catalog fallback (highest-quality selectable vision chat
      *      model) — used only when the account has no usable configured model.
-     *      For an account on a seat with model classes it is the first such
+     *      For an account on a seat it is the first such
      *      model the seat reaches, and none when it reaches none.
      */
     public function resolve(?int $userId): ?Model

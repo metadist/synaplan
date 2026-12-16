@@ -15,10 +15,13 @@
  * where the install reloads automatically and the seat has an included
  * amount to use up: a seat without a usage limit never reloads.
  *
- * The model line follows the answer of the plans API as well: `modelClasses`
- * lists the classes of model the seat may use on this install. Where the
- * install holds no seat to a class the answer says nothing, and the card
- * prints no model line: every seat reaches the same models there.
+ * The model line follows the answer of the plans API as well:
+ * `frontierModels` names the frontier models the seat reaches on this
+ * install, most capable first. Every seat reaches the open models of the
+ * other providers, which the line under the cards says once. A card names
+ * the first few frontier models and counts the rest. Where the install
+ * holds no seat to its models the answer says nothing, and the card prints
+ * no model line: every seat reaches the same models there.
  *
  * Legacy Pro, Team and Business keep their lines for the installs that sell
  * them. Their usage factors mirror the cost budgets of the reference
@@ -47,17 +50,8 @@ interface PlanBenefit {
   params?: Record<string, number>
 }
 
-type ModelClass = NonNullable<SubscriptionPlan['modelClasses']>[number]
-
-/**
- * The line that says which models a seat reaches, by the highest class the
- * seat may use, highest first. Each line adds to the one below it.
- */
-const MODEL_LINES: readonly [ModelClass, string][] = [
-  ['frontier', 'frontierModels'],
-  ['regular', 'allRounderModels'],
-  ['basic', 'everydayModels'],
-]
+/** How many frontier models a card names before it counts the rest. */
+const NAMED_FRONTIER_MODELS = 3
 
 /**
  * The plans that are not seats spell out what they include. Team says no
@@ -93,7 +87,7 @@ const FIXED_PLAN_BENEFITS: Record<string, PlanBenefit[]> = {
  * finds out once whether a seat reloads itself on this install.
  */
 export function usePlanBenefits() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const authStore = useAuthStore()
 
   /** True once the server has said this install reloads a seat automatically. */
@@ -118,13 +112,22 @@ export function usePlanBenefits() {
   }
 
   /**
-   * The model line of a seat, or null where the plans answer names no class
-   * for it: the install does not hold the seats to classes then.
+   * The model line of a seat: its strongest frontier models by name and how
+   * many more it has, joined the way the language lists things. Null where
+   * the plans answer names none: the install does not hold the seats to
+   * their models then.
    */
   function modelLine(plan: SubscriptionPlan): string | null {
-    const classes = plan.modelClasses ?? []
-    const key = MODEL_LINES.find(([modelClass]) => classes.includes(modelClass))?.[1]
-    return key ? line(key) : null
+    const names = plan.frontierModels
+    if (!names) return null
+    if (names.length === 0) return line('openModelsOnly')
+    const shown = names.slice(0, NAMED_FRONTIER_MODELS)
+    const rest = names.length - shown.length
+    const parts = rest > 0 ? [...shown, line('moreModels', { count: rest })] : shown
+    const models = new Intl.ListFormat(locale.value, { style: 'long', type: 'conjunction' }).format(
+      parts
+    )
+    return line('frontierModelsNamed', { models })
   }
 
   /** The usage line of a seat. 0 is "no usage limit" and null "no plan row yet": neither is an amount to name. */

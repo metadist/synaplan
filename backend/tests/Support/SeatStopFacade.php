@@ -36,7 +36,9 @@ use Symfony\Contracts\Cache\CacheInterface;
  * chat provider of the test that counts its calls.
  *
  * The provider is called `house` and answers with `house-model` when a call
- * names none. Nothing leaves the process. A test reads how often the
+ * names none. `house` is a frontier service in the settings of
+ * {@see SeatModelDoubles}, so `house-model` is for PRO only unless the
+ * test stores a plan for it. Nothing leaves the process. A test reads how often the
  * provider was called from {@see $providerCalls}, how each call ended from
  * {@see $outcomes}, and how often a usage row was asked for from
  * {@see $usageRecords}.
@@ -61,7 +63,7 @@ trait SeatStopFacade
     private int $usageRecords = 0;
 
     /**
-     * @param array<string, float> $chatRows `provider:model` → output price of its chat row
+     * @param list<string> $chatRows `provider:model` of each model the catalog has a chat row for
      */
     private function facadeWithTheSeatStop(SeatModelPolicy $policy, array $chatRows = [], ?LoggerInterface $logger = null, ?ModelRepository $catalog = null): AiFacade
     {
@@ -102,16 +104,16 @@ trait SeatStopFacade
     }
 
     /**
-     * @param array<string, float> $chatRows
+     * @param list<string> $chatRows
      */
     private function chatCatalog(array $chatRows): ModelRepository
     {
         $byId = [];
         $ids = [];
-        foreach ($chatRows as $key => $priceOut) {
+        foreach ($chatRows as $key) {
             [$service, $providerId] = explode(':', $key, 2);
             $id = count($byId) + 1;
-            $byId[$id] = self::modelRow($providerId, $priceOut, 'chat', 'per1M', $service);
+            $byId[$id] = self::modelRow($providerId, 'chat', $service);
             $ids[$key] = $id;
         }
         $catalog = $this->createStub(ModelRepository::class);

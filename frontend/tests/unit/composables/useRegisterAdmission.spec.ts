@@ -39,7 +39,7 @@ describe('useRegisterAdmission', () => {
           price: 10,
           currency: 'EUR',
           includedBudget: 3,
-          modelClasses: ['basic'],
+          frontierModels: ['GPT-6 Luna'],
           features: [],
         },
       ],
@@ -62,9 +62,7 @@ describe('useRegisterAdmission', () => {
 
     try {
       expect(admission?.admissionPlans.value[0]?.price).toContain('/ Monat')
-      expect(admission?.admissionPlans.value[0]?.lines[1]).toBe(
-        i18n.global.t('subscription.features.everydayModels')
-      )
+      expect(admission?.admissionPlans.value[0]?.lines[1]).toBe('Frontier-Modelle: GPT-6 Luna')
     } finally {
       i18n.global.locale.value = 'en'
     }

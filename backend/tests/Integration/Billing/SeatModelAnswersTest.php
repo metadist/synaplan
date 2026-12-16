@@ -22,8 +22,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * What an account on a seat with model classes is told and what it may
- * store, where the answer names a model: the model of a task prompt, the
+ * What an account on a seat is told and what it may store, where the
+ * answer names a model: the model of a task prompt, the
  * answer of "apply the recommended models", and the call of a step that
  * found no model at all.
  *
@@ -46,7 +46,7 @@ final class SeatModelAnswersTest extends WebTestCase
     {
         $this->switchTheSeatRuleOn();
         foreach (['CHAT', 'ANALYZE', 'SORT'] as $capability) {
-            $this->setGlobalDefault($capability, $this->rowIds['basic']);
+            $this->setGlobalDefault($capability, $this->rowIds['edu']);
         }
     }
 
@@ -64,46 +64,46 @@ final class SeatModelAnswersTest extends WebTestCase
         $edu = $this->account('EDU');
         $this->authenticateClient($this->client, $edu['user']);
 
-        foreach (['regular', 'frontier'] as $class) {
-            $body = $this->sendJson('POST', '/api/v1/prompts', $this->prompt('seat-'.$class, $this->rowIds[$class]));
+        foreach (['core', 'pro'] as $name) {
+            $body = $this->sendJson('POST', '/api/v1/prompts', $this->prompt('seat-'.$name, $this->rowIds[$name]));
 
-            self::assertSame(Response::HTTP_FORBIDDEN, $this->httpStatus(), $class);
+            self::assertSame(Response::HTTP_FORBIDDEN, $this->httpStatus(), $name);
             self::assertSame('model_not_in_plan', $body['code']);
             self::assertStringContainsString(self::REFUSAL, $body['error']);
         }
         self::assertSame([], $this->storedModels($edu['id']), 'no prompt was stored');
 
-        // A model the seat reaches is stored, and so is a row without a class: what the prompt is used for decides that later.
-        $created = $this->sendJson('POST', '/api/v1/prompts', $this->prompt('seat-basic', $this->rowIds['basic']));
+        // A model the seat reaches is stored, and so is a row without a plan: what the prompt is used for decides that later.
+        $created = $this->sendJson('POST', '/api/v1/prompts', $this->prompt('seat-edu', $this->rowIds['edu']));
         self::assertSame(Response::HTTP_CREATED, $this->httpStatus(), (string) json_encode($created));
         $this->sendJson('POST', '/api/v1/prompts', $this->prompt('seat-embedding', $this->rowIds['embedding']));
-        self::assertNotSame(Response::HTTP_FORBIDDEN, $this->httpStatus(), 'a row without a class is not refused by the seat');
+        self::assertNotSame(Response::HTTP_FORBIDDEN, $this->httpStatus(), 'a row without a plan is not refused by the seat');
 
         // The same on an update: the stored model stays.
         $promptId = (int) $created['prompt']['id'];
-        $body = $this->sendJson('PUT', '/api/v1/prompts/'.$promptId, ['metadata' => ['aiModel' => $this->rowIds['frontier']]]);
+        $body = $this->sendJson('PUT', '/api/v1/prompts/'.$promptId, ['metadata' => ['aiModel' => $this->rowIds['pro']]]);
         self::assertSame(Response::HTTP_FORBIDDEN, $this->httpStatus());
         self::assertSame('model_not_in_plan', $body['code']);
         self::assertStringContainsString(self::REFUSAL, $body['error']);
-        self::assertSame((string) $this->rowIds['basic'], $this->storedModels($edu['id'])['seat-basic']);
+        self::assertSame((string) $this->rowIds['edu'], $this->storedModels($edu['id'])['seat-edu']);
 
         // And through the old API of the widget plugin.
-        $body = $this->sendJson('POST', '/api.php?action=promptUpdate', ['topic' => 'seat-basic', 'aiModel' => $this->rowIds['frontier']]);
+        $body = $this->sendJson('POST', '/api.php?action=promptUpdate', ['topic' => 'seat-edu', 'aiModel' => $this->rowIds['pro']]);
         self::assertSame(Response::HTTP_FORBIDDEN, $this->httpStatus(), (string) json_encode($body));
         self::assertSame('model_not_in_plan', $body['code']);
         self::assertStringContainsString(self::REFUSAL, $body['error']);
-        self::assertSame((string) $this->rowIds['basic'], $this->storedModels($edu['id'])['seat-basic']);
+        self::assertSame((string) $this->rowIds['edu'], $this->storedModels($edu['id'])['seat-edu']);
     }
 
-    public function testAPlanWithoutALimitStoresAnyModelWithATaskPrompt(): void
+    public function testAProAccountStoresTheProModelWithATaskPrompt(): void
     {
         $pro = $this->account('PRO');
         $this->authenticateClient($this->client, $pro['user']);
 
-        $this->sendJson('POST', '/api/v1/prompts', $this->prompt('seat-frontier', $this->rowIds['frontier']));
+        $this->sendJson('POST', '/api/v1/prompts', $this->prompt('seat-pro', $this->rowIds['pro']));
 
         self::assertSame(Response::HTTP_CREATED, $this->httpStatus());
-        self::assertSame(['seat-frontier' => (string) $this->rowIds['frontier']], $this->storedModels($pro['id']));
+        self::assertSame(['seat-pro' => (string) $this->rowIds['pro']], $this->storedModels($pro['id']));
     }
 
     public function testWhileTheRuleIsOffAnEduAccountStoresAnyModelWithATaskPrompt(): void
@@ -112,15 +112,15 @@ final class SeatModelAnswersTest extends WebTestCase
         $edu = $this->account('EDU');
         $this->authenticateClient($this->client, $edu['user']);
 
-        $created = $this->sendJson('POST', '/api/v1/prompts', $this->prompt('seat-frontier', $this->rowIds['frontier']));
+        $created = $this->sendJson('POST', '/api/v1/prompts', $this->prompt('seat-pro', $this->rowIds['pro']));
         self::assertSame(Response::HTTP_CREATED, $this->httpStatus(), (string) json_encode($created));
-        $this->sendJson('PUT', '/api/v1/prompts/'.(int) $created['prompt']['id'], ['metadata' => ['aiModel' => $this->rowIds['regular']]]);
+        $this->sendJson('PUT', '/api/v1/prompts/'.(int) $created['prompt']['id'], ['metadata' => ['aiModel' => $this->rowIds['core']]]);
         self::assertSame(Response::HTTP_OK, $this->httpStatus());
-        self::assertSame(['seat-frontier' => (string) $this->rowIds['regular']], $this->storedModels($edu['id']));
+        self::assertSame(['seat-pro' => (string) $this->rowIds['core']], $this->storedModels($edu['id']));
 
-        $this->sendJson('POST', '/api.php?action=promptUpdate', ['topic' => 'seat-frontier', 'aiModel' => $this->rowIds['frontier']]);
+        $this->sendJson('POST', '/api.php?action=promptUpdate', ['topic' => 'seat-pro', 'aiModel' => $this->rowIds['pro']]);
         self::assertSame(Response::HTTP_OK, $this->httpStatus());
-        self::assertSame(['seat-frontier' => (string) $this->rowIds['frontier']], $this->storedModels($edu['id']));
+        self::assertSame(['seat-pro' => (string) $this->rowIds['pro']], $this->storedModels($edu['id']));
     }
 
     public function testApplyingTheRecommendedModelsAnswersWithTheModelsTheSeatGets(): void
@@ -128,6 +128,9 @@ final class SeatModelAnswersTest extends WebTestCase
         $edu = $this->account('EDU');
         $this->authenticateClient($this->client, $edu['user']);
         $policy = static::getContainer()->get(GroupPolicyService::class);
+        // Every service of the installation is a frontier service, so the recommended chat model is above EDU, whichever it is.
+        $services = $this->connection()->fetchFirstColumn("SELECT DISTINCT LOWER(BSERVICE) FROM BMODELS WHERE BTAG = 'chat'");
+        $this->store(BillingSetting::FRONTIER_SERVICES, implode(',', $services));
 
         $body = $this->sendJson('POST', '/api/v1/config/models/defaults/reset', []);
 
@@ -138,11 +141,11 @@ final class SeatModelAnswersTest extends WebTestCase
             self::assertTrue($policy->seatReaches($edu['id'], (int) $modelId, $capability), $capability.' answers with a model the seat reaches');
         }
         if (isset($stored['CHAT'])) {
-            self::assertSame($this->rowIds['basic'], $body['defaults']['CHAT'] ?? null, 'chat names the model the seat starts on');
+            self::assertSame($this->rowIds['edu'], $body['defaults']['CHAT'] ?? null, 'chat names the model the seat starts on');
         }
         // What the page reads next is what the reset answered, for every capability the page shows.
         $shown = array_filter($this->sendJson('GET', '/api/v1/config/models/defaults', [])['defaults'], static fn (mixed $id): bool => null !== $id);
-        self::assertSame($this->rowIds['basic'], $shown['CHAT'] ?? null);
+        self::assertSame($this->rowIds['edu'], $shown['CHAT'] ?? null);
         self::assertEquals(array_intersect_key($shown, $body['defaults']), array_intersect_key($body['defaults'], $shown));
     }
 
@@ -158,7 +161,7 @@ final class SeatModelAnswersTest extends WebTestCase
         self::assertEquals($this->storedDefaults($edu['id']), $body['defaults']);
     }
 
-    public function testACallWithoutAModelIsStoppedForAnEduAccountWhenTheInstallationHasNoBasicModel(): void
+    public function testACallWithoutAModelIsStoppedForAnEduAccountWhenThePlanHoldsNoModel(): void
     {
         $edu = $this->account('EDU');
         $facade = static::getContainer()->get(AiFacade::class);
@@ -167,9 +170,9 @@ final class SeatModelAnswersTest extends WebTestCase
         $this->connection()->executeStatement("INSERT INTO BCONFIG (BOWNERID, BGROUP, BSETTING, BVALUE) VALUES (?, 'ai', 'default_chat_provider', 'test')", [$edu['id']]);
         self::assertSame('test', $models->getDefaultProvider($edu['id'], 'chat'));
         self::assertInstanceOf(TestProvider::class, static::getContainer()->get(ProviderRegistry::class)->getChatProvider('test'));
-        // No priced model is basic any more: every chat model of the installation is regular or frontier.
-        $this->store(BillingSetting::BASIC_MAX_OUT_USD, '0.000001');
-        $this->store(BillingSetting::MODEL_CLASS_OVERRIDES, '{}');
+        $picked = (new TestProvider())->getDefaultModels()['chat'];
+        // The model of EDU moves up to CORE: no model of the installation is in the plan of EDU any more.
+        $this->assign('edu', 'CORE');
         static::getContainer()->get(SeatModelRules::class)->reset();
 
         try {
@@ -188,12 +191,20 @@ final class SeatModelAnswersTest extends WebTestCase
         }
         self::assertSame(0, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM BUSELOG WHERE BUSERID = ?', [$edu['id']]), 'no usage row');
 
-        // While the rule is off the same call runs on the model the provider picks by itself, as before.
+        // Once the plan of EDU holds the model the provider picks by itself, the same call runs on it.
+        $this->store(BillingSetting::PLAN_MODELS, (string) json_encode(['test:'.$picked => 'EDU'], \JSON_UNESCAPED_SLASHES));
+        static::getContainer()->get(SeatModelRules::class)->reset();
+        $answer = $facade->chat('hi', $edu['id'], ['provider' => null, 'model' => null]);
+        self::assertSame('test', $answer['provider']);
+        self::assertSame($picked, $answer['model']);
+
+        // While the rule is off the call runs whatever the plan holds, as before.
+        $this->assign('edu', 'CORE');
         $this->store(BillingSetting::SEAT_MODEL_RULES, 'false');
         static::getContainer()->get(SeatModelRules::class)->reset();
         $answer = $facade->chat('hi', $edu['id'], ['provider' => null, 'model' => null]);
         self::assertSame('test', $answer['provider']);
-        self::assertSame((new TestProvider())->getDefaultModels()['chat'], $answer['model']);
+        self::assertSame($picked, $answer['model']);
     }
 
     public function testTheContainerAsksTheSeatAtTheNewPlaces(): void
