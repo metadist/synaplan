@@ -8,7 +8,8 @@
 > ([#3619](https://github.com/metadist/synaplan/pull/3619)). Left for
 > another repository: UP8, because Synaplan Desktop still says "Assistant"
 > (`synaplan-desktop`, `src/i18n/*.json` and `assistant_not_bound`); the
-> docs site already says agents. Parked by the owner for later, not steps
+> docs site already says agents. UP8 is archived only when the owner asks;
+> archiving this folder does not close it. Parked by the owner for later, not steps
 > of this plan: the sentence-case gate misses 14 headings (a list number, a
 > one-word "Section:" prefix, "Art. 28 Abs. 3 lit. e" references); some
 > English is typed into components instead of the locale files (the

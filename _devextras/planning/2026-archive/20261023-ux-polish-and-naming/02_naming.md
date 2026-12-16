@@ -112,7 +112,7 @@ Fix §2 d, §3 b, §3 c and §4; leave "Assistant" in the web app and "Agent"
 everywhere else. Smallest change; the three-names problem of §1 stays.
 
 **Same-day conflict.** The agent handling plan
-([`../20261023-agent-handling/`](../../20261023-agent-handling/00_master_plan.md),
+([`../../20261023-agent-handling/`](../../20261023-agent-handling/00_master_plan.md),
 row 25) chooses B in its §0 #3 and adds Run, Helper, Notes, Hint and
 Needs you as new user words for the same object. Its words work under
 either option ("Runs", "Notes"); only "helper assistant" becomes "helper

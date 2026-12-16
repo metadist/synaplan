@@ -54,10 +54,12 @@ timeline
 - **On `main` since 6.3.0:** projects are on
   ([#3778](https://github.com/metadist/synaplan/pull/3778)) and the chat
   loop runs for everyone ([#3807](https://github.com/metadist/synaplan/pull/3807)).
-  A web search reads its hits and every model cites numbered sources that
-  become links ([#3808](https://github.com/metadist/synaplan/pull/3808),
-  [#3811](https://github.com/metadist/synaplan/pull/3811),
-  [#3826](https://github.com/metadist/synaplan/pull/3826)); a pasted PDF or
+  A web search reads its hits and its sources become links
+  ([#3808](https://github.com/metadist/synaplan/pull/3808)): a Claude model
+  with real tools cites through Anthropic's own citations
+  ([#3811](https://github.com/metadist/synaplan/pull/3811)), every other
+  model cites numbered sources
+  ([#3826](https://github.com/metadist/synaplan/pull/3826)); a pasted PDF or
   Office link is read as its text ([#3832](https://github.com/metadist/synaplan/pull/3832)).
   Dictation goes through the server first and never sends by itself
   ([#3827](https://github.com/metadist/synaplan/pull/3827)). Content
