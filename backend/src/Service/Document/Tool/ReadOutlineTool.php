@@ -16,7 +16,7 @@ final class ReadOutlineTool extends AbstractDocumentTool
 
     public function declaration(): array
     {
-        return $this->fn($this->name(), 'List Word blocks (id, type, heading/paragraph preview).', []);
+        return $this->fn($this->name(), 'List Word blocks (id, type, start of the text; a table with the number of each row).', []);
     }
 
     public function appliesTo(): array
@@ -33,11 +33,10 @@ final class ReadOutlineTool extends AbstractDocumentTool
         }
         $outline = [];
         foreach ($word->blocks as $block) {
-            $text = (string) ($block->payload['text'] ?? '');
             $outline[] = [
                 'id' => $block->id,
                 'type' => $block->type,
-                'preview' => mb_substr($text, 0, 120),
+                'preview' => $block->preview(120),
                 'level' => $block->payload['level'] ?? (WordBlock::TYPE_HEADING === $block->type ? 1 : null),
             ];
         }

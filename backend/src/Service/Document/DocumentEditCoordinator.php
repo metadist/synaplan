@@ -231,7 +231,7 @@ final readonly class DocumentEditCoordinator
         }
         $lines = [];
         foreach ($model->blocks as $block) {
-            $lines[] = sprintf('[%s] %s: %s', $block->id, $block->type, mb_substr((string) ($block->payload['text'] ?? ''), 0, self::BLOCK_CHARS));
+            $lines[] = sprintf('[%s] %s:%s%s', $block->id, $block->type, WordBlock::TYPE_TABLE === $block->type ? "\n" : ' ', $block->preview(self::BLOCK_CHARS));
         }
 
         return implode("\n", $lines);
@@ -492,7 +492,7 @@ final readonly class DocumentEditCoordinator
     {
         $ok = [];
         foreach ($session->operations as $op) {
-            if ($op->ok && !str_contains($op->message, 'blk_')) {
+            if ($op->mutates && !str_contains($op->message, 'blk_')) {
                 $ok[] = $op->message;
             }
         }
