@@ -13,7 +13,7 @@ use App\Entity\CloudWatch;
  * "All" reads everything and "only what I allow" the folders the app
  * reported. In both narrower modes a folder the person watches may be read
  * too: that folder itself, not the folders inside it, as the app's own check
- * does. A watch that was stopped no longer counts.
+ * does. A watch that was stopped, or whose folder is gone, no longer counts.
  */
 final class PickupScope
 {
@@ -40,7 +40,8 @@ final class PickupScope
         }
         $path = trim($folderPath, '/');
         foreach ($watches as $watch) {
-            if (CloudWatch::KIND_FOLDER !== $watch->getTargetKind() || CloudWatch::STATE_STOPPED === $watch->getState()) {
+            if (CloudWatch::KIND_FOLDER !== $watch->getTargetKind() || CloudWatch::STATE_STOPPED === $watch->getState()
+                || CloudWatch::REASON_TARGET_GONE === $watch->getReason()) {
                 continue;
             }
             if (('' !== $folderId && $watch->getTargetId() === $folderId) || ('' !== $path && trim($watch->getTargetPath(), '/') === $path)) {

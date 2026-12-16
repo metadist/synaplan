@@ -71,10 +71,11 @@ final class PickupServiceTest extends TestCase
         $identity->setReadScope(['mode' => 'watched', 'folders' => []]);
         $identities = $this->createStub(ExternalIdentityRepository::class);
         $identities->method('find')->willReturn($identity);
-        $watches = $this->createStub(CloudWatchRepository::class);
-        $watches->method('forIdentity')->willReturn([(new CloudWatch(7, CloudWatch::KIND_FOLDER, '41'))->setTargetPath('Invoices/2026')]);
-        $em = $this->createStub(EntityManagerInterface::class);
-        $em->method('getRepository')->willReturn($watches);
+        $watches = $this->createMock(CloudWatchRepository::class);
+        $watches->expects(self::exactly(2))->method('forIdentity')->with(4)
+            ->willReturn([(new CloudWatch(7, CloudWatch::KIND_FOLDER, '41'))->setTargetPath('Invoices/2026')]);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::exactly(2))->method('getRepository')->with(CloudWatch::class)->willReturn($watches);
         $pickups = $this->createMock(CloudPickupRepository::class);
         $pickups->expects(self::once())->method('save');
         $service = $this->service($pickups, $identities, em: $em);

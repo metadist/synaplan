@@ -29,12 +29,21 @@ final class PickupScopeTest extends TestCase
         );
     }
 
-    public function testAStoppedWatchNoLongerOpensItsFolder(): void
+    public function testAStoppedWatchOrAGoneFolderNoLongerOpensIt(): void
     {
-        $watch = self::watch(CloudWatch::KIND_FOLDER, '41', 'Invoices/2026');
-        $watch->mark(CloudWatch::STATE_STOPPED, CloudWatch::REASON_BY_OWNER);
+        $stopped = self::watch(CloudWatch::KIND_FOLDER, '41', 'Invoices/2026')->mark(CloudWatch::STATE_STOPPED, CloudWatch::REASON_BY_OWNER);
+        $gone = self::watch(CloudWatch::KIND_FOLDER, '42', 'Archive')->mark(CloudWatch::STATE_ATTENTION, CloudWatch::REASON_TARGET_GONE);
+        $paused = self::watch(CloudWatch::KIND_FOLDER, '43', 'Docs')->mark(CloudWatch::STATE_PAUSED, CloudWatch::REASON_BY_OWNER);
+        $watched = ['mode' => 'watched', 'folders' => []];
 
-        self::assertFalse(PickupScope::allows(['mode' => 'watched', 'folders' => []], ['folder_path' => 'Invoices/2026'], [$watch]));
+        self::assertSame(
+            [false, false, true],
+            [
+                PickupScope::allows($watched, ['folder_path' => 'Invoices/2026'], [$stopped]),
+                PickupScope::allows($watched, ['folder_path' => 'Archive'], [$gone]),
+                PickupScope::allows($watched, ['folder_path' => 'Docs'], [$paused]),
+            ],
+        );
     }
 
     public function testTheModesReadWhatThePersonChose(): void
