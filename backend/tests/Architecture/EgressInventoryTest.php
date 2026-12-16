@@ -9,9 +9,10 @@ use PHPUnit\Framework\TestCase;
 /**
  * Shrink-only inventory of outbound HTTP stacks (`03_contracts.md` §3.5, S2 AU14).
  *
- * A new `curl_init`, a raw HTTP read, `HttpClient::create()`, a Guzzle or SDK
- * client built without the shared HTTP client, or a discovery call fails this
- * test. `UPDATE_EGRESS_INVENTORY=1` rewrites the baseline only when every
+ * A new `curl_init`, a raw HTTP read, `HttpClient::create()`, a transport
+ * client built by hand (`new CurlHttpClient()`, `NativeHttpClient`,
+ * `AmpHttpClient`), a Guzzle or SDK client built without the shared HTTP
+ * client, or a discovery call fails this test. `UPDATE_EGRESS_INVENTORY=1` rewrites the baseline only when every
  * remaining site was already listed.
  *
  * A site id is `path#kind#function#call`. The call text is the line, so a new
@@ -51,6 +52,9 @@ function egressScratchForbidden(): void
     file_get_contents('https://example.test/file');
     fopen('https://example.test/stream', 'r');
     \Symfony\Component\HttpClient\HttpClient::create();
+    new \Symfony\Component\HttpClient\CurlHttpClient();
+    new NativeHttpClient(['timeout' => 5]);
+    new \Symfony\Component\HttpClient\AmpHttpClient();
     new \GuzzleHttp\Client();
     new Client();
     new GuzzleAlias();
@@ -125,6 +129,7 @@ PHP;
         self::assertSame(1, $kinds['http_file_get_contents'] ?? 0);
         self::assertSame(1, $kinds['http_fopen'] ?? 0);
         self::assertSame(1, $kinds['http_client_create'] ?? 0);
+        self::assertSame(3, $kinds['http_client_new'] ?? 0);
         self::assertSame(3, $kinds['guzzle_client'] ?? 0);
         self::assertSame(1, $kinds['psr18_discovery'] ?? 0);
         self::assertSame(3, $kinds['openai_sdk'] ?? 0);
@@ -239,6 +244,9 @@ PHP;
             }
             if (str_contains($code, 'HttpClient::create(')) {
                 $record('http_client_create', $i);
+            }
+            if (1 === preg_match('/new\s+(\\\\?Symfony\\\\Component\\\\HttpClient\\\\)?(Curl|Native|Amp)HttpClient\s*\(/', $code)) {
+                $record('http_client_new', $i);
             }
             if (self::lineBuildsGuzzleClient($code, $guzzleAliases) && !str_contains($relativePath, 'src/Service/Egress/')) {
                 $record('guzzle_client', $i);

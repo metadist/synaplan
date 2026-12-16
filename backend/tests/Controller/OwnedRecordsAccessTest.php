@@ -6,6 +6,7 @@ namespace App\Tests\Controller;
 
 use App\Entity\Agent;
 use App\Entity\AgentVersion;
+use App\Entity\Approval;
 use App\Entity\File;
 use App\Entity\McpServerConfig;
 use App\Entity\Message;
@@ -17,6 +18,8 @@ use App\Entity\User;
 use App\Entity\UserMemory;
 use App\Repository\ConfigRepository;
 use App\Service\Agent\Definition\AgentDefinition;
+use App\Service\Chat\Loop\ChatRunApprovals;
+use App\Service\Tool\ToolsConfig;
 use App\Tests\Support\RouteAccessProbe;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use App\Tests\Trait\CreatesTestEntities;
@@ -24,11 +27,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Routing\RouteCollection;
+use Symfony\Component\Uid\Ulid;
 
 /**
  * A second signed-in account cannot read or change another account's
- * assistants, task prompts, saved tasks, saved prompts, MCP connections and
- * memories by putting their ids into the path. Each row asks as the stranger
+ * assistants, task prompts, saved tasks, saved prompts, MCP connections,
+ * memories and the approvals a chat run waits for by putting their ids into
+ * the path. Each row asks as the stranger
  * first, who is refused and sees none of the owner's text, then as the owner
  * on the same records, who gets the row's status. The owner's answer proves
  * the records were valid, so the refusal came from the ownership check.
@@ -93,6 +98,10 @@ final class OwnedRecordsAccessTest extends WebTestCase implements RouteAccessPro
         // An unknown memory answers 400 "Memory not found" here, 404 on read.
         'app_usermemory_updatememory' => ['PUT', '/api/v1/user/memories/{memory}', '{"value":"Changed value"}', 200, false, [400, 404]],
         'app_usermemory_deletememory' => ['DELETE', '/api/v1/user/memories/{memory}', null, 200, false, [400, 404]],
+        'api_approvals_show' => ['GET', '/api/v1/approvals/{approval}', null, 200, true],
+        // Approving or declining another account's card would run or stop that account's action.
+        'api_approvals_approve' => ['POST', '/api/v1/approvals/{approval}/approve', '{}', 200, true],
+        'api_approvals_reject' => ['POST', '/api/v1/approvals/{approval}/reject', '{"reason":"Not this one"}', 200, true],
     ];
 
     /** Statuses that refuse a stranger unless a row names its own. */
@@ -103,7 +112,7 @@ final class OwnedRecordsAccessTest extends WebTestCase implements RouteAccessPro
      * The topic is left out: summarize ignores it, so the stranger's topic
      * with the owner's file asks what the main row already asks.
      */
-    private const RECORD_IDS = ['{agent}', '{prompt}', '{file}', '{task}', '{run}', '{saved}', '{server}', '{memory}'];
+    private const RECORD_IDS = ['{agent}', '{prompt}', '{file}', '{task}', '{run}', '{saved}', '{server}', '{memory}', '{approval}'];
 
     private KernelBrowser $client;
 
@@ -261,7 +270,9 @@ final class OwnedRecordsAccessTest extends WebTestCase implements RouteAccessPro
 
     /**
      * One of each record, all showing one text no other account has. The
-     * account's MCP client is off, so no row calls a connection.
+     * account's MCP client is off, so no row calls a connection. Approvals are
+     * on for every account, so the approval routes answer the stranger from
+     * their ownership check, not from a switched-off feature.
      *
      * @return array{user: User, marker: string, ids: array<string, string>}
      */
@@ -270,7 +281,9 @@ final class OwnedRecordsAccessTest extends WebTestCase implements RouteAccessPro
         $user = $this->createUser('owned-records-'.$name);
         $userId = (int) $user->getId();
         $marker = 'probe-'.$name.'-'.bin2hex(random_bytes(6));
-        static::getContainer()->get(ConfigRepository::class)->setValue($userId, 'MCP', 'CLIENT_ENABLED', '0');
+        $config = static::getContainer()->get(ConfigRepository::class);
+        $config->setValue($userId, 'MCP', 'CLIENT_ENABLED', '0');
+        $config->setValue($userId, ToolsConfig::CONFIG_GROUP, ToolsConfig::KEY_APPROVALS_ENABLED, '1');
 
         $prompt = $this->prompt($userId, 'probe-'.bin2hex(random_bytes(5)), 'Instruction '.$marker);
         $agentPrompt = $this->prompt($userId, 'probe-agent-'.bin2hex(random_bytes(5)), 'Agent instruction '.$marker);
@@ -311,6 +324,11 @@ final class OwnedRecordsAccessTest extends WebTestCase implements RouteAccessPro
         $memoryId = (int) (microtime(true) * 1000) * 1000 + random_int(0, 999);
         $this->persistEntity(new UserMemory($memoryId, $userId, 'work', 'probe_key', 'Memory '.$marker, 'user_created'));
 
+        // A card a chat run waits for. No run is stored, so a decision moves nothing further.
+        $approval = new Approval($userId, ChatRunApprovals::requestedBy((string) new Ulid()), 'mcp__probe__add_note', 'write', time() + 3600);
+        $approval->setPreview('Approval '.$marker);
+        $this->persistEntity($approval);
+
         return ['user' => $user, 'marker' => $marker, 'ids' => [
             '{agent}' => (string) $agent->getId(),
             '{prompt}' => (string) $prompt->getId(),
@@ -321,6 +339,7 @@ final class OwnedRecordsAccessTest extends WebTestCase implements RouteAccessPro
             '{saved}' => (string) $saved->getId(),
             '{server}' => (string) $server->getId(),
             '{memory}' => (string) $memoryId,
+            '{approval}' => (string) $approval->getId(),
         ]];
     }
 

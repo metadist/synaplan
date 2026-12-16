@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Service\Media;
 
 use App\AI\Service\AiFacade;
+use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Message\AdvanceMediaJobCommand;
 use App\MessageHandler\AdvanceMediaJobCommandHandler;
 use App\Realtime\Channel\ChannelInterface;
 use App\Realtime\Publisher\RealtimePublisherInterface;
+use App\Service\Media\ContentCredentialsMark;
 use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Media\MediaJob;
 use App\Service\Media\MediaJobCanceller;
@@ -50,6 +52,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *   - `MediaJobMessageSync` not attaching the generated file (reload-shows-empty)
  *   - `MessageApiFormatter` failing to project the running placeholder
  *   - Reaper failing to drive a past-deadline job to a terminal state
+ *   - A generated image saved without its AI Act mark (the chat loop makes
+ *     every image through this detached job)
  *   - `MediaJobController` poll failing to enforce the deadline on its own when
  *     the worker missed it
  *
@@ -69,6 +73,9 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
     private AiFacade&MockObject $aiFacade;
     private LockFactory $lockFactory;
     private string $uploadDir;
+
+    /** @var list<string> files the test saved into the real upload folder */
+    private array $createdUploads = [];
     private MediaErrorMessageBuilder $errorBuilder;
     private MediaJobConfig $config;
     private RealtimePublisherInterface&MockObject $realtimePublisher;
@@ -174,6 +181,10 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
 
     protected function tearDown(): void
     {
+        foreach ($this->createdUploads as $path) {
+            @unlink($path);
+        }
+
         // Remove temp upload artifacts.
         if (is_dir($this->uploadDir)) {
             $iterator = new \RecursiveIteratorIterator(
@@ -189,7 +200,7 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
         // Clean DB rows we created (best-effort — production DB tests do this
         // pattern; we never share state with other tests).
         foreach ($this->createdFileIds as $fileId) {
-            $file = $this->em->find(\App\Entity\File::class, $fileId);
+            $file = $this->em->find(File::class, $fileId);
             if ($file) {
                 $this->em->remove($file);
             }
@@ -628,10 +639,12 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
         ]);
         $this->createdJobKeys[] = $job->getJobKey();
 
-        // 1x1 transparent PNG as a base64 data URL — the generator decodes and
-        // saves it (no network), mirroring how most image providers return data.
+        // A valid 1x1 transparent PNG as a base64 data URL — the generator
+        // decodes and saves it (no network), mirroring how most image
+        // providers return data. Its chunks must be whole: the AI Act mark
+        // walks them to place its XMP before IEND.
         $pngDataUrl = 'data:image/png;base64,'
-            .'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+            .'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII=';
         $this->aiFacade->method('generateImage')->willReturn([
             'images' => [['url' => $pngDataUrl]],
             'provider' => 'openai',
@@ -641,7 +654,9 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
         $this->aiFacade->expects(self::never())->method('pollVideoOperation');
 
         // A single advance step renders, saves, and completes — no polling.
-        $this->buildHandler()->__invoke(new AdvanceMediaJobCommand($job->getJobKey()));
+        // It saves into the real upload folder, where the AI Act mark looks.
+        $uploadDir = (string) static::getContainer()->getParameter('app.upload_dir');
+        $this->buildHandler($uploadDir)->__invoke(new AdvanceMediaJobCommand($job->getJobKey()));
 
         $fresh = $this->store->find($job->getJobKey());
         self::assertNotNull($fresh);
@@ -651,7 +666,8 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
         self::assertIsArray($result);
         self::assertSame('image', $result['file']['type'] ?? null);
         $relative = substr((string) $result['file']['url'], strlen('/api/v1/files/uploads/'));
-        self::assertFileExists($this->uploadDir.'/'.$relative);
+        $this->createdUploads[] = $uploadDir.'/'.$relative;
+        self::assertFileExists($uploadDir.'/'.$relative);
 
         // Reload contract: file attached + legacy file field set + state done.
         $this->em->refresh($message);
@@ -660,9 +676,17 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
         $meta = json_decode((string) $message->getMeta('media_job'), true);
         self::assertSame('done', $meta['state'] ?? null);
 
-        if ($message->getFiles()->count() > 0) {
-            $this->createdFileIds[] = $message->getFiles()->first()->getId();
-        }
+        $file = $message->getFiles()->first();
+        self::assertInstanceOf(File::class, $file);
+        $this->createdFileIds[] = $file->getId();
+
+        // AI Act Art. 50: the saved image says it was made by a model, in the
+        // row the UI badge reads and in the bytes a download carries. The test
+        // stack has no signer, so the mark is the XMP digital source type.
+        $this->em->refresh($file);
+        self::assertTrue($file->isGenerated(), 'the generated image is not marked as generated');
+        self::assertSame(ContentCredentialsMark::NONE, $file->getCredentials());
+        self::assertStringContainsString('trainedAlgorithmicMedia', (string) file_get_contents($uploadDir.'/'.$relative), 'the saved image carries no machine-readable mark');
     }
 
     public function testCancelTransitionsJobSyncsMessageAndPushes(): void
@@ -875,8 +899,9 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
         self::assertSame('queue_worker_down', $status['stall_reason']);
     }
 
-    private function buildHandler(): AdvanceMediaJobCommandHandler
+    private function buildHandler(?string $uploadDir = null): AdvanceMediaJobCommandHandler
     {
+        $uploadDir ??= $this->uploadDir;
         $messageBus = $this->createMock(MessageBusInterface::class);
         $messageBus->method('dispatch')->willReturnCallback(
             static fn (object $message) => new \Symfony\Component\Messenger\Envelope($message),
@@ -896,11 +921,11 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
                 new \App\Service\File\UserUploadPathBuilder(),
                 $this->createMock(\Symfony\Contracts\HttpClient\HttpClientInterface::class),
                 new NullLogger(),
-                $this->uploadDir,
+                $uploadDir,
             ),
             $this->lockFactory,
             new NullLogger(),
-            $this->uploadDir,
+            $uploadDir,
         );
     }
 
