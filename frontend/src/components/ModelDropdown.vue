@@ -340,7 +340,15 @@ const matchesFilter = (haystack: string): boolean => {
   return filterTerms.value.every((term) => text.includes(term))
 }
 
-const showFilter = computed(() => chatModels.value.length >= MODEL_FILTER_MIN)
+/** The chat models a higher plan would open, before any filter. */
+const lockedChat = computed(() =>
+  aiConfigStore.lockedChat.filter((model) => model.service !== 'test')
+)
+
+// Every row counts, the locked ones too: they are searched with the rest.
+const showFilter = computed(
+  () => chatModels.value.length + lockedChat.value.length >= MODEL_FILTER_MIN
+)
 
 const visibleModels = computed(() =>
   chatModels.value.filter((model) =>
@@ -348,10 +356,9 @@ const visibleModels = computed(() =>
   )
 )
 
-/** The chat models a higher plan would open, under the same filter. */
+/** The locked models under the same filter. */
 const lockedModels = computed(() =>
-  aiConfigStore.lockedChat
-    .filter((model) => model.service !== 'test')
+  lockedChat.value
     .filter((model) => matchesFilter(`${model.name} ${model.service} ${model.providerId}`))
     .sort(compareProviderThenName)
 )

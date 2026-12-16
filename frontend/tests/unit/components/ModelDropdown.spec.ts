@@ -307,6 +307,29 @@ describe('ModelDropdown', () => {
         expect(wrapper!.find('[data-testid="text-model-filter-empty"]').exists()).toBe(true)
       })
 
+      it('shows the filter when the locked models make the list long', async () => {
+        const store = useAiConfigStore()
+        store.models.CHAT = [chatModel()]
+        store.lockedChat = Array.from({ length: 5 }, (_, i) => ({
+          id: 70 + i,
+          name: `Frontier ${i}`,
+          service: 'OpenAI',
+          providerId: `frontier-${i}`,
+          availableOn: 'PRO',
+        }))
+        wrapper = mountPicker()
+        await wrapper.get('[data-testid="btn-model-toggle"]').trigger('click')
+        await flushPromises()
+
+        const input = wrapper.get('[data-testid="input-model-filter"]')
+        await input.setValue('frontier 3')
+        expect(
+          wrapper
+            .findAll('[data-testid^="locked-model-7"]')
+            .map((row) => row.attributes('data-testid'))
+        ).toEqual(['locked-model-73'])
+      })
+
       it('does not pick a locked model on Enter', async () => {
         const input = await openWithFilter()
         await input.setValue('sol')
