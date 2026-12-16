@@ -123,6 +123,8 @@ export function useDictation(options: DictationOptions) {
       else isRecording.value = false
       return
     }
+    // One recording at a time: the pending upload still owns the shared state.
+    if (transcribing.value) return
     options.onStart()
     await (useWebSpeech.value ? browser.start() : recorder.start())
   }

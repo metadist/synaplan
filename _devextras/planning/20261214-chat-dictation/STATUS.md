@@ -29,7 +29,7 @@ recorded.
 ## DI1 built and walked, 2026-12-16
 
 The owner approved D1, D2 and D7 as proposed. The dictation code left
-`ChatInput.vue` (2542 → 2146 lines; the size ledger is lowered to match)
+`ChatInput.vue` (2542 → 2147 lines; the size ledger is lowered to match)
 for `frontend/src/composables/useDictation.ts` (engine choice, state,
 the iOS shortcut seam) and `dictationEngines.ts` (the browser engine and
 the recorder). The microphone records for the server whenever

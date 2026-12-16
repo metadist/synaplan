@@ -14,6 +14,7 @@ const VOICE_ACTIVITY = '[data-testid="chat-voice-activity"]'
 const MIC_BUTTON = '[data-testid="btn-chat-voice"]'
 
 let webSpeechSupported = false
+let recorderStarts = 0
 let speechToTextAvailable = true
 let recorderOptions: {
   onStart?: () => void
@@ -79,6 +80,7 @@ vi.mock('@/services/audioRecorder', () => ({
     }
     checkSupport = vi.fn().mockResolvedValue({ supported: true, hasDevices: true })
     startRecording = vi.fn().mockImplementation(async () => {
+      recorderStarts += 1
       recorderOptions.onStart?.()
     })
     stopRecording = vi.fn()
@@ -244,6 +246,22 @@ describe('ChatInput voice activity strip', () => {
 
     expect(wrapper.emitted('send')).toBeUndefined()
     expect(input.message).toBe('Typed first. Then spoken.')
+  })
+
+  it('starts no second recording while the first is still being transcribed', async () => {
+    const wrapper = mountInput()
+    const input = wrapper.vm as unknown as { startDictation: () => Promise<boolean> }
+
+    await wrapper.get(MIC_BUTTON).trigger('click')
+    await wrapper.get(MIC_BUTTON).trigger('click')
+    recorderOptions.onDataAvailable?.(new Blob(['audio']))
+    recorderOptions.onStop?.()
+    await nextTick()
+
+    expect(wrapper.get(MIC_BUTTON).attributes('disabled')).toBeDefined()
+    const startsBefore = recorderStarts
+    await expect(input.startDictation()).resolves.toBe(false)
+    expect(recorderStarts).toBe(startsBefore)
   })
 
   it('is hidden before the microphone is used', () => {

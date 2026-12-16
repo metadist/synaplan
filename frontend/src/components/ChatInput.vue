@@ -425,6 +425,7 @@
                 :aria-label="liveLabels.mic"
                 :aria-pressed="liveCall ? liveMuted : undefined"
                 :title="liveLabels.micTitle"
+                :disabled="transcribing && !liveCall"
                 data-testid="btn-chat-voice"
                 @click="liveCall ? liveToggleMute() : toggleRecording()"
               >
