@@ -21,10 +21,27 @@ describe('useFileDrop', () => {
     const drop = useFileDrop(vi.fn())
     drop.onDragEnter(dragEvent(['Files']))
     drop.onDragEnter(dragEvent(['Files']))
-    drop.onDragLeave()
+    drop.onDragLeave(dragEvent(['Files']))
     expect(drop.dragging.value).toBe(true)
-    drop.onDragLeave()
+    drop.onDragLeave(dragEvent(['Files']))
     expect(drop.dragging.value).toBe(false)
+  })
+
+  it('does not let a text drag hide the overlay of a file drag', () => {
+    const drop = useFileDrop(vi.fn())
+    drop.onDragEnter(dragEvent(['Files']))
+    drop.onDragLeave(dragEvent(['text/plain']))
+    expect(drop.dragging.value).toBe(true)
+  })
+
+  it('shows no overlay and takes no files when nothing can receive them', async () => {
+    const onFiles = vi.fn()
+    const drop = useFileDrop(onFiles, () => false)
+    const file = new File(['x'], 'a.txt')
+    drop.onDragEnter(dragEvent(['Files']))
+    expect(drop.dragging.value).toBe(false)
+    await drop.onDrop(dragEvent(['Files'], [file]))
+    expect(onFiles).not.toHaveBeenCalled()
   })
 
   it('hands the dropped files over and hides the overlay', async () => {
