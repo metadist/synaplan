@@ -850,6 +850,7 @@
     "stop": "Stop",
     "rendering": "Rendering…",
     "searchSummary": "Searched the web · {count} source | Searched the web · {count} sources",
+    "mailSearchSummary": "Searched your mailbox · {count} email | Searched your mailbox · {count} emails",
     "searchedInstead": "Nothing for “{original}” — searched “{matched}” instead.",
     "searchedNothing": "Searched: {queries} — nothing found.",
     "searchingAgain": "Searching again…",

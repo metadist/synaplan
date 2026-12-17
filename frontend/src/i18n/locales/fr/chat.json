@@ -850,6 +850,7 @@
     "stop": "Arrêter",
     "rendering": "Rendu…",
     "searchSummary": "Recherche sur le Web · {count} source | Recherche sur le Web · {count} sources",
+    "mailSearchSummary": "Recherche dans votre boîte mail · {count} e-mail | Recherche dans votre boîte mail · {count} e-mails",
     "searchedInstead": "Rien pour « {original} ». Recherche de « {matched} » à la place.",
     "searchedNothing": "Recherché : {queries} — rien trouvé.",
     "searchingAgain": "Nouvelle recherche…",

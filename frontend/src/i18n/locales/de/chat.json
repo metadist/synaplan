@@ -848,6 +848,7 @@
     "stop": "Stopp",
     "rendering": "Wird gerendert…",
     "searchSummary": "Web durchsucht · {count} Quelle | Web durchsucht · {count} Quellen",
+    "mailSearchSummary": "Postfach durchsucht · {count} E-Mail | Postfach durchsucht · {count} E-Mails",
     "searchedInstead": "Nichts zu „{original}“ – stattdessen „{matched}“ gesucht.",
     "searchedNothing": "Gesucht: {queries} – nichts gefunden.",
     "searchingAgain": "Suche nochmal…",

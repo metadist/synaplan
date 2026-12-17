@@ -864,6 +864,7 @@
     "stop": "Durdur",
     "rendering": "Oluşturuluyor…",
     "searchSummary": "Web arandı · {count} kaynak",
+    "mailSearchSummary": "Posta kutunuz arandı · {count} e-posta",
     "searchedInstead": "“{original}” için sonuç yok. Bunun yerine “{matched}” arandı.",
     "searchedNothing": "Aranan: {queries} — hiçbir şey bulunamadı.",
     "searchingAgain": "Yeniden aranıyor…",
