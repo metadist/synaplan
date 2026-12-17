@@ -8,6 +8,7 @@ use App\AI\Catalog\ProviderCatalog;
 use App\AI\Credential\ChatReadinessService;
 use App\AI\Credential\ProviderDefaultsService;
 use App\AI\Credential\ProviderKeyCatalog;
+use App\AI\Provider\AnthropicProvider;
 use App\AI\Provider\OllamaProvider;
 use App\AI\Service\OllamaModelInventory;
 use App\AI\Service\ProviderRegistry;
@@ -205,7 +206,7 @@ class ChatReadinessServiceTest extends TestCase
 
     public function testModelAvailabilitySkipsOllamaInventoryWhenOllamaServerIsDown(): void
     {
-        $ollama = $this->createMock(\App\AI\Provider\OllamaProvider::class);
+        $ollama = $this->createMock(OllamaProvider::class);
         $ollama->expects($this->once())->method('isAvailable')->willReturn(false);
         $ollama->method('getDisplayName')->willReturn('Ollama');
         $ollama->expects($this->never())->method('hasModel');
@@ -228,7 +229,7 @@ class ChatReadinessServiceTest extends TestCase
     {
         $this->givenDefaultChatBindings([]);
 
-        $ollama = $this->createMock(\App\AI\Provider\OllamaProvider::class);
+        $ollama = $this->createMock(OllamaProvider::class);
         $ollama->expects($this->once())->method('isAvailable')->willReturn(true);
         $ollama->method('getDisplayName')->willReturn('Ollama');
         $ollama->method('hasModel')->willReturnCallback(
@@ -277,6 +278,32 @@ class ChatReadinessServiceTest extends TestCase
         );
     }
 
+    /**
+     * Model resolution skips an unpulled Ollama model and falls back to the
+     * next usable binding, so readiness follows the model the member actually
+     * gets: the global default on a provider that answers.
+     */
+    public function testUserWithUnpulledOwnOllamaModelFallsBackToAUsableGlobalDefault(): void
+    {
+        $this->givenDefaultChatBindings(
+            [self::USER_ID => 'Ollama', 0 => 'Anthropic'],
+            [self::USER_ID => 'gpt-oss:120b', 0 => 'claude-sonnet'],
+        );
+        $this->givenOllamaServer(reachable: true, pulled: [], cloudProviders: ['anthropic' => true]);
+
+        $service = $this->service();
+
+        $this->assertSame('anthropic', $service->defaultChatService(self::USER_ID));
+        $this->assertTrue(
+            $service->isChatReady(userId: self::USER_ID),
+            'Chat answers through the global default, so it is ready.',
+        );
+    }
+
+    /**
+     * Nothing else answers, so resolution hands back the member's own binding
+     * and readiness must judge that model: not pulled means not ready.
+     */
     public function testUserWithUnpulledOwnOllamaModelIsNotReady(): void
     {
         $this->givenDefaultChatBindings(
@@ -320,9 +347,10 @@ class ChatReadinessServiceTest extends TestCase
     }
 
     /**
-     * @param list<string> $pulled Ollama model names the server reports as pulled
+     * @param list<string>        $pulled         Ollama model names the server reports as pulled
+     * @param array<string, bool> $cloudProviders lowercase provider name => has working credentials
      */
-    private function givenOllamaServer(bool $reachable, array $pulled): void
+    private function givenOllamaServer(bool $reachable, array $pulled, array $cloudProviders = []): void
     {
         $ollama = $this->createStub(OllamaProvider::class);
         $ollama->method('isAvailable')->willReturn($reachable);
@@ -332,6 +360,15 @@ class ChatReadinessServiceTest extends TestCase
             static fn (string $model): bool => in_array($model, $pulled, true)
         );
 
-        $this->providerRegistry->method('getUniqueProviders')->willReturn(['ollama' => $ollama]);
+        $providers = ['ollama' => $ollama];
+        foreach ($cloudProviders as $name => $available) {
+            $provider = $this->createStub(AnthropicProvider::class);
+            $provider->method('isAvailable')->willReturn($available);
+            $provider->method('getName')->willReturn($name);
+            $provider->method('getDisplayName')->willReturn(ucfirst($name));
+            $providers[$name] = $provider;
+        }
+
+        $this->providerRegistry->method('getUniqueProviders')->willReturn($providers);
     }
 }
