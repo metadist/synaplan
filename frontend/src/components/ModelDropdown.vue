@@ -31,10 +31,10 @@
       </span>
       <span
         v-if="currentLevelLabel"
-        class="hidden max-w-[5.5rem] flex-shrink-0 truncate text-xs txt-secondary sm:inline"
+        class="hidden flex-shrink-0 sm:inline-flex"
         data-testid="reasoning-level-current"
       >
-        · {{ currentLevelLabel }}
+        <ReasoningLevelIcon :level="reasoningEffort" />
       </span>
       <ChevronUpIcon class="h-4 w-4 flex-shrink-0" />
     </button>
@@ -217,6 +217,7 @@ import DefaultModelChangeOffer from '@/components/DefaultModelChangeOffer.vue'
 import LockedModelOptions from '@/components/LockedModelOptions.vue'
 import ModelCostBadge from '@/components/ModelCostBadge.vue'
 import ReasoningLevelOptions from '@/components/ReasoningLevelOptions.vue'
+import ReasoningLevelIcon from '@/components/icons/ReasoningLevelIcon.vue'
 import ServiceIcon from '@/components/icons/ServiceIcon.vue'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 import type { AIModel } from '@/types/ai-models'

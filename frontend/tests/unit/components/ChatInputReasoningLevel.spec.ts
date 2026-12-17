@@ -111,9 +111,9 @@ describe('ChatInput reasoning level', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-testid="dropdown-plus-panel"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="reasoning-level-current"]').text()).toContain(
-      'chatInput.reasoningLevel.medium'
-    )
+    expect(
+      wrapper.get('[data-testid="reasoning-level-current"] [data-level]').attributes('data-level')
+    ).toBe('medium')
 
     await wrapper.get('[data-testid="btn-model-toggle"]').trigger('click')
     await wrapper.get('[data-testid="btn-reasoning-toggle"]').trigger('click')

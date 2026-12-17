@@ -18,6 +18,7 @@
     >
       <span class="min-w-0 flex-1 text-sm font-medium">{{ label }}</span>
       <span class="flex-shrink-0 text-sm txt-secondary">{{ currentLabel }}</span>
+      <ReasoningLevelIcon v-if="modelValue" :level="modelValue" :size="16" />
       <ChevronUpIcon class="h-4 w-4 flex-shrink-0" />
     </button>
 
@@ -44,6 +45,7 @@
         @keydown.home.prevent="focusAt(0)"
         @keydown.end.prevent="focusAt(levels.length - 1)"
       >
+        <ReasoningLevelIcon :level="level" :size="16" />
         <span class="min-w-0 flex-1 text-sm font-medium">{{ levelLabel(level) }}</span>
         <CheckIcon v-if="modelValue === level" class="h-5 w-5 flex-shrink-0 text-[var(--brand)]" />
       </button>
@@ -55,6 +57,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { CheckIcon, ChevronUpIcon } from '@heroicons/vue/24/outline'
 import { useI18n } from 'vue-i18n'
+import ReasoningLevelIcon from '@/components/icons/ReasoningLevelIcon.vue'
 
 const props = defineProps<{
   levels: string[]

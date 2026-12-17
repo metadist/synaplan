@@ -7,7 +7,8 @@ import type { AIModel } from '@/types/ai-models'
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({
-    t: (key: string) => key,
+    t: (key: string, params?: Record<string, unknown>) =>
+      params ? `${key} ${Object.values(params).join(' ')}` : key,
   }),
 }))
 
@@ -59,12 +60,15 @@ describe('ModelDropdown', () => {
     wrapper = undefined
   })
 
-  it('shows the effective model name and the reasoning level on the chip', () => {
+  it('shows the effective model name and the reasoning level as a brain on the chip', () => {
     wrapper = mountPicker()
 
     expect(wrapper.get('[data-testid="model-chip-name"]').text()).toBe('GPT-5.4')
-    expect(wrapper.get('[data-testid="reasoning-level-current"]').text()).toContain(
-      'chatInput.reasoningLevel.medium'
+    const level = wrapper.get('[data-testid="reasoning-level-current"]')
+    expect(level.text()).toBe('')
+    expect(level.get('[data-level]').attributes('data-level')).toBe('medium')
+    expect(wrapper.get('[data-testid="btn-model-toggle"]').attributes('title')).toBe(
+      'chatInput.modelPicker.ariaLabel GPT-5.4 chatInput.reasoningLevel.medium'
     )
   })
 
@@ -83,6 +87,19 @@ describe('ModelDropdown', () => {
 
     expect(wrapper.find('[data-testid="dropdown-model-panel"]').exists()).toBe(true)
     expect(document.activeElement).toBe(wrapper.get('[data-testid="btn-model-55"]').element)
+  })
+
+  it('shows each level with its word and its brain, so the list explains the chip', async () => {
+    wrapper = mountPicker()
+    await wrapper.get('[data-testid="btn-model-toggle"]').trigger('click')
+    await wrapper.get('[data-testid="btn-reasoning-toggle"]').trigger('click')
+    await flushPromises()
+
+    for (const level of ['low', 'medium', 'high']) {
+      const option = wrapper.get(`[data-testid="btn-reasoning-${level}"]`)
+      expect(option.text()).toContain(`chatInput.reasoningLevel.${level}`)
+      expect(option.get('[data-level]').attributes('data-level')).toBe(level)
+    }
   })
 
   it('moves between levels with the arrow keys and wraps', async () => {
