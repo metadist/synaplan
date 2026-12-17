@@ -177,6 +177,7 @@ final readonly class ChatTurnContextLoader
             $resolveSharedVector,
             $perfTimer,
             $progressCallback,
+            $this->knowledge->searchesOwnLibrary($agentScopes, $options),
         );
 
         $turn = new ChatTurn(
