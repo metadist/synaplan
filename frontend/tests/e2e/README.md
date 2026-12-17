@@ -212,7 +212,8 @@ All scripts accept additional Playwright args via `--`, e.g. `npm run test:e2e -
 
 `live/` holds user journeys that run against a running installation with real
 models and real target systems: a working day in the chat, a connected test
-cloud, and the ways in without a browser. It has its own configuration,
+cloud, a Word document filed in a connected Dropbox, and the ways in without a
+browser. It has its own configuration,
 `live/playwright.live.config.ts`, without the global setup that rewrites the
 installation's default models, and it is not part of CI or of
 `playwright.config.ts`.
