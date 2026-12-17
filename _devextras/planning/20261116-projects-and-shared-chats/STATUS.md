@@ -4387,7 +4387,9 @@ The flag migration that turns projects and mails as files on is #3778.
   reload when the socket is down, the `approval.chat_continued` listener
   (dropped on unmount) and the approval a stream waits for;
   `useMessageReport` holds the report dialog. Unit tests for the
-  approvals. No behaviour change. Walked on the dev stack: a share link
+  approvals and the report dialog. One fix on the way: when the socket
+  is down, the reload after a decision no longer lands in another chat
+  the person opened while it waited. Walked on the dev stack: a share link
   for an attached file asks for approval in the answer; Reject with a
   note ("Rejected.", the thread continues without the link), then Approve
   ("Approved. It will continue.", the link arrives); Report an answer

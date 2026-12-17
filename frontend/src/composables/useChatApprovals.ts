@@ -82,7 +82,9 @@ export function useChatApprovals() {
       return
     }
     await approvalsStore.waitForOutcome(id)
-    if (unmounted) {
+    // The wait can take seconds: a person who opened another chat meanwhile
+    // must not get the decided chat's thread loaded into the one in view.
+    if (unmounted || chatsStore.activeChatId !== chatId) {
       return
     }
     await historyStore.loadMessages(chatId)
