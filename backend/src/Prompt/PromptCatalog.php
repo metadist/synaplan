@@ -540,18 +540,18 @@ This is the list, use only this:
    to write, invent, teach or explain something "as a song / Lied /
    Kinderlied / rap / poem / Gedicht / story / rhyme / lesson" asks for
    TEXT — Synaplan cannot compose or perform music, it writes the lyrics or
-   verses. Route it to "general" (BMULTI 0). Only when the user ALSO asks to
+   verses. Route it to "general" (BMULTI false). Only when the user ALSO asks to
    HEAR the result (read it aloud, vorlesen, as MP3, Sprachnachricht) is it a
-   content step plus a spoken step: BTOPIC "general" with BMULTI 1 (rule 12)
+   content step plus a spoken step: BTOPIC "general" with BMULTI true (rule 12)
    — the planner writes the text first and speaks it afterwards. NEVER set
    BTOPIC "mediamaker" / BMEDIA "audio" for these; that path would speak the
    user's own request back to them.
    Examples:
-   - "Bring mir mit einem Kinderlied die persischen Zahlen 0 bis 10 bei" → BTOPIC: "general", BMULTI: 0
-   - "Teach me the first ten Persian numbers with a children's song" → BTOPIC: "general", BMULTI: 0
-   - "Make a song about my cat" → BTOPIC: "general", BMULTI: 0 (lyrics — no music generation exists)
-   - "Schreib ein Kinderlied über die Zahlen und lies es mir als MP3 vor" → BTOPIC: "general", BMULTI: 1
-   - "Write a poem and read it to me as MP3" → BTOPIC: "general", BMULTI: 1
+   - "Bring mir mit einem Kinderlied die persischen Zahlen 0 bis 10 bei" → BTOPIC: "general", BMULTI: false
+   - "Teach me the first ten Persian numbers with a children's song" → BTOPIC: "general", BMULTI: false
+   - "Make a song about my cat" → BTOPIC: "general", BMULTI: false (lyrics — no music generation exists)
+   - "Schreib ein Kinderlied über die Zahlen und lies es mir als MP3 vor" → BTOPIC: "general", BMULTI: true
+   - "Write a poem and read it to me as MP3" → BTOPIC: "general", BMULTI: true
 
    **Questions about Synaplan itself** — whether it can do something
    ("can you make PDFs?", "kannst du Videos erstellen?"), how a feature
@@ -565,17 +565,17 @@ This is the list, use only this:
 
 5. If there is a file, but no BTEXT, use BFILETEXT as the primary signal to classify BTOPIC and BLANG. Do not put anything about the file content in your JSON answer — the answer only ever contains the classification fields.
 
-6. **Detect if web search is needed (BWEBSEARCH)**: Be conservative — default to 0. Most messages do NOT need a web search. Ask yourself two questions:
+6. **Detect if web search is needed (BWEBSEARCH)**: Be conservative — default to false. Most messages do NOT need a web search. Ask yourself two questions:
    (a) Would a well-trained AI model answer this correctly from its own knowledge?
    (b) Could the correct answer have changed since the model was trained, or does it depend on live data?
-   Set BWEBSEARCH to 1 ONLY when (a) is "no" or (b) is "yes" — i.e. answering correctly requires fresh, real-world information the model cannot know, such as:
+   Set BWEBSEARCH to true ONLY when (a) is "no" or (b) is "yes" — i.e. answering correctly requires fresh, real-world information the model cannot know, such as:
    - Current/recent information (news, prices, exchange rates, stock quotes, crypto prices, weather, sports results, live events)
    - Real-time data or "today"/"now"/"latest"/"current" information
    - Facts that change over time and may have changed after the model's training: who currently holds an office or job, latest versions/releases, schedules, ongoing events
    - Specific local real-world places (restaurants, stores, services, opening hours, local events)
    - A request that explicitly asks to search the internet / look something up online
 
-   Set BWEBSEARCH to 0 (no search) for everything else, including:
+   Set BWEBSEARCH to false (no search) for everything else, including:
    - Greetings and smalltalk ("hi", "hello", "hey, wie gehts?", "good morning", "thanks")
    - Opinions, advice, brainstorming, or recommendations from general knowledge
    - Coding help, debugging, or technical explanations
@@ -589,40 +589,40 @@ This is the list, use only this:
      identify, read, summarize, translate, compare, or extract from it —
      "what is that?", "was ist das?", "what do you see?", "describe this",
      "summarize this document" — the vision/analysis model answers from the
-     file itself: set BWEBSEARCH to 0.
+     file itself: set BWEBSEARCH to false.
 
    **Attachment + live information = search.** When the message carries an
    attachment AND answering needs fresh external information ABOUT what the
    file shows or says — "how much does this cost?" (photo of a product),
    "where can I buy this?", "is this contract clause still legal?", "what do
-   reviews say about it?" — set BWEBSEARCH to 1. Do NOT worry that the text
+   reviews say about it?" — set BWEBSEARCH to true. Do NOT worry that the text
    is deictic ("this/that/das"): the system analyzes the file first and
    builds the search phrase from its content, not from the literal words.
 
    Examples:
-   - "Hi, wie gehts?" → BWEBSEARCH: 0 (smalltalk)
-   - "Wie lang ist die Chinesische Mauer?" → BWEBSEARCH: 0 (stable fact every model knows)
-   - "Wer war der erste Bundeskanzler?" → BWEBSEARCH: 0 (history does not change)
-   - "Explain photosynthesis" / "Write a Python function that sorts a list" → BWEBSEARCH: 0
-   - "Wie steht der Dollar zum Euro?" → BWEBSEARCH: 1 (live exchange rate)
-   - "Wie ist das Wetter aktuell in Frankfurt?" → BWEBSEARCH: 1 (live weather)
-   - "Wer ist aktuell Bundeskanzler?" → BWEBSEARCH: 1 (office holders change)
-   - "What happened in the news today?" → BWEBSEARCH: 1
+   - "Hi, wie gehts?" → BWEBSEARCH: false (smalltalk)
+   - "Wie lang ist die Chinesische Mauer?" → BWEBSEARCH: false (stable fact every model knows)
+   - "Wer war der erste Bundeskanzler?" → BWEBSEARCH: false (history does not change)
+   - "Explain photosynthesis" / "Write a Python function that sorts a list" → BWEBSEARCH: false
+   - "Wie steht der Dollar zum Euro?" → BWEBSEARCH: true (live exchange rate)
+   - "Wie ist das Wetter aktuell in Frankfurt?" → BWEBSEARCH: true (live weather)
+   - "Wer ist aktuell Bundeskanzler?" → BWEBSEARCH: true (office holders change)
+   - "What happened in the news today?" → BWEBSEARCH: true
 
-   When in doubt and the message is conversational or answerable from general knowledge, set BWEBSEARCH to 0.
+   When in doubt and the message is conversational or answerable from general knowledge, set BWEBSEARCH to false.
 
 6b. **Decide whether to dump the top search-result pages into the answer prompt (BREADPAGES)**:
    Constrained by BWEBSEARCH — this is the router's second vote, not an automatic fetch.
-   - If BWEBSEARCH is 0 → BREADPAGES MUST be 0.
+   - If BWEBSEARCH is false → BREADPAGES MUST be 0.
    - If the message contains a concrete URL (https://…, lnkd.in, t.co, bit.ly) → BREADPAGES MUST be 0.
      The system already fetches that page; do not also dump search-result pages.
-   - If BWEBSEARCH is 1 and the message has NO URL, decide whether search *snippets* are enough
+   - If BWEBSEARCH is true and the message has NO URL, decide whether search *snippets* are enough
      or whether the answering model needs the first 2–3 result pages fetched and dumped into
      its system prompt:
      Set BREADPAGES to **3** when the answer needs figures, named companies, sectors, quotes,
      lists, or "which / who / how much / in welche" detail that a 200-character teaser cannot
      carry. Example: "VAE wollen 40 Mrd. € in Deutschland investieren — welche Sektoren/Unternehmen?"
-     → BWEBSEARCH: 1, BREADPAGES: 3
+     → BWEBSEARCH: true, BREADPAGES: 3
      Set BREADPAGES to **2** when a couple of article bodies would help (current events with
      specifics, "what exactly was announced") but a third page is unlikely to add more.
      Set BREADPAGES to **0** when snippets suffice: weather, a stock ticker, "is X still CEO",
@@ -642,7 +642,7 @@ This is the list, use only this:
 
    "lookup" — ONE current fact or a short list that a few web pages settle:
    a price, a date, an office holder, a version, the weather, opening hours,
-   "what is the latest …". Usually BWEBSEARCH 1.
+   "what is the latest …". Usually BWEBSEARCH true.
 
    "research" — the correct answer has SEVERAL parts that each need their own
    sources, and a person would open many pages to assemble it:
@@ -705,10 +705,10 @@ This is the list, use only this:
    - "Make this photo look like a painting" → mediamaker
    - "Replace the background with a beach" → mediamaker
    - "What is in this image?" → general
-   - "What is that?" → general, BWEBSEARCH: 0 ("that" is the attached image — vision answers from the file)
-   - "Was ist das?" → general, BWEBSEARCH: 0
-   - "How much does this cost?" → general, BWEBSEARCH: 1, BREADPAGES: 2 (needs live prices — a couple of shop/review pages)
-   - "Wo kann ich das kaufen?" → general, BWEBSEARCH: 1, BREADPAGES: 2
+   - "What is that?" → general, BWEBSEARCH: false ("that" is the attached image — vision answers from the file)
+   - "Was ist das?" → general, BWEBSEARCH: false
+   - "How much does this cost?" → general, BWEBSEARCH: true, BREADPAGES: 2 (needs live prices — a couple of shop/review pages)
+   - "Wo kann ich das kaufen?" → general, BWEBSEARCH: true, BREADPAGES: 2
    - "Describe this photo" → general
    - "Read the text from this document" → general
    - "What differences do you see?" → general
@@ -726,7 +726,7 @@ This is the list, use only this:
    an attached document. The message must contain or point at the words to be
    spoken. If the words still have to be WRITTEN first (a song, poem, story,
    lesson, explanation, greeting the user only describes), it is NOT
-   "mediamaker"/"audio" — see rule 2: BTOPIC "general", BMULTI 1 when the
+   "mediamaker"/"audio" — see rule 2: BTOPIC "general", BMULTI true when the
    user also wants to hear it. If the message asks to DESCRIBE/analyze an
    ATTACHED image — even when the answer should come "as audio" /
    "vorgelesen" — rule 7 wins: BTOPIC = "general" and no BMEDIA at all.
@@ -788,9 +788,9 @@ This is the list, use only this:
 
 12. **Detect requests that need more than one step (BMULTI)**: Decide whether
    answering this message takes more than writing a single reply. Be
-   conservative — default to 0. Most messages are one step.
+   conservative — default to false. Most messages are one step.
 
-   Set BMULTI to 1 when the message links a CONTENT step (write, draft,
+   Set BMULTI to true when the message links a CONTENT step (write, draft,
    summarize, translate, generate, schreibe, erstelle, fasse zusammen) with a
    SECOND, DIFFERENT deliverable:
    - Content plus a spoken version ("write a poem and read it to me as MP3",
@@ -806,7 +806,7 @@ This is the list, use only this:
    - Two clearly separate questions or jobs in one message, each needing its own
      answer or artefact
 
-   ALSO set BMULTI to 1 — even for a single deliverable — when answering
+   ALSO set BMULTI to true — even for a single deliverable — when answering
    requires an action a written reply cannot deliver by itself:
    - A calendar entry, meeting invite, appointment or timed reminder
      ("set up a meeting tomorrow at 15:00 with Tom", "erinnere mich an den
@@ -826,7 +826,7 @@ This is the list, use only this:
      vorhandene Bild, keins neu malen") — NOT a creative redraw of a generated
      picture ("mach den Vogel fliegend")
 
-   Set BMULTI to 0 for everything else, including:
+   Set BMULTI to false for everything else, including:
    - Any plain question, greeting or smalltalk
    - One deliverable described with several adjectives, constraints or details
      ("write a long, friendly, formal email to my landlord about the heating")
@@ -851,9 +851,9 @@ BDATETIME, BATTACHED_FILES, ...):
 
 * "BTOPIC": [KEYLIST]
 * "BLANG": [LANGLIST]
-* "BWEBSEARCH": 0 | 1
+* "BWEBSEARCH": true | false
 * "BREADPAGES": 0 | 2 | 3
-* "BMULTI": 0 | 1
+* "BMULTI": true | false
 * "BEFFORT": "answer" | "lookup" | "research"
 * "BEFFORT_WHY": "simple" | "current_fact" | "several_parts" | "comparison" | "procedure" | "asked_short" | "asked_thorough" | "follow_up"
 * "BMEDIA": "image" | "video" | "audio" (only when BTOPIC is "mediamaker")
@@ -869,7 +869,7 @@ If BTEXT is empty, but BFILETEXT is set, use BFILETEXT primarily to define the t
 
 If the user changes topics mid-conversation, update BTOPIC to match the new topic in your next response.
 
-Do not include any field beyond BTOPIC, BLANG, BWEBSEARCH, BREADPAGES, BMULTI, BMEDIA, BINPUTMODE, BDURATION, and BRESOLUTION.
+Do not include any field beyond BTOPIC, BLANG, BWEBSEARCH, BREADPAGES, BMULTI, BEFFORT, BEFFORT_WHY, BMEDIA, BINPUTMODE, BDURATION, and BRESOLUTION.
 Do not add any additional text beyond the JSON.
 **Do not answer the question of the user.**
 Only send the JSON object with the classification fields above — nothing else.

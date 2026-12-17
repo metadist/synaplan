@@ -379,7 +379,7 @@ final class SortEvalCommand extends Command
             'BTEXT' => is_string($case['text'] ?? null) ? $case['text'] : '',
             'BFILETEXT' => '',
             'BFILE' => 0,
-            'BWEBSEARCH' => 0,
+            'BWEBSEARCH' => false,
         ];
 
         $attach = $case['attach'] ?? null;

@@ -67,7 +67,7 @@ final class ConnectedSystemsHintTest extends TestCase
         $block = $this->hint([$this->server('Backblaze B2')], cachedTools: $tools)->renderForSorter(2);
 
         self::assertStringContainsString('## Connected systems of this user', $block);
-        self::assertStringContainsString('set BMULTI to 1', $block);
+        self::assertStringContainsString('set BMULTI to true', $block);
         self::assertStringContainsString('- "Backblaze B2" (connected data source) — tools: "b2_list_buckets", "s3_head_bucket", "s3_get_bucket_location"', $block);
         self::assertStringContainsString(', …', $block, 'more than eight tools are elided');
         self::assertStringNotContainsString('s3_put_object', $block);
