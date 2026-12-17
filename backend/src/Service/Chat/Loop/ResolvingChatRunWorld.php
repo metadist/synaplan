@@ -40,7 +40,7 @@ final readonly class ResolvingChatRunWorld implements ChatRunWorld
             // An incognito run lives as long as the tab's session: a session
             // that ran out or was left ends the run at its next unit.
             return $this->incognito->owns($state->userId, $state->incognito)
-                ? ChatRunScope::incognito($user, $state->incognito, $this->incognito->files($state->incognito))
+                ? ChatRunScope::incognito($user, $state->incognito, $this->incognito->files($state->incognito), $state->savedContext)
                 : ChatRunEnd::ChatGone;
         }
         $chat = $this->chats->find($state->chatId);

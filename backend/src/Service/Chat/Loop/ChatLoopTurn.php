@@ -169,7 +169,7 @@ final readonly class ChatLoopTurn
                 (int) $scope->user->getId(),
                 $scope->chatId(),
                 $message->getId(),
-                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), $model->model?->getContextWindowTokens(), $remembers && !$scope->isAccountFree(), $scope->incognito, self::maxOutput($call->aiOptions)),
+                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), $model->model?->getContextWindowTokens(), $remembers && !$scope->isAccountFree(), self::incognito($scope), self::maxOutput($call->aiOptions)),
                 $scope->isIncognito() ? '' : mb_substr($message->getText(), 0, 500),
                 self::idempotencyKey($message, $turn, $scope),
                 new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null), tokens: FacadeChatRunModel::tokens($reply->metadata['usage'] ?? null)),
@@ -211,6 +211,12 @@ final readonly class ChatLoopTurn
         }
 
         return [self::REPLY_ID => $row->getId(), ChatRunDelivery::META => $start->runId];
+    }
+
+    /** An incognito run belongs to the tab's session and keeps the turn's "Use saved memories and knowledge". */
+    private static function incognito(ChatRunScope $scope): ?ChatRunIncognito
+    {
+        return null === $scope->incognito ? null : new ChatRunIncognito($scope->incognito, $scope->savedContext);
     }
 
     /** One run per turn, also when the turn is retried: an incognito message has no ID, so its stream's track names it. */

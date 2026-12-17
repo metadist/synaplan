@@ -112,6 +112,13 @@ final class ChatRunState implements ShortLivedRunState
      */
     public ?string $incognito = null;
 
+    /**
+     * An incognito run's "Use saved memories and knowledge", as its turn sent
+     * it: every unit searches knowledge and the mailbox only while it is on
+     * ({@see ChatRunScope::readsSaved()}).
+     */
+    public bool $savedContext = false;
+
     /** When the run started, Unix seconds; an incognito run has no row to keep it. */
     public int $startedAt = 0;
 
