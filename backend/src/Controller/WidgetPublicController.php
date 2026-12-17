@@ -1034,5 +1034,4 @@ class WidgetPublicController extends AbstractController
             'replacement' => 'widgettyping channel via direct client-publish',
         ]);
     }
-
 }

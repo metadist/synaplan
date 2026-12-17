@@ -14,7 +14,7 @@ use App\Entity\Message;
 final class RunningReply
 {
     /**
-     * @param array<Message>                          $messages
+     * @param array<Message>                       $messages
      * @param array{replyMessageId: int|null}|null $activeRun
      *
      * @return list<Message>
