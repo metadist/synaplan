@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Multitask;
 
+use App\Entity\Message;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeStatus;
 use App\Service\Multitask\Execution\Runner\AskUserRunner;
@@ -28,6 +29,25 @@ final class AskUserRunnerTest extends TestCase
         self::assertNotContains('extra', $ask['options']);
         self::assertSame('daily', $ask['recommended']);
         self::assertArrayHasKey('expiresAt', $ask);
+    }
+
+    public function testAnIncognitoChatAsksInTheReplyInsteadOfWaiting(): void
+    {
+        $context = new NodeContext($this->createStub(Message::class), [], 7, ['language' => 'de'], ['incognito' => true]);
+
+        $result = (new AskUserRunner())->run($this->node([
+            'question' => 'Wie oft?',
+            'options' => ['täglich', 'wöchentlich'],
+            'recommended' => 'täglich',
+        ]), $context);
+
+        self::assertSame(NodeStatus::Failed, $result->status);
+        self::assertTrue($result->isExplainedFailure());
+        self::assertSame(
+            "Wie oft?\n- täglich\n- wöchentlich\n\nAntworte in deiner nächsten Nachricht: Ein Inkognito-Chat speichert nichts, worauf die Frage warten könnte.",
+            $result->error,
+        );
+        self::assertArrayNotHasKey('ask_user', $result->metadata);
     }
 
     public function testAnAnswerContinuesAsTheStepText(): void

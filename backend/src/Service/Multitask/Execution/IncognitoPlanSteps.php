@@ -35,7 +35,13 @@ use App\Service\Multitask\Plan\Capability;
  *
  * An allowed step keeps the rest of the promise in its runner: a page is
  * read without a stored snapshot, code runs without the lasting folder, and
- * a document stays as ephemeral as the session.
+ * a document, a merged PDF and the files of a code run stay as ephemeral as
+ * the session.
+ *
+ * An incognito chat stores no message, so a question step could not wait
+ * for its answer: the planner leaves it out ({@see plannable()},
+ * {@see withoutQuestions()}), and the question step of an authored Saved
+ * Task asks in the reply ({@see Runner\AskUserRunner}).
  */
 final class IncognitoPlanSteps
 {
@@ -47,6 +53,73 @@ final class IncognitoPlanSteps
         'tr' => 'Bu adım çalıştırılmadı: Gizli sohbet e-postanızı, takviminizi, Notion’u, klasörlerinizi, bilgi tabanınızı ve bağlı araçlarınızı kullanmaz. Bunun için normal bir sohbet kullanın.',
         'en' => 'This step did not run: an incognito chat does not use your mail, calendar, Notion, folders, knowledge or connected tools. Use a normal chat for that.',
     ];
+
+    /**
+     * The capabilities a plan may use, $allowed narrowed for an incognito
+     * chat. Its answer to a question step would continue the plan stored
+     * with the message, and an incognito chat stores no message: the card
+     * could not be answered. The planner leaves the question out, and a
+     * chat step asks in its reply, which the tab sends back with the next
+     * message.
+     *
+     * @param list<string>|null    $allowed null for every capability
+     * @param array<string, mixed> $options the turn's options
+     *
+     * @return list<string>|null
+     */
+    public static function plannable(?array $allowed, array $options): ?array
+    {
+        if (empty($options['incognito'])) {
+            return $allowed;
+        }
+
+        return array_values(array_diff($allowed ?? Capability::values(), [Capability::AskUser->value]));
+    }
+
+    /**
+     * An incognito plan without its question steps when no other step reads
+     * their answer: the steps that waited on a question run without it. A
+     * plan whose steps need the answer keeps the question, and the planner
+     * refuses it ({@see plannable()}), so a chat step answers instead.
+     *
+     * @param array<string, mixed> $payload a decoded plan
+     * @param array<string, mixed> $options the turn's options
+     *
+     * @return array<string, mixed>
+     */
+    public static function withoutQuestions(array $payload, array $options): array
+    {
+        $tasks = $payload['tasks'] ?? null;
+        if (empty($options['incognito']) || !\is_array($tasks)) {
+            return $payload;
+        }
+        $asks = [];
+        $kept = [];
+        foreach ($tasks as $task) {
+            if (\is_array($task) && Capability::AskUser->value === ($task['capability'] ?? null) && \is_string($task['id'] ?? null)) {
+                $asks[] = $task['id'];
+            } else {
+                $kept[] = $task;
+            }
+        }
+        if ([] === $asks || \in_array($payload['reply_node'] ?? null, $asks, true)) {
+            return $payload;
+        }
+        $rest = json_encode($kept) ?: '';
+        foreach ($asks as $id) {
+            if (1 === preg_match('/\$'.preg_quote($id, '/').'\b/', $rest)) {
+                return $payload;
+            }
+        }
+        foreach ($kept as $i => $task) {
+            if (\is_array($task) && \is_array($task['depends_on'] ?? null)) {
+                $kept[$i]['depends_on'] = array_values(array_diff($task['depends_on'], $asks));
+            }
+        }
+        $payload['tasks'] = $kept;
+
+        return $payload;
+    }
 
     public static function allows(Capability $capability): bool
     {

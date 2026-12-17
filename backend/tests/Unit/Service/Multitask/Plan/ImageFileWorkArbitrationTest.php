@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Multitask\Plan;
 
 use App\Entity\File;
 use App\Entity\Message;
+use App\Service\Multitask\Execution\IncognitoPlanSteps;
 use App\Service\Multitask\Plan\ImageFileWorkArbitration;
 use App\Service\Multitask\Plan\TaskPlan;
 use Doctrine\Common\Collections\ArrayCollection;
@@ -41,6 +42,17 @@ final class ImageFileWorkArbitrationTest extends TestCase
         self::assertContains('n_ask', $out['tasks'][1]['depends_on']);
         self::assertSame(['Image edit', 'File work'], $out['tasks'][0]['params']['options']);
         self::assertSame('Do you want an image edit or file work?', $out['tasks'][0]['params']['question']);
+    }
+
+    public function testAnAmbiguousResizeInAnIncognitoChatEditsTheImageWithoutAsking(): void
+    {
+        $out = $this->arbiter()->adjust(
+            $this->codeRunPlan(),
+            $this->png('Resize this image to half.'),
+            IncognitoPlanSteps::plannable(null, ['incognito' => true]),
+        );
+
+        self::assertSame(['image_generation'], array_column($out['tasks'], 'capability'));
     }
 
     public function testAGermanAmbiguousResizeAsksInGerman(): void

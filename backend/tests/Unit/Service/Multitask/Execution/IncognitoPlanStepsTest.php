@@ -155,6 +155,57 @@ final class IncognitoPlanStepsTest extends TestCase
         self::assertSame("Done: chat\n\n".IncognitoPlanSteps::sentence('de'), $result['content']);
     }
 
+    /**
+     * An incognito chat stores no message, so no answer could continue a
+     * plan that waits on a question: its plan has none.
+     */
+    public function testAnIncognitoPlanHasNoQuestionStep(): void
+    {
+        $all = Capability::values();
+
+        self::assertContains('ask_user', $all);
+        self::assertSame(array_values(array_diff($all, ['ask_user'])), IncognitoPlanSteps::plannable(null, ['incognito' => true]));
+        self::assertSame(['chat', 'web_search'], IncognitoPlanSteps::plannable(['chat', 'ask_user', 'web_search'], ['incognito' => true]));
+        self::assertNull(IncognitoPlanSteps::plannable(null, []));
+        self::assertSame(['chat', 'ask_user'], IncognitoPlanSteps::plannable(['chat', 'ask_user'], ['incognito' => false]));
+    }
+
+    public function testAQuestionNoStepReadsIsLeftOutOfAnIncognitoPlan(): void
+    {
+        $plan = [
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n_ask', 'capability' => 'ask_user', 'params' => ['question' => 'Image edit or file work?']],
+                ['id' => 'n1', 'capability' => 'image_generation', 'depends_on' => ['n_ask'], 'inputs' => ['prompt' => 'half size']],
+                ['id' => 'n2', 'capability' => 'compose_reply', 'depends_on' => ['n1', 'n_ask'], 'inputs' => ['text' => '$n1.text']],
+            ],
+        ];
+
+        $out = IncognitoPlanSteps::withoutQuestions($plan, ['incognito' => true]);
+
+        self::assertSame(['n1', 'n2'], array_column($out['tasks'], 'id'));
+        self::assertSame([[], ['n1']], array_column($out['tasks'], 'depends_on'));
+        self::assertSame($plan, IncognitoPlanSteps::withoutQuestions($plan, []));
+    }
+
+    public function testAQuestionAStepReadsOrTheReplyIsStaysForThePlannerToRefuse(): void
+    {
+        $read = [
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'ask_user', 'params' => ['question' => 'Which city?']],
+                ['id' => 'n2', 'capability' => 'chat', 'depends_on' => ['n1'], 'inputs' => ['text' => 'Weather in $n1.text']],
+            ],
+        ];
+        $reply = [
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n1',
+            'tasks' => [['id' => 'n1', 'capability' => 'ask_user', 'params' => ['question' => 'Which city?']]],
+        ];
+
+        self::assertSame($read, IncognitoPlanSteps::withoutQuestions($read, ['incognito' => true]));
+        self::assertSame($reply, IncognitoPlanSteps::withoutQuestions($reply, ['incognito' => true]));
+    }
+
     public function testEveryLanguageHasItsOwnSentence(): void
     {
         $sentences = array_map(IncognitoPlanSteps::sentence(...), ['en', 'de', 'es', 'fr', 'tr']);

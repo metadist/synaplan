@@ -541,6 +541,54 @@ final class TaskPlannerTest extends TestCase
         self::assertStringNotContainsString(ProjectFilesFirst::PLANNER_NOTE, $system);
     }
 
+    public function testAnIncognitoPlanIsNotOfferedAQuestionStep(): void
+    {
+        $system = $this->plannerPromptFor('plan a weekend trip for me', ['incognito' => true]);
+
+        self::assertStringContainsString('- "ask_user":', SkillCatalogFactory::real()->renderCapabilityList(1));
+        self::assertStringNotContainsString('- "ask_user":', $system);
+        self::assertStringContainsString('- "chat":', $system);
+    }
+
+    public function testAQuestionTheModelStillPlansInAnIncognitoChatIsLeftOutWhenNoStepReadsIt(): void
+    {
+        $json = json_encode([
+            'version' => 1,
+            'language' => 'en',
+            'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'ask_user', 'params' => ['question' => 'Short or long?', 'options' => ['Short', 'Long']]],
+                ['id' => 'n2', 'capability' => 'chat', 'depends_on' => ['n1'], 'inputs' => ['text' => 'Write a weekend trip plan']],
+            ],
+        ]);
+        $this->aiFacade->method('chat')->willReturn(['content' => $json]);
+
+        $result = $this->planner->plan($this->message('plan a weekend trip for me'), [], 1, ['incognito' => true]);
+
+        self::assertFalse($result->fallback);
+        self::assertSame(['n2'], array_map(static fn ($node): string => $node->id, $result->plan->nodes));
+        self::assertSame([], $result->plan->nodes[0]->dependsOn);
+    }
+
+    public function testAQuestionAnIncognitoPlanNeedsTheAnswerOfFallsBackToChat(): void
+    {
+        $json = json_encode([
+            'version' => 1,
+            'language' => 'en',
+            'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'ask_user', 'params' => ['question' => 'Which city?', 'options' => ['Berlin', 'Paris']]],
+                ['id' => 'n2', 'capability' => 'chat', 'depends_on' => ['n1'], 'inputs' => ['text' => '$n1.text']],
+            ],
+        ]);
+        $this->aiFacade->method('chat')->willReturn(['content' => $json]);
+
+        $result = $this->planner->plan($this->message('plan a weekend trip for me'), [], 1, ['incognito' => true]);
+
+        self::assertTrue($result->fallback);
+        self::assertNotContains(Capability::AskUser, array_map(static fn ($node): Capability => $node->capability, $result->plan->nodes));
+    }
+
     /**
      * @param array<string, mixed> $options
      */

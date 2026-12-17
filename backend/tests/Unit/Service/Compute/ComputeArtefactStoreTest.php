@@ -60,6 +60,28 @@ final class ComputeArtefactStoreTest extends TestCase
         $this->assertFileExists($dir.'/'.$file->getFilePath());
     }
 
+    public function testTheFilesOfAnIncognitoRunBecomeEphemeral(): void
+    {
+        $made = new File();
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->method('find')->willReturnCallback(static fn (string $_class, mixed $id): ?File => 42 === $id ? $made : null);
+        $em->expects(self::once())->method('flush');
+        $store = new ComputeArtefactStore($this->createStub(ComputeClient::class), new UserUploadPathBuilder(), $em, new NullLogger(), sys_get_temp_dir());
+
+        $store->keepEphemeral([['file_id' => 42], ['file_id' => 43]]);
+
+        self::assertTrue($made->isEphemeral());
+    }
+
+    public function testARunWithoutFilesWritesNothing(): void
+    {
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::never())->method('flush');
+        $store = new ComputeArtefactStore($this->createStub(ComputeClient::class), new UserUploadPathBuilder(), $em, new NullLogger(), sys_get_temp_dir());
+
+        $store->keepEphemeral([]);
+    }
+
     public function testDoesNotPersistWhenWriteFails(): void
     {
         $client = $this->createStub(ComputeClient::class);
