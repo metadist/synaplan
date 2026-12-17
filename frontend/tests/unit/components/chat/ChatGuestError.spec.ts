@@ -55,6 +55,12 @@ describe('ChatGuestError', () => {
     expect(wrapper.find('button').exists()).toBe(false)
   })
 
+  it('offers an account when strangers can register', () => {
+    const link = mountError().get('a')
+    expect(link.attributes('data-to')).toBe('register')
+    expect(link.text()).toBe('guest.createAccount')
+  })
+
   it('sends to sign-in when strangers cannot register', () => {
     signupOpen.value = false
     const link = mountError().get('a')

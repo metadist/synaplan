@@ -96,21 +96,7 @@
             :show-self-aware-hint="showSelfAwareEmptyHint"
             :show-marketing-news="!authStore.isAuthenticated && configStore.marketingNews.enabled"
             @pick="handleExamplePick"
-          >
-            <!-- Speed config: the expanded mix card greets the user on every
-                 fresh chat and collapses into the round top-right button on
-                 the first tap, click, or keystroke elsewhere. -->
-            <template #mix>
-              <div
-                v-if="inlineMix.visible.value"
-                :ref="(el) => (inlineMix.panelEl.value = el as HTMLElement | null)"
-                class="w-full max-w-sm"
-                data-testid="section-model-mix-inline"
-              >
-                <ModelMixPanel @select="inlineMix.dismiss" />
-              </div>
-            </template>
-          </ChatEmptyState>
+          />
 
           <ChatMessageList
             :groups="groupedMessages"
@@ -486,7 +472,6 @@ import { newChatOpening, openNewChat } from '@/composables/useNewChatOpening'
 import IncognitoToggle from '@/components/IncognitoToggle.vue'
 import { useIncognitoTab } from '@/composables/useIncognitoTab'
 import ModelMixControl from '@/components/chat/ModelMixControl.vue'
-import ModelMixPanel from '@/components/chat/ModelMixPanel.vue'
 import ServiceReadinessPill from '@/components/chat/ServiceReadinessPill.vue'
 import type { StreamUpdatePayload } from '@/types/chatStream'
 import {
@@ -555,7 +540,6 @@ import ChatEmptyState from '@/components/chat/ChatEmptyState.vue'
 import ChatGuestError from '@/components/chat/ChatGuestError.vue'
 import { useEmptyLanding } from '@/composables/useEmptyLanding'
 import { useFileDrop } from '@/composables/useFileDrop'
-import { useInlineMixPanel } from '@/composables/useInlineMixPanel'
 import GuestSignupModal from '@/components/guest/GuestSignupModal.vue'
 import GuestHintPopover from '@/components/guest/GuestHintPopover.vue'
 import SubscriptionPaywallModal from '@/components/subscription/SubscriptionPaywallModal.vue'
@@ -587,7 +571,12 @@ const { goToProviderSetup } = useFirstRunSetup()
 
 const chatContainer = ref<HTMLElement | null>(null)
 const chatInputRef = ref<InstanceType<typeof ChatInput> | null>(null)
-const fileDrop = useFileDrop((files) => chatInputRef.value?.uploadFiles(files))
+// Only a chat with a composer takes dropped files: a read-only shared chat
+// or the provider setup shows no overlay, so a drop is never silently lost.
+const fileDrop = useFileDrop(
+  (files) => chatInputRef.value?.uploadFiles(files),
+  () => chatInputRef.value !== null
+)
 const { files: conversationFiles, dismiss: dismissConversationFile } = useConversationFiles()
 const {
   conversationPreview,
@@ -1019,8 +1008,6 @@ const emptyLandingActions = computed(() => ({
 const showSelfAwareEmptyHint = computed(() =>
   shouldShowSelfAwareEmptyHint(emptyLandingActions.value)
 )
-
-const inlineMix = useInlineMixPanel(computed(() => chatsStore.activeChatId))
 
 // Who may do what in the open chat (owner, shared read or use).
 watch(

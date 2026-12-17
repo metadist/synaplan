@@ -16,8 +16,6 @@
       </p>
     </div>
 
-    <slot name="mix" />
-
     <AssistantStarterPrompts
       v-if="starterPrompts.length > 0"
       :prompts="starterPrompts"
