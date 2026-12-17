@@ -108,9 +108,22 @@ function challengeSlot(): HTMLElement {
   return slot
 }
 
-async function turnstileToken(siteKey: string, action: string): Promise<string> {
+/**
+ * One Turnstile check. `timeoutMs` null leaves the check without a time
+ * limit; the caller ends it through `signal`.
+ */
+async function turnstileToken(
+  siteKey: string,
+  action: string,
+  signal?: AbortSignal,
+  timeoutMs: number | null = TOKEN_TIMEOUT_MS
+): Promise<string> {
   const api = await loadTurnstile()
-  const slot = challengeSlot()
+  if (signal?.aborted) return ''
+  // Each widget gets its own box in the slot, so a check started ahead of
+  // the click and one for another form can run side by side.
+  const host = document.createElement('div')
+  challengeSlot().appendChild(host)
 
   return new Promise<string>((resolve) => {
     let widgetId: string | null = null
@@ -127,14 +140,18 @@ async function turnstileToken(siteKey: string, action: string): Promise<string> 
     const finish = (token: string) => {
       if (settled) return
       settled = true
-      window.clearTimeout(timer)
+      if (timer !== null) window.clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
       cleanup()
+      host.remove()
       resolve(token)
     }
-    const timer = window.setTimeout(() => finish(''), TOKEN_TIMEOUT_MS)
+    const onAbort = () => finish('')
+    const timer = timeoutMs === null ? null : window.setTimeout(() => finish(''), timeoutMs)
+    signal?.addEventListener('abort', onAbort)
 
     try {
-      widgetId = api.render(slot, {
+      widgetId = api.render(host, {
         sitekey: siteKey,
         action,
         execution: 'execute',
@@ -152,6 +169,70 @@ async function turnstileToken(siteKey: string, action: string): Promise<string> 
       finish('')
     }
   })
+}
+
+/**
+ * Cloudflare accepts a Turnstile token once, for 300 seconds. A token solved
+ * ahead of the click is handed out only while it is clearly younger.
+ */
+const PREPARED_TOKEN_MAX_AGE_MS = 240_000
+
+interface PreparedToken {
+  action: string
+  promise: Promise<string>
+  /** When the token arrived; null while Cloudflare is still deciding. */
+  readyAt: number | null
+  abort: AbortController
+  owner: object
+}
+
+/** The one token solved ahead of a click (web Turnstile only). */
+let prepared: PreparedToken | null = null
+
+function isFreshEnough(entry: PreparedToken): boolean {
+  return entry.readyAt === null || Date.now() - entry.readyAt <= PREPARED_TOKEN_MAX_AGE_MS
+}
+
+function prepareTurnstileToken(siteKey: string, action: string, owner: object): void {
+  if (prepared !== null && prepared.action === action && isFreshEnough(prepared)) return
+  prepared?.abort.abort()
+  const abort = new AbortController()
+  const entry: PreparedToken = {
+    action,
+    readyAt: null,
+    abort,
+    owner,
+    promise: Promise.resolve(''),
+  }
+  // No time limit while nobody waits: the click that takes this check gives
+  // it the full limit, the same as a check started at the click.
+  entry.promise = turnstileToken(siteKey, action, abort.signal, null)
+    .catch(() => '')
+    .then((token) => {
+      if (token === '') {
+        if (prepared === entry) prepared = null
+      } else {
+        entry.readyAt = Date.now()
+      }
+      return token
+    })
+  prepared = entry
+}
+
+/**
+ * Takes the prepared token for `action`, so it is used only once. A check
+ * still running is the answer for this click too, within the usual time
+ * limit from the click on. A token too old to pass gives null, and the
+ * caller solves a fresh one.
+ */
+function takePreparedToken(action: string): Promise<string> | null {
+  const entry = prepared
+  if (entry === null || entry.action !== action) return null
+  prepared = null
+  if (!isFreshEnough(entry)) return null
+  if (entry.readyAt !== null) return entry.promise
+  const timer = window.setTimeout(() => entry.abort.abort(), TOKEN_TIMEOUT_MS)
+  return entry.promise.finally(() => window.clearTimeout(timer))
 }
 
 const HOSTED_MESSAGE_SOURCE = 'synaplan-human-check'
@@ -299,10 +380,28 @@ export const useSignupChallenge = () => {
   const turnstileSiteKey = config.turnstile.siteKey
   const turnstileEnabled = config.turnstile.enabled && turnstileSiteKey !== ''
 
+  const owner = {}
+
   if (getCurrentScope()) {
     onScopeDispose(() => {
       activeHosted?.cancel()
+      // A check this page started and nobody took stops with the page, so
+      // its box cannot ask for a tap on the next page.
+      if (prepared?.owner === owner && prepared.readyAt === null) {
+        prepared.abort.abort()
+        prepared = null
+      }
     })
+  }
+
+  /**
+   * Starts the check for `action` before the click, so the click does not
+   * wait for Cloudflare. Web Turnstile only: the native shell frames a page
+   * for each check, and reCAPTCHA keeps its own path.
+   */
+  const prepare = (action: string): void => {
+    if (!turnstileEnabled || isNativeApp()) return
+    prepareTurnstileToken(turnstileSiteKey, action, owner)
   }
 
   /**
@@ -314,6 +413,8 @@ export const useSignupChallenge = () => {
     if (turnstileEnabled) {
       try {
         if (isNativeApp()) return await hostedTurnstileToken(action)
+        const ready = takePreparedToken(action)
+        if (ready !== null) return await ready
         return await turnstileToken(turnstileSiteKey, action)
       } catch {
         return ''
@@ -326,5 +427,6 @@ export const useSignupChallenge = () => {
     isEnabled: turnstileEnabled || recaptcha.isEnabled,
     provider: turnstileEnabled ? 'turnstile' : recaptcha.isEnabled ? 'recaptcha' : null,
     getToken,
+    prepare,
   }
 }

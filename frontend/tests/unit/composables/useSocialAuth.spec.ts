@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getToken = vi.fn(async () => 'challenge-token')
+const prepare = vi.fn()
 let challengeEnabled = true
 const startNativeOAuth = vi.fn()
 const startNativeAppleSignIn = vi.fn(async () => ({ success: true }))
@@ -26,7 +27,12 @@ vi.mock('@/services/api/nativeAppleAuth', () => ({
 }))
 vi.mock('@/utils/pendingAuthRedirect', () => ({ setPendingRedirect: vi.fn() }))
 vi.mock('@/composables/useSignupChallenge', () => ({
-  useSignupChallenge: () => ({ getToken, isEnabled: challengeEnabled, provider: 'turnstile' }),
+  useSignupChallenge: () => ({
+    getToken,
+    isEnabled: challengeEnabled,
+    provider: 'turnstile',
+    prepare,
+  }),
 }))
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({ locale: { value: 'en' }, t: (key: string) => key }),
@@ -118,5 +124,36 @@ describe('useSocialAuth web redirect', () => {
     await useSocialAuth().signInWith('github')
 
     expect(new URL(window.location.href).searchParams.has('referralClickId')).toBe(false)
+  })
+})
+
+describe('useSocialAuth provider list', () => {
+  beforeEach(() => {
+    prepare.mockClear()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const serve = (providers: unknown[]) =>
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => ({ providers }) }))
+
+  it('starts the human check while the providers show, so the click does not wait', async () => {
+    serve([{ id: 'google', name: 'Google', enabled: true, icon: 'google' }])
+    const auth = useSocialAuth()
+
+    await auth.loadProviders()
+
+    expect(auth.providers.value).toHaveLength(1)
+    expect(prepare).toHaveBeenCalledWith('signup')
+  })
+
+  it('starts no check when there is no provider to click', async () => {
+    serve([])
+
+    await useSocialAuth().loadProviders()
+
+    expect(prepare).not.toHaveBeenCalled()
   })
 })

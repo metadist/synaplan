@@ -27,7 +27,12 @@ vi.mock('@/services/api/nativeServer', () => ({
 vi.mock('@/services/api/nativeOAuth', () => ({ startNativeOAuth: vi.fn() }))
 vi.mock('@/services/api/nativeAppleAuth', () => ({ startNativeAppleSignIn: vi.fn() }))
 vi.mock('@/composables/useSignupChallenge', () => ({
-  useSignupChallenge: () => ({ getToken: vi.fn(async () => ''), isEnabled: false, provider: null }),
+  useSignupChallenge: () => ({
+    getToken: vi.fn(async () => ''),
+    isEnabled: false,
+    provider: null,
+    prepare: vi.fn(),
+  }),
 }))
 const authState = vi.hoisted(() => ({
   error: { value: '' },
