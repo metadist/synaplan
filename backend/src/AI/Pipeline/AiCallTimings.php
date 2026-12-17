@@ -18,6 +18,17 @@ final readonly class AiCallTimings
     ) {
     }
 
+    /**
+     * Whole milliseconds the provider took, from the request until the last
+     * byte of the answer, as `BUSELOG.BLATENCY` stores it. A call that
+     * reached the provider is at least 1, so the usage pages never show it
+     * as untimed; one that did not is 0.
+     */
+    public function latencyMs(): int
+    {
+        return $this->providerMs > 0.0 ? (int) ceil($this->providerMs) : 0;
+    }
+
     public function withHooksAfterMs(float $hooksAfterMs): self
     {
         return new self(

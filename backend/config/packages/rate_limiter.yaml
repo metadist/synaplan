@@ -242,14 +242,16 @@ framework:
         # Content reports. Each report emails the operator inbox, so a cap
         # keeps one account or one address from flooding it. Signed-in
         # reports are keyed per user; reports from the public page of a
-        # shared chat (no account needed) per client IP.
+        # shared chat (no account needed) per client IP
+        # (CONTENT_REPORT_USER_LIMIT, default 30 per hour;
+        # CONTENT_REPORT_IP_LIMIT, default 10 per hour).
         content_report:
             policy: 'sliding_window'
-            limit: 30
+            limit: '%env(int:CONTENT_REPORT_USER_LIMIT)%'
             interval: '1 hour'
             cache_pool: 'cache.rate_limiter'
         content_report_anon:
             policy: 'sliding_window'
-            limit: 10
+            limit: '%env(int:CONTENT_REPORT_IP_LIMIT)%'
             interval: '1 hour'
             cache_pool: 'cache.rate_limiter'

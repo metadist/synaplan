@@ -9,6 +9,7 @@ use App\AI\Interface\ChatProviderInterface;
 use App\AI\Interface\MeteredVisionProviderInterface;
 use App\AI\Interface\ToolCallingChatProviderInterface;
 use App\AI\Messages\MessagesUsage;
+use App\AI\Provider\Anthropic\AnthropicCitations;
 use App\AI\Provider\Anthropic\AnthropicPromptCache;
 use App\AI\Stream\AnthropicStreamDecoder;
 use App\AI\StructuredOutput\StructuredOutputCapability;
@@ -415,7 +416,7 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
                 $type = $block['type'] ?? '';
 
                 if ('text' === $type) {
-                    $textContent .= $block['text'] ?? '';
+                    $textContent .= AnthropicCitations::textWithLinks($block, $citedSoFar);
                 } elseif ('tool_use' === $type && $schemaForcedToolUse) {
                     // Structured-output request (see StructuredOutputDialect::ANTHROPIC_TOOL_FORCING):
                     // Claude has no native JSON-schema response mode, so the schema was
@@ -1480,7 +1481,7 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
             }
 
             if ('tool' === $role) {
-                $result = is_string($content) ? $content : (json_encode($content, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '');
+                $result = AnthropicCitations::toolResultContent($content);
                 $converted[] = [
                     'role' => 'user',
                     'content' => [[

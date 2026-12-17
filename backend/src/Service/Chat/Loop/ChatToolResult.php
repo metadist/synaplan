@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\Service\Tool\Execution\ToolLimits;
+
 /**
  * What one tool call of a run gave back: the text for the model, or the
  * approval or the media it now waits for. A failed call still has a text for the model;
  * circle detection counts failures in a row.
+ *
+ * The text reaches the transcript cut at {@see $room}: the standard
+ * {@see ToolLimits::RESULT_CHARS}, or the larger room a web result was
+ * sized for ({@see within()}).
  */
 final readonly class ChatToolResult
 {
@@ -18,19 +24,26 @@ final readonly class ChatToolResult
         public ?string $title = null,
         public ?string $source = null,
         public bool $media = false,
+        public int $room = ToolLimits::RESULT_CHARS,
     ) {
+    }
+
+    /** The same result, sized for this room: the transcript keeps it up to there, never less than the standard. */
+    public function within(int $chars): self
+    {
+        return new self($this->text, $this->approvalId, $this->failed, $this->title, $this->source, $this->media, max(ToolLimits::RESULT_CHARS, $chars));
     }
 
     /** The same result, with the tool's own title and where it comes from, for the step list. */
     public function named(string $title, string $source): self
     {
-        return new self($this->text, $this->approvalId, $this->failed, '' === trim($title) ? null : mb_substr(trim($title), 0, 120), $source, $this->media);
+        return new self($this->text, $this->approvalId, $this->failed, '' === trim($title) ? null : mb_substr(trim($title), 0, 120), $source, $this->media, $this->room);
     }
 
     /** The same result, with a line for the model after its text. */
     public function noting(string $note): self
     {
-        return new self($this->text."\n".$note, $this->approvalId, $this->failed, $this->title, $this->source, $this->media);
+        return new self($this->text."\n".$note, $this->approvalId, $this->failed, $this->title, $this->source, $this->media, $this->room);
     }
 
     public static function text(string $text): self

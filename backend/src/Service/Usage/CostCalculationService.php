@@ -6,11 +6,13 @@ namespace App\Service\Usage;
 
 use App\DTO\CostResult;
 use App\Entity\Model;
+use App\Model\FeeOnProviderCost;
 use App\Model\ImageTokenUsage;
 use App\Model\ModelCatalog;
 use App\Model\ScheduledPriceSteps;
 use App\Repository\ModelPriceHistoryRepository;
 use App\Repository\ModelRepository;
+use App\Service\Billing\ProviderFee;
 use App\Service\Voice\VoiceLiveMeter;
 use Psr\Log\LoggerInterface;
 
@@ -21,6 +23,7 @@ final readonly class CostCalculationService
         private ModelPriceHistoryRepository $priceHistoryRepository,
         private LoggerInterface $logger,
         private CachePriceResolver $cachePriceResolver = new CachePriceResolver(),
+        private ?ProviderFee $providerFee = null,
     ) {
     }
 
@@ -59,14 +62,14 @@ final readonly class CostCalculationService
         $priceSnapshot['price_known'] = $model->isPriceKnown() || $priceIn > 0.0 || $priceOut > 0.0;
 
         if ($priceIn <= 0 && $priceOut <= 0) {
-            return new CostResult(
+            return $this->withFee($model, new CostResult(
                 totalCost: '0.000000',
                 inputCost: '0.000000',
                 outputCost: '0.000000',
                 cacheSavings: '0.000000',
                 priceSnapshot: $priceSnapshot,
                 billedInputTokens: $promptTokens,
-            );
+            ));
         }
 
         // Per-search rows (Cohere rerank) must never go through convertToPerToken —
@@ -146,14 +149,14 @@ final readonly class CostCalculationService
 
         $billedInputTokens = $regularInputTokens + $cachedTokens + $cacheCreationTokens;
 
-        return new CostResult(
+        return $this->withFee($model, new CostResult(
             totalCost: number_format($totalCost, 6, '.', ''),
             inputCost: number_format($totalInputCost, 6, '.', ''),
             outputCost: number_format($outputCost, 6, '.', ''),
             cacheSavings: number_format($cacheSavings, 6, '.', ''),
             priceSnapshot: $priceSnapshot,
             billedInputTokens: $billedInputTokens,
-        );
+        ));
     }
 
     /**
@@ -339,14 +342,14 @@ final readonly class CostCalculationService
         $outputCost = $outputQuantity * $priceOut;
         $totalCost = $inputCost + $outputCost;
 
-        return new CostResult(
+        return $this->withFee($model, new CostResult(
             totalCost: number_format($totalCost, 6, '.', ''),
             inputCost: number_format($inputCost, 6, '.', ''),
             outputCost: number_format($outputCost, 6, '.', ''),
             cacheSavings: '0.000000',
             priceSnapshot: $priceSnapshot,
             billedInputTokens: 0,
-        );
+        ));
     }
 
     /**
@@ -400,10 +403,13 @@ final readonly class CostCalculationService
             return null;
         }
 
-        $inputCost = $rates->inputCost($tokens);
-        $outputCost = $rates->outputCost($tokens);
+        // The image tokens get the service's fee here; the wrapper's cost has it from calculateCost().
+        $fee = $this->feePercent($model);
+        $inputCost = $rates->inputCost($tokens) * (1.0 + $fee / 100.0);
+        $outputCost = $rates->outputCost($tokens) * (1.0 + $fee / 100.0);
         $billedInput = $tokens->textIn + $tokens->imageIn;
-        $snapshot = ['pricing_mode' => 'per_image_token', 'price_known' => true] + $rates->snapshot() + ['image_tokens' => $tokens->toArray()];
+        $snapshot = ['pricing_mode' => 'per_image_token', 'price_known' => true] + $rates->snapshot() + ['image_tokens' => $tokens->toArray()]
+            + ($fee > 0.0 ? [FeeOnProviderCost::SNAPSHOT_KEY => $fee] : []);
 
         if (null !== $tokens->wrapperModel) {
             $wrapperId = $this->modelRepository->findChatIdByProvider($model->getService(), $tokens->wrapperModel);
@@ -690,14 +696,14 @@ final readonly class CostCalculationService
         $priceSnapshot['audio_price_in_per_1M'] = (string) ($json['audio_price_in_per_1M'] ?? '0');
         $priceSnapshot['audio_price_out_per_1M'] = (string) ($json['audio_price_out_per_1M'] ?? '0');
 
-        return new CostResult(
+        return $this->withFee($model, new CostResult(
             totalCost: number_format($inputCost + $outputCost, 6, '.', ''),
             inputCost: number_format($inputCost, 6, '.', ''),
             outputCost: number_format($outputCost, 6, '.', ''),
             cacheSavings: '0.000000',
             priceSnapshot: $priceSnapshot,
             billedInputTokens: $meter->textInTokens + $meter->audioInTokens,
-        );
+        ));
     }
 
     /**
@@ -715,7 +721,8 @@ final readonly class CostCalculationService
         $perSecond = is_numeric($rate)
             ? self::normaliseToPerUnit((float) $rate, $model->getInUnit())
             : self::normaliseToPerUnit($model->getPriceIn(), $model->getInUnit());
-        $extra = $standbySeconds * $perSecond;
+        // The active seconds come with the fee from calculateMediaCost(); these get it here.
+        $extra = $standbySeconds * $perSecond * (1.0 + $this->feePercent($model) / 100.0);
         $snapshot = $result->priceSnapshot;
         $snapshot['standby_seconds'] = round($standbySeconds, 3);
         $snapshot['standby_price_in'] = number_format(is_numeric($rate) ? (float) $rate : $model->getPriceIn(), 6, '.', '');
@@ -737,7 +744,7 @@ final readonly class CostCalculationService
             return $result;
         }
 
-        $extra = $itemPrice * $meter->textItems;
+        $extra = $itemPrice * $meter->textItems * (1.0 + $this->feePercent($model) / 100.0);
         $snapshot = $result->priceSnapshot;
         $snapshot['text_item_price'] = number_format($itemPrice, 6, '.', '');
         $snapshot['text_items'] = $meter->textItems;
@@ -750,6 +757,18 @@ final readonly class CostCalculationService
             priceSnapshot: $snapshot,
             billedInputTokens: $result->billedInputTokens,
         );
+    }
+
+    /** The fee the installation pays on the price of the model's service, in percent ({@see ProviderFee}). */
+    private function feePercent(Model $model): float
+    {
+        return $this->providerFee?->percent($model->getService()) ?? 0.0;
+    }
+
+    /** The cost with the fee added. A cost of 0 keeps the fee in its snapshot, so an amount the provider reports gets it too. */
+    private function withFee(Model $model, CostResult $result): CostResult
+    {
+        return FeeOnProviderCost::add($result, $this->feePercent($model));
     }
 
     private function zeroCostResult(): CostResult

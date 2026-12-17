@@ -185,6 +185,10 @@ parameters:
     env(CODE_SIGNUP_IP_LIMIT): '10'
     env(CODE_SIGNUP_ADDRESS_LIMIT): '5'
     env(PAID_SIGNUP_ALERT_LIMIT): '10'
+    # Content reports per account and per visitor IP per hour (each one
+    # emails the operator inbox).
+    env(CONTENT_REPORT_USER_LIMIT): '30'
+    env(CONTENT_REPORT_IP_LIMIT): '10'
     env(GOOGLE_CLIENT_SECRET): ''
     env(GITHUB_CLIENT_SECRET): ''
     env(OIDC_CLIENT_SECRET): ''

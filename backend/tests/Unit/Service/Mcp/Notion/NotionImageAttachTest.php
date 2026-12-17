@@ -127,7 +127,8 @@ final class NotionImageAttachTest extends TestCase
             ]), ['http_code' => 200, 'response_headers' => ['content-type' => 'application/json']]);
         });
 
-        $config = $this->createMock(ConfigRepository::class);
+        $config = $this->createStub(ConfigRepository::class);
+        $config->method('getValue')->willReturnCallback(static fn (int $userId, string $group, string $key): ?string => McpClientConfig::KEY_CLIENT_ENABLED === $key ? '1' : null);
         $client = new McpClient(
             $http,
             new SsrfGuard(),

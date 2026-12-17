@@ -96,6 +96,9 @@ final class UsageHookTest extends TestCase
     /** @var list<array<string, mixed>> */
     private array $mismatches = [];
 
+    /** @var list<int> BLATENCY of each BUSELOG row above, kept apart because it differs between runs */
+    private array $latencies = [];
+
     protected function tearDown(): void
     {
         LegacyUsageWriter::bind(null);
@@ -107,6 +110,7 @@ final class UsageHookTest extends TestCase
         $rowsByMode = [];
         foreach ([UsageHookMode::Legacy, UsageHookMode::Shadow, UsageHookMode::On] as $mode) {
             $rowsByMode[$mode->value] = $this->runDocumentToolLoop($mode);
+            $this->assertEveryProviderCallIsTimed($mode);
             self::assertSame([], $this->mismatches, 'No shadow mismatch expected on document tool loop.');
         }
 
@@ -264,6 +268,7 @@ final class UsageHookTest extends TestCase
         $chargedByMode = [];
         foreach ([UsageHookMode::Legacy, UsageHookMode::Shadow, UsageHookMode::On] as $mode) {
             [$rowsByMode[$mode->value], $result] = $this->runVisionCall($mode);
+            $this->assertEveryProviderCallIsTimed($mode);
             $chargedByMode[$mode->value] = $result['facade_charged_cost'] ?? null;
             self::assertSame([], $this->mismatches, 'No shadow mismatch expected on a vision call.');
             self::assertSame('a cat on a sofa', $result['content']);
@@ -282,6 +287,22 @@ final class UsageHookTest extends TestCase
         self::assertGreaterThan(0.0, (float) $chargedByMode['legacy']);
         self::assertSame($chargedByMode['legacy'], $chargedByMode['shadow']);
         self::assertSame($chargedByMode['legacy'], $chargedByMode['on']);
+    }
+
+    /**
+     * The row of every chat and vision call carries the time its provider
+     * took, whichever writer wrote it in this mode.
+     */
+    private function assertEveryProviderCallIsTimed(UsageHookMode $mode): void
+    {
+        $timed = 0;
+        foreach ($this->buselog as $i => $row) {
+            if (\in_array($row['action'], [AiAction::AiCall->value, AiAction::Vision->value], true)) {
+                self::assertGreaterThan(0, $this->latencies[$i], sprintf('The %s row has no latency under mode %s.', $row['action'], $mode->value));
+                ++$timed;
+            }
+        }
+        self::assertGreaterThan(0, $timed, sprintf('No provider call was written under mode %s.', $mode->value));
     }
 
     /**
@@ -528,6 +549,7 @@ final class UsageHookTest extends TestCase
     {
         $this->buselog = [];
         $this->mismatches = [];
+        $this->latencies = [];
 
         $user = $this->createStub(User::class);
         $user->method('getId')->willReturn(self::USER_ID);
@@ -568,6 +590,7 @@ final class UsageHookTest extends TestCase
                 unset($metadata['latency'], $metadata['last_tick'], $metadata['voice_session_id']);
                 ksort($metadata);
 
+                $this->latencies[] = (int) ($params['latency'] ?? 0);
                 $this->buselog[] = [
                     'action' => (string) ($params['action'] ?? ''),
                     'cost' => number_format((float) ($params['cost'] ?? 0), 6, '.', ''),

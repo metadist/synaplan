@@ -29,7 +29,14 @@ interface Move {
 type Translate = ReturnType<typeof useI18n>['t']
 type Notify = ReturnType<typeof useNotification>
 
-const REFUSAL_CODES = ['type_refused', 'too_large', 'empty', 'rate_limited', 'failed'] as const
+const REFUSAL_CODES = [
+  'type_refused',
+  'too_large',
+  'empty',
+  'rate_limited',
+  'storage_full',
+  'failed',
+] as const
 
 /** The reason in the person's language; the server's English sentence is never shown. */
 export function refusalText(failure: AddSourcesResult['errors'][number], t: Translate): string {

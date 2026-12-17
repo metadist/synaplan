@@ -10,17 +10,23 @@ use App\Entity\User;
 use App\Entity\VoiceSession;
 use App\Repository\ConfigRepository;
 use App\Repository\VoiceSessionRepository;
+use App\Service\Billing\BillingSetting;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\ProviderFee;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
 use App\Service\Voice\VoiceLiveMeter;
 use App\Service\Voice\VoiceLiveUsageService;
+use App\Tests\Support\BillingSettingsDoubles;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 final class VoiceLiveUsageServiceTest extends TestCase
 {
+    use BillingSettingsDoubles;
+
     public function testAllowedSecondsReservesRoomForAnswers(): void
     {
         $service = $this->service(
@@ -31,6 +37,18 @@ final class VoiceLiveUsageServiceTest extends TestCase
 
         // $0.05/min * 1.5 answer allowance = $0.00125/s. $0.10 buys 80 seconds.
         $this->assertSame(80, $service->allowedSeconds($this->user(), $this->perSecondModel()));
+    }
+
+    public function testAllowedSecondsCountTheFeeOfTheService(): void
+    {
+        $fee = new ProviderFee(
+            $this->billingSettings(env: [BillingSetting::PROVIDER_FEE_PERCENT->envVar() => '{"openai":25}']),
+            new NullLogger(),
+        );
+        $service = $this->service(remaining: '0.10', budget: '1.00', enforced: true, providerFee: $fee);
+
+        // $0.00125/s plus 25 % is $0.0015625/s. $0.10 buys 64 seconds.
+        $this->assertSame(64, $service->allowedSeconds($this->user(), $this->perSecondModel()));
     }
 
     public function testTickWarnsInsideTheLastMinute(): void
@@ -135,7 +153,7 @@ final class VoiceLiveUsageServiceTest extends TestCase
         $this->assertSame('ios', $opened->getClient());
     }
 
-    private function service(string $remaining, string $budget, bool $enforced, ?string $maxSeconds = null): VoiceLiveUsageService
+    private function service(string $remaining, string $budget, bool $enforced, ?string $maxSeconds = null, ?ProviderFee $providerFee = null): VoiceLiveUsageService
     {
         $connection = $this->createStub(Connection::class);
         $connection->method('fetchOne')->willReturn(json_encode([
@@ -195,6 +213,7 @@ final class VoiceLiveUsageServiceTest extends TestCase
             $limits,
             $gate,
             $config,
+            $providerFee,
         );
     }
 
@@ -210,6 +229,7 @@ final class VoiceLiveUsageServiceTest extends TestCase
     {
         $model = $this->createStub(Model::class);
         $model->method('getId')->willReturn(389);
+        $model->method('getService')->willReturn('OpenAI');
         $model->method('getPriceIn')->willReturn(0.05);
         $model->method('getInUnit')->willReturn('permin');
         $model->method('getJson')->willReturn(['pricing_mode' => 'per_second']);

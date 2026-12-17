@@ -25,6 +25,7 @@ final class StreamTextCaptureTest extends TestCase
         $capture(['type' => 'content', 'content' => 'Hi']);
 
         $this->assertSame('Hi', $capture->text());
+        $this->assertSame('secret', $capture->reasoning(), 'kept apart: it is billed as output');
     }
 
     public function testMessagesDeltasAndSplitSseLinesAreJoined(): void

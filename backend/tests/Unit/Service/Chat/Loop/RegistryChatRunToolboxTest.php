@@ -6,35 +6,47 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\AI\Messages\Tools\AnalyzeImageTool;
 use App\AI\Messages\Tools\KnowledgeSearchTool;
+use App\AI\Messages\Tools\WebFetchTool;
 use App\Entity\Approval;
 use App\Entity\Chat;
 use App\Entity\User;
 use App\Repository\ApprovalRepository;
 use App\Repository\ChatFileRepository;
 use App\Repository\ChatMessageSearchRepository;
+use App\Repository\ConfigRepository;
 use App\Service\Chat\GuestSessionService;
 use App\Service\Chat\Loop\ChatRunAccount;
 use App\Service\Chat\Loop\ChatRunActions;
+use App\Service\Chat\Loop\ChatRunAllowance;
 use App\Service\Chat\Loop\ChatRunApprovals;
+use App\Service\Chat\Loop\ChatRunBudget;
 use App\Service\Chat\Loop\ChatRunCode;
 use App\Service\Chat\Loop\ChatRunConversationSearch;
 use App\Service\Chat\Loop\ChatRunFileTools;
 use App\Service\Chat\Loop\ChatRunIncognitoTools;
 use App\Service\Chat\Loop\ChatRunLookups;
+use App\Service\Chat\Loop\ChatRunLoopLimits;
+use App\Service\Chat\Loop\ChatRunRates;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStep;
+use App\Service\Chat\Loop\ChatRunWebPages;
 use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Chat\Loop\ConnectedToolCatalog;
 use App\Service\Chat\Loop\RegistryChatRunToolbox;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Project\Table\TableCounter;
 use App\Service\Project\Table\TableFileCounts;
 use App\Service\Project\Table\TableQuery;
 use App\Service\Project\Table\TableTextReader;
+use App\Service\Tool\Execution\ToolInvocation;
 use App\Service\Tool\Execution\ToolInvoker;
+use App\Service\Tool\Execution\ToolLimits;
+use App\Service\Tool\Execution\ToolOutcome;
+use App\Service\Tool\Execution\ToolOutcomeKind;
 use App\Service\Tool\SideEffect;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
@@ -169,6 +181,24 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $result->text);
     }
 
+    /** "Fetch web pages" off: a run searches the web but reads no page by its address. */
+    public function testAPageIsReadByItsAddressOnlyWhileFetchingWebPagesIsOn(): void
+    {
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::once())->method('invoke')->willReturn(new ToolOutcome(ToolOutcomeKind::Done, 'page'));
+        $fetch = [self::descriptor(WebFetchTool::NAME, ToolSource::Builtin)];
+        $names = static fn (RegistryChatRunToolbox $toolbox, ChatRunScope $scope): array => array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($scope));
+        $call = ['id' => 'c1', 'name' => WebFetchTool::NAME, 'args' => ['url' => 'https://example.com']];
+
+        $off = $this->toolbox(registry: true, invoker: $invoker, extra: $fetch, readsPages: false);
+        self::assertSame(['web_search', ConnectedToolCatalog::NAME, ...self::PERSONAL], $names($off, $this->scope()));
+        self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $off->run($this->scope(), $this->state(), $call)->text);
+
+        $on = $this->toolbox(registry: true, invoker: $invoker, extra: $fetch);
+        self::assertContains(WebFetchTool::NAME, $names($on, $this->scope()));
+        self::assertSame('page', $on->run($this->scope(), $this->state(), $call)->text);
+    }
+
     public function testAnIncognitoRunGetsOnlyTheWebAndItsOwnFiles(): void
     {
         $invoker = $this->createMock(ToolInvoker::class);
@@ -281,11 +311,81 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertSame(['web_search', 'custom_order', ConnectedToolCatalog::NAME, ...self::PERSONAL], $names);
     }
 
+    public function testAWebCallGetsTheRoomOfTheModelsWindowAndKeepsItsWholeResult(): void
+    {
+        $long = str_repeat('word ', 10_000);
+        $seen = [];
+        $invoker = $this->createStub(ToolInvoker::class);
+        $invoker->method('invoke')->willReturnCallback(static function (ToolDescriptor $tool, ToolInvocation $invocation) use (&$seen, $long): ToolOutcome {
+            $seen[$tool->name] = $invocation->pages;
+
+            return new ToolOutcome(ToolOutcomeKind::Done, $long);
+        });
+        $toolbox = $this->toolbox(registry: true, invoker: $invoker, budget: new SwitchedChatRunBudget());
+        $state = $this->state();
+        $state->window = 200_000;
+
+        $web = $toolbox->run($this->scope(), $state, ['id' => 'c1', 'name' => 'web_search', 'args' => ['query' => 'x']]);
+        $own = $toolbox->run($this->scope(), $state, ['id' => 'c2', 'name' => 'custom_order', 'args' => []], null);
+
+        self::assertNotNull($seen['web_search']);
+        self::assertSame(80_000, $seen['web_search']->textChars(), 'a tenth of a 200k-token window');
+        self::assertSame(80_000, $web->room);
+        self::assertSame($long, $web->text);
+        self::assertTrue($seen['web_search']->claim(), 'the page count is the gateway\'s pages per message');
+        self::assertSame(ToolLimits::RESULT_CHARS, $own->room, 'any other tool keeps the standard room');
+    }
+
+    public function testAWebCallOfAModelWithoutAKnownWindowGetsTheStandardRoomAndReadsNoBudget(): void
+    {
+        $budget = $this->createMock(ChatRunBudget::class);
+        $budget->expects(self::never())->method('allowance');
+        $seen = null;
+        $invoker = $this->createStub(ToolInvoker::class);
+        $invoker->method('invoke')->willReturnCallback(static function (ToolDescriptor $tool, ToolInvocation $invocation) use (&$seen): ToolOutcome {
+            $seen = $invocation->pages;
+
+            return new ToolOutcome(ToolOutcomeKind::Done, 'hits');
+        });
+        $toolbox = $this->toolbox(registry: true, invoker: $invoker, budget: $budget);
+
+        $result = $toolbox->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'web_search', 'args' => []]);
+
+        self::assertNotNull($seen);
+        self::assertSame(ToolLimits::RESULT_CHARS, $seen->textChars());
+        self::assertSame(ToolLimits::RESULT_CHARS, $result->room);
+    }
+
+    public function testAWebCallGetsLessRoomWhenLittleBudgetIsLeft(): void
+    {
+        $budget = $this->createStub(ChatRunBudget::class);
+        // $1 left at 0.75 micro-dollars a character: 2 % of it pays for 26,666 characters.
+        $budget->method('allowance')->willReturn(new ChatRunAllowance(true, 1_000_000));
+        $seen = null;
+        $invoker = $this->createStub(ToolInvoker::class);
+        $invoker->method('invoke')->willReturnCallback(static function (ToolDescriptor $tool, ToolInvocation $invocation) use (&$seen): ToolOutcome {
+            $seen = $invocation->pages;
+
+            return new ToolOutcome(ToolOutcomeKind::Done, 'hits');
+        });
+        $toolbox = $this->toolbox(registry: true, invoker: $invoker, budget: $budget);
+        $state = $this->state();
+        $state->window = 200_000;
+        $state->rates = new ChatRunRates(0.75, 10_000);
+
+        $toolbox->run($this->scope(), $state, ['id' => 'c1', 'name' => 'web_search', 'args' => []]);
+
+        self::assertNotNull($seen);
+        self::assertSame(26_666, $seen->textChars());
+    }
+
     /**
      * @param list<ToolDescriptor> $extra
      */
-    private function toolbox(bool $registry, ?KnowledgeSearchTool $knowledge = null, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null, array $extra = [], bool $own = true, ?ChatRunActions $actions = null): RegistryChatRunToolbox
+    private function toolbox(bool $registry, ?KnowledgeSearchTool $knowledge = null, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null, array $extra = [], bool $own = true, ?ChatRunActions $actions = null, ?ChatRunBudget $budget = null, bool $readsPages = true): RegistryChatRunToolbox
     {
+        $gateway = $this->createStub(MessagesGatewayConfig::class);
+        $gateway->method('webFetchMaxPerTurn')->willReturn(3);
         $tools = $this->createStub(ToolRegistry::class);
         $tools->method('forUser')->willReturn([
             self::descriptor('web_search', ToolSource::Builtin),
@@ -306,7 +406,7 @@ final class RegistryChatRunToolboxTest extends TestCase
             $config,
             $invoker ?? $this->createStub(ToolInvoker::class),
             $knowledge,
-            $this->createStub(MessagesGatewayConfig::class),
+            new ChatRunWebPages($gateway, $budget ?? new SwitchedChatRunBudget(), new ChatRunLoopLimits()),
             new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-11-20 09:00:00')),
             new ChatRunLookups(
                 new ChatRunConversationSearch($this->createStub(ChatMessageSearchRepository::class)),
@@ -314,7 +414,17 @@ final class RegistryChatRunToolboxTest extends TestCase
             ),
             $actions ?? $this->createStub(ChatRunActions::class),
             $this->createStub(ChatRunAccount::class),
+            self::routing($readsPages),
         );
+    }
+
+    /** MULTITASK.URL_FETCH_ENABLED as the person's config reads it. */
+    private static function routing(bool $readsPages): MultitaskRoutingConfig
+    {
+        $config = self::createStub(ConfigRepository::class);
+        $config->method('getValue')->willReturnCallback(static fn (int $userId, string $group, string $key): ?string => MultitaskRoutingConfig::KEY_URL_FETCH_ENABLED === $key ? ($readsPages ? '1' : '0') : null);
+
+        return new MultitaskRoutingConfig($config);
     }
 
     private static function descriptor(string $name, ToolSource $source): ToolDescriptor

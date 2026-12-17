@@ -639,10 +639,13 @@ report is, so a client cannot choose whom it flags:
 - **AI answer** (`ai_output`): an answer in the person's own chat. It is
   feedback on models, prompts and safety filters. No account is flagged, and
   the operator marks it reviewed or dismisses it.
-- **Shared content** (`shared_content`): a chat shared with the reporter,
-  a public chat link, or a public file link. The owner of that content is
-  recorded. A report on something the reporter cannot see answers like a
-  missing item.
+- **Shared content** (`shared_content`): a chat shared with the reporter or
+  a public chat link. The owner of that content is recorded. A report on
+  something the reporter cannot see answers like a missing item. A file with
+  a public link can be reported through the API
+  (`POST /api/v1/moderation/reports`, `contentType: file`) by a signed-in
+  account; the public file page has no report link yet, so a visitor writes
+  to the operator inbox.
 
 Every report emails the operator inbox. A report for child sexual abuse
 material carries `[URGENT]` in the subject. Reports are listed under
@@ -650,8 +653,9 @@ material carries `[URGENT]` in the subject. Reports are listed under
 of the report.
 
 **Remove from sharing** (shared content only) ends the public link, every
-share with people and groups, and the link preview at once, and blocks the
-chat or file. While blocked, the owner cannot make a public link, share it
+share with people and groups, and the link preview, and blocks the chat or
+file. A preview that a crawler or messenger fetched earlier may stay in its
+cache for up to an hour. While blocked, the owner cannot make a public link, share it
 with anyone, or let a chat tool make a file link; the share dialogs say why.
 All open reports on the same content close with the decision. The owner gets
 a statement of reasons and every reporter with an address hears the
@@ -661,9 +665,9 @@ owner shares again by hand. Suspending or banning the owner stays a separate
 step for repeated or severe cases.
 
 Visitors without an account may leave an address for the decision. Reports
-are limited per account (30 an hour) and per IP address for visitors
-(10 an hour). Copies made before a removal (continue as copy) are not
-followed.
+are limited per account (`CONTENT_REPORT_USER_LIMIT`, 30 an hour) and per IP
+address for visitors (`CONTENT_REPORT_IP_LIMIT`, 10 an hour). Copies made
+before a removal (continue as copy) are not followed.
 
 A report keeps a copy of the reported text. When an account is deleted,
 the reports on its content, its feedback on AI answers and the blocks on

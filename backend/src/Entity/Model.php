@@ -333,6 +333,26 @@ class Model
         return $this;
     }
 
+    /**
+     * The text to show for this model: an administrator's own description
+     * first, else the one the catalog seeds into the JSON. A seeded row has
+     * no description column, so reading the column alone shows nothing.
+     */
+    public function displayDescription(): ?string
+    {
+        $own = trim((string) $this->description);
+        if ('' !== $own) {
+            return $own;
+        }
+
+        $seeded = $this->json['description'] ?? null;
+        if (!\is_string($seeded) || '' === trim($seeded)) {
+            return null;
+        }
+
+        return trim($seeded);
+    }
+
     public function getRetiredOn(): ?\DateTimeImmutable
     {
         return $this->retiredOn;

@@ -19,6 +19,12 @@ use App\Repository\UserRepository;
  * the account language (#2288). The account language is the stored preference
  * only — the English fallback of {@see User::getLocale()} is not evidence.
  *
+ * The retry hint is the first non-English language of the set, or an explicit
+ * API language. English alone is no hint: Whisper translates into the hint
+ * language, so forcing English on German speech that was detected correctly
+ * returns an English translation. Someone who reads an English interface may
+ * still speak German.
+ *
  * @phpstan-type SpeechLanguages array{expected: list<string>, hint: ?string}
  */
 final class SpeechLanguageContext
@@ -112,6 +118,6 @@ final class SpeechLanguageContext
             }
         }
 
-        return $expected[0] ?? null;
+        return null;
     }
 }

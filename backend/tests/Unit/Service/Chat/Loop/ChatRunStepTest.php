@@ -491,6 +491,20 @@ final class ChatRunStepTest extends ChatLoopCase
         self::assertSame('Here it is.', $stored->answer);
     }
 
+    public function testAnAnswerAfterReasoningIsStoredOnceWithoutTheReasoning(): void
+    {
+        $this->model(new ScriptedChatRunModel(new ChatRunReply("<think>Which year?</think>\n\nIt was 2024.")));
+        $state = $this->open();
+
+        $this->drain();
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::Answered, $stored->end);
+        self::assertSame('It was 2024.', $stored->answer);
+        self::assertSame(1, substr_count(ChatRunDelivery::text($stored), 'It was 2024.'));
+        self::assertStringNotContainsString('Which year?', ChatRunDelivery::text($stored));
+    }
+
     public function testTwoEmptyRepliesInARowEndTheRunWithTheTrueReason(): void
     {
         $this->model(new ScriptedChatRunModel(new ChatRunReply(''), new ChatRunReply('  ')));

@@ -6,16 +6,17 @@ import { assertStreamSucceeded } from '../helpers/stream'
 import { TIMEOUTS } from '../config/config'
 
 /**
- * Multi-task routing UX: a request that expands into a multi-node plan renders
- * one task card per node, each advancing through running → done.
+ * A request with several parts in the web chat.
+ *
+ * The web chat runs every turn as a run (the chat loop), so a request the
+ * classifier would hand to the task planner is answered by the run itself:
+ * no task-plan bubble, one answer. The planner and its task cards stay for
+ * agents, the widget, saved tasks and an install that pins `LOOP_ENABLED=0`;
+ * the planner is covered by the backend tests.
  *
  * The message is intentionally long (> 280 chars) so it bypasses the
- * classifier fast-path and goes through AI sorting, which is what triggers the
- * planner. In the test stack the planner runs on the deterministic TestProvider,
- * which returns a summarize → translate → compose_reply plan for a
- * "summarize … and translate …" request (two text cards, no TTS).
- *
- * Single-task turns never emit a plan event, so this never affects normal chat.
+ * classifier fast-path and goes through AI sorting, which is what would
+ * trigger the planner on the classic path.
  */
 const MULTITASK_PROMPT =
   'Please summarize the following note for me and then translate that summary into German ' +
@@ -24,7 +25,9 @@ const MULTITASK_PROMPT =
   'marketing strategy for the next two quarters.'
 
 test.describe('@ci @multitask Multi-task routing', () => {
-  test('a multi-node request renders task cards that complete', async ({ page }) => {
+  test('a request with several parts is answered by one run, without task cards', async ({
+    page,
+  }) => {
     await openApp(page)
     const chat = new ChatHelper(page)
 
@@ -39,68 +42,22 @@ test.describe('@ci @multitask Multi-task routing', () => {
     const bubble = chat.conversationBubbles().nth(previousCount)
     await bubble.waitFor({ state: 'visible', timeout: TIMEOUTS.STANDARD })
 
-    await test.step('Assert: the task-plan bubble with per-task cards appears', async () => {
-      const plan = bubble.locator(selectors.multitask.plan)
-      await plan.waitFor({ state: 'visible', timeout: TIMEOUTS.LONG })
-
-      // Two visible task cards (summarize + translate); compose_reply is hidden.
-      await bubble
-        .locator(selectors.multitask.card(1))
-        .waitFor({ state: 'visible', timeout: TIMEOUTS.STANDARD })
-      await bubble
-        .locator(selectors.multitask.card(2))
-        .waitFor({ state: 'visible', timeout: TIMEOUTS.STANDARD })
-    })
-
-    await test.step('Assert: both task cards reach the done state', async () => {
-      await expect(bubble.locator(selectors.multitask.card(1))).toHaveAttribute(
-        'data-state',
-        'done',
-        { timeout: TIMEOUTS.LONG }
-      )
-      await expect(bubble.locator(selectors.multitask.card(2))).toHaveAttribute(
-        'data-state',
-        'done',
-        { timeout: TIMEOUTS.LONG }
-      )
-    })
-
-    await test.step('Assert: the streaming turn finished and a card has text', async () => {
+    await test.step('Assert: the turn finishes with an answer and no task plan', async () => {
       await assertStreamSucceeded(bubble, TIMEOUTS.LONG)
-
-      const cardText = (await bubble.locator(selectors.multitask.card(1)).innerText()).trim()
-      expect(cardText.length).toBeGreaterThan(0)
-    })
-
-    await test.step('Assert: the assembled answer text renders without a reload (#1057)', async () => {
-      // The reply node (compose_reply) has no card — its assembled text must
-      // land in the regular message body below the task plan. Before the fix
-      // it was dropped while taskPlan.active and only appeared after a reload.
-      const answerText = bubble.locator(selectors.multitask.answerTextOutsidePlan)
+      const answerText = bubble.locator(selectors.chat.messageText)
       await answerText.first().waitFor({ state: 'visible', timeout: TIMEOUTS.STANDARD })
       expect((await answerText.first().innerText()).trim().length).toBeGreaterThan(0)
+      await expect(bubble.locator(selectors.multitask.plan)).toHaveCount(0)
     })
 
-    await test.step('Assert: task cards are still visible after a page reload (#1070)', async () => {
-      // Before the fix, the persisted row had no card data, so a reload lost the
-      // task-plan bubble entirely — only the compose_reply text remained.
+    await test.step('Assert: the answer is still there after a page reload', async () => {
       await chat.reload()
       const reloadedBubble = chat.conversationBubbles().nth(previousCount)
       await reloadedBubble.waitFor({ state: 'visible', timeout: TIMEOUTS.STANDARD })
-
-      const plan = reloadedBubble.locator(selectors.multitask.plan)
-      await plan.waitFor({ state: 'visible', timeout: TIMEOUTS.STANDARD })
-
-      await expect(reloadedBubble.locator(selectors.multitask.card(1))).toHaveAttribute(
-        'data-state',
-        'done',
-        { timeout: TIMEOUTS.STANDARD }
-      )
-      await expect(reloadedBubble.locator(selectors.multitask.card(2))).toHaveAttribute(
-        'data-state',
-        'done',
-        { timeout: TIMEOUTS.STANDARD }
-      )
+      await expect(reloadedBubble.locator(selectors.chat.messageText).first()).toBeVisible({
+        timeout: TIMEOUTS.STANDARD,
+      })
+      await expect(reloadedBubble.locator(selectors.multitask.plan)).toHaveCount(0)
     })
   })
 
@@ -170,16 +127,10 @@ test.describe('@ci @multitask Multi-task routing', () => {
   })
 
   /**
-   * Issue #1070 acceptance: a multi-step DAG turn with voice reply (text +
-   * TTS) must show the audio player BOTH live (without a reload) and after
-   * a page reload.
-   *
-   * Live, the `audio` SSE event is suppressed while task cards stream
-   * (taskPlan.active), so the player only appears because the frontend
-   * re-fetches the persisted message after `complete` and reconciles it
-   * (GET /api/v1/messages/{id} — the single authoritative source).
+   * Issue #1070 acceptance, on a run: a turn with voice reply must show the
+   * audio player BOTH live (without a reload) and after a page reload.
    */
-  test('TTS audio in a DAG turn is visible live and after reload (#1070)', async ({ page }) => {
+  test('voice reply audio is visible live and after reload (#1070)', async ({ page }) => {
     await openApp(page)
     const chat = new ChatHelper(page)
 
@@ -221,7 +172,7 @@ test.describe('@ci @multitask Multi-task routing', () => {
 
     const previousCount = await chat.conversationBubbles().count()
 
-    await test.step('Act: send a multi-task prompt with voice reply on', async () => {
+    await test.step('Act: send the prompt with voice reply on', async () => {
       await page.locator(selectors.chat.textInput).fill(MULTITASK_PROMPT)
       await page.locator(selectors.chat.sendBtn).click()
     })
@@ -229,10 +180,7 @@ test.describe('@ci @multitask Multi-task routing', () => {
     const bubble = chat.conversationBubbles().nth(previousCount)
     await bubble.waitFor({ state: 'visible', timeout: TIMEOUTS.STANDARD })
 
-    await test.step('Assert: the DAG turn streams task cards and completes', async () => {
-      await bubble
-        .locator(selectors.multitask.plan)
-        .waitFor({ state: 'visible', timeout: TIMEOUTS.LONG })
+    await test.step('Assert: the turn completes', async () => {
       await assertStreamSucceeded(bubble, TIMEOUTS.VERY_LONG)
     })
 

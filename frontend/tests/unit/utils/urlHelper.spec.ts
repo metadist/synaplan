@@ -1,16 +1,25 @@
 import { describe, expect, it, vi } from 'vitest'
 
 const appBaseUrl = vi.hoisted(() => ({ value: 'https://web.synaplan.com' }))
+const apiBaseUrl = vi.hoisted(() => ({ value: 'https://api.synaplan.com/' }))
 
 vi.mock('@/stores/config', () => ({
   useConfigStore: () => ({
     get appBaseUrl() {
       return appBaseUrl.value
     },
+    get apiBaseUrl() {
+      return apiBaseUrl.value
+    },
   }),
 }))
 
-import { buildChatShareUrl, normalizeMediaUrl, publicAppOrigin } from '@/utils/urlHelper'
+import {
+  absoluteApiUrl,
+  buildChatShareUrl,
+  normalizeMediaUrl,
+  publicAppOrigin,
+} from '@/utils/urlHelper'
 
 const pageOrigin = vi.hoisted(() => ({ value: 'http://localhost:5173' }))
 
@@ -60,6 +69,19 @@ describe('buildChatShareUrl', () => {
     vi.stubGlobal('__SYNAPLAN_API_BASE_URL__', 'https://chat.example.test')
     expect(buildChatShareUrl('tok')).toBe('https://staging.synaplan.com/shared/tok')
     vi.stubGlobal('__SYNAPLAN_API_BASE_URL__', undefined)
+  })
+})
+
+describe('absoluteApiUrl', () => {
+  it('puts the path on the API origin', () => {
+    apiBaseUrl.value = 'https://api.synaplan.com/'
+    expect(absoluteApiUrl('/up/f/abc')).toBe('https://api.synaplan.com/up/f/abc')
+  })
+
+  it('gives a relative API base the page origin', () => {
+    pageOrigin.value = 'https://web.synaplan.com'
+    apiBaseUrl.value = '/backend'
+    expect(absoluteApiUrl('/up/f/abc')).toBe('https://web.synaplan.com/backend/up/f/abc')
   })
 })
 

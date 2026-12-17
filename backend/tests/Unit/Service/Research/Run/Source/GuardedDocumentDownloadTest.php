@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Research\Run\Source;
 
+use App\AI\Catalog\ProviderCatalog;
+use App\Service\Egress\EgressConfig;
+use App\Service\Egress\EgressHttpClient;
+use App\Service\Egress\EgressMetrics;
+use App\Service\Egress\EgressMode;
+use App\Service\Egress\EgressPolicy;
+use App\Service\Egress\EgressTypedUrlGuard;
 use App\Service\Research\Run\Source\GuardedDocumentDownload;
 use App\Service\Security\BlockedAddressException;
 use App\Service\Security\SsrfGuard;
@@ -156,6 +163,42 @@ final class GuardedDocumentDownloadTest extends TestCase
 
         self::assertSame('too_large', $result->reason);
         self::assertFalse(is_file($result->path));
+    }
+
+    public function testEveryHopIsATypedUrlSoEnforceModeLetsAPublicDocumentThrough(): void
+    {
+        $seen = [];
+        $inner = new MockHttpClient(function (string $method, string $url) use (&$seen): MockResponse {
+            $seen[] = $url;
+
+            return 1 === \count($seen)
+                ? new MockResponse('', ['http_code' => 302, 'response_headers' => ['Location: https://cdn.example.org/report.pdf']])
+                : new MockResponse('%PDF-1.4');
+        });
+        EgressConfig::setModeOverride(EgressMode::Enforce);
+        $config = new EgressConfig();
+        $typed = new class implements EgressTypedUrlGuard {
+            public function allows(string $url): bool
+            {
+                return true;
+            }
+
+            public function pins(string $host): array
+            {
+                return [];
+            }
+        };
+        $client = new EgressHttpClient($inner, new EgressPolicy($config, $typed, ProviderCatalog::builtIn()), $config, $typed, new EgressMetrics());
+
+        try {
+            $result = $this->download($client, blocked: false)->fetch('https://docs.example.org/report.pdf', 'pdf');
+        } finally {
+            EgressConfig::setModeOverride(null);
+        }
+
+        self::assertTrue($result->ok, 'a host outside the allowlist is read as a typed URL');
+        self::assertSame(['https://docs.example.org/report.pdf', 'https://cdn.example.org/report.pdf'], $seen);
+        unlink($result->path);
     }
 
     public function testUsesAFifteenSecondCapAndKeepsTheFile(): void

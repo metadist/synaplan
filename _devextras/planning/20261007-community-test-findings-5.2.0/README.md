@@ -190,7 +190,7 @@ cover note, with its destination.
 | F46 78 MB CSV exhausts PHP memory | 1 | [04](./issues/04-files-large-upload-oom-in-request.md) + [36](./issues/36-models-skip-ollama-listing-without-base-url.md) | Log noise split out |
 | F47 Upload cannot be cancelled | 1 | [05](./issues/05-files-upload-cannot-be-cancelled.md) | |
 | F48 File work follow-up cannot see earlier result | 2 | [11](./issues/11-file-work-follow-up-cannot-use-earlier-result.md) | |
-| F49 Web page reader: PDF, JS, long pages | 4 | [33](./issues/33-web-page-reader-pdf-js-long-pages.md) | |
+| F49 Web page reader: PDF, JS, long pages | 4 | [33](./issues/33-web-page-reader-pdf-js-long-pages.md) | PDF and Office links in review on `fix/read-linked-pdf` (2026-12-16). JavaScript pages and long pages are still open. |
 | Cover note: "true OLED black or dark grey mode" | 6 | [47](./issues/47-theme-oled-black-variant.md) | |
 | Comparison: Open Terminal | — | §6 roadmap candidate | Product decision first |
 | Comparison: pending-approval sign-up mode | 1 | [07](./issues/07-auth-signup-dead-ends-with-null-mail-transport.md) (follow-up note) | |

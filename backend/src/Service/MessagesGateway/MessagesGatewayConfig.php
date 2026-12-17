@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\MessagesGateway;
 
 use App\Repository\ConfigRepository;
+use App\Service\Mcp\McpClientConfig;
 use App\Service\Security\SsrfGuard;
 use Psr\Log\LoggerInterface;
 
@@ -150,6 +151,7 @@ final readonly class MessagesGatewayConfig
         private SsrfGuard $ssrfGuard,
         private LoggerInterface $logger,
         ?string $envUpstreamUrl = null,
+        private ?McpClientConfig $mcpClient = null,
     ) {
         // Symfony's default:: env processor yields null when the var is unset.
         $this->envUpstreamUrl = $envUpstreamUrl ?? '';
@@ -165,9 +167,11 @@ final readonly class MessagesGatewayConfig
         return $this->resolveBool(self::KEY_ALLOW_OPERATOR_KEY, $userId, self::DEFAULT_ALLOW_OPERATOR_KEY);
     }
 
+    /** MCP tools on the Messages API also need the MCP client itself on (admin field MCP_CLIENT_ENABLED). */
     public function isMcpToolsEnabled(?int $userId): bool
     {
-        return $this->resolveBool(self::KEY_MCP_TOOLS_ENABLED, $userId, self::DEFAULT_MCP_TOOLS_ENABLED);
+        return $this->resolveBool(self::KEY_MCP_TOOLS_ENABLED, $userId, self::DEFAULT_MCP_TOOLS_ENABLED)
+            && (null === $this->mcpClient || $this->mcpClient->isClientEnabled($userId));
     }
 
     public function allowMcpToolsWithClientTools(?int $userId): bool

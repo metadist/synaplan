@@ -139,7 +139,6 @@ final class SeatModelTakersTest extends TestCase
         'Service/Chat/Loop/ChatLoopModels.php#row' => [1, 'Looks up the row of the model of a turn to see whether it calls tools; ChatModelSelector asked before.'],
         'Service/Chat/Loop/ChatRunEditorModel.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/Chat/Run/ChatTurnJob.php#named' => [4, self::TURN_ASKS],
-        'Service/Chat/Stream/CancelledTurns.php#named' => [1, self::REPORTS],
         'Service/Chat/Stream/StreamFailureReporter.php#provider' => [1, self::REPORTS],
         'Service/Chat/Stream/StreamMessageMeta.php#named' => [1, self::REPORTS],
         'Service/Chat/Stream/StreamModelRouting.php#named' => [2, 'Names the model a turn is announced with; ChatModelSelector picks the model that answers, and asks.'],

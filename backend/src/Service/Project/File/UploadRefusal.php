@@ -15,6 +15,7 @@ final class UploadRefusal
     public const TOO_LARGE = 'too_large';
     public const EMPTY = 'empty';
     public const RATE = 'rate_limited';
+    public const STORAGE_FULL = 'storage_full';
     public const FAILED = 'failed';
 
     private const PREFIXES = [
@@ -22,6 +23,7 @@ final class UploadRefusal
         'File too large' => self::TOO_LARGE,
         'File appears to be empty' => self::EMPTY,
         'Rate limit exceeded' => self::RATE,
+        'Storage limit exceeded' => self::STORAGE_FULL,
     ];
 
     public static function codeOf(string $error): string

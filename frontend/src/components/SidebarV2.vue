@@ -89,6 +89,8 @@ const onKeydown = (event: KeyboardEvent) => {
   closeOverlay()
 }
 
-onMounted(() => document.addEventListener('keydown', onKeydown))
-onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
+// On window, so it runs after a dialog's handler on document: a dialog that
+// was opened later closes on Escape first, and the overlay stays.
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>

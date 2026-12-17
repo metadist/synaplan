@@ -11,8 +11,8 @@ use App\Repository\UserRepository;
  * Whether a web chat turn may run on the agent loop as a run.
  *
  * LOOP_ENABLED=1 forces it on and LOOP_ENABLED=0 forces it off. An empty
- * variable follows the LOOP.ENABLED row, which ships as off. A missing row
- * is off.
+ * variable follows the LOOP.ENABLED row, which is on since
+ * Version20261216150000. A missing row is off.
  *
  * Both have a third value, `admins`: on for accounts with the admin level,
  * off for everyone else. It is the stage before the loop is on for good

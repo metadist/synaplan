@@ -144,12 +144,32 @@ describe('SidebarV2 below the dock width', () => {
     expect(panelOpen()).toBe(false)
 
     await open()
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
     expect(panelOpen()).toBe(false)
     expect(document.activeElement).toBe(
       wrapper.get('[data-testid="btn-sidebar-v2-expand"]').element
     )
+    wrapper.unmount()
+  })
+
+  it('stays open when a dialog opened over it closes on Escape first', async () => {
+    const wrapper = await mountSidebar()
+    await wrapper.get('[data-testid="btn-sidebar-v2-expand"]').trigger('click')
+    await flushPromises()
+    // A share dialog opened after the sidebar mounted handles Escape on document.
+    const dialog = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') event.preventDefault()
+    }
+    document.addEventListener('keydown', dialog)
+
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    )
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="section-sidebar-panel"]').exists()).toBe(true)
+    document.removeEventListener('keydown', dialog)
     wrapper.unmount()
   })
 })

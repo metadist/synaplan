@@ -49,6 +49,24 @@ final readonly class ContentCredentialsMark
         $this->files->save($file);
     }
 
+    /**
+     * How Files and the content credentials name the model that made a file:
+     * "openai gpt-image-1", or the name alone when it already says the provider.
+     */
+    public static function modelLabel(?string $provider, ?string $name): string
+    {
+        $name = trim((string) $name);
+        $provider = trim((string) $provider);
+        if ('' === $name) {
+            return $provider;
+        }
+        if ('' === $provider || str_contains(strtolower($name), strtolower($provider))) {
+            return $name;
+        }
+
+        return $provider.' '.$name;
+    }
+
     public function label(File $file, string $modelLabel): void
     {
         $modelLabel = trim($modelLabel);

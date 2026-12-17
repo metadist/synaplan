@@ -115,7 +115,7 @@ final readonly class ModelListingService
             'service' => $model->getService(),
             'name' => $model->getName(),
             'providerId' => $model->getProviderId(),
-            'description' => $model->getDescription(),
+            'description' => $model->displayDescription(),
             'quality' => $model->getQuality(),
             'rating' => $model->getRating(),
             'tag' => strtoupper($model->getTag()),

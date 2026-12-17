@@ -112,6 +112,17 @@ final readonly class ChatRunSendGate
         return PolicyOutcome::Auto === $outcome ? null : ChatToolResult::failed(self::ASKS_IN_INCOGNITO);
     }
 
+    /**
+     * The tool of an approved call is gone (switched off or removed since):
+     * the card says the call did not run.
+     */
+    public function gone(?int $approvalId): void
+    {
+        if (null !== $approvalId) {
+            $this->approvals->executed($approvalId, false);
+        }
+    }
+
     /** Records how a send ended, for the approval and for the tool log. */
     public function ran(ToolDescriptor $descriptor, ChatRunState $state, bool $ok, int $began, ?int $approvalId): void
     {

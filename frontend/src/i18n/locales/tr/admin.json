@@ -1182,6 +1182,10 @@
       "title": "TensorX API anahtarı",
       "message": "TensorX'te bir API anahtarı oluşturun ve buraya yapıştırın. Bu, sohbet için GLM 5.3'ü ve hızlı yanıtlar ve görseller için GLM 5.3 Flash'ı ekler; ikisi de AB'de barındırılır. TensorX'e göre istem verileri saklanmaz. Bir anahtar dakikada 60 isteğe izin verir."
     },
+    "hetzner": {
+      "title": "Hetzner Inference anahtarı",
+      "message": "Hetzner Console'da bir Inference anahtarı oluşturun (projeniz → Inference) ve buraya yapıştırın. hit_ ile başlar. Bu, sohbet için GLM 5.3'ü, hızlı yanıtlar ve görseller için GLM 5.3 Flash'ı, Almanca için Bienenelfe 1'i, Qwen4 35B'yi ve BGE M3 gömmelerini ekler; hepsi Hetzner tarafından Almanya ve Finlandiya'da barındırılır. Hetzner istemleri saklamaz. Bir anahtar model başına dakikada 100 isteğe izin verir ve aylık harcama sınırında (varsayılan 10 €) durur; bu sınırı Console'da yükseltebilirsiniz."
+    },
     "openrouter": {
       "title": "OpenRouter API anahtarı",
       "message": "OpenRouter'da bir API anahtarı oluşturun ve buraya yapıştırın. Tek bir anahtar birçok laboratuvarın modellerine erişir. Her istek için sunucuyu OpenRouter seçer; Synaplan yalnızca OpenRouter'a göre istem verilerini saklamayan sunucuları ister. Kötüye kullanım denetimi için istemleri saklayan sunuculara (\"Safety Retention\") OpenRouter hesabınızın gizlilik ayarlarında \"ZDR only\" seçilmedikçe izin verilir. Sunucular AB dışında olabilir. Bu, sohbet ve görseller için GLM 5.4'ü ve hızlı yanıtlar için DeepSeek V4.1 Flash'ı ekler."

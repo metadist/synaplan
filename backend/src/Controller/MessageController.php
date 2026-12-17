@@ -439,6 +439,7 @@ class MessageController extends AbstractController
                                             new OA\Property(property: 'filePath', type: 'string'),
                                             new OA\Property(property: 'fileSize', type: 'integer', nullable: true),
                                             new OA\Property(property: 'fileMime', type: 'string', nullable: true),
+                                            new OA\Property(property: 'generated', type: 'boolean', description: 'True for a file the app generated; the chat marks its media as AI generated'),
                                         ],
                                         type: 'object'
                                     )

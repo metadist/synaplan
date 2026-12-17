@@ -1846,10 +1846,22 @@ Keeping the chat at sign-in moved to its own pull request and is built
   time spent in tools and the share of steps with more than one call.
   Below about a fifth of the time the step is dropped, and that is
   written here.
+- **Set aside (owner, 2026-12-16):** Measured on production, 2026-12-16 (14 days, 36 chat runs of admins,
+  the loop was admins-only): 1,282 s in all, 257 s in tools (20 %); 33 of
+  54 steps with tools made more than one read call, but running them side
+  by side would have saved 65 s, 5 % of the time, 1.8 s a run. The time is
+  in the model. Measure again with the same query once the loop is on for
+  everyone. A call that starts within 0.5 s of the end of the call before
+  it counts as the same step. On a web node:
+
+  ```bash
+  docker exec synaplan-platform php bin/console dbal:run-sql --force-fetch "WITH t AS (SELECT s.BRUNID r, s.BSEQ q, s.BAT at, CAST(JSON_VALUE(s.BDATA,'$.ms') AS UNSIGNED) ms, JSON_VALUE(s.BDATA,'$.tool') tool FROM BRUNSTEPS s JOIN BRUNS u ON u.BUUID = s.BRUNID WHERE u.BKIND = 'chat' AND s.BEVENT = 'tool.result' AND u.BCREATED > UNIX_TIMESTAMP() - 14*86400), g AS (SELECT x.*, SUM(CASE WHEN x.prev IS NULL OR x.at - x.ms - x.prev > 500 THEN 1 ELSE 0 END) OVER (PARTITION BY x.r ORDER BY x.q) step FROM (SELECT t.*, LAG(t.at) OVER (PARTITION BY t.r ORDER BY t.q) prev FROM t) x), s AS (SELECT r, step, COUNT(*) calls, SUM(ms) sum_ms, MAX(ms) max_ms, SUM(tool IN ('web_search','web_fetch','search_files','read_document','analyze_image','conversation_search','list_files')) nreads FROM g GROUP BY r, step), runs AS (SELECT SUM(BFINISHED - BSTARTED) run_s, COUNT(*) n FROM BRUNS WHERE BKIND = 'chat' AND BFINISHED IS NOT NULL AND BSTARTED IS NOT NULL AND BCREATED > UNIX_TIMESTAMP() - 14*86400) SELECT (SELECT n FROM runs) chat_runs, (SELECT run_s FROM runs) run_s, ROUND(SUM(s.sum_ms)/1000) tool_s, COUNT(*) steps_with_tools, SUM(s.calls > 1) steps_2plus_calls, SUM(s.nreads > 1) steps_2plus_reads, ROUND(SUM(CASE WHEN s.nreads > 1 THEN s.sum_ms - s.max_ms ELSE 0 END)/1000) saved_s FROM s"
+  ```
 - **Do:** the calls of one step that only read (`search_files`,
   `read_document`, `analyze_image`, `web_search`, `conversation_search`,
   `list_files`) go out as jobs of their own and the run waits for all of
-  them; three or four at once at most. A call that writes, asks the
+  them, with no fixed count at once (owner, 2026-12-16: no fixed caps;
+  the budget and the provider's rate limit are the brake). A call that writes, asks the
   person or needs approval runs alone and in order, as today. Budget,
   the picture limit and the repeat detector reserve before the calls
   start, so a step cannot overdraw. Results go back in the order the

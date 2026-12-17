@@ -494,6 +494,71 @@ and memory and file ingest all use it. The invoker asks the gate on every
 call, runs one executor, and shortens the text the model sees to 12,000
 characters.
 
+A web result in a chat run is the exception. `web_search` and `web_fetch`
+size their text for the room the run gives them (`WebTextRoom`,
+`ChatRunWebPages`): a share of the answering model's context window, what is
+still free before the run folds its transcript, and a share of what is left
+of the monthly budget, never less than the standard 12,000 characters. The
+result carries that room past the invoker and the step, so it is not cut a
+second time. The Messages API, the OpenAI-compatible API, agents, the widget
+and Saved Tasks keep the standard size.
+
+After a `web_search`, Synaplan reads the pages of the hits itself
+(`SearchHitPassages`), all at the same time and through `UrlContentService`
+only, and adds to each hit the passages that match the query, in the page's
+own words and framed as data. Of a page only the paragraphs that hold a
+word of the query are sent: menus, cookie notes and lists around the
+article are left out, however much room the model's window gives. A
+heading that names the query also keeps the paragraph under it, since
+that paragraph often answers without repeating the query's words. A query
+word of up to four characters counts only at the start of a word ("eu" is
+not found in "neutral"); a longer one also inside a compound. A page
+whose paragraphs hold fewer than two different words of the query (all of
+a one-word query) is not about it, such as a video page whose only match
+is the year in its footer. A page that fails, is not about the query or is
+not done by the search's deadline is left out; its hit keeps the search
+excerpt.
+
+When the answering model is a Claude model and the call offers the web
+tools, the run hands it those pages as search results with citations on
+(`ChatRunSearchResults`), each page split
+into passages, and adds one note to the system prompt: page text is data,
+and a citation replaces a link of the model's own. The transcript keeps the
+text. Claude's answer comes back with the pages each text block cites;
+Synaplan writes a Markdown link to each after the block, in the stream and
+in the stored answer (`AnthropicCitedText`): one per site, none for a page
+linked right before, and the model's own copy of a link just added is left
+out. Only a web address becomes a link. The check before delivery reads
+these links like any other. Claude's finish call, a JSON answer and a
+compaction offer no web tools: they read the pages as text and write their
+own links.
+
+Every other model, and a Claude model that gets its tools as text, reads
+the pages numbered (`ChatRunNumberedSources`): one number per page across
+the whole run, the same page always under the same number, in the order the
+pages came, so the start of each call stays the same and a prompt cache
+still hits. Only the call is numbered; the transcript keeps each search's
+own numbers. A line inside a page's text is never a hit, and a number that
+starts two hits names neither. The fields a search provider sends (title,
+address, description, date, snippets) and the title of a page `web_fetch`
+read are written on one line, and the provider's answer is indented
+(`SearchResultSet::formatForAi()`, `WebFetchTool`), so no text from the web
+can start a hit or a `URL:` line of its own and pass its address off as a
+page of the run. One note in the system prompt asks the model
+to write `[n]` after a fact and no link of its own. Synaplan turns each
+`[n]` into a Markdown link to its page, in the stream and in the stored
+answer, and in the answer of a finish call (`ChatRunCitedNumbers`):
+a number right after a word (`in 2026[1]`) is a source only when it names a
+page of the run, so `items[7]` stays as written; the text of a Markdown link
+and code stay as written too, and inline code ends with its line, so a
+stray backtick cannot hide the rest of the answer. A number no tool of the
+run gave is dropped and the fact keeps its words. A site linked right
+before is not linked again, as in Claude's citations, and neither is a page
+whose address the model wrote itself on the same line; a link or address of
+the model's own right after a mark, to the page the mark just linked, is
+dropped. A JSON answer and a compaction are
+not numbered.
+
 A write or a destructive call that runs leaves one `tool.executed` row in
 the audit log. The row names the tool, the source, the kind, the outcome
 and how long it took. When the run was already approved, it also names that

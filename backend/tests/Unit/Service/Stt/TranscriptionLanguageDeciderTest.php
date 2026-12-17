@@ -103,6 +103,44 @@ final class TranscriptionLanguageDeciderTest extends TestCase
         self::assertSame('de', $speech['hint']);
     }
 
+    public function testEnglishAloneIsNoRetryHint(): void
+    {
+        $speech = SpeechLanguageContext::fromSignals(['ui_language' => 'en'], null, 'en', ['en']);
+
+        self::assertSame(['en'], $speech['expected']);
+        self::assertNull($speech['hint']);
+    }
+
+    public function testGermanSpeechInAnEnglishInterfaceStaysGerman(): void
+    {
+        // A second pass with language=en would return an English translation.
+        $speech = SpeechLanguageContext::fromSignals(['ui_language' => 'en'], null, null, []);
+        $calls = [];
+        $result = (new TranscriptionLanguageDecider())->transcribe(
+            function (?string $hint) use (&$calls): array {
+                $calls[] = $hint;
+
+                return null === $hint
+                    ? ['text' => 'Bitte fasse den Vertrag zusammen.', 'language' => 'german']
+                    : ['text' => 'Please summarize the contract.', 'language' => 'english'];
+            },
+            $speech['expected'],
+            $speech['hint'],
+        );
+
+        self::assertSame([null], $calls);
+        self::assertSame('Bitte fasse den Vertrag zusammen.', $result['text']);
+        self::assertSame('de', $result['language']);
+    }
+
+    public function testExplicitEnglishFromTheApiIsStillTheRetryHint(): void
+    {
+        $speech = SpeechLanguageContext::fromSignals([], 'en', null, []);
+
+        self::assertSame(['en'], $speech['expected']);
+        self::assertSame('en', $speech['hint']);
+    }
+
     public function testExplicitApiLanguageIsTheRetryHint(): void
     {
         $speech = SpeechLanguageContext::fromSignals(

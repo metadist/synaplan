@@ -124,13 +124,8 @@ final readonly class MediaJobMessageSync
                 (string) json_encode($mediaJobMeta, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE)
             );
 
-            if (MediaJob::STATUS_FAILED === $job->getStatus() || MediaJob::STATUS_TIMED_OUT === $job->getStatus()) {
-                $errorText = $this->publicError($job);
-                if (null !== $errorText && '' !== trim($errorText)) {
-                    $message->setText($errorText);
-                }
-            } elseif (MediaJob::STATUS_COMPLETED === $job->getStatus()) {
-                $message->setText(GeneratedMediaTextRenderer::storageMarker($job->getType()));
+            $this->writeEndText($job, $message);
+            if (MediaJob::STATUS_COMPLETED === $job->getStatus()) {
                 $prompt = trim((string) $job->getPrompt());
                 if ('' !== $prompt) {
                     $message->setMeta('media_prompt', $prompt);
@@ -169,6 +164,27 @@ final readonly class MediaJobMessageSync
         $this->realtimeNotifier->publishUpdate($job);
 
         $this->events->dispatch(new MediaJobTerminalEvent($job, $messageId));
+    }
+
+    /**
+     * The answer's text once the job ended: the error, the stored file with
+     * any note about where it could not be saved, or, when it was cancelled
+     * and nothing was made, no note about saving it.
+     */
+    private function writeEndText(MediaJob $job, \App\Entity\Message $message): void
+    {
+        $note = $job->getOptions()[MediaJob::OPT_FOLDER_NOTE] ?? null;
+        $note = is_string($note) && '' !== $note ? $note : null;
+        if (MediaJob::STATUS_FAILED === $job->getStatus() || MediaJob::STATUS_TIMED_OUT === $job->getStatus()) {
+            $errorText = $this->publicError($job);
+            if (null !== $errorText && '' !== trim($errorText)) {
+                $message->setText($errorText);
+            }
+        } elseif (MediaJob::STATUS_CANCELLED === $job->getStatus() && null !== $note) {
+            $message->setText(GeneratedMediaTextRenderer::generatingMarker($job->getType()));
+        } elseif (MediaJob::STATUS_COMPLETED === $job->getStatus()) {
+            $message->setText(GeneratedMediaTextRenderer::storageMarker($job->getType()).(null !== $note ? "\n\n".$note : ''));
+        }
     }
 
     /**
@@ -375,19 +391,6 @@ final readonly class MediaJobMessageSync
     }
 
     /**
-     * Register the file the worker wrote during finalize as a `File` entity and
-     * link it to the message. Without this, a reload would still show an empty
-     * bubble: the live poll picks up `result.file.url` and adds the part on the
-     * client, but that part is lost on refresh because nothing connects it to
-     * the message row in the DB.
-     */
-    /**
-     * A job a chat run started: its file joins the run's message, the job is
-     * billed, and the run hears of it through the terminal event. The
-     * message's text belongs to the run and is left alone; a message of
-     * another account or chat takes nothing.
-     */
-    /**
      * Bills a finished render once and returns what it cost: from this
      * recording, or from the stash an earlier sync left on the job.
      */
@@ -423,6 +426,12 @@ final readonly class MediaJobMessageSync
         ];
     }
 
+    /**
+     * A job a chat run started: its file joins the run's message, the job is
+     * billed, and the run hears of it through the terminal event. The
+     * message's text belongs to the run and is left alone; a message of
+     * another account or chat takes nothing.
+     */
     private function settleForRun(MediaJob $job): void
     {
         $run = $job->chatRun();
@@ -464,7 +473,7 @@ final readonly class MediaJobMessageSync
         if (null === $relativePath) {
             return;
         }
-        $file = $this->fileRegistrar->register($job->getUserId(), $relativePath, $job->getType(), null, ephemeral: true, fileText: self::spokenText($job));
+        $file = $this->fileRegistrar->register($job->getUserId(), $relativePath, $job->getType(), provider: self::provider($job), ephemeral: true, fileText: self::spokenText($job), model: self::model($job));
         if (null === $file) {
             return;
         }
@@ -498,9 +507,10 @@ final readonly class MediaJobMessageSync
     }
 
     /**
-     * Registers the job's file and adds it to the message, with a poster for
-     * a video. Returns the file's path inside the upload directory, or null
-     * when there was nothing to add.
+     * Registers the job's file as a `File` entity and adds it to the message,
+     * with a poster for a video, so a reload shows it and not an empty bubble.
+     * Returns the file's path inside the upload directory, or null when there
+     * was nothing to add.
      */
     private function attachFile(MediaJob $job, \App\Entity\Message $message): ?string
     {
@@ -529,7 +539,9 @@ final readonly class MediaJobMessageSync
             $relativePath,
             $job->getType(),
             $message->getId(),
+            self::provider($job),
             fileText: self::spokenText($job),
+            model: self::model($job),
         );
         if (null === $file) {
             $this->logger->warning('MediaJobMessageSync: failed to register generated file', [
@@ -558,6 +570,34 @@ final readonly class MediaJobMessageSync
         }
 
         return $relativePath;
+    }
+
+    /**
+     * The provider that made the job's file: what the worker reports it ran,
+     * else what the job asked for; null when neither is known.
+     */
+    private static function provider(MediaJob $job): ?string
+    {
+        return self::known($job->getResult()['provider'] ?? null) ?? self::known($job->getProvider());
+    }
+
+    /**
+     * The model that made the job's file, named as the inline path names it,
+     * so Files says who made it and the AI mark signs with it, not with "model".
+     */
+    private static function model(MediaJob $job): ?string
+    {
+        $name = self::known($job->getResult()['model'] ?? null) ?? self::known($job->getModel());
+
+        return self::known(ContentCredentialsMark::modelLabel(self::provider($job), $name));
+    }
+
+    /** A name the job really knows; the job default "unknown" is none. */
+    private static function known(mixed $name): ?string
+    {
+        $name = \is_string($name) ? trim($name) : '';
+
+        return '' === $name || 'unknown' === strtolower($name) ? null : $name;
     }
 
     /**

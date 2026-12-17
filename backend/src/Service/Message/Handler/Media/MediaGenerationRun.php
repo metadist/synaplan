@@ -33,6 +33,7 @@ final readonly class MediaGenerationRun
         private MediaCancellationStore $cancellationStore,
         private MediaErrorMessageBuilder $errorMessageBuilder,
         private LoggerInterface $logger,
+        private ?UnsavedMediaNote $unsaved = null,
     ) {
     }
 
@@ -349,7 +350,8 @@ final readonly class MediaGenerationRun
         $stored = $this->store->keep($request, $result, $mediaUrl, $progressCallback);
 
         $responseText = GeneratedMediaTextRenderer::storageMarker($mediaType);
-        $folderNote = $this->store->deliverToFolder($request->message, $stored->localPath, $request->options);
+        $folderNote = $this->unsaved?->forRequest($request)
+            ?? $this->store->deliverToFolder($request->message, $stored->localPath, $request->options);
         if (null !== $folderNote) {
             $responseText .= "\n\n".$folderNote;
         }

@@ -204,14 +204,11 @@ class AiFacade
         if (isset($response[StructuredOutputRecovery::RESPONSE_KEY]) && \is_string($response[StructuredOutputRecovery::RESPONSE_KEY])) {
             $out[StructuredOutputRecovery::RESPONSE_KEY] = $response[StructuredOutputRecovery::RESPONSE_KEY];
         }
-        if (isset($response['tool_calls']) && \is_array($response['tool_calls'])) {
-            $out['tool_calls'] = $response['tool_calls'];
-        }
         if (isset($response['finish_reason']) && \is_string($response['finish_reason']) && '' !== $response['finish_reason']) {
             $out['finish_reason'] = $response['finish_reason'];
         }
 
-        return $this->withUsage($out, $messages, $options, $userId, $billTo);
+        return $this->withUsage($out, $messages, $options, $userId, $billTo, (int) ($response[AiChatUsageMeter::LATENCY_MS] ?? 0));
     }
 
     /**
@@ -240,11 +237,12 @@ class AiFacade
             options: AiCallOptions::fromArray($options + ['_bill_to' => $billTo], stream: false, callerMeters: $callerMeters),
         );
 
-        /* @var array<string, mixed> */
-        return $this->pipeline()->run(
+        $result = $this->pipeline()->run(
             $call,
             static fn (AiCall $c): array => $provider->chat($c->payload->messages, array_diff_key($c->options->providerOptions, ['_bill_to' => true, 'skip_circuit_breaker' => true, 'skip_model_health' => true, 'before_paid_retry' => true])),
-        )->value;
+        );
+
+        return [AiChatUsageMeter::LATENCY_MS => $result->timings->latencyMs()] + $result->value;
     }
 
     /**
@@ -367,7 +365,7 @@ class AiFacade
         );
 
         try {
-            $streamResult = $this->pipeline()->stream(
+            $streamed = $this->pipeline()->stream(
                 $call,
                 function (AiCall $c, callable $onChunk) use ($provider, $answer): mixed {
                     $this->logger->info('🟢 AiFacade: Calling provider chatStream');
@@ -379,8 +377,9 @@ class AiFacade
                     return $res;
                 },
                 $answer,
-            )->value;
+            );
         } catch (ProviderException|StreamCancelledException $e) {
+            $this->usageMeter?->recordStopped($e, $call, $answer, $billTo);
             throw $e;
         } catch (\Exception $e) {
             $this->logger->error('🔴 AiFacade: Chat stream failed', [
@@ -394,11 +393,11 @@ class AiFacade
             'provider' => $provider->getName(),
             'model' => $options['model'] ?? $provider->getDefaultModels()['chat'] ?? 'unknown',
             'content' => $answer->text(),
-            'usage' => \is_array($streamResult) ? ($streamResult['usage'] ?? []) : [],
-            'response_id' => \is_array($streamResult) ? ($streamResult['response_id'] ?? null) : null,
-            'tool_calls' => \is_array($streamResult) ? ($streamResult['tool_calls'] ?? []) : [],
-            'finish_reason' => \is_array($streamResult) && \is_string($streamResult['finish_reason'] ?? null) ? $streamResult['finish_reason'] : null,
-        ], $messages, $options, $userId, $billTo);
+            'usage' => \is_array($streamed->value) ? ($streamed->value['usage'] ?? []) : [],
+            'response_id' => \is_array($streamed->value) ? ($streamed->value['response_id'] ?? null) : null,
+            'tool_calls' => \is_array($streamed->value) ? ($streamed->value['tool_calls'] ?? []) : [],
+            'finish_reason' => \is_array($streamed->value) && \is_string($streamed->value['finish_reason'] ?? null) ? $streamed->value['finish_reason'] : null,
+        ], $messages, $options, $userId, $billTo, $streamed->timings->latencyMs());
     }
 
     /**
@@ -409,9 +408,9 @@ class AiFacade
      *
      * @return array<string, mixed>
      */
-    private function withUsage(array $response, array $messages, array $options, ?int $userId, array $context = []): array
+    private function withUsage(array $response, array $messages, array $options, ?int $userId, array $context = [], int $latencyMs = 0): array
     {
-        $recorded = $this->usageMeter?->record($userId, $response, $messages, $options, $context);
+        $recorded = $this->usageMeter?->record($userId, [AiChatUsageMeter::LATENCY_MS => $latencyMs] + $response, $messages, $options, $context);
         if ($recorded instanceof RecordedUsage) {
             $response['facade_metered'] = true;
             $response['facade_charged_cost'] = $recorded->chargedCost;

@@ -6,7 +6,11 @@ namespace App\Tests\Unit\AI\Messages;
 
 use App\AI\Messages\Mcp\McpToolCatalogAdapter;
 use App\Entity\McpServerConfig;
+use App\Repository\ConfigRepository;
 use App\Service\Mcp\McpToolRegistry;
+use App\Service\Mcp\Permissions\McpToolPermissions;
+use App\Service\Multitask\MultitaskRoutingConfig;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class McpToolCatalogAdapterTest extends TestCase
@@ -23,6 +27,39 @@ final class McpToolCatalogAdapterTest extends TestCase
             ['serverId' => 7, 'tool' => 'memory_search'],
             $adapter->parseNamespaced('mcp__7__memory_search'),
         );
+    }
+
+    /**
+     * The OpenAI-compatible API and the Messages API list a connection's
+     * tools as the tool registry offers them: a tool that changes nothing
+     * while reading is on, any other while acting is on.
+     *
+     * @param list<string> $expected
+     */
+    #[TestWith([true, false, ['mcp__1__find', 'mcp__1__lookup']])]
+    #[TestWith([false, true, ['mcp__1__add']])]
+    #[TestWith([false, false, []])]
+    public function testTheReadAndActSwitchesDecideWhichToolsAreListed(bool $reads, bool $acts, array $expected): void
+    {
+        $registry = $this->createStub(McpToolRegistry::class);
+        $registry->method('catalogForUser')->willReturn([[
+            'server' => $this->server(1, 'Notes'),
+            'tools' => [
+                ['name' => 'find', 'description' => 'f', 'inputSchema' => ['type' => 'object'], 'annotations' => ['readOnlyHint' => true]],
+                ['name' => 'lookup', 'description' => 'l', 'inputSchema' => ['type' => 'object'], 'annotations' => []],
+                ['name' => 'add', 'description' => 'a', 'inputSchema' => ['type' => 'object'], 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false]],
+            ],
+        ]]);
+        $config = $this->createStub(ConfigRepository::class);
+        $config->method('getValue')->willReturnCallback(static fn (int $userId, string $group, string $key): ?string => match ($key) {
+            MultitaskRoutingConfig::KEY_MCP_FETCH_ENABLED => $reads ? '1' : '0',
+            MultitaskRoutingConfig::KEY_MCP_ACTION_ENABLED => $acts ? '1' : '0',
+            default => null,
+        });
+
+        $snapshot = (new McpToolCatalogAdapter($registry, new McpToolPermissions(), new MultitaskRoutingConfig($config)))->toAnthropicTools(9, includeMutating: true);
+
+        $this->assertSame($expected, array_column($snapshot['tools'], 'name'));
     }
 
     public function testToAnthropicToolsSortsAndSkipsMutating(): void

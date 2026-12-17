@@ -1182,6 +1182,10 @@
       "title": "Clave API de TensorX",
       "message": "Crea una clave API en TensorX y pégala aquí. Así se añaden GLM 5.3 para el chat y GLM 5.3 Flash para respuestas rápidas e imágenes, ambos alojados en la UE. Según TensorX, no se guardan los datos de los prompts. Una clave permite 60 solicitudes por minuto."
     },
+    "hetzner": {
+      "title": "Token de inferencia de Hetzner",
+      "message": "Crea un token de inferencia en la consola de Hetzner (tu proyecto → Inference) y pégalo aquí. Empieza por hit_. Así se añaden GLM 5.3 para el chat, GLM 5.3 Flash para respuestas rápidas e imágenes, Bienenelfe 1 para alemán, Qwen4 35B y los embeddings BGE M3, todos alojados por Hetzner en Alemania y Finlandia. Hetzner no guarda los prompts. Un token permite 100 solicitudes por minuto por modelo y se detiene en su límite de gasto mensual (10 € por defecto), que puedes aumentar en la consola."
+    },
     "openrouter": {
       "title": "Clave API de OpenRouter",
       "message": "Crea una clave API en OpenRouter y pégala aquí. Una sola clave llega a modelos de muchos laboratorios. OpenRouter elige el host de cada solicitud; Synaplan solo pide hosts que, según OpenRouter, no guardan los datos de los prompts. Los hosts que guardan prompts para controles de abuso («Safety Retention») siguen permitidos salvo que la configuración de privacidad de tu cuenta de OpenRouter indique «ZDR only». Los hosts pueden estar fuera de la UE. Así se añaden GLM 5.4 para el chat y las imágenes y DeepSeek V4.1 Flash para respuestas rápidas."

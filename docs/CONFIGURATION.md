@@ -45,10 +45,11 @@ Provider keys are the common case and belong in the UI — see [AI Providers](#a
 | `SIGNUP_PAUSED` | *unset* | Temporarily closes every self-sign-up door. The answer is `SIGNUP_PAUSED` (503) |
 | `OIDC_ALLOW_USER_PROVISIONING` | `true` | The only switch that stops a first OIDC sign-in from creating an account. Independent of `REGISTRATION_*` |
 | `SYMFONY_TRUSTED_PROXIES` | *unset* | The proxy that actually connects to Synaplan, so sign-up limits see the visitor and not the ingress. Trust only that hop |
+| `CONTENT_REPORT_USER_LIMIT`, `CONTENT_REPORT_IP_LIMIT` | `30`, `10` | Content reports per signed-in account per hour, and per client IP per hour from the public page of a shared chat. Each report emails the operator inbox ([details](ADMIN.md#content-reports)) |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | *unset* | Human check in front of sign-up and the social doors. When set, reCAPTCHA is ignored |
 | `GUEST_CHAT_ENABLED` | *unset* | Pins the anonymous guest trial. A channel door, not a self-sign-up door ([details](IDENTITY.md)) |
 | `FEATURE_<GROUP>_<SETTING>` | *unset* | Pins one wave feature flag (`FEATURE_IAM_SHARING_ENABLED=false`, `FEATURE_DESKTOP_AGENT_ENABLED=false`, …); **overrides** the toggle on Admin → System Configuration → Features. All flags default **on**. Full list: [FEATURE_FLAGS.md](FEATURE_FLAGS.md) |
-| `WEB_SPEECH_ENABLED` | `true` | Browser Web Speech API (cloud-backed) for chat speech-to-text; set `false` on air-gapped instances so the input records for the server-side transcription path instead |
+| `WEB_SPEECH_ENABLED` | `true` | Fallback for chat dictation when the server cannot transcribe: the browser's Web Speech API (cloud-backed, interface language only). Whenever the server can transcribe, the microphone records for the server, which detects the spoken language. Set `false` on air-gapped instances so the browser engine is never used; without a server path the microphone is then hidden |
 
 ---
 
@@ -466,6 +467,38 @@ because TensorX accepts `strict` schemas without enforcing them. Document and
 conversation summaries follow the analysis model, then the chat model. Create a key at [app.tensorx.ai](https://app.tensorx.ai). Docs:
 [docs.tensorx.ai](https://docs.tensorx.ai/).
 
+### Hetzner (Germany, Finland)
+
+```bash
+HETZNER_API_KEY=your_inference_token_here
+```
+
+OpenAI-compatible chat and embeddings at `https://inference.hetzner.com/v1`,
+hosted by Hetzner in Germany and Finland. Hetzner keeps no prompts or answers
+and trains on none; the regular Hetzner data processing agreement covers it.
+The token is an Inference token (it starts with `hit_`), not a Hetzner Cloud
+API token: create it in the [Hetzner Console](https://console.hetzner.com)
+under your project → Inference. It is checked against `GET /v1/models`.
+
+A token allows 100 requests per minute per model and has a monthly spending
+cap (default €10 excl. VAT, adjustable in the Console). When the cap is
+reached Hetzner refuses every request until it is raised; Synaplan says so
+instead of retrying. Prices come from Hetzner's own list (EUR, converted to
+USD in the catalog), not from LiteLLM. There is no SLA.
+
+The catalog has six rows: GLM 5.3 (chat, text only), GLM 5.3 Flash (chat
+and Vision), Bienenelfe 1 by Aleph Alpha (chat, German and English), Qwen4
+35B (chat and images; in languages other than English it can slip in Chinese
+words) and BGE M3 (embeddings, 1024 dimensions). "Use as default" binds GLM
+5.3 to chat and GLM 5.3 Flash to image reading and to the routing summary
+model (`SUMMARIZE`). Sorting, planning, tools and analysis stay with the
+provider that has them. The search index (`VECTORIZE`) is not changed:
+switching it to Hetzner's BGE M3 means indexing the files again. Every
+request sends a reasoning level the model lists, so GLM does not fall back to
+its most expensive level. Images go up inline: PNG, JPEG, GIF and WebP as
+they are, other raster formats such as HEIC converted to PNG first. Hetzner
+reads no image links, so the API refuses one before the call. Docs: [docs.hetzner.com/ai/inference-api](https://docs.hetzner.com/ai/inference-api/).
+
 ### OpenRouter
 
 ```bash
@@ -495,7 +528,11 @@ planning, tools and analysis stay with the provider that has them. A row's
 price is the highest any zero-retention host listed for the model when the row
 was written. It is the estimate before a call. After the call, usage is billed
 at what OpenRouter charged (`usage.cost` of the answer, in US dollars), plus
-the instance's markup: less when a cheaper host answered. When an answer names
+the instance's markup: less when a cheaper host answered. OpenRouter takes a
+fee when credit is bought by card (5.5 %, at least $0.80, in its FAQ on
+2026-12-16) that this amount does not hold; set
+`CONFIG_BILLING_PROVIDER_FEE_PERCENT={"openrouter":5.5}` so every call counts
+it (see "Seats and billing"). When an answer names
 no amount, the call is billed at the row's price, with cached input as input,
 and the usage row's price snapshot says `cost_source: catalog`. Every other
 OpenRouter model is added from the model library. Create a key at
@@ -630,6 +667,9 @@ group in the `BCONFIG` table.
 | `MULTITASK / MAX_PARALLEL` | `3` | Concurrency cap for parallel media nodes |
 | `MULTITASK / NODE_TIMEOUT` | `120` | Per-node subprocess timeout (seconds) |
 | `MULTITASK / EMAIL_SEARCH_ENABLED` | `true` (seeded)² | `email_search` DAG node and a chat run's `search_mail` tool: live read-only search over the user's IMAP accounts and Microsoft 365 connections. Off: neither is offered |
+| `MULTITASK / URL_FETCH_ENABLED` | `true` | `url_fetch` DAG node, Watched pages, and a chat run's `web_fetch` tool (read a page by its address). Off: none of them; web search still works |
+| `MULTITASK / MCP_FETCH_ENABLED` | `true` (seeded)² | Reading from MCP connections: the `mcp_fetch` DAG node and the tools of a connection that change nothing, in a chat run, a Saved Task step "Use a tool", the Hub, the Messages API and the OpenAI-compatible API. Off: none of them offers or calls such a tool |
+| `MULTITASK / MCP_ACTION_ENABLED` | `true` (seeded)² | Acting through MCP connections: the `mcp_action` DAG node, every other tool of a connection on the same paths, and a chat run's `save_to_notion`. Off: none of them is offered or called; an approved call that has not run yet does not run |
 | `CLASSIFIER / FAST_PATH_ENABLED` | `false` | Skip the AI sorter for trivial chat messages (heuristic) |
 
 ¹ Existing installations are grandfathered to `0` by migration so behavior
@@ -637,8 +677,10 @@ doesn't change on upgrade — enable it per user or globally when ready.
 
 ² Seeded `1` insert-if-missing by `MultitaskConfigSeeder` (runs in `app:seed`
 on container start); an operator's explicit `0` row survives every deploy.
-The built-in code default stays `false` when no row exists. The capability is
-only offered to the planner when the user has a connected mail source.
+The built-in code default stays `false` when no row exists. Mail search is
+only offered when the user has a connected mail source. Each of these keys can
+also be set per group (group policy) and from the environment
+(`FEATURE_MULTITASK_<KEY>`).
 
 ## Saved Tasks (BCONFIG)
 
@@ -663,21 +705,37 @@ pins the switch on and `RESEARCH_ENABLED=0` pins it off. See `docs/RESEARCH.md`.
 | `RESEARCH / MAX_ACTIVE_RUNS` | `5` | How many of one person's runs may be going at once. |
 | `RESEARCH / MAX_ACTIVE_THOROUGH_PER_USER` | `1` | How many thorough runs one person may have going at once. |
 
+## Chat loop (BCONFIG)
+
+A chat turn in the web app runs as a run: the model works in steps with its
+tools (search, files, documents, media, connected tools) until it has an
+answer. On for everyone. `LOOP_ENABLED=0` pins the classic single-call
+path, `LOOP_ENABLED=admins` runs only the turns of administrators as runs,
+and `LOOP_ENABLED=1` pins the loop on. Empty follows the stored row. Set
+the variable on the backend and on the workers. The widget, agents and
+saved tasks keep the classic path either way.
+
+| Group / Key | Default | Description |
+|-------------|---------|-------------|
+| `LOOP / ENABLED` | `1` | `1`, `admins` or `0`. Env: `LOOP_ENABLED`. |
+
+---
+
 ## Projects (BCONFIG)
 
-One place per undertaking, with its files and chats. Off on a new install.
+One place per undertaking, with its files and chats. On for everyone.
 `PROJECTS_ENABLED=1` pins projects on for everyone, `PROJECTS_ENABLED=admins`
 for administrators only, and `PROJECTS_ENABLED=0` pins them off. Empty
 follows the stored row. See `docs/PROJECTS.md`.
 
 | Group / Key | Default | Description |
 |-------------|---------|-------------|
-| `PROJECTS / ENABLED` | `0` | Master switch: `1`, `admins` or `0`. Off means every project route answers `404 feature_not_configured`, and a chat in a project works as a plain chat. Env: `PROJECTS_ENABLED`. |
+| `PROJECTS / ENABLED` | `1` | Master switch: `1`, `admins` or `0`. Off means every project route answers `404 feature_not_configured`, and a chat in a project works as a plain chat. Env: `PROJECTS_ENABLED`. |
 | `PROJECTS / MAX_SOURCES` | `500` | Most files one project holds. A lower value lowers the limit; a higher one is capped at `500`. |
 | `PROJECTS / INSTRUCTIONS_MAX_CHARS` | `4000` | Longest project instructions. |
 | `PROJECTS / MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. |
 | `PROJECTS / MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. |
-| `FILES / MAIL_ENABLED` | `0` | `1` accepts `.eml` and `.msg` files and reads them. Off, a mail is refused like any unknown file type. |
+| `FILES / MAIL_ENABLED` | `1` | `1` accepts `.eml` and `.msg` files and reads them. Off, a mail is refused like any unknown file type. |
 
 ---
 
@@ -1079,7 +1137,7 @@ migration to roll out a new default.
 | `WEB_SEARCH.USER_OVERRIDE_ALLOWED` | `0` | When `1`, Settings shows **Use my own search** |
 | `WEB_SEARCH.TIMEOUT_MS` | `8000` | Per-provider HTTP timeout |
 | `WEB_SEARCH.MAX_CONTENT_CHARS` | `4000` | Truncate full-page text (`tavily`, `exa`, `firecrawl`, `specstream`) |
-| `WEB_SEARCH.READ_DOCUMENTS` | `0` | When `1`, web search may open PDF and Office links (`pdf`, `doc`, `docx`, `xls`, `xlsx`, `ppt`, `pptx`). A missing row stays off. The download is not saved to the person's library. Each download stops at 20 MB, at 15 seconds, or when the search's 25-second read budget runs out. A body that does not match the file type (for example an HTML login page behind a `.pdf` link) is skipped. Office files that unpack past 100 MB are skipped. Text is extracted locally only: a scanned PDF with no text layer is reported as unreadable and is never sent to a vision model. File upload is unchanged. |
+| `WEB_SEARCH.READ_DOCUMENTS` | `0` | When `1`, web search may open PDF and Office links (`pdf`, `doc`, `docx`, `xls`, `xlsx`, `ppt`, `pptx`). A missing row stays off. The download is not saved to the person's library. Each download stops at 20 MB, at 15 seconds, or when the search's 25-second read budget runs out. A body that does not match the file type (for example an HTML login page behind a `.pdf` link) is skipped. Office files that unpack past 100 MB are skipped. Text is extracted locally only: a scanned PDF with no text layer is reported as unreadable and is never sent to a vision model. File upload is unchanged. This switch covers search hits only: a PDF or Office link the person pastes, or that a model opens with `web_fetch`, is always read this way, also when the link has no file extension and the server sends `application/pdf` or an Office type. |
 | `RERANK.ENABLED` | `0` | Off until a live eval wins; chat search is unchanged while off |
 | `RERANK.CANDIDATES_MULTIPLIER` | `4` | Fetch `topK × multiplier` (capped at 100) before rerank |
 | `RERANK.LATENCY_BUDGET_MS` | `800` | Skip rerank if the adapter exceeds this; keep embedding order |
@@ -1157,7 +1215,8 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 | `BILLING_PAY_FIRST` | *unset* | A person without an account pays first and gets the account afterwards. A plan picked on `/start` or on the plan step of `/register` goes straight to the payment page with an email address; an invitation code still leads to the register form. Unset: the stored setting `BILLING.PAY_FIRST` decides, and that is off by default |
 | `IAP_PRODUCT_PRO`, `IAP_PRODUCT_TEAM`, `IAP_PRODUCT_BUSINESS` | *empty* | App-store product ids. Empty keeps in-app purchase off. `IAP_PRODUCT_PRO` is the product of the Pro plan of before the seats: a purchase or renewal on it gives Legacy Pro. The app lists exactly the plans that have a product here |
 | `IAP_STORE_PRICE_PRO`, `IAP_STORE_PRICE_TEAM`, `IAP_STORE_PRICE_BUSINESS`, `IAP_PRICE_MARKUP_PERCENT` | see `backend/.env.example` | The price the mobile app shows before the store answers |
-| `CONFIG_BILLING_MARKUP_PERCENT` | `2.5` | Percent added to the provider cost when a usage budget is read. Stored as `BILLING.MARKUP_PERCENT`. Between 0 and 1000; text that is not a number gives the default |
+| `CONFIG_BILLING_MARKUP_PERCENT` | `2.5` | Percent added to the provider cost when a usage budget is read. Stored as `BILLING.MARKUP_PERCENT`. Between 0 and 1000; text that is not a number gives the default. One value for every service: a fee that only one service costs belongs in `PROVIDER_FEE_PERCENT` |
+| `CONFIG_BILLING_PROVIDER_FEE_PERCENT` | `{}` | What the installation pays on top of a service's price, in percent: a JSON object, catalog service name → percent, upper and lower case the same, such as `{"openrouter":5.5}`. OpenRouter charges a fee when prepaid credit is bought by card, and neither its prices nor the amount it reports for a call hold it. The fee goes into the cost of every call of that service, the reported amount included, so the budgets, the month's bill and the usage statistics count it, and `MARKUP_PERCENT` comes on top. A service the object does not name has no fee; `{}` gives none. A change holds from the next request on, and after at most five seconds in a process that runs on without a request. A name the model catalog does not know still counts, with a warning in the log, so check the spelling there. JSON that does not parse, and a value that is no object or list (`5.5`), is skipped. A value that parses and holds a name with characters other than letters, digits, spaces, dots, dashes and underscores, one service twice, a percent that is no number or is below 0 or above 100, or is a list (`[]` included), gives no service a fee, with a warning in the log |
 | `CONFIG_BILLING_PAY_FIRST` | `false` | The same switch as `BILLING_PAY_FIRST`, under the name every billing setting has. `BILLING_PAY_FIRST` wins when both are set |
 | `CONFIG_BILLING_AUTO_RELOAD` | `false` | Whether the installation may reload a budget by itself. Off stops every new automatic reload from the next request on, whatever a person chose. Stored as `BILLING.AUTO_RELOAD`. An install that wants "off" to stay one stored change leaves the variable unset. This switch fails closed: a variable that is set and is not readable as true or false switches automatic reloads off, whatever is stored |
 | `CONFIG_BILLING_RELOAD_TRIGGER_EUR` | `1.00` | The remaining budget in euros at or under which an automatic reload starts. Below zero gives the default |
@@ -1167,7 +1226,7 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 | `CONFIG_BILLING_RELOAD_DEFAULT_EUR` | `{"EDU":10,"CORE":30,"PRO":50}` | The reload amount of a person who chose none: a JSON object, level code → whole euros. A level the object leaves out has no default: its accounts reload only after they stored an amount of their own. The value replaces the whole object: `{"EDU":20}` gives EDU 20 and no other level a default; `{}` gives no level a default. A default outside the two limits is moved to the nearer limit. JSON that does not parse is skipped. A value that parses and is a list (`[]` included), or holds an amount that is no whole number of at least 1, gives the default as a whole |
 | `CONFIG_BILLING_RELOAD_TAX_BEHAVIOR` | `exclusive` | `exclusive`: tax comes on top of the reload amount. `inclusive`: tax is part of it. Any other text gives the default |
 | `CONFIG_BILLING_SEAT_MODEL_RULES` | `false` | Whether a seat reaches only the models of its plan. Acts only with Stripe billing on; without it nothing is limited, whatever this says. Off lifts every model rule from the next request on. Stored as `BILLING.SEAT_MODEL_RULES`. This switch fails to off: a variable that is set and is not readable as true or false switches the rule off, whatever is stored, with a warning in the log. Off is the state in which nobody is refused a model |
-| `CONFIG_BILLING_FRONTIER_SERVICES` | `openai,anthropic,google,meta,xai` | The frontier services: a comma-separated list of catalog service names, upper and lower case the same. A seat reaches a chat or vision model of a frontier service only when `PLAN_MODELS` gives it its plan or a cheaper one; the models of every other service are open to every plan. Spaces around a name do not count. A value that names no service, or a name with characters other than letters, digits, spaces, dots, dashes and underscores, gives the default as a whole, so no value opens every model to a seat by accident |
+| `CONFIG_BILLING_FRONTIER_SERVICES` | `openai,anthropic,google,meta,xai` | The frontier services: a comma-separated list of catalog service names, upper and lower case the same. A seat reaches a chat or vision model of a frontier service only when `PLAN_MODELS` gives it its plan or a cheaper one; the models of every other service are open to every plan. Spaces around a name do not count. A value that names no service, or a name with characters other than letters, digits, spaces, dots, dashes and underscores, gives the default as a whole, so no value opens every model to a seat by accident. A name that no model of the catalog has is kept, with a warning in the log: a misspelled name leaves the models of the service it meant open |
 | `CONFIG_BILLING_PLAN_MODELS` | the plans of December 2026, see below | The lowest plan of each model of a frontier service: a JSON object, catalog key → `EDU`, `CORE`, `PRO` or `NONE`. A higher plan reaches the models of the plans below it; `NONE` is no plan. A model of a frontier service that the object does not name is for PRO only, so a new model never lands in a cheaper plan by itself. A key is written the way the catalog writes it: the service, a colon, the provider id (`openai:gpt-6-luna`); upper and lower case are the same, a tag at the end (`:chat`, `:pic2text`) is dropped because a model's chat and vision rows have one plan, and a colon inside the provider id may stay or be written as a dash (`ollama:gpt-oss:120b` and `ollama:gpt-oss-120b` are the same key). The value replaces the whole object; `{}` makes every model of a frontier service PRO only. JSON that does not parse is skipped. A value that parses and holds a plan other than these four, a key that is no catalog key, or is a list (`[]` included), gives the default as a whole |
 | `CONFIG_BILLING_SEAT_DEFAULT_CHAT` | `{"EDU":"groq:openai/gpt-oss-120b:chat"}` | The chat model a level starts on: a JSON object, level code → catalog key, written as in `PLAN_MODELS` (a colon inside the provider id may stay or be a dash), with the tag `:chat` or without it. A level the object leaves out starts on the default of the installation; `{}` gives no level a model of its own. JSON that does not parse is skipped. A value that parses and holds a level that does not exist, `ADMIN`, a key that is no catalog key, or is a list (`[]` included), gives the default as a whole. A key that names no model here, or a model without a usable provider key, is passed over when a model is needed. So is a key that names a model that is no chat model (an embedding row, an image row, a row that only reads pictures), for every level, with a warning in the log |
 
@@ -1492,7 +1551,7 @@ follow the stored value.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `FEATURE_FILES_MAIL_ENABLED` | *unset* | `true` accepts `.eml` and `.msg` files and reads them; `false` refuses them. Stored as `FILES.MAIL_ENABLED`, which is off until someone stores `1`. A feature flag like the ones above: a value that is neither true nor false is passed over |
+| `FEATURE_FILES_MAIL_ENABLED` | *unset* | `true` accepts `.eml` and `.msg` files and reads them; `false` refuses them. Stored as `FILES.MAIL_ENABLED`, which is on. A feature flag like the ones above: a value that is neither true nor false is passed over |
 | `CONFIG_PROJECTS_MAX_SOURCES` | `500` | Most files one project holds. A lower value lowers the limit; a higher one stays at `500` |
 | `CONFIG_PROJECTS_INSTRUCTIONS_MAX_CHARS` | `4000` | Longest project instructions |
 | `CONFIG_PROJECTS_MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. A higher value stays at `25` |

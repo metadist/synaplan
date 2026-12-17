@@ -21,4 +21,19 @@ final class ToolLimitsTest extends TestCase
         self::assertSame(ToolLimits::RESULT_CHARS + 1, mb_strlen($clamped));
         self::assertSame('…', mb_substr($clamped, -1));
     }
+
+    public function testClampToKeepsAResultWithinItsRoomAndCutsAtTheRoom(): void
+    {
+        $page = str_repeat('A', 40_000);
+
+        self::assertSame($page, ToolLimits::clampTo($page, 40_000));
+        self::assertSame(30_001, mb_strlen(ToolLimits::clampTo($page, 30_000)));
+    }
+
+    public function testClampToNeverCutsBelowTheStandardRoom(): void
+    {
+        $text = str_repeat('A', ToolLimits::RESULT_CHARS);
+
+        self::assertSame($text, ToolLimits::clampTo($text, 100));
+    }
 }

@@ -138,6 +138,13 @@ describe('Provider Flag Utility', () => {
     expect(getProviderIcon('TensorX')).toBe('mdi:chip')
   })
 
+  it('should return the Hetzner glyph and the EU flag for Hetzner', () => {
+    expect(getProviderIcon('Hetzner')).toBe('simple-icons:hetzner')
+    expect(getProviderIcon('hetzner')).toBe('simple-icons:hetzner')
+    expect(getProviderFlag('Hetzner')).toBe('circle-flags:eu')
+    expect(getProviderFlag('hetzner')).toBe('circle-flags:eu')
+  })
+
   it('should return the French flag for Scaleway', () => {
     expect(getProviderFlag('Scaleway')).toBe('circle-flags:fr')
     expect(getProviderFlag('scaleway')).toBe('circle-flags:fr')

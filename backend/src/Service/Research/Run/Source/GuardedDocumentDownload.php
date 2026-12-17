@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Research\Run\Source;
 
+use App\Service\Egress\EgressCall;
 use App\Service\Security\BlockedAddressException;
 use App\Service\Security\SsrfGuard;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -85,9 +86,10 @@ final readonly class GuardedDocumentDownload implements DocumentFetcher
         return DownloadedDocument::blocked('download_failed');
     }
 
+    /** Typed: the egress allowlist does not hold a link a person or a search named; the SSRF check and the pin decide. */
     private function request(string $url, float $remainingSeconds): ResponseInterface
     {
-        return $this->http->request('GET', $url, $this->ssrf->pinnedResolveOption($url) + [
+        return $this->http->request('GET', $url, EgressCall::typed($this->ssrf->pinnedResolveOption($url) + [
             'timeout' => $remainingSeconds,
             'max_duration' => $remainingSeconds,
             'max_redirects' => 0,
@@ -95,7 +97,7 @@ final readonly class GuardedDocumentDownload implements DocumentFetcher
                 'User-Agent' => self::USER_AGENT,
                 'Accept' => '*/*',
             ],
-        ]);
+        ]));
     }
 
     private function save(ResponseInterface $response, string $extension, float $remainingSeconds): DownloadedDocument

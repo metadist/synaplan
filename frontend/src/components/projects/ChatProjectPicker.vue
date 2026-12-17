@@ -1,10 +1,11 @@
 <template>
-  <!-- Rendered from md up only: below it no element may take a slot in the control bar. The menu teleport stays for the plus row. -->
-  <div v-if="visible && desktop" class="min-w-0 flex-shrink">
+  <!-- Rendered from md up only: below it no element may take a slot in the control bar. The menu teleport stays for the plus row.
+       The wrapper holds the width limit and the button fills it, so a long project name truncates when the row narrows. -->
+  <div v-if="visible && desktop" class="min-w-0 max-w-[11rem] flex-shrink">
     <button
       ref="trigger"
       type="button"
-      class="icon-ghost inline-flex h-9 max-w-[11rem] items-center gap-1.5 !rounded-lg px-2.5 text-xs font-medium txt-secondary touch-manipulation"
+      class="icon-ghost inline-flex h-9 max-w-full items-center gap-1.5 !rounded-lg px-2.5 text-xs font-medium txt-secondary touch-manipulation"
       :class="{ 'pill--active': open }"
       :aria-label="$t('projects.picker.label', { name: label })"
       :title="$t('projects.picker.label', { name: label })"

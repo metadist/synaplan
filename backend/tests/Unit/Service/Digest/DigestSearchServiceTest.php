@@ -302,6 +302,47 @@ final class DigestSearchServiceTest extends TestCase
         self::assertSame('Quarterly numbers from the spreadsheet.', $tail[0]['excerpt']);
     }
 
+    public function testOtherChatReferenceShowsTheAnswerWithoutItsReasoning(): void
+    {
+        $answer = $this->message(90, self::USER_ID, '<think>The user asks about the rent.</think>The rent is due on the 3rd.');
+        $answer->setDirection('OUT');
+        $answer->setProviderIndex('openrouter');
+        $cutOff = $this->message(91, self::USER_ID, '<think>Still thinking when the stream stopped');
+        $cutOff->setDirection('OUT');
+        $cutOff->setProviderIndex('openrouter');
+        $question = $this->message(92, self::USER_ID, 'What does <think>x</think> do in a prompt?');
+        $question->setDirection('IN');
+        $question->setProviderIndex('WEB');
+        foreach ([$answer, $cutOff, $question] as $message) {
+            $message->setChatId(12);
+            $message->setUnixTimestamp(self::NOW);
+        }
+        $this->otherChatTail->method('findRecentOtherChatTail')->willReturn([$answer, $cutOff, $question]);
+
+        $tail = $this->service->recentOtherChatTail(self::USER_ID, 55);
+
+        self::assertSame('The rent is due on the 3rd.', $tail[0]['title']);
+        self::assertSame('The rent is due on the 3rd.', $tail[0]['excerpt']);
+        self::assertSame('(empty)', $tail[1]['title']);
+        self::assertNull($tail[1]['excerpt']);
+        self::assertSame('What does <think>x</think> do in a prompt?', $tail[2]['excerpt']);
+    }
+
+    public function testPulledExcerptOfAnAnswerLeavesOutItsReasoning(): void
+    {
+        $this->qdrantClient->method('searchDigests')->willReturn([
+            $this->qdrantHit(1, 10, 'rent due date', 0.9, self::NOW),
+        ]);
+        $answer = $this->message(1, self::USER_ID, '<think>'.str_repeat('reasoning ', 300).'</think>The rent is due on the 3rd.');
+        $answer->setDirection('OUT');
+        $answer->setProviderIndex('openrouter');
+        $this->messageRepository->method('find')->willReturn($answer);
+
+        $hits = $this->service->search(self::USER_ID, [0.1], now: self::NOW);
+
+        self::assertSame('The rent is due on the 3rd.', $hits[0]['excerpt']);
+    }
+
     /**
      * @return array{score: float, payload: array<string, mixed>}
      */

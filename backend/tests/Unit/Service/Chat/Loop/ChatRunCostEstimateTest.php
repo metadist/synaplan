@@ -85,6 +85,16 @@ final class ChatRunCostEstimateTest extends TestCase
         self::assertNull(ChatRunRates::decode(['in' => 'x', 'answer' => 1]));
     }
 
+    public function testTheFeeOfTheServiceComesWithTheMarkup(): void
+    {
+        $model = (new Model())->setPriceIn(3.0)->setInUnit('per1M')->setPriceOut(15.0)->setOutUnit('per1M');
+        $rates = ChatRunRates::of($model, 10.0, 5.0);
+
+        self::assertNotNull($rates);
+        // The 100,584 of the price with 10 % markup, plus 5 % on top.
+        self::assertSame(105_614, $rates->call(40_000));
+    }
+
     public function testAWrapUpThatThinksAndWritesLongStaysWithinItsEstimate(): void
     {
         $rates = ChatRunRates::of((new Model())->setPriceIn(3.0)->setInUnit('per1M')->setPriceOut(15.0)->setOutUnit('per1M'), 0.0);

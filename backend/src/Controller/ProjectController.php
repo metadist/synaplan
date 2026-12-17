@@ -263,7 +263,7 @@ final class ProjectController extends AbstractController
                     new OA\Property(property: 'errors', type: 'array', items: new OA\Items(properties: [
                         new OA\Property(property: 'filename', type: 'string'),
                         new OA\Property(property: 'error', type: 'string'),
-                        new OA\Property(property: 'code', type: 'string', enum: ['type_refused', 'too_large', 'empty', 'rate_limited', 'failed'], example: 'type_refused'),
+                        new OA\Property(property: 'code', type: 'string', enum: ['type_refused', 'too_large', 'empty', 'rate_limited', 'storage_full', 'failed'], example: 'type_refused'),
                     ], type: 'object')),
                 ]
             )),

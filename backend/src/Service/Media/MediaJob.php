@@ -46,6 +46,9 @@ final class MediaJob
 
     public const OPT_ERROR_REASON = '_errorReason';
 
+    /** Options key: the sentence that the file was not saved where the person asked ({@see \App\Service\Message\Handler\Media\UnsavedMediaNote}). */
+    public const OPT_FOLDER_NOTE = '_folderNote';
+
     /** Options key: raw provider diagnostics. Copied to message meta; never put on the public job status. */
     public const OPT_ERROR_DEBUG = '_errorDebug';
 

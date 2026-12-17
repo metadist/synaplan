@@ -194,6 +194,10 @@ final class ModuleOwnershipTest extends TestCase
             'CODE_SIGNUP_IP_LIMIT',
             'CODE_SIGNUP_ADDRESS_LIMIT',
             'PAID_SIGNUP_ALERT_LIMIT',
+            // Content reports email the operator inbox; the caps are core
+            // anti-abuse like the sign-up limits.
+            'CONTENT_REPORT_USER_LIMIT',
+            'CONTENT_REPORT_IP_LIMIT',
         ],
         // Native app shell identity (deep links, Sign in with Apple audience).
         'mobile_shell' => [
@@ -208,7 +212,7 @@ final class ModuleOwnershipTest extends TestCase
             'REALTIME_TOKEN_SECRET',
         ],
         // The chat loop runs the core chat turn as a run; not an add-on, so
-        // no module. The switch stays off until the loop is ready (PJ6/PJ8).
+        // no module. The stored switch is on; the variable pins it.
         'chat_loop' => [
             'LOOP_ENABLED',
         ],

@@ -6,6 +6,7 @@ use App\Entity\User;
 use App\Repository\MessageRepository;
 use App\Service\File\FileHelper;
 use App\Service\Media\MediaAccessTokenService;
+use App\Service\Moderation\MessageShareBlock;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -28,6 +29,7 @@ class FileServeController extends AbstractController
         private MediaAccessTokenService $mediaAccessTokenService,
         private string $uploadDir,
         private LoggerInterface $logger,
+        private MessageShareBlock $shareBlock,
     ) {
     }
 
@@ -65,8 +67,8 @@ class FileServeController extends AbstractController
             throw $this->createNotFoundException('File not found');
         }
 
-        // 2. Check if file is public AND not expired
-        $isPublicCheck = $message->isPublic();
+        // 2. Check if file is public (and not taken out of sharing after a report) AND not expired
+        $isPublicCheck = $message->isPublic() && !$this->shareBlock->refuses($message);
         $isExpiredCheck = $message->isShareExpired();
         $isPublicAndValid = $isPublicCheck && !$isExpiredCheck;
 
@@ -160,8 +162,8 @@ class FileServeController extends AbstractController
             $response->headers->set('Content-Type', $mimeType);
         }
 
-        // 7. Cache headers
-        if ($message->isPublic()) {
+        // 7. Cache headers (only a share that is still valid may sit in a shared cache)
+        if ($isPublicAndValid) {
             // Public files: Aggressive caching
             $response->setPublic();
             $response->setMaxAge(3600); // 1 hour

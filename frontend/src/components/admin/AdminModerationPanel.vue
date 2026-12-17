@@ -62,6 +62,7 @@
             type="button"
             class="btn-secondary px-4 py-2.5 text-sm font-medium"
             :disabled="page <= 1"
+            data-testid="btn-page-prev"
             @click="goToPage(page - 1)"
           >
             {{ $t('common.back') }}
@@ -71,6 +72,7 @@
             type="button"
             class="btn-secondary px-4 py-2.5 text-sm font-medium"
             :disabled="page >= totalPages"
+            data-testid="btn-page-next"
             @click="goToPage(page + 1)"
           >
             {{ $t('common.continue') }}
@@ -117,6 +119,11 @@ const loadReports = async () => {
     const response = await adminModerationApi.listReports(statusFilter.value, page.value, perPage)
     reports.value = response.reports ?? []
     total.value = response.total ?? 0
+    // Deciding the last report of a later page leaves that page empty.
+    if (reports.value.length === 0 && page.value > totalPages.value) {
+      page.value = totalPages.value
+      await loadReports()
+    }
   } catch {
     notifyError(t('admin.moderation.loadError'))
   } finally {

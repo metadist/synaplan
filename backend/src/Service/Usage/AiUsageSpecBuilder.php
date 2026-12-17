@@ -51,14 +51,34 @@ final readonly class AiUsageSpecBuilder
         }
 
         if (\in_array($call->capability, [AiCapability::Chat, AiCapability::ChatStream], true)) {
-            return $this->buildChatUsageSpec($call, $result->value);
+            return self::timed($this->buildChatUsageSpec($call, $result->value), $result);
         }
 
         if (\in_array($call->capability, [AiCapability::Embed, AiCapability::EmbedBatch], true)) {
             return $this->buildEmbeddingUsageSpec($call, $result->value);
         }
 
-        return $this->buildMediaUsageSpec($call, $result);
+        $spec = $this->buildMediaUsageSpec($call, $result);
+
+        return AiCapability::Vision === $call->capability ? self::timed($spec, $result) : $spec;
+    }
+
+    /**
+     * The chat and vision meters store the provider's duration on the row
+     * (`BLATENCY`); the hook stores it on the rows of the same calls, so the
+     * usage pages read alike in every mode.
+     *
+     * @param array{0: string, 1: array<string, mixed>}|null $spec
+     *
+     * @return array{0: string, 1: array<string, mixed>}|null
+     */
+    private static function timed(?array $spec, AiCallResult $result): ?array
+    {
+        if (null !== $spec) {
+            $spec[1]['latency'] = $result->timings->latencyMs();
+        }
+
+        return $spec;
     }
 
     /**

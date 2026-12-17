@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Research;
 
+use App\Model\FileTypes;
 use App\Service\Egress\EgressCall;
 use App\Service\File\FileHelper;
 use App\Service\Security\GuardedHttpFetch;
@@ -21,6 +22,7 @@ final readonly class UrlContentResult
      *                                   read for the user (`login_wall`, `bot_blocked`,
      *                                   `unsupported_content`, …); null on success or for
      *                                   plain transport errors
+     * @param string|null $contentType   the refused type when `blockedReason` is `unsupported_content`
      */
     public function __construct(
         public string $url,
@@ -31,6 +33,7 @@ final readonly class UrlContentResult
         public ?string $error = null,
         public ?string $finalUrl = null,
         public ?string $blockedReason = null,
+        public ?string $contentType = null,
     ) {
     }
 
@@ -57,6 +60,8 @@ final readonly class UrlContentService
 
     /** Reading mode (user-initiated, like a link preview): per-request timeout. */
     private const READ_TIMEOUT_SECONDS = 12;
+    /** A hop started at or past its caller's deadline still gets this long, so the client fails it fast instead of waiting unbounded. */
+    private const MIN_HOP_SECONDS = 0.1;
 
     /** Reading mode: default text cap; callers pass their own budget. */
     public const DEFAULT_READ_TEXT_LENGTH = 24000;
@@ -344,8 +349,10 @@ final readonly class UrlContentService
      *    guessing the content;
      *  - the text cap is the caller's budget (default 24 000 chars), large
      *    enough for a full article to be condensed downstream.
+     *
+     * @param float|null $deadlineAt `microtime(true)` by which every hop of this read must be done; null for no deadline
      */
-    public function fetchForReading(string $url, int $maxChars = self::DEFAULT_READ_TEXT_LENGTH, ?ResponseInterface $firstHop = null): UrlContentResult
+    public function fetchForReading(string $url, int $maxChars = self::DEFAULT_READ_TEXT_LENGTH, ?ResponseInterface $firstHop = null, ?float $deadlineAt = null): UrlContentResult
     {
         $hostname = $this->getHostname($url);
         $current = $url;
@@ -366,7 +373,7 @@ final readonly class UrlContentService
                 // of queueing behind each other's timeout.
                 $response = 0 === $hop && null !== $firstHop
                     ? $firstHop
-                    : $this->startReadingRequest($current);
+                    : $this->startReadingRequest($current, $deadlineAt);
 
                 $statusCode = $response->getStatusCode();
                 $headers = $response->getHeaders(false);
@@ -391,17 +398,17 @@ final readonly class UrlContentService
                 }
 
                 $contentType = strtolower($headers['content-type'][0] ?? '');
+                $plain = str_contains($contentType, 'application/json') || str_starts_with($contentType, 'text/plain');
+                $document = null !== FileTypes::researchExtensionForMime($contentType); // An Office type contains "xml" too.
+                if ($document || (!$plain && '' !== $contentType && !str_contains($contentType, 'html') && !str_contains($contentType, 'xml'))) {
+                    return $this->unsupported($response, $url, $hostname, $current, $contentType);
+                }
                 $content = $response->getContent(false);
                 if (strlen($content) > self::MAX_RESPONSE_SIZE) {
                     $content = substr($content, 0, self::MAX_RESPONSE_SIZE);
                 }
-
-                if (str_contains($contentType, 'application/json') || str_starts_with($contentType, 'text/plain')) {
+                if ($plain) {
                     return $this->readSuccess($url, $hostname, $current, $this->getHostname($current), $this->capText(trim($content), $maxChars));
-                }
-
-                if ('' !== $contentType && !str_contains($contentType, 'html') && !str_contains($contentType, 'xml')) {
-                    return $this->readFailure($url, $hostname, $current, sprintf('Unsupported content type %s', $contentType), 'unsupported_content');
                 }
 
                 // Interstitial / meta-refresh → one more hop to the real target.
@@ -475,15 +482,17 @@ final readonly class UrlContentService
      * background; reading three result pages sequentially therefore costs the
      * slowest page, not the sum. Pass the response to {@see fetchForReading()}.
      * Blocked addresses are not started — fetchForReading() rejects them first.
+     *
+     * @param float|null $deadlineAt `microtime(true)` by which the transfer must be done; it fails after that
      */
-    public function startReading(string $url): ?ResponseInterface
+    public function startReading(string $url, ?float $deadlineAt = null): ?ResponseInterface
     {
         if ($this->isBlockedUrl($url)) {
             return null;
         }
 
         try {
-            return $this->startReadingRequest($url);
+            return $this->startReadingRequest($url, $deadlineAt);
         } catch (\Throwable $e) {
             $this->logger->warning('Failed to start URL read', [
                 'url' => FileHelper::redactUrlForLogging($url),
@@ -494,9 +503,11 @@ final readonly class UrlContentService
         }
     }
 
-    private function startReadingRequest(string $url): ResponseInterface
+    private function startReadingRequest(string $url, ?float $deadlineAt = null): ResponseInterface
     {
-        return $this->httpClient->request('GET', $url, EgressCall::typed($this->ssrfGuard->pinnedResolveOption($url) + [
+        $deadline = null === $deadlineAt ? [] : ['max_duration' => max(self::MIN_HOP_SECONDS, $deadlineAt - microtime(true))];
+
+        return $this->httpClient->request('GET', $url, EgressCall::typed($this->ssrfGuard->pinnedResolveOption($url) + $deadline + [
             'timeout' => self::READ_TIMEOUT_SECONDS,
             'max_redirects' => 0,
             'headers' => [
@@ -642,7 +653,7 @@ final readonly class UrlContentService
         );
     }
 
-    private function readFailure(string $url, string $hostname, string $finalUrl, string $error, ?string $blockedReason): UrlContentResult
+    private function readFailure(string $url, string $hostname, string $finalUrl, string $error, ?string $blockedReason, ?string $contentType = null): UrlContentResult
     {
         return new UrlContentResult(
             url: $url,
@@ -653,7 +664,16 @@ final readonly class UrlContentService
             error: $error,
             finalUrl: $finalUrl,
             blockedReason: $blockedReason,
+            contentType: $contentType,
         );
+    }
+
+    /** A PDF or an image is not downloaded only to be refused. Its type tells the caller which reader opens it. */
+    private function unsupported(ResponseInterface $response, string $url, string $hostname, string $current, string $contentType): UrlContentResult
+    {
+        $response->cancel();
+
+        return $this->readFailure($url, $hostname, $current, sprintf('Unsupported content type %s', $contentType), 'unsupported_content', $contentType);
     }
 
     /**

@@ -24,6 +24,21 @@ final class TestMcpFetchPlan
     }
 
     /**
+     * The tool and its arguments from the marker; null without one.
+     *
+     * @return array{tool: string, arguments: array<string, mixed>}|null
+     */
+    public static function parse(string $text): ?array
+    {
+        if (1 !== preg_match(self::MARKER, $text, $m)) {
+            return null;
+        }
+        $arguments = json_decode($m[2] ?? '', true);
+
+        return ['tool' => $m[1], 'arguments' => is_array($arguments) ? $arguments : []];
+    }
+
+    /**
      * The plan as JSON, for a planner request whose message carries the
      * marker; null without it, or when no listed connection offers the tool.
      */
