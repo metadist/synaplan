@@ -25,7 +25,7 @@ to them.
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
-| PJ29 | part 1 merged (#3840); part 2 next | #3840 | The answer feedback and contradiction dialogs leave `ChatView.vue`. See "2026-12-17 — R2 starts with the board" below. |
+| PJ29 | part 1 merged (#3840), part 2 in review (#3842) | #3840 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. See "2026-12-17 — R2 starts with the board" below. |
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
@@ -4326,3 +4326,17 @@ The flag migration that turns projects and mails as files on is #3778.
   that returns after the dialog was closed no longer lands in the next
   dialog. The next parts move the message list, the stream handling and the
   composer, then `ChatArea.vue`.
+- **PJ29 part 2: the stream handling leaves `ChatView.vue`** (4,055 →
+  3,456 lines; `handleUserStop` leaves the size ledger). The turn's state
+  (abort, connection, track id, chat id, spoken reply, status line) is one
+  `useStreamSession()`; starting or re-attaching a turn is
+  `useChatStreamTurn()` with the turn builders in
+  `components/chat/chatStreamTurns.ts`; Stop and the local end of a turn
+  are `components/chat/chatStreamStop.ts`, with a unit test of its own. No
+  behaviour change: the stream snapshots of `ChatView.stream.spec.ts` pass
+  unchanged. Walked on the dev stack with the demo account: an answer, Stop
+  mid-answer and reload (the cut answer stays), Again with another model,
+  reload mid-answer (re-attach) and Stop there, leaving for a new chat
+  mid-answer and coming back, Stop in incognito (nothing saved), and Stop
+  as a guest (guest endpoint, nothing saved). Not walked: a spoken reply
+  (no audio played on purpose) and the per-card Stop of a media step.

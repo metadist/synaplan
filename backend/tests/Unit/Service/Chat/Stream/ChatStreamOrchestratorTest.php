@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Chat\Stream;
 
 use App\Entity\Message;
 use App\Entity\User;
+use App\Repository\MessageRepository;
 use App\Service\Chat\Stream\ChatStreamOrchestrator;
 use App\Service\Chat\Stream\NonStreamingTurn;
 use App\Service\Chat\Stream\StreamCaller;
@@ -126,7 +127,7 @@ final class ChatStreamOrchestratorTest extends TestCase
 
         $orchestrator = new ChatStreamOrchestrator(
             $this->processor,
-            ChatRunServiceFactory::withoutRedis(),
+            ChatRunServiceFactory::withoutRedis($this->createStub(MessageRepository::class)),
             $this->preparer,
             $routing,
             $this->createStub(NonStreamingTurn::class),

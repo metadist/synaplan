@@ -657,6 +657,7 @@ export interface ApiActiveRun {
   trackId: string
   lastSeq: number
   partialText: string
+  replyMessageId?: number | null // the answer stored while the spoken reply is still made
 }
 
 /** Stable client id for the synthesized in-progress assistant bubble (#1142). */

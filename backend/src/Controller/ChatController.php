@@ -770,6 +770,7 @@ class ChatController extends AbstractController
                                 new OA\Property(property: 'trackId', type: 'string', example: '1234567890'),
                                 new OA\Property(property: 'lastSeq', type: 'integer', description: 'Sequence number of the newest buffered event.', example: 42),
                                 new OA\Property(property: 'partialText', type: 'string', description: 'Assistant text produced so far, for an instant repaint before the re-attach delivers the rest.', example: 'The answer so far'),
+                                new OA\Property(property: 'replyMessageId', type: 'integer', nullable: true, description: 'The answer this turn already stored while it still runs (a spoken reply is made after the text is saved). The re-attach paints that answer again, so the client drops the stored copy first.', example: 812),
                             ]
                         ),
                     ]
@@ -847,10 +848,7 @@ class ChatController extends AbstractController
             // text produced so far plus the run id, so returning to the chat
             // re-attaches to the live stream instead of waiting for the
             // finished answer to land in BMESSAGES.
-            $activeRun = $this->chatRunService->describeActiveForChat(
-                (int) $chat->getId(),
-                ChatRunService::ownerKeyForUser((int) $user->getId()),
-            );
+            $activeRun = $this->chatRunService->describeActiveForChat((int) $chat->getId(), ChatRunService::ownerKeyForUser((int) $user->getId()));
             if (null !== $activeRun) {
                 $payload['activeRun'] = $activeRun;
             }

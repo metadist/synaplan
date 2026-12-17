@@ -423,6 +423,37 @@ describe('ChatView stream transcripts', () => {
     expect(transcript()).toMatchSnapshot()
   })
 
+  it('re-attaching while the spoken reply is made shows the stored answer once', async () => {
+    await mountChat('member', () => {
+      const history = useHistoryStore()
+      vi.spyOn(history, 'loadMessages').mockImplementation(async () => {
+        history.messages.push({
+          id: 'stored-reply',
+          role: 'assistant',
+          parts: [{ type: 'text', content: 'Already written and finished.' }],
+          timestamp: new Date(),
+          backendMessageId: 812,
+        } as (typeof history.messages)[number])
+        history.activeRun = {
+          runId: 'run-1',
+          partialText: 'Already written and finished.',
+          trackId: '123',
+          lastSeq: 2,
+          replyMessageId: 812,
+        }
+      })
+    })
+    await replay([
+      { status: 'run_started', runId: 'run-1' },
+      { status: 'data', chunk: 'Already written and finished.' },
+      answerComplete,
+    ])
+
+    const answers = useHistoryStore().messages.filter((m) => m.role === 'assistant')
+    expect(answers.map((m) => m.id)).not.toContain('stored-reply')
+    expect(answers).toHaveLength(1)
+  })
+
   it('continuing a truncated answer', async () => {
     await mountChat('member')
     await send('Write a long list')

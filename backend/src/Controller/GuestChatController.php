@@ -435,6 +435,7 @@ class GuestChatController extends AbstractController
                         new OA\Property(property: 'trackId', type: 'string'),
                         new OA\Property(property: 'lastSeq', type: 'integer'),
                         new OA\Property(property: 'partialText', type: 'string'),
+                        new OA\Property(property: 'replyMessageId', type: 'integer', nullable: true, description: 'The answer this turn already stored while it still runs; the client drops that copy before it re-attaches.'),
                     ]
                 ),
             ]
