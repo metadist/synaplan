@@ -32,9 +32,9 @@ None is decided. Each step names the decisions it needs.
 | - | -------- | -------- |
 | D1 | Where partners are kept | A table `BOIDC_PARTNERS`, edited in Admin → Configuration → Authentication, and the variable `OIDC_PARTNER_ISSUERS` (JSON). An entry from the variable wins over a row with the same slug and shows locked with the variable's name (root `AGENTS.md`, "Configured from the environment"). The table is a schema change: ask first |
 | D2 | Where a partner's client secret is kept | An entry from the variable reads its secret from `OIDC_PARTNER_<SLUG>_CLIENT_SECRET` (the slug in capitals, `-` as `_`), and from no other variable. A row made in the admin keeps its secret encrypted in the credential vault (`Service/Credential/AesCredentialVault.php`). No answer of the API contains it; the page shows "Set" and offers "Replace" |
-| D3 | A partner's identity rules | Fixed, not settable. The same issuer and subject are the same account. An email that already belongs to an account is refused with the generic "Authentication failed" and no hint. There is no lookup by email or user name. A partner's roles never make an ADMIN. The email counts as verified only when `email_verified` is `true`. A paused sign-up (`SIGNUP_PAUSED`) stops new partner accounts too. The main provider keeps today's rules, which OP0 pins |
+| D3 | A partner's identity rules | Fixed, not settable. The same issuer and subject are the same account. An email that already belongs to an account is refused with the generic "Authentication failed" and no hint. There is no lookup by email or user name. A partner's roles never make an ADMIN. The email counts as verified only when `email_verified` is `true`. A paused sign-up (`SIGNUP_PAUSED`) stops new partner accounts too. The main provider keeps today's rules for its own accounts, which OP0 pins, but its fallbacks (the legacy `oidc_sub`, the join by email, the session's lookup by email and user name) skip every account a partner manages: a main sign-in with such an account's email is refused like one with the email of a Google account |
 | D4 | Who pays for a partner's people | Per partner. `account` (default): the person pays like anyone else. `partner`: the partner bills its people. The account then gets a level grant of source `partner` at the entry's level, the plan page links to the partner's `accountUrl` instead of selling, and Checkout, reload and in-app purchase are refused |
-| D5 | Sessions after a partner sign-in | As for the main provider: the partner's tokens go into the OIDC cookies and are refreshed at the partner. A partner who signs a person out or deletes them, or a partner turned off here, ends the Synaplan session at the next refresh. The alternative, Synaplan's own session only, keeps people signed in after the partner removed them |
+| D5 | Sessions after a partner sign-in | As for the main provider: the partner's tokens go into the OIDC cookies and are refreshed at the partner, so a partner who signs a person out or deletes them ends the web session at the next refresh. Partners ask for `offline_access` by default for that. Turning a partner off here ends every session of its accounts at their next request, whatever carries it: the OIDC cookies, the app cookies, the app's tokens or an API key (the firewall's account check). In the app, as for the main provider today, a sign-out at the partner does not reach the session; turning the partner off does. The alternative, Synaplan's own session only, keeps web sessions alive after the partner removed a person |
 | D6 | Partner tokens as `Bearer` (token exchange for Nextcloud, OpenCloud, Desktop) | Not in this plan. `OidcBearerAuthenticator` keeps accepting the main provider only, and a test proves that a partner token is refused |
 | D7 | Buttons on the login page | Per partner (`listed`), off by default. A partner links its people to `/api/v1/auth/partner/<slug>/login` from its own portal. An install with a few partners lists them. Finding the partner from an email domain is not in this plan |
 | D8 | Removing a partner | "Turn off" keeps the row, and its people cannot sign in through it. "Remove" is offered only while no account is linked to its issuer. An entry from the variable is removed from the variable |
@@ -50,7 +50,7 @@ Read on `main` at `4db0ce002`.
 | F1 | One provider per install, from `OIDC_DISCOVERY_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and the other `OIDC_*` variables. They are bound as constructor strings of `OidcTokenService`, `OidcUserService`, `OidcAccessPolicy`, `AuthProvidersController` and `KeycloakAuthController`. The Authentication tab edits them as environment settings, not as database rows | `backend/config/services.yaml`, `Service/Admin/SystemConfig/Tab/AuthTab.php` |
 | F2 | Sign-in is the authorization code flow with PKCE. `GET /api/v1/auth/keycloak/login` keeps the attempt under a random state in the shared cache. `GET /api/v1/auth/keycloak/callback` exchanges the code, validates the access token (signature from the JWKS, `iss`, `exp`, `aud`) and fills `email` and `preferred_username` from userinfo when the token lacks both | `Controller/KeycloakAuthController.php`, `Service/Auth/OidcLoginState.php`, `OidcTokenService::resolveLoginClaims()` |
 | F3 | `OidcLoginState` knows one provider (`private const PROVIDER = 'keycloak'`). The stored attempt does not say which provider it was issued for | `Service/Auth/OidcLoginState.php:37` |
-| F4 | The account at sign-in: issuer and subject in `BEXTERNALIDENTITIES` (source `oidc:<iss>`), then the legacy `oidc_sub`, then any account with the same email unless `email_verified` is `false`. A found account must have provider `keycloak`. A new account without an email gets `<preferred_username>@keycloak.local` | `Service/OidcUserService.php` |
+| F4 | The account at sign-in: issuer and subject in `BEXTERNALIDENTITIES` (source `oidc:<iss>`), then the legacy `oidc_sub`, then any account with the same email unless `email_verified` is `false`. A found account must have provider `keycloak`. A new account without an email gets `<preferred_username>@keycloak.local`. `updateUserDetails()` writes `oidc_sub`, `oidc_email` and `oidc_username` into `BUSERDETAILS` for every OIDC account | `Service/OidcUserService.php` |
 | F5 | **The session lookup ignores the issuer.** `getUserFromOidcToken()` finds the account by `oidc_sub` in `BUSERDETAILS`, then by email, then by `preferred_username`. With a second issuer, a token of partner A whose subject or email matches an account of partner B would open B's account | `Service/Auth/OidcTokenService.php:449` |
 | F6 | The `oidc_provider` cookie already names a session's provider. The session check, the refresh, the logout and `OidcRequestToken` pass it on. `OidcTokenService` ignores it: one discovery document in one property, one client, one audience | `OidcTokenService::getDiscoveryConfig()`, `Security/CookieTokenAuthenticator.php`, `AuthController::refreshOidcTokens()`, `Service/Auth/OidcRequestToken.php` |
 | F7 | ADMIN comes from `OIDC_ADMIN_ROLES` found in `realm_access.roles`, `resource_access.<client>.roles` or `groups`. Directory groups come from `IAM.DIRECTORY_GROUPS_CLAIM`, with the source `oidc:<iss>` | `OidcUserService::syncRoles()`, `Service/Iam/DirectoryGroupSync.php` |
@@ -63,6 +63,8 @@ Read on `main` at `4db0ce002`.
 | F14 | Admin → Configuration → Authentication shows who can create an account (`AccountDoorsCard.vue`, `utils/accountDoors.ts`) from the main provider's fields | `frontend/src/components/admin/AccountDoorsCard.vue` |
 | F15 | The `@oidc` E2E suite runs against the Keycloak realm `synaplan` from `_docker/keycloak/setup.sh`, with the variables in `docker-compose.test.yml`, as the CI entries `oidc` and `oidc-redirect` | `frontend/tests/e2e/tests/oidc-*.spec.ts`, `.github/workflows/ci.yml` |
 | F16 | Mobile policy: `useSocialAuth.ts`, `services/api/native*.ts` and the auth store are `store-required`. `LoginView.vue` is not listed | `.github/mobile-impact-policy.json` |
+| F17 | Each provider's sign-in routes are listed as `PUBLIC_ACCESS`; every other `/api` route needs a signed-in user | `backend/config/packages/security.yaml` (the "Public Social Login endpoints" block and the `^/api` catch-all) |
+| F18 | The internal refresh checks only the account's status (`AccountAccess::signIn()`). The app's sign-in hands over Synaplan tokens, no OIDC cookies. The firewall's account check, `AccountStatusChecker`, runs on every authenticated request | `AuthController::refresh()`, `Service/Auth/OAuthLoginResponder.php`, `Security/AccountStatusChecker.php` |
 
 ## 2. The concept
 
@@ -120,7 +122,7 @@ The variable and the table share these fields:
 | `issuer` | https URL | — | required; must equal `issuer` in the discovery document |
 | `clientId` | string | — | required |
 | `secretEnv` | variable name | `OIDC_PARTNER_<SLUG>_CLIENT_SECRET` | entries of the variable only; optional, and any other name refuses the entry |
-| `scopes` | string | `openid email profile` | `openid` is added when missing; add `offline_access` for refresh tokens |
+| `scopes` | string | `openid email profile offline_access` | `openid` is added when missing; without `offline_access` a sign-out at the partner no longer reaches the web session (D5) |
 | `audience` | string | the client id | the `aud` the access token must carry |
 | `enabled` | bool | `true` in the variable, `false` for a new row | |
 | `listed` | bool | `false` | D7 |
@@ -147,12 +149,18 @@ receives `$provider`. Its four string parameters leave the constructor
 - The discovery document is cached per key.
 - `getUserFromOidcToken($token, $key)` finds a partner's account only in
   `BEXTERNALIDENTITIES` (`oidc:<issuer>` and the subject): no `oidc_sub`,
-  no email, no user name. The main provider keeps its lookup (F5); OP0 pins
-  it.
+  no email, no user name. The main provider keeps its lookup (F5) for its
+  own accounts; OP0 pins it.
+- The main provider's fallbacks skip every account a partner manages
+  (`oidc_partner` in `BUSERDETAILS`, 2.4): the legacy `oidc_sub` lookup and
+  the join by email at sign-in (`OidcUserService`), and the `oidc_sub`,
+  email and user-name steps of `getUserFromOidcToken()`. So a partner's
+  account is reached only through its own issuer, in whatever order the
+  accounts were made.
 - An unknown, removed or turned-off key resolves to nothing. The session
   check then falls back to the app cookie, as it does today for an expired
-  token, and the next refresh ends the OIDC session with
-  `OIDC_SESSION_EXPIRED`.
+  token, which the account check of 2.5 refuses for a partner's account,
+  and the next refresh ends the OIDC session with `OIDC_SESSION_EXPIRED`.
 - `OidcRequestToken` hands out the main provider's token only. A partner's
   token never reaches the paired cloud's MCP server.
 - The access policy (`OidcAccessPolicy`: organisation, role, permission)
@@ -169,7 +177,10 @@ argument (the main provider's when none is given), so its constructor does
 not grow.
 
 A new partner account has the provider `keycloak` (an account the sign-in
-manages) and the external identity `oidc:<issuer>` plus the subject. Its
+manages) and the external identity `oidc:<issuer>` plus the subject. It
+stores `oidc_partner: <slug>` in `BUSERDETAILS`, and never `oidc_sub`,
+`oidc_email` or `oidc_username`: its subject lives in `BEXTERNALIDENTITIES`
+only, so the main provider's legacy lookups (F4, F5) cannot reach it. Its
 address is the token's email, counted as verified only when
 `email_verified` is `true`. Without an email, or with `email_verified`
 `false`, the address is `p-<slug>-<first 16 hex digits of sha256(sub)>@oidc.invalid`,
@@ -195,8 +206,20 @@ work moves out of `KeycloakAuthController` into a new
   today. The app gets its handoff as today (`OAuthLoginResponder`).
 - Refresh and logout need no change in `AuthController`: they hand the
   cookie's key to `OidcTokenService` (F6), which now resolves it.
-- `CookieTokenAuthenticator` already treats every `/api/v1/auth/*` route it
-  does not list as a credential exchange, so the partner routes are covered.
+- `backend/config/packages/security.yaml` gets one rule next to the other
+  providers' (F17):
+  `{ path: ^/api/v1/auth/partner/[a-z0-9-]+/(login|callback)$, roles: PUBLIC_ACCESS }`.
+  Without it the `^/api` catch-all refuses a signed-out person before the
+  controller runs. `CookieTokenAuthenticator` already leaves both routes
+  alone, as it does every credential exchange under `/api/v1/auth/`.
+- Turning a partner off ends its sessions through the firewall's account
+  check (F18). `Security/AccountStatusChecker.php` asks a new
+  `Service/Auth/Provider/PartnerAccountGate.php`, which refuses an account
+  whose `oidc_partner` names an unknown partner or one that is off, with a
+  new `AccountAccess` code and its sentence. The check runs on every
+  authenticated request, so the web cookies, the app's tokens and API keys
+  are refused alike, and neither the internal refresh nor the app's
+  handoff needs another change.
 - A partner sign-in needs no human check, like the main provider: the
   partner's login vouches for the person.
 
@@ -204,16 +227,24 @@ work moves out of `KeycloakAuthController` into a new
 
 - `LevelGrantSource::PARTNER = 'partner'`.
 - Payer `partner`: at every sign-in the account gets, or keeps, a grant of
-  source `partner` at the entry's level. Its subscription record in
-  `BPAYMENTDETAILS` says `source: partner` with the slug, so
-  `ReloadPayer::of()` answers `Other` (F12). `User::getSubscriptionSource()`
-  learns `partner`.
-- Payer `account`: a `partner` grant and record left from before are
-  removed at the next sign-in.
-- `/api/v1/checkout/start`, `/api/v1/subscription/checkout`,
-  `/api/v1/subscription/topup`, `/api/v1/subscription/reload` and the
-  in-app purchase (`Service/Iap/MobilePurchaseService.php`) answer
-  `409 managed_by_partner` for a partner-paid account.
+  source `partner` at the entry's level, beside any other grant.
+- The partner's payment is a marker of its own in `BPAYMENTDETAILS`,
+  `partnerPayer: {slug, since}`, next to the subscription record and never
+  in its place. `User::partnerPayer()` reads it, and `ReloadPayer::of()`
+  answers `Other` while it is there (F12). `User::getSubscriptionSource()`
+  stays as it is.
+- A running Stripe or app-store subscription is left alone: its record,
+  its references and its webhooks or store notifications keep working,
+  and they never touch the marker. The person can still end it
+  (`/api/v1/subscription/portal`, `/api/v1/subscription/cancel`, or the
+  store), and the plan page says so next to "managed by".
+- Nothing new can be bought: `/api/v1/checkout/start`,
+  `/api/v1/subscription/checkout`, `/api/v1/subscription/topup`,
+  `/api/v1/subscription/reload` and the in-app purchase
+  (`Service/Iap/MobilePurchaseService.php`) answer
+  `409 managed_by_partner` while the marker is there.
+- Payer `account`: the marker and the `partner` grant are removed at the
+  next sign-in. A subscription record is never touched by either change.
 - `GET /api/v1/subscription/status` gains `managedBy` (`name`,
   `accountUrl`). The plan page (`frontend/src/views/SubscriptionView.vue`)
   then says "Your plan is managed by {name}" with the link, and shows no
@@ -278,7 +309,7 @@ configure the module. Mobile class: backend-only.
 | J-OP-1 | An admin adds a partner with name, issuer, client id and secret. They copy the redirect URI into the partner's client, press "Check connection" (every check passes), and turn the partner on. The card shows it on, with no account yet | Admin |
 | J-OP-2 | A person of the partner opens the partner's link and is signed in to Synaplan without a password, as a new account, and can chat. The second visit opens the same account. The card shows one account and the time of the sign-in | Partner's person |
 | J-OP-3 | A person whose email already has a Synaplan account signs in through a partner. They read one sentence and are not signed in; nothing says that the email exists. The existing account is unchanged | Partner's person |
-| J-OP-4 | The admin turns the partner off. Its button disappears, its link answers with the refusal sentence, and a person signed in through it is signed out at the next refresh. Turned on again, the person signs in to the same account | Admin, partner's person |
+| J-OP-4 | The admin turns the partner off. Its button disappears, its link answers with the refusal sentence, and a person signed in through it is signed out at their next request, in the browser and in the app. Turned on again, the person signs in to the same account | Admin, partner's person |
 | J-OP-5 | An operator sets `OIDC_PARTNER_ISSUERS` and the secret variable, and restarts. The partner shows locked with the variable's name, without "Edit" and "Remove", and sign-in works | Operator |
 | J-OP-6 | A person of a paying partner signs in. The plan page says "Your plan is managed by {name}" with the link, and offers no plan and no reload | Partner's person |
 
@@ -334,6 +365,9 @@ Goal: every later step proves the main provider is unchanged. Tests only;
   - the logout address carries the main provider's `client_id` and
     `id_token_hint`;
   - `/api/v1/auth/providers` answers the same four entries.
+- These tests use accounts without `oidc_partner`. OP2 adds the partner
+  exclusion to the main provider's fallbacks and keeps them green, so
+  existing main accounts sign in as before.
 - Gate: the new filters, `make -C backend phpstan`.
 
 ### OP1 One registry of OIDC providers
@@ -376,7 +410,13 @@ only the tests register. F5 is closed for partners.
   partner it skips `findByVerifiedEmail()`; an email that any account uses
   is refused with a new `OidcAccessDenialReason::EmailInUse`, whose message
   is the generic one; roles never grant ADMIN; provisioning follows the
-  policy and `SIGNUP_PAUSED`; a new account gets the address of 2.4.
+  policy and `SIGNUP_PAUSED`; a new account gets the address and the
+  `oidc_partner` marker of 2.4, and `updateUserDetails()` writes no
+  `oidc_sub`, `oidc_email` or `oidc_username` for it.
+- The main provider's fallbacks skip accounts with `oidc_partner`:
+  `findByLegacyOidcSub()`, `findByVerifiedEmail()` (an email of such an
+  account refuses the main sign-in with "Authentication failed"), and the
+  `oidc_sub`, email and user-name steps of `getUserFromOidcToken()`.
 - `OidcTokenService::getUserFromOidcToken()` resolves a partner's key only
   through `ExternalIdentityRepository::findOneByTriple('oidc:'.$issuer, '', $sub)`.
 - `DirectoryGroupSync::sync()` takes its claim path from the policy.
@@ -397,7 +437,14 @@ only the tests register. F5 is closed for partners.
     another group;
   - a valid partner token whose subject equals a main account's `oidc_sub`
     and whose email equals a third account's opens only the partner's own
-    account, or none (F5).
+    account, or none (F5);
+  - the other order: a partner account exists first, then the main
+    provider signs in with the same subject and the same email. The main
+    sign-in is refused (the email is taken) and never opens the partner's
+    account, and a main token with that subject or email never resolves to
+    it in the session lookup;
+  - a new partner account has `oidc_partner` and no `oidc_sub`,
+    `oidc_email` or `oidc_username` in `BUSERDETAILS`.
 - OP0 stays green.
 
 ### OP3 Partners from the environment, with their own sign-in
@@ -421,6 +468,10 @@ through them on the web and in the apps.
   routes `auth_partner_login` and `auth_partner_callback`, each under 50
   lines.
 - `OidcLoginState`: the provider key is stored and checked.
+- `backend/config/packages/security.yaml`: the `PUBLIC_ACCESS` rule of 2.5.
+- New `Service/Auth/Provider/PartnerAccountGate.php`, called by
+  `Security/AccountStatusChecker.php`, and the new `AccountAccess` code
+  with its sentence (2.5).
 - `AuthProvidersController`: every partner that is on and listed, as
   `{id: "partner/<slug>", name, custom_label: true, icon: "key", enabled: true}`.
 - `OidcRequestToken`: null for any key but `keycloak`.
@@ -442,9 +493,17 @@ through them on the web and in the apps.
     callback is refused; a token signed for partner A is refused on B's
     callback; a wrong `aud` is refused; an unknown and a turned-off
     partner get the same answer; `?native=1` ends in the app handoff;
+  - signed out, with no cookie at all: login answers the redirect to the
+    partner, and the callback completes the sign-in (the access rule of
+    2.5);
   - refresh with `oidc_provider=partner/<slug>` uses the partner's token
     endpoint and client; a turned-off partner answers
     `OIDC_SESSION_EXPIRED` and clears the cookies;
+  - after the partner is turned off, the next request is refused for a
+    web session that has only the app cookies (no OIDC refresh cookie),
+    for an app session that signed in through the handoff (`Bearer` app
+    token), and for an API key of a partner account; turned on again,
+    each works;
   - logout revokes at the partner and returns its end-session address;
   - `OidcRequestTokenTest`: a partner's key gives null;
   - `OidcBearerAuthenticatorTest`: a token signed by a partner is refused;
@@ -500,22 +559,38 @@ Needs D4. Goal: J-OP-6.
 - `LevelGrantSource::PARTNER`, in `ALL` and in the display order.
 - `OidcSignIn`, after `findOrCreateFromClaims()`: with payer `partner`,
   `LevelGrantService::replace()` with the entry's level and the
-  subscription record of 2.6; with payer `account`, both are removed.
-- `User::getSubscriptionSource()` returns `partner`. Every caller is
-  checked and refuses or skips such an account on purpose:
-  `SubscriptionController`, `CheckoutStartController`, `ReloadController`,
-  `MobilePurchaseService`, `CreditLedger`, `LegacyLevelGrants`,
-  `PlanCatalogue` and `StripeSubscriptionHold`.
-- The routes of 2.6 answer `409 managed_by_partner`.
-  `GET /api/v1/subscription/status` gains `managedBy`; OpenAPI, then
-  `make -C frontend generate-schemas`.
-- `SubscriptionView.vue`: the "managed by" state; copy in `settings.json`
-  or the namespace that owns the plan page today, in all five locales.
-- Tests: the grant is written, replaced at a level change, and removed when
-  the payer becomes `account`; each refused route answers 409;
-  `ReloadPayer::of()` is `Other`; `managedBy` is in the status; a Vitest
-  for the plan page's state; J-OP-6 in `oidc-partners.spec.ts`, with
-  `alpha` turned into a paying partner in `docker-compose.test.yml` (D10).
+  `partnerPayer` marker of 2.6; with payer `account`, both are removed.
+  Neither touches the subscription record.
+- `User::partnerPayer()` reads the marker; `ReloadPayer::of()` answers
+  `Other` while it is there. Every place that sells or charges checks it
+  on purpose: `SubscriptionController`, `CheckoutStartController`,
+  `ReloadController`, `MobilePurchaseService`, `CreditLedger` and
+  `PlanCatalogue`. The Stripe webhook and the store notifications keep
+  updating the subscription record and never remove the marker.
+  `StripeSubscriptionHold` keeps answering from the subscription record;
+  selling stays refused through the marker.
+- The routes of 2.6 answer `409 managed_by_partner`; the portal and the
+  cancel route stay open. `GET /api/v1/subscription/status` gains
+  `managedBy`; OpenAPI, then `make -C frontend generate-schemas`.
+- `SubscriptionView.vue`: the "managed by" state, and for an account with
+  a running Stripe or store subscription a line on how to end it; copy in
+  `settings.json` or the namespace that owns the plan page today, in all
+  five locales.
+- Tests:
+  - the grant and the marker are written, replaced at a level change, and
+    removed when the payer becomes `account`;
+  - each refused route answers 409; `ReloadPayer::of()` is `Other`;
+    `managedBy` is in the status;
+  - an account with a running Stripe subscription whose partner starts to
+    pay: its subscription record and references are unchanged, the portal
+    and the cancel route still answer, a new checkout is refused; a later
+    Stripe renewal webhook updates the record and leaves the marker; an
+    app-store renewal notification does the same;
+  - the payer back to `account` removes the marker and leaves the
+    subscription record as it is;
+  - a Vitest for the plan page's states; J-OP-6 in
+    `oidc-partners.spec.ts`, with `alpha` turned into a paying partner in
+    `docker-compose.test.yml` (D10).
 - Exit bullets of section 3.
 
 ### OP6 Partners in the database and the admin API
@@ -639,12 +714,14 @@ Goal: J-OP-1, J-OP-4 and J-OP-5 in the browser.
 | T3 | A partner's role never makes an ADMIN | OP2 |
 | T4 | A partner's session resolves only through its own issuer's identities (F5) | OP2 |
 | T5 | A state issued for one provider is refused on another's callback; a token of one partner is refused on another's | OP3 |
-| T6 | A turned-off or removed partner has no button, refuses sign-in, and its next refresh ends the session | OP3 |
+| T6 | A turned-off or removed partner has no button and refuses sign-in, and every session of its accounts (web cookies, the app's tokens, API keys) is refused at its next request | OP3 |
 | T7 | A partner's token never reaches the paired cloud (`OidcRequestToken`) and is refused as `Bearer` | OP3 |
 | T8 | A broken entry of `OIDC_PARTNER_ISSUERS` never breaks the main sign-in or the other partners; the variable wins over the table | OP3, OP6 |
 | T9 | No secret in an API answer, a log line or an audit row | OP3, OP6 |
-| T10 | A partner-paid account cannot buy, reload or purchase in the app | OP5 |
-| T11 | The main provider is unchanged (OP0) | every step |
+| T10 | A partner-paid account cannot buy, reload or purchase in the app; a running Stripe or store subscription keeps its record, can still be ended, and its later notifications never remove the partner marker | OP5 |
+| T11 | The main provider is unchanged for its own accounts (OP0) | every step |
+| T12 | The main provider never reaches an account a partner manages (legacy `oidc_sub`, join by email, the session's lookups), whichever account was made first | OP2 |
+| T13 | A signed-out browser reaches the partner's login and callback | OP3 |
 | E1 | `oidc-partners.spec.ts`: J-OP-1 to J-OP-6 against `alpha`, `beta` and `gamma` | OP4, OP5, OP7 |
 
 ## 7. Gates
@@ -663,6 +740,9 @@ Goal: J-OP-1, J-OP-4 and J-OP-5 in the browser.
 | Risk | Answer |
 | ---- | ------ |
 | A partner's subject or email opens another account | The issuer-scoped lookup and no join by email (OP2; T1, T2, T4) |
+| The main provider's fallbacks open a partner's account | Partner accounts carry `oidc_partner` and no `oidc_sub`; the main fallbacks skip them (OP2; T12) |
+| A partner is turned off, but its people stay signed in | The firewall's account check refuses every session of its accounts, in the browser, the app and through API keys (OP3; T6) |
+| A partner starts paying for a person who has a running subscription | The marker sits beside the subscription record and never replaces it; the person can still end the subscription, and nothing new is sold (OP5; T10) |
 | A partner makes its people admins | A partner's roles never grant ADMIN (T3) |
 | A partner's login is down | Only its sign-in fails. Discovery and keys are per provider; the main provider and the other partners keep working |
 | A secret leaks | The vault or the slug's own variable; a write-only API; an entry cannot name another variable (T9) |
