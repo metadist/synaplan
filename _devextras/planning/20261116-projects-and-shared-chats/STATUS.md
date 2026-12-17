@@ -4368,14 +4368,20 @@ The flag migration that turns projects and mails as files on is #3778.
   …" (same place and colours), and the guest banner with its dismiss. Not
   walked: the store-purchase banner (native app only).
 - **PJ29 part 5: the empty chat, the guest error and the file drop leave
-  `ChatView.vue`** (2,989 → 2,774 lines). The empty landing is
+  `ChatView.vue`** (2,989 → 2,761 lines). The empty landing is
   `components/chat/ChatEmptyState.vue` with `useEmptyLanding` (heading and
-  hint) and `useInlineMixPanel` (the switched-off mix card, its listeners
-  and the store flag); the guest error is `ChatGuestError.vue`; the drop
-  overlay is `ChatDropOverlay.vue` with `useFileDrop`. Unit tests for the
-  guest error and the drop. One visible fix: the guest error's buttons used
-  `btn-brand`, a class that does not exist, so "Try again" had no style;
-  they now use `btn-primary` and `btn-secondary`. Walked on the dev stack:
+  hint); the guest error is `ChatGuestError.vue`; the drop overlay is
+  `ChatDropOverlay.vue` with `useFileDrop`. The inline mix card, switched
+  off since #1625 (`computed(() => false)`), is deleted with its two
+  document listeners and the `modelMix.inlinePanelVisible` flag; the round
+  speed-config button stays. Unit tests for the guest error and the drop.
+  Visible fixes: the guest error's buttons used `btn-brand`, a class that
+  does not exist, so "Try again" had no style; they now use `btn-primary`
+  and `btn-secondary`. Its icon is the Heroicon with the danger tokens, and
+  the drop overlay uses the brand tokens (the static `primary` blue did not
+  follow dark mode). A file drag over a chat without a composer (read-only
+  shared chat, provider setup) shows no overlay instead of promising a drop
+  that was silently lost. Walked on the dev stack:
   the empty chat and its suggested question, a pinned assistant with its
   starters, incognito, a file drop (overlay, upload, leave without drop,
   a text drag shows nothing), the guest error (session limit, Try again,

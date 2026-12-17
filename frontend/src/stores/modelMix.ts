@@ -25,12 +25,6 @@ export const useModelMixStore = defineStore('modelMix', () => {
 
   const activeMixId = ref<ModelMixId>('default')
   const applying = ref(false)
-  /**
-   * True while the expanded selection card is showing in the empty chat, so
-   * the round button stays hidden until the card collapses ("turns into" it).
-   */
-  const inlinePanelVisible = ref(false)
-
   let initialized = false
 
   const resolvedMixes = computed<ResolvedModelMix[]>(() => resolveModelMixes(aiConfig.models))
@@ -110,7 +104,6 @@ export const useModelMixStore = defineStore('modelMix', () => {
     activeMix,
     resolvedMixes,
     applying,
-    inlinePanelVisible,
     ensureLoaded,
     applyMix,
     forgetMix,
