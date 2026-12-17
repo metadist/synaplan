@@ -1,0 +1,247 @@
+import { nextTick, onUnmounted, ref, watch, type Ref } from 'vue'
+import { useJumpToBottom } from '@/composables/useJumpToBottom'
+import { useChatsStore } from '@/stores/chats'
+import { useHistoryStore, type Message } from '@/stores/history'
+
+// Optical breathing room kept below the container's top edge once a long
+// streaming message gets pinned there.
+const STREAM_TOP_GAP = 12
+
+// Scroll events after a resize pin arrive a frame late; inside this window they
+// are taken as programmatic (see pinAfterResize).
+const RESIZE_PIN_GRACE_MS = 200
+
+interface ScrollState {
+  container: Ref<HTMLElement | null>
+  autoScroll: Ref<boolean>
+  // While streaming we pin the start of the answer to the top once it grows
+  // past the viewport. If the user deliberately scrolls to the very bottom,
+  // switch to following the bottom instead (so the freshest text stays
+  // visible). Reset to pin mode whenever a new message is sent.
+  stickToBottom: boolean
+  // The scrollTop value we last set programmatically, so a scroll event can
+  // tell our own scroll adjustments apart from genuine user scrolling.
+  expectedScrollTop: number
+  // A jump to a quoted or linked message scrolls on its own; the scroll
+  // handler stays out.
+  focusScroll: boolean
+  lastResizePinAt: number
+}
+
+function scrollToEnd(state: ScrollState, force: boolean): void {
+  if ((!force && !state.autoScroll.value) || !state.container.value) return
+  nextTick(() => {
+    const root = state.container.value
+    if (!root) return
+    root.scrollTop = root.scrollHeight
+    // Read the clamped value back so the scroll guard recognises this as a
+    // programmatic scroll.
+    state.expectedScrollTop = root.scrollTop
+    state.autoScroll.value = true
+  })
+}
+
+// Follow a growing streaming message, but stop scrolling once its top edge
+// reaches the top of the container. Computed purely from measured DOM offsets
+// so it behaves identically on small and large screens.
+function followStreaming(state: ScrollState): void {
+  if (!state.autoScroll.value || !state.container.value) return
+  nextTick(() => {
+    const root = state.container.value
+    if (!root) return
+    const bottomMax = root.scrollHeight - root.clientHeight
+    let target = bottomMax
+    // The streaming assistant message is always the last rendered message
+    // (the input is locked while streaming, so nothing can be appended after
+    // it). We measure that node directly instead of relying on attribute
+    // fallthrough, which ChatMessage does not forward to its root element.
+    const messageEls = root.querySelectorAll<HTMLElement>('[data-testid="message-container"]')
+    const el = messageEls[messageEls.length - 1]
+    // When the user has scrolled to the bottom, keep following the bottom
+    // instead of pinning the start to the top.
+    if (!state.stickToBottom && el) {
+      const messageTop =
+        el.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop
+      // Short message: bottomMax wins (keep following the end). Once the
+      // message grows past the viewport, messageTop stays fixed and wins the
+      // min(), pinning the start at the top edge.
+      target = Math.min(bottomMax, Math.max(0, messageTop - STREAM_TOP_GAP))
+    }
+    root.scrollTop = target
+    state.expectedScrollTop = root.scrollTop
+  })
+}
+
+// Distinguish our own programmatic scrolls (including the pinned position that
+// is NOT at the bottom) from real user scrolling. Only the latter may toggle
+// auto-follow off/on.
+function noteUserScroll(state: ScrollState, root: HTMLElement): void {
+  const { scrollTop, scrollHeight, clientHeight } = root
+  const isProgrammatic =
+    Math.abs(scrollTop - state.expectedScrollTop) <= 1 ||
+    Date.now() - state.lastResizePinAt < RESIZE_PIN_GRACE_MS
+  if (isProgrammatic) return
+  const isAtBottom = Math.abs(scrollHeight - clientHeight - scrollTop) < 50
+  state.autoScroll.value = isAtBottom
+  // Scrolling to the very bottom opts into bottom-following; scrolling up
+  // (anywhere above the bottom) leaves pin mode for the next stream.
+  state.stickToBottom = isAtBottom
+}
+
+// Near the top, load the older messages and keep the reader where they were.
+async function loadOlderAtTop(state: ScrollState, loadOlder: () => Promise<void> | null) {
+  const root = state.container.value
+  if (!root || root.scrollTop >= 100) return
+  const { scrollTop, scrollHeight } = root
+  const loading = loadOlder()
+  if (loading === null) return
+  await loading
+  await nextTick()
+  const after = state.container.value
+  if (!after) return
+  after.scrollTop = after.scrollHeight - scrollHeight + scrollTop
+  // Keep the guard in sync so this position restore is recognised as a
+  // programmatic scroll and does not toggle autoScroll/stickToBottom.
+  state.expectedScrollTop = after.scrollTop
+}
+
+// Keep the newest message right above the composer while the message area
+// changes height: a mobile browser shrinking the viewport for its keyboard, the
+// native shell taking the keyboard's overlap off the content column on every
+// frame (shrink model, style.css), a rotation. Observing the container itself
+// covers all of them with one signal, in the frame the height changed. While
+// streaming the pin behaviour stays intact instead of jumping to the bottom.
+//
+// The scroll events those pins produce arrive a frame late. By then the next
+// keyboard frame has shrunk the container again, so the event's scrollTop no
+// longer equals the value last set and the scroll handler would read a user
+// scroll that "left the bottom" and drop auto-follow for good. Scroll events
+// inside RESIZE_PIN_GRACE_MS after a resize pin are therefore taken as
+// programmatic.
+function pinAfterResize(state: ScrollState, streaming: boolean): void {
+  const root = state.container.value
+  if (!state.autoScroll.value || !root) return
+  state.lastResizePinAt = Date.now()
+  if (streaming) {
+    followStreaming(state)
+    return
+  }
+  root.scrollTop = root.scrollHeight
+  state.expectedScrollTop = root.scrollTop
+}
+
+/** The characters of the streaming answer: grows while it streams, 0 without one. */
+function streamingLength(messages: Message[]): number {
+  const streaming = messages.find((m) => m.isStreaming)
+  if (!streaming) return 0
+  let total = 0
+  for (const p of streaming.parts) {
+    if ((p.type === 'text' || p.type === 'thinking') && p.content) {
+      total += p.content.length
+    }
+  }
+  return total
+}
+
+/**
+ * How the message list of a chat scrolls: it follows new messages and a
+ * growing answer, leaves a reader who scrolled up where they are, loads older
+ * messages at the top, and keeps the newest message above the composer when
+ * the area changes height.
+ */
+export function useChatScroll(container: Ref<HTMLElement | null>) {
+  const historyStore = useHistoryStore()
+  const chatsStore = useChatsStore()
+  const state: ScrollState = {
+    container,
+    autoScroll: ref(true),
+    stickToBottom: false,
+    expectedScrollTop: 0,
+    focusScroll: false,
+    lastResizePinAt: 0,
+  }
+
+  const { showJumpToBottom, jumpToBottom: startJump, noteScroll } = useJumpToBottom(container)
+  const jumpToBottom = () => {
+    if (!startJump()) return
+    state.autoScroll.value = true
+    state.stickToBottom = true
+  }
+
+  const loadOlder = (): Promise<void> | null => {
+    const chatId = chatsStore.activeChatId
+    if (!historyStore.hasMoreMessages || historyStore.isLoadingMessages || !chatId) return null
+    return historyStore.loadMoreMessages(chatId)
+  }
+
+  const handleScroll = async () => {
+    const root = container.value
+    if (!root) return
+    const jump = noteScroll(root.scrollTop, root.scrollHeight, root.clientHeight)
+    if (jump === 'arrived') {
+      state.expectedScrollTop = root.scrollTop
+      state.autoScroll.value = true
+      state.stickToBottom = true
+      return
+    }
+    if (jump === 'consume' || state.focusScroll) return
+    noteUserScroll(state, root)
+    await loadOlderAtTop(state, loadOlder)
+  }
+
+  const observer =
+    typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(() =>
+          pinAfterResize(
+            state,
+            historyStore.messages.some((m) => m.isStreaming)
+          )
+        )
+  // The container is conditional (provider setup replaces it), so follow the ref.
+  watch(
+    container,
+    (root, previous) => {
+      if (previous) observer?.unobserve(previous)
+      if (root) observer?.observe(root)
+    },
+    { immediate: true }
+  )
+  onUnmounted(() => observer?.disconnect())
+
+  // Two targeted watchers instead of one deep one, which fired on every
+  // streaming chunk and memory update and made the container thrash: a new
+  // message scrolls once; a growing answer is followed, at most once per frame
+  // because `renderStreamingContent` is throttled via requestAnimationFrame.
+  watch(
+    () => historyStore.messages.length,
+    () => scrollToEnd(state, false)
+  )
+  watch(
+    () => streamingLength(historyStore.messages),
+    () => followStreaming(state)
+  )
+
+  return {
+    showJumpToBottom,
+    jumpToBottom,
+    scrollToBottom: (force = false) => scrollToEnd(state, force),
+    handleScroll,
+    /** A new turn starts: follow it, pinning the start of its answer. */
+    startTurn: () => {
+      state.autoScroll.value = true
+      state.stickToBottom = false
+    },
+    /** A jump to one message is about to scroll the list. */
+    beforeFocusScroll: () => {
+      state.focusScroll = true
+    },
+    /** The jump landed: stay on that message instead of following the bottom. */
+    afterFocusScroll: () => {
+      if (container.value) state.expectedScrollTop = container.value.scrollTop
+      state.autoScroll.value = false
+      state.stickToBottom = false
+      state.focusScroll = false
+    },
+  }
+}

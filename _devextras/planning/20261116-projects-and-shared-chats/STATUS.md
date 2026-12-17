@@ -25,7 +25,7 @@ to them.
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
-| PJ29 | part 1 merged (#3840), part 2 in review (#3842) | #3840 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. See "2026-12-17 — R2 starts with the board" below. |
+| PJ29 | parts 1 and 2 merged (#3840, #3842), part 3 in review | #3840, #3842 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. See "2026-12-17 — R2 starts with the board" below. |
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
@@ -4340,3 +4340,19 @@ The flag migration that turns projects and mails as files on is #3778.
   mid-answer and coming back, Stop in incognito (nothing saved), and Stop
   as a guest (guest endpoint, nothing saved). Not walked: a spoken reply
   (no audio played on purpose) and the per-card Stop of a media step.
+- **PJ29 part 3: the message list leaves `ChatView.vue`** (3,456 → 3,143
+  lines). The day groups, the message rows, their run steps, approval
+  cards, Keep going and the project-full notice are
+  `components/chat/ChatMessageList.vue`; it emits each action and the view
+  keeps the handlers. Following the stream, pinning after a resize, the
+  jump-to-bottom arrow and loading older messages at the top are
+  `composables/useChatScroll.ts`. No behaviour change: the stream snapshots
+  pass, with the one test that clicked Continue now emitting it from the
+  list. Walked on the dev stack with the demo account: a long streamed
+  answer (pinned to the top while it grows), the jump arrow, Again with
+  another model and its version arrows, answering a run's question card,
+  Stop, editing a question and resending, loading older messages in a
+  120-message chat (the view holds its place), opening a message from a
+  link (`?chat=…&message=…`), Not correct and Report (opened and closed,
+  nothing sent), and the mobile width. Not walked: an approval card (no
+  tool asked for one).

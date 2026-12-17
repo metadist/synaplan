@@ -214,150 +214,40 @@
             <MarketingNews v-if="!authStore.isAuthenticated && configStore.marketingNews.enabled" />
           </div>
 
-          <template v-for="(group, groupIndex) in groupedMessages" :key="groupIndex">
-            <div
-              class="flex items-center justify-center my-4"
-              :class="{ 'max-md:hidden': liveStageRows }"
-              data-testid="item-message-group"
-            >
-              <div class="px-4 py-1.5 surface-chip text-xs font-medium txt-secondary">
-                {{ group.label }}
-              </div>
-            </div>
-            <div
-              v-for="message in group.messages"
-              :key="message.id"
-              :class="
-                liveStageRows && !liveStageRows.has(message.id) ? 'max-md:hidden' : 'contents'
-              "
-            >
-              <RunStoppedRow
-                v-if="stepsOnly(message) && !approvalsByMessage.has(message.id)"
-                :message-id="message.id"
-                :stored-message-id="message.backendMessageId"
-                :chat-id="runChatId"
-                :streaming="message.isStreaming === true"
-                :provider="message.provider"
-              />
-              <ChatMessage
-                v-else
-                :role="message.role"
-                :parts="answerParts(message)"
-                :timestamp="message.timestamp"
-                :is-superseded="message.isSuperseded"
-                :is-streaming="message.isStreaming"
-                :provider="message.provider"
-                :model-label="message.modelLabel"
-                :topic="message.topic"
-                :original-topic="message.originalTopic"
-                :original-media-type="message.originalMediaType"
-                :error-reason="message.errorReason"
-                :error-message="message.errorMessage"
-                :can-retry-model="message.canRetryModel"
-                :error-debug="message.errorDebug"
-                :again-data="message.againData"
-                :backend-message-id="message.backendMessageId"
-                :quoted-text="message.quotedText"
-                :quoted-message-id="message.quotedMessageId"
-                :processing-status="
-                  message.isStreaming && !runOwns(message) ? processingStatus : undefined
-                "
-                :processing-metadata="message.isStreaming ? processingMetadata : undefined"
-                :processing-steps="
-                  runOwns(message)
-                    ? NO_STEPS
-                    : message.isStreaming
-                      ? processingTimeline.steps
-                      : message.processingSteps
-                "
-                :processing-model="
-                  message.isStreaming ? processingTimeline.model : message.processingModel
-                "
-                :files="message.files"
-                :document-changes="message.documentChanges"
-                :document-fidelity-lossy="message.documentFidelityLossy"
-                :voice-reply-failed="message.voiceReplyFailed"
-                :effort="message.effort"
-                :effort-notice="message.effortNotice"
-                :research-run-id="message.researchRunId"
-                :read-aloud-failed="message.readAloudFailed"
-                :search-results="message.searchResults"
-                :rag-sources="message.ragSources"
-                :provider-messages="message.providerMessages"
-                :provider-messages-truncated="message.providerMessagesTruncated"
-                :ai-models="message.aiModels"
-                :web-search="message.webSearch"
-                :memory-ids="message.memoryIds"
-                :feedback-ids="message.feedbackIds"
-                :docs="message.docs"
-                :status="message.status"
-                :error-type="message.errorType"
-                :error-data="message.errorData"
-                :truncated="message.truncated"
-                :task-plan="message.taskPlan"
-                :schedule-source="userTextBefore(historyStore.messages, message.id)"
-                :media-job="message.mediaJob"
-                :was-multitask="message.wasMultitask"
-                :usage="message.usage"
-                :usage-extra="message.usageExtra"
-                :versions="message.versions"
-                :edits="message.edits"
-                :usage-taximeter-active="usageTaximeterStore.active"
-                :is-guest-mode="isGuestMode"
-                :can-rewrite="canRewriteConversation && liveStage === null"
-                :call-paused="canRewriteConversation && liveStage !== null"
-                :foreign-memory="sharedConversationLocked"
-                @regenerate="handleRegenerate(message, $event)"
-                @again="handleAgain"
-                @select-version="selectMessageVersion"
-                @edit-message="editUserMessage(message, $event)"
-                @reattach-file="reattachMessageFile"
-                @retry="handleRetryMessage(message, $event)"
-                @retry-task="handleTaskRetry"
-                @followup-task="handleTaskFollowup"
-                @ask-user="answerAskUser(message, $event)"
-                @cancel-task="handleTaskCancel"
-                @false-positive="answerFeedback.openFor"
-                @report="openReportModal"
-                @click-memory="handleClickMemory"
-                @continue="handleContinueResponse(message)"
-                @look-deeper="handleLookDeeper(message)"
-                @media-job-update="onMediaJobUpdate(message, $event)"
-                @media-job-completed="handleMediaJobCompleted(message, $event)"
-                @media-job-cancel="mediaJobsStore.cancel($event)"
-              >
-                <template
-                  v-if="isApprovalsEnabled() && approvalsByMessage.has(message.id)"
-                  #approvals
-                >
-                  <ApprovalCard
-                    v-for="row in approvalsByMessage.get(message.id)"
-                    :key="row.id"
-                    :approval="row"
-                    :can-always-allow="row.canAlwaysAllow"
-                    @approved="onChatApprovalApproved"
-                    @rejected="onChatApprovalRejected"
-                    @always-allow="onChatApprovalAlwaysAllow"
-                  />
-                </template>
-                <template v-if="message.role === 'assistant'" #run>
-                  <RunSteps
-                    :message-id="message.id"
-                    :stored-message-id="message.backendMessageId"
-                    :chat-id="runChatId"
-                    :streaming="message.isStreaming === true"
-                  />
-                </template>
-              </ChatMessage>
-              <RunKeepGoing
-                v-if="message.role === 'assistant'"
-                :message-id="message.id"
-                :stored-message-id="message.backendMessageId"
-                :busy="isStreaming || runWorking"
-              />
-              <ProjectFullNotice v-if="message.projectFull" />
-            </div>
-          </template>
+          <ChatMessageList
+            :groups="groupedMessages"
+            :live-rows="liveStageRows"
+            :approvals="approvalsByMessage"
+            :run-chat-id="runChatId"
+            :processing-status="processingStatus"
+            :processing-metadata="processingMetadata"
+            :processing-timeline="processingTimeline"
+            :is-guest-mode="isGuestMode"
+            :can-rewrite="canRewriteConversation"
+            :call-active="liveStage !== null"
+            :foreign-memory="sharedConversationLocked"
+            :busy="isStreaming || runWorking"
+            @regenerate="handleRegenerate"
+            @again="handleAgain"
+            @select-version="selectMessageVersion"
+            @edit-message="editUserMessage"
+            @reattach-file="reattachMessageFile"
+            @retry="handleRetryMessage"
+            @retry-task="handleTaskRetry"
+            @followup-task="handleTaskFollowup"
+            @ask-user="answerAskUser"
+            @cancel-task="handleTaskCancel"
+            @false-positive="answerFeedback.openFor"
+            @report="openReportModal"
+            @click-memory="handleClickMemory"
+            @continue="handleContinueResponse"
+            @look-deeper="handleLookDeeper"
+            @media-job-update="onMediaJobUpdate"
+            @media-job-completed="handleMediaJobCompleted"
+            @approval-approved="onChatApprovalApproved"
+            @approval-rejected="onChatApprovalRejected"
+            @approval-always-allow="onChatApprovalAlwaysAllow"
+          />
         </div>
       </div>
 
@@ -732,9 +622,7 @@ import ChatInput from '@/components/ChatInput.vue'
 import ScrollToBottomButton from '@/components/chat/ScrollToBottomButton.vue'
 import ChatProjectPicker from '@/components/projects/ChatProjectPicker.vue'
 import ChatProjectPlusRow from '@/components/projects/ChatProjectPlusRow.vue'
-import ProjectFullNotice from '@/components/projects/ProjectFullNotice.vue'
 import ChatAccessErrorBanner from '@/components/ChatAccessErrorBanner.vue'
-import ChatMessage from '@/components/ChatMessage.vue'
 import MarketingNews from '@/components/MarketingNews.vue'
 import AssistantStarterPrompts from '@/components/assistants/AssistantStarterPrompts.vue'
 import SelfAwareEmptyHint from '@/components/chat/SelfAwareEmptyHint.vue'
@@ -748,7 +636,7 @@ import FreeApiChatBanner from '@/components/freeapi/FreeApiChatBanner.vue'
 import { useFreeApiStore } from '@/stores/freeApi'
 import { useFreeApiStartOnSend } from '@/composables/useFreeApiStartOnSend'
 import LocalAiDownloadCard from '@/components/setup/LocalAiDownloadCard.vue'
-import { useJumpToBottom } from '@/composables/useJumpToBottom'
+import { useChatScroll } from '@/composables/useChatScroll'
 import { useMessageQuoting } from '@/composables/useMessageQuoting'
 import { useExtractedMemoryPoll } from '@/composables/useExtractedMemoryPoll'
 import {
@@ -776,14 +664,11 @@ import SharedConversationBanner from '@/components/iam/SharedConversationBanner.
 import { useAiConfigStore } from '@/stores/aiConfig'
 import { useAuthStore } from '@/stores/auth'
 import { useMediaJobsStore } from '@/stores/mediaJobs'
+import ChatMessageList from '@/components/chat/ChatMessageList.vue'
 import { useApprovalsStore } from '@/stores/approvals'
 import { placeApprovals } from '@/utils/approvalPlacement'
 import { useRealtimeStore } from '@/stores/realtime'
-import RunKeepGoing from '@/components/chat/run/RunKeepGoing.vue'
-import RunSteps from '@/components/chat/run/RunSteps.vue'
-import RunStoppedRow from '@/components/chat/run/RunStoppedRow.vue'
 import { useChatRunView } from '@/composables/useChatRunView'
-import ApprovalCard from '@/components/chat/ApprovalCard.vue'
 import ConversationFilesBar from '@/components/chat/ConversationFilesBar.vue'
 import { useConversationFiles } from '@/composables/useConversationFiles'
 import { useConversationFilePreview } from '@/composables/useConversationFilePreview'
@@ -818,7 +703,6 @@ import {
   createTimelineState,
   ingestTimelineEvent,
   type TimelineState,
-  type TimelineStep,
 } from '@/utils/processingTimeline'
 import { useLimitCheck, type LimitCheckResult } from '@/composables/useLimitCheck'
 import { useNotification } from '@/composables/useNotification'
@@ -833,7 +717,7 @@ import { generatePartId } from '@/utils/mediaParts'
 import { buildUploadUrl, isAudioFileType } from '@/utils/mediaTypes'
 import { fileOnlyTurnMessages } from '@/utils/fileOnlyTurn'
 import { stripPastedBlocks } from '@/utils/pastedContent'
-import { groupMessagesByDay, lookDeeperInput, userTextBefore } from '@/utils/chatTurns'
+import { groupMessagesByDay, lookDeeperInput } from '@/utils/chatTurns'
 import { shouldShowSelfAwareEmptyHint } from '@/utils/emptyLandingActions'
 import { pickEmptyGreetingKey } from '@/utils/emptyGreeting'
 import { claimOwnedChatForSend } from '@/utils/claimOwnedChatForSend'
@@ -891,9 +775,6 @@ import { captureNativePhoto, isNativeCameraAvailable } from '@/services/api/nati
 import { usePromoTips } from '@/composables/usePromoTips'
 import { useDateFormat } from '@/composables/useDateFormat'
 
-/** A message whose run card shows the steps brings none of its own. */
-const NO_STEPS: TimelineStep[] = []
-
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -938,31 +819,21 @@ const removeConversationFile = async (file: { id: number | null; name: string })
   }
 }
 const quoting = useMessageQuoting(chatContainer)
-const autoScroll = ref(true)
-// While streaming we pin the start of the answer to the top once it grows past
-// the viewport. If the user deliberately scrolls to the very bottom, switch to
-// following the bottom instead (so the freshest text stays visible). Reset to
-// pin mode whenever a new message is sent.
-let stickToBottom = false
-const { showJumpToBottom, jumpToBottom: startJump, noteScroll } = useJumpToBottom(chatContainer)
-const jumpToBottom = () => {
-  if (!startJump()) return
-  autoScroll.value = true
-  stickToBottom = true
-}
-// Tracks the scrollTop value we last set programmatically so handleScroll can
-// tell our own scroll adjustments apart from genuine user scrolling.
-let expectedScrollTop = 0
-// Optical breathing room kept below the container's top edge once a long
-// streaming message gets pinned there.
-const STREAM_TOP_GAP = 12
+const {
+  showJumpToBottom,
+  jumpToBottom,
+  scrollToBottom,
+  handleScroll,
+  startTurn: followNewTurn,
+  beforeFocusScroll,
+  afterFocusScroll,
+} = useChatScroll(chatContainer)
 const isDragging = ref(false)
 const dragCounter = ref(0)
 const historyStore = useHistoryStore()
 const chatsStore = useChatsStore()
 const runView = useChatRunView()
 const { working: runWorking, stopping: runStopping, stop: stopRun } = runView
-const { answerParts, stepsOnly, owns: runOwns } = runView
 const chatRunsStore = useChatRunsStore()
 const sharedConversationLocked = computed(() =>
   isSharedConversationLocked(chatsStore.conversationAccess, incognitoStore.active)
@@ -1193,7 +1064,6 @@ let historyLoadedChatId: number | null = null
 let watcherHistoryLoad: { chatId: number; done: Promise<void> } | null = null
 // False until the mount has settled the first chat selection.
 let chatBootSettled = false
-let programmaticMessageScroll = false
 let messageFocusGeneration = 0
 let messageFocusQueue: Promise<void> = Promise.resolve()
 const messageFocusIdleStops = new Set<() => void>()
@@ -1916,43 +1786,6 @@ const handleVisibilityChangeForToken = () => {
   }
 }
 
-// Keep the newest message right above the composer while the message area
-// changes height: a mobile browser shrinking the viewport for its keyboard, the
-// native shell taking the keyboard's overlap off the content column on every
-// frame (shrink model, style.css), a rotation. Observing the container itself
-// covers all of them with one signal, in the frame the height changed. While
-// streaming the pin behaviour stays intact instead of jumping to the bottom.
-//
-// The scroll events those pins produce arrive a frame late. By then the next
-// keyboard frame has shrunk the container again, so the event's scrollTop no
-// longer equals the value last set and handleScroll would read a user scroll
-// that "left the bottom" and drop auto-follow for good. Scroll events inside
-// this window after a resize pin are therefore taken as programmatic.
-const RESIZE_PIN_GRACE_MS = 200
-let lastResizePinAt = 0
-const handleMessageAreaResize = () => {
-  if (!autoScroll.value || !chatContainer.value) return
-  lastResizePinAt = Date.now()
-  if (historyStore.messages.some((m) => m.isStreaming)) {
-    followStreamingScroll()
-    return
-  }
-  chatContainer.value.scrollTop = chatContainer.value.scrollHeight
-  expectedScrollTop = chatContainer.value.scrollTop
-}
-
-const messageAreaObserver =
-  typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(handleMessageAreaResize)
-// The container is conditional (provider setup replaces it), so follow the ref.
-watch(
-  chatContainer,
-  (container, previous) => {
-    if (previous) messageAreaObserver?.unobserve(previous)
-    if (container) messageAreaObserver?.observe(container)
-  },
-  { immediate: true }
-)
-
 // Window event handler for memory badges (used by MessageText.vue)
 const handleOpenMemoryDialogEvent = (event: Event) => {
   const customEvent = event as CustomEvent<{ memory: UserMemory }>
@@ -2070,17 +1903,8 @@ function enqueueMessageFocus(target: OpenMessageTarget): Promise<void> {
         loadedCount: () => historyStore.messages.length,
         findElement: findLoadedMessageElement,
         nextTick: () => nextTick(),
-        beforeScroll: () => {
-          programmaticMessageScroll = true
-        },
-        afterScroll: () => {
-          if (chatContainer.value) {
-            expectedScrollTop = chatContainer.value.scrollTop
-          }
-          autoScroll.value = false
-          stickToBottom = false
-          programmaticMessageScroll = false
-        },
+        beforeScroll: beforeFocusScroll,
+        afterScroll: afterFocusScroll,
         notifyMissing: () => {
           notifyInfo(t('messageRefs.notFound'))
         },
@@ -2260,7 +2084,6 @@ onBeforeUnmount(() => {
     void incognitoStore.endSession()
   }
   stopSessionAudio(streamSession)
-  messageAreaObserver?.disconnect()
   window.removeEventListener('open-memory-dialog', handleOpenMemoryDialogEvent)
   window.removeEventListener('open-feedback-dialog', handleOpenFeedbackDialogEvent)
   window.removeEventListener('open-first-run-setup', handleOpenFirstRunSetupEvent)
@@ -2424,51 +2247,6 @@ watch(queryAgentId, async (id) => {
 
 const groupedMessages = computed(() => groupMessagesByDay(historyStore.messages, getDateLabel))
 
-const scrollToBottom = (force = false) => {
-  if ((force || autoScroll.value) && chatContainer.value) {
-    nextTick(() => {
-      if (chatContainer.value) {
-        chatContainer.value.scrollTop = chatContainer.value.scrollHeight
-        // Read the clamped value back so the handleScroll guard recognises
-        // this as a programmatic scroll.
-        expectedScrollTop = chatContainer.value.scrollTop
-        autoScroll.value = true
-      }
-    })
-  }
-}
-
-// Follow a growing streaming message, but stop scrolling once its top edge
-// reaches the top of the container. Computed purely from measured DOM offsets
-// so it behaves identically on small and large screens.
-const followStreamingScroll = () => {
-  if (!autoScroll.value || !chatContainer.value) return
-  nextTick(() => {
-    const container = chatContainer.value
-    if (!container) return
-    const bottomMax = container.scrollHeight - container.clientHeight
-    let target = bottomMax
-    // The streaming assistant message is always the last rendered message
-    // (the input is locked while streaming, so nothing can be appended after
-    // it). We measure that node directly instead of relying on attribute
-    // fallthrough, which ChatMessage does not forward to its root element.
-    const messageEls = container.querySelectorAll<HTMLElement>('[data-testid="message-container"]')
-    const el = messageEls[messageEls.length - 1]
-    // When the user has scrolled to the bottom, keep following the bottom
-    // instead of pinning the start to the top.
-    if (!stickToBottom && el) {
-      const messageTop =
-        el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop
-      // Short message: bottomMax wins (keep following the end). Once the
-      // message grows past the viewport, messageTop stays fixed and wins the
-      // min(), pinning the start at the top edge.
-      target = Math.min(bottomMax, Math.max(0, messageTop - STREAM_TOP_GAP))
-    }
-    container.scrollTop = target
-    expectedScrollTop = container.scrollTop
-  })
-}
-
 // Drag & Drop handlers for file upload
 const handleDragEnter = (event: DragEvent) => {
   // Check if dragging files
@@ -2500,95 +2278,6 @@ const handleDrop = async (event: DragEvent) => {
     await chatInputRef.value.uploadFiles(Array.from(files))
   }
 }
-
-const handleScroll = async () => {
-  if (!chatContainer.value) return
-
-  const { scrollTop, scrollHeight, clientHeight } = chatContainer.value
-  const jump = noteScroll(scrollTop, scrollHeight, clientHeight)
-  if (jump === 'arrived') {
-    expectedScrollTop = scrollTop
-    autoScroll.value = true
-    stickToBottom = true
-    return
-  }
-  if (jump === 'consume') return
-
-  if (programmaticMessageScroll) return
-
-  // Distinguish our own programmatic scrolls (including the pinned position
-  // that is NOT at the bottom) from real user scrolling. Only the latter may
-  // toggle auto-follow off/on.
-  const isProgrammatic =
-    Math.abs(scrollTop - expectedScrollTop) <= 1 ||
-    Date.now() - lastResizePinAt < RESIZE_PIN_GRACE_MS
-  if (!isProgrammatic) {
-    const isAtBottom = Math.abs(scrollHeight - clientHeight - scrollTop) < 50
-    autoScroll.value = isAtBottom
-    // Scrolling to the very bottom opts into bottom-following; scrolling up
-    // (anywhere above the bottom) leaves pin mode for the next stream.
-    stickToBottom = isAtBottom
-  }
-
-  // Check if at top for loading more messages (Infinite Scroll)
-  const isAtTop = scrollTop < 100
-  if (
-    isAtTop &&
-    historyStore.hasMoreMessages &&
-    !historyStore.isLoadingMessages &&
-    chatsStore.activeChatId
-  ) {
-    const currentScrollHeight = scrollHeight
-    await historyStore.loadMoreMessages(chatsStore.activeChatId)
-    // Restore scroll position after loading
-    await nextTick()
-    if (chatContainer.value) {
-      const newScrollHeight = chatContainer.value.scrollHeight
-      chatContainer.value.scrollTop = newScrollHeight - currentScrollHeight + scrollTop
-      // Keep the guard in sync so this position restore is recognised as a
-      // programmatic scroll and does not toggle autoScroll/stickToBottom.
-      expectedScrollTop = chatContainer.value.scrollTop
-    }
-  }
-}
-
-// Phase 3d: replace the deep watcher with two targeted ones.
-//
-//   1. Length of the messages array — fires when a brand new message
-//      lands (user input, assistant response added). One scroll, no
-//      per-chunk work.
-//   2. Total accumulated character count of the streaming assistant
-//      message's text parts — fires only while the active stream grows,
-//      and only once per rAF tick because `renderStreamingContent` is
-//      already throttled via requestAnimationFrame.
-//
-// The previous { deep: true } watcher fired on every nested mutation
-// (every streaming chunk, every memory store update, every part
-// content tweak) which forced multiple full layout passes per second
-// and made the chat container thrash.
-watch(
-  () => historyStore.messages.length,
-  () => {
-    scrollToBottom()
-  }
-)
-
-watch(
-  () => {
-    const streaming = historyStore.messages.find((m) => m.isStreaming)
-    if (!streaming) return 0
-    let total = 0
-    for (const p of streaming.parts) {
-      if ((p.type === 'text' || p.type === 'thinking') && p.content) {
-        total += p.content.length
-      }
-    }
-    return total
-  },
-  () => {
-    followStreamingScroll()
-  }
-)
 
 let isViewUnmounted = false
 
@@ -2834,8 +2523,7 @@ const handleSendMessage = async (
     }
   }
 
-  autoScroll.value = true
-  stickToBottom = false
+  followNewTurn()
 
   // Usage taximeter: count this user prompt for the session statistics.
   if (usageTaximeterStore.active) {
