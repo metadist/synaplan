@@ -69,6 +69,19 @@ final readonly class CancelledTurns
                 throw StreamRequestRejected::json(['error' => 'Incoming message not found'], Response::HTTP_NOT_FOUND);
             }
 
+            // A Stop during the spoken reply comes after the turn stored its
+            // answer: that answer stands, and neither a copy nor a second
+            // message of the allowance is added. A repeated Stop finds its
+            // own earlier save the same way.
+            $stored = $this->em->getRepository(Message::class)->findOneBy([
+                'userId' => $user->getId(),
+                'trackingId' => $trackId,
+                'direction' => 'OUT',
+            ]);
+            if ($stored instanceof Message) {
+                return self::storedReply($stored);
+            }
+
             if ('' === trim(self::scalarField($data, 'content'))) {
                 return $this->closeWithoutReply($user, $incoming, $data);
             }
@@ -85,6 +98,20 @@ final readonly class CancelledTurns
 
             throw StreamRequestRejected::json(['success' => false, 'error' => 'Failed to save message'], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function storedReply(Message $reply): array
+    {
+        return [
+            'success' => true,
+            'messageId' => $reply->getId(),
+            'topic' => $reply->getTopic(),
+            'provider' => $reply->getMeta('ai_chat_provider'),
+            'model' => $reply->getMeta('ai_chat_model'),
+        ];
     }
 
     /**

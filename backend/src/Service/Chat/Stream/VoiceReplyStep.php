@@ -9,6 +9,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Service\Media\GeneratedFileRegistrar;
+use App\Service\Media\MediaCancellationStore;
 use App\Service\Media\TtsTextSanitizer;
 use App\Service\RateLimitService;
 use App\Service\Realtime\SseWriter;
@@ -22,6 +23,7 @@ use Psr\Log\LoggerInterface;
  * the client closes the stream on `complete`. When no audio can be stored —
  * over the audio limit, nothing speakable, a provider error — the reply
  * records why and the client gets one `voice_reply_failed` event (#2282).
+ * A Stop while the answer is read aloud ends it: no audio joins the reply.
  */
 final readonly class VoiceReplyStep
 {
@@ -36,6 +38,7 @@ final readonly class VoiceReplyStep
         private StreamMessageMeta $meta,
         private StreamUsageRecorder $usage,
         private LoggerInterface $logger,
+        private MediaCancellationStore $stops,
     ) {
     }
 
@@ -64,8 +67,12 @@ final readonly class VoiceReplyStep
         return true;
     }
 
-    public function run(SseWriter $sse, StreamCompleteEvent $event, Message $outgoing, User $user, string $responseText, string $language, bool $incognito): void
+    public function run(SseWriter $sse, StreamCompleteEvent $event, Message $outgoing, User $user, string $responseText, string $language, bool $incognito, string $trackId): void
     {
+        if ($this->stops->isCancelled($trackId)) {
+            return;
+        }
+
         $limitCheck = $this->rateLimitService->checkLimit($user, 'AUDIOS');
         if (!$limitCheck['allowed']) {
             $this->logger->warning('StreamController: Voice reply skipped - rate limit exceeded', [
@@ -76,7 +83,7 @@ final readonly class VoiceReplyStep
             return;
         }
 
-        $speech = $this->synthesize($sse, $event, $outgoing, $user, $responseText, $language, $incognito);
+        $speech = $this->synthesize($sse, $event, $outgoing, $user, $responseText, $language, $incognito, $trackId);
         if (null !== $speech) {
             $this->recordUsage($event, $outgoing, $user, $speech);
         }
@@ -85,7 +92,7 @@ final readonly class VoiceReplyStep
     /**
      * @return array{url: string, provider: mixed, model: mixed, modelId: mixed, characters: mixed}|null null when the failure was already reported
      */
-    private function synthesize(SseWriter $sse, StreamCompleteEvent $event, Message $outgoing, User $user, string $responseText, string $language, bool $incognito): ?array
+    private function synthesize(SseWriter $sse, StreamCompleteEvent $event, Message $outgoing, User $user, string $responseText, string $language, bool $incognito, string $trackId): ?array
     {
         try {
             $sse->send('tts_generating', ['language' => $language]);
@@ -101,6 +108,20 @@ final readonly class VoiceReplyStep
             $ttsResult = $this->aiFacade->synthesize($responseText, $language, $user->getId(), [
                 'format' => 'mp3',
             ]);
+
+            // Stopped while the audio was made: the provider was paid, so the
+            // usage counts, but the reply stays silent.
+            if ($this->stops->isCancelled($trackId)) {
+                $this->recordUsage($event, $outgoing, $user, [
+                    'url' => '',
+                    'provider' => $ttsResult['provider'] ?? null,
+                    'model' => $ttsResult['model'] ?? null,
+                    'modelId' => $ttsResult['model_id'] ?? null,
+                    'characters' => $ttsResult['text_length'] ?? mb_strlen($ttsText),
+                ]);
+
+                return null;
+            }
 
             $audioUrl = '/api/v1/files/uploads/'.$ttsResult['relativePath'];
             $outgoing->setFile(1);

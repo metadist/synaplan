@@ -85,7 +85,7 @@ final readonly class StreamCompletion
         $this->addHandlerContext($event, $metadata, $reply);
 
         if ($this->voiceReply->applies($turn, $classification)) {
-            $this->voiceReply->run($sse, $event, $reply->outgoing, $turn->caller->user, $relay->responseText, $classification['language'] ?? 'en', $turn->incognito);
+            $this->voiceReply->run($sse, $event, $reply->outgoing, $turn->caller->user, $relay->responseText, $classification['language'] ?? 'en', $turn->incognito, (string) $turn->trackId);
         }
 
         $this->countVisit($turn);

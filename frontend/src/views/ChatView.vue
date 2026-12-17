@@ -2210,15 +2210,15 @@ async function resumeActiveRunIfAny() {
   const run = isGuestMode.value ? guestStore.activeRun : historyStore.activeRun
   if (!run) return
 
-  // A turn on the chat loop stored its answer when it started. The stream
-  // attached below writes that same answer, so the stored copy leaves first.
-  if (runChatId.value) {
-    const stored = new Set(await chatRunsStore.unfinishedAnswers(runChatId.value))
-    for (const message of historyStore.messages.filter(
-      (row) => row.backendMessageId != null && stored.has(row.backendMessageId)
-    )) {
-      historyStore.removeMessage(message.id)
-    }
+  // A loop turn stored its answer when it started, a spoken reply after its text. The
+  // stream attached below writes that same answer, so the stored copy leaves first.
+  const loopChatId = runChatId.value
+  const stored = new Set(loopChatId ? await chatRunsStore.unfinishedAnswers(loopChatId) : [])
+  if (run.replyMessageId != null) stored.add(run.replyMessageId)
+  for (const message of historyStore.messages.filter(
+    (row) => row.backendMessageId != null && stored.has(row.backendMessageId)
+  )) {
+    historyStore.removeMessage(message.id)
   }
 
   // Already rendering this turn — either the tab that started it never left, or

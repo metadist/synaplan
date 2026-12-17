@@ -770,6 +770,7 @@ class ChatController extends AbstractController
                                 new OA\Property(property: 'trackId', type: 'string', example: '1234567890'),
                                 new OA\Property(property: 'lastSeq', type: 'integer', description: 'Sequence number of the newest buffered event.', example: 42),
                                 new OA\Property(property: 'partialText', type: 'string', description: 'Assistant text produced so far, for an instant repaint before the re-attach delivers the rest.', example: 'The answer so far'),
+                                new OA\Property(property: 'replyMessageId', type: 'integer', nullable: true, description: 'The answer this turn already stored while it still runs (a spoken reply is made after the text is saved). The re-attach paints that answer again, so the client drops the stored copy first.', example: 812),
                             ]
                         ),
                     ]
@@ -852,6 +853,7 @@ class ChatController extends AbstractController
                 ChatRunService::ownerKeyForUser((int) $user->getId()),
             );
             if (null !== $activeRun) {
+                $activeRun['replyMessageId'] = $this->storedReplyId((int) $chat->getId(), $activeRun['trackId']);
                 $payload['activeRun'] = $activeRun;
             }
         }
@@ -1170,5 +1172,22 @@ class ChatController extends AbstractController
         }
 
         return ['id' => $chat->getUserId(), 'name' => $name];
+    }
+
+    /**
+     * The answer a still-running turn already stored: a spoken reply is made
+     * after the text is saved, and the re-attach paints that text again.
+     */
+    private function storedReplyId(int $chatId, string $trackId): ?int
+    {
+        if (!ctype_digit($trackId)) {
+            return null;
+        }
+
+        return $this->messageRepository->findOneBy([
+            'chatId' => $chatId,
+            'trackingId' => (int) $trackId,
+            'direction' => 'OUT',
+        ])?->getId();
     }
 }
