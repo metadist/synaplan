@@ -1184,7 +1184,7 @@ import { progressNarrationSwitches } from '@/utils/progressNarrationConfig'
 import type { StreamEventMetadata } from '@/types/chatStream'
 import type { AgainData } from '@/types/ai-models'
 import { mediaHintFromClassificationTopic } from '@/utils/mediaGenerationHint'
-import { chatBadgeIcon } from '@/utils/chatModelBadge'
+import { chatBadgeIcon, generatedMediaKind as mediaKindOf } from '@/utils/chatModelBadge'
 import { replaceCitationMarkers } from '@/utils/citationLinks'
 import { markRedundantTaskPlanProse } from '@/utils/taskPlanDisplay'
 import { shouldHidePlaceholderReply } from '@/utils/placeholderReply'
@@ -1772,15 +1772,7 @@ const mediaHint = computed(() => {
   return null
 })
 
-// The media a model of its own made for this turn. A vision answer and a
-// voice reply (a chat answer read aloud) come from a chat model, so they
-// stay on chat models for "Again with" and keep the plain error title.
-const generatedMediaKind = computed((): 'image' | 'video' | 'audio' | null => {
-  const hint = mediaHint.value
-  if (hint === 'image' || hint === 'video') return hint
-  if (hint === 'audio' && !props.aiModels?.audio) return hint
-  return null
-})
+const generatedMediaKind = computed(() => mediaKindOf(mediaHint.value, !!props.aiModels?.audio))
 
 // Pure-function helpers live in chatModelBadge.ts so the voice-reply
 // label rule (#583) is unit-testable in isolation. The computed
@@ -2043,7 +2035,6 @@ const againDataComputed = computed(() => {
   return {
     eligible: existing?.eligible ?? [],
     predictedNext: existing?.predictedNext ?? null,
-    // A generated media turn offers its own kind of model again, never a chat model.
     tag: existing?.tag ?? (generatedMediaKind.value ? '' : 'CHAT'),
     currentModelId: existing?.currentModelId ?? existing?.current_model_id ?? failedId,
   }
