@@ -1060,6 +1060,8 @@ final class ToolLoopHarness
                 ?array $resolvedRequest = null,
                 bool $alreadyApproved = false,
                 ?string $forcedRefusal = null,
+                array $registryContext = [],
+                bool $mayAsk = true,
             ) use ($real): array {
                 try {
                     $decision = $real->inspect(
@@ -1077,6 +1079,8 @@ final class ToolLoopHarness
                         $resolvedRequest,
                         $alreadyApproved,
                         $forcedRefusal,
+                        $registryContext,
+                        $mayAsk,
                     );
                 } catch (ToolNotRegisteredException $e) {
                     $this->gateDecisions[] = ['tool' => $toolName, 'outcome' => 'not_registered', 'approval' => null];

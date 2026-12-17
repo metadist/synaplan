@@ -11,4 +11,5 @@ approval:
     node_block: 'Je ne peux pas faire cela. Cette étape est configurée pour ne jamais exécuter cet outil.'
     connection_block: 'Je ne peux pas faire cela. L''outil « %tool% » est bloqué dans les autorisations de cette connexion.'
     approvals_off: 'Je ne peux pas faire cela. L''outil « %tool% » nécessite une approbation et les approbations sont désactivées sur cette instance.'
+    cannot_ask: 'Je ne peux pas faire cela. Cette étape nécessite d''abord votre approbation, et une étape d''un plan de tâches ne peut pas la demander. Rien n''a été exécuté.'
     change_permission: 'Modifier l''autorisation'
