@@ -1,4 +1,4 @@
-> **Archived 2026-12-08.** A0 and A1 shipped in [#3053](https://github.com/metadist/synaplan/pull/3053) on 2026-11-09 (`/ai/agents` with redirects from `/ai/assistants*`, "agent" in all five locales, `wordingGuard.spec.ts`); the docs in this repository followed in [#3214](https://github.com/metadist/synaplan/pull/3214). A2 (docs site), A3 (`synaplan-desktop`) and A4 (website DE) belong to their own repositories. The D8 rail regroup stays with row 26, [`20261023-ux-polish-and-naming`](../../20261023-ux-polish-and-naming/00_master_plan.md). The folder was never a roadmap row.
+> **Archived 2026-12-08.** A0 and A1 shipped in [#3053](https://github.com/metadist/synaplan/pull/3053) on 2026-11-09 (`/ai/agents` with redirects from `/ai/assistants*`, "agent" in all five locales, `wordingGuard.spec.ts`); the docs in this repository followed in [#3214](https://github.com/metadist/synaplan/pull/3214). A2 (docs site), A3 (`synaplan-desktop`) and A4 (website DE) belong to their own repositories. The D8 rail regroup stays with row 26, [`20261023-ux-polish-and-naming`](../20261023-ux-polish-and-naming/00_master_plan.md). The folder was never a roadmap row.
 
 # Assistants → Agents
 
@@ -7,8 +7,8 @@
 EN 224 strings, DE 222, ES 199, FR 223, TR 200 mention the old word.
 **Owner:** product owner.
 **This is UP7.** The owner already chose it on 2026-10-23
-([`20261023-ux-polish-and-naming`](../../20261023-ux-polish-and-naming/00_master_plan.md)
-§0 D1, glossary in [`02_naming.md`](../../20261023-ux-polish-and-naming/02_naming.md)
+([`20261023-ux-polish-and-naming`](../20261023-ux-polish-and-naming/00_master_plan.md)
+§0 D1, glossary in [`02_naming.md`](../20261023-ux-polish-and-naming/02_naming.md)
 §6). It never shipped. This file is the *current* work list against
 today's repo, not a new product decision.
 
