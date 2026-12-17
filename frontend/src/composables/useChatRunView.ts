@@ -27,9 +27,11 @@ interface Shown {
  */
 export function useChatRunView(): {
   working: ComputedRef<boolean>
+  stopping: ComputedRef<boolean>
   stop: () => Promise<void>
   answerParts: (message: Message) => Part[]
   stepsOnly: (message: Message) => boolean
+  owns: (message: Message) => boolean
 } {
   const { t } = useI18n()
   const runs = useChatRunsStore()
@@ -45,6 +47,8 @@ export function useChatRunView(): {
     incognito.active ? runs.workingIn(null, true) : runs.workingIn(chatId.value)
   )
   const working = computed(() => run.value !== null)
+  /** Stop was asked for and the run has not ended yet: its step that is underway still finishes. */
+  const stopping = computed(() => run.value?.stopping === true)
 
   async function stop(): Promise<void> {
     if (run.value === null) return
@@ -94,5 +98,12 @@ export function useChatRunView(): {
     return isLive(card.status) || (card.status === 'stopped' && message.isStreaming !== true)
   }
 
-  return { working, stop, answerParts, stepsOnly }
+  // A run shows its own steps; the pipeline's steps before the hand-off would say the turn twice.
+  function owns(message: Message): boolean {
+    return (
+      message.role === 'assistant' && runs.forMessage(message.id, message.backendMessageId) !== null
+    )
+  }
+
+  return { working, stopping, stop, answerParts, stepsOnly, owns }
 }

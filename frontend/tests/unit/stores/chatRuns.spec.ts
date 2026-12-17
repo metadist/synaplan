@@ -39,6 +39,7 @@ function view(over: Partial<ChatRunView> = {}): ChatRunView {
     startedAt: 1_800_000_000,
     finishedAt: null,
     continuable: false,
+    stopping: false,
     questions: null,
     ...over,
   }
@@ -243,6 +244,22 @@ describe('chat runs store', () => {
     runs.cards[RUN].stopping = false
     api.stopChatRun.mockRejectedValueOnce(new Error('offline'))
     await expect(runs.stop(RUN)).rejects.toThrow('offline')
+    expect(runs.cards[RUN].stopping).toBe(false)
+  })
+
+  it('asks once while the stop is on its way, and keeps a stop the page did not ask for', async () => {
+    signIn()
+    api.fetchChatRuns.mockResolvedValue([view({ stopping: true })])
+    const runs = useChatRunsStore()
+    await runs.openChat(7)
+    // A page loaded while the run stops shows it stopping.
+    expect(runs.cards[RUN].stopping).toBe(true)
+
+    await runs.stop(RUN)
+    expect(api.stopChatRun).not.toHaveBeenCalled()
+
+    api.fetchChatRun.mockResolvedValue(view({ status: 'stopped', finishedAt: 1_800_000_014 }))
+    await runs.settle(RUN)
     expect(runs.cards[RUN].stopping).toBe(false)
   })
 

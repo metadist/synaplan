@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 use App\Entity\User;
 use App\Service\Chat\Loop\ChatRunMediaRoom;
 use App\Service\Media\MediaJob;
+use App\Service\Media\MediaJobCanceller;
 use App\Service\Media\MediaJobConfig;
 use App\Service\Media\MediaJobService;
 use App\Service\RateLimitService;
@@ -69,6 +70,20 @@ final class ChatRunMediaRoomTest extends TestCase
         self::assertSame([], $this->asked);
     }
 
+    public function testAStoppedJobIsCancelledThroughTheCancellerSoAFilmStopsAtItsProviderToo(): void
+    {
+        $job = (new MediaJob())->setUserId(self::USER_ID)->setType(MediaJob::TYPE_VIDEO);
+        $jobs = $this->createStub(MediaJobService::class);
+        $jobs->method('findForUser')->willReturnCallback(static fn (string $key, int $userId): ?MediaJob => 'job-1' === $key && self::USER_ID === $userId ? $job : null);
+        $canceller = $this->createMock(MediaJobCanceller::class);
+        $canceller->expects(self::once())->method('cancel')->with(self::identicalTo($job));
+        $room = new ChatRunMediaRoom($jobs, $this->createStub(MediaJobConfig::class), $this->createStub(RateLimitService::class), $canceller);
+
+        $room->cancel(self::USER_ID, 'job-1');
+        $room->cancel(self::USER_ID, 'gone');
+        $room->cancel(8, 'job-1');
+    }
+
     private function free(string $kind): bool
     {
         $jobs = $this->createStub(MediaJobService::class);
@@ -86,6 +101,6 @@ final class ChatRunMediaRoomTest extends TestCase
         $user = $this->createStub(User::class);
         $user->method('getId')->willReturn(self::USER_ID);
 
-        return (new ChatRunMediaRoom($jobs, $config, $limits))->free($user, $kind);
+        return (new ChatRunMediaRoom($jobs, $config, $limits, $this->createStub(MediaJobCanceller::class)))->free($user, $kind);
     }
 }

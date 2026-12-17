@@ -61,6 +61,7 @@ async function serveRun(page: Page, run: FakeRun): Promise<void> {
     startedAt: STARTED_AT,
     finishedAt: run.finishedAt,
     continuable: run.status === 'stopped',
+    stopping: false,
     questions: run.status === 'waiting_for_you' ? (run.questions ?? null) : null,
   })
   const steps = [

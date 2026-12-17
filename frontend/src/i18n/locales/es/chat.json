@@ -96,6 +96,7 @@
       "needsYou": "Te está esperando",
       "makingMedia": "Creando imágenes, vídeos o audio",
       "stopFailed": "No se pudo detener la ejecución. Inténtalo de nuevo.",
+      "stopping": "Deteniendo…",
       "keepGoing": "Continuar",
       "keepGoingFailed": "No se pudo continuar la respuesta. Inténtalo de nuevo.",
       "keepGoingGone": "Esta respuesta ya no se puede continuar. Envía un mensaje nuevo.",

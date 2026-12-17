@@ -96,6 +96,7 @@
       "needsYou": "Seni bekliyor",
       "makingMedia": "Görsel, video veya ses oluşturuluyor",
       "stopFailed": "Çalışma durdurulamadı. Tekrar dene.",
+      "stopping": "Durduruluyor…",
       "keepGoing": "Devam et",
       "keepGoingFailed": "Cevap sürdürülemedi. Tekrar deneyin.",
       "keepGoingGone": "Bu cevap artık sürdürülemez. Bunun yerine yeni bir mesaj gönderin.",

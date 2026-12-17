@@ -13,7 +13,7 @@ use OpenApi\Attributes as OA;
  */
 #[OA\Schema(
     schema: 'IncognitoChatRun',
-    required: ['id', 'chatId', 'messageId', 'status', 'waitReason', 'reason', 'steps', 'startedAt', 'finishedAt', 'questions', 'continuable', 'answer', 'files'],
+    required: ['id', 'chatId', 'messageId', 'status', 'waitReason', 'reason', 'steps', 'startedAt', 'finishedAt', 'questions', 'continuable', 'stopping', 'answer', 'files'],
     properties: [
         new OA\Property(property: 'id', type: 'string', example: '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P'),
         new OA\Property(property: 'chatId', type: 'integer', nullable: true, example: null, description: 'Always null: an incognito run has no chat'),
@@ -43,6 +43,7 @@ use OpenApi\Attributes as OA;
             )
         ),
         new OA\Property(property: 'continuable', type: 'boolean', example: false, description: 'Whether "Keep going" can be asked: the latest run of the session, stopped, interrupted or given up'),
+        new OA\Property(property: 'stopping', type: 'boolean', example: false, description: 'Whether Stop was asked for and the run has not ended yet'),
         new OA\Property(property: 'answer', type: 'string', nullable: true, example: 'Here are the three offers compared.', description: 'The whole answer once the run ended; null while it works'),
         new OA\Property(
             property: 'files',
