@@ -117,7 +117,7 @@ final readonly class ChatToolLoop
 
         $actor = null !== $userId && null !== $this->users ? $this->users->find($userId) : null;
         $registered = null !== $this->toolRegistry && null !== $userId
-            ? $this->toolRegistry->get($userId, $name, ['documentKind' => $session->kind()])
+            ? $this->toolRegistry->getFromSource(ToolSource::Document, $userId, $name, ['documentKind' => $session->kind()])
             : null;
         $outcome = $this->invoker->invoke(
             $registered ?? new ToolDescriptor($name, $name, '', [], SideEffect::Write, ToolSource::Document, $userId ?? 0, ToolDescriptor::POLICY_OWN_ARTEFACT),
@@ -145,11 +145,11 @@ final readonly class ChatToolLoop
             return $this->registry->declarationsFor($kind);
         }
 
+        // Only the document source: the others are of no use here, and the
+        // MCP source would describe the person's connections over the
+        // network, also on a widget turn, where the person is the owner.
         $tools = [];
-        foreach ($this->toolRegistry->forUser($userId, ['documentKind' => $kind]) as $descriptor) {
-            if ('document' !== $descriptor->source->value) {
-                continue;
-            }
+        foreach ($this->toolRegistry->forSource(ToolSource::Document, $userId, ['documentKind' => $kind]) as $descriptor) {
             $tools[] = [
                 'type' => 'function',
                 'function' => [

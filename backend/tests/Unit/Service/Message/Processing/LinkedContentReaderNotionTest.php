@@ -40,6 +40,7 @@ final class LinkedContentReaderNotionTest extends TestCase
             ['tool_url_screenshot' => true, 'tool_mcp' => false],
             [],
             new TurnStatus(null, new NullLogger()),
+            widgetTurn: false,
         );
 
         self::assertSame([$notionUrl], $classification['notion_mcp_urls']);
