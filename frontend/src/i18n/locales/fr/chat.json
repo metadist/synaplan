@@ -338,6 +338,7 @@
       "ownContent": "Vous ne pouvez pas signaler votre propre chat. Pour ne plus le partager, révoquez le lien public.",
       "notFound": "Ce contenu n'est plus partagé et ne peut donc pas être signalé.",
       "tooMany": "Trop de signalements. Veuillez réessayer plus tard.",
+      "signInAgain": "Votre session a expiré. Reconnectez-vous pour envoyer le signalement avec votre compte.",
       "ai": {
         "title": "Signaler cette réponse",
         "subtitle": "Dites-nous ce qui ne va pas dans cette réponse IA",
@@ -452,8 +453,8 @@
     },
     "reasoningNotSupported": "Votre modèle de chat actuel ne prend pas en charge le raisonnement. Veuillez sélectionner un modèle capable de raisonner (GPT-5, o3, DeepSeek-R1) dans Config IA → Modèles.",
     "voice": "Démarrer la voix",
-    "voiceRealtime": "Reconnaissance vocale en temps réel (Web Speech API)",
-    "voiceWhisper": "Enregistrer et transcrire avec Whisper",
+    "voiceDictate": "Dicter. Appuyez à nouveau pour arrêter ; le texte va dans le champ.",
+    "voiceDictateBrowser": "Dicter avec la reconnaissance vocale du navigateur, uniquement dans la langue de l’interface. Appuyez à nouveau pour arrêter.",
     "listeningStarted": "🎙️ Écoute… parlez maintenant",
     "recordingStarted": "🎙️ Enregistrement démarré…",
     "voiceStatus": {
@@ -466,6 +467,7 @@
     "noSpeechDetected": "⚠️ Aucune parole détectée dans l’enregistrement",
     "transcriptionFailed": "La transcription a échoué : {error}",
     "dictationSttFailed": "Cet enregistrement n’a pas pu être transcrit. La reconnaissance vocale n’est pas configurée, ou l’audio n’a pas été compris. Connectez un service de transcription dans Réglages, ou réessayez.",
+    "dictationLimitReached": "Votre quota de reconnaissance vocale est épuisé, cet enregistrement n’a donc pas été transcrit. Votre offre indique quand il se renouvelle.",
     "speechOff": "La reconnaissance vocale locale est désactivée, donc cet enregistrement n’a pas été transcrit. Active la voix locale, ou choisis un modèle de voix dans les Paramètres.",
     "speechBinaryMissing": "La reconnaissance vocale n’est pas installée sur ce serveur, donc cet enregistrement n’a pas été transcrit. Installe la reconnaissance vocale, ou choisis un modèle de voix dans les Paramètres.",
     "speechModelMissing": "Le fichier du modèle vocal local est manquant, donc cet enregistrement n’a pas été transcrit. Ajoute ce modèle, ou choisis un modèle de voix dans les Paramètres.",
@@ -1581,6 +1583,7 @@
         "too_large": "{name} : le fichier est trop volumineux.",
         "empty": "{name} : le fichier est vide. S’il se trouve dans un dossier cloud, téléchargez-le d’abord.",
         "rate_limited": "{name} : trop de fichiers en peu de temps. Réessayez dans une minute.",
+        "storage_full": "{name} : votre espace de stockage est plein. Supprimez des fichiers ou passez à une offre plus grande.",
         "failed": "{name} : le fichier n’a pas pu être ajouté."
       },
       "add": {

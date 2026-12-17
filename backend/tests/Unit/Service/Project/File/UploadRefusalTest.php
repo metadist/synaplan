@@ -17,6 +17,7 @@ final class UploadRefusalTest extends TestCase
         yield 'size' => ['File too large. Maximum size is 128 MB', UploadRefusal::TOO_LARGE];
         yield 'empty' => ['File appears to be empty. If using Dropbox …', UploadRefusal::EMPTY];
         yield 'rate' => ['Rate limit exceeded for FILE_ANALYSIS. Used: 5/5', UploadRefusal::RATE];
+        yield 'storage' => ['Storage limit exceeded. You have 1 MB remaining, but the file is 4 MB. Upgrade your plan for more storage.', UploadRefusal::STORAGE_FULL];
         yield 'anything else' => ['Upload failed: disk full', UploadRefusal::FAILED];
         yield 'nothing' => ['', UploadRefusal::FAILED];
     }

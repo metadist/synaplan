@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Service\Destination;
 
 use App\Repository\MessageRepository;
+use App\Service\Moderation\MessageShareBlock;
 
 final readonly class ShareLinkDestinationProvider implements DestinationProvider
 {
     public function __construct(
         private MessageRepository $messages,
+        private MessageShareBlock $shareBlock,
     ) {
     }
 
@@ -31,6 +33,14 @@ final readonly class ShareLinkDestinationProvider implements DestinationProvider
         $message = $this->messages->findUserFileMessage((int) $messageId, $file->ownerId);
         if (null === $message) {
             return DestinationResult::failure(DestinationFailureCode::NotFound, [
+                'target' => $file->name,
+                'connection' => 'share link',
+            ]);
+        }
+
+        // Taken out of sharing after a report: no share link until an operator lifts the block.
+        if ($this->shareBlock->refuses($message)) {
+            return DestinationResult::failure(DestinationFailureCode::Forbidden, [
                 'target' => $file->name,
                 'connection' => 'share link',
             ]);

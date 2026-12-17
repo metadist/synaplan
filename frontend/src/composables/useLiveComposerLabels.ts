@@ -23,7 +23,7 @@ export function useLiveComposerLabels(
   })
   const micTitle = computed(() => {
     if (liveCall.value) return mic.value
-    return t(useWebSpeech.value ? 'chatInput.voiceRealtime' : 'chatInput.voiceWhisper')
+    return t(useWebSpeech.value ? 'chatInput.voiceDictateBrowser' : 'chatInput.voiceDictate')
   })
 
   return reactive({ placeholder, mic, micTitle })

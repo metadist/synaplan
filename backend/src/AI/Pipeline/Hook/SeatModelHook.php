@@ -27,7 +27,7 @@ use App\Service\Billing\SeatChatCall;
  *
  * A call that carries the catalog row of its model names its model, like
  * one that carries the model id. Media, speech and embedding calls are
- * left alone: their models have no class. Reading a picture asks the seat
+ * left alone: no plan limits their models. Reading a picture asks the seat
  * in its own walk over the providers
  * ({@see \App\Service\Billing\SeatVisionCall}).
  *

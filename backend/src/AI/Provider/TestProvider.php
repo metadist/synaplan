@@ -79,7 +79,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
 
     public function chat(array $messages, array $options = []): array
     {
-        $toolResponse = $this->maybeToolResponse($messages, $options);
+        $toolResponse = TestMcpLoopCalls::next($messages, $options) ?? $this->maybeToolResponse($messages, $options);
         if (null !== $toolResponse) {
             return $toolResponse;
         }

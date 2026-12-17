@@ -8,6 +8,7 @@ use App\Plug\PlugConfigService;
 use App\Service\Context\CondensedText;
 use App\Service\Context\ContextCondenser;
 use App\Service\Research\Run\Source\ResearchSourceReader;
+use App\Service\Research\Run\Source\SourceRead;
 use App\Service\Research\UrlContentResult;
 use App\Service\Research\UrlContentService;
 use App\Service\Research\WebResearchService;
@@ -373,6 +374,24 @@ final class WebResearchServiceTest extends TestCase
         self::assertTrue($out['results'][1]['fetched']);
         self::assertArrayNotHasKey('page_content', $out['results'][2]);
         self::assertArrayNotHasKey('page_content', $out['results'][3]);
+    }
+
+    public function testAPastedPdfLinkIsReadEvenWithSearchDocumentsOff(): void
+    {
+        $this->plugConfig->method('isWebSearchReadDocumentsEnabled')->willReturn(false);
+        $reader = $this->createMock(ResearchSourceReader::class);
+        $reader->expects(self::once())->method('read')->willReturnCallback(
+            static fn (string $url): SourceRead => new SourceRead($url, false, 'Dummy PDF file', ''),
+        );
+        $this->urlContent->expects(self::never())->method('startReading');
+        $this->urlContent->expects(self::never())->method('fetchForReading');
+
+        $read = $this->service($reader)->readMentionedUrls(['https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf'], 'What does it say?', 7);
+
+        self::assertSame(1, $read->successCount());
+        $prompt = $this->service($reader)->formatMentionedUrlsForPrompt($read);
+        self::assertStringContainsString('Dummy PDF file', $prompt);
+        self::assertStringContainsString('Title: dummy.pdf', $prompt);
     }
 
     private function service(?ResearchSourceReader $reader = null): WebResearchService

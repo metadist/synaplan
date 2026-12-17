@@ -6,6 +6,7 @@ namespace App\Service\Chat\Loop;
 
 use App\Entity\Model;
 use App\Entity\User;
+use App\Service\Billing\ProviderFee;
 use App\Service\RateLimitService;
 
 /**
@@ -23,6 +24,7 @@ final readonly class ChatRunStartBudget
         private ChatRunBudget $budget,
         private RateLimitService $rates,
         private ChatRunLoopLimits $limits,
+        private ?ProviderFee $providerFee = null,
     ) {
     }
 
@@ -54,6 +56,8 @@ final readonly class ChatRunStartBudget
     /** The model's price as the person is billed for it, or null without one. */
     public function rates(?Model $model): ?ChatRunRates
     {
-        return ChatRunRates::of($model, $this->rates->getMarkupPercent());
+        $fee = null === $model ? 0.0 : ($this->providerFee?->percent($model->getService()) ?? 0.0);
+
+        return ChatRunRates::of($model, $this->rates->getMarkupPercent(), $fee);
     }
 }

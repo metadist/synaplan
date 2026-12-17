@@ -166,13 +166,14 @@ final readonly class AiVisionExecutor
             payload: AiCallPayload::vision($imagePath, $prompt),
             options: AiCallOptions::fromArray($candidateOptions),
         );
-        $reply = $this->pipeline->run(
+        $answered = $this->pipeline->run(
             $call,
             static fn (AiCall $c): VisionReply => $provider instanceof MeteredVisionProviderInterface
                 ? $provider->explainImageMetered((string) $c->payload->filePath, (string) $c->payload->prompt, $c->options->providerOptions)
                 : new VisionReply($provider->explainImage((string) $c->payload->filePath, (string) $c->payload->prompt, $c->options->providerOptions)),
             static fn (mixed $value): ?AiUsage => $value instanceof VisionReply && [] !== $value->usage ? AiUsage::fromTokenArray($value->usage) : null,
-        )->value;
+        );
+        $reply = $answered->value;
         $reply = $reply instanceof VisionReply ? $reply : new VisionReply(\is_string($reply) ? $reply : '');
 
         $result = [
@@ -181,7 +182,7 @@ final readonly class AiVisionExecutor
             'model' => $reportedModel,
             'usage' => $reply->usage,
         ];
-        $recorded = $this->usageMeter?->record($userId, $provider->getName(), $reportedModel, $call->options->modelId, $prompt, $reply);
+        $recorded = $this->usageMeter?->record($userId, $provider->getName(), $reportedModel, $call->options->modelId, $prompt, $reply, $answered->timings->latencyMs());
         if (null !== $recorded) {
             $result['facade_metered'] = true;
             $result['facade_charged_cost'] = $recorded->chargedCost;

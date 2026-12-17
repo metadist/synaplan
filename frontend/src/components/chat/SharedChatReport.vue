@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import ReportContentModal from '@/components/feedback/ReportContentModal.vue'
 import { useNotification } from '@/composables/useNotification'
 import { useAuthStore } from '@/stores/auth'
+import { refreshAccessToken } from '@/services/api/httpClient'
 import {
   reportErrorKey,
   submitPublicChatReport,
@@ -27,6 +28,19 @@ const submitting = ref(false)
 async function submit(data: { reason: ReportReason; details: string; email: string }) {
   submitting.value = true
   try {
+    // The access cookie lives minutes. Once it lapses the browser stops
+    // sending it, and the report would arrive without the reporter, who was
+    // never asked for an address. Renew the session first, and send nothing
+    // when it cannot be renewed: the form stays open.
+    if (authStore.isAuthenticated) {
+      const renewed = await refreshAccessToken()
+      if (!renewed.success) {
+        notification.error(
+          t(renewed.transient ? 'moderation.report.error' : 'moderation.report.signInAgain')
+        )
+        return
+      }
+    }
     await submitPublicChatReport(props.token, {
       reason: data.reason,
       details: data.details || null,

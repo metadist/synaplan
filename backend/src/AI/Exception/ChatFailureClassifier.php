@@ -22,6 +22,9 @@ use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
  */
 final readonly class ChatFailureClassifier
 {
+    private const HTTP_ERROR_MIN = 400;
+    private const HTTP_ERROR_MAX = 599;
+
     /**
      * Provider error codes that mean "the model output did not match the
      * requested JSON schema" (Groq structured output, OpenAI json_schema).
@@ -148,11 +151,7 @@ final readonly class ChatFailureClassifier
             return $fromType;
         }
 
-        $status = $error->getUpstreamStatus();
-        if (null === $status && isset($context['status_code']) && is_numeric($context['status_code'])) {
-            $status = (int) $context['status_code'];
-        }
-
+        $status = $error->getUpstreamStatus() ?? $this->contextStatus($context['status_code'] ?? null);
         if (null !== $status) {
             return $this->fromStatus($status);
         }
@@ -259,6 +258,22 @@ final readonly class ChatFailureClassifier
             $status >= 500 => ChatFailureReason::UpstreamUnavailable,
             default => ChatFailureReason::Unknown,
         };
+    }
+
+    /**
+     * ProviderFailureFactory records 0 when it reads no status off the
+     * exception (openai-php's ServerException, a dropped connection). That is
+     * no status: the exception class decides those further down.
+     */
+    private function contextStatus(mixed $value): ?int
+    {
+        if (!is_numeric($value)) {
+            return null;
+        }
+
+        $status = (int) $value;
+
+        return $status >= self::HTTP_ERROR_MIN && $status <= self::HTTP_ERROR_MAX ? $status : null;
     }
 
     private function resolveStatus(\Throwable $error): ?int

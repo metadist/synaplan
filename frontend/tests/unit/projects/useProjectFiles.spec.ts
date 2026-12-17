@@ -129,6 +129,25 @@ describe('useProjectFiles', () => {
     ])
   })
 
+  it('says the storage is full when the plan has no room left', async () => {
+    api.addFiles.mockResolvedValue({
+      sources: [],
+      errors: [
+        {
+          filename: 'scan.pdf',
+          error: 'Storage limit exceeded. You have 1 MB remaining, but the file is 4 MB.',
+          code: 'storage_full',
+        },
+      ],
+    })
+    const files = await start()
+    await files.upload(photos(1))
+
+    expect(error.mock.calls.map((call) => call[0])).toEqual([
+      'scan.pdf: your storage is full. Delete files or move to a larger plan for more space.',
+    ])
+  })
+
   it('never shows the English sentence of the server, also without a code', async () => {
     api.addFiles.mockResolvedValue({
       sources: [],

@@ -37,6 +37,7 @@ use App\Service\Iam\KnowledgeFolderShareCleanup;
 use App\Service\Iam\ResourceKind\KnowledgeFolderKind;
 use App\Service\Iam\SharedFileAccess;
 use App\Service\Media\MediaAccessTokenService;
+use App\Service\Moderation\MessageShareBlock;
 use App\Service\RAG\VectorStorage\VectorMigrationService;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
@@ -1275,10 +1276,11 @@ class FileController extends AbstractController
         responses: [
             new OA\Response(response: 200, description: 'File shared'),
             new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 403, description: 'The file or its chat was taken out of sharing after a report'),
             new OA\Response(response: 404, description: 'File not found'),
         ]
     )]
-    public function makePublic(int $id, Request $request, #[CurrentUser] ?User $user): JsonResponse
+    public function makePublic(int $id, Request $request, MessageShareBlock $shareBlock, #[CurrentUser] ?User $user): JsonResponse
     {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
@@ -1287,6 +1289,9 @@ class FileController extends AbstractController
         $message = $this->messageRepository->findUserFileMessage($id, $user->getId());
         if (!$message) {
             return $this->json(['error' => 'File not found'], Response::HTTP_NOT_FOUND);
+        }
+        if ($shareBlock->refuses($message)) {
+            return $this->json(['error' => 'This file was taken out of sharing after a report.'], Response::HTTP_FORBIDDEN);
         }
 
         $data = $request->toArray();

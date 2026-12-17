@@ -22,7 +22,8 @@ use Psr\Log\LoggerInterface;
  *
  * A blocked chat loses its public link (the token is dropped, so a later
  * share gets a new address) and every share with people, groups or everyone.
- * A blocked file loses its public link. The block row then keeps the owner
+ * A blocked file loses its public link. Both lose the older share of a
+ * message's file ({@see MessageShareBlock}). The block row then keeps the owner
  * from sharing the same content again: {@see \App\Service\Chat\ChatActionPolicy::shareRefusal()},
  * {@see ConversationKind::assertShareable()} and {@see FilePublicLinks::open()}
  * refuse while it exists. The content itself stays with its owner.
@@ -39,6 +40,7 @@ final readonly class ModerationBlocks
         private AuditLogWriter $audit,
         private OgImageService $ogImages,
         private FilePublicLinks $publicLinks,
+        private MessageShareBlock $messageShares,
         private LoggerInterface $logger,
     ) {
     }
@@ -54,6 +56,7 @@ final readonly class ModerationBlocks
             $this->chats->save($chat);
         }
         $this->revokeShares((string) $chatId, $operatorId);
+        $this->messageShares->closeForChat($chatId);
 
         return $this->remember(ModerationBlock::CONTENT_TYPE_CHAT, $chatId, $chat->getUserId(), $reportId, $operatorId);
     }
@@ -61,6 +64,7 @@ final readonly class ModerationBlocks
     public function blockFile(File $file, ?int $reportId, int $operatorId): ModerationBlock
     {
         $this->publicLinks->close($file);
+        $this->messageShares->closeForFile($file);
 
         return $this->remember(ModerationBlock::CONTENT_TYPE_FILE, (int) $file->getId(), $file->getUserId(), $reportId, $operatorId);
     }

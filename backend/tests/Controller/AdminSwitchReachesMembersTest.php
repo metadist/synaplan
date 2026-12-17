@@ -10,6 +10,8 @@ use App\Entity\SavedTask;
 use App\Entity\User;
 use App\Service\Admin\SystemConfig\DatabaseRow;
 use App\Service\Admin\SystemConfig\SystemConfigSchema;
+use App\Service\Chat\Loop\ChatRunScope;
+use App\Service\Chat\Loop\ChatRunToolbox;
 use App\Service\Iam\Policy\PolicyAllowList;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
@@ -48,9 +50,11 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
      * the switch is inverted). `off` / `on`: [status, subset of the JSON body;
      * a nested `[]` means an empty list, a top-level `[]` skips the body].
      * `runtime`: dotted path in GET /api/v1/config/runtime that carries the
-     * stored value. `needs`: switches that must be on for the probe to matter.
+     * stored value. `loop`: the tool a web chat turn of the member offers the
+     * model only while the switch allows it. `needs`: switches that must be
+     * on for the probe to matter.
      *
-     * @var array<string, array{request?: array{string, string, array<string, string>}, caller?: 'visitor', refuse?: string, off?: array{int, array<string, mixed>}, on?: array{int, array<string, mixed>}, runtime?: string, needs?: array<string, string>}>
+     * @var array<string, array{request?: array{string, string, array<string, string>}, caller?: 'visitor', refuse?: string, off?: array{int, array<string, mixed>}, on?: array{int, array<string, mixed>}, runtime?: string, loop?: string, needs?: array<string, string>}>
      */
     private const PROBES = [
         'SAVEDTASKS_ENABLED' => ['request' => ['GET', '/api/v1/saved-tasks', []], 'off' => [404, []], 'on' => [200, ['tasks' => []]], 'runtime' => 'features.savedTasks'],
@@ -59,15 +63,15 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
         'FEATURE_IAM_GROUPS_ENABLED' => ['request' => ['GET', '/api/v1/groups/mine', []], 'off' => [404, []], 'on' => [200, ['groups' => []]], 'runtime' => 'features.iamGroups'],
         'FEATURE_IAM_SHARING_ENABLED' => ['request' => ['GET', '/api/v1/me/shared?kind=conversation', []], 'off' => [404, []], 'on' => [200, ['items' => []]], 'runtime' => 'features.iamSharing', 'needs' => ['FEATURE_IAM_GROUPS_ENABLED' => 'true']],
         'FEATURE_IAM_USER_SEARCH_ENABLED' => ['request' => ['GET', '/api/v1/iam/subjects?q=ab', []], 'off' => [200, ['personScope' => 'shared-group']], 'on' => [200, ['personScope' => 'everyone']], 'needs' => ['FEATURE_IAM_GROUPS_ENABLED' => 'true', 'FEATURE_IAM_SHARING_ENABLED' => 'true']],
-        'FEATURE_MULTITASK_URL_FETCH_ENABLED' => ['request' => ['GET', '/api/v1/url-watches', []], 'off' => [404, []], 'on' => [200, ['watches' => []]]],
-        'FEATURE_TOOLS_REGISTRY_ENABLED' => ['request' => ['GET', '/api/v1/tools', []], 'off' => [404, ['success' => false]], 'on' => [200, ['success' => true]], 'runtime' => 'features.toolsRegistryEnabled'],
+        'FEATURE_MULTITASK_URL_FETCH_ENABLED' => ['request' => ['GET', '/api/v1/url-watches', []], 'off' => [404, []], 'on' => [200, ['watches' => []]], 'loop' => 'web_fetch'],
+        'FEATURE_TOOLS_REGISTRY_ENABLED' => ['request' => ['GET', '/api/v1/tools', []], 'off' => [404, ['success' => false]], 'on' => [200, ['success' => true]], 'runtime' => 'features.toolsRegistryEnabled', 'loop' => 'web_fetch'],
         'FEATURE_TOOLS_APPROVALS_ENABLED' => ['request' => ['GET', '/api/v1/approvals', []], 'off' => [404, ['success' => false]], 'on' => [200, ['approvals' => []]], 'runtime' => 'features.toolsApprovalsEnabled'],
         'FEATURE_TOOLS_CUSTOM_HTTP_ENABLED' => ['request' => ['GET', '/api/v1/tools/custom', []], 'off' => [404, ['success' => false]], 'on' => [200, ['tools' => []]], 'runtime' => 'features.toolsCustomHttpEnabled'],
         'FEATURE_TOOLS_HUB_ENABLED' => ['request' => ['GET', '/api/v1/hub/tools', []], 'off' => [404, ['success' => false]], 'on' => [200, ['tools' => []]], 'runtime' => 'features.toolsHubEnabled'],
         'FEATURE_DESKTOP_AGENT_ENABLED' => ['request' => ['GET', '/api/v1/desktop/devices', []], 'off' => [404, []], 'on' => [200, ['devices' => []]], 'runtime' => 'features.desktopAgentEnabled'],
         'FEATURE_PLATFORM_LINKS_ENABLED' => ['request' => ['GET', '/api/v1/me/platform-links', []], 'off' => [404, []], 'on' => [200, ['links' => []]], 'runtime' => 'features.platformLinksEnabled'],
         'FEATURE_WORKFLOWS_BUILDER_ENABLED' => ['request' => ['PATCH', '/api/v1/saved-tasks/{task}', ['triggerType' => 'webhook']], 'off' => [400, ['error' => 'Letting another system start this is turned off']], 'on' => [200, ['task' => ['triggerType' => 'webhook']]], 'runtime' => 'features.workflowsBuilderEnabled'],
-        'FEATURE_DOCUMENT_TOOLS_ENABLED' => ['runtime' => 'features.documentToolsEnabled'],
+        'FEATURE_DOCUMENT_TOOLS_ENABLED' => ['runtime' => 'features.documentToolsEnabled', 'loop' => 'edit_document'],
         'CHAT_EXPORT_ENABLED' => ['request' => ['GET', '/api/v1/chats/{chat}/export?format=json', []], 'off' => [403, []], 'on' => [200, []], 'runtime' => 'chatActions.export'],
         'CHAT_SHARE_ENABLED' => ['request' => ['POST', '/api/v1/chats/{chat}/share', ['enable' => 'true']], 'off' => [403, []], 'on' => [200, ['success' => true]], 'runtime' => 'chatActions.share'],
         'MCP_CLIENT_ENABLED' => ['request' => ['GET', '/api/v1/apps/notion', []], 'off' => [404, []], 'on' => [200, ['status' => 'not_connected']], 'needs' => ['MCP_OAUTH_CONNECTORS_ENABLED' => 'true']],
@@ -106,15 +110,26 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
         'COMPUTE_EGRESS_REQUIRES_APPROVAL' => 'Takes effect inside a code run only.',
     ];
 
-    private const TURN_PLAN_ONLY = 'Decides which steps the planner may use inside a chat turn; it has no admin field and no route of its own. FeatureFlagChainTest covers how it resolves.';
+    private const TURN_PLAN_ONLY = 'Decides which steps the planner may use inside a chat turn; the chat loop does not read it, and it has no admin field and no route of its own. FeatureFlagChainTest covers how it resolves.';
+
+    private const GROUP_DECIDES_LOOP = 'No admin field to beat; testAGroupPolicyDecidesWhatTheChatLoopOffers covers the group.';
+
+    /**
+     * Group policy keys without an admin field that decide a tool of the
+     * member's web chat: policy key => the tool.
+     */
+    private const GROUP_ONLY_LOOP = [
+        'MULTITASK.EMAIL_SEARCH_ENABLED' => 'search_mail',
+        'MULTITASK.MCP_ACTION_ENABLED' => 'save_to_notion',
+    ];
 
     /** Group policy keys without a member probe of their own. */
     private const NO_GROUP_PROBE = [
         'MULTITASK.ROUTING_ENABLED' => 'Its admin switch has no member probe either; see NO_MEMBER_PROBE.',
         'MULTITASK.PARALLEL_ENABLED' => self::TURN_PLAN_ONLY,
-        'MULTITASK.MCP_FETCH_ENABLED' => self::TURN_PLAN_ONLY,
-        'MULTITASK.MCP_ACTION_ENABLED' => self::TURN_PLAN_ONLY,
-        'MULTITASK.EMAIL_SEARCH_ENABLED' => self::TURN_PLAN_ONLY,
+        'MULTITASK.MCP_FETCH_ENABLED' => 'No admin field to beat; FeatureFlagChainTest covers how it resolves, McpToolPermissionsEnforcedTest what it stops on each path.',
+        'MULTITASK.MCP_ACTION_ENABLED' => self::GROUP_DECIDES_LOOP,
+        'MULTITASK.EMAIL_SEARCH_ENABLED' => self::GROUP_DECIDES_LOOP,
         'MULTITASK.RESEARCH_ENABLED' => self::TURN_PLAN_ONLY,
         'AGENTS.PUBLISH_REVIEW' => 'A group-only policy with no instance switch to beat; FeatureFlagChainTest covers how it resolves.',
     ];
@@ -242,8 +257,40 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
     }
 
     /**
-     * @param array{request?: array{string, string, array<string, string>}, caller?: 'visitor', runtime?: string} $probe
-     * @param array{int, array<string, mixed>}|null                                                               $expected
+     * @return iterable<string, array{string, string}>
+     */
+    public static function groupOnlyLoopSwitches(): iterable
+    {
+        foreach (self::GROUP_ONLY_LOOP as $key => $tool) {
+            yield $key => [$key, $tool];
+        }
+    }
+
+    /**
+     * Searching mail and saving to Notion have no admin field, only a row a
+     * group policy sets: the member's web chat offers the tool exactly while
+     * their group allows it.
+     */
+    #[DataProvider('groupOnlyLoopSwitches')]
+    public function testAGroupPolicyDecidesWhatTheChatLoopOffers(string $policyKey, string $tool): void
+    {
+        $this->admin = $this->createUser('ADMIN');
+        $this->member = $this->createUser('PRO');
+        $chatId = $this->createChat($this->member);
+        $this->save('FEATURE_IAM_GROUPS_ENABLED', 'true');
+        $this->save('FEATURE_IAM_GROUP_POLICIES_ENABLED', 'true');
+        $groupId = $this->createGroupWith($this->member);
+
+        foreach (['true', 'false', 'true'] as $group) {
+            $this->setGroupPolicy($groupId, $policyKey, $group);
+            $offered = $this->loopTools($chatId);
+            self::assertSame('true' === $group, \in_array($tool, $offered, true), sprintf('%s: group=%s: the chat loop offers %s', $policyKey, $group, implode(', ', $offered)));
+        }
+    }
+
+    /**
+     * @param array{request?: array{string, string, array<string, string>}, caller?: 'visitor', refuse?: string, runtime?: string, loop?: string} $probe
+     * @param array{int, array<string, mixed>}|null                                                                                               $expected
      */
     private function assertCallerSees(string $label, array $probe, string $stored, ?array $expected, int $chatId, int $taskId): void
     {
@@ -259,6 +306,27 @@ final class AdminSwitchReachesMembersTest extends WebTestCase
             $runtime = $this->runtimeValue($probe['runtime'], $visitor);
             self::assertSame('true' === $stored, $runtime, sprintf('%s: runtime config %s is %s', $label, $probe['runtime'], json_encode($runtime)));
         }
+
+        if (isset($probe['loop'])) {
+            $offered = $this->loopTools($chatId);
+            $allowed = ($probe['refuse'] ?? 'false') !== $stored;
+            self::assertSame($allowed, \in_array($probe['loop'], $offered, true), sprintf('%s: the chat loop offers %s', $label, implode(', ', $offered)));
+        }
+    }
+
+    /**
+     * The tools a web chat turn of the member offers the model, the way the
+     * loop asks for them at the start of each step.
+     *
+     * @return list<string>
+     */
+    private function loopTools(int $chatId): array
+    {
+        $chat = static::getContainer()->get('doctrine')->getManager()->find(Chat::class, $chatId);
+        self::assertInstanceOf(Chat::class, $chat);
+        $declarations = static::getContainer()->get(ChatRunToolbox::class)->declarations(new ChatRunScope($this->member, $chat, null));
+
+        return array_values(array_map(static fn (array $d): string => (string) ($d['function']['name'] ?? $d['name'] ?? ''), $declarations));
     }
 
     /**

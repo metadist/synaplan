@@ -211,6 +211,25 @@ final class FileTypes
     }
 
     /**
+     * The document extension a web server's `Content-Type` names, such as
+     * `pdf` for `application/pdf; charset=binary`. Null for any other type.
+     */
+    public static function researchExtensionForMime(?string $contentType): ?string
+    {
+        $mime = strtolower(trim(explode(';', (string) $contentType)[0]));
+        if ('' === $mime) {
+            return null;
+        }
+        foreach (self::keysWhere(static fn (array $row): bool => true === ($row['research'] ?? false)) as $extension) {
+            if ($mime === self::mime($extension)) {
+                return $extension;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @return 'image'|'video'|null
      */
     public static function previewKind(string $extension): ?string

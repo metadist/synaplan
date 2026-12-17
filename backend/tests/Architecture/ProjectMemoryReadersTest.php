@@ -58,6 +58,8 @@ final class ProjectMemoryReadersTest extends TestCase
         'src/Service/Message/Chat/ChatTurnContextLoader.php' => 'src/Service/Memory/ChatMemoryContextLoader.php',
         'src/Service/Digest/DigestSearchService.php' => 'src/Service/Digest/DigestSearchService.php',
         'src/Repository/OtherChatTailRepository.php' => 'src/Repository/OtherChatTailRepository.php',
+        // Badge reload: digests hold no project message; a message without one resolves under the tail's rules.
+        'src/Service/Digest/MessageReferenceLookup.php' => 'src/Repository/OtherChatTailRepository.php',
         // Write path of a turn: every extraction is built in one place and checked again by the worker.
         'src/Service/Memory/PendingMemoryExtraction.php' => 'src/Service/Memory/PendingMemoryExtraction.php',
         'src/Service/Message/Handler/ChatHandler.php' => 'src/Service/Memory/PendingMemoryExtraction.php',

@@ -36,6 +36,7 @@ final readonly class ChatRunSends
     public function declarations(ChatRunScope $scope): array
     {
         $platform = $this->platform->declaration($scope);
+        $notion = $this->notion->declaration($scope);
 
         return [
             $this->folders->declaration($scope),
@@ -43,7 +44,7 @@ final readonly class ChatRunSends
             $this->mail->declaration($scope),
             $this->shareLink->declaration(),
             ...(null === $platform ? [] : [$platform]),
-            $this->notion->declaration($scope),
+            ...(null === $notion ? [] : [$notion]),
         ];
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Message\Handler\Media;
 
 use App\Entity\Message;
+use App\Service\Destination\RequestedFolderDelivery;
 use App\Service\Media\MediaJob;
 use App\Service\Media\MediaJobConfig;
 use App\Service\Media\MediaJobDispatcher;
@@ -14,6 +15,7 @@ use App\Service\Message\Handler\Media\MediaJobDetach;
 use App\Service\Message\Handler\Media\MediaModel;
 use App\Service\Message\Handler\Media\MediaReferences;
 use App\Service\Message\Handler\Media\MediaTurnRequest;
+use App\Service\Message\Handler\Media\UnsavedMediaNote;
 use App\Service\Message\Handler\MediaErrorMessageBuilder;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -64,6 +66,27 @@ final class MediaJobDetachTest extends TestCase
         self::assertSame(['job_id' => 'job-1', 'type' => 'image', 'state' => 'running'], $answer['metadata']['media_job']);
     }
 
+    public function testASingleRenderSaysAtOnceThatTheNamedCloudTakesNoFiles(): void
+    {
+        $note = 'Das Bild wurde nicht gespeichert: Es ist kein Nextcloud-Ordner verbunden. Unter Apps kannst du einen verbinden.';
+
+        $answer = $this->detacher(missing: 'nextcloud')->detach(MediaJob::TYPE_IMAGE, $this->request(classification: ['language' => 'de']), [], null, $this->stream(...), null);
+
+        self::assertSame(['create', 'dispatch', 'stream '.$note], array_map(static fn (array $entry): string => $entry[0], $this->log));
+        self::assertSame($note, $this->log[0][1]['options'][MediaJob::OPT_FOLDER_NOTE] ?? null);
+        self::assertSame($note, $answer['metadata']['folder_delivery'] ?? null);
+    }
+
+    public function testAPlanStepAndAChatRunLeaveTheNoteToThemselves(): void
+    {
+        $this->detacher(missing: 'nextcloud')->detach(MediaJob::TYPE_IMAGE, $this->request(options: ['node_id' => 'n1']), [], null, $this->stream(...), null);
+        $this->detacher(missing: 'nextcloud')->detach(MediaJob::TYPE_IMAGE, $this->request(options: [MediaJob::OPT_CHAT_RUN => ['run' => 'run-1', 'message' => 1002]]), [], null, $this->stream(...), null);
+
+        self::assertSame(['stream __IMAGE_GENERATING__', 'stream __IMAGE_GENERATING__'], [$this->log[2][0], $this->log[5][0]]);
+        self::assertArrayNotHasKey(MediaJob::OPT_FOLDER_NOTE, $this->log[0][1]['options']);
+        self::assertArrayNotHasKey(MediaJob::OPT_FOLDER_NOTE, $this->log[3][1]['options']);
+    }
+
     public function testVideoAndSpeechJobsBillSecondsAndCharacters(): void
     {
         $this->detacher()->detach(MediaJob::TYPE_VIDEO, $this->request(classification: ['duration' => 6]), [], null, $this->stream(...), null);
@@ -94,7 +117,7 @@ final class MediaJobDetachTest extends TestCase
         $this->log[] = ['stream '.$text];
     }
 
-    private function detacher(int $active = 0, bool $delivered = true, bool $async = true): MediaJobDetach
+    private function detacher(int $active = 0, bool $delivered = true, bool $async = true, ?string $missing = null): MediaJobDetach
     {
         $config = $this->createStub(MediaJobConfig::class);
         $config->method('isAsyncJobsEnabled')->willReturn($async);
@@ -122,7 +145,10 @@ final class MediaJobDetachTest extends TestCase
             $this->log[] = ['sync'];
         });
 
-        return new MediaJobDetach($config, $jobs, $dispatcher, $sync, new MediaErrorMessageBuilder(), new NullLogger());
+        $folders = $this->createStub(RequestedFolderDelivery::class);
+        $folders->method('missingFolderFor')->willReturn($missing);
+
+        return new MediaJobDetach($config, $jobs, $dispatcher, $sync, new MediaErrorMessageBuilder(), new NullLogger(), new UnsavedMediaNote($folders));
     }
 
     /**

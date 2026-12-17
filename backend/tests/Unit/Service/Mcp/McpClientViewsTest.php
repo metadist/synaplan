@@ -323,7 +323,7 @@ final class McpClientViewsTest extends TestCase
             return array_shift($responses) ?? new MockResponse('', ['http_code' => 202]);
         };
         $configRepo = $this->createStub(ConfigRepository::class);
-        $configRepo->method('getValue')->willReturn(null);
+        $configRepo->method('getValue')->willReturnCallback(static fn (int $userId, string $group, string $key): ?string => McpClientConfig::KEY_CLIENT_ENABLED === $key ? '1' : null);
 
         return new McpClient(
             new MockHttpClient($factory),

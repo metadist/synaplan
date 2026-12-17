@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Service\Usage;
 
+use App\AI\Pipeline\AiCall;
+use App\AI\Stream\StreamTextCapture;
 use App\Repository\ModelRepository;
 use App\Repository\UserRepository;
+use App\Service\Exception\StreamCancelledException;
 use App\Service\RateLimitService;
 use Psr\Log\LoggerInterface;
 
@@ -41,6 +44,9 @@ final readonly class AiChatUsageMeter
 
     public const USAGE_AGENT_VERSION_ID = 'usage_agent_version_id';
 
+    /** Response key: milliseconds the pipeline measured for the provider call. */
+    public const LATENCY_MS = 'latency_ms';
+
     public function __construct(
         private RateLimitService $rateLimitService,
         private UserRepository $users,
@@ -50,12 +56,69 @@ final readonly class AiChatUsageMeter
     }
 
     /**
-     * @param array<string, mixed> $response provider, model, usage, content
+     * @param array<string, mixed> $response provider, model, usage, content, latency_ms
      * @param list<mixed>          $messages
      * @param array<string, mixed> $options
      * @param array<string, mixed> $context  attribution from {@see claim()}, already off the provider options
      */
     public function record(?int $userId, array $response, array $messages, array $options, array $context = []): ?RecordedUsage
+    {
+        return $this->write($userId, $response, $messages, $options, $context, []);
+    }
+
+    /**
+     * A stream the person stopped still cost the provider the prompt and every
+     * token streamed until then (#1146). The provider reports its usage with
+     * the last chunk, which a stopped stream never gets, so the row is
+     * estimated from the prompt that was sent, its tool definitions included,
+     * and the text that streamed, reasoning included, at the catalog price of
+     * the model that streamed. Any other failure ends here unbilled, as before.
+     *
+     * The caller rethrows the Stop right after this. A failing write is only
+     * logged, so it never turns the Stop into an error.
+     *
+     * @param array<string, mixed> $context attribution from {@see claim()}
+     */
+    public function recordStopped(\Throwable $reason, AiCall $call, StreamTextCapture $streamed, array $context): ?RecordedUsage
+    {
+        if (!$reason instanceof StreamCancelledException) {
+            return null;
+        }
+
+        $answer = $streamed->text();
+        $reasoning = $streamed->reasoning();
+        $prompt = $call->payload->messages;
+        if ([] !== $call->options->tools) {
+            $prompt[] = ['role' => 'system', 'content' => (string) json_encode($call->options->tools)];
+        }
+
+        try {
+            return $this->write($call->context->userId, [
+                'provider' => $call->provider,
+                'model' => (string) $call->model,
+                'content' => '' === $reasoning ? $answer : $reasoning."\n".$answer,
+                'usage' => [],
+            ], $prompt, ['model_id' => $call->options->modelId], $context, ['status' => 'cancelled']);
+        } catch (\Throwable $e) {
+            $this->logger->warning('AiChatUsageMeter: failed to record a stopped stream', [
+                'user_id' => $call->context->userId,
+                'provider' => $call->provider,
+                'model' => $call->model,
+                'error' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $response
+     * @param list<mixed>          $messages
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $context
+     * @param array<string, mixed> $extra    stored on the row as it is
+     */
+    private function write(?int $userId, array $response, array $messages, array $options, array $context, array $extra): ?RecordedUsage
     {
         if (true === ($options[self::CALLER_METERS] ?? false) || true === ($context[self::CALLER_METERS] ?? false)) {
             return null;
@@ -88,12 +151,14 @@ final readonly class AiChatUsageMeter
             'source' => self::sourceOf($context),
             'input_text' => self::textOf($messages),
             'response_text' => is_string($response['content'] ?? null) ? $response['content'] : '',
+            'latency' => is_int($response[self::LATENCY_MS] ?? null) ? max(0, $response[self::LATENCY_MS]) : 0,
         ];
         foreach (['chat_id', 'agentId', 'agentVersionId'] as $key) {
             if (isset($context[$key])) {
                 $metadata[$key] = $context[$key];
             }
         }
+        $metadata += $extra;
 
         try {
             return LegacyUsageWriter::record($this->rateLimitService, $user, self::ACTION, $metadata);
@@ -198,6 +263,15 @@ final readonly class AiChatUsageMeter
             $content = $message['content'] ?? null;
             if (is_string($content) && '' !== $content) {
                 $parts[] = $content;
+
+                continue;
+            }
+            // A message with an attachment carries its text, and on some
+            // providers the system prompt, in text parts.
+            foreach (is_array($content) ? $content : [] as $part) {
+                if (is_array($part) && 'text' === ($part['type'] ?? null) && is_string($part['text'] ?? null) && '' !== $part['text']) {
+                    $parts[] = $part['text'];
+                }
             }
         }
 

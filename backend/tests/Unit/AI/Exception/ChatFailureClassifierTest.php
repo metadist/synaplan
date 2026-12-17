@@ -140,4 +140,15 @@ final class ChatFailureClassifierTest extends TestCase
 
         self::assertSame(ChatFailureReason::SchemaMismatch, $this->classifier->classify($wrapped));
     }
+
+    public function testAZeroStatusInTheContextLeavesTheDecisionToTheWrappedException(): void
+    {
+        $response = self::createStub(\Psr\Http\Message\ResponseInterface::class);
+        $response->method('getStatusCode')->willReturn(503);
+        $previous = new \OpenAI\Exceptions\ServerException($response);
+
+        $wrapped = new ProviderException('OpenAI chat error: Server error', 'openai', ['status_code' => 0, 'stage' => 'chat'], 0, $previous);
+
+        self::assertSame(ChatFailureReason::UpstreamUnavailable, $this->classifier->classify($wrapped));
+    }
 }

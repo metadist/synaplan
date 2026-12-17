@@ -85,6 +85,20 @@ final class GeneratedFileRegistrarTest extends TestCase
         self::assertSame('image_2026-12-16_10-11-12_2.png', $second->getFileName());
     }
 
+    public function testTheModelIsOnTheRowBeforeItIsStoredSoTheMarkSignsWithIt(): void
+    {
+        file_put_contents($this->uploadDir.'/pic.png', 'png');
+        $this->files->expects(self::once())->method('save')->willReturnCallback(static function (File $file): void {
+            self::assertSame('openai gpt-image-1', $file->getGeneratedModel(), 'the AI mark reads the model when the row is stored');
+        });
+
+        $file = $this->registrar()->register(1, 'pic.png', 'image', 5, 'openai', model: 'openai gpt-image-1');
+
+        self::assertNotNull($file);
+        self::assertSame('openai', $file->getProvider());
+        self::assertNull($this->registrar()->register(1, null, 'image', model: 'x'));
+    }
+
     public function testFallsBackToExtensionWhenTypeEmpty(): void
     {
         file_put_contents($this->uploadDir.'/pic.png', 'png');

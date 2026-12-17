@@ -239,7 +239,8 @@ means. If your installation has paying users, read this before you update.
 - **Markup.** The default drops from 10 % to 2.5 %. If you relied on 10 %,
   set `CONFIG_BILLING_MARKUP_PERCENT=10` before the update. An installation
   that sets no variables stores `10` in the setting `BILLING.MARKUP_PERCENT`
-  instead. A value that is already stored is kept.
+  itself instead; the update stores no value. A value that is already stored
+  is kept.
 - **App stores.** `IAP_PRODUCT_PRO` now grants Legacy Pro, and the app lists
   Legacy Pro while it is set. The seats have no store product, so the app
   does not list them.

@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Service\Context\CondensedText;
 use App\Service\Context\ContextCondenser;
 use App\Service\File\FileHelper;
+use App\Service\Research\LinkReader;
 use App\Service\Research\UrlContentResult;
 use App\Service\Research\UrlContentService;
 use App\Service\Tool\Execution\ToolLimits;
@@ -18,20 +19,20 @@ use Psr\Log\LoggerInterface;
  * Anthropic's `web_fetch_*` server tool.
  *
  * The name matches the server tool, so a client that asked for `web_fetch`
- * still sees a page. Addresses {@see UrlContentService} refuses (private
+ * still sees a page, and a PDF or Office file is read as its text
+ * ({@see LinkReader}). Addresses {@see UrlContentService} refuses (private
  * networks, link-local, metadata hosts) come back as an error tool result
  * and are never requested twice.
+ *
+ * A page comes whole when it fits the room of the message's page budget
+ * ({@see WebFetchBudget::textChars()}): a share of the answering model's
+ * window and of what is left of the budget, at least
+ * {@see ToolLimits::RESULT_CHARS}. A longer page is cut to that room by its
+ * own words, so no later clamp cuts it in the middle of a sentence.
  */
 final readonly class WebFetchTool
 {
     public const NAME = 'web_fetch';
-
-    /**
-     * Same ceiling {@see ToolLimits::clamp()} applies to every tool
-     * result. Longer pages are condensed to this size first, so the clamp
-     * does not cut a page in the middle of a sentence.
-     */
-    public const RESULT_CHAR_BUDGET = ToolLimits::RESULT_CHARS;
 
     /** The first line of a page that did not fit whole. The longer of the two sets the room it takes. */
     public const CUT_BY_FOCUS = '[Long page: the passages that match your focus follow word for word, the rest is left out. Read it again with another focus for other parts.]';
@@ -43,8 +44,15 @@ final readonly class WebFetchTool
 
     public const PAGE_LIMIT_MESSAGE = 'Page limit for this message reached. Answer from the pages you already read.';
 
+    /**
+     * The reader returns all the text of the page (its own response limit
+     * still applies), so the focus picks from the whole page and a page that
+     * fits its room is whole, not the first part of it.
+     */
+    private const WHOLE_PAGE = \PHP_INT_MAX;
+
     public function __construct(
-        private UrlContentService $pages,
+        private LinkReader $links,
         private ContextCondenser $condenser,
         private LoggerInterface $logger,
     ) {
@@ -57,7 +65,7 @@ final readonly class WebFetchTool
     {
         return [
             'name' => self::NAME,
-            'description' => 'Read one public web page and return its text, word for word. Use it when a search result is not enough and the answer depends on what that page says. A long page does not fit whole: say in `focus` what you are looking for and the passages that match it are returned. Cite the URL you read.',
+            'description' => 'Read one public web page and return its text, word for word, the whole page as far as it fits. Use it when a search result is not enough and the answer depends on what that page says. A page too long to fit whole: say in `focus` what you are looking for and the passages that match it are returned. Cite the URL you read.',
             'input_schema' => [
                 'type' => 'object',
                 'properties' => [
@@ -96,7 +104,7 @@ final readonly class WebFetchTool
         }
 
         try {
-            $page = $this->pages->fetchForReading($url);
+            $page = $this->links->read($url, self::WHOLE_PAGE, $user->getId());
         } catch (\Throwable $e) {
             $this->logger->warning('WebFetchTool: read failed', [
                 'url' => FileHelper::redactUrlForLogging($url),
@@ -111,31 +119,35 @@ final readonly class WebFetchTool
         }
 
         $focus = \is_string($input['focus'] ?? null) ? trim($input['focus']) : '';
-        $text = $this->fit($page->extractedText, mb_substr($focus, 0, self::FOCUS_CHARS));
-        $title = '' !== $page->title ? $page->title : $page->finalHostname();
-        $shown = $page->finalUrl ?? $url;
+        // One line each: a line break in a page's title could add a "URL: …" line of its own to the head.
+        $title = trim(str_replace(["\r\n", "\r", "\n"], ' ', '' !== $page->title ? $page->title : $page->finalHostname()));
+        $shown = trim(str_replace(["\r\n", "\r", "\n"], ' ', $page->finalUrl ?? $url));
+        $head = "Title: {$title}\nURL: {$shown}\n\n";
+        $text = $this->fit($page->extractedText, mb_substr($focus, 0, self::FOCUS_CHARS), $budget->textChars() - mb_strlen($head));
 
         return [
-            'text' => "Title: {$title}\nURL: {$shown}\n\n{$text}",
+            'text' => $head.$text,
             'isError' => false,
             'url' => FileHelper::redactUrlForLogging($shown),
         ];
     }
 
     /**
-     * A page over the budget reaches the model as its own words, never as
+     * A page over its room reaches the model as its own words, never as
      * another model's summary: the passages that match the focus, or the
      * start and the end of the page when no focus was given. A first line
      * says that parts were left out, and says so when nothing matched the
      * focus: the model must not take the start of the page for the match.
+     *
+     * @param int $room characters the page text may take, its title and URL lines already counted
      */
-    private function fit(string $text, string $focus): string
+    private function fit(string $text, string $focus, int $room): string
     {
-        if (mb_strlen($text) <= self::RESULT_CHAR_BUDGET) {
+        if (mb_strlen($text) <= $room) {
             return $text;
         }
         // Room for the first line: the longest of the three notes.
-        $budget = self::RESULT_CHAR_BUDGET - mb_strlen(self::CUT_NO_MATCH);
+        $budget = max(0, $room - mb_strlen(self::CUT_NO_MATCH) - 2);
         if ('' === $focus) {
             return self::CUT_PLAIN."\n\n".$this->condenser->trimmed($text, $budget)->text;
         }
@@ -170,6 +182,8 @@ final readonly class WebFetchTool
             'login_wall' => 'The page needs a login, so its content could not be read.',
             'bot_blocked' => 'The site refused automated access, so its content could not be read.',
             'unsupported_content' => 'The page is not HTML or text, so it could not be read.',
+            'unreadable' => 'The document has no text that could be extracted. It may be a scan.',
+            'too_large' => 'The file is larger than Synaplan reads, so it was not opened.',
             'no_text' => 'The page has no readable text. It may only render in a browser.',
             'redirect_loop', 'bad_redirect' => 'The page redirects in a loop or to nowhere, so it could not be read.',
             default => preg_match('/^HTTP \d{3}$/', (string) $page->error)

@@ -1244,6 +1244,16 @@
                 "tab": "auth",
                 "type": "boolean"
             },
+            "HETZNER_API_KEY": {
+                "default": "",
+                "description": "Hetzner Inference token (starts with hit_) — open models hosted by Hetzner in Germany and Finland; Hetzner keeps no prompts. Create it in the Hetzner Console under your project → Inference. 100 requests per minute per model; each token has a monthly spending cap (default €10).",
+                "managedBy": "ai-infrastructure",
+                "section": "cloud",
+                "sensitive": true,
+                "source": "database",
+                "tab": "ai",
+                "type": "password"
+            },
             "HIGGSFIELD_API_KEY": {
                 "default": "",
                 "description": "Higgsfield API key — Soul/Reve images, DoP and Kling video. Both halves are required",
@@ -2292,6 +2302,7 @@
                             "LLMTR_API_KEY",
                             "TENSORX_API_KEY",
                             "OPENROUTER_API_KEY",
+                            "HETZNER_API_KEY",
                             "GOOGLE_VERTEX_ACCESS_TOKEN"
                         ],
                         "id": "cloud",
@@ -3602,6 +3613,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "true"
+            },
+            "HETZNER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
             },
             "HIGGSFIELD_API_KEY": {
                 "isMasked": false,
@@ -4962,6 +4979,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "true"
+            },
+            "HETZNER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
             },
             "HIGGSFIELD_API_KEY": {
                 "isMasked": false,
@@ -6944,6 +6967,16 @@
                 "tab": "auth",
                 "type": "boolean"
             },
+            "HETZNER_API_KEY": {
+                "default": "",
+                "description": "Hetzner Inference token (starts with hit_) — open models hosted by Hetzner in Germany and Finland; Hetzner keeps no prompts. Create it in the Hetzner Console under your project → Inference. 100 requests per minute per model; each token has a monthly spending cap (default €10).",
+                "managedBy": "ai-infrastructure",
+                "section": "cloud",
+                "sensitive": true,
+                "source": "database",
+                "tab": "ai",
+                "type": "password"
+            },
             "HIGGSFIELD_API_KEY": {
                 "default": "",
                 "description": "Higgsfield API key — Soul/Reve images, DoP and Kling video. Both halves are required",
@@ -7992,6 +8025,7 @@
                             "LLMTR_API_KEY",
                             "TENSORX_API_KEY",
                             "OPENROUTER_API_KEY",
+                            "HETZNER_API_KEY",
                             "GOOGLE_VERTEX_ACCESS_TOKEN"
                         ],
                         "id": "cloud",
@@ -9407,6 +9441,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "HETZNER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "HIGGSFIELD_API_KEY": {
                 "isMasked": false,
                 "isSet": false,
@@ -10670,6 +10710,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "true"
+            },
+            "HETZNER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
             },
             "HIGGSFIELD_API_KEY": {
                 "isMasked": true,
@@ -11952,6 +11998,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "true"
+            },
+            "HETZNER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
             },
             "HIGGSFIELD_API_KEY": {
                 "isMasked": false,
@@ -13301,6 +13353,12 @@
                 "locked": false,
                 "value": "false"
             },
+            "HETZNER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
+            },
             "HIGGSFIELD_API_KEY": {
                 "isMasked": false,
                 "isSet": false,
@@ -14648,6 +14706,12 @@
                 "isSet": true,
                 "locked": false,
                 "value": "false"
+            },
+            "HETZNER_API_KEY": {
+                "isMasked": false,
+                "isSet": false,
+                "keySource": "none",
+                "value": ""
             },
             "HIGGSFIELD_API_KEY": {
                 "isMasked": false,

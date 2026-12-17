@@ -1,7 +1,4 @@
 [
-    "api_approvals_approve",
-    "api_approvals_reject",
-    "api_approvals_show",
     "api_apps_notion_watches_delete",
     "api_apps_notion_watches_update",
     "api_channel_notice_get",

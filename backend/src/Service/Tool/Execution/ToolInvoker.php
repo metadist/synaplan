@@ -58,7 +58,7 @@ final readonly class ToolInvoker
         $execution = $this->executorFor($tool)->execute($tool, $invocation);
         $outcome = new ToolOutcome(
             $execution->isError ? ToolOutcomeKind::Failed : ToolOutcomeKind::Done,
-            ToolLimits::clamp($execution->text),
+            ToolLimits::clampTo($execution->text, $execution->roomChars),
             $this->grantedApprovalId($invocation),
             $execution->document,
             0,

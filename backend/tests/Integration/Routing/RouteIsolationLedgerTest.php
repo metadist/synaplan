@@ -34,7 +34,7 @@ final class RouteIsolationLedgerTest extends KernelTestCase
     private const PENDING = __DIR__.'/routeIsolationPendingBaseline.json';
 
     /** How many routes the pending list may hold. Lower it when the list shrinks; never raise it. */
-    private const PENDING_CEILING = 179;
+    private const PENDING_CEILING = 176;
 
     /** @var list<class-string<RouteAccessProbe>> */
     private const PROBES = [

@@ -33,7 +33,10 @@ final readonly class VisionUsageMeter
     ) {
     }
 
-    public function record(?int $userId, string $provider, string $model, ?int $modelId, string $prompt, VisionReply $reply): ?RecordedUsage
+    /**
+     * @param int $latencyMs what the pipeline measured for the provider call
+     */
+    public function record(?int $userId, string $provider, string $model, ?int $modelId, string $prompt, VisionReply $reply, int $latencyMs = 0): ?RecordedUsage
     {
         if (null === $userId || $userId <= 0) {
             return null;
@@ -51,7 +54,7 @@ final readonly class VisionUsageMeter
                 $this->rateLimitService,
                 $user,
                 AiAction::Vision->value,
-                AiUsageSpecBuilder::visionMetadata($provider, $model, $modelId, $prompt, $reply),
+                AiUsageSpecBuilder::visionMetadata($provider, $model, $modelId, $prompt, $reply) + ['latency' => max(0, $latencyMs)],
             );
         } catch (\Throwable $e) {
             $this->logger->warning('VisionUsageMeter: failed to record vision usage (non-fatal)', [

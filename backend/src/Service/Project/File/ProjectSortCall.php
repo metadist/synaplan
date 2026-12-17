@@ -111,9 +111,6 @@ final readonly class ProjectSortCall
     }
 
     /**
-     * A model follows "French" more reliably than "fr".
-     */
-    /**
      * The person's language is a fallback: the files decide the project's
      * language (G33 finding 7, owner 2026-12-09).
      */
@@ -122,6 +119,9 @@ final readonly class ProjectSortCall
         return "Person's language, only when no file shows one: ".self::languageName($locale)."\n";
     }
 
+    /**
+     * A model follows "French" more reliably than "fr".
+     */
     public static function languageName(string $locale): string
     {
         $name = class_exists(\Locale::class) ? \Locale::getDisplayLanguage($locale, 'en') : '';

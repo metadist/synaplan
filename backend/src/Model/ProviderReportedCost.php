@@ -19,6 +19,10 @@ use App\DTO\CostResult;
  * The price snapshot records which of the two was billed (`cost_source`) and,
  * for a reported amount, what the catalog price would have been
  * (`catalog_cost`).
+ *
+ * A fee the installation pays on the provider's price ({@see FeeOnProviderCost})
+ * is in the estimate already. The reported amount gets the same fee, and the
+ * snapshot keeps the amount as reported (`reported_cost`) beside the cost.
  */
 final class ProviderReportedCost
 {
@@ -53,18 +57,22 @@ final class ProviderReportedCost
         // The provider names one amount. Input and output keep the shares the
         // catalog price gives them, so the per-direction figures still add up.
         $inputShare = $estimated > 0 ? (float) $estimate->inputCost / $estimated : 0.0;
-        $inputCost = $reported * $inputShare;
+        // The fee the estimate carries is paid on the reported amount as well.
+        $feePercent = FeeOnProviderCost::percentOf($estimate);
+        $cost = $reported * (1.0 + $feePercent / 100.0);
+        $inputCost = $cost * $inputShare;
 
         return new CostResult(
-            totalCost: number_format((float) $reported, 6, '.', ''),
+            totalCost: number_format($cost, 6, '.', ''),
             inputCost: number_format($inputCost, 6, '.', ''),
-            outputCost: number_format($reported - $inputCost, 6, '.', ''),
+            outputCost: number_format($cost - $inputCost, 6, '.', ''),
             cacheSavings: '0.000000',
             priceSnapshot: [
                 ...$estimate->priceSnapshot,
                 'price_known' => true,
                 'cost_source' => self::SOURCE_PROVIDER,
                 'catalog_cost' => $estimate->totalCost,
+                ...($feePercent > 0.0 ? ['reported_cost' => number_format((float) $reported, 6, '.', '')] : []),
             ],
             billedInputTokens: $estimate->billedInputTokens,
         );

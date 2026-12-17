@@ -99,33 +99,31 @@ nothing below without asking which step comes first.
 
 **Next, in this order** (ask the owner before each of the first two)
 
-1. **PJ79 part 2: the loop is on for everyone.** The migration, its test
-   and the `LOOP_ENABLED` entry for `docs/CONFIGURATION.md` exist only on
-   the local branch `feat/pj79-loop-on-for-everyone` (commit `1e8babd4b`)
-   of the worktree `projects-shared-chats-7699c2`. It is not pushed and
-   sits on an old base. Write it again on a branch off `main`: an
-   `UPDATE` that sets `LOOP / ENABLED` (owner 0) to 1 whatever it held, an
-   `INSERT` where the row is missing, raw idempotent SQL, a test under
-   `backend/tests/Migration/` with the cases 0, `admins`, 1, no row, and
-   "the environment still wins". Pick a version number after the newest
-   file in `backend/migrations/`. The owner said yes to preparing it on
-   2026-12-16; ask again before it is merged. In its CI every chat test
-   runs on the loop for the first time: expect red there and fix it on
-   that branch. Production runs `LOOP_ENABLED=admins` in the environment,
-   so the migration changes nothing there until the variable is removed
-   or set to 1.
+1. **PJ79 part 2: the loop is on for everyone.** Merged on 2026-12-16
+   (#3807): the migration `Version20261216150000`, a seeder for the loop
+   row and one for the two project rows. Production runs
+   `LOOP_ENABLED=admins` in the environment, so nothing changes there
+   until the release is rolled out and the variable is removed after it
+   (removing it before the rollout switches the loop off for everyone).
 2. **PJ79 part 3**, one release later and only after another yes: remove
    the flag, the `admins` stage (`ChatLoopAudience`,
    `ChatLoopConfig::allows()`) and the classic web chat path, with the
    characterization snapshots re-recorded and read line by line.
 3. **PJ88: sources the model can quote** (§0 #215, brief in
-   `04_sprints.md`), three pull requests, G2 measured after each:
+   `04_sprints.md`), three pull requests, G2 measured after each.
+   **Part 1 is merged** (#3808; G2 63.0 %, 29 of 46). **Part 2 is
+   merged** (#3811; G2 72.1 %, 49 of 68). **Part 3 is built and in
+   review** (`feat/pj88-numbered-sources`; with Gemini G2 68.9 %, 71 of
+   103, against 65.6 %, 63 of 96, without it; see `STATUS.md`). After it,
+   the loop rules (`ChatLoopPrompt::SEARCH_RULE`) still ask every model
+   for links of its own; both notes replace that today, and a later
+   change may fold the rule into them. The parts:
    (1) after each search Synaplan reads the top hits itself and hands the
    model the matching passages verbatim, and `web_fetch` gives the whole
    page as far as it fits, with no fixed size; (2) real citations for
    Claude models; (3) numbered sources for every other model, the code
    resolves `[n]`. G2 stands at 58 % (18 of 31), the target is 87 %.
-4. **PJ85** reading tools side by side (measure first).
+4. **PJ85** reading tools side by side: set aside. Measured on production, 2026-12-16 (14 days, 36 chat runs of admins, the loop was admins-only): 1,282 s in all, 257 s in tools (20 %); 33 of 54 steps with tools made more than one read call, but running them side by side would have saved 65 s, 5 % of the time, 1.8 s a run. The time is in the model. Set aside by the owner, 2026-12-16: measure again with the same query once the loop is on for everyone.
 5. **Projects R2** (the dashboard of the mockup). It needs the owner's
    direction before it starts.
 
@@ -141,8 +139,12 @@ nothing below without asking which step comes first.
   "Your plan does not include this endpoint"). PJ88 part 1 is built
   without it; a paid search plan is ask-first.
 - Project chats are listed only inside their project.
-- Open pull requests of the owner are merged with an admin squash when
-  the owner says so. A conflict resolved by keeping both sides may be
+- No pull request is merged without the owner's go for that pull
+  request, even when CI is green (owner, 2026-12-16). Open pull requests
+  of the owner are merged with an admin squash when the owner says so.
+- #3818 (a search sends only the paragraphs that match the question) is
+  merged. The owner set further cost work aside on 2026-12-16 (the room
+  per search stays sized by the model's window). A conflict resolved by keeping both sides may be
   merged without waiting for CI again (owner, 2026-12-16).
 
 **What to watch**

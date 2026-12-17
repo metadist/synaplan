@@ -9,8 +9,8 @@ namespace App\Service\Iam\Policy;
  * model the provider would have answered with
  * ({@see \App\Service\Billing\SeatChatCall}).
  *
- * It happens when the installation has no usable model in the classes of
- * the seat: the step found none, sent its call without one, and the
+ * It happens when the installation has no usable model that the plan of
+ * the seat reaches: the step found none, sent its call without one, and the
  * provider would have picked its own. Nobody chose that model, so the
  * sentence names none. It says what the person can know: the plan has no
  * model on this installation at the moment.

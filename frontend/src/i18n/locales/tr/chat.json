@@ -338,6 +338,7 @@
       "ownContent": "Kendi sohbetini bildiremezsin. Paylaşımı durdurmak için genel bağlantıyı iptal et.",
       "notFound": "Bu içerik artık paylaşılmıyor, bu yüzden bildirilemez.",
       "tooMany": "Çok fazla bildirim. Lütfen daha sonra tekrar dene.",
+      "signInAgain": "Oturumun sona erdi. Bildirimi hesabınla göndermek için tekrar giriş yap.",
       "ai": {
         "title": "Bu yanıtı bildir",
         "subtitle": "Bu yapay zekâ yanıtında neyin yanlış olduğunu söyleyin",
@@ -449,8 +450,8 @@
     },
     "reasoningNotSupported": "Mevcut sohbet modeliniz akıl yürütmeyi desteklemiyor. Lütfen AI Yapılandırması → Modeller'den akıl yürütme özellikli bir model seçin (GPT-5, o3, DeepSeek-R1).",
     "voice": "Sesi başlat",
-    "voiceRealtime": "Gerçek zamanlı konuşma tanıma (Web Speech API)",
-    "voiceWhisper": "Kaydet ve Whisper ile yazıya dök",
+    "voiceDictate": "Dikte et. Durdurmak için tekrar basın; metin alana yazılır.",
+    "voiceDictateBrowser": "Tarayıcının konuşma tanımasıyla dikte edin, yalnızca arayüz dilinde. Durdurmak için tekrar basın.",
     "listeningStarted": "🎙️ Dinleniyor... şimdi konuşun",
     "recordingStarted": "🎙️ Kayıt başladı...",
     "voiceStatus": {
@@ -463,6 +464,7 @@
     "noSpeechDetected": "⚠️ Kayıtta konuşma algılanmadı",
     "transcriptionFailed": "Yazıya dökme başarısız: {error}",
     "dictationSttFailed": "Bu kayıt yazıya dökülemedi. Konuşmayı metne çevirme kurulmamış olabilir veya ses anlaşılamadı. Ayarlar’dan bir konuşmayı metne çevirme hizmeti bağlayın veya tekrar deneyin.",
+    "dictationLimitReached": "Konuşmayı metne çevirme hakkınız doldu, bu yüzden bu kayıt yazıya dökülmedi. Planınız ne zaman yenileneceğini gösterir.",
     "speechOff": "Yerel konuşma tanıma kapalı, bu yüzden bu kayıt yazıya dökülmedi. Yerel konuşmayı aç veya Ayarlar’dan bir konuşma modeli seç.",
     "speechBinaryMissing": "Konuşma tanıma bu sunucuda yüklü değil, bu yüzden bu kayıt yazıya dökülmedi. Konuşma tanımayı yükle veya Ayarlar’dan bir konuşma modeli seç.",
     "speechModelMissing": "Yerel konuşma modeli dosyası eksik, bu yüzden bu kayıt yazıya dökülmedi. Modeli ekle veya Ayarlar’dan bir konuşma modeli seç.",
@@ -1522,6 +1524,7 @@
         "too_large": "{name}: dosya çok büyük.",
         "empty": "{name}: dosya boş. Bir bulut klasöründeyse önce indirin.",
         "rate_limited": "{name}: kısa sürede çok fazla dosya. Bir dakika sonra tekrar deneyin.",
+        "storage_full": "{name}: depolama alanınız dolu. Dosya silin veya daha büyük bir plana geçin.",
         "failed": "{name}: dosya eklenemedi."
       },
       "add": {

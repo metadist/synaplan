@@ -63,6 +63,51 @@ class RunStepRepository extends ServiceEntityRepository
     }
 
     /**
+     * The tool calls of the runs that wrote some replies, in the order they
+     * happened. A reply names its run in a meta row. Only the tool name, the
+     * outcome, and the arguments are read: the kept result text of a call is
+     * up to a few thousand characters and is not needed here.
+     *
+     * @param list<int> $messageIds
+     *
+     * @return list<array{message: int, tool: string, failed: bool, args: string}>
+     */
+    public function toolCallsOfReplies(array $messageIds, string $runMetaKey, string $event): array
+    {
+        if ([] === $messageIds) {
+            return [];
+        }
+
+        $rows = $this->getEntityManager()->getConnection()->executeQuery(
+            'SELECT mm.BMESSAGEID AS message_id,'
+            ." JSON_UNQUOTE(JSON_EXTRACT(s.BDATA, '$.tool')) AS tool,"
+            ." JSON_EXTRACT(s.BDATA, '$.failed') AS failed,"
+            ." JSON_UNQUOTE(JSON_EXTRACT(s.BDATA, '$.args')) AS args"
+            .' FROM BMESSAGEMETA mm'
+            .' INNER JOIN BRUNSTEPS s ON s.BRUNID = mm.BMETAVALUE'
+            .' WHERE mm.BMESSAGEID IN (:messages) AND mm.BMETAKEY = :key AND s.BEVENT = :event'
+            .' ORDER BY mm.BMESSAGEID ASC, s.BSEQ ASC',
+            ['messages' => array_values(array_unique($messageIds)), 'key' => $runMetaKey, 'event' => $event],
+            ['messages' => ArrayParameterType::INTEGER],
+        )->fetchAllAssociative();
+
+        $calls = [];
+        foreach ($rows as $row) {
+            if (!is_string($row['tool'] ?? null)) {
+                continue;
+            }
+            $calls[] = [
+                'message' => (int) $row['message_id'],
+                'tool' => $row['tool'],
+                'failed' => 'true' === $row['failed'],
+                'args' => is_string($row['args'] ?? null) ? $row['args'] : '',
+            ];
+        }
+
+        return $calls;
+    }
+
+    /**
      * @param list<string> $runIds
      */
     public function deleteForRuns(array $runIds): int

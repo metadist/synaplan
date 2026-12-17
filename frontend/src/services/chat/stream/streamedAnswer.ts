@@ -14,8 +14,8 @@ import { parseAIResponse, type ParsedResponsePart } from '@/utils/responseParser
 import { hostOf } from './messageUpdates'
 import type { ProcessingIndicator, StreamTurn } from './streamTurn'
 
+/** A closed block, or one still open at the end while the reasoning streams. */
 const THINK_BLOCK = /<think>([\s\S]*?)(<\/think>|$)/g
-const CLOSED_THINK_BLOCK = /<think>[\s\S]*?<\/think>/g
 const THINK_TAG = /<think>|<\/think>/g
 const STRUCTURAL_TYPES: ReadonlySet<Part['type']> = new Set([
   'thinking',
@@ -52,7 +52,7 @@ function streamedParts(content: string): Part[] {
     .map((block) => block.replace(THINK_TAG, '').trim())
     .filter((inner) => inner !== '')
     .map((inner): Part => ({ type: 'thinking', content: inner }))
-  const answer = parseAIResponse(content.replace(CLOSED_THINK_BLOCK, '').trim())
+  const answer = parseAIResponse(content.replace(THINK_BLOCK, '').trim())
 
   return [...thinking, ...answer.parts.flatMap(structuralPart)]
 }

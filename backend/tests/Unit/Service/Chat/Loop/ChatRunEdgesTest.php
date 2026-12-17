@@ -15,8 +15,10 @@ use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatLoopConfig;
 use App\Service\Chat\Loop\ChatLoopModels;
 use App\Service\Chat\Loop\ChatLoopOff;
+use App\Service\Chat\Loop\ChatLoopTools;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunModelFailed;
+use App\Service\Chat\Loop\ChatRunNumberedSources;
 use App\Service\Chat\Loop\ChatRunPrompt;
 use App\Service\Chat\Loop\ChatRunRecords;
 use App\Service\Chat\Loop\ChatRunRequest;
@@ -84,6 +86,84 @@ final class ChatRunEdgesTest extends TestCase
             ->willReturn(['content' => 'Plain answer.']);
 
         $this->model($ai, true)->call($this->state('anthropic'), [], [['type' => 'function', 'function' => ['name' => 'web_search']]], 'auto');
+    }
+
+    public function testClaudeReadsThePagesAsSearchResultsAndOtherModelsAsText(): void
+    {
+        $page = "Title: Report\nURL: https://example.org/report\n\nRevenue rose 12%.";
+        $messages = [
+            ['role' => 'user', 'content' => 'Revenue?'],
+            ['role' => 'tool', 'tool_call_id' => 'c1', 'name' => 'web_fetch', 'content' => $page],
+        ];
+        $sent = [];
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::exactly(2))->method('chat')
+            ->willReturnCallback(static function (array $m) use (&$sent): array {
+                $sent[] = $m[1]['content'];
+
+                return ['content' => 'ok'];
+            });
+
+        $web = [['type' => 'function', 'function' => ['name' => 'web_fetch']]];
+        $this->model($ai, true)->call($this->state('anthropic'), $messages, $web, 'auto');
+        $this->model($ai, true)->call($this->state('openai'), $messages, $web, 'auto');
+
+        self::assertSame('search_result', $sent[0][0]['type'] ?? null);
+        self::assertSame('https://example.org/report', $sent[0][0]['source']);
+        self::assertSame("Source [1]\n".$page, $sent[1], 'another model reads the page as text, numbered');
+    }
+
+    public function testAnotherModelsSourceNumbersBecomeLinksInTheStreamAndTheReply(): void
+    {
+        $messages = [
+            ['role' => 'system', 'content' => 'Rules.'],
+            ['role' => 'tool', 'tool_call_id' => 'c1', 'name' => 'web_fetch', 'content' => "Title: Report\nURL: https://example.org/report\n\nRevenue rose 12%."],
+        ];
+        $sent = [];
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::once())->method('chatStream')
+            ->willReturnCallback(static function (array $m, callable $chunk) use (&$sent): array {
+                $sent = $m;
+                $chunk('Revenue rose 12% [');
+                $chunk('1] and [7].');
+
+                return ['content' => 'Revenue rose 12% [1] and [7].'];
+            });
+        $heard = '';
+
+        $reply = $this->model($ai, true)->call($this->state('openai'), $messages, [['type' => 'function', 'function' => ['name' => 'web_fetch']]], 'auto', static function (string $text) use (&$heard): void {
+            $heard .= $text;
+        });
+
+        $linked = 'Revenue rose 12% [example.org](https://example.org/report) and.';
+        self::assertSame($linked, $reply->content);
+        self::assertSame($linked, $heard, 'the stream shows what the reply keeps');
+        self::assertStringEndsWith(ChatRunNumberedSources::NOTE, $sent[0]['content']);
+    }
+
+    public function testAClaudeCallWithoutTheWebToolsReadsThePagesAsTextAndGetsNoCitationNote(): void
+    {
+        $page = "Title: Report\nURL: https://example.org/report\n\nRevenue rose 12%.";
+        $messages = [
+            ['role' => 'system', 'content' => 'Rules.'],
+            ['role' => 'tool', 'tool_call_id' => 'c1', 'name' => 'web_fetch', 'content' => $page],
+        ];
+        $sent = [];
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::exactly(2))->method('chat')
+            ->willReturnCallback(static function (array $m) use (&$sent): array {
+                $sent[] = $m;
+
+                return ['content' => 'ok'];
+            });
+
+        // The finish call answers in a tool argument; a compaction or a JSON answer offers no tools.
+        $this->model($ai, true)->call($this->state('anthropic'), $messages, [ChatLoopTools::finish()], 'required');
+        $this->model($ai, true)->call($this->state('anthropic'), $messages, [], null);
+
+        foreach ($sent as $call) {
+            self::assertSame($messages, $call, 'no citation note, the page stays text');
+        }
     }
 
     public function testWithAListenerTheCallStreamsAndPassesOnlyTheVisibleText(): void

@@ -338,6 +338,7 @@
       "ownContent": "No puedes denunciar tu propio chat. Para dejar de compartirlo, revoca el enlace público.",
       "notFound": "Este contenido ya no se comparte, así que no se puede denunciar.",
       "tooMany": "Demasiadas denuncias. Inténtalo de nuevo más tarde.",
+      "signInAgain": "Tu sesión ha caducado. Vuelve a iniciar sesión para enviar la denuncia con tu cuenta.",
       "ai": {
         "title": "Reportar esta respuesta",
         "subtitle": "Cuéntanos qué falla en esta respuesta de IA",
@@ -449,8 +450,8 @@
     },
     "reasoningNotSupported": "Tu modelo de chat actual no soporta razonamiento. Por favor selecciona un modelo con capacidad de razonamiento (GPT-5, o3, DeepSeek-R1) en Configuración de IA → Modelos.",
     "voice": "Iniciar voz",
-    "voiceRealtime": "Reconocimiento de voz en tiempo real (Web Speech API)",
-    "voiceWhisper": "Grabar y transcribir con Whisper",
+    "voiceDictate": "Dictar. Pulsa de nuevo para terminar; el texto va al campo.",
+    "voiceDictateBrowser": "Dictar con el reconocimiento de voz del navegador, solo en el idioma de la interfaz. Pulsa de nuevo para terminar.",
     "listeningStarted": "🎙️ Escuchando... habla ahora",
     "recordingStarted": "🎙️ Grabación iniciada...",
     "voiceStatus": {
@@ -463,6 +464,7 @@
     "noSpeechDetected": "⚠️ No se detectó voz en la grabación",
     "transcriptionFailed": "Error de transcripción: {error}",
     "dictationSttFailed": "No se pudo transcribir esta grabación. El reconocimiento de voz no está configurado, o el audio no se entendió. Conecta un servicio de voz a texto en Ajustes, o inténtalo de nuevo.",
+    "dictationLimitReached": "Tu cupo de voz a texto está agotado, así que esta grabación no se transcribió. Tu plan muestra cuándo se renueva.",
     "speechOff": "El reconocimiento de voz local está desactivado, así que esta grabación no se transcribió. Activa la voz local o elige un modelo de voz en Ajustes.",
     "speechBinaryMissing": "El reconocimiento de voz no está instalado en este servidor, así que esta grabación no se transcribió. Instala el reconocimiento de voz o elige un modelo de voz en Ajustes.",
     "speechModelMissing": "Falta el archivo del modelo de voz local, así que esta grabación no se transcribió. Añade ese modelo o elige un modelo de voz en Ajustes.",
@@ -1522,6 +1524,7 @@
         "too_large": "{name}: el archivo es demasiado grande.",
         "empty": "{name}: el archivo está vacío. Si está en una carpeta en la nube, descárgalo primero.",
         "rate_limited": "{name}: demasiados archivos en poco tiempo. Inténtalo de nuevo en un minuto.",
+        "storage_full": "{name}: tu almacenamiento está lleno. Borra archivos o cambia a un plan más grande para tener más espacio.",
         "failed": "{name}: no se pudo añadir el archivo."
       },
       "add": {

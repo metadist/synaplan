@@ -107,6 +107,8 @@ export interface MessageFile {
   filePath: string
   fileSize?: number
   fileMime?: string
+  /** A file the app made, as the API reports it. */
+  generated?: boolean
 }
 
 /** Background async media render (Release 4.0 — video detach). */

@@ -163,6 +163,28 @@ describe('AdminModerationPanel', () => {
     expect(success).toHaveBeenCalledWith('Sharing restored')
   })
 
+  it('steps back a page when deciding empties the last one', async () => {
+    prompt.mockResolvedValue('')
+    vi.mocked(adminModerationApi.decide).mockResolvedValue(report({ id: 26, status: 'dismissed' }))
+    const firstPage = Array.from({ length: 25 }, (_, i) => report({ id: i + 1 }))
+    vi.mocked(adminModerationApi.listReports)
+      .mockResolvedValueOnce({ success: true, reports: firstPage, total: 26 } as never)
+      .mockResolvedValueOnce({ success: true, reports: [report({ id: 26 })], total: 26 } as never)
+      .mockResolvedValueOnce({ success: true, reports: [], total: 25 } as never)
+      .mockResolvedValueOnce({ success: true, reports: firstPage, total: 25 } as never)
+    const wrapper = mount(AdminModerationPanel)
+    await flushPromises()
+    await wrapper.get('[data-testid="btn-page-next"]').trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="btn-dismiss-26"]').trigger('click')
+    await flushPromises()
+
+    expect(adminModerationApi.listReports).toHaveBeenLastCalledWith('open', 1, 25)
+    expect(wrapper.find('[data-testid="empty-state"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="report-snapshot-1"]').exists()).toBe(true)
+  })
+
   it('shows the server reason when a decision fails', async () => {
     prompt.mockResolvedValue('')
     vi.mocked(adminModerationApi.decide).mockRejectedValue(new Error('Report is already closed'))

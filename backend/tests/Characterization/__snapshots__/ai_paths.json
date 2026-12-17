@@ -1490,7 +1490,8 @@
                         "Accept: application/json",
                         "Authorization: Bearer <secret>",
                         "Content-Length: 50",
-                        "Content-Type: application/json"
+                        "Content-Type: application/json",
+                        "X-Pplx-Integration: synaplan"
                     ],
                     "method": "POST",
                     "timeout": 10,

@@ -286,6 +286,8 @@ export interface ApiLoadedAttachmentFile {
   file_size?: number
   fileMime?: string
   file_mime?: string
+  /** A file the app made: its media in an answer carry the "AI generated" badge. */
+  generated?: boolean
 }
 
 /** Message row from GET /chats/{id}/messages and GET /messages/{id} */
@@ -401,6 +403,42 @@ function askUserFrom(value: unknown): import('@/stores/history').TaskCard['askUs
   }
 }
 
+function appendFileAudioParts(parts: Part[], files: MessageFile[]): void {
+  // Issue #955: render uploaded audio attachments with the
+  // `MessageAudio` player instead of only as a download badge.
+  // The badge stays via `files[]` so the user can still see the
+  // filename / size and download the original recording. Inbound
+  // WhatsApp voice messages travel through this same `files`
+  // pipeline once they're persisted as a `File` entity.
+  //
+  // The MIME type is forwarded so that ambiguous containers like
+  // `.webm` get classified by the actual upload mime (`audio/webm`
+  // for voice notes, `video/webm` for screen recordings) instead
+  // of falling into the audio default purely by extension.
+  //
+  // Audio the app made (speech of a chat run) carries the "AI generated"
+  // badge like an answer's pictures and films (#2990); a recording of the
+  // person's own that a task brought into the answer does not. Audio the
+  // legacy `file` field already plays is not played twice.
+  const shownAudio = new Set(
+    parts.flatMap((part) => (part.type === 'audio' && part.url ? [mediaUrlKey(part.url)] : []))
+  )
+  for (const file of files) {
+    if (!isAudioFileType(file.fileType, file.fileMime)) continue
+    const audioUrl = buildUploadUrl(file.filePath)
+    if (!audioUrl) continue
+    const url = normalizeMediaUrl(audioUrl)
+    if (shownAudio.has(mediaUrlKey(url))) continue
+    shownAudio.add(mediaUrlKey(url))
+    parts.push({
+      partId: generatePartId(),
+      type: 'audio',
+      url,
+      ...(file.generated ? { generated: true } : {}),
+    })
+  }
+}
+
 export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
   const role = m.direction === 'IN' ? 'user' : 'assistant'
   const text = stripStoredAdminDiagnostics(m.text || '')
@@ -449,31 +487,12 @@ export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
         filePath: f.filePath || f.file_path || '',
         fileSize: f.fileSize ?? f.file_size,
         fileMime: f.fileMime ?? f.file_mime,
+        ...(f.generated === true ? { generated: true } : {}),
       }))
     )
   }
 
-  // Issue #955: render uploaded audio attachments with the
-  // `MessageAudio` player instead of only as a download badge.
-  // The badge stays via `files[]` so the user can still see the
-  // filename / size and download the original recording. Inbound
-  // WhatsApp voice messages travel through this same `files`
-  // pipeline once they're persisted as a `File` entity.
-  //
-  // The MIME type is forwarded so that ambiguous containers like
-  // `.webm` get classified by the actual upload mime (`audio/webm`
-  // for voice notes, `video/webm` for screen recordings) instead
-  // of falling into the audio default purely by extension.
-  for (const file of files) {
-    if (!isAudioFileType(file.fileType, file.fileMime)) continue
-    const audioUrl = buildUploadUrl(file.filePath)
-    if (!audioUrl) continue
-    parts.push({
-      partId: generatePartId(),
-      type: 'audio',
-      url: normalizeMediaUrl(audioUrl),
-    })
-  }
+  appendFileAudioParts(parts, files)
 
   const listed = role === 'assistant' ? showRunMediaInAnswer(parts, files) : files
 

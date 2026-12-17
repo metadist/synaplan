@@ -4,9 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Usage;
 
+use App\AI\Exception\ProviderException;
+use App\AI\Pipeline\AiCall;
+use App\AI\Pipeline\AiCallContext;
+use App\AI\Pipeline\AiCallOptions;
+use App\AI\Pipeline\AiCallPayload;
+use App\AI\Pipeline\AiCallSource;
+use App\AI\Pipeline\AiCapability;
+use App\AI\Stream\StreamTextCapture;
 use App\Entity\User;
 use App\Repository\ModelRepository;
 use App\Repository\UserRepository;
+use App\Service\Exception\StreamCancelledException;
 use App\Service\RateLimitService;
 use App\Service\Usage\AiChatUsageMeter;
 use App\Service\Usage\RecordedUsage;
@@ -152,6 +161,91 @@ final class AiChatUsageMeterTest extends TestCase
             'content' => 'here is the plan',
             'usage' => [],
         ], [['role' => 'user', 'content' => 'plan the week']], []);
+    }
+
+    public function testAStoppedStreamIsWrittenAtTheModelIdItWasCalledWith(): void
+    {
+        $user = $this->createStub(User::class);
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn($user);
+        $models = $this->createMock(ModelRepository::class);
+        $models->expects($this->never())->method('findChatIdByProvider');
+
+        $limits = $this->createMock(RateLimitService::class);
+        $limits->expects($this->once())->method('recordUsage')->with(
+            $user,
+            AiChatUsageMeter::ACTION,
+            $this->callback(static function (array $metadata): bool {
+                return 465 === $metadata['model_id']
+                    && 'cancelled' === $metadata['status']
+                    && 15 === $metadata['chat_id']
+                    && str_starts_with($metadata['input_text'], "system rules\n\n---\n\nplan the week\n")
+                    && str_contains($metadata['input_text'], '"name":"search_files"')
+                    && 'Here is' === $metadata['response_text'];
+            }),
+        )->willReturn(new RecordedUsage('0.000100', '0.000090', 4, 2, 6));
+
+        $streamed = StreamTextCapture::wrap(static function (): void {});
+        $streamed('Here is');
+
+        $this->assertNotNull($this->meter($limits, $users, $models)->recordStopped(
+            new StreamCancelledException('Stream cancelled by user'),
+            $this->streamCall(['model_id' => 465, 'tools' => [
+                ['type' => 'function', 'function' => ['name' => 'search_files', 'parameters' => ['type' => 'object']]],
+            ]]),
+            $streamed,
+            ['chat_id' => 15],
+        ));
+    }
+
+    public function testAFailingWriteDoesNotTurnTheStopIntoAnError(): void
+    {
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willThrowException(new \RuntimeException('connection lost'));
+        $limits = $this->createMock(RateLimitService::class);
+        $limits->expects($this->never())->method('recordUsage');
+
+        $this->assertNull($this->meter($limits, $users, $this->createStub(ModelRepository::class))->recordStopped(
+            new StreamCancelledException('Stream cancelled by user'),
+            $this->streamCall([]),
+            StreamTextCapture::wrap(static function (): void {}),
+            [],
+        ));
+    }
+
+    public function testAProviderFailureIsNotBilledAsAStop(): void
+    {
+        $limits = $this->createMock(RateLimitService::class);
+        $limits->expects($this->never())->method('recordUsage');
+
+        $meter = $this->meter($limits, $this->createStub(UserRepository::class), $this->createStub(ModelRepository::class));
+
+        $this->assertNull($meter->recordStopped(
+            new ProviderException('upstream 500', 'deepseek'),
+            $this->streamCall([]),
+            StreamTextCapture::wrap(static function (): void {}),
+            [],
+        ));
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function streamCall(array $options): AiCall
+    {
+        return new AiCall(
+            capability: AiCapability::ChatStream,
+            provider: 'deepseek',
+            model: 'deepseek-chat',
+            context: new AiCallContext(userId: 3, source: AiCallSource::ChatStream),
+            payload: AiCallPayload::chat([
+                ['role' => 'user', 'content' => [
+                    ['type' => 'text', 'text' => "system rules\n\n---\n\nplan the week"],
+                    ['type' => 'image_url', 'image_url' => ['url' => 'data:image/png;base64,AAAA']],
+                ]],
+            ]),
+            options: AiCallOptions::fromArray($options, stream: true),
+        );
     }
 
     private function meter(RateLimitService $limits, UserRepository $users, ModelRepository $models): AiChatUsageMeter

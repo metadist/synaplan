@@ -25,7 +25,12 @@ final class GatewayErrorMapper
 {
     public const UPSTREAM_AUTH_MESSAGE = 'The model provider refused the provider key configured for this model. Your Synaplan API key is valid; contact the administrator of this Synaplan instance.';
 
+    public const UPSTREAM_QUOTA_MESSAGE = 'The model provider account of this Synaplan instance has used up its quota, so a retry does not help. Contact the administrator of this Synaplan instance.';
+
     private const TOOLS_NEEDLES = ['tool_choice', 'tool_calls', 'function calling', 'function_call'];
+
+    /** Provider error codes for a used-up account quota or spending cap, not a short rate limit. */
+    private const QUOTA_CODES = ['quota_exceeded', 'insufficient_quota'];
 
     private const REASON_MAX_CHARS = 300;
 
@@ -46,6 +51,9 @@ final class GatewayErrorMapper
         $known = self::known($e);
         if (null !== $known) {
             return $known;
+        }
+        if (self::quotaUsedUp($e)) {
+            return new GatewayError(429, 'insufficient_quota', 'insufficient_quota', self::UPSTREAM_QUOTA_MESSAGE);
         }
 
         $upstream = self::upstreamStatus($e);
@@ -121,6 +129,22 @@ final class GatewayErrorMapper
             $e instanceof ModelNotAllowedException => new GatewayError(403, 'invalid_request_error', $e->errorCode(), $e->getMessage()),
             default => null,
         };
+    }
+
+    /**
+     * The provider says the instance's account is out of quota (Hetzner's
+     * monthly spending cap, an OpenAI-style `insufficient_quota`). It arrives
+     * as a 429 too, but waiting does not end it.
+     */
+    private static function quotaUsedUp(\Throwable $e): bool
+    {
+        for ($current = $e; null !== $current; $current = $current->getPrevious()) {
+            if ($current instanceof ProviderException && \in_array($current->getContext()['error_code'] ?? null, self::QUOTA_CODES, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function upstreamStatus(\Throwable $e): ?int

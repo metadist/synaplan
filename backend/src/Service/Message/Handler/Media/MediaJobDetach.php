@@ -31,6 +31,7 @@ final readonly class MediaJobDetach
         private MediaJobMessageSync $mediaJobMessageSync,
         private MediaErrorMessageBuilder $errorMessageBuilder,
         private LoggerInterface $logger,
+        private ?UnsavedMediaNote $unsaved = null,
     ) {
     }
 
@@ -87,6 +88,7 @@ final readonly class MediaJobDetach
             ? trim((string) $options['track_id'])
             : null;
 
+        $note = $this->unsavedNote($request, $nodeId);
         // Stash the billable usage payload so the worker can record it when the
         // job completes (Sprint E, #1146). Mirrors the inline path's media_usage
         // shape so RateLimitService computes the identical cost.
@@ -107,7 +109,8 @@ final readonly class MediaJobDetach
             'options' => $mediaOptions
                 + ['planMessageId' => $message->getId()]
                 + (is_array($options['plan_resume'] ?? null) ? ['plan_resume' => $options['plan_resume']] : [])
-                + (is_array($options[MediaJob::OPT_CHAT_RUN] ?? null) ? [MediaJob::OPT_CHAT_RUN => $options[MediaJob::OPT_CHAT_RUN]] : []),
+                + (is_array($options[MediaJob::OPT_CHAT_RUN] ?? null) ? [MediaJob::OPT_CHAT_RUN => $options[MediaJob::OPT_CHAT_RUN]] : [])
+                + (null !== $note ? [MediaJob::OPT_FOLDER_NOTE => $note] : []),
         ]);
 
         if (!$this->mediaJobDispatcher->dispatch($job)) {
@@ -122,7 +125,7 @@ final readonly class MediaJobDetach
 
         // Placeholder token — the frontend renders a dedicated background-job
         // banner (MediaJobStatus) and persists this marker so reloads are not empty.
-        $streamCallback($this->generatingTokenFor($type));
+        $streamCallback($note ?? $this->generatingTokenFor($type));
 
         ProgressCallback::notify($progressCallback, 'generating', 'Media generation started in the background.', [
             'media_job' => $mediaJob,
@@ -145,8 +148,23 @@ final readonly class MediaJobDetach
                 'media_prompt' => $prompt,
                 'media_type' => $type,
                 'media_job' => $mediaJob,
-            ],
+            ] + (null !== $note ? ['folder_delivery' => $note] : []),
         ];
+    }
+
+    /**
+     * The sentence that the file will not be saved where the person asked.
+     * It is real text, so it stands in for the generating token beside the
+     * banner, and the job keeps it for the finished answer. A plan step or a
+     * chat run says it in its own answer.
+     */
+    private function unsavedNote(MediaTurnRequest $request, ?string $nodeId): ?string
+    {
+        if ((null !== $nodeId && '' !== $nodeId) || is_array($request->options[MediaJob::OPT_CHAT_RUN] ?? null)) {
+            return null;
+        }
+
+        return $this->unsaved?->forRequest($request);
     }
 
     /**

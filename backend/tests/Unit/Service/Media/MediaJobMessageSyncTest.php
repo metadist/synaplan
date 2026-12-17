@@ -246,6 +246,68 @@ final class MediaJobMessageSyncTest extends TestCase
         self::assertNull($captured['fileText']);
     }
 
+    /**
+     * Pictures, films and speech that a media job makes reach Files here.
+     * Without the provider and the model, Files read "Made by AI generated"
+     * and the AI mark signed with the word "model".
+     */
+    public function testAJobsFileNamesTheProviderAndTheModelThatMadeIt(): void
+    {
+        $captured = [];
+        $this->fileRegistrar->expects(self::once())
+            ->method('register')
+            ->willReturnCallback($this->captureRegisterArgs($captured));
+
+        $job = $this->completedJob(MediaJob::TYPE_IMAGE, 'a fox')->setProvider('openai')->setModel('gpt-image-1');
+        $this->sync->syncTerminalState($job);
+
+        self::assertSame('openai', $captured['provider']);
+        self::assertSame('openai gpt-image-1', $captured['model']);
+    }
+
+    public function testWhatTheWorkerRanWinsOverWhatTheJobAskedFor(): void
+    {
+        $captured = [];
+        $this->fileRegistrar->method('register')->willReturnCallback($this->captureRegisterArgs($captured));
+
+        // A detached job of a retired model asks for no provider; the worker
+        // renders with the default and reports what ran.
+        $job = $this->completedJob(MediaJob::TYPE_IMAGE, 'a fox')->setProvider('')->setModel('dall-e-2');
+        $job->setResult(['file' => ['url' => '/api/v1/files/uploads/7/2026/07/fox.png', 'type' => 'image'], 'provider' => 'openai', 'model' => 'gpt-image-1']);
+        $this->sync->syncTerminalState($job);
+
+        self::assertSame('openai', $captured['provider']);
+        self::assertSame('openai gpt-image-1', $captured['model']);
+    }
+
+    public function testAnIncognitoRunsFileNamesTheModelAndStaysEphemeral(): void
+    {
+        $captured = [];
+        $this->fileRegistrar->expects(self::once())->method('register')->willReturnCallback($this->captureRegisterArgs($captured));
+
+        $job = $this->runJob(MediaJob::STATUS_COMPLETED)
+            ->setOptions([MediaJob::OPT_CHAT_RUN => ['run' => 'run-1', 'message' => 0, 'incognito' => true]])
+            ->setProvider('openai')
+            ->setModel('gpt-image-1');
+        $this->sync->syncTerminalState($job);
+
+        self::assertTrue($captured['ephemeral']);
+        self::assertNull($captured['messageId']);
+        self::assertSame('openai', $captured['provider']);
+        self::assertSame('openai gpt-image-1', $captured['model']);
+    }
+
+    public function testAJobThatNeverLearnedItsProviderNamesNone(): void
+    {
+        $captured = [];
+        $this->fileRegistrar->method('register')->willReturnCallback($this->captureRegisterArgs($captured));
+
+        $this->sync->syncTerminalState($this->completedJob(MediaJob::TYPE_IMAGE, 'a fox'));
+
+        self::assertNull($captured['provider'], 'the job default "unknown" is no provider');
+        self::assertNull($captured['model']);
+    }
+
     public function testCompletedImageJobPersistsTheStorageMarkerAndPrompt(): void
     {
         $this->fileRegistrar->method('register')->willReturn(new File());
@@ -255,6 +317,28 @@ final class MediaJobMessageSyncTest extends TestCase
         self::assertInstanceOf(Message::class, $this->syncedMessage);
         self::assertSame('__IMAGE_GENERATED__', $this->syncedMessage->getText());
         self::assertSame('a fox', $this->syncedMessage->getMeta('media_prompt'));
+    }
+
+    public function testACompletedJobKeepsTheNoteThatTheFileWasNotSaved(): void
+    {
+        $this->fileRegistrar->method('register')->willReturn(new File());
+        $job = $this->completedJob(MediaJob::TYPE_IMAGE, 'a fox');
+        $job->setOptions([MediaJob::OPT_FOLDER_NOTE => 'The image was not saved: no Nextcloud folder is connected.']);
+
+        $this->sync->syncTerminalState($job);
+
+        self::assertSame("__IMAGE_GENERATED__\n\nThe image was not saved: no Nextcloud folder is connected.", $this->syncedMessage?->getText());
+    }
+
+    public function testACancelledJobDropsTheNoteAboutSaving(): void
+    {
+        $job = $this->terminalJob(MediaJob::TYPE_IMAGE, MediaJob::STATUS_CANCELLED, 'a fox');
+        $job->setOptions([MediaJob::OPT_FOLDER_NOTE => 'The image was not saved: no Nextcloud folder is connected.']);
+        $this->syncedMessage->setText('The image was not saved: no Nextcloud folder is connected.');
+
+        $this->sync->syncTerminalState($job);
+
+        self::assertSame('__IMAGE_GENERATING__', $this->syncedMessage->getText());
     }
 
     public function testMultitaskPlaceholderReplyIsReplacedWithTheStorageMarker(): void
@@ -357,8 +441,9 @@ final class MediaJobMessageSyncTest extends TestCase
             ?string $provider = null,
             bool $ephemeral = false,
             ?string $fileText = null,
+            ?string $model = null,
         ) use (&$captured): File {
-            $captured = compact('userId', 'relativePath', 'type', 'messageId', 'fileText');
+            $captured = compact('userId', 'relativePath', 'type', 'messageId', 'provider', 'ephemeral', 'fileText', 'model');
 
             return new File();
         };

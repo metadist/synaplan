@@ -22,7 +22,8 @@ use App\Model\ConfigEnvOverride;
  * {@see Reload\ReloadLimits}, which also decides what a readable value has
  * to be to count (a minimum that is not above the maximum, a known tax
  * behavior). The settings of the models a seat reaches are read by
- * {@see SeatModelRules}, which does the same for them.
+ * {@see SeatModelRules}, which does the same for them, and the fees on a
+ * service's price by {@see ProviderFee}.
  */
 enum BillingSetting: string
 {
@@ -64,6 +65,9 @@ enum BillingSetting: string
 
     /** Percent added to the provider cost when a usage budget is read. */
     case MARKUP_PERCENT = 'MARKUP_PERCENT';
+
+    /** What the installation pays on top of a service's price, such as a card fee: a JSON object, catalog service name to percent. */
+    case PROVIDER_FEE_PERCENT = 'PROVIDER_FEE_PERCENT';
 
     /** Whether a person without an account can pay first and get the account afterwards. */
     case PAY_FIRST = 'PAY_FIRST';
@@ -108,7 +112,7 @@ enum BillingSetting: string
             self::MARKUP_PERCENT, self::RELOAD_TRIGGER_EUR => BillingSettingKind::Float,
             self::PAY_FIRST, self::AUTO_RELOAD, self::SEAT_MODEL_RULES => BillingSettingKind::Bool,
             self::RELOAD_MAX_PER_PERIOD, self::RELOAD_MIN_EUR, self::RELOAD_MAX_EUR => BillingSettingKind::Int,
-            self::RELOAD_DEFAULT_EUR, self::PLAN_MODELS, self::SEAT_DEFAULT_CHAT => BillingSettingKind::Json,
+            self::PROVIDER_FEE_PERCENT, self::RELOAD_DEFAULT_EUR, self::PLAN_MODELS, self::SEAT_DEFAULT_CHAT => BillingSettingKind::Json,
             self::RELOAD_TAX_BEHAVIOR, self::FRONTIER_SERVICES => BillingSettingKind::Text,
         };
     }
@@ -123,6 +127,8 @@ enum BillingSetting: string
         return match ($this) {
             // Must equal RateLimitService::DEFAULT_MARKUP_PERCENT; MarkupFromEnvTest keeps the two together.
             self::MARKUP_PERCENT => '2.5',
+            // A service that is not named here has no fee.
+            self::PROVIDER_FEE_PERCENT => '{}',
             self::PAY_FIRST => 'false',
             self::AUTO_RELOAD => 'false',
             self::RELOAD_TRIGGER_EUR => '1.00',
