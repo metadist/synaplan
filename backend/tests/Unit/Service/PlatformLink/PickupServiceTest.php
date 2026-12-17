@@ -101,6 +101,17 @@ final class PickupServiceTest extends TestCase
         self::assertSame([['nextcloud', 'allowed', ['Invoices/2026']]], array_map(static fn (array $link): array => [$link['channel'], $link['mode'], $link['folders']], $links));
     }
 
+    public function testTheWatchedFoldersAreThoseOfTheAskingCloudAccount(): void
+    {
+        $watches = $this->createMock(CloudWatchRepository::class);
+        $watches->expects(self::once())->method('forIdentity')->with(4)
+            ->willReturn([(new CloudWatch(7, CloudWatch::KIND_FOLDER, '41'))->setTargetPath('/Invoices/2026')]);
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('getRepository')->willReturn($watches);
+
+        self::assertSame(['Invoices/2026'], $this->service(em: $em)->watchedFolders(4));
+    }
+
     public function testTheHourlyLimitRefusesBeforeATicket(): void
     {
         $identity = $this->identity();

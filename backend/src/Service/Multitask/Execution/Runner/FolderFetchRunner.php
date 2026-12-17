@@ -42,6 +42,9 @@ final readonly class FolderFetchRunner implements TaskRunner
     /** Names the step text lists for the answer. */
     private const NAMES_IN_TEXT = 50;
 
+    /** Readable folders of one linked cloud the planner and the chat are told. */
+    private const FOLDERS_IN_NOTE = 20;
+
     /** What people write around the name when they answer "name one of them". */
     private const AROUND_A_NAME = '[\s.,:;!?"\'„“”«»]+|\b(?:in|from|the|my|folder|please|im|in|aus|dem|den|meinem|ordner|bitte|en|de|la|mi|carpeta|por\s+favor|dans|du|le|mon|dossier|klasör\p{L}*|lütfen)\b';
 
@@ -637,11 +640,41 @@ final readonly class FolderFetchRunner implements TaskRunner
             $out[] = ['channel' => $channel->key, 'what' => 'connected folder '.$channel->label];
         }
         foreach ($this->pickups->readableLinks($userId, $this->usedChannels($userId)) as $link) {
-            $folders = [] === $link['folders'] ? 'only what they watch' : implode(', ', $link['folders']);
-            $out[] = ['channel' => $link['channel'], 'what' => sprintf('linked %s at %s. Synaplan may read: %s', $link['client'], $link['host'], $folders)];
+            $out[] = ['channel' => $link['channel'], 'what' => sprintf('linked %s at %s. Synaplan may read: %s', $link['client'], $link['host'], $this->mayRead($link))];
         }
 
         return $out;
+    }
+
+    /**
+     * What the cloud's own read setting lets Synaplan read. "Only what I
+     * watch" reads the watched folders; "also folders I allow" adds the
+     * allowed ones. The app still reports folders allowed earlier in the
+     * other modes, but they do not count there.
+     *
+     * @param array{identity_id: int, mode: string, folders: list<string>} $link
+     */
+    private function mayRead(array $link): string
+    {
+        if ('all' === $link['mode']) {
+            return 'all their files';
+        }
+        $names = 'allowed' === $link['mode'] ? $link['folders'] : [];
+        $known = array_map(static fn (string $name): string => trim($name, '/'), $names);
+        foreach ($this->pickups->watchedFolders($link['identity_id']) as $watched) {
+            if (!in_array($watched, $known, true)) {
+                $names[] = $watched;
+                $known[] = $watched;
+            }
+        }
+        if ([] === $names) {
+            return 'allowed' === $link['mode'] ? 'only folders they allow or watch, and there are none yet' : 'only folders they watch, and they watch none yet';
+        }
+        $more = count($names) - self::FOLDERS_IN_NOTE;
+        // Folder names come from the cloud: a line break must not start a line of its own in the planner's note.
+        $shown = array_map(static fn (string $name): string => (string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $name), array_slice($names, 0, self::FOLDERS_IN_NOTE));
+
+        return implode(', ', $shown).($more > 0 ? sprintf(' and %d more', $more) : '');
     }
 
     /**
