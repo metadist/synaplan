@@ -671,8 +671,10 @@ final readonly class FolderFetchRunner implements TaskRunner
             return 'allowed' === $link['mode'] ? 'only folders they allow or watch, and there are none yet' : 'only folders they watch, and they watch none yet';
         }
         $more = count($names) - self::FOLDERS_IN_NOTE;
+        // Folder names come from the cloud: a line break must not start a line of its own in the planner's note.
+        $shown = array_map(static fn (string $name): string => (string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $name), array_slice($names, 0, self::FOLDERS_IN_NOTE));
 
-        return implode(', ', array_slice($names, 0, self::FOLDERS_IN_NOTE)).($more > 0 ? sprintf(' and %d more', $more) : '');
+        return implode(', ', $shown).($more > 0 ? sprintf(' and %d more', $more) : '');
     }
 
     /**
