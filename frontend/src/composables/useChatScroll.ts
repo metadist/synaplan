@@ -89,7 +89,10 @@ function noteUserScroll(state: ScrollState, root: HTMLElement): void {
 }
 
 // Near the top, load the older messages and keep the reader where they were.
-async function loadOlderAtTop(state: ScrollState, loadOlder: () => Promise<void> | null) {
+async function loadOlderAtTop(
+  state: ScrollState,
+  loadOlder: () => Promise<void> | null
+): Promise<void> {
   const root = state.container.value
   if (!root || root.scrollTop >= 100) return
   const { scrollTop, scrollHeight } = root
