@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Stream;
 
-use App\Service\Chat\GuestSessionService;
 use App\Service\Chat\ProviderTranscriptCapture;
 use App\Service\Chat\Run\ChatRun;
 use App\Service\Chat\Run\ChatRunRecorder;
@@ -16,12 +15,12 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Ends a successful streamed turn: the follow-up jobs, the usage, the
- * spoken reply, the visitor counters, and the `complete` event.
+ * spoken reply, the widget visit count, and the `complete` event.
  *
  * `complete` mirrors the shape of the history endpoint — model badges, web
  * results, knowledge sources, memory and feedback ids — so the reply looks
  * the same live and after a reload. Everything the client needs before it
- * closes the stream (audio, `guest_remaining`, `perf`) goes out first, and
+ * closes the stream (audio, `perf`) goes out first, and
  * the resumable run closes only after `complete` was recorded.
  */
 final readonly class StreamCompletion
@@ -45,7 +44,6 @@ final readonly class StreamCompletion
         private VoiceReplyStep $voiceReply,
         private StreamMessageMeta $meta,
         private WidgetSessionService $widgetSessionService,
-        private GuestSessionService $guestSessionService,
         private LoggerInterface $logger,
         private ProviderTranscriptCapture $transcripts,
         private EntityManagerInterface $entityManager,
@@ -90,7 +88,7 @@ final readonly class StreamCompletion
             $this->voiceReply->run($sse, $event, $reply->outgoing, $turn->caller->user, $relay->responseText, $classification['language'] ?? 'en', $turn->incognito);
         }
 
-        $this->countVisit($sse, $turn, $state);
+        $this->countVisit($turn);
 
         // Where the wall-clock time went; the client shows it in debug mode.
         $sse->send('perf', $state->perfTimer->toArray());
@@ -233,10 +231,10 @@ final readonly class StreamCompletion
     }
 
     /**
-     * A widget visit counts against the session limit; a guest gets the
-     * remaining trial messages before `complete` closes the stream.
+     * A widget visit counts against the session limit. A guest's trial
+     * message was spent when the turn started ({@see StreamGuestTrial}).
      */
-    private function countVisit(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state): void
+    private function countVisit(StreamTurnRequest $turn): void
     {
         $widgetSession = $turn->caller->widgetSession;
         if (null !== $widgetSession) {
@@ -244,17 +242,6 @@ final readonly class StreamCompletion
             $this->logger->info('Widget session message count incremented', [
                 'session_id' => $widgetSession->getSessionId(),
                 'message_count' => $widgetSession->getMessageCount(),
-            ]);
-        }
-
-        $guestSession = $turn->caller->guestSession;
-        if (null !== $guestSession) {
-            $this->guestSessionService->attachChat($guestSession, (int) $state->chatId);
-            $this->guestSessionService->incrementCount($guestSession);
-            $sse->send('guest_remaining', [
-                'remaining' => $this->guestSessionService->getRemainingMessages($guestSession),
-                'maxMessages' => $guestSession->getMaxMessages(),
-                'limitReached' => $this->guestSessionService->isLimitReached($guestSession),
             ]);
         }
     }

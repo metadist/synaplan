@@ -41,6 +41,7 @@ final readonly class StreamTurnPreparer
         private StreamAttachmentGate $attachments,
         private ProjectFileIntake $projectFiles,
         private ChatRunMessageAnswer $messageAnswers,
+        private StreamGuestTrial $guestTrial,
     ) {
     }
 
@@ -66,7 +67,14 @@ final readonly class StreamTurnPreparer
             $this->messageForwardingService->forwardUserPromptIfNeeded($state->chat, $state->messageText);
         }
 
-        return $this->attachFiles($sse, $turn, $state);
+        if (!$this->attachFiles($sse, $turn, $state)) {
+            return false;
+        }
+
+        // The turn is accepted: a guest pays for it now, however it ends.
+        $this->guestTrial->spend($sse, $turn, $state);
+
+        return true;
     }
 
     /**
