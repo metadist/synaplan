@@ -19,9 +19,11 @@
  * starts with `qa-live <run>`, every file and folder it makes is named
  * `qa-live-…`, every check deletes what it made, and the first step deletes
  * leftovers of an earlier run that carry that mark and are older than an hour.
- * Two things stay: the one chat of the guest check, which belongs to no
- * account, and memories the installation derives on its own from the suite's
- * sentences. Give the suite accounts and test clouds nobody else works in.
+ * Three things may stay: the one chat of the guest check, which belongs to no
+ * account, memories the installation derives on its own from the suite's
+ * sentences, and a file the installation names itself that reaches the
+ * Dropbox only after its check ended. Give the suite accounts, test clouds
+ * and a Dropbox nobody else works in.
  *
  * ── The contract: environment values ────────────────────────────────────────
  * None of them belongs in a repository. Addresses below are placeholders.
@@ -73,6 +75,19 @@
  *                            what the installation saves in a folder of the
  *                            run under `qa-out/`, and deletes from both what
  *                            is named `qa-live-…` and older than an hour.
+ *   LIVE_DROPBOX_APP_KEY, LIVE_DROPBOX_REFRESH_TOKEN
+ *                            The suite's own access to the Dropbox the
+ *                            `connect` account connected (DBX-01, DBX-02): a
+ *                            second, small Dropbox app (scoped access, "Full
+ *                            Dropbox", files.metadata.read and
+ *                            files.content.write, public clients allowed) and
+ *                            a refresh token of that Dropbox, taken with PKCE,
+ *                            so no app secret is needed. A person connects
+ *                            Dropbox in the account once, in the browser; the
+ *                            suite never changes that connection. It finds the
+ *                            stored file by comparing the connection's folder
+ *                            before and after the chat, and deletes what is
+ *                            new there. A Dropbox nobody else works in.
  *
  * Run
  *   LIVE_DAILY_BUDGET        Cost per account and day, in the unit the
@@ -154,6 +169,12 @@ export default defineConfig<LiveOptions>({
     {
       name: 'cloud',
       testMatch: '**/cloud.live.ts',
+      use: { ...chromium, account: 'connect' },
+      dependencies: ['start'],
+    },
+    {
+      name: 'dropbox',
+      testMatch: '**/dropbox.live.ts',
       use: { ...chromium, account: 'connect' },
       dependencies: ['start'],
     },

@@ -38,6 +38,12 @@ export interface CloudTarget {
   appPassword: string
 }
 
+/** The suite's own access to the Dropbox of the `connect` account (support/dropbox.ts). */
+export interface DropboxTarget {
+  appKey: string
+  refreshToken: string
+}
+
 export interface LiveEnv {
   baseUrl: string
   apiUrl: string
@@ -49,6 +55,7 @@ export interface LiveEnv {
   /** Why an account is unusable although its variable is set; null when fine. */
   accountProblems: Partial<Record<AccountKey, string>>
   clouds: CloudTarget[]
+  dropbox: DropboxTarget | null
   apiKey: string | null
   /** Expected servers behind the address: their names, or only how many. */
   nodeNames: string[]
@@ -148,6 +155,12 @@ function cloud(key: CloudTarget['key']): CloudTarget | null {
   }
 }
 
+function dropbox(): DropboxTarget | null {
+  const appKey = value('LIVE_DROPBOX_APP_KEY')
+  const refreshToken = value('LIVE_DROPBOX_REFRESH_TOKEN')
+  return appKey && refreshToken ? { appKey, refreshToken } : null
+}
+
 function apiUrlFor(baseUrl: string): string {
   const explicit = value('LIVE_API_URL')
   if (explicit) return withoutTrailingSlash(explicit)
@@ -216,6 +229,7 @@ export function loadLiveEnv(): LiveEnv {
     clouds: [cloud('opencloud'), cloud('nextcloud')].filter(
       (target): target is CloudTarget => target !== null
     ),
+    dropbox: dropbox(),
     apiKey: value('LIVE_API_KEY'),
     nodeNames,
     nodeCount: nodesIsCount ? Math.max(1, Number(nodes)) : Math.max(1, nodeNames.length),

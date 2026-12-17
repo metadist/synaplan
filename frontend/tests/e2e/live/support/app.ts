@@ -289,6 +289,8 @@ export interface ConnectionRow {
   type: string
   name: string
   status: string
+  /** The connection's settings, e.g. the folder a delivery goes to; never a secret. */
+  config?: Record<string, unknown> | null
 }
 
 export class AppApi {
