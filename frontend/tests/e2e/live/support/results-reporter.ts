@@ -15,7 +15,8 @@
  *   "runner": {                      the suite itself, not the installation
  *     "ok": true,
  *     "reasons": []                  e.g. start_refused, session_expired,
- *   },                               budget_exceeded, budget_unknown, cleanup_failed
+ *   },                               access_expired, budget_exceeded,
+ *                                    budget_unknown, cleanup_failed
  *   "checks": [
  *     {
  *       "id": "CORE-04",             catalog id
@@ -35,9 +36,10 @@
  *
  * The file holds no account, address, sentence, answer or error text. Those
  * stay in Playwright's own output (LIVE_OUTPUT_DIR; keep it private).
- * A check that did not start because of the budget or a lost session is
- * `skipped` with that reason and also listed under runner.reasons, so a page
- * can keep its previous result instead of turning the installation red.
+ * A check that did not start because of the budget or a lost session, or did
+ * not start or end because an access of the suite's own is no longer taken,
+ * is `skipped` with that reason and also listed under runner.reasons, so a
+ * page can keep its previous result instead of turning the installation red.
  */
 import fs from 'fs'
 import path from 'path'
@@ -66,6 +68,7 @@ interface CheckRow extends CheckResult {
 const RUNNER_REASONS: CheckReason[] = [
   'start_refused',
   'session_expired',
+  'access_expired',
   'budget_exceeded',
   'budget_unknown',
   'cleanup_failed',

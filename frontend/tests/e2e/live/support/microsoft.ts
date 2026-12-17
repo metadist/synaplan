@@ -77,10 +77,10 @@ function storedRefreshToken(target: MicrosoftTarget): string {
   try {
     stored = fs.readFileSync(target.tokenFile, 'utf8').trim()
   } catch {
-    throw new LiveStop('blocked', 'reauth_required', 'the Microsoft token file cannot be read')
+    throw new LiveStop('skipped', 'access_expired', 'the Microsoft token file cannot be read')
   }
   if (stored === '' || /\s/.test(stored)) {
-    throw new LiveStop('blocked', 'reauth_required', 'the Microsoft token file holds no token')
+    throw new LiveStop('skipped', 'access_expired', 'the Microsoft token file holds no token')
   }
   return stored
 }
@@ -108,8 +108,9 @@ function keepRefreshToken(target: MicrosoftTarget, token: string): void {
 /**
  * A fresh access token, and the renewed refresh token written back. Microsoft
  * down blocks the check as `target_down`; a refresh token Microsoft no longer
- * takes, or an app registration it refuses, blocks it as `reauth_required`,
- * because a person has to take a new one.
+ * takes, or an app registration it refuses, skips it as `access_expired`:
+ * a person has to take a new one on the runner's box, and the installation
+ * did nothing wrong.
  */
 export async function accessToken(target: MicrosoftTarget): Promise<string> {
   let response: Response
@@ -132,8 +133,8 @@ export async function accessToken(target: MicrosoftTarget): Promise<string> {
   }
   if (response.status === 400 || response.status === 401) {
     throw new LiveStop(
-      'blocked',
-      'reauth_required',
+      'skipped',
+      'access_expired',
       `Microsoft refuses the refresh token of the suite${await errorWord(response)}`
     )
   }
@@ -153,8 +154,8 @@ export async function accessToken(target: MicrosoftTarget): Promise<string> {
 /**
  * One Graph call. Whatever keeps the suite from seeing into the mailbox is no
  * failure of the installation: Microsoft down, busy or slow blocks the check
- * as `target_down`, the suite's own access refused (revoked, a permission
- * missing) as `reauth_required`.
+ * as `target_down`; the suite's own access refused (revoked, a permission
+ * missing) skips it as `access_expired`.
  */
 async function call(
   token: string,
@@ -187,8 +188,8 @@ async function call(
   }
   if (response.status === 401 || response.status === 403) {
     throw new LiveStop(
-      'blocked',
-      'reauth_required',
+      'skipped',
+      'access_expired',
       `Microsoft Graph refuses the suite's own access on ${what}${await errorWord(response)}`
     )
   }

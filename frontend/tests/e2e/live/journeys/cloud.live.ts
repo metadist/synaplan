@@ -56,8 +56,9 @@ function filesOf(cloud: CloudTarget): dav.DavAccess {
 
 /**
  * Connect the cloud in the installation and test the connection. The suite
- * asks the cloud itself first: a cloud that is down or refuses the suite's
- * app password blocks the check, it does not fail the installation.
+ * asks the cloud itself first: a cloud that is down blocks the check, one
+ * that refuses the suite's app password skips it (a person renews it on the
+ * runner's box); neither fails the installation.
  */
 async function connect(
   app: AppApi,
@@ -70,7 +71,7 @@ async function connect(
   const state = await dav.probe(access)
   if (state === 'down') throw new LiveStop('blocked', 'target_down', `${cloud.key} does not answer`)
   if (state === 'refused') {
-    throw new LiveStop('blocked', 'reauth_required', `${cloud.key} refuses the app password`)
+    throw new LiveStop('skipped', 'access_expired', `${cloud.key} refuses the app password`)
   }
 
   const connection = await app.createConnection({
