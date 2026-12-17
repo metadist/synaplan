@@ -79,9 +79,16 @@ timeline
   with `BILLING.SEAT_MODEL_RULES` on (off by default), an account the
   seat rule limits sees the models of a higher plan locked in the
   picker, with the plan that opens them
-  ([#3834](https://github.com/metadist/synaplan/pull/3834)), and a replayed
+  ([#3834](https://github.com/metadist/synaplan/pull/3834)), a replayed
   answer tells the model which tools it used
-  ([#3831](https://github.com/metadist/synaplan/pull/3831)).
+  ([#3831](https://github.com/metadist/synaplan/pull/3831)), and the model
+  chip shows the reasoning level as a brain that fills up instead of a
+  word people read as the price
+  ([#3845](https://github.com/metadist/synaplan/pull/3845)). A lone
+  knowledge query is answered by the chat with its memories
+  ([#3839](https://github.com/metadist/synaplan/pull/3839)), and the
+  planner learns which folders a linked cloud lets it read
+  ([#3846](https://github.com/metadist/synaplan/pull/3846)).
   `feat(moderation)` landed after 6.3.0, so the next release is 6.4.0.
 - **[6.3.0](https://github.com/metadist/synaplan/releases/tag/v6.3.0), 2026-12-16:**
   EDU, CORE and PRO seats with a usage budget
@@ -233,3 +240,4 @@ the ten jobs and the Q-list (Q2–Q9).
 | 2026-12-16 | **Row 58 in work** (owner): D1, D2 and D7 approved as proposed; DI1 is built and walked (the folder's `STATUS.md`). Row 46 brought up to `main`: projects and the loop are on since #3778 and #3807, PJ88 parts 1 and 2 merged. |
 | 2026-12-16 | **Row 26 archived** to [`2026-archive/20261023-ux-polish-and-naming/`](./2026-archive/20261023-ux-polish-and-naming/STATUS.md). Every step in this repository is on `main`; UP8, the Desktop strings that still say "Assistant", is left for `synaplan-desktop`, and the note at the top of its STATUS names the follow-ups the owner parked. Rows moved today: DI1 of row 58 ([#3827](https://github.com/metadist/synaplan/pull/3827)), the PDF and Office links of row 21 ([#3832](https://github.com/metadist/synaplan/pull/3832)) and the numbered sources of row 46 ([#3826](https://github.com/metadist/synaplan/pull/3826)) merged. The plans in `synaplan-platform/planning/` were checked the same day: none is finished, each has open steps, decisions or owner to-dos, so nothing there moved to its archive. |
 | 2026-12-17 | **Row 56: the lock in the picker merged** ([#3834](https://github.com/metadist/synaplan/pull/3834)). With `BILLING.SEAT_MODEL_RULES` on, a locked chat model names the lowest plan that includes it and that the caller can buy in this channel (the web sells PRO, the app's store Legacy Pro), and links to the plans page only when that page offers the plan to the account and the client allows upgrades. Otherwise, as in the app for an account Stripe bills or in a native app on a custom server, it names the plan without a link. Row 58: DI1 merged ([#3827](https://github.com/metadist/synaplan/pull/3827)). |
+| 2026-12-17 | **The reasoning level on the model chip is a brain that fills up** ([#3845](https://github.com/metadist/synaplan/pull/3845), owner's request from field tests; no row). People read "· Medium" after picking a model with the badge "High cost" as the price. The brain is solid in the brand colour up to the level: empty when off, a third at medium, two thirds at high, full at maximum; the tooltip still names the level. One brand colour instead of the red, blue, green and gold suggested, because the fill height carries the level and colour alone does not help colour-blind people. Also merged today: #3839 (a lone knowledge query goes to the chat), #3846 (the planner's folder line follows the cloud's read setting) and the live Dropbox check #3844; row 26's archive and this roadmap's corrections #3835. |
