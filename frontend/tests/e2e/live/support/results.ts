@@ -102,7 +102,7 @@ export function classifyError(error: unknown): {
   return { state: 'fail', reason: 'unexpected' }
 }
 
-const LEADING_IDS = /^(?:(?:RUN|AUTH|NODE|CORE|UC|OC|NC|DBX)-\d{2}\s+)+/
+const LEADING_IDS = /^(?:(?:RUN|AUTH|NODE|CORE|UC|OC|NC|DBX|O365)-\d{2}\s+)+/
 
 /**
  * The catalog ids a test title starts with, in order. A test that runs two
@@ -129,16 +129,21 @@ const USE_CASES: Record<string, string[]> = {
   'NC-03': ['UC-21'],
   'NC-04': ['UC-24'],
   'NC-05': ['UC-10'],
+  'O365-02': ['UC-10'],
+  'O365-03': ['UC-12'],
 }
 
 export function useCasesOf(id: string): string[] {
   return USE_CASES[id] ?? []
 }
 
-export function groupOf(id: string): 'runner' | 'core' | 'opencloud' | 'nextcloud' | 'dropbox' {
+export function groupOf(
+  id: string
+): 'runner' | 'core' | 'opencloud' | 'nextcloud' | 'dropbox' | 'o365' {
   if (id.startsWith('RUN-')) return 'runner'
   if (id.startsWith('OC-')) return 'opencloud'
   if (id.startsWith('NC-')) return 'nextcloud'
   if (id.startsWith('DBX-')) return 'dropbox'
+  if (id.startsWith('O365-')) return 'o365'
   return 'core'
 }

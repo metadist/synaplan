@@ -166,20 +166,28 @@ function knownZone(name: string | undefined, fallback: string): string {
   }
 }
 
-/** Tomorrow at the given hour, as people in the time zone count days. */
-export function tomorrowAt(hour: number, timeZone: string, now = new Date()): Date {
+/**
+ * The day `days` after today (before it when negative) at the given hour, as
+ * people in the time zone count days.
+ */
+export function dayAt(days: number, hour: number, timeZone: string, now = new Date()): Date {
   const today = wallTimeIn(timeZone, now)
-  const nextDay = new Date(Date.UTC(today.year, today.month - 1, today.day + 1))
+  const day = new Date(Date.UTC(today.year, today.month - 1, today.day + days))
   return wallTimeToInstant(
     {
-      year: nextDay.getUTCFullYear(),
-      month: nextDay.getUTCMonth() + 1,
-      day: nextDay.getUTCDate(),
+      year: day.getUTCFullYear(),
+      month: day.getUTCMonth() + 1,
+      day: day.getUTCDate(),
       hour,
       minute: 0,
     },
     timeZone
   )
+}
+
+/** Tomorrow at the given hour, as people in the time zone count days. */
+export function tomorrowAt(hour: number, timeZone: string, now = new Date()): Date {
+  return dayAt(1, hour, timeZone, now)
 }
 
 export interface CalendarEvent {
