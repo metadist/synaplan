@@ -4,16 +4,13 @@
   <div class="flex items-center justify-center h-full px-6" data-testid="state-guest-error">
     <div class="text-center max-w-md">
       <div
-        class="w-12 h-12 mx-auto mb-4 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center"
+        class="w-12 h-12 mx-auto mb-4 rounded-full bg-[var(--status-error-muted)] flex items-center justify-center"
       >
-        <svg class="w-6 h-6 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-.833-2.694-.833-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z"
-          />
-        </svg>
+        <Icon
+          icon="heroicons:exclamation-triangle"
+          class="w-6 h-6 text-danger"
+          aria-hidden="true"
+        />
       </div>
       <h2 class="text-xl font-semibold txt-primary mb-2">{{ $t(copy.title) }}</h2>
       <p class="txt-secondary mb-4">{{ $t(copy.description) }}</p>
@@ -21,6 +18,7 @@
         <!-- Retrying a disabled trial can never succeed. -->
         <button
           v-if="!guestStore.guestChatDisabled"
+          type="button"
           class="btn-primary px-4 py-2.5 text-sm font-medium"
           @click="guestStore.retryInit()"
         >
@@ -40,6 +38,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Icon } from '@iconify/vue'
 import { useConfigStore } from '@/stores/config'
 import { useGuestStore } from '@/stores/guest'
 import { isSelfSignupOpen } from '@/utils/selfSignup'
