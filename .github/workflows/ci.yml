@@ -711,13 +711,16 @@ jobs:
     # One run at a time may move a release tag of this image. Two pushes to
     # main seconds apart otherwise publish side by side, and the verification
     # of one reads the tag the other just wrote. The queue is per ref, so a
-    # version tag never waits behind main. GitHub keeps a single waiting job
-    # per group: a third run that arrives meanwhile cancels the waiting one.
+    # version tag never waits behind main. `queue: max` keeps every waiting
+    # job (up to 100). By default GitHub keeps one: a third run that reached
+    # this job while one published and one waited cancelled the waiting one,
+    # and that run ended cancelled with every test green.
     # The lock orders the runs by arrival, not by commit; the step that reads
     # the revision label keeps an older commit from turning `latest` back.
     concurrency:
       group: publish-transcriber-manifest-${{ github.ref }}
       cancel-in-progress: false
+      queue: max
     needs: [change-scope, transcriber-sidecar, transcriber-push-amd64, transcriber-push-arm64]
     if: >-
       always() &&
@@ -2723,11 +2726,14 @@ jobs:
     # One run at a time may move a release tag of this image. Two pushes to
     # main seconds apart otherwise publish side by side, and the verification
     # of one reads the tag the other just wrote. The queue is per ref, so a
-    # version tag never waits behind main. GitHub keeps a single waiting job
-    # per group: a third run that arrives meanwhile cancels the waiting one.
+    # version tag never waits behind main. `queue: max` keeps every waiting
+    # job (up to 100). By default GitHub keeps one: a third run that reached
+    # this job while one published and one waited cancelled the waiting one,
+    # and that run ended cancelled with every test green.
     concurrency:
       group: publish-manifest-${{ github.ref }}
       cancel-in-progress: false
+      queue: max
     # Joins the tested amd64 image and the native arm64 build under the release
     # tags. This is the only job that moves a release tag, and it is also the
     # one that proves the result: the verification below refuses any tag that
@@ -2768,6 +2774,8 @@ jobs:
         )
       )
     permissions:
+      # actions: read lists the later runs for the first step below.
+      actions: read
       contents: read
       packages: write
     outputs:
@@ -2782,15 +2790,72 @@ jobs:
       digest: ${{ steps.release.outputs.digest }}
 
     steps:
+      # This job is the last one before All Checks Passed, so every second it
+      # waits in the queue delays main. When a later push already waits behind
+      # this one to publish, that push moves `latest` past this commit, and the
+      # steps after the checkout are skipped. GitHub lists a job only once its
+      # needs are done, so an unfinished job of that name in a later run is one
+      # that waits for this lock. Should that run not publish after all,
+      # `latest` stays where it was until the next push, as it did when GitHub
+      # cancelled the waiting job. Any API error or timeout publishes as before.
+      #
+      # The question runs in the background while the checkout runs, so a run
+      # that nobody waits behind loses no time. Its answer goes to a file: a
+      # background process that kept this step's log open would hold the step.
+      - name: Ask in the background whether a later push waits to publish
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_NAME: Publish Multi-Arch Manifest
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          (
+            later="$(
+              timeout 20 gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=50" \
+                --jq '.workflow_runs[] | select(.status != "completed" and .run_number > ($ENV.RUN_NUMBER | tonumber)) | .id'
+            )" || later=""
+            answer=none
+            for run in $later; do
+              jobs="$(
+                timeout 20 gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/jobs?per_page=100" \
+                  --jq '.jobs[] | select(.name == $ENV.JOB_NAME and .status != "completed") | .id'
+              )" || jobs=""
+              if [ -n "$jobs" ]; then
+                answer="$run"
+                break
+              fi
+            done
+            echo "$answer" > "$RUNNER_TEMP/later-waiting.part"
+            mv "$RUNNER_TEMP/later-waiting.part" "$RUNNER_TEMP/later-waiting"
+          ) > /dev/null 2>&1 &
+
       # Only for scripts/resolve-manifest-digest.sh, which both steps below use.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Step aside for a later push that waits to publish
+        id: queue
+        if: github.ref == 'refs/heads/main'
+        run: |
+          for _ in $(seq 100); do
+            [ -f "$RUNNER_TEMP/later-waiting" ] && break
+            sleep 0.2
+          done
+          answer="$(cat "$RUNNER_TEMP/later-waiting" 2>/dev/null || true)"
+          if [[ "$answer" =~ ^[0-9]+$ ]]; then
+            echo "::notice::Run ${answer} waits to publish a later commit; this run leaves latest to it."
+            echo "later_waiting=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "later_waiting=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Docker Buildx
+        if: steps.queue.outputs.later_waiting != 'true'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Extract release metadata
         id: meta
+        if: steps.queue.outputs.later_waiting != 'true'
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
@@ -2805,6 +2870,7 @@ jobs:
             type=semver,pattern={{major}}
 
       - name: Log in to the Container registry
+        if: steps.queue.outputs.later_waiting != 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ${{ env.REGISTRY }}
@@ -2815,7 +2881,7 @@ jobs:
       # arrives last must not turn `latest` back to itself.
       - name: Leave latest alone when a newer commit already holds it
         id: newer
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.queue.outputs.later_waiting != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           LATEST_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
@@ -2829,7 +2895,7 @@ jobs:
 
       - name: Publish multi-arch manifest
         id: release
-        if: steps.newer.outputs.superseded != 'true'
+        if: steps.queue.outputs.later_waiting != 'true' && steps.newer.outputs.superseded != 'true'
         env:
           AMD64_REF: ${{ needs.docker-push-amd64.outputs.ref }}
           TESTED_AMD64_DIGEST: ${{ needs.docker-push-amd64.outputs.digest }}
@@ -2869,7 +2935,7 @@ jobs:
           echo "digest=${manifest_digest}" >> "$GITHUB_OUTPUT"
 
       - name: Verify manifest and platforms
-        if: steps.newer.outputs.superseded != 'true'
+        if: steps.queue.outputs.later_waiting != 'true' && steps.newer.outputs.superseded != 'true'
         env:
           IMAGE_DIGEST: ${{ steps.release.outputs.digest }}
           IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
