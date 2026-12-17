@@ -237,6 +237,41 @@ final class CodeRunRunnerTest extends TestCase
         $this->assertSame(['kind' => 'user', 'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAV'], $capturedOn->workspace);
     }
 
+    public function testAnIncognitoChatRunsWithoutTheLastingFolder(): void
+    {
+        $captured = null;
+        $client = $this->createMock(ComputeClient::class);
+        $client->expects($this->once())
+            ->method('submitRun')
+            ->willReturnCallback(static function (ComputeRunRequest $request) use (&$captured): string {
+                $captured = $request;
+
+                return '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+            });
+        $client->method('status')->willReturn(new ComputeRunStatus(
+            runId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            status: 'succeeded',
+            usage: ['wallMs' => 10, 'cpuSec' => 0.1, 'maxMemoryMb' => 32, 'bytesIn' => 1, 'bytesOut' => 1],
+            truncated: ['stdout' => false, 'stderr' => false],
+            exitCode: 0,
+            durationMs: 10,
+        ));
+        $client->method('collectLogs')->willReturn(['stdout' => '', 'stderr' => '']);
+        $workspaces = $this->createMock(ComputeWorkspaceService::class);
+        $workspaces->expects($this->never())->method('ensure');
+
+        $this->runner($client, $this->createStub(FileRepository::class), null, true, $workspaces)->run(
+            new TaskNode('n1', Capability::CodeRun, params: [
+                'script' => 'print(1)',
+                'useWorkspace' => true,
+            ]),
+            $this->context(['incognito' => true]),
+        );
+
+        $this->assertInstanceOf(ComputeRunRequest::class, $captured);
+        $this->assertSame(['kind' => 'run'], $captured->workspace);
+    }
+
     public function testEgressWithoutApprovalsFailsClosed(): void
     {
         $client = $this->createMock(ComputeClient::class);
@@ -772,11 +807,14 @@ final class CodeRunRunnerTest extends TestCase
         );
     }
 
-    private function context(): NodeContext
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function context(array $options = []): NodeContext
     {
         $message = $this->createStub(Message::class);
         $message->method('getId')->willReturn(11);
 
-        return new NodeContext($message, [], 7, []);
+        return new NodeContext($message, [], 7, [], $options);
     }
 }

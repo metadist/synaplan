@@ -105,6 +105,7 @@ final class IncognitoPlanStepsTest extends TestCase
         self::assertSame($sentence, $step->error);
         self::assertSame($sentence, $result['content']);
         self::assertSame(['n1' => 'failed'], array_column($updates, 'state', 'node_id'));
+        self::assertSame($sentence, $updates[0]['error'] ?? null);
     }
 
     #[DataProvider('stepsThatWriteForThePersonOrReadWhatTheyStored')]
@@ -159,6 +160,10 @@ final class IncognitoPlanStepsTest extends TestCase
         $sentences = array_map(IncognitoPlanSteps::sentence(...), ['en', 'de', 'es', 'fr', 'tr']);
 
         self::assertCount(5, array_unique($sentences));
+        foreach ($sentences as $sentence) {
+            // The step's card cuts its error at 240 characters.
+            self::assertLessThanOrEqual(240, mb_strlen($sentence), $sentence);
+        }
         self::assertSame(IncognitoPlanSteps::sentence('en'), IncognitoPlanSteps::sentence('it'));
         self::assertSame(IncognitoPlanSteps::sentence('en'), IncognitoPlanSteps::sentence(null));
     }

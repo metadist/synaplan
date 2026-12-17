@@ -30,17 +30,22 @@ use App\Service\Multitask\Plan\Capability;
  *
  * A step that writes for the person or reads what they stored does not run:
  * mail, calendar, folders, Notion, knowledge, the mailbox, their own HTTP
- * and MCP tools, webhooks, and research over their files. Its card and the
- * reply say why, in the person's language.
+ * and MCP tools, webhooks, and research over their files. Its card and a
+ * reply step that depends on it say why, in the person's language.
+ *
+ * An allowed step keeps the rest of the promise in its runner: a page is
+ * read without a stored snapshot, code runs without the lasting folder, and
+ * a document stays as ephemeral as the session.
  */
 final class IncognitoPlanSteps
 {
+    /** Short enough for the step's card, which shows at most 240 characters. */
     private const REFUSED = [
-        'de' => 'Dieser Schritt lief nicht: Ein Inkognito-Chat schreibt nichts für dich und liest nichts, was du gespeichert hast, also keine Mail, kein Kalender, kein Notion, keine Ordner, kein Wissen und keine verbundenen Werkzeuge. Dafür brauchst du einen normalen Chat.',
-        'es' => 'Este paso no se ha ejecutado: un chat de incógnito no escribe nada por ti ni lee nada de lo que has guardado, así que nada de correo, calendario, Notion, carpetas, conocimiento ni herramientas conectadas. Para eso, usa un chat normal.',
-        'fr' => 'Cette étape n’a pas été exécutée : un chat incognito n’écrit rien pour vous et ne lit rien de ce que vous avez enregistré, donc ni e-mail, ni agenda, ni Notion, ni dossiers, ni connaissances, ni outils connectés. Utilisez un chat normal pour cela.',
-        'tr' => 'Bu adım çalıştırılmadı: Gizli sohbet sizin adınıza hiçbir şey yazmaz ve kaydettiğiniz hiçbir şeyi okumaz; e-posta, takvim, Notion, klasörler, bilgi tabanı ve bağlı araçlar da buna dahildir. Bunun için normal bir sohbet kullanın.',
-        'en' => 'This step did not run: an incognito chat writes nothing for you and reads nothing you stored, so no mail, calendar, Notion, folders, knowledge or connected tools. Use a normal chat for that.',
+        'de' => 'Dieser Schritt lief nicht: Ein Inkognito-Chat nutzt keine Mail, keinen Kalender, kein Notion, keine Ordner, kein Wissen und keine verbundenen Werkzeuge. Dafür brauchst du einen normalen Chat.',
+        'es' => 'Este paso no se ha ejecutado: un chat de incógnito no usa tu correo, calendario, Notion, carpetas, conocimiento ni herramientas conectadas. Para eso, usa un chat normal.',
+        'fr' => 'Cette étape n’a pas été exécutée : un chat incognito n’utilise ni votre e-mail, ni votre agenda, ni Notion, ni vos dossiers, ni vos connaissances, ni vos outils connectés. Utilisez un chat normal pour cela.',
+        'tr' => 'Bu adım çalıştırılmadı: Gizli sohbet e-postanızı, takviminizi, Notion’u, klasörlerinizi, bilgi tabanınızı ve bağlı araçlarınızı kullanmaz. Bunun için normal bir sohbet kullanın.',
+        'en' => 'This step did not run: an incognito chat does not use your mail, calendar, Notion, folders, knowledge or connected tools. Use a normal chat for that.',
     ];
 
     public static function allows(Capability $capability): bool

@@ -156,6 +156,8 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
         $options = [
             'disable_memories' => true,
             'document_body' => $documentBody,
+            // The document of an incognito chat stays as ephemeral as the session.
+            'incognito' => !empty($context->options['incognito']),
             // A heartbeat makes the handler read the answer as a stream, so
             // a long document never sits silent past the provider's idle
             // limit. Each beat asks whether the person pressed Stop: nothing

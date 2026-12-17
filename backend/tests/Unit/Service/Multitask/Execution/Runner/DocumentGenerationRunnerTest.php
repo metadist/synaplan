@@ -59,6 +59,24 @@ final class DocumentGenerationRunnerTest extends TestCase
         self::assertStringContainsString('Date: 2026-10-17, Total: 2,015.75 EUR', $seen->getAllFilesText());
     }
 
+    public function testAnIncognitoDocumentStaysAsEphemeralAsTheSession(): void
+    {
+        $captured = [];
+        $handler = $this->createStub(ChatHandler::class);
+        $handler->method('handle')->willReturnCallback(static function (Message $message, array $thread, array $classification, $progress, array $options) use (&$captured): array {
+            $captured[] = $options['incognito'] ?? null;
+
+            return ['metadata' => ['generated_file' => ['path' => '02/notes.docx', 'filename' => 'notes.docx']]];
+        });
+        $runner = new DocumentGenerationRunner($handler, new NullLogger(), $this->createStub(UnreadSourceGuard::class), $this->inputFileText([], []));
+        $node = new TaskNode('n1', Capability::DocumentGeneration, [], ['prompt' => 'A one-page note about the trip.']);
+
+        $runner->run($node, new NodeContext($this->owner(), [], self::OWNER, ['language' => 'en'], ['incognito' => true]));
+        $runner->run($node, new NodeContext($this->owner(), [], self::OWNER, ['language' => 'en']));
+
+        self::assertSame([true, false], $captured);
+    }
+
     public function testAFileWithoutTextIsNamedOnTheDocumentStep(): void
     {
         $files = [$this->storedFile(370, 'inv-0101.txt'), $this->storedFile(371, 'scan.png')];
