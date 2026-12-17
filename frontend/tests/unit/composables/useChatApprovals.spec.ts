@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, reactive } from 'vue'
 import { useChatApprovals } from '@/composables/useChatApprovals'
 import type { StreamUpdatePayload } from '@/types/chatStream'
@@ -73,11 +73,23 @@ describe('useChatApprovals', () => {
     realtime.state = 'reconnecting'
     const { api } = setup()
     await api.reject(3, 'no')
-    await Promise.resolve()
-    await Promise.resolve()
+    await flushPromises()
     expect(approvals.reject).toHaveBeenCalledWith(3, 'no')
     expect(approvals.waitForOutcome).toHaveBeenCalledWith(3)
     expect(history.loadMessages).toHaveBeenCalledWith(7)
+  })
+
+  it('does not reload another chat the person opened while it waited', async () => {
+    realtime.state = 'reconnecting'
+    approvals.waitForOutcome.mockImplementationOnce(async () => {
+      chats.activeChatId = 9
+      return null
+    })
+    const { api } = setup()
+    await api.approve(3)
+    await flushPromises()
+    expect(approvals.waitForOutcome).toHaveBeenCalledWith(3)
+    expect(history.loadMessages).not.toHaveBeenCalled()
   })
 
   it('says so when a decision fails', async () => {
