@@ -20,6 +20,7 @@ import { ask, newChat } from '../support/talk'
 
 /** Microsoft's search finds a new mail within this time, or it is not working. */
 const INDEXED_WITHIN_MS = 120_000
+const DAY_MS = 24 * 60 * 60 * 1000
 /** Microsoft keeps the planted date to the second; this allows for rounding. */
 const SAME_TIME_MS = 60_000
 /** The heading of the mailbox search's raw output (ConnectedMailboxSearch::format). */
@@ -67,6 +68,13 @@ async function plant(access: string, word: string, zone: string, own: Own): Prom
   // Microsoft keeps the mail as it was planted, or the question is about a
   // mail that does not exist the way it says.
   const kept = await microsoft.plantedMail(access, id)
+  if (!kept.internetMessageId) {
+    throw new LiveStop(
+      'blocked',
+      'prerequisite_failed',
+      'Microsoft gave the planted mail no internet message id'
+    )
+  }
   if (
     kept.isDraft ||
     !/steuerberater/i.test(kept.fromName) ||
@@ -79,9 +87,16 @@ async function plant(access: string, word: string, zone: string, own: Own): Prom
       'Microsoft did not keep the planted mail as received last week from the tax advisor'
     )
   }
-  // Microsoft's search finds it, or the installation could not either.
+  // Microsoft's search finds it when asked with the sender and the first day,
+  // as the installation asks for a person's question about their mail, or
+  // the installation could not either. From the day before, whatever zone
+  // Microsoft reads the date in.
+  const since = new Date(receivedAt.getTime() - DAY_MS).toISOString().slice(0, 10)
   const found = await eventually(
-    async () => (await microsoft.search(access, word)).filter((hit) => hit === id),
+    async () =>
+      (await microsoft.searchMail(access, { from: 'Steuerberater', since })).filter(
+        (hit) => hit === kept.internetMessageId
+      ),
     INDEXED_WITHIN_MS
   )
   if (found.length === 0) {

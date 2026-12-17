@@ -27,6 +27,8 @@ export interface CalendarEntry {
 
 export interface PlantedMail {
   id: string
+  /** The same in every answer of Graph, whatever id form the answer uses. */
+  internetMessageId: string
   isDraft: boolean
   fromName: string
   receivedAt: Date | null
@@ -331,24 +333,51 @@ export async function plantMail(
 /** The planted mail as Microsoft keeps it. */
 export async function plantedMail(token: string, id: string): Promise<PlantedMail> {
   const row = await json<{
+    internetMessageId?: string
     isDraft?: boolean
     from?: { emailAddress?: { name?: string } }
     receivedDateTime?: string
-  }>(token, `/me/messages/${encodeURIComponent(id)}?$select=isDraft,from,receivedDateTime`)
+  }>(
+    token,
+    `/me/messages/${encodeURIComponent(id)}?$select=internetMessageId,isDraft,from,receivedDateTime`
+  )
   const received = row.receivedDateTime ? new Date(row.receivedDateTime) : null
   return {
     id,
+    internetMessageId: row.internetMessageId ?? '',
     isDraft: row.isDraft !== false,
     fromName: row.from?.emailAddress?.name ?? '',
     receivedAt: received && !Number.isNaN(received.getTime()) ? received : null,
   }
 }
 
-/** The ids of the mails Microsoft's search finds for a word. */
-export async function search(token: string, word: string): Promise<string[]> {
-  const query = new URLSearchParams({ $search: `"${word.replace(/"/g, '')}"`, $select: 'id' })
-  const rows = await all<{ id?: string }>(token, `/me/messages?${query.toString()}`)
-  return rows.flatMap((row) => (row.id ? [row.id] : []))
+/**
+ * The internet message ids of the mails Microsoft's search finds when it is
+ * asked as the installation asks it for a person's question about their mail
+ * (`GraphClient::searchMessages`): one `$search` with the sender and the
+ * first day, one page of 20. The installation adds the words of the question
+ * the model picks; without them this search is a little looser, so a slow
+ * index can still show as a wrong answer, never as a pass. The search answers
+ * with the mailbox's own ids even when the request asks for immutable ones,
+ * so its ids never equal the planted mail's id; the internet message id is
+ * the same in both answers.
+ */
+export async function searchMail(
+  token: string,
+  ask: { from: string; since: string }
+): Promise<string[]> {
+  const sender = ask.from.replace(/"/g, '')
+  const from = /\s/.test(sender) ? `\\"${sender}\\"` : sender
+  const query = new URLSearchParams({
+    $search: `"from:${from} received>=${ask.since}"`,
+    $top: '20',
+    $select: 'internetMessageId',
+  })
+  const page = await json<{ value?: { internetMessageId?: string }[] }>(
+    token,
+    `/me/messages?${query.toString()}`
+  )
+  return (page.value ?? []).flatMap((row) => (row.internetMessageId ? [row.internetMessageId] : []))
 }
 
 /** Every mail of the suite: in any folder, the deleted items included. */
