@@ -56,6 +56,38 @@ final class UnsavedMediaNoteTest extends TestCase
         );
     }
 
+    public function testAnIncognitoChatSaysItSavesNothingToAFolder(): void
+    {
+        $folders = $this->createStub(RequestedFolderDelivery::class);
+        $folders->method('userAskedToSaveToFolder')->willReturnCallback(static fn (string $text): bool => str_contains($text, 'Nextcloud'));
+        // A connected folder changes nothing: the incognito chat still saves nothing there.
+        $folders->method('missingFolderFor')->willReturn(null);
+        $note = new UnsavedMediaNote($folders);
+
+        self::assertSame(
+            ['The image was not saved: an incognito chat puts nothing in your folders. Use a normal chat for that.', null, null],
+            [
+                $note->forRequest($this->request('draw a fox and save it to my Nextcloud', ['incognito' => true])),
+                $note->forRequest($this->request('draw a fox', ['incognito' => true])),
+                $note->forRequest($this->request('draw a fox and save it to my Nextcloud', ['incognito' => true, 'skip_folder_delivery' => true])),
+            ],
+        );
+        self::assertSame(
+            [
+                'Das Video wurde nicht gespeichert: Ein Inkognito-Chat legt nichts in deinen Ordnern ab. Dafür brauchst du einen normalen Chat.',
+                'Le fichier audio n’a pas été enregistré : un chat incognito n’enregistre rien dans vos dossiers. Utilisez un chat normal pour cela.',
+                'La imagen no se ha guardado: un chat de incógnito no guarda nada en tus carpetas. Para eso, usa un chat normal.',
+                'Görsel kaydedilmedi: Gizli sohbet klasörlerinize hiçbir şey kaydetmez. Bunun için normal bir sohbet kullanın.',
+            ],
+            [
+                UnsavedMediaNote::incognitoSentence('video', 'de'),
+                UnsavedMediaNote::incognitoSentence('audio', 'fr'),
+                UnsavedMediaNote::incognitoSentence('image', 'es'),
+                UnsavedMediaNote::incognitoSentence('image', 'tr'),
+            ],
+        );
+    }
+
     /**
      * @param array<string, mixed> $options
      */
