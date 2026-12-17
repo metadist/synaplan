@@ -110,10 +110,13 @@ final readonly class VoiceReplyStep
             ]);
 
             // Stopped while the audio was made: the provider was paid, so the
-            // usage counts, but the reply stays silent.
+            // usage counts, but the reply stays silent. The audio joins no
+            // message; as an ephemeral file it stays out of the file list and
+            // the reaper deletes it.
             $audioUrl = '/api/v1/files/uploads/'.$ttsResult['relativePath'];
             $speech = self::speech($audioUrl, $ttsResult, $ttsText);
             if ($this->stops->isCancelled($trackId)) {
+                $this->generatedFileRegistrar->register($user->getId(), $ttsResult['relativePath'], 'audio', null, \is_string($speech['provider']) ? $speech['provider'] : null, ephemeral: true);
                 $this->recordUsage($event, $outgoing, $user, $speech);
 
                 return null;

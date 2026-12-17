@@ -39,7 +39,7 @@ final readonly class ChatRunService
     public function __construct(
         private ChatRunBuffer $buffer,
         private LoggerInterface $logger,
-        private ?MessageRepository $messages = null,
+        private MessageRepository $messages,
     ) {
     }
 
@@ -182,7 +182,7 @@ final readonly class ChatRunService
 
     private function storedReply(int $chatId, string $trackId): ?int
     {
-        if (null === $this->messages || !ctype_digit($trackId)) {
+        if (!ctype_digit($trackId)) {
             return null;
         }
 

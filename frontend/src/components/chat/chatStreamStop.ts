@@ -36,6 +36,18 @@ export interface StopContext {
  * session's signal first, so no further chunk is painted.
  */
 export async function stopStreamingTurn(session: StreamSession, ctx: StopContext): Promise<void> {
+  // A second click while the first Stop still talks to the server would cancel
+  // and save the same turn twice.
+  if (session.stopping.value) return
+  session.stopping.value = true
+  try {
+    await stopAndSettle(session, ctx)
+  } finally {
+    session.stopping.value = false
+  }
+}
+
+async function stopAndSettle(session: StreamSession, ctx: StopContext): Promise<void> {
   // Close the EventSource connection IMMEDIATELY
   if (session.stopStreaming) {
     session.stopStreaming()

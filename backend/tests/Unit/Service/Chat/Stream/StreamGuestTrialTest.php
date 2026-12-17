@@ -27,12 +27,13 @@ final class StreamGuestTrialTest extends TestCase
     {
         $session = (new GuestSession())->setSessionId('guest-1');
         $guests = $this->createMock(GuestSessionService::class);
-        $guests->expects(self::once())->method('attachChat')->with($session, 7);
-        $guests->expects(self::once())->method('incrementCount')->with($session);
+        $guests->expects(self::once())->method('spendMessage')->with($session, 7)->willReturn(true);
         $guests->method('getRemainingMessages')->willReturn(3);
         $guests->method('isLimitReached')->willReturn(false);
 
-        $frames = $this->spend($guests, new StreamCaller(new User(), 'en', guestSession: $session));
+        [$spent, $frames] = $this->spend($guests, new StreamCaller(new User(), 'en', guestSession: $session));
+
+        self::assertTrue($spent);
 
         self::assertCount(1, $frames);
         self::assertSame('guest_remaining', $frames[0]['status']);
@@ -41,17 +42,31 @@ final class StreamGuestTrialTest extends TestCase
         self::assertFalse($frames[0]['limitReached']);
     }
 
+    public function testATurnThatFindsNoMessageLeftIsRefused(): void
+    {
+        // Another turn of the same session took the last message in between.
+        $session = (new GuestSession())->setSessionId('guest-1');
+        $guests = $this->createMock(GuestSessionService::class);
+        $guests->expects(self::once())->method('spendMessage')->willReturn(false);
+
+        [$spent, $frames] = $this->spend($guests, new StreamCaller(new User(), 'en', guestSession: $session));
+
+        self::assertFalse($spent);
+        self::assertCount(1, $frames);
+        self::assertSame('guest_limit_reached', $frames[0]['status']);
+        self::assertSame('signup_required', $frames[0]['action']);
+    }
+
     public function testAMemberTurnSpendsNothing(): void
     {
         $guests = $this->createMock(GuestSessionService::class);
-        $guests->expects(self::never())->method('incrementCount');
-        $guests->expects(self::never())->method('attachChat');
+        $guests->expects(self::never())->method('spendMessage');
 
-        self::assertSame([], $this->spend($guests, new StreamCaller(new User(), 'en')));
+        self::assertSame([true, []], $this->spend($guests, new StreamCaller(new User(), 'en')));
     }
 
     /**
-     * @return list<array<string, mixed>>
+     * @return array{bool, list<array<string, mixed>>}
      */
     private function spend(GuestSessionService $guests, StreamCaller $caller): array
     {
@@ -66,7 +81,7 @@ final class StreamGuestTrialTest extends TestCase
 
         ob_start();
         try {
-            (new StreamGuestTrial($guests))->spend(new SseWriter(captureMode: true), $turn, $state);
+            $spent = (new StreamGuestTrial($guests))->spend(new SseWriter(captureMode: true), $turn, $state);
         } finally {
             $raw = (string) ob_get_clean();
         }
@@ -78,6 +93,6 @@ final class StreamGuestTrialTest extends TestCase
             }
         }
 
-        return $frames;
+        return [$spent, $frames];
     }
 }

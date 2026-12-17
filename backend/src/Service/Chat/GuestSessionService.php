@@ -182,6 +182,30 @@ final class GuestSessionService
     }
 
     /**
+     * Spends one trial message of the session, unless none is left. Unlike
+     * {@see checkLimit()} followed by {@see incrementCount()}, two turns that
+     * start at the same time cannot both take the last message. The session
+     * is tied to the turn's chat, so the guest Stop finds the turn.
+     *
+     * @return bool false when the session had no message left
+     */
+    public function spendMessage(GuestSession $session, ?int $chatId = null): bool
+    {
+        $id = $session->getId();
+        if (null === $id || !$this->sessionRepository->spendMessage($id)) {
+            return false;
+        }
+        // The count changed in the database only: read it back.
+        $this->em->refresh($session);
+        if (null !== $chatId && $session->getChatId() !== $chatId) {
+            $session->setChatId($chatId);
+            $this->em->flush();
+        }
+
+        return true;
+    }
+
+    /**
      * Compute the messages a guest session may still send.
      *
      * Combines the session's own remaining budget with the per-IP cap so

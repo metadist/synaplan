@@ -589,6 +589,42 @@ class GuestSessionServiceTest extends TestCase
         $this->assertSame(42, $session->getChatId());
     }
 
+    public function testSpendMessageCountsInTheDatabaseAndTiesTheChat(): void
+    {
+        $session = $this->storedSession(9);
+
+        $sessionRepo = $this->createMock(GuestSessionRepository::class);
+        $sessionRepo->expects(self::once())->method('spendMessage')->with(9)->willReturn(true);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::once())->method('refresh')->with($session);
+        $em->expects(self::once())->method('flush');
+
+        self::assertTrue($this->createService($em, $sessionRepo)->spendMessage($session, 42));
+        self::assertSame(42, $session->getChatId());
+    }
+
+    public function testSpendMessageRefusesWhenNoMessageIsLeft(): void
+    {
+        $session = $this->storedSession(9);
+
+        $sessionRepo = $this->createMock(GuestSessionRepository::class);
+        $sessionRepo->expects(self::once())->method('spendMessage')->with(9)->willReturn(false);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::never())->method('refresh');
+        $em->expects(self::never())->method('flush');
+
+        self::assertFalse($this->createService($em, $sessionRepo)->spendMessage($session, 42));
+        self::assertNull($session->getChatId());
+    }
+
+    private function storedSession(int $id): GuestSession
+    {
+        $session = new GuestSession();
+        (new \ReflectionProperty($session, 'id'))->setValue($session, $id);
+
+        return $session;
+    }
+
     public function testCustomMaxSessionsPerIpIsRespected(): void
     {
         $request = Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '10.0.0.1']);

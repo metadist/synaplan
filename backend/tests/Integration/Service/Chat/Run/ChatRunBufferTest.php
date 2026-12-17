@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Service\Chat\Run;
 
+use App\Repository\MessageRepository;
 use App\Service\Chat\Run\ChatRun;
 use App\Service\Chat\Run\ChatRunBuffer;
 use App\Service\Chat\Run\ChatRunService;
@@ -41,7 +42,9 @@ final class ChatRunBufferTest extends KernelTestCase
         // single-consumer services and would be inlined away before the test
         // container ever sees them.
         $this->buffer = new ChatRunBuffer($this->redis);
-        $this->service = new ChatRunService($this->buffer, new NullLogger());
+        $messages = static::getContainer()->get(MessageRepository::class);
+        self::assertInstanceOf(MessageRepository::class, $messages);
+        $this->service = new ChatRunService($this->buffer, new NullLogger(), $messages);
 
         // Unique per run so parallel/repeated runs never collide on the shared
         // chat pointer and owner index keys.

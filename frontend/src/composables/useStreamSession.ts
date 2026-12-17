@@ -22,6 +22,8 @@ export interface StreamSession {
   chatId: number | undefined
   audio: AudioStreamer | null
   stopBargeIn: (() => void) | null
+  /** Stop was pressed and is still telling the server: a second Stop asks nothing new. */
+  readonly stopping: Ref<boolean>
   readonly isAudioStreaming: Ref<boolean>
   readonly processingStatus: Ref<string>
   readonly processingMetadata: Ref<StreamingProcessingMetadata>
@@ -38,6 +40,7 @@ export function useStreamSession(): StreamSession {
     chatId: undefined,
     audio: null,
     stopBargeIn: null,
+    stopping: ref(false),
     isAudioStreaming: ref(false),
     processingStatus,
     processingMetadata,

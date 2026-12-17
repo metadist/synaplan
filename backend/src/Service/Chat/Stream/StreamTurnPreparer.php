@@ -67,14 +67,8 @@ final readonly class StreamTurnPreparer
             $this->messageForwardingService->forwardUserPromptIfNeeded($state->chat, $state->messageText);
         }
 
-        if (!$this->attachFiles($sse, $turn, $state)) {
-            return false;
-        }
-
         // The turn is accepted: a guest pays for it now, however it ends.
-        $this->guestTrial->spend($sse, $turn, $state);
-
-        return true;
+        return $this->attachFiles($sse, $turn, $state) && $this->guestTrial->spend($sse, $turn, $state);
     }
 
     /**

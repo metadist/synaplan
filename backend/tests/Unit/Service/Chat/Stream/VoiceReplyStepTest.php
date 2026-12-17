@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Chat\Stream;
 
 use App\AI\Service\AiFacade;
+use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\FileRepository;
@@ -34,6 +35,7 @@ final class VoiceReplyStepTest extends TestCase
     private EntityManagerInterface&MockObject $em;
     private VoiceReplyStep $voiceReply;
     private MediaCancellationStore $stops;
+    private FileRepository&MockObject $files;
 
     protected function setUp(): void
     {
@@ -41,12 +43,13 @@ final class VoiceReplyStepTest extends TestCase
         $this->rateLimitService = $this->createMock(RateLimitService::class);
         $this->em = $this->createMock(EntityManagerInterface::class);
         $this->stops = new MediaCancellationStore(new ArrayAdapter());
+        $this->files = $this->createMock(FileRepository::class);
 
         $this->voiceReply = new VoiceReplyStep(
             $this->rateLimitService,
             $this->aiFacade,
             $this->em,
-            new GeneratedFileRegistrar($this->createMock(FileRepository::class), new NullLogger(), '/tmp/upload'),
+            new GeneratedFileRegistrar($this->files, new NullLogger(), '/tmp/upload'),
             new StreamMessageMeta(new NullLogger()),
             new StreamUsageRecorder($this->rateLimitService, $this->createStub(UsageStatsService::class), $this->createStub(UsageTaximeterConfig::class), $this->em),
             new NullLogger(),
@@ -82,6 +85,10 @@ final class VoiceReplyStepTest extends TestCase
             return ['relativePath' => '7/audio.mp3', 'provider' => 'openai', 'model' => 'tts-1', 'text_length' => 12];
         });
         $this->rateLimitService->expects(self::once())->method('recordUsage');
+        // The unused audio is kept out of sight and left to the reaper.
+        $this->files->expects(self::once())->method('save')->with(self::callback(
+            static fn (File $file): bool => $file->isEphemeral() && '7/audio.mp3' === $file->getFilePath() && null === $file->getMessageId()
+        ));
 
         $events = $this->invokeProcessVoiceReply($message, $user, 'Hello world.');
 

@@ -81,6 +81,21 @@ beforeEach(() => {
 })
 
 describe('stopStreamingTurn', () => {
+  it('asks the server once when Stop is clicked again while the first is on its way', async () => {
+    const session = runningSession()
+    const ctx = context(answer('Half an answer'))
+
+    const first = stopStreamingTurn(session, ctx)
+    expect(session.stopping.value).toBe(true)
+    await stopStreamingTurn(session, ctx)
+    await first
+    await flushPromises()
+
+    expect(api.stopStream).toHaveBeenCalledTimes(1)
+    expect(api.httpClient).toHaveBeenCalledTimes(1)
+    expect(session.stopping.value).toBe(false)
+  })
+
   it('cancels a member turn on the server and saves what was written', async () => {
     const session = runningSession()
     const closeStream = session.stopStreaming
