@@ -44,6 +44,18 @@ export interface DropboxTarget {
   refreshToken: string
 }
 
+/**
+ * The suite's own access to the Microsoft mailbox of the `connect` account
+ * (support/microsoft.ts). The refresh token lives in a file, because
+ * Microsoft hands out a new one with every use and the suite writes it back.
+ */
+export interface MicrosoftTarget {
+  clientId: string
+  /** Where the mailbox signs in: `consumers` for a personal Microsoft account. */
+  tenant: string
+  tokenFile: string
+}
+
 export interface LiveEnv {
   baseUrl: string
   apiUrl: string
@@ -56,6 +68,7 @@ export interface LiveEnv {
   accountProblems: Partial<Record<AccountKey, string>>
   clouds: CloudTarget[]
   dropbox: DropboxTarget | null
+  microsoft: MicrosoftTarget | null
   apiKey: string | null
   /** Expected servers behind the address: their names, or only how many. */
   nodeNames: string[]
@@ -161,6 +174,23 @@ function dropbox(): DropboxTarget | null {
   return appKey && refreshToken ? { appKey, refreshToken } : null
 }
 
+/** A directory name or id as Microsoft's sign-in address takes it. */
+const TENANT = /^[A-Za-z0-9.-]{1,64}$/
+
+function microsoft(): { target: MicrosoftTarget | null; problem?: string } {
+  const clientId = value('LIVE_M365_CLIENT_ID')
+  const tokenFile = value('LIVE_M365_TOKEN_FILE')
+  if (!clientId || !tokenFile) return { target: null }
+  const tenant = value('LIVE_M365_TENANT') ?? 'consumers'
+  if (!TENANT.test(tenant)) return { target: null, problem: 'LIVE_M365_TENANT is no directory' }
+  const file = path.resolve(tokenFile)
+  // The suite writes the token there on every run.
+  if (inRepository(file)) {
+    return { target: null, problem: 'LIVE_M365_TOKEN_FILE points into a repository' }
+  }
+  return { target: { clientId, tenant, tokenFile: file } }
+}
+
 function apiUrlFor(baseUrl: string): string {
   const explicit = value('LIVE_API_URL')
   if (explicit) return withoutTrailingSlash(explicit)
@@ -202,6 +232,8 @@ export function loadLiveEnv(): LiveEnv {
   if (inRepository(path.join(outputDir, 'trace'))) {
     startProblems.push('LIVE_OUTPUT_DIR points into a repository')
   }
+  const mailbox = microsoft()
+  if (mailbox.problem) startProblems.push(mailbox.problem)
 
   const accounts: LiveEnv['accounts'] = {}
   const accountProblems: LiveEnv['accountProblems'] = {}
@@ -230,6 +262,7 @@ export function loadLiveEnv(): LiveEnv {
       (target): target is CloudTarget => target !== null
     ),
     dropbox: dropbox(),
+    microsoft: mailbox.target,
     apiKey: value('LIVE_API_KEY'),
     nodeNames,
     nodeCount: nodesIsCount ? Math.max(1, Number(nodes)) : Math.max(1, nodeNames.length),
