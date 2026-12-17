@@ -952,7 +952,7 @@ anschaltet).
 | Vision-Aufrufe als `VISION` abgerechnet (Voraussetzung für Bildkosten im Lauf) | gemergt | #3267 |
 | Bildkosten im Lauf (`analyze_image` zählt zum Limit) | gemergt | #3269 |
 | PJ7b Notizen, Verdichtung, `BRUNS.BNOTES` | gemergt | #3270 |
-| PJ7c Bild bearbeiten per file_id | geparkt (Owner, 2026-11-27) | — |
+| PJ7c Bild bearbeiten per file_id | erledigt durch PJ86 Teil 3 (#3717), im Browser geprüft 2026-12-17 | #3717 |
 | Plan umgebaut (Board, Phasen neu) | gemergt (Doku) | #3283 |
 | Review des Plans (§0 #96–#111) | gemergt (Doku) | #3284 |
 | Praxistest ChatGPT/Claude (§0 #112–#119) | gemergt (Doku) | #3288 |
