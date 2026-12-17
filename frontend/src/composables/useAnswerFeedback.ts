@@ -16,6 +16,7 @@ import {
 
 interface PendingSave extends FeedbackText {
   classification: FeedbackClassification
+  messageId: number | null
   relatedMemoryIds: number[]
 }
 
@@ -77,7 +78,10 @@ function feedbackDialog() {
     classification: ref<FeedbackClassification>('feedback'),
     relatedMemoryIds: ref<number[]>([]),
   }
+  /** Changes on every open and close, so a late answer for an old dialog is dropped. */
+  let session = 0
   function reset(): void {
+    session++
     state.open.value = false
     state.segments.value = []
     state.fullText.value = ''
@@ -88,51 +92,67 @@ function feedbackDialog() {
     state.correctionOptions.value = []
     state.classification.value = 'feedback'
     state.relatedMemoryIds.value = []
+    state.previewLoading.value = false
   }
-  return { state, reset }
+  return { state, reset, current: () => session }
 }
 type FeedbackDialog = ReturnType<typeof feedbackDialog>['state']
+type Session = () => number
 
 /** The server's reading of the marked text: memory or feedback, with suggestions. */
-async function previewInto(dialog: FeedbackDialog, toasts: FeedbackToasts, text: string) {
-  if (!text.trim()) return
+async function previewInto(
+  dialog: FeedbackDialog,
+  current: Session,
+  toasts: FeedbackToasts,
+  text: string
+) {
+  if (!text.trim() || dialog.previewLoading.value) return
+  const asked = current()
   dialog.previewLoading.value = true
   try {
     const result = await previewFalsePositive({
       text,
       userMessage: dialog.userMessage.value || undefined,
     })
+    if (asked !== current()) return
     dialog.classification.value = result.classification
     dialog.summaryOptions.value = result.summaryOptions
     dialog.correctionOptions.value = result.correctionOptions
     dialog.relatedMemoryIds.value = result.relatedMemoryIds ?? []
     dialog.step.value = 'confirm'
   } catch (err) {
-    toasts.fail(err)
+    if (asked === current()) toasts.fail(err)
   } finally {
-    dialog.previewLoading.value = false
+    if (asked === current()) dialog.previewLoading.value = false
   }
 }
 
 /** A new correction for the summary, added on top of the options. */
-async function regenerateInto(dialog: FeedbackDialog, toasts: FeedbackToasts, data: FeedbackText) {
+async function regenerateInto(
+  dialog: FeedbackDialog,
+  current: Session,
+  toasts: FeedbackToasts,
+  data: FeedbackText
+) {
   if (!data.summary.trim()) {
     toasts.needSummary()
     return
   }
+  if (dialog.previewLoading.value) return
+  const asked = current()
   dialog.previewLoading.value = true
   try {
     const result = await regenerateCorrection({
       falseClaim: data.summary.trim(),
       oldCorrection: data.correction.trim() || undefined,
     })
-    if (result.correction) {
+    if (asked === current() && result.correction) {
       dialog.correctionOptions.value = [result.correction, ...dialog.correctionOptions.value]
     }
   } catch (err) {
-    toasts.fail(err)
+    if (asked === current()) toasts.fail(err)
   } finally {
-    dialog.previewLoading.value = false
+    if (asked === current()) dialog.previewLoading.value = false
   }
 }
 
@@ -159,6 +179,7 @@ function feedbackContradiction(submitting: FeedbackDialog['submitting'], toasts:
     action: 'save' | 'cancel'
     itemsToDelete: Contradiction[]
   }): Promise<void> {
+    if (submitting.value) return
     const waiting = pending.value
     if (!waiting || data.action === 'cancel') {
       close()
@@ -166,10 +187,9 @@ function feedbackContradiction(submitting: FeedbackDialog['submitting'], toasts:
     }
     submitting.value = true
     try {
-      // The answer's id went with the closed dialog, as it always has here.
       await saveAnswerFeedback(waiting, {
         classification: waiting.classification,
-        messageId: null,
+        messageId: waiting.messageId,
         itemsToDelete: data.itemsToDelete,
         relatedMemoryIds: waiting.relatedMemoryIds,
       })
@@ -192,7 +212,7 @@ function feedbackContradiction(submitting: FeedbackDialog['submitting'], toasts:
  */
 export function useAnswerFeedback(messages: () => Message[]) {
   const toasts = feedbackToasts()
-  const { state: dialog, reset } = feedbackDialog()
+  const { state: dialog, reset, current } = feedbackDialog()
   const contradiction = feedbackContradiction(dialog.submitting, toasts)
 
   function openFor(text: string, id?: number): void {
@@ -211,25 +231,28 @@ export function useAnswerFeedback(messages: () => Message[]) {
   /** Saves, or first asks about stored items the new text contradicts. */
   async function save(data: FeedbackText): Promise<void> {
     const text = { summary: data.summary.trim(), correction: data.correction.trim() }
-    if (!text.summary && !text.correction) return
+    if ((!text.summary && !text.correction) || dialog.submitting.value) return
 
+    const asked = current()
     const kind = dialog.classification.value
+    const messageId = dialog.messageId.value
     const relatedMemoryIds = dialog.relatedMemoryIds.value
     dialog.submitting.value = true
     try {
       const check = await checkContradictionsBatch(text)
       if (check.hasContradictions && check.contradictions.length > 0) {
+        // Closed while the check ran: the person let the save go.
+        if (asked !== current()) return
         reset()
-        contradiction.ask({ ...text, classification: kind, relatedMemoryIds }, check.contradictions)
+        contradiction.ask(
+          { ...text, classification: kind, messageId, relatedMemoryIds },
+          check.contradictions
+        )
         return
       }
-      await saveAnswerFeedback(text, {
-        classification: kind,
-        messageId: dialog.messageId.value,
-        relatedMemoryIds,
-      })
+      await saveAnswerFeedback(text, { classification: kind, messageId, relatedMemoryIds })
       toasts.saved(text, kind)
-      reset()
+      if (asked === current()) reset()
     } catch (err) {
       toasts.fail(err)
     } finally {
@@ -244,12 +267,12 @@ export function useAnswerFeedback(messages: () => Message[]) {
     pending: contradiction.pending,
     openFor,
     close: reset,
-    preview: (text: string) => previewInto(dialog, toasts, text),
+    preview: (text: string) => previewInto(dialog, current, toasts, text),
     back: () => {
       dialog.step.value = 'select'
     },
     save,
-    regenerate: (data: FeedbackText) => regenerateInto(dialog, toasts, data),
+    regenerate: (data: FeedbackText) => regenerateInto(dialog, current, toasts, data),
     closeContradiction: contradiction.close,
     resolveContradiction: contradiction.resolve,
   }

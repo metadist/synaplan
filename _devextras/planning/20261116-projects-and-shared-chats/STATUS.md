@@ -4320,5 +4320,9 @@ The flag migration that turns projects and mails as files on is #3778.
   (ChatView 4,462 → 4,055 lines; `doSaveFeedback` leaves the size ledger).
   Behaviour is unchanged: walked on the dev stack with the demo account —
   open, select a part, continue, regenerate, back, save; a contradiction
-  (forced in the tab) replaced the old entry. The next parts move the
-  message list, the stream handling and the composer, then `ChatArea.vue`.
+  (forced in the tab) replaced the old entry. Two fixes came with the move:
+  feedback saved after the contradiction dialog keeps the answer's id (it
+  was sent without one), and a preview, correction or contradiction check
+  that returns after the dialog was closed no longer lands in the next
+  dialog. The next parts move the message list, the stream handling and the
+  composer, then `ChatArea.vue`.

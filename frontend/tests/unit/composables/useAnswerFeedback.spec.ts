@@ -2,7 +2,7 @@ import { defineComponent } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { createI18n } from 'vue-i18n'
+import { i18n } from '@/i18n'
 import { useAnswerFeedback } from '@/composables/useAnswerFeedback'
 import { useMemoriesStore } from '@/stores/userMemories'
 import type { Message } from '@/stores/history'
@@ -51,14 +51,7 @@ function mountFeedback() {
         feedback = useAnswerFeedback(() => chat)
         return () => null
       },
-    }),
-    {
-      global: {
-        plugins: [
-          createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false }),
-        ],
-      },
-    }
+    })
   )
   return feedback
 }
@@ -91,7 +84,7 @@ describe('useAnswerFeedback', () => {
 
     expect(api.submitFalsePositive).toHaveBeenCalledWith({ summary: 'Wrong city', messageId: 42 })
     expect(api.submitPositiveFeedback).toHaveBeenCalledWith({ text: 'Bremen', messageId: 42 })
-    expect(api.success).toHaveBeenCalledWith('feedback.falsePositive.success')
+    expect(api.success).toHaveBeenCalledWith(i18n.global.t('feedback.falsePositive.success'))
     expect(feedback.open.value).toBe(false)
   })
 
@@ -118,7 +111,7 @@ describe('useAnswerFeedback', () => {
 
     expect(api.deleteMemory.mock.calls).toEqual([[7], [8]])
     expect(api.submitFalsePositive).not.toHaveBeenCalled()
-    expect(api.success).toHaveBeenCalledWith('feedback.falsePositive.memoryDeleted')
+    expect(api.success).toHaveBeenCalledWith(i18n.global.t('feedback.falsePositive.memoryDeleted'))
   })
 
   it('asks about contradicted items first, then updates the first memory and deletes the rest', async () => {
@@ -130,7 +123,7 @@ describe('useAnswerFeedback', () => {
     const contradictions = [
       contradiction(3, 'memory'),
       contradiction(4, 'memory'),
-      contradiction(9, 'feedback'),
+      contradiction(9, 'false_positive'),
     ]
     api.checkContradictionsBatch.mockResolvedValue({ hasContradictions: true, contradictions })
     const memories = useMemoriesStore()
@@ -151,14 +144,64 @@ describe('useAnswerFeedback', () => {
     expect(edit).toHaveBeenCalledWith(3, { value: 'Lives in Bremen' }, { silent: true })
     expect(api.deleteMemory.mock.calls).toEqual([[4]])
     expect(api.deleteFeedback.mock.calls).toEqual([[9]])
-    expect(api.success).toHaveBeenCalledWith('feedback.falsePositive.memoryUpdated')
+    expect(api.success).toHaveBeenCalledWith(i18n.global.t('feedback.falsePositive.memoryUpdated'))
     expect(feedback.contradictionOpen.value).toBe(false)
+  })
+
+  it('keeps the answer id for a feedback save after the contradiction dialog', async () => {
+    api.checkContradictionsBatch.mockResolvedValue({
+      hasContradictions: true,
+      contradictions: [contradiction(5, 'false_positive')],
+    })
+    const feedback = mountFeedback()
+    feedback.openFor('Hamburg', 42)
+    await feedback.save({ summary: 'Wrong city', correction: 'Bremen' })
+    await feedback.resolveContradiction({
+      action: 'save',
+      itemsToDelete: [contradiction(5, 'false_positive')],
+    })
+
+    expect(api.submitFalsePositive).toHaveBeenCalledWith({ summary: 'Wrong city', messageId: 42 })
+    expect(api.submitPositiveFeedback).toHaveBeenCalledWith({ text: 'Bremen', messageId: 42 })
+    expect(api.deleteFeedback.mock.calls).toEqual([[5]])
+  })
+
+  it('drops a preview that arrives after the dialog was opened for another answer', async () => {
+    let answer!: (value: unknown) => void
+    api.previewFalsePositive.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const feedback = mountFeedback()
+    feedback.openFor('Berlin', 41)
+    const late = feedback.preview('Berlin')
+    feedback.close()
+    feedback.openFor('Hamburg', 42)
+
+    expect(feedback.previewLoading.value).toBe(false)
+    answer({ classification: 'memory', summaryOptions: ['old'], correctionOptions: [] })
+    await late
+
+    expect(feedback.step.value).toBe('select')
+    expect(feedback.classification.value).toBe('feedback')
+    expect(feedback.summaryOptions.value).toEqual([])
+  })
+
+  it('opens no contradiction dialog when the dialog was closed during the check', async () => {
+    let answer!: (value: unknown) => void
+    api.checkContradictionsBatch.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const feedback = mountFeedback()
+    feedback.openFor('Hamburg', 42)
+    const saving = feedback.save({ summary: 'Wrong', correction: '' })
+    feedback.close()
+    answer({ hasContradictions: true, contradictions: [contradiction(3, 'false_positive')] })
+    await saving
+
+    expect(feedback.contradictionOpen.value).toBe(false)
+    expect(feedback.submitting.value).toBe(false)
   })
 
   it('saves nothing when the contradiction dialog is cancelled', async () => {
     api.checkContradictionsBatch.mockResolvedValue({
       hasContradictions: true,
-      contradictions: [contradiction(3, 'feedback')],
+      contradictions: [contradiction(3, 'false_positive')],
     })
     const feedback = mountFeedback()
     feedback.openFor('Hamburg', 42)
