@@ -238,6 +238,7 @@ Widget uses Shadow DOM to isolate styles. If issues persist, check for global CS
 - Rate limiting prevents abuse
 - Domain whitelisting restricts which websites can embed the widget (not who can call it)
 - No user data stored in widget (unless logged in)
+- A widget answer never uses the owner's connections (MCP servers, Notion, Confluence, Jira): a link a visitor pastes is read like any public web page, and the widget does not search the web
 
 ---
 

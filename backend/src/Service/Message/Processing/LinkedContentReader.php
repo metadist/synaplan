@@ -22,6 +22,9 @@ use Psr\Log\LoggerInterface;
  * Confluence, Jira and Notion links are behind a login: they are read through
  * the user's connection and kept away from the public reader, so the answer
  * is the page — or an honest connection error — never the sign-in screen.
+ * A widget turn never does that: its message carries the widget owner's
+ * account, but the person writing is a visitor, so the visitor's links go
+ * to the public reader like any other link.
  * With {@see WebResearchService} (production wiring) every other
  * link is read by default (`URL_READ.ENABLED`): redirects and shortlinks are
  * followed, login walls reported, large pages condensed to the question.
@@ -46,14 +49,16 @@ final readonly class LinkedContentReader
      *
      * @return array<string, mixed>
      */
-    public function read(Message $message, array $promptMetadata, array $classification, TurnStatus $status): array
+    public function read(Message $message, array $promptMetadata, array $classification, TurnStatus $status, bool $widgetTurn): array
     {
         $urls = $this->urlContentService->extractUrls((string) $message->getText());
         if ([] === $urls) {
             return $classification;
         }
 
-        $classification = $this->readThroughConnections($message, $urls, $classification, $status, $promptMetadata);
+        if (!$widgetTurn) {
+            $classification = $this->readThroughConnections($message, $urls, $classification, $status, $promptMetadata);
+        }
         $handled = array_merge(
             is_array($classification['confluence_mcp_urls'] ?? null) ? $classification['confluence_mcp_urls'] : [],
             is_array($classification['jira_mcp_urls'] ?? null) ? $classification['jira_mcp_urls'] : [],

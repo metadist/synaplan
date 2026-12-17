@@ -92,7 +92,7 @@ final readonly class TurnWebSearch
         $needsAttachmentContext = $shouldSearch && $message->hasFiles() && WebSearchTopicPolicy::refersToAttachment($messageText);
 
         $perfTimer?->start('url_read');
-        $classification = $this->linkedContent->read($message, $promptMetadata, $classification, $status);
+        $classification = $this->linkedContent->read($message, $promptMetadata, $classification, $status, $widgetTurn);
         $perfTimer?->stop('url_read');
         [$shouldSearch, $triggerReason] = $this->suppressSearchAfterConnectionRead($shouldSearch, $userRequestedSearch, $classification, $triggerReason);
         if ($shouldSearch && $this->linkOnlyMessageWasRead($classification, $messageText, $userRequestedSearch)) {

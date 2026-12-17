@@ -25,10 +25,56 @@ final readonly class ToolRegistry
      */
     public function forUser(int $userId, array $context = []): array
     {
+        return $this->collect(null, $userId, $context);
+    }
+
+    /**
+     * The tools of one kind only. Only the sources of that kind are asked,
+     * so a caller that needs one kind of tool does not reach a connection
+     * that describes its tools over the network (MCP).
+     *
+     * @param array<string, mixed> $context
+     *
+     * @return list<ToolDescriptor>
+     */
+    public function forSource(ToolSource $source, int $userId, array $context = []): array
+    {
+        return $this->collect($source, $userId, $context);
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    public function get(int $userId, string $name, array $context = []): ?ToolDescriptor
+    {
+        return $this->find($this->forUser($userId, $context), $name);
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    public function getFromSource(ToolSource $source, int $userId, string $name, array $context = []): ?ToolDescriptor
+    {
+        return $this->find($this->forSource($source, $userId, $context), $name);
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     *
+     * @return list<ToolDescriptor>
+     */
+    private function collect(?ToolSource $only, int $userId, array $context): array
+    {
         $byName = [];
         $byCallName = [];
         foreach ($this->sources as $source) {
+            if (null !== $only && $only !== $source->source()) {
+                continue;
+            }
             foreach ($source->describe($userId, $context) as $descriptor) {
+                if (null !== $only && $only !== $descriptor->source) {
+                    continue;
+                }
                 if (isset($byName[$descriptor->name])) {
                     throw new DuplicateToolNameException($descriptor->name);
                 }
@@ -45,11 +91,11 @@ final readonly class ToolRegistry
     }
 
     /**
-     * @param array<string, mixed> $context
+     * @param list<ToolDescriptor> $descriptors
      */
-    public function get(int $userId, string $name, array $context = []): ?ToolDescriptor
+    private function find(array $descriptors, string $name): ?ToolDescriptor
     {
-        foreach ($this->forUser($userId, $context) as $descriptor) {
+        foreach ($descriptors as $descriptor) {
             if ($descriptor->name === $name || $descriptor->callName() === $name || $this->matchesNamedMcp($descriptor, $name)) {
                 return $descriptor;
             }
