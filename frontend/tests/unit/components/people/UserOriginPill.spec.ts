@@ -4,60 +4,75 @@ import UserOriginPill from '@/components/people/UserOriginPill.vue'
 
 /**
  * The "Origin" cell of Admin → People → Users: a pill for the kind of door,
- * and on hover the door itself and the sign-in provider the column showed
- * before.
+ * and below it, as visible text, the door itself and the sign-in provider
+ * the column showed before.
  */
 describe('UserOriginPill', () => {
-  function pill(props: Record<string, string | null | undefined>) {
+  function cell(props: Record<string, string | null | undefined>) {
     return mount(UserOriginPill, { props }).get('[data-testid="user-origin"]')
   }
 
-  it('names a sign-up door and the sign-in provider', () => {
-    const cell = pill({ origin: 'signup', originRef: 'google', providerId: 'google' })
+  function door(props: Record<string, string | null | undefined>): string | null {
+    const found = cell(props).find('[data-testid="user-origin-door"]')
+    return found.exists() ? found.text() : null
+  }
 
-    expect(cell.find('.pill').text()).toBe('Sign-up')
-    expect(cell.attributes('title')).toBe('Google · Sign-in: google')
+  it('names a sign-up door and the sign-in provider', () => {
+    const origin = cell({ origin: 'signup', originRef: 'google', providerId: 'google' })
+
+    expect(origin.find('.pill').text()).toBe('Sign-up')
+    expect(origin.get('[data-testid="user-origin-door"]').text()).toBe('Google')
+    expect(origin.get('[data-testid="user-origin-sign-in"]').text()).toBe('Sign-in: google')
   })
 
   it('shows an issuer, a partner slug or an unknown integration as it is', () => {
-    expect(
-      pill({
-        origin: 'oidc',
-        originRef: 'https://idp.example/realms/school',
-        providerId: 'keycloak',
-      }).attributes('title')
-    ).toBe('https://idp.example/realms/school · Sign-in: keycloak')
-    expect(pill({ origin: 'partner', originRef: 'acme' }).attributes('title')).toBe('acme')
-    expect(pill({ origin: 'provisioned', originRef: 'nextcloud' }).attributes('title')).toBe(
-      'Nextcloud'
+    expect(door({ origin: 'oidc', originRef: 'https://idp.example/realms/school' })).toBe(
+      'https://idp.example/realms/school'
     )
-    expect(pill({ origin: 'provisioned', originRef: 'moodle' }).attributes('title')).toBe('moodle')
+    expect(door({ origin: 'partner', originRef: 'acme' })).toBe('acme')
+    expect(door({ origin: 'provisioned', originRef: 'nextcloud' })).toBe('Nextcloud')
+    expect(door({ origin: 'provisioned', originRef: 'moodle' })).toBe('moodle')
   })
 
   it('reads the same reference by its kind', () => {
-    expect(pill({ origin: 'signup', originRef: 'email' }).attributes('title')).toBe('Email form')
-    expect(pill({ origin: 'channel', originRef: 'email' }).attributes('title')).toBe('Email')
+    expect(door({ origin: 'signup', originRef: 'email' })).toBe('Email form')
+    expect(door({ origin: 'channel', originRef: 'email' })).toBe('Email')
+  })
+
+  it('names the administrator who added the account', () => {
+    expect(door({ origin: 'admin', originRef: '7' })).toBe('Added by admin #7')
   })
 
   it('marks an origin the server estimated for an older account', () => {
-    const cell = pill({ origin: 'signup', originRef: 'backfill', providerId: 'local' })
+    const origin = cell({ origin: 'signup', originRef: 'backfill', providerId: 'local' })
 
-    expect(cell.find('.pill').text()).toBe('Sign-up')
-    expect(cell.attributes('title')).toBe('estimated · Sign-in: local')
+    expect(origin.find('.pill').text()).toBe('Sign-up')
+    expect(origin.get('[data-testid="user-origin-door"]').text()).toBe('estimated')
   })
 
   it('reads an origin this build does not know, or none, as unknown', () => {
-    const future = pill({ origin: 'tenant-import', originRef: null, providerId: 'local' })
+    const future = cell({ origin: 'tenant-import', originRef: null, providerId: 'local' })
+
     expect(future.attributes('data-origin')).toBe('unknown')
     expect(future.find('.pill').text()).toBe('Unknown')
-    expect(future.attributes('title')).toBe('Created before origins were recorded · Sign-in: local')
-
-    expect(pill({}).find('.pill').text()).toBe('Unknown')
+    expect(future.get('[data-testid="user-origin-door"]').text()).toBe(
+      'Created before origins were recorded'
+    )
+    expect(cell({}).find('.pill').text()).toBe('Unknown')
   })
 
-  it('gives a screen reader the same detail as the hover', () => {
-    const cell = pill({ origin: 'admin', originRef: '7', providerId: 'local' })
+  it('shows the detail as text everyone can read, not only on hover', () => {
+    const origin = cell({ origin: 'admin', originRef: '7', providerId: 'local' })
 
-    expect(cell.find('.sr-only').text()).toBe('Added by admin #7 · Sign-in: local')
+    expect(origin.attributes('title')).toBeUndefined()
+    expect(origin.get('[data-testid="user-origin-detail"]').isVisible()).toBe(true)
+    expect(origin.text()).toContain('Added by admin #7')
+    expect(origin.text()).toContain('Sign-in: local')
+  })
+
+  it('shows no detail when there is nothing to say', () => {
+    expect(cell({ origin: 'signup' }).find('[data-testid="user-origin-detail"]').exists()).toBe(
+      false
+    )
   })
 })

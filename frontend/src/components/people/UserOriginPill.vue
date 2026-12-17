@@ -1,7 +1,18 @@
 <template>
-  <span class="inline-flex" data-testid="user-origin" :data-origin="kind" :title="hint">
+  <span
+    class="inline-flex flex-col items-start gap-1 min-w-[11rem] max-w-[16rem]"
+    data-testid="user-origin"
+    :data-origin="kind"
+  >
     <span class="pill text-xs">{{ label }}</span>
-    <span class="sr-only">{{ hint }}</span>
+    <span
+      v-if="door || signIn"
+      class="flex flex-col text-xs txt-secondary"
+      data-testid="user-origin-detail"
+    >
+      <span v-if="door" class="break-all" data-testid="user-origin-door">{{ door }}</span>
+      <span v-if="signIn" data-testid="user-origin-sign-in">{{ signIn }}</span>
+    </span>
   </span>
 </template>
 
@@ -40,10 +51,7 @@ const door = computed(() => {
     : ref
 })
 
-const hint = computed(() => {
-  const signIn = props.providerId
-    ? t('admin.users.origin.signIn', { provider: props.providerId })
-    : ''
-  return [door.value, signIn].filter((part) => part !== '').join(' · ')
-})
+const signIn = computed(() =>
+  props.providerId ? t('admin.users.origin.signIn', { provider: props.providerId }) : ''
+)
 </script>

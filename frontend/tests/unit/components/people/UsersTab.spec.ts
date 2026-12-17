@@ -163,7 +163,8 @@ describe('UsersTab — where an account came from', () => {
     expect(wrapper.text()).not.toContain('Provider')
     const pill = wrapper.get('[data-testid="user-origin"]')
     expect(pill.attributes('data-origin')).toBe('admin')
-    expect(pill.attributes('title')).toBe('Added by admin #1 · Sign-in: local')
+    expect(pill.get('[data-testid="user-origin-door"]').text()).toBe('Added by admin #1')
+    expect(pill.get('[data-testid="user-origin-sign-in"]').text()).toBe('Sign-in: local')
   })
 
   it('loads the first page again for the origin the administrator picks', async () => {

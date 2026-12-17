@@ -729,8 +729,8 @@ default), the most recently active first, or the inactive accounts first
 **Origin** on the user list says how each account was created: sign-up,
 by an administrator, the setup, the install's OIDC provider, a partner's
 sign-in, an integration's provisioning, a channel (guest chat, mail,
-WhatsApp), or the system. Hover the pill for the door (Google, the issuer,
-Nextcloud, the administrator's id) and the sign-in provider. The filter next
+WhatsApp), or the system. Under the pill the row names the door (Google,
+the issuer, Nextcloud, the administrator's id) and the sign-in provider. The filter next
 to the sort menu lists one origin; the API takes it as
 `GET /api/v1/admin/users?origin=` and returns `origin` and `originRef`. See
 [Where an account came from](IDENTITY.md#where-an-account-came-from).

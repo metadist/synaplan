@@ -46,6 +46,7 @@ test.describe('@ci @oidc @oidc-button OIDC Admin Role Promotion', () => {
     const origin = row.locator(selectors.admin.userOrigin)
     await expect(origin).toHaveAttribute('data-origin', 'oidc', { timeout: 10_000 })
     await expect(origin.locator('.pill')).toHaveText('OIDC')
-    await expect(origin).toHaveAttribute('title', /realms\/synaplan · Sign-in: keycloak$/)
+    await expect(origin.locator(selectors.admin.userOriginDoor)).toHaveText(/\/realms\/synaplan$/)
+    await expect(origin.locator(selectors.admin.userOriginSignIn)).toHaveText('Sign-in: keycloak')
   })
 })

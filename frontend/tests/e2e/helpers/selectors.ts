@@ -970,6 +970,10 @@ export const selectors = {
     addUserSubmit: '[data-testid="btn-submit-add-user"]',
     /** Origin pill of a user row; `data-origin` holds the kind */
     userOrigin: '[data-testid="user-origin"]',
+    /** The door under the origin pill: a sign-up method, the issuer, the integration */
+    userOriginDoor: '[data-testid="user-origin-door"]',
+    /** The sign-in provider under the origin pill */
+    userOriginSignIn: '[data-testid="user-origin-sign-in"]',
     /** Origin filter above the users table */
     userOriginFilter: '[data-testid="select-user-origin"]',
     impersonateUser: (userId: number) => `[data-testid="btn-impersonate-user-${userId}"]`,
