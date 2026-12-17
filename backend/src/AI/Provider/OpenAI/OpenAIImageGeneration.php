@@ -4,6 +4,7 @@ namespace App\AI\Provider\OpenAI;
 
 use App\AI\Exception\ProviderException;
 use App\Model\ImageTokenUsage;
+use OpenAI\Exceptions\ErrorException;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -78,7 +79,12 @@ final class OpenAIImageGeneration
             // and the model, so the chat shows the generic generation error.
             throw $e;
         } catch (\Exception $e) {
-            // Check for content policy violations
+            // A moderation refusal is the request, not an outage: same
+            // outcome as on the gpt-image path, so the circuit stays closed.
+            $code = $e instanceof ErrorException ? $e->getErrorCode() : null;
+            if (is_string($code) && in_array($code, self::MODERATION_CODES, true)) {
+                throw ProviderException::requestBlocked('openai', (string) ($options['model'] ?? 'dall-e-3'), $code);
+            }
             if (false !== stripos($e->getMessage(), 'content_policy')
                 || false !== stripos($e->getMessage(), 'safety')) {
                 throw new ProviderException('Content policy violation: The prompt was rejected by OpenAI safety system', 'openai', ['prompt' => substr($prompt, 0, 100)]);

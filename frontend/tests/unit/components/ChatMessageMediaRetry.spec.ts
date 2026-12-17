@@ -90,4 +90,26 @@ describe('ChatMessage retry after a failed media turn', () => {
     expect(wrapper.find('[data-testid="chat-error-model-select"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="btn-chat-error-retry"]').text()).toContain('Bienenelfe 1')
   })
+
+  it('keeps chat models and the plain title for a voice reply read aloud', () => {
+    useAiConfigStore().models = {
+      ...useAiConfigStore().models,
+      TEXT2SOUND: [model(20, 'OpenAI', 'tts-1', 'text2sound')],
+    }
+    const wrapper = mountFailedTurn({
+      parts: [
+        { type: 'text', content: '' },
+        { type: 'audio', url: '/api/v1/files/1/download' },
+      ],
+      topic: 'general',
+      errorReason: 'timeout',
+      aiModels: {
+        chat: { provider: 'anthropic', model: 'Claude', model_id: 2 },
+        audio: { provider: 'openai', model: 'tts-1', model_id: 20 },
+      },
+    })
+
+    expect(wrapper.get('[data-testid="btn-chat-error-retry"]').text()).toContain('Bienenelfe 1')
+    expect(wrapper.get('[data-testid="chat-error-title"]').text()).not.toMatch(/audio/i)
+  })
 })

@@ -443,7 +443,7 @@
             :recommended-model-id="selectedModel?.id ?? null"
             :failed-model-id="failedModelId"
             :model-options="errorRetryOptions"
-            :media-kind="mediaHint"
+            :media-kind="generatedMediaKind"
             @retry="handleErrorRetry"
           />
 
@@ -1772,6 +1772,16 @@ const mediaHint = computed(() => {
   return null
 })
 
+// The media a model of its own made for this turn. A vision answer and a
+// voice reply (a chat answer read aloud) come from a chat model, so they
+// stay on chat models for "Again with" and keep the plain error title.
+const generatedMediaKind = computed((): 'image' | 'video' | 'audio' | null => {
+  const hint = mediaHint.value
+  if (hint === 'image' || hint === 'video') return hint
+  if (hint === 'audio' && !props.aiModels?.audio) return hint
+  return null
+})
+
 // Pure-function helpers live in chatModelBadge.ts so the voice-reply
 // label rule (#583) is unit-testable in isolation. The computed
 // wrappers below just bind them to reactive component state.
@@ -2033,8 +2043,8 @@ const againDataComputed = computed(() => {
   return {
     eligible: existing?.eligible ?? [],
     predictedNext: existing?.predictedNext ?? null,
-    // A media turn offers its own kind of model again, never a chat model.
-    tag: existing?.tag ?? (mediaHint.value ? '' : 'CHAT'),
+    // A generated media turn offers its own kind of model again, never a chat model.
+    tag: existing?.tag ?? (generatedMediaKind.value ? '' : 'CHAT'),
     currentModelId: existing?.currentModelId ?? existing?.current_model_id ?? failedId,
   }
 })

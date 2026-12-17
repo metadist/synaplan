@@ -121,6 +121,18 @@ final class OpenAIImageGenerationTest extends TestCase
         }
     }
 
+    public function testAModeratedDallEPromptIsABlockedRequestToo(): void
+    {
+        $images = new OpenAIImageGeneration($this->api([OpenAIFixtures::error(400, 'Your request was rejected by the safety system.', 'invalid_request_error', 'content_policy_violation')]), new NullLogger());
+
+        try {
+            $images->generateImage('something moderated', ['model' => 'dall-e-3']);
+            self::fail('A moderated prompt must throw.');
+        } catch (NoImageException $e) {
+            self::assertSame(['SAFETY', 'content_policy_violation'], [$e->getContext()['block_reason'] ?? null, $e->getContext()['provider_code'] ?? null]);
+        }
+    }
+
     public function testAModeratedEditIsABlockedRequestToo(): void
     {
         $photo = sys_get_temp_dir().'/openai-image-'.bin2hex(random_bytes(4)).'.png';
