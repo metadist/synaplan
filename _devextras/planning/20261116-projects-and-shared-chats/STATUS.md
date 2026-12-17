@@ -25,7 +25,7 @@ to them.
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
-| PJ29 | parts 1–4 merged (#3840, #3842, #3865, #3867), parts 5–7 in review (#3871, #3873, part 7 builds on them) | #3840, #3842, #3865, #3867 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. Part 6: the chat approvals and the report dialog leave it. Part 7: the native shortcuts and the Smart Search handoff leave it. See "2026-12-17 — R2 starts with the board" below. |
+| PJ29 | parts 1–4 merged (#3840, #3842, #3865, #3867), parts 5–8 in review (#3871, #3873, #3874, each builds on the one before) | #3840, #3842, #3865, #3867 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. Part 6: the chat approvals and the report dialog leave it. Part 7: the native shortcuts and the Smart Search handoff leave it. Part 8: the limits, the paywall and the guest hints leave it. See "2026-12-17 — R2 starts with the board" below. |
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
@@ -4407,3 +4407,13 @@ The flag migration that turns projects and mails as files on is #3778.
   sends the question once; a slash action from the search leaves `/pic `
   as a draft. The native shortcuts need the app and are covered by the
   unit tests.
+- **PJ29 part 8: the limits, the paywall and the guest hints leave
+  `ChatView.vue`** (2,460 → 2,364 lines). `useChatGates` decides between
+  the limit modal and the upgrade paywall, falls back when the paywall
+  has nothing to sell, offers the guest sign-up, throttles the daily
+  reminder and opens the guest feature hint; `ChatGateModals` shows the
+  four dialogs. Unit tests for every branch. No behaviour change. Walked
+  on the dev stack: a guest with `?restricted=attach` sees the upload
+  hint and the parameter leaves the URL; the composer's Knowledge folder
+  opens its hint; the sixth guest message opens "Your free messages are
+  used up" and its X closes it; the PRO demo account gets no reminder.

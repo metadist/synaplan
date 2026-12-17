@@ -261,10 +261,10 @@
           "
           :quote="quoting.pendingQuote.value"
           :before-send="freeApiStartsOnSend ? freeApiStart.readyForSend : undefined"
-          @budget-blocked="showLimitOrPaywall"
+          @budget-blocked="gates.showLimitOrPaywall"
           @send="handleSendMessage"
           @stop="runWorking ? stopRun() : handleUserStop()"
-          @guest-feature-gate="handleGuestFeatureGate"
+          @guest-feature-gate="gates.openFeatureGate"
           @clear-quote="quoting.clearPendingQuote"
         >
           <!-- In incognito the shared chat stays selected: its files stay out of reach. -->
@@ -303,39 +303,7 @@
       <ChatMemoryPill :visible="memoryToastVisible" :message="memoryToastMessage" />
     </div>
 
-    <!-- Limit Reached Modal -->
-    <LimitReachedModal
-      :is-open="showLimitModal"
-      :limit-type="limitData?.limitType || 'lifetime'"
-      :action-type="limitData?.actionType || 'MESSAGES'"
-      :used="limitData?.used || 0"
-      :current-limit="limitData?.limit || 0"
-      :reset-time="limitData?.resetTime"
-      :user-level="limitData?.userLevel || 'NEW'"
-      :phone-verified="limitData?.phoneVerified || false"
-      :topup-available="limitData?.topupAvailable || false"
-      @close="closeLimitModal"
-      @upgrade="closeLimitModal"
-      @verify-phone="closeLimitModal"
-    />
-
-    <!-- Guest Signup Modal (fallback when there is no purchase channel) -->
-    <GuestSignupModal :is-open="showGuestSignupModal" @close="showGuestSignupModal = false" />
-
-    <!-- Upgrade paywall (trial spent, monthly allowance spent, daily reminder) -->
-    <SubscriptionPaywallModal
-      :is-open="isPaywallOpen"
-      :reason="paywallReason"
-      @close="closePaywall"
-      @unavailable="fallBackFromPaywall"
-    />
-
-    <!-- Guest hint popover (shown when a guest taps a restricted feature) -->
-    <GuestHintPopover
-      :is-open="featureGateOpen"
-      :feature-key="featureGateKey"
-      @close="featureGateOpen = false"
-    />
+    <ChatGateModals :gates="gates" />
 
     <!-- Memory Suggestion Toasts -->
     <MemoryToast
@@ -440,7 +408,6 @@ import {
   type OpenMessageTarget,
 } from '@/composables/useScrollToMessage'
 import { useFirstRunSetup } from '@/composables/useFirstRunSetup'
-import LimitReachedModal from '@/components/common/LimitReachedModal.vue'
 import { useLiveStageChat } from '@/composables/useLiveStageChat'
 import { useLiveStageMedia } from '@/composables/useLiveStageMedia'
 import { useHistoryStore, type MediaJobInfo, type Message, type Part } from '@/stores/history'
@@ -495,7 +462,6 @@ import {
   ingestTimelineEvent,
   type TimelineState,
 } from '@/utils/processingTimeline'
-import { useLimitCheck, type LimitCheckResult } from '@/composables/useLimitCheck'
 import { useNotification } from '@/composables/useNotification'
 import { useChatMemoryEditing } from '@/composables/useChatMemoryEditing'
 import { requestComposerFocus } from '@/composables/useComposerTyping'
@@ -550,10 +516,8 @@ import ChatGuestError from '@/components/chat/ChatGuestError.vue'
 import { useEmptyLanding } from '@/composables/useEmptyLanding'
 import { useFileDrop } from '@/composables/useFileDrop'
 import { useInlineMixPanel } from '@/composables/useInlineMixPanel'
-import GuestSignupModal from '@/components/guest/GuestSignupModal.vue'
-import GuestHintPopover from '@/components/guest/GuestHintPopover.vue'
-import SubscriptionPaywallModal from '@/components/subscription/SubscriptionPaywallModal.vue'
-import { paywallReasonForLimit, usePaywallPrompt } from '@/composables/usePaywallPrompt'
+import ChatGateModals from '@/components/chat/ChatGateModals.vue'
+import { useChatGates } from '@/composables/useChatGates'
 import { hasPendingIapRedemption } from '@/services/nativeIap'
 import { useNativeShortcuts } from '@/composables/useNativeShortcuts'
 import { useComposerQueryHandoff, useSearchAskHandoff } from '@/composables/useComposerHandoff'
@@ -563,8 +527,6 @@ import { useDateFormat } from '@/composables/useDateFormat'
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const { showLimitModal, limitData, checkAndShowLimit, closeLimitModal } = useLimitCheck()
-const { isPaywallOpen, paywallReason, shouldRemind, openPaywall, closePaywall } = usePaywallPrompt()
 const { error: showErrorToast, success: showSuccessToast, info: notifyInfo } = useNotification()
 const { goToProviderSetup } = useFirstRunSetup()
 
@@ -790,56 +752,9 @@ const showPendingPurchaseBanner = computed(
 )
 
 const emptyLanding = useEmptyLanding(pinnedAgentId, pinnedAssistantName)
-const showGuestSignupModal = ref(false)
-const featureGateOpen = ref(false)
-const featureGateKey = ref('general')
-
-/** The block that opened the paywall, kept so the fallback modal can show it. */
-const blockedLimit = ref<LimitCheckResult | null>(null)
-
-/**
- * A blocked message either opens the upgrade paywall or the plain informational
- * limit modal — `paywallReasonForLimit` owns which block deserves which.
- */
-function showLimitOrPaywall(result: LimitCheckResult): void {
-  blockedLimit.value = result
-  const reason = paywallReasonForLimit(result)
-
-  if (reason && openPaywall(reason)) {
-    return
-  }
-  checkAndShowLimit(result)
-}
-
-/**
- * The paywall has nothing to sell (catalogue unreachable, or every tier above
- * this user deactivated). Hand the user back to the modal the paywall replaced
- * so a blocked message still explains itself; a mere reminder just goes away.
- */
-function fallBackFromPaywall(): void {
-  const reason = paywallReason.value
-  closePaywall()
-
-  if ('guest_limit' === reason) {
-    showGuestSignupModal.value = true
-    return
-  }
-  if ('reminder' === reason) return
-  if (blockedLimit.value) checkAndShowLimit(blockedLimit.value)
-}
-
-/**
- * Opportunistic upgrade reminder, throttled to once a day by
- * `usePaywallPrompt`. Skipped in a brand-new session so nothing pops up right
- * after onboarding — the user has to have sent something first.
- */
-function maybeRemindAboutUpgrade(): void {
-  const hasUsedTheApp = authStore.isAuthenticated
-    ? historyStore.messages.length > 0
-    : guestStore.messageCount > 0
-  if (!hasUsedTheApp || !shouldRemind()) return
-  openPaywall('reminder')
-}
+const gates = useChatGates(() =>
+  authStore.isAuthenticated ? historyStore.messages.length > 0 : guestStore.messageCount > 0
+)
 
 // Empty landing: no messages, not loading, and not the guest-error state.
 // Keeps the welcome content vertically centered while the composer remains
@@ -907,17 +822,12 @@ watch(
   { immediate: true }
 )
 
-function handleGuestFeatureGate(key: string) {
-  featureGateKey.value = key
-  featureGateOpen.value = true
-}
-
 // MOBILE-APP SEAM: iOS App Shortcuts land here after the native bootstrap
 // pulls (cold start) or pushes (warm start) the pending action. `open` is a
 // no-op — the app is already visible. Photos are attached, never auto-sent.
 useNativeShortcuts(chatInputRef, {
   active: () => isGuestMode.value,
-  gate: handleGuestFeatureGate,
+  gate: gates.openFeatureGate,
 })
 
 useComposerQueryHandoff(chatInputRef)
@@ -1083,8 +993,7 @@ onMounted(async () => {
     if (isViewUnmounted) return
     const restricted = route.query.restricted as string | undefined
     if (restricted) {
-      featureGateKey.value = restricted
-      featureGateOpen.value = true
+      gates.openFeatureGate(restricted)
       router.replace({ query: {} })
     }
 
@@ -1096,7 +1005,7 @@ onMounted(async () => {
     window.addEventListener('open-feedback-dialog', handleOpenFeedbackDialogEvent)
     window.addEventListener('open-first-run-setup', handleOpenFirstRunSetupEvent)
     window.addEventListener('open-message-reference', handleOpenMessageReferenceEvent)
-    maybeRemindAboutUpgrade()
+    gates.maybeRemindAboutUpgrade()
     assistantThreadReady.value = true
     assistantChatBootstrapped = true
     return
@@ -1222,7 +1131,7 @@ onMounted(async () => {
   window.addEventListener('focus', prefetchSseToken)
   document.addEventListener('visibilitychange', handleVisibilityChangeForToken)
 
-  maybeRemindAboutUpgrade()
+  gates.maybeRemindAboutUpgrade()
 })
 
 const handleVisibilityChangeForToken = () => {
@@ -2149,12 +2058,7 @@ const { streamAIResponse } = useChatStreamTurn(
     renderContent: renderStreamingContent,
     ingestApprovalRequired: chatApprovals.ingestRequired,
     scrollToBottom,
-    offerGuestSignup: () => {
-      // Without a purchase channel the upgrade sheet is not eligible.
-      if (!openPaywall('guest_limit')) {
-        showGuestSignupModal.value = true
-      }
-    },
+    offerGuestSignup: gates.offerGuestSignup,
     suggestMemory: (memory) =>
       activeMemoryToasts.value.push({ ...memory, toastId: memoryToastIdCounter++ }),
     offerMemoryDelete: openMemoryDeleteDialog,
@@ -2164,7 +2068,7 @@ const { streamAIResponse } = useChatStreamTurn(
     startDictation: () => void chatInputRef.value?.startDictation(),
     scheduleMemoryPoll,
     showError: (message, durationMs) => showErrorToast(message, durationMs),
-    showLimit: (notice) => showLimitOrPaywall(notice),
+    showLimit: gates.showLimitOrPaywall,
     outgoingAgentId,
   },
   {
