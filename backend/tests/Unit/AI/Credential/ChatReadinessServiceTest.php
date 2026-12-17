@@ -8,6 +8,7 @@ use App\AI\Catalog\ProviderCatalog;
 use App\AI\Credential\ChatReadinessService;
 use App\AI\Credential\ProviderDefaultsService;
 use App\AI\Credential\ProviderKeyCatalog;
+use App\AI\Provider\OllamaProvider;
 use App\AI\Service\OllamaModelInventory;
 use App\AI\Service\ProviderRegistry;
 use App\Entity\Config;
@@ -79,9 +80,10 @@ class ChatReadinessServiceTest extends TestCase
     }
 
     /**
-     * @param array<int, string> $bindings ownerId => provider service of the bound CHAT model
+     * @param array<int, string> $bindings    ownerId => provider service of the bound CHAT model
+     * @param array<int, string> $providerIds ownerId => provider model id of the bound CHAT model
      */
-    private function givenDefaultChatBindings(array $bindings): void
+    private function givenDefaultChatBindings(array $bindings, array $providerIds = []): void
     {
         $bidByOwner = [
             self::USER_ID => self::USER_MODEL_BID,
@@ -112,6 +114,7 @@ class ChatReadinessServiceTest extends TestCase
         foreach ($bindings as $ownerId => $serviceName) {
             $model = new Model();
             $model->setService($serviceName);
+            $model->setProviderId($providerIds[$ownerId] ?? '');
             $modelsByBid[$bidByOwner[$ownerId]] = $model;
         }
 
@@ -246,5 +249,89 @@ class ChatReadinessServiceTest extends TestCase
             ['available' => false, 'reason' => 'not_pulled'],
             $service->modelAvailability('Ollama', 'gpt-oss:20b', $availability),
         );
+    }
+
+    /**
+     * The live lockout: the global default chat model is on a cloud provider,
+     * the recommended Ollama chat model is not pulled, and a member bound chat
+     * to an Ollama model that is pulled. The snapshot marks Ollama unusable for
+     * the whole install, yet that member's chat works and must not be blocked.
+     */
+    public function testUserWithPulledOwnOllamaModelIsReadyWhileInstallSnapshotMarksOllamaUnusable(): void
+    {
+        $this->givenDefaultChatBindings(
+            [self::USER_ID => 'Ollama', 0 => 'Anthropic'],
+            [self::USER_ID => 'gpt-oss:120b', 0 => 'claude-sonnet'],
+        );
+        $this->givenOllamaServer(reachable: true, pulled: ['gpt-oss:120b']);
+
+        $service = $this->service();
+
+        $this->assertFalse(
+            $service->providerAvailability()['ollama'],
+            'Precondition: the install-wide Ollama chat model is not pulled.',
+        );
+        $this->assertTrue(
+            $service->isChatReady(userId: self::USER_ID),
+            'A member whose own Ollama chat model is pulled can chat.',
+        );
+    }
+
+    public function testUserWithUnpulledOwnOllamaModelIsNotReady(): void
+    {
+        $this->givenDefaultChatBindings(
+            [self::USER_ID => 'Ollama', 0 => 'Anthropic'],
+            [self::USER_ID => 'gpt-oss:120b', 0 => 'claude-sonnet'],
+        );
+        $this->givenOllamaServer(reachable: true, pulled: []);
+
+        $this->assertFalse(
+            $this->service()->isChatReady(userId: self::USER_ID),
+            'An Ollama model that is not pulled cannot answer, so chat is not ready.',
+        );
+    }
+
+    public function testUserWithOwnOllamaModelIsNotReadyWhileOllamaServerIsDown(): void
+    {
+        $this->givenDefaultChatBindings(
+            [self::USER_ID => 'Ollama', 0 => 'Anthropic'],
+            [self::USER_ID => 'gpt-oss:120b', 0 => 'claude-sonnet'],
+        );
+        $this->givenOllamaServer(reachable: false, pulled: ['gpt-oss:120b']);
+
+        $this->assertFalse(
+            $this->service()->isChatReady(userId: self::USER_ID),
+            'A pulled model on a server that does not answer cannot serve chat.',
+        );
+    }
+
+    public function testExplicitServiceKeepsTheProviderLevelAnswer(): void
+    {
+        $this->givenDefaultChatBindings(
+            [self::USER_ID => 'Ollama'],
+            [self::USER_ID => 'gpt-oss:120b'],
+        );
+        $this->givenOllamaServer(reachable: true, pulled: ['gpt-oss:120b']);
+
+        $this->assertFalse(
+            $this->service()->isChatReady(['ollama' => false], 'ollama', self::USER_ID),
+            'A caller that names the service judges by the availability it passed, as the repair path does.',
+        );
+    }
+
+    /**
+     * @param list<string> $pulled Ollama model names the server reports as pulled
+     */
+    private function givenOllamaServer(bool $reachable, array $pulled): void
+    {
+        $ollama = $this->createStub(OllamaProvider::class);
+        $ollama->method('isAvailable')->willReturn($reachable);
+        $ollama->method('getName')->willReturn('ollama');
+        $ollama->method('getDisplayName')->willReturn('Ollama');
+        $ollama->method('hasModel')->willReturnCallback(
+            static fn (string $model): bool => in_array($model, $pulled, true)
+        );
+
+        $this->providerRegistry->method('getUniqueProviders')->willReturn(['ollama' => $ollama]);
     }
 }

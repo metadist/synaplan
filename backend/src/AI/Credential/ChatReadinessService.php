@@ -6,6 +6,7 @@ namespace App\AI\Credential;
 
 use App\AI\Service\OllamaModelInventory;
 use App\AI\Service\ProviderRegistry;
+use App\Entity\Model;
 use App\Model\ModelCatalog;
 use App\Repository\ModelRepository;
 use App\Service\ModelConfigService;
@@ -26,6 +27,7 @@ final class ChatReadinessService
 {
     private const CACHE_KEY = 'provider_availability.snapshot';
     private const CACHE_TTL_SECONDS = 30;
+    private const OLLAMA = 'ollama';
 
     public function __construct(
         private readonly ProviderRegistry $providerRegistry,
@@ -80,12 +82,7 @@ final class ChatReadinessService
      */
     public function defaultChatService(?int $userId = null): ?string
     {
-        $bid = $this->modelConfigService->getDefaultModel('CHAT', $userId);
-        if (null === $bid) {
-            return null;
-        }
-
-        $model = $this->modelRepository->find($bid);
+        $model = $this->defaultChatModel($userId);
 
         return null !== $model ? strtolower($model->getService()) : null;
     }
@@ -104,16 +101,26 @@ final class ChatReadinessService
      * canned demo text — treating it as ready made the setup page claim
      * "Your AI is ready" with no key behind the default chat model.
      *
+     * An Ollama default is judged by its own model, not by the provider entry
+     * of the snapshot. That entry only says whether the install-wide Ollama
+     * chat model is pulled, so a member whose own model is pulled would be
+     * locked out while the global default lives on a cloud provider.
+     *
      * @param array<string, bool>|null $availability defaults to the cached snapshot
      */
     public function isChatReady(?array $availability = null, ?string $defaultChatService = null, ?int $userId = null): bool
     {
         $availability ??= $this->providerAvailability();
-        $defaultChatService ??= $this->defaultChatService($userId);
+        $defaultModel = null === $defaultChatService ? $this->defaultChatModel($userId) : null;
+        $defaultChatService ??= null !== $defaultModel ? strtolower($defaultModel->getService()) : null;
 
         // TestProvider is an internal fixture, not a connected AI. Skip it so
         // a fresh install (default chat falls through to 'test') is not ready.
         if (null !== $defaultChatService && 'test' !== $defaultChatService && isset($availability[$defaultChatService])) {
+            if (self::OLLAMA === $defaultChatService && null !== $defaultModel) {
+                return $this->modelAvailability($defaultModel->getService(), $defaultModel->getProviderId(), $availability)['available'];
+            }
+
             return $availability[$defaultChatService];
         }
 
@@ -279,15 +286,24 @@ final class ChatReadinessService
      */
     private function ollamaChatModelPulled(): bool
     {
-        $bid = $this->modelConfigService->getDefaultModel('CHAT');
-        if (null !== $bid) {
-            $model = $this->modelRepository->find($bid);
-            if (null !== $model && 'ollama' === strtolower($model->getService())) {
-                return $this->isOllamaModelPulled($model->getProviderId());
-            }
+        $model = $this->defaultChatModel(null);
+        if (null !== $model && self::OLLAMA === strtolower($model->getService())) {
+            return $this->isOllamaModelPulled($model->getProviderId());
         }
 
         return $this->recommendedOllamaChatModelPulled();
+    }
+
+    /**
+     * The default chat model row: the per-user override when a user id is
+     * given, otherwise the GLOBAL default. Null when the binding does not
+     * resolve (fresh DB, retired model).
+     */
+    private function defaultChatModel(?int $userId): ?Model
+    {
+        $bid = $this->modelConfigService->getDefaultModel('CHAT', $userId);
+
+        return null !== $bid ? $this->modelRepository->find($bid) : null;
     }
 
     /**
