@@ -59,7 +59,7 @@ final class McpClientCallersTest extends TestCase
         'Service/Mcp/Notion/NotionWatchService.php' => 'Notion pages the person watches; follows MCP / CLIENT_ENABLED, not Read.',
         'Service/Multitask/Execution/Runner/McpActionRunner.php' => 'The mcp_action step; asks Act, and Read for what it reads first.',
         'Service/Multitask/Execution/Runner/McpFetchRunner.php' => 'The mcp_fetch step; asks Read.',
-        'Service/Multitask/Execution/Runner/SaveToNotionRunner.php' => 'The save_to_notion step; the planner offers it only under Act (SkillCatalog), the step does not ask again.',
+        'Service/Multitask/Execution/Runner/SaveToNotionRunner.php' => 'The save_to_notion step; asks the MCP client and Act, also in a Saved Task that names it in its own steps.',
         'Service/Multitask/Execution/Runner/ToolCallRunner.php' => 'A Saved Task step "Use a tool"; the tool is looked up in the registry (McpClientToolSource asks Read or Act).',
     ];
 
