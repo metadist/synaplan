@@ -25,6 +25,7 @@ to them.
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
+| PJ29 | part 1 in review | — | The answer feedback and contradiction dialogs leave `ChatView.vue`. See "2026-12-17 — R2 starts with the board" below. |
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
@@ -4303,3 +4304,25 @@ The flag migration that turns projects and mails as files on is #3778.
   walked.
 - **Keyboard only.** Each walked step was done with focus and Enter, but
   there was no full pass of the tab order.
+
+## 2026-12-17 — R2 starts with the board
+
+- **Owner's order (2026-12-17):** the board first (PJ29, PJ31–PJ34, PJ22,
+  PJ42, PJ43, then PJ55). Calendar files, the feed and the export (PJ56,
+  PJ37, PJ57, PJ58) wait; §0 #149 (R2 columns), #150 (`sabre/vobject`),
+  #151 and #152 are asked again when the board is done.
+- **§0 #139 ticked:** a project's notes show under AI → Memory, each with
+  who said it and where, and a person can add, correct and delete them.
+- **PJ29 in parts.** `ChatView.vue` is 4,462 lines; one pull request that
+  moves the whole chat area out would be too large to review. Part 1 moves
+  the "Not correct" dialog and the contradiction dialog into
+  `composables/useAnswerFeedback.ts` and `components/chat/answerFeedbackSave.ts`
+  (ChatView 4,462 → 4,055 lines; `doSaveFeedback` leaves the size ledger).
+  Behaviour is unchanged: walked on the dev stack with the demo account —
+  open, select a part, continue, regenerate, back, save; a contradiction
+  (forced in the tab) replaced the old entry. Two fixes came with the move:
+  feedback saved after the contradiction dialog keeps the answer's id (it
+  was sent without one), and a preview, correction or contradiction check
+  that returns after the dialog was closed no longer lands in the next
+  dialog. The next parts move the message list, the stream handling and the
+  composer, then `ChatArea.vue`.
