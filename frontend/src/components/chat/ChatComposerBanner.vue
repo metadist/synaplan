@@ -1,6 +1,4 @@
 <template>
-  <!-- Native onboarding: a signed-out store purchase waiting to be
-     linked to an account outranks the guest quota banner. -->
   <PendingPurchaseBanner
     v-if="showPendingPurchase"
     :visible="showPendingPurchase"
@@ -28,7 +26,7 @@
     <label v-if="!incognitoHasMessages" class="mt-2 flex cursor-pointer items-start gap-2">
       <input
         type="checkbox"
-        class="mt-0.5 h-4 w-4 shrink-0"
+        class="mt-0.5 h-4 w-4 shrink-0 accent-[var(--brand)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
         :checked="incognitoStore.useSavedContext"
         data-testid="check-incognito-saved-context"
         @change="onIncognitoSavedContext"
@@ -91,6 +89,9 @@ const emit = defineEmits<{
   'stop-pinned-assistant': []
 }>()
 
+// Banner order: a signed-out store purchase waiting to be linked to an
+// account (native onboarding) outranks the guest quota, then incognito,
+// then the pinned assistant. At most one shows.
 const guestStore = useGuestStore()
 const incognitoStore = useIncognitoStore()
 const historyStore = useHistoryStore()
