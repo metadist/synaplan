@@ -223,9 +223,19 @@ final readonly class DagExecutor
     /**
      * Run a node synchronously in the current process (text/other; and the media
      * fallback in sequential mode). Sets the result and emits files + state.
+     * An incognito chat does not run a step the loop leaves out of its runs
+     * ({@see IncognitoPlanSteps}).
      */
     private function runNodeInline(TaskPlan $plan, NodeContext $context, TaskNode $node, ?callable $progressCallback): void
     {
+        $refused = IncognitoPlanSteps::refusal($node->capability, $context);
+        if (null !== $refused) {
+            $context->setResult($node->id, $refused);
+            $this->emitNodeOutcome($progressCallback, $node, $refused, $context);
+
+            return;
+        }
+
         $runner = $this->registry->get($node->capability);
         if (null === $runner) {
             $result = NodeResult::failed("no runner for capability '{$node->capability->value}'");

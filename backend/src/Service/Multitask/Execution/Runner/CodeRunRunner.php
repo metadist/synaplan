@@ -203,7 +203,8 @@ final readonly class CodeRunRunner implements TaskRunner
             $context->isApproved($node->id),
             $context->message->getId(),
             $node,
-            true === ($node->params['useWorkspace'] ?? false),
+            // An incognito chat neither reads nor fills the person's lasting folder.
+            true === ($node->params['useWorkspace'] ?? false) && empty($context->options['incognito']),
             $this->hostList($node->params['egressHosts'] ?? []),
         );
         $requestedBy = null !== $savedTaskRunId
