@@ -390,118 +390,19 @@
               @pick="(close(), projectPicker?.openAt(anchor()))"
             />
           </template>
-          <!-- Native onboarding: a signed-out store purchase waiting to be
-             linked to an account outranks the guest quota banner. -->
           <template #banner>
-            <PendingPurchaseBanner
-              v-if="showPendingPurchaseBanner"
-              :visible="showPendingPurchaseBanner"
-              @dismiss="pendingPurchaseBannerDismissed = true"
+            <ChatComposerBanner
+              :show-pending-purchase="showPendingPurchaseBanner"
+              :is-guest-mode="isGuestMode"
+              :pinned-assistant-name="pinnedAgentId ? pinnedAssistantName || null : null"
+              @dismiss-pending-purchase="pendingPurchaseBannerDismissed = true"
+              @stop-pinned-assistant="stopPinnedAssistant"
             />
-            <GuestBanner
-              v-else-if="isGuestMode"
-              :visible="guestStore.shouldShowBanner"
-              :remaining="guestStore.remainingMessages"
-              :max-messages="guestStore.maxMessages"
-              @dismiss="guestStore.dismissBanner()"
-            />
-            <div
-              v-else-if="incognitoStore.active"
-              class="mb-2 rounded-lg surface-chip px-4 py-2.5 text-xs txt-secondary"
-              data-testid="banner-incognito"
-            >
-              <div class="flex items-start gap-2">
-                <Icon icon="mdi:incognito" class="mt-0.5 w-4 h-4 shrink-0 txt-brand" />
-                <p>
-                  <strong class="txt-primary">{{ $t('incognito.bannerTitle') }}</strong>
-                  — {{ $t('incognito.bannerText') }}
-                </p>
-              </div>
-              <label
-                v-if="!incognitoHasMessages"
-                class="mt-2 flex cursor-pointer items-start gap-2"
-              >
-                <input
-                  type="checkbox"
-                  class="mt-0.5 h-4 w-4 shrink-0"
-                  :checked="incognitoStore.useSavedContext"
-                  data-testid="check-incognito-saved-context"
-                  @change="onIncognitoSavedContext"
-                />
-                <span>
-                  <span class="font-medium txt-primary">{{ $t('incognito.useSaved') }}</span>
-                  <span class="mt-0.5 block">
-                    {{
-                      incognitoStore.useSavedContext
-                        ? $t('incognito.useSavedOn')
-                        : $t('incognito.useSavedOff')
-                    }}
-                  </span>
-                </span>
-              </label>
-              <p v-else class="mt-2" data-testid="text-incognito-saved-context">
-                {{
-                  incognitoStore.useSavedContext
-                    ? $t('incognito.lockedOn')
-                    : $t('incognito.lockedOff')
-                }}
-              </p>
-            </div>
-            <div
-              v-else-if="pinnedAgentId && pinnedAssistantName"
-              class="flex items-center justify-center gap-2 px-4 py-2 mb-2 rounded-lg surface-chip text-xs txt-secondary"
-              data-testid="banner-pinned-assistant"
-            >
-              <Icon icon="mdi:robot-outline" class="w-4 h-4 txt-brand flex-shrink-0" />
-              <span class="txt-primary">
-                {{ $t('assistants.talkingTo', { name: pinnedAssistantName }) }}
-              </span>
-              <button
-                type="button"
-                class="btn-secondary inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium"
-                data-testid="btn-pinned-assistant-stop"
-                @click="stopPinnedAssistant"
-              >
-                <XMarkIcon class="h-5 w-5" aria-hidden="true" />
-                {{ $t('assistants.useDefaultModel') }}
-              </button>
-            </div>
           </template>
         </ChatInput>
       </div>
 
-      <!--
-        Phase 3e: backgrounded memory extraction status pill.
-        Lives outside the message bubble (fixed-position, bottom-right
-        of the chat area) so it can never push content around or cause
-        the assistant bubble to flicker. Driven by `memoryToastVisible`
-        from `pollExtractedMemoriesOnce()` after the SSE stream has
-        already closed.
-      -->
-      <Transition name="memory-toast">
-        <div
-          v-if="memoryToastVisible"
-          class="memory-toast-pill"
-          role="status"
-          aria-live="polite"
-          data-testid="memory-toast"
-        >
-          <svg
-            class="w-4 h-4 txt-brand flex-shrink-0"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            stroke-width="2"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
-            />
-          </svg>
-          <span class="text-sm font-medium">{{ memoryToastMessage }}</span>
-        </div>
-      </Transition>
+      <ChatMemoryPill :visible="memoryToastVisible" :message="memoryToastMessage" />
     </div>
 
     <!-- Limit Reached Modal -->
@@ -615,7 +516,6 @@ import {
 } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { XMarkIcon } from '@heroicons/vue/24/outline'
 import { Icon } from '@iconify/vue'
 import MainLayout from '@/components/MainLayout.vue'
 import ChatInput from '@/components/ChatInput.vue'
@@ -758,8 +658,8 @@ import MemoryFormDialog from '@/components/MemoryFormDialog.vue'
 import MemoryDeleteDialog from '@/components/memories/MemoryDeleteDialog.vue'
 import { useMemoryDeleteQueue } from '@/composables/useMemoryDeleteQueue'
 import PromoTipBanner from '@/components/PromoTipBanner.vue'
-import GuestBanner from '@/components/guest/GuestBanner.vue'
-import PendingPurchaseBanner from '@/components/guest/PendingPurchaseBanner.vue'
+import ChatComposerBanner from '@/components/chat/ChatComposerBanner.vue'
+import ChatMemoryPill from '@/components/chat/ChatMemoryPill.vue'
 import GuestSignupModal from '@/components/guest/GuestSignupModal.vue'
 import GuestHintPopover from '@/components/guest/GuestHintPopover.vue'
 import SubscriptionPaywallModal from '@/components/subscription/SubscriptionPaywallModal.vue'
@@ -1026,13 +926,6 @@ const feedbackStore = useFeedbackStore()
 const incognitoStore = useIncognitoStore()
 const incognitoTab = useIncognitoTab()
 const researchStore = useResearchStore()
-const incognitoHasMessages = computed(() => historyStore.messages.length > 0)
-
-function onIncognitoSavedContext(event: Event) {
-  const input = event.target
-  if (!(input instanceof HTMLInputElement)) return
-  incognitoStore.setUseSavedContext(input.checked)
-}
 const {
   agentId: pinnedAgentId,
   queryAgentId,
@@ -3092,52 +2985,5 @@ async function submitReport(data: { reason: ReportReason; details: string }) {
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
-}
-
-/*
- * Phase 3e: backgrounded memory extraction status pill.
- * Fixed-position so it doesn't shift the chat layout. Sits just above the
- * chat input on desktop and stays out of the way on mobile.
- *
- * Uses the brand colour for the border + a brand-tinted background so the
- * pill is unambiguously visible in both light and dark mode (the previous
- * `--bg-elevated` + `--border-light` combo blended into the dark-mode
- * chat background and looked washed-out).
- */
-.memory-toast-pill {
-  position: absolute;
-  bottom: 5.5rem;
-  right: 1rem;
-  z-index: 30;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.875rem;
-  border-radius: 9999px;
-  background-color: var(--bg-card);
-  /* 2px brand border so the pill reads even when sitting on a dark bubble. */
-  border: 2px solid var(--brand);
-  /* Larger drop shadow + brand-tinted glow so the pill lifts off the chat
-     surface in both themes. */
-  box-shadow:
-    0 6px 20px rgba(0, 0, 0, 0.18),
-    0 0 0 4px var(--brand-alpha-light);
-  color: var(--text-primary);
-  pointer-events: none;
-  white-space: nowrap;
-  max-width: calc(100vw - 2rem);
-}
-
-.memory-toast-enter-active,
-.memory-toast-leave-active {
-  transition:
-    opacity 200ms ease-out,
-    transform 200ms ease-out;
-}
-
-.memory-toast-enter-from,
-.memory-toast-leave-to {
-  opacity: 0;
-  transform: translateY(8px);
 }
 </style>
