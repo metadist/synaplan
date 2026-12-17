@@ -246,6 +246,14 @@
       "deleteConfirmTitle": "Delete user?",
       "deleteConfirmDesc": "Are you sure you want to delete {email}? This action cannot be undone.",
       "deleteConfirmCheckbox": "Yes, I confirm deletion of all user data (including chats, widgets, documents)",
+      "managed": {
+        "title": "Change a single sign-on account?",
+        "message": "Be careful when you change this account by hand.",
+        "notice": "This account signs in with single sign-on. Name, email, admin role and directory groups come from the identity provider, and the next sign-in may overwrite this change.",
+        "acknowledge": "I understand. Change it anyway.",
+        "confirm": "Change anyway",
+        "deleteNotice": "This account signs in with single sign-on. Deleting it here does not remove it at the identity provider, and its next sign-in may create a new, empty account."
+      },
       "userDeleted": "User {email} has been successfully deleted",
       "userDeleteFailed": "Failed to delete user",
       "levelUpdated": "User level updated to {level}",
@@ -1356,7 +1364,8 @@
         "tool_executed": "Tool calls",
         "hub_tool_called": "Calls through the hub",
         "egress_allow_added": "Outbound destination allowed",
-        "egress_allow_removed": "Outbound destination removed"
+        "egress_allow_removed": "Outbound destination removed",
+        "admin_managed_account_change": "Changed an account its sign-in manages"
       },
       "what": "What happened",
       "emptyNote": "This log records who did what. It does not open chat or file contents.",

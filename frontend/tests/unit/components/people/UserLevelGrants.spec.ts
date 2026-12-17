@@ -1,0 +1,83 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import UserLevelGrants from '@/components/people/UserLevelGrants.vue'
+import type { AdminUser } from '@/services/api/adminApi'
+
+const { updateUserLevel, confirm } = vi.hoisted(() => ({
+  updateUserLevel: vi.fn(),
+  confirm: vi.fn(),
+}))
+
+vi.mock('@/services/api/adminApi', () => ({
+  adminApi: { updateUserLevel, removeAdminGrant: vi.fn() },
+}))
+
+vi.mock('@/composables/useDialog', () => ({
+  useDialog: () => ({ confirm }),
+}))
+
+vi.mock('@/composables/useNotification', () => ({
+  useNotification: () => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }),
+}))
+
+/**
+ * The level of an account its sign-in manages changes only after the
+ * administrator ticked the box in the same dialog; the request then names
+ * the account. A local account is asked as before.
+ */
+describe('UserLevelGrants', () => {
+  function user(managed: boolean): AdminUser {
+    return {
+      id: 12,
+      email: 'person@example.com',
+      level: 'NEW',
+      type: 'WEB',
+      providerId: managed ? 'keycloak' : 'local',
+      managed,
+      emailVerified: true,
+      created: '2026-12-17 10:00:00',
+      isAdmin: false,
+      locale: 'en',
+      grants: [],
+    } as unknown as AdminUser
+  }
+
+  async function changeTo(target: AdminUser, level: string): Promise<void> {
+    const wrapper = mount(UserLevelGrants, { props: { user: target, currentUserId: 1 } })
+    await wrapper.get('[data-testid="select-user-level-12"]').setValue(level)
+    await flushPromises()
+  }
+
+  beforeEach(() => {
+    updateUserLevel.mockReset().mockResolvedValue({
+      success: true,
+      user: { id: 12, email: 'person@example.com', level: 'PRO', grants: [] },
+      notice: null,
+    })
+    confirm.mockReset().mockResolvedValue(true)
+  })
+
+  it('asks with the box for a managed account and sends the confirmation', async () => {
+    await changeTo(user(true), 'PRO')
+
+    expect(confirm.mock.calls[0][0]).toMatchObject({
+      acknowledge: 'I understand. Change it anyway.',
+    })
+    expect(updateUserLevel).toHaveBeenCalledWith(12, 'PRO', 12)
+  })
+
+  it('asks a local account as before and sends no confirmation', async () => {
+    await changeTo(user(false), 'PRO')
+
+    expect(confirm.mock.calls[0][0].acknowledge).toBeUndefined()
+    expect(updateUserLevel).toHaveBeenCalledWith(12, 'PRO', undefined)
+  })
+
+  it('sends nothing when the administrator cancels', async () => {
+    confirm.mockResolvedValue(false)
+
+    await changeTo(user(true), 'PRO')
+
+    expect(updateUserLevel).not.toHaveBeenCalled()
+  })
+})

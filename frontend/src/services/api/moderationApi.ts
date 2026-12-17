@@ -8,6 +8,7 @@ import {
   PatchAdminModerationUserStatusResponseSchema,
 } from '@/generated/api-schemas'
 import { ApiError, httpClient } from './httpClient'
+import { confirmManagedHeaders } from './managedAccount'
 
 // Types are inferred from the generated Zod schemas (per AGENTS.md: never
 // hand-write interfaces for API responses).
@@ -132,11 +133,13 @@ export const adminModerationApi = {
 
   updateUserStatus: async (
     userId: number,
-    status: AccountStatus
+    status: AccountStatus,
+    confirmManaged?: number
   ): Promise<z.infer<typeof PatchAdminModerationUserStatusResponseSchema>> => {
     return httpClient(`/api/v1/admin/moderation/users/${userId}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
+      headers: confirmManagedHeaders(confirmManaged),
       schema: PatchAdminModerationUserStatusResponseSchema,
     })
   },

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import AdminModerationPanel from '@/components/admin/AdminModerationPanel.vue'
 import { adminModerationApi, type ModerationReport } from '@/services/api/moderationApi'
+import { ApiError } from '@/services/api/httpClient'
 
 const { success, error, confirm, prompt } = vi.hoisted(() => ({
   success: vi.fn(),
@@ -161,6 +162,28 @@ describe('AdminModerationPanel', () => {
 
     expect(adminModerationApi.restore).toHaveBeenCalledWith(1)
     expect(success).toHaveBeenCalledWith('Sharing restored')
+  })
+
+  it('asks once and suspends an account its sign-in manages with the confirmation', async () => {
+    vi.mocked(adminModerationApi.updateUserStatus)
+      .mockReset()
+      .mockRejectedValueOnce(new ApiError(409, 'managed', 'MANAGED_ACCOUNT'))
+      .mockResolvedValueOnce({ id: 3, email: 'owner@example.com', accountStatus: 'suspended' })
+    confirm.mockResolvedValue(true)
+    const wrapper = await mountPanel([report()])
+
+    await wrapper.get('[data-testid="btn-account-suspended-1"]').trigger('click')
+    await flushPromises()
+
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(confirm.mock.calls[1][0]).toMatchObject({
+      acknowledge: 'I understand. Change it anyway.',
+    })
+    expect(vi.mocked(adminModerationApi.updateUserStatus).mock.calls).toEqual([
+      [3, 'suspended', undefined],
+      [3, 'suspended', 3],
+    ])
+    expect(success).toHaveBeenCalledWith('Account status updated')
   })
 
   it('steps back a page when deciding empties the last one', async () => {

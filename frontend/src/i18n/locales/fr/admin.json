@@ -246,6 +246,14 @@
       "deleteConfirmTitle": "Supprimer l’utilisateur ?",
       "deleteConfirmDesc": "Voulez-vous vraiment supprimer {email} ? Cette action est irréversible.",
       "deleteConfirmCheckbox": "Oui, je confirme la suppression de toutes les données utilisateur (y compris chats, widgets, documents)",
+      "managed": {
+        "title": "Modifier un compte à authentification unique ?",
+        "message": "Soyez prudent en modifiant ce compte à la main.",
+        "notice": "Ce compte se connecte par authentification unique. Le nom, l'e-mail, le rôle d'administrateur et les groupes d'annuaire viennent du fournisseur d'identité, et la prochaine connexion peut écraser cette modification.",
+        "acknowledge": "J'ai compris. Le modifier quand même.",
+        "confirm": "Modifier quand même",
+        "deleteNotice": "Ce compte se connecte par authentification unique. Le supprimer ici ne le supprime pas chez le fournisseur d'identité, et sa prochaine connexion peut créer un nouveau compte vide."
+      },
       "userDeleted": "L’utilisateur {email} a été supprimé avec succès",
       "userDeleteFailed": "Échec de la suppression de l’utilisateur",
       "levelUpdated": "Niveau utilisateur mis à jour : {level}",
@@ -1356,7 +1364,8 @@
         "tool_executed": "Appels d'outils",
         "hub_tool_called": "Appels via le hub",
         "egress_allow_added": "Destination sortante autorisée",
-        "egress_allow_removed": "Destination sortante retirée"
+        "egress_allow_removed": "Destination sortante retirée",
+        "admin_managed_account_change": "Compte à authentification unique modifié"
       },
       "what": "Ce qui s’est passé",
       "emptyNote": "Ce journal indique qui a fait quoi. Il n’ouvre pas le contenu des chats ni des fichiers.",

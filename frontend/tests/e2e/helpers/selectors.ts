@@ -873,8 +873,13 @@ export const selectors = {
     restore: '[data-testid="btn-signup-code-restore"]',
   },
   dialog: {
+    panel: '[data-testid="modal-dialog"]',
     confirmBtn: '[data-testid="btn-dialog-confirm"]',
     cancelBtn: '[data-testid="btn-dialog-cancel"]',
+    /** The warning above the box to tick (useDialog `notice`) */
+    notice: '[data-testid="dialog-notice"]',
+    /** The box that holds confirm back (useDialog `acknowledge`) */
+    acknowledge: '[data-testid="checkbox-dialog-acknowledge"]',
     /** Text input rendered by useDialog().prompt() */
     promptInput: '[data-testid="input-dialog-prompt"]',
     /** The panel while it or a control in it has focus. */

@@ -245,6 +245,14 @@
       "deleteConfirmTitle": "¿Eliminar Usuario?",
       "deleteConfirmDesc": "¿Estás seguro de que deseas eliminar a {email}? Esta acción no se puede deshacer.",
       "deleteConfirmCheckbox": "Sí, confirmo la eliminación de todos los datos del usuario (incluyendo chats, widgets, documentos)",
+      "managed": {
+        "title": "¿Cambiar una cuenta de inicio de sesión único?",
+        "message": "Ten cuidado al cambiar esta cuenta a mano.",
+        "notice": "Esta cuenta inicia sesión con inicio de sesión único. El nombre, el correo, el rol de administrador y los grupos del directorio vienen del proveedor de identidad, y el próximo inicio de sesión puede sobrescribir este cambio.",
+        "acknowledge": "Lo entiendo. Cambiarla de todos modos.",
+        "confirm": "Cambiar de todos modos",
+        "deleteNotice": "Esta cuenta inicia sesión con inicio de sesión único. Eliminarla aquí no la elimina en el proveedor de identidad, y su próximo inicio de sesión puede crear una cuenta nueva y vacía."
+      },
       "userDeleted": "Usuario {email} eliminado correctamente",
       "userDeleteFailed": "Error al eliminar usuario",
       "levelUpdated": "Nivel de usuario actualizado a {level}",
@@ -1352,7 +1360,8 @@
         "tool_executed": "Llamadas a herramientas",
         "hub_tool_called": "Llamadas a través del hub",
         "egress_allow_added": "Destino saliente permitido",
-        "egress_allow_removed": "Destino saliente quitado"
+        "egress_allow_removed": "Destino saliente quitado",
+        "admin_managed_account_change": "Cuenta con inicio de sesión único cambiada"
       },
       "what": "Qué ocurrió",
       "emptyNote": "Este registro indica quién hizo qué. No abre el contenido de chats ni de archivos.",

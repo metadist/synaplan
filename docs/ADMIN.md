@@ -728,6 +728,30 @@ default), the most recently active first, or the inactive accounts first
 linked to an account, such as company login. It stays empty for an account
 that signs in with email and password.
 
+### Accounts the sign-in manages
+
+An account that signs in with single sign-on (OIDC, provider `keycloak`)
+gets its name, email, admin role and directory groups from the identity
+provider, and its next sign-in may overwrite a change made here. Before
+such a change (the level, removing the admin grant, marking it verified,
+resending the verification mail, deleting it, or a status set under
+**Content reports**), the dialog shows that warning and a box to tick:
+**I understand. Change it anyway.** Confirm stays disabled until the box is
+ticked, and it asks every time. Deleting such an account here does not
+remove it at the identity provider, and its next sign-in may create a new,
+empty account. Viewing as the user changes nothing on the account and asks
+nothing more.
+
+The API keeps the same rule. A change to such an account by a signed-in
+administrator answers `409` with `"code": "MANAGED_ACCOUNT"` and changes
+nothing, unless the request carries the header
+`X-Synaplan-Confirm-Managed: <id of that account>`. A request with an API
+key is a script: it keeps the answer it had before and needs no header.
+Every change that goes through to such an account writes the audit row
+`admin.managed_account_change`, with the change and `via` (`confirmed` or
+`api_key`). A local account needs no header, and its answers are as before.
+The user list returns `managed` for each account.
+
 ## Sharing
 
 Sharing needs both `IAM.GROUPS_ENABLED` and `IAM.SHARING_ENABLED` set to `1`
@@ -793,7 +817,8 @@ token-exchange check: `_devextras/testing/iam/opencloud-regression.md`.
 ### Audit
 
 Users → **Audit** lists who shared what, group changes, login-group updates,
-impersonation, and when an admin opened another user's resource list. Rows
+impersonation, changes to accounts the sign-in manages, and when an admin
+opened another user's resource list. Rows
 never include content. `app:iam:reap-audit` deletes rows older than
 `IAM.AUDIT_RETENTION_DAYS` (default 365; `0` keeps them forever).
 
