@@ -62,6 +62,21 @@ final class PickupScopeTest extends TestCase
         );
     }
 
+    public function testTheWatchedFoldersAreNamedByTheirPathOnce(): void
+    {
+        $watches = [
+            self::watch(CloudWatch::KIND_FOLDER, '41', '/Invoices/2026/'),
+            self::watch(CloudWatch::KIND_FOLDER, '41', 'Invoices/2026'),
+            self::watch(CloudWatch::KIND_FILE, '42', 'Private/salaries.txt'),
+            self::watch(CloudWatch::KIND_FOLDER, '43', 'Docs')->mark(CloudWatch::STATE_PAUSED, CloudWatch::REASON_BY_OWNER),
+            self::watch(CloudWatch::KIND_FOLDER, '44', 'Old')->mark(CloudWatch::STATE_STOPPED, CloudWatch::REASON_BY_OWNER),
+            self::watch(CloudWatch::KIND_FOLDER, '45', 'Archive')->mark(CloudWatch::STATE_ATTENTION, CloudWatch::REASON_TARGET_GONE),
+            self::watch(CloudWatch::KIND_FOLDER, '46', '/'),
+        ];
+
+        self::assertSame(['Invoices/2026', 'Docs'], PickupScope::watchedFolders($watches));
+    }
+
     private static function watch(string $kind, string $id, string $path): CloudWatch
     {
         return (new CloudWatch(7, $kind, $id))->setTargetPath($path);

@@ -40,8 +40,7 @@ final class PickupScope
         }
         $path = trim($folderPath, '/');
         foreach ($watches as $watch) {
-            if (CloudWatch::KIND_FOLDER !== $watch->getTargetKind() || CloudWatch::STATE_STOPPED === $watch->getState()
-                || CloudWatch::REASON_TARGET_GONE === $watch->getReason()) {
+            if (!self::opens($watch)) {
                 continue;
             }
             if (('' !== $folderId && $watch->getTargetId() === $folderId) || ('' !== $path && trim($watch->getTargetPath(), '/') === $path)) {
@@ -50,5 +49,32 @@ final class PickupScope
         }
 
         return false;
+    }
+
+    /**
+     * The folders these watches let Synaplan read, by the path a read names.
+     *
+     * @param list<CloudWatch> $watches of one identity
+     *
+     * @return list<string>
+     */
+    public static function watchedFolders(array $watches): array
+    {
+        $paths = [];
+        foreach ($watches as $watch) {
+            $path = trim($watch->getTargetPath(), '/');
+            if (self::opens($watch) && '' !== $path && !in_array($path, $paths, true)) {
+                $paths[] = $path;
+            }
+        }
+
+        return $paths;
+    }
+
+    private static function opens(CloudWatch $watch): bool
+    {
+        return CloudWatch::KIND_FOLDER === $watch->getTargetKind()
+            && CloudWatch::STATE_STOPPED !== $watch->getState()
+            && CloudWatch::REASON_TARGET_GONE !== $watch->getReason();
     }
 }
