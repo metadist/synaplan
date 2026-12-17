@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Migration;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Schema\Schema;
 use DoctrineMigrations\Version20261217170000;
 use Psr\Log\NullLogger;
@@ -12,8 +13,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
  * The backfill of BUSER.BORIGIN places every kind of existing account, the
- * first rule wins, a placed account stays as it is, and a second run
- * changes nothing. The columns are already in the test schema; the ALTER
+ * first rule wins, a placed account stays as it is, an account created after
+ * the backfill started stays unknown, and a second run changes nothing. The columns are already in the test schema; the ALTER
  * statements are left out here because MariaDB commits them on their own
  * and would end the test's transaction.
  */
@@ -59,10 +60,13 @@ final class Version20261217170000Test extends KernelTestCase
         $this->audit(4242, 'user.create', 'user', 'not-a-number');
         $strange = $this->account('telegram');
         $alreadyPlaced = $this->account('google', 'WEB', [], 'admin', '7');
+        $cutoff = $this->highestId();
+        $madeDuringTheUpdate = $this->account('local');
+        $this->audit(4242, 'user.create', 'user', (string) $madeDuringTheUpdate);
 
-        $this->backfill();
+        $this->backfill($cutoff);
         $first = $this->origins();
-        $this->backfill();
+        $this->backfill($cutoff);
 
         self::assertSame($first, $this->origins(), 'A second run changes nothing.');
         self::assertSame([
@@ -85,18 +89,23 @@ final class Version20261217170000Test extends KernelTestCase
             $bySelf => ['signup', 'backfill'],
             $strange => ['unknown', null],
             $alreadyPlaced => ['admin', '7'],
-        ], $first);
+            $madeDuringTheUpdate => ['unknown', null],
+        ], $first, 'An account created after the backfill started stays unknown.');
     }
 
     public function testTheMigrationRunsTheBackfillAfterAddingTheColumns(): void
     {
         $migration = new Version20261217170000($this->connection, new NullLogger());
         $migration->up(new Schema());
-        $statements = array_map(static fn ($query): string => $query->getStatement(), $migration->getSql());
+        $queries = $migration->getSql();
+        $statements = array_map(static fn ($query): string => $query->getStatement(), $queries);
 
         self::assertStringContainsString('ADD COLUMN IF NOT EXISTS BORIGIN ', $statements[0]);
         self::assertStringContainsString('ADD COLUMN IF NOT EXISTS BORIGINREF ', $statements[1]);
         self::assertSame(Version20261217170000::backfill(), \array_slice($statements, 3));
+        foreach (\array_slice($queries, 3) as $query) {
+            self::assertSame(['cutoff' => $this->highestId()], $query->getParameters());
+        }
     }
 
     /**
@@ -154,11 +163,16 @@ final class Version20261217170000Test extends KernelTestCase
         );
     }
 
-    private function backfill(): void
+    private function backfill(int $cutoff): void
     {
         foreach (Version20261217170000::backfill() as $statement) {
-            $this->connection->executeStatement($statement);
+            $this->connection->executeStatement($statement, ['cutoff' => $cutoff], ['cutoff' => ParameterType::INTEGER]);
         }
+    }
+
+    private function highestId(): int
+    {
+        return (int) $this->connection->fetchOne('SELECT COALESCE(MAX(BID), 0) FROM BUSER');
     }
 
     /**

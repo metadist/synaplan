@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DoctrineMigrations;
 
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
@@ -34,7 +35,11 @@ use Doctrine\Migrations\AbstractMigration;
  *
  * The columns are appended without AFTER, so MariaDB adds them in place
  * while older nodes of a rolling update keep writing BUSER; their new rows
- * get the default `unknown`. Idempotent raw SQL, no foreign keys (Galera).
+ * get the default `unknown`. The backfill keeps to the accounts that
+ * existed before it started (`BID` up to the highest id read first), so an
+ * account an older node creates between two rules stays `unknown` instead
+ * of being placed by a later, weaker rule. Idempotent raw SQL, no foreign
+ * keys (Galera).
  */
 final class Version20261217170000 extends AbstractMigration
 {
@@ -54,8 +59,9 @@ final class Version20261217170000 extends AbstractMigration
         $this->addSql('ALTER TABLE BUSER ADD COLUMN IF NOT EXISTS BORIGINREF VARCHAR(191) DEFAULT NULL');
         $this->addSql('CREATE INDEX IF NOT EXISTS BORIGIN ON BUSER (BORIGIN)');
 
+        $cutoff = (int) $this->connection->fetchOne('SELECT COALESCE(MAX(BID), 0) FROM BUSER');
         foreach (self::backfill() as $statement) {
-            $this->addSql($statement);
+            $this->addSql($statement, ['cutoff' => $cutoff], ['cutoff' => ParameterType::INTEGER]);
         }
     }
 
@@ -67,7 +73,8 @@ final class Version20261217170000 extends AbstractMigration
     }
 
     /**
-     * The UPDATE statements of the backfill, in rule order.
+     * The UPDATE statements of the backfill, in rule order. Each takes
+     * `:cutoff`, the highest account id that existed before the backfill.
      *
      * @return list<string>
      */
@@ -82,33 +89,33 @@ final class Version20261217170000 extends AbstractMigration
                              FROM BEXTERNALIDENTITIES e
                             WHERE e.BUSERID = u.BID AND e.BSOURCE LIKE 'oidc:%'
                        )
-                 WHERE u.BORIGIN = 'unknown' AND u.BPROVIDERID = 'keycloak'
+                 WHERE u.BORIGIN = 'unknown' AND u.BPROVIDERID = 'keycloak' AND u.BID <= :cutoff
                 SQL,
             <<<'SQL'
                 UPDATE BUSER
                    SET BORIGIN = 'signup', BORIGINREF = BPROVIDERID
-                 WHERE BORIGIN = 'unknown' AND BPROVIDERID IN ('google', 'github', 'apple')
+                 WHERE BORIGIN = 'unknown' AND BPROVIDERID IN ('google', 'github', 'apple') AND BID <= :cutoff
                 SQL,
             <<<'SQL'
                 UPDATE BUSER
                    SET BORIGIN = 'channel', BORIGINREF = 'guest'
-                 WHERE BORIGIN = 'unknown' AND BPROVIDERID = 'guest'
+                 WHERE BORIGIN = 'unknown' AND BPROVIDERID = 'guest' AND BID <= :cutoff
                 SQL,
             <<<'SQL'
                 UPDATE BUSER
                    SET BORIGIN = 'channel', BORIGINREF = 'email'
-                 WHERE BORIGIN = 'unknown' AND (BPROVIDERID = 'email' OR BINTYPE = 'MAIL')
+                 WHERE BORIGIN = 'unknown' AND (BPROVIDERID = 'email' OR BINTYPE = 'MAIL') AND BID <= :cutoff
                 SQL,
             <<<'SQL'
                 UPDATE BUSER
                    SET BORIGIN = 'channel', BORIGINREF = 'whatsapp'
-                 WHERE BORIGIN = 'unknown' AND (BPROVIDERID = 'whatsapp' OR BINTYPE = 'WHATSAPP')
+                 WHERE BORIGIN = 'unknown' AND (BPROVIDERID = 'whatsapp' OR BINTYPE = 'WHATSAPP') AND BID <= :cutoff
                 SQL,
             <<<'SQL'
                 UPDATE BUSER
                    SET BORIGIN = 'provisioned',
                        BORIGINREF = NULLIF(LEFT(TRIM(COALESCE(JSON_VALUE(BUSERDETAILS, '$.external_source'), '')), 191), '')
-                 WHERE BORIGIN = 'unknown' AND BPROVIDERID = 'external'
+                 WHERE BORIGIN = 'unknown' AND BPROVIDERID = 'external' AND BID <= :cutoff
                 SQL,
             // Only numeric resource ids are cast, so strict mode never meets
             // a truncated value, and the join compares integers, not strings
@@ -123,24 +130,24 @@ final class Version20261217170000 extends AbstractMigration
                         GROUP BY a.BRESOURCEID
                   ) created ON created.USERID = u.BID
                    SET u.BORIGIN = 'admin', u.BORIGINREF = CAST(created.ACTORID AS CHAR)
-                 WHERE u.BORIGIN = 'unknown' AND u.BPROVIDERID = 'local'
+                 WHERE u.BORIGIN = 'unknown' AND u.BPROVIDERID = 'local' AND u.BID <= :cutoff
                 SQL,
             <<<'SQL'
                 UPDATE BUSER u
                    SET u.BORIGIN = 'setup', u.BORIGINREF = 'backfill'
-                 WHERE u.BORIGIN = 'unknown' AND u.BPROVIDERID = 'local'
+                 WHERE u.BORIGIN = 'unknown' AND u.BPROVIDERID = 'local' AND u.BID <= :cutoff
                    AND EXISTS (SELECT 1 FROM BUSER_LEVEL_GRANTS g WHERE g.BUSERID = u.BID AND g.BSOURCE = 'bootstrap')
                 SQL,
             <<<'SQL'
                 UPDATE BUSER u
                    SET u.BORIGIN = 'signup', u.BORIGINREF = 'code'
-                 WHERE u.BORIGIN = 'unknown' AND u.BPROVIDERID = 'local'
+                 WHERE u.BORIGIN = 'unknown' AND u.BPROVIDERID = 'local' AND u.BID <= :cutoff
                    AND EXISTS (SELECT 1 FROM BSIGNUP_CODE_USES c WHERE c.BUSERID = u.BID)
                 SQL,
             <<<'SQL'
                 UPDATE BUSER
                    SET BORIGIN = 'signup', BORIGINREF = 'backfill'
-                 WHERE BORIGIN = 'unknown' AND BPROVIDERID = 'local'
+                 WHERE BORIGIN = 'unknown' AND BPROVIDERID = 'local' AND BID <= :cutoff
                 SQL,
         ];
     }
