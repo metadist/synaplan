@@ -9,20 +9,20 @@ use App\Service\Multitask\Execution\NodeContext;
 /**
  * Gives a connected system's raw result an answer.
  *
- * A plan whose reply is a read of a connected system (`mcp_fetch`), or a
- * `compose_reply` (which copies text and calls no model) of only what such
- * reads returned, shows the person that system's raw output: its ids, links
- * and structured JSON, and any question the planner wrote around it. Such a
- * plan gets a `chat` step that answers the request from that data, in the
- * request's topic, and the reply is that answer. A read that was the reply
- * gets a `compose_reply` after the answer, so the files it returned stay
- * attached. A reply that copies a step which already writes for the person
- * stays as it is.
+ * A plan whose reply is a read of a connected system (`mcp_fetch`, or the
+ * mailbox search `email_search`), or a `compose_reply` (which copies text and
+ * calls no model) of only what such reads returned, shows the person that
+ * system's raw output: its ids, links, structured JSON or whole mails, and any
+ * question the planner wrote around it. Such a plan gets a `chat` step that
+ * answers the request from that data, in the request's topic, and the reply
+ * is that answer. A read that was the reply gets a `compose_reply` after the
+ * answer, so any files it returned stay attached. A reply that copies a step
+ * which already writes for the person stays as it is.
  */
 final class RawReadReply
 {
     /** Steps whose text is a system's data, not an answer. */
-    private const READS = ['mcp_fetch'];
+    private const READS = ['mcp_fetch', 'email_search'];
 
     private const ANSWER = 'chat';
     private const REPLY = 'compose_reply';

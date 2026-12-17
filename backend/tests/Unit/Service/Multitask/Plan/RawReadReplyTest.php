@@ -74,6 +74,35 @@ final class RawReadReplyTest extends TestCase
         }
     }
 
+    public function testAMailboxSearchIsAReadThatGetsAnAnswer(): void
+    {
+        $request = 'Was hat mir der Steuerberater letzte Woche geschrieben?';
+        $search = ['id' => 'n1', 'capability' => 'email_search', 'params' => ['query' => 'Steuerberater', 'since' => '2026-12-10']];
+        $copied = [
+            'version' => 1,
+            'language' => 'de',
+            'reply_node' => 'n2',
+            'tasks' => [$search, ['id' => 'n2', 'capability' => 'compose_reply', 'depends_on' => ['n1'], 'inputs' => ['text' => '$n1.text']]],
+        ];
+        $direct = ['version' => 1, 'language' => 'de', 'reply_node' => 'n1', 'tasks' => [$search]];
+
+        $fromCompose = (new RawReadReply())->adjust($copied, $request, null, 'general');
+        $fromRead = (new RawReadReply())->adjust($direct, $request, null, 'general');
+
+        self::assertSame(['n1', 'n3', 'n2'], array_column($fromCompose['tasks'], 'id'));
+        self::assertSame('chat', $fromCompose['tasks'][1]['capability']);
+        self::assertSame(['n1'], $fromCompose['tasks'][1]['depends_on']);
+        self::assertStringStartsWith($request, $fromCompose['tasks'][1]['inputs']['text']);
+        self::assertSame('$n3.text', $fromCompose['tasks'][2]['inputs']['text']);
+        self::assertSame('n2', $fromCompose['reply_node']);
+        self::assertSame(['n1', 'n2', 'n3'], array_column($fromRead['tasks'], 'id'));
+        self::assertSame('chat', $fromRead['tasks'][1]['capability']);
+        self::assertSame('$n2.text', $fromRead['tasks'][2]['inputs']['text']);
+        self::assertSame('n3', $fromRead['reply_node']);
+        self::assertSame([], (new TaskPlanValidator())->validate($fromCompose));
+        self::assertSame([], (new TaskPlanValidator())->validate($fromRead));
+    }
+
     public function testAReplyThatCopiesAWrittenAnswerStaysAsItIs(): void
     {
         $plan = [
