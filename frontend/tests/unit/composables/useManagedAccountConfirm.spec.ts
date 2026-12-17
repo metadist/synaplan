@@ -76,6 +76,18 @@ describe('useManagedAccountConfirm', () => {
     expect(change.mock.calls).toEqual([[undefined], [7]])
   })
 
+  it("warns with the action's own notice when it is not an edit", async () => {
+    const change = vi.fn().mockRejectedValueOnce(refusal()).mockResolvedValueOnce('deleted')
+    confirm.mockResolvedValue(true)
+
+    await managedAccount().run(7, false, change, 'Deleting it here does not remove it there.')
+
+    expect(confirm.mock.calls[0][0]).toMatchObject({
+      notice: 'Deleting it here does not remove it there.',
+      acknowledge: 'I understand. Change it anyway.',
+    })
+  })
+
   it('sends nothing more when the admin cancels', async () => {
     const change = vi.fn().mockRejectedValueOnce(refusal())
     confirm.mockResolvedValue(false)

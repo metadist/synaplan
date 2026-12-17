@@ -594,8 +594,11 @@ async function deleteUser() {
   const userEmail = target.email
 
   try {
-    const done = await managedAccount.run(target.id, !!target.managed, (confirmId) =>
-      adminApi.deleteUser(target.id, confirmId)
+    const done = await managedAccount.run(
+      target.id,
+      !!target.managed,
+      (confirmId) => adminApi.deleteUser(target.id, confirmId),
+      t('admin.users.managed.deleteNotice')
     )
     if (!done) return
     users.value = users.value.filter((u: AdminUser) => u.id !== target.id)
