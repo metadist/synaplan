@@ -1371,6 +1371,15 @@
       "emptyNote": "This log records who did what. It does not open chat or file contents.",
       "someone": "Someone",
       "anItem": "an item",
+      "managedChange": {
+        "level": "Level changed",
+        "remove_admin_grant": "Admin grant removed",
+        "mark_verified": "Marked verified",
+        "resend_verification": "Verification mail sent again",
+        "delete": "Deleted",
+        "status": "Account status changed"
+      },
+      "managedViaApiKey": "By API key.",
       "tool": {
         "empty": "No tool calls are recorded yet.",
         "emptyAction": "Open Approvals",
@@ -1399,7 +1408,8 @@
         "shareGrant": "{who} shared “{resource}” with {subject}.",
         "shareRevoke": "{who} stopped sharing “{resource}” with {subject}.",
         "withSubject": "{who}: {action} — {resource}, with {subject}.",
-        "generic": "{who}: {action} — {resource}."
+        "generic": "{who}: {action} — {resource}.",
+        "managedAccount": "{who}: {change} — {account} (signs in with single sign-on)."
       },
       "on": "On",
       "off": "Off",

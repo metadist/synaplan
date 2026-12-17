@@ -1371,6 +1371,15 @@
       "emptyNote": "Ce journal indique qui a fait quoi. Il n’ouvre pas le contenu des chats ni des fichiers.",
       "someone": "Quelqu’un",
       "anItem": "un élément",
+      "managedChange": {
+        "level": "Niveau modifié",
+        "remove_admin_grant": "Attribution d'administrateur retirée",
+        "mark_verified": "Marqué comme vérifié",
+        "resend_verification": "E-mail de vérification renvoyé",
+        "delete": "Supprimé",
+        "status": "Statut du compte modifié"
+      },
+      "managedViaApiKey": "Par clé d'API.",
       "tool": {
         "empty": "Aucun appel d'outil n'est encore enregistré.",
         "emptyAction": "Ouvrir les approbations",
@@ -1399,7 +1408,8 @@
         "shareGrant": "{who} a partagé « {resource} » avec {subject}.",
         "shareRevoke": "{who} a cessé de partager « {resource} » avec {subject}.",
         "withSubject": "{who} : {action} — {resource}, avec {subject}.",
-        "generic": "{who} : {action} — {resource}."
+        "generic": "{who} : {action} — {resource}.",
+        "managedAccount": "{who} : {change} — {account} (se connecte par authentification unique)."
       },
       "on": "Activé",
       "off": "Désactivé",

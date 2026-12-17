@@ -1371,6 +1371,15 @@
       "emptyNote": "Dieses Protokoll hält fest, wer was getan hat. Es öffnet keine Chat- oder Dateiinhalte.",
       "someone": "Jemand",
       "anItem": "ein Element",
+      "managedChange": {
+        "level": "Stufe geändert",
+        "remove_admin_grant": "Admin-Zuweisung entfernt",
+        "mark_verified": "Als bestätigt markiert",
+        "resend_verification": "Bestätigungsmail erneut gesendet",
+        "delete": "Gelöscht",
+        "status": "Kontostatus geändert"
+      },
+      "managedViaApiKey": "Per API-Schlüssel.",
       "tool": {
         "empty": "Es sind noch keine Werkzeugaufrufe aufgezeichnet.",
         "emptyAction": "Freigaben öffnen",
@@ -1399,7 +1408,8 @@
         "shareGrant": "{who} hat „{resource}“ mit {subject} geteilt.",
         "shareRevoke": "{who} hat die Freigabe von „{resource}“ für {subject} beendet.",
         "withSubject": "{who}: {action} — {resource}, mit {subject}.",
-        "generic": "{who}: {action} — {resource}."
+        "generic": "{who}: {action} — {resource}.",
+        "managedAccount": "{who}: {change} — {account} (meldet sich per Single Sign-on an)."
       },
       "on": "Ein",
       "off": "Aus",

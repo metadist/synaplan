@@ -101,6 +101,7 @@ import { useI18n } from 'vue-i18n'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { iamApi, type IamAuditEntry } from '@/services/api/iamApi'
 import { gatewayAuditDetail } from '@/utils/auditGatewayChanges'
+import { managedAccountAuditSentence } from '@/utils/auditManagedAccount'
 import { toolCallSentence, type ToolCallSentence } from '@/utils/auditToolCall'
 import { isApprovalsEnabled } from '@/composables/useApprovalsFeature'
 import { useNotification } from '@/composables/useNotification'
@@ -174,6 +175,8 @@ function formatWhen(created: number): string {
 
 function rowSentence(entry: IamAuditEntry): string {
   const who = entry.actorName?.trim() || t('people.audit.someone')
+  const managed = managedAccountAuditSentence(entry.action, entry.subject, who, translate)
+  if (managed) return managed
   const resource = entry.resourceName?.trim() || t('people.audit.anItem')
   const subject = subjectLabel(entry)
   let sentence: string
@@ -199,10 +202,12 @@ function rowSentence(entry: IamAuditEntry): string {
       resource,
     })
   }
-  const detail = gatewayAuditDetail(entry.action, entry.subject, (key, values) =>
-    values ? t(key, values) : t(key)
-  )
+  const detail = gatewayAuditDetail(entry.action, entry.subject, translate)
   return detail ? `${sentence} ${detail}` : sentence
+}
+
+function translate(key: string, values?: Record<string, string>): string {
+  return values ? t(key, values) : t(key)
 }
 
 function subjectLabel(entry: IamAuditEntry): string {

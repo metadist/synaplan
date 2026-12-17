@@ -1367,6 +1367,15 @@
       "emptyNote": "Bu kayıt kimin ne yaptığını tutar. Sohbet veya dosya içeriğini açmaz.",
       "someone": "Birisi",
       "anItem": "bir öğe",
+      "managedChange": {
+        "level": "Düzey değiştirildi",
+        "remove_admin_grant": "Yönetici hakkı kaldırıldı",
+        "mark_verified": "Doğrulandı olarak işaretlendi",
+        "resend_verification": "Doğrulama e-postası yeniden gönderildi",
+        "delete": "Silindi",
+        "status": "Hesap durumu değiştirildi"
+      },
+      "managedViaApiKey": "API anahtarıyla.",
       "tool": {
         "empty": "Henüz kayıtlı bir araç çağrısı yok.",
         "emptyAction": "Onayları aç",
@@ -1395,7 +1404,8 @@
         "shareGrant": "{who}, “{resource}” öğesini {subject} ile paylaştı.",
         "shareRevoke": "{who}, “{resource}” paylaşımını {subject} ile durdurdu.",
         "withSubject": "{who}: {action} — {resource}, {subject} ile.",
-        "generic": "{who}: {action} — {resource}."
+        "generic": "{who}: {action} — {resource}.",
+        "managedAccount": "{who}: {change} — {account} (çoklu oturum açma ile giriş yapıyor)."
       },
       "on": "Açık",
       "off": "Kapalı",

@@ -1367,6 +1367,15 @@
       "emptyNote": "Este registro indica quién hizo qué. No abre el contenido de chats ni de archivos.",
       "someone": "Alguien",
       "anItem": "un elemento",
+      "managedChange": {
+        "level": "Nivel cambiado",
+        "remove_admin_grant": "Concesión de administrador quitada",
+        "mark_verified": "Marcada como verificada",
+        "resend_verification": "Correo de verificación reenviado",
+        "delete": "Eliminada",
+        "status": "Estado de la cuenta cambiado"
+      },
+      "managedViaApiKey": "Con clave de API.",
       "tool": {
         "empty": "Todavía no hay llamadas a herramientas.",
         "emptyAction": "Abrir aprobaciones",
@@ -1395,7 +1404,8 @@
         "shareGrant": "{who} compartió «{resource}» con {subject}.",
         "shareRevoke": "{who} dejó de compartir «{resource}» con {subject}.",
         "withSubject": "{who}: {action} — {resource}, con {subject}.",
-        "generic": "{who}: {action} — {resource}."
+        "generic": "{who}: {action} — {resource}.",
+        "managedAccount": "{who}: {change} — {account} (inicia sesión con inicio de sesión único)."
       },
       "on": "Activado",
       "off": "Desactivado",
