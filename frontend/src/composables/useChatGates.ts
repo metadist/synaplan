@@ -49,6 +49,7 @@ export function useChatGates(hasUsedTheApp: () => boolean) {
     }
     if ('reminder' === reason) return
     if (blockedLimit.value) checkAndShowLimit(blockedLimit.value)
+    blockedLimit.value = null
   }
 
   /** A guest used up the free messages. Without a purchase channel the upgrade sheet is not eligible. */

@@ -991,8 +991,8 @@ onMounted(async () => {
     }
 
     if (isViewUnmounted) return
-    const restricted = route.query.restricted as string | undefined
-    if (restricted) {
+    const restricted = route.query.restricted
+    if ('string' === typeof restricted && restricted) {
       gates.openFeatureGate(restricted)
       router.replace({ query: {} })
     }
