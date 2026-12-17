@@ -316,7 +316,7 @@ class MediaErrorMessageBuilder
             },
             'fr' => match ($mediaType) {
                 'audio' => "{$name} n'a créé aucun audio et a répondu par du texte :\n\n{$quote}\n\n"
-                    ."Les modèles audio répondent ainsi quand une demande ressemble à une question, ou quand ils ne créent pas cet audio. "
+                    .'Les modèles audio répondent ainsi quand une demande ressemble à une question, ou quand ils ne créent pas cet audio. '
                     .'Essaie un autre modèle audio.',
                 'video' => "{$name} n'a créé aucune vidéo et a répondu par du texte :\n\n{$quote}\n\n"
                     .'Les modèles vidéo répondent ainsi quand une demande ressemble à une question, ou quand ils ne créent pas cette vidéo. '

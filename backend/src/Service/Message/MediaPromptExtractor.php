@@ -21,7 +21,7 @@ final readonly class MediaPromptExtractor
     /**
      * The mediamaker prompt's answer when the model will not write a prompt.
      * A refusal written in prose would otherwise become the prompt, and the
-     * image model would paint "I'm sorry, but I can't help with that."
+     * image model would paint "I'm sorry, but I can't help with that.".
      */
     private const DECLINED_MARKER = '/^DECLINED:[ \t]*(.*)$/isu';
 
