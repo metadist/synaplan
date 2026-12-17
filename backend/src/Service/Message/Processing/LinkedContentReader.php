@@ -11,6 +11,7 @@ use App\Service\Mcp\JiraLinkedIssueRead;
 use App\Service\Mcp\JiraLinkedIssueReader;
 use App\Service\Mcp\NotionLinkedPageRead;
 use App\Service\Mcp\NotionLinkedPageReader;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Research\UrlContentService;
 use App\Service\Research\WebResearchService;
 use Psr\Log\LoggerInterface;
@@ -36,6 +37,7 @@ final readonly class LinkedContentReader
     public function __construct(
         private UrlContentService $urlContentService,
         private LoggerInterface $logger,
+        private MultitaskRoutingConfig $routing,
         private ?WebResearchService $webResearch = null,
         private ?ConfluenceLinkedPageReader $confluencePages = null,
         private ?JiraLinkedIssueReader $jiraIssues = null,
@@ -118,9 +120,11 @@ final readonly class LinkedContentReader
     }
 
     /**
-     * The same gates as mcp_fetch apply first: the topic (or the pinned
-     * assistant) must have `tool_mcp` on, and an `mcp_servers` allow-list
-     * limits which connection may be called. No outbound call otherwise.
+     * The same gates as mcp_fetch apply first: "Read from connected tools"
+     * (`MULTITASK.MCP_FETCH_ENABLED`) must be on for the person writing, the
+     * topic (or the pinned assistant) must have `tool_mcp` on, and an
+     * `mcp_servers` allow-list limits which connection may be called. No
+     * outbound call otherwise.
      *
      * @param list<string>         $urls
      * @param array<string, mixed> $classification
@@ -130,8 +134,9 @@ final readonly class LinkedContentReader
      */
     private function readThroughConnections(Message $message, array $urls, array $classification, TurnStatus $status, array $promptMetadata): array
     {
-        $topicAllows = true === ($promptMetadata['tool_mcp'] ?? null);
-        $allowlist = $topicAllows ? $this->mcpServerAllowlist($promptMetadata) : [];
+        $mayRead = true === ($promptMetadata['tool_mcp'] ?? null)
+            && $this->routing->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_FETCH_ENABLED, $message->getUserId(), false);
+        $allowlist = $mayRead ? $this->mcpServerAllowlist($promptMetadata) : [];
 
         // Notion links are claimed even when this chat cannot call MCP, so a
         // pasted page never falls through to the public sign-in screen.
@@ -139,14 +144,14 @@ final readonly class LinkedContentReader
             $read = $this->notionPages->read(
                 $urls,
                 $message->getUserId(),
-                $topicAllows ? $allowlist : [],
-                $topicAllows ? static fn () => $status->report('fetching_urls', 'Reading the Notion page from your connection...') : null,
-                $topicAllows,
+                $mayRead ? $allowlist : [],
+                $mayRead ? static fn () => $status->report('fetching_urls', 'Reading the Notion page from your connection...') : null,
+                $mayRead,
             );
             $classification = $this->applyLinkedRead($classification, $read, $urls, 'notion');
         }
 
-        if (!$topicAllows) {
+        if (!$mayRead) {
             return $classification;
         }
 

@@ -9,6 +9,7 @@ use App\Service\Mcp\NotionLinkedPageRead;
 use App\Service\Mcp\NotionLinkedPageReader;
 use App\Service\Message\Processing\LinkedContentReader;
 use App\Service\Message\Processing\TurnStatus;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Research\UrlContentService;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -32,7 +33,7 @@ final class LinkedContentReaderNotionTest extends TestCase
             'text' => 'Connect Notion under Apps to read this page. Nothing was read from the public web.',
         ]]));
 
-        $reader = new LinkedContentReader($urls, new NullLogger(), null, null, null, $pages);
+        $reader = new LinkedContentReader($urls, new NullLogger(), $this->createStub(MultitaskRoutingConfig::class), null, null, null, $pages);
         $message = (new Message())->setUserId(4)->setText('see '.$notionUrl.' and '.$publicUrl);
 
         $classification = $reader->read(

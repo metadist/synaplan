@@ -14,6 +14,7 @@ use App\Service\Message\Processing\LinkedContentReader;
 use App\Service\Message\Processing\TurnStatus;
 use App\Service\Message\Processing\TurnWebSearch;
 use App\Service\Message\SearchQueryGenerator;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Research\UrlContentService;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -86,7 +87,7 @@ final class TurnWebSearchWidgetTest extends TestCase
             $webSearch,
             $this->createStub(SearchQueryGenerator::class),
             $this->createStub(AttachmentSearchContextResolver::class),
-            new LinkedContentReader($urls, new NullLogger(), null, null, null, $notion),
+            new LinkedContentReader($urls, new NullLogger(), $this->readFromConnectedTools(), null, null, null, $notion),
             new NullLogger(),
         );
 
@@ -122,7 +123,7 @@ final class TurnWebSearchWidgetTest extends TestCase
             $webSearch,
             $this->createStub(SearchQueryGenerator::class),
             $this->createStub(AttachmentSearchContextResolver::class),
-            new LinkedContentReader($urls, new NullLogger(), null, null, null, $notion),
+            new LinkedContentReader($urls, new NullLogger(), $this->readFromConnectedTools(), null, null, null, $notion),
             new NullLogger(),
         );
 
@@ -149,7 +150,7 @@ final class TurnWebSearchWidgetTest extends TestCase
             $webSearch,
             $this->createStub(SearchQueryGenerator::class),
             $this->createStub(AttachmentSearchContextResolver::class),
-            new LinkedContentReader($this->createStub(UrlContentService::class), new NullLogger()),
+            new LinkedContentReader($this->createStub(UrlContentService::class), new NullLogger(), $this->createStub(MultitaskRoutingConfig::class)),
             new NullLogger(),
             loop: $loop,
         );
@@ -173,9 +174,18 @@ final class TurnWebSearchWidgetTest extends TestCase
             $webSearch,
             $queries ?? $this->createStub(SearchQueryGenerator::class),
             $this->createStub(AttachmentSearchContextResolver::class),
-            new LinkedContentReader($urls, new NullLogger()),
+            new LinkedContentReader($urls, new NullLogger(), $this->createStub(MultitaskRoutingConfig::class)),
             new NullLogger(),
         );
+    }
+
+    /** "Read from connected tools" on for every person. */
+    private function readFromConnectedTools(): MultitaskRoutingConfig
+    {
+        $routing = $this->createStub(MultitaskRoutingConfig::class);
+        $routing->method('isFeatureEnabled')->willReturnCallback(static fn (string $setting, ?int $userId, bool $default): bool => MultitaskRoutingConfig::KEY_MCP_FETCH_ENABLED === $setting || $default);
+
+        return $routing;
     }
 
     private function message(): Message

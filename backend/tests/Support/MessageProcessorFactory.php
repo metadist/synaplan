@@ -73,7 +73,7 @@ final class MessageProcessorFactory
                 $webSearch,
                 $searchQueryGenerator,
                 $attachmentContextResolver,
-                new LinkedContentReader($urlContentService, $logger, $webResearch, $confluencePages, $jiraIssues),
+                new LinkedContentReader($urlContentService, $logger, $multitaskConfig, $webResearch, $confluencePages, $jiraIssues),
                 $logger,
                 $searchResultRepository,
                 $webResearch,

@@ -1355,7 +1355,7 @@ class MessageProcessorTest extends TestCase
             $this->createMock(AttachmentSearchContextResolver::class),
             $urlContent,
             $this->logger,
-            $this->createMock(MultitaskRoutingConfig::class),
+            $this->readFromConnectedTools(),
             $this->createMock(TaskPlanner::class),
             $this->createMock(TaskPlanStore::class),
             $this->createMock(TaskPlanExecutor::class),
@@ -1364,6 +1364,15 @@ class MessageProcessorTest extends TestCase
             $research,
             $confluence,
         );
+    }
+
+    /** "Read from connected tools" on, every other multitask setting at its default. */
+    private function readFromConnectedTools(): MultitaskRoutingConfig
+    {
+        $routing = $this->createStub(MultitaskRoutingConfig::class);
+        $routing->method('isFeatureEnabled')->willReturnCallback(static fn (string $setting, ?int $userId, bool $default): bool => MultitaskRoutingConfig::KEY_MCP_FETCH_ENABLED === $setting || $default);
+
+        return $routing;
     }
 
     public function testSavedTaskPrefetchesMarkdownWrappedUrlWithoutScreenshotFlag(): void

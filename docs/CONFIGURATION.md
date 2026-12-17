@@ -668,7 +668,7 @@ group in the `BCONFIG` table.
 | `MULTITASK / NODE_TIMEOUT` | `120` | Per-node subprocess timeout (seconds) |
 | `MULTITASK / EMAIL_SEARCH_ENABLED` | `true` (seeded)² | `email_search` DAG node and a chat run's `search_mail` tool: live read-only search over the user's IMAP accounts and Microsoft 365 connections. Off: neither is offered |
 | `MULTITASK / URL_FETCH_ENABLED` | `true` | `url_fetch` DAG node, Watched pages, and a chat run's `web_fetch` tool (read a page by its address). Off: none of them; web search still works |
-| `MULTITASK / MCP_FETCH_ENABLED` | `true` (seeded)² | Reading from MCP connections: the `mcp_fetch` DAG node and the tools of a connection that change nothing, in a chat run, a Saved Task step "Use a tool", the Hub, the Messages API and the OpenAI-compatible API. Off: none of them offers or calls such a tool |
+| `MULTITASK / MCP_FETCH_ENABLED` | `true` (seeded)² | Reading from MCP connections: the `mcp_fetch` DAG node and the tools of a connection that change nothing, in a chat run, a Saved Task step "Use a tool", the Hub, the Messages API and the OpenAI-compatible API, and a pasted Confluence, Jira or Notion link read through a connection (the person's own, or the organisation's shared Notion). Off: none of them offers or calls such a tool; a pasted Confluence or Jira link is left to the public page reader, and a `notion.so` link gets a note that it could not be read |
 | `MULTITASK / MCP_ACTION_ENABLED` | `true` (seeded)² | Acting through MCP connections: the `mcp_action` DAG node, every other tool of a connection on the same paths, and a chat run's `save_to_notion`. Off: none of them is offered or called; an approved call that has not run yet does not run |
 | `CLASSIFIER / FAST_PATH_ENABLED` | `false` | Skip the AI sorter for trivial chat messages (heuristic) |
 
@@ -681,6 +681,12 @@ The built-in code default stays `false` when no row exists. Mail search is
 only offered when the user has a connected mail source. Each of these keys can
 also be set per group (group policy) and from the environment
 (`FEATURE_MULTITASK_<KEY>`).
+
+`MCP_FETCH_ENABLED` and `MCP_ACTION_ENABLED` decide what the assistant reads
+or does in a connection on its own. They do not cover what a person does with
+their own clicks in the Notion app (connect, share the connection, add a file
+to a page, watch a page); that follows `MCP.CLIENT_ENABLED` and
+`MCP.OAUTH_CONNECTORS_ENABLED`.
 
 ## Saved Tasks (BCONFIG)
 
