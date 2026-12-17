@@ -6,6 +6,7 @@ namespace App\Service\Admin;
 
 use App\Entity\User;
 use App\Model\AccountLevel;
+use App\Model\AccountOrigin;
 use App\Repository\UserRepository;
 use App\Repository\VerificationTokenRepository;
 use App\Service\Email\InternalEmailService;
@@ -66,6 +67,8 @@ final readonly class AdminPeopleAccountService
             userLevel: $level,
             emailVerified: true,
             userDetails: $details,
+            origin: AccountOrigin::Admin,
+            originRef: (string) $actor->getId(),
         );
 
         $this->audit->record(
@@ -279,6 +282,8 @@ final readonly class AdminPeopleAccountService
             'level' => $level,
             'type' => $user->getType(),
             'providerId' => $user->getProviderId(),
+            'origin' => $user->getOrigin()->value,
+            'originRef' => $user->getOriginRef(),
             'emailVerified' => $user->isEmailVerified(),
             'created' => $user->getCreated(),
             'isAdmin' => $user->isAdmin(),

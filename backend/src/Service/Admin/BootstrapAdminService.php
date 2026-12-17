@@ -96,7 +96,7 @@ final readonly class BootstrapAdminService
                 return self::RESULT_PROMOTED;
             }
 
-            $user = $this->firstAdminCreator->create($email, $password);
+            $user = $this->firstAdminCreator->create($email, $password, FirstAdminCreator::VIA_BOOTSTRAP);
 
             if ($forcePasswordChange) {
                 $user->setMustChangePassword(true);

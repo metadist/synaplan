@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Architecture;
 
+use App\Model\AccountOrigin;
 use App\Service\Auth\RegistrationConfig;
 use App\Service\OidcUserService;
 use PHPUnit\Framework\TestCase;
@@ -46,6 +47,43 @@ final class AccountCreationDoorsTest extends TestCase
 
         sort($found);
         self::assertSame(array_keys(self::DOORS), $found);
+    }
+
+    /** A `new User()` that is never stored has no origin to record. */
+    private const NOT_STORED = [
+        'src/Command/SeedSystemAgentsCommand.php' => 'the actor of the seeding, never persisted',
+        'src/Controller/AuthController.php' => 'the login timing dummy, never persisted',
+    ];
+
+    /**
+     * Each file that builds an account, or asks the lifecycle service for
+     * one, names its {@see AccountOrigin}. A door without one would leave
+     * the account `unknown` in People → Users.
+     */
+    public function testEveryDoorRecordsWhereTheAccountCameFrom(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $doors = [];
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root.'/src'));
+        foreach ($iterator as $file) {
+            if (!$file instanceof \SplFileInfo || !$file->isFile() || !str_ends_with($file->getFilename(), '.php')) {
+                continue;
+            }
+            $contents = file_get_contents($file->getPathname());
+            if (!is_string($contents)) {
+                continue;
+            }
+            $path = 'src/'.ltrim(substr($file->getPathname(), strlen($root.'/src')), '/');
+            $builds = str_contains($contents, 'new User()') && !isset(self::NOT_STORED[$path]);
+            $asks = 1 === preg_match('/->(?:lifecycle|userLifecycleService)->createUser\(/', $contents);
+            if ($builds || $asks) {
+                $doors[$path] = str_contains($contents, 'AccountOrigin::');
+            }
+        }
+
+        self::assertNotEmpty($doors);
+        self::assertSame([], array_keys(array_filter($doors, static fn (bool $named): bool => !$named)), 'These doors create accounts without an origin.');
+        self::assertArrayHasKey('src/Service/Admin/AdminPeopleAccountService.php', $doors);
     }
 
     public function testDirectoryProvisioningDoesNotReadTheRegistrationSwitch(): void

@@ -8,6 +8,7 @@ use App\Entity\ApiKey;
 use App\Entity\User;
 use App\Exception\ApiKeyPlanRequiredException;
 use App\Exception\InvalidApiKeyInputException;
+use App\Model\AccountOrigin;
 use App\Repository\ApiKeyRepository;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\UserRepository;
@@ -98,6 +99,8 @@ final class AdminUserProvisioningServiceTest extends TestCase
                 'NEW',
                 true,
                 $this->isArray(),
+                AccountOrigin::Provisioned,
+                'e2e',
             )
             ->willReturn($this->userWithId(151));
 

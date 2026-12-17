@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Billing\PayFirst;
 
 use App\Entity\User;
+use App\Model\AccountOrigin;
 use App\Repository\UserRepository;
 use App\Repository\VerificationTokenRepository;
 use App\Service\Billing\PayFirst\PaidAccountCreator;
@@ -39,7 +40,10 @@ final class PaidAccountCreatorTest extends TestCase
         $lifecycle = $this->createMock(UserLifecycleService::class);
         $created = new User();
         (new \ReflectionProperty(User::class, 'id'))->setValue($created, 42);
-        $lifecycle->expects(self::once())->method('createUser')->willReturn($created);
+        $lifecycle->expects(self::once())
+            ->method('createUser')
+            ->with('ada@example.test', self::isString(), 'local', 'WEB', 'NEW', false, [], AccountOrigin::Signup, 'checkout')
+            ->willReturn($created);
 
         $tokens = $this->createMock(VerificationTokenRepository::class);
         $tokens->method('createToken')->willThrowException(new \RuntimeException('Deadlock found'));

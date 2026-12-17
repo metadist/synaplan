@@ -7,6 +7,7 @@ namespace App\Service\Auth;
 use App\Entity\SignupCode;
 use App\Entity\User;
 use App\Message\SendCodeSignupMessage;
+use App\Model\AccountOrigin;
 use App\Repository\SignupCodeRepository;
 use App\Repository\UserRepository;
 use App\Service\Iam\UserLifecycleService;
@@ -159,7 +160,7 @@ final readonly class CodeSignup
         try {
             // Unverified first, then the false-to-true change, so the local
             // account receives the same default plugins as any other signup.
-            $user = $this->lifecycle->createUser($data['email'], null, 'local', 'WEB', 'NEW', false);
+            $user = $this->lifecycle->createUser($data['email'], null, 'local', 'WEB', 'NEW', false, [], AccountOrigin::Signup, 'code');
             $this->lifecycle->markEmailVerified($user);
             $this->admission->commitCode($user, $code);
         } catch (SignupBlockedException|\InvalidArgumentException|UniqueConstraintViolationException) {

@@ -8,6 +8,7 @@ use App\Entity\Prompt;
 use App\Entity\User;
 use App\Model\AccountActivityChannel;
 use App\Model\AccountLevel;
+use App\Model\AccountOrigin;
 use App\Model\AdminUserSort;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\PromptRepository;
@@ -87,6 +88,13 @@ class AdminController extends AbstractController
         required: false,
         schema: new OA\Schema(type: 'string', enum: AdminUserSort::VALUES, default: 'newest')
     )]
+    #[OA\Parameter(
+        name: 'origin',
+        in: 'query',
+        description: 'Only accounts that came through this kind of door. An unknown value lists every account.',
+        required: false,
+        schema: new OA\Schema(type: 'string', enum: AccountOrigin::VALUES)
+    )]
     #[OA\Response(
         response: 200,
         description: 'List of users',
@@ -98,13 +106,15 @@ class AdminController extends AbstractController
                     type: 'array',
                     items: new OA\Items(
                         type: 'object',
-                        required: ['id', 'level', 'type', 'providerId', 'emailVerified', 'created', 'isAdmin', 'locale', 'lastActive', 'lastActiveVia'],
+                        required: ['id', 'level', 'type', 'providerId', 'origin', 'originRef', 'emailVerified', 'created', 'isAdmin', 'locale', 'lastActive', 'lastActiveVia'],
                         properties: [
                             new OA\Property(property: 'id', type: 'integer', example: 1),
                             new OA\Property(property: 'email', type: 'string', description: 'Email address or phone number (if no email available)', example: 'user@example.com', nullable: true),
                             new OA\Property(property: 'level', type: 'string', enum: AccountLevel::WITH_ANONYMOUS, example: 'PRO'),
                             new OA\Property(property: 'type', type: 'string', example: 'email'),
                             new OA\Property(property: 'providerId', type: 'string', example: 'email'),
+                            new OA\Property(property: 'origin', type: 'string', enum: AccountOrigin::VALUES, description: 'How the account was created. Set once by the door that created it.', example: 'signup'),
+                            new OA\Property(property: 'originRef', type: 'string', description: 'Which door of that kind: a sign-up method, an issuer, an integration, or the id of the administrator. `backfill` marks an estimate for an account from before origins were recorded.', example: 'google', nullable: true),
                             new OA\Property(property: 'emailVerified', type: 'boolean', example: true),
                             new OA\Property(property: 'created', type: 'string', format: 'date-time', example: '2024-01-15T10:30:00+00:00'),
                             new OA\Property(property: 'isAdmin', type: 'boolean', example: false),
@@ -161,6 +171,7 @@ class AdminController extends AbstractController
             AdminUserSort::fromQuery($request->query->get('sort')),
             ($page - 1) * $limit,
             $limit,
+            AccountOrigin::tryFrom((string) $request->query->get('origin', '')),
         );
 
         $iamEnabled = $this->iamConfig->isGroupsEnabled((int) $user->getId());

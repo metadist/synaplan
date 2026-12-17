@@ -110,6 +110,39 @@ Guest trials and channel identities stay `ANONYMOUS`. They are not a level grant
 
 ---
 
+## Where an account came from
+
+Every account stores how it was created: `BUSER.BORIGIN` (what kind of door)
+and `BUSER.BORIGINREF` (which door). The door writes both when it creates the
+account. Nothing changes them afterwards. People → Users shows the origin on
+every row and filters by it.
+
+| Origin | Doors | Reference |
+| --- | --- | --- |
+| `signup` | Email form, invitation code, Google, GitHub, Apple, pay-first checkout | `email`, `code`, `google`, `github`, `apple`, `checkout` |
+| `admin` | People → Users, "Add user" | The administrator's id |
+| `setup` | First-run wizard, `BOOTSTRAP_ADMIN_*` | `wizard`, `bootstrap` |
+| `oidc` | First sign-in through the install's OIDC provider | The issuer |
+| `partner` | First sign-in through a partner's identity provider | The partner's slug |
+| `provisioned` | `POST /api/v1/admin/users` (Nextcloud, ownCloud and other integrations) | The external source, such as `nextcloud` |
+| `channel` | Guest chat, inbound email, WhatsApp | `guest`, `email`, `whatsapp` |
+| `system` | Demo fixtures | `fixture` |
+| `unknown` | Accounts the update could not place | — |
+
+The origin is not the sign-in provider (`BPROVIDERID`). `local` covers self
+sign-up, admin-made, setup and pay-first accounts alike.
+
+Accounts that existed before the update were placed by what they left
+behind: the provider, an OIDC identity, `external_source`, an audit row
+`user.create`, a `bootstrap` level grant, a used invitation code. A local
+account with none of those reads `signup` with the reference `backfill`, and
+the list marks it as estimated. A `bootstrap` grant reads `setup` with
+`backfill`, because the wizard and `BOOTSTRAP_ADMIN_*` leave the same trace.
+An account an older node of a rolling update creates during the update reads
+`unknown`.
+
+---
+
 ## Which switch wins
 
 The first matching row wins. An environment value beats the switch in Admin → System configuration, which beats the default.

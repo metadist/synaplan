@@ -15,12 +15,21 @@ import {
 } from '@/generated/api-schemas'
 import { z } from 'zod'
 import type { AdminUserSort } from '@/utils/adminUserSorts'
+import type { AccountOrigin } from '@/utils/accountOrigins'
 
 // Create a more flexible schema that accepts datetime strings with or without offset
 const originalUserSchema = GetAdminGetUsersResponseSchema.shape.users.element
 // Use omit to remove the strict datetime field, email field, and level field, then extend with more flexible fields
 const FlexibleAdminUserSchema = originalUserSchema
-  .omit({ created: true, email: true, level: true, lastActive: true, lastActiveVia: true })
+  .omit({
+    created: true,
+    email: true,
+    level: true,
+    lastActive: true,
+    lastActiveVia: true,
+    origin: true,
+    originRef: true,
+  })
   .extend({
     created: z.string(), // Accept any string for created date (more flexible than datetime format)
     // Email field can be: valid email, phone number (flexible format), or null
@@ -35,6 +44,10 @@ const FlexibleAdminUserSchema = originalUserSchema
     lastActive: z.number().int().nullable().optional(),
     // A channel this build does not know is kept and shown without a name.
     lastActiveVia: z.string().nullable().optional(),
+    // An origin this build does not know reads as unknown; absent from an
+    // older server.
+    origin: z.string().optional(),
+    originRef: z.string().nullable().optional(),
   })
 
 export const AdminUserSchema = FlexibleAdminUserSchema
@@ -121,7 +134,8 @@ export const adminApi = {
     page = 1,
     limit = 50,
     search = '',
-    sort: AdminUserSort = 'newest'
+    sort: AdminUserSort = 'newest',
+    origin: AccountOrigin | '' = ''
   ): Promise<GetAdminUsersResponse> {
     const params = new URLSearchParams({
       page: page.toString(),
@@ -132,6 +146,9 @@ export const adminApi = {
     }
     if (sort !== 'newest') {
       params.append('sort', sort)
+    }
+    if (origin) {
+      params.append('origin', origin)
     }
     const response = await httpClient(`/api/v1/admin/users?${params}`, {
       schema: FlexibleGetAdminUsersResponseSchema,

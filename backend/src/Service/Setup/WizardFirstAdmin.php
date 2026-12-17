@@ -79,7 +79,7 @@ final readonly class WizardFirstAdmin
                 throw new SetupRefusedException(SetupRefusal::AlreadyCompleted);
             }
 
-            $user = $this->firstAdminCreator->create($email, $plainPassword);
+            $user = $this->firstAdminCreator->create($email, $plainPassword, FirstAdminCreator::VIA_WIZARD);
             $this->setupToken->clear();
 
             return $user;

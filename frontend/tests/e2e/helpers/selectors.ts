@@ -963,6 +963,15 @@ export const selectors = {
     tabUsers: '[data-testid="tab-users"]',
     sectionUsers: '[data-testid="section-users"]',
     userSearch: '[data-testid="input-user-search"]',
+    /** "Add user" form of People → Users */
+    addUser: '[data-testid="btn-add-user"]',
+    addUserEmail: '[data-testid="input-add-user-email"]',
+    addUserPassword: '[data-testid="input-add-user-password"]',
+    addUserSubmit: '[data-testid="btn-submit-add-user"]',
+    /** Origin pill of a user row; `data-origin` holds the kind */
+    userOrigin: '[data-testid="user-origin"]',
+    /** Origin filter above the users table */
+    userOriginFilter: '[data-testid="select-user-origin"]',
     impersonateUser: (userId: number) => `[data-testid="btn-impersonate-user-${userId}"]`,
     /** Per-user level <select> — one row per user; also used as a stable row marker */
     userLevelSelect: (userId: number) => `[data-testid="select-user-level-${userId}"]`,

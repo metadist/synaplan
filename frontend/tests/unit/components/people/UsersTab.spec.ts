@@ -67,6 +67,8 @@ function account(id: number, lastActive: number | null, lastActiveVia: string | 
     grants: [],
     lastActive,
     lastActiveVia,
+    origin: 'signup',
+    originRef: 'email',
   }
 }
 
@@ -124,7 +126,7 @@ describe('UsersTab — when an account was last active', () => {
   it('loads the first page again in the order the administrator picks', async () => {
     const wrapper = mountTab()
     await flushPromises()
-    expect(getUsers).toHaveBeenLastCalledWith(1, 50, '', 'newest')
+    expect(getUsers).toHaveBeenLastCalledWith(1, 50, '', 'newest', '')
 
     const select = wrapper.get('[data-testid="select-user-sort"]')
     expect(select.findAll('option').map((option) => option.attributes('value'))).toEqual([
@@ -141,6 +143,50 @@ describe('UsersTab — when an account was last active', () => {
     await select.setValue('inactive')
     await flushPromises()
 
-    expect(getUsers).toHaveBeenLastCalledWith(1, 50, '', 'inactive')
+    expect(getUsers).toHaveBeenLastCalledWith(1, 50, '', 'inactive', '')
+  })
+})
+
+describe('UsersTab — where an account came from', () => {
+  it('shows the origin instead of the sign-in provider', async () => {
+    getUsers.mockResolvedValue({
+      users: [{ ...account(4, null, null), origin: 'admin', originRef: '1' }],
+      total: 1,
+      page: 1,
+      limit: 50,
+    })
+
+    const wrapper = mountTab()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Origin')
+    expect(wrapper.text()).not.toContain('Provider')
+    const pill = wrapper.get('[data-testid="user-origin"]')
+    expect(pill.attributes('data-origin')).toBe('admin')
+    expect(pill.attributes('title')).toBe('Added by admin #1 · Sign-in: local')
+  })
+
+  it('loads the first page again for the origin the administrator picks', async () => {
+    const wrapper = mountTab()
+    await flushPromises()
+
+    const select = wrapper.get('[data-testid="select-user-origin"]')
+    expect(select.findAll('option').map((option) => option.attributes('value'))).toEqual([
+      '',
+      'signup',
+      'admin',
+      'setup',
+      'oidc',
+      'partner',
+      'provisioned',
+      'channel',
+      'system',
+      'unknown',
+    ])
+
+    await select.setValue('oidc')
+    await flushPromises()
+
+    expect(getUsers).toHaveBeenLastCalledWith(1, 50, '', 'newest', 'oidc')
   })
 })

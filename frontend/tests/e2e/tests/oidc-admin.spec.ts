@@ -24,4 +24,28 @@ test.describe('@ci @oidc @oidc-button OIDC Admin Role Promotion', () => {
       await expect(page).toHaveURL(/\/admin/)
     })
   })
+
+  test('the account the sign-in created reads OIDC in People → Users', async ({ page }) => {
+    const email = process.env.OIDC_USER ?? 'testuser@synaplan.com'
+    await loginViaOidcButton(page)
+
+    await page.goto('/admin/people')
+    await expect(page.locator(selectors.pages.people)).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator(selectors.admin.userLevelSelectAny).first()).toBeVisible({
+      timeout: 10_000,
+    })
+
+    const loaded = page.waitForResponse(
+      (res) =>
+        res.url().includes('/api/v1/admin/users?') && res.url().includes('origin=oidc') && res.ok()
+    )
+    await page.locator(selectors.admin.userOriginFilter).selectOption('oidc')
+    await loaded
+
+    const row = page.locator('tr', { hasText: email })
+    const origin = row.locator(selectors.admin.userOrigin)
+    await expect(origin).toHaveAttribute('data-origin', 'oidc', { timeout: 10_000 })
+    await expect(origin.locator('.pill')).toHaveText('OIDC')
+    await expect(origin).toHaveAttribute('title', /realms\/synaplan · Sign-in: keycloak$/)
+  })
 })

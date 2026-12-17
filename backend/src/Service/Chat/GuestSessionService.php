@@ -6,6 +6,7 @@ namespace App\Service\Chat;
 
 use App\Entity\GuestSession;
 use App\Entity\User;
+use App\Model\AccountOrigin;
 use App\Repository\GuestSessionRepository;
 use App\Repository\UserRepository;
 use App\Service\Http\ClientAddress;
@@ -293,6 +294,7 @@ final class GuestSessionService
         $user->setPw(null);
         $user->setType('WEB');
         $user->setProviderId('guest');
+        $user->setOrigin(AccountOrigin::Channel, 'guest');
         $user->setUserLevel('ANONYMOUS');
         $user->setCreated(date('Y-m-d\TH:i:s'));
         $user->setUserDetails([
