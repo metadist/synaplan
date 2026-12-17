@@ -38,7 +38,7 @@ final class IncognitoPlanStepsTest extends TestCase
     /**
      * @return iterable<string, array{Capability}>
      */
-    public static function stepsThatWriteForThePersonOrReadWhatTheyStored(): iterable
+    public static function stepsThatWriteForThePersonOrKeepSomething(): iterable
     {
         foreach ([
             Capability::CalendarEvent,
@@ -49,11 +49,19 @@ final class IncognitoPlanStepsTest extends TestCase
             Capability::McpFetch,
             Capability::ToolCall,
             Capability::OutboundWebhook,
-            Capability::EmailSearch,
             Capability::FolderFetch,
-            Capability::RagQuery,
             Capability::Research,
         ] as $capability) {
+            yield $capability->value => [$capability];
+        }
+    }
+
+    /**
+     * @return iterable<string, array{Capability}>
+     */
+    public static function stepsThatReadWhatThePersonSaved(): iterable
+    {
+        foreach ([Capability::RagQuery, Capability::EmailSearch] as $capability) {
             yield $capability->value => [$capability];
         }
     }
@@ -83,7 +91,7 @@ final class IncognitoPlanStepsTest extends TestCase
         }
     }
 
-    #[DataProvider('stepsThatWriteForThePersonOrReadWhatTheyStored')]
+    #[DataProvider('stepsThatWriteForThePersonOrKeepSomething')]
     public function testAnIncognitoChatDoesNotRunTheStep(Capability $capability): void
     {
         $updates = [];
@@ -108,13 +116,42 @@ final class IncognitoPlanStepsTest extends TestCase
         self::assertSame($sentence, $updates[0]['error'] ?? null);
     }
 
-    #[DataProvider('stepsThatWriteForThePersonOrReadWhatTheyStored')]
+    #[DataProvider('stepsThatWriteForThePersonOrKeepSomething')]
     public function testANormalChatRunsTheStep(Capability $capability): void
     {
         $result = $this->executor()->execute($this->plan($capability), $this->context([]));
 
         self::assertSame(['n1'], $this->ran);
         self::assertSame('done', $result['node_statuses']['n1']);
+    }
+
+    #[DataProvider('stepsThatReadWhatThePersonSaved')]
+    public function testAnIncognitoChatReadsWhatThePersonSavedWhileTheSwitchIsOn(Capability $capability): void
+    {
+        $result = $this->executor()->execute($this->plan($capability), $this->context(['incognito' => true]));
+
+        self::assertSame(['n1'], $this->ran);
+        self::assertSame('done', $result['node_statuses']['n1']);
+    }
+
+    #[DataProvider('stepsThatReadWhatThePersonSaved')]
+    public function testAnIncognitoChatWithSavedMemoriesAndKnowledgeOffDoesNotRead(Capability $capability): void
+    {
+        $context = $this->context(['incognito' => true, 'disable_memories' => true, 'disable_knowledge' => true], 'de');
+
+        $result = $this->executor()->execute($this->plan($capability), $context);
+
+        self::assertSame([], $this->ran);
+        self::assertSame('failed', $result['node_statuses']['n1']);
+        self::assertTrue($context->getResult('n1')?->isExplainedFailure());
+        self::assertSame(IncognitoPlanSteps::savedOff('de'), $result['content']);
+    }
+
+    public function testTheSwitchIsOnOnlyWhileNeitherSavedContextIsTurnedOff(): void
+    {
+        self::assertTrue(IncognitoPlanSteps::readsSaved(['incognito' => true]));
+        self::assertFalse(IncognitoPlanSteps::readsSaved(['incognito' => true, 'disable_knowledge' => true]));
+        self::assertFalse(IncognitoPlanSteps::readsSaved(['incognito' => true, 'disable_memories' => true]));
     }
 
     #[DataProvider('stepsThatStayInTheTurn')]
@@ -208,15 +245,18 @@ final class IncognitoPlanStepsTest extends TestCase
 
     public function testEveryLanguageHasItsOwnSentence(): void
     {
-        $sentences = array_map(IncognitoPlanSteps::sentence(...), ['en', 'de', 'es', 'fr', 'tr']);
+        $languages = ['en', 'de', 'es', 'fr', 'tr'];
+        $sentences = [...array_map(IncognitoPlanSteps::sentence(...), $languages), ...array_map(IncognitoPlanSteps::savedOff(...), $languages)];
 
-        self::assertCount(5, array_unique($sentences));
+        self::assertCount(10, array_unique($sentences));
         foreach ($sentences as $sentence) {
             // The step's card cuts its error at 240 characters.
             self::assertLessThanOrEqual(240, mb_strlen($sentence), $sentence);
         }
         self::assertSame(IncognitoPlanSteps::sentence('en'), IncognitoPlanSteps::sentence('it'));
         self::assertSame(IncognitoPlanSteps::sentence('en'), IncognitoPlanSteps::sentence(null));
+        self::assertSame(IncognitoPlanSteps::savedOff('en'), IncognitoPlanSteps::savedOff('it'));
+        self::assertSame(IncognitoPlanSteps::savedOff('en'), IncognitoPlanSteps::savedOff(null));
     }
 
     private function plan(Capability $capability): TaskPlan

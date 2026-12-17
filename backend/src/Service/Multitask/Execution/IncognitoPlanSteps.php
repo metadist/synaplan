@@ -25,13 +25,16 @@ use App\Service\Multitask\Plan\Capability;
 
 /**
  * The plan steps an incognito chat runs: the ones whose work the loop lets
- * an incognito run do ({@see ChatRunIncognitoTools::NAMES}), so one list
- * decides both paths.
+ * an incognito run do ({@see ChatRunIncognitoTools::NAMES}), and the steps
+ * that only read what the person saved ({@see READS_SAVED}).
  *
- * A step that writes for the person or reads what they stored does not run:
- * mail, calendar, folders, Notion, knowledge, the mailbox, their own HTTP
- * and MCP tools, webhooks, and research over their files. Its card and a
- * reply step that depends on it say why, in the person's language.
+ * An incognito chat reads but stores nothing. Searching their knowledge
+ * and their mailbox runs while "Use saved memories and knowledge" is on,
+ * and not when the person turned it off. A step that writes for the person
+ * or keeps something does not run: mail, calendar, folders, Notion, their
+ * own HTTP and MCP tools, webhooks, and research, which keeps a report.
+ * Its card and a reply step that depends on it say why, in the person's
+ * language.
  *
  * An allowed step keeps the rest of the promise in its runner: a page is
  * read without a stored snapshot, code runs without the lasting folder, and
@@ -47,11 +50,28 @@ final class IncognitoPlanSteps
 {
     /** Short enough for the step's card, which shows at most 240 characters. */
     private const REFUSED = [
-        'de' => 'Dieser Schritt lief nicht: Ein Inkognito-Chat nutzt keine Mail, keinen Kalender, kein Notion, keine Ordner, kein Wissen und keine verbundenen Werkzeuge. Dafür brauchst du einen normalen Chat.',
-        'es' => 'Este paso no se ha ejecutado: un chat de incógnito no usa tu correo, calendario, Notion, carpetas, conocimiento ni herramientas conectadas. Para eso, usa un chat normal.',
-        'fr' => 'Cette étape n’a pas été exécutée : un chat incognito n’utilise ni votre e-mail, ni votre agenda, ni Notion, ni vos dossiers, ni vos connaissances, ni vos outils connectés. Utilisez un chat normal pour cela.',
-        'tr' => 'Bu adım çalıştırılmadı: Gizli sohbet e-postanızı, takviminizi, Notion’u, klasörlerinizi, bilgi tabanınızı ve bağlı araçlarınızı kullanmaz. Bunun için normal bir sohbet kullanın.',
-        'en' => 'This step did not run: an incognito chat does not use your mail, calendar, Notion, folders, knowledge or connected tools. Use a normal chat for that.',
+        'de' => 'Dieser Schritt lief nicht: Ein Inkognito-Chat speichert und schreibt nichts für dich. Er sendet keine Mail und nutzt weder Kalender, Notion, Ordner, Recherche noch verbundene Werkzeuge. Dafür brauchst du einen normalen Chat.',
+        'es' => 'Este paso no se ha ejecutado: un chat de incógnito no guarda ni escribe nada por ti. No envía correo ni usa calendario, Notion, carpetas, investigación ni herramientas conectadas. Para eso, usa un chat normal.',
+        'fr' => 'Cette étape n’a pas été exécutée : un chat incognito n’enregistre ni n’écrit rien pour vous. Il n’envoie pas d’e-mail et n’utilise ni agenda, ni Notion, ni dossiers, ni recherche, ni outils connectés. Utilisez un chat normal pour cela.',
+        'tr' => 'Bu adım çalıştırılmadı: Gizli sohbet sizin için hiçbir şey kaydetmez ve yazmaz. E-posta göndermez; takvim, Notion, klasör, araştırma veya bağlı araç kullanmaz. Bunun için normal bir sohbet kullanın.',
+        'en' => 'This step did not run: an incognito chat stores and writes nothing for you. It sends no mail and uses no calendar, Notion, folders, research or connected tools. Use a normal chat for that.',
+    ];
+
+    /**
+     * Steps that only read what the person saved and keep nothing. An
+     * incognito chat runs them while the person leaves saved memories and
+     * knowledge on (confirmed 2026-12-17: an incognito chat reads, but
+     * stores nothing).
+     */
+    private const READS_SAVED = [Capability::RagQuery, Capability::EmailSearch];
+
+    /** A reading step while "Use saved memories and knowledge" is off: names the switch as the chat shows it. */
+    private const SAVED_OFF = [
+        'de' => 'Dieser Schritt lief nicht: „Gespeicherte Erinnerungen und Wissen nutzen“ ist in diesem Inkognito-Chat aus.',
+        'es' => 'Este paso no se ha ejecutado: «Usar recuerdos y conocimientos guardados» está desactivado en este chat de incógnito.',
+        'fr' => 'Cette étape n’a pas été exécutée : « Utiliser les mémoires et connaissances enregistrées » est désactivé dans ce chat incognito.',
+        'tr' => 'Bu adım çalıştırılmadı: Bu gizli sohbette "Kayıtlı anıları ve bilgiyi kullan" kapalı.',
+        'en' => 'This step did not run: "Use saved memories and knowledge" is off in this incognito chat.',
     ];
 
     /**
@@ -134,17 +154,39 @@ final class IncognitoPlanSteps
      */
     public static function refusal(Capability $capability, NodeContext $context): ?NodeResult
     {
-        if (empty($context->options['incognito']) || self::allows($capability)) {
+        if (empty($context->options['incognito'])) {
             return null;
         }
         $language = $context->classification['language'] ?? null;
+        if (\in_array($capability, self::READS_SAVED, true)) {
+            return self::readsSaved($context->options) ? null : NodeResult::explainedFailure(self::savedOff($language));
+        }
+        if (self::allows($capability)) {
+            return null;
+        }
 
         return NodeResult::explainedFailure(Capability::SaveToFolder === $capability ? SaveToFolderRunner::inIncognito($language) : self::sentence($language));
+    }
+
+    /**
+     * Whether "Use saved memories and knowledge" is on for this turn: the
+     * person turned off neither. Either flag alone keeps the reads off.
+     *
+     * @param array<string, mixed> $options the turn's options
+     */
+    public static function readsSaved(array $options): bool
+    {
+        return empty($options['disable_knowledge']) && empty($options['disable_memories']);
     }
 
     public static function sentence(mixed $language): string
     {
         return self::REFUSED[\is_string($language) ? $language : 'en'] ?? self::REFUSED['en'];
+    }
+
+    public static function savedOff(mixed $language): string
+    {
+        return self::SAVED_OFF[\is_string($language) ? $language : 'en'] ?? self::SAVED_OFF['en'];
     }
 
     /**
@@ -171,7 +213,7 @@ final class IncognitoPlanSteps
             Capability::DocumentExport => ChatRunPdfs::EXPORT,
             Capability::DocumentCombine => ChatRunPdfs::COMBINE,
             Capability::CodeRun => ChatRunCode::NAME,
-            // Research reads the person's files as well as the web.
+            // Research reads the person's files as well as the web, and keeps a report.
             Capability::RagQuery, Capability::Research => KnowledgeSearchTool::NAME,
             Capability::EmailSearch => ChatRunMailSearch::NAME,
             Capability::EmailMe => ChatRunMail::NAME,

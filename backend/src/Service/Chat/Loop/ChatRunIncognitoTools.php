@@ -15,7 +15,8 @@ use App\AI\Messages\Tools\WebSearchTool;
  * stored: mail, calendar, links, folders, Notion, platforms, knowledge,
  * the mailbox, earlier chats, project sources, and their own HTTP and MCP
  * tools. A run that names one of them anyway gets "not available". An
- * incognito plan off the loop runs the same work only
+ * incognito plan off the loop runs the same work, and also searches
+ * knowledge and the mailbox while "Use saved memories and knowledge" is on
  * ({@see \App\Service\Multitask\Execution\IncognitoPlanSteps}).
  *
  * A guest's run gets the same set without running code: every guest shares
