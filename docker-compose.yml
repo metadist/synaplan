@@ -1057,7 +1057,7 @@ services:
   # app roles derive OLLAMA_BASE_URL from the same profile (see backend above).
   ollama:
     profiles: [local-ai]
-    image: ollama/ollama:latest@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+    image: ollama/ollama:latest@sha256:fd07cd63f1f4bd2243d7d85d1b1b0ab89404ce29f21ad87128bf5e75426c93d8
     container_name: synaplan-ollama
     depends_on:
       backend:
@@ -1377,7 +1377,7 @@ services:
   # (opencloud-eu/opencloud#3211) is in no release yet.
   # Docs: docs/DEVELOPMENT.md ("OpenCloud and its MCP server")
   opencloud:
-    image: ${SYNAPLAN_OPENCLOUD_IMAGE:-opencloudeu/opencloud-rolling:daily@sha256:52a11c9b0939bf17e750e32fb9c5cfe91f92d38137ea8da93e613360f950f574}
+    image: ${SYNAPLAN_OPENCLOUD_IMAGE:-opencloudeu/opencloud-rolling:daily@sha256:902f5200d8c5cc370be74ca74e3e51c56155761328762c6a77a79e05465e5316}
     # The tag moves: without this an image pulled long ago stays in use, and
     # an old one does not have the search route.
     pull_policy: always
