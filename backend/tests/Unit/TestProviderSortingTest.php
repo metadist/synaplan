@@ -51,7 +51,7 @@ PROMPT;
             'BLANG' => $lang,
             'BTOPIC' => $topic,
             'BFILETEXT' => '',
-            'BWEBSEARCH' => 0,
+            'BWEBSEARCH' => false,
         ], $extra);
 
         $messages = [
@@ -429,7 +429,7 @@ PROMPT;
                 'BLANG' => 'en',
                 'BTOPIC' => 'invented_topic_not_in_enum',
                 'BFILETEXT' => '',
-                'BWEBSEARCH' => 0,
+                'BWEBSEARCH' => false,
             ], JSON_UNESCAPED_UNICODE)],
         ];
 
@@ -457,7 +457,7 @@ PROMPT;
                 'BLANG' => 'en',
                 'BTOPIC' => '',
                 'BFILETEXT' => '',
-                'BWEBSEARCH' => 0,
+                'BWEBSEARCH' => false,
             ], JSON_UNESCAPED_UNICODE)],
         ];
 
@@ -483,7 +483,7 @@ PROMPT;
                 'BLANG' => 'en',
                 'BTOPIC' => '',
                 'BFILETEXT' => '',
-                'BWEBSEARCH' => 0,
+                'BWEBSEARCH' => false,
             ], JSON_UNESCAPED_UNICODE)],
         ];
 

@@ -108,7 +108,7 @@ final readonly class GatewayAutoResearch
             'BTEXT' => $question,
             'BFILETEXT' => '',
             'BFILE' => 0,
-            'BWEBSEARCH' => 0,
+            'BWEBSEARCH' => false,
         ];
     }
 

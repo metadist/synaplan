@@ -63,8 +63,8 @@ final class PromptCatalogTest extends TestCase
 
     /**
      * Attachment questions split in two: "upload a photo and ask 'what is
-     * that?'" is answered FROM the file (BWEBSEARCH=0), while "how much does
-     * this cost?" needs live info ABOUT the file's subject (BWEBSEARCH=1 —
+     * that?'" is answered FROM the file (BWEBSEARCH=false), while "how much does
+     * this cost?" needs live info ABOUT the file's subject (BWEBSEARCH=true —
      * the pipeline builds the search phrase from the file content, see
      * AttachmentSearchContextResolver). Pin both sides of the rule and the
      * concrete examples smaller models pattern-match on.
