@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { effectScope } from 'vue'
 
 const config = {
   turnstile: { enabled: false, siteKey: '' },
@@ -95,6 +96,135 @@ describe('useSignupChallenge', () => {
     }
 
     await expect(useSignupChallenge().getToken('register')).resolves.toBe('')
+  })
+
+  describe('a check solved ahead of the click', () => {
+    let tokens: string[]
+    let lastOptions: { callback?: (token: string) => void } | null
+
+    /** A widget that answers at once with the next token, or waits when `answer` is false. */
+    const fakeTurnstile = (answer = true) => {
+      lastOptions = null
+      window.turnstile = {
+        render: vi.fn((_container: HTMLElement, options) => {
+          lastOptions = options
+          if (answer) options.callback?.(tokens.shift() ?? '')
+          return `widget-${Math.random()}`
+        }),
+        execute: vi.fn(),
+        remove: vi.fn(),
+      }
+      return window.turnstile
+    }
+
+    /** The prepared token is module state; each test starts from a fresh module. */
+    let freshChallenge: typeof useSignupChallenge
+
+    beforeEach(async () => {
+      config.turnstile = { enabled: true, siteKey: '0xSITE' }
+      tokens = ['early-token', 'fresh-token']
+      vi.resetModules()
+      const module = await import('@/composables/useSignupChallenge')
+      freshChallenge = module.useSignupChallenge
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('hands the prepared token to the click without a second widget, and only once', async () => {
+      const api = fakeTurnstile()
+      const challenge = freshChallenge()
+
+      challenge.prepare('signup')
+      await vi.waitFor(() => expect(api.render).toHaveBeenCalledOnce())
+
+      await expect(challenge.getToken('signup')).resolves.toBe('early-token')
+      expect(api.render).toHaveBeenCalledOnce()
+
+      await expect(challenge.getToken('signup')).resolves.toBe('fresh-token')
+      expect(api.render).toHaveBeenCalledTimes(2)
+    })
+
+    it('waits for a check that is still running instead of starting another', async () => {
+      const api = fakeTurnstile(false)
+      const challenge = freshChallenge()
+
+      challenge.prepare('signup')
+      await vi.waitFor(() => expect(api.render).toHaveBeenCalledOnce())
+      const pending = challenge.getToken('signup')
+      lastOptions?.callback?.('late-token')
+
+      await expect(pending).resolves.toBe('late-token')
+      expect(api.render).toHaveBeenCalledOnce()
+    })
+
+    it('gives a click that joins a running check the full time limit from the click on', async () => {
+      vi.useFakeTimers()
+      const api = fakeTurnstile(false)
+      const challenge = freshChallenge()
+
+      challenge.prepare('signup')
+      await vi.waitFor(() => expect(api.render).toHaveBeenCalledOnce())
+      // The page stayed open 40 s while Cloudflare waited for a tap.
+      await vi.advanceTimersByTimeAsync(40_000)
+      const pending = challenge.getToken('signup')
+      await vi.advanceTimersByTimeAsync(44_000)
+      lastOptions?.callback?.('tapped-token')
+
+      await expect(pending).resolves.toBe('tapped-token')
+      expect(api.render).toHaveBeenCalledOnce()
+    })
+
+    it('ends a joined check nobody answers at the time limit', async () => {
+      vi.useFakeTimers()
+      const api = fakeTurnstile(false)
+      const challenge = freshChallenge()
+
+      challenge.prepare('signup')
+      await vi.waitFor(() => expect(api.render).toHaveBeenCalledOnce())
+      const pending = challenge.getToken('signup')
+      await vi.advanceTimersByTimeAsync(45_000)
+
+      await expect(pending).resolves.toBe('')
+      expect(api.remove).toHaveBeenCalledOnce()
+    })
+
+    it('drops a prepared token too old for Cloudflare and solves a fresh one', async () => {
+      const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+      const api = fakeTurnstile()
+      const challenge = freshChallenge()
+
+      challenge.prepare('signup')
+      await vi.waitFor(() => expect(api.render).toHaveBeenCalledOnce())
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      now.mockReturnValue(1_000_000 + 241_000)
+
+      await expect(challenge.getToken('signup')).resolves.toBe('fresh-token')
+      expect(api.render).toHaveBeenCalledTimes(2)
+    })
+
+    it('stops a running check when the page that started it goes away', async () => {
+      const api = fakeTurnstile(false)
+      const scope = effectScope()
+      scope.run(() => freshChallenge().prepare('signup'))
+      await vi.waitFor(() => expect(api.render).toHaveBeenCalledOnce())
+
+      scope.stop()
+
+      expect(api.remove).toHaveBeenCalledOnce()
+      expect(document.getElementById('synaplan-turnstile-slot')?.childElementCount).toBe(0)
+    })
+
+    it('prepares nothing in the native shell', () => {
+      native.app = true
+      const api = fakeTurnstile()
+
+      freshChallenge().prepare('signup')
+
+      expect(api.render).not.toHaveBeenCalled()
+      expect(document.getElementById('synaplan-human-check-frame')).toBeNull()
+    })
   })
 
   it('frames the site page in the native shell and accepts only that origin', async () => {

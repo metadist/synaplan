@@ -36,7 +36,11 @@ export function useSocialAuth() {
   const config = useConfigStore()
   const authStore = useAuthStore()
   const { locale, t } = useI18n()
-  const { getToken: getChallengeToken, isEnabled: challengeEnabled } = useSignupChallenge()
+  const {
+    getToken: getChallengeToken,
+    isEnabled: challengeEnabled,
+    prepare: prepareChallenge,
+  } = useSignupChallenge()
 
   const providers = ref<SocialProvider[]>([])
   /** Provider-flow error, cleared on the next attempt. Empty = no error. */
@@ -53,6 +57,9 @@ export function useSocialAuth() {
       console.error('Failed to load social providers:', e)
       providers.value = []
     }
+    // Solve the human check while the person picks a provider, so the
+    // provider page opens at the click instead of after the check.
+    if (providers.value.length > 0) prepareChallenge('signup')
   }
 
   /**
