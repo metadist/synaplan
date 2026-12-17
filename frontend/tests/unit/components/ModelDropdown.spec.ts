@@ -259,6 +259,89 @@ describe('ModelDropdown', () => {
       expect((input.element as HTMLInputElement).value).toBe('l')
       expect(document.activeElement).toBe(input.element)
     })
+
+    describe('models of a higher plan', () => {
+      beforeEach(() => {
+        useAiConfigStore().lockedChat = [
+          {
+            id: 90,
+            name: 'GPT-6.2 Sol',
+            service: 'OpenAI',
+            providerId: 'gpt-6.2-sol',
+            availableOn: 'PRO',
+            purchasable: true,
+          },
+          {
+            id: 91,
+            name: 'Claude Opus 5',
+            service: 'Anthropic',
+            providerId: 'opus',
+            availableOn: 'PRO',
+            purchasable: true,
+          },
+        ]
+      })
+
+      const lockedIds = () =>
+        wrapper!
+          .findAll('[data-testid^="locked-model-9"]')
+          .map((row) => row.attributes('data-testid'))
+
+      it('lists them below the models, by provider and name, and never as an option', async () => {
+        await openWithFilter()
+
+        expect(lockedIds()).toEqual(['locked-model-91', 'locked-model-90'])
+        const listbox = wrapper!.get('[role="listbox"]')
+        expect(listbox.find('[data-testid="section-model-locked"]').exists()).toBe(false)
+        expect(visibleIds()).not.toContain('locked-model-90')
+      })
+
+      it('narrows them with the filter, and a match among them is not an empty result', async () => {
+        const input = await openWithFilter()
+
+        await input.setValue('sol')
+        expect(lockedIds()).toEqual(['locked-model-90'])
+        expect(visibleIds()).toEqual([])
+        expect(wrapper!.find('[data-testid="text-model-filter-empty"]').exists()).toBe(false)
+
+        await input.setValue('zzz')
+        expect(wrapper!.find('[data-testid="section-model-locked"]').exists()).toBe(false)
+        expect(wrapper!.find('[data-testid="text-model-filter-empty"]').exists()).toBe(true)
+      })
+
+      it('shows the filter when the locked models make the list long', async () => {
+        const store = useAiConfigStore()
+        store.models.CHAT = [chatModel()]
+        store.lockedChat = Array.from({ length: 5 }, (_, i) => ({
+          id: 70 + i,
+          name: `Frontier ${i}`,
+          service: 'OpenAI',
+          providerId: `frontier-${i}`,
+          availableOn: 'PRO',
+          purchasable: true,
+        }))
+        wrapper = mountPicker()
+        await wrapper.get('[data-testid="btn-model-toggle"]').trigger('click')
+        await flushPromises()
+
+        const input = wrapper.get('[data-testid="input-model-filter"]')
+        await input.setValue('frontier 3')
+        expect(
+          wrapper
+            .findAll('[data-testid^="locked-model-7"]')
+            .map((row) => row.attributes('data-testid'))
+        ).toEqual(['locked-model-73'])
+      })
+
+      it('does not pick a locked model on Enter', async () => {
+        const input = await openWithFilter()
+        await input.setValue('sol')
+        await input.trigger('keydown.enter')
+        await flushPromises()
+
+        expect(wrapper!.emitted('update:modelValue')).toBeUndefined()
+      })
+    })
   })
 
   it('asks a guest to sign in instead of opening the list', async () => {

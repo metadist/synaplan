@@ -136,16 +136,9 @@ final readonly class PlanCatalogue
      */
     public function response(ClientContext $client, ?User $account): array
     {
-        $inApp = $client->isMobileApp;
         $plans = [];
-        // One entry per plan that is active and that this channel can sell.
-        if (!$inApp || self::storeMaySellTo($account)) {
-            foreach (self::REFERENCE as $level => $reference) {
-                $plan = $this->plan($level, $reference, $inApp);
-                if (null !== $plan) {
-                    $plans[] = $plan;
-                }
-            }
+        foreach ($this->offers($client, $account) as $level => $offer) {
+            $plans[] = $this->plan($level, $offer);
         }
 
         return [
@@ -156,15 +149,48 @@ final readonly class PlanCatalogue
     }
 
     /**
-     * One plan as a channel lists it, or null when an operator deactivated
+     * The ids of the plans {@see response()} lists for the same caller,
+     * lowest level first, without building their entries: what a page that
+     * links to the plans may offer.
+     *
+     * @return list<string>
+     */
+    public function planIds(ClientContext $client, ?User $account): array
+    {
+        return array_keys($this->offers($client, $account));
+    }
+
+    /**
+     * The plans the caller's channel can sell to the account, lowest level
+     * first, each with its row and the price or product it is bought with.
+     *
+     * @return array<string, array{row: ?Subscription, stripePrice: ?string, storeProduct: ?string}>
+     */
+    private function offers(ClientContext $client, ?User $account): array
+    {
+        $inApp = $client->isMobileApp;
+        if ($inApp && !self::storeMaySellTo($account)) {
+            return [];
+        }
+        $offers = [];
+        foreach (array_keys(self::REFERENCE) as $level) {
+            $offer = $this->offer($level, $inApp);
+            if (null !== $offer) {
+                $offers[$level] = $offer;
+            }
+        }
+
+        return $offers;
+    }
+
+    /**
+     * A plan as a channel can sell it, or null when an operator deactivated
      * its row or the channel cannot sell it: the app buys a store product,
      * the web a Stripe price.
      *
-     * @param array{price: float, features: list<string>} $reference
-     *
-     * @return PlanEntry|null
+     * @return array{row: ?Subscription, stripePrice: ?string, storeProduct: ?string}|null
      */
-    private function plan(string $level, array $reference, bool $inApp): ?array
+    private function offer(string $level, bool $inApp): ?array
     {
         $row = $this->subscriptions->findByLevelAnyState($level);
         if ($row instanceof Subscription && !$row->isActive()) {
@@ -176,6 +202,20 @@ final readonly class PlanCatalogue
             return null;
         }
 
+        return ['row' => $row, 'stripePrice' => $stripePrice, 'storeProduct' => $storeProduct];
+    }
+
+    /**
+     * One plan as a channel lists it.
+     *
+     * @param array{row: ?Subscription, stripePrice: ?string, storeProduct: ?string} $offer
+     *
+     * @return PlanEntry
+     */
+    private function plan(string $level, array $offer): array
+    {
+        $row = $offer['row'];
+        $reference = self::REFERENCE[$level];
         $price = $row instanceof Subscription ? (float) $row->getPriceMonthly() : $reference['price'];
 
         return [
@@ -183,8 +223,8 @@ final readonly class PlanCatalogue
             'name' => $row instanceof Subscription ? $row->getName() : AccountLevel::displayName($level),
             // Whether the plan is a seat, so a client keeps no list of the seats.
             'seat' => AccountLevel::isSeat($level),
-            'stripePriceId' => $stripePrice,
-            'iapProductId' => $storeProduct,
+            'stripePriceId' => $offer['stripePrice'],
+            'iapProductId' => $offer['storeProduct'],
             'price' => $price,
             // What the app shows until the store's own price is loaded. The web never shows it.
             'appPrice' => $this->storeProducts->appPriceForTier($level, $price),

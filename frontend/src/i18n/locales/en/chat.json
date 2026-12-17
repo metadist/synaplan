@@ -601,7 +601,11 @@
       "filterPlaceholder": "Filter models…",
       "clearFilter": "Clear filter",
       "noMatch": "No model matches “{query}”.",
-      "assistants": "Agents"
+      "assistants": "Agents",
+      "lockedHeading": "In a higher plan",
+      "seePlans": "See plans",
+      "lockedOption": "{model}: in the {plan} plan. See plans",
+      "lockedInfo": "{model}: in the {plan} plan"
     },
     "defaultModelOffer": {
       "body": "{name} has been unreachable {count} times in the last hour.",
