@@ -31,6 +31,19 @@ final readonly class SaveToFolderRunner implements TaskRunner
      */
     private const BACKGROUND_TASK_SECONDS = 900;
 
+    /**
+     * An incognito chat writes nothing for the person, as on the loop
+     * ({@see \App\Service\Chat\Loop\ChatRunIncognitoTools}). The sentence
+     * stands on the step's card and in the reply.
+     */
+    private const IN_INCOGNITO = [
+        'de' => 'In deinem Ordner wurde nichts gespeichert: Ein Inkognito-Chat legt nichts in deinen Ordnern ab. Dafür brauchst du einen normalen Chat.',
+        'es' => 'No se ha guardado nada en tu carpeta: un chat de incógnito no guarda nada en tus carpetas. Para eso, usa un chat normal.',
+        'fr' => 'Rien n’a été enregistré dans votre dossier : un chat incognito n’enregistre rien dans vos dossiers. Utilisez un chat normal pour cela.',
+        'tr' => 'Klasörünüze hiçbir şey kaydedilmedi: Gizli sohbet klasörlerinize hiçbir şey kaydetmez. Bunun için normal bir sohbet kullanın.',
+        'en' => 'Nothing was saved to your folder: an incognito chat puts nothing in your folders. Use a normal chat for that.',
+    ];
+
     public function __construct(
         private RequestedFolderDelivery $delivery,
         private LoggerInterface $logger,
@@ -62,6 +75,9 @@ final readonly class SaveToFolderRunner implements TaskRunner
 
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
+        if (!empty($context->options['incognito'])) {
+            return NodeResult::explainedFailure(self::inIncognito($context->classification['language'] ?? null));
+        }
         $userId = $context->userId ?? (int) $context->message->getUserId();
         $inputs = $context->resolveInputs($node);
         $files = $this->resolveFiles($inputs['attachments'] ?? []);
@@ -98,6 +114,11 @@ final readonly class SaveToFolderRunner implements TaskRunner
             'folder_channel' => $result['channel'],
             'files_saved' => $result['sent'],
         ]);
+    }
+
+    public static function inIncognito(mixed $language): string
+    {
+        return self::IN_INCOGNITO[\is_string($language) ? $language : 'en'] ?? self::IN_INCOGNITO['en'];
     }
 
     /**

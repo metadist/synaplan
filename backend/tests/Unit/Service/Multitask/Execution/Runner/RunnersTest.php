@@ -943,6 +943,27 @@ final class RunnersTest extends TestCase
         self::assertSame(['instructions' => 'be brief'], $capturedOptions['plan_resume']['runtime_profile'] ?? null);
     }
 
+    public function testAnIncognitoPlanRendersItsFileAsIncognito(): void
+    {
+        $captured = [];
+        $handler = $this->createStub(MediaGenerationHandler::class);
+        $handler->method('handle')->willReturnCallback(
+            function ($msg, $thread, $classification, $progress, $options) use (&$captured): array {
+                $captured[] = $options['incognito'] ?? null;
+
+                return ['content' => '__IMAGE_GENERATED__', 'metadata' => ['file' => ['path' => '/api/v1/files/uploads/1/000/dog.png', 'type' => 'image']]];
+            }
+        );
+        $runner = new MediaGenerationRunner($handler, $this->createStub(LoggerInterface::class));
+        $node = new TaskNode('n1', Capability::ImageGeneration, [], ['prompt' => 'a cat and save it to my Nextcloud']);
+
+        $runner->run($node, new NodeContext($this->message('a cat'), [], 1, ['language' => 'en'], ['incognito' => true, 'force_inline_media' => true]));
+        $runner->run($node, new NodeContext($this->message('a cat'), [], 1, ['language' => 'en'], []));
+
+        // Incognito keeps the file ephemeral and out of every folder.
+        self::assertSame([true, false], $captured);
+    }
+
     public function testMediaGenerationRunnerReturnsRunningWhenHandlerDetachedAsyncJob(): void
     {
         $handler = $this->createMock(MediaGenerationHandler::class);
