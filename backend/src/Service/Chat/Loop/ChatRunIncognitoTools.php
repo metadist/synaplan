@@ -14,7 +14,9 @@ use App\AI\Messages\Tools\WebSearchTool;
  * Left out is everything that writes for the person or reads what they
  * stored: mail, calendar, links, folders, Notion, platforms, knowledge,
  * the mailbox, earlier chats, project sources, and their own HTTP and MCP
- * tools. A run that names one of them anyway gets "not available".
+ * tools. A run that names one of them anyway gets "not available". An
+ * incognito plan off the loop runs the same work only
+ * ({@see \App\Service\Multitask\Execution\IncognitoPlanSteps}).
  *
  * A guest's run gets the same set without running code: every guest shares
  * one account, so whatever the account holds is not one guest's
