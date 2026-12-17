@@ -772,7 +772,6 @@ import {
   shouldReloadTranscriptAfterVersionLink,
 } from '@/utils/editTranscript'
 import SharedConversationBanner from '@/components/iam/SharedConversationBanner.vue'
-import { useModelsStore } from '@/stores/models'
 import { useAiConfigStore } from '@/stores/aiConfig'
 import { useAuthStore } from '@/stores/auth'
 import { useMediaJobsStore } from '@/stores/mediaJobs'
@@ -783,7 +782,6 @@ import RunKeepGoing from '@/components/chat/run/RunKeepGoing.vue'
 import RunSteps from '@/components/chat/run/RunSteps.vue'
 import RunStoppedRow from '@/components/chat/run/RunStoppedRow.vue'
 import { useChatRunView } from '@/composables/useChatRunView'
-import { hasAnswerContent } from '@/services/chat/stoppedAnswer'
 import ApprovalCard from '@/components/chat/ApprovalCard.vue'
 import ConversationFilesBar from '@/components/chat/ConversationFilesBar.vue'
 import { useConversationFiles } from '@/composables/useConversationFiles'
@@ -795,7 +793,6 @@ import { isSelfSignupOpen } from '@/utils/selfSignup'
 import { useUsageTaximeterStore } from '@/stores/usageTaximeter'
 import { useMemoriesStore } from '@/stores/userMemories'
 import { useFeedbackStore } from '@/stores/userFeedback'
-import { useMessageDigestsStore } from '@/stores/messageDigests'
 import { useIncognitoStore } from '@/stores/incognito'
 import { useResearchStore } from '@/stores/research'
 import { useSmartSearchStore } from '@/stores/smartSearch'
@@ -813,7 +810,6 @@ import ModelMixControl from '@/components/chat/ModelMixControl.vue'
 import ModelMixPanel from '@/components/chat/ModelMixPanel.vue'
 import ServiceReadinessPill from '@/components/chat/ServiceReadinessPill.vue'
 import { useModelMixStore } from '@/stores/modelMix'
-import { incognitoHistory } from '@/utils/incognitoHistory'
 import type { StreamUpdatePayload } from '@/types/chatStream'
 import {
   cloneTimelineModel,
@@ -827,14 +823,12 @@ import { useLimitCheck, type LimitCheckResult } from '@/composables/useLimitChec
 import { useNotification } from '@/composables/useNotification'
 import { useChatMemoryEditing } from '@/composables/useChatMemoryEditing'
 import { requestComposerFocus } from '@/composables/useComposerTyping'
-import { busyGuard, busyRefused as refuseBusyTurn } from '@/composables/useBusyRetryOffer'
 import { chatApi } from '@/services/api'
 import { conversationFilesApi } from '@/services/api/conversationFilesApi'
 import { prefetchSseToken } from '@/services/api/chatApi'
 import type { ModelOption } from '@/composables/useModelSelection'
 import { normalizeMediaUrl } from '@/utils/urlHelper'
 import { generatePartId } from '@/utils/mediaParts'
-import { applyReadAloudFailed } from '@/utils/voiceReply'
 import { buildUploadUrl, isAudioFileType } from '@/utils/mediaTypes'
 import { fileOnlyTurnMessages } from '@/utils/fileOnlyTurn'
 import { stripPastedBlocks } from '@/utils/pastedContent'
@@ -843,30 +837,13 @@ import { shouldShowSelfAwareEmptyHint } from '@/utils/emptyLandingActions'
 import { pickEmptyGreetingKey } from '@/utils/emptyGreeting'
 import { claimOwnedChatForSend } from '@/utils/claimOwnedChatForSend'
 import GettingStartedChecklist from '@/components/chat/GettingStartedChecklist.vue'
-import { AudioStreamer } from '@/utils/AudioStreamer'
-import { startBargeInMonitor } from '@/services/voice/bargeIn'
-import { createSmoothStream, type SmoothStream } from '@/utils/smoothStream'
-import {
-  createContinueStreamHandler,
-  createGuestStreamHandler,
-  createMemberStreamHandler,
-} from '@/services/chat/stream/streamUpdateHandler'
-import type {
-  GuestTurn,
-  MemberTurn,
-  ProcessingIndicator,
-  StreamingProcessingMetadata,
-  StreamModelFallback,
-  StreamRun,
-  StreamTurn,
-} from '@/services/chat/stream/streamTurn'
+import { createSmoothStream } from '@/utils/smoothStream'
+import { createContinueStreamHandler } from '@/services/chat/stream/streamUpdateHandler'
 import { paintStreamedAnswer } from '@/services/chat/stream/streamedAnswer'
-import { VoiceReplyStream } from '@/services/chat/stream/voiceReplyStream'
 import { isRecoverableStreamError } from '@/utils/streamError'
 import { httpClient } from '@/services/api/httpClient'
 import { pluginCommands } from '@/stores/commands'
 import { i18n } from '@/i18n'
-import { z } from 'zod'
 import {
   applyMediaJobUpdateToMessage,
   mapApiMessageRow,
@@ -885,6 +862,13 @@ import {
 } from '@/services/api/moderationApi'
 import ContradictionModal from '@/components/feedback/ContradictionModal.vue'
 import { useAnswerFeedback } from '@/composables/useAnswerFeedback'
+import { stopSessionAudio, useStreamSession } from '@/composables/useStreamSession'
+import { useChatStreamTurn } from '@/composables/useChatStreamTurn'
+import {
+  endTurnLocally,
+  stopStreamingTurn,
+  type StopContext,
+} from '@/components/chat/chatStreamStop'
 import MemoryFormDialog from '@/components/MemoryFormDialog.vue'
 import MemoryDeleteDialog from '@/components/memories/MemoryDeleteDialog.vue'
 import { useMemoryDeleteQueue } from '@/composables/useMemoryDeleteQueue'
@@ -905,15 +889,6 @@ import {
 import { captureNativePhoto, isNativeCameraAvailable } from '@/services/api/nativeCamera'
 import { usePromoTips } from '@/composables/usePromoTips'
 import { useDateFormat } from '@/composables/useDateFormat'
-
-const SaveCancelledMessageResponseSchema = z
-  .object({
-    messageId: z.number().optional(),
-    topic: z.string().optional(),
-    provider: z.string().optional(),
-    model: z.string().optional(),
-  })
-  .passthrough()
 
 /** A message whose run card shows the steps brings none of its own. */
 const NO_STEPS: TimelineStep[] = []
@@ -1056,7 +1031,6 @@ const continueSharedConversation = async () => {
     showErrorToast(t('iam.continueFailed'))
   }
 }
-const modelsStore = useModelsStore()
 const aiConfigStore = useAiConfigStore()
 const authStore = useAuthStore()
 const mediaJobsStore = useMediaJobsStore()
@@ -1179,7 +1153,6 @@ const configStore = useConfigStore()
 const usageTaximeterStore = useUsageTaximeterStore()
 const memoriesStore = useMemoriesStore()
 const feedbackStore = useFeedbackStore()
-const messageDigestsStore = useMessageDigestsStore()
 const incognitoStore = useIncognitoStore()
 const incognitoTab = useIncognitoTab()
 const researchStore = useResearchStore()
@@ -1661,24 +1634,15 @@ const handlePromoAction = (route: string) => {
   if (route) router.push(route)
 }
 
-let streamingAbortController: AbortController | null = null
-let stopStreamingFn: (() => void) | null = null // Store EventSource close function
-let currentTrackId: number | undefined = undefined // Store current trackId for stop request
-let currentStreamingChatId: number | undefined = undefined // Store chatId where stream was started
+// The turn this view streams: what Stop cancels, the spoken reply, the status line.
+const streamSession = useStreamSession()
+const { isAudioStreaming, processingStatus, processingMetadata } = streamSession
 // Run this view is already re-attached to, so a repeated history load (the 2s
 // in-progress poll, a chat switch back and forth) cannot open a second
 // connection and render the same answer twice.
 let attachedRunId: string | null = null
 // Chat currently marked as "still answering" in the sidebar by this view.
 let generatingChatId: number | null = null
-let currentAudioStreamer: AudioStreamer | null = null
-let stopBargeIn: (() => void) | null = null
-const isAudioStreaming = ref(false)
-
-// Processing status for real-time feedback
-const processingStatus = ref<string>('')
-
-const processingMetadata = ref<StreamingProcessingMetadata>({})
 
 // Ordered record of the running turn's pipeline steps. `processingStatus`
 // above keeps only the latest phase; this keeps all of them so the bubble can
@@ -2196,10 +2160,10 @@ function noteRunStarted(runId: unknown) {
   // Guests have no chat list to mark.
   if (isGuestMode.value) return
 
-  // Tracked separately from currentStreamingChatId even though it starts from
+  // Tracked separately from streamSession.chatId even though it starts from
   // it: navigate-away clears that one while the turn deliberately keeps running,
   // which is exactly when the marker has to stay.
-  generatingChatId = currentStreamingChatId ?? chatsStore.activeChatId ?? null
+  generatingChatId = streamSession.chatId ?? chatsStore.activeChatId ?? null
   if (null !== generatingChatId) {
     chatsStore.markChatGenerating(generatingChatId, true)
   }
@@ -2296,11 +2260,7 @@ onBeforeUnmount(() => {
   if (incognitoStore.active) {
     void incognitoStore.endSession()
   }
-  if (currentAudioStreamer) {
-    currentAudioStreamer.stop()
-    currentAudioStreamer = null
-  }
-  isAudioStreaming.value = false
+  stopSessionAudio(streamSession)
   messageAreaObserver?.disconnect()
   window.removeEventListener('open-memory-dialog', handleOpenMemoryDialogEvent)
   window.removeEventListener('open-feedback-dialog', handleOpenFeedbackDialogEvent)
@@ -2686,7 +2646,7 @@ function handleMediaJobCompleted(message: Message, payload: { url: string; type:
 /** Called from the smoother's frame and from the flush on 'complete'. */
 function renderStreamingContent(content: string, msgId: string): void {
   const message = historyStore.messages.find((m) => m.id === msgId)
-  if (message) paintStreamedAnswer(message, content, processingIndicator, translate)
+  if (message) paintStreamedAnswer(message, content, streamSession.indicator, translate)
 }
 
 /** Look deeper under a direct answer: start the research the chat skipped. */
@@ -2740,7 +2700,7 @@ const handleContinueResponse = async (message: Message) => {
     onUpdate,
   })
 
-  stopStreamingFn = () => {
+  streamSession.stopStreaming = () => {
     continueSmoother.flush()
     continueSmoother.cancel()
     stopStreaming()
@@ -3076,584 +3036,65 @@ function recordVersionLink(
   })()
 }
 
-interface StreamTurnOptions {
-  includeReasoning?: boolean
-  reasoningEffort?: string
-  webSearch?: boolean
-  modelId?: number
-  fileIds?: number[]
-  voiceReply?: boolean
-  isAgain?: boolean
-  /** Record this answer as a version once the server has saved it. */
-  linkVersion?: { kind: 'again' | 'edit'; previousId: number }
-  ragGroupKey?: string
-  quotedText?: string
-  quotedMessageId?: number
-  language?: string
-  /** Assistant for this turn, captured before the optimistic user row exists. */
-  agentId?: number | null
-  /**
-   * Re-attach to a turn already generating on the server instead of starting
-   * a new one. `userMessage` is then irrelevant — nothing is sent, the client
-   * only subscribes to the turn's buffered events. `trackId` is the turn's
-   * existing id, so an explicit Stop can still cancel it server-side.
-   */
-  attach?: { runId: string; partialText: string; trackId?: number }
-}
-
-/** The answer bubble a turn streams into, and the painter that keeps it from shrinking. */
-interface StreamCanvas {
-  messageId: string
-  signal: AbortSignal
-  smoother: SmoothStream
-  fallbackModel: StreamModelFallback
-  render: (text: string) => void
-}
-
 const translate = (key: string, params?: Record<string, unknown>): string =>
   params ? t(key, params) : t(key)
 
-const processingIndicator: ProcessingIndicator = {
-  set: (status, metadata = {}) => {
-    processingStatus.value = status
-    processingMetadata.value = metadata
-  },
-  clear: () => {
-    processingStatus.value = ''
-    processingMetadata.value = {}
-  },
-  current: () => processingStatus.value,
-  metadata: () => processingMetadata.value,
-}
-
-/** The turn is over for this view: Stop has nothing left to cancel. */
-function releaseStreamingTurn(): void {
-  streamingAbortController = null
-  stopStreamingFn = null
-  currentTrackId = undefined
-  currentStreamingChatId = undefined
-}
-
-const streamRun: StreamRun = {
-  ingestTimeline,
-  noteStarted: noteRunStarted,
-  noteTerminal: noteRunTerminal,
-  trackId: () => currentTrackId,
-  release: releaseStreamingTurn,
-}
-
-/**
- * Re-attaching paints the answer-so-far right away, and the bubble never
- * shrinks: the replay restarts from the first chunk, far shorter than the
- * text on screen, so the painted prefix holds until the replay grows past it.
- * Stop keeps every character that already arrived.
- */
-function streamCanvasFor(
-  messageId: string,
-  paintedPrefix: string,
-  signal: AbortSignal,
-  fallbackModel: StreamModelFallback
-): StreamCanvas {
-  if (paintedPrefix) {
-    historyStore.updateStreamingMessage(messageId, paintedPrefix)
-  }
-  const render = (text: string) =>
-    renderStreamingContent(text.length >= paintedPrefix.length ? text : paintedPrefix, messageId)
-  const smoother = createSmoothStream({ onRender: render, initialShown: paintedPrefix })
-  signal.addEventListener('abort', () => {
-    smoother.flush()
-    smoother.cancel()
-  })
-
-  return { messageId, signal, smoother, fallbackModel, render }
-}
-
-function streamTurnFor(canvas: StreamCanvas): StreamTurn {
-  return {
-    messageId: canvas.messageId,
-    text: { content: '', thinkOpen: false },
-    smoother: canvas.smoother,
-    fallbackModel: canvas.fallbackModel,
-    status: processingIndicator,
-    history: historyStore,
-    run: streamRun,
-    usage: usageTaximeterStore,
-    message: () => historyStore.messages.find((m) => m.id === canvas.messageId),
-    isAborted: () => streamingAbortController?.signal.aborted === true,
-    render: canvas.render,
-    renderContent: (content) => renderStreamingContent(content, canvas.messageId),
+const { streamAIResponse } = useChatStreamTurn(
+  streamSession,
+  {
+    ingestTimeline,
+    noteRunStarted,
+    noteRunTerminal,
+    renderContent: renderStreamingContent,
     ingestApprovalRequired,
     scrollToBottom,
-    t: translate,
+    offerGuestSignup: () => {
+      // Without a purchase channel the upgrade sheet is not eligible.
+      if (!openPaywall('guest_limit')) {
+        showGuestSignupModal.value = true
+      }
+    },
+    suggestMemory: (memory) =>
+      activeMemoryToasts.value.push({ ...memory, toastId: memoryToastIdCounter++ }),
+    offerMemoryDelete: openMemoryDeleteDialog,
+    recordVersion: recordVersionLink,
+    reloadEditedTranscript,
+    chatInput: () => chatInputRef.value,
+    startDictation: () => void chatInputRef.value?.startDictation(),
+    scheduleMemoryPoll,
+    showError: (message, durationMs) => showErrorToast(message, durationMs),
+    showLimit: (notice) => showLimitOrPaywall(notice),
+    outgoingAgentId,
+  },
+  {
+    processingTimeline,
+    isGuest: () => isGuestMode.value,
+    runChatId: () => runChatId.value,
+    useMockData,
   }
-}
+)
 
-function guestTurnFor(canvas: StreamCanvas): GuestTurn {
+function stopContext(): StopContext {
   return {
-    ...streamTurnFor(canvas),
-    guest: {
-      updateCount: (remaining, max, reached) => guestStore.updateCount(remaining, max, reached),
-      showBanner: () => guestStore.showBanner(),
-      offerSignup: () => {
-        // Without a purchase channel the upgrade sheet is not eligible.
-        if (!openPaywall('guest_limit')) {
-          showGuestSignupModal.value = true
-        }
-      },
-    },
+    history: historyStore,
+    chats: chatsStore,
+    isGuest: isGuestMode.value,
+    guestSessionId: guestStore.sessionId,
+    incognito: incognitoStore.active,
   }
 }
 
-function memberTurnFor(
-  canvas: StreamCanvas,
-  turn: {
-    chatId: number | undefined
-    incognito: boolean
-    linkVersion: StreamTurnOptions['linkVersion']
-    voice: VoiceReplyStream
-  }
-): MemberTurn {
-  const { chatId, linkVersion } = turn
-  const busyCurrent = busyGuard(chatId, turn.incognito)
-  return {
-    ...streamTurnFor(canvas),
-    chatId,
-    incognito: turn.incognito,
-    voice: turn.voice,
-    memory: {
-      memories: memoriesStore,
-      feedbacks: feedbackStore,
-      digests: messageDigestsStore,
-      suggest: (memory) =>
-        activeMemoryToasts.value.push({ ...memory, toastId: memoryToastIdCounter++ }),
-      offerDelete: openMemoryDeleteDialog,
-    },
-    chats: {
-      applyChatTitle: (id, title) => chatsStore.applyChatTitle(id, title),
-      bumpChatActivity: (id) => chatsStore.bumpChatActivity(id),
-      clearLocalTurnFinished: (id) => chatsStore.clearLocalTurnFinished(id),
-      streamingChatId: () => currentStreamingChatId,
-    },
-    outcome: {
-      recordVersion: (backendMessageId) => recordVersionLink(linkVersion, backendMessageId, chatId),
-      restoreUnpersistedEdit: () => {
-        if (linkVersion?.kind === 'edit') void reloadEditedTranscript(chatId)
-      },
-      busyRefused: (text) => refuseBusyTurn(text, translate, chatInputRef.value, busyCurrent),
-      scheduleMemoryPoll,
-      showError: (message, durationMs) => showErrorToast(message, durationMs),
-      showLimit: (notice) => showLimitOrPaywall(notice),
-      userLevel: () => authStore.user?.level || 'NEW',
-    },
-    research: {
-      adopt: (runId) => {
-        const target = chatId ?? currentStreamingChatId
-        if (target === undefined) return
-        researchStore.adopt(target, runId, userTextBefore(historyStore.messages, canvas.messageId))
-      },
-    },
-    registerIncognitoFile: (fileId) => incognitoStore.registerFile(fileId),
-  }
-}
-
-/** A spoken answer: barge-in listens while it plays, a read-aloud failure is shown on the answer. */
-function startVoiceReply(messageId: string): void {
-  currentAudioStreamer = new AudioStreamer()
-  isAudioStreaming.value = true
-  currentAudioStreamer.setOnPlaybackStart(() => {
-    stopBargeIn?.()
-    stopBargeIn = startBargeInMonitor(() => {
-      stopBargeIn?.()
-      stopBargeIn = null
-      currentAudioStreamer?.stop()
-      void chatInputRef.value?.startDictation()
-    })
-  })
-  currentAudioStreamer.setOnFinished(() => {
-    stopBargeIn?.()
-    stopBargeIn = null
-    isAudioStreaming.value = false
-    currentAudioStreamer = null
-  })
-  currentAudioStreamer.setOnFailure(() => {
-    const message = historyStore.messages.find((m) => m.id === messageId)
-    if (message) {
-      applyReadAloudFailed(message)
-    }
-    isAudioStreaming.value = false
-    currentAudioStreamer = null
-  })
-}
-
-async function streamMockAnswer(messageId: string): Promise<void> {
-  const mockResponse =
-    'This is a mock response for development. The actual streaming is handled by the backend API.'
-  for (let i = 0; i < mockResponse.length; i += 3) {
-    if (streamingAbortController?.signal.aborted) break
-    historyStore.updateStreamingMessage(messageId, mockResponse.slice(0, i + 3))
-    await new Promise((resolve) => setTimeout(resolve, 30))
-  }
-  historyStore.finishStreamingMessage(messageId)
-}
-
-async function startGuestTurn(
-  userMessage: string,
-  options: StreamTurnOptions | undefined,
-  canvas: StreamCanvas
-): Promise<void> {
-  const guestChatId = await guestStore.ensureChat()
-  if (!guestChatId || !guestStore.sessionId) {
-    console.error('Guest chat or session not available')
-    historyStore.finishStreamingMessage(canvas.messageId)
-    return
-  }
-
-  const attach = options?.attach
-  // A re-attach adopts the running turn's id; only a NEW turn mints one.
-  const trackId = attach?.trackId ?? Date.now()
-  currentTrackId = trackId
-  processingIndicator.set('started')
-
-  // One handler for both transports: a turn picked up after a reload renders through identical logic.
-  const onUpdate = createGuestStreamHandler(guestTurnFor(canvas))
-  stopStreamingFn = attach
-    ? chatApi.attachStream({ runId: attach.runId, guestSessionId: guestStore.sessionId, onUpdate })
-    : chatApi.streamGuestMessage({
-        guestSessionId: guestStore.sessionId,
-        message: userMessage,
-        chatId: guestChatId,
-        trackId,
-        quotedText: options?.quotedText,
-        quotedMessageId: options?.quotedMessageId,
-        onUpdate,
-      })
-}
-
-/** Incognito turns belong to no chat: the backend gets the context from the history payload. */
-function memberStreamRequest(
-  userMessage: string,
-  options: StreamTurnOptions | undefined,
-  turn: { trackId: number; chatId: number | undefined; incognito: boolean }
-) {
-  const { incognito } = turn
-  return {
-    userId: authStore.user?.id || 1,
-    message: userMessage,
-    trackId: turn.trackId,
-    chatId: turn.chatId,
-    incognito,
-    incognitoSession: incognito ? incognitoStore.secret : null,
-    history: incognito ? incognitoHistory(historyStore.messages) : [],
-    disableMemories: incognito && !incognitoStore.useSavedContext,
-    disableKnowledge: incognito && !incognitoStore.useSavedContext,
-    includeReasoning: options?.includeReasoning ?? false,
-    reasoningEffort: options?.reasoningEffort,
-    webSearch: options?.webSearch ?? false,
-    language: options?.language ?? locale.value,
-    // Only an explicit model (Again): otherwise the backend classifies the turn.
-    modelId: options?.modelId,
-    fileIds: options?.fileIds || [],
-    voiceReply: options?.voiceReply,
-    isAgain: options?.isAgain,
-    againOf: options?.linkVersion?.kind === 'again' ? options.linkVersion.previousId : undefined,
-    ragGroupKey: options?.ragGroupKey,
-    quotedText: options?.quotedText,
-    quotedMessageId: options?.quotedMessageId,
-    agentId: outgoingAgentId(options?.agentId),
-  }
-}
-
-function startMemberTurn(
-  userMessage: string,
-  options: StreamTurnOptions | undefined,
-  canvas: StreamCanvas,
-  chatId: number | undefined
-): void {
-  const incognito = incognitoStore.active
-  const attach = options?.attach
-  // A re-attach adopts the running turn's id; only a NEW turn mints one.
-  const trackId = attach?.trackId ?? Date.now()
-  currentTrackId = trackId
-  currentStreamingChatId = chatId ?? undefined
-
-  if (currentAudioStreamer) {
-    currentAudioStreamer.stop()
-    currentAudioStreamer = null
-  }
-  if (options?.voiceReply) {
-    startVoiceReply(canvas.messageId)
-  }
-  // The UI locale picks the voice until the classifier names the reply language (#2283).
-  const voice = new VoiceReplyStream(
-    () => currentAudioStreamer,
-    () => {
-      currentAudioStreamer = null
-      isAudioStreaming.value = false
-    },
-    locale.value || 'en'
-  )
-
-  // One handler for both transports: a turn picked up after a reload renders through identical logic.
-  const onUpdate = createMemberStreamHandler(
-    memberTurnFor(canvas, { chatId, incognito, linkVersion: options?.linkVersion, voice })
-  )
-  const stopStreaming = attach
-    ? chatApi.attachStream({ runId: attach.runId, onUpdate })
-    : chatApi.streamMessage({
-        ...memberStreamRequest(userMessage, options, { trackId, chatId, incognito }),
-        onUpdate,
-      })
-  stopStreamingFn = stopStreaming
-  canvas.signal.addEventListener('abort', () => {
-    stopStreaming()
-    stopStreamingFn = null
-  })
-}
-
-const streamAIResponse = async (userMessage: string, options?: StreamTurnOptions) => {
-  streamingAbortController = new AbortController()
-  processingTimeline.value = createTimelineState()
-
-  const currentModel =
-    aiConfigStore.models.CHAT?.find((model) => model.id === options?.modelId) ??
-    aiConfigStore.getCurrentModel('CHAT')
-  const provider = currentModel?.service || modelsStore.selectedProvider
-  const modelLabel = currentModel?.name || modelsStore.selectedModel
-
-  // No owned chat: stop before the placeholder. Leaving it here spins forever,
-  // because the request below returns without finishing the bubble.
-  if (!isGuestMode.value && !incognitoStore.active && chatsStore.activeChatId == null) {
-    console.error('No active chat selected')
-    return
-  }
-
-  if (!options?.attach) chatRunsStore.messageSent(runChatId.value, incognitoStore.active)
-  const messageId = historyStore.addStreamingMessage('assistant', provider, modelLabel)
-  const canvas = streamCanvasFor(
-    messageId,
-    options?.attach?.partialText ?? '',
-    streamingAbortController.signal,
-    { provider, model: modelLabel, model_id: currentModel?.id ?? null }
-  )
-
-  let editedChatIdForRestore: number | undefined
-  try {
-    if (useMockData) {
-      await streamMockAnswer(messageId)
-    } else if (isGuestMode.value) {
-      await startGuestTurn(userMessage, options, canvas)
-    } else {
-      editedChatIdForRestore = incognitoStore.active
-        ? undefined
-        : (chatsStore.activeChatId ?? undefined)
-      startMemberTurn(userMessage, options, canvas, editedChatIdForRestore)
-    }
-  } catch (error) {
-    console.error('❌ Streaming error:', error)
-    canvas.smoother.cancel()
-    historyStore.updateStreamingMessage(messageId, t('chatError.reason.unknown'))
-    historyStore.finishStreamingMessage(messageId)
-    if (currentStreamingChatId) {
-      chatsStore.clearLocalTurnFinished(currentStreamingChatId)
-    }
-    releaseStreamingTurn()
-    if (options?.linkVersion?.kind === 'edit') void reloadEditedTranscript(editedChatIdForRestore)
-  }
-  // No cleanup here: the stream is still running. Its terminal event or handleUserStop() ends it.
-}
-
-// Explicit Stop button (issue #1225): the user WANTS to cancel the turn. Tell
-// the backend to stop (/stop-stream flags the turn via CancellationStore) and
-// persist the partial answer as cancelled (/save-cancelled). This is distinct
-// from navigating away, which detaches WITHOUT cancelling (handleNavigateAway).
+// Explicit Stop button (issue #1225): the person WANTS to cancel the turn, so
+// the backend is told to stop and the partial answer is saved as cancelled.
+// Navigating away detaches WITHOUT cancelling (handleNavigateAway).
 const handleUserStop = async () => {
   if (!canRewriteConversation.value) return
   // CRITICAL: Abort signal FIRST to prevent any further chunk processing
-  if (streamingAbortController) {
-    streamingAbortController.abort()
-  }
-
+  streamSession.abortController?.abort()
   // Unlike navigating away, an explicit Stop really does end the turn.
   attachedRunId = null
   clearGeneratingMark()
-
-  // Close the EventSource connection IMMEDIATELY
-  if (stopStreamingFn) {
-    stopStreamingFn()
-    stopStreamingFn = null
-  }
-
-  // Resolve the turn id reliably (issues #1141/#1142): the module-level
-  // currentTrackId can be cleared by a racing complete/error handler. When
-  // that happened on navigate-away/reload the backend was never told to stop
-  // AND the partial answer was never persisted (the save below was skipped),
-  // so the whole response — including already-generated media — was lost. Fall
-  // back to the plan-scoped id captured when the turn started.
-  const streamingMessageForTrack = historyStore.messages.find((m) => m.isStreaming)
-  const effectiveTrackId = streamingMessageForTrack?.taskPlan?.trackId ?? currentTrackId
-
-  // Notify backend to stop streaming.
-  // Since detach-on-navigation (#1225) the backend ignores a bare disconnect,
-  // so closing the EventSource alone no longer cancels the turn — every
-  // explicit Stop must flag the turn via a cancel endpoint.
-  // Guests have no auth session: the auth-guarded /stop-stream endpoint would
-  // return 401 and the http client would force a "session expired" redirect to
-  // /login (issue #1037). Guests use the public guest endpoint instead, which
-  // authorizes the cancel with the server-issued guest session id.
-  if (isGuestMode.value) {
-    if (effectiveTrackId && guestStore.sessionId) {
-      try {
-        await chatApi.stopGuestStream(guestStore.sessionId, effectiveTrackId)
-      } catch (error) {
-        console.error('❌ Failed to notify backend (guest):', error)
-      }
-    } else {
-      console.warn('⚠️ No trackId or guest session - skipping backend notification')
-    }
-  } else if (effectiveTrackId) {
-    try {
-      await chatApi.stopStream(effectiveTrackId, currentStreamingChatId ?? chatsStore.activeChatId)
-    } catch (error) {
-      console.error('❌ Failed to notify backend:', error)
-    }
-  } else {
-    console.warn('⚠️ No trackId - skipping backend notification')
-  }
-
-  // Stop streaming audio
-  if (currentAudioStreamer) {
-    currentAudioStreamer.stop()
-    currentAudioStreamer = null
-  }
-  isAudioStreaming.value = false
-
-  // Clear processing status
-  processingStatus.value = ''
-  processingMetadata.value = {}
-
-  // Finish any streaming message
-  const streamingMessage = historyStore.messages.find((m) => m.isStreaming)
-  if (streamingMessage) {
-    // Remove any TTS loading indicators (voice reply was in progress when cancelled)
-    streamingMessage.parts = streamingMessage.parts.filter((p) => p.type !== 'tts_loading')
-
-    // Stop adds nothing: what was written stays, an answer that wrote nothing goes.
-    const finalContent = streamingMessage.parts
-      .filter((p) => p.type === 'text')
-      .map((p) => p.content || '')
-      .join('\n\n')
-
-    historyStore.finishStreamingMessage(streamingMessage.id)
-    if (!hasAnswerContent(streamingMessage.parts)) historyStore.removeMessage(streamingMessage.id)
-
-    // Save the cancelled message to backend so it persists after refresh
-    // CRITICAL: Use the ORIGINAL chatId where stream was started, NOT the current active chat!
-    // Use the #1141/#1142-hardened track id so the save still fires when
-    // currentTrackId was cleared mid-turn (navigate-away / reload).
-    const trackIdToSave = effectiveTrackId
-    const chatIdToSave = currentStreamingChatId
-
-    if (isGuestMode.value) {
-      // Guests can't persist messages via the auth-guarded /save-cancelled
-      // endpoint (issue #1037), so the backend save is skipped.
-    } else if (incognitoStore.active) {
-      // Incognito: nothing may be persisted — the partial answer stays only
-      // in the in-memory transcript.
-    } else if (trackIdToSave && chatIdToSave) {
-      // Save and update message with backend ID, pass current metadata
-      const metadata = {
-        provider: streamingMessage.provider,
-        model: streamingMessage.modelLabel,
-        topic: streamingMessage.topic,
-      }
-      saveCancelledMessageToBackend(
-        trackIdToSave,
-        chatIdToSave,
-        finalContent,
-        streamingMessage.id,
-        metadata
-      ).catch((error) => console.error('❌ Failed to save cancelled message to backend:', error))
-    } else {
-      console.warn('⚠️ Cannot save cancelled message - missing trackId or chatId', {
-        trackIdToSave,
-        chatIdToSave,
-      })
-    }
-  }
-
-  // #732: cancelled turns leave local history non-empty while chat list
-  // metadata can still look empty — bump activity so "New chat" won't reuse
-  // this thread via isChatEmpty().
-  const bumpChatId = currentStreamingChatId ?? chatsStore.activeChatId
-  if (streamingMessage && bumpChatId) {
-    chatsStore.clearLocalTurnFinished(bumpChatId)
-    chatsStore.bumpChatActivity(bumpChatId, {
-      incrementMessageCount: true,
-      firstMessagePreview: streamingMessage
-        ? (streamingMessage.parts?.find((p) => p.type === 'text')?.content ?? '').slice(0, 120) ||
-          undefined
-        : undefined,
-    })
-  }
-
-  // Clear references AFTER saving
-  streamingAbortController = null
-  currentTrackId = undefined
-  currentStreamingChatId = undefined
-}
-
-// Helper function to save cancelled message to backend
-async function saveCancelledMessageToBackend(
-  trackId: number,
-  chatId: number,
-  content: string,
-  messageId: string,
-  metadata?: { provider?: string; model?: string; topic?: string }
-) {
-  try {
-    const data = await httpClient('/api/v1/messages/save-cancelled', {
-      method: 'POST',
-      body: JSON.stringify({
-        trackId,
-        chatId,
-        content,
-        provider: metadata?.provider,
-        model: metadata?.model,
-        topic: metadata?.topic,
-      }),
-      schema: SaveCancelledMessageResponseSchema,
-    })
-
-    // Update the message with backend message ID and metadata so the footer buttons appear
-    const message = historyStore.messages.find((m) => m.id === messageId)
-    if (message && data.messageId) {
-      message.backendMessageId = data.messageId
-
-      // Update metadata if provided by backend
-      if (data.topic) {
-        message.topic = data.topic
-      }
-      if (data.provider) {
-        message.provider = data.provider
-      }
-      if (data.model) {
-        message.modelLabel = data.model
-      }
-
-      // Set aiModels object for proper display of model badges
-      if (data.provider && data.model) {
-        message.aiModels = {
-          chat: {
-            provider: data.provider,
-            model: data.model,
-            model_id: null, // We don't have the model_id from cancelled message
-          },
-        }
-      }
-    }
-  } catch (error) {
-    console.error('❌ Error saving cancelled message:', error)
-  }
+  await stopStreamingTurn(streamSession, stopContext())
 }
 
 function findPrecedingUserMessage(messages: Message[], fromIndex: number): Message | null {
@@ -3711,11 +3152,7 @@ const handleAgain = async (backendMessageId: number, modelId?: number) => {
   }
 
   // Stop any active audio playback before retrying
-  if (currentAudioStreamer) {
-    currentAudioStreamer.stop()
-    currentAudioStreamer = null
-  }
-  isAudioStreaming.value = false
+  stopSessionAudio(streamSession)
 
   historyStore.markSuperseded(assistantMessage.id)
 
@@ -3772,11 +3209,7 @@ const handleTaskRetry = async (payload: { prompt: string; modelId: number }) => 
   if (!payload.prompt || !payload.modelId) return
 
   // Stop any active audio playback before re-running the step
-  if (currentAudioStreamer) {
-    currentAudioStreamer.stop()
-    currentAudioStreamer = null
-  }
-  isAudioStreaming.value = false
+  stopSessionAudio(streamSession)
 
   await streamAIResponse(payload.prompt, { modelId: payload.modelId, isAgain: true })
 }
@@ -3801,14 +3234,14 @@ const handleTaskCancel = async (nodeId: string) => {
   }
 
   // Resolve the turn id reliably: prefer the plan-scoped id captured when the
-  // turn started, falling back to the module-level currentTrackId. Relying on
-  // currentTrackId alone was the root cause of issue #1141 — it can be undefined
+  // turn started, falling back to the stream session's trackId. Relying on
+  // streamSession.trackId alone was the root cause of issue #1141 — it can be undefined
   // (cleared by a racing complete/error handler) so the backend never received
   // the cancel and the stream stayed open, blocking the input.
-  const trackId = message?.taskPlan?.trackId ?? currentTrackId
+  const trackId = message?.taskPlan?.trackId ?? streamSession.trackId
   if (trackId !== undefined) {
     try {
-      await chatApi.cancelTask(trackId, nodeId, currentStreamingChatId ?? chatsStore.activeChatId)
+      await chatApi.cancelTask(trackId, nodeId, streamSession.chatId ?? chatsStore.activeChatId)
     } catch {
       // Best-effort: the card already reflects the cancellation locally.
     }
@@ -3833,35 +3266,7 @@ const handleTaskCancel = async (nodeId: string) => {
 // global stop's "cancelled by user" text. Used when a per-card Stop cancels the
 // only running step (issue #1141).
 function finishStreamingTurnLocally() {
-  if (streamingAbortController) {
-    streamingAbortController.abort()
-  }
-  if (stopStreamingFn) {
-    stopStreamingFn()
-    stopStreamingFn = null
-  }
-  if (currentAudioStreamer) {
-    currentAudioStreamer.stop()
-    currentAudioStreamer = null
-  }
-  isAudioStreaming.value = false
-  processingStatus.value = ''
-  processingMetadata.value = {}
-
-  const streamingMessage = historyStore.messages.find((m) => m.isStreaming)
-  if (streamingMessage) {
-    if (streamingMessage.taskPlan) {
-      streamingMessage.taskPlan.active = false
-    }
-    historyStore.finishStreamingMessage(streamingMessage.id)
-  }
-  if (currentStreamingChatId) {
-    chatsStore.clearLocalTurnFinished(currentStreamingChatId)
-  }
-
-  streamingAbortController = null
-  currentTrackId = undefined
-  currentStreamingChatId = undefined
+  endTurnLocally(streamSession, stopContext())
 }
 
 async function answerAskUser(
@@ -3913,11 +3318,7 @@ const handleRegenerate = async (message: Message, modelOption: ModelOption) => {
   if (!content) return
 
   // Stop any active audio playback before regenerating
-  if (currentAudioStreamer) {
-    currentAudioStreamer.stop()
-    currentAudioStreamer = null
-  }
-  isAudioStreaming.value = false
+  stopSessionAudio(streamSession)
 
   historyStore.markSuperseded(message.id)
 
