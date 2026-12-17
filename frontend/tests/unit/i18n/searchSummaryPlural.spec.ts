@@ -33,6 +33,24 @@ describe('taskPlan.searchSummary pluralization (#1137 follow-up)', () => {
     expect(t('taskPlan.searchSummary', { count }, count)).toBe(expected)
   })
 
+  const mailCases: ReadonlyArray<['de' | 'en' | 'es' | 'fr' | 'tr', number, string]> = [
+    ['en', 1, 'Searched your mailbox · 1 email'],
+    ['en', 3, 'Searched your mailbox · 3 emails'],
+    ['de', 1, 'Postfach durchsucht · 1 E-Mail'],
+    ['de', 3, 'Postfach durchsucht · 3 E-Mails'],
+    ['es', 3, 'Búsqueda en tu buzón · 3 correos'],
+    ['fr', 3, 'Recherche dans votre boîte mail · 3 e-mails'],
+    ['tr', 3, 'Posta kutunuz arandı · 3 e-posta'],
+  ]
+
+  it.each(mailCases)(
+    'renders the mailbox summary in %s with count %i',
+    (locale, count, expected) => {
+      i18n.global.locale.value = locale
+      expect(t('taskPlan.mailSearchSummary', { count }, count)).toBe(expected)
+    }
+  )
+
   it('never leaks raw ICU plural syntax', () => {
     for (const locale of ['de', 'en', 'es', 'fr', 'tr'] as const) {
       i18n.global.locale.value = locale

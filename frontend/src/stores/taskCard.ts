@@ -52,8 +52,9 @@ export interface TaskCard {
   // Resolved generation prompt of a failed media node — payload for the
   // "retry this step with the next model" action.
   prompt?: string
-  // Web search card compact summary — populated by WebSearchRunner/DagExecutor
-  // so the card shows "Searched the web · N sources" instead of the raw dump.
+  // Search card compact summary — populated by WebSearchRunner and
+  // EmailSearchRunner via DagExecutor, so the card shows "Searched the web ·
+  // N sources" or "Searched your mailbox · N emails" instead of the raw dump.
   query?: string
   resultsCount?: number
   // Live media-generation progress from the `task_progress` SSE event: a 0-100
