@@ -142,7 +142,8 @@ function createRunBook() {
     card.waitReason = card.status === 'waiting_for_you' ? waitReasonFrom(view.waitReason) : null
     card.questions = view.questions ?? null
     card.continuable = view.continuable
-    if (!isLive(card.status)) card.stopping = false
+    // A page loaded while the run stops shows it stopping; a run that ended stops no more.
+    card.stopping = isLive(card.status) && (card.stopping || view.stopping === true)
     return card
   }
 
@@ -418,7 +419,8 @@ function createMarksWatch(book: RunBook) {
 function createRunActions(book: RunBook) {
   async function stop(id: string): Promise<void> {
     const card = book.cards.value[id]
-    if (card === undefined || !isLive(card.status)) return
+    // A second click while the first one is on its way asks nothing new.
+    if (card === undefined || !isLive(card.status) || card.stopping) return
     card.stopping = true
     try {
       await runSource(book.incognito.ids.has(id)).stop(id)

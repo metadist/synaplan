@@ -462,6 +462,7 @@
         <ChatInput
           ref="chatInputRef"
           :is-streaming="isStreaming || runWorking"
+          :stopping="runStopping"
           :send-locked="!assistantThreadReady || newChatOpening || freeApiStore.busy"
           :chat-handover="!assistantThreadReady || newChatOpening"
           :is-guest-mode="isGuestMode"
@@ -984,12 +985,10 @@ const isDragging = ref(false)
 const dragCounter = ref(0)
 const historyStore = useHistoryStore()
 const chatsStore = useChatsStore()
-const { working: runWorking, stop: stopRun, answerParts, stepsOnly } = useChatRunView()
+const runView = useChatRunView()
+const { working: runWorking, stopping: runStopping, stop: stopRun } = runView
+const { answerParts, stepsOnly, owns: runOwns } = runView
 const chatRunsStore = useChatRunsStore()
-// A run shows its own steps; the pipeline's steps before the hand-off would say the turn twice.
-const runOwns = (message: Message): boolean =>
-  message.role === 'assistant' &&
-  chatRunsStore.forMessage(message.id, message.backendMessageId) !== null
 const sharedConversationLocked = computed(() =>
   isSharedConversationLocked(chatsStore.conversationAccess, incognitoStore.active)
 )

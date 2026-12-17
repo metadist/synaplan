@@ -96,6 +96,7 @@
       "needsYou": "Waiting for you",
       "makingMedia": "Making pictures, films or speech",
       "stopFailed": "The run could not be stopped. Try again.",
+      "stopping": "Stopping…",
       "keepGoing": "Keep going",
       "keepGoingFailed": "The answer could not be continued. Try again.",
       "keepGoingGone": "This answer cannot be continued any more. Send a new message instead.",
