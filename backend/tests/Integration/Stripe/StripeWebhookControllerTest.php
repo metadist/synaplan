@@ -470,6 +470,49 @@ class StripeWebhookControllerTest extends WebTestCase
         $this->assertSame('NEW', $this->user->getUserLevel());
     }
 
+    public function testASismassCheckoutLeavesTheAccountWithTheSameAddressAlone(): void
+    {
+        // SISmass sells its Abo on the shared Stripe account and sends no
+        // client_reference_id. Its buyer's address may match a Synaplan
+        // account; the e-mail fallback must not link that account.
+        $before = $this->user->getStripeCustomerId();
+        $payload = $this->buildEventPayload('checkout.session.completed', [
+            'id' => 'cs_test_'.bin2hex(random_bytes(8)),
+            'object' => 'checkout.session',
+            'customer' => 'cus_sismass_'.bin2hex(random_bytes(6)),
+            'customer_email' => $this->user->getMail(),
+            'mode' => 'subscription',
+            'metadata' => ['source' => 'sismass', 'plan' => 'business', 'sismass_tenant' => '9'],
+        ]);
+        $this->postWebhook($payload, StripeSignatureHelper::header($payload, self::WEBHOOK_SECRET));
+        $this->assertResponseIsSuccessful();
+
+        $this->em->refresh($this->user);
+        $this->assertSame($before, $this->user->getStripeCustomerId());
+        $this->assertArrayNotHasKey('stripe_session_id', $this->user->getPaymentDetails());
+    }
+
+    public function testASismassSubscriptionEventDoesNotMoveTheAccount(): void
+    {
+        $subscriptionId = 'sub_keep_'.bin2hex(random_bytes(4));
+        $this->seedActiveSubscription($subscriptionId);
+
+        $payload = $this->buildEventPayload(
+            'customer.subscription.deleted',
+            $this->subscriptionObject([
+                'id' => $subscriptionId,
+                'status' => 'canceled',
+                'metadata' => ['source' => 'sismass', 'sismass_tenant' => '9'],
+            ]),
+        );
+        $this->postWebhook($payload, StripeSignatureHelper::header($payload, self::WEBHOOK_SECRET));
+        $this->assertResponseIsSuccessful();
+
+        $this->em->refresh($this->user);
+        $this->assertSame('PRO', $this->user->getUserLevel());
+        $this->assertSame('active', $this->user->getPaymentDetails()['subscription']['status']);
+    }
+
     public function testAPaidPayFirstCheckoutPutsThePlanOnTheAccountThatHoldsTheAddress(): void
     {
         // Decision D5: a pay-first session carries no client_reference_id; the
