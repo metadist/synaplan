@@ -84,3 +84,9 @@ last step, PQ4 (tests that hold every manifest to its routes and every
 plugin with PHP to a test of its own, and the docs that name the CI
 jobs). J-PQ-2, J-PQ-3 and J-PQ-5 were not walked; the J-PQ-1 finding about
 the English plugin header went to hosted plugins.
+
+2026-12-16 housekeeping: `20261023-ux-polish-and-naming/` moved here. Every
+step in this repository is on main (#3053, #3574, #3576, #3577, #3594,
+#3597, #3619). UP8, the Desktop strings, is left for synaplan-desktop. The
+note at the top of its STATUS names the follow-ups the owner parked.
+Relative links in the moved files and the links to them were rewritten.

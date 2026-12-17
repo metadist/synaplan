@@ -598,7 +598,11 @@
       "filterPlaceholder": "Modelleri filtrele…",
       "clearFilter": "Filtreyi temizle",
       "noMatch": "“{query}” ile eşleşen model yok.",
-      "assistants": "Ajanlar"
+      "assistants": "Ajanlar",
+      "lockedHeading": "Daha yüksek bir planda",
+      "seePlans": "Planları gör",
+      "lockedOption": "{model}: {plan} planına dahil. Planları gör",
+      "lockedInfo": "{model}: {plan} planına dahil"
     },
     "defaultModelOffer": {
       "body": "{name} son bir saatte {count} kez ulaşılamadı.",

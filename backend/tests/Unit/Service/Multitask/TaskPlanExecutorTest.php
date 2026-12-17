@@ -591,28 +591,63 @@ final class TaskPlanExecutorTest extends TestCase
         self::assertSame('image', $result['metadata']['file']['type']);
     }
 
-    public function testALoneKnowledgeQueryOfATurnThatSearchesKnowledgeItselfGoesToTheRouter(): void
+    public function testALoneKnowledgeQueryOnAChatTurnIsAnsweredByTheChat(): void
     {
-        // A question from a live voice call: the chat turn searches the
-        // user's knowledge and answers in spoken sentences, which the graph
-        // step would not.
-        $knowledgeQuery = TaskPlan::fromArray([
-            'version' => 1, 'language' => 'de', 'reply_node' => 'n1',
-            'tasks' => [['id' => 'n1', 'capability' => 'rag_query', 'params' => []]],
-        ]);
-        $this->planner->method('plan')->willReturn(new TaskPlanResult($knowledgeQuery, fallback: false, modelId: 76));
+        // "What is my employer?" right after "remember my employer is …": the
+        // chat loads the thread and the memories and still searches the
+        // user's knowledge. The graph step loaded neither.
+        $this->planner->method('plan')->willReturn(new TaskPlanResult($this->loneKnowledgeQuery(), fallback: false, modelId: 76));
         $this->dagExecutor->expects(self::never())->method('execute');
-        $this->router->expects(self::once())->method('route')->willReturn(['content' => 'router answer']);
+        $received = null;
+        $this->router->expects(self::once())->method('routeStream')
+            ->willReturnCallback(static function ($msg, $thr, $cls, $sc, $pc, $opt) use (&$received): array {
+                $received = $opt;
+
+                return ['content' => 'router answer'];
+            });
+
+        $result = $this->executor->executeStream(
+            $this->message(),
+            [],
+            ['intent' => 'chat', 'language' => 'de', 'source' => 'ai_sorting'],
+            static function (): void {},
+            null,
+            ['channel' => 'web'],
+        );
+
+        self::assertSame(['content' => 'router answer'], $result);
+        self::assertSame(['channel' => 'web', ChatKnowledgeContextLoader::SEARCH_USER_KNOWLEDGE => true], $received);
+    }
+
+    public function testALoneKnowledgeQueryOfABufferedChatTurnIsAnsweredByTheChat(): void
+    {
+        // A question from a live voice call or an email takes the same way.
+        $this->planner->method('plan')->willReturn(new TaskPlanResult($this->loneKnowledgeQuery(), fallback: false, modelId: 76));
+        $this->dagExecutor->expects(self::never())->method('execute');
+        $received = null;
+        $this->router->expects(self::once())->method('route')
+            ->willReturnCallback(static function ($msg, $thr, $cls, $pc, $opt) use (&$received): array {
+                $received = $opt;
+
+                return ['content' => 'router answer'];
+            });
 
         $result = $this->executor->execute(
             $this->message(),
             [],
             ['intent' => 'chat', 'language' => 'de', 'source' => 'ai_sorting'],
-            null,
-            [ChatKnowledgeContextLoader::SEARCH_USER_KNOWLEDGE => true],
         );
 
         self::assertSame('router answer', $result['content'] ?? null);
+        self::assertSame([ChatKnowledgeContextLoader::SEARCH_USER_KNOWLEDGE => true], $received);
+    }
+
+    private function loneKnowledgeQuery(): TaskPlan
+    {
+        return TaskPlan::fromArray([
+            'version' => 1, 'language' => 'de', 'reply_node' => 'n1',
+            'tasks' => [['id' => 'n1', 'capability' => 'rag_query', 'params' => []]],
+        ]);
     }
 
     public function testSingleCalendarEventNodeRunsDagNotLegacyRouter(): void

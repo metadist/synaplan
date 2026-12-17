@@ -98,7 +98,8 @@ my OpenCloud”*. Name the connection by its channel name, its product or its ow
 name; the question right after it needs no name. Without a folder in the
 question, Synaplan looks in the folder set in the connection. It does not look
 in subfolders. Dropbox only takes files. A cloud linked through its app has its
-own setting for what Synaplan may read. With *Also folders I allow*, Synaplan
+own setting for what Synaplan may read. With *Only what I watch*, Synaplan knows
+the folders you watch by name. With *Also folders I allow*, Synaplan
 looks in the folder you allowed; when you allowed several, it names them and asks
 for one. With *All my files*, name a folder in the question.
 

@@ -19,7 +19,7 @@
  *   "checks": [
  *     {
  *       "id": "CORE-04",             catalog id
- *       "group": "core",             runner | core | opencloud | nextcloud
+ *       "group": "core",             runner | core | opencloud | nextcloud | dropbox
  *       "use_cases": ["UC-01"],      use cases of the catalog this check proves
  *       "journey": "workday",        Playwright project
  *       "account": "core",           core | connect: the account the journey is

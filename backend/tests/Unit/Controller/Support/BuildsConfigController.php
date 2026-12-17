@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Controller\Support;
 
 use App\Controller\ConfigController;
 use App\Service\Capability\CapabilityService;
+use App\Service\Client\ClientContextResolver;
 use App\Service\Config\FeatureStatusReporter;
 use App\Service\Config\Runtime\RuntimeConfigAssembler;
 use App\Service\LocalAi\LocalAiDownloadStatusService;
@@ -37,6 +38,7 @@ trait BuildsConfigController
             $modelDefaults ?? $this->createStub(ModelDefaultsService::class),
             $this->createStub(ModelAvailabilityCheck::class),
             $routingModels ?? $this->createStub(RoutingModelsService::class),
+            new ClientContextResolver(),
         );
     }
 }

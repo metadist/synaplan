@@ -1,13 +1,17 @@
+> **Archived 2026-12-16.** Every step in this repository is on `main`; UP8
+> is left for `synaplan-desktop`. See the note at the top of
+> [`STATUS.md`](./STATUS.md).
+
 # UX polish and naming
 
 **Status:** Plan, 2026-10-23. Not started; §0 ticked by the owner on 2026-10-23 (all fifteen rows as proposed, option A for D1).
 **Owner:** product owner.
-**Binding:** [`docs/UX_CONTRACT.md`](../../../docs/UX_CONTRACT.md) U1–U12
+**Binding:** [`docs/UX_CONTRACT.md`](../../../../docs/UX_CONTRACT.md) U1–U12
 and §6, the AGENTS.md "Perfect UX & Stability" bar, the house rules for
 buttons, form fields, colours and copy in the root `AGENTS.md`.
 **Walk:** [`01_visual_check.md`](./01_visual_check.md) (13 pages, three
 themes, 1440 and 320 px, measured with the walk's contrast audit, since UP2
-[`frontend/tests/e2e/helpers/contrastAudit.ts`](../../../frontend/tests/e2e/helpers/contrastAudit.ts)).
+[`frontend/tests/e2e/helpers/contrastAudit.ts`](../../../../frontend/tests/e2e/helpers/contrastAudit.ts)).
 **Naming map:** [`02_naming.md`](./02_naming.md).
 
 The backend has moved fast: research quality (row 21) and the
@@ -48,7 +52,7 @@ raw colours of their own.
 
 Ticked by the owner before the step that depends on it starts. **All fifteen ticked on 2026-10-23 in an interview, each as proposed** (D1: option A; D3: keep "AI Setup Assistant"; D7: route moves to `/ai/agents`; D12: own script, no new dependency; order: UP1 and UP6 start now, beside the overhauls).
 
-- [x] **D1 (UP7).** The object people build, publish and share (`BAGENTS`) is called **agent** in the web app, the docs and Desktop, as it already is in the code, the API, the flag, Desktop's rail and the website (`02` §5, option A). *Alternatives:* B — keep "Assistant" and change Desktop and the website; C — fix only the collisions. Rejected because B gives up the word the market and the website use and still leaves "assistant" meaning both the object and the AI in general; C leaves three names for one thing. **Conflict to settle once:** [agent handling](../20261023-agent-handling/00_master_plan.md) (row 25, same day) decides the opposite in its §0 #3 ("Assistant" stays) and adds Run, Helper and Notes on top. One owner decision covers both plans; the plan that loses changes its copy before its first UI pull request. Under D1 its words read "agent runs", "helper agent", "the agent's notes".
+- [x] **D1 (UP7).** The object people build, publish and share (`BAGENTS`) is called **agent** in the web app, the docs and Desktop, as it already is in the code, the API, the flag, Desktop's rail and the website (`02` §5, option A). *Alternatives:* B — keep "Assistant" and change Desktop and the website; C — fix only the collisions. Rejected because B gives up the word the market and the website use and still leaves "assistant" meaning both the object and the AI in general; C leaves three names for one thing. **Conflict to settle once:** [agent handling](../../20261023-agent-handling/00_master_plan.md) (row 25, same day) decides the opposite in its §0 #3 ("Assistant" stays) and adds Run, Helper and Notes on top. One owner decision covers both plans; the plan that loses changes its copy before its first UI pull request. Under D1 its words read "agent runs", "helper agent", "the agent's notes".
 - [x] **D2 (UP7).** "Assistant" is not used for the AI in general. Copy says "the AI", "{brand} AI" (the key exists), or names the job ("Put an AI chat on your website", "Answer mail in Outlook"). The glossary line in the root `AGENTS.md` changes with UP7.
 - [x] **D3 (UP7).** The guided widget setup keeps its product name **AI Setup Assistant** in all five locales. It is the one remaining meaning of "assistant", it is a helper rather than something people own, and renaming it touches 41 widget strings for no gain. *Alternative:* "Set up with AI"; revisit if the review of UP7 finds it confusing.
 - [x] **D4 (UP6).** A person in live support is never an "agent": the visitor reads "a person from our team", the sender label is "Team" (`02` §6). Under every option, because the visitor must be able to tell a person from an AI.

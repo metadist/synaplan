@@ -17,7 +17,6 @@ use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\PlanEligibility;
 use App\Service\Multitask\Plan\TaskPlan;
-use App\Service\RAG\ChatKnowledgeContextLoader;
 use App\Service\Runtime\RuntimeProfile;
 use Psr\Log\LoggerInterface;
 
@@ -134,10 +133,10 @@ final readonly class TaskPlanExecutor
                 $classification,
             );
         }
-        if ($this->shouldUseLegacyRouter($plan, $classification, $options)) {
+        if ($this->shouldUseLegacyRouter($plan, $classification)) {
             return $this->withPlanningUsage(
                 $this->runSingleNode(
-                    fn () => $this->router->routeStream($message, $thread, $this->effectiveClassification($classification), $streamCallback, $progressCallback, $options),
+                    fn () => $this->router->routeStream($message, $thread, $this->effectiveClassification($classification), $streamCallback, $progressCallback, PlanEligibility::routerOptions($plan->plan, $this->mapper->capabilityForClassification($classification), $options)),
                     $message,
                     $classification,
                 ),
@@ -213,10 +212,10 @@ final readonly class TaskPlanExecutor
                 $classification,
             );
         }
-        if ($this->shouldUseLegacyRouter($plan, $classification, $options)) {
+        if ($this->shouldUseLegacyRouter($plan, $classification)) {
             return $this->withPlanningUsage(
                 $this->runSingleNode(
-                    fn () => $this->router->route($message, $thread, $this->effectiveClassification($classification), $progressCallback, $options),
+                    fn () => $this->router->route($message, $thread, $this->effectiveClassification($classification), $progressCallback, PlanEligibility::routerOptions($plan->plan, $this->mapper->capabilityForClassification($classification), $options)),
                     $message,
                     $classification,
                 ),
@@ -268,9 +267,8 @@ final readonly class TaskPlanExecutor
      * Authored Saved Task graphs always run the DAG (issue #1882).
      *
      * @param array<string, mixed> $classification
-     * @param array<string, mixed> $options
      */
-    private function shouldUseLegacyRouter(TaskPlanResult $result, array $classification, array $options = []): bool
+    private function shouldUseLegacyRouter(TaskPlanResult $result, array $classification): bool
     {
         if ($result->authored || !$result->plan->isSingleNode()) {
             return false;
@@ -282,13 +280,12 @@ final readonly class TaskPlanExecutor
         }
 
         // The router runs the classification. A fallback plan, or a node that
-        // matches it, stays there. A pinned assistant stays intent=chat, so a
-        // planned file or search has to stay on the DAG or the reply only talks.
+        // matches it, stays there. On a chat turn a planned file or web search
+        // stays on the DAG or the reply only talks; a lone knowledge query does not.
         return PlanEligibility::useLegacyRouter(
             $result->fallback,
             $node->capability,
             $this->mapper->capabilityForClassification($classification),
-            !empty($options[ChatKnowledgeContextLoader::SEARCH_USER_KNOWLEDGE]),
         );
     }
 

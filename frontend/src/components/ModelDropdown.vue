@@ -31,10 +31,10 @@
       </span>
       <span
         v-if="currentLevelLabel"
-        class="hidden max-w-[5.5rem] flex-shrink-0 truncate text-xs txt-secondary sm:inline"
+        class="hidden flex-shrink-0 sm:inline-flex"
         data-testid="reasoning-level-current"
       >
-        · {{ currentLevelLabel }}
+        <ReasoningLevelIcon :level="reasoningEffort" />
       </span>
       <ChevronUpIcon class="h-4 w-4 flex-shrink-0" />
     </button>
@@ -89,78 +89,87 @@
         </button>
       </div>
 
-      <div
-        :id="listboxId"
-        ref="listRef"
-        class="max-h-[min(18rem,42vh)] min-h-0 overflow-y-auto scroll-thin"
-        role="listbox"
-        :aria-label="$t('chatInput.model')"
-        @keydown="onListKeydown"
-      >
-        <button
-          v-if="showDefault"
-          ref="defaultRef"
-          :class="['dropdown-item model-option', modelValue === null && 'dropdown-item--active']"
-          type="button"
-          role="option"
-          :aria-selected="modelValue === null"
-          data-testid="btn-model-default"
-          @click="selectModel(null)"
-          @keydown.down.prevent="focusNext"
-          @keydown.up.prevent="onOptionUp"
+      <div class="max-h-[min(18rem,42vh)] min-h-0 overflow-y-auto scroll-thin">
+        <div
+          :id="listboxId"
+          ref="listRef"
+          role="listbox"
+          :aria-label="$t('chatInput.model')"
+          @keydown="onListKeydown"
         >
-          <Icon icon="mdi:robot-outline" class="h-[18px] w-[18px] flex-shrink-0" />
-          <span class="min-w-0 flex-1">
-            <span class="model-option__name block truncate font-medium">
-              {{ $t('chatInput.modelDropdown.default') }}
+          <button
+            v-if="showDefault"
+            ref="defaultRef"
+            :class="['dropdown-item model-option', modelValue === null && 'dropdown-item--active']"
+            type="button"
+            role="option"
+            :aria-selected="modelValue === null"
+            data-testid="btn-model-default"
+            @click="selectModel(null)"
+            @keydown.down.prevent="focusNext"
+            @keydown.up.prevent="onOptionUp"
+          >
+            <Icon icon="mdi:robot-outline" class="h-[18px] w-[18px] flex-shrink-0" />
+            <span class="min-w-0 flex-1">
+              <span class="model-option__name block truncate font-medium">
+                {{ $t('chatInput.modelDropdown.default') }}
+              </span>
+              <span class="model-option__meta block truncate txt-secondary">
+                {{ defaultModelName }}
+              </span>
             </span>
-            <span class="model-option__meta block truncate txt-secondary">
-              {{ defaultModelName }}
+            <CheckIcon
+              v-if="modelValue === null"
+              class="h-4 w-4 flex-shrink-0 text-[var(--brand)]"
+            />
+          </button>
+
+          <button
+            v-for="model in visibleModels"
+            :key="model.id"
+            ref="modelRefs"
+            :class="[
+              'dropdown-item model-option',
+              modelValue === model.id && 'dropdown-item--active',
+            ]"
+            type="button"
+            role="option"
+            :aria-selected="modelValue === model.id"
+            :data-testid="`btn-model-${model.id}`"
+            @click="selectModel(model.id)"
+            @keydown.down.prevent="focusNext"
+            @keydown.up.prevent="onOptionUp"
+          >
+            <ServiceIcon :service="model.service" :size="18" class="flex-shrink-0" />
+            <span class="min-w-0 flex-1">
+              <span class="model-option__name block truncate text-[13px] font-medium">{{
+                model.name
+              }}</span>
+              <span class="model-option__meta block truncate text-xs txt-secondary">{{
+                model.service
+              }}</span>
             </span>
-          </span>
-          <CheckIcon v-if="modelValue === null" class="h-4 w-4 flex-shrink-0 text-[var(--brand)]" />
-        </button>
+            <ModelCostBadge class="shrink-0 whitespace-nowrap" :model="model" :peers="chatModels" />
+            <CheckIcon
+              v-if="modelValue === model.id"
+              class="h-4 w-4 flex-shrink-0 text-[var(--brand)]"
+            />
+          </button>
 
-        <button
-          v-for="model in visibleModels"
-          :key="model.id"
-          ref="modelRefs"
-          :class="[
-            'dropdown-item model-option',
-            modelValue === model.id && 'dropdown-item--active',
-          ]"
-          type="button"
-          role="option"
-          :aria-selected="modelValue === model.id"
-          :data-testid="`btn-model-${model.id}`"
-          @click="selectModel(model.id)"
-          @keydown.down.prevent="focusNext"
-          @keydown.up.prevent="onOptionUp"
-        >
-          <ServiceIcon :service="model.service" :size="18" class="flex-shrink-0" />
-          <span class="min-w-0 flex-1">
-            <span class="model-option__name block truncate text-[13px] font-medium">{{
-              model.name
-            }}</span>
-            <span class="model-option__meta block truncate text-xs txt-secondary">{{
-              model.service
-            }}</span>
-          </span>
-          <ModelCostBadge class="shrink-0 whitespace-nowrap" :model="model" :peers="chatModels" />
-          <CheckIcon
-            v-if="modelValue === model.id"
-            class="h-4 w-4 flex-shrink-0 text-[var(--brand)]"
-          />
-        </button>
-
-        <p
-          v-if="noMatches"
-          class="px-3 py-5 text-center text-[13px] txt-secondary"
-          role="status"
-          data-testid="text-model-filter-empty"
-        >
-          {{ $t('chatInput.modelDropdown.noMatch', { query: filterQuery.trim() }) }}
-        </p>
+          <p
+            v-if="noMatches"
+            class="px-3 py-5 text-center text-[13px] txt-secondary"
+            role="status"
+            data-testid="text-model-filter-empty"
+          >
+            {{ $t('chatInput.modelDropdown.noMatch', { query: filterQuery.trim() }) }}
+          </p>
+        </div>
+        <LockedModelOptions
+          v-if="lockedModels.length > 0"
+          :models="lockedModels"
+          @navigate="closeMenu"
+        />
       </div>
 
       <div
@@ -205,8 +214,10 @@ import { useI18n } from 'vue-i18n'
 import { useAiConfigStore } from '@/stores/aiConfig'
 import { useAuthStore } from '@/stores/auth'
 import DefaultModelChangeOffer from '@/components/DefaultModelChangeOffer.vue'
+import LockedModelOptions from '@/components/LockedModelOptions.vue'
 import ModelCostBadge from '@/components/ModelCostBadge.vue'
 import ReasoningLevelOptions from '@/components/ReasoningLevelOptions.vue'
+import ReasoningLevelIcon from '@/components/icons/ReasoningLevelIcon.vue'
 import ServiceIcon from '@/components/icons/ServiceIcon.vue'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 import type { AIModel } from '@/types/ai-models'
@@ -330,7 +341,15 @@ const matchesFilter = (haystack: string): boolean => {
   return filterTerms.value.every((term) => text.includes(term))
 }
 
-const showFilter = computed(() => chatModels.value.length >= MODEL_FILTER_MIN)
+/** The chat models a higher plan would open, before any filter. */
+const lockedChat = computed(() =>
+  aiConfigStore.lockedChat.filter((model) => model.service !== 'test')
+)
+
+// Every row counts, the locked ones too: they are searched with the rest.
+const showFilter = computed(
+  () => chatModels.value.length + lockedChat.value.length >= MODEL_FILTER_MIN
+)
 
 const visibleModels = computed(() =>
   chatModels.value.filter((model) =>
@@ -338,11 +357,20 @@ const visibleModels = computed(() =>
   )
 )
 
+/** The locked models under the same filter. */
+const lockedModels = computed(() =>
+  lockedChat.value
+    .filter((model) => matchesFilter(`${model.name} ${model.service} ${model.providerId}`))
+    .sort(compareProviderThenName)
+)
+
 const showDefault = computed(() =>
   matchesFilter(`${t('chatInput.modelDropdown.default')} ${defaultModelName.value}`)
 )
 
-const noMatches = computed(() => !showDefault.value && visibleModels.value.length === 0)
+const noMatches = computed(
+  () => !showDefault.value && visibleModels.value.length === 0 && lockedModels.value.length === 0
+)
 
 const currentLevelLabel = computed(() =>
   props.reasoningEffort ? t(`chatInput.reasoningLevel.${props.reasoningEffort}`) : ''
