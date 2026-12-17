@@ -19,7 +19,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ESTIMATED_ORIGIN_REF, NAMED_ORIGIN_REFS, isAccountOrigin } from '@/utils/accountOrigins'
+import {
+  ESTIMATED_ORIGINS,
+  ESTIMATED_ORIGIN_REF,
+  NAMED_ORIGIN_REFS,
+  isAccountOrigin,
+} from '@/utils/accountOrigins'
 
 const props = defineProps<{
   /** How the account was created; absent from a server that does not say. */
@@ -40,7 +45,7 @@ const door = computed(() => {
   if (ref === '') {
     return kind.value === 'unknown' ? t('admin.users.origin.noRecord') : ''
   }
-  if (ref === ESTIMATED_ORIGIN_REF) {
+  if (ref === ESTIMATED_ORIGIN_REF && ESTIMATED_ORIGINS.includes(kind.value)) {
     return t('admin.users.origin.estimated')
   }
   if (kind.value === 'admin') {

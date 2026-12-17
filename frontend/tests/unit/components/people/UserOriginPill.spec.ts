@@ -48,6 +48,11 @@ describe('UserOriginPill', () => {
 
     expect(origin.find('.pill').text()).toBe('Sign-up')
     expect(origin.get('[data-testid="user-origin-door"]').text()).toBe('estimated')
+    expect(door({ origin: 'setup', originRef: 'backfill' })).toBe('estimated')
+  })
+
+  it('shows an integration named backfill as it is, not as estimated', () => {
+    expect(door({ origin: 'provisioned', originRef: 'backfill' })).toBe('backfill')
   })
 
   it('reads an origin this build does not know, or none, as unknown', () => {

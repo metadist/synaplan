@@ -17,8 +17,13 @@ export const ACCOUNT_ORIGINS = [
 
 export type AccountOrigin = (typeof ACCOUNT_ORIGINS)[number]
 
-/** The reference of an origin the server estimated for an older account. */
+/**
+ * The reference of an origin the server estimated for an older account. The
+ * update writes it on these kinds only. On any other kind it is a name the
+ * door chose, such as an integration's, and is shown as it is.
+ */
 export const ESTIMATED_ORIGIN_REF = 'backfill'
+export const ESTIMATED_ORIGINS: readonly AccountOrigin[] = ['signup', 'setup']
 
 /**
  * References with a translated name, per origin. Any other reference (an

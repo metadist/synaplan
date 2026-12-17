@@ -17,7 +17,7 @@ enum AccountOrigin: string
     /** The case values, for the OpenAPI enum. */
     public const VALUES = ['signup', 'admin', 'setup', 'oidc', 'partner', 'provisioned', 'channel', 'system', 'unknown'];
 
-    /** The reference of a self sign-up whose door was estimated afterwards. */
+    /** The reference the backfill writes on a signup or setup origin it estimated. */
     public const REF_ESTIMATED = 'backfill';
 
     /** Longest reference the column holds. */
