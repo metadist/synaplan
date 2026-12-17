@@ -9,7 +9,8 @@
  * - blocked: a precondition outside the installation is missing (the test
  *   cloud is down, a connection needs a person, the start lock refused).
  * - skipped: the check did not apply or did not start (target not
- *   configured, guest limit, daily budget reached, session gone).
+ *   configured, guest limit, daily budget reached, session gone, an access of
+ *   the suite's own refused).
  */
 export type CheckState = 'pass' | 'fail' | 'blocked' | 'skipped'
 
@@ -23,6 +24,10 @@ export const CHECK_REASONS = [
   'event_missing',
   'node_missing',
   'session_expired',
+  // An access of the suite's own (API key, refresh token) that the target no
+  // longer takes: a person renews it on the runner's box. Not `reauth_required`,
+  // which says the installation's own connection needs a person.
+  'access_expired',
   'budget_exceeded',
   'budget_unknown',
   'reauth_required',

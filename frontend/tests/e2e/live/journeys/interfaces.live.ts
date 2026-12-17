@@ -71,6 +71,13 @@ test.describe('Interfaces without a signed-in browser', () => {
       // The key acts as an account too: the same lock, and the account whose
       // budget the check just read.
       const me = await fetch(`${live.apiUrl}/api/v1/auth/me`, { headers })
+      // 401: the key was revoked or is wrong, and a person has to make a new
+      // one. That is the suite's trouble, not the installation's. A 403 is
+      // the installation refusing every key of the account (its plan, a
+      // paused platform): a new key would get the same, so it stays a fail.
+      if (me.status === 401) {
+        throw new LiveStop('skipped', 'access_expired', 'the API key is refused (401)')
+      }
       must(me.status === 200, 'no_answer', `the API key's identity answered ${me.status}`)
       const owner = allowedMember(live, (await me.json()) as Identity, 'the owner of LIVE_API_KEY')
       if (owner !== (await sessions.get('core')).email) {
