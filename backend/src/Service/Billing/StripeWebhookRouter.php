@@ -7,6 +7,7 @@ namespace App\Service\Billing;
 use App\Service\Billing\Reload\ReloadInvoice;
 use App\Service\Billing\Reload\ReloadInvoiceHandler;
 use App\Service\Referral\ReferralTracker;
+use Psr\Log\LoggerInterface;
 use Stripe\StripeObject;
 
 /**
@@ -14,8 +15,9 @@ use Stripe\StripeObject;
  *
  * {@see \App\Controller\StripeWebhookController} asks this class first,
  * with one call. An event it takes never reaches the handlers in the
- * controller. Today it takes the invoice events of a budget reload: an
- * invoice with `metadata.type = reload` goes to
+ * controller. It skips the objects of another app on the same Stripe
+ * account ({@see ForeignStripeObject}), and it takes the invoice events of a
+ * budget reload: an invoice with `metadata.type = reload` goes to
  * {@see ReloadInvoiceHandler}. Every other event is left to the
  * controller, which handles it as before.
  *
@@ -28,6 +30,7 @@ final readonly class StripeWebhookRouter
     public function __construct(
         private ReloadInvoiceHandler $reloadInvoices,
         private ReferralTracker $referrals,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -38,6 +41,16 @@ final readonly class StripeWebhookRouter
      */
     public function route(string $eventType, mixed $object): ?bool
     {
+        $foreign = $object instanceof StripeObject ? ForeignStripeObject::sourceOf($object) : null;
+        if (null !== $foreign) {
+            $this->logger->info('Stripe event of another app on the shared account skipped', [
+                'type' => $eventType,
+                'source' => $foreign,
+            ]);
+
+            return true;
+        }
+
         if (!str_starts_with($eventType, 'invoice.') || !$object instanceof StripeObject || !ReloadInvoice::isReload($object)) {
             return null;
         }
@@ -53,7 +66,7 @@ final readonly class StripeWebhookRouter
      */
     public function afterHandled(string $eventType, mixed $object): void
     {
-        if ('invoice.payment_succeeded' === $eventType && $object instanceof StripeObject) {
+        if ('invoice.payment_succeeded' === $eventType && $object instanceof StripeObject && null === ForeignStripeObject::sourceOf($object)) {
             $this->referrals->invoicePaidByCustomer($object);
         }
     }
