@@ -35,8 +35,9 @@ final readonly class DocumentCombineService
 
     /**
      * @param list<int> $fileIds
+     * @param bool      $ephemeral true in an incognito chat: the PDF stays out of the Files list and the reaper deletes it
      */
-    public function combineToPdf(User $user, array $fileIds, ?string $filename = null): File
+    public function combineToPdf(User $user, array $fileIds, ?string $filename = null, bool $ephemeral = false): File
     {
         $ids = array_values(array_unique(array_map(static fn (mixed $id): int => (int) $id, $fileIds)));
         if (count($ids) < 2) {
@@ -112,6 +113,7 @@ final readonly class DocumentCombineService
         $file->setStatus('generated');
         $file->setSource('generated');
         $file->setOriginKind('document');
+        $file->setEphemeral($ephemeral);
 
         $this->em->persist($file);
         $this->em->flush();

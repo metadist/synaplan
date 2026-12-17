@@ -272,6 +272,36 @@ final class CodeRunRunnerTest extends TestCase
         $this->assertSame(['kind' => 'run'], $captured->workspace);
     }
 
+    public function testTheFilesOfAnIncognitoRunStayEphemeral(): void
+    {
+        $artefacts = $this->createMock(ComputeArtefactStore::class);
+        $artefacts->method('ingest')->willReturn([$this->madeFile()]);
+        $artefacts->expects($this->once())
+            ->method('keepEphemeral')
+            ->with([['file_id' => 42, 'name' => 'chart.png', 'mime' => 'image/png', 'size' => 4]]);
+
+        $result = $this->runner($this->succeedingClient(), $this->createStub(FileRepository::class), $artefacts)->run(
+            new TaskNode('n1', Capability::CodeRun, params: ['script' => 'print(1)']),
+            $this->context(['incognito' => true]),
+        );
+
+        $this->assertTrue($result->isSuccessful());
+    }
+
+    public function testTheFilesOfANormalRunStay(): void
+    {
+        $artefacts = $this->createMock(ComputeArtefactStore::class);
+        $artefacts->method('ingest')->willReturn([$this->madeFile()]);
+        $artefacts->expects($this->never())->method('keepEphemeral');
+
+        $result = $this->runner($this->succeedingClient(), $this->createStub(FileRepository::class), $artefacts)->run(
+            new TaskNode('n1', Capability::CodeRun, params: ['script' => 'print(1)']),
+            $this->context(),
+        );
+
+        $this->assertTrue($result->isSuccessful());
+    }
+
     public function testEgressWithoutApprovalsFailsClosed(): void
     {
         $client = $this->createMock(ComputeClient::class);
@@ -805,6 +835,34 @@ final class CodeRunRunnerTest extends TestCase
             $workspaces,
             new ComputeEgressResolver($config, new SsrfGuard()),
         );
+    }
+
+    private function succeedingClient(): ComputeClient
+    {
+        $client = $this->createStub(ComputeClient::class);
+        $client->method('submitRun')->willReturn('01ARZ3NDEKTSV4RRFFQ69G5FAV');
+        $client->method('status')->willReturn(new ComputeRunStatus(
+            runId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            status: 'succeeded',
+            usage: ['wallMs' => 10, 'cpuSec' => 0.1, 'maxMemoryMb' => 32, 'bytesIn' => 1, 'bytesOut' => 1],
+            truncated: ['stdout' => false, 'stderr' => false],
+            exitCode: 0,
+            durationMs: 10,
+        ));
+        $client->method('collectLogs')->willReturn(['stdout' => '', 'stderr' => '']);
+
+        return $client;
+    }
+
+    private function madeFile(): File
+    {
+        $file = $this->createStub(File::class);
+        $file->method('getId')->willReturn(42);
+        $file->method('getFileName')->willReturn('chart.png');
+        $file->method('getFileMime')->willReturn('image/png');
+        $file->method('getFileSize')->willReturn(4);
+
+        return $file;
     }
 
     /**

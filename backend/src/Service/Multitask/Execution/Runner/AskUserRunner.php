@@ -18,12 +18,25 @@ use App\Service\Multitask\Skill\SkillDescriptor;
  * The question and its options belong in `params`. A planner also writes
  * them into `inputs`, and names the question `prompt`; those are read when
  * `params` has none, so a question it did write is still asked.
+ *
+ * An incognito chat stores no message the run could wait on, so there the
+ * question goes into the reply, and the person answers with their next
+ * message. The planner leaves the step out of an incognito plan; this
+ * covers the authored steps of a Saved Task.
  */
 final class AskUserRunner implements TaskRunner
 {
     private const MAX_OPTIONS = 5;
     private const LIFETIME_SECONDS = 86400;
     private const QUESTION_KEYS = ['question', 'prompt'];
+
+    private const ANSWER_NEXT = [
+        'de' => 'Antworte in deiner nächsten Nachricht: Ein Inkognito-Chat speichert nichts, worauf die Frage warten könnte.',
+        'es' => 'Responde en tu próximo mensaje: un chat de incógnito no guarda nada en lo que la pregunta pueda esperar.',
+        'fr' => 'Répondez dans votre prochain message : un chat incognito n’enregistre rien sur quoi la question pourrait attendre.',
+        'tr' => 'Bir sonraki mesajında yanıtla: Gizli sohbet, sorunun bekleyebileceği hiçbir şeyi kaydetmez.',
+        'en' => 'Answer in your next message: an incognito chat stores nothing the question could wait on.',
+    ];
 
     public function supportedCapabilities(): array
     {
@@ -76,6 +89,10 @@ final class AskUserRunner implements TaskRunner
             $recommended = '';
         }
 
+        if (!empty($context->options['incognito'])) {
+            return NodeResult::explainedFailure(self::inTheReply($question, $options, $context->classification['language'] ?? null));
+        }
+
         return NodeResult::waitingApproval(0, [], [
             'ask_user' => [
                 'question' => $question,
@@ -85,6 +102,22 @@ final class AskUserRunner implements TaskRunner
                 'expiresAt' => time() + self::LIFETIME_SECONDS,
             ],
         ]);
+    }
+
+    /**
+     * The question, its options and how to answer, as a sentence of the reply.
+     *
+     * @param list<string> $options
+     */
+    private static function inTheReply(string $question, array $options, mixed $language): string
+    {
+        $lines = [$question];
+        foreach ($options as $option) {
+            $lines[] = '- '.$option;
+        }
+        $next = self::ANSWER_NEXT[is_string($language) ? $language : 'en'] ?? self::ANSWER_NEXT['en'];
+
+        return implode("\n", $lines)."\n\n".$next;
     }
 
     /**

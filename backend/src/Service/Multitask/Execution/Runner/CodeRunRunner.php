@@ -210,6 +210,9 @@ final readonly class CodeRunRunner implements TaskRunner
         $requestedBy = null !== $savedTaskRunId
             ? sprintf('task_run:%d:%s', $savedTaskRunId, $node->id)
             : 'chat:'.(int) $context->message->getId();
+        if (!empty($context->options['incognito'])) {
+            $this->artefacts->keepEphemeral($result['artefacts']);
+        }
         $this->noteFinished($user, $result, $requestedBy, $context->grantedApprovalId($node->id));
 
         return $this->toNodeResult($result);
