@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Run;
 
+use App\Repository\MessageRepository;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -38,6 +39,7 @@ final readonly class ChatRunService
     public function __construct(
         private ChatRunBuffer $buffer,
         private LoggerInterface $logger,
+        private ?MessageRepository $messages = null,
     ) {
     }
 
@@ -145,7 +147,11 @@ final readonly class ChatRunService
      * client that reloaded (and therefore lost the run id) can paint the text
      * produced so far and re-attach to the live stream.
      *
-     * @return array{runId: string, trackId: string, lastSeq: int, partialText: string}|null
+     * `replyMessageId` is the answer the turn already stored while it still
+     * runs (a spoken reply is made after the text). The re-attach replays that
+     * answer, so a client leaves the stored copy out.
+     *
+     * @return array{runId: string, trackId: string, lastSeq: int, partialText: string, replyMessageId: int|null}|null
      */
     public function describeActiveForChat(int $chatId, string $ownerKey): ?array
     {
@@ -170,6 +176,16 @@ final readonly class ChatRunService
             'trackId' => $run->getTrackId(),
             'lastSeq' => $lastSeq,
             'partialText' => $partialText,
+            'replyMessageId' => $this->storedReply($chatId, $run->getTrackId()),
         ];
+    }
+
+    private function storedReply(int $chatId, string $trackId): ?int
+    {
+        if (null === $this->messages || !ctype_digit($trackId)) {
+            return null;
+        }
+
+        return $this->messages->findOneBy(['chatId' => $chatId, 'trackingId' => (int) $trackId, 'direction' => 'OUT'])?->getId();
     }
 }

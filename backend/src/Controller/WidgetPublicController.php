@@ -11,6 +11,7 @@ use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
 use App\Service\Branding\BrandingService;
 use App\Service\Chat\Run\ChatRunService;
+use App\Service\Chat\Run\RunningReply;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
 use App\Service\Message\StoredAdminDiagnostics;
@@ -709,6 +710,7 @@ class WidgetPublicController extends AbstractController
                         new OA\Property(property: 'trackId', type: 'string'),
                         new OA\Property(property: 'lastSeq', type: 'integer'),
                         new OA\Property(property: 'partialText', type: 'string'),
+                        new OA\Property(property: 'replyMessageId', type: 'integer', nullable: true, description: 'The answer this turn already stored; the history leaves it out because the re-attach replays it.'),
                     ]
                 ),
             ]
@@ -786,12 +788,9 @@ class WidgetPublicController extends AbstractController
             ]);
         }
 
-        $messages = $this->messageRepository->findChatHistory(
-            $chat->getUserId(),
-            $chat->getId(),
-            50,
-            20000
-        );
+        // A turn still generating for this session: the visitor reloaded the host page mid-answer.
+        $activeRun = $this->chatRunService->describeActiveForChat((int) $chat->getId(), ChatRunService::ownerKeyForWidget($session->getSessionId()));
+        $messages = RunningReply::leaveOut($this->messageRepository->findChatHistory($chat->getUserId(), $chat->getId(), 50, 20000), $activeRun);
 
         $history = array_map(static function (Message $message) {
             // Include attached files if any
@@ -858,13 +857,7 @@ class WidgetPublicController extends AbstractController
             ],
         ];
 
-        // A turn still generating for this session: the visitor reloaded the
-        // host page mid-answer, so hand them the text so far plus the run id to
-        // re-attach to (GET /api/v1/messages/stream/attach).
-        $activeRun = $this->chatRunService->describeActiveForChat(
-            (int) $chat->getId(),
-            ChatRunService::ownerKeyForWidget($session->getSessionId()),
-        );
+        // Hand them the text so far plus the run id to re-attach to (GET /api/v1/messages/stream/attach).
         if (null !== $activeRun) {
             $payload['activeRun'] = $activeRun;
         }
@@ -1041,4 +1034,5 @@ class WidgetPublicController extends AbstractController
             'replacement' => 'widgettyping channel via direct client-publish',
         ]);
     }
+
 }

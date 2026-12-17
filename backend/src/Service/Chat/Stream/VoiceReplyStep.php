@@ -111,19 +111,14 @@ final readonly class VoiceReplyStep
 
             // Stopped while the audio was made: the provider was paid, so the
             // usage counts, but the reply stays silent.
+            $audioUrl = '/api/v1/files/uploads/'.$ttsResult['relativePath'];
+            $speech = self::speech($audioUrl, $ttsResult, $ttsText);
             if ($this->stops->isCancelled($trackId)) {
-                $this->recordUsage($event, $outgoing, $user, [
-                    'url' => '',
-                    'provider' => $ttsResult['provider'] ?? null,
-                    'model' => $ttsResult['model'] ?? null,
-                    'modelId' => $ttsResult['model_id'] ?? null,
-                    'characters' => $ttsResult['text_length'] ?? mb_strlen($ttsText),
-                ]);
+                $this->recordUsage($event, $outgoing, $user, $speech);
 
                 return null;
             }
 
-            $audioUrl = '/api/v1/files/uploads/'.$ttsResult['relativePath'];
             $outgoing->setFile(1);
             $outgoing->setFilePath($audioUrl);
             $outgoing->setFileType('audio');
@@ -173,13 +168,7 @@ final readonly class VoiceReplyStep
             }
             $sse->send('audio', $audioEvent);
 
-            return [
-                'url' => $audioUrl,
-                'provider' => $ttsProvider,
-                'model' => $ttsModelName,
-                'modelId' => $ttsModelId,
-                'characters' => $ttsResult['text_length'] ?? mb_strlen($ttsText),
-            ];
+            return $speech;
         } catch (NoSpeakableTextException) {
             $this->fail($sse, $outgoing, 'empty_text', $incognito);
 
@@ -192,6 +181,22 @@ final readonly class VoiceReplyStep
 
             return null;
         }
+    }
+
+    /**
+     * @param array<string, mixed> $ttsResult
+     *
+     * @return array{url: string, provider: mixed, model: mixed, modelId: mixed, characters: mixed}
+     */
+    private static function speech(string $url, array $ttsResult, string $ttsText): array
+    {
+        return [
+            'url' => $url,
+            'provider' => $ttsResult['provider'] ?? null,
+            'model' => $ttsResult['model'] ?? null,
+            'modelId' => $ttsResult['model_id'] ?? null,
+            'characters' => $ttsResult['text_length'] ?? mb_strlen($ttsText),
+        ];
     }
 
     /**

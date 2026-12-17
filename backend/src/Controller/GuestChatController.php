@@ -500,7 +500,6 @@ class GuestChatController extends AbstractController
             ChatRunService::ownerKeyForGuest($session->getSessionId()),
         );
         if (null !== $activeRun) {
-            $activeRun['replyMessageId'] = $this->storedReplyId((int) $chatId, $activeRun['trackId']);
             $payload['activeRun'] = $activeRun;
         }
 
@@ -645,22 +644,5 @@ class GuestChatController extends AbstractController
         );
 
         return $response;
-    }
-
-    /**
-     * The answer a still-running turn already stored: a spoken reply is made
-     * after the text is saved, and the re-attach paints that text again.
-     */
-    private function storedReplyId(int $chatId, string $trackId): ?int
-    {
-        if (!ctype_digit($trackId)) {
-            return null;
-        }
-
-        return $this->messageRepository->findOneBy([
-            'chatId' => $chatId,
-            'trackingId' => (int) $trackId,
-            'direction' => 'OUT',
-        ])?->getId();
     }
 }

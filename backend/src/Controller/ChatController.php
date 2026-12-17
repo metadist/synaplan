@@ -848,12 +848,8 @@ class ChatController extends AbstractController
             // text produced so far plus the run id, so returning to the chat
             // re-attaches to the live stream instead of waiting for the
             // finished answer to land in BMESSAGES.
-            $activeRun = $this->chatRunService->describeActiveForChat(
-                (int) $chat->getId(),
-                ChatRunService::ownerKeyForUser((int) $user->getId()),
-            );
+            $activeRun = $this->chatRunService->describeActiveForChat((int) $chat->getId(), ChatRunService::ownerKeyForUser((int) $user->getId()));
             if (null !== $activeRun) {
-                $activeRun['replyMessageId'] = $this->storedReplyId((int) $chat->getId(), $activeRun['trackId']);
                 $payload['activeRun'] = $activeRun;
             }
         }
@@ -1172,22 +1168,5 @@ class ChatController extends AbstractController
         }
 
         return ['id' => $chat->getUserId(), 'name' => $name];
-    }
-
-    /**
-     * The answer a still-running turn already stored: a spoken reply is made
-     * after the text is saved, and the re-attach paints that text again.
-     */
-    private function storedReplyId(int $chatId, string $trackId): ?int
-    {
-        if (!ctype_digit($trackId)) {
-            return null;
-        }
-
-        return $this->messageRepository->findOneBy([
-            'chatId' => $chatId,
-            'trackingId' => (int) $trackId,
-            'direction' => 'OUT',
-        ])?->getId();
     }
 }
