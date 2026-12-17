@@ -462,10 +462,8 @@ describe('ChatView stream transcripts', () => {
       { status: 'data', chunk: '1. First' },
       { ...answerComplete, truncated: true },
     ])
-    const assistant = wrapper!
-      .findAllComponents({ name: 'ChatMessage' })
-      .find((message) => message.props('role') === 'assistant')
-    assistant!.vm.$emit('continue')
+    const assistant = useHistoryStore().messages.find((m) => m.role === 'assistant')
+    wrapper!.findComponent({ name: 'ChatMessageList' }).vm.$emit('continue', assistant)
     await flushPromises()
     await replay([
       { status: 'data', chunk: '\n2. Second' },

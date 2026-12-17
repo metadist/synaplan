@@ -1,0 +1,149 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { h, type Component, type SetupContext } from 'vue'
+import { mount } from '@vue/test-utils'
+import ChatMessageList from '@/components/chat/ChatMessageList.vue'
+import type { Message } from '@/stores/history'
+import { createTimelineState } from '@/utils/processingTimeline'
+
+const mediaJobs = vi.hoisted(() => ({ cancel: vi.fn() }))
+vi.mock('@/stores/mediaJobs', () => ({ useMediaJobsStore: () => mediaJobs }))
+vi.mock('@/stores/history', () => ({ useHistoryStore: () => ({ messages: [] }) }))
+vi.mock('@/stores/usageTaximeter', () => ({ useUsageTaximeterStore: () => ({ active: false }) }))
+vi.mock('@/composables/useApprovalsFeature', () => ({ isApprovalsEnabled: () => true }))
+
+const runView = vi.hoisted(() => ({ stepsOnlyIds: new Set<string>() }))
+vi.mock('@/composables/useChatRunView', () => ({
+  useChatRunView: () => ({
+    answerParts: (message: { parts: unknown[] }) => message.parts,
+    stepsOnly: (message: { id: string }) => runView.stepsOnlyIds.has(message.id),
+    owns: () => false,
+  }),
+}))
+
+const stub = (name: string): Component => ({
+  name,
+  inheritAttrs: false,
+  render: () => h('div', { 'data-stub': name }),
+})
+
+/** Renders the approvals slot so the cards inside it can be found. */
+const ChatMessageStub: Component = {
+  name: 'ChatMessage',
+  inheritAttrs: false,
+  setup(_: unknown, { slots }: SetupContext) {
+    return () => h('div', { 'data-stub': 'ChatMessage' }, slots.approvals?.())
+  },
+}
+
+function message(id: string, role: Message['role'], over: Partial<Message> = {}): Message {
+  return { id, role, parts: [], timestamp: new Date(0), ...over } as Message
+}
+
+const question = message('local-0', 'user')
+const answer = message('local-1', 'assistant', { backendMessageId: 42 })
+
+function mountList(props: Record<string, unknown> = {}) {
+  return mount(ChatMessageList, {
+    props: {
+      groups: [{ label: 'Today', messages: [question, answer] }],
+      liveRows: null,
+      approvals: new Map(),
+      runChatId: 7,
+      processingStatus: '',
+      processingMetadata: {},
+      processingTimeline: createTimelineState(),
+      isGuestMode: false,
+      canRewrite: true,
+      callActive: false,
+      foreignMemory: false,
+      busy: false,
+      ...props,
+    },
+    global: {
+      stubs: {
+        ChatMessage: ChatMessageStub,
+        ApprovalCard: stub('ApprovalCard'),
+        RunSteps: stub('RunSteps'),
+        RunKeepGoing: stub('RunKeepGoing'),
+        RunStoppedRow: stub('RunStoppedRow'),
+        ProjectFullNotice: stub('ProjectFullNotice'),
+      },
+    },
+  })
+}
+
+beforeEach(() => {
+  mediaJobs.cancel.mockReset()
+  runView.stepsOnlyIds = new Set()
+})
+
+describe('ChatMessageList', () => {
+  it('shows each day label and one row per message', () => {
+    const wrapper = mountList()
+
+    expect(wrapper.find('[data-testid="item-message-group"]').text()).toBe('Today')
+    expect(wrapper.findAllComponents({ name: 'ChatMessage' })).toHaveLength(2)
+    expect(wrapper.findAllComponents({ name: 'RunKeepGoing' })).toHaveLength(1)
+  })
+
+  it('hands each action of a row up with the message it came from', () => {
+    const wrapper = mountList()
+    const row = wrapper.findAllComponents({ name: 'ChatMessage' })[1]
+
+    row.vm.$emit('continue')
+    row.vm.$emit('look-deeper')
+    row.vm.$emit('edit-message', 'new text')
+    row.vm.$emit('retry', 'again please')
+    row.vm.$emit('ask-user', { nodeId: 'n1', answer: 'yes', skip: false })
+    row.vm.$emit('again', 42, 3)
+    row.vm.$emit('false-positive', 'quoted', 42)
+
+    expect(wrapper.emitted('continue')).toEqual([[answer]])
+    expect(wrapper.emitted('look-deeper')).toEqual([[answer]])
+    expect(wrapper.emitted('edit-message')).toEqual([[answer, 'new text']])
+    expect(wrapper.emitted('retry')).toEqual([[answer, 'again please']])
+    expect(wrapper.emitted('ask-user')).toEqual([
+      [answer, { nodeId: 'n1', answer: 'yes', skip: false }],
+    ])
+    expect(wrapper.emitted('again')).toEqual([[42, 3]])
+    expect(wrapper.emitted('false-positive')).toEqual([['quoted', 42]])
+  })
+
+  it('cancels a media job itself', () => {
+    const wrapper = mountList()
+
+    wrapper.findAllComponents({ name: 'ChatMessage' })[1].vm.$emit('media-job-cancel', 'job-1')
+
+    expect(mediaJobs.cancel).toHaveBeenCalledWith('job-1')
+  })
+
+  it('pauses rewriting while a call runs', () => {
+    const wrapper = mountList({ callActive: true })
+    const row = wrapper.findAllComponents({ name: 'ChatMessage' })[0]
+
+    expect(row.vm.$attrs['can-rewrite']).toBe(false)
+    expect(row.vm.$attrs['call-paused']).toBe(true)
+  })
+
+  it('hides the rows outside the live call on a phone', () => {
+    const wrapper = mountList({ liveRows: new Set([answer.id]) })
+    const rows = wrapper.findAll('[data-testid="item-message-group"] ~ div')
+
+    expect(wrapper.find('[data-testid="item-message-group"]').classes()).toContain('max-md:hidden')
+    expect(rows[0].classes()).toContain('max-md:hidden')
+    expect(rows[1].classes()).toContain('contents')
+  })
+
+  it('shows a stopped run as its row unless an approval waits in it', () => {
+    runView.stepsOnlyIds = new Set([answer.id])
+    expect(mountList().findAllComponents({ name: 'RunStoppedRow' })).toHaveLength(1)
+
+    const approval = { id: 9, canAlwaysAllow: false }
+    const wrapper = mountList({ approvals: new Map([[answer.id, [approval]]]) })
+
+    expect(wrapper.findAllComponents({ name: 'RunStoppedRow' })).toHaveLength(0)
+    const card = wrapper.findComponent({ name: 'ApprovalCard' })
+    card.vm.$emit('rejected', 9, 'not now')
+    expect(wrapper.emitted('approval-rejected')).toEqual([[9, 'not now']])
+  })
+})
