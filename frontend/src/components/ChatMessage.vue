@@ -443,6 +443,7 @@
             :recommended-model-id="selectedModel?.id ?? null"
             :failed-model-id="failedModelId"
             :model-options="errorRetryOptions"
+            :media-kind="mediaHint"
             @retry="handleErrorRetry"
           />
 
@@ -2032,7 +2033,8 @@ const againDataComputed = computed(() => {
   return {
     eligible: existing?.eligible ?? [],
     predictedNext: existing?.predictedNext ?? null,
-    tag: existing?.tag ?? 'CHAT',
+    // A media turn offers its own kind of model again, never a chat model.
+    tag: existing?.tag ?? (mediaHint.value ? '' : 'CHAT'),
     currentModelId: existing?.currentModelId ?? existing?.current_model_id ?? failedId,
   }
 })
@@ -2053,10 +2055,7 @@ const selectedModel = computed(() => predictedModel.value)
 const failedModelId = computed(() => currentModelId.value ?? props.aiModels?.chat?.model_id ?? null)
 
 const errorRetryOptions = computed(() =>
-  modelOptions.value.map((option) => ({
-    id: option.id,
-    label: option.label || option.model,
-  }))
+  modelOptions.value.map((option) => ({ id: option.id, label: option.label || option.model }))
 )
 
 const hasPartialAnswer = computed(() => {

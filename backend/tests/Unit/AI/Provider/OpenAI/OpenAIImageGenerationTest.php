@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\AI\Provider\OpenAI;
 
+use App\AI\Exception\NoImageException;
+use App\AI\Exception\ProviderException;
 use App\AI\Provider\OpenAI\OpenAIImageGeneration;
 use App\Tests\Characterization\Support\OpenAIFixtures;
 use OpenAI\Responses\Images\CreateResponse;
@@ -104,5 +106,48 @@ final class OpenAIImageGenerationTest extends TestCase
             'wrapper_cached_in' => 100,
             'wrapper_out' => 40,
         ], $result[0]['token_usage']);
+    }
+
+    public function testAModeratedPromptIsABlockedRequestNotAnOutage(): void
+    {
+        $refusal = (string) json_encode(['error' => ['message' => 'Your request was rejected by the safety system.', 'type' => 'image_generation_user_error', 'code' => 'moderation_blocked']]);
+        $images = new OpenAIImageGeneration($this->api(curlAnswers: [[$refusal, 400, '']]), new NullLogger());
+
+        try {
+            $images->generateImage('something moderated', ['model' => 'gpt-image-2.5-flare']);
+            self::fail('A moderated prompt must throw.');
+        } catch (NoImageException $e) {
+            self::assertSame(['SAFETY', 'moderation_blocked', 'openai'], [$e->getContext()['block_reason'] ?? null, $e->getContext()['provider_code'] ?? null, $e->getProviderName()]);
+        }
+    }
+
+    public function testAModeratedEditIsABlockedRequestToo(): void
+    {
+        $photo = sys_get_temp_dir().'/openai-image-'.bin2hex(random_bytes(4)).'.png';
+        file_put_contents($photo, base64_decode(self::PIXEL));
+        $refusal = (string) json_encode(['error' => ['message' => 'Rejected.', 'code' => 'moderation_blocked']]);
+        $images = new OpenAIImageGeneration($this->api(httpResponses: [new MockResponse($refusal, ['http_code' => 400])]), new NullLogger());
+
+        try {
+            $images->generateImage('something moderated', ['model' => 'gpt-image-1', 'images' => [$photo]]);
+            self::fail('A moderated edit must throw.');
+        } catch (NoImageException $e) {
+            self::assertSame('SAFETY', $e->getContext()['block_reason'] ?? null);
+        } finally {
+            unlink($photo);
+        }
+    }
+
+    public function testAnyOtherHttpErrorStaysAProviderFailure(): void
+    {
+        $images = new OpenAIImageGeneration($this->api(curlAnswers: [[(string) json_encode(['error' => ['code' => 'server_error']]), 500, '']]), new NullLogger());
+
+        try {
+            $images->generateImage('A bike', ['model' => 'gpt-image-2.5-flare']);
+            self::fail('A server error must throw.');
+        } catch (ProviderException $e) {
+            self::assertNotInstanceOf(NoImageException::class, $e);
+            self::assertStringContainsString('HTTP 500', $e->getMessage());
+        }
     }
 }

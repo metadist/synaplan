@@ -30,6 +30,11 @@ const i18n = createI18n({
       error: { adminOnly: 'Admin only' },
       chatError: {
         title: 'The answer did not finish',
+        mediaTitle: {
+          image: 'No image was created',
+          video: 'No video was created',
+          audio: 'No audio was created',
+        },
         retry: 'Try again with another model',
         retryWith: 'Try again with {model}',
         retrySame: 'Try again',
@@ -57,6 +62,7 @@ const mountNotice = (props: {
   recommendedModelId?: number | null
   failedModelId?: number | null
   modelOptions?: { id: number; label: string }[]
+  mediaKind?: string | null
 }) =>
   mount(ChatErrorNotice, {
     props,
@@ -77,6 +83,25 @@ describe('ChatErrorNotice', () => {
 
     expect(wrapper.get('[data-testid="chat-error-title"]').text()).toBe('The answer did not finish')
     expect(wrapper.get('[data-testid="chat-error-body"]').text()).toContain('took too long')
+  })
+
+  it('names the missing media in the title of a failed media turn', () => {
+    const titleFor = (mediaKind: string | null) =>
+      mountNotice({ errorReason: 'no_media', mediaKind }).get('[data-testid="chat-error-title"]').text()
+
+    expect(titleFor('image')).toBe('No image was created')
+    expect(titleFor('video')).toBe('No video was created')
+    expect(titleFor('audio')).toBe('No audio was created')
+    expect(titleFor('vision')).toBe('The answer did not finish')
+    expect(titleFor(null)).toBe('The answer did not finish')
+  })
+
+  it('shows the streamed media sentence as plain text without Markdown', () => {
+    const sentence = 'Google did not create an image and replied with text instead:\n\n“10”'
+    const wrapper = mountNotice({ errorReason: 'no_media', errorMessage: sentence, mediaKind: 'image' })
+
+    expect(wrapper.get('[data-testid="chat-error-body"]').text()).toContain('“10”')
+    expect(wrapper.get('[data-testid="chat-error-body"]').text()).not.toContain('>')
   })
 
   it('prefers the backend localized sentence when it is already safe', () => {

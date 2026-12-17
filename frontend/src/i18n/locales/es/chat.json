@@ -690,6 +690,11 @@
     "busyServer": "El servidor no pudo aceptar tu mensaje ahora mismo. No se envió nada. Inténtalo de nuevo en un momento.",
     "reconnectingFailed": "Se perdió la conexión con Synaplan. Tu respuesta se sigue escribiendo y aparece aquí cuando esté lista.",
     "title": "La respuesta no se completó",
+    "mediaTitle": {
+      "image": "No se creó ninguna imagen",
+      "video": "No se creó ningún vídeo",
+      "audio": "No se creó ningún audio"
+    },
     "retry": "Intentarlo de nuevo con otro modelo",
     "retryWith": "Intentarlo de nuevo con {model}",
     "retrySame": "Intentarlo de nuevo",
@@ -707,6 +712,7 @@
       "auth_failed": "El servicio de IA seleccionado no está configurado correctamente ahora mismo. Inténtalo más tarde o contacta con soporte.",
       "model_unavailable": "El modelo seleccionado no está disponible ahora mismo. Prueba otro modelo.",
       "content_filtered": "El servicio de IA rechazó esta solicitud. Reformúlala o prueba otro modelo.",
+      "no_media": "El modelo de imagen, vídeo o audio terminó sin crear nada. Prueba con otro modelo.",
       "timeout": "El modelo seleccionado tardó demasiado en responder. Inténtalo de nuevo o cambia de modelo.",
       "upstream_unavailable": "El servicio de IA seleccionado no está disponible temporalmente. Inténtalo de nuevo o cambia de modelo.",
       "unknown": "Algo salió mal al responder. No se guardó una respuesta final.",

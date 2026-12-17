@@ -2,6 +2,7 @@
 
 namespace App\Service\Message;
 
+use App\AI\Exception\ProviderException;
 use App\AI\StructuredOutput\JsonResponseDecoder;
 use App\Entity\Message;
 use App\Service\Message\Handler\ChatHandler;
@@ -16,6 +17,16 @@ use Psr\Log\LoggerInterface;
 final readonly class MediaPromptExtractor
 {
     private const AUDIO_EXTRACTION_TOPIC = 'tools:mediamaker_audio_extract';
+
+    /**
+     * The mediamaker prompt's answer when the model will not write a prompt.
+     * A refusal written in prose would otherwise become the prompt, and the
+     * image model would paint "I'm sorry, but I can't help with that."
+     */
+    private const DECLINED_MARKER = '/^DECLINED:[ \t]*(.*)$/isu';
+
+    /** The sentence the user reads stays one short line. */
+    private const DECLINED_SENTENCE_CHARS = 300;
 
     public function __construct(
         private ChatHandler $chatHandler,
@@ -35,8 +46,13 @@ final readonly class MediaPromptExtractor
      * @return array{
      *     prompt: string,
      *     media_type: ?string,
-     *     raw: string
+     *     raw: string,
+     *     declined?: string
      * }
+     *
+     * `declined` is set when the model will not write the prompt: its own
+     * sentence for the user, or '' when the provider stopped the answer.
+     * The prompt is then empty and nothing may be generated.
      */
     public function extract(Message $message, array $thread, array $classification, array $options = []): array
     {
@@ -60,22 +76,16 @@ final readonly class MediaPromptExtractor
         try {
             $rawContent = $this->runPrompt($message, $thread, $classification, 'mediamaker', $options);
         } catch (\Throwable $e) {
-            $this->logger->warning('MediaPromptExtractor: ChatHandler extraction failed, using fallback', [
-                'error' => $e->getMessage(),
-                'message_id' => $message->getId(),
-            ]);
-
-            $fallbackMediaType = $mediaTypeFromSorter ?? $this->inferMediaTypeFromMessageText($message->getText());
-
-            return [
-                'prompt' => $message->getText(),
-                'media_type' => $fallbackMediaType,
-                'raw' => '',
-            ];
+            return $this->failedExtraction($e, $message, $mediaTypeFromSorter);
         }
 
         $normalized = $this->normalizeContent($rawContent);
         $decoded = $this->decodeJson($normalized);
+
+        $declined = $this->declinedSentence($normalized, $decoded);
+        if (null !== $declined) {
+            return $this->declinedResult($message, $mediaTypeFromSorter, $normalized, $declined);
+        }
 
         $prompt = '';
         $mediaType = null;
@@ -161,6 +171,78 @@ final readonly class MediaPromptExtractor
         }
 
         return $content;
+    }
+
+    /**
+     * The sentence after the marker, cut to its first line. Null when the
+     * answer is a prompt. The marker may come bare or, from a model that
+     * keeps the JSON shape, as the prompt field.
+     *
+     * @param array<string, mixed>|null $decoded
+     */
+    private function declinedSentence(string $content, ?array $decoded): ?string
+    {
+        $jsonPrompt = $decoded['BTEXT'] ?? $decoded['prompt'] ?? $decoded['text'] ?? null;
+        if (1 !== preg_match(self::DECLINED_MARKER, $content, $matches)
+            && (!is_string($jsonPrompt) || 1 !== preg_match(self::DECLINED_MARKER, trim($jsonPrompt), $matches))) {
+            return null;
+        }
+
+        $firstLine = trim(preg_split('/\R/u', trim($matches[1]))[0] ?? '');
+
+        return mb_substr($firstLine, 0, self::DECLINED_SENTENCE_CHARS);
+    }
+
+    /**
+     * The prompt call failed. A provider filter that stopped it declines
+     * the request; any other failure falls back to the message text.
+     *
+     * @return array{prompt: string, media_type: ?string, raw: string, declined?: string}
+     */
+    private function failedExtraction(\Throwable $e, Message $message, ?string $mediaTypeFromSorter): array
+    {
+        if ($e instanceof ProviderException && $this->isBlocked($e)) {
+            return $this->declinedResult($message, $mediaTypeFromSorter, '', '');
+        }
+
+        $this->logger->warning('MediaPromptExtractor: ChatHandler extraction failed, using fallback', [
+            'error' => $e->getMessage(),
+            'message_id' => $message->getId(),
+        ]);
+
+        return [
+            'prompt' => $message->getText(),
+            'media_type' => $mediaTypeFromSorter ?? $this->inferMediaTypeFromMessageText($message->getText()),
+            'raw' => '',
+        ];
+    }
+
+    /**
+     * The request was declined, by the prompt model or by the provider's
+     * filter: no prompt, so nothing is generated.
+     *
+     * @return array{prompt: string, media_type: ?string, raw: string, declined: string}
+     */
+    private function declinedResult(Message $message, ?string $mediaTypeFromSorter, string $raw, string $sentence): array
+    {
+        $this->logger->info('MediaPromptExtractor: the request was declined, nothing is generated', [
+            'message_id' => $message->getId(),
+            'own_sentence' => '' !== $sentence,
+        ]);
+
+        return [
+            'prompt' => '',
+            'media_type' => $mediaTypeFromSorter ?? $this->inferMediaTypeFromMessageText($message->getText()),
+            'raw' => $raw,
+            'declined' => $sentence,
+        ];
+    }
+
+    private function isBlocked(ProviderException $e): bool
+    {
+        $blockReason = $e->getContext()['block_reason'] ?? null;
+
+        return is_string($blockReason) && '' !== $blockReason;
     }
 
     /**

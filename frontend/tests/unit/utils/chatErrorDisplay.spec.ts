@@ -44,6 +44,12 @@ describe('chatErrorDisplay', () => {
     expect(chatErrorReasonKey('timeout')).toBe('chatError.reason.timeout')
   })
 
+  it('knows a media turn that created nothing and still suggests another model', () => {
+    expect(normalizeChatErrorReason('no_media')).toBe('no_media')
+    expect(chatErrorReasonKey('no_media')).toBe('chatError.reason.no_media')
+    expect(chatErrorSuggestsOtherModel('no_media')).toBe(true)
+  })
+
   it('does not suggest another model for auth or quota failures', () => {
     expect(chatErrorSuggestsOtherModel('auth_failed')).toBe(false)
     expect(chatErrorSuggestsOtherModel('quota_exceeded')).toBe(false)
