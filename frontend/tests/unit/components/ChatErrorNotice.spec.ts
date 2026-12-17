@@ -87,7 +87,9 @@ describe('ChatErrorNotice', () => {
 
   it('names the missing media in the title of a failed media turn', () => {
     const titleFor = (mediaKind: string | null) =>
-      mountNotice({ errorReason: 'no_media', mediaKind }).get('[data-testid="chat-error-title"]').text()
+      mountNotice({ errorReason: 'no_media', mediaKind })
+        .get('[data-testid="chat-error-title"]')
+        .text()
 
     expect(titleFor('image')).toBe('No image was created')
     expect(titleFor('video')).toBe('No video was created')
@@ -98,7 +100,11 @@ describe('ChatErrorNotice', () => {
 
   it('shows the streamed media sentence as plain text without Markdown', () => {
     const sentence = 'Google did not create an image and replied with text instead:\n\n“10”'
-    const wrapper = mountNotice({ errorReason: 'no_media', errorMessage: sentence, mediaKind: 'image' })
+    const wrapper = mountNotice({
+      errorReason: 'no_media',
+      errorMessage: sentence,
+      mediaKind: 'image',
+    })
 
     expect(wrapper.get('[data-testid="chat-error-body"]').text()).toContain('“10”')
     expect(wrapper.get('[data-testid="chat-error-body"]').text()).not.toContain('>')
