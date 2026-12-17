@@ -25,7 +25,7 @@ to them.
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
-| PJ29 | parts 1–4 merged (#3840, #3842, #3865, #3867), part 5 in review | #3840, #3842, #3865, #3867 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. See "2026-12-17 — R2 starts with the board" below. |
+| PJ29 | parts 1–4 merged (#3840, #3842, #3865, #3867), parts 5–6 in review (#3871, part 6 builds on it) | #3840, #3842, #3865, #3867 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. Part 6: the chat approvals and the report dialog leave it. See "2026-12-17 — R2 starts with the board" below. |
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
@@ -4381,3 +4381,16 @@ The flag migration that turns projects and mails as files on is #3778.
   a text drag shows nothing), the guest error (session limit, Try again,
   disabled trial without retry, Create account) in light and dark, and the
   phone width.
+- **PJ29 part 6: the chat approvals and the report dialog leave
+  `ChatView.vue`** (2,774 → 2,618 lines). `useChatApprovals` holds the
+  pending cards of the open chat, approve / reject / always allow, the
+  reload when the socket is down, the `approval.chat_continued` listener
+  (dropped on unmount) and the approval a stream waits for;
+  `useMessageReport` holds the report dialog. Unit tests for the
+  approvals. No behaviour change. Walked on the dev stack: a share link
+  for an attached file asks for approval in the answer; Reject with a
+  note ("Rejected.", the thread continues without the link), then Approve
+  ("Approved. It will continue.", the link arrives); Report an answer
+  (thank-you toast), close the dialog with its X, and leave the chat and
+  come back with no console error. Escape does not close the report
+  dialog; it did not before either.
