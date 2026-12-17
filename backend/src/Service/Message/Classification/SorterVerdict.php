@@ -221,7 +221,7 @@ final readonly class SorterVerdict
 
         // File work has no legacy-router equivalent: skipping the planner
         // degrades execution demands into a chat answer claiming no
-        // interpreter exists. The sorter prompt asks for BMULTI=1 here, but
+        // interpreter exists. The sorter prompt asks for BMULTI=true here, but
         // votes wobble — force the planner on deterministically when files
         // are attached and the text explicitly demands execution.
         if ($this->attachments->requestsCodeExecution($message, $text)) {

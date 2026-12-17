@@ -92,7 +92,7 @@ final readonly class MultitaskRoutingConfig
 
     /**
      * Whether the planner may be skipped when the AI sorter voted "this message
-     * needs only one step" (BMULTI = 0).
+     * needs only one step" (BMULTI = false).
      *
      * The planner is a blocking LLM round-trip in front of the answer model, and
      * on a single-step turn it returns a one-node plan that
