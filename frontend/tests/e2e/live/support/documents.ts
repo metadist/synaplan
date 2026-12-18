@@ -1,6 +1,7 @@
 /**
  * The file formats the live checks read and write, with Node's own modules:
- * a docx is a ZIP, an .ics is text, and a one-page PDF is a few objects.
+ * a docx is a ZIP, an .ics is text, and a one-page PDF is a few objects. And
+ * what a check looks for in a text: a planted number, postal codes.
  */
 import { randomInt } from 'crypto'
 import zlib from 'zlib'
@@ -81,13 +82,22 @@ export function unzip(archive: Buffer): Map<string, Buffer> {
 }
 
 /**
- * The text of a WordprocessingML part: what its text runs hold, joined. Word
- * splits a word over several runs; joining them makes it whole again.
+ * The text of a WordprocessingML part: what the text runs of each paragraph
+ * hold, joined, one line per paragraph. Word splits a word over several runs;
+ * joining them makes it whole again. A table cell is a paragraph of its own,
+ * and a break or a tab inside a paragraph (`<w:br/>`, `<w:tab/>`) keeps its
+ * place, so "Str. 12" and "50823 Köln" on two lines stay two numbers.
  */
 function wordText(xml: string): string {
-  return [...xml.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)]
-    .map((run) => run[1])
-    .join('')
+  return xml
+    .replace(/<w:(?:br|cr)(?:\s[^>]*)?\/>/g, '<w:t>\n</w:t>')
+    .replace(/<w:tab\/>/g, '<w:t>\t</w:t>')
+    .split('</w:p>')
+    .map((paragraph) =>
+      [...paragraph.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((run) => run[1]).join('')
+    )
+    .filter((line) => line !== '')
+    .join('\n')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
@@ -111,6 +121,41 @@ export function docxText(file: Buffer): string {
     throw new LiveStop('fail', 'wrong_content', 'the download is a ZIP without a Word document')
   }
   return wordText(main.toString('utf8'))
+}
+
+/** Formats a check reads as they are. */
+const TEXT_FORMATS = ['txt', 'md', 'markdown', 'csv', 'html', 'htm', 'json']
+
+/**
+ * The text of a file the installation stored, by its extension: a Word
+ * document through `docxText`, a text format as it is. Null for a format the
+ * suite cannot read, such as a PDF or a spreadsheet.
+ */
+export function fileText(name: string, content: Buffer): string | null {
+  const dot = name.lastIndexOf('.')
+  const extension = dot < 0 ? '' : name.slice(dot + 1).toLowerCase()
+  if (extension === 'docx') return docxText(content)
+  return TEXT_FORMATS.includes(extension) ? content.toString('utf8') : null
+}
+
+/** Digits as written, without the separators a model likes to add to a number. */
+export function plainDigits(text: string): string {
+  return text.replace(/(?<=\d)[.,'\s](?=\d)/g, '')
+}
+
+/** Postal codes of Köln, the first and the last. */
+const COLOGNE_POSTAL_CODES = [50667, 51149]
+
+/**
+ * How many addresses in Köln a text names, counted by their postal code,
+ * repeats included: two shops may share one. Neither the code nor the range
+ * stands in the sentence the suite sends.
+ */
+export function colognePostalCodes(text: string): number {
+  const [first, last] = COLOGNE_POSTAL_CODES
+  return [...text.matchAll(/(?<!\d)5[01]\d{3}(?!\d)/g)]
+    .map((match) => Number(match[0]))
+    .filter((code) => code >= first && code <= last).length
 }
 
 interface WallTime {

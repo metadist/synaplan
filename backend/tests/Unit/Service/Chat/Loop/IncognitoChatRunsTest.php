@@ -26,6 +26,7 @@ use App\Service\Run\RunNotFound;
 use App\Service\Run\RunStart;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -133,17 +134,23 @@ final class IncognitoChatRunsTest extends TestCase
         $this->assertNotFound(fn () => $this->runs->show($state->runId, self::USER, $this->session), 'a dropped session');
     }
 
-    public function testOnlyTheLatestStoppedRunMayKeepGoing(): void
+    /** The run that goes on keeps "Use saved memories and knowledge" as the chat had it. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testOnlyTheLatestStoppedRunMayKeepGoing(bool $savedContext): void
     {
         $first = $this->incognitoRun();
         $first->finish(ChatRunEnd::StoppedByUser);
         $this->store->runs()->open($first);
         $this->clock->sleep(1);
-        $second = $this->incognitoRun();
+        $second = $this->incognitoRun(static function (ChatRunState $run) use ($savedContext): void {
+            $run->savedContext = $savedContext;
+        });
         $second->finish(ChatRunEnd::StoppedByUser);
         $this->store->runs()->open($second);
         $this->starter->expects(self::once())->method('start')
-            ->with(self::callback(fn (ChatRunRequest $request): bool => 0 === $request->chatId && $this->session === $request->prompt->incognito && $request->continues?->runId === $second->runId))
+            ->with(self::callback(fn (ChatRunRequest $request): bool => 0 === $request->chatId && $this->session === $request->prompt->incognito?->session
+                && $savedContext === $request->prompt->incognito->savedContext && $request->continues?->runId === $second->runId))
             ->willReturn(new RunStart('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', true));
 
         self::assertFalse($this->runs->show($first->runId, self::USER, $this->session)['continuable']);

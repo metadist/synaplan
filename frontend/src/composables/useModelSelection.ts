@@ -3,6 +3,7 @@ import { useAiConfigStore } from '@/stores/aiConfig'
 import type { MessageFile } from '@/stores/history'
 import type { AIModel, Capability } from '@/types/ai-models'
 import type { AgainData as BackendAgainData } from '@/types/ai-models'
+import { compareProviderThenName } from '@/utils/modelOrder'
 
 export interface ModelOption {
   provider: string
@@ -27,15 +28,6 @@ export interface ModelOption {
  *
  * Round-Robin: Recommends the next model in provider-then-name order.
  */
-export function compareProviderThenName(
-  a: { service: string; name: string },
-  b: { service: string; name: string }
-): number {
-  const byProvider = a.service.localeCompare(b.service, undefined, { sensitivity: 'base' })
-  if (byProvider !== 0) return byProvider
-  return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
-}
-
 export function useModelSelection(
   againData?: ComputedRef<BackendAgainData | null | undefined>,
   files?: ComputedRef<MessageFile[] | undefined>,

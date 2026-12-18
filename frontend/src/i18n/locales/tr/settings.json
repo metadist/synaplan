@@ -897,6 +897,7 @@
           "mediaReap": "görüntü ve video işi temizliği",
           "chatReap": "takılı sohbet temizliği",
           "desktopReap": "masaüstü işi temizliği",
+          "computeReap": "dosya çalışması temizliği",
           "mailHandlers": "gelen e-posta işleyicileri",
           "processEmails": "akıllı posta kutusu",
           "cloudCopies": "onaylanmamış kopya temizliği",
@@ -909,6 +910,7 @@
           "digest": "mesaj özeti",
           "syncDocs": "belge senkronizasyonu",
           "approvalsDigest": "onay özeti e-postası",
+          "computeWorkspaceExpiry": "kullanılmayan çalışma alanlarının süresinin dolması",
           "syncPrices": "model fiyat senkronizasyonu",
           "modelHealth": "model sağlık kontrolü"
         }

@@ -146,7 +146,7 @@
                 model.name
               }}</span>
               <span class="model-option__meta block truncate text-xs txt-secondary">{{
-                model.service
+                withReleaseMonth(model.service, model.released, locale)
               }}</span>
             </span>
             <ModelCostBadge class="shrink-0 whitespace-nowrap" :model="model" :peers="chatModels" />
@@ -207,7 +207,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useModelListKeyboard } from '@/composables/useModelListKeyboard'
-import { compareProviderThenName } from '@/composables/useModelSelection'
+import { compareProviderThenName } from '@/utils/modelOrder'
+import { withReleaseMonth } from '@/utils/modelRelease'
 import { CheckIcon, ChevronUpIcon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { Icon } from '@iconify/vue'
 import { useI18n } from 'vue-i18n'
@@ -253,7 +254,7 @@ const emit = defineEmits<{
 /** Short lists scan faster than they filter; the field appears from here. */
 const MODEL_FILTER_MIN = 6
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const aiConfigStore = useAiConfigStore()
 const authStore = useAuthStore()
 const panelId = useId()

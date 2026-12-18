@@ -197,7 +197,53 @@
       "email": "Email",
       "level": "Level",
       "type": "Type",
-      "provider": "Provider",
+      "origin": {
+        "column": "Origin",
+        "filterLabel": "Filter by origin",
+        "filterAll": "All origins",
+        "kind": {
+          "signup": "Sign-up",
+          "admin": "Admin",
+          "setup": "Setup",
+          "oidc": "OIDC",
+          "partner": "Partner",
+          "provisioned": "Provisioned",
+          "channel": "Channel",
+          "system": "System",
+          "unknown": "Unknown"
+        },
+        "ref": {
+          "signup": {
+            "email": "Email form",
+            "code": "Invitation code",
+            "google": "Google",
+            "github": "GitHub",
+            "apple": "Apple",
+            "checkout": "Paid checkout"
+          },
+          "setup": {
+            "wizard": "Setup wizard",
+            "bootstrap": "Bootstrap variables"
+          },
+          "provisioned": {
+            "nextcloud": "Nextcloud",
+            "owncloud": "ownCloud",
+            "opencloud": "OpenCloud"
+          },
+          "channel": {
+            "guest": "Guest chat",
+            "email": "Email",
+            "whatsapp": "WhatsApp"
+          },
+          "system": {
+            "fixture": "Demo data"
+          }
+        },
+        "estimated": "estimated",
+        "byAdmin": "Added by admin #{id}",
+        "signIn": "Sign-in: {provider}",
+        "noRecord": "Created before origins were recorded"
+      },
       "created": "Created",
       "lastActive": "Last active",
       "lastActiveNever": "Never",

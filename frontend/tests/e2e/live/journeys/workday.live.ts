@@ -5,18 +5,20 @@
  * made, whether it passed or not.
  */
 import { test, expect } from '../support/fixtures'
-import { MEMORY_MARK, activeChatId, eventually } from '../support/app'
+import { MEMORY_MARK, activeChatId, eventually, runtimeConfig } from '../support/app'
 import {
   BROWSER_ZONE,
   calendarEvents,
   docxText,
   pdfWithText,
+  plainDigits,
   plantedNumber,
   plantedWord,
   tomorrowAt,
 } from '../support/documents'
+import { acceptedVersions, namesVersion, releases } from '../support/release'
 import { LiveStop, must } from '../support/results'
-import { ask, download, newChat, openShareDialog, plainDigits } from '../support/talk'
+import { ask, download, newChat, openShareDialog } from '../support/talk'
 import { openApp } from '../../helpers/auth'
 import { ChatHelper } from '../../helpers/chat'
 import { selectors } from '../../helpers/selectors'
@@ -190,7 +192,7 @@ test.describe('Workday without connected systems', () => {
     })
   })
 
-  test('CORE-09 a question that needs the web is answered with sources', async ({
+  test('CORE-09 the newest release on GitHub is named, with web sources', async ({
     page,
     app,
     live,
@@ -200,6 +202,11 @@ test.describe('Workday without connected systems', () => {
     test.setTimeout(180_000)
 
     await check('CORE-09', { model: true }, async () => {
+      // Before the model call: without GitHub nothing can be compared.
+      const found = await releases()
+      const reported = (await runtimeConfig(live)).build?.version ?? null
+      const versions = acceptedVersions(found, reported, new Date())
+
       const chatId = await newChat(page, own)
       const bubble = await ask(
         page,
@@ -211,6 +218,12 @@ test.describe('Workday without connected systems', () => {
         (answer.searchResults ?? []).length > 0,
         'wrong_content',
         'the answer has no web sources'
+      )
+      // "Not found", a guess or an older release names none of these.
+      must(
+        namesVersion(answer.text, versions),
+        'wrong_content',
+        `the answer does not name ${versions.join(' or ')}`
       )
       await expect(bubble.locator(selectors.chat.sourcesToggle)).toBeVisible()
     })

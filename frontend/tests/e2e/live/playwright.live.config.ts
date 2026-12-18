@@ -80,15 +80,16 @@
  *                            The suite's own access to the Dropbox the
  *                            `connect` account connected (DBX-01, DBX-02): a
  *                            second, small Dropbox app (scoped access, "Full
- *                            Dropbox", files.metadata.read and
- *                            files.content.write, public clients allowed) and
+ *                            Dropbox", files.metadata.read,
+ *                            files.content.read and files.content.write,
+ *                            public clients allowed) and
  *                            a refresh token of that Dropbox, taken with PKCE,
  *                            so no app secret is needed. A person connects
  *                            Dropbox in the account once, in the browser; the
  *                            suite never changes that connection. It finds the
  *                            stored file by comparing the connection's folder
- *                            before and after the chat, and deletes what is
- *                            new there. A Dropbox nobody else works in.
+ *                            before and after the chat, reads it, and deletes
+ *                            what is new there. A Dropbox nobody else works in.
  *   LIVE_M365_CLIENT_ID, LIVE_M365_TOKEN_FILE
  *                            The suite's own access to the Microsoft mailbox
  *                            the `connect` account connected (O365-01 to

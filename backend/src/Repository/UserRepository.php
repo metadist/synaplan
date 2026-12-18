@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Entity\User;
 use App\Model\AccountActivityChannel;
+use App\Model\AccountOrigin;
 use App\Model\AdminUserSort;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\Exception\RetryableException;
@@ -72,16 +73,20 @@ class UserRepository extends ServiceEntityRepository
 
     /**
      * One page of Admin → People → Users: every account, or the accounts
-     * whose email contains $search, in the order $sort names.
+     * whose email contains $search and, with $origin, that came through
+     * that kind of door, in the order $sort names.
      *
      * @return array{users: list<User>, total: int}
      */
-    public function findAdminPage(string $search, AdminUserSort $sort, int $offset, int $limit): array
+    public function findAdminPage(string $search, AdminUserSort $sort, int $offset, int $limit, ?AccountOrigin $origin = null): array
     {
         $qb = $this->createQueryBuilder('u');
         if ('' !== $search) {
             $qb->andWhere("u.mail LIKE :search ESCAPE '!'")
                 ->setParameter('search', '%'.$this->escapeLike($search).'%');
+        }
+        if (null !== $origin) {
+            $qb->andWhere('u.origin = :origin')->setParameter('origin', $origin->value);
         }
         $total = (int) (clone $qb)->select('COUNT(u.id)')->getQuery()->getSingleScalarResult();
 

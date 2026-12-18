@@ -135,8 +135,9 @@ final class MediaGenerationHandlerTextReplyTest extends TestCase
         );
 
         self::assertSame(
-            "Google hat kein Bild erstellt, sondern mit Text geantwortet:\n\n> 10\n\n"
-            .'Formuliere die Anfrage als Bildanweisung um oder wähle ein anderes Bildmodell.',
+            "Google hat kein Bild erstellt und stattdessen mit Text geantwortet:\n\n„10“\n\n"
+            .'Bildmodelle antworten so, wenn eine Anfrage wie eine Frage klingt oder wenn sie dieses Bild nicht erstellen. '
+            .'Versuche es mit einem anderen Bildmodell.',
             $result['content'],
         );
         self::assertStringNotContainsString('returned text instead', (string) $result['content']);
@@ -163,6 +164,30 @@ final class MediaGenerationHandlerTextReplyTest extends TestCase
             'Sorry, the image could not be generated right now. Please try again or use a different model.',
             $result['content'],
         );
+    }
+
+    public function testADeclinedPromptIsAnsweredInWordsAndNothingIsGenerated(): void
+    {
+        $this->bootstrapImageModel();
+        $this->modelConfigService->method('getDefaultModel')->willReturn(371);
+        $this->promptExtractor->method('extract')->willReturn([
+            'prompt' => '',
+            'media_type' => 'image',
+            'raw' => "DECLINED: I can't create sexual images.",
+            'declined' => "I can't create sexual images.",
+        ]);
+        $this->aiFacade->expects(self::never())->method('generateImage');
+        $this->generatedFileRegistrar->expects(self::never())->method('register');
+
+        $result = $this->handler->handle(
+            $this->messageStub('Create an explicit image'),
+            [],
+            ['language' => 'en', 'media_type' => 'image'],
+        );
+
+        self::assertSame("I can't create sexual images.", $result['content']);
+        self::assertSame('media_request_declined', $result['metadata']['error'] ?? null);
+        self::assertArrayNotHasKey('file', $result['metadata']);
     }
 
     private function bootstrapImageModel(): void

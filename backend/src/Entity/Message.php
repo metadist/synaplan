@@ -20,11 +20,20 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(columns: ['BSTATUS', 'BUNIXTIMES'], name: 'idx_message_status_unix')]
 class Message
 {
+    /** Kept out of the transcript: the request behind "Continue response". */
+    public const STATUS_HIDDEN = 'hidden';
+
     /** The language code of a message whose language is not known. */
     public const UNKNOWN_LANGUAGE = 'NN';
 
     /** The topic of a failed turn: its question and the error reply both carry it. */
     public const FAILED_TOPIC = 'ERROR';
+
+    /**
+     * The topic of the hidden request behind "Continue response": it only
+     * carries the turn's tracking id, the answer it continues is the reply.
+     */
+    public const CONTINUE_TOPIC = 'CONTINUE';
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -224,6 +233,12 @@ class Message
         return $this->direction;
     }
 
+    /** The hidden request of a "Continue response" turn, which no reader sees. */
+    public function isContinuationRequest(): bool
+    {
+        return 'IN' === $this->direction && self::CONTINUE_TOPIC === $this->topic;
+    }
+
     public function setDirection(string $direction): self
     {
         $this->direction = $direction;
@@ -236,11 +251,24 @@ class Message
         return $this->status;
     }
 
+    /**
+     * A hidden message (the request behind "Continue response") stays hidden
+     * when its turn settles as complete, cancelled or failed, so it never
+     * shows in the transcript.
+     */
     public function setStatus(string $status): self
     {
+        if (self::STATUS_HIDDEN === $this->status) {
+            return $this;
+        }
         $this->status = $status;
 
         return $this;
+    }
+
+    public function isHidden(): bool
+    {
+        return self::STATUS_HIDDEN === $this->status;
     }
 
     public function getFileText(): string

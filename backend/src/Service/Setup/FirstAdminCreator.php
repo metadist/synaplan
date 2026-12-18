@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Setup;
 
 use App\Entity\User;
+use App\Model\AccountOrigin;
 use App\Service\Iam\UserLifecycleService;
 use App\Service\Plugin\DefaultUserPluginProvisioner;
 
@@ -21,6 +22,12 @@ use App\Service\Plugin\DefaultUserPluginProvisioner;
  */
 final readonly class FirstAdminCreator
 {
+    /** The setup wizard at /setup. */
+    public const VIA_WIZARD = 'wizard';
+
+    /** BOOTSTRAP_ADMIN_* at container start, or `app:bootstrap-admin`. */
+    public const VIA_BOOTSTRAP = 'bootstrap';
+
     public function __construct(
         private UserLifecycleService $userLifecycleService,
         private FreshInstallDefaults $freshInstallDefaults,
@@ -28,10 +35,14 @@ final readonly class FirstAdminCreator
     ) {
     }
 
+    /**
+     * @param self::VIA_* $via which first-admin path, kept as the account's origin
+     */
     public function create(
         string $email,
         #[\SensitiveParameter]
         string $plainPassword,
+        string $via,
     ): User {
         $user = $this->userLifecycleService->createUser(
             email: $email,
@@ -41,6 +52,8 @@ final readonly class FirstAdminCreator
             // one of the things this administrator is about to configure —
             // and there is no other account this could grant access to.
             emailVerified: true,
+            origin: AccountOrigin::Setup,
+            originRef: $via,
         );
 
         $this->freshInstallDefaults->apply();

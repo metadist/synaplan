@@ -1,0 +1,258 @@
+import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import type { StreamTurnOptions } from '@/components/chat/chatStreamTurns'
+import type { ModelOption } from '@/composables/useModelSelection'
+import { useNotification } from '@/composables/useNotification'
+import { chatApi } from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
+import { useChatsStore } from '@/stores/chats'
+import { useHistoryStore, type Message } from '@/stores/history'
+import { useIncognitoStore } from '@/stores/incognito'
+import {
+  attachmentIdsForEdit,
+  shouldReloadTranscriptAfterVersionLink,
+} from '@/utils/editTranscript'
+import { IN_PROGRESS_TURN_ID } from '@/utils/messageMapper'
+
+export interface TurnRewriteOptions {
+  /** False while the transcript is read-only (a shared conversation, a live call). */
+  canRewrite: () => boolean
+  isGuest: () => boolean
+  stream: (text: string, options?: StreamTurnOptions) => Promise<void>
+  /** Stops the spoken reply that is still playing. */
+  stopAudio: () => void
+}
+
+function precedingQuestion(messages: Message[], fromIndex: number): Message | null {
+  for (let i = fromIndex - 1; i >= 0; i--) {
+    if (messages[i].role === 'user') return messages[i]
+  }
+  return null
+}
+
+function questionText(message: Message): string {
+  return message.parts
+    .filter((part) => part.type === 'text')
+    .map((part) => part.content || '')
+    .join('\n')
+}
+
+function savedFileIds(message: Message | null): number[] {
+  return (message?.files ?? []).map((file) => file.id).filter((id) => Number.isFinite(id) && id > 0)
+}
+
+/**
+ * The answer Again replaces and the question it answers. A failed turn that
+ * never got a saved id (`backendMessageId` 0) is the in-progress bubble or the
+ * last answer that shows an error.
+ */
+function againTarget(messages: Message[], backendMessageId: number) {
+  const answer =
+    backendMessageId > 0
+      ? messages.find((m) => m.backendMessageId === backendMessageId && m.role === 'assistant')
+      : (messages.find((m) => m.id === IN_PROGRESS_TURN_ID) ??
+        [...messages].reverse().find((m) => m.role === 'assistant' && !!m.errorReason))
+  if (!answer) return null
+  const question = precedingQuestion(messages, messages.indexOf(answer))
+  const text = question ? questionText(question) : ''
+  if (!question || !text) return null
+  return { answer, text, fileIds: savedFileIds(question) }
+}
+
+/**
+ * Records a new answer or an edited question as a version of the one before,
+ * once the server has saved it. The stream returns before that id exists, so
+ * the stream calls this from its complete or error handler.
+ */
+export function useVersionLinks() {
+  const { t } = useI18n()
+  const { error: showError } = useNotification()
+  const chats = useChatsStore()
+  const history = useHistoryStore()
+  const incognito = useIncognitoStore()
+
+  async function reloadEditedTranscript(editedChatId: number | undefined): Promise<void> {
+    if (
+      editedChatId == null ||
+      !shouldReloadTranscriptAfterVersionLink({
+        kind: 'edit',
+        incognito: incognito.active,
+        editedChatId,
+        activeChatId: chats.activeChatId,
+      })
+    ) {
+      return
+    }
+    await history.loadMessages(editedChatId)
+  }
+
+  function recordVersionLink(
+    link: { kind: 'again' | 'edit'; previousId: number } | undefined,
+    createdId: number | undefined,
+    editedChatId: number | undefined
+  ): void {
+    if (!link || !createdId || createdId === link.previousId) return
+    void (async () => {
+      try {
+        // Again must not reload: a reload while the next Again is opening
+        // replaces that bubble and closes its model list. An edit reloads after
+        // the link so the open transcript matches the saved question; a failed
+        // link reloads too, so the optimistic wording does not stay.
+        await chatApi.linkTurn(createdId, link.kind, link.previousId)
+        if (link.kind === 'edit') await reloadEditedTranscript(editedChatId)
+      } catch (err) {
+        console.error('Failed to record the answer version', err)
+        showError(t('chat.versionLinkFailed'))
+        if (link.kind === 'edit') await reloadEditedTranscript(editedChatId)
+      }
+    })()
+  }
+
+  return { reloadEditedTranscript, recordVersionLink }
+}
+
+/**
+ * Asking a turn again: Again (with or without another model), regenerate, a
+ * retry after a limit, a failed plan step, and the question edits below.
+ */
+export function useTurnRewrites(options: TurnRewriteOptions) {
+  const { t } = useI18n()
+  const router = useRouter()
+  const { error: showError } = useNotification()
+  const auth = useAuthStore()
+  const history = useHistoryStore()
+
+  async function again(backendMessageId: number, modelId?: number): Promise<void> {
+    if (!options.canRewrite()) return
+    if (!auth.isAuthenticated) {
+      showError(t('auth.sessionExpired'))
+      await router.push({ name: 'login', query: { reason: 'session_expired' } })
+      return
+    }
+    const target = againTarget(history.messages, backendMessageId)
+    if (!target) return
+    options.stopAudio()
+    history.markSuperseded(target.answer.id)
+    // With a model pick, `isAgain` routes straight to that model. Without one
+    // the backend classifies again, so the planner can build a fresh plan. The
+    // question's files go along, so a file analysis still has its attachment.
+    const previousId = target.answer.backendMessageId
+    await options.stream(target.text, {
+      ...(modelId ? { modelId, isAgain: true } : {}),
+      fileIds: target.fileIds,
+      linkVersion: previousId ? { kind: 'again', previousId } : undefined,
+    })
+  }
+
+  async function regenerate(message: Message, model: ModelOption): Promise<void> {
+    if (!options.canRewrite()) return
+    const index = history.messages.findIndex((m) => m.id === message.id)
+    if (index <= 0) return
+    const question = precedingQuestion(history.messages, index)
+    const text = question ? questionText(question) : ''
+    if (!text) return
+    options.stopAudio()
+    history.markSuperseded(message.id)
+    await options.stream(text, { modelId: model.id, isAgain: true })
+  }
+
+  /** A turn stopped by a limit: the question is already in the transcript. */
+  async function retry(message: Message, content: string): Promise<void> {
+    if (!options.canRewrite()) return
+    history.clearMessageError(message.id)
+    await options.stream(content)
+  }
+
+  /** A plan step's follow-up prompt, sent with the files of the plan's question. */
+  async function followUpStep(prompt: string): Promise<void> {
+    if (!options.canRewrite() || !auth.isAuthenticated || options.isGuest()) return
+    if (!prompt.trim()) return
+    const plan =
+      history.messages.find((m) => m.isStreaming && m.taskPlan) ??
+      [...history.messages].reverse().find((m) => m.taskPlan)
+    const index = plan ? history.messages.indexOf(plan) : -1
+    const question = index >= 0 ? precedingQuestion(history.messages, index) : null
+    await options.stream(prompt.trim(), { fileIds: savedFileIds(question) })
+  }
+
+  /** One failed plan step again with another model; the rest of the turn stays. */
+  async function retryStep(payload: { prompt: string; modelId: number }): Promise<void> {
+    if (!options.canRewrite() || !auth.isAuthenticated || options.isGuest()) return
+    if (!payload.prompt || !payload.modelId) return
+    options.stopAudio()
+    await options.stream(payload.prompt, { modelId: payload.modelId, isAgain: true })
+  }
+
+  return {
+    again,
+    regenerate,
+    retry,
+    followUpStep,
+    retryStep,
+    ...useQuestionEdits(options),
+  }
+}
+
+/** Editing a question, picking a version, and answering a question the answer asked back. */
+function useQuestionEdits(options: TurnRewriteOptions) {
+  const { t } = useI18n()
+  const { error: showError } = useNotification()
+  const chats = useChatsStore()
+  const history = useHistoryStore()
+  const incognito = useIncognitoStore()
+
+  async function reloadActiveChat(): Promise<void> {
+    const chatId = chats.activeChatId
+    if (chatId) await history.loadMessages(chatId)
+  }
+
+  // One version switch at a time: a second click while the first reload runs
+  // would load the transcript twice and could land on the wrong version.
+  let selectingVersion = false
+
+  async function editQuestion(message: Message, text: string): Promise<void> {
+    if (!options.canRewrite()) return
+    const previousId = message.backendMessageId
+    if (!options.isGuest() && !incognito.active && chats.activeChatId == null) return
+    const fileIds = attachmentIdsForEdit(message.files)
+    history.applySavedEdit(message.id, text)
+    await options.stream(text, {
+      ...(fileIds.length > 0 ? { fileIds } : {}),
+      linkVersion: previousId ? { kind: 'edit', previousId } : undefined,
+    })
+  }
+
+  async function selectVersion(messageId: number, kind: 'answer' | 'edit'): Promise<void> {
+    if (!options.canRewrite() || selectingVersion) return
+    selectingVersion = true
+    try {
+      await chatApi.selectVersion(messageId, kind)
+      await reloadActiveChat()
+    } catch (err) {
+      console.error('Failed to pick the version', err)
+      showError(t('chat.versionSelectFailed'))
+    } finally {
+      selectingVersion = false
+    }
+  }
+
+  async function answerAskUser(
+    message: Message,
+    payload: { nodeId: string; answer: string; skip: boolean }
+  ): Promise<void> {
+    if (!options.canRewrite() || !message.backendMessageId) return
+    try {
+      await chatApi.answerAskUser(
+        message.backendMessageId,
+        payload.nodeId,
+        payload.answer,
+        payload.skip
+      )
+      await reloadActiveChat()
+    } catch (err) {
+      showError(err instanceof Error ? err.message : t('taskPlan.askFailed'))
+    }
+  }
+
+  return { editQuestion, selectVersion, answerAskUser }
+}

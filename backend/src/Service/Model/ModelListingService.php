@@ -11,6 +11,7 @@ use App\AI\Service\ProviderRegistry;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Model\ModelCatalog;
+use App\Model\ModelReleaseMonths;
 use App\Repository\GroupRepository;
 use App\Repository\ModelRepository;
 use App\Service\Billing\PlanCatalogue;
@@ -135,6 +136,7 @@ final readonly class ModelListingService
             'priceKnown' => $model->isPriceKnown(),
             'available' => $available,
             'unavailableReason' => $unavailableReason,
+            'released' => ModelReleaseMonths::of($model->getService(), $model->getProviderId()),
         ];
 
         $endpoint = $model->getJson()['endpoint'] ?? null;
@@ -164,7 +166,7 @@ final readonly class ModelListingService
      *
      * @param list<array<string, mixed>> $rows the chat rows before any filter
      *
-     * @return list<array{id: int, name: string, service: string, providerId: string, availableOn: string, purchasable: bool}>
+     * @return list<array{id: int, name: string, service: string, providerId: string, released: ?string, availableOn: string, purchasable: bool}>
      */
     private function lockedChat(User $user, array $rows, ClientContext $client): array
     {
@@ -178,6 +180,7 @@ final readonly class ModelListingService
                 'name' => (string) ($row['name'] ?? ''),
                 'service' => (string) ($row['service'] ?? ''),
                 'providerId' => (string) ($row['providerId'] ?? ''),
+                'released' => isset($row['released']) && \is_string($row['released']) ? $row['released'] : null,
                 'availableOn' => $entry['availableOn'],
                 'purchasable' => $entry['purchasable'],
             ];

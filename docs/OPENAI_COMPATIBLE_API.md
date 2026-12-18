@@ -328,6 +328,50 @@ curl https://your-synaplan-instance.com/v1/chat/completions \
   }'
 ```
 
+### `POST /v1/images/generations`
+
+Generates images with any active image model. `model`, `n` (1 to 4),
+`quality` and `response_format` (`url` or `b64_json`) work as in the OpenAI
+API.
+
+`size` sets the shape of the picture:
+
+| `size` | Result |
+| --- | --- |
+| left out | `1024x1024` on models that take pixel sizes. A model that takes an aspect ratio instead renders its own default shape. |
+| `WIDTHxHEIGHT` | That size where the model takes it. Each side 256 to 4096, shape between 1:8 and 8:1. |
+| `auto` | The model picks the shape from the prompt, where it can. Other models render their default. |
+
+Image models do not all take the same sizes, so a requested size is never
+passed on unchecked. It goes to the nearest one the model supports:
+
+- GPT Image 2 and later render a free size inside OpenAI's rules (sides a
+  multiple of 16 and at most 3840, shape between 1:3 and 3:1, 655,360 to
+  8,294,400 pixels). A size outside them is fitted in, keeping the shape as
+  closely as the rules allow.
+- Models with a fixed list of sizes (older GPT Image models, TheHive) render
+  the size of that list closest in shape.
+- Models that take an aspect ratio instead of pixels (Nano Banana, Grok
+  Imagine, Higgsfield) render the closest ratio they support, at their own
+  resolution.
+
+A malformed `size` answers `400` `invalid_size`. The picture you get back
+may therefore differ from the requested size; measure the file when the
+exact pixels matter.
+
+```bash
+curl https://your-synaplan-instance.com/v1/images/generations \
+  -H "Authorization: Bearer sk-your-synaplan-api-key" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "gpt-image-2.5-flare", "prompt": "a fox, line art", "size": "1024x1536"}'
+```
+
+The native endpoint `POST /api/v1/media/generate` takes the same `size`
+for `type: "image"`, or an `aspect_ratio` such as `"3:4"` (whole numbers
+from 1 to 99, between 1:8 and 8:1) instead. Sending both, or either one
+with `type: "video"`, answers `400`. Its answer carries `size`: the
+`WIDTHxHEIGHT` of the stored file.
+
 ### `POST /v1/audio/transcriptions`
 
 One-shot speech-to-text. Same shape as OpenAI Whisper so local tools and the

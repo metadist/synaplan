@@ -1,9 +1,9 @@
 /**
  * Filing a document in my Dropbox, as the `connect` account. A person made
  * the connection once in the browser (Dropbox's sign-in stops bots); the
- * suite tests it, asks for a list as a Word document in the Dropbox, and
- * looks for the new file with its own access to that Dropbox
- * (support/dropbox.ts): what counts is what the Dropbox holds.
+ * suite tests it, asks for a list of furniture stores in Köln as a Word
+ * document in the Dropbox, and looks for the new file with its own access to
+ * that Dropbox (support/dropbox.ts): what counts is what the Dropbox holds.
  *
  * The suite never changes the connection. It deletes the chat and every file
  * that appeared in the connection's folder during the check, whether it
@@ -12,6 +12,7 @@
  */
 import { test } from '../support/fixtures'
 import { eventually, type ConnectionRow } from '../support/app'
+import { colognePostalCodes, docxText } from '../support/documents'
 import * as dropbox from '../support/dropbox'
 import type { DropboxTarget, LiveEnv } from '../support/env'
 import { LiveStop, must } from '../support/results'
@@ -21,6 +22,8 @@ import { ask, newChat } from '../support/talk'
 const DELIVERED_WITHIN_MS = 30_000
 /** Where the installation files when the connection names no folder. */
 const DEFAULT_FOLDER = 'Synaplan'
+/** A list is more than one or two shops; an apology names none. */
+const ADDRESSES_IN_COLOGNE = 3
 
 function configured(live: LiveEnv): DropboxTarget {
   if (!live.dropbox) {
@@ -37,7 +40,7 @@ function folderOf(connection: ConnectionRow): string {
 }
 
 test.describe('Filing in my Dropbox', () => {
-  test('DBX-01 DBX-02 a list of furniture stores lands in the Dropbox as a Word document', async ({
+  test('DBX-01 DBX-02 a list of furniture stores in Köln lands in the Dropbox as a Word document', async ({
     page,
     app,
     live,
@@ -87,7 +90,7 @@ test.describe('Filing in my Dropbox', () => {
       await newChat(page, own)
       await ask(
         page,
-        `${live.marker}: Erstelle mir eine Liste von Möbelhändlern und lege sie als Word-Dokument in meine Dropbox.`,
+        `${live.marker}: Erstelle mir eine Liste von Möbelhändlern in Köln mit Adresse und lege sie als Word-Dokument in meine Dropbox.`,
         240_000
       )
 
@@ -108,6 +111,18 @@ test.describe('Filing in my Dropbox', () => {
         'wrong_content',
         'the Word document is empty'
       )
+      // The list itself: postal codes of Köln come from the shops' addresses,
+      // not from the sentence. Until the suite's refresh token carries
+      // files.content.read, the download is refused and DBX-02 ends as
+      // `skipped: access_expired` after the checks above, never as a pass.
+      for (const file of documents) {
+        const text = docxText(await dropbox.download(access, file))
+        must(
+          colognePostalCodes(text) >= ADDRESSES_IN_COLOGNE,
+          'wrong_content',
+          `the Word document names fewer than ${ADDRESSES_IN_COLOGNE} addresses in Köln`
+        )
+      }
     })
   })
 })

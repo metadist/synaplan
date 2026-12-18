@@ -3,10 +3,10 @@
     <div
       class="flex flex-col h-full min-h-0 overflow-hidden relative"
       data-testid="page-chat"
-      @dragenter.prevent="handleDragEnter"
-      @dragover.prevent="handleDragOver"
-      @dragleave="handleDragLeave"
-      @drop.prevent="handleDrop"
+      @dragenter.prevent="fileDrop.onDragEnter"
+      @dragover.prevent="fileDrop.onDragOver"
+      @dragleave="fileDrop.onDragLeave"
+      @drop.prevent="fileDrop.onDrop"
     >
       <!-- Incognito toggle + collapsed speed config (desktop): there is no
            chat header, so the buttons float over the top-right of the message
@@ -27,23 +27,7 @@
            the floating chrome (z-30) and never takes taps. -->
       <div class="chat-top-edge" aria-hidden="true" />
 
-      <!-- Drag & Drop Overlay - covers entire chat area -->
-      <Transition name="fade">
-        <div
-          v-if="isDragging"
-          class="absolute inset-0 z-50 flex items-center justify-center bg-primary/10 dark:bg-primary/20 backdrop-blur-sm border-2 border-dashed border-primary rounded-lg pointer-events-none"
-        >
-          <div class="flex flex-col items-center gap-3 p-6 surface-card rounded-xl shadow-lg">
-            <div class="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center">
-              <Icon icon="mdi:cloud-upload" class="w-8 h-8 text-primary" />
-            </div>
-            <div class="text-center">
-              <p class="text-lg font-semibold txt-primary">{{ $t('chatInput.dropFiles') }}</p>
-              <p class="text-sm txt-secondary mt-1">{{ $t('chatInput.dropFilesHint') }}</p>
-            </div>
-          </div>
-        </div>
-      </Transition>
+      <ChatDropOverlay :visible="fileDrop.dragging.value" />
 
       <LiveVoiceStage
         v-if="liveStage && !needsProviderSetup"
@@ -99,125 +83,25 @@
             <span class="ml-2 txt-secondary text-sm">{{ $t('common.loadingMessages') }}</span>
           </div>
 
-          <div
-            v-if="guestStore.initFailed && !authStore.isAuthenticated"
-            class="flex items-center justify-center h-full px-6"
-            data-testid="state-guest-error"
-          >
-            <div class="text-center max-w-md">
-              <div
-                class="w-12 h-12 mx-auto mb-4 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center"
-              >
-                <svg
-                  class="w-6 h-6 text-red-500"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-.833-2.694-.833-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z"
-                  />
-                </svg>
-              </div>
-              <h2 class="text-xl font-semibold txt-primary mb-2">
-                {{
-                  guestStore.guestChatDisabled
-                    ? $t('guest.disabledTitle')
-                    : guestStore.sessionExpired
-                      ? $t('guest.expiredTitle')
-                      : guestStore.rateLimited
-                        ? $t('guest.rateLimitedTitle')
-                        : $t('guest.errorTitle')
-                }}
-              </h2>
-              <p class="txt-secondary mb-4">
-                {{
-                  guestStore.guestChatDisabled
-                    ? $t('guest.disabledDescription')
-                    : guestStore.sessionExpired
-                      ? $t('guest.expiredDescription')
-                      : guestStore.rateLimited
-                        ? $t('guest.rateLimitedDescription')
-                        : $t('guest.errorDescription')
-                }}
-              </p>
-              <div class="flex gap-3 justify-center">
-                <!-- Retrying a disabled trial can never succeed. -->
-                <button
-                  v-if="!guestStore.guestChatDisabled"
-                  class="px-4 py-2 rounded-xl btn-brand text-sm font-medium"
-                  @click="guestStore.retryInit()"
-                >
-                  {{ $t('guest.retry') }}
-                </button>
-                <!-- Sign-in when a stranger cannot create an account. -->
-                <router-link
-                  :to="{ name: isSelfSignupOpen(configStore.auth) ? 'register' : 'login' }"
-                  class="px-4 py-2 rounded-lg border border-[var(--border)] txt-secondary text-sm font-medium hover:bg-[var(--bg-secondary)] transition-colors"
-                >
-                  {{
-                    isSelfSignupOpen(configStore.auth)
-                      ? $t('guest.createAccount')
-                      : $t('auth.signIn')
-                  }}
-                </router-link>
-              </div>
-            </div>
-          </div>
+          <ChatGuestError v-if="guestStore.initFailed && !authStore.isAuthenticated" />
 
-          <div
+          <ChatEmptyState
             v-else-if="
               historyStore.messages.length === 0 && !historyStore.isLoadingMessages && !liveStage
             "
-            class="flex flex-col items-center justify-center px-6 py-8 gap-6"
-            data-testid="state-empty"
-          >
-            <div class="text-center">
-              <div
-                v-if="incognitoStore.active"
-                class="w-12 h-12 mx-auto mb-3 rounded-full surface-chip flex items-center justify-center"
-              >
-                <Icon icon="mdi:incognito" class="w-6 h-6 txt-brand" aria-hidden="true" />
-              </div>
-              <h2 class="text-2xl font-semibold txt-primary mb-2 text-balance max-w-md mx-auto">
-                {{ emptyLandingTitle }}
-              </h2>
-              <p class="txt-secondary">
-                {{ emptyLandingHint }}
-              </p>
-            </div>
-
-            <!-- Speed config: the expanded mix card greets the user on every
-                 fresh chat and collapses into the round top-right button on
-                 the first tap, click, or keystroke elsewhere. -->
-            <div
-              v-if="showInlineMixPanel"
-              ref="inlineMixPanelEl"
-              class="w-full max-w-sm"
-              data-testid="section-model-mix-inline"
-            >
-              <ModelMixPanel @select="dismissInlineMixPanel" />
-            </div>
-
-            <AssistantStarterPrompts
-              v-if="pinnedAgentId && pinnedStarterPrompts.length > 0"
-              :prompts="pinnedStarterPrompts"
-              @pick="handleExamplePick"
-            />
-            <GettingStartedChecklist
-              v-if="authStore.isAuthenticated && !incognitoStore.active && !pinnedAgentId"
-            />
-            <SelfAwareEmptyHint v-if="showSelfAwareEmptyHint" @ask="handleExamplePick" />
-            <MarketingNews v-if="!authStore.isAuthenticated && configStore.marketingNews.enabled" />
-          </div>
+            :title="emptyLanding.title.value"
+            :hint="emptyLanding.hint.value"
+            :starter-prompts="pinnedAgentId ? pinnedStarterPrompts : []"
+            :show-checklist="authStore.isAuthenticated && !incognitoStore.active && !pinnedAgentId"
+            :show-self-aware-hint="showSelfAwareEmptyHint"
+            :show-marketing-news="!authStore.isAuthenticated && configStore.marketingNews.enabled"
+            @pick="handleExamplePick"
+          />
 
           <ChatMessageList
             :groups="groupedMessages"
             :live-rows="liveStageRows"
-            :approvals="approvalsByMessage"
+            :approvals="chatApprovals.byMessage"
             :run-chat-id="runChatId"
             :processing-status="processingStatus"
             :processing-metadata="processingMetadata"
@@ -227,26 +111,26 @@
             :call-active="liveStage !== null"
             :foreign-memory="sharedConversationLocked"
             :busy="isStreaming || runWorking"
-            @regenerate="handleRegenerate"
-            @again="handleAgain"
-            @select-version="selectMessageVersion"
-            @edit-message="editUserMessage"
+            @regenerate="rewrites.regenerate"
+            @again="rewrites.again"
+            @select-version="rewrites.selectVersion"
+            @edit-message="rewrites.editQuestion"
             @reattach-file="reattachMessageFile"
-            @retry="handleRetryMessage"
-            @retry-task="handleTaskRetry"
-            @followup-task="handleTaskFollowup"
-            @ask-user="answerAskUser"
+            @retry="rewrites.retry"
+            @retry-task="rewrites.retryStep"
+            @followup-task="rewrites.followUpStep"
+            @ask-user="rewrites.answerAskUser"
             @cancel-task="handleTaskCancel"
             @false-positive="answerFeedback.openFor"
-            @report="openReportModal"
-            @click-memory="handleClickMemory"
+            @report="messageReport.openFor"
+            @click-memory="memories.openOnMemoriesPage"
             @continue="handleContinueResponse"
             @look-deeper="handleLookDeeper"
-            @media-job-update="onMediaJobUpdate"
-            @media-job-completed="handleMediaJobCompleted"
-            @approval-approved="onChatApprovalApproved"
-            @approval-rejected="onChatApprovalRejected"
-            @approval-always-allow="onChatApprovalAlwaysAllow"
+            @media-job-update="mediaJobs.onUpdate"
+            @media-job-completed="mediaJobs.onCompleted"
+            @approval-approved="chatApprovals.approve"
+            @approval-rejected="chatApprovals.reject"
+            @approval-always-allow="chatApprovals.alwaysAllow"
           />
         </div>
       </div>
@@ -297,6 +181,7 @@
         :shared-via="chatsStore.conversationSource?.sharedVia ?? null"
         :access="sharedConversationAccess"
         :can-continue="chatsStore.conversationAccess === 'use'"
+        :busy="continuingSharedConversation"
         @continue="continueSharedConversation"
       />
       <!-- Read-only viewers of a shared chat get no composer, but still see
@@ -363,10 +248,10 @@
           "
           :quote="quoting.pendingQuote.value"
           :before-send="freeApiStartsOnSend ? freeApiStart.readyForSend : undefined"
-          @budget-blocked="showLimitOrPaywall"
-          @send="handleSendMessage"
+          @budget-blocked="gates.showLimitOrPaywall"
+          @send="chatSend.send"
           @stop="runWorking ? stopRun() : handleUserStop()"
-          @guest-feature-gate="handleGuestFeatureGate"
+          @guest-feature-gate="gates.openFeatureGate"
           @clear-quote="quoting.clearPendingQuote"
         >
           <!-- In incognito the shared chat stays selected: its files stay out of reach. -->
@@ -402,49 +287,17 @@
         </ChatInput>
       </div>
 
-      <ChatMemoryPill :visible="memoryToastVisible" :message="memoryToastMessage" />
+      <ChatMemoryPill :visible="memories.pillVisible" :message="memories.pillMessage" />
     </div>
 
-    <!-- Limit Reached Modal -->
-    <LimitReachedModal
-      :is-open="showLimitModal"
-      :limit-type="limitData?.limitType || 'lifetime'"
-      :action-type="limitData?.actionType || 'MESSAGES'"
-      :used="limitData?.used || 0"
-      :current-limit="limitData?.limit || 0"
-      :reset-time="limitData?.resetTime"
-      :user-level="limitData?.userLevel || 'NEW'"
-      :phone-verified="limitData?.phoneVerified || false"
-      :topup-available="limitData?.topupAvailable || false"
-      @close="closeLimitModal"
-      @upgrade="closeLimitModal"
-      @verify-phone="closeLimitModal"
-    />
-
-    <!-- Guest Signup Modal (fallback when there is no purchase channel) -->
-    <GuestSignupModal :is-open="showGuestSignupModal" @close="showGuestSignupModal = false" />
-
-    <!-- Upgrade paywall (trial spent, monthly allowance spent, daily reminder) -->
-    <SubscriptionPaywallModal
-      :is-open="isPaywallOpen"
-      :reason="paywallReason"
-      @close="closePaywall"
-      @unavailable="fallBackFromPaywall"
-    />
-
-    <!-- Guest hint popover (shown when a guest taps a restricted feature) -->
-    <GuestHintPopover
-      :is-open="featureGateOpen"
-      :feature-key="featureGateKey"
-      @close="featureGateOpen = false"
-    />
+    <ChatGateModals :gates="gates" />
 
     <!-- Memory Suggestion Toasts -->
     <MemoryToast
-      :memories="activeMemoryToasts"
-      @dismiss="handleMemoryToastClose"
-      @discard="handleMemoryDiscard"
-      @edit="handleMemoryEdit"
+      :memories="memories.suggestions"
+      @dismiss="memories.dismiss"
+      @discard="memories.discard"
+      @edit="memories.edit"
     />
 
     <FalsePositiveModal
@@ -466,11 +319,11 @@
     />
 
     <ReportContentModal
-      :is-open="reportModalOpen"
-      :is-submitting="reportSubmitting"
+      :is-open="messageReport.open"
+      :is-submitting="messageReport.submitting"
       :kind="sharedConversationAccess ? 'shared_content' : 'ai_output'"
-      @close="closeReportModal"
-      @submit="submitReport"
+      @close="messageReport.close"
+      @submit="messageReport.submit"
     />
 
     <ContradictionModal
@@ -486,19 +339,19 @@
 
     <!-- Memory Edit Dialog (opens in-place, stays in chat) -->
     <MemoryFormDialog
-      :is-open="isMemoryEditDialogOpen"
-      :memory="editingMemory"
-      :available-categories="availableMemoryCategories"
-      @close="closeMemoryEditDialog"
-      @save="handleMemoryEditSave"
-      @save-multiple="handleMemoryEasySave"
+      :is-open="memories.editDialogOpen"
+      :memory="memories.editingMemory"
+      :available-categories="memories.categories"
+      @close="memories.closeEdit"
+      @save="memories.saveEdit"
+      @save-multiple="memories.saveEasy"
     />
 
     <MemoryDeleteDialog
-      :is-open="isMemoryDeleteDialogOpen"
-      :memory="deletingMemory"
-      @close="closeMemoryDeleteDialog"
-      @confirm="confirmMemoryDelete"
+      :is-open="memories.deleteDialogOpen"
+      :memory="memories.deleting"
+      @close="memories.keep"
+      @confirm="memories.remove"
     />
   </MainLayout>
 </template>
@@ -509,23 +362,18 @@ import {
   reactive,
   computed,
   nextTick,
-  watch,
   onMounted,
   onBeforeUnmount,
   defineAsyncComponent,
 } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { useRouter } from 'vue-router'
 import MainLayout from '@/components/MainLayout.vue'
 import ChatInput from '@/components/ChatInput.vue'
 import ScrollToBottomButton from '@/components/chat/ScrollToBottomButton.vue'
 import ChatProjectPicker from '@/components/projects/ChatProjectPicker.vue'
 import ChatProjectPlusRow from '@/components/projects/ChatProjectPlusRow.vue'
 import ChatAccessErrorBanner from '@/components/ChatAccessErrorBanner.vue'
-import MarketingNews from '@/components/MarketingNews.vue'
-import AssistantStarterPrompts from '@/components/assistants/AssistantStarterPrompts.vue'
-import SelfAwareEmptyHint from '@/components/chat/SelfAwareEmptyHint.vue'
 import LiveVoiceStage from '@/components/chat/LiveVoiceStage.vue'
 import ConsumptionBar from '@/components/usage/ConsumptionBar.vue'
 import ConsumptionRing from '@/components/usage/ConsumptionRing.vue'
@@ -538,64 +386,36 @@ import { useFreeApiStartOnSend } from '@/composables/useFreeApiStartOnSend'
 import LocalAiDownloadCard from '@/components/setup/LocalAiDownloadCard.vue'
 import { useChatScroll } from '@/composables/useChatScroll'
 import { useMessageQuoting } from '@/composables/useMessageQuoting'
-import { useExtractedMemoryPoll } from '@/composables/useExtractedMemoryPoll'
-import {
-  openSourceMessage,
-  parseOpenMessageQuery,
-  parsePositiveQueryId,
-  type OpenMessageTarget,
-} from '@/composables/useScrollToMessage'
+import { useMessageFocus } from '@/composables/useMessageFocus'
+import { useActiveRunAttachment } from '@/composables/useActiveRunAttachment'
+import { useMessageMediaJobs } from '@/composables/useMessageMediaJobs'
+import { useTurnRewrites, useVersionLinks } from '@/composables/useTurnRewrites'
 import { useFirstRunSetup } from '@/composables/useFirstRunSetup'
-import LimitReachedModal from '@/components/common/LimitReachedModal.vue'
 import { useLiveStageChat } from '@/composables/useLiveStageChat'
 import { useLiveStageMedia } from '@/composables/useLiveStageMedia'
-import { useHistoryStore, type MediaJobInfo, type Message, type Part } from '@/stores/history'
+import { useHistoryStore, type Message } from '@/stores/history'
 import { useChatsStore } from '@/stores/chats'
-import { useChatRunsStore } from '@/stores/chatRuns'
-import { iamApi } from '@/services/api/iamApi'
-import { isIamSharingEnabled } from '@/composables/useIamFeature'
-import { canComposeChat, isSharedConversationLocked } from '@/utils/sharedConversationLock'
-import { chatGoneStatus, continueOutcomeAfterRecheck } from '@/utils/chatAccessError'
-import {
-  attachmentIdsForEdit,
-  shouldReloadTranscriptAfterVersionLink,
-} from '@/utils/editTranscript'
 import SharedConversationBanner from '@/components/iam/SharedConversationBanner.vue'
-import { useAiConfigStore } from '@/stores/aiConfig'
 import { useAuthStore } from '@/stores/auth'
 import { useMediaJobsStore } from '@/stores/mediaJobs'
 import ChatMessageList from '@/components/chat/ChatMessageList.vue'
-import { useApprovalsStore } from '@/stores/approvals'
-import { placeApprovals } from '@/utils/approvalPlacement'
-import { useRealtimeStore } from '@/stores/realtime'
 import { useChatRunView } from '@/composables/useChatRunView'
 import ConversationFilesBar from '@/components/chat/ConversationFilesBar.vue'
 import { useConversationFiles } from '@/composables/useConversationFiles'
 import { useConversationFilePreview } from '@/composables/useConversationFilePreview'
-import { isApprovalsEnabled } from '@/composables/useApprovalsFeature'
+import { useChatApprovals } from '@/composables/useChatApprovals'
+import { useMessageReport } from '@/composables/useMessageReport'
 import { useGuestStore } from '@/stores/guest'
 import { useConfigStore } from '@/stores/config'
-import { isSelfSignupOpen } from '@/utils/selfSignup'
 import { useUsageTaximeterStore } from '@/stores/usageTaximeter'
-import { useMemoriesStore } from '@/stores/userMemories'
-import { useFeedbackStore } from '@/stores/userFeedback'
 import { useIncognitoStore } from '@/stores/incognito'
 import { useResearchStore } from '@/stores/research'
-import { useSmartSearchStore } from '@/stores/smartSearch'
-import { isAgentsEnabled } from '@/composables/useAgentsFeature'
-import {
-  capturePinnedAgentForSend,
-  goToFreshChat,
-  shouldOpenFreshAssistantChat,
-  usePinnedAssistant,
-} from '@/composables/usePinnedAssistant'
-import { newChatOpening, openNewChat } from '@/composables/useNewChatOpening'
+import { usePinnedAssistantThread } from '@/composables/usePinnedAssistantThread'
+import { newChatOpening } from '@/composables/useNewChatOpening'
 import IncognitoToggle from '@/components/IncognitoToggle.vue'
 import { useIncognitoTab } from '@/composables/useIncognitoTab'
 import ModelMixControl from '@/components/chat/ModelMixControl.vue'
-import ModelMixPanel from '@/components/chat/ModelMixPanel.vue'
 import ServiceReadinessPill from '@/components/chat/ServiceReadinessPill.vue'
-import { useModelMixStore } from '@/stores/modelMix'
 import type { StreamUpdatePayload } from '@/types/chatStream'
 import {
   cloneTimelineModel,
@@ -604,93 +424,57 @@ import {
   ingestTimelineEvent,
   type TimelineState,
 } from '@/utils/processingTimeline'
-import { useLimitCheck, type LimitCheckResult } from '@/composables/useLimitCheck'
 import { useNotification } from '@/composables/useNotification'
-import { useChatMemoryEditing } from '@/composables/useChatMemoryEditing'
-import { requestComposerFocus } from '@/composables/useComposerTyping'
-import { chatApi } from '@/services/api'
+import { useChatMemories } from '@/composables/useChatMemories'
 import { conversationFilesApi } from '@/services/api/conversationFilesApi'
-import { prefetchSseToken } from '@/services/api/chatApi'
-import type { ModelOption } from '@/composables/useModelSelection'
-import { normalizeMediaUrl } from '@/utils/urlHelper'
-import { generatePartId } from '@/utils/mediaParts'
-import { buildUploadUrl, isAudioFileType } from '@/utils/mediaTypes'
-import { fileOnlyTurnMessages } from '@/utils/fileOnlyTurn'
-import { stripPastedBlocks } from '@/utils/pastedContent'
 import { groupMessagesByDay, lookDeeperInput } from '@/utils/chatTurns'
 import { shouldShowSelfAwareEmptyHint } from '@/utils/emptyLandingActions'
-import { pickEmptyGreetingKey } from '@/utils/emptyGreeting'
-import { claimOwnedChatForSend } from '@/utils/claimOwnedChatForSend'
-import GettingStartedChecklist from '@/components/chat/GettingStartedChecklist.vue'
-import { createSmoothStream } from '@/utils/smoothStream'
-import { createContinueStreamHandler } from '@/services/chat/stream/streamUpdateHandler'
+import { useChatSend } from '@/composables/useChatSend'
+import { useChatBoot } from '@/composables/useChatBoot'
+import { createChatHistoryLoads } from '@/composables/useChatHistoryLoads'
+import { useChatSwitch } from '@/composables/useChatSwitch'
+import { useSharedConversation } from '@/composables/useSharedConversation'
+import { useChatWindowEvents } from '@/composables/useChatWindowEvents'
 import { paintStreamedAnswer } from '@/services/chat/stream/streamedAnswer'
-import { isRecoverableStreamError } from '@/utils/streamError'
-import { httpClient } from '@/services/api/httpClient'
-import { pluginCommands } from '@/stores/commands'
-import { i18n } from '@/i18n'
-import {
-  applyMediaJobUpdateToMessage,
-  mapApiMessageRow,
-  parseContentWithThinking,
-  IN_PROGRESS_TURN_ID,
-} from '@/utils/messageMapper'
-import { chatErrorSuggestsOtherModel } from '@/utils/chatErrorDisplay'
-import type { UserMemory } from '@/services/api/userMemoriesApi'
 import MemoryToast from '@/components/MemoryToast.vue'
 import FalsePositiveModal from '@/components/feedback/FalsePositiveModal.vue'
 import ReportContentModal from '@/components/feedback/ReportContentModal.vue'
-import {
-  reportErrorKey,
-  submitContentReport,
-  type ReportReason,
-} from '@/services/api/moderationApi'
 import ContradictionModal from '@/components/feedback/ContradictionModal.vue'
 import { useAnswerFeedback } from '@/composables/useAnswerFeedback'
 import { stopSessionAudio, useStreamSession } from '@/composables/useStreamSession'
 import { useChatStreamTurn } from '@/composables/useChatStreamTurn'
-import {
-  endTurnLocally,
-  stopStreamingTurn,
-  type StopContext,
-} from '@/components/chat/chatStreamStop'
+import { useChatTurnControls } from '@/composables/useChatTurnControls'
 import MemoryFormDialog from '@/components/MemoryFormDialog.vue'
 import MemoryDeleteDialog from '@/components/memories/MemoryDeleteDialog.vue'
-import { useMemoryDeleteQueue } from '@/composables/useMemoryDeleteQueue'
 import PromoTipBanner from '@/components/PromoTipBanner.vue'
 import ChatComposerBanner from '@/components/chat/ChatComposerBanner.vue'
 import ChatMemoryPill from '@/components/chat/ChatMemoryPill.vue'
-import GuestSignupModal from '@/components/guest/GuestSignupModal.vue'
-import GuestHintPopover from '@/components/guest/GuestHintPopover.vue'
-import SubscriptionPaywallModal from '@/components/subscription/SubscriptionPaywallModal.vue'
-import { paywallReasonForLimit, usePaywallPrompt } from '@/composables/usePaywallPrompt'
+import ChatDropOverlay from '@/components/chat/ChatDropOverlay.vue'
+import ChatEmptyState from '@/components/chat/ChatEmptyState.vue'
+import ChatGuestError from '@/components/chat/ChatGuestError.vue'
+import { useEmptyLanding } from '@/composables/useEmptyLanding'
+import { useFileDrop } from '@/composables/useFileDrop'
+import ChatGateModals from '@/components/chat/ChatGateModals.vue'
+import { useChatGates } from '@/composables/useChatGates'
 import { hasPendingIapRedemption } from '@/services/nativeIap'
-import { isNativeApp } from '@/services/api/nativeRuntime'
-import {
-  consumePendingShortcut,
-  onShortcutAction,
-  type ShortcutActionName,
-} from '@/services/api/nativeShortcuts'
-import { captureNativePhoto, isNativeCameraAvailable } from '@/services/api/nativeCamera'
+import { useNativeShortcuts } from '@/composables/useNativeShortcuts'
+import { useComposerQueryHandoff, useSearchAskHandoff } from '@/composables/useComposerHandoff'
 import { usePromoTips } from '@/composables/usePromoTips'
 import { useDateFormat } from '@/composables/useDateFormat'
 
 const { t, locale } = useI18n()
-const route = useRoute()
 const router = useRouter()
-const { showLimitModal, limitData, checkAndShowLimit, closeLimitModal } = useLimitCheck()
-const { isPaywallOpen, paywallReason, shouldRemind, openPaywall, closePaywall } = usePaywallPrompt()
-const {
-  error: showErrorToast,
-  success: showSuccessToast,
-  warning: notifyWarning,
-  info: notifyInfo,
-} = useNotification()
-const smartSearchStore = useSmartSearchStore()
+const { error: showErrorToast, success: showSuccessToast } = useNotification()
 const { goToProviderSetup } = useFirstRunSetup()
 
 const chatContainer = ref<HTMLElement | null>(null)
 const chatInputRef = ref<InstanceType<typeof ChatInput> | null>(null)
+// Only a chat with a composer takes dropped files: a read-only shared chat
+// or the provider setup shows no overlay, so a drop is never silently lost.
+const fileDrop = useFileDrop(
+  (files) => chatInputRef.value?.uploadFiles(files),
+  () => chatInputRef.value !== null
+)
 const { files: conversationFiles, dismiss: dismissConversationFile } = useConversationFiles()
 const {
   conversationPreview,
@@ -728,281 +512,69 @@ const {
   beforeFocusScroll,
   afterFocusScroll,
 } = useChatScroll(chatContainer)
-const isDragging = ref(false)
-const dragCounter = ref(0)
 const historyStore = useHistoryStore()
 const chatsStore = useChatsStore()
 const runView = useChatRunView()
 const { working: runWorking, stopping: runStopping, stop: stopRun } = runView
-const chatRunsStore = useChatRunsStore()
-const sharedConversationLocked = computed(() =>
-  isSharedConversationLocked(chatsStore.conversationAccess, incognitoStore.active)
-)
-const sharedConversationAccess = computed(() =>
-  chatsStore.conversationAccess === 'read' || chatsStore.conversationAccess === 'use'
-    ? chatsStore.conversationAccess
-    : null
-)
-const sharedConversationOwnerName = computed(
-  () => chatsStore.conversationSource?.owner?.name?.trim() || null
-)
+const {
+  locked: sharedConversationLocked,
+  access: sharedConversationAccess,
+  ownerName: sharedConversationOwnerName,
+  canCompose: canComposeSharedChat,
+  retrying: retryingConversationAccess,
+  retry: retryConversationAccess,
+  continuing: continuingSharedConversation,
+  continueAsCopy: continueSharedConversation,
+} = useSharedConversation(() => isGuestMode.value)
 const projectPicker = ref<InstanceType<typeof ChatProjectPicker> | null>(null)
 /** Own chats of a signed-in person, outside incognito; the server checks ownership again. */
 const projectPickerEnabled = computed(
   () => authStore.isAuthenticated && !incognitoStore.active && canComposeSharedChat.value
 )
 
-const canComposeSharedChat = computed(() =>
-  canComposeChat({
-    guest: isGuestMode.value,
-    incognito: incognitoStore.active,
-    access: chatsStore.conversationAccess,
-    sharingEnabled: isIamSharingEnabled(),
-    chatOpen: chatsStore.activeChatId != null,
-  })
-)
-// Owner-only writes (Again, Retry, Stop, task-plan controls). Unresolved
-// access stays null while the lookup is in flight or has failed, so it must
-// not count as owner — same rule as the composer.
+// Owner-only writes follow the composer's rule (see useSharedConversation).
 const canRewriteConversation = canComposeSharedChat
 
-const retryingConversationAccess = ref(false)
-const retryConversationAccess = async () => {
-  if (retryingConversationAccess.value) return
-  retryingConversationAccess.value = true
-  try {
-    await chatsStore.retryConversationAccess()
-  } finally {
-    retryingConversationAccess.value = false
-  }
-}
-
-const continueSharedConversation = async () => {
-  const id = chatsStore.activeChatId
-  if (!id) return
-  try {
-    const copy = await iamApi.continueChat(id)
-    chatsStore.setActiveChat(copy.id)
-    await chatsStore.loadChats()
-    await chatsStore.loadConversationAccess(copy.id)
-  } catch (error) {
-    if (chatGoneStatus(error)) {
-      await chatsStore.loadConversationAccess(id)
-      const outcome = continueOutcomeAfterRecheck(
-        chatsStore.activeChatId === id,
-        chatsStore.conversationAccess
-      )
-      if (outcome === 'released') return
-      if (outcome === 'read-only') {
-        showErrorToast(t('iam.continueNeedsUse'))
-        return
-      }
-    }
-    showErrorToast(t('iam.continueFailed'))
-  }
-}
-const aiConfigStore = useAiConfigStore()
 const authStore = useAuthStore()
 const mediaJobsStore = useMediaJobsStore()
-const approvalsStore = useApprovalsStore()
-const realtimeStore = useRealtimeStore()
 const guestStore = useGuestStore()
 
-const chatPendingApprovals = computed(() =>
-  approvalsStore.pending.filter(
-    (row) => row.requestedBy.kind === 'chat' && row.requestedBy.chatId === chatsStore.activeChatId
-  )
-)
-
-/** Each pending approval of this chat, keyed by the answer bubble it sits in. */
-const approvalsByMessage = computed(() =>
-  placeApprovals(historyStore.messages, chatPendingApprovals.value)
-)
-
-async function onChatApprovalApproved(id: number): Promise<void> {
-  try {
-    await approvalsStore.approve(id)
-    showSuccessToast(t('approvals.approvedToast'))
-    void settleChatApproval(id)
-  } catch {
-    showErrorToast(t('approvals.decideFailed'))
-  }
-}
-
-async function onChatApprovalRejected(id: number, reason: string): Promise<void> {
-  try {
-    await approvalsStore.reject(id, reason)
-    showSuccessToast(t('approvals.rejectedToast'))
-    void settleChatApproval(id)
-  } catch {
-    showErrorToast(t('approvals.decideFailed'))
-  }
-}
-
-async function onChatApprovalAlwaysAllow(id: number): Promise<void> {
-  try {
-    await approvalsStore.approve(id, true)
-    showSuccessToast(t('approvals.approvedToast'))
-    void settleChatApproval(id)
-  } catch {
-    showErrorToast(t('approvals.decideFailed'))
-  }
-}
-
-/**
- * Q1: the decided approval continues this thread. Only a healthy socket can be
- * trusted to deliver the `approval.chat_continued` event: while realtime is
- * connecting, reconnecting, or never connected, the event may be missed, so
- * fall back to waiting for the worker outcome, then reload once — the reload
- * is cheap and idempotent either way.
- */
-async function settleChatApproval(id: number): Promise<void> {
-  if (isViewUnmounted) {
-    return
-  }
-  if (realtimeStore.state === 'connected') {
-    return // the approval.chat_continued event reloads the thread
-  }
-  const chatId = chatsStore.activeChatId
-  if (chatId == null) {
-    return
-  }
-  await approvalsStore.waitForOutcome(id)
-  if (isViewUnmounted) {
-    return
-  }
-  await historyStore.loadMessages(chatId)
-}
-
-// Q1: a decided chat approval appends a follow-up message to the thread —
-// from this card or from the Approvals inbox (J-TL-2). Reload the open chat
-// when its thread continued elsewhere.
-const stopContinuationListen = approvalsStore.onChatContinued((continuation) => {
-  if (isViewUnmounted) {
-    return
-  }
-  if (continuation.chatId !== chatsStore.activeChatId) {
-    return
-  }
-  void historyStore.loadMessages(continuation.chatId)
-})
-
-function ingestApprovalRequired(data: StreamUpdatePayload): void {
-  if (!isApprovalsEnabled()) {
-    return
-  }
-  if (data.status !== 'task_update' || data.metadata?.state !== 'waiting_approval') {
-    return
-  }
-  const approvalId = data.metadata.approval_id
-  if (typeof approvalId !== 'number' || approvalId < 1) {
-    return
-  }
-  const rawClass = data.metadata.side_effect
-  const sideEffect =
-    rawClass === 'read' || rawClass === 'write' || rawClass === 'destructive' ? rawClass : 'read'
-  approvalsStore.addFromStream({
-    id: approvalId,
-    tool: typeof data.metadata.tool === 'string' ? data.metadata.tool : '',
-    preview: typeof data.metadata.preview === 'string' ? data.metadata.preview : '',
-    status: 'pending',
-    expiresAt: typeof data.metadata.expires_at === 'number' ? data.metadata.expires_at : 0,
-    created: Math.floor(Date.now() / 1000),
-    requestedBy: {
-      kind: 'chat',
-      chatId: chatsStore.activeChatId,
-      messageId: data.messageId ?? null,
-    },
-    sideEffect,
-    canAlwaysAllow: sideEffect === 'write',
-    canDecide: true,
-  })
-  void approvalsStore.load('pending')
-}
+const chatApprovals = reactive(useChatApprovals())
 const configStore = useConfigStore()
 const usageTaximeterStore = useUsageTaximeterStore()
-const memoriesStore = useMemoriesStore()
-const feedbackStore = useFeedbackStore()
 const incognitoStore = useIncognitoStore()
 const incognitoTab = useIncognitoTab()
 const researchStore = useResearchStore()
+const historyLoads = createChatHistoryLoads()
 const {
   agentId: pinnedAgentId,
-  queryAgentId,
   name: pinnedAssistantName,
   starterPrompts: pinnedStarterPrompts,
-} = usePinnedAssistant()
+  threadReady: assistantThreadReady,
+  isBootstrapped: assistantChatBootstrapped,
+  markBootstrapped: markAssistantChatBootstrapped,
+  stop: stopPinnedAssistant,
+  openFreshThreadIfNeeded: openFreshAssistantChatIfNeeded,
+  captureOutgoingAgentId,
+  outgoingAgentId,
+} = usePinnedAssistantThread(historyLoads.skip)
 
-function stopPinnedAssistant(): Promise<void> {
-  // A thread that already names the assistant keeps that pin on its messages.
-  // Leave it for an empty chat first, then drop the address pin, so the next
-  // message goes to the default model.
-  return openNewChat(async () => {
-    await chatsStore.findOrCreateEmptyChat()
-    await goToFreshChat(router, route)
-  })
-}
+const loadedChat = historyLoads.loadedChat
 
-// Start chat (?agentId=) may still be leaving the previous thread. Send stays
-// off until that empty chat is the one on screen, so the first message cannot
-// land in the last conversation.
-const assistantThreadReady = ref(queryAgentId.value == null || !isAgentsEnabled())
-let assistantChatBootstrapped = assistantThreadReady.value
-let suppressNextChatHistoryLoad = false
-let suppressBottomScrollForFocus = false
-let historyLoadedChatId: number | null = null
-// The history load the activeChatId watcher has in flight. The boot path joins
-// it instead of starting a second load for the same chat: a second load makes
-// the first response stale, so the spinner waits for the slower request.
-let watcherHistoryLoad: { chatId: number; done: Promise<void> } | null = null
-// False until the mount has settled the first chat selection.
-let chatBootSettled = false
-let messageFocusGeneration = 0
-let messageFocusQueue: Promise<void> = Promise.resolve()
-const messageFocusIdleStops = new Set<() => void>()
-
-// A chat load that began before a message focus was requested must not pull
-// the view back to the bottom once that focus has already scrolled.
-function bottomScrollYieldsToFocus(focusAtStart: number): boolean {
-  return suppressBottomScrollForFocus || messageFocusGeneration !== focusAtStart
-}
-
-async function openFreshAssistantChatIfNeeded(): Promise<void> {
-  if (!queryAgentId.value || !isAgentsEnabled() || !authStore.isAuthenticated) {
-    assistantThreadReady.value = true
-    return
-  }
-  if (!shouldOpenFreshAssistantChat(queryAgentId.value, historyStore.messages)) {
-    assistantThreadReady.value = true
-    return
-  }
-  assistantThreadReady.value = false
-  const previousChatId = chatsStore.activeChatId
-  suppressNextChatHistoryLoad = true
-  try {
-    const chat = await chatsStore.findOrCreateEmptyChat()
-    const chatId = chat?.id ?? chatsStore.activeChatId
-    if (chatId && chatId !== previousChatId) {
-      await historyStore.loadMessages(chatId)
+const messageFocus = useMessageFocus({
+  container: chatContainer,
+  historyLoad: historyLoads.skip,
+  loadedChat,
+  onHistoryLoaded: () => {
+    void activeRun.resumeIfAny()
+    if (usageTaximeterStore.active) {
+      usageTaximeterStore.seedFromHistory(historyStore.messages)
     }
-  } finally {
-    if (chatsStore.activeChatId === previousChatId) {
-      suppressNextChatHistoryLoad = false
-    }
-    assistantThreadReady.value = true
-  }
-}
-
-function captureOutgoingAgentId(): number | null {
-  return capturePinnedAgentForSend(isAgentsEnabled(), queryAgentId.value, historyStore.messages)
-}
-
-function outgoingAgentId(explicit?: number | null): number | undefined {
-  if (explicit && explicit > 0) {
-    return explicit
-  }
-  return captureOutgoingAgentId() ?? undefined
-}
+  },
+  beforeScroll: beforeFocusScroll,
+  afterScroll: afterFocusScroll,
+  isUnmounted: () => isViewUnmounted,
+})
 
 const promoTips = usePromoTips()
 const { getDateLabel } = useDateFormat()
@@ -1022,78 +594,10 @@ const showPendingPurchaseBanner = computed(
     pendingPurchaseAtSetup && !pendingPurchaseBannerDismissed.value && !authStore.isAuthenticated
 )
 
-// Chosen once per visit. A refresh picks again; later store updates must not
-// swap the heading while the person is looking at the empty chat.
-const emptyGreetingKey = pickEmptyGreetingKey(Math.random())
-
-const emptyLandingTitle = computed(() => {
-  if (incognitoStore.active) {
-    return t('incognito.emptyTitle')
-  }
-  if (pinnedAgentId.value && pinnedAssistantName.value) {
-    return pinnedAssistantName.value
-  }
-  return t(`companionLinks.greetings.${emptyGreetingKey}`)
-})
-const emptyLandingHint = computed(() => {
-  if (incognitoStore.active) {
-    return t('incognito.emptyHint')
-  }
-  if (pinnedAgentId.value && pinnedAssistantName.value) {
-    return t('assistants.emptyHint', { name: pinnedAssistantName.value })
-  }
-  return t('chatInput.placeholder')
-})
-const showGuestSignupModal = ref(false)
-const featureGateOpen = ref(false)
-const featureGateKey = ref('general')
-
-/** The block that opened the paywall, kept so the fallback modal can show it. */
-const blockedLimit = ref<LimitCheckResult | null>(null)
-
-/**
- * A blocked message either opens the upgrade paywall or the plain informational
- * limit modal — `paywallReasonForLimit` owns which block deserves which.
- */
-function showLimitOrPaywall(result: LimitCheckResult): void {
-  blockedLimit.value = result
-  const reason = paywallReasonForLimit(result)
-
-  if (reason && openPaywall(reason)) {
-    return
-  }
-  checkAndShowLimit(result)
-}
-
-/**
- * The paywall has nothing to sell (catalogue unreachable, or every tier above
- * this user deactivated). Hand the user back to the modal the paywall replaced
- * so a blocked message still explains itself; a mere reminder just goes away.
- */
-function fallBackFromPaywall(): void {
-  const reason = paywallReason.value
-  closePaywall()
-
-  if ('guest_limit' === reason) {
-    showGuestSignupModal.value = true
-    return
-  }
-  if ('reminder' === reason) return
-  if (blockedLimit.value) checkAndShowLimit(blockedLimit.value)
-}
-
-/**
- * Opportunistic upgrade reminder, throttled to once a day by
- * `usePaywallPrompt`. Skipped in a brand-new session so nothing pops up right
- * after onboarding — the user has to have sent something first.
- */
-function maybeRemindAboutUpgrade(): void {
-  const hasUsedTheApp = authStore.isAuthenticated
-    ? historyStore.messages.length > 0
-    : guestStore.messageCount > 0
-  if (!hasUsedTheApp || !shouldRemind()) return
-  openPaywall('reminder')
-}
+const emptyLanding = useEmptyLanding(pinnedAgentId, pinnedAssistantName)
+const gates = useChatGates(() =>
+  authStore.isAuthenticated ? historyStore.messages.length > 0 : guestStore.messageCount > 0
+)
 
 // Empty landing: no messages, not loading, and not the guest-error state.
 // Keeps the welcome content vertically centered while the composer remains
@@ -1146,171 +650,15 @@ const showSelfAwareEmptyHint = computed(() =>
   shouldShowSelfAwareEmptyHint(emptyLandingActions.value)
 )
 
-// --- Speed config (model mixes) -------------------------------------------
-// The expanded card shows on every fresh, non-incognito chat until the user
-// interacts anywhere (tap, click, or typing); it then collapses into the
-// round ModelMixControl button next to the incognito toggle. The store flag
-// keeps that button hidden while the card is up, on desktop AND mobile.
-const modelMixStore = useModelMixStore()
-const mixPanelDismissed = ref(false)
-const inlineMixPanelEl = ref<HTMLElement | null>(null)
-
-const showInlineMixPanel = computed(() => false)
-
-watch(showInlineMixPanel, (visible) => {
-  modelMixStore.inlinePanelVisible = visible
-})
-
-const dismissInlineMixPanel = () => {
-  mixPanelDismissed.value = true
-}
-
-// A fresh chat gets the card back.
-watch(
-  () => chatsStore.activeChatId,
-  (chatId) => {
-    mixPanelDismissed.value = false
-    if (chatId) {
-      void chatsStore.loadConversationAccess(chatId)
-    } else {
-      chatsStore.resolveConversationAccessAsOwn()
-    }
-  },
-  { immediate: true }
-)
-
-// "Once tapped, clicked or text is entered, the popup closes": any pointer
-// press outside the card and any keystroke (the composer is focused on load,
-// so typing lands there) collapse it.
-const collapseMixPanelOnPointer = (event: PointerEvent) => {
-  if (!showInlineMixPanel.value) return
-  if (inlineMixPanelEl.value?.contains(event.target as Node)) return
-  dismissInlineMixPanel()
-}
-
-const collapseMixPanelOnKeydown = () => {
-  if (!showInlineMixPanel.value) return
-  dismissInlineMixPanel()
-}
-
-onMounted(() => {
-  modelMixStore.inlinePanelVisible = showInlineMixPanel.value
-  document.addEventListener('pointerdown', collapseMixPanelOnPointer)
-  document.addEventListener('keydown', collapseMixPanelOnKeydown)
-})
-
-onBeforeUnmount(() => {
-  modelMixStore.inlinePanelVisible = false
-  document.removeEventListener('pointerdown', collapseMixPanelOnPointer)
-  document.removeEventListener('keydown', collapseMixPanelOnKeydown)
-})
-
-function handleGuestFeatureGate(key: string) {
-  featureGateKey.value = key
-  featureGateOpen.value = true
-}
-
 // MOBILE-APP SEAM: iOS App Shortcuts land here after the native bootstrap
 // pulls (cold start) or pushes (warm start) the pending action. `open` is a
 // no-op — the app is already visible. Photos are attached, never auto-sent.
-let stopShortcutListen: (() => void) | null = null
-const handledShortcutTokens = new Set<string>()
-// The composer is `v-if`-gated behind provider setup, so a shortcut can arrive
-// before it exists. The action is parked here and run by the watcher below
-// once the composer is mounted, instead of polling for the ref: dictation and
-// the camera are useless without an input to hand their result to, and a
-// captured photo with nowhere to go would be silently discarded.
-const queuedShortcut = ref<Exclude<ShortcutActionName, 'open'> | null>(null)
+useNativeShortcuts(chatInputRef, {
+  active: () => isGuestMode.value,
+  gate: gates.openFeatureGate,
+})
 
-async function runNativeShortcut(
-  input: InstanceType<typeof ChatInput>,
-  action: Exclude<ShortcutActionName, 'open'>
-): Promise<void> {
-  if ('dictate' === action) {
-    await input.startDictation()
-    return
-  }
-  if (isGuestMode.value) {
-    handleGuestFeatureGate('attach')
-    return
-  }
-  if (!isNativeCameraAvailable()) {
-    showErrorToast(t('chatInput.cameraUnavailable'))
-    return
-  }
-  const file = await captureNativePhoto()
-  if (file) {
-    await chatInputRef.value?.uploadFiles([file])
-  }
-}
-
-function handleNativeShortcut(action: ShortcutActionName, token: string): void {
-  if (token && handledShortcutTokens.has(token)) {
-    return
-  }
-  if (token) {
-    handledShortcutTokens.add(token)
-  }
-  if ('open' !== action) {
-    queuedShortcut.value = action
-  }
-}
-
-watch(
-  [chatInputRef, queuedShortcut],
-  ([input, action]) => {
-    if (!input || !action) {
-      return
-    }
-    queuedShortcut.value = null
-    void runNativeShortcut(input, action)
-  },
-  { flush: 'post' }
-)
-
-const isSummarizeToolQuery = (tool: unknown): boolean =>
-  tool === 'summarize' || (Array.isArray(tool) && tool.includes('summarize'))
-
-watch(
-  [chatInputRef, () => route.query.tool],
-  ([input, tool]) => {
-    if (!input || !isSummarizeToolQuery(tool)) {
-      return
-    }
-    input.armSummarize()
-    const nextQuery = { ...route.query }
-    delete nextQuery.tool
-    void router.replace({ path: route.path, query: nextQuery })
-  },
-  { flush: 'post' }
-)
-
-// Smart Search fills the composer via `?prefill=` (slash commands). A URL
-// can only ever produce a draft. Sending ("Ask in chat") comes solely from
-// the in-memory store intent, so a crafted link cannot send on someone's
-// behalf.
-let deliveringSearchPrefill = false
-let deliveringSearchAsk = false
-
-watch(
-  [chatInputRef, () => route.query.prefill],
-  async ([input, prefill]) => {
-    if (deliveringSearchPrefill || !input || typeof prefill !== 'string' || prefill === '') {
-      return
-    }
-    deliveringSearchPrefill = true
-    try {
-      const nextQuery = { ...route.query }
-      delete nextQuery.prefill
-      delete nextQuery.send
-      await router.replace({ path: route.path, query: nextQuery })
-      chatInputRef.value?.setInputText(prefill)
-    } finally {
-      deliveringSearchPrefill = false
-    }
-  },
-  { flush: 'post' }
-)
+useComposerQueryHandoff(chatInputRef)
 
 /** Opens the thread the question goes to. Returns false when there is none. */
 async function openThreadForSearchAsk(): Promise<boolean> {
@@ -1323,11 +671,11 @@ async function openThreadForSearchAsk(): Promise<boolean> {
   const previousChatId = chatsStore.activeChatId
   // The chat-id watcher reloads history and would replace an optimistic
   // user message. Skip that reload, load the empty thread ourselves, then send.
-  suppressNextChatHistoryLoad = true
+  historyLoads.skip.skipNext()
   const chat = await chatsStore.findOrCreateEmptyChat()
   await nextTick()
   if (!chat || chat.id === previousChatId) {
-    suppressNextChatHistoryLoad = false
+    historyLoads.skip.release()
   }
   if (!chat) {
     return false
@@ -1336,56 +684,7 @@ async function openThreadForSearchAsk(): Promise<boolean> {
   return true
 }
 
-async function deliverSearchAsk(text: string): Promise<void> {
-  if (text.startsWith('/')) {
-    chatInputRef.value?.setInputText(text)
-    notifyWarning(t('search.palette.ask.commandDraft'))
-    return
-  }
-  if (!(await openThreadForSearchAsk())) {
-    chatInputRef.value?.setInputText(text)
-    notifyWarning(t('search.palette.ask.notSent'))
-    return
-  }
-  const sent = (await chatInputRef.value?.submitText(text)) ?? false
-  if (!sent) {
-    notifyWarning(t('search.palette.ask.notSent'))
-  }
-}
-
-watch(
-  [chatInputRef, () => smartSearchStore.pendingAsk],
-  async ([input, pending]) => {
-    if (deliveringSearchAsk || !input || !pending) {
-      return
-    }
-    const text = smartSearchStore.takePendingAsk()
-    if (!text) {
-      return
-    }
-    deliveringSearchAsk = true
-    try {
-      await deliverSearchAsk(text)
-    } finally {
-      deliveringSearchAsk = false
-    }
-  },
-  { flush: 'post' }
-)
-
-function initChatShortcuts(): void {
-  if (!isNativeApp()) {
-    return
-  }
-  stopShortcutListen = onShortcutAction((payload) => {
-    handleNativeShortcut(payload.action, payload.token)
-  })
-  void consumePendingShortcut().then((pending) => {
-    if (pending) {
-      handleNativeShortcut(pending.action, pending.token)
-    }
-  })
-}
+useSearchAskHandoff(chatInputRef, openThreadForSearchAsk)
 
 function handleExamplePick(prompt: string) {
   chatInputRef.value?.submitText(prompt)
@@ -1399,12 +698,25 @@ const handlePromoAction = (route: string) => {
 // The turn this view streams: what Stop cancels, the spoken reply, the status line.
 const streamSession = useStreamSession()
 const { isAudioStreaming, processingStatus, processingMetadata } = streamSession
-// Run this view is already re-attached to, so a repeated history load (the 2s
-// in-progress poll, a chat switch back and forth) cannot open a second
-// connection and render the same answer twice.
-let attachedRunId: string | null = null
-// Chat currently marked as "still answering" in the sidebar by this view.
-let generatingChatId: number | null = null
+// The server-side run this view follows: re-attach after a reload, the
+// sidebar's "still answering" mark, detach on leaving.
+const activeRun = useActiveRunAttachment({
+  isGuest: () => isGuestMode.value,
+  isStreaming: () => isStreaming.value,
+  streamChatId: () => streamSession.chatId,
+  runChatId: () => runChatId.value,
+  finishLocally: () => finishStreamingTurnLocally(),
+  attach: (run) => streamAIResponse('', { attach: run }),
+})
+const mediaJobs = useMessageMediaJobs()
+// Asking a turn again, editing its question, picking a version.
+const versionLinks = useVersionLinks()
+const rewrites = useTurnRewrites({
+  canRewrite: () => canRewriteConversation.value,
+  isGuest: () => isGuestMode.value,
+  stream: (text, options) => streamAIResponse(text, options),
+  stopAudio: () => stopSessionAudio(streamSession),
+})
 
 // Ordered record of the running turn's pipeline steps. `processingStatus`
 // above keeps only the latest phase; this keeps all of them so the bubble can
@@ -1420,43 +732,13 @@ const ingestTimeline = (data: StreamUpdatePayload) => {
   message.processingModel = cloneTimelineModel(processingTimeline.value.model)
 }
 
-const {
-  isOpen: isMemoryDeleteDialogOpen,
-  current: deletingMemory,
-  ask: openMemoryDeleteDialog,
-  keep: closeMemoryDeleteDialog,
-  remove: confirmMemoryDelete,
-} = useMemoryDeleteQueue((id) => memoriesStore.removeMemory(id))
-// Memory suggestion toasts
-const activeMemoryToasts = ref<Array<UserMemory & { toastId: number }>>([])
-let memoryToastIdCounter = 0
-
-// Phase 3e: non-blocking pill that surfaces when backgrounded memory
-// extraction (Phase 2) completes after the assistant message has already
-// landed. Lives outside the bubble so it can never push content around.
-const { memoryToastVisible, memoryToastMessage, scheduleMemoryPoll } =
-  useExtractedMemoryPoll(openMemoryDeleteDialog)
+const memories = reactive(useChatMemories())
 
 // Report an answer: feedback on the AI in your own chat, a report against
 // the content in a chat someone shared with you. The server decides which.
-const reportModalOpen = ref(false)
-const reportSubmitting = ref(false)
-const reportMessageId = ref<number | null>(null)
+const messageReport = reactive(useMessageReport())
 
 const answerFeedback = reactive(useAnswerFeedback(() => historyStore.messages))
-
-const {
-  isMemoryEditDialogOpen,
-  editingMemory,
-  availableMemoryCategories,
-  handleMemoryEdit,
-  closeMemoryEditDialog,
-  handleMemoryEditSave,
-  handleMemoryEasySave,
-} = useChatMemoryEditing((toastId) => {
-  const index = activeMemoryToasts.value.findIndex((memory) => memory.toastId === toastId)
-  if (index !== -1) activeMemoryToasts.value.splice(index, 1)
-})
 
 // Use mock data in development or when API is not available
 const useMockData = import.meta.env.VITE_USE_MOCK_DATA === 'true' || false
@@ -1465,511 +747,41 @@ const isStreaming = computed(() => {
   return historyStore.messages.some((m) => m.isStreaming === true) || isAudioStreaming.value
 })
 
-/**
- * Memories and feedbacks load in the background (not awaited): the Memories
- * button stays disabled until they are there, and the feedbacks render the
- * message badges.
- */
-function loadBadgesInBackground(): void {
-  memoriesStore.fetchMemories().catch((err) => {
-    console.warn('⚠️ Failed to load memories in background:', err)
-  })
-  feedbackStore.fetchFeedbacks({ silent: true }).catch((err) => {
-    console.warn('⚠️ Failed to load feedbacks in background:', err)
-  })
-}
-
-// Init on mount
-onMounted(async () => {
-  initChatShortcuts()
-  // Subscribe to the per-user realtime channel so finished renders resolve
-  // their banner instantly (push primary). No-op for guests / when realtime is
-  // disabled; the 25s banner poll remains the fallback.
-  void mediaJobsStore.subscribe(authStore.user?.id)
-  if (isApprovalsEnabled()) {
-    void approvalsStore.subscribe(authStore.user?.id)
-    if (authStore.isAuthenticated) {
-      void approvalsStore.load('pending')
-    }
-  }
-  // Hydrate the global Jobs tray with any renders already running across chats.
-  if (authStore.isAuthenticated) {
-    void mediaJobsStore.loadActive()
-  }
-
-  if (!authStore.isAuthenticated) {
-    await guestStore.initSession()
-    if (isViewUnmounted) return
-
-    if (guestStore.chatId) {
-      const rawMessages = await guestStore.loadMessages()
-      if (isViewUnmounted) return
-      if (rawMessages.length > 0) {
-        historyStore.clear()
-        // Use the SAME row mapper as the authenticated reload path (issue
-        // #1070) so guests keep full parity: task-plan cards and generated
-        // media (video/image/audio) survive a reload instead of collapsing to
-        // the plain answer text.
-        const loaded: Message[] = rawMessages.map((m) => mapApiMessageRow(m))
-        historyStore.messages.push(...loaded)
-        await nextTick()
-        if (isViewUnmounted) return
-        scrollToBottom()
-      }
-
-      // A turn that was still generating when the guest reloaded keeps writing
-      // into a fresh bubble instead of being lost.
-      void resumeActiveRunIfAny()
-    }
-
-    if (isViewUnmounted) return
-    const restricted = route.query.restricted as string | undefined
-    if (restricted) {
-      featureGateKey.value = restricted
-      featureGateOpen.value = true
-      router.replace({ query: {} })
-    }
-
-    if (isViewUnmounted) return
-    requestComposerFocus()
-
-    if (isViewUnmounted) return
-    window.addEventListener('open-memory-dialog', handleOpenMemoryDialogEvent)
-    window.addEventListener('open-feedback-dialog', handleOpenFeedbackDialogEvent)
-    window.addEventListener('open-first-run-setup', handleOpenFirstRunSetupEvent)
-    window.addEventListener('open-message-reference', handleOpenMessageReferenceEvent)
-    maybeRemindAboutUpgrade()
-    assistantThreadReady.value = true
-    assistantChatBootstrapped = true
-    return
-  }
-
-  // The chat list needs nothing from the model catalog, so both requests go out
-  // together. Awaiting the catalog first put the list — and behind it the first
-  // chat and the composer — one extra round trip away from the user for no
-  // reason; on a slow backend that cost several seconds of staring at an empty
-  // chat.
-  const chatsLoaded = chatsStore.loadChats()
-
-  // Models config is needed for Again functionality
-  const modelsLoaded = Promise.all([aiConfigStore.loadModels(), aiConfigStore.loadDefaults()])
-
-  loadBadgesInBackground()
-
-  await Promise.all([chatsLoaded, modelsLoaded])
-  // The user may already have left the chat. route.query would then be the
-  // page they are on, and router.replace would rewrite it. The same leftover
-  // boot is what warns that the composer ref is gone.
-  if (isViewUnmounted) return
-  // A reload of an incognito tab brings its chat back while the server keeps it.
-  await incognitoTab.restore()
-  if (isViewUnmounted) return
-
-  // Deep link: /?chat=<id> opens that thread (Saved Tasks). Without it the
-  // view reopened the last active chat. /?chat=<id>&message=<id> also scrolls
-  // to that message (long-term memory and [Message:ID] badges). Both params
-  // are removed after handling so a reload does not jump again.
-  const focusTarget = parseOpenMessageQuery(route.query)
-  const requestedChatId = focusTarget?.chatId ?? parsePositiveQueryId(route.query.chat)
-  const openedSpecificChat = requestedChatId !== null
-  if (openedSpecificChat) {
-    void router.replace({
-      query: {
-        ...route.query,
-        chat: undefined,
-        ...(focusTarget ? { message: undefined } : {}),
-      },
-    })
-  }
-
-  if (focusTarget) {
-    await enqueueMessageFocus(focusTarget)
-  } else if (requestedChatId !== null) {
-    chatsStore.setActiveChat(requestedChatId)
-  }
-  if (isViewUnmounted) return
-
-  // If no active chat, create one. A message deep link loads through
-  // enqueueMessageFocus, which owns that chat's history.
-  if (!focusTarget) {
-    const bootChatId = chatsStore.activeChatId
-    if (!bootChatId) {
-      await chatsStore.createChat('New Chat')
-    } else if (watcherHistoryLoad?.chatId === bootChatId) {
-      // The selection changed while the list was loading (boot restore or a
-      // New Chat click); the watcher loads this chat and resumes its run.
-      await watcherHistoryLoad.done
-    } else if (historyLoadedChatId !== bootChatId && !incognitoStore.active) {
-      // Load messages for active chat. An incognito session started during
-      // boot keeps its transcript; ending it loads this chat.
-      await historyStore.loadMessages(bootChatId)
-      if (isViewUnmounted) return
-      if (chatsStore.activeChatId !== null) {
-        historyLoadedChatId = chatsStore.activeChatId
-      }
-      // A turn that was still generating when the page was reloaded keeps
-      // writing into this bubble instead of being lost.
-      void resumeActiveRunIfAny()
-    }
-  }
-  if (isViewUnmounted) return
-
-  // Start chat from an assistant must not reopen an unrelated last thread.
-  // A ?chat= deep link (Saved Tasks) keeps that thread even if agentId is set.
-  // Send stays disabled until this returns, including when the decision is
-  // "stay on this chat".
-  try {
-    if (!openedSpecificChat) {
-      await openFreshAssistantChatIfNeeded()
-    }
-  } finally {
-    if (!isViewUnmounted) {
-      assistantThreadReady.value = true
-      assistantChatBootstrapped = true
-      chatBootSettled = true
-    }
-  }
-  if (isViewUnmounted) return
-
-  // Usage taximeter: seed today's totals once and rebuild the session from the
-  // freshly loaded history (no-op when the admin switch is off / not authed).
-  if (usageTaximeterStore.active) {
-    void usageTaximeterStore.loadSummary()
-    usageTaximeterStore.seedFromHistory(historyStore.messages)
-  }
-
-  // Scroll to newest message after initial load. A message deep link already
-  // scrolled to that message inside enqueueMessageFocus.
-  await nextTick()
-  if (isViewUnmounted) return
-  if (!focusTarget) {
-    scrollToBottom(true)
-  }
-
-  requestComposerFocus()
-
-  // Setup window event listener for memory dialog (used by MessageText.vue)
-  window.addEventListener('open-memory-dialog', handleOpenMemoryDialogEvent)
-  // Setup window event listener for feedback dialog (used by MessageText.vue)
-  window.addEventListener('open-feedback-dialog', handleOpenFeedbackDialogEvent)
-  window.addEventListener('open-first-run-setup', handleOpenFirstRunSetupEvent)
-  window.addEventListener('open-message-reference', handleOpenMessageReferenceEvent)
-
-  // Phase 1d: keep the SSE token cache warm.
-  //   - Prefetch on mount so the first message of a session never waits.
-  //   - Re-prefetch when the tab regains focus (token may have expired in
-  //     the background; warming it now avoids a stale-cache hit on the
-  //     user's first interaction after switching back).
-  prefetchSseToken()
-  window.addEventListener('focus', prefetchSseToken)
-  document.addEventListener('visibilitychange', handleVisibilityChangeForToken)
-
-  maybeRemindAboutUpgrade()
+const windowEvents = useChatWindowEvents({
+  onOpenMemory: memories.onOpenDialogEvent,
+  onMessageReference: messageFocus.onReferenceEvent,
+  openProviderSetup: () => void goToProviderSetup(),
+  retryConversationAccess: () => void retryConversationAccess(),
 })
 
-const handleVisibilityChangeForToken = () => {
-  if (document.visibilityState !== 'visible') return
-  prefetchSseToken()
-  const chatId = chatsStore.activeChatId
-  const access = chatsStore.conversationAccess
-  if (chatsStore.conversationAccessFailed) {
-    void retryConversationAccess()
-  } else if (chatId && (access === 'read' || access === 'use')) {
-    void chatsStore.loadConversationAccess(chatId)
-  }
-}
+const chatBoot = useChatBoot({
+  isUnmounted: () => isViewUnmounted,
+  resumeRun: () => void activeRun.resumeIfAny(),
+  scrollToBottom,
+  openFeatureGate: gates.openFeatureGate,
+  remindAboutUpgrade: gates.maybeRemindAboutUpgrade,
+  restoreIncognitoTab: incognitoTab.restore,
+  focusMessage: messageFocus.enqueue,
+  watcherLoad: historyLoads.watcherLoad,
+  loadedChat,
+  pinnedAssistant: {
+    openFreshThreadIfNeeded: openFreshAssistantChatIfNeeded,
+    markBootstrapped: markAssistantChatBootstrapped,
+  },
+  onSettled: historyLoads.settleBoot,
+})
 
-// Window event handler for memory badges (used by MessageText.vue)
-const handleOpenMemoryDialogEvent = (event: Event) => {
-  const customEvent = event as CustomEvent<{ memory: UserMemory }>
-  if (customEvent.detail?.memory) {
-    handleClickMemory(customEvent.detail.memory)
-  }
-}
-
-// Window event handler for feedback dialog (used by MessageText.vue)
-const handleOpenFeedbackDialogEvent = (event: Event) => {
-  const customEvent = event as CustomEvent<{ feedbackId: number }>
-  if (customEvent.detail?.feedbackId) {
-    // Navigate to feedback page with highlight
-    router.push({
-      name: 'feedbacks',
-      query: { highlight: String(customEvent.detail.feedbackId) },
-    })
-  }
-}
-
-// Demo-mode CTA: sign in as the seeded admin (if needed) and open setup.
-const handleOpenFirstRunSetupEvent = () => {
-  void goToProviderSetup()
-}
-
-function waitForMessagesIdle(): Promise<void> {
-  if (!historyStore.isLoadingMessages) return Promise.resolve()
-  return new Promise((resolve) => {
-    let settled = false
-    let stop: (() => void) | undefined
-    const finish = () => {
-      if (settled) return
-      settled = true
-      stop?.()
-      messageFocusIdleStops.delete(finish)
-      resolve()
-    }
-    stop = watch(
-      () => historyStore.isLoadingMessages,
-      (loading) => {
-        if (!loading) finish()
-      }
-    )
-    messageFocusIdleStops.add(finish)
-    if (!historyStore.isLoadingMessages) finish()
-  })
-}
-
-async function prepareChatForMessage(
-  chatId: number,
-  isCancelled: () => boolean
-): Promise<'ready' | 'gone'> {
-  if (isCancelled()) return 'ready'
-
-  if (incognitoStore.active) {
-    await incognitoStore.endSession()
-    await nextTick()
-    if (historyStore.isLoadingMessages) await waitForMessagesIdle()
-    await nextTick()
-  }
-  if (isCancelled()) return 'ready'
-
-  if (chatsStore.activeChatId !== chatId) {
-    suppressNextChatHistoryLoad = true
-    chatsStore.setActiveChat(chatId)
-    await nextTick()
-    if (historyStore.isLoadingMessages) await waitForMessagesIdle()
-  }
-  if (isCancelled()) return 'ready'
-  if (chatsStore.activeChatId !== chatId) return 'gone'
-  if (historyStore.isLoadingMessages) await waitForMessagesIdle()
-  if (isCancelled()) return 'ready'
-  if (chatsStore.activeChatId !== chatId) return 'gone'
-
-  if (historyLoadedChatId !== chatId) {
-    await historyStore.loadMessages(chatId)
-    if (isCancelled()) return 'ready'
-    if (chatsStore.activeChatId !== chatId) return 'gone'
-    historyLoadedChatId = chatId
-    void resumeActiveRunIfAny()
-    if (usageTaximeterStore.active) {
-      usageTaximeterStore.seedFromHistory(historyStore.messages)
-    }
-  }
-
-  await nextTick()
-  return chatsStore.activeChatId === chatId ? 'ready' : 'gone'
-}
-
-function findLoadedMessageElement(messageId: number): HTMLElement | null {
-  const root = chatContainer.value
-  if (!root) return null
-  return root.querySelector<HTMLElement>(
-    `[data-testid="message-container"][data-message-id="${messageId}"]`
-  )
-}
-
-function enqueueMessageFocus(target: OpenMessageTarget): Promise<void> {
-  const generation = ++messageFocusGeneration
-  const isCancelled = () => generation !== messageFocusGeneration || isViewUnmounted
-  const run = messageFocusQueue.then(async () => {
-    if (isCancelled() || !authStore.isAuthenticated) return
-    suppressBottomScrollForFocus = true
-    try {
-      await openSourceMessage(target, {
-        ensureChatReady: (chatId) => prepareChatForMessage(chatId, isCancelled),
-        isMessageLoaded: (messageId) =>
-          historyStore.messages.some((message) => message.backendMessageId === messageId),
-        hasMoreMessages: () => historyStore.hasMoreMessages,
-        loadOlderMessages: async () => {
-          const chatId = chatsStore.activeChatId
-          if (chatId === null) return
-          await historyStore.loadMoreMessages(chatId)
-        },
-        loadedCount: () => historyStore.messages.length,
-        findElement: findLoadedMessageElement,
-        nextTick: () => nextTick(),
-        beforeScroll: beforeFocusScroll,
-        afterScroll: afterFocusScroll,
-        notifyMissing: () => {
-          notifyInfo(t('messageRefs.notFound'))
-        },
-        isCancelled,
-      })
-    } finally {
-      if (generation === messageFocusGeneration) suppressBottomScrollForFocus = false
-    }
-  })
-  messageFocusQueue = run.then(
-    () => undefined,
-    () => undefined
-  )
-  return run
-}
-
-// [Message:ID] badges and `/?chat=&message=` both land here.
-const handleOpenMessageReferenceEvent = (event: Event) => {
-  const customEvent = event as CustomEvent<{ messageId: number; chatId: number }>
-  const chatId = customEvent.detail?.chatId
-  const messageId = customEvent.detail?.messageId
-  if (!chatId || chatId <= 0 || !messageId || messageId <= 0) return
-  void enqueueMessageFocus({ chatId, messageId })
-}
-
-// The view stays mounted when only the query changes, so a `?chat=` link
-// opened from the chat itself (Smart Search, a project's New chat) lands here.
-watch(
-  () => [route.query.chat, route.query.message] as const,
-  () => {
-    if (!assistantChatBootstrapped) return
-    const target = parseOpenMessageQuery(route.query)
-    const chatId = target?.chatId ?? parsePositiveQueryId(route.query.chat)
-    if (chatId === null) return
-    void router.replace({
-      query: { ...route.query, chat: undefined, ...(target ? { message: undefined } : {}) },
-    })
-    if (target) {
-      void enqueueMessageFocus(target)
-    } else {
-      chatsStore.setActiveChat(chatId)
-    }
-  }
-)
-
-// Detach (do NOT cancel) a running turn when the user navigates away or
-// switches chats (issues #1142 / #1223 / #1225). Closes the SSE connection and
-// clears local streaming state WITHOUT telling the backend to stop — the turn
-// finishes in the background and is restored by loadMessages() on return.
-// Explicit cancellation stays in handleUserStop() (the Stop button).
-function handleNavigateAway() {
-  const runId = attachedRunId
-  const chatId = generatingChatId
-  finishStreamingTurnLocally()
-  // The visible stream is gone, but the turn keeps running. Follow it quietly
-  // so the sidebar dot and the generated title update when it finishes.
-  if (!isGuestMode.value && !incognitoStore.active && runId && chatId) {
-    chatsStore.watchDetachedRun(chatId, runId)
-  }
-}
-
-/**
- * Remember the resumable run the server opened for the turn this view is
- * rendering, and mark its chat in the sidebar.
- *
- * The run id keeps a later history load from attaching a second time to a turn
- * this tab already renders. The sidebar mark is what makes leaving mid-answer
- * visible: the turn keeps generating, so the user needs to see which chat is
- * worth returning to.
- */
-function noteRunStarted(runId: unknown) {
-  if (typeof runId !== 'string' || runId === '') return
-
-  attachedRunId = runId
-
-  // Guests have no chat list to mark.
-  if (isGuestMode.value) return
-
-  // Tracked separately from streamSession.chatId even though it starts from
-  // it: navigate-away clears that one while the turn deliberately keeps running,
-  // which is exactly when the marker has to stay.
-  generatingChatId = streamSession.chatId ?? chatsStore.activeChatId ?? null
-  if (null !== generatingChatId) {
-    chatsStore.markChatGenerating(generatingChatId, true)
-  }
-}
-
-/**
- * The turn ended on the wire. Releasing the run id lets the chat be picked up
- * again later.
- *
- * A recoverable transport drop is NOT the end of the turn server-side — it keeps
- * generating for whoever comes back — so that case deliberately keeps the
- * sidebar marker, which is exactly what it exists to show.
- */
-function noteRunTerminal(data: StreamUpdatePayload) {
-  attachedRunId = null
-
-  if (isRecoverableStreamError(data)) return
-
-  clearGeneratingMark()
-}
-
-function clearGeneratingMark() {
-  if (null !== generatingChatId) {
-    chatsStore.markChatGenerating(generatingChatId, false)
-    generatingChatId = null
-  }
-}
-
-/**
- * Pick a still-generating turn back up after a reload, a chat switch, or a trip
- * to another view.
- *
- * The backend keeps a turn alive across the disconnect and buffers its events,
- * and the chat history response reports it as `activeRun`. Re-attaching replays
- * what was missed and then follows the live tail, so the answer keeps writing
- * itself instead of leaving the user on a bare prompt until it is persisted.
- */
-async function resumeActiveRunIfAny() {
-  // This view is about to render the turn itself. Drop the quiet watcher
-  // first so the same run is not attached twice.
-  if (chatsStore.activeChatId) {
-    chatsStore.stopDetachedRunWatch(chatsStore.activeChatId)
-  }
-  const run = isGuestMode.value ? guestStore.activeRun : historyStore.activeRun
-  if (!run) return
-
-  // A loop turn stored its answer when it started, a spoken reply after its text. The
-  // stream attached below writes that same answer, so the stored copy leaves first.
-  const loopChatId = runChatId.value
-  const stored = new Set(loopChatId ? await chatRunsStore.unfinishedAnswers(loopChatId) : [])
-  if (run.replyMessageId != null) stored.add(run.replyMessageId)
-  for (const message of historyStore.messages.filter(
-    (row) => row.backendMessageId != null && stored.has(row.backendMessageId)
-  )) {
-    historyStore.removeMessage(message.id)
-  }
-
-  // Already rendering this turn — either the tab that started it never left, or
-  // a silent in-progress poll re-reported the same run. Attaching again would
-  // produce a second bubble for one answer.
-  if (attachedRunId === run.runId || isStreaming.value) return
-
-  // A multitask turn is reported BOTH as `inProgressTurn` (#1142 synthesizes a
-  // provisional card bubble) and as `activeRun`. The live re-attach renders the
-  // same turn more completely, so drop the provisional one instead of showing
-  // the answer twice. If the attach drops, finishStreamingMessage() clears the
-  // live flag and the next in-progress poll restores it.
-  historyStore.removeMessage(IN_PROGRESS_TURN_ID)
-
-  // The turn's REAL track id. Inventing a fresh one would leave Stop unable to
-  // flag the running turn — the answer would keep generating (and billing)
-  // while the UI claimed it was cancelled.
-  const runTrackId = Number.parseInt(run.trackId, 10)
-
-  attachedRunId = run.runId
-  await streamAIResponse('', {
-    attach: {
-      runId: run.runId,
-      partialText: run.partialText,
-      trackId: Number.isFinite(runTrackId) ? runTrackId : undefined,
-    },
-  })
-}
+onMounted(() => {
+  // Not behind the boot: a failed chat list must not leave the badges dead.
+  windowEvents.listen(authStore.isAuthenticated)
+  return chatBoot.start()
+})
 
 // Cleanup: detach the running stream when the component unmounts (user leaves chat)
 onBeforeUnmount(() => {
   isViewUnmounted = true
   mediaJobsStore.unsubscribe()
-  stopContinuationListen()
-  handleNavigateAway()
+  activeRun.detach()
   // Leaving the chat surface ends an incognito session: the transcript is
   // discarded and the session's ephemeral files are deleted (best effort —
   // the backend reaper covers the rest).
@@ -1977,252 +789,27 @@ onBeforeUnmount(() => {
     void incognitoStore.endSession()
   }
   stopSessionAudio(streamSession)
-  window.removeEventListener('open-memory-dialog', handleOpenMemoryDialogEvent)
-  window.removeEventListener('open-feedback-dialog', handleOpenFeedbackDialogEvent)
-  window.removeEventListener('open-first-run-setup', handleOpenFirstRunSetupEvent)
-  window.removeEventListener('open-message-reference', handleOpenMessageReferenceEvent)
-  for (const stop of messageFocusIdleStops) stop()
-  messageFocusIdleStops.clear()
-  if (stopShortcutListen) {
-    stopShortcutListen()
-    stopShortcutListen = null
-  }
-  window.removeEventListener('focus', prefetchSseToken)
-  document.removeEventListener('visibilitychange', handleVisibilityChangeForToken)
+  windowEvents.stop()
+  messageFocus.dispose()
 })
 
-// Incognito session lifecycle: the toggle (MainLayout on mobile, floating
-// button on desktop) only flips the store flag — this watcher swaps the
-// transcript surface. The session transcript lives exclusively in the
-// in-memory history store; the user's persisted chat is untouched and
-// restored when the session ends.
-watch(
-  () => incognitoStore.active,
-  async (active) => {
-    const focusAtStart = messageFocusGeneration
-    // Detach any running turn (same semantics as switching chats).
-    if (isStreaming.value) {
-      handleNavigateAway()
-    }
-    quoting.clearPendingQuote()
-    historyStore.clear()
-    historyLoadedChatId = null
-
-    if (!active) {
-      // Session ended: restore the persisted chat. No toast here — the UI
-      // already reflects the change (toggle state + restored chat), so a
-      // confirmation toast would just be noise.
-      if (chatsStore.activeChatId) {
-        await historyStore.loadMessages(chatsStore.activeChatId)
-        if (chatsStore.activeChatId !== null) {
-          historyLoadedChatId = chatsStore.activeChatId
-        }
-      }
-    }
-
-    await nextTick()
-    if (!bottomScrollYieldsToFocus(focusAtStart)) {
-      scrollToBottom(true)
-    }
-    requestComposerFocus()
-  }
-)
-
-// Watch for active chat changes and load messages
-watch(
-  () => chatsStore.activeChatId,
-  async (newChatId, oldChatId) => {
-    const focusAtStart = messageFocusGeneration
-    // The first selection while the view boots (from no chat) is the list
-    // arriving, not a pick. An incognito session started meanwhile keeps its
-    // transcript; ending that session restores this chat.
-    const bootSelectionUnderIncognito =
-      oldChatId == null && !chatBootSettled && incognitoStore.active
-    // Picking a chat from the sidebar while incognito is active ends the
-    // session (the incognito transcript is meant to be discarded). The
-    // incognito watcher above restores nothing here — this watcher loads the
-    // newly selected chat below.
-    if (oldChatId !== newChatId && incognitoStore.active && !bootSelectionUnderIncognito) {
-      void incognitoStore.endSession()
-    }
-
-    // Switching chats DETACHES a running turn instead of cancelling it
-    // (issue #1223): close the SSE connection and clear local streaming state,
-    // but let the backend finish the turn in the background. Returning to the
-    // chat restores the completed response via loadMessages().
-    if (oldChatId !== newChatId && isStreaming.value) {
-      handleNavigateAway()
-    }
-
-    // Cleanup: Delete previous chat if it was empty (no messages)
-    // BUT: Only if the new chat is NOT also empty (to avoid flicker when creating multiple new chats)
-    if (oldChatId && oldChatId !== newChatId) {
-      const oldChat = chatsStore.chats.find((c) => c.id === oldChatId)
-      const newChat = chatsStore.chats.find((c) => c.id === newChatId)
-
-      // Only cleanup if old chat is empty AND new chat has messages OR is not brand new
-      if (oldChat && (oldChat.messageCount === 0 || oldChat.messageCount === undefined)) {
-        // Check if it actually has no messages by looking at history
-        const hadMessages = historyStore.messages.length > 0
-
-        // Don't cleanup if both old and new are empty (rapid "new chat" clicking)
-        const newChatIsEmpty =
-          newChat && (newChat.messageCount === 0 || newChat.messageCount === undefined)
-
-        if (!hadMessages && !newChatIsEmpty) {
-          await chatsStore.deleteChat(oldChatId, true) // silent = true
-        }
-      }
-    }
-
-    if (newChatId) {
-      // Note: Don't call historyStore.clear() here!
-      // loadMessages() replaces messages when offset=0, making clear() redundant.
-      // Calling clear() first causes empty chat if loadMessages() fails silently.
-      // Start chat loads this history itself and keeps Send locked until it
-      // finishes; skipping the second load avoids wiping the first message.
-      // A message deep link sets the skip so it can await its own load.
-      if (oldChatId !== newChatId) {
-        historyLoadedChatId = null
-      }
-      const skippedHistoryLoad = suppressNextChatHistoryLoad || bootSelectionUnderIncognito
-      if (suppressNextChatHistoryLoad) {
-        suppressNextChatHistoryLoad = false
-      } else if (!bootSelectionUnderIncognito) {
-        const done = historyStore.loadMessages(newChatId)
-        watcherHistoryLoad = { chatId: newChatId, done }
-        try {
-          await done
-        } finally {
-          if (watcherHistoryLoad?.done === done) watcherHistoryLoad = null
-        }
-        if (chatsStore.activeChatId === newChatId) {
-          historyLoadedChatId = newChatId
-        }
-      }
-
-      // Coming back to a chat whose turn is still generating: keep watching it
-      // live. A different chat means a different run, so the previous
-      // attachment no longer applies. The message deep link resumes after its
-      // own load; doing it here would attach to the previous transcript.
-      attachedRunId = null
-      if (!skippedHistoryLoad) {
-        void resumeActiveRunIfAny()
-      }
-
-      // Usage taximeter: a chat switch resets the session (not the day totals)
-      // and rebuilds it from the newly loaded history. A message deep link
-      // loads that history itself and seeds after the load.
-      if (!skippedHistoryLoad && usageTaximeterStore.active) {
-        usageTaximeterStore.seedFromHistory(historyStore.messages)
-      }
-
-      await nextTick()
-      if (!bottomScrollYieldsToFocus(focusAtStart)) {
-        scrollToBottom(true)
-      }
-
-      requestComposerFocus()
-    }
-  }
-)
-
-watch(queryAgentId, async (id) => {
-  if (!assistantChatBootstrapped) {
-    return
-  }
-  if (!id || !authStore.isAuthenticated) {
-    assistantThreadReady.value = true
-    return
-  }
-  await openFreshAssistantChatIfNeeded()
+useChatSwitch({
+  loads: historyLoads,
+  isStreaming: () => isStreaming.value,
+  run: {
+    detach: () => activeRun.detach(),
+    forget: () => activeRun.forget(),
+    resume: () => void activeRun.resumeIfAny(),
+  },
+  clearQuote: () => quoting.clearPendingQuote(),
+  focus: messageFocus,
+  scrollToBottom,
+  isBootstrapped: assistantChatBootstrapped,
 })
 
 const groupedMessages = computed(() => groupMessagesByDay(historyStore.messages, getDateLabel))
 
-// Drag & Drop handlers for file upload
-const handleDragEnter = (event: DragEvent) => {
-  // Check if dragging files
-  if (event.dataTransfer?.types.includes('Files')) {
-    dragCounter.value++
-    isDragging.value = true
-  }
-}
-
-const handleDragOver = (event: DragEvent) => {
-  // Just prevent default to allow drop, don't change state here
-  event.preventDefault()
-}
-
-const handleDragLeave = () => {
-  dragCounter.value--
-  // Only hide overlay when truly leaving the area
-  if (dragCounter.value <= 0) {
-    dragCounter.value = 0
-    isDragging.value = false
-  }
-}
-
-const handleDrop = async (event: DragEvent) => {
-  dragCounter.value = 0
-  isDragging.value = false
-  const files = event.dataTransfer?.files
-  if (files && files.length > 0 && chatInputRef.value) {
-    await chatInputRef.value.uploadFiles(Array.from(files))
-  }
-}
-
 let isViewUnmounted = false
-
-function onMediaJobUpdate(message: Message, job: MediaJobInfo): void {
-  const becameFailed = job.state === 'failed' && message.mediaJob?.state !== 'failed'
-  message.mediaJob = job
-  if (becameFailed) {
-    if (job.errorReason && !message.errorReason) {
-      message.errorReason = job.errorReason
-      message.canRetryModel = chatErrorSuggestsOtherModel(job.errorReason)
-    }
-    if (job.error && !message.errorMessage) {
-      message.errorMessage = job.error
-    }
-    if (message.backendMessageId) {
-      void historyStore.reconcileMessage(message.id, message.backendMessageId)
-    }
-  }
-}
-
-function handleMediaJobCompleted(message: Message, payload: { url: string; type: string }): void {
-  // Shared with the realtime mediaJobs store so the poll and push completion
-  // paths produce an identical result (state → done + media part appended).
-  applyMediaJobUpdateToMessage(message, {
-    job_id: message.mediaJob?.jobId ?? '',
-    type: payload.type,
-    state: 'done',
-    file: { url: payload.url, type: payload.type },
-  })
-
-  // Usage taximeter: an async media render is billed by the worker around job
-  // completion — the poll can observe "done" moments before the billing row
-  // and usage meta are committed. refreshAfterSettlement pulls fresh day
-  // totals with a short bounded retry and re-reconciles the message so the
-  // session model list picks up the render's model + cost without a reload.
-  const backendMessageId = message.backendMessageId
-  usageTaximeterStore.refreshAfterSettlement(
-    backendMessageId
-      ? () => {
-          void historyStore.reconcileMessage(message.id, backendMessageId).then(() => {
-            if (usageTaximeterStore.active) {
-              usageTaximeterStore.seedFromHistory(historyStore.messages)
-            }
-          })
-        }
-      : undefined
-  )
-
-  if (!usageTaximeterStore.active && backendMessageId) {
-    void historyStore.reconcileMessage(message.id, backendMessageId)
-  }
-}
 
 /** Called from the smoother's frame and from the flush on 'complete'. */
 function renderStreamingContent(content: string, msgId: string): void {
@@ -2236,386 +823,6 @@ const handleLookDeeper = (message: Message): void => {
   if (input) void researchStore.lookDeeper(input)
 }
 
-const handleContinueResponse = async (message: Message) => {
-  if (!message.backendMessageId) return
-
-  const chatId = chatsStore.activeChatId
-  const userId = authStore.user?.id
-  if (!chatId || !userId) return
-
-  message.truncated = false
-  message.isStreaming = true
-
-  let fullContent = ''
-  for (const p of message.parts) {
-    if (p.type === 'thinking' && p.content) {
-      fullContent += `<think>${p.content}</think>\n`
-    } else if ((p.type === 'text' || p.type === 'json') && p.content) {
-      fullContent += p.content
-    }
-  }
-
-  const trackId = Date.now()
-  const continueSmoother = createSmoothStream({
-    onRender: (text) => renderStreamingContent(text, message.id),
-  })
-
-  const onUpdate = createContinueStreamHandler({
-    message,
-    text: { content: fullContent, thinkOpen: false },
-    smoother: continueSmoother,
-    history: historyStore,
-    usage: usageTaximeterStore,
-    renderContent: (content) => renderStreamingContent(content, message.id),
-    showError: (text) => showErrorToast(text),
-    t: translate,
-  })
-  const stopStreaming = chatApi.streamMessage({
-    userId,
-    message: '',
-    chatId,
-    trackId,
-    language: locale.value,
-    continueMessageId: message.backendMessageId,
-    agentId: outgoingAgentId(),
-    onUpdate,
-  })
-
-  streamSession.stopStreaming = () => {
-    continueSmoother.flush()
-    continueSmoother.cancel()
-    stopStreaming()
-  }
-}
-
-interface PluginChatRoute {
-  pluginName: string
-  endpoint: string
-}
-
-/**
- * Match a "/command …" message against the slash-commands contributed by
- * installed plugins (manifest `chatCommands`, surfaced via runtime config).
- * Returns the owning plugin + endpoint, or null for non-plugin input.
- */
-const matchPluginChatCommand = (content: string): PluginChatRoute | null => {
-  const match = content.trim().match(/^\/([A-Za-z0-9_-]+)(?:\s|$)/)
-  if (!match) {
-    return null
-  }
-  const name = match[1].toLowerCase()
-  const command = pluginCommands().find((c) => c.name.toLowerCase() === name)
-  if (!command?.pluginName || !command.endpoint) {
-    return null
-  }
-  return { pluginName: command.pluginName, endpoint: command.endpoint }
-}
-
-/**
- * Run a plugin slash-command by posting the message to the plugin's own chat
- * endpoint and rendering the reply locally. Deliberately does NOT go through
- * the AI message pipeline, so no classifier/characterization change is needed.
- */
-const runPluginChatCommand = async (route: PluginChatRoute, text: string): Promise<void> => {
-  const pinnedForTurn = captureOutgoingAgentId()
-  historyStore.addMessage(
-    'user',
-    [{ type: 'text' as const, content: text }],
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    null,
-    null,
-    null,
-    null,
-    pinnedForTurn
-  )
-  const userId = authStore.user?.id
-  if (!userId) {
-    return
-  }
-  const streamingId = historyStore.addStreamingMessage('assistant')
-  try {
-    const data = await httpClient<{ message?: string }>(
-      `/api/v1/user/${userId}/plugins/${route.pluginName}${route.endpoint}`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ message: text, chatId: 'webchat', lang: i18n.global.locale.value }),
-      }
-    )
-    historyStore.finishStreamingMessage(streamingId, [
-      { type: 'text' as const, content: data?.message || t('plugins.commandEmpty') },
-    ])
-  } catch {
-    historyStore.finishStreamingMessage(streamingId, [
-      { type: 'text' as const, content: t('plugins.commandError') },
-    ])
-  }
-}
-
-const handleSendMessage = async (
-  content: string,
-  options?: {
-    includeReasoning?: boolean
-    reasoningEffort?: string
-    webSearch?: boolean
-    modelId?: number
-    fileIds?: number[]
-    voiceReply?: boolean
-    ragGroupKey?: string
-    quotedText?: string
-    quotedMessageId?: number
-    language?: string
-    /** Assistant captured before the optimistic user message is appended. */
-    agentId?: number | null
-  }
-) => {
-  if (needsProviderSetup.value) {
-    return
-  }
-
-  // Plugin slash-commands (e.g. "/fastbill show overdue") are handled by the
-  // owning plugin, not the AI pipeline. Intercept before any other processing.
-  const pluginRoute = matchPluginChatCommand(content)
-  if (pluginRoute) {
-    await runPluginChatCommand(pluginRoute, content.trim())
-    return
-  }
-
-  // A blank page has no chat yet. Open one before the message appears.
-  // The history load for that chat finishes first, so it cannot replace the
-  // message that follows.
-  if (!incognitoStore.active && !isGuestMode.value) {
-    const previousId = chatsStore.activeChatId
-    const chatId = await claimOwnedChatForSend({
-      activeChatId: previousId,
-      suppressHistoryLoad: () => {
-        suppressNextChatHistoryLoad = true
-      },
-      releaseHistoryLoad: () => {
-        suppressNextChatHistoryLoad = false
-      },
-      openOwnedChat: async () => {
-        await chatsStore.findOrCreateEmptyChat()
-      },
-      readActiveChatId: () => chatsStore.activeChatId,
-    })
-    if (chatId == null) {
-      showErrorToast(t('chat.sendNeedsChat'))
-      return
-    }
-    if (previousId == null) {
-      await historyStore.loadMessages(chatId)
-      if (chatsStore.activeChatId !== chatId) {
-        return
-      }
-      historyLoadedChatId = chatId
-    }
-  }
-
-  followNewTurn()
-
-  // Usage taximeter: count this user prompt for the session statistics.
-  if (usageTaximeterStore.active) {
-    usageTaximeterStore.registerPrompt()
-  }
-
-  // Prepare files info if fileIds are provided
-  let files: import('@/stores/history').MessageFile[] | undefined = undefined
-  if (options?.fileIds && options.fileIds.length > 0) {
-    // Import filesService dynamically
-    const { default: filesService } = await import('@/services/filesService')
-
-    // Fetch file details for each fileId
-    files = []
-    for (const fileId of options.fileIds) {
-      try {
-        const response = await filesService.getFileContent(fileId)
-        if (response) {
-          files.push({
-            id: response.id,
-            filename: response.filename,
-            fileType: response.file_type,
-            filePath: response.file_path,
-            fileSize: response.file_size,
-            fileMime: response.mime,
-          })
-        }
-      } catch (error) {
-        console.error('Failed to fetch file details:', fileId, error)
-      }
-    }
-  }
-
-  // File-only send: do not invent a user instruction. "Please review the
-  // attached file." was a new command and stole the previous question
-  // (a screenshot of a how-to became File analysis). Audio already sends
-  // empty text (#955); images and documents follow that contract. The
-  // bubble shows the file chip. Voice notes keep a short placeholder so
-  // the row is not blank before the player appears; that string is not
-  // forwarded.
-  const hasFiles = Boolean(options?.fileIds && options.fileIds.length > 0)
-  const hasOnlyAudioFiles =
-    hasFiles &&
-    (files?.length ?? 0) > 0 &&
-    files!.every((f) => isAudioFileType(f.fileType, f.fileMime))
-  const { display: displayMessage, backend: backendMessage } = fileOnlyTurnMessages(
-    content,
-    hasFiles,
-    hasOnlyAudioFiles,
-    t('chat.voiceMessageDefaultMessage')
-  )
-  const messageToSend = displayMessage
-
-  // Prepare webSearch metadata for user message
-  const webSearchData = options?.webSearch ? { enabled: true } : null
-
-  // Prepare tool metadata based on command in message
-  // Also extract the clean content without command prefix for display
-  let toolData: { command: string; label: string; icon: string } | null = null
-  let displayContent = messageToSend
-  let backendContent = backendMessage
-
-  if (messageToSend.startsWith('/')) {
-    const commandMatch = messageToSend.match(/^\/(\w+)\s+([\s\S]*)$/)
-    if (commandMatch) {
-      const cmd = commandMatch[1]
-      const args = commandMatch[2] || ''
-
-      const toolMap: Record<string, { label: string; icon: string }> = {
-        search: { label: 'Web Search', icon: 'mdi:web' },
-        pic: { label: 'Image Generation', icon: 'mdi:image' },
-        vid: { label: 'Video Generation', icon: 'mdi:video' },
-      }
-
-      if (toolMap[cmd]) {
-        toolData = { command: cmd, ...toolMap[cmd] }
-        // Remove command prefix from display content
-        displayContent = args.trim()
-
-        // For /search, send only the query to backend (we use webSearch flag)
-        // For /pic and /vid, keep the full command (backend needs it for routing)
-        if (cmd === 'search') {
-          backendContent = args.trim()
-        }
-      }
-    }
-  }
-
-  // Add user message with files, webSearch, and tool info
-  // Use displayContent (without command) for the message text shown in UI.
-  //
-  // Issue #955: when the upload contains audio files, surface them as an
-  // <audio> player on the user bubble immediately (in addition to the file
-  // badge). Without this the only visible artifact of a voice upload was
-  // the transcribed text — there was no way to replay the original
-  // recording from the web chat.
-  const optimisticParts: Part[] = displayContent.trim()
-    ? parseContentWithThinking(displayContent, 'user')
-    : []
-  if (files && files.length > 0) {
-    for (const file of files) {
-      if (!isAudioFileType(file.fileType, file.fileMime)) continue
-      const audioUrl = buildUploadUrl(file.filePath)
-      if (!audioUrl) continue
-      optimisticParts.push({
-        partId: generatePartId(),
-        type: 'audio',
-        url: normalizeMediaUrl(audioUrl),
-      })
-    }
-  }
-
-  // Capture before addMessage. The optimistic row has no assistant yet, and
-  // resolvePinnedAgentId() treats any unstamped message as "this thread is
-  // not an assistant chat", which drops the ?agentId= pin on the first send.
-  const pinnedForTurn = options?.agentId ?? captureOutgoingAgentId()
-  historyStore.addMessage(
-    'user',
-    optimisticParts,
-    files,
-    undefined, // provider
-    undefined, // modelLabel
-    undefined, // againData
-    undefined, // backendMessageId
-    undefined, // originalMessageId
-    webSearchData, // webSearch
-    toolData, // tool
-    options?.quotedText ?? null, // quotedText
-    options?.quotedMessageId ?? null, // quotedMessageId
-    pinnedForTurn
-  )
-
-  // Lift the active chat to the top of the sidebar lists right away so the
-  // conversation the user is interacting with is the most prominent one,
-  // matching the backend's `updatedAt DESC` order on the next reload.
-  // Mirrors the backend preview format (30 chars + ellipsis).
-  // Incognito: the turn belongs to no chat — never touch the sidebar.
-  if (chatsStore.activeChatId && !incognitoStore.active) {
-    const previewSource = stripPastedBlocks(displayContent).trim()
-    const preview =
-      previewSource.length > 30 ? previewSource.slice(0, 30) + '…' : previewSource || undefined
-    chatsStore.bumpChatActivity(chatsStore.activeChatId, {
-      firstMessagePreview: preview,
-    })
-  }
-
-  // Notify promo tip system
-  promoTips.onMessageSent()
-
-  // Stream to backend - use backendContent which may differ from displayContent
-  await streamAIResponse(backendContent, { ...options, agentId: pinnedForTurn })
-}
-
-/**
- * The stream starts and returns before the server has saved the new answer.
- * Linking immediately used the previous answer's id and rejected the request
- * ("An answer cannot be a version of itself"), which crashed the chat.
- * Call this from the complete/error handler, after that id exists.
- */
-async function reloadEditedTranscript(editedChatId: number | undefined): Promise<void> {
-  if (
-    editedChatId == null ||
-    !shouldReloadTranscriptAfterVersionLink({
-      kind: 'edit',
-      incognito: incognitoStore.active,
-      editedChatId,
-      activeChatId: chatsStore.activeChatId,
-    })
-  ) {
-    return
-  }
-  await historyStore.loadMessages(editedChatId)
-}
-
-function recordVersionLink(
-  link: { kind: 'again' | 'edit'; previousId: number } | undefined,
-  createdId: number | undefined,
-  editedChatId: number | undefined
-): void {
-  if (!link || !createdId || createdId === link.previousId) return
-  void (async () => {
-    try {
-      // Again must not reload: a reload while the next Again is opening
-      // replaces that bubble and closes its model list. An edit reloads
-      // after the link so the open transcript matches the saved question.
-      // A chat switch during the stream must not load this chat over the
-      // one the person is looking at now. A failed link reloads too, so
-      // the optimistic wording does not stay when the server kept the
-      // previous question.
-      await chatApi.linkTurn(createdId, link.kind, link.previousId)
-      if (link.kind === 'edit') await reloadEditedTranscript(editedChatId)
-    } catch (err) {
-      console.error('Failed to record the answer version', err)
-      showErrorToast(t('chat.versionLinkFailed'))
-      if (link.kind === 'edit') await reloadEditedTranscript(editedChatId)
-    }
-  })()
-}
-
 const translate = (key: string, params?: Record<string, unknown>): string =>
   params ? t(key, params) : t(key)
 
@@ -2623,27 +830,21 @@ const { streamAIResponse } = useChatStreamTurn(
   streamSession,
   {
     ingestTimeline,
-    noteRunStarted,
-    noteRunTerminal,
+    noteRunStarted: activeRun.noteStarted,
+    noteRunTerminal: activeRun.noteTerminal,
     renderContent: renderStreamingContent,
-    ingestApprovalRequired,
+    ingestApprovalRequired: chatApprovals.ingestRequired,
     scrollToBottom,
-    offerGuestSignup: () => {
-      // Without a purchase channel the upgrade sheet is not eligible.
-      if (!openPaywall('guest_limit')) {
-        showGuestSignupModal.value = true
-      }
-    },
-    suggestMemory: (memory) =>
-      activeMemoryToasts.value.push({ ...memory, toastId: memoryToastIdCounter++ }),
-    offerMemoryDelete: openMemoryDeleteDialog,
-    recordVersion: recordVersionLink,
-    reloadEditedTranscript,
+    offerGuestSignup: gates.offerGuestSignup,
+    suggestMemory: memories.suggest,
+    offerMemoryDelete: memories.askDelete,
+    recordVersion: versionLinks.recordVersionLink,
+    reloadEditedTranscript: versionLinks.reloadEditedTranscript,
     chatInput: () => chatInputRef.value,
     startDictation: () => void chatInputRef.value?.startDictation(),
-    scheduleMemoryPoll,
+    scheduleMemoryPoll: memories.schedulePoll,
     showError: (message, durationMs) => showErrorToast(message, durationMs),
-    showLimit: (notice) => showLimitOrPaywall(notice),
+    showLimit: gates.showLimitOrPaywall,
     outgoingAgentId,
   },
   {
@@ -2654,336 +855,30 @@ const { streamAIResponse } = useChatStreamTurn(
   }
 )
 
-function stopContext(): StopContext {
-  return {
-    history: historyStore,
-    chats: chatsStore,
-    isGuest: isGuestMode.value,
-    guestSessionId: guestStore.sessionId,
-    incognito: incognitoStore.active,
-  }
-}
+const chatSend = useChatSend({
+  blocked: () => needsProviderSetup.value,
+  isGuest: () => isGuestMode.value,
+  captureAgentId: captureOutgoingAgentId,
+  holdHistoryLoad: (held) => (held ? historyLoads.skip.skipNext() : historyLoads.skip.release()),
+  noteHistoryLoaded: loadedChat.set,
+  followNewTurn,
+  noteSent: () => promoTips.onMessageSent(),
+  stream: (text, options) => streamAIResponse(text, options),
+})
 
-// Explicit Stop button (issue #1225): the person WANTS to cancel the turn, so
-// the backend is told to stop and the partial answer is saved as cancelled.
-// Navigating away detaches WITHOUT cancelling (handleNavigateAway).
-const handleUserStop = async () => {
-  if (!canRewriteConversation.value) return
-  // CRITICAL: Abort signal FIRST to prevent any further chunk processing
-  streamSession.abortController?.abort()
-  // Unlike navigating away, an explicit Stop really does end the turn.
-  attachedRunId = null
-  clearGeneratingMark()
-  await stopStreamingTurn(streamSession, stopContext())
-}
-
-function findPrecedingUserMessage(messages: Message[], fromIndex: number): Message | null {
-  for (let i = fromIndex - 1; i >= 0; i--) {
-    if (messages[i].role === 'user') return messages[i]
-  }
-  return null
-}
-
-function extractUserText(message: Message): string {
-  return message.parts
-    .filter((p) => p.type === 'text')
-    .map((p) => p.content || '')
-    .join('\n')
-}
-
-const handleAgain = async (backendMessageId: number, modelId?: number) => {
-  if (!canRewriteConversation.value) return
-  if (!authStore.isAuthenticated) {
-    console.error('❌ Not authenticated - redirecting to login')
-    const { error } = useNotification()
-    error(t('auth.sessionExpired'))
-    await router.push({ name: 'login', query: { reason: 'session_expired' } })
-    return
-  }
-
-  const assistantMessage =
-    backendMessageId > 0
-      ? historyStore.messages.find(
-          (m) => m.backendMessageId === backendMessageId && m.role === 'assistant'
-        )
-      : (historyStore.messages.find((m) => m.id === IN_PROGRESS_TURN_ID) ??
-        [...historyStore.messages].reverse().find((m) => m.role === 'assistant' && !!m.errorReason))
-
-  if (!assistantMessage) {
-    console.error('❌ Could not find assistant message with backendMessageId:', backendMessageId)
-    return
-  }
-
-  const messageIndex = historyStore.messages.indexOf(assistantMessage)
-
-  // Search backwards for the nearest user message
-  const userMessage = findPrecedingUserMessage(historyStore.messages, messageIndex)
-
-  if (!userMessage) {
-    console.error('❌ Could not find user message before assistant message')
-    return
-  }
-
-  const userText = extractUserText(userMessage)
-
-  if (!userText) {
-    console.error('❌ No text found in user message')
-    return
-  }
-
-  // Stop any active audio playback before retrying
-  stopSessionAudio(streamSession)
-
-  historyStore.markSuperseded(assistantMessage.id)
-
-  const fileIds = (userMessage.files ?? [])
-    .map((file) => file.id)
-    .filter((id) => Number.isFinite(id) && id > 0)
-
-  // Stream new response directly without creating a duplicate user message.
-  //
-  // With a model pick: `isAgain` skips classification and routes straight to
-  // the picked model (single-prompt "Again with…").
-  //
-  // Without a model pick (multitask "Again"): stream WITHOUT `isAgain` so the
-  // backend re-classifies (`source: ai_sorting`) and the planner can build a
-  // fresh DAG — `isAgain` without a model would silently degrade the turn to
-  // the single-node legacy path.
-  //
-  // Reattach the original file IDs so a file_analysis Again still has the
-  // attachment to analyze (issue #1910). The version link waits for the
-  // saved message id — streamAIResponse returns while the stream is still open.
-  const previousId = assistantMessage.backendMessageId
-  await streamAIResponse(userText, {
-    ...(modelId ? { modelId, isAgain: true, fileIds } : { fileIds }),
-    linkVersion: previousId ? { kind: 'again', previousId } : undefined,
-  })
-}
-
-/**
- * Retry one failed task-plan step with another model. Streams the step's
- * resolved prompt through the Again path (`isAgain` + modelId): the backend
- * maps the model tag to the matching media topic (e.g. TEXT2PIC → tools:pic),
- * so only that sub-task re-runs. The result arrives as a new assistant bubble;
- * the original turn (with its successful parts) is left untouched.
- */
-const handleTaskFollowup = async (prompt: string) => {
-  if (!canRewriteConversation.value) return
-  if (!authStore.isAuthenticated || isGuestMode.value) return
-  if (!prompt.trim()) return
-  const planMessage =
-    historyStore.messages.find((m) => m.isStreaming && m.taskPlan) ??
-    [...historyStore.messages].reverse().find((m) => m.taskPlan)
-  const messageIndex = planMessage ? historyStore.messages.indexOf(planMessage) : -1
-  const userMessage =
-    messageIndex >= 0 ? findPrecedingUserMessage(historyStore.messages, messageIndex) : null
-  const fileIds = (userMessage?.files ?? [])
-    .map((file) => file.id)
-    .filter((id) => Number.isFinite(id) && id > 0)
-  await streamAIResponse(prompt.trim(), { fileIds })
-}
-
-const handleTaskRetry = async (payload: { prompt: string; modelId: number }) => {
-  if (!canRewriteConversation.value) return
-  if (!authStore.isAuthenticated || isGuestMode.value) return
-  if (!payload.prompt || !payload.modelId) return
-
-  // Stop any active audio playback before re-running the step
-  stopSessionAudio(streamSession)
-
-  await streamAIResponse(payload.prompt, { modelId: payload.modelId, isAgain: true })
-}
-
-// Per-card Stop: cancel one running media step without ending the whole turn.
-// Mark the card cancelled immediately (the user's intent is the source of truth)
-// and signal the backend so the provider poll aborts and stops billing.
-const handleTaskCancel = async (nodeId: string) => {
-  if (!canRewriteConversation.value) return
-  // Resolve the CURRENT turn's task-plan message via the streaming flag, mirroring
-  // finishStreamingTurnLocally(). Node ids repeat across turns ("n1", "n2", …), so
-  // finding the FIRST active plan could match a stale earlier turn and cancel the
-  // wrong card / send the wrong trackId. The streaming message is the unambiguous
-  // active turn; fall back to the active-plan lookup only if none is currently
-  // streaming.
-  const message =
-    historyStore.messages.find((m) => m.isStreaming && m.taskPlan?.active) ??
-    historyStore.messages.find((m) => m.taskPlan?.active)
-  const card = message?.taskPlan?.cards.find((c) => c.nodeId === nodeId)
-  if (card) {
-    card.state = 'cancelled'
-  }
-
-  // Resolve the turn id reliably: prefer the plan-scoped id captured when the
-  // turn started, falling back to the stream session's trackId. Relying on
-  // streamSession.trackId alone was the root cause of issue #1141 — it can be undefined
-  // (cleared by a racing complete/error handler) so the backend never received
-  // the cancel and the stream stayed open, blocking the input.
-  const trackId = message?.taskPlan?.trackId ?? streamSession.trackId
-  if (trackId !== undefined) {
-    try {
-      await chatApi.cancelTask(trackId, nodeId, streamSession.chatId ?? chatsStore.activeChatId)
-    } catch {
-      // Best-effort: the card already reflects the cancellation locally.
-    }
-  } else {
-    console.warn('⚠️ No trackId for per-card cancel - skipping backend notification')
-  }
-
-  // If this was the last still-running step, end the turn locally so the input
-  // unblocks immediately (issue #1141): a single-node media turn would otherwise
-  // wait for a backend `complete` that may be delayed by the provider poll. We
-  // close the EventSource and finish the streaming message WITHOUT the global
-  // "cancelled by user" notice, since the cancelled card already conveys it.
-  const remaining = message?.taskPlan?.cards.filter(
-    (c) => c.state === 'pending' || c.state === 'running'
-  )
-  if (!remaining || remaining.length === 0) {
-    finishStreamingTurnLocally()
-  }
-}
-
-// Tear down the active stream and unblock the chat input without injecting the
-// global stop's "cancelled by user" text. Used when a per-card Stop cancels the
-// only running step (issue #1141).
-function finishStreamingTurnLocally() {
-  endTurnLocally(streamSession, stopContext())
-}
-
-async function answerAskUser(
-  message: Message,
-  payload: { nodeId: string; answer: string; skip: boolean }
-): Promise<void> {
-  if (!message.backendMessageId) return
-  try {
-    await chatApi.answerAskUser(
-      message.backendMessageId,
-      payload.nodeId,
-      payload.answer,
-      payload.skip
-    )
-    const chatId = chatsStore.activeChatId
-    if (chatId) await historyStore.loadMessages(chatId)
-  } catch (err) {
-    showErrorToast(err instanceof Error ? err.message : t('taskPlan.askFailed'))
-  }
-}
-
-async function selectMessageVersion(messageId: number, kind: 'answer' | 'edit'): Promise<void> {
-  await chatApi.selectVersion(messageId, kind)
-  const chatId = chatsStore.activeChatId
-  if (chatId) await historyStore.loadMessages(chatId)
-}
-
-async function editUserMessage(message: Message, text: string): Promise<void> {
-  const previousId = message.backendMessageId
-  if (!isGuestMode.value && !incognitoStore.active && chatsStore.activeChatId == null) return
-  const fileIds = attachmentIdsForEdit(message.files)
-  historyStore.applySavedEdit(message.id, text)
-  await streamAIResponse(text, {
-    ...(fileIds.length > 0 ? { fileIds } : {}),
-    linkVersion: previousId ? { kind: 'edit', previousId } : undefined,
-  })
-}
-
-const handleRegenerate = async (message: Message, modelOption: ModelOption) => {
-  if (!canRewriteConversation.value) return
-  const messageIndex = historyStore.messages.findIndex((m) => m.id === message.id)
-  if (messageIndex <= 0) return
-
-  // Search backwards for the nearest user message
-  const previousMessage = findPrecedingUserMessage(historyStore.messages, messageIndex)
-  if (!previousMessage) return
-
-  const content = extractUserText(previousMessage)
-  if (!content) return
-
-  // Stop any active audio playback before regenerating
-  stopSessionAudio(streamSession)
-
-  historyStore.markSuperseded(message.id)
-
-  // Stream new response directly without creating a duplicate user message
-  await streamAIResponse(content, { modelId: modelOption.id, isAgain: true })
-}
-
-// Handle retry for rate-limited messages
-const handleRetryMessage = async (message: Message, content: string) => {
-  if (!canRewriteConversation.value) return
-  // Clear the error status on the message
-  historyStore.clearMessageError(message.id)
-
-  // Stream the AI response (don't add new user message, it already exists)
-  await streamAIResponse(content)
-}
-
-// Opens the Memories page; browser Back returns to this chat.
-function handleClickMemory(memory: UserMemory) {
-  router.push({ path: '/memories', query: { highlight: String(memory.id) } })
-}
-
-function handleMemoryDiscard(memory: UserMemory & { toastId: number }) {
-  // Close the toast and open delete confirmation dialog
-  const index = activeMemoryToasts.value.findIndex((m) => m.toastId === memory.toastId)
-  if (index !== -1) {
-    activeMemoryToasts.value.splice(index, 1)
-  }
-  openMemoryDeleteDialog(memory)
-}
-
-function handleMemoryToastClose(toastId: number) {
-  const index = activeMemoryToasts.value.findIndex((m) => m.toastId === toastId)
-  if (index !== -1) {
-    activeMemoryToasts.value.splice(index, 1)
-  }
-}
-
-function openReportModal(messageId: number) {
-  reportMessageId.value = messageId
-  reportModalOpen.value = true
-}
-
-function closeReportModal() {
-  reportModalOpen.value = false
-  reportMessageId.value = null
-}
-
-async function submitReport(data: { reason: ReportReason; details: string }) {
-  if (reportMessageId.value === null) {
-    return
-  }
-  reportSubmitting.value = true
-  try {
-    const result = await submitContentReport({
-      contentType: 'message',
-      contentId: reportMessageId.value,
-      reason: data.reason,
-      details: data.details || null,
-    })
-    closeReportModal()
-    showSuccessToast(
-      t(
-        result.kind === 'shared_content'
-          ? 'moderation.report.shared.success'
-          : 'moderation.report.ai.success'
-      )
-    )
-  } catch (err: unknown) {
-    showErrorToast(t(reportErrorKey(err)))
-  } finally {
-    reportSubmitting.value = false
-  }
-}
+const turnControls = useChatTurnControls({
+  session: streamSession,
+  canRewrite: () => canRewriteConversation.value,
+  isGuest: () => isGuestMode.value,
+  noteStopped: () => activeRun.noteStopped(),
+  render: renderStreamingContent,
+  showError: (text) => showErrorToast(text),
+  translate,
+  language: () => locale.value,
+  agentId: () => outgoingAgentId(),
+})
+const handleUserStop = turnControls.stop
+const handleTaskCancel = turnControls.cancelTask
+const handleContinueResponse = turnControls.continueResponse
+const finishStreamingTurnLocally = turnControls.finishLocally
 </script>
-
-<style scoped>
-/* Fade transition for drag overlay */
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.2s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-</style>

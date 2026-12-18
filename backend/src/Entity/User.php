@@ -5,6 +5,7 @@ namespace App\Entity;
 use App\Model\AccountActivityChannel;
 use App\Model\AccountLanguage;
 use App\Model\AccountLevel;
+use App\Model\AccountOrigin;
 use App\Repository\UserRepository;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
@@ -17,6 +18,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[ORM\Index(columns: ['BPROVIDERID'], name: 'BPROVIDERID')]
 #[ORM\Index(columns: ['BUSERLEVEL'], name: 'BUSERLEVEL')]
 #[ORM\Index(columns: ['BLASTACTIVE'], name: 'BLASTACTIVE')]
+#[ORM\Index(columns: ['BORIGIN'], name: 'BORIGIN')]
 class User implements UserInterface, PasswordAuthenticatedUserInterface
 {
     #[ORM\Id]
@@ -41,6 +43,14 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     #[ORM\Column(name: 'BUSERLEVEL', length: 32, options: ['default' => 'NEW'])]
     private string $userLevel = 'NEW';
+
+    /** An {@see AccountOrigin} value: how the account was created. Written once by its door. */
+    #[ORM\Column(name: 'BORIGIN', length: 16, options: ['default' => 'unknown'])]
+    private string $origin = 'unknown';
+
+    /** Which door of that kind: a sign-up method, an issuer, an integration, an admin's id. */
+    #[ORM\Column(name: 'BORIGINREF', length: 191, nullable: true)]
+    private ?string $originRef = null;
 
     /** Moderation account states (independent of the billing-tier BUSERLEVEL). */
     public const ACCOUNT_STATUS_ACTIVE = 'active';
@@ -155,6 +165,28 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setProviderId(string $providerId): self
     {
         $this->providerId = $providerId;
+
+        return $this;
+    }
+
+    public function getOrigin(): AccountOrigin
+    {
+        return AccountOrigin::fromStored($this->origin);
+    }
+
+    public function getOriginRef(): ?string
+    {
+        return $this->originRef;
+    }
+
+    /**
+     * Only the door that creates the account calls this. The origin of an
+     * existing account does not change.
+     */
+    public function setOrigin(AccountOrigin $origin, ?string $ref = null): self
+    {
+        $this->origin = $origin->value;
+        $this->originRef = AccountOrigin::normalizeRef($ref);
 
         return $this;
     }

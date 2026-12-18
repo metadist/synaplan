@@ -23,6 +23,7 @@
             {{ $t(`admin.users.sort.${sort}`) }}
           </option>
         </select>
+        <UserOriginFilter v-model="userOrigin" @update:model-value="sortUsers" />
         <button
           type="button"
           class="btn-primary px-4 py-2.5 rounded-xl text-sm font-medium"
@@ -132,7 +133,7 @@
                   {{ $t('admin.users.type') }}
                 </th>
                 <th class="text-left py-2 px-4 text-sm font-medium txt-secondary">
-                  {{ $t('admin.users.provider') }}
+                  {{ $t('admin.users.origin.column') }}
                 </th>
                 <th
                   v-if="showIamColumns"
@@ -198,11 +199,12 @@
                 <td class="py-3 px-4 txt-secondary text-sm" :data-label="$t('admin.users.type')">
                   {{ user.type }}
                 </td>
-                <td
-                  class="py-3 px-4 txt-secondary text-sm"
-                  :data-label="$t('admin.users.provider')"
-                >
-                  {{ user.providerId }}
+                <td class="py-3 px-4" :data-label="$t('admin.users.origin.column')">
+                  <UserOriginPill
+                    :origin="user.origin"
+                    :origin-ref="user.originRef"
+                    :provider-id="user.providerId"
+                  />
                 </td>
                 <td v-if="showIamColumns" class="py-3 px-4" :data-label="$t('people.users.groups')">
                   <div class="flex flex-wrap gap-1">
@@ -397,6 +399,8 @@ import { useI18n } from 'vue-i18n'
 import { adminApi, type AdminUser, type LevelGrant } from '@/services/api/adminApi'
 import PeopleLiteracyBar from '@/components/people/PeopleLiteracyBar.vue'
 import UserLastActive from '@/components/people/UserLastActive.vue'
+import UserOriginPill from '@/components/people/UserOriginPill.vue'
+import UserOriginFilter from '@/components/people/UserOriginFilter.vue'
 import type { LiteracyAdmin } from '@/services/api/aiLiteracyApi'
 import { useAuthStore } from '@/stores/auth'
 import { useDateFormat } from '@/composables/useDateFormat'
@@ -409,6 +413,7 @@ import { useLevelName } from '@/composables/useLevelName'
 import { isIamImpersonationDisabled } from '@/composables/useIamFeature'
 import { ASSIGNABLE_LEVELS } from '@/utils/accountLevels'
 import { ADMIN_USER_SORTS, type AdminUserSort } from '@/utils/adminUserSorts'
+import type { AccountOrigin } from '@/utils/accountOrigins'
 import { isMailerConfigured } from '@/utils/mailerConfigured'
 
 withDefaults(
@@ -442,6 +447,7 @@ function onLiteracy(status: LiteracyAdmin): void {
 const usersLoading = ref(false)
 const userSearch = ref('')
 const userSort = ref<AdminUserSort>('newest')
+const userOrigin = ref<AccountOrigin | ''>('')
 const currentPage = ref(1)
 const itemsPerPage = ref(50)
 const totalUsers = ref(0)
@@ -467,7 +473,8 @@ async function loadUsers() {
       currentPage.value,
       itemsPerPage.value,
       userSearch.value,
-      userSort.value
+      userSort.value,
+      userOrigin.value
     )
     if (seq !== loadSequence) return
     if (response && response.users) {

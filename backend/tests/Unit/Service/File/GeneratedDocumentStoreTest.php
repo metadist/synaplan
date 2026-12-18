@@ -55,6 +55,33 @@ final class GeneratedDocumentStoreTest extends TestCase
         self::assertCount(1, $bundle->files());
     }
 
+    public function testTwoDocumentsWithOneNameInTheSameSecondAreStoredApart(): void
+    {
+        $converter = $this->createMock(OfficeConverterClient::class);
+        $converter->method('isEnabled')->willReturn(false);
+        $store = $this->store($converter);
+        $made = 0;
+
+        // The clock has one-second steps, so a pair that straddles a tick proves
+        // nothing about the name; such a pair is made again.
+        do {
+            $second = time();
+            $first = $store->store(['filename' => 'report.docx', 'content' => 'text '.++$made, 'extension' => 'docx'], $this->message());
+            $other = $store->store(['filename' => 'report.docx', 'content' => 'text '.++$made, 'extension' => 'docx'], $this->message());
+        } while (time() !== $second);
+
+        self::assertNotNull($first);
+        self::assertNotNull($other);
+        $firstPath = $first->source->getFilePath();
+        $otherPath = $other->source->getFilePath();
+        self::assertNotSame($firstPath, $otherPath, 'the second document must not take the path of the first');
+        self::assertStringContainsString('report_'.$second.'_', $firstPath);
+        self::assertSame('report.docx', $first->source->getFileName(), 'the person still sees the name the document was given');
+        self::assertSame('report.docx', $other->source->getFileName());
+        self::assertSame('BIN-docx-text '.($made - 1), file_get_contents($this->uploadDir.'/'.$firstPath), 'the first file is still the first document');
+        self::assertSame('BIN-docx-text '.$made, file_get_contents($this->uploadDir.'/'.$otherPath));
+    }
+
     public function testAttachesPdfWhenEngineOnAndExportRequested(): void
     {
         $converter = $this->createMock(OfficeConverterClient::class);

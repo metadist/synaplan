@@ -68,3 +68,18 @@ export function chatBadgeIcon(
       return 'mdi:chat'
   }
 }
+
+/**
+ * The media a model of its own made for this turn. A vision answer and a
+ * voice reply (a chat answer read aloud by a separate TTS model) come from
+ * a chat model, so they stay on chat models for "Again with" and keep the
+ * plain error title.
+ */
+export function generatedMediaKind(
+  mediaHint: ChatBadgeMediaHint,
+  hasAudioModel: boolean
+): 'image' | 'video' | 'audio' | null {
+  if (mediaHint === 'image' || mediaHint === 'video') return mediaHint
+  if (mediaHint === 'audio' && !hasAudioModel) return mediaHint
+  return null
+}

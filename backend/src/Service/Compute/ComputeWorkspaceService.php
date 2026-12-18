@@ -118,11 +118,13 @@ final readonly class ComputeWorkspaceService
     }
 
     /**
-     * Active, unexpired row — or null after a successful expire/delete.
-     * An expiring row the owner opens inside the grace period is renewed
-     * (the warning mail promises "open it to keep it"); past the grace it
-     * is dropped like any expired row. An expired folder that a run is
-     * still using stays visible until idle.
+     * The owner's row, or null after a successful delete. Idle time, not
+     * age, ends a workspace: an active row is never dropped here, however
+     * old; the daily expiry warns its owner once it sat idle for the TTL
+     * (CS29). An expiring row the owner opens inside the grace period is
+     * renewed (the warning mail promises "open it to keep it"); past the
+     * grace it is dropped. An expired folder that a run is still using
+     * stays visible until idle.
      */
     private function activeRow(int $userId): ?ComputeWorkspace
     {
@@ -130,20 +132,17 @@ final readonly class ComputeWorkspaceService
         if (!$row instanceof ComputeWorkspace) {
             return null;
         }
-        if (ComputeWorkspace::STATUS_EXPIRING === $row->getStatus()) {
-            if ($row->isExpired()) {
-                return $this->forgetIfIdle($row) ? null : $row;
-            }
-            $row->renew((new \DateTimeImmutable())->modify(sprintf('+%d days', $this->config->workspaceTtlDays())));
-            $this->workspaces->save($row);
-
+        if (ComputeWorkspace::STATUS_EXPIRING !== $row->getStatus()) {
             return $row;
         }
-        if (!$row->isExpired()) {
-            return $row;
+        if ($row->isExpired()) {
+            return $this->forgetIfIdle($row) ? null : $row;
         }
+        $now = new \DateTimeImmutable();
+        $row->renew($now->modify(sprintf('+%d days', $this->config->workspaceTtlDays())), $now);
+        $this->workspaces->save($row);
 
-        return $this->forgetIfIdle($row) ? null : $row;
+        return $row;
     }
 
     /**

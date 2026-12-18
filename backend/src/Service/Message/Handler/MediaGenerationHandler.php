@@ -110,6 +110,13 @@ final readonly class MediaGenerationHandler implements MessageHandlerInterface
 
         $references = $this->referenceResolver->resolve($message, $thread, $classification, $options);
         $prompt = $this->promptResolver->resolve($message, $thread, $classification, $references, $progressCallback);
+        if (null !== $prompt->declined) {
+            $answer = $this->guard->declined($prompt, $classification)->answer($streamCallback);
+            $this->memory->dispatch($message, $thread, $classification, $options);
+
+            return $answer;
+        }
+
         $choice = $this->modelResolver->choose($message, $classification, $prompt);
         if (null === $choice) {
             $answer = $this->guard->undeterminedMediaType($classification)->answer($streamCallback);

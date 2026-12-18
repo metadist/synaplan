@@ -16,12 +16,9 @@ use Symfony\Component\Lock\LockFactory;
  * Closes compute run rows the worker will never finish and purges finished
  * sidecar runs (CS28), so no run card hangs forever and no scratch lingers.
  *
- * Intended to be run as a cron job (e.g. every 5 minutes). The cluster-wide
- * lock means it is safe to schedule on every node — only one run executes
- * at a time. Exits immediately (idle, not broken) when compute is disabled.
- *
- *   *\/5 * * * * cd /path/to/synaplan && docker compose exec -T backend \
- *       php bin/console app:compute:reap-runs >> /var/log/synaplan-compute-reaper.log 2>&1
+ * The scheduler runs it on every tick (ScheduledJobs). The cluster-wide lock
+ * outlasts the scheduler's time limit, so one scheduler per node is safe.
+ * Exits immediately (idle, not broken) when no compute sidecar is wired.
  */
 #[AsCommand(
     name: 'app:compute:reap-runs',
@@ -40,7 +37,7 @@ final class ComputeReapRunsCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
 
-        $lock = $this->lockFactory->createLock('compute-run-reaper', 120);
+        $lock = $this->lockFactory->createLock('compute-run-reaper', 600);
         if (!$lock->acquire()) {
             $io->note('Previous reaper run is still active. Skipping.');
 

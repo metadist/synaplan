@@ -110,4 +110,29 @@ final class MediaRequestGuardTest extends TestCase
     {
         return new MediaTurnRequest($this->createStub(Message::class), [], ['language' => $language], [], 'A drone flight', $mediaType, $references ?? new MediaReferences([], [], null), $model, 7);
     }
+
+    public function testADeclinedPromptIsAnsweredWithTheModelsSentence(): void
+    {
+        $refusal = $this->guard()->declined(new MediaPrompt('', 'image', new MediaReferences([], [], null), "I can't create sexual images."), ['language' => 'en']);
+
+        self::assertSame("I can't create sexual images.", $refusal->text);
+        self::assertSame(['error' => 'media_request_declined', 'media_type' => 'image'], $refusal->metadata);
+    }
+
+    public function testADeclineWithoutASentenceSaysSoInTheTurnsLanguage(): void
+    {
+        $sentences = [];
+        foreach ([['de', 'image'], ['en', 'video'], ['es', 'audio'], ['fr', 'image'], ['tr', 'video'], ['xx', 'image']] as [$language, $mediaType]) {
+            $sentences[] = $this->guard()->declined(new MediaPrompt('', $mediaType, new MediaReferences([], [], null), ''), ['language' => $language])->text;
+        }
+
+        self::assertSame([
+            'Dieses Bild erstelle ich nicht.',
+            "I won't create this video.",
+            'No voy a crear este audio.',
+            'Je ne vais pas créer cette image.',
+            'Bu videoyu oluşturmayacağım.',
+            "I won't create this image.",
+        ], $sentences);
+    }
 }

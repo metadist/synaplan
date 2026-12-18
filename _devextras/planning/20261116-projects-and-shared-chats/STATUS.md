@@ -25,7 +25,7 @@ to them.
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
-| PJ29 | parts 1–3 merged (#3840, #3842, #3865), part 4 in review | #3840, #3842, #3865 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. See "2026-12-17 — R2 starts with the board" below. |
+| PJ29 | parts 1–16 merged (#3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885, #3888, #3889, #3891, #3895, #3896, #3899), part 17 in review | #3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885, #3888, #3889, #3891, #3895, #3896, #3899 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. Part 6: the chat approvals and the report dialog leave it. Part 7: the native shortcuts and the Smart Search handoff leave it. Part 8: the limits, the paywall and the guest hints leave it. Part 9: the pinned assistant thread leaves it. Part 10: opening one message leaves it. Part 11: the running turn's run leaves it. Part 12: asking a turn again leaves it. Part 13: the chat's memories leave it. Part 14: sending a question leaves it. Part 15: opening the chat page leaves it. Part 16: the shared chat and switching chats leave it. See "2026-12-17 — R2 starts with the board" below. |
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
@@ -4367,3 +4367,197 @@ The flag migration that turns projects and mails as files on is #3778.
   "New messages go to the default model", the memory pill after "Merk dir
   …" (same place and colours), and the guest banner with its dismiss. Not
   walked: the store-purchase banner (native app only).
+- **PJ29 part 5: the empty chat, the guest error and the file drop leave
+  `ChatView.vue`** (2,989 → 2,761 lines). The empty landing is
+  `components/chat/ChatEmptyState.vue` with `useEmptyLanding` (heading and
+  hint); the guest error is `ChatGuestError.vue`; the drop overlay is
+  `ChatDropOverlay.vue` with `useFileDrop`. The inline mix card, switched
+  off since #1625 (`computed(() => false)`), is deleted with its two
+  document listeners and the `modelMix.inlinePanelVisible` flag; the round
+  speed-config button stays. Unit tests for the guest error and the drop.
+  Visible fixes: the guest error's buttons used `btn-brand`, a class that
+  does not exist, so "Try again" had no style; they now use `btn-primary`
+  and `btn-secondary`. Its icon is the Heroicon with the danger tokens, and
+  the drop overlay uses the brand tokens (the static `primary` blue did not
+  follow dark mode). A file drag over a chat without a composer (read-only
+  shared chat, provider setup) shows no overlay instead of promising a drop
+  that was silently lost. Walked on the dev stack:
+  the empty chat and its suggested question, a pinned assistant with its
+  starters, incognito, a file drop (overlay, upload, leave without drop,
+  a text drag shows nothing), the guest error (session limit, Try again,
+  disabled trial without retry, Create account) in light and dark, and the
+  phone width.
+- **PJ29 part 6: the chat approvals and the report dialog leave
+  `ChatView.vue`** (2,774 → 2,618 lines). `useChatApprovals` holds the
+  pending cards of the open chat, approve / reject / always allow, the
+  reload when the socket is down, the `approval.chat_continued` listener
+  (dropped on unmount) and the approval a stream waits for;
+  `useMessageReport` holds the report dialog. Unit tests for the
+  approvals and the report dialog. One fix on the way: when the socket
+  is down, the reload after a decision no longer lands in another chat
+  the person opened while it waited. Walked on the dev stack: a share link
+  for an attached file asks for approval in the answer; Reject with a
+  note ("Rejected.", the thread continues without the link), then Approve
+  ("Approved. It will continue.", the link arrives); Report an answer
+  (thank-you toast), close the dialog with its X, and leave the chat and
+  come back with no console error. Escape does not close the report
+  dialog; it did not before either.
+- **PJ29 part 7: the native shortcuts and the Smart Search handoff leave
+  `ChatView.vue`** (2,618 → 2,460 lines). `useNativeShortcuts` holds the
+  home-screen shortcuts of the native app (dictate, photo; once per
+  token, parked until the composer exists, gated for guests, listener
+  dropped on unmount). `useComposerHandoff` holds `?tool=summarize`,
+  `?prefill=` and "Ask in chat"; a URL still only makes a draft, and only
+  the in-memory store intent sends. Unit tests for both. No behaviour
+  change. Walked on the dev stack: `?prefill=…&send=1` leaves a draft and
+  sends nothing, both parameters leave the URL; `?tool=summarize` opens
+  the summary with its file picker; "Ask in chat" opens a new chat and
+  sends the question once; a slash action from the search leaves `/pic `
+  as a draft. The native shortcuts need the app and are covered by the
+  unit tests.
+- **PJ29 part 8: the limits, the paywall and the guest hints leave
+  `ChatView.vue`** (2,460 → 2,364 lines). `useChatGates` decides between
+  the limit modal and the upgrade paywall, falls back when the paywall
+  has nothing to sell, offers the guest sign-up, throttles the daily
+  reminder and opens the guest feature hint; `ChatGateModals` shows the
+  four dialogs. Unit tests for every branch. No behaviour change. Walked
+  on the dev stack: a guest with `?restricted=attach` sees the upload
+  hint and the parameter leaves the URL; the composer's Knowledge folder
+  opens its hint; the sixth guest message opens "Your free messages are
+  used up" and its X closes it; the PRO demo account gets no reminder.
+- **PJ29 part 9: the pinned assistant leaves `ChatView.vue`** (2,351 →
+  2,293 lines). `usePinnedAssistantThread` holds the `?agentId=` thread:
+  Send stays locked until the mount has settled the first chat, a pin on a
+  chat with history opens an empty thread instead, a pin set later in the
+  URL follows once the mount settled, the agent an outgoing message names,
+  and "New messages go to the default model". The view keeps the history
+  reload skip and hands it in. Unit tests for every branch. No behaviour
+  change. Walked on the dev stack: `?agentId=` on a chat with history
+  opens an empty chat with the banner and the starter prompts; the first
+  message and its answer keep the agent after a reopen without the
+  parameter; the banner button opens an empty chat without the pin; a pin
+  pushed into the URL of an open chat with history moves to an empty chat;
+  `?chat=…&agentId=` keeps that chat and sends without the agent; a
+  starter prompt sends to the assistant.
+- **PJ29 part 10: opening one message leaves `ChatView.vue`** (2,293 →
+  2,182 lines). `useMessageFocus` holds `[Message:ID]` badges and
+  `/?chat=&message=`: one focus at a time, a newer one cancels the older;
+  it ends an incognito session, switches to the chat, loads its history
+  and older pages until the message is there, scrolls and highlights it,
+  and says when it is gone. A chat load that started before a focus does
+  not pull the view back to the bottom. The pinned assistant and the
+  focus share one history reload skip from the view. Unit tests for every
+  branch. No behaviour change. Walked on the dev stack with a 120-message
+  chat: a cold `/?chat=&message=` on the second message loads all pages
+  and highlights it; a link pushed while the view is open and a badge
+  event into another chat both highlight their message; a missing message
+  shows one "This message no longer exists."; a badge from an incognito
+  session ends it and opens the saved chat; a second focus right after a
+  first one wins; a plain chat switch still lands at the bottom.
+- **PJ29 part 11: the running turn's run leaves `ChatView.vue`** (2,182 →
+  2,012 lines). `useActiveRunAttachment` holds the run the view follows:
+  the sidebar's "still answering" mark, Stop ending it, leaving detaching
+  into a quiet watch, and picking a run back up after a reload or a chat
+  switch without a second bubble. `useMessageMediaJobs` holds an answer's
+  background media render: progress, failure, result. Unit tests for both.
+  Two fixes on the way: a run is not attached when the chat changed or
+  the run ended while its stored answers were looked up, and a detached
+  run's sidebar mark belongs to the quiet watch, so a later Stop or turn
+  end in another chat no longer clears it. Walked on the dev stack: a reload mid-answer keeps
+  writing into one bubble; a chat switch mid-answer keeps the sidebar mark
+  and re-attaches on return; Stop clears the mark and a reload shows one
+  stopped answer; leaving for Memories clears the mark when the turn ends
+  and the answer is there on return; a guest reload mid-answer re-attaches
+  and counts one message; media job progress, failure and result reach the
+  message through the real component events.
+- **PJ29 part 12: asking a turn again leaves `ChatView.vue`** (2,012 →
+  1,782 lines). `useTurnRewrites` holds Again (with or without another
+  model), regenerate, a retry after a limit, a failed plan step again or
+  its follow-up, editing a question, picking a version, and answering a
+  question the answer asked back. `useVersionLinks` records the new answer
+  or edited question as a version once the server saved it. Unit tests for
+  every branch. No behaviour change. Walked on the dev stack: Again with
+  another model supersedes the answer and shows 2 of 2 after a reload;
+  the previous version stays picked after a reload; an edited question
+  answers again and shows 2 of 2 after a reload; an ask-user card answer
+  continues the plan with it.
+- **PJ29 part 13: the chat's memories leave `ChatView.vue`** (1,782 →
+  1,721 lines). `useChatMemories` holds the suggestion toasts after an
+  answer, the pill for memories saved in the background, editing and
+  deleting one in place, and opening one on the Memories page from a
+  badge. Unit tests. No behaviour change. Walked on the dev stack: the
+  pill shows after "remember …"; a badge event opens the Memories page
+  with the memory highlighted and does nothing once the chat is left;
+  two toasts stack, Dismiss asks before deleting and Keep keeps it, Edit
+  closes the toast and saves in place, Delete removes the memory.
+- **PJ29 part 14: sending a question leaves `ChatView.vue`** (1,721 →
+  1,446 lines). `useChatSend` holds plugin slash-commands, opening a chat
+  on a blank page before the question shows, the question's bubble (files,
+  a player for a recording, /search, /pic and /vid shown without the
+  command), lifting the chat in the sidebar, and the stream. Unit tests.
+  Two fixes on the way: a chat switch while the attached files load drops
+  the question instead of sending it into the other chat (the files now
+  load together), and a plugin command without a signed-in user answers
+  with the plugin error instead of nothing. Otherwise no behaviour change. The owner chose this over building `ChatArea.vue`
+  now: the template is about 300 lines and `ChatArea` would only pass on
+  some 40 props, while sending, the page start, the shared chat and the
+  chat switch hold most of the script. Walked on the dev stack: a send
+  from a blank page opens a chat that holds the question once after a
+  reload and moves to the top of the sidebar; /search shows the query
+  only; a file is attached and answered; an incognito send touches no
+  chat; a guest send counts one message.
+- **PJ29 part 15: opening the chat page leaves `ChatView.vue`** (1,446 →
+  1,238 lines). `useChatBoot` holds the page start: the realtime channels,
+  a guest's session and reload, the signed-in chat list with the model
+  catalog, the incognito tab restore, a `?chat=` / `?message=` link, the
+  last chat or a new one, the pinned assistant's thread, and the
+  taximeter seed. `useChatWindowEvents` holds the window events the page
+  answers (memory and feedback badges, the demo setup CTA, message links)
+  and the SSE token warm-up on focus. They are registered on mount, no
+  longer behind the boot, so a failed chat list or assistant thread no
+  longer leaves them dead. Unit tests. No other behaviour change.
+  Walked on the dev stack: sign-in opens the last chat with the composer
+  focused; `?chat=` and `?chat=&message=` open and mark the message and
+  leave the address; `?agentId=` opens an empty chat with the banner, and
+  `?chat=&agentId=` keeps that chat; a reload mid-answer keeps writing
+  into one bubble; an incognito reload keeps its transcript; a feedback
+  and a memory badge open their pages, and after leaving the chat the
+  events do nothing; a guest's `?restricted=files` opens the gate, and a
+  guest reload keeps the chat.
+- **PJ29 part 16: the shared chat and switching chats leave
+  `ChatView.vue`** (1,238 → 1,004 lines). `useSharedConversation` holds who
+  may do what in the open chat (owner, shared read or use), the access
+  lookup on every switch, its retry, and continuing a shared chat as an own
+  copy. `useChatSwitch` holds the three watchers: a picked chat loads its
+  history and resumes its run, an empty chat left behind is deleted, a
+  running turn is detached; incognito on and off swaps the transcript; a
+  `?chat=` / `?message=` link opened while the page is open.
+  `createChatHistoryLoads` holds the state they share with the page start,
+  the send, the pinned assistant and the message focus (which chat is
+  loaded, a skipped load, the watcher's load in flight). Unit tests. No
+  behaviour change. Walked on the dev stack: a switch loads the chat and
+  lands at the bottom; New chat then another chat deletes the empty one;
+  leaving mid-answer and coming back keeps writing into one bubble;
+  incognito on shows an empty transcript and off brings the chat back; a
+  `?chat=` and a `?chat=&message=` link opened from inside the page open
+  and mark; a chat shared with use access shows the banner with a locked
+  composer and "Continue as my copy" opens an own copy with the composer
+  free; read access shows neither Again nor the copy button.
+- **PJ29 part 17: Stop, the per-card Stop and Continue leave
+  `ChatView.vue`** (1,004 → 884 lines). `useChatTurnControls` holds the
+  explicit Stop of a turn, the Stop of one media step (the current turn's
+  card, the plan's own turn id, the turn ends locally after the last
+  step) and continuing a cut-off answer into the same bubble. Unit tests.
+  No behaviour change. Walked on the dev stack: Stop mid-answer frees the
+  composer and the stopped answer is there once after a reload; with two
+  running cards the first Stop cancels one card while the answer goes on,
+  the second ends the turn without the "cancelled by user" text and both
+  reach the backend; Continue response streams on into the same bubble.
+  Found while walking, not changed here: after a reload a continued
+  answer shows the hidden "Continue your previous response." request as a
+  user bubble, because that row ends as `complete`, not `hidden`.
+  Review fix: Continue no longer starts while another turn runs (the
+  second stream took over the running turn's Stop, so that turn could no
+  longer be stopped), the button is hidden while a turn runs, and the
+  composable refuses Continue in a chat the person may only read, like
+  Stop and the per-card Stop.

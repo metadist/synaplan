@@ -31,7 +31,9 @@
         <span class="locked-option__name block truncate font-medium txt-secondary">{{
           model.name
         }}</span>
-        <span class="locked-option__meta block truncate txt-secondary">{{ model.service }}</span>
+        <span class="locked-option__meta block truncate txt-secondary">{{
+          withReleaseMonth(model.service, model.released, locale)
+        }}</span>
       </span>
       <span class="status-pill status-pill--neutral shrink-0" data-testid="locked-model-plan">
         <LockClosedIcon class="h-3 w-3" aria-hidden="true" />
@@ -45,6 +47,7 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { withReleaseMonth } from '@/utils/modelRelease'
 import { LockClosedIcon } from '@heroicons/vue/24/outline'
 import ServiceIcon from '@/components/icons/ServiceIcon.vue'
 import { isPurchaseAllowed } from '@/services/api/nativeServer'
@@ -68,7 +71,7 @@ const emit = defineEmits<{
 
 const PLANS_PAGE = '/subscription'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const config = useConfigStore()
 
 // The rule of the limit dialog: no plans page on a custom server in the

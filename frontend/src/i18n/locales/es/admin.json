@@ -196,7 +196,53 @@
       "email": "Correo",
       "level": "Nivel",
       "type": "Tipo",
-      "provider": "Proveedor",
+      "origin": {
+        "column": "Origen",
+        "filterLabel": "Filtrar por origen",
+        "filterAll": "Todos los orígenes",
+        "kind": {
+          "signup": "Registro",
+          "admin": "Admin",
+          "setup": "Configuración",
+          "oidc": "OIDC",
+          "partner": "Socio",
+          "provisioned": "Aprovisionada",
+          "channel": "Canal",
+          "system": "Sistema",
+          "unknown": "Desconocido"
+        },
+        "ref": {
+          "signup": {
+            "email": "Formulario de correo",
+            "code": "Código de invitación",
+            "google": "Google",
+            "github": "GitHub",
+            "apple": "Apple",
+            "checkout": "Compra previa"
+          },
+          "setup": {
+            "wizard": "Asistente de configuración",
+            "bootstrap": "Variables de arranque"
+          },
+          "provisioned": {
+            "nextcloud": "Nextcloud",
+            "owncloud": "ownCloud",
+            "opencloud": "OpenCloud"
+          },
+          "channel": {
+            "guest": "Chat de invitado",
+            "email": "Correo",
+            "whatsapp": "WhatsApp"
+          },
+          "system": {
+            "fixture": "Datos de demostración"
+          }
+        },
+        "estimated": "estimado",
+        "byAdmin": "Creada por el admin #{id}",
+        "signIn": "Inicio de sesión: {provider}",
+        "noRecord": "Creada antes de que se registrara el origen"
+      },
       "created": "Creado",
       "lastActive": "Última actividad",
       "lastActiveNever": "Nunca",

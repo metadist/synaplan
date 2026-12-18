@@ -84,7 +84,6 @@
     "src/composables/useMarkdownMermaid.ts": 1,
     "src/views/AccountDeletionView.vue": 1,
     "src/views/AdminView.vue": 2,
-    "src/views/ChatView.vue": 1,
     "src/views/EmailVerifiedView.vue": 2,
     "src/views/ErrorView.vue": 2,
     "src/views/FeedbackView.vue": 6,

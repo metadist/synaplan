@@ -896,6 +896,7 @@
           "mediaReap": "limpieza de trabajos de imagen y vídeo",
           "chatReap": "limpieza de chats atascados",
           "desktopReap": "limpieza de trabajos de escritorio",
+          "computeReap": "limpieza de ejecuciones de trabajo con archivos",
           "mailHandlers": "gestores de correo entrante",
           "processEmails": "buzón inteligente",
           "cloudCopies": "limpieza de copias sin confirmar",
@@ -908,6 +909,7 @@
           "digest": "resumen de mensajes",
           "syncDocs": "sincronización de la documentación",
           "approvalsDigest": "correo de resumen de aprobaciones",
+          "computeWorkspaceExpiry": "caducidad de espacios de trabajo sin uso",
           "syncPrices": "sincronización de precios de modelos",
           "modelHealth": "comprobación del estado de los modelos"
         }

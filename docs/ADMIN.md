@@ -220,10 +220,10 @@ Jobs run in five lanes, so a slow job never holds up the others:
 
 | Lane | When | Jobs |
 |------|------|------|
-| Every minute | each tick | unconfirmed copy clean-up, media reaper, stuck chats, desktop jobs, inbound mail handlers |
+| Every minute | each tick | unconfirmed copy clean-up, media reaper, stuck chats, desktop jobs, file-work runs, inbound mail handlers |
 | Saved Tasks | each tick | `app:saved-tasks:tick` |
 | Hourly | once an hour | expired temporary files, expired approvals, new-model discovery, Synaplan Demo maintenance, unpaid sign-ups older than 7 days |
-| Daily | once a day at `SYNAPLAN_SCHEDULER_DAILY_AT` (UTC, default `03:30`) | update check, model availability, message digest, documentation sync, approval digest |
+| Daily | once a day at `SYNAPLAN_SCHEDULER_DAILY_AT` (UTC, default `03:30`) | update check, model availability, message digest, documentation sync, approval digest, idle file-work workspaces |
 | Model health | every 15 minutes | `app:model:health-check` |
 
 Every job has a time limit except Saved Tasks, whose runs must not be cut off
@@ -723,6 +723,17 @@ default), the most recently active first, or the inactive accounts first
 (never active, then the longest unused). The API takes the same choice as
 `GET /api/v1/admin/users?sort=newest|lastActive|inactive` and returns
 `lastActive` (Unix time, `null` for never) and `lastActiveVia`.
+
+### Origin
+
+**Origin** on the user list says how each account was created: sign-up,
+by an administrator, the setup, the install's OIDC provider, a partner's
+sign-in, an integration's provisioning, a channel (guest chat, mail,
+WhatsApp), or the system. Under the pill the row names the door (Google,
+the issuer, Nextcloud, the administrator's id) and the sign-in provider. The filter next
+to the sort menu lists one origin; the API takes it as
+`GET /api/v1/admin/users?origin=` and returns `origin` and `originRef`. See
+[Where an account came from](IDENTITY.md#where-an-account-came-from).
 
 **Linked sign-in** (shown while groups are on) lists the external identities
 linked to an account, such as company login. It stays empty for an account

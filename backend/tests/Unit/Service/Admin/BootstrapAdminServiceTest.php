@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Admin;
 
 use App\Entity\User;
+use App\Model\AccountOrigin;
 use App\Repository\ConfigRepository;
 use App\Repository\UserRepository;
 use App\Service\Admin\BootstrapAdminService;
@@ -242,6 +243,9 @@ final class BootstrapAdminServiceTest extends TestCase
                 'WEB',
                 'ADMIN',
                 true,
+                [],
+                AccountOrigin::Setup,
+                FirstAdminCreator::VIA_BOOTSTRAP,
             )
             ->willReturn($createdUser);
         $this->passwordHasher->expects($this->never())->method('hashPassword');

@@ -14,6 +14,7 @@ export const CHAT_ERROR_REASONS = [
   'auth_failed',
   'model_unavailable',
   'content_filtered',
+  'no_media',
   'timeout',
   'upstream_unavailable',
   'unknown',

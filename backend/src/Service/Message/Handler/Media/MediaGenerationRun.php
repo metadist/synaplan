@@ -6,6 +6,7 @@ use App\AI\Exception\ProviderCancelledException;
 use App\AI\Exception\ProviderException;
 use App\AI\Service\AiFacade;
 use App\Entity\User;
+use App\Model\ImageFrame;
 use App\Service\Media\MediaCancellationStore;
 use App\Service\Media\MediaJob;
 use App\Service\Message\GeneratedMediaTextRenderer;
@@ -297,7 +298,10 @@ final readonly class MediaGenerationRun
             'modelConfig' => $request->model->config,
             'quality' => $options['quality'] ?? ($isPic2Pic ? 'high' : 'standard'),
             'style' => $options['style'] ?? 'vivid',
-            'size' => $options['size'] ?? '1024x1024',
+            'size' => '1024x1024',
+            // A size the request carries as a value wins over the ratio the
+            // chat model read out of the person's words.
+            ...(ImageFrame::preferring($options['size'] ?? null, $options['aspect_ratio'] ?? null)?->options() ?? []),
         ];
 
         if ($isPic2Pic) {

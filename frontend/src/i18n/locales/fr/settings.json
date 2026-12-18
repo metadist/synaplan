@@ -901,6 +901,7 @@
           "mediaReap": "nettoyage des tâches image et vidéo",
           "chatReap": "nettoyage des discussions bloquées",
           "desktopReap": "nettoyage des tâches du bureau",
+          "computeReap": "nettoyage des exécutions de travail sur fichiers",
           "mailHandlers": "gestionnaires de courrier entrant",
           "processEmails": "boîte mail intelligente",
           "cloudCopies": "nettoyage des copies non confirmées",
@@ -913,6 +914,7 @@
           "digest": "résumé des messages",
           "syncDocs": "synchronisation de la documentation",
           "approvalsDigest": "e-mail de résumé des approbations",
+          "computeWorkspaceExpiry": "expiration des espaces de travail inutilisés",
           "syncPrices": "synchronisation des prix des modèles",
           "modelHealth": "contrôle de santé des modèles"
         }

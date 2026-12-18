@@ -822,8 +822,8 @@ final class RunnersTest extends TestCase
      */
     public function testMediaGenerationRunnerUsesTheLocalizedTextReply(): void
     {
-        $localized = "Google hat kein Bild erstellt, sondern mit Text geantwortet:\n\n> 10\n\n"
-            .'Formuliere die Anfrage als Bildanweisung um oder wähle ein anderes Bildmodell.';
+        $localized = "Google hat kein Bild erstellt und stattdessen mit Text geantwortet:\n\n„10“\n\n"
+            .'Versuche es mit einem anderen Bildmodell.';
         $handler = $this->createStub(MediaGenerationHandler::class);
         $handler->method('handle')->willReturn([
             'content' => $localized,

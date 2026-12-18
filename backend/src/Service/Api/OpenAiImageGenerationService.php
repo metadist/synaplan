@@ -6,7 +6,9 @@ namespace App\Service\Api;
 
 use App\AI\Service\AiFacade;
 use App\Entity\User;
+use App\Model\ImageFrame;
 use App\Model\ImageTokenUsage;
+use App\Service\Media\RenderedImageSize;
 use App\Service\RateLimitService;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -54,7 +56,10 @@ final readonly class OpenAiImageGenerationService
             'usage_source' => 'OPENAI_API',
             'modelConfig' => $model->getJson(),
             'n' => $request->n,
-            'size' => 'auto' === $request->size ? OpenAiImageGenerationRequest::DEFAULT_SIZE : $request->size,
+            'size' => OpenAiImageGenerationRequest::DEFAULT_SIZE,
+            // The size the caller named, in the form every provider reads:
+            // one renders the nearest size it supports, one the nearest ratio.
+            ...($request->frame?->options() ?? []),
         ];
         if (null !== $request->quality) {
             $options['quality'] = $request->quality;
@@ -97,10 +102,7 @@ final readonly class OpenAiImageGenerationService
                 continue;
             }
             $url = \is_string($image['url'] ?? null) ? $image['url'] : '';
-            $b64 = \is_string($image['b64_json'] ?? null) ? $image['b64_json'] : '';
-            if ('' === $b64 && str_starts_with($url, 'data:')) {
-                $b64 = substr($url, (int) strpos($url, ',') + 1);
-            }
+            $b64 = $this->base64Of($image);
 
             if ('b64_json' === $format) {
                 $item = ['b64_json' => '' !== $b64 ? $b64 : $this->fetchBase64($url)];
@@ -118,6 +120,43 @@ final readonly class OpenAiImageGenerationService
         }
 
         return $items;
+    }
+
+    /**
+     * The bytes a provider item carries, as base64: its `b64_json`, or the
+     * payload of a `data:` URL. Empty when it carries only a remote URL.
+     */
+    private function base64Of(mixed $image): string
+    {
+        if (!\is_array($image)) {
+            return '';
+        }
+        if (\is_string($image['b64_json'] ?? null) && '' !== $image['b64_json']) {
+            return $image['b64_json'];
+        }
+        $url = \is_string($image['url'] ?? null) ? $image['url'] : '';
+
+        return str_starts_with($url, 'data:') ? substr($url, (int) strpos($url, ',') + 1) : '';
+    }
+
+    /**
+     * The size the images are billed by. Nothing is stored here, so the
+     * first image is measured where the provider returned its bytes: a model
+     * renders the nearest size it supports, which may be smaller or larger
+     * than the requested one. Without bytes it is the requested size, and
+     * "auto", which has no price of its own, is the default size.
+     *
+     * @param list<mixed> $images
+     */
+    private function billedSize(array $images, mixed $requested): string
+    {
+        $bytes = base64_decode($this->base64Of($images[0] ?? null), true);
+        $rendered = \is_string($bytes) ? RenderedImageSize::ofBytes($bytes) : null;
+        if (null !== $rendered) {
+            return $rendered;
+        }
+
+        return \is_string($requested) && ImageFrame::AUTO !== $requested ? $requested : OpenAiImageGenerationRequest::DEFAULT_SIZE;
     }
 
     private function fetchBase64(string $url): string
@@ -161,7 +200,7 @@ final readonly class OpenAiImageGenerationService
                 'media_usage' => array_filter([
                     'images' => (float) \count($images),
                     'quality' => $options['quality'] ?? null,
-                    'size' => $options['size'],
+                    'size' => $this->billedSize($images, $options['size'] ?? null),
                 ], static fn ($value) => null !== $value) + ImageTokenUsage::mediaUsageOf($images),
                 'source' => 'OPENAI_API',
             ]);

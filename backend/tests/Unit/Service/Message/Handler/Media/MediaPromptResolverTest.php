@@ -56,7 +56,7 @@ final class MediaPromptResolverTest extends TestCase
     }
 
     /**
-     * @param list<array{prompt: string, media_type: string|null}> $extractions
+     * @param list<array{prompt: string, media_type: string|null, declined?: string}> $extractions
      */
     private function resolve(array $extractions, bool $withEditSource = false, string $text = 'Mach das Auto blau'): MediaPrompt
     {
@@ -79,5 +79,17 @@ final class MediaPromptResolverTest extends TestCase
                 $this->statuses[] = [$event['status'], $event['message']];
             },
         );
+    }
+
+    public function testADeclinedPromptNeverFallsBackToTheMessage(): void
+    {
+        $prompt = $this->resolve([['prompt' => '', 'media_type' => 'image', 'declined' => "I can't create that."]], text: 'make something refused');
+
+        self::assertSame(['', 'image', "I can't create that."], [$prompt->text, $prompt->mediaType, $prompt->declined]);
+    }
+
+    public function testAPromptThatWasWrittenIsNotDeclined(): void
+    {
+        self::assertNull($this->resolve([['prompt' => 'A quiet harbour', 'media_type' => 'image']])->declined);
     }
 }

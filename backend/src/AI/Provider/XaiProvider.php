@@ -485,7 +485,7 @@ final class XaiProvider implements ChatProviderInterface, ToolCallingChatProvide
             'response_format' => 'b64_json',
         ];
 
-        $aspectRatio = $this->aspectRatioFromOptions($options, $modelConfig);
+        $aspectRatio = ImageShape::ratio($options, ImageShape::XAI_RATIOS, $this->aspectRatioFromOptions([], $modelConfig), true);
         if (null !== $aspectRatio) {
             $body['aspect_ratio'] = $aspectRatio;
         }
