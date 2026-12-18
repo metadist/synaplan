@@ -166,7 +166,7 @@ final readonly class DirectoryGroupSync
         }
 
         $existing = $this->groupRepository->findOneByExternal($source, $externalId);
-        if ($existing instanceof Group && $exactIds && ($existing->getExternalId() !== $externalId || $existing->getExternalSource() !== $source)) {
+        if ($existing instanceof Group && !self::sameKey($existing, $source, $externalId, $exactIds)) {
             $this->logger->warning('Directory group claim skipped: it differs from a known group only in case or accents', [
                 'source' => $source,
                 'group' => $existing->getId(),
@@ -192,6 +192,21 @@ final readonly class DirectoryGroupSync
         $this->groupRepository->save($group);
 
         return $group;
+    }
+
+    /**
+     * The group key ignores case and accents, so the row found may belong to
+     * another issuer. A partner's group must match byte for byte. The main
+     * provider's may differ in case, as it always could, but not in accents:
+     * a group of `/café` is never one of `/cafe`.
+     */
+    private static function sameKey(Group $existing, string $source, string $externalId, bool $exactIds): bool
+    {
+        if ($exactIds) {
+            return $existing->getExternalId() === $externalId && $existing->getExternalSource() === $source;
+        }
+
+        return mb_strtolower((string) $existing->getExternalSource()) === mb_strtolower($source);
     }
 
     private function uniqueDirectorySlug(string $name): string

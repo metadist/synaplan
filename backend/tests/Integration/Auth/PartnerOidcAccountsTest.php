@@ -158,6 +158,46 @@ final class PartnerOidcAccountsTest extends KernelTestCase
         self::assertSame($verified, $user->isEmailVerified());
     }
 
+    public function testAReturnSignInThatStatesTheStoredAddressVerifiedConfirmsIt(): void
+    {
+        $claims = $this->claims('confirm');
+        unset($claims['email_verified']);
+        $user = $this->accounts()->signIn($this->acme(), $claims);
+        self::assertFalse($user->isEmailVerified());
+
+        $this->accounts()->signIn($this->acme(), ['email' => 'other-'.$claims['email'], 'email_verified' => true] + $claims);
+        self::assertFalse($this->reloaded($user)->isEmailVerified(), 'Another address confirms nothing.');
+
+        $this->accounts()->signIn($this->acme(), ['email_verified' => 'yes-ish'] + $claims);
+        self::assertFalse($this->reloaded($user)->isEmailVerified(), 'Only a plain true confirms.');
+
+        $this->accounts()->signIn($this->acme(), ['email_verified' => true] + $claims);
+        self::assertTrue($this->reloaded($user)->isEmailVerified());
+        self::assertSame($claims['email'], $this->reloaded($user)->getMail());
+
+        $this->accounts()->signIn($this->acme(), ['email_verified' => false] + $claims);
+        self::assertTrue($this->reloaded($user)->isEmailVerified(), 'Nothing takes a verification back.');
+    }
+
+    public function testAMainSignInWhoseSubjectAPartnerHoldsUnderAnAccentedIssuerIsRefused(): void
+    {
+        // The identity key ignores accents: `…/main` and `…/maín` share it.
+        $accented = OidcProvider::partner('acme', 'ACME', 'https://login.acme.example/realms/maín', 'synaplan', 'test-partner-acme-secret');
+        $claims = $this->claims('accent');
+        $partnerAccount = $this->accounts()->signIn($accented, $claims);
+        $mainClaims = ['iss' => self::ACME, 'sub' => $claims['sub'], 'email' => 'main-'.$claims['email'], 'email_verified' => true];
+
+        $this->assertRefused(
+            OidcAccessDenialReason::SubjectCollision,
+            fn () => self::getContainer()->get(OidcUserService::class)->findOrCreateFromClaims($mainClaims),
+        );
+
+        $this->em->clear();
+        self::assertSame($partnerAccount->getId(), $this->identities()->findOneByTriple('oidc:'.self::ACME, '', $claims['sub'])?->getUserId());
+        self::assertSame(0, $this->accountsWithMail($mainClaims['email']));
+        self::assertSame($partnerAccount->getId(), $this->accounts()->signIn($accented, $claims)->getId());
+    }
+
     public function testWithoutProvisioningOnlyAnExistingAccountSignsIn(): void
     {
         $existing = $this->accounts()->signIn($this->acme(), $existingClaims = $this->claims('provisioned'));
@@ -335,6 +375,15 @@ final class PartnerOidcAccountsTest extends KernelTestCase
 
         self::assertStringEndsWith('@'.OidcPartnerAccounts::PLACEHOLDER_DOMAIN, $user->getMail());
         self::assertFalse($user->isEmailVerified());
+    }
+
+    private function reloaded(User $user): User
+    {
+        $this->em->clear();
+        $fresh = $this->users()->find($user->getId());
+        self::assertInstanceOf(User::class, $fresh);
+
+        return $fresh;
     }
 
     private function accountsWithMail(string $mail): int

@@ -143,6 +143,21 @@ final class OidcProvidersTest extends TestCase
         self::assertCount(3, $log->getRecords());
     }
 
+    public function testAPartnerMayNotHaveAnIssuerThatDiffersFromAnotherOnlyInAccents(): void
+    {
+        $log = new TestHandler();
+        $providers = new OidcProviders(self::MAIN, 'synaplan-app', '', '', '', [$this->source(
+            OidcProvider::partner('accented', 'Accented', 'https://login.example.test/realms/synaplán', 'synaplan', 'test-secret'),
+            $this->acme(),
+            OidcProvider::partner('twin', 'Twin', 'https://login.acme.example/realms/maín', 'other', 'test-secret'),
+        )], new Logger('test', [$log]));
+
+        self::assertNull($providers->get('partner/accented'), 'Identities and groups key the issuer without accents.');
+        self::assertNotNull($providers->get('partner/acme'));
+        self::assertNull($providers->get('partner/twin'));
+        self::assertCount(2, $log->getRecords());
+    }
+
     public function testAFailingSourceLeavesTheMainProviderAndTheOtherSources(): void
     {
         $broken = new class implements OidcPartnerSource {
@@ -173,6 +188,16 @@ final class OidcProvidersTest extends TestCase
         self::assertSame(self::MAIN, OidcProviders::issuerOf(self::MAIN.'/.well-known/openid-configuration'));
         self::assertSame(self::MAIN, OidcProviders::issuerOf(' '.self::MAIN.' '));
         self::assertSame(self::MAIN, OidcProviders::issuerOf('https://Login.Example.test/realms/Synaplan'));
+    }
+
+    public function testIssuersAreComparedAsTheDatabaseKeysCompareThem(): void
+    {
+        self::assertSame(OidcProviders::issuerOf('https://login.example.test/realms/cafe'), OidcProviders::issuerOf('https://login.example.test/realms/Café'));
+        self::assertSame(OidcProviders::issuerOf('https://login.example.test/realms/strasse'), OidcProviders::issuerOf('https://login.example.test/realms/Straße'));
+        self::assertSame(OidcProviders::issuerOf('https://login.example.test/realms/fi'), OidcProviders::issuerOf('https://login.example.test/realms/ﬁ'));
+        self::assertSame(OidcProviders::issuerOf('https://login.example.test/realms/x'), OidcProviders::issuerOf('https://login.example.test/realms/ｘ'));
+        // Letters of their own stay apart, as `utf8mb4_unicode_ci` keeps them.
+        self::assertNotSame(OidcProviders::issuerOf('https://login.example.test/realms/ost'), OidcProviders::issuerOf('https://login.example.test/realms/øst'));
     }
 
     public function testADiscoveryDocumentThatNamesAnotherIssuerIsRefusedForAPartner(): void

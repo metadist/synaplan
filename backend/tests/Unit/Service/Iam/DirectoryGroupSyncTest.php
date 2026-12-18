@@ -276,6 +276,55 @@ final class DirectoryGroupSyncTest extends TestCase
         ]);
     }
 
+    public function testTheMainProviderNeverJoinsAGroupOfAnIssuerThatDiffersInAccents(): void
+    {
+        $this->iamConfig->method('isDirectorySyncEnabled')->willReturn(true);
+        $this->iamConfig->method('directoryGroupsClaim')->willReturn('groups');
+        $this->iamConfig->method('directoryGroupNames')->willReturn([]);
+        $partnerGroup = new Group();
+        $partnerGroup->setName('sales');
+        $partnerGroup->setKind(Group::KIND_DIRECTORY);
+        $partnerGroup->setExternalSource('oidc:https://idp.example/realms/synaplán');
+        $partnerGroup->setExternalId('sales');
+        (new \ReflectionProperty(Group::class, 'id'))->setValue($partnerGroup, 34);
+        // A partner's group under `…/synaplán`; the key finds it for `…/synaplan`.
+        $this->groups->method('findOneByExternal')->willReturn($partnerGroup);
+        $this->members->method('findDirectoryByUserId')->willReturn([]);
+        $this->members->expects(self::never())->method('save');
+        $this->groups->expects(self::never())->method('save');
+
+        $this->sync->sync($this->userWithId(4), [
+            'sub' => 's1',
+            'iss' => 'https://idp.example/realms/synaplan',
+            'groups' => ['sales'],
+        ]);
+    }
+
+    public function testTheMainProviderStillReusesAGroupWhoseIssuerChangedCase(): void
+    {
+        $this->iamConfig->method('isDirectorySyncEnabled')->willReturn(true);
+        $this->iamConfig->method('directoryGroupsClaim')->willReturn('groups');
+        $this->iamConfig->method('directoryGroupNames')->willReturn([]);
+        $sales = new Group();
+        $sales->setName('sales');
+        $sales->setKind(Group::KIND_DIRECTORY);
+        $sales->setExternalSource('oidc:https://IdP.example/realms/synaplan');
+        $sales->setExternalId('sales');
+        (new \ReflectionProperty(Group::class, 'id'))->setValue($sales, 35);
+        $this->groups->method('findOneByExternal')->willReturn($sales);
+        $this->members->method('findDirectoryByUserId')->willReturn([]);
+        $this->members->method('findMembership')->willReturn(null);
+        $this->members->expects(self::once())->method('save')->with(self::callback(
+            static fn (GroupMember $member): bool => 35 === $member->getGroupId(),
+        ));
+
+        $this->sync->sync($this->userWithId(4), [
+            'sub' => 's1',
+            'iss' => 'https://idp.example/realms/synaplan',
+            'groups' => ['sales'],
+        ]);
+    }
+
     private function userWithId(int $id): User
     {
         $user = new User();
