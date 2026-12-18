@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Service\Auth\Provider\OidcProviders;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -13,8 +14,7 @@ class AuthProvidersController extends AbstractController
     public function __construct(
         private ?string $googleClientId,
         private ?string $githubClientId,
-        private ?string $oidcClientId,
-        private ?string $oidcDiscoveryUrl,
+        private OidcProviders $oidcProviders,
         private ?string $oidcAutoRedirect,
         private ?string $appleClientId = null,
         private ?string $oidcProviderLabel = null,
@@ -50,6 +50,8 @@ class AuthProvidersController extends AbstractController
     public function getProviders(): JsonResponse
     {
         $label = $this->enterpriseSsoLabel();
+        $main = $this->oidcProviders->main();
+        $mainClientId = $main?->client->id ?? '';
 
         $providers = [
             [
@@ -77,9 +79,8 @@ class AuthProvidersController extends AbstractController
                 'id' => 'keycloak',
                 'name' => $label['name'],
                 'custom_label' => $label['custom'],
-                'enabled' => !empty($this->oidcClientId)
-                            && !empty($this->oidcDiscoveryUrl)
-                            && !in_array($this->oidcClientId, ['your-oidc-client-id', 'change-me', ''], true),
+                'enabled' => null !== $main
+                            && !in_array($mainClientId, ['your-oidc-client-id', 'change-me', ''], true),
                 'icon' => 'key',
                 'auto_redirect' => filter_var($this->oidcAutoRedirect ?? 'false', FILTER_VALIDATE_BOOLEAN),
             ],

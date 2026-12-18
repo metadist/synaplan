@@ -34,6 +34,7 @@ use App\Service\Auth\OidcAuthorizeParams;
 use App\Service\Auth\OidcLoginState;
 use App\Service\Auth\OidcScopeResolver;
 use App\Service\Auth\OidcTokenService;
+use App\Service\Auth\Provider\OidcDiscovery;
 use App\Service\Auth\TokenService;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
@@ -50,6 +51,7 @@ use App\Service\PlatformLink\PlatformBearerAttribution;
 use App\Service\PlatformLink\RedirectUriPolicy;
 use App\Service\RateLimitService;
 use App\Service\Widget\WidgetService;
+use App\Tests\Support\OidcProvidersFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -237,10 +239,8 @@ final class AccountAccessTest extends TestCase
             $responder,
             $impersonation,
             new NullLogger(),
-            'client-id',
-            'client-secret',
-            'https://idp.example',
-            'openid email profile',
+            $providers = OidcProvidersFixture::main('https://idp.example', 'client-id', 'client-secret', '', 'openid email profile'),
+            new OidcDiscovery($httpClient, new NullLogger(), $providers),
             'https://api.example.com',
             'https://app.example.com',
             new OidcScopeResolver(),

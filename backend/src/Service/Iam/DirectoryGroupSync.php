@@ -10,6 +10,7 @@ use App\Entity\User;
 use App\Repository\GroupMemberRepository;
 use App\Repository\GroupRepository;
 use App\Service\Auth\OidcClaimResolver;
+use App\Service\Auth\Provider\OidcProviders;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -27,8 +28,7 @@ final readonly class DirectoryGroupSync
         private GroupMemberRepository $groupMemberRepository,
         private AuditLogWriter $auditLogWriter,
         private LoggerInterface $logger,
-        private string $oidcClientId = '',
-        private string $oidcDiscoveryUrl = '',
+        private OidcProviders $providers,
     ) {
     }
 
@@ -59,9 +59,10 @@ final readonly class DirectoryGroupSync
             return;
         }
 
-        $issuer = $this->claimResolver->issuer($claims, $this->oidcDiscoveryUrl);
+        $main = $this->providers->main();
+        $issuer = $this->claimResolver->issuer($claims, $main?->client->discoveryUrl ?? '');
         $source = 'oidc:'.$issuer;
-        $paths = $this->claimResolver->paths($this->iamConfig->directoryGroupsClaim($userId), $this->oidcClientId);
+        $paths = $this->claimResolver->paths($this->iamConfig->directoryGroupsClaim($userId), $main?->client->id ?? '');
         $externalIds = $this->claimResolver->values($claims, $paths);
         $names = $this->iamConfig->directoryGroupNames($userId);
 

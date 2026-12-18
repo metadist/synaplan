@@ -4,6 +4,9 @@ namespace App\Service\Auth;
 
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Service\Auth\Provider\OidcDiscovery;
+use App\Service\Auth\Provider\OidcProvider;
+use App\Service\Auth\Provider\OidcProviders;
 use App\Service\PlatformLink\PlatformBearerAttribution;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -19,6 +22,11 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * 1. Keycloak issues Access + Refresh tokens
  * 2. On token expiry: Refresh token sent to Keycloak → new Access token
  * 3. If Keycloak rejects refresh (user logged out) → session ends
+ *
+ * Every method takes the provider key the `oidc_provider` cookie names
+ * (`keycloak` for the install's own provider) and works with that
+ * provider's client, discovery document and audience only. An unknown key
+ * resolves to nothing, like a token that fails validation.
  */
 final class OidcTokenService
 {
@@ -27,8 +35,6 @@ final class OidcTokenService
     public const OIDC_REFRESH_COOKIE = 'oidc_refresh_token';
     public const OIDC_ID_TOKEN_COOKIE = 'oidc_id_token';
     public const OIDC_PROVIDER_COOKIE = 'oidc_provider';
-
-    private ?array $discoveryCache = null;
 
     public function __construct(
         private HttpClientInterface $httpClient,
@@ -39,10 +45,8 @@ final class OidcTokenService
         private JwtValidator $jwtValidator,
         private AuthCookieFactory $authCookieFactory,
         private OidcAccessPolicy $accessPolicy,
-        private string $oidcClientId,
-        private string $oidcClientSecret,
-        private string $oidcDiscoveryUrl,
-        private string $oidcBearerAudience = '',
+        private OidcProviders $providers,
+        private OidcDiscovery $discovery,
     ) {
     }
 
@@ -58,24 +62,22 @@ final class OidcTokenService
     }
 
     /**
-     * Resolve the audience to enforce on Keycloak-issued tokens.
-     * Explicit OIDC_BEARER_AUDIENCE override wins, otherwise fall back
-     * to OIDC_CLIENT_ID. Returns null when neither is configured — the
-     * bearer path checks for null explicitly and fails closed; the
-     * cookie path tolerates it (matches the prior behavior before this
-     * method was extracted). Single source of truth for both
-     * validate*Token methods below.
+     * The provider a key names. Null, with a log line, when the key is
+     * unknown, has no settings or names a partner that is turned off.
+     *
+     * The audience a provider's tokens must carry is its client's: for the
+     * main provider OIDC_BEARER_AUDIENCE, else OIDC_CLIENT_ID, else none
+     * ({@see OidcProvider::main()}). The bearer path fails closed without
+     * one; the cookie path tolerates it, as it always did.
      */
-    private function resolveExpectedAudience(): ?string
+    private function provider(string $key): ?OidcProvider
     {
-        if ('' !== $this->oidcBearerAudience) {
-            return $this->oidcBearerAudience;
-        }
-        if ('' !== $this->oidcClientId) {
-            return $this->oidcClientId;
+        $provider = $this->providers->get($key);
+        if (null === $provider) {
+            $this->logger->warning('OIDC provider unknown, not configured or turned off', ['provider' => $key]);
         }
 
-        return null;
+        return $provider;
     }
 
     /**
@@ -134,15 +136,20 @@ final class OidcTokenService
      */
     public function refreshOidcTokens(string $refreshToken, string $provider = 'keycloak'): ?array
     {
+        $oidc = $this->provider($provider);
+        if (null === $oidc) {
+            return null;
+        }
+
         try {
-            $discovery = $this->getDiscoveryConfig($provider);
+            $discovery = $this->discovery->document($oidc);
 
             $response = $this->httpClient->request('POST', $discovery['token_endpoint'], [
                 'body' => [
                     'grant_type' => 'refresh_token',
                     'refresh_token' => $refreshToken,
-                    'client_id' => $this->oidcClientId,
-                    'client_secret' => $this->oidcClientSecret,
+                    'client_id' => $oidc->client->id,
+                    'client_secret' => $oidc->client->secret(),
                 ],
             ]);
 
@@ -200,8 +207,13 @@ final class OidcTokenService
      */
     public function validateOidcToken(string $accessToken, string $provider = 'keycloak'): ?array
     {
+        $oidc = $this->provider($provider);
+        if (null === $oidc) {
+            return null;
+        }
+
         try {
-            $discovery = $this->getDiscoveryConfig($provider);
+            $discovery = $this->discovery->document($oidc);
 
             // Validate JWT signature + claims, including audience.
             // Symmetric with validateBearerToken(): both paths use the
@@ -213,7 +225,7 @@ final class OidcTokenService
                 token: $accessToken,
                 jwksUri: $discovery['jwks_uri'],
                 expectedIssuer: $discovery['issuer'],
-                expectedAudience: $this->resolveExpectedAudience(),
+                expectedAudience: $oidc->client->audience,
             );
 
             if (!$claims) {
@@ -230,7 +242,7 @@ final class OidcTokenService
             // A cloud's token is limited on the bearer path. Presented as the
             // session cookie it would be a full session, so it is refused here.
             $azp = $claims['azp'] ?? null;
-            if (is_string($azp) && $azp !== $this->oidcClientId && true === $this->clouds?->namesCloud($claims)) {
+            if (is_string($azp) && $azp !== $oidc->client->id && true === $this->clouds?->namesCloud($claims)) {
                 $this->logger->warning('A cloud client token was presented as a session cookie', ['azp' => $azp]);
 
                 return null;
@@ -289,7 +301,12 @@ final class OidcTokenService
      */
     private function validateJwtClaims(string $accessToken, string $provider): ?array
     {
-        $expectedAudience = $this->resolveExpectedAudience();
+        $oidc = $this->provider($provider);
+        if (null === $oidc) {
+            return null;
+        }
+
+        $expectedAudience = $oidc->client->audience;
         if (null === $expectedAudience) {
             $this->logger->error('OIDC bearer auth: no audience configured (set OIDC_CLIENT_ID or OIDC_BEARER_AUDIENCE)');
 
@@ -297,7 +314,7 @@ final class OidcTokenService
         }
 
         try {
-            $discovery = $this->getDiscoveryConfig($provider);
+            $discovery = $this->discovery->document($oidc);
 
             $claims = $this->jwtValidator->validateToken(
                 token: $accessToken,
@@ -411,8 +428,13 @@ final class OidcTokenService
      */
     private function fetchUserInfo(string $accessToken, string $provider): ?array
     {
+        $oidc = $this->provider($provider);
+        if (null === $oidc) {
+            return null;
+        }
+
         try {
-            $discovery = $this->getDiscoveryConfig($provider);
+            $discovery = $this->discovery->document($oidc);
 
             $endpoint = $discovery['userinfo_endpoint'] ?? null;
             if (!is_string($endpoint) || '' === $endpoint) {
@@ -506,8 +528,13 @@ final class OidcTokenService
      */
     public function revokeOidcTokens(string $accessToken, ?string $refreshToken, string $provider = 'keycloak'): bool
     {
+        $oidc = $this->provider($provider);
+        if (null === $oidc) {
+            return false;
+        }
+
         try {
-            $discovery = $this->getDiscoveryConfig($provider);
+            $discovery = $this->discovery->document($oidc);
 
             // Check if provider supports token revocation
             if (!isset($discovery['revocation_endpoint'])) {
@@ -528,8 +555,8 @@ final class OidcTokenService
                         'body' => [
                             'token' => $refreshToken,
                             'token_type_hint' => 'refresh_token',
-                            'client_id' => $this->oidcClientId,
-                            'client_secret' => $this->oidcClientSecret,
+                            'client_id' => $oidc->client->id,
+                            'client_secret' => $oidc->client->secret(),
                         ],
                     ]);
 
@@ -549,8 +576,8 @@ final class OidcTokenService
                     'body' => [
                         'token' => $accessToken,
                         'token_type_hint' => 'access_token',
-                        'client_id' => $this->oidcClientId,
-                        'client_secret' => $this->oidcClientSecret,
+                        'client_id' => $oidc->client->id,
+                        'client_secret' => $oidc->client->secret(),
                     ],
                 ]);
 
@@ -588,8 +615,13 @@ final class OidcTokenService
      */
     public function getEndSessionUrl(string $postLogoutRedirectUri, string $provider = 'keycloak', ?string $idTokenHint = null): ?string
     {
+        $oidc = $this->provider($provider);
+        if (null === $oidc) {
+            return null;
+        }
+
         try {
-            $discovery = $this->getDiscoveryConfig($provider);
+            $discovery = $this->discovery->document($oidc);
 
             if (!isset($discovery['end_session_endpoint'])) {
                 $this->logger->debug('OIDC provider does not support end_session_endpoint', [
@@ -601,7 +633,7 @@ final class OidcTokenService
 
             $params = [
                 'post_logout_redirect_uri' => $postLogoutRedirectUri,
-                'client_id' => $this->oidcClientId,
+                'client_id' => $oidc->client->id,
             ];
 
             if ($idTokenHint) {
@@ -630,37 +662,6 @@ final class OidcTokenService
         $response->headers->setCookie($this->createCookie(self::OIDC_PROVIDER_COOKIE, '', 1));
 
         return $response;
-    }
-
-    /**
-     * Get OIDC discovery configuration (cached).
-     */
-    private function getDiscoveryConfig(string $provider): array
-    {
-        // Return cached config if available
-        if (null !== $this->discoveryCache) {
-            return $this->discoveryCache;
-        }
-
-        $discoveryEndpoint = rtrim($this->oidcDiscoveryUrl, '/').'/.well-known/openid-configuration';
-
-        try {
-            $response = $this->httpClient->request('GET', $discoveryEndpoint);
-            $this->discoveryCache = $response->toArray();
-
-            $this->logger->debug('OIDC discovery config loaded', [
-                'issuer' => $this->discoveryCache['issuer'] ?? 'unknown',
-                'provider' => $provider,
-            ]);
-
-            return $this->discoveryCache;
-        } catch (\Exception $e) {
-            $this->logger->error('Failed to load OIDC discovery config', [
-                'url' => $discoveryEndpoint,
-                'error' => $e->getMessage(),
-            ]);
-            throw $e;
-        }
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Service\Auth\OidcAccessDenialReason;
 use App\Service\Auth\OidcAccessDeniedException;
 use App\Service\Auth\OidcAccessPolicy;
 use App\Service\Auth\OidcClaimResolver;
+use App\Service\Auth\Provider\OidcProviders;
 use App\Service\Iam\DirectoryGroupSync;
 use App\Service\Iam\LevelGrantService;
 use App\Service\Iam\LevelGrantSource;
@@ -46,11 +47,10 @@ class OidcUserService
         private OidcAccessPolicy $accessPolicy,
         string $oidcAdminRoles,
         string $oidcRoleClaims,
-        string $oidcClientId,
-        private string $oidcDiscoveryUrl = '',
+        private OidcProviders $providers,
     ) {
         $this->adminRoleNames = array_map('strtolower', array_map('trim', explode(',', $oidcAdminRoles)));
-        $this->roleClaimPaths = $this->claimResolver->paths($oidcRoleClaims, $oidcClientId);
+        $this->roleClaimPaths = $this->claimResolver->paths($oidcRoleClaims, $this->providers->main()?->client->id ?? '');
     }
 
     /**
@@ -113,7 +113,7 @@ class OidcUserService
             $user->setMail($email ?? $username.'@keycloak.local');
             $user->setType('WEB');
             $user->setProviderId('keycloak');
-            $user->setOrigin(AccountOrigin::Oidc, $this->claimResolver->issuer($claims, $this->oidcDiscoveryUrl));
+            $user->setOrigin(AccountOrigin::Oidc, $this->issuer($claims));
             $user->setEmailVerified(true);
             $user->setCreated(date('Y-m-d H:i:s'));
             $user->setUserDetails([]);
@@ -289,7 +289,17 @@ class OidcUserService
 
     private function oidcSource(array $claims): string
     {
-        return 'oidc:'.$this->claimResolver->issuer($claims, $this->oidcDiscoveryUrl);
+        return 'oidc:'.$this->issuer($claims);
+    }
+
+    /**
+     * The token's issuer, else the main provider's discovery address.
+     *
+     * @param array<string, mixed> $claims
+     */
+    private function issuer(array $claims): string
+    {
+        return $this->claimResolver->issuer($claims, $this->providers->main()?->client->discoveryUrl ?? '');
     }
 
     /**
