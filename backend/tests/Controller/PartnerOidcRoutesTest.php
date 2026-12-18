@@ -211,6 +211,33 @@ final class PartnerOidcRoutesTest extends WebTestCase
         self::assertNotNull($container->get(TokenService::class)->validateRefreshToken($appRefresh), 'An outage spends no token.');
     }
 
+    public function testAPartnersTokenInTheAuthorizationHeaderIsNoSessionBesideAnEmptyCookie(): void
+    {
+        // The partner is on, so its gate admits the account: only the token path decides.
+        $this->setVariable('OIDC_PARTNER_ISSUERS', (string) json_encode([[
+            'slug' => 'acme',
+            'name' => 'ACME Cloud',
+            'issuer' => self::ACME,
+            'clientId' => 'synaplan',
+        ]]));
+        $this->setVariable('OIDC_PARTNER_ACME_CLIENT_SECRET', 'test-partner-acme-secret');
+        $client = static::createClient();
+        $client->disableReboot();
+        $container = static::getContainer();
+        $account = $this->partnerAccount();
+        // Any token the session path saw would be this partner account's.
+        $tokens = $this->createStub(OidcTokenService::class);
+        $tokens->method('getUserFromOidcToken')->willReturn($account);
+        $tokens->method('validateBearerToken')->willReturn(null);
+        $container->set(OidcTokenService::class, $tokens);
+
+        $client->getCookieJar()->set(new BrowserKitCookie(OidcTokenService::OIDC_ACCESS_COOKIE, ''));
+        $client->getCookieJar()->set(new BrowserKitCookie(OidcTokenService::OIDC_PROVIDER_COOKIE, 'partner/acme'));
+        $client->request('GET', '/api/v1/auth/me', server: ['HTTP_AUTHORIZATION' => 'Bearer '.self::unsignedJwt()]);
+
+        self::assertResponseStatusCodeSame(401);
+    }
+
     public function testASlugOutsideThePatternIsNoPartnerRoute(): void
     {
         static::createClient();
