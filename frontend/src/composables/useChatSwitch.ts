@@ -31,6 +31,7 @@ type SwitchContext = ChatSwitchOptions & {
   chats: ReturnType<typeof useChatsStore>
   history: ReturnType<typeof useHistoryStore>
   incognito: ReturnType<typeof useIncognitoStore>
+  taximeter: ReturnType<typeof useUsageTaximeterStore>
 }
 
 /** Land at the newest message unless a message link holds the view. */
@@ -59,7 +60,11 @@ async function onIncognitoChange(ctx: SwitchContext, active: boolean): Promise<v
 }
 
 /** An empty chat the person left for one with messages is deleted quietly. */
-async function dropLeftEmptyChat(ctx: SwitchContext, oldId: number, newId: number | null) {
+async function dropLeftEmptyChat(
+  ctx: SwitchContext,
+  oldId: number,
+  newId: number | null
+): Promise<void> {
   const isEmpty = (chat?: { messageCount?: number }) =>
     !!chat && (chat.messageCount === 0 || chat.messageCount === undefined)
   const oldChat = ctx.chats.chats.find((chat) => chat.id === oldId)
@@ -70,7 +75,11 @@ async function dropLeftEmptyChat(ctx: SwitchContext, oldId: number, newId: numbe
   }
 }
 
-async function onChatChange(ctx: SwitchContext, newId: number | null, oldId: number | null) {
+async function onChatChange(
+  ctx: SwitchContext,
+  newId: number | null,
+  oldId: number | null
+): Promise<void> {
   const focusAtStart = ctx.focus.current()
   const switched = oldId !== newId
   // The first selection while the page starts is the list arriving, not a
@@ -98,8 +107,7 @@ async function onChatChange(ctx: SwitchContext, newId: number | null, oldId: num
   ctx.run.forget()
   if (!skipped) {
     ctx.run.resume()
-    const taximeter = useUsageTaximeterStore()
-    if (taximeter.active) taximeter.seedFromHistory(ctx.history.messages)
+    if (ctx.taximeter.active) ctx.taximeter.seedFromHistory(ctx.history.messages)
   }
   await settleView(ctx, focusAtStart)
 }
@@ -116,6 +124,7 @@ export function useChatSwitch(options: ChatSwitchOptions): void {
     chats: useChatsStore(),
     history: useHistoryStore(),
     incognito: useIncognitoStore(),
+    taximeter: useUsageTaximeterStore(),
   }
 
   // The page stays mounted when only the query changes (Smart Search, a

@@ -53,10 +53,15 @@ export function useSharedConversation(isGuest: () => boolean) {
     }
   }
 
-  /** A shared chat with use access continues as the person's own copy. */
+  const continuing = ref(false)
+  /**
+   * A shared chat with use access continues as the person's own copy. One
+   * request at a time: a second click must not make a second copy.
+   */
   async function continueAsCopy(): Promise<void> {
     const id = chats.activeChatId
-    if (!id) return
+    if (!id || continuing.value) return
+    continuing.value = true
     try {
       const copy = await iamApi.continueChat(id)
       chats.setActiveChat(copy.id)
@@ -76,6 +81,8 @@ export function useSharedConversation(isGuest: () => boolean) {
         }
       }
       showError(t('iam.continueFailed'))
+    } finally {
+      continuing.value = false
     }
   }
 
@@ -88,5 +95,14 @@ export function useSharedConversation(isGuest: () => boolean) {
     { immediate: true }
   )
 
-  return { locked, access, ownerName, canCompose, retrying, retry, continueAsCopy }
+  return {
+    locked,
+    access,
+    ownerName,
+    canCompose,
+    retrying,
+    retry,
+    continuing,
+    continueAsCopy,
+  }
 }

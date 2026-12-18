@@ -110,6 +110,22 @@ describe('useSharedConversation', () => {
     scope.stop()
   })
 
+  it('makes one copy at a time', async () => {
+    let finish = (_copy: { id: number }) => {}
+    continueChat.mockImplementationOnce(
+      () => new Promise<{ id: number }>((resolve) => (finish = resolve))
+    )
+    const { shared, scope } = setup()
+    const first = shared.continueAsCopy()
+    expect(shared.continuing.value).toBe(true)
+    await shared.continueAsCopy()
+    expect(continueChat).toHaveBeenCalledTimes(1)
+    finish({ id: 12 })
+    await first
+    expect(shared.continuing.value).toBe(false)
+    scope.stop()
+  })
+
   it('says why a copy failed after the share changed', async () => {
     const { shared, scope } = setup()
     continueChat.mockRejectedValueOnce(gone(403))

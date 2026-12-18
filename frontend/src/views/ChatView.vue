@@ -181,6 +181,7 @@
         :shared-via="chatsStore.conversationSource?.sharedVia ?? null"
         :access="sharedConversationAccess"
         :can-continue="chatsStore.conversationAccess === 'use'"
+        :busy="continuingSharedConversation"
         @continue="continueSharedConversation"
       />
       <!-- Read-only viewers of a shared chat get no composer, but still see
@@ -529,6 +530,7 @@ const {
   canCompose: canComposeSharedChat,
   retrying: retryingConversationAccess,
   retry: retryConversationAccess,
+  continuing: continuingSharedConversation,
   continueAsCopy: continueSharedConversation,
 } = useSharedConversation(() => isGuestMode.value)
 const projectPicker = ref<InstanceType<typeof ChatProjectPicker> | null>(null)
@@ -537,9 +539,7 @@ const projectPickerEnabled = computed(
   () => authStore.isAuthenticated && !incognitoStore.active && canComposeSharedChat.value
 )
 
-// Owner-only writes (Again, Retry, Stop, task-plan controls). Unresolved
-// access stays null while the lookup is in flight or has failed, so it must
-// not count as owner — same rule as the composer.
+// Owner-only writes follow the composer's rule (see useSharedConversation).
 const canRewriteConversation = canComposeSharedChat
 
 const authStore = useAuthStore()
