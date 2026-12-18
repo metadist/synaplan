@@ -149,6 +149,7 @@ final class StreamReplyPersisterTest extends TestCase
         self::assertSame($answer, $reply->outgoing);
         self::assertSame('First half, second half.', $answer->getText());
         self::assertSame('hidden', $incoming->getStatus());
+        self::assertTrue($incoming->isContinuationRequest());
     }
 
     public function testAStoppedContinuationKeepsWhatItWroteInItsAnswer(): void
@@ -198,6 +199,9 @@ final class StreamReplyPersisterTest extends TestCase
         $state = $this->state($turn);
         $state->chat = $chat;
         $state->continued = $continued;
+        if (null !== $continued) {
+            $state->incoming()->setDirection('IN')->setTopic(Message::CONTINUE_TOPIC)->setStatus('hidden');
+        }
 
         $sse = new SseWriter(captureMode: true);
         $relay = new StreamChunkRelay($sse, $this->createStub(MediaCancellationStore::class), '4242');

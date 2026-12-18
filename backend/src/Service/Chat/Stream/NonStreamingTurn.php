@@ -89,10 +89,7 @@ final readonly class NonStreamingTurn
         $searchResults = $this->recordContext($state, $outgoing, $processingOptions, $result, $classification, $metadata);
         $ragSources = $this->meta->persistRagSources($outgoing, $metadata);
 
-        $incoming = $state->incoming();
-        $incoming->setTopic((string) ($classification['topic'] ?? $incoming->getTopic()));
-        $incoming->setLanguage((string) ($classification['language'] ?? $incoming->getLanguage()));
-        $incoming->setStatus('complete');
+        $state->closeRequest($classification);
 
         $this->finisher->afterReply($turn, $state->chat, $metadata, $text);
         $usage = $this->usage->recordBufferedReply($turn, $state, $outgoing, $metadata, $classification, $text);

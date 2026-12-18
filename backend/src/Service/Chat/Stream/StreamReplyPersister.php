@@ -29,7 +29,6 @@ final readonly class StreamReplyPersister
 {
     private const FILE_GENERATION_FAILED = '__FILE_GENERATION_FAILED__';
     private const MEDIA_PLACEHOLDERS = ['image' => '__IMAGE_GENERATING__', 'audio' => '__AUDIO_GENERATING__'];
-    private const CONTINUATION_STATUS = 'hidden';
 
     public function __construct(
         private EntityManagerInterface $em,
@@ -77,13 +76,7 @@ final readonly class StreamReplyPersister
         $searchResults = $this->recordSearch($turn, $state, $outgoing, $result, $metadata);
         $ragSources = $this->meta->persistRagSources($outgoing, $metadata);
 
-        $incoming = $state->incoming();
-        if (!$state->continued) {
-            $incoming->setTopic($classification['topic']);
-            $incoming->setLanguage($classification['language']);
-        }
-        // The request behind a continuation stays hidden, as it was stored.
-        $incoming->setStatus($state->continued ? self::CONTINUATION_STATUS : 'complete');
+        $state->closeRequest($classification);
 
         return new StreamReply($outgoing, $text, $generatedFile, $ragSources, $searchResults);
     }

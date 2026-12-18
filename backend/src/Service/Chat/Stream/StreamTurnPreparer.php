@@ -256,7 +256,7 @@ final readonly class StreamTurnPreparer
         $incoming->setLanguage($state->continued ? $state->continued->getLanguage() : $turn->caller->uiLanguage);
         $incoming->setText($state->messageText);
         $incoming->setDirection('IN');
-        $incoming->setStatus($continued ? 'hidden' : 'processing');
+        $incoming->setStatus($continued ? StreamTurnState::CONTINUATION_STATUS : 'processing');
         $state->incoming = $incoming;
 
         // Incognito keeps the message transient: no id, and every setMeta()
