@@ -27,8 +27,9 @@ use Symfony\Component\Uid\Uuid;
  *
  * An entry that breaks a rule is left out; the others are still written.
  * A proposed change to an item that exists, and every "this is done", is
- * reported as `suggested` and not stored: nothing is closed or changed
- * without the person. A yes to a proposal opens it as it stands and
+ * kept on the item as its proposed change (`suggested`) until the person
+ * says yes or no: nothing is closed or changed without the person. A yes
+ * to a proposal opens it as it stands and
  * changes none of its fields. An item is read again under a lock before
  * it is changed, so what the person did meanwhile is not overwritten.
  */
@@ -39,6 +40,9 @@ final readonly class ProjectBoardWriter
     public const UPDATED = 'updated';
     public const ACCEPTED = 'accepted';
     public const SUGGESTED = 'suggested';
+
+    /** The fields of a proposed change that the question under the answer names. */
+    private const SHOWN = ['title' => true, 'dueAt' => true, 'startAt' => true, 'endAt' => true, 'amount' => true];
 
     /** A title that is on the board, or that the person turned down, is not added again. */
     private const TAKEN = [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED, ProjectItem::STATE_DROPPED];
@@ -57,7 +61,7 @@ final readonly class ProjectBoardWriter
      * @param list<ProjectBoardOp> $ops
      * @param list<ProjectItem>    $listed the items the model was given, in the order it saw them (number 1 first)
      *
-     * @return list<array{action: string, stage: int, item: ?string, kind: string}>
+     * @return list<array{action: string, stage: int, item: string, kind: string}>
      */
     public function write(Project $project, int $userId, string $message, int $questionId, int $answerId, array $ops, array $listed): array
     {
@@ -96,7 +100,7 @@ final readonly class ProjectBoardWriter
     /**
      * @param array<string, array<string, true>> $titles the titles taken, by kind, read once per kind
      *
-     * @return array{action: string, stage: int, item: ?string, kind: string}|null
+     * @return array{action: string, stage: int, item: string, kind: string}|null
      */
     private function add(ProjectBoardOp $op, ProjectBoardTurn $turn, int &$room, array &$titles): ?array
     {
@@ -137,7 +141,7 @@ final readonly class ProjectBoardWriter
      * News about an item the model was shown. The item is the one behind
      * the number in that list; an id the model made up finds nothing.
      *
-     * @return array{action: string, stage: int, item: ?string, kind: string}|null
+     * @return array{action: string, stage: int, item: string, kind: string}|null
      */
     private function change(ProjectBoardOp $op, ?ProjectItem $item, ProjectBoardTurn $turn): ?array
     {
@@ -155,7 +159,7 @@ final readonly class ProjectBoardWriter
         $result = ['stage' => $stage, 'item' => $item->getUuid(), 'kind' => $item->getKind()];
         if (ProjectBoardStage::WRITTEN !== $stage) {
             // Already a proposal: nothing new to offer. Otherwise the person decides.
-            return $proposal ? null : ['action' => self::SUGGESTED, ...$result];
+            return $proposal || !$this->suggest($op, $item, $turn, $stage) ? null : ['action' => self::SUGGESTED, ...$result];
         }
         if ($item->getKind() !== $op->kind) {
             return null;
@@ -195,6 +199,50 @@ final readonly class ProjectBoardWriter
         }
 
         return ['action' => self::UPDATED, ...$result];
+    }
+
+    /**
+     * Keeps a change on the item until the person decides. Only fields the
+     * question under the answer names are kept, so a yes never changes
+     * more than it shows, and only about an item the person's message
+     * names. The change is tried on a copy first: one that
+     * could never be accepted is not offered. A proposal from a later
+     * answer replaces the one that waits.
+     */
+    private function suggest(ProjectBoardOp $op, ProjectItem $item, ProjectBoardTurn $turn, int $stage): bool
+    {
+        $done = ProjectBoardOp::DONE === $op->op;
+        // The person's message has to name the item: a model that closes or moves something nobody spoke of is not asked about.
+        if ((!$done && $item->getKind() !== $op->kind) || !ProjectBoardEvidence::mentions($item->getTitle(), $turn->message)) {
+            return false;
+        }
+        $fields = $done ? ['state' => ProjectItem::STATE_DONE] : array_intersect_key($op->fields, self::SHOWN);
+        if (\is_string($fields['title'] ?? null) && self::plain($fields['title']) === self::plain($item->getTitle())) {
+            unset($fields['title']);
+        }
+        $waiting = $item->getProposedChange();
+        $same = null !== $waiting && $waiting['messageId'] === $turn->answerId;
+        if ($same) {
+            // Two things about one item in one message ("ordered, maybe later anyway") are one proposal.
+            $fields = [...$waiting['fields'], ...$fields];
+            $stage = max($stage, $waiting['stage']);
+        }
+        $read = $this->input->read($fields, $item->getKind(), $turn->zone, false);
+        if ([] === $read) {
+            return false;
+        }
+        $copy = clone $item;
+        $this->changer->assertAllDayKeepsTimes($copy, $read);
+        $this->changer->apply($copy, $read);
+        $this->changer->checkTimes($copy);
+
+        $before = ProjectItemSnapshot::of($item);
+        $item->setProposedChange(['fields' => $fields, 'stage' => $stage, 'messageId' => $turn->answerId]);
+        if (!$same) {
+            $this->log($turn, $item, ProjectItemLog::ACTION_SUGGESTED, $before, $stage);
+        }
+
+        return true;
     }
 
     /**

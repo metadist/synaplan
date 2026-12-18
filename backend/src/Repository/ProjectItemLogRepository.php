@@ -34,4 +34,51 @@ final class ProjectItemLogRepository extends ServiceEntityRepository
     {
         return null !== $this->findOneBy(['projectId' => $projectId, 'messageId' => $messageId]);
     }
+
+    /**
+     * What one person's answers wrote, with the undos of it.
+     *
+     * @param list<int> $messageIds
+     *
+     * @return list<ProjectItemLog> oldest first
+     */
+    public function ofAnswers(int $projectId, int $userId, array $messageIds): array
+    {
+        if ([] === $messageIds) {
+            return [];
+        }
+        /** @var list<ProjectItemLog> $rows */
+        $rows = $this->findBy(['projectId' => $projectId, 'byUserId' => $userId, 'messageId' => $messageIds], ['id' => 'ASC']);
+
+        return $rows;
+    }
+
+    public function latestOfItem(int $itemId): ?ProjectItemLog
+    {
+        return $this->findOneBy(['itemId' => $itemId], ['id' => 'DESC']);
+    }
+
+    /**
+     * @param list<int> $itemIds
+     *
+     * @return array<int, ProjectItemLog> item id => its newest row
+     */
+    public function latestOfItems(array $itemIds): array
+    {
+        if ([] === $itemIds) {
+            return [];
+        }
+        /** @var list<ProjectItemLog> $rows */
+        $rows = $this->createQueryBuilder('l')
+            ->where('l.id IN (SELECT MAX(m.id) FROM '.ProjectItemLog::class.' m WHERE m.itemId IN (:ids) GROUP BY m.itemId)')
+            ->setParameter('ids', $itemIds)
+            ->getQuery()
+            ->getResult();
+        $latest = [];
+        foreach ($rows as $row) {
+            $latest[$row->getItemId()] = $row;
+        }
+
+        return $latest;
+    }
 }

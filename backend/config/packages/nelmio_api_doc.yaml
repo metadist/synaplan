@@ -98,7 +98,7 @@ nelmio_api_doc:
                 ProjectBoardItem:
                     type: object
                     description: "One item of a project's board. An all-day time is a calendar day (2026-11-30), any other time ISO 8601 in UTC."
-                    required: [id, kind, state, parentId, sort, visibility, waitingSince, title, detail, startAt, endAt, dueAt, allDay, rrule, contact, amount, estimated, sourceKind, createdAt, updatedAt]
+                    required: [id, kind, state, parentId, sort, visibility, waitingSince, title, detail, startAt, endAt, dueAt, allDay, rrule, contact, amount, estimated, sourceKind, proposedChange, createdAt, updatedAt]
                     properties:
                         id: {type: string, format: uuid}
                         kind: {type: string, enum: [task, date, decision, cost, note]}
@@ -118,12 +118,31 @@ nelmio_api_doc:
                         amount: {type: string, nullable: true, example: "8400.00", description: "A cost's amount in the project's currency"}
                         estimated: {type: boolean, description: "The amount is an estimate"}
                         sourceKind: {type: string, enum: [message, file, manual]}
+                        proposedChange: {type: object, nullable: true, additionalProperties: true, example: {dueAt: "2026-12-22"}, description: "A change the AI proposes to this item; the fields as ProjectBoardItemChange takes them. It waits until the person accepts or rejects it"}
                         createdAt: {type: string, format: date-time}
                         updatedAt: {type: string, format: date-time}
+                ProjectBoardAnswerChanges:
+                    type: object
+                    description: "What the AI wrote on the board from the message before one answer."
+                    required: [messageId, changes]
+                    properties:
+                        messageId: {type: integer, example: 4711, description: "The answer"}
+                        changes:
+                            type: array
+                            items:
+                                type: object
+                                required: [action, stage, undone, canUndo, item]
+                                properties:
+                                    action: {type: string, enum: [added, proposed, updated, accepted, suggested], description: "added and updated are written; proposed is a new item that waits for a yes; suggested is a change that waits on the item (proposedChange)"}
+                                    stage: {type: integer, enum: [1, 2, 3], description: "1 written from the person's own words, 2 proposed, 3 from pasted or foreign text"}
+                                    undone: {type: boolean, description: "The person took this back"}
+                                    canUndo: {type: boolean, description: "The item is still as this answer left it, so Undo puts it back"}
+                                    item: {$ref: '#/components/schemas/ProjectBoardItem'}
                 ProjectBoardItemChange:
                     type: object
                     description: "The fields of an item. A kind takes only its own: task (title, detail, parentId, sort, dueAt, allDay, contact, waiting), date (title, detail, sort, startAt, endAt, allDay, rrule, contact), decision and note (title, detail), cost (title, detail, parentId, amount, estimated). A time without a zone is read in the project's zone; a calendar day makes the item all-day."
                     properties:
+                        proposedChange: {type: string, enum: [accept, reject], description: "Decides the change proposed to the item. Sent alone, without other fields."}
                         state: {type: string, enum: [open, done, dropped]}
                         title: {type: string, maxLength: 200}
                         detail: {type: string, maxLength: 1000, nullable: true}

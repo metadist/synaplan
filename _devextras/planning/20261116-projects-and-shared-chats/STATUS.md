@@ -4647,3 +4647,64 @@ The flag migration that turns projects and mails as files on is #3778.
   on more than ten minutes before the job runs loses that exchange; in the
   walk a "Yes, add the new sink" became a second proposal instead of
   accepting the first (safe, but one tap more — tune in part 4).
+- **PJ31 part 2: the line under the answer, undo, and a proposed change
+  that waits** (behind the same switch). Owner, 2026-12-18: a proposed
+  change to an existing item is stored (variant A): `BPROJECTITEMS.BPROPOSAL`
+  (nullable JSON `{fields, stage, messageId}`, migration
+  `Version20261218150000`, idempotent). A hedged change or "this is done"
+  about an open item is kept there with a `suggested` log row and waits
+  until the person answers: `PATCH …/items/{id}` with
+  `{"proposedChange": "accept" | "reject"}` (alone in the body). Accept
+  runs the stored fields through the same rules as a change by hand;
+  closing or dropping the item by hand clears the proposal. Only what the
+  question can name is stored (title, days, amount, done), only about an
+  item the person's message names, and only when a dry run on a copy
+  shows it can be accepted; a later answer replaces the waiting proposal.
+  `GET /projects/{uuid}/changes?messageIds=` lists what answers did
+  (`added`, `proposed`, `updated`, `accepted`, `suggested`, with `undone`
+  and `canUndo`); `POST /projects/{uuid}/undo` with `{messageId}` puts
+  back every item that is still as that answer left it (row lock, an
+  `undone` log row) and counts the ones changed since as `kept`. Both
+  only show and touch items the caller may see, and only the caller's own
+  answers. The `project.item` event (`{projectId, itemUuid, action,
+  messageId}`, user channel) tells the open chat. Frontend:
+  `ProjectBoardLine.vue` under every assistant message of a project chat
+  ("Added to the project: … · Updated in the project: … · Undo", one
+  yes/no row per proposal), store `projectBoard.ts`; one request per page
+  of answers, and the line asks again a few seconds after a fresh answer.
+  **Not built from the contract:** undo by `{runId}` or `{itemUuid}`
+  (only `{messageId}`), and no audit event `project.item.undone` —
+  projects write no audit events yet, the `undone` log row is the record.
+  A second pass reviewed the diff as an attacker (🔒); its findings are
+  fixed and tested (a yes changed fields the question did not show; a
+  proposal that could never be accepted; items of another member through
+  a moved date; a written change hidden behind a proposal; Undo offered
+  where it could not work; a replaced proposal asked under two answers).
+  Walked on the stack as admin with a live model: the line appeared by
+  itself after an answer, yes and no on a proposed day and on "done",
+  "Add" on a proposed item, Undo (the item is dropped, the line says so,
+  a second undo does nothing), the state after a reload, and the demo
+  account with the switch on `admins` (404, no line). A second, full
+  walk (owner, 2026-12-18: every case of part 1 and part 2) as a member
+  and as admin, on `1`, `admins` and off: a firm task, a cost and a
+  hedged idea; a correction with Undo putting both values back; a hedged
+  day that waits, is replaced by a newer one and accepted; an item
+  changed by hand that Undo leaves alone and says so; pasted third-party
+  text with a planted instruction (nothing written); a plain question; a
+  chat outside a project; German, dark mode, phone width, keyboard only,
+  and a failing server. It found and fixed: `GET /projects` now carries
+  `board` (is the board on for the caller), so the line asks nothing —
+  and logs no 404 — where the board is off; the several `project.item`
+  events of one answer are read in one call; a line under an older
+  answer follows a newer answer or an undo without a reload (no stale
+  Undo, a replaced proposal asked once); the controls flow with the text
+  on a phone, are at least 24 px high, and the keyboard stays on the
+  line after one was used. Known limits: undo of a moved date keeps a
+  child task the person edited since and restores the others; an undone
+  answer, and an answer whose proposed change was accepted, show no line
+  after a reload; a proposed change is only kept when the message names
+  the item's title, so a German message about an item with an English
+  title proposes nothing; a note has no "done"; an answer that wrote
+  nothing is looked up four times (once, then after 3, 8 and 20 s),
+  because the board is read in the background and the event may not
+  arrive.

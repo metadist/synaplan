@@ -131,6 +131,11 @@
         :stored-message-id="message.backendMessageId"
         :busy="busy"
       />
+      <ProjectBoardLine
+        v-if="message.role === 'assistant'"
+        :message-id="message.backendMessageId"
+        :streaming="message.isStreaming === true"
+      />
       <ProjectFullNotice v-if="message.projectFull" />
     </div>
   </template>
@@ -142,6 +147,7 @@ import ApprovalCard from '@/components/chat/ApprovalCard.vue'
 import RunKeepGoing from '@/components/chat/run/RunKeepGoing.vue'
 import RunSteps from '@/components/chat/run/RunSteps.vue'
 import RunStoppedRow from '@/components/chat/run/RunStoppedRow.vue'
+import ProjectBoardLine from '@/components/projects/ProjectBoardLine.vue'
 import ProjectFullNotice from '@/components/projects/ProjectFullNotice.vue'
 import { isApprovalsEnabled } from '@/composables/useApprovalsFeature'
 import { useChatRunView } from '@/composables/useChatRunView'

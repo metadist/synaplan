@@ -1,0 +1,151 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller;
+
+use App\Entity\User;
+use App\Module\Chat\ProjectsModule;
+use App\Service\Project\Board\ProjectBoardChanges;
+use App\Service\Project\Board\ProjectBoardUndo;
+use App\Service\Project\ProjectException;
+use App\Service\Project\ProjectsAccess;
+use App\Service\Project\ProjectService;
+use OpenApi\Attributes as OA;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
+
+/**
+ * What the AI wrote on a project's board after an answer, and the way
+ * back: HTTP only, the rules live in `App\Service\Project\Board`. Every
+ * route answers 404 `feature_not_configured` while the board is off for
+ * the person.
+ */
+#[Route('/api/v1/projects/{uuid}', name: 'api_projects_board_', requirements: ['uuid' => '[0-9a-fA-F-]{36}'])]
+#[OA\Tag(name: 'Projects')]
+final class ProjectBoardController extends AbstractController
+{
+    public function __construct(
+        private readonly ProjectService $projects,
+        private readonly ProjectBoardChanges $changes,
+        private readonly ProjectBoardUndo $undo,
+        private readonly ProjectsAccess $access,
+    ) {
+    }
+
+    #[Route('/changes', name: 'changes', methods: ['GET'])]
+    #[OA\Get(
+        path: '/api/v1/projects/{uuid}/changes',
+        summary: 'What the AI wrote on the board after the given answers',
+        description: 'For the line under an answer: the items added, changed or proposed from the signed-in person\'s message before it. Answers that wrote nothing are left out.',
+        tags: ['Projects'],
+        parameters: [
+            new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+            new OA\Parameter(name: 'messageIds', in: 'query', required: true, description: 'Ids of answers, comma-separated, at most 100', schema: new OA\Schema(type: 'string', example: '4711,4713')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'The changes per answer', content: new OA\JsonContent(
+                required: ['success', 'answers'],
+                properties: [
+                    new OA\Property(property: 'success', type: 'boolean', example: true),
+                    new OA\Property(property: 'answers', type: 'array', items: new OA\Items(ref: '#/components/schemas/ProjectBoardAnswerChanges')),
+                ]
+            )),
+            new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 404, description: 'No such project, or the board is off (feature_not_configured)'),
+        ]
+    )]
+    public function changes(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (null !== $denied = $this->deny($user)) {
+            return $denied;
+        }
+        \assert($user instanceof User);
+        $ids = [];
+        foreach (explode(',', (string) $request->query->get('messageIds', '')) as $id) {
+            if (ctype_digit($id) && \strlen($id) < 19 && (int) $id > 0) {
+                $ids[] = (int) $id;
+            }
+        }
+
+        return $this->respond(fn (): JsonResponse => $this->json([
+            'success' => true,
+            'answers' => $this->changes->ofAnswers($this->projects->get($uuid, (int) $user->getId()), (int) $user->getId(), array_values(array_unique($ids))),
+        ]));
+    }
+
+    #[Route('/undo', name: 'undo', methods: ['POST'])]
+    #[OA\Post(
+        path: '/api/v1/projects/{uuid}/undo',
+        summary: 'Take back what the AI wrote on the board after one answer',
+        description: 'An item that answer added is dropped, an item it changed gets its fields back, a change it proposed is taken away. An item that was changed since stays as it is and is counted in `kept`. A second call changes nothing.',
+        tags: ['Projects'],
+        parameters: [new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(
+            required: ['messageId'],
+            properties: [new OA\Property(property: 'messageId', type: 'integer', example: 4711, description: 'The answer whose changes are taken back')]
+        )),
+        responses: [
+            new OA\Response(response: 200, description: 'What was put back', content: new OA\JsonContent(
+                required: ['success', 'restored', 'kept', 'answers'],
+                properties: [
+                    new OA\Property(property: 'success', type: 'boolean', example: true),
+                    new OA\Property(property: 'restored', type: 'integer', example: 2, description: 'Items put back'),
+                    new OA\Property(property: 'kept', type: 'integer', example: 0, description: 'Items left as they are because they were changed since'),
+                    new OA\Property(property: 'answers', type: 'array', description: 'The answer\'s changes as they stand now', items: new OA\Items(ref: '#/components/schemas/ProjectBoardAnswerChanges')),
+                ]
+            )),
+            new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 404, description: 'No such project, or the board is off (feature_not_configured)'),
+            new OA\Response(response: 422, description: 'messageId is missing or not a positive integer'),
+        ]
+    )]
+    public function undo(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (null !== $denied = $this->deny($user)) {
+            return $denied;
+        }
+        \assert($user instanceof User);
+        $body = json_decode($request->getContent(), true);
+        $messageId = \is_array($body) ? ($body['messageId'] ?? null) : null;
+
+        return $this->respond(function () use ($uuid, $user, $messageId): JsonResponse {
+            $project = $this->projects->get($uuid, (int) $user->getId());
+            if (!\is_int($messageId) || $messageId < 1) {
+                throw ProjectException::invalid('messageId must be a positive integer');
+            }
+            $result = $this->undo->ofAnswer($project, (int) $user->getId(), $messageId);
+
+            return $this->json(['success' => true, ...$result, 'answers' => $this->changes->ofAnswers($project, (int) $user->getId(), [$messageId])]);
+        });
+    }
+
+    /**
+     * @param callable(): JsonResponse $action
+     */
+    private function respond(callable $action): JsonResponse
+    {
+        try {
+            return $action();
+        } catch (ProjectException $e) {
+            return $this->json(['error' => $e->getMessage()], $e->getCode());
+        }
+    }
+
+    /** While the board is for admins only, everyone else gets the 404 of a board that is off. */
+    private function deny(?User $user): ?JsonResponse
+    {
+        if (!$this->access->boardExists()) {
+            return $this->json(ProjectsModule::notConfigured(), Response::HTTP_NOT_FOUND);
+        }
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        return $this->access->allowsBoard($user) ? null : $this->json(ProjectsModule::notConfigured(), Response::HTTP_NOT_FOUND);
+    }
+}

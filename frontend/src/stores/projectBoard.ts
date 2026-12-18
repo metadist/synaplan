@@ -1,0 +1,149 @@
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+import { ApiError } from '@/services/api/httpClient'
+import {
+  projectBoardApi,
+  type BoardChange,
+  type BoardDecision,
+  type BoardUndoResult,
+} from '@/services/api/projectBoardApi'
+
+const NOT_CONFIGURED = 'feature_not_configured'
+
+function isBoardOff(error: ApiError): boolean {
+  return error.status === 404 && (error.code === NOT_CONFIGURED || error.message === NOT_CONFIGURED)
+}
+
+/**
+ * Items that these changes touched moved on: under the other answers that
+ * name them they show as they are now, "Undo" there no longer fits, and a
+ * proposal they made for such an item is asked under the newer answer only.
+ */
+function movedOn(
+  all: Record<number, BoardChange[]>,
+  changes: BoardChange[],
+  others: (messageId: number) => boolean
+): Record<number, BoardChange[]> {
+  const now = new Map(changes.map((change) => [change.item.id, change.item]))
+  // A newer proposal for an item replaces the one an older answer made.
+  const proposedAgain = new Set(
+    changes.filter((change) => change.action === 'suggested').map((change) => change.item.id)
+  )
+  return Object.fromEntries(
+    Object.entries(all).map(([answer, list]) => [
+      answer,
+      others(Number(answer))
+        ? list
+            .filter((change) => change.action !== 'suggested' || !proposedAgain.has(change.item.id))
+            .map((change) => {
+              const item = now.get(change.item.id)
+              return item ? { ...change, item, canUndo: false } : change
+            })
+        : list,
+    ])
+  )
+}
+
+/** Events about one answer that arrive within this time are read together. */
+const SETTLE_MS = 300
+
+/** The server reads at most this many answers in one call. */
+const PAGE = 100
+
+/**
+ * What the AI wrote on a project's board after each answer, for the line
+ * under it. Answers ask for their changes one by one; the store reads them
+ * in one call per project.
+ */
+export const useProjectBoardStore = defineStore('projectBoard', () => {
+  const byAnswer = ref<Record<number, BoardChange[]>>({})
+  /** The board is off for this person: nothing is asked again. */
+  const off = ref(false)
+
+  const waiting = new Map<string, Set<number>>()
+  const settling = new Map<string, number>()
+  let scheduled = false
+
+  function changesOf(messageId: number): BoardChange[] {
+    return byAnswer.value[messageId] ?? []
+  }
+
+  async function read(projectId: string, messageIds: number[]): Promise<void> {
+    if (off.value || messageIds.length === 0) return
+    try {
+      const answers = await projectBoardApi.changes(projectId, messageIds)
+      const next = { ...byAnswer.value }
+      for (const id of messageIds) delete next[id]
+      for (const answer of answers) next[answer.messageId] = answer.changes
+      byAnswer.value = answers.reduce(
+        (all, answer) => movedOn(all, answer.changes, (other) => other < answer.messageId),
+        next
+      )
+    } catch (error) {
+      // The line is an extra: an answer without it is still the answer.
+      // A project that is gone answers 404 too: only the switch turns the line off.
+      if (error instanceof ApiError && isBoardOff(error)) off.value = true
+    }
+  }
+
+  /** Ask for one answer's changes; calls of the same tick share one request. */
+  function load(projectId: string, messageId: number): void {
+    if (off.value) return
+    const ids = waiting.get(projectId) ?? new Set<number>()
+    ids.add(messageId)
+    waiting.set(projectId, ids)
+    if (scheduled) return
+    scheduled = true
+    queueMicrotask(() => {
+      scheduled = false
+      const batches = [...waiting.entries()]
+      waiting.clear()
+      for (const [project, wanted] of batches) {
+        const all = [...wanted]
+        for (let at = 0; at < all.length; at += PAGE) void read(project, all.slice(at, at + PAGE))
+      }
+    })
+  }
+
+  /**
+   * The server says an answer changed the board. It says so once per item,
+   * a few milliseconds apart: they are read in one call.
+   */
+  function changed(projectId: string, messageId: number): void {
+    const key = `${projectId}:${messageId}`
+    window.clearTimeout(settling.get(key))
+    settling.set(
+      key,
+      window.setTimeout(() => {
+        settling.delete(key)
+        load(projectId, messageId)
+      }, SETTLE_MS)
+    )
+  }
+
+  async function undo(projectId: string, messageId: number): Promise<BoardUndoResult> {
+    const result = await projectBoardApi.undo(projectId, messageId)
+    const changes = result.answers[0]?.changes ?? []
+    byAnswer.value = movedOn(
+      { ...byAnswer.value, [messageId]: changes },
+      changes,
+      (other) => other !== messageId
+    )
+    return result
+  }
+
+  /** The person answered a proposal: the item is theirs now, under every answer that names it. */
+  async function decide(projectId: string, itemId: string, decision: BoardDecision): Promise<void> {
+    const item = await projectBoardApi.decide(projectId, itemId, decision)
+    byAnswer.value = Object.fromEntries(
+      Object.entries(byAnswer.value).map(([answer, changes]) => [
+        answer,
+        changes.map((change) =>
+          change.item.id === itemId ? { ...change, item, canUndo: false } : change
+        ),
+      ])
+    )
+  }
+
+  return { byAnswer, off, changesOf, load, changed, undo, decide }
+})
