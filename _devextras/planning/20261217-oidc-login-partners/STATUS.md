@@ -177,3 +177,18 @@ URI a partner must register (`{FRONTEND_URL}/logged-out`), the Helm `env`
 values that carry both variables, and the outbound guard's allow list.
 For the staging entry: only the eleven fields of the guide. `payer`,
 `level`, `accountUrl` (OP5) and the tenant fields refuse the entry.
+
+2026-12-18: second review of OP3 and OP4 (Copilot, 12 threads). Fixed in
+OP3: a token from the `Authorization` header no longer takes the OIDC cookie
+branch beside an empty `oidc_access_token` cookie, so a partner's token
+cannot sign in as `Bearer` (a kernel test sends that request). Every partner
+request gets `OidcDiscovery::requestOptions()`: no redirects, the key
+download included, and an address on another host pinned to the public
+address checked before the request. A partner's document must name the
+authorization, token and key addresses. A key outage after a partner
+refresh answers 503 and keeps the returned tokens. A failed partner sign-in
+sends `error_code=oidc_auth_failed`. Issuers are compared without accents as
+well as case, the main provider's group sync and sign-in never reach a
+partner's group or identity across accents, and a later `email_verified`
+true confirms a partner account's stored address. The main provider's
+answers are pinned unchanged.
