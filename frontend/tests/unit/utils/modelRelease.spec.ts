@@ -7,6 +7,12 @@ describe('modelRelease', () => {
     expect(formatReleaseMonth('2026-03', 'de')).toBe('März 2026')
   })
 
+  it('follows a change of language after the first format', () => {
+    expect(formatReleaseMonth('2026-05', 'en')).toBe('May 2026')
+    expect(formatReleaseMonth('2026-05', 'fr')).toBe('mai 2026')
+    expect(formatReleaseMonth('2026-05', 'en')).toBe('May 2026')
+  })
+
   it('stays on the given month in every time zone', () => {
     expect(formatReleaseMonth('2026-01', 'en')).toBe('Jan 2026')
     expect(formatReleaseMonth('2026-12', 'en')).toBe('Dec 2026')
