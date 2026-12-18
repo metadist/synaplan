@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Repository\ChatRepository;
 use App\Repository\MessageMetaRepository;
 use App\Repository\MessageRepository;
+use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Project\Brief\ProjectBriefDispatcher;
 use App\Service\Run\RunDelivery;
 use App\Service\Run\RunKeys;
@@ -39,6 +40,7 @@ final readonly class ChatRunDelivery
         private ClockInterface $clock,
         private ProjectBriefDispatcher $projectBrief,
         private ChatRunMemory $memory,
+        private ProjectBoardDispatcher $projectBoard,
     ) {
         $this->once = new RunDelivery($keys, RunKeyspace::runs());
     }
@@ -58,6 +60,7 @@ final readonly class ChatRunDelivery
             }
             $this->post($state, $chat);
             $this->projectBrief->afterAnswer($chat);
+            $this->projectBoard->afterAnswer($chat);
             $this->memory->afterAnswer($state, self::text($state));
         });
     }

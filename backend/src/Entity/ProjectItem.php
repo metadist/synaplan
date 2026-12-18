@@ -320,6 +320,12 @@ class ProjectItem
         return null === $this->sourceId ? null : (int) $this->sourceId;
     }
 
+    /** The message, file or watch the item comes from. */
+    public function setSourceId(?int $sourceId): void
+    {
+        $this->sourceId = $sourceId;
+    }
+
     public function getCreatedBy(): int
     {
         return (int) $this->createdBy;
