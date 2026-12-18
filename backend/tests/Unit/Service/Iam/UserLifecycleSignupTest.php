@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Iam;
 
+use App\Entity\SignupCode;
 use App\Entity\User;
+use App\Model\AccountOrigin;
 use App\Repository\UserRepository;
 use App\Service\Auth\RegistrationConfig;
 use App\Service\Auth\SignupAdmission;
@@ -82,6 +84,8 @@ final class UserLifecycleSignupTest extends TestCase
         $user = $open->buildExternalAccount(SignupDoor::Google, 'new@example.com', true);
         self::assertSame('google', $user->getProviderId());
         self::assertTrue($user->isEmailVerified());
+        self::assertSame(AccountOrigin::Signup, $user->getOrigin());
+        self::assertSame('google', $user->getOriginRef());
 
         $closed = new UserLifecycleService(
             $em,
@@ -97,6 +101,33 @@ final class UserLifecycleSignupTest extends TestCase
         );
         $this->expectException(SignupBlockedException::class);
         $closed->buildExternalAccount(SignupDoor::Apple, 'new@example.com', true);
+    }
+
+    public function testAnEmailSignUpIsASignUpByEmail(): void
+    {
+        $admission = $this->createStub(SignupAdmission::class);
+        $admission->method('resolve')->willReturn(null);
+
+        $user = $this->service($admission, $this->createStub(UserRepository::class))
+            ->createSignup('new@example.com', 'secret', [], null, null, '203.0.113.9');
+
+        self::assertInstanceOf(User::class, $user);
+        self::assertSame(AccountOrigin::Signup, $user->getOrigin());
+        self::assertSame('email', $user->getOriginRef());
+    }
+
+    public function testAnEmailSignUpWithAnInvitationCodeIsASignUpByCode(): void
+    {
+        $admission = $this->createMock(SignupAdmission::class);
+        $admission->method('resolve')->willReturn(['plan' => null, 'code' => $this->createStub(SignupCode::class)]);
+        $admission->expects($this->once())->method('commitCode');
+
+        $user = $this->service($admission, $this->createStub(UserRepository::class))
+            ->createSignup('new@example.com', 'secret', [], null, 'CODE-1', '203.0.113.9');
+
+        self::assertInstanceOf(User::class, $user);
+        self::assertSame(AccountOrigin::Signup, $user->getOrigin());
+        self::assertSame('code', $user->getOriginRef());
     }
 
     private function service(SignupAdmission $admission, UserRepository $users): UserLifecycleService

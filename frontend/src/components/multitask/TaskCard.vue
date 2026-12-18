@@ -40,9 +40,17 @@ function submitAsk(given: { option: number | null; text: string | null }): void 
 
 const aiConfigStore = useAiConfigStore()
 
+// A search of the person's own mailbox shares the search card but must not
+// read as a web search: it gets its own icon and its own summary.
+const isMailSearch = computed(() => props.card.capability === 'email_search')
+const searchSummaryKey = computed(() =>
+  isMailSearch.value ? 'taskPlan.mailSearchSummary' : 'taskPlan.searchSummary'
+)
+
 const iconForKind = computed(() => {
   if (props.card.capability === 'research') return 'heroicons:document-magnifying-glass'
   if (props.card.capability === 'folder_fetch') return 'heroicons:folder'
+  if (isMailSearch.value) return 'heroicons:envelope'
   switch (props.card.kind) {
     case 'image':
       return 'mdi:image-outline'
@@ -179,7 +187,7 @@ const copyContent = computed(() => {
   if (props.card.query) content.push(props.card.query)
   const resultsCount = props.card.resultsCount ?? 0
   if (resultsCount > 0) {
-    content.push(t('taskPlan.searchSummary', { count: resultsCount }, resultsCount))
+    content.push(t(searchSummaryKey.value, { count: resultsCount }, resultsCount))
   }
   return content.join('\n')
 })
@@ -455,8 +463,8 @@ const outputShown = computed(() =>
            are shown in the Sources dropdown on the message body, so the card only
            needs a one-liner — QA feedback PR #1076 points 2 & 4. -->
       <div v-if="isSearchKind && card.state === 'done'" class="task-card__body text-sm txt-muted">
-        <span v-if="card.query && card.resultsCount">
-          {{ $t('taskPlan.searchSummary', { count: card.resultsCount }, card.resultsCount) }}
+        <span v-if="card.query && card.resultsCount" data-testid="task-card-search-summary">
+          {{ $t(searchSummaryKey, { count: card.resultsCount }, card.resultsCount) }}
         </span>
         <span v-else-if="card.query">{{ card.query }}</span>
       </div>

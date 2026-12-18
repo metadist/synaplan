@@ -19,6 +19,7 @@ final class ScheduledJobsTest extends TestCase
                 'app:research:reap',
                 'app:desktop:reap-jobs',
                 'app:voice:reap-sessions',
+                'app:compute:reap-runs',
                 'app:process-mail-handlers',
                 'app:process-emails',
                 'app:cloud-watches:sweep',
@@ -42,6 +43,7 @@ final class ScheduledJobsTest extends TestCase
                 'app:digest:run',
                 'app:selfaware:sync-docs',
                 'app:approvals:digest',
+                'app:compute:expire-workspaces',
                 'app:sync-model-prices',
             ],
             'health' => [

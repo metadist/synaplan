@@ -312,10 +312,7 @@ final readonly class GeneratedDocumentStore
      */
     private function allocatePath(int $userId, string $filename, string $extension): ?array
     {
-        $sanitized = preg_replace('/[^a-zA-Z0-9._-]/', '_', $filename) ?? $filename;
-        $sanitized = preg_replace('/_+/', '_', $sanitized) ?? $sanitized;
-        $basename = pathinfo($sanitized, PATHINFO_FILENAME);
-        $finalFilename = $basename.'_'.time().'.'.$extension;
+        $finalFilename = StoredDocumentName::build($filename, $extension);
 
         $userBase = $this->userUploadPathBuilder->buildUserBaseRelativePath($userId);
         $relativePath = $userBase.'/'.date('Y').'/'.date('m').'/'.$finalFilename;
@@ -403,9 +400,14 @@ final readonly class GeneratedDocumentStore
         return self::conversationWantsPdfExport($texts);
     }
 
+    /**
+     * "pdf" as a word, not as the extension of a file name: "bericht.pdf"
+     * names the file a summary was made from, not the format wanted. A
+     * target named "agenda.pdf" is left to the model's BEXPORT.
+     */
     private static function textAsksForPdf(string $text): bool
     {
-        if (1 !== preg_match('/\bpdf\b/i', $text)) {
+        if (1 !== preg_match('/(?<!\S\.)\bpdf\b/iu', $text)) {
             return false;
         }
 

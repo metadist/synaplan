@@ -19,9 +19,12 @@
  * starts with `qa-live <run>`, every file and folder it makes is named
  * `qa-live-…`, every check deletes what it made, and the first step deletes
  * leftovers of an earlier run that carry that mark and are older than an hour.
- * Two things stay: the one chat of the guest check, which belongs to no
- * account, and memories the installation derives on its own from the suite's
- * sentences. Give the suite accounts and test clouds nobody else works in.
+ * Four things may stay: the one chat of the guest check, which belongs to no
+ * account, memories the installation derives on its own from the suite's
+ * sentences, a file the installation names itself that reaches the Dropbox
+ * only after its check ended, and an appointment entered more than a day
+ * before or three days after the time asked for. Give the suite accounts,
+ * test clouds, a Dropbox and a Microsoft mailbox nobody else works in.
  *
  * ── The contract: environment values ────────────────────────────────────────
  * None of them belongs in a repository. Addresses below are placeholders.
@@ -73,6 +76,44 @@
  *                            what the installation saves in a folder of the
  *                            run under `qa-out/`, and deletes from both what
  *                            is named `qa-live-…` and older than an hour.
+ *   LIVE_DROPBOX_APP_KEY, LIVE_DROPBOX_REFRESH_TOKEN
+ *                            The suite's own access to the Dropbox the
+ *                            `connect` account connected (DBX-01, DBX-02): a
+ *                            second, small Dropbox app (scoped access, "Full
+ *                            Dropbox", files.metadata.read,
+ *                            files.content.read and files.content.write,
+ *                            public clients allowed) and
+ *                            a refresh token of that Dropbox, taken with PKCE,
+ *                            so no app secret is needed. A person connects
+ *                            Dropbox in the account once, in the browser; the
+ *                            suite never changes that connection. It finds the
+ *                            stored file by comparing the connection's folder
+ *                            before and after the chat, reads it, and deletes
+ *                            what is new there. A Dropbox nobody else works in.
+ *   LIVE_M365_CLIENT_ID, LIVE_M365_TOKEN_FILE
+ *                            The suite's own access to the Microsoft mailbox
+ *                            the `connect` account connected (O365-01 to
+ *                            O365-03): a small app registration of its own
+ *                            (public client, no secret; delegated User.Read,
+ *                            Mail.ReadWrite, Calendars.ReadWrite,
+ *                            offline_access) and the path of a file that holds
+ *                            a refresh token of the mailbox, taken once with a
+ *                            device code. Microsoft renews the token on every
+ *                            use and the suite writes the new one next to the
+ *                            file and renames it over it, so the file's folder
+ *                            must be writable by the suite, outside every
+ *                            repository, readable by nobody else. A token
+ *                            unused for 90 days runs out. A
+ *                            person connects the mailbox in the account once,
+ *                            in the browser; the suite never changes that
+ *                            connection. It plants the mail the question is
+ *                            about (marked with the category `qa-live`; the
+ *                            next run deletes every mail so marked, whatever
+ *                            its age) and deletes it and every appointment
+ *                            that appeared around tomorrow during the check.
+ *   LIVE_M365_TENANT         Where the mailbox signs in: `consumers` (default)
+ *                            for a personal Microsoft account, otherwise the
+ *                            directory's id or domain.
  *
  * Run
  *   LIVE_DAILY_BUDGET        Cost per account and day, in the unit the
@@ -154,6 +195,24 @@ export default defineConfig<LiveOptions>({
     {
       name: 'cloud',
       testMatch: '**/cloud.live.ts',
+      use: { ...chromium, account: 'connect' },
+      dependencies: ['start'],
+    },
+    {
+      name: 'dropbox',
+      testMatch: '**/dropbox.live.ts',
+      use: { ...chromium, account: 'connect' },
+      dependencies: ['start'],
+    },
+    {
+      name: 'outlook-calendar',
+      testMatch: '**/outlook-calendar.live.ts',
+      use: { ...chromium, account: 'connect' },
+      dependencies: ['start'],
+    },
+    {
+      name: 'outlook-mail',
+      testMatch: '**/outlook-mail.live.ts',
       use: { ...chromium, account: 'connect' },
       dependencies: ['start'],
     },

@@ -93,7 +93,32 @@ final class CancelledTurnsTest extends TestCase
         ]);
     }
 
-    private function turns(Message $incoming, ?RateLimitService $limits = null): CancelledTurns
+    /**
+     * Stop during the spoken reply: the turn already stored its answer, so
+     * the save finds it and adds no copy and no second allowance row.
+     */
+    public function testAStopAfterTheAnswerWasStoredKeepsThatAnswer(): void
+    {
+        $stored = $this->incoming()->setDirection('OUT')->setStatus('complete')->setText('The whole answer');
+        $stored->setMeta('ai_chat_provider', 'test');
+        $limits = $this->createMock(RateLimitService::class);
+        $limits->expects($this->never())->method('recordUsage');
+        $incoming = $this->incoming();
+
+        $result = $this->turns($incoming, $limits, $stored)->saveReply($this->user(), [
+            'trackId' => self::TRACK_ID,
+            'chatId' => self::CHAT_ID,
+            'content' => 'The whole answer',
+        ]);
+
+        self::assertTrue($result['success']);
+        self::assertSame($stored->getId(), $result['messageId']);
+        self::assertSame('test', $result['provider']);
+        self::assertSame([], $this->persisted, 'no second reply row is written');
+        self::assertSame('processing', $incoming->getStatus(), 'the finished turn is not marked cancelled');
+    }
+
+    private function turns(Message $incoming, ?RateLimitService $limits = null, ?Message $storedReply = null): CancelledTurns
     {
         $chat = $this->createStub(Chat::class);
         $chat->method('getUserId')->willReturn(self::USER_ID);
@@ -102,7 +127,9 @@ final class CancelledTurnsTest extends TestCase
         $chats = $this->createStub(EntityRepository::class);
         $chats->method('find')->willReturn($chat);
         $messages = $this->createStub(EntityRepository::class);
-        $messages->method('findOneBy')->willReturn($incoming);
+        $messages->method('findOneBy')->willReturnCallback(
+            static fn (array $criteria): ?Message => 'OUT' === ($criteria['direction'] ?? null) ? $storedReply : $incoming,
+        );
 
         $em = $this->createStub(EntityManagerInterface::class);
         $em->method('getRepository')->willReturnCallback(

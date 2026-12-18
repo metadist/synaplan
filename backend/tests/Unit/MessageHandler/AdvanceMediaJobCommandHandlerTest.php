@@ -384,8 +384,9 @@ final class AdvanceMediaJobCommandHandlerTest extends TestCase
         $this->handler->__invoke(new AdvanceMediaJobCommand($job->getJobKey()));
 
         self::assertSame(
-            "Google hat kein Bild erstellt, sondern mit Text geantwortet:\n\n> 10\n\n"
-            .'Formuliere die Anfrage als Bildanweisung um oder wähle ein anderes Bildmodell.',
+            "Google hat kein Bild erstellt und stattdessen mit Text geantwortet:\n\n„10“\n\n"
+            .'Bildmodelle antworten so, wenn eine Anfrage wie eine Frage klingt oder wenn sie dieses Bild nicht erstellen. '
+            .'Versuche es mit einem anderen Bildmodell.',
             $captured,
         );
     }

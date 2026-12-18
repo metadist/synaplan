@@ -30,7 +30,17 @@ const elapsed = computed(() => {
   return typeof seconds === 'number' && seconds > 0 ? t('compute.elapsed', { seconds }) : ''
 })
 
-const isQuota = computed(() => (props.card.error ?? '').includes("week's file-work limit"))
+// The backend sentences are English; these markers pick the translated copy.
+// "week's file-work limit" is the old run-limit sentence, still in saved chats.
+const errorText = computed(() => {
+  const error = props.card.error ?? ''
+  if (error.includes("today's file-work time")) return t('compute.dailyTime')
+  if (error.includes('your file-work limit') || error.includes("week's file-work limit")) {
+    return t('compute.quota')
+  }
+  if (error.includes('file-work runs are going at once')) return t('compute.busy')
+  return error || t('taskPlan.failedBody')
+})
 
 const canRerun = computed(() => !props.isReadonly && ['done', 'failed'].includes(props.card.state))
 const showWorkspace = computed(
@@ -66,7 +76,7 @@ const submitRerun = () => {
       class="text-sm txt-muted break-words"
       data-testid="compute-run-error"
     >
-      {{ isQuota ? $t('compute.quota') : card.error || $t('taskPlan.failedBody') }}
+      {{ errorText }}
     </p>
     <p v-else-if="card.text" class="text-sm txt-primary break-words">{{ card.text }}</p>
     <div v-if="card.state === 'done' || showWorkspace" class="flex flex-wrap gap-2">

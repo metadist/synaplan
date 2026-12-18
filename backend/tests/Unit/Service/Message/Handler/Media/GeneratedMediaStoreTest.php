@@ -85,10 +85,12 @@ final class GeneratedMediaStoreTest extends TestCase
         file_put_contents($this->uploadDir.'/fox.png', 'bytes');
 
         self::assertSame(
-            [null, null, 'Saved to Nextcloud'],
+            [null, null, null, 'Saved to Nextcloud'],
             [
                 $this->store(asked: true)->deliverToFolder($this->message(), 'fox.png', ['skip_folder_delivery' => true]),
                 $this->store(asked: false)->deliverToFolder($this->message(), 'fox.png', []),
+                // An incognito chat puts nothing in the person's folders, asked or not.
+                $this->store(asked: true)->deliverToFolder($this->message(), 'fox.png', ['incognito' => true]),
                 $this->store(asked: true)->deliverToFolder($this->message(), 'fox.png', []),
             ],
         );

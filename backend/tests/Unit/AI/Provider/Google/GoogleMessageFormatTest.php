@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\AI\Provider\Google;
 
 use App\AI\Provider\Google\GoogleMessageFormat;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class GoogleMessageFormatTest extends TestCase
@@ -31,6 +32,32 @@ final class GoogleMessageFormatTest extends TestCase
         ], $contents);
     }
 
+    /**
+     * Gemini rejects `"args": []` with a 400. A tool without arguments, such
+     * as the document loop's `read_outline`, goes back as `{}`.
+     *
+     * @return iterable<string, array{mixed}>
+     */
+    public static function argumentsWithoutAField(): iterable
+    {
+        yield 'empty JSON object' => ['{}'];
+        yield 'empty string' => [''];
+        yield 'empty array' => [[]];
+        yield 'not JSON' => ['none'];
+    }
+
+    #[DataProvider('argumentsWithoutAField')]
+    public function testACallWithoutArgumentsIsSentBackWithAnObject(mixed $arguments): void
+    {
+        $contents = GoogleMessageFormat::contents([
+            ['role' => 'user', 'content' => 'Make a Word file.'],
+            ['role' => 'assistant', 'content' => '', 'tool_calls' => [['id' => 'call_1', 'function' => ['name' => 'read_outline', 'arguments' => $arguments]]]],
+            ['role' => 'tool', 'tool_call_id' => 'call_1', 'content' => 'empty document'],
+        ]);
+
+        self::assertSame('{"name":"read_outline","args":{}}', json_encode($contents[1]['parts'][0]['functionCall']));
+    }
+
     public function testToolsBecomeFunctionDeclarationsAndAToolConfig(): void
     {
         $tools = [['type' => 'function', 'function' => ['name' => 'get_weather', 'parameters' => ['type' => 'object']]]];
@@ -49,5 +76,6 @@ final class GoogleMessageFormatTest extends TestCase
         self::assertMatchesRegularExpression('/^call_[0-9a-f]{12}$/', $call['id']);
         self::assertSame(['type' => 'function', 'function' => ['name' => 'get_weather', 'arguments' => '{"city":"Paris"}']], ['type' => $call['type'], 'function' => $call['function']]);
         self::assertSame('{}', GoogleMessageFormat::toolCall(['name' => 'noop', 'args' => ''])['function']['arguments']);
+        self::assertSame('{}', GoogleMessageFormat::toolCall(['name' => 'read_outline', 'args' => []])['function']['arguments']);
     }
 }

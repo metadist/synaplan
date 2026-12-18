@@ -55,6 +55,63 @@ final readonly class MediaRequestGuard
         return new MediaRefusal($clarification, ['error' => 'media_type_not_determined']);
     }
 
+    /**
+     * The prompt model would not write this request. Its own sentence is the
+     * answer; when the provider stopped it without one, a plain sentence in
+     * the turn's language says so. No provider is asked for the media.
+     *
+     * @param array<string, mixed> $classification
+     */
+    public function declined(MediaPrompt $prompt, array $classification): MediaRefusal
+    {
+        $sentence = trim((string) $prompt->declined);
+        if ('' === $sentence) {
+            $lang = is_string($classification['language'] ?? null) ? strtolower($classification['language']) : 'en';
+            $sentence = self::declinedFallback($lang, $prompt->mediaType ?? 'image');
+        }
+
+        $this->logger->info('MediaGenerationHandler: request declined before generation', [
+            'media_type' => $prompt->mediaType,
+            'own_sentence' => '' !== trim((string) $prompt->declined),
+        ]);
+
+        return new MediaRefusal($sentence, [
+            'error' => 'media_request_declined',
+            'media_type' => $prompt->mediaType,
+        ]);
+    }
+
+    private static function declinedFallback(string $lang, string $mediaType): string
+    {
+        return match ($lang) {
+            'de' => match ($mediaType) {
+                'audio' => 'Dieses Audio erstelle ich nicht.',
+                'video' => 'Dieses Video erstelle ich nicht.',
+                default => 'Dieses Bild erstelle ich nicht.',
+            },
+            'es' => match ($mediaType) {
+                'audio' => 'No voy a crear este audio.',
+                'video' => 'No voy a crear este vídeo.',
+                default => 'No voy a crear esta imagen.',
+            },
+            'fr' => match ($mediaType) {
+                'audio' => 'Je ne vais pas créer cet audio.',
+                'video' => 'Je ne vais pas créer cette vidéo.',
+                default => 'Je ne vais pas créer cette image.',
+            },
+            'tr' => match ($mediaType) {
+                'audio' => 'Bu sesi oluşturmayacağım.',
+                'video' => 'Bu videoyu oluşturmayacağım.',
+                default => 'Bu görseli oluşturmayacağım.',
+            },
+            default => match ($mediaType) {
+                'audio' => "I won't create this audio.",
+                'video' => "I won't create this video.",
+                default => "I won't create this image.",
+            },
+        };
+    }
+
     public function refusal(MediaTurnRequest $request): ?MediaRefusal
     {
         return $this->withoutModel($request)

@@ -23,6 +23,7 @@
             {{ $t(`admin.users.sort.${sort}`) }}
           </option>
         </select>
+        <UserOriginFilter v-model="userOrigin" @update:model-value="sortUsers" />
         <button
           type="button"
           class="btn-primary px-4 py-2.5 rounded-xl text-sm font-medium"
@@ -132,7 +133,7 @@
                   {{ $t('admin.users.type') }}
                 </th>
                 <th class="text-left py-2 px-4 text-sm font-medium txt-secondary">
-                  {{ $t('admin.users.provider') }}
+                  {{ $t('admin.users.origin.column') }}
                 </th>
                 <th
                   v-if="showIamColumns"
@@ -198,11 +199,12 @@
                 <td class="py-3 px-4 txt-secondary text-sm" :data-label="$t('admin.users.type')">
                   {{ user.type }}
                 </td>
-                <td
-                  class="py-3 px-4 txt-secondary text-sm"
-                  :data-label="$t('admin.users.provider')"
-                >
-                  {{ user.providerId }}
+                <td class="py-3 px-4" :data-label="$t('admin.users.origin.column')">
+                  <UserOriginPill
+                    :origin="user.origin"
+                    :origin-ref="user.originRef"
+                    :provider-id="user.providerId"
+                  />
                 </td>
                 <td v-if="showIamColumns" class="py-3 px-4" :data-label="$t('people.users.groups')">
                   <div class="flex flex-wrap gap-1">
@@ -344,6 +346,14 @@
             <p class="text-center txt-secondary mb-4">
               {{ $t('admin.users.deleteConfirmDesc', { email: userToDelete?.email }) }}
             </p>
+            <div
+              v-if="userToDelete?.managed"
+              :id="deleteManagedNoticeId"
+              class="alert-warning text-sm mb-4"
+              data-testid="delete-user-managed-notice"
+            >
+              <p class="alert-warning-text">{{ $t('admin.users.managed.deleteNotice') }}</p>
+            </div>
             <label
               class="flex items-start gap-3 p-4 rounded-lg bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-800/30 mb-6 cursor-pointer hover:bg-red-100 dark:hover:bg-red-900/20 transition-colors"
               data-testid="label-delete-confirm"
@@ -351,6 +361,7 @@
               <input
                 v-model="deleteConfirmed"
                 type="checkbox"
+                :aria-describedby="userToDelete?.managed ? deleteManagedNoticeId : undefined"
                 class="mt-1 w-4 h-4 text-red-600 rounded border-red-300 focus:ring-red-500 dark:border-red-700 dark:bg-red-900/30 cursor-pointer"
                 data-testid="checkbox-delete-confirm"
               />
@@ -383,24 +394,28 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { adminApi, type AdminUser, type LevelGrant } from '@/services/api/adminApi'
 import PeopleLiteracyBar from '@/components/people/PeopleLiteracyBar.vue'
 import UserLastActive from '@/components/people/UserLastActive.vue'
+import UserOriginPill from '@/components/people/UserOriginPill.vue'
+import UserOriginFilter from '@/components/people/UserOriginFilter.vue'
 import type { LiteracyAdmin } from '@/services/api/aiLiteracyApi'
 import { useAuthStore } from '@/stores/auth'
 import { useDateFormat } from '@/composables/useDateFormat'
 import UserLevelGrants from '@/components/people/UserLevelGrants.vue'
 import { useDialog } from '@/composables/useDialog'
+import { useManagedAccountConfirm } from '@/composables/useManagedAccountConfirm'
 import { useNotification } from '@/composables/useNotification'
 import { useEscapeKey } from '@/composables/useEscapeKey'
 import { useLevelName } from '@/composables/useLevelName'
 import { isIamImpersonationDisabled } from '@/composables/useIamFeature'
 import { ASSIGNABLE_LEVELS } from '@/utils/accountLevels'
 import { ADMIN_USER_SORTS, type AdminUserSort } from '@/utils/adminUserSorts'
+import type { AccountOrigin } from '@/utils/accountOrigins'
 import { isMailerConfigured } from '@/utils/mailerConfigured'
 
 withDefaults(
@@ -416,6 +431,7 @@ const { formatDateTime } = useDateFormat()
 const authStore = useAuthStore()
 const { success, error: showError } = useNotification()
 const { confirm } = useDialog()
+const managedAccount = useManagedAccountConfirm()
 const router = useRouter()
 const mailerConfigured = computed(() => isMailerConfigured())
 const showAddUser = ref(false)
@@ -433,6 +449,7 @@ function onLiteracy(status: LiteracyAdmin): void {
 const usersLoading = ref(false)
 const userSearch = ref('')
 const userSort = ref<AdminUserSort>('newest')
+const userOrigin = ref<AccountOrigin | ''>('')
 const currentPage = ref(1)
 const itemsPerPage = ref(50)
 const totalUsers = ref(0)
@@ -443,6 +460,8 @@ const impersonationDisabled = computed(() => isIamImpersonationDisabled())
 const showDeleteModal = ref(false)
 const userToDelete = ref<AdminUser | null>(null)
 const deleteConfirmed = ref(false)
+// The box names the single sign-on notice, so a screen reader reads it too.
+const deleteManagedNoticeId = useId()
 
 let loadSequence = 0
 
@@ -458,7 +477,8 @@ async function loadUsers() {
       currentPage.value,
       itemsPerPage.value,
       userSearch.value,
-      userSort.value
+      userSort.value,
+      userOrigin.value
     )
     if (seq !== loadSequence) return
     if (response && response.users) {
@@ -521,10 +541,14 @@ async function confirmVerify(user: AdminUser): Promise<void> {
   const ok = await confirm({
     title: t('admin.users.markVerified'),
     message: t('admin.users.markVerifiedConfirm', { email: user.email ?? '' }),
+    ...managedAccount.gate(user.managed),
   })
   if (!ok) return
   try {
-    await adminApi.markUserVerified(user.id)
+    const done = await managedAccount.run(user.id, !!user.managed, (confirmId) =>
+      adminApi.markUserVerified(user.id, confirmId)
+    )
+    if (!done) return
     success(t('admin.users.verifiedNow'))
     await loadUsers()
   } catch (err) {
@@ -536,10 +560,14 @@ async function resendVerification(user: AdminUser): Promise<void> {
   const ok = await confirm({
     title: t('admin.users.resendVerification'),
     message: t('admin.users.resendVerificationConfirm', { email: user.email ?? '' }),
+    ...managedAccount.gate(user.managed),
   })
   if (!ok) return
   try {
-    await adminApi.resendUserVerification(user.id)
+    const done = await managedAccount.run(user.id, !!user.managed, (confirmId) =>
+      adminApi.resendUserVerification(user.id, confirmId)
+    )
+    if (!done) return
     success(t('admin.users.resent'))
   } catch (err) {
     showError(err instanceof Error ? err.message : t('admin.users.resendFailed'))
@@ -573,11 +601,18 @@ useEscapeKey(closeDeleteModal, showDeleteModal)
 async function deleteUser() {
   if (!userToDelete.value) return
 
-  const userEmail = userToDelete.value.email
+  const target = userToDelete.value
+  const userEmail = target.email
 
   try {
-    await adminApi.deleteUser(userToDelete.value.id)
-    users.value = users.value.filter((u: AdminUser) => u.id !== userToDelete.value!.id)
+    const done = await managedAccount.run(
+      target.id,
+      !!target.managed,
+      (confirmId) => adminApi.deleteUser(target.id, confirmId),
+      t('admin.users.managed.deleteNotice')
+    )
+    if (!done) return
+    users.value = users.value.filter((u: AdminUser) => u.id !== target.id)
     totalUsers.value--
     closeDeleteModal()
     success(t('admin.users.userDeleted', { email: userEmail }))

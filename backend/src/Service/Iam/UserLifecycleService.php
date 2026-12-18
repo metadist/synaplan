@@ -6,6 +6,7 @@ namespace App\Service\Iam;
 
 use App\Entity\User;
 use App\Model\AccountLevel;
+use App\Model\AccountOrigin;
 use App\Repository\UserRepository;
 use App\Service\Auth\RegistrationConfig;
 use App\Service\Auth\SignupAdmission;
@@ -76,10 +77,21 @@ final readonly class UserLifecycleService
             return null;
         }
 
-        $user = $this->createUser($email, $plainPassword, SignupDoor::Email->value, 'WEB', 'NEW', false, $userDetails);
+        $viaCode = null !== $admission && $admission['code'] instanceof \App\Entity\SignupCode;
+        $user = $this->createUser(
+            $email,
+            $plainPassword,
+            SignupDoor::Email->value,
+            'WEB',
+            'NEW',
+            false,
+            $userDetails,
+            AccountOrigin::Signup,
+            $viaCode ? 'code' : 'email',
+        );
         if (null !== $admission) {
             $this->signupAdmission->apply($user, $admission);
-            if ($admission['code'] instanceof \App\Entity\SignupCode) {
+            if ($viaCode) {
                 $this->signupAdmission->commitCode($user, $admission['code']);
             }
         }
@@ -109,7 +121,10 @@ final readonly class UserLifecycleService
             throw SignupBlockedException::closed();
         }
 
-        return $this->newAccount($email, null, $door->value, 'WEB', $emailVerified, []);
+        $user = $this->newAccount($email, null, $door->value, 'WEB', $emailVerified, []);
+        $user->setOrigin(AccountOrigin::Signup, $door->value);
+
+        return $user;
     }
 
     /**
@@ -120,6 +135,9 @@ final readonly class UserLifecycleService
      * @param string|null          $plainPassword hashed and stored when given; null for
      *                                            accounts that authenticate externally
      * @param array<string, mixed> $userDetails   initial BUSERDETAILS JSON
+     * @param AccountOrigin        $origin        the door that creates the account; every door
+     *                                            names its own ({@see AccountOrigin})
+     * @param string|null          $originRef     which door of that kind
      */
     public function createUser(
         string $email,
@@ -129,8 +147,11 @@ final readonly class UserLifecycleService
         string $userLevel = 'NEW',
         bool $emailVerified = false,
         array $userDetails = [],
+        AccountOrigin $origin = AccountOrigin::Unknown,
+        ?string $originRef = null,
     ): User {
         $user = $this->newAccount($email, $plainPassword, $providerId, $type, $emailVerified, $userDetails);
+        $user->setOrigin($origin, $originRef);
 
         $this->em->persist($user);
         $this->em->flush();
@@ -141,6 +162,7 @@ final readonly class UserLifecycleService
         $this->logger->info('User created', [
             'user_id' => $user->getId(),
             'provider_id' => $providerId,
+            'origin' => $origin->value,
             'level' => $userLevel,
         ]);
 

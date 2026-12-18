@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Chat\Stream;
 
 use App\AI\Service\AiFacade;
+use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\FileRepository;
@@ -13,6 +14,7 @@ use App\Service\Chat\Stream\StreamMessageMeta;
 use App\Service\Chat\Stream\StreamUsageRecorder;
 use App\Service\Chat\Stream\VoiceReplyStep;
 use App\Service\Media\GeneratedFileRegistrar;
+use App\Service\Media\MediaCancellationStore;
 use App\Service\RateLimitService;
 use App\Service\Realtime\SseWriter;
 use App\Service\Usage\UsageStatsService;
@@ -21,6 +23,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 /**
  * Voice-reply failure SSE + OUT-message meta contract (#2282).
@@ -31,22 +34,67 @@ final class VoiceReplyStepTest extends TestCase
     private RateLimitService&MockObject $rateLimitService;
     private EntityManagerInterface&MockObject $em;
     private VoiceReplyStep $voiceReply;
+    private MediaCancellationStore $stops;
+    private FileRepository&MockObject $files;
 
     protected function setUp(): void
     {
         $this->aiFacade = $this->createMock(AiFacade::class);
         $this->rateLimitService = $this->createMock(RateLimitService::class);
         $this->em = $this->createMock(EntityManagerInterface::class);
+        $this->stops = new MediaCancellationStore(new ArrayAdapter());
+        $this->files = $this->createMock(FileRepository::class);
 
         $this->voiceReply = new VoiceReplyStep(
             $this->rateLimitService,
             $this->aiFacade,
             $this->em,
-            new GeneratedFileRegistrar($this->createMock(FileRepository::class), new NullLogger(), '/tmp/upload'),
+            new GeneratedFileRegistrar($this->files, new NullLogger(), '/tmp/upload'),
             new StreamMessageMeta(new NullLogger()),
             new StreamUsageRecorder($this->rateLimitService, $this->createStub(UsageStatsService::class), $this->createStub(UsageTaximeterConfig::class), $this->em),
             new NullLogger(),
+            $this->stops,
         );
+    }
+
+    public function testAStoppedTurnIsNotReadAloud(): void
+    {
+        $user = $this->createUser(7);
+        $message = $this->createPersistedMessage();
+        $this->stops->requestCancel('123');
+
+        $this->rateLimitService->expects(self::never())->method('checkLimit');
+        $this->aiFacade->expects(self::never())->method('synthesize');
+
+        $events = $this->invokeProcessVoiceReply($message, $user, 'Hello world.');
+
+        self::assertFalse($this->sseHasStatus($events, 'audio'));
+        self::assertFalse($this->sseHasStatus($events, 'voice_reply_failed'));
+        self::assertSame(0, $message->getFile());
+    }
+
+    public function testAStopDuringSynthesisKeepsTheReplySilentButCountsTheAudio(): void
+    {
+        $user = $this->createUser(7);
+        $message = $this->createPersistedMessage();
+
+        $this->rateLimitService->method('checkLimit')->willReturn(['allowed' => true]);
+        $this->aiFacade->method('synthesize')->willReturnCallback(function (): array {
+            $this->stops->requestCancel('123');
+
+            return ['relativePath' => '7/audio.mp3', 'provider' => 'openai', 'model' => 'tts-1', 'text_length' => 12];
+        });
+        $this->rateLimitService->expects(self::once())->method('recordUsage');
+        // The unused audio is kept out of sight and left to the reaper.
+        $this->files->expects(self::once())->method('save')->with(self::callback(
+            static fn (File $file): bool => $file->isEphemeral() && '7/audio.mp3' === $file->getFilePath() && null === $file->getMessageId()
+        ));
+
+        $events = $this->invokeProcessVoiceReply($message, $user, 'Hello world.');
+
+        self::assertFalse($this->sseHasStatus($events, 'audio'));
+        self::assertSame(0, $message->getFile());
+        self::assertNull($message->getFilePath() ?: null);
     }
 
     public function testProviderErrorEmitsVoiceReplyFailedAndStoresMeta(): void
@@ -158,7 +206,7 @@ final class VoiceReplyStepTest extends TestCase
     {
         ob_start();
         try {
-            $this->voiceReply->run(new SseWriter(captureMode: true), new StreamCompleteEvent(), $message, $user, $responseText, 'en', false);
+            $this->voiceReply->run(new SseWriter(captureMode: true), new StreamCompleteEvent(), $message, $user, $responseText, 'en', false, '123');
         } finally {
             $raw = (string) ob_get_clean();
         }

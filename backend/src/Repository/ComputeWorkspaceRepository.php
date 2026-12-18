@@ -53,17 +53,16 @@ class ComputeWorkspaceRepository extends ServiceEntityRepository
     }
 
     /**
+     * Workspaces whose owner was warned, due or still inside the grace.
+     *
      * @return list<ComputeWorkspace>
      */
-    public function findExpiredWorkspaces(\DateTimeImmutable $now): array
+    public function findExpiringWorkspaces(): array
     {
         /* @var list<ComputeWorkspace> */
         return $this->createQueryBuilder('w')
             ->where('w.status = :expiring')
-            ->andWhere('w.expiresAt IS NOT NULL')
-            ->andWhere('w.expiresAt <= :now')
             ->setParameter('expiring', ComputeWorkspace::STATUS_EXPIRING)
-            ->setParameter('now', $now)
             ->getQuery()
             ->getResult();
     }

@@ -303,7 +303,9 @@
                           :capability="capability"
                         />
                       </div>
-                      <div class="text-xs txt-secondary truncate">{{ model.service }}</div>
+                      <div class="text-xs txt-secondary truncate">
+                        {{ withReleaseMonth(model.service, model.released, locale) }}
+                      </div>
                     </div>
                   </button>
                   <p
@@ -790,6 +792,8 @@ import {
   type PurposeChip,
 } from '@/utils/aiModelDedupe'
 import { useI18n } from 'vue-i18n'
+import { sortByProvider } from '@/utils/modelOrder'
+import { withReleaseMonth } from '@/utils/modelRelease'
 
 type ModelsData = Partial<Record<Capability, AIModel[]>>
 type ModelsTabId = 'choice' | 'list' | 'topics'
@@ -803,7 +807,7 @@ const authStore = useAuthStore()
 const configStore = useConfigStore()
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const liveOptions = ref<LiveVoiceModel[]>([])
 const liveModelId = ref<number | null>(null)
@@ -1354,7 +1358,7 @@ catalogLoad = loadData()
 const modelsByPurpose = computed<Record<string, AIModel[]>>(() => {
   const result: Record<string, AIModel[]> = {}
   for (const [purpose, models] of Object.entries(availableModels.value)) {
-    result[purpose] = [...models].sort((a, b) => a.name.localeCompare(b.name))
+    result[purpose] = sortByProvider(models)
   }
   return result
 })

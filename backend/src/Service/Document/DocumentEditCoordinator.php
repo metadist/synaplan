@@ -25,6 +25,7 @@ use App\Service\File\FileGenerationEnvelope;
 use App\Service\File\FileHelper;
 use App\Service\File\GeneratedDocumentStore;
 use App\Service\File\OfficeFormatVocabulary;
+use App\Service\File\StoredDocumentName;
 use App\Service\File\UserUploadPathBuilder;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -393,9 +394,7 @@ final readonly class DocumentEditCoordinator
 
         $userId = $message->getUserId();
         $userBase = $this->userUploadPathBuilder->buildUserBaseRelativePath($userId);
-        $sanitized = preg_replace('/[^a-zA-Z0-9._-]/', '_', $filename) ?? $filename;
-        $basename = pathinfo($sanitized, PATHINFO_FILENAME);
-        $relative = $userBase.'/'.date('Y').'/'.date('m').'/'.$basename.'_'.time().'.'.$session->kind();
+        $relative = $userBase.'/'.date('Y').'/'.date('m').'/'.StoredDocumentName::build($filename, $session->kind());
         $absolute = $this->uploadDir.'/'.$relative;
         if (!FileHelper::ensureParentDirectory($absolute)) {
             return null;

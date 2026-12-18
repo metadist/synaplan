@@ -70,6 +70,27 @@ final class ToolExecutionGateTest extends TestCase
         self::assertSame($approval, $decision['approval']);
     }
 
+    public function testACallThatWouldAskIsRefusedWhenTheCallerCannotAskAndNoApprovalIsStored(): void
+    {
+        $approvals = $this->createMock(ApprovalService::class);
+        $approvals->expects(self::never())->method('request');
+        $actor = $this->createStub(User::class);
+
+        $policyAsks = $this->gate(PolicyOutcome::Approve, $approvals)
+            ->inspect(7, 'code_run', ['code' => 'print(1)'], $actor, PolicyContext::Interactive, 'chat:11', mayAsk: false);
+        $egressAsks = $this->gate(PolicyOutcome::Auto, $approvals)
+            ->inspect(7, 'code_run', ['code' => 'print(1)'], $actor, PolicyContext::Interactive, 'chat:11', requireApproval: true, mayAsk: false);
+        $runs = $this->gate(PolicyOutcome::Auto, $approvals)
+            ->inspect(7, 'code_run', ['code' => 'print(1)'], $actor, PolicyContext::Interactive, 'chat:11', mayAsk: false);
+
+        foreach ([$policyAsks, $egressAsks] as $refused) {
+            self::assertSame(PolicyOutcome::Block, $refused['outcome']);
+            self::assertNull($refused['approval']);
+            self::assertSame('I cannot do that. This step needs your approval first, and a step in a task plan cannot ask for it. Nothing ran.', $refused['refusal']);
+        }
+        self::assertSame(PolicyOutcome::Auto, $runs['outcome'], 'a call that does not ask still runs');
+    }
+
     public function testABlockNeverOpensAnApproval(): void
     {
         $approvals = $this->createMock(ApprovalService::class);

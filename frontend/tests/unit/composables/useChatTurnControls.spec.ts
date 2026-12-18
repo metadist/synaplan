@@ -1,0 +1,210 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import type { Message } from '@/stores/history'
+import type { StreamSession } from '@/composables/useStreamSession'
+
+const cancelTask = vi.fn(async () => {})
+const streamMessage = vi.fn(() => vi.fn())
+const endTurnLocally = vi.fn()
+const stopStreamingTurn = vi.fn(async () => {})
+
+vi.mock('@/services/api', () => ({ chatApi: { cancelTask, streamMessage } }))
+vi.mock('@/components/chat/chatStreamStop', () => ({ endTurnLocally, stopStreamingTurn }))
+vi.mock('@/services/chat/stream/streamUpdateHandler', () => ({
+  createContinueStreamHandler: () => vi.fn(),
+}))
+
+const { useChatTurnControls, continuationText } = await import('@/composables/useChatTurnControls')
+const { useHistoryStore } = await import('@/stores/history')
+const { useChatsStore } = await import('@/stores/chats')
+const { useAuthStore } = await import('@/stores/auth')
+
+type Card = { nodeId: string; state: string }
+
+function plan(id: string, cards: Card[], extra: Partial<Message> = {}): Message {
+  return {
+    id,
+    role: 'assistant',
+    parts: [],
+    timestamp: new Date(),
+    taskPlan: { active: true, trackId: 77, cards },
+    ...extra,
+  } as unknown as Message
+}
+
+let canRewrite = true
+let session: StreamSession
+
+function setup() {
+  return useChatTurnControls({
+    session,
+    canRewrite: () => canRewrite,
+    isGuest: () => false,
+    noteStopped: vi.fn(),
+    render: vi.fn(),
+    showError: vi.fn(),
+    translate: (key) => key,
+    language: () => 'en',
+    agentId: () => 5,
+  })
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.clearAllMocks()
+  canRewrite = true
+  session = {
+    trackId: 12,
+    chatId: 3,
+    abortController: new AbortController(),
+  } as unknown as StreamSession
+})
+
+describe('cancelTask', () => {
+  it('cancels the card of the streaming turn, not an older one with the same node id', async () => {
+    const old = plan('a', [{ nodeId: 'n1', state: 'running' }])
+    const current = plan(
+      'b',
+      [
+        { nodeId: 'n1', state: 'running' },
+        { nodeId: 'n2', state: 'running' },
+      ],
+      { isStreaming: true }
+    )
+    useHistoryStore().messages = [old, current]
+    await setup().cancelTask('n1')
+    expect(current.taskPlan?.cards[0].state).toBe('cancelled')
+    expect(old.taskPlan?.cards[0].state).toBe('running')
+    expect(cancelTask).toHaveBeenCalledWith(77, 'n1', 3)
+    expect(endTurnLocally).not.toHaveBeenCalled()
+  })
+
+  it('ends the turn locally when the last running step is cancelled', async () => {
+    const current = plan(
+      'b',
+      [
+        { nodeId: 'n1', state: 'done' },
+        { nodeId: 'n2', state: 'running' },
+      ],
+      { isStreaming: true }
+    )
+    useHistoryStore().messages = [current]
+    await setup().cancelTask('n2')
+    expect(endTurnLocally).toHaveBeenCalledTimes(1)
+  })
+
+  it('still ends the turn when the backend call fails', async () => {
+    cancelTask.mockRejectedValueOnce(new Error('down'))
+    useHistoryStore().messages = [
+      plan('b', [{ nodeId: 'n1', state: 'running' }], { isStreaming: true }),
+    ]
+    await setup().cancelTask('n1')
+    expect(endTurnLocally).toHaveBeenCalledTimes(1)
+  })
+
+  it('does nothing in a chat the person may only read', async () => {
+    canRewrite = false
+    const current = plan('b', [{ nodeId: 'n1', state: 'running' }], { isStreaming: true })
+    useHistoryStore().messages = [current]
+    await setup().cancelTask('n1')
+    expect(current.taskPlan?.cards[0].state).toBe('running')
+    expect(cancelTask).not.toHaveBeenCalled()
+  })
+})
+
+describe('stop', () => {
+  it('aborts first, then stops the turn', async () => {
+    const abort = vi.spyOn(session.abortController as AbortController, 'abort')
+    await setup().stop()
+    expect(abort).toHaveBeenCalled()
+    expect(stopStreamingTurn).toHaveBeenCalledTimes(1)
+  })
+
+  it('does nothing in a chat the person may only read', async () => {
+    canRewrite = false
+    await setup().stop()
+    expect(stopStreamingTurn).not.toHaveBeenCalled()
+  })
+})
+
+describe('continueResponse', () => {
+  it('streams the rest into the same message with its thinking kept', () => {
+    useChatsStore().activeChatId = 3
+    useAuthStore().user = { id: 9 } as never
+    const message = {
+      id: 'm',
+      role: 'assistant',
+      backendMessageId: 44,
+      truncated: true,
+      parts: [
+        { type: 'thinking', content: 'hmm' },
+        { type: 'text', content: 'Hello' },
+      ],
+    } as unknown as Message
+    setup().continueResponse(message)
+    expect(message.truncated).toBe(false)
+    expect(message.isStreaming).toBe(true)
+    expect(streamMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chatId: 3,
+        userId: 9,
+        continueMessageId: 44,
+        agentId: 5,
+        message: '',
+      })
+    )
+    expect(typeof session.stopStreaming).toBe('function')
+    expect(continuationText(message)).toBe('<think>hmm</think>\nHello')
+  })
+
+  it('gives Stop the continuation until it ends', () => {
+    useChatsStore().activeChatId = 3
+    useAuthStore().user = { id: 9 } as never
+    session = { abortController: null, stopStreaming: null } as unknown as StreamSession
+    const message = { id: 'm', role: 'assistant', backendMessageId: 44, parts: [] }
+    setup().continueResponse(message as unknown as Message)
+
+    const { trackId, onUpdate } = (streamMessage.mock.calls[0] as unknown[])[0] as {
+      trackId: number
+      onUpdate: (data: { status?: string }) => void
+    }
+    expect(session.trackId).toBe(trackId)
+    expect(session.chatId).toBe(3)
+    expect(session.continuesMessageId).toBe(44)
+
+    onUpdate({ status: 'complete' })
+    expect(session.trackId).toBeUndefined()
+    expect(session.continuesMessageId).toBeUndefined()
+  })
+
+  it('does nothing in a chat the person may only read', () => {
+    canRewrite = false
+    useChatsStore().activeChatId = 3
+    useAuthStore().user = { id: 9 } as never
+    const message = { id: 'm', backendMessageId: 44, truncated: true, parts: [] }
+    setup().continueResponse(message as unknown as Message)
+    expect(streamMessage).not.toHaveBeenCalled()
+    expect(message.truncated).toBe(true)
+  })
+
+  it('leaves a running turn and its Stop alone', () => {
+    useChatsStore().activeChatId = 3
+    useAuthStore().user = { id: 9 } as never
+    const running = { id: 'r', role: 'assistant', parts: [], isStreaming: true }
+    const cut = { id: 'm', role: 'assistant', backendMessageId: 44, truncated: true, parts: [] }
+    useHistoryStore().messages = [cut, running] as unknown as Message[]
+    const stopRunning = vi.fn()
+    session.stopStreaming = stopRunning
+    setup().continueResponse(cut as unknown as Message)
+    expect(streamMessage).not.toHaveBeenCalled()
+    expect(cut.truncated).toBe(true)
+    expect(session.stopStreaming).toBe(stopRunning)
+  })
+
+  it('does nothing for a message that is not saved yet', () => {
+    useChatsStore().activeChatId = 3
+    useAuthStore().user = { id: 9 } as never
+    setup().continueResponse({ id: 'm', parts: [] } as unknown as Message)
+    expect(streamMessage).not.toHaveBeenCalled()
+  })
+})

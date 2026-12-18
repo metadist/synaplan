@@ -37,3 +37,24 @@ export function reasoningSendFlags(
 
   return { includeReasoning: thinkingEnabled }
 }
+
+/**
+ * How full the brain on the model chip is at each level: empty when
+ * reasoning is off, a third at medium, two thirds at high, full at maximum.
+ * A word on the chip ("Medium") read as the price after a model with the
+ * badge "High cost" was picked; a fill does not.
+ */
+const LEVEL_FILL = new Map<string, number>([
+  ['none', 0],
+  ['minimal', 1 / 12],
+  ['low', 1 / 6],
+  ['medium', 1 / 3],
+  ['high', 2 / 3],
+  ['xhigh', 5 / 6],
+  ['max', 1],
+])
+
+/** The fill from 0 to 1 for a level, or null for a level the chip does not know. */
+export function reasoningLevelFill(level: string): number | null {
+  return LEVEL_FILL.get(level) ?? null
+}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\AI\Messages\Tools\KnowledgeSearchTool;
 use App\AI\Messages\Tools\WebFetchTool;
 use App\AI\Messages\Tools\WebSearchTool;
 
@@ -11,10 +12,16 @@ use App\AI\Messages\Tools\WebSearchTool;
  * The tools an incognito run may use: reading the web, the session's own
  * files, and making files that stay as ephemeral as the session.
  *
+ * An incognito chat reads but stores nothing (confirmed 2026-12-17): while
+ * "Use saved memories and knowledge" is on, a run also searches the
+ * person's knowledge and their connected mailbox ({@see READS_SAVED}).
+ *
  * Left out is everything that writes for the person or reads what they
- * stored: mail, calendar, links, folders, Notion, platforms, knowledge,
- * the mailbox, earlier chats, project sources, and their own HTTP and MCP
- * tools. A run that names one of them anyway gets "not available".
+ * stored beyond that: sending mail, calendar, links, folders, Notion, platforms,
+ * earlier chats, project sources, and their own HTTP and MCP tools. A run
+ * that names one of them anyway gets "not available". An incognito plan off
+ * the loop runs the same work under the same switch
+ * ({@see \App\Service\Multitask\Execution\IncognitoPlanSteps}).
  *
  * A guest's run gets the same set without running code: every guest shares
  * one account, so whatever the account holds is not one guest's
@@ -38,13 +45,35 @@ final class ChatRunIncognitoTools
         ChatRunCode::NAME,
     ];
 
+    /**
+     * Reads of what the person saved, which keep nothing: an incognito run
+     * uses them only while "Use saved memories and knowledge" is on, and a
+     * guest's run never ({@see ChatRunScope::readsSaved()}).
+     */
+    public const READS_SAVED = [KnowledgeSearchTool::NAME, ChatRunMailSearch::NAME];
+
     /** A script runs in the account's name; the account every guest shares runs none. */
     private const NOT_FOR_GUESTS = [ChatRunCode::NAME];
+
+    /**
+     * Whether "Use saved memories and knowledge" is on for a turn: the person
+     * turned off neither. Either flag alone keeps the reads off. The loop and
+     * an incognito plan off it ask the same.
+     *
+     * @param array<string, mixed> $options the turn's options
+     */
+    public static function savedContextOn(array $options): bool
+    {
+        return empty($options['disable_knowledge']) && empty($options['disable_memories']);
+    }
 
     public static function allows(ChatRunScope $scope, string $name): bool
     {
         if (!$scope->isAccountFree()) {
             return true;
+        }
+        if (\in_array($name, self::READS_SAVED, true)) {
+            return $scope->readsSaved();
         }
 
         return \in_array($name, self::NAMES, true) && !($scope->isGuest() && \in_array($name, self::NOT_FOR_GUESTS, true));

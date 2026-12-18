@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\Chat;
+use App\Repository\ChatTranscriptQuery;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
 use App\Service\Chat\GuestChatConfig;
@@ -435,6 +436,7 @@ class GuestChatController extends AbstractController
                         new OA\Property(property: 'trackId', type: 'string'),
                         new OA\Property(property: 'lastSeq', type: 'integer'),
                         new OA\Property(property: 'partialText', type: 'string'),
+                        new OA\Property(property: 'replyMessageId', type: 'integer', nullable: true, description: 'The answer this turn already stored while it still runs; the client drops that copy before it re-attaches.'),
                     ]
                 ),
             ]
@@ -442,7 +444,7 @@ class GuestChatController extends AbstractController
     )]
     #[OA\Response(response: 403, description: 'Guest chat is disabled on this instance (GUEST_CHAT_ENABLED=false)')]
     #[OA\Response(response: 404, description: 'Session not found or has no chat')]
-    public function getMessages(string $sessionId): JsonResponse
+    public function getMessages(string $sessionId, ChatTranscriptQuery $transcript): JsonResponse
     {
         if ($denied = $this->denyWhenDisabled()) {
             return $denied;
@@ -466,13 +468,7 @@ class GuestChatController extends AbstractController
 
         $chatId = $session->getChatId();
 
-        $messages = $this->messageRepository->createQueryBuilder('m')
-            ->where('m.chatId = :chatId')
-            ->setParameter('chatId', $chatId)
-            ->orderBy('m.unixTimestamp', 'ASC')
-            ->addOrderBy('m.id', 'ASC')
-            ->getQuery()
-            ->getResult();
+        $messages = $transcript->all((int) $chatId);
 
         // Serialize through the SAME formatter as the authenticated chat-history
         // endpoint (issue #1070) so the guest reload path reaches full parity:

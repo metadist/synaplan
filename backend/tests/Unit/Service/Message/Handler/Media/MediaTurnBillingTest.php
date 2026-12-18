@@ -36,6 +36,21 @@ final class MediaTurnBillingTest extends TestCase
         );
     }
 
+    public function testAPictureWithoutAReportedSizeIsBilledAsTheShapeThatWasAskedFor(): void
+    {
+        self::assertSame(
+            ['880x1184', '1536x1024', '1024x1536', '1024x1024', '1024x1024'],
+            array_column([
+                $this->billing()->usageOf($this->request('image', options: ['aspect_ratio' => '3:4']), [], [[]]),
+                $this->billing()->usageOf($this->request('image', options: ['size' => '1536x1024', 'aspect_ratio' => '3:4']), [], [[]]),
+                // What the model rendered wins over what was asked for.
+                $this->billing()->usageOf($this->request('image', options: ['aspect_ratio' => '16:9']), [], [['size' => '1086x1448']]),
+                $this->billing()->usageOf($this->request('image', options: ['size' => 'auto']), [], [[]]),
+                $this->billing()->usageOf($this->request('image', options: ['aspect_ratio' => 'tall']), [], [[]]),
+            ], 'size'),
+        );
+    }
+
     public function testAVideoIsBilledInSecondsAndFallsBackToTheRequestedLength(): void
     {
         self::assertSame(

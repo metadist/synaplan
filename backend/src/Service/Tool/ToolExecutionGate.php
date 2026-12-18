@@ -61,6 +61,8 @@ final readonly class ToolExecutionGate
      *                                                   Meaningless while approvals are off: check
      *                                                   {@see approvalsEnabled} first and refuse.
      * @param array<string, mixed>      $registryContext narrows the tools the call is looked up among
+     * @param bool                      $mayAsk          false when the caller cannot come back to an approved call:
+     *                                                   a call that would ask is refused, and no approval is opened
      *
      * @return array{outcome: PolicyOutcome, descriptor: ToolDescriptor, approval: Approval|null, refusal: string|null}
      */
@@ -80,6 +82,7 @@ final readonly class ToolExecutionGate
         bool $alreadyApproved = false,
         ?string $forcedRefusal = null,
         array $registryContext = [],
+        bool $mayAsk = true,
     ): array {
         $descriptor = $this->registry->get($userId, $toolName, $registryContext);
         if (null === $descriptor && null !== $forcedRefusal && '' !== $forcedRefusal) {
@@ -139,8 +142,8 @@ final readonly class ToolExecutionGate
         if ($requireApproval && PolicyOutcome::Auto === $outcome) {
             $outcome = PolicyOutcome::Approve;
         }
-        if (PolicyOutcome::Block === $outcome) {
-            return $this->refused($descriptor, $this->refusal('admin_off', $locale));
+        if (PolicyOutcome::Block === $outcome || (PolicyOutcome::Approve === $outcome && !$mayAsk)) {
+            return $this->refused($descriptor, $this->refusal(PolicyOutcome::Block === $outcome ? 'admin_off' : 'cannot_ask', $locale));
         }
 
         if (PolicyOutcome::Approve === $outcome) {

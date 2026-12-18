@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution\Runner;
 
+use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpClientException;
 use App\Service\Mcp\Notion\NotionActionException;
 use App\Service\Mcp\Notion\NotionFileUpload;
@@ -28,20 +29,27 @@ use Psr\Log\LoggerInterface;
  * Inputs: `text` (`$nX.text`) and `attachments` (`$nX.file`). Params: `page`
  * (Notion link or id of the parent page), optional `title`.
  *
- * The Notion connection's own permission for `create-pages` governs the
- * step: Block refuses before anything is uploaded, Approve makes a saved
- * task wait for approval and refuses in a chat reply, which cannot ask yet.
+ * The step runs only while the MCP client and "Act in connected tools"
+ * (`MULTITASK.MCP_ACTION_ENABLED`) are on for the person, also when a Saved
+ * Task names it in its own steps, where no planner hid it. Then the Notion
+ * connection's own permission for `create-pages` governs the step: Block
+ * refuses before anything is uploaded, Approve makes a saved task wait for
+ * approval and refuses in a chat reply, which cannot ask yet.
  */
 final readonly class SaveToNotionRunner implements TaskRunner
 {
     private const MAX_CONTENT_CHARS = 100000;
     private const CREATE_TOOL = 'create-pages';
+    public const CLIENT_OFF = 'Connected tools are turned off for this account. Nothing was saved to Notion';
+    public const NOT_ALLOWED = 'Acting through connected tools is turned off for this account. Nothing was saved to Notion';
 
     public function __construct(
         private NotionGateway $gateway,
         private NotionFileUpload $upload,
         private UploadedNodeFiles $files,
         private LoggerInterface $logger,
+        private MultitaskRoutingConfig $routing,
+        private McpClientConfig $clientConfig,
         private ?StepApprovalGate $approvalGate = null,
     ) {
     }
@@ -71,6 +79,12 @@ final readonly class SaveToNotionRunner implements TaskRunner
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
         $userId = (int) ($context->userId ?? $context->message->getUserId());
+        if (!$this->clientConfig->isClientEnabled($userId)) {
+            return NodeResult::failed(self::CLIENT_OFF);
+        }
+        if (!$this->routing->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_ACTION_ENABLED, $userId, false)) {
+            return NodeResult::failed(self::NOT_ALLOWED);
+        }
         $page = is_string($node->params['page'] ?? null) ? trim($node->params['page']) : '';
         $parentId = NotionGateway::pageId($page);
         if (null === $parentId) {

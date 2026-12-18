@@ -16,6 +16,9 @@ use App\Service\Infrastructure\PerfTimer;
  */
 final class StreamTurnState
 {
+    /** The status the request behind "Continue response" is stored with and keeps. */
+    public const CONTINUATION_STATUS = Message::STATUS_HIDDEN;
+
     public ?Chat $chat = null;
 
     public ?Message $incoming = null;
@@ -54,5 +57,28 @@ final class StreamTurnState
     public function incoming(): Message
     {
         return $this->incoming ?? throw new \LogicException('The incoming message of this turn does not exist yet.');
+    }
+
+    /**
+     * The turn has its reply: the request takes the classified topic and
+     * language and is complete. The request behind "Continue response" keeps
+     * its topic and stays hidden, as it was stored, so no reader sees it.
+     *
+     * @param array<string, mixed> $classification
+     */
+    public function closeRequest(array $classification): void
+    {
+        $incoming = $this->incoming();
+        if (null !== $this->continued) {
+            $incoming->setStatus(self::CONTINUATION_STATUS);
+
+            return;
+        }
+
+        $topic = $classification['topic'] ?? null;
+        $language = $classification['language'] ?? null;
+        $incoming->setTopic(\is_scalar($topic) ? (string) $topic : $incoming->getTopic());
+        $incoming->setLanguage(\is_scalar($language) ? (string) $language : $incoming->getLanguage());
+        $incoming->setStatus('complete');
     }
 }

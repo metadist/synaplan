@@ -10,6 +10,9 @@ use App\Service\Media\GeneratedFileRegistrar;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\PersistingStoreInterface;
+use Symfony\Component\Lock\Store\InMemoryStore;
 
 final class GeneratedFileRegistrarTest extends TestCase
 {
@@ -34,6 +37,57 @@ final class GeneratedFileRegistrarTest extends TestCase
     private function registrar(): GeneratedFileRegistrar
     {
         return new GeneratedFileRegistrar($this->files, new NullLogger(), $this->uploadDir);
+    }
+
+    public function testAMadeNameIsLookedUpAndStoredWhileTheUsersNameLockIsHeld(): void
+    {
+        $locks = new LockFactory(new InMemoryStore());
+        $key = GeneratedFileRegistrar::NAME_LOCK_PREFIX.'1';
+        $heldBySomeoneElse = static fn (): bool => !$locks->createLock($key)->acquire();
+
+        $heldAt = [];
+        $this->files->method('findOneBy')->willReturnCallback(static function (array $criteria) use (&$heldAt, $heldBySomeoneElse): ?File {
+            if (isset($criteria['fileName'])) {
+                $heldAt[] = 'lookup:'.($heldBySomeoneElse() ? 'held' : 'free');
+            }
+
+            return null;
+        });
+        $this->files->method('save')->willReturnCallback(static function () use (&$heldAt, $heldBySomeoneElse): void {
+            $heldAt[] = 'save:'.($heldBySomeoneElse() ? 'held' : 'free');
+        });
+
+        $registrar = new GeneratedFileRegistrar($this->files, new NullLogger(), $this->uploadDir, locks: $locks);
+        $file = $registrar->register(1, 'media_1_openai_1797343145.png', 'image');
+
+        self::assertInstanceOf(File::class, $file);
+        self::assertSame(['lookup:held', 'save:held'], $heldAt, 'a second generation cannot find the same name free in between');
+        self::assertFalse($heldBySomeoneElse(), 'the next generation of this user can name its file');
+    }
+
+    public function testANameTheFileWasGivenNeedsNoLock(): void
+    {
+        $store = $this->createMock(PersistingStoreInterface::class);
+        $store->expects(self::never())->method('save');
+        file_put_contents($this->uploadDir.'/voice_123.mp3', 'mp3-bytes');
+
+        $registrar = new GeneratedFileRegistrar($this->files, new NullLogger(), $this->uploadDir, locks: new LockFactory($store));
+
+        self::assertSame('voice_123.mp3', $registrar->register(42, 'voice_123.mp3', 'audio')?->getFileName());
+    }
+
+    public function testALockStoreThatCannotBeReachedDoesNotCostTheFile(): void
+    {
+        $store = $this->createMock(PersistingStoreInterface::class);
+        $store->method('save')->willThrowException(new \RuntimeException('lock store down'));
+        $store->method('delete')->willThrowException(new \RuntimeException('lock store down'));
+        $this->files->expects(self::once())->method('save')->with(self::isInstanceOf(File::class));
+
+        $registrar = new GeneratedFileRegistrar($this->files, new NullLogger(), $this->uploadDir, locks: new LockFactory($store));
+        $file = $registrar->register(1, 'media_1_openai_1797343145.png', 'image');
+
+        self::assertInstanceOf(File::class, $file);
+        self::assertStringStartsWith('image_', $file->getFileName());
     }
 
     public function testRegistersFileOnDiskWithMetadata(): void
@@ -68,6 +122,7 @@ final class GeneratedFileRegistrarTest extends TestCase
         self::assertInstanceOf(File::class, $video);
         self::assertStringStartsWith('video_', $video->getFileName());
         self::assertSame('Offer.docx', GeneratedFileRegistrar::shownName('Offer.docx', 'document', 'docx'));
+        self::assertSame('image_2026-12-16_10-11-12.png', GeneratedFileRegistrar::shownName('media_1_openai_1797343145_9f3a1c7e.png', 'image', 'png', mktime(10, 11, 12, 12, 16, 2026) ?: null), 'the random suffix of a stored name never shows');
         self::assertSame('image_2026-12-16_10-11-12.png', GeneratedFileRegistrar::shownName('media_1_openai_1797343145.png', 'image', 'png', mktime(10, 11, 12, 12, 16, 2026) ?: null), 'the name says when the file was made');
     }
 

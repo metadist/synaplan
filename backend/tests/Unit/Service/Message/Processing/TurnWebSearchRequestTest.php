@@ -11,6 +11,7 @@ use App\Service\Message\Processing\LinkedContentReader;
 use App\Service\Message\Processing\TurnStatus;
 use App\Service\Message\Processing\TurnWebSearch;
 use App\Service\Message\SearchQueryGenerator;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Research\UrlContentService;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -101,7 +102,7 @@ final class TurnWebSearchRequestTest extends TestCase
             $webSearch,
             $queries ?? $this->createStub(SearchQueryGenerator::class),
             $this->createStub(AttachmentSearchContextResolver::class),
-            new LinkedContentReader($urls, new NullLogger()),
+            new LinkedContentReader($urls, new NullLogger(), $this->createStub(MultitaskRoutingConfig::class)),
             new NullLogger(),
         );
     }

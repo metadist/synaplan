@@ -199,6 +199,30 @@ final class ToolInvokerTest extends TestCase
         self::assertSame(0, $metrics->count('compute', 'write', 'done'));
     }
 
+    public function testACallerThatCannotBeAskedTellsTheGateAndARefusalDoesNotRun(): void
+    {
+        $gate = $this->createMock(ToolExecutionGate::class);
+        $gate->expects(self::once())->method('inspect')
+            ->with(self::anything(), self::anything(), self::anything(), self::anything(), self::anything(), self::anything(), self::anything(), self::anything(), self::anything(), self::anything(), self::anything(), self::anything(), self::anything(), self::anything(), self::anything(), false)
+            ->willReturn([
+                'outcome' => PolicyOutcome::Block,
+                'descriptor' => $this->tool(),
+                'approval' => null,
+                'refusal' => 'Nobody can be asked.',
+            ]);
+        $executor = new RecordingExecutor();
+        $invoker = new ToolInvoker([$executor], gate: $gate);
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn(7);
+
+        $request = new GateRequest($user, PolicyContext::Interactive, 'chat:3');
+        $outcome = $invoker->invoke($this->tool(), new ToolInvocation('search', [], new ToolCaller(7, 'code_run', mayAsk: false), decision: $request, user: $user));
+
+        self::assertSame(ToolOutcomeKind::Refused, $outcome->kind);
+        self::assertSame('Nobody can be asked.', $outcome->resultText);
+        self::assertSame(0, $executor->calls);
+    }
+
     public function testABlockedNodeIsRefusedWhenTheGateIsAbsent(): void
     {
         $executor = new RecordingExecutor();

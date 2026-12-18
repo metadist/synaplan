@@ -9,6 +9,7 @@ use App\Entity\ExternalIdentity;
 use App\Entity\PlatformInstance;
 use App\Entity\User;
 use App\Model\AccountLevel;
+use App\Model\AccountOrigin;
 use App\Repository\ApiKeyRepository;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\UserRepository;
@@ -149,6 +150,8 @@ final class AdminUserProvisioningService
                 'display_name' => $displayName ?? '',
                 'provisioned_at' => (new \DateTime())->format('Y-m-d H:i:s'),
             ],
+            origin: AccountOrigin::Provisioned,
+            originRef: $source,
         );
 
         $this->rememberIdentity($user, $source, $externalId, $instance);

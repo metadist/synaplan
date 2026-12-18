@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Repository\MessageRepository;
 use App\Service\Chat\Run\ChatRunBuffer;
 use App\Service\Chat\Run\ChatRunService;
 use App\Service\Infrastructure\RedisService;
@@ -19,11 +20,12 @@ use Psr\Log\NullLogger;
  */
 final class ChatRunServiceFactory
 {
-    public static function withoutRedis(): ChatRunService
+    public static function withoutRedis(MessageRepository $messages): ChatRunService
     {
         return new ChatRunService(
             new ChatRunBuffer(new RedisService('', 'test', new NullLogger())),
             new NullLogger(),
+            $messages,
         );
     }
 }

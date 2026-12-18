@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\DataFixtures;
 
 use App\Entity\User;
+use App\Model\AccountOrigin;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ObjectManager;
@@ -79,8 +80,8 @@ class UserFixtures extends Fixture
             // Use raw SQL INSERT with explicit ID to bypass auto-increment
             // Table is empty at this point (purger already ran DELETE)
             $connection->executeStatement(
-                'INSERT INTO BUSER (BID, BCREATED, BINTYPE, BMAIL, BPW, BPROVIDERID, BUSERLEVEL, BEMAILVERIFIED, BUSERDETAILS, BPAYMENTDETAILS) 
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO BUSER (BID, BCREATED, BINTYPE, BMAIL, BPW, BPROVIDERID, BORIGIN, BORIGINREF, BUSERLEVEL, BEMAILVERIFIED, BUSERDETAILS, BPAYMENTDETAILS)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [
                     $data['id'],
                     date('Y-m-d H:i:s'),
@@ -88,6 +89,8 @@ class UserFixtures extends Fixture
                     $data['mail'],
                     $hashedPassword,
                     'local',
+                    AccountOrigin::System->value,
+                    'fixture',
                     $data['userLevel'],
                     $data['emailVerified'] ? 1 : 0,
                     json_encode($data['userDetails']),

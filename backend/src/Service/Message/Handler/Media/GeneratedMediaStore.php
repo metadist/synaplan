@@ -139,12 +139,14 @@ final readonly class GeneratedMediaStore
     /**
      * When the user asked to file the result in Nextcloud and the multitask
      * plan did not already take that step, upload the just-generated file.
+     * An incognito chat uploads nothing: its files go with the session
+     * ({@see UnsavedMediaNote} says so).
      *
      * @param array<string, mixed> $options
      */
     public function deliverToFolder(Message $message, string $localPath, array $options): ?string
     {
-        if (!empty($options['skip_folder_delivery']) || null === $this->folderDelivery) {
+        if (!empty($options['skip_folder_delivery']) || !empty($options['incognito']) || null === $this->folderDelivery) {
             return null;
         }
 

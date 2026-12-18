@@ -23,9 +23,12 @@ use App\Service\Chat\Loop\ChatRunBudget;
 use App\Service\Chat\Loop\ChatRunCode;
 use App\Service\Chat\Loop\ChatRunConversationSearch;
 use App\Service\Chat\Loop\ChatRunFileTools;
+use App\Service\Chat\Loop\ChatRunFolderFetch;
 use App\Service\Chat\Loop\ChatRunIncognitoTools;
+use App\Service\Chat\Loop\ChatRunKnowledge;
 use App\Service\Chat\Loop\ChatRunLookups;
 use App\Service\Chat\Loop\ChatRunLoopLimits;
+use App\Service\Chat\Loop\ChatRunMailSearch;
 use App\Service\Chat\Loop\ChatRunRates;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
@@ -52,6 +55,7 @@ use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 
@@ -136,20 +140,68 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertSame('chunk', $result->text);
     }
 
-    public function testAnIncognitoRunHasNoLibraryToSearch(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testAnIncognitoRunSearchesTheLibraryOnlyWhileSavedContextIsOn(bool $on): void
     {
         $knowledge = $this->createMock(KnowledgeSearchTool::class);
         $knowledge->method('declaration')->willReturn(['name' => KnowledgeSearchTool::NAME, 'description' => 'x', 'input_schema' => ['type' => 'object']]);
-        $knowledge->expects(self::never())->method('executeInLibrary');
+        $knowledge->expects($on ? self::once() : self::never())->method('executeInLibrary')
+            ->with(['query' => 'bike'], self::anything())
+            ->willReturn(['text' => 'chunk', 'isError' => false, 'summary' => '']);
         $knowledge->expects(self::never())->method('executeInFolder');
         $toolbox = $this->toolbox(registry: false, knowledge: $knowledge);
-        $scope = ChatRunScope::incognito(new User(), str_repeat('a', 64), []);
+        $scope = ChatRunScope::incognito($this->person(), str_repeat('a', 64), [], $on);
+
+        $search = array_values(array_filter($toolbox->declarations($scope), static fn (array $d): bool => KnowledgeSearchTool::NAME === $d['function']['name']));
+        $result = $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => KnowledgeSearchTool::NAME, 'args' => ['query' => 'bike']]);
+
+        self::assertSame($on ? [RegistryChatRunToolbox::LIBRARY_DESCRIPTION] : [], array_map(static fn (array $d): mixed => $d['function']['description'], $search));
+        self::assertSame($on ? 'chunk' : RegistryChatRunToolbox::NOT_AVAILABLE, $result->text);
+    }
+
+    /** Searching the mailbox is a live read that keeps nothing; folders and adding to the knowledge base stay off. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testAnIncognitoRunSearchesTheMailboxOnlyWhileSavedContextIsOn(bool $on): void
+    {
+        $account = $this->createMock(ChatRunAccount::class);
+        $account->method('declarations')->willReturn(array_map(self::declared(...), ChatRunAccount::NAMES));
+        $account->method('handles')->willReturnCallback(static fn (string $name): bool => \in_array($name, ChatRunAccount::NAMES, true));
+        $account->expects($on ? self::once() : self::never())->method('run')
+            ->with(self::anything(), self::anything(), self::callback(static fn (array $call): bool => ChatRunMailSearch::NAME === $call['name']))
+            ->willReturn(ChatToolResult::text('mails'));
+        $toolbox = $this->toolbox(registry: false, account: $account);
+        $scope = ChatRunScope::incognito($this->person(), str_repeat('a', 64), [], $on);
 
         $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($scope));
-        $result = $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => KnowledgeSearchTool::NAME, 'args' => ['query' => 'x']]);
+        $results = array_map(
+            fn (string $name): string => $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => $name, 'args' => ['query' => 'invoice']])->text,
+            [ChatRunMailSearch::NAME, ChatRunFolderFetch::NAME, ChatRunKnowledge::NAME],
+        );
 
-        self::assertNotContains(KnowledgeSearchTool::NAME, $names);
-        self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $result->text);
+        self::assertSame($on, \in_array(ChatRunMailSearch::NAME, $names, true));
+        self::assertNotContains(ChatRunFolderFetch::NAME, $names, 'a fetched file is kept in the chat');
+        self::assertNotContains(ChatRunKnowledge::NAME, $names, 'adding to the knowledge base stores the text');
+        self::assertSame([$on ? 'mails' : RegistryChatRunToolbox::NOT_AVAILABLE, RegistryChatRunToolbox::NOT_AVAILABLE, RegistryChatRunToolbox::NOT_AVAILABLE], $results);
+    }
+
+    public function testOnlyAPersonsOwnRunReadsWhatTheySaved(): void
+    {
+        $chat = $this->createStub(Chat::class);
+        $guests = [new ChatRunScope(self::guest(), $chat, null, savedContext: true), ChatRunScope::incognito(self::guest(), str_repeat('a', 64), [], true)];
+        $on = ChatRunScope::incognito($this->person(), str_repeat('a', 64), [], true);
+        $off = ChatRunScope::incognito($this->person(), str_repeat('a', 64), []);
+
+        foreach (ChatRunIncognitoTools::READS_SAVED as $name) {
+            self::assertTrue(ChatRunIncognitoTools::allows($this->scope(), $name), $name);
+            self::assertTrue(ChatRunIncognitoTools::allows($on, $name), $name);
+            self::assertFalse(ChatRunIncognitoTools::allows($off, $name), $name);
+            foreach ($guests as $guest) {
+                self::assertFalse(ChatRunIncognitoTools::allows($guest, $name), 'every guest shares the account: '.$name);
+            }
+        }
+        self::assertFalse(ChatRunIncognitoTools::allows($on, 'conversation_search'), 'earlier chats stay closed');
     }
 
     public function testWhatTheRunMakesOrSendsIsDeclaredAndRunByTheLoopItself(): void
@@ -382,7 +434,7 @@ final class RegistryChatRunToolboxTest extends TestCase
     /**
      * @param list<ToolDescriptor> $extra
      */
-    private function toolbox(bool $registry, ?KnowledgeSearchTool $knowledge = null, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null, array $extra = [], bool $own = true, ?ChatRunActions $actions = null, ?ChatRunBudget $budget = null, bool $readsPages = true): RegistryChatRunToolbox
+    private function toolbox(bool $registry, ?KnowledgeSearchTool $knowledge = null, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null, array $extra = [], bool $own = true, ?ChatRunActions $actions = null, ?ChatRunBudget $budget = null, bool $readsPages = true, ?ChatRunAccount $account = null): RegistryChatRunToolbox
     {
         $gateway = $this->createStub(MessagesGatewayConfig::class);
         $gateway->method('webFetchMaxPerTurn')->willReturn(3);
@@ -413,7 +465,7 @@ final class RegistryChatRunToolboxTest extends TestCase
                 new ChatRunFileTools($this->createStub(ChatFileRepository::class), $this->createStub(ConversationFileCatalog::class), $this->createStub(AnalyzeImageTool::class), null, new TableFileCounts(new TableTextReader(), new TableCounter()), new TableQuery()),
             ),
             $actions ?? $this->createStub(ChatRunActions::class),
-            $this->createStub(ChatRunAccount::class),
+            $account ?? $this->createStub(ChatRunAccount::class),
             self::routing($readsPages),
         );
     }
@@ -438,6 +490,20 @@ final class RegistryChatRunToolboxTest extends TestCase
         $user->method('getId')->willReturn(7);
 
         return new ChatRunScope($user, $this->createStub(Chat::class), $project);
+    }
+
+    private function person(): User
+    {
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn(7);
+
+        return $user;
+    }
+
+    /** @return array<string, mixed> */
+    private static function declared(string $name): array
+    {
+        return ['type' => 'function', 'function' => ['name' => $name, 'description' => $name, 'parameters' => ['type' => 'object']]];
     }
 
     private function state(): ChatRunState

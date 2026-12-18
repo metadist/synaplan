@@ -224,6 +224,18 @@ describe('RunSteps', () => {
     )
   })
 
+  it('says it stops from the Stop until the run ended, whatever it was doing', () => {
+    const making = mountSteps({ status: 'waiting_for_you', waitReason: 'media', stopping: true })
+    expect(making.wrapper.get('[data-testid="text-run-summary"]').text()).toBe('Stopping…')
+    const calling = mountSteps({ calling: ['create_image'], stopping: true }, true)
+    expect(calling.wrapper.get('[data-testid="text-run-summary"]').text()).toBe('Stopping…')
+
+    const ended = mountSteps(
+      done({ status: 'stopped', finishedAt: STARTED + 3000, stopping: true })
+    )
+    expect(ended.wrapper.get('[data-testid="btn-run-steps"]').text()).toContain('Stopped after 3 s')
+  })
+
   it('is a plain line when the run has no steps to show', () => {
     const { wrapper } = mountSteps(done({ steps: 1, trail: [], finishedAt: STARTED + 3000 }))
 

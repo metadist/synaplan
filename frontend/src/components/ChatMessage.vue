@@ -415,6 +415,7 @@
             :recommended-model-id="selectedModel?.id ?? null"
             :failed-model-id="failedModelId"
             :model-options="errorRetryOptions"
+            :media-kind="generatedMediaKind"
             @retry="handleErrorRetry"
           />
 
@@ -1182,7 +1183,7 @@ import { progressNarrationSwitches } from '@/utils/progressNarrationConfig'
 import type { StreamEventMetadata } from '@/types/chatStream'
 import type { AgainData } from '@/types/ai-models'
 import { mediaHintFromClassificationTopic } from '@/utils/mediaGenerationHint'
-import { chatBadgeIcon } from '@/utils/chatModelBadge'
+import { chatBadgeIcon, generatedMediaKind as mediaKindOf } from '@/utils/chatModelBadge'
 import { replaceCitationMarkers } from '@/utils/citationLinks'
 import { markRedundantTaskPlanProse } from '@/utils/taskPlanDisplay'
 import { shouldHidePlaceholderReply } from '@/utils/placeholderReply'
@@ -1770,6 +1771,8 @@ const mediaHint = computed(() => {
   return null
 })
 
+const generatedMediaKind = computed(() => mediaKindOf(mediaHint.value, !!props.aiModels?.audio))
+
 // Pure-function helpers live in chatModelBadge.ts so the voice-reply
 // label rule (#583) is unit-testable in isolation. The computed
 // wrappers below just bind them to reactive component state.
@@ -2043,7 +2046,7 @@ const againDataComputed = computed(() => {
   return {
     eligible: existing?.eligible ?? [],
     predictedNext: existing?.predictedNext ?? null,
-    tag: existing?.tag ?? 'CHAT',
+    tag: existing?.tag ?? (generatedMediaKind.value ? '' : 'CHAT'),
     currentModelId: existing?.currentModelId ?? existing?.current_model_id ?? failedId,
   }
 })
@@ -2064,10 +2067,7 @@ const selectedModel = computed(() => predictedModel.value)
 const failedModelId = computed(() => currentModelId.value ?? props.aiModels?.chat?.model_id ?? null)
 
 const errorRetryOptions = computed(() =>
-  modelOptions.value.map((option) => ({
-    id: option.id,
-    label: option.label || option.model,
-  }))
+  modelOptions.value.map((option) => ({ id: option.id, label: option.label || option.model }))
 )
 
 const hasPartialAnswer = computed(() => {

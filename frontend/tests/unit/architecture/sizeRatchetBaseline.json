@@ -1,14 +1,14 @@
 {
   "_comment": "Frontend size ratchet ledger (tests/unit/architecture/sizeRatchet.spec.ts). Frozen offenders only; entries may shrink or disappear, never grow or be added. Regenerate with UPDATE_SIZE_RATCHET=1 and review the diff.",
   "recorded": "2026-10-16",
-  "updated": "2026-12-04",
+  "updated": "2026-12-17",
   "limits": {
     "fileLines": 800,
     "functionLines": 100
   },
   "counts": {
-    "fileLines": 26,
-    "functionLines": 74
+    "fileLines": 25,
+    "functionLines": 72
   },
   "fileLines": {
     "src/components/ChatBrowser.vue": 999,
@@ -31,7 +31,6 @@
     "src/stores/chats.ts": 1513,
     "src/stores/history.ts": 1041,
     "src/utils/messageMapper.ts": 829,
-    "src/views/ChatView.vue": 4462,
     "src/views/FilesView.vue": 2772,
     "src/views/NeuroExplorerView.vue": 1434,
     "src/views/WidgetDetailView.vue": 2091,
@@ -105,10 +104,6 @@
     "src/utils/processingStepCopy.ts::describeStep": 228,
     "src/utils/processingTimeline.ts::ingestTimelineEvent": 113,
     "src/utils/smoothStream.ts::createSmoothStream": 150,
-    "src/views/ChatView.vue::doSaveFeedback": 103,
-    "src/views/ChatView.vue::handleSendMessage": 214,
-    "src/views/ChatView.vue::handleUserStop": 162,
-    "src/views/ChatView.vue::onMounted#2": 192,
     "src/views/NeuroExplorerView.vue::animate": 230,
     "src/views/NeuroExplorerView.vue::createPlayer": 115,
     "src/views/WidgetSessionsView.vue::viewSession": 115,

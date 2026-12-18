@@ -14,6 +14,7 @@ use App\Service\Message\Processing\LinkedContentReader;
 use App\Service\Message\Processing\TurnStatus;
 use App\Service\Message\Processing\TurnWebSearch;
 use App\Service\Message\SearchQueryGenerator;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Research\UrlContentService;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -86,7 +87,7 @@ final class TurnWebSearchWidgetTest extends TestCase
             $webSearch,
             $this->createStub(SearchQueryGenerator::class),
             $this->createStub(AttachmentSearchContextResolver::class),
-            new LinkedContentReader($urls, new NullLogger(), null, null, null, $notion),
+            new LinkedContentReader($urls, new NullLogger(), $this->readFromConnectedTools(), null, null, null, $notion),
             new NullLogger(),
         );
 
@@ -102,6 +103,42 @@ final class TurnWebSearchWidgetTest extends TestCase
         self::assertNull($result['searchResults']);
     }
 
+    /**
+     * A widget turn carries the owner's account; the visitor's link is not
+     * read through the owner's connection, even where the topic allows it.
+     */
+    public function testAWidgetTurnDoesNotReadALinkThroughAConnection(): void
+    {
+        $url = 'https://www.notion.so/Synaplan-abc';
+        $notion = $this->createMock(NotionLinkedPageReader::class);
+        $notion->expects(self::never())->method('read');
+
+        $urls = $this->createStub(UrlContentService::class);
+        $urls->method('extractUrls')->willReturn([$url]);
+
+        $webSearch = $this->createStub(WebSearchGateway::class);
+        $webSearch->method('isEnabled')->willReturn(true);
+
+        $turn = new TurnWebSearch(
+            $webSearch,
+            $this->createStub(SearchQueryGenerator::class),
+            $this->createStub(AttachmentSearchContextResolver::class),
+            new LinkedContentReader($urls, new NullLogger(), $this->readFromConnectedTools(), null, null, null, $notion),
+            new NullLogger(),
+        );
+
+        $result = $turn->run(
+            (new Message())->setUserId(1)->setText('Was steht auf '.$url.'?'),
+            ['topic' => 'general'],
+            ['tool_mcp' => true],
+            ['is_widget_mode' => true],
+            [],
+            new TurnStatus(null, new NullLogger()),
+        );
+
+        self::assertArrayNotHasKey('notion_mcp_urls', $result['classification']);
+    }
+
     public function testATurnOnTheLoopDoesNotSearchBeforeTheModel(): void
     {
         $webSearch = $this->createMock(WebSearchGateway::class);
@@ -113,7 +150,7 @@ final class TurnWebSearchWidgetTest extends TestCase
             $webSearch,
             $this->createStub(SearchQueryGenerator::class),
             $this->createStub(AttachmentSearchContextResolver::class),
-            new LinkedContentReader($this->createStub(UrlContentService::class), new NullLogger()),
+            new LinkedContentReader($this->createStub(UrlContentService::class), new NullLogger(), $this->createStub(MultitaskRoutingConfig::class)),
             new NullLogger(),
             loop: $loop,
         );
@@ -137,9 +174,18 @@ final class TurnWebSearchWidgetTest extends TestCase
             $webSearch,
             $queries ?? $this->createStub(SearchQueryGenerator::class),
             $this->createStub(AttachmentSearchContextResolver::class),
-            new LinkedContentReader($urls, new NullLogger()),
+            new LinkedContentReader($urls, new NullLogger(), $this->createStub(MultitaskRoutingConfig::class)),
             new NullLogger(),
         );
+    }
+
+    /** "Read from connected tools" on for every person. */
+    private function readFromConnectedTools(): MultitaskRoutingConfig
+    {
+        $routing = $this->createStub(MultitaskRoutingConfig::class);
+        $routing->method('isFeatureEnabled')->willReturnCallback(static fn (string $setting, ?int $userId, bool $default): bool => MultitaskRoutingConfig::KEY_MCP_FETCH_ENABLED === $setting || $default);
+
+        return $routing;
     }
 
     private function message(): Message

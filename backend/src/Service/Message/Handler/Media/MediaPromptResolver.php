@@ -12,7 +12,7 @@ use Psr\Log\LoggerInterface;
  * told which picture an edit changes, and has the final say on the media
  * type: a video or audio request drops the conversation's picture and is
  * extracted again without the edit wording. The message text stands in for
- * an empty prompt.
+ * an empty prompt, never for a declined one.
  */
 final readonly class MediaPromptResolver
 {
@@ -47,6 +47,12 @@ final readonly class MediaPromptResolver
             $editSource = null;
             $promptData = $this->promptExtractor->extract($message, $thread, $classification);
             $promptMediaType = $promptData['media_type'] ?? null;
+        }
+
+        // A declined request is answered in words. Falling back to the
+        // message text here would send the refused request to the image model.
+        if (isset($promptData['declined'])) {
+            return new MediaPrompt('', $promptMediaType, $references, $promptData['declined']);
         }
 
         $prompt = trim($promptData['prompt']);

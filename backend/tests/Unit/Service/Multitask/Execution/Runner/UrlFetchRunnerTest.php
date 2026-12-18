@@ -189,6 +189,29 @@ final class UrlFetchRunnerTest extends TestCase
         self::assertStringNotContainsString('## URL Content', (string) $result->text);
     }
 
+    public function testAnIncognitoChatKeepsNoSnapshot(): void
+    {
+        $html = '<html><head><title>News</title></head><body><p>Today headline</p></body></html>';
+        $watches = $this->createMock(UrlWatchService::class);
+        $watches->expects(self::never())->method('remember');
+        $runner = $this->runner([
+            new MockResponse($html, ['http_code' => 200, 'response_headers' => ['content-type' => 'text/html']]),
+        ], watches: $watches);
+        $message = $this->createStub(Message::class);
+        $message->method('getText')->willReturn('compare https://example.com/news with the last version');
+        $message->method('getFiles')->willReturn(new ArrayCollection([]));
+        $message->method('getFileText')->willReturn('');
+
+        $result = $runner->run(
+            $this->node(['urls' => 'https://example.com/news', 'compare' => true]),
+            new NodeContext($message, [], 7, [], ['incognito' => true]),
+        );
+
+        self::assertTrue($result->isSuccessful());
+        self::assertArrayNotHasKey('url_watch_compare', $result->metadata);
+        self::assertStringContainsString('Today headline', (string) $result->text);
+    }
+
     public function testCompareHeuristicDoesNotReusePrefetch(): void
     {
         $html = '<html><head><title>T</title></head><body>fresh compare body</body></html>';

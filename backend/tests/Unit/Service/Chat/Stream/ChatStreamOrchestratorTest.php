@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Chat\Stream;
 
 use App\Entity\Message;
 use App\Entity\User;
+use App\Repository\MessageRepository;
 use App\Service\Chat\Stream\ChatStreamOrchestrator;
 use App\Service\Chat\Stream\NonStreamingTurn;
 use App\Service\Chat\Stream\StreamCaller;
@@ -89,6 +90,21 @@ final class ChatStreamOrchestratorTest extends TestCase
         $this->stream($this->turn(incognito: true));
     }
 
+    public function testAStoppedContinuationKeepsWhatItWrote(): void
+    {
+        $cancelled = ['success' => false, 'cancelled' => true, 'error' => 'Stream cancelled by user'];
+        $this->processor->method('processStream')->willReturnOnConsecutiveCalls(
+            self::throwException(new StreamCancelledException('Stream cancelled by user')),
+            $cancelled,
+        );
+        $this->failures->method('isCancellation')->willReturn(true);
+        $replies = $this->createMock(StreamReplyPersister::class);
+        $replies->expects(self::exactly(2))->method('keepStoppedContinuation');
+
+        $this->stream($this->turn(incognito: true), $replies);
+        $this->stream($this->turn(incognito: true), $replies);
+    }
+
     public function testAPersonOverALimitOnlyGetsTheReport(): void
     {
         $this->preparer->expects(self::never())->method('prepare');
@@ -118,7 +134,7 @@ final class ChatStreamOrchestratorTest extends TestCase
     /**
      * @return list<array<string, mixed>> the SSE frames the turn wrote
      */
-    private function stream(StreamTurnRequest $turn): array
+    private function stream(StreamTurnRequest $turn, ?StreamReplyPersister $replies = null): array
     {
         $routing = $this->createStub(StreamModelRouting::class);
         $routing->method('intendedChat')->willReturn(['id' => null, 'name' => null, 'provider' => null]);
@@ -126,12 +142,12 @@ final class ChatStreamOrchestratorTest extends TestCase
 
         $orchestrator = new ChatStreamOrchestrator(
             $this->processor,
-            ChatRunServiceFactory::withoutRedis(),
+            ChatRunServiceFactory::withoutRedis($this->createStub(MessageRepository::class)),
             $this->preparer,
             $routing,
             $this->createStub(NonStreamingTurn::class),
             new StreamRelayFactory($this->createStub(MediaCancellationStore::class)),
-            $this->createStub(StreamReplyPersister::class),
+            $replies ?? $this->createStub(StreamReplyPersister::class),
             $this->createStub(StreamCompletion::class),
             $this->failures,
             new NullLogger(),

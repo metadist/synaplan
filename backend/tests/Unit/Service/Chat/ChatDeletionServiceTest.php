@@ -144,13 +144,47 @@ final class ChatDeletionServiceTest extends TestCase
     }
 
     /**
+     * A digest job stores a digest only while its message exists. So the
+     * messages go first: a digest stored before they are gone is caught by
+     * the deactivation that follows.
+     */
+    public function testMessagesAreDeletedBeforeTheChatsDigestsAreDeactivated(): void
+    {
+        $calls = [];
+        $messageRepository = $this->createMock(MessageRepository::class);
+        $messageRepository->method('findAllByChatId')->willReturn([]);
+        $messageRepository->expects($this->once())->method('deleteByChatIds')->with([self::CHAT_ID])
+            ->willReturnCallback(static function () use (&$calls): int {
+                $calls[] = 'messages';
+
+                return 0;
+            });
+        $digestMaintenance = $this->createMock(MessageDigestMaintenance::class);
+        $digestMaintenance->expects($this->once())->method('deactivateForChat')->with(self::USER_ID, self::CHAT_ID)
+            ->willReturnCallback(static function () use (&$calls): int {
+                $calls[] = 'digests';
+
+                return 0;
+            });
+
+        $this->service([], $messageRepository, $digestMaintenance)->deleteOwnedChat(self::USER_ID, $this->chat());
+
+        self::assertSame(['messages', 'digests'], $calls);
+    }
+
+    /**
      * @param list<Message> $messages
      */
-    private function service(array $messages): ChatDeletionService
-    {
-        $messageRepository = $this->createMock(MessageRepository::class);
-        $messageRepository->method('findAllByChatId')->willReturn($messages);
-        $messageRepository->method('deleteByChatIds')->willReturn(count($messages));
+    private function service(
+        array $messages,
+        ?MessageRepository $messageRepository = null,
+        ?MessageDigestMaintenance $digestMaintenance = null,
+    ): ChatDeletionService {
+        if (null === $messageRepository) {
+            $messageRepository = $this->createMock(MessageRepository::class);
+            $messageRepository->method('findAllByChatId')->willReturn($messages);
+            $messageRepository->method('deleteByChatIds')->willReturn(count($messages));
+        }
 
         return new ChatDeletionService(
             $this->em,
@@ -159,7 +193,7 @@ final class ChatDeletionServiceTest extends TestCase
             $messageRepository,
             $this->fileRepository,
             $this->fileStorage,
-            $this->createMock(MessageDigestMaintenance::class),
+            $digestMaintenance ?? $this->createMock(MessageDigestMaintenance::class),
             $this->createMock(ShareRepository::class),
             $this->createMock(OgImageService::class),
             $this->vectorStorage,

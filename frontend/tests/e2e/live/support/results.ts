@@ -9,7 +9,8 @@
  * - blocked: a precondition outside the installation is missing (the test
  *   cloud is down, a connection needs a person, the start lock refused).
  * - skipped: the check did not apply or did not start (target not
- *   configured, guest limit, daily budget reached, session gone).
+ *   configured, guest limit, daily budget reached, session gone, an access of
+ *   the suite's own refused).
  */
 export type CheckState = 'pass' | 'fail' | 'blocked' | 'skipped'
 
@@ -23,6 +24,10 @@ export const CHECK_REASONS = [
   'event_missing',
   'node_missing',
   'session_expired',
+  // An access of the suite's own (API key, refresh token) that the target no
+  // longer takes: a person renews it on the runner's box. Not `reauth_required`,
+  // which says the installation's own connection needs a person.
+  'access_expired',
   'budget_exceeded',
   'budget_unknown',
   'reauth_required',
@@ -102,7 +107,7 @@ export function classifyError(error: unknown): {
   return { state: 'fail', reason: 'unexpected' }
 }
 
-const LEADING_IDS = /^(?:(?:RUN|AUTH|NODE|CORE|UC|OC|NC)-\d{2}\s+)+/
+const LEADING_IDS = /^(?:(?:RUN|AUTH|NODE|CORE|UC|OC|NC|DBX|O365)-\d{2}\s+)+/
 
 /**
  * The catalog ids a test title starts with, in order. A test that runs two
@@ -123,20 +128,27 @@ const USE_CASES: Record<string, string[]> = {
   'CORE-06': ['UC-10'],
   'CORE-07': ['UC-40'],
   'CORE-09': ['UC-05'],
+  'DBX-02': ['UC-20'],
   'OC-03': ['UC-21'],
   'OC-04': ['UC-24'],
   'NC-03': ['UC-21'],
   'NC-04': ['UC-24'],
   'NC-05': ['UC-10'],
+  'O365-02': ['UC-10'],
+  'O365-03': ['UC-12'],
 }
 
 export function useCasesOf(id: string): string[] {
   return USE_CASES[id] ?? []
 }
 
-export function groupOf(id: string): 'runner' | 'core' | 'opencloud' | 'nextcloud' {
+export function groupOf(
+  id: string
+): 'runner' | 'core' | 'opencloud' | 'nextcloud' | 'dropbox' | 'o365' {
   if (id.startsWith('RUN-')) return 'runner'
   if (id.startsWith('OC-')) return 'opencloud'
   if (id.startsWith('NC-')) return 'nextcloud'
+  if (id.startsWith('DBX-')) return 'dropbox'
+  if (id.startsWith('O365-')) return 'o365'
   return 'core'
 }

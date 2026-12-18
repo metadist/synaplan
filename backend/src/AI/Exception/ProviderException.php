@@ -142,6 +142,25 @@ class ProviderException extends \RuntimeException
         );
     }
 
+    /**
+     * The provider's moderation refused the request before any image was
+     * made, e.g. OpenAI's `moderation_blocked`. The request is the cause,
+     * not an outage, so it is a {@see NoImageException} with a block reason:
+     * the circuit stays closed and the chat explains the filter.
+     */
+    public static function requestBlocked(string $provider, string $model, string $providerCode): NoImageException
+    {
+        return new NoImageException(
+            sprintf('%s blocked the request (%s): %s', self::displayName($provider), $model, $providerCode),
+            $provider,
+            [
+                'block_reason' => self::FILTERED_BLOCK_REASON,
+                'provider_code' => $providerCode,
+                'model' => $model,
+            ],
+        );
+    }
+
     /** Provider name as people read it: "OpenAI", not "Openai". */
     public static function displayName(string $provider): string
     {

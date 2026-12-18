@@ -140,6 +140,41 @@ final class StreamReplyPersisterTest extends TestCase
         }
     }
 
+    public function testAContinuationAppendsToItsAnswerAndKeepsItsRequestHidden(): void
+    {
+        $answer = (new Message())->setUserId(7)->setDirection('OUT')->setText('First half, ')->setStatus('complete');
+
+        [$reply, , $incoming] = $this->persist('second half.', 'general', continued: $answer);
+
+        self::assertSame($answer, $reply->outgoing);
+        self::assertSame('First half, second half.', $answer->getText());
+        self::assertSame('hidden', $incoming->getStatus());
+        self::assertTrue($incoming->isContinuationRequest());
+    }
+
+    public function testAStoppedContinuationKeepsWhatItWroteInItsAnswer(): void
+    {
+        $answer = (new Message())->setUserId(7)->setDirection('OUT')->setText('First half, ')->setStatus('complete');
+        $state = $this->state();
+        $state->continued = $answer;
+        $relay = new StreamChunkRelay(new SseWriter(captureMode: true), $this->createStub(MediaCancellationStore::class), '4242');
+        $relay->responseText = 'second';
+        $this->em->expects(self::once())->method('flush');
+
+        $this->persister()->keepStoppedContinuation($state, $relay);
+
+        self::assertSame('First half, second', $answer->getText());
+    }
+
+    public function testAStoppedTurnThatContinuesNothingStoresNothing(): void
+    {
+        $relay = new StreamChunkRelay(new SseWriter(captureMode: true), $this->createStub(MediaCancellationStore::class), '4242');
+        $relay->responseText = 'second';
+        $this->em->expects(self::never())->method('flush');
+
+        $this->persister()->keepStoppedContinuation($this->state(), $relay);
+    }
+
     private function chat(): Chat
     {
         $chat = (new Chat())->setUserId(7);
@@ -156,38 +191,25 @@ final class StreamReplyPersisterTest extends TestCase
     /**
      * @param array<string, mixed> $metadata
      *
-     * @return array{0: StreamReply, 1: list<array<string, mixed>>}
+     * @return array{0: StreamReply, 1: list<array<string, mixed>>, 2: Message}
      */
-    private function persist(string $responseText, string $topic, array $metadata = [], ?Chat $chat = null): array
+    private function persist(string $responseText, string $topic, array $metadata = [], ?Chat $chat = null, ?Message $continued = null): array
     {
-        $user = $this->createStub(User::class);
-        $user->method('getId')->willReturn(7);
-        $turn = new StreamTurnRequest(
-            caller: new StreamCaller($user, 'en'),
-            chatId: '3',
-            trackId: '4242',
-            input: new StreamUserInput('Make me slides'),
-            options: new StreamTurnOptions(),
-        );
-        $state = new StreamTurnState($turn, new PerfTimer(), ['id' => null, 'name' => null, 'provider' => null]);
-        $state->incoming = (new Message())->setUserId(7)->setProviderIndex('WEB')->setText('Make me slides');
+        $turn = $this->turn();
+        $state = $this->state($turn);
         $state->chat = $chat;
+        $state->continued = $continued;
+        if (null !== $continued) {
+            $state->incoming()->setDirection('IN')->setTopic(Message::CONTINUE_TOPIC)->setStatus('hidden');
+        }
 
         $sse = new SseWriter(captureMode: true);
         $relay = new StreamChunkRelay($sse, $this->createStub(MediaCancellationStore::class), '4242');
         $relay->responseText = $responseText;
 
-        $persister = new StreamReplyPersister(
-            $this->em,
-            $this->createStub(StreamGeneratedFiles::class),
-            new StreamMessageMeta($this->logger),
-            $this->createStub(MediaJobRebinder::class),
-            $this->logger,
-        );
-
         ob_start();
         try {
-            $reply = $persister->persist($sse, $turn, $state, [
+            $reply = $this->persister()->persist($sse, $turn, $state, [
                 'success' => true,
                 'classification' => ['topic' => $topic, 'language' => 'en'],
                 'response' => ['content' => $responseText, 'metadata' => $metadata],
@@ -203,6 +225,39 @@ final class StreamReplyPersisterTest extends TestCase
             }
         }
 
-        return [$reply, $frames];
+        return [$reply, $frames, $state->incoming()];
+    }
+
+    private function turn(): StreamTurnRequest
+    {
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn(7);
+
+        return new StreamTurnRequest(
+            caller: new StreamCaller($user, 'en'),
+            chatId: '3',
+            trackId: '4242',
+            input: new StreamUserInput('Make me slides'),
+            options: new StreamTurnOptions(),
+        );
+    }
+
+    private function state(?StreamTurnRequest $turn = null): StreamTurnState
+    {
+        $state = new StreamTurnState($turn ?? $this->turn(), new PerfTimer(), ['id' => null, 'name' => null, 'provider' => null]);
+        $state->incoming = (new Message())->setUserId(7)->setProviderIndex('WEB')->setText('Make me slides');
+
+        return $state;
+    }
+
+    private function persister(): StreamReplyPersister
+    {
+        return new StreamReplyPersister(
+            $this->em,
+            $this->createStub(StreamGeneratedFiles::class),
+            new StreamMessageMeta($this->logger),
+            $this->createStub(MediaJobRebinder::class),
+            $this->logger,
+        );
     }
 }

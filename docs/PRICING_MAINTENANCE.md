@@ -576,12 +576,16 @@ Current catalog values are labelled "approximate (credits → USD)" and were lef
 
 Positive: cancel/refund path is sound — FAQ confirms failed/NSFW/cancelled requests are auto-refunded, and our provider sends a cancel on Stop (`cancelRemote`).
 
-### Mistral (verified 2026-07-13; cached-input rates added 2026-09-24; Large 4 raised to the published rate 2026-11-15; Large 3 pinned off the moving alias 2026-11-19)
+### Mistral (verified 2026-07-13; cached-input rates added 2026-09-24; Large 4 raised to the published rate 2026-11-15; Large 3 pinned off the moving alias 2026-11-19; Mistral 5 Flash and Nano added 2026-12-18)
 
 Use the **API** price page https://docs.mistral.ai/inference/pricing (the plain /pricing page is JS-rendered consumer Le Chat plans). Catalog entries match the Standard-tier rates:
 
 | BID | Model | Catalog | Official |
 | --- | ----- | ------- | -------- |
+| 475 | Mistral 5 Flash (`mistral-5-flash`, Public Preview) | $0.21 / $0.60 per1M, cached $0.025 | $0.21 / $0.6, cached $0.025 (verified 2026-12-18) |
+| 476 | 5 Flash Vision (same model id) | $0.21 / $0.60 per1M | $0.21 / $0.6 |
+| 477 | Mistral 5 Nano (`mistral-5-nano`, Public Preview) | $0.105 / $0.30 per1M, cached $0.0125 | $0.105 / $0.3, cached $0.0125 (verified 2026-12-18) |
+| 478 | 5 Nano Vision (same model id) | $0.105 / $0.30 per1M | $0.105 / $0.3 |
 | 387 | Mistral Large 4 (`mistral-large-4`) | $0.70 / $2.10 per1M | $0.70 / $2.10 (verified 2026-11-15) |
 | 388 | Large 4 Vision (same model id) | $0.70 / $2.10 per1M | $0.70 / $2.10 |
 | 245 | Mistral Large 3 (`mistral-large-2512`) | $0.50 / $1.50 per1M | $0.50 / $1.50 (verified 2026-11-19) |
@@ -590,7 +594,7 @@ Use the **API** price page https://docs.mistral.ai/inference/pricing (the plain 
 | 246 | Voxtral Mini Transcribe (`voxtral-mini-latest`) | $0.003 permin | $0.003/min |
 | 247 | Voxtral TTS (`voxtral-mini-tts-2603`) | $0.000016 perChar | $0.016/1k chars |
 
-**Billing mechanics:** per-token for chat/vision (in/out separate), Voxtral STT per audio-minute, Voxtral TTS per character. 50% batch discount exists (we don't use it). Cached input bills at 10% of the input rate — $0.15 for Medium 3.5, $0.05 for Large 3, $0.07 for Large 4 — authored as `cache_read_price_per_1M`. Large 3 is pinned to `mistral-large-2512` (card still $0.50 / $1.50, read 2026-11-19; deprecated 2026-10-31, retirement 2027-04-30). The alias `mistral-large-latest` is an API name of Large 4. The October launch discount is over: the pricing page and the Large 4 model card publish $0.70 / $0.07 / $2.10 (read 2026-11-15). `reasoning_effort` is sent for `mistral-large-4` and for that alias; Large 3's pinned id rejects it. Voxtral Transcribe (per-min) now carries `pricing_mode: per_second` and is metered via the shared duration path (#1314 fixed).
+**Billing mechanics:** per-token for chat/vision (in/out separate), Voxtral STT per audio-minute, Voxtral TTS per character. 50% batch discount exists (we don't use it). Cached input bills at 10% of the input rate — $0.15 for Medium 3.5, $0.05 for Large 3, $0.07 for Large 4; Mistral 5 publishes its own cached rates, $0.025 for Flash and $0.0125 for Nano (about 12% of input) — all authored as `cache_read_price_per_1M`. Large 3 is pinned to `mistral-large-2512` (card still $0.50 / $1.50, read 2026-11-19; deprecated 2026-10-31, retirement 2027-04-30). The alias `mistral-large-latest` is an API name of Large 4. The October launch discount is over: the pricing page and the Large 4 model card publish $0.70 / $0.07 / $2.10 (read 2026-11-15). `reasoning_effort` is sent for `mistral-large-4`, `mistral-large-4-0` and that alias; Large 3's pinned id rejects it. Large 4 always thinks and takes only `low`, `medium` and `high` (`none`, `minimal` and `max` return HTTP 400, read live 2026-12-18; temperature and penalties are still accepted). Without a level Mistral runs `high`, so the catalog row sets `reasoning_effort_default: high` and the chat starts there. Mistral 5 Flash and Nano always think and take only `low`, `high` and `max` (`none` and `medium` return HTTP 400, read live 2026-12-18). Thinking off and every vision call send the cheapest level, `low` (`MistralReasoning`); reasoning tokens bill as output. Voxtral Transcribe (per-min) now carries `pricing_mode: per_second` and is metered via the shared duration path (#1314 fixed).
 
 ### Cloudflare Workers AI (verified 2026-07-13 — all correct, no change)
 
@@ -959,7 +963,9 @@ The audio length is the only quantity a transcription is billed on, and `priceIn
 
 ## Image quality/size tiers — #1315
 
-gpt-image bills a different per-image price per quality × size (e.g. gpt-image-1 low 1024² = $0.011, high 1024² = $0.167). The catalog encodes this as `json.quality_prices[quality][size]` with `default_quality`/`default_size` fall-backs; `CostCalculationService::calculateMediaCost()` picks the exact tier from the `quality`/`size` carried in `media_usage`. The generation handlers/services forward the requested quality+size; unknown/`auto` quality falls back to `default_quality`. Models without `quality_prices` keep their flat `priceOut` (no regression). Verified prices (per image):
+gpt-image bills a different per-image price per quality × size (e.g. gpt-image-1 low 1024² = $0.011, high 1024² = $0.167). The catalog encodes this as `json.quality_prices[quality][size]` with `default_quality`/`default_size` fall-backs; `CostCalculationService::calculateMediaCost()` picks the exact tier from the `quality`/`size` carried in `media_usage`. The generation handlers/services forward the quality and the size; unknown/`auto` quality falls back to `default_quality`. Models without `quality_prices` keep their flat `priceOut` (no regression).
+
+The size in `media_usage` is the one that was rendered, not the one that was asked for. `POST /api/v1/media/generate` measures the stored file, a chat turn takes the row of the shape the provider reports, or the requested size when it reports none, and `/v1/images/generations` stores no file and measures the first image the provider returned (without its bytes: the requested size, `auto` as 1024x1024). A caller can ask for any size (`size` or `aspect_ratio`), so a size often has no row of its own. `ImageTierSize::priced()` then picks the row of the same shape (square, portrait or landscape), or `default_size` when that shape has no row, and multiplies its price by the pixel count of the picture over the pixel count of the row, never by less than 1: a 2048x3072 picture costs four times the 1024x1536 row, a 768x1152 one costs the 1024x1536 row. Verified prices (per image):
 
 | Quality | gpt-image-1 1024² / portrait+landscape | gpt-image-1.5 1024² / portrait+landscape | gpt-image-2.5 (both) 1024² / portrait+landscape |
 | ------- | -------------------------------------- | ---------------------------------------- | ----------------------------------------------- |

@@ -89,6 +89,19 @@ final readonly class TimeContextBuilder
     }
 
     /**
+     * The current time on the user's wall clock, resolved with the same
+     * profile → country → server order as {@see build()}. A step that turns
+     * "yesterday" or "last week" into a date at run time uses this, so it
+     * lands on the same day the planner would have named.
+     */
+    public function localNow(?string $userTimezone = null, ?string $countryCode = null): \DateTimeImmutable
+    {
+        $now = $this->clock->now();
+
+        return $now->setTimezone($this->resolveTimezone($userTimezone, $countryCode, $now)[0]);
+    }
+
+    /**
      * @return array{0: \DateTimeZone, 1: 'profile'|'country'|'server'}
      */
     private function resolveTimezone(?string $userTimezone, ?string $countryCode, \DateTimeImmutable $now): array

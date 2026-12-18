@@ -37,10 +37,10 @@ Classify the user's message into one of these BTOPIC categories:
 - "general": General questions and conversation
 - "mediamaker": Image, video, or audio generation
 - "coding": Programming and development questions
-Set BWEBSEARCH to 1 if the user needs current information, otherwise 0.
+Set BWEBSEARCH to true if the user needs current information, otherwise false.
 Answer format: "BTOPIC": "general" | "mediamaker" | "coding"
 "BLANG": "de" | "en" | "it" | "es" | "fr" | "nl" | "pt" | "ru" | "sv" | "tr"
-"BWEBSEARCH": 0 | 1
+"BWEBSEARCH": true | false
 PROMPT;
     }
 
@@ -51,7 +51,7 @@ PROMPT;
             'BLANG' => $lang,
             'BTOPIC' => $topic,
             'BFILETEXT' => '',
-            'BWEBSEARCH' => 0,
+            'BWEBSEARCH' => false,
         ], $extra);
 
         $messages = [
@@ -429,7 +429,7 @@ PROMPT;
                 'BLANG' => 'en',
                 'BTOPIC' => 'invented_topic_not_in_enum',
                 'BFILETEXT' => '',
-                'BWEBSEARCH' => 0,
+                'BWEBSEARCH' => false,
             ], JSON_UNESCAPED_UNICODE)],
         ];
 
@@ -457,7 +457,7 @@ PROMPT;
                 'BLANG' => 'en',
                 'BTOPIC' => '',
                 'BFILETEXT' => '',
-                'BWEBSEARCH' => 0,
+                'BWEBSEARCH' => false,
             ], JSON_UNESCAPED_UNICODE)],
         ];
 
@@ -483,7 +483,7 @@ PROMPT;
                 'BLANG' => 'en',
                 'BTOPIC' => '',
                 'BFILETEXT' => '',
-                'BWEBSEARCH' => 0,
+                'BWEBSEARCH' => false,
             ], JSON_UNESCAPED_UNICODE)],
         ];
 

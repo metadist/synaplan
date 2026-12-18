@@ -66,6 +66,27 @@ final readonly class ComputeArtefactStore
         return $stored;
     }
 
+    /**
+     * The files of a run in an incognito chat stay as ephemeral as the
+     * session: out of the Files list, and the reaper deletes them.
+     *
+     * @param list<array{file_id: int}> $artefacts
+     */
+    public function keepEphemeral(array $artefacts): void
+    {
+        $changed = false;
+        foreach ($artefacts as $artefact) {
+            $file = $this->em->find(File::class, $artefact['file_id']);
+            if ($file instanceof File && !$file->isEphemeral()) {
+                $file->setEphemeral(true);
+                $changed = true;
+            }
+        }
+        if ($changed) {
+            $this->em->flush();
+        }
+    }
+
     public function allowsMime(string $mime): bool
     {
         return in_array($mime, self::MIME_ALLOW, true);

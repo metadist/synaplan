@@ -32,11 +32,26 @@ export interface SocialProvider {
   custom_label?: boolean
 }
 
+async function fetchProviders(baseUrl: string): Promise<SocialProvider[]> {
+  try {
+    const response = await fetch(`${baseUrl}/api/v1/auth/providers`)
+    const data = await response.json()
+    return data.providers || []
+  } catch (e) {
+    console.error('Failed to load social providers:', e)
+    return []
+  }
+}
+
 export function useSocialAuth() {
   const config = useConfigStore()
   const authStore = useAuthStore()
   const { locale, t } = useI18n()
-  const { getToken: getChallengeToken, isEnabled: challengeEnabled } = useSignupChallenge()
+  const {
+    getToken: getChallengeToken,
+    isEnabled: challengeEnabled,
+    prepare: prepareChallenge,
+  } = useSignupChallenge()
 
   const providers = ref<SocialProvider[]>([])
   /** Provider-flow error, cleared on the next attempt. Empty = no error. */
@@ -45,14 +60,10 @@ export function useSocialAuth() {
   const busy = ref(false)
 
   async function loadProviders(): Promise<void> {
-    try {
-      const response = await fetch(`${config.appBaseUrl}/api/v1/auth/providers`)
-      const data = await response.json()
-      providers.value = data.providers || []
-    } catch (e) {
-      console.error('Failed to load social providers:', e)
-      providers.value = []
-    }
+    providers.value = await fetchProviders(config.appBaseUrl)
+    // Solve the human check while the person picks a provider, so the
+    // provider page opens at the click instead of after the check.
+    if (providers.value.length > 0) prepareChallenge('signup')
   }
 
   /**

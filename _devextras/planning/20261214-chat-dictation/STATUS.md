@@ -6,7 +6,7 @@ is an entry here, not a chat message.
 | Step | State | PR | Notes |
 | ---- | ----- | -- | ----- |
 | DI0 | not started | — | waits for the owner's recordings |
-| DI1 | in review | branch `fix/dictation-server-first` | D1, D2, D7 approved 2026-12-16; J-DI-1, J-DI-2, J-DI-4 walked |
+| DI1 | merged 2026-12-16 | [#3827](https://github.com/metadist/synaplan/pull/3827) | D1, D2, D7 approved 2026-12-16; J-DI-1, J-DI-2, J-DI-4 walked |
 | DI2 | not started | — | waits for §0 D3 |
 | DI3 | not started | — | waits for §0 D4 and DI0 |
 | DI4 | not started | — | waits for §0 D5 (Docker: ask first) |

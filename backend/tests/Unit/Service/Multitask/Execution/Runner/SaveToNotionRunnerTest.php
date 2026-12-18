@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Multitask\Execution\Runner;
 
 use App\Entity\McpServerConfig;
 use App\Entity\Message;
+use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpClientException;
 use App\Service\Mcp\Notion\NotionFileUpload;
 use App\Service\Mcp\Notion\NotionGateway;
@@ -14,6 +15,7 @@ use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\Runner\SaveToNotionRunner;
 use App\Service\Multitask\Execution\Runner\UploadedNodeFiles;
 use App\Service\Multitask\Execution\StepApprovalGate;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Tool\Policy\PolicyOutcome;
@@ -184,8 +186,27 @@ final class SaveToNotionRunnerTest extends TestCase
             $this->createStub(NotionFileUpload::class),
             new UploadedNodeFiles(new NullLogger(), sys_get_temp_dir()),
             new NullLogger(),
+            $this->actingAllowed(),
+            $this->clientOn(),
             $gate,
         );
+    }
+
+    /** "Act in connected tools" on for every person. */
+    private function actingAllowed(): MultitaskRoutingConfig
+    {
+        $routing = $this->createStub(MultitaskRoutingConfig::class);
+        $routing->method('isFeatureEnabled')->willReturnCallback(static fn (string $setting, ?int $userId, bool $default): bool => MultitaskRoutingConfig::KEY_MCP_ACTION_ENABLED === $setting || $default);
+
+        return $routing;
+    }
+
+    private function clientOn(): McpClientConfig
+    {
+        $client = $this->createStub(McpClientConfig::class);
+        $client->method('isClientEnabled')->willReturn(true);
+
+        return $client;
     }
 
     /**

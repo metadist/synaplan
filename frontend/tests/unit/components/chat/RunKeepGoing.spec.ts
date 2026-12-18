@@ -92,6 +92,7 @@ describe('RunKeepGoing', () => {
       startedAt: 1_800_000_000,
       finishedAt: 1_800_000_060,
       continuable: true,
+      stopping: false,
     })
     await runs.settle(RUN)
     await flushPromises()

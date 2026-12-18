@@ -76,14 +76,25 @@ final readonly class StreamReplyPersister
         $searchResults = $this->recordSearch($turn, $state, $outgoing, $result, $metadata);
         $ragSources = $this->meta->persistRagSources($outgoing, $metadata);
 
-        $incoming = $state->incoming();
-        if (!$state->continued) {
-            $incoming->setTopic($classification['topic']);
-            $incoming->setLanguage($classification['language']);
-        }
-        $incoming->setStatus('complete');
+        $state->closeRequest($classification);
 
         return new StreamReply($outgoing, $text, $generatedFile, $ragSources, $searchResults);
+    }
+
+    /**
+     * A Stop during "Continue response" keeps what the continuation wrote
+     * until the Stop arrived, in the answer it continues. No reply of its own
+     * is stored: the client does not save a stopped continuation, so the
+     * answer stays one message.
+     */
+    public function keepStoppedContinuation(StreamTurnState $state, StreamChunkRelay $relay): void
+    {
+        if (null === $state->continued || '' === $relay->responseText) {
+            return;
+        }
+
+        $state->continued->setText($state->continued->getText().$relay->responseText);
+        $this->em->flush();
     }
 
     /**

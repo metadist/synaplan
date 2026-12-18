@@ -26,12 +26,10 @@ final readonly class ChatRunView
         private ChatRunRecords $records,
         private RunRepository $runs,
         private MessageMetaRepository $metas,
-        private ChatRunStarter $starter,
         private ChatRunStepLog $kept,
         private ClockInterface $clock,
         private ChatRunStore $store,
-        private ChatRunReapPolicy $policy,
-        private ChatRunCodeStop $scripts,
+        private ChatRunStop $stopper,
     ) {
     }
 
@@ -84,14 +82,7 @@ final readonly class ChatRunView
         if ($run->isTerminal()) {
             return ['status' => $run->getStatus(), 'stopping' => false];
         }
-        $this->starter->stop($runId);
-        // A run that waits has no unit to see the stop: end it here.
-        $state = $this->store->load($runId);
-        if (null !== $state) {
-            $this->policy->stopWaiting($state);
-            // A unit that waits for a script would hold the run until the script ends: end the script.
-            $this->scripts->stop($state);
-        }
+        $this->stopper->stop($runId);
 
         return ['status' => $run->getStatus(), 'stopping' => true];
     }
@@ -158,6 +149,7 @@ final readonly class ChatRunView
             // Only a run that asks has questions, so only that run's checkpoint is read.
             'questions' => ChatRunState::WAIT_QUESTION === $run->getWaitReason() && Run::STATUS_WAITING === $run->getStatus() ? ChatRunAsking::open($this->store->load($run->getUuid())) : null,
             'continuable' => ChatRunContinuation::offered($run->getOutcome(), $run->getFinished(), null !== $reply, $this->clock->now()->getTimestamp()),
+            'stopping' => $this->stopper->requested($run->getUuid(), $run->isTerminal()),
         ];
     }
 }

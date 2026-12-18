@@ -44,6 +44,7 @@ final class VoiceLiveController extends AbstractController
                             new OA\Property(property: 'id', type: 'integer', nullable: true),
                             new OA\Property(property: 'name', type: 'string'),
                             new OA\Property(property: 'provider', type: 'string'),
+                            new OA\Property(property: 'released', type: 'string', nullable: true, description: 'Month the maker first released this model, YYYY-MM. Null when it is not known.'),
                             new OA\Property(property: 'voice', type: 'string'),
                             new OA\Property(property: 'voices', type: 'array', items: new OA\Items(type: 'string')),
                             new OA\Property(property: 'priceIn', type: 'number', description: 'Typical voice cost in dollars per minute. Zero means free. The picker compares models with this, not the raw catalog unit.'),

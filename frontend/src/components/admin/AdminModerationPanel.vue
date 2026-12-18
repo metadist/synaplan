@@ -88,6 +88,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNotification } from '@/composables/useNotification'
 import { useDialog } from '@/composables/useDialog'
+import { useManagedAccountConfirm } from '@/composables/useManagedAccountConfirm'
 import ModerationReportCard from './ModerationReportCard.vue'
 import {
   adminModerationApi,
@@ -100,6 +101,7 @@ import {
 const { t } = useI18n()
 const { success, error: notifyError } = useNotification()
 const { confirm, prompt } = useDialog()
+const managedAccount = useManagedAccountConfirm()
 
 const statusFilters: (ReportStatus | '')[] = ['', 'open', 'reviewed', 'actioned', 'dismissed']
 
@@ -214,7 +216,10 @@ const changeUserStatus = async (report: ModerationReport, status: AccountStatus)
   })
   if (!confirmed) return
   try {
-    const updated = await adminModerationApi.updateUserStatus(userId, status)
+    const updated = await managedAccount.run(userId, false, (confirmId) =>
+      adminModerationApi.updateUserStatus(userId, status, confirmId)
+    )
+    if (!updated) return
     for (const r of reports.value) {
       if (r.reportedUserId === userId) r.reportedUserStatus = updated.accountStatus ?? null
     }

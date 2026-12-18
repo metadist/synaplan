@@ -41,7 +41,7 @@ There is no separate "research mode" button or menu entry. Instead, the chat dec
 - **`BEFFORT`**: `answer` (direct reply), `lookup` (quick web search), or `research` (multi-round investigation).
 - **`BEFFORT_WHY`**: names the single reason (`several_parts`, `comparison`, `procedure`, `current_fact`, `asked_thorough`, `asked_short`, `simple`, `deeper`).
 - If a sorting model does not populate those fields, it counts as no vote and the chat answers directly.
-- Automatic escalation only happens on an **ordinary signed-in web chat turn**—never on a widget, a Saved Task, an incognito chat, an "Again" retry, a pinned task prompt, or a channel without a chat.
+- Automatic escalation only happens on an **ordinary signed-in web chat turn**—never on a widget, a Saved Task, an incognito chat, an "Again" retry, a pinned task prompt, or a channel without a chat. A turn the sorter voted multi-step (`BMULTI`, for example "make a Word file and put it in my Dropbox") runs its plan instead, as long as multi-task routing is on: a research run delivers a report only, never the file, the saved copy or the mail the plan would.
 
 ### How an Automatic Run Behaves in Chat
 

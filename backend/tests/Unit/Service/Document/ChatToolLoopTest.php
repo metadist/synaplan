@@ -14,8 +14,11 @@ use App\Service\Document\Tool\DocumentToolRegistry;
 use App\Service\Document\Tool\SetCellsTool;
 use App\Service\Tool\Exception\ToolNotRegisteredException;
 use App\Service\Tool\Execution\ToolLimits;
+use App\Service\Tool\Source\DocumentToolSource;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
+use App\Service\Tool\ToolSource;
+use App\Service\Tool\ToolSourceInterface;
 use App\Tests\Support\DocumentLoopInvoker;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -217,5 +220,62 @@ final class ChatToolLoopTest extends TestCase
         );
         $this->expectException(ToolNotRegisteredException::class);
         $loop->run([['role' => 'user', 'content' => 'x']], DocumentSession::empty('xlsx'), [], 1);
+    }
+
+    /**
+     * The loop offers and runs document tools only, so it asks the document
+     * source alone. The MCP source would describe the person's connections
+     * over the network, also on a widget turn, whose person is the owner.
+     */
+    public function testOnlyTheDocumentSourceIsAsked(): void
+    {
+        $config = $this->createStub(DocumentToolsConfig::class);
+        $config->method('maxIterations')->willReturn(4);
+        $config->method('maxOpsPerTurn')->willReturn(8);
+
+        $offered = [];
+        $facade = $this->createMock(AiFacade::class);
+        $facade->expects(self::exactly(2))->method('chat')->willReturnCallback(static function (array|string $messages, ?int $userId = null, array $options = []) use (&$offered): array {
+            $offered[] = array_map(static fn (array $tool): string => $tool['function']['name'], $options['tools'] ?? []);
+
+            return 1 === count($offered)
+                ? ['content' => '', 'tool_calls' => [['id' => 'call_1', 'function' => ['name' => 'set_cells', 'arguments' => '{"sheet":"Sheet1","cells":[{"address":"A1","value":"Hi"}]}']]]]
+                : ['content' => 'Updated the sheet.', 'tool_calls' => []];
+        });
+
+        $connections = new class implements ToolSourceInterface {
+            public int $asked = 0;
+
+            public function source(): ToolSource
+            {
+                return ToolSource::Mcp;
+            }
+
+            public function describe(int $userId, array $context = []): array
+            {
+                ++$this->asked;
+
+                return [];
+            }
+        };
+        $toolsConfig = $this->createStub(ToolsConfig::class);
+        $toolsConfig->method('isRegistryEnabled')->willReturn(true);
+        $tools = new DocumentToolRegistry([new SetCellsTool()]);
+        $loop = new ChatToolLoop(
+            $facade,
+            $tools,
+            $config,
+            DocumentLoopInvoker::create($tools),
+            new ToolRegistry([new DocumentToolSource($tools), $connections]),
+            $toolsConfig,
+        );
+
+        $session = DocumentSession::empty('xlsx');
+        $result = $loop->run([['role' => 'user', 'content' => 'Write Hi']], $session, ['provider' => 'test', 'model' => 'test'], 1);
+
+        self::assertSame('Updated the sheet.', $result->content);
+        self::assertTrue($session->hasMutations());
+        self::assertSame(['set_cells'], $offered[0]);
+        self::assertSame(0, $connections->asked);
     }
 }

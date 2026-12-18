@@ -110,7 +110,7 @@ final class OpenAIGatewayMediaController extends AbstractController
                 new OA\Property(property: 'model', type: 'string', example: 'gpt-image-2.5-flare', description: 'providerId or name of an active image model. Falls back to the default TEXT2PIC model.'),
                 new OA\Property(property: 'prompt', type: 'string', example: 'A lighthouse at dawn, watercolor'),
                 new OA\Property(property: 'n', type: 'integer', minimum: 1, maximum: 4, example: 1),
-                new OA\Property(property: 'size', type: 'string', example: '1024x1024', description: '"auto" or WIDTHxHEIGHT'),
+                new OA\Property(property: 'size', type: 'string', example: '1024x1536', description: '"auto" (the model picks the shape from the prompt) or WIDTHxHEIGHT, each side 256 to 4096, shape between 1:8 and 8:1. The model renders the nearest size or aspect ratio it supports. 1024x1024 when omitted.'),
                 new OA\Property(property: 'quality', type: 'string', enum: ['auto', 'standard', 'hd', 'low', 'medium', 'high']),
                 new OA\Property(property: 'response_format', type: 'string', enum: ['url', 'b64_json'], example: 'url'),
             ]

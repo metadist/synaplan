@@ -668,8 +668,8 @@ group in the `BCONFIG` table.
 | `MULTITASK / NODE_TIMEOUT` | `120` | Per-node subprocess timeout (seconds) |
 | `MULTITASK / EMAIL_SEARCH_ENABLED` | `true` (seeded)² | `email_search` DAG node and a chat run's `search_mail` tool: live read-only search over the user's IMAP accounts and Microsoft 365 connections. Off: neither is offered |
 | `MULTITASK / URL_FETCH_ENABLED` | `true` | `url_fetch` DAG node, Watched pages, and a chat run's `web_fetch` tool (read a page by its address). Off: none of them; web search still works |
-| `MULTITASK / MCP_FETCH_ENABLED` | `true` (seeded)² | Reading from MCP connections: the `mcp_fetch` DAG node and the tools of a connection that change nothing, in a chat run, a Saved Task step "Use a tool", the Hub, the Messages API and the OpenAI-compatible API. Off: none of them offers or calls such a tool |
-| `MULTITASK / MCP_ACTION_ENABLED` | `true` (seeded)² | Acting through MCP connections: the `mcp_action` DAG node, every other tool of a connection on the same paths, and a chat run's `save_to_notion`. Off: none of them is offered or called; an approved call that has not run yet does not run |
+| `MULTITASK / MCP_FETCH_ENABLED` | `true` (seeded)² | Reading from MCP connections: the `mcp_fetch` DAG node and the tools of a connection that change nothing, in a chat run, a Saved Task step "Use a tool", the Hub, the Messages API and the OpenAI-compatible API, and a pasted Confluence, Jira or Notion link read through a connection (the person's own, or the organisation's shared Notion). Off: none of them offers or calls such a tool; a pasted Confluence or Jira link is left to the public page reader, and a `notion.so` link gets a note that it could not be read |
+| `MULTITASK / MCP_ACTION_ENABLED` | `true` (seeded)² | Acting through MCP connections: the `mcp_action` DAG node, every other tool of a connection on the same paths, and `save_to_notion` in a chat run, a plan or a Saved Task's own steps. Off: none of them is offered or called; an approved call that has not run yet does not run, and a Saved Task step fails without asking for approval |
 | `CLASSIFIER / FAST_PATH_ENABLED` | `false` | Skip the AI sorter for trivial chat messages (heuristic) |
 
 ¹ Existing installations are grandfathered to `0` by migration so behavior
@@ -681,6 +681,12 @@ The built-in code default stays `false` when no row exists. Mail search is
 only offered when the user has a connected mail source. Each of these keys can
 also be set per group (group policy) and from the environment
 (`FEATURE_MULTITASK_<KEY>`).
+
+`MCP_FETCH_ENABLED` and `MCP_ACTION_ENABLED` decide what the assistant reads
+or does in a connection on its own. They do not cover what a person does with
+their own clicks in the Notion app (connect, share the connection, add a file
+to a page, watch a page); that follows `MCP.CLIENT_ENABLED` and
+`MCP.OAUTH_CONNECTORS_ENABLED`.
 
 ## Saved Tasks (BCONFIG)
 
@@ -1308,7 +1314,18 @@ too: an account whose seat does not reach one of them gets the best model
 of its seat for that step. The plans answer
 (`GET /api/v1/subscription/plans`) names the frontier models of each plan
 as `frontierModels`, most capable first, and the plan cards show them;
-while the rule does not act it names none and the cards show none.
+while the rule does not act it names none and the cards show none. The
+chat picker shows the chat models a plan on sale would add below the
+models the account can pick, each locked with a plan that includes it
+(`lockedChat` in `GET /api/v1/config/models`). They cannot be picked. A row
+names the lowest plan that the plans page of the caller sells to the
+account and opens that page: the web sells the plans with a Stripe price,
+the app the plans with a store product, and the app sells nothing to an
+account Stripe or a partner bills. When that page sells no plan that
+includes the model, the row names the lowest plan on sale that does,
+without a link (`purchasable` is false). A model the group's
+allowed-models list leaves out, and a model that neither a plan of that
+page nor a plan on sale includes, is not shown.
 
 An installation can hold no usable chat model in the plan of a seat: an EDU
 seat where no model of an open service and no model assigned to EDU has a

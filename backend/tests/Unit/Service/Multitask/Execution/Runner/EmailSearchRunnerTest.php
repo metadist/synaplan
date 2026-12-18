@@ -7,20 +7,25 @@ namespace App\Tests\Unit\Service\Multitask\Execution\Runner;
 use App\Entity\Connection;
 use App\Entity\InboundEmailHandler;
 use App\Entity\Message;
+use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Repository\ConnectionRepository;
 use App\Repository\InboundEmailHandlerRepository;
+use App\Repository\UserRepository;
 use App\Service\Email\ConnectedMailboxSearch;
 use App\Service\Email\GraphMailboxSearcher;
 use App\Service\Email\MailboxSearcher;
+use App\Service\Email\MailSearchSince;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\Runner\EmailSearchRunner;
 use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
+use App\Service\Prompt\TimeContextBuilder;
 use Doctrine\Common\Collections\ArrayCollection;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Clock\MockClock;
 
 /**
  * `email_search` node contract (plan 09 §3.3): live read-only mailbox search,
@@ -31,6 +36,9 @@ use Psr\Log\NullLogger;
 final class EmailSearchRunnerTest extends TestCase
 {
     private const USER_ID = 7;
+
+    /** @var list<string|null> the `since` each IMAP search was called with */
+    private array $searchedSince = [];
 
     private function account(string $name = 'Work inbox', int $id = 5): InboundEmailHandler
     {
@@ -61,6 +69,7 @@ final class EmailSearchRunnerTest extends TestCase
         bool $flagEnabled = true,
         array $connections = [],
         array|\Throwable $graphResult = [],
+        ?MockClock $clock = null,
     ): EmailSearchRunner {
         $configRepo = $this->createMock(ConfigRepository::class);
         $configRepo->method('getValue')->willReturnCallback(
@@ -74,7 +83,11 @@ final class EmailSearchRunnerTest extends TestCase
         if ($searchResult instanceof \Throwable) {
             $searcher->method('search')->willThrowException($searchResult);
         } else {
-            $searcher->method('search')->willReturn($searchResult);
+            $searcher->method('search')->willReturnCallback(function (InboundEmailHandler $handler, string $query, ?string $from, ?string $since) use ($searchResult): array {
+                $this->searchedSince[] = $since;
+
+                return $searchResult;
+            });
         }
 
         $connectionRepo = $this->createMock(ConnectionRepository::class);
@@ -87,7 +100,17 @@ final class EmailSearchRunnerTest extends TestCase
             $graphSearcher->method('search')->willReturn($graphResult);
         }
 
-        return new EmailSearchRunner(new ConnectedMailboxSearch($handlers, $searcher, $connectionRepo, $graphSearcher, new NullLogger()), new MultitaskRoutingConfig($configRepo));
+        $user = new User();
+        $user->setUserDetails(['timezone' => 'Europe/Berlin']);
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn($user);
+        $since = new MailSearchSince($users, new TimeContextBuilder($clock ?? new MockClock()), new NullLogger());
+
+        return new EmailSearchRunner(
+            new ConnectedMailboxSearch($handlers, $searcher, $connectionRepo, $graphSearcher, new NullLogger()),
+            new MultitaskRoutingConfig($configRepo),
+            $since,
+        );
     }
 
     private function context(): NodeContext
@@ -124,6 +147,42 @@ final class EmailSearchRunnerTest extends TestCase
         // Newest first.
         $text = (string) $result->text;
         self::assertLessThan(strpos($text, 'First offer draft'), strpos($text, '10% discount'));
+    }
+
+    public function testAStoredPeriodIsWorkedOutAgainOnEveryRun(): void
+    {
+        // The step a saved task replays every Monday: "what did X write me last week?".
+        $step = $this->node(['query' => 'invoice', 'since' => 'last_week']);
+        $hit = [['from' => 'advisor@example.test', 'subject' => 'Invoice', 'date' => 'Mon, 14 Dec 2026 09:00:00 +0100', 'snippet' => 'body']];
+        $clock = new MockClock(new \DateTimeImmutable('2026-12-14 07:00', new \DateTimeZone('Europe/Berlin')));
+        $runner = $this->runner([$this->account()], $hit, clock: $clock);
+
+        $runner->run($step, $this->context());
+        $clock->modify('+7 days');
+        $runner->run($step, $this->context());
+
+        self::assertSame(['2026-12-07', '2026-12-14'], $this->searchedSince);
+    }
+
+    public function testAFixedDayStaysFixedOnEveryRun(): void
+    {
+        $step = $this->node(['query' => 'invoice', 'since' => '2026-12-01']);
+        $clock = new MockClock(new \DateTimeImmutable('2026-12-14 07:00', new \DateTimeZone('Europe/Berlin')));
+        $runner = $this->runner([$this->account()], [], clock: $clock);
+
+        $runner->run($step, $this->context());
+        $clock->modify('+7 days');
+        $runner->run($step, $this->context());
+
+        self::assertSame(['2026-12-01', '2026-12-01'], $this->searchedSince);
+    }
+
+    public function testThePlannerIsToldToKeepAPeriodAsAPeriod(): void
+    {
+        $description = $this->runner([$this->account()])->describe()[0]->summary;
+
+        self::assertStringContainsString('last_week', $description);
+        self::assertStringContainsString('never a computed date', $description);
     }
 
     public function testDisabledFlagFailsTheNode(): void

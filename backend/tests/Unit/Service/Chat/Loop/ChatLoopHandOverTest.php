@@ -305,6 +305,29 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertSame($remembers, $state->remembers, 'the memory step runs once the run has answered, as the turn decided');
     }
 
+    /**
+     * @param array<string, mixed> $switch what the tab sends for "Use saved memories and knowledge"
+     */
+    #[TestWith([[], true])]
+    #[TestWith([['disable_memories' => true, 'disable_knowledge' => true], false])]
+    public function testAnIncognitoRunKeepsTheTurnsUseSavedSwitch(array $switch, bool $on): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $turn = $this->turn();
+        $chatTurn = $this->incognitoTurn();
+        $session = str_repeat('c', 64);
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options(['incognito' => true, ChatLoopGate::INCOGNITO_SESSION => $session, ...$switch]));
+        self::assertNotNull($call);
+        self::assertSame($on, $call->scope->readsSaved(), 'the first call reads what the person saved only while the switch is on');
+
+        $meta = $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('', 'custom:order', ['item' => 'hob']), $this->stream(...), $this->progress(...));
+
+        $state = $this->stored((string) $meta[ChatRunDelivery::META]);
+        self::assertSame($session, $state->incognito);
+        self::assertSame($on, $state->savedContext, 'every later unit reads the switch from the run');
+        self::assertSame([], $this->persisted, 'an incognito run writes no row');
+    }
+
     public function testAWriteInTheFirstAnswerWaitsForItsOwnerAndTheStreamStops(): void
     {
         $this->model(new ScriptedChatRunModel());
@@ -491,6 +514,19 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         (new \ReflectionProperty(Message::class, 'id'))->setValue($message, 5);
 
         return new ChatTurn($message, [], ['topic' => 'general', 'language' => 'de'], ['track_id' => self::TRACK_ID], null, null, new PerfTimer(), $knowledge, new ChatPersonalContext($this->user));
+    }
+
+    /** A turn of an incognito tab: no chat, and the message has no row. */
+    private function incognitoTurn(): ChatTurn
+    {
+        $message = (new Message())
+            ->setUserId(self::USER_ID)
+            ->setTrackingId((int) self::TRACK_ID)
+            ->setProviderIndex('WEB')
+            ->setText('What is in my invoice mail?')
+            ->setDirection('IN');
+
+        return new ChatTurn($message, [], ['topic' => 'general', 'language' => 'de'], ['track_id' => self::TRACK_ID], null, null, new PerfTimer(), new ChatKnowledge(), new ChatPersonalContext($this->user));
     }
 
     private function choice(?Model $model = null): ChatModelChoice

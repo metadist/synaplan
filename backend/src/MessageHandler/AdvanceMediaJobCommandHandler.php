@@ -15,6 +15,7 @@ use App\Service\Media\MediaJobConfig;
 use App\Service\Media\MediaJobDispatcher;
 use App\Service\Media\MediaJobMessageSync;
 use App\Service\Media\MediaJobService;
+use App\Service\Media\StoredMediaName;
 use App\Service\Media\SyncMediaJobGenerator;
 use App\Service\Message\Handler\MediaErrorMessageBuilder;
 use Psr\Log\LoggerInterface;
@@ -540,8 +541,7 @@ final readonly class AdvanceMediaJobCommandHandler
     private function saveBytes(string $content, int $userId, string $provider, string $type): ?string
     {
         $extension = $this->extensionFor($type);
-        $sanitized = FileHelper::sanitizeProviderName($provider);
-        $filename = sprintf('media_%d_%s_%d.%s', $userId, $sanitized, time(), $extension);
+        $filename = StoredMediaName::build($userId, $provider, $extension);
         $relativePath = $this->userUploadPathBuilder->buildUserBaseRelativePath($userId)
             .'/'.date('Y').'/'.date('m').'/'.$filename;
         $absolutePath = $this->uploadDir.'/'.$relativePath;

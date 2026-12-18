@@ -17,6 +17,7 @@ use App\AI\Catalog\ProviderPricing;
 use App\AI\Credential\ProviderKeyStore;
 use App\AI\Exception\ProviderException;
 use App\AI\Interface\ImageGenerationProviderInterface;
+use App\Model\ImageFrame;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -42,6 +43,12 @@ final class TheHiveProvider implements ImageGenerationProviderInterface, Describ
         'sdxl-enhanced' => 'hive/sdxl-enhanced',
         'emoji' => 'hive/flux-schnell-emoji',
     ];
+
+    /**
+     * "The full possible list of sizes" of TheHive's Flux Schnell reference
+     * (`image_size`), as WIDTHxHEIGHT.
+     */
+    private const IMAGE_SIZES = ['1024x1024', '1344x768', '1280x960', '960x1280', '768x1344'];
 
     /**
      * Default dimensions per model (width x height).
@@ -169,13 +176,7 @@ final class TheHiveProvider implements ImageGenerationProviderInterface, Describ
         $model = $options['model'] ?? 'flux-schnell';
         $modelEndpoint = self::MODEL_ENDPOINTS[$model] ?? self::MODEL_ENDPOINTS['flux-schnell'];
 
-        // Parse size option (e.g., "1024x1024")
-        $dimensions = $this->parseDimensions(
-            $options['size'] ?? null,
-            $model,
-            isset($options['width']) ? (int) $options['width'] : null,
-            isset($options['height']) ? (int) $options['height'] : null,
-        );
+        $dimensions = $this->dimensions($options, $model);
 
         $this->logger->info('TheHive: Generating image', [
             'model' => $model,
@@ -269,6 +270,32 @@ final class TheHiveProvider implements ImageGenerationProviderInterface, Describ
     }
 
     // ==================== HELPER METHODS ====================
+
+    /**
+     * A shape the caller asked for goes to the nearest size TheHive renders;
+     * "auto" and no request keep the model's own default, and the emoji
+     * model has one size.
+     *
+     * @param array<mixed> $options
+     *
+     * @return array{width: int, height: int}
+     */
+    private function dimensions(array $options, string $model): array
+    {
+        $frame = ImageFrame::fromOptions($options);
+        if (null !== $frame && !$frame->auto && 'emoji' !== $model) {
+            [$width, $height] = array_map('intval', explode('x', $frame->nearestSize(self::IMAGE_SIZES)));
+
+            return ['width' => $width, 'height' => $height];
+        }
+
+        return $this->parseDimensions(
+            null !== $frame ? null : ($options['size'] ?? null),
+            $model,
+            isset($options['width']) ? (int) $options['width'] : null,
+            isset($options['height']) ? (int) $options['height'] : null,
+        );
+    }
 
     /**
      * Parse size string (e.g., "1024x1024") into width/height array.

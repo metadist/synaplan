@@ -141,9 +141,20 @@ final readonly class ChatKnowledgeContextLoader
      */
     private function asksOwnLibrary(?array $agentScopes, string $text, array $options): bool
     {
-        return null === $agentScopes
-            && !empty($options[self::SEARCH_USER_KNOWLEDGE])
+        return $this->searchesOwnLibrary($agentScopes, $options)
             && !WebSearchTopicPolicy::isTrivialConversational($text);
+    }
+
+    /**
+     * A turn that asks for the user's own library searches all of it, not
+     * the topic's task-prompt folder. An assistant keeps its own scopes.
+     *
+     * @param list<RagScope>|null  $agentScopes
+     * @param array<string, mixed> $options
+     */
+    public function searchesOwnLibrary(?array $agentScopes, array $options): bool
+    {
+        return null === $agentScopes && !empty($options[self::SEARCH_USER_KNOWLEDGE]);
     }
 
     /**
@@ -262,6 +273,8 @@ final readonly class ChatKnowledgeContextLoader
      * The streamed web chat's knowledge search. Unlike {@see load()} it
      * reuses the turn's shared query embedding, falls back from a topic folder
      * to the task-prompt folder, and reports the search as a progress step.
+     * A search of the user's own library ({@see searchesOwnLibrary()}) stays
+     * in that library, whatever the topic.
      *
      * @param list<RagScope>|null            $agentScopes
      * @param \Closure(): ?array<int, float> $resolveSharedVector
@@ -280,12 +293,13 @@ final readonly class ChatKnowledgeContextLoader
         \Closure $resolveSharedVector,
         PerfTimer $perfTimer,
         ?callable $progressCallback,
+        bool $ownLibrary = false,
     ): array {
         $ragContext = '';
         $ragSources = [];
         $ragResultsCount = 0;
 
-        if (!$ragGroupKey && 'general' !== $topic && $searchKnowledge) {
+        if (!$ragGroupKey && 'general' !== $topic && $searchKnowledge && !$ownLibrary) {
             $ragGroupKey = "TASKPROMPT:{$topic}";
         }
 
@@ -303,7 +317,7 @@ final readonly class ChatKnowledgeContextLoader
 
                 error_log('🔍 ChatHandler: RAG search returned '.count($ragResults).' results');
 
-                if (empty($ragResults) && !$isRagQuery && 'general' !== $topic) {
+                if (empty($ragResults) && !$isRagQuery && !$ownLibrary && 'general' !== $topic) {
                     $fallbackGroupKey = "TASKPROMPT:{$topic}";
                     if ($fallbackGroupKey !== $ragGroupKey) {
                         error_log('🔄 ChatHandler: RAG fallback search with groupKey: '.$fallbackGroupKey);

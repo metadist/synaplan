@@ -3,6 +3,7 @@
 namespace App\Service\Message\Handler\Media;
 
 use App\Entity\User;
+use App\Model\ImageFrame;
 use App\Model\ImageTokenUsage;
 use App\Service\Media\RenderedImageSize;
 use App\Service\RateLimitService;
@@ -42,8 +43,9 @@ final readonly class MediaTurnBilling
             // so the size it rendered wins over the requested one when the
             // provider reports it (#2404).
             $mediaUsage['quality'] = $options['quality'] ?? ($request->references->isPic2Pic() ? 'high' : 'standard');
+            $requested = ImageFrame::preferring($options['size'] ?? null, $options['aspect_ratio'] ?? null);
             $mediaUsage['size'] = RenderedImageSize::billingKey($media[0]['size'] ?? null)
-                ?? $options['size'] ?? '1024x1024';
+                ?? (null !== $requested && !$requested->auto ? $requested->size() : '1024x1024');
             // The tokens OpenAI reported bill the exact price of a GPT Image.
             $mediaUsage += ImageTokenUsage::mediaUsageOf($media);
         } elseif ('video' === $request->mediaType) {

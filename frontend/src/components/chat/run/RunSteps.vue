@@ -98,6 +98,7 @@ const open = computed(() => (folded.value === null ? live.value : !folded.value)
 const headline = computed(() => {
   const run = card.value
   if (run === null) return ''
+  if (live.value && run.stopping) return t('chat.run.stopping')
   if (waiting.value) return t('chat.run.needsYou')
   if (makesMedia(run)) return t('chat.run.makingMedia')
   if (live.value) {
