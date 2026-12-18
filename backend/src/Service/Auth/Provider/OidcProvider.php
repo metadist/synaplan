@@ -108,6 +108,19 @@ final readonly class OidcProvider
     }
 
     /**
+     * Options for every request to this provider. A partner's redirects are
+     * not followed: its discovery document names the addresses this install
+     * calls, and a redirect would lead past that check. The main provider's
+     * requests stay as they were.
+     *
+     * @return array<string, int>
+     */
+    public function requestOptions(): array
+    {
+        return $this->isMain() ? [] : ['max_redirects' => 0];
+    }
+
+    /**
      * The path of the callback the provider sends the browser back to; the
      * redirect URI registered at the provider is `APP_URL` plus this path.
      */

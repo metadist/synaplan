@@ -33,7 +33,7 @@ final class OidcProviderTokensTest extends TestCase
     private const MAIN = 'https://login.example.test/realms/synaplan';
     private const ACME = 'https://login.acme.example/realms/main';
 
-    /** @var list<array{method: string, url: string, body: array<string, string>}> */
+    /** @var list<array{method: string, url: string, body: array<string, string>, maxRedirects: int|null}> */
     private array $sent = [];
 
     /** @var list<array{jwksUri: string, expectedIssuer: string, expectedAudience: string|null}> */
@@ -54,6 +54,8 @@ final class OidcProviderTokensTest extends TestCase
         self::assertSame(self::ACME.'/token', $posts[1]['url']);
         self::assertSame('synaplan', $posts[1]['body']['client_id']);
         self::assertSame('test-acme-secret', $posts[1]['body']['client_secret']);
+        self::assertNull($posts[0]['maxRedirects'], 'The main provider\'s refresh sets no option and follows redirects as before.');
+        self::assertSame(0, $posts[1]['maxRedirects'], 'A partner\'s refresh follows none.');
     }
 
     public function testATokenIsValidatedAgainstItsOwnProvider(): void
@@ -191,7 +193,7 @@ final class OidcProviderTokensTest extends TestCase
     }
 
     /**
-     * @return list<array{method: string, url: string, body: array<string, string>}>
+     * @return list<array{method: string, url: string, body: array<string, string>, maxRedirects: int|null}>
      */
     private function posts(): array
     {
@@ -209,7 +211,7 @@ final class OidcProviderTokensTest extends TestCase
         $http = new MockHttpClient(function (string $method, string $url, array $options) use ($tokenStatus, $tokenUnreachable, $discoveryDown): ResponseInterface {
             $body = [];
             parse_str(is_string($options['body'] ?? null) ? $options['body'] : '', $body);
-            $this->sent[] = ['method' => $method, 'url' => $url, 'body' => array_map('strval', $body)];
+            $this->sent[] = ['method' => $method, 'url' => $url, 'body' => array_map('strval', $body), 'maxRedirects' => $options['max_redirects'] ?? null];
 
             foreach ([self::MAIN, self::ACME] as $issuer) {
                 if ($url === $issuer.'/.well-known/openid-configuration') {

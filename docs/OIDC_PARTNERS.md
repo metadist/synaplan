@@ -239,6 +239,13 @@ refuses a new one.
   is an answer without `iss` when the partner's discovery document sets
   `authorization_response_iss_parameter_supported`. The code never reaches
   the partner's token endpoint.
+- The partner's discovery document names the addresses Synaplan calls and
+  sends browsers to. Each must be an `https` address (`http` only when the
+  issuer is `http`), on the issuer's own host or on a public one. An address
+  with another scheme, credentials, or a private, loopback or reserved
+  target refuses the partner (`OIDC partner refused: its discovery document
+names an address it may not use`, with the field). Requests to a partner
+  follow no redirects.
 - Register exact redirect URIs, no wildcards, at every partner and at the
   main provider. A wildcard such as `{APP_URL}/*` lets one provider answer
   on another provider's callback.
@@ -331,6 +338,7 @@ env:
 | `OIDC discovery document names another issuer`                                             | The line shows `expected` and `named`. Copy `named` into `issuer` exactly, trailing slash included.                                                                                                                                                            |
 | `Failed to load OIDC discovery config`                                                     | The backend cannot reach the discovery address. When a main provider is set, a partner sign-in also reads the main provider's discovery document, so that one must be reachable too.                                                                           |
 | `Outbound traffic to <host> is not allowed.`                                               | The outbound traffic guard is in `enforce` mode and does not know the partner's host. Add the host of the partner's issuer (and of its token and key addresses, where they differ) to `EGRESS.ALLOW` (`CONFIG_EGRESS_ALLOW`); see [EGRESS.md](EGRESS.md).      |
+| `OIDC partner refused: its discovery document names an address it may not use`             | The `field` names the address. The partner's document must name `https` addresses on its issuer's host or on a public host. Ask the partner to fix its configuration; no setting here allows it.                                                               |
 | The refresh answers `503` with `OIDC_PROVIDER_UNAVAILABLE`                                 | The partner gave no answer (`OIDC refresh postponed: the provider gave no answer` in the log). Nobody is signed out. Check that the backend reaches the partner's discovery address and token endpoint; the sessions continue when it does.                    |
 | A person who signed out at the partner is still signed in to Synaplan                      | The entry asks for `offline_access`, and the partner's offline token outlives the sign-out. Remove `offline_access` from `scopes` where the partner allows it (Keycloak does), and restart. See "Sessions".                                                    |
 | `OIDC callback refused: the authorization response names another issuer`                   | The answer came from another issuer than the partner's, or without the `iss` the partner's document promises. Check that the login link and the partner's discovery document belong to the same issuer, and that no other provider redirects to this callback. |

@@ -151,6 +151,7 @@ final readonly class OidcSignIn
         }
 
         $data = $this->httpClient->request('POST', $endpoint, [
+            ...$provider->requestOptions(),
             'body' => [
                 'code' => $code,
                 'client_id' => $provider->client->id,

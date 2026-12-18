@@ -170,6 +170,7 @@ final class OidcTokenService
             $discovery = $this->discovery->document($oidc);
 
             $response = $this->httpClient->request('POST', $discovery['token_endpoint'], [
+                ...$oidc->requestOptions(),
                 'body' => [
                     'grant_type' => 'refresh_token',
                     'refresh_token' => $refreshToken,
@@ -508,6 +509,7 @@ final class OidcTokenService
             }
 
             $response = $this->httpClient->request('GET', $endpoint, [
+                ...$oidc->requestOptions(),
                 'headers' => ['Authorization' => 'Bearer '.$accessToken],
             ]);
 
@@ -581,6 +583,7 @@ final class OidcTokenService
             if ($refreshToken) {
                 try {
                     $this->httpClient->request('POST', $revocationEndpoint, [
+                        ...$oidc->requestOptions(),
                         'body' => [
                             'token' => $refreshToken,
                             'token_type_hint' => 'refresh_token',
@@ -602,6 +605,7 @@ final class OidcTokenService
             // Revoke access token
             try {
                 $this->httpClient->request('POST', $revocationEndpoint, [
+                    ...$oidc->requestOptions(),
                     'body' => [
                         'token' => $accessToken,
                         'token_type_hint' => 'access_token',

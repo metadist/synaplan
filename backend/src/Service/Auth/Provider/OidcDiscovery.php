@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Auth\Provider;
 
+use App\Service\Security\SsrfGuard;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -20,9 +21,20 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * main provider's document names the partner's issuer: the registry can
  * only compare the main provider's discovery URL, and that URL may be an
  * alias of another issuer.
+ *
+ * A partner's document also names the addresses this install calls and
+ * sends browsers to. Each must be an absolute URL with `https` (or `http`
+ * when the issuer is `http`, which only `dev` and `test` allow). One on
+ * another host than the issuer's must not reach a private, loopback or
+ * reserved address. A partner that names anything else is refused, so its
+ * document cannot turn the sign-out into a `javascript:` address or the
+ * token calls into requests inside the network.
  */
 final class OidcDiscovery
 {
+    /** The addresses of a partner's document that are called or opened. */
+    private const ENDPOINTS = ['authorization_endpoint', 'token_endpoint', 'jwks_uri', 'userinfo_endpoint', 'revocation_endpoint', 'end_session_endpoint'];
+
     /** @var array<string, array<string, mixed>> */
     private array $documents = [];
 
@@ -30,6 +42,7 @@ final class OidcDiscovery
         private readonly HttpClientInterface $httpClient,
         private readonly LoggerInterface $logger,
         private readonly OidcProviders $providers,
+        private readonly SsrfGuard $ssrfGuard = new SsrfGuard(),
     ) {
     }
 
@@ -37,8 +50,8 @@ final class OidcDiscovery
      * @return array<string, mixed>
      *
      * @throws \Throwable when the document cannot be read, names another
-     *                    issuer, or names the main provider's issuer for a
-     *                    partner
+     *                    issuer, or names the main provider's issuer or an
+     *                    address it may not name for a partner
      */
     public function document(OidcProvider $provider): array
     {
@@ -48,7 +61,7 @@ final class OidcDiscovery
 
         $endpoint = $provider->client->discoveryEndpoint();
         try {
-            $document = $this->httpClient->request('GET', $endpoint)->toArray();
+            $document = $this->httpClient->request('GET', $endpoint, $provider->requestOptions())->toArray();
         } catch (\Throwable $e) {
             $this->logger->error('Failed to load OIDC discovery config', [
                 'url' => $endpoint,
@@ -70,6 +83,7 @@ final class OidcDiscovery
         }
 
         if (!$provider->isMain()) {
+            $this->assertSafeEndpoints($provider, $document);
             $this->assertNotTheMainIssuer($provider);
         }
 
@@ -79,6 +93,64 @@ final class OidcDiscovery
         ]);
 
         return $this->documents[$provider->key] = $document;
+    }
+
+    /**
+     * @param array<mixed> $document
+     *
+     * @throws \UnexpectedValueException when an address is not one the partner may name
+     */
+    private function assertSafeEndpoints(OidcProvider $partner, array $document): void
+    {
+        $issuer = parse_url((string) $partner->client->issuer);
+        $issuerAuthority = is_array($issuer) ? self::authority($issuer) : null;
+        $httpAllowed = is_array($issuer) && 'http' === strtolower((string) ($issuer['scheme'] ?? ''));
+
+        foreach (self::ENDPOINTS as $field) {
+            if (!array_key_exists($field, $document)) {
+                continue;
+            }
+            $url = $document[$field];
+            $parts = is_string($url) ? parse_url($url) : false;
+            if (is_array($parts) && $this->mayName($parts, (string) $url, $issuerAuthority, $httpAllowed)) {
+                continue;
+            }
+
+            $this->logger->error('OIDC partner refused: its discovery document names an address it may not use', [
+                'provider' => $partner->key,
+                'field' => $field,
+            ]);
+            throw new \UnexpectedValueException(sprintf('The discovery document names an address that is not allowed (%s).', $field));
+        }
+    }
+
+    /**
+     * @param array<string, int|string> $parts
+     */
+    private function mayName(array $parts, string $url, ?string $issuerAuthority, bool $httpAllowed): bool
+    {
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        if ('' === (string) ($parts['host'] ?? '') || isset($parts['user']) || isset($parts['pass'])) {
+            return false;
+        }
+        if ('https' !== $scheme && !('http' === $scheme && $httpAllowed)) {
+            return false;
+        }
+
+        return self::authority($parts) === $issuerAuthority || !$this->ssrfGuard->isBlockedUrl($url);
+    }
+
+    /**
+     * Scheme, host and port, as a browser compares origins.
+     *
+     * @param array<string, int|string> $parts
+     */
+    private static function authority(array $parts): string
+    {
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $port = $parts['port'] ?? ('http' === $scheme ? 80 : 443);
+
+        return $scheme.'://'.strtolower((string) ($parts['host'] ?? '')).':'.$port;
     }
 
     /**
