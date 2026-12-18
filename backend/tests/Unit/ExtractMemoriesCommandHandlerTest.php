@@ -13,6 +13,7 @@ use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
 use App\Service\Memory\MemoryExtractionService;
 use App\Service\Memory\UserMemoryService;
+use Doctrine\DBAL\Driver\AbstractException;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -388,10 +389,7 @@ final class ExtractMemoriesCommandHandlerTest extends TestCase
 
     public function testAChatDeletedWhileTheExtractionRanLeavesNoWarning(): void
     {
-        $this->memoryService->method('getUserMemories')->willReturn([]);
-        $this->memoryExtractionService->method('analyzeAndExtract')->willReturn([]);
-        $this->em->expects(self::once())->method('flush')
-            ->willThrowException($this->createStub(ForeignKeyConstraintViolationException::class));
+        $this->flushFailsWith(1452);
 
         $this->logger->expects(self::never())->method('warning');
         $infos = [];
@@ -399,13 +397,39 @@ final class ExtractMemoriesCommandHandlerTest extends TestCase
             $infos[] = $line;
         });
 
+        $this->extractNothing();
+
+        self::assertContains('ExtractMemoriesCommand: the message went with its deleted chat, outcome not stored', $infos);
+    }
+
+    public function testAnotherForeignKeyFailureStillWarns(): void
+    {
+        $this->flushFailsWith(1451);
+
+        $this->logger->expects(self::once())->method('warning')
+            ->with('ExtractMemoriesCommand: failed to persist outcome meta', self::anything());
+
+        $this->extractNothing();
+    }
+
+    private function flushFailsWith(int $driverCode): void
+    {
+        $driverError = new class('foreign key constraint fails', '23000', $driverCode) extends AbstractException {
+        };
+        $this->em->expects(self::once())->method('flush')
+            ->willThrowException(new ForeignKeyConstraintViolationException($driverError, null));
+    }
+
+    private function extractNothing(): void
+    {
+        $this->memoryService->method('getUserMemories')->willReturn([]);
+        $this->memoryExtractionService->method('analyzeAndExtract')->willReturn([]);
+
         $this->handler->__invoke(new ExtractMemoriesCommand(
             messageId: 42,
             userId: 1,
             aiResponse: 'Noted.',
             threadSnapshot: [['role' => 'user', 'content' => 'remember that I like tea']],
         ));
-
-        self::assertContains('ExtractMemoriesCommand: the message went with its deleted chat, outcome not stored', $infos);
     }
 }

@@ -32,6 +32,9 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 #[AsMessageHandler]
 final readonly class ExtractMemoriesCommandHandler
 {
+    /** MariaDB: a new row's foreign key names a row that does not exist. */
+    private const PARENT_ROW_MISSING = 1452;
+
     public function __construct(
         private EntityManagerInterface $em,
         private MemoryExtractionService $memoryExtractionService,
@@ -383,13 +386,16 @@ final readonly class ExtractMemoriesCommandHandler
             }
 
             $this->em->flush();
-        } catch (ForeignKeyConstraintViolationException) {
-            // The chat was deleted while the extraction ran: the write waited
-            // for the deletion and its messages are gone. Nothing to stamp.
-            $this->logger->info('ExtractMemoriesCommand: the message went with its deleted chat, outcome not stored', [
-                'message_id' => $message->getId(),
-            ]);
         } catch (\Throwable $e) {
+            if ($e instanceof ForeignKeyConstraintViolationException && self::PARENT_ROW_MISSING === $e->getCode()) {
+                // The chat was deleted while the extraction ran: the write
+                // waited for the deletion and its messages are gone.
+                $this->logger->info('ExtractMemoriesCommand: the message went with its deleted chat, outcome not stored', [
+                    'message_id' => $message->getId(),
+                ]);
+
+                return;
+            }
             $this->logger->warning('ExtractMemoriesCommand: failed to persist outcome meta', [
                 'message_id' => $message->getId(),
                 'error' => $e->getMessage(),

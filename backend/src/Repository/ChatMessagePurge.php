@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\Message;
 use App\Entity\MessageMeta;
+use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -18,14 +19,20 @@ use Doctrine\ORM\EntityManagerInterface;
  * A worker can still write into a chat while it is deleted: the memory
  * extraction stamps its outcome on the turn's messages after the memory is
  * saved. Each batch therefore locks the chat's messages before it deletes
- * anything and runs both deletes in that transaction. Meta or a message
- * written meanwhile waits for the commit and then finds its parent gone,
- * instead of landing between the meta and the message delete and failing
- * the message delete on the meta's foreign key.
+ * anything and runs both deletes in that transaction. Meta written
+ * meanwhile waits for the commit and then finds its message gone, instead
+ * of landing between the two deletes and failing the message delete on the
+ * meta's foreign key. A message added to the chat meanwhile waits as well
+ * and is detached when the chat row goes, as before.
+ *
+ * The lock holds on one database node only. On a multi-writer cluster a
+ * write from another node shows up as a deadlock at the latest on commit,
+ * so a batch that deadlocks runs again and deletes what arrived.
  */
 final readonly class ChatMessagePurge
 {
     private const BATCH = 500;
+    private const ATTEMPTS = 3;
 
     public function __construct(
         private EntityManagerInterface $em,
@@ -41,15 +48,35 @@ final readonly class ChatMessagePurge
     {
         $deleted = 0;
         foreach (array_chunk(array_values(array_unique($chatIds)), self::BATCH) as $chatBatch) {
-            $deleted += $this->em->getConnection()->transactional(fn (): int => $this->deleteLocked($chatBatch));
+            $deleted += $this->deleteBatch($chatBatch);
         }
 
         return $deleted;
     }
 
     /**
-     * Runs inside the caller's transaction: the row locks of the first query
-     * hold until it commits.
+     * A deadlock rolls the whole transaction back. Inside a caller's
+     * transaction that took the caller's work too, so it is not retried.
+     *
+     * @param list<int> $chatIds
+     */
+    private function deleteBatch(array $chatIds): int
+    {
+        $connection = $this->em->getConnection();
+        for ($attempt = 1;; ++$attempt) {
+            try {
+                return $connection->transactional(fn (): int => $this->deleteLocked($chatIds));
+            } catch (DeadlockException $e) {
+                if ($attempt >= self::ATTEMPTS || $connection->isTransactionActive()) {
+                    throw $e;
+                }
+            }
+        }
+    }
+
+    /**
+     * Runs inside a transaction: the row locks of the first query hold until
+     * it ends.
      *
      * @param list<int> $chatIds
      */

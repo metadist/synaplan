@@ -91,8 +91,10 @@ final class MessageRepositoryChatDeleteTest extends KernelTestCase
     /**
      * Runs the worker's write once, on its own connection, right before the
      * message delete is sent. A write that has to wait for the deleting
-     * transaction gives up after a second; the worker then retries later
-     * and finds its rows gone.
+     * transaction gives up after a second here; in production it waits for
+     * the commit. Either way the delete must go through. The new message
+     * waits on the chat's index gap, which REPEATABLE READ (the server
+     * default) locks.
      *
      * @param \Closure(Connection): void $write
      */
