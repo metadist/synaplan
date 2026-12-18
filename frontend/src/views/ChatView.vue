@@ -401,23 +401,18 @@ import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { canComposeChat, isSharedConversationLocked } from '@/utils/sharedConversationLock'
 import { chatGoneStatus, continueOutcomeAfterRecheck } from '@/utils/chatAccessError'
 import SharedConversationBanner from '@/components/iam/SharedConversationBanner.vue'
-import { useAiConfigStore } from '@/stores/aiConfig'
 import { useAuthStore } from '@/stores/auth'
 import { useMediaJobsStore } from '@/stores/mediaJobs'
 import ChatMessageList from '@/components/chat/ChatMessageList.vue'
-import { useApprovalsStore } from '@/stores/approvals'
 import { useChatRunView } from '@/composables/useChatRunView'
 import ConversationFilesBar from '@/components/chat/ConversationFilesBar.vue'
 import { useConversationFiles } from '@/composables/useConversationFiles'
 import { useConversationFilePreview } from '@/composables/useConversationFilePreview'
-import { isApprovalsEnabled } from '@/composables/useApprovalsFeature'
 import { useChatApprovals } from '@/composables/useChatApprovals'
 import { useMessageReport } from '@/composables/useMessageReport'
 import { useGuestStore } from '@/stores/guest'
 import { useConfigStore } from '@/stores/config'
 import { useUsageTaximeterStore } from '@/stores/usageTaximeter'
-import { useMemoriesStore } from '@/stores/userMemories'
-import { useFeedbackStore } from '@/stores/userFeedback'
 import { useIncognitoStore } from '@/stores/incognito'
 import { useResearchStore } from '@/stores/research'
 import { usePinnedAssistantThread } from '@/composables/usePinnedAssistantThread'
@@ -439,14 +434,14 @@ import { useChatMemories } from '@/composables/useChatMemories'
 import { requestComposerFocus } from '@/composables/useComposerTyping'
 import { chatApi } from '@/services/api'
 import { conversationFilesApi } from '@/services/api/conversationFilesApi'
-import { prefetchSseToken } from '@/services/api/chatApi'
 import { groupMessagesByDay, lookDeeperInput } from '@/utils/chatTurns'
 import { shouldShowSelfAwareEmptyHint } from '@/utils/emptyLandingActions'
 import { useChatSend } from '@/composables/useChatSend'
+import { useChatBoot } from '@/composables/useChatBoot'
+import { useChatWindowEvents } from '@/composables/useChatWindowEvents'
 import { createSmoothStream } from '@/utils/smoothStream'
 import { createContinueStreamHandler } from '@/services/chat/stream/streamUpdateHandler'
 import { paintStreamedAnswer } from '@/services/chat/stream/streamedAnswer'
-import { mapApiMessageRow } from '@/utils/messageMapper'
 import MemoryToast from '@/components/MemoryToast.vue'
 import FalsePositiveModal from '@/components/feedback/FalsePositiveModal.vue'
 import ReportContentModal from '@/components/feedback/ReportContentModal.vue'
@@ -598,17 +593,13 @@ const continueSharedConversation = async () => {
     showErrorToast(t('iam.continueFailed'))
   }
 }
-const aiConfigStore = useAiConfigStore()
 const authStore = useAuthStore()
 const mediaJobsStore = useMediaJobsStore()
-const approvalsStore = useApprovalsStore()
 const guestStore = useGuestStore()
 
 const chatApprovals = reactive(useChatApprovals())
 const configStore = useConfigStore()
 const usageTaximeterStore = useUsageTaximeterStore()
-const memoriesStore = useMemoriesStore()
-const feedbackStore = useFeedbackStore()
 const incognitoStore = useIncognitoStore()
 const incognitoTab = useIncognitoTab()
 const researchStore = useResearchStore()
@@ -643,16 +634,17 @@ let historyLoadedChatId: number | null = null
 let watcherHistoryLoad: { chatId: number; done: Promise<void> } | null = null
 // False until the mount has settled the first chat selection.
 let chatBootSettled = false
+const loadedChat = {
+  get: () => historyLoadedChatId,
+  set: (chatId: number) => {
+    historyLoadedChatId = chatId
+  },
+}
 
 const messageFocus = useMessageFocus({
   container: chatContainer,
   historyLoad: historyLoadSkip,
-  loadedChat: {
-    get: () => historyLoadedChatId,
-    set: (chatId) => {
-      historyLoadedChatId = chatId
-    },
-  },
+  loadedChat,
   onHistoryLoaded: () => {
     void activeRun.resumeIfAny()
     if (usageTaximeterStore.active) {
@@ -848,232 +840,37 @@ const isStreaming = computed(() => {
   return historyStore.messages.some((m) => m.isStreaming === true) || isAudioStreaming.value
 })
 
-/**
- * Memories and feedbacks load in the background (not awaited): the Memories
- * button stays disabled until they are there, and the feedbacks render the
- * message badges.
- */
-function loadBadgesInBackground(): void {
-  memoriesStore.fetchMemories().catch((err) => {
-    console.warn('⚠️ Failed to load memories in background:', err)
-  })
-  feedbackStore.fetchFeedbacks({ silent: true }).catch((err) => {
-    console.warn('⚠️ Failed to load feedbacks in background:', err)
-  })
-}
-
-// Init on mount
-onMounted(async () => {
-  // Subscribe to the per-user realtime channel so finished renders resolve
-  // their banner instantly (push primary). No-op for guests / when realtime is
-  // disabled; the 25s banner poll remains the fallback.
-  void mediaJobsStore.subscribe(authStore.user?.id)
-  if (isApprovalsEnabled()) {
-    void approvalsStore.subscribe(authStore.user?.id)
-    if (authStore.isAuthenticated) {
-      void approvalsStore.load('pending')
-    }
-  }
-  // Hydrate the global Jobs tray with any renders already running across chats.
-  if (authStore.isAuthenticated) {
-    void mediaJobsStore.loadActive()
-  }
-
-  if (!authStore.isAuthenticated) {
-    await guestStore.initSession()
-    if (isViewUnmounted) return
-
-    if (guestStore.chatId) {
-      const rawMessages = await guestStore.loadMessages()
-      if (isViewUnmounted) return
-      if (rawMessages.length > 0) {
-        historyStore.clear()
-        // Use the SAME row mapper as the authenticated reload path (issue
-        // #1070) so guests keep full parity: task-plan cards and generated
-        // media (video/image/audio) survive a reload instead of collapsing to
-        // the plain answer text.
-        const loaded: Message[] = rawMessages.map((m) => mapApiMessageRow(m))
-        historyStore.messages.push(...loaded)
-        await nextTick()
-        if (isViewUnmounted) return
-        scrollToBottom()
-      }
-
-      // A turn that was still generating when the guest reloaded keeps writing
-      // into a fresh bubble instead of being lost.
-      void activeRun.resumeIfAny()
-    }
-
-    if (isViewUnmounted) return
-    const restricted = route.query.restricted
-    if ('string' === typeof restricted && restricted) {
-      gates.openFeatureGate(restricted)
-      router.replace({ query: {} })
-    }
-
-    if (isViewUnmounted) return
-    requestComposerFocus()
-
-    if (isViewUnmounted) return
-    window.addEventListener('open-memory-dialog', memories.onOpenDialogEvent)
-    window.addEventListener('open-feedback-dialog', handleOpenFeedbackDialogEvent)
-    window.addEventListener('open-first-run-setup', handleOpenFirstRunSetupEvent)
-    window.addEventListener('open-message-reference', messageFocus.onReferenceEvent)
-    gates.maybeRemindAboutUpgrade()
-    markAssistantChatBootstrapped()
-    return
-  }
-
-  // The chat list needs nothing from the model catalog, so both requests go out
-  // together. Awaiting the catalog first put the list — and behind it the first
-  // chat and the composer — one extra round trip away from the user for no
-  // reason; on a slow backend that cost several seconds of staring at an empty
-  // chat.
-  const chatsLoaded = chatsStore.loadChats()
-
-  // Models config is needed for Again functionality
-  const modelsLoaded = Promise.all([aiConfigStore.loadModels(), aiConfigStore.loadDefaults()])
-
-  loadBadgesInBackground()
-
-  await Promise.all([chatsLoaded, modelsLoaded])
-  // The user may already have left the chat. route.query would then be the
-  // page they are on, and router.replace would rewrite it. The same leftover
-  // boot is what warns that the composer ref is gone.
-  if (isViewUnmounted) return
-  // A reload of an incognito tab brings its chat back while the server keeps it.
-  await incognitoTab.restore()
-  if (isViewUnmounted) return
-
-  // Deep link: /?chat=<id> opens that thread (Saved Tasks). Without it the
-  // view reopened the last active chat. /?chat=<id>&message=<id> also scrolls
-  // to that message (long-term memory and [Message:ID] badges). Both params
-  // are removed after handling so a reload does not jump again.
-  const focusTarget = parseOpenMessageQuery(route.query)
-  const requestedChatId = focusTarget?.chatId ?? parsePositiveQueryId(route.query.chat)
-  const openedSpecificChat = requestedChatId !== null
-  if (openedSpecificChat) {
-    void router.replace({
-      query: {
-        ...route.query,
-        chat: undefined,
-        ...(focusTarget ? { message: undefined } : {}),
-      },
-    })
-  }
-
-  if (focusTarget) {
-    await messageFocus.enqueue(focusTarget)
-  } else if (requestedChatId !== null) {
-    chatsStore.setActiveChat(requestedChatId)
-  }
-  if (isViewUnmounted) return
-
-  // If no active chat, create one. A message deep link loads through
-  // messageFocus.enqueue, which owns that chat's history.
-  if (!focusTarget) {
-    const bootChatId = chatsStore.activeChatId
-    if (!bootChatId) {
-      await chatsStore.createChat('New Chat')
-    } else if (watcherHistoryLoad?.chatId === bootChatId) {
-      // The selection changed while the list was loading (boot restore or a
-      // New Chat click); the watcher loads this chat and resumes its run.
-      await watcherHistoryLoad.done
-    } else if (historyLoadedChatId !== bootChatId && !incognitoStore.active) {
-      // Load messages for active chat. An incognito session started during
-      // boot keeps its transcript; ending it loads this chat.
-      await historyStore.loadMessages(bootChatId)
-      if (isViewUnmounted) return
-      if (chatsStore.activeChatId !== null) {
-        historyLoadedChatId = chatsStore.activeChatId
-      }
-      // A turn that was still generating when the page was reloaded keeps
-      // writing into this bubble instead of being lost.
-      void activeRun.resumeIfAny()
-    }
-  }
-  if (isViewUnmounted) return
-
-  // Start chat from an assistant must not reopen an unrelated last thread.
-  // A ?chat= deep link (Saved Tasks) keeps that thread even if agentId is set.
-  // Send stays disabled until this returns, including when the decision is
-  // "stay on this chat".
-  try {
-    if (!openedSpecificChat) {
-      await openFreshAssistantChatIfNeeded()
-    }
-  } finally {
-    if (!isViewUnmounted) {
-      markAssistantChatBootstrapped()
-      chatBootSettled = true
-    }
-  }
-  if (isViewUnmounted) return
-
-  // Usage taximeter: seed today's totals once and rebuild the session from the
-  // freshly loaded history (no-op when the admin switch is off / not authed).
-  if (usageTaximeterStore.active) {
-    void usageTaximeterStore.loadSummary()
-    usageTaximeterStore.seedFromHistory(historyStore.messages)
-  }
-
-  // Scroll to newest message after initial load. A message deep link already
-  // scrolled to that message inside messageFocus.enqueue.
-  await nextTick()
-  if (isViewUnmounted) return
-  if (!focusTarget) {
-    scrollToBottom(true)
-  }
-
-  requestComposerFocus()
-
-  // Setup window event listener for memory dialog (used by MessageText.vue)
-  window.addEventListener('open-memory-dialog', memories.onOpenDialogEvent)
-  // Setup window event listener for feedback dialog (used by MessageText.vue)
-  window.addEventListener('open-feedback-dialog', handleOpenFeedbackDialogEvent)
-  window.addEventListener('open-first-run-setup', handleOpenFirstRunSetupEvent)
-  window.addEventListener('open-message-reference', messageFocus.onReferenceEvent)
-
-  // Phase 1d: keep the SSE token cache warm.
-  //   - Prefetch on mount so the first message of a session never waits.
-  //   - Re-prefetch when the tab regains focus (token may have expired in
-  //     the background; warming it now avoids a stale-cache hit on the
-  //     user's first interaction after switching back).
-  prefetchSseToken()
-  window.addEventListener('focus', prefetchSseToken)
-  document.addEventListener('visibilitychange', handleVisibilityChangeForToken)
-
-  gates.maybeRemindAboutUpgrade()
+const windowEvents = useChatWindowEvents({
+  onOpenMemory: memories.onOpenDialogEvent,
+  onMessageReference: messageFocus.onReferenceEvent,
+  openProviderSetup: () => void goToProviderSetup(),
+  retryConversationAccess: () => void retryConversationAccess(),
 })
 
-const handleVisibilityChangeForToken = () => {
-  if (document.visibilityState !== 'visible') return
-  prefetchSseToken()
-  const chatId = chatsStore.activeChatId
-  const access = chatsStore.conversationAccess
-  if (chatsStore.conversationAccessFailed) {
-    void retryConversationAccess()
-  } else if (chatId && (access === 'read' || access === 'use')) {
-    void chatsStore.loadConversationAccess(chatId)
-  }
-}
+const chatBoot = useChatBoot({
+  isUnmounted: () => isViewUnmounted,
+  resumeRun: () => void activeRun.resumeIfAny(),
+  scrollToBottom,
+  openFeatureGate: gates.openFeatureGate,
+  remindAboutUpgrade: gates.maybeRemindAboutUpgrade,
+  restoreIncognitoTab: incognitoTab.restore,
+  focusMessage: messageFocus.enqueue,
+  watcherLoad: () => watcherHistoryLoad,
+  loadedChat,
+  pinnedAssistant: {
+    openFreshThreadIfNeeded: openFreshAssistantChatIfNeeded,
+    markBootstrapped: markAssistantChatBootstrapped,
+  },
+  onSettled: () => {
+    chatBootSettled = true
+  },
+})
 
-// Window event handler for feedback dialog (used by MessageText.vue)
-const handleOpenFeedbackDialogEvent = (event: Event) => {
-  const customEvent = event as CustomEvent<{ feedbackId: number }>
-  if (customEvent.detail?.feedbackId) {
-    // Navigate to feedback page with highlight
-    router.push({
-      name: 'feedbacks',
-      query: { highlight: String(customEvent.detail.feedbackId) },
-    })
-  }
-}
-
-// Demo-mode CTA: sign in as the seeded admin (if needed) and open setup.
-const handleOpenFirstRunSetupEvent = () => {
-  void goToProviderSetup()
-}
+onMounted(() => {
+  // Not behind the boot: a failed chat list must not leave the badges dead.
+  windowEvents.listen(authStore.isAuthenticated)
+  return chatBoot.start()
+})
 
 // The view stays mounted when only the query changes, so a `?chat=` link
 // opened from the chat itself (Smart Search, a project's New chat) lands here.
@@ -1107,13 +904,8 @@ onBeforeUnmount(() => {
     void incognitoStore.endSession()
   }
   stopSessionAudio(streamSession)
-  window.removeEventListener('open-memory-dialog', memories.onOpenDialogEvent)
-  window.removeEventListener('open-feedback-dialog', handleOpenFeedbackDialogEvent)
-  window.removeEventListener('open-first-run-setup', handleOpenFirstRunSetupEvent)
-  window.removeEventListener('open-message-reference', messageFocus.onReferenceEvent)
+  windowEvents.stop()
   messageFocus.dispose()
-  window.removeEventListener('focus', prefetchSseToken)
-  document.removeEventListener('visibilitychange', handleVisibilityChangeForToken)
 })
 
 // Incognito session lifecycle: the toggle (MainLayout on mobile, floating

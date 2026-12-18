@@ -25,7 +25,7 @@ to them.
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
-| PJ29 | parts 1–13 merged (#3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885, #3888, #3889, #3891), part 14 in review | #3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885, #3888, #3889, #3891 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. Part 6: the chat approvals and the report dialog leave it. Part 7: the native shortcuts and the Smart Search handoff leave it. Part 8: the limits, the paywall and the guest hints leave it. Part 9: the pinned assistant thread leaves it. Part 10: opening one message leaves it. Part 11: the running turn's run leaves it. Part 12: asking a turn again leaves it. Part 13: the chat's memories leave it. See "2026-12-17 — R2 starts with the board" below. |
+| PJ29 | parts 1–14 merged (#3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885, #3888, #3889, #3891, #3895), part 15 in review | #3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885, #3888, #3889, #3891, #3895 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. Part 6: the chat approvals and the report dialog leave it. Part 7: the native shortcuts and the Smart Search handoff leave it. Part 8: the limits, the paywall and the guest hints leave it. Part 9: the pinned assistant thread leaves it. Part 10: opening one message leaves it. Part 11: the running turn's run leaves it. Part 12: asking a turn again leaves it. Part 13: the chat's memories leave it. Part 14: sending a question leaves it. See "2026-12-17 — R2 starts with the board" below. |
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
@@ -4506,3 +4506,21 @@ The flag migration that turns projects and mails as files on is #3778.
   reload and moves to the top of the sidebar; /search shows the query
   only; a file is attached and answered; an incognito send touches no
   chat; a guest send counts one message.
+- **PJ29 part 15: opening the chat page leaves `ChatView.vue`** (1,446 →
+  1,238 lines). `useChatBoot` holds the page start: the realtime channels,
+  a guest's session and reload, the signed-in chat list with the model
+  catalog, the incognito tab restore, a `?chat=` / `?message=` link, the
+  last chat or a new one, the pinned assistant's thread, and the
+  taximeter seed. `useChatWindowEvents` holds the window events the page
+  answers (memory and feedback badges, the demo setup CTA, message links)
+  and the SSE token warm-up on focus. They are registered on mount, no
+  longer behind the boot, so a failed chat list or assistant thread no
+  longer leaves them dead. Unit tests. No other behaviour change.
+  Walked on the dev stack: sign-in opens the last chat with the composer
+  focused; `?chat=` and `?chat=&message=` open and mark the message and
+  leave the address; `?agentId=` opens an empty chat with the banner, and
+  `?chat=&agentId=` keeps that chat; a reload mid-answer keeps writing
+  into one bubble; an incognito reload keeps its transcript; a feedback
+  and a memory badge open their pages, and after leaving the chat the
+  events do nothing; a guest's `?restricted=files` opens the gate, and a
+  guest reload keeps the chat.
