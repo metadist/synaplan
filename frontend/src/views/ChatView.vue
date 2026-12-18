@@ -126,8 +126,8 @@
             @click-memory="handleClickMemory"
             @continue="handleContinueResponse"
             @look-deeper="handleLookDeeper"
-            @media-job-update="onMediaJobUpdate"
-            @media-job-completed="handleMediaJobCompleted"
+            @media-job-update="mediaJobs.onUpdate"
+            @media-job-completed="mediaJobs.onCompleted"
             @approval-approved="chatApprovals.approve"
             @approval-rejected="chatApprovals.reject"
             @approval-always-allow="chatApprovals.alwaysAllow"
@@ -389,12 +389,13 @@ import { useMessageQuoting } from '@/composables/useMessageQuoting'
 import { useExtractedMemoryPoll } from '@/composables/useExtractedMemoryPoll'
 import { parseOpenMessageQuery, parsePositiveQueryId } from '@/composables/useScrollToMessage'
 import { useMessageFocus } from '@/composables/useMessageFocus'
+import { useActiveRunAttachment } from '@/composables/useActiveRunAttachment'
+import { useMessageMediaJobs } from '@/composables/useMessageMediaJobs'
 import { useFirstRunSetup } from '@/composables/useFirstRunSetup'
 import { useLiveStageChat } from '@/composables/useLiveStageChat'
 import { useLiveStageMedia } from '@/composables/useLiveStageMedia'
-import { useHistoryStore, type MediaJobInfo, type Message, type Part } from '@/stores/history'
+import { useHistoryStore, type Message, type Part } from '@/stores/history'
 import { useChatsStore } from '@/stores/chats'
-import { useChatRunsStore } from '@/stores/chatRuns'
 import { iamApi } from '@/services/api/iamApi'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { canComposeChat, isSharedConversationLocked } from '@/utils/sharedConversationLock'
@@ -455,17 +456,14 @@ import { claimOwnedChatForSend } from '@/utils/claimOwnedChatForSend'
 import { createSmoothStream } from '@/utils/smoothStream'
 import { createContinueStreamHandler } from '@/services/chat/stream/streamUpdateHandler'
 import { paintStreamedAnswer } from '@/services/chat/stream/streamedAnswer'
-import { isRecoverableStreamError } from '@/utils/streamError'
 import { httpClient } from '@/services/api/httpClient'
 import { pluginCommands } from '@/stores/commands'
 import { i18n } from '@/i18n'
 import {
-  applyMediaJobUpdateToMessage,
   mapApiMessageRow,
   parseContentWithThinking,
   IN_PROGRESS_TURN_ID,
 } from '@/utils/messageMapper'
-import { chatErrorSuggestsOtherModel } from '@/utils/chatErrorDisplay'
 import type { UserMemory } from '@/services/api/userMemoriesApi'
 import MemoryToast from '@/components/MemoryToast.vue'
 import FalsePositiveModal from '@/components/feedback/FalsePositiveModal.vue'
@@ -553,7 +551,6 @@ const historyStore = useHistoryStore()
 const chatsStore = useChatsStore()
 const runView = useChatRunView()
 const { working: runWorking, stopping: runStopping, stop: stopRun } = runView
-const chatRunsStore = useChatRunsStore()
 const sharedConversationLocked = computed(() =>
   isSharedConversationLocked(chatsStore.conversationAccess, incognitoStore.active)
 )
@@ -676,7 +673,7 @@ const messageFocus = useMessageFocus({
     },
   },
   onHistoryLoaded: () => {
-    void resumeActiveRunIfAny()
+    void activeRun.resumeIfAny()
     if (usageTaximeterStore.active) {
       usageTaximeterStore.seedFromHistory(historyStore.messages)
     }
@@ -821,12 +818,17 @@ const handlePromoAction = (route: string) => {
 // The turn this view streams: what Stop cancels, the spoken reply, the status line.
 const streamSession = useStreamSession()
 const { isAudioStreaming, processingStatus, processingMetadata } = streamSession
-// Run this view is already re-attached to, so a repeated history load (the 2s
-// in-progress poll, a chat switch back and forth) cannot open a second
-// connection and render the same answer twice.
-let attachedRunId: string | null = null
-// Chat currently marked as "still answering" in the sidebar by this view.
-let generatingChatId: number | null = null
+// The server-side run this view follows: re-attach after a reload, the
+// sidebar's "still answering" mark, detach on leaving.
+const activeRun = useActiveRunAttachment({
+  isGuest: () => isGuestMode.value,
+  isStreaming: () => isStreaming.value,
+  streamChatId: () => streamSession.chatId,
+  runChatId: () => runChatId.value,
+  finishLocally: () => finishStreamingTurnLocally(),
+  attach: (run) => streamAIResponse('', { attach: run }),
+})
+const mediaJobs = useMessageMediaJobs()
 
 // Ordered record of the running turn's pipeline steps. `processingStatus`
 // above keeps only the latest phase; this keeps all of them so the bubble can
@@ -938,7 +940,7 @@ onMounted(async () => {
 
       // A turn that was still generating when the guest reloaded keeps writing
       // into a fresh bubble instead of being lost.
-      void resumeActiveRunIfAny()
+      void activeRun.resumeIfAny()
     }
 
     if (isViewUnmounted) return
@@ -1026,7 +1028,7 @@ onMounted(async () => {
       }
       // A turn that was still generating when the page was reloaded keeps
       // writing into this bubble instead of being lost.
-      void resumeActiveRunIfAny()
+      void activeRun.resumeIfAny()
     }
   }
   if (isViewUnmounted) return
@@ -1140,132 +1142,11 @@ watch(
   }
 )
 
-// Detach (do NOT cancel) a running turn when the user navigates away or
-// switches chats (issues #1142 / #1223 / #1225). Closes the SSE connection and
-// clears local streaming state WITHOUT telling the backend to stop — the turn
-// finishes in the background and is restored by loadMessages() on return.
-// Explicit cancellation stays in handleUserStop() (the Stop button).
-function handleNavigateAway() {
-  const runId = attachedRunId
-  const chatId = generatingChatId
-  finishStreamingTurnLocally()
-  // The visible stream is gone, but the turn keeps running. Follow it quietly
-  // so the sidebar dot and the generated title update when it finishes.
-  if (!isGuestMode.value && !incognitoStore.active && runId && chatId) {
-    chatsStore.watchDetachedRun(chatId, runId)
-  }
-}
-
-/**
- * Remember the resumable run the server opened for the turn this view is
- * rendering, and mark its chat in the sidebar.
- *
- * The run id keeps a later history load from attaching a second time to a turn
- * this tab already renders. The sidebar mark is what makes leaving mid-answer
- * visible: the turn keeps generating, so the user needs to see which chat is
- * worth returning to.
- */
-function noteRunStarted(runId: unknown) {
-  if (typeof runId !== 'string' || runId === '') return
-
-  attachedRunId = runId
-
-  // Guests have no chat list to mark.
-  if (isGuestMode.value) return
-
-  // Tracked separately from streamSession.chatId even though it starts from
-  // it: navigate-away clears that one while the turn deliberately keeps running,
-  // which is exactly when the marker has to stay.
-  generatingChatId = streamSession.chatId ?? chatsStore.activeChatId ?? null
-  if (null !== generatingChatId) {
-    chatsStore.markChatGenerating(generatingChatId, true)
-  }
-}
-
-/**
- * The turn ended on the wire. Releasing the run id lets the chat be picked up
- * again later.
- *
- * A recoverable transport drop is NOT the end of the turn server-side — it keeps
- * generating for whoever comes back — so that case deliberately keeps the
- * sidebar marker, which is exactly what it exists to show.
- */
-function noteRunTerminal(data: StreamUpdatePayload) {
-  attachedRunId = null
-
-  if (isRecoverableStreamError(data)) return
-
-  clearGeneratingMark()
-}
-
-function clearGeneratingMark() {
-  if (null !== generatingChatId) {
-    chatsStore.markChatGenerating(generatingChatId, false)
-    generatingChatId = null
-  }
-}
-
-/**
- * Pick a still-generating turn back up after a reload, a chat switch, or a trip
- * to another view.
- *
- * The backend keeps a turn alive across the disconnect and buffers its events,
- * and the chat history response reports it as `activeRun`. Re-attaching replays
- * what was missed and then follows the live tail, so the answer keeps writing
- * itself instead of leaving the user on a bare prompt until it is persisted.
- */
-async function resumeActiveRunIfAny() {
-  // This view is about to render the turn itself. Drop the quiet watcher
-  // first so the same run is not attached twice.
-  if (chatsStore.activeChatId) {
-    chatsStore.stopDetachedRunWatch(chatsStore.activeChatId)
-  }
-  const run = isGuestMode.value ? guestStore.activeRun : historyStore.activeRun
-  if (!run) return
-
-  // A loop turn stored its answer when it started, a spoken reply after its text. The
-  // stream attached below writes that same answer, so the stored copy leaves first.
-  const loopChatId = runChatId.value
-  const stored = new Set(loopChatId ? await chatRunsStore.unfinishedAnswers(loopChatId) : [])
-  if (run.replyMessageId != null) stored.add(run.replyMessageId)
-  for (const message of historyStore.messages.filter(
-    (row) => row.backendMessageId != null && stored.has(row.backendMessageId)
-  )) {
-    historyStore.removeMessage(message.id)
-  }
-
-  // Already rendering this turn — either the tab that started it never left, or
-  // a silent in-progress poll re-reported the same run. Attaching again would
-  // produce a second bubble for one answer.
-  if (attachedRunId === run.runId || isStreaming.value) return
-
-  // A multitask turn is reported BOTH as `inProgressTurn` (#1142 synthesizes a
-  // provisional card bubble) and as `activeRun`. The live re-attach renders the
-  // same turn more completely, so drop the provisional one instead of showing
-  // the answer twice. If the attach drops, finishStreamingMessage() clears the
-  // live flag and the next in-progress poll restores it.
-  historyStore.removeMessage(IN_PROGRESS_TURN_ID)
-
-  // The turn's REAL track id. Inventing a fresh one would leave Stop unable to
-  // flag the running turn — the answer would keep generating (and billing)
-  // while the UI claimed it was cancelled.
-  const runTrackId = Number.parseInt(run.trackId, 10)
-
-  attachedRunId = run.runId
-  await streamAIResponse('', {
-    attach: {
-      runId: run.runId,
-      partialText: run.partialText,
-      trackId: Number.isFinite(runTrackId) ? runTrackId : undefined,
-    },
-  })
-}
-
 // Cleanup: detach the running stream when the component unmounts (user leaves chat)
 onBeforeUnmount(() => {
   isViewUnmounted = true
   mediaJobsStore.unsubscribe()
-  handleNavigateAway()
+  activeRun.detach()
   // Leaving the chat surface ends an incognito session: the transcript is
   // discarded and the session's ephemeral files are deleted (best effort —
   // the backend reaper covers the rest).
@@ -1293,7 +1174,7 @@ watch(
     const focusAtStart = messageFocus.current()
     // Detach any running turn (same semantics as switching chats).
     if (isStreaming.value) {
-      handleNavigateAway()
+      activeRun.detach()
     }
     quoting.clearPendingQuote()
     historyStore.clear()
@@ -1342,7 +1223,7 @@ watch(
     // but let the backend finish the turn in the background. Returning to the
     // chat restores the completed response via loadMessages().
     if (oldChatId !== newChatId && isStreaming.value) {
-      handleNavigateAway()
+      activeRun.detach()
     }
 
     // Cleanup: Delete previous chat if it was empty (no messages)
@@ -1396,9 +1277,9 @@ watch(
       // live. A different chat means a different run, so the previous
       // attachment no longer applies. The message deep link resumes after its
       // own load; doing it here would attach to the previous transcript.
-      attachedRunId = null
+      activeRun.forget()
       if (!skippedHistoryLoad) {
-        void resumeActiveRunIfAny()
+        void activeRun.resumeIfAny()
       }
 
       // Usage taximeter: a chat switch resets the session (not the day totals)
@@ -1421,56 +1302,6 @@ watch(
 const groupedMessages = computed(() => groupMessagesByDay(historyStore.messages, getDateLabel))
 
 let isViewUnmounted = false
-
-function onMediaJobUpdate(message: Message, job: MediaJobInfo): void {
-  const becameFailed = job.state === 'failed' && message.mediaJob?.state !== 'failed'
-  message.mediaJob = job
-  if (becameFailed) {
-    if (job.errorReason && !message.errorReason) {
-      message.errorReason = job.errorReason
-      message.canRetryModel = chatErrorSuggestsOtherModel(job.errorReason)
-    }
-    if (job.error && !message.errorMessage) {
-      message.errorMessage = job.error
-    }
-    if (message.backendMessageId) {
-      void historyStore.reconcileMessage(message.id, message.backendMessageId)
-    }
-  }
-}
-
-function handleMediaJobCompleted(message: Message, payload: { url: string; type: string }): void {
-  // Shared with the realtime mediaJobs store so the poll and push completion
-  // paths produce an identical result (state → done + media part appended).
-  applyMediaJobUpdateToMessage(message, {
-    job_id: message.mediaJob?.jobId ?? '',
-    type: payload.type,
-    state: 'done',
-    file: { url: payload.url, type: payload.type },
-  })
-
-  // Usage taximeter: an async media render is billed by the worker around job
-  // completion — the poll can observe "done" moments before the billing row
-  // and usage meta are committed. refreshAfterSettlement pulls fresh day
-  // totals with a short bounded retry and re-reconciles the message so the
-  // session model list picks up the render's model + cost without a reload.
-  const backendMessageId = message.backendMessageId
-  usageTaximeterStore.refreshAfterSettlement(
-    backendMessageId
-      ? () => {
-          void historyStore.reconcileMessage(message.id, backendMessageId).then(() => {
-            if (usageTaximeterStore.active) {
-              usageTaximeterStore.seedFromHistory(historyStore.messages)
-            }
-          })
-        }
-      : undefined
-  )
-
-  if (!usageTaximeterStore.active && backendMessageId) {
-    void historyStore.reconcileMessage(message.id, backendMessageId)
-  }
-}
 
 /** Called from the smoother's frame and from the flush on 'complete'. */
 function renderStreamingContent(content: string, msgId: string): void {
@@ -1871,8 +1702,8 @@ const { streamAIResponse } = useChatStreamTurn(
   streamSession,
   {
     ingestTimeline,
-    noteRunStarted,
-    noteRunTerminal,
+    noteRunStarted: activeRun.noteStarted,
+    noteRunTerminal: activeRun.noteTerminal,
     renderContent: renderStreamingContent,
     ingestApprovalRequired: chatApprovals.ingestRequired,
     scrollToBottom,
@@ -1909,14 +1740,13 @@ function stopContext(): StopContext {
 
 // Explicit Stop button (issue #1225): the person WANTS to cancel the turn, so
 // the backend is told to stop and the partial answer is saved as cancelled.
-// Navigating away detaches WITHOUT cancelling (handleNavigateAway).
+// Navigating away detaches WITHOUT cancelling (activeRun.detach).
 const handleUserStop = async () => {
   if (!canRewriteConversation.value) return
   // CRITICAL: Abort signal FIRST to prevent any further chunk processing
   streamSession.abortController?.abort()
   // Unlike navigating away, an explicit Stop really does end the turn.
-  attachedRunId = null
-  clearGeneratingMark()
+  activeRun.noteStopped()
   await stopStreamingTurn(streamSession, stopContext())
 }
 
