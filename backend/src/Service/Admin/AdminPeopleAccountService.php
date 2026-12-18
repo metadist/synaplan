@@ -282,6 +282,7 @@ final readonly class AdminPeopleAccountService
             'level' => $level,
             'type' => $user->getType(),
             'providerId' => $user->getProviderId(),
+            'managed' => $user->isManagedExternally(),
             'origin' => $user->getOrigin()->value,
             'originRef' => $user->getOriginRef(),
             'emailVerified' => $user->isEmailVerified(),

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { XMarkIcon } from '@heroicons/vue/24/outline'
 import { useI18n } from 'vue-i18n'
 import { useDialog } from '@/composables/useDialog'
+import { useManagedAccountConfirm } from '@/composables/useManagedAccountConfirm'
 import { useNotification } from '@/composables/useNotification'
 import {
   adminApi,
@@ -23,6 +24,7 @@ const emit = defineEmits<{
 
 const { t, te } = useI18n()
 const { confirm } = useDialog()
+const managedAccount = useManagedAccountConfirm()
 const { success, warning, error: showError } = useNotification()
 
 const levels = LEVEL_ORDER
@@ -91,6 +93,7 @@ async function onChange(event: Event): Promise<void> {
           }),
     confirmText: t('admin.users.levelConfirmAction'),
     danger: next === 'ADMIN',
+    ...managedAccount.gate(props.user.managed),
   })
   if (!confirmed) {
     select.value = previous
@@ -98,7 +101,11 @@ async function onChange(event: Event): Promise<void> {
   }
 
   try {
-    apply(await adminApi.updateUserLevel(props.user.id, next), select)
+    const result = await managedAccount.run(props.user.id, !!props.user.managed, (confirmId) =>
+      adminApi.updateUserLevel(props.user.id, next, confirmId)
+    )
+    if (result) apply(result, select)
+    else select.value = previous
   } catch (err) {
     select.value = previous
     showError(err instanceof Error ? err.message : t('admin.users.levelUpdateFailed'))
@@ -111,11 +118,15 @@ async function removeGrant(grant: LevelGrant): Promise<void> {
     message: t('admin.users.grantRemoveConfirm', { removed: levelWord(grant.level) }),
     confirmText: t('admin.users.grantRemove'),
     danger: true,
+    ...managedAccount.gate(props.user.managed),
   })
   if (!confirmed) return
 
   try {
-    apply(await adminApi.removeAdminGrant(props.user.id))
+    const result = await managedAccount.run(props.user.id, !!props.user.managed, (confirmId) =>
+      adminApi.removeAdminGrant(props.user.id, confirmId)
+    )
+    if (result) apply(result)
   } catch (err) {
     showError(err instanceof Error ? err.message : t('admin.users.levelUpdateFailed'))
   }

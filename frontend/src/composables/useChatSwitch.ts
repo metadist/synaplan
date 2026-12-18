@@ -23,8 +23,6 @@ export interface ChatSwitchOptions {
     enqueue: (target: OpenMessageTarget) => Promise<void>
   }
   scrollToBottom: (instant?: boolean) => void
-  /** True once the page start has decided on the pinned assistant. */
-  isBootstrapped: () => boolean
 }
 
 type SwitchContext = ChatSwitchOptions & {
@@ -112,13 +110,8 @@ async function onChatChange(
   await settleView(ctx, focusAtStart)
 }
 
-/**
- * Switching chats: loading the picked chat's history, incognito on and off,
- * and a `?chat=` / `?message=` link opened while the chat page is open.
- */
+/** Switching chats: loading the picked chat's history, and incognito on and off. */
 export function useChatSwitch(options: ChatSwitchOptions): void {
-  const route = useRoute()
-  const router = useRouter()
   const ctx: SwitchContext = {
     ...options,
     chats: useChatsStore(),
@@ -127,8 +120,30 @@ export function useChatSwitch(options: ChatSwitchOptions): void {
     taximeter: useUsageTaximeterStore(),
   }
 
-  // The page stays mounted when only the query changes (Smart Search, a
-  // project's New chat).
+  watch(
+    () => ctx.incognito.active,
+    (active) => onIncognitoChange(ctx, active)
+  )
+  watch(
+    () => ctx.chats.activeChatId,
+    (newId, oldId) => onChatChange(ctx, newId, oldId)
+  )
+}
+
+/**
+ * A `?chat=` / `?message=` link opened while the chat page is open: the page
+ * stays mounted when only the query changes (Smart Search, a project's New
+ * chat).
+ */
+export function useChatQueryLinks(options: {
+  /** True once the page start has decided on the pinned assistant. */
+  isBootstrapped: () => boolean
+  focus: (target: OpenMessageTarget) => Promise<void>
+}): void {
+  const route = useRoute()
+  const router = useRouter()
+  const chats = useChatsStore()
+
   watch(
     () => [route.query.chat, route.query.message] as const,
     () => {
@@ -139,16 +154,8 @@ export function useChatSwitch(options: ChatSwitchOptions): void {
       void router.replace({
         query: { ...route.query, chat: undefined, ...(target ? { message: undefined } : {}) },
       })
-      if (target) void options.focus.enqueue(target)
-      else ctx.chats.setActiveChat(chatId)
+      if (target) void options.focus(target)
+      else chats.setActiveChat(chatId)
     }
-  )
-  watch(
-    () => ctx.incognito.active,
-    (active) => onIncognitoChange(ctx, active)
-  )
-  watch(
-    () => ctx.chats.activeChatId,
-    (newId, oldId) => onChatChange(ctx, newId, oldId)
   )
 }

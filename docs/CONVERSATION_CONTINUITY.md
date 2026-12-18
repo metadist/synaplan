@@ -85,13 +85,16 @@ showed: the start of its own text. Only the person's own messages resolve.
   as `DIGEST.START_AFTER_ID`. A user without a stored cursor starts after it,
   so existing history is not indexed (or billed) automatically; use the
   backfill below for that. A fresh install stores 0.
-- **Exclusions:** widget/guest chats are never digested; users with memories
+- **Exclusions:** widget/guest chats are never digested; incognito turns
+  store no message, so there is nothing to digest; users with memories
   disabled are skipped; the whole feature honours the user's memory opt-out at
   retrieval time too.
 - **Cap:** at most `DIGEST.MAX_PER_USER` active digests per user (default
   5000); on overflow the oldest are deactivated first.
 - **Cleanup:** deleting a chat deactivates its digests and drops their
-  vectors; account deletion purges rows and vectors.
+  vectors; account deletion purges rows and vectors. A digest the job
+  finishes after its message is gone (the chat was deleted while the model
+  answered) is not kept, and recall ignores a digest whose message is gone.
 - **User view:** Memories → *Long-term memory* lists the active entries
   (title, date, channel, source chat) with *Open in chat*, a single delete
   and *Delete all* (`GET /api/v1/user/message-digests/entries`,
