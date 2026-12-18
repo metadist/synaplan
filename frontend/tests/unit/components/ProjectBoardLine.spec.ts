@@ -9,6 +9,7 @@ import type { ProjectChatItem } from '@/services/api/projectsApi'
 import { useChatsStore } from '@/stores/chats'
 import { useProjectBoardStore } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
+import { useProjectsStore } from '@/stores/projects'
 import en from '@/i18n/locales/en/chat.json'
 import de from '@/i18n/locales/de/chat.json'
 
@@ -56,6 +57,7 @@ describe('ProjectBoardLine', () => {
     setActivePinia(createPinia())
     useChatsStore().activeChatId = 31
     useProjectChatsStore().set(PROJECT, [{ id: 31 } as ProjectChatItem])
+    useProjectsStore().board = true
   })
 
   it('names what was added and changed, with one Undo', async () => {
@@ -78,6 +80,15 @@ describe('ProjectBoardLine', () => {
     api.changes.mockClear()
     await mountLine([change('added')])
     expect(api.changes).not.toHaveBeenCalled()
+  })
+
+  it('asks nothing while the board is off for this person', async () => {
+    useProjectsStore().board = false
+
+    const line = await mountLine([change('added')])
+
+    expect(api.changes).not.toHaveBeenCalled()
+    expect(line.find('[data-testid="project-board-line"]').exists()).toBe(false)
   })
 
   it('takes everything back on Undo and says what stayed', async () => {
@@ -194,6 +205,79 @@ describe('ProjectBoardLine', () => {
 
     await vi.advanceTimersByTimeAsync(30000)
     expect(api.changes).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+  })
+
+  it('stops offering Undo under an older answer once a newer one changed its item', async () => {
+    api.changes.mockResolvedValueOnce([{ messageId: 7, changes: [change('added')] }])
+    const line = await mountLine([change('added')])
+    expect(line.find('[data-testid="btn-project-board-undo"]').exists()).toBe(true)
+
+    api.changes.mockResolvedValueOnce([
+      { messageId: 9, changes: [change('updated', { title: 'Order tiles today' })] },
+    ])
+    useProjectBoardStore().load(PROJECT, 9)
+    await flushPromises()
+
+    expect(line.find('[data-testid="btn-project-board-undo"]').exists()).toBe(false)
+    expect(line.get('[data-testid="project-board-written"]').text()).toContain('Order tiles today')
+  })
+
+  it('asks a replaced proposal under the newer answer only', async () => {
+    const waiting = { proposedChange: { dueAt: '2026-12-25' } }
+    const line = await mountLine([change('suggested', waiting)])
+    expect(line.findAll('[data-testid="project-board-proposal"]')).toHaveLength(1)
+
+    api.changes.mockResolvedValueOnce([
+      {
+        messageId: 9,
+        changes: [change('suggested', { proposedChange: { dueAt: '2026-12-26' } })],
+      },
+    ])
+    useProjectBoardStore().load(PROJECT, 9)
+    await flushPromises()
+
+    expect(line.find('[data-testid="project-board-proposal"]').exists()).toBe(false)
+    expect(useProjectBoardStore().changesOf(9)).toHaveLength(1)
+  })
+
+  it('keeps the keyboard on the line after the control that was used is gone', async () => {
+    api.decide.mockResolvedValue(change('proposed', { id: 'other', state: 'dropped' }).item)
+    api.changes.mockResolvedValue([
+      {
+        messageId: 7,
+        changes: [change('added'), change('proposed', { id: 'other', state: 'proposed' })],
+      },
+    ])
+    const line = mount(ProjectBoardLine, {
+      props: { messageId: 7, streaming: false },
+      attachTo: document.body,
+      global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en, de } })] },
+    })
+    await flushPromises()
+
+    const no = line.get('[data-testid="btn-project-board-no"]')
+    ;(no.element as HTMLElement).focus()
+    await no.trigger('click')
+    await flushPromises()
+
+    expect(document.activeElement).toBe(line.get('[data-testid="project-board-line"]').element)
+    line.unmount()
+  })
+
+  it('reads the several events of one answer in one call', async () => {
+    vi.useFakeTimers()
+    api.changes.mockResolvedValue([{ messageId: 7, changes: [change('added')] }])
+    const board = useProjectBoardStore()
+
+    board.changed(PROJECT, 7)
+    await vi.advanceTimersByTimeAsync(100)
+    board.changed(PROJECT, 7)
+    board.changed(PROJECT, 7)
+    await vi.advanceTimersByTimeAsync(1000)
+
+    expect(api.changes).toHaveBeenCalledTimes(1)
+    expect(board.changesOf(7)).toHaveLength(1)
     vi.useRealTimers()
   })
 })

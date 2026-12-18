@@ -57,6 +57,26 @@ final class ProjectItemControllerTest extends WebTestCase
         self::assertSame('feature_not_configured', $this->json()['error'] ?? null);
     }
 
+    public function testTheProjectListSaysTheBoardIsOnForTheCaller(): void
+    {
+        $this->signIn();
+
+        $this->client->request('GET', '/api/v1/projects');
+
+        self::assertTrue($this->json()['board'] ?? null);
+    }
+
+    public function testTheProjectListSaysTheBoardIsOffForAMemberWhenOnlyAdminsHaveIt(): void
+    {
+        $this->signIn();
+        static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig(static::getContainer()->get(ConfigRepository::class), '1', 'admins'));
+
+        $this->client->request('GET', '/api/v1/projects');
+
+        self::assertSame(Response::HTTP_OK, $this->httpStatus());
+        self::assertFalse($this->json()['board'] ?? null, 'so the app asks the board nothing');
+    }
+
     public function testEachKindIsCreatedOpenAndShapedForItsKind(): void
     {
         $project = $this->project($this->signIn());
