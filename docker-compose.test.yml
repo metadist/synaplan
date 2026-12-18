@@ -146,7 +146,7 @@ services:
 
   # Ollama Test (Optional - Integration Profile)
   ollama_test:
-    image: ollama/ollama:latest@sha256:fd07cd63f1f4bd2243d7d85d1b1b0ab89404ce29f21ad87128bf5e75426c93d8
+    image: ollama/ollama:latest@sha256:f9a92abdf334d4b28a0f4549ba42b155382ed8cfb154e9a88411daa61fad8c60
     container_name: synaplan-ollama-test
     ports:
       - "${SYNAPLAN_BIND:-127.0.0.1}:11436:11434"
