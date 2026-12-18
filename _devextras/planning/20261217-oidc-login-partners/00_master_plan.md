@@ -336,8 +336,8 @@ confirm each class when the step starts.
 | OP2 | Identity rules per issuer and an issuer-scoped session | OP1, D3, D9 | backend-only |
 | OP3 | Partners from the environment, with their own sign-in | OP2, D2, D5, D6, D7 | backend-only |
 | OP4 | Three partner realms in the E2E stack | OP3, D10 | no-app-impact |
-| OP5 | Who pays for a partner's people | OP3, D4 | backend-only, ota-candidate |
-| OP6 | Partners in the database and the admin API | OP3, D1, D2, D8 | backend-only, schema |
+| OP5 | Who pays for a partner's people | OP3, D4; with row 60's H10 also row 60's PH1 | backend-only, ota-candidate |
+| OP6 | Partners in the database and the admin API | OP3, D1, D2, D8; with row 60's H10 also row 60's PH1 | backend-only, schema |
 | OP7 | The "Sign-in partners" card and the partner buttons | OP6 | ota-candidate |
 | OP8 | The operator guide and the chart | OP3, OP6 | no-app-impact, and `synaplan-charts` |
 
@@ -554,7 +554,8 @@ Needs D10.
 
 `feat(billing): a sign-in partner can pay for its people`
 
-Needs D4. Goal: J-OP-6.
+Needs D4, and with row 60's H10 also row 60's PH1, which creates
+`BPARTNERS`. Goal: J-OP-6.
 
 - `LevelGrantSource::PARTNER`, in `ALL` and in the display order.
 - `OidcSignIn`, after `findOrCreateFromClaims()`: with payer `partner`,
@@ -597,7 +598,8 @@ Needs D4. Goal: J-OP-6.
 
 `feat(admin): manage OIDC sign-in partners without a restart`
 
-Needs D1, D2, D8.
+Needs D1, D2, D8, and with row 60's H10 also row 60's PH1, which creates
+`BPARTNERS`.
 
 - Migration, raw idempotent SQL (`docs/MIGRATIONS.md`): `BOIDC_PARTNERS`
   with `BID`, `BSLUG` (unique), `BNAME`, `BISSUER` (unique), `BCLIENTID`,
