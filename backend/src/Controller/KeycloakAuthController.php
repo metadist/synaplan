@@ -6,7 +6,9 @@ namespace App\Controller;
 
 use App\Service\Auth\OAuthLoginResponder;
 use App\Service\Auth\OidcAuthorizeRedirect;
+use App\Service\Auth\OidcLoginState;
 use App\Service\Auth\OidcSignIn;
+use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Auth\Provider\OidcProviders;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
@@ -27,7 +29,7 @@ use Symfony\Component\Routing\Attribute\Route;
  * 6. If Keycloak rejects refresh: Session ends (user logged out from Keycloak)
  *
  * PKCE (Proof Key for Code Exchange) protects against authorization code interception attacks.
- * The state sent to the provider is a short id. {@see \App\Service\Auth\OidcLoginState} keeps the
+ * The state sent to the provider is a short id. {@see OidcLoginState} keeps the
  * verifier, so the provider's redirect stays inside a 4 kB header buffer.
  *
  * These routes sign in through the install's own provider (the `OIDC_*`
@@ -42,6 +44,7 @@ class KeycloakAuthController extends AbstractController
         private OidcProviders $providers,
         private OidcAuthorizeRedirect $authorize,
         private OidcSignIn $signIn,
+        private OidcLoginState $loginState,
         private OAuthLoginResponder $oauthLoginResponder,
         private LoggerInterface $logger,
         private string $frontendUrl,
@@ -81,9 +84,13 @@ class KeycloakAuthController extends AbstractController
     {
         $main = $this->providers->main();
         if (null === $main) {
+            // Removed while the person was at the provider: the attempt is
+            // spent, and the app that started it gets the answer.
+            $state = $request->query->get('state');
+            $attempt = is_string($state) && '' !== $state ? $this->loginState->consume($request, $state, OidcProvider::MAIN_KEY) : null;
             $this->logger->error('Keycloak callback without a configured provider (OIDC_DISCOVERY_URL is empty)');
 
-            return $this->oauthLoginResponder->error('keycloak', 'Failed to authenticate with Keycloak', false);
+            return $this->oauthLoginResponder->error(OidcProvider::MAIN_KEY, 'Failed to authenticate with Keycloak', $attempt['native'] ?? false);
         }
 
         return $this->signIn->callback($request, $main);

@@ -75,7 +75,7 @@ final readonly class OidcFlowFixture
 
     public function keycloakController(OidcSignIn $signIn, OAuthLoginResponder $responder, ?OidcAuthorizeParams $mainParams = null): KeycloakAuthController
     {
-        return new KeycloakAuthController($this->providers, $this->authorize($mainParams), $signIn, $responder, new NullLogger(), $this->frontendUrl);
+        return new KeycloakAuthController($this->providers, $this->authorize($mainParams), $signIn, $this->state, $responder, new NullLogger(), $this->frontendUrl);
     }
 
     public function partnerController(OidcSignIn $signIn, OAuthLoginResponder $responder, ?OidcAuthorizeParams $mainParams = null): PartnerOidcController

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Auth;
 
+use App\Controller\KeycloakAuthController;
 use App\Entity\User;
 use App\Model\AccountOrigin;
 use App\Repository\ExternalIdentityRepository;
@@ -18,6 +19,7 @@ use App\Service\Auth\OidcLoginState;
 use App\Service\Auth\OidcPartnerAccounts;
 use App\Service\Auth\OidcSignInAccounts;
 use App\Service\Auth\OidcTokenService;
+use App\Service\Auth\Provider\OidcProviders;
 use App\Service\Auth\TokenService;
 use App\Service\OAuth\BrowserBoundState;
 use App\Service\OidcUserService;
@@ -250,26 +252,8 @@ final class MainOidcProviderTest extends TestCase
         $http = $this->idp(['access_token' => self::ACCESS_JWT, 'expires_in' => 300]);
         $users = $this->createMock(OidcUserService::class);
         $users->expects(self::never())->method('findOrCreateFromClaims');
-        $invalid = $this->createStub(JwtValidator::class);
-        $invalid->method('validateToken')->willReturn(null);
-        $tokens = $this->mainTokenService($http, $invalid);
-        $appTokens = $this->createStub(TokenService::class);
-        $impersonation = $this->createStub(ImpersonationService::class);
-        // The answer itself is under test, so the responder is the real one.
-        $responder = new OAuthLoginResponder($appTokens, $impersonation, $this->createStub(NativeAuthHandoffService::class), self::FRONTEND_URL, 'com.synaplan.app');
-        $flow = new OidcFlowFixture(
-            $http,
-            OidcProvidersFixture::main(self::MAIN_ISSUER, self::MAIN_CLIENT_ID, self::MAIN_CLIENT_SECRET, '', self::MAIN_SCOPES),
-            $this->loginState(),
-            self::APP_URL,
-            self::FRONTEND_URL,
-        );
-        $controller = $flow->keycloakController($flow->signIn(
-            $tokens,
-            new OidcSignInAccounts($users, $this->createStub(OidcPartnerAccounts::class)),
-            $responder,
-            $flow->session($tokens, $appTokens, $impersonation),
-        ), $responder);
+        $state = $this->loginState();
+        $controller = $this->answeringController($http, $this->mainProviders(), $state, $users);
 
         $start = Request::create('/api/v1/auth/keycloak/login');
         $authorize = $controller->login($start);
@@ -288,6 +272,28 @@ final class MainOidcProviderTest extends TestCase
             $response->getTargetUrl(),
             'A partner\'s failure names oidc_auth_failed; the main provider\'s answer stays as it was.',
         );
+    }
+
+    public function testTheNativeAppHearsThatTheProviderWasRemovedMidSignIn(): void
+    {
+        $http = $this->idp();
+        $users = $this->createMock(OidcUserService::class);
+        $users->expects(self::never())->method('findOrCreateFromClaims');
+        $state = $this->loginState();
+        $start = Request::create('/api/v1/auth/keycloak/login', 'GET', ['native' => '1']);
+        $authorize = $this->answeringController($http, $this->mainProviders(), $state, $users)->login($start);
+        self::assertInstanceOf(RedirectResponse::class, $authorize);
+        parse_str((string) parse_url($authorize->getTargetUrl(), PHP_URL_QUERY), $query);
+
+        // OIDC_DISCOVERY_URL was removed before the person came back.
+        $response = $this->answeringController($http, OidcProvidersFixture::none(), $state, $users)->callback(
+            Request::create('/api/v1/auth/keycloak/callback', 'GET', ['code' => 'auth-code', 'state' => $query['state'] ?? '']),
+        );
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertStringStartsWith('com.synaplan.app://oauth/callback?', $response->getTargetUrl());
+        self::assertStringContainsString('provider=keycloak', $response->getTargetUrl());
+        self::assertSame([], array_values(array_filter($this->sent, static fn (array $sent): bool => 'POST' === $sent['method'])), 'No code exchange.');
     }
 
     public function testANewAccountKeepsTodaysShape(): void
@@ -428,6 +434,33 @@ final class MainOidcProviderTest extends TestCase
         }
 
         return $values;
+    }
+
+    private function mainProviders(): OidcProviders
+    {
+        return OidcProvidersFixture::main(self::MAIN_ISSUER, self::MAIN_CLIENT_ID, self::MAIN_CLIENT_SECRET, '', self::MAIN_SCOPES);
+    }
+
+    /**
+     * The main controller with the real responder, so its answers can be
+     * read, and a token validator that accepts nothing.
+     */
+    private function answeringController(MockHttpClient $http, OidcProviders $providers, OidcLoginState $state, OidcUserService $users): KeycloakAuthController
+    {
+        $invalid = $this->createStub(JwtValidator::class);
+        $invalid->method('validateToken')->willReturn(null);
+        $tokens = $this->mainTokenService($http, $invalid);
+        $appTokens = $this->createStub(TokenService::class);
+        $impersonation = $this->createStub(ImpersonationService::class);
+        $responder = new OAuthLoginResponder($appTokens, $impersonation, $this->createStub(NativeAuthHandoffService::class), self::FRONTEND_URL, 'com.synaplan.app');
+        $flow = new OidcFlowFixture($http, $providers, $state, self::APP_URL, self::FRONTEND_URL);
+
+        return $flow->keycloakController($flow->signIn(
+            $tokens,
+            new OidcSignInAccounts($users, $this->createStub(OidcPartnerAccounts::class)),
+            $responder,
+            $flow->session($tokens, $appTokens, $impersonation),
+        ), $responder);
     }
 
     private function loginState(): OidcLoginState
