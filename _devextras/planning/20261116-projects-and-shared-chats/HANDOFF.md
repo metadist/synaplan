@@ -1,10 +1,10 @@
 # HANDOFF — Projects and shared chats
 
-**Last updated 2026-12-17. Section 0 is the current state and wins over
-everything below it; inside it, "Update 2026-12-17" wins, then "Update
-2026-12-16", then "Update 2026-12-14", then "Update 2026-12-11", then
-"Update 2026-12-10". On 2026-12-17 Projects R2 started with PJ29 part 1
-(#3840); the next step is PJ29 part 2.**
+**Last updated 2026-12-18. Section 0 is the current state and wins over
+everything below it; inside it, "Update 2026-12-18" wins, then "Update
+2026-12-17", then "Update 2026-12-16", then "Update 2026-12-14", then
+"Update 2026-12-11", then "Update 2026-12-10". On 2026-12-18 PJ29 was
+finished (#3924); the next step is PJ31.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -35,6 +35,127 @@ zweiter Durchgang). Danach
 This section is newer than everything below and wins where they differ. It
 is in English because text that leaves the chat is English from now on
 (owner's rule); the older sections stay as they are.
+
+### Update 2026-12-18 — where the track stands, read this first
+
+Written for an agent without the chat. It wins over everything else in
+this file where they differ.
+
+**Done and merged since the update of 2026-12-17**
+
+- **PJ29 is done**, in 22 parts (#3840, #3842, #3865, #3867, #3871,
+  #3873, #3874, #3875, #3884, #3885, #3888, #3889, #3891, #3895, #3896,
+  #3899, #3900, #3912, #3916, #3918, #3921, #3924). `views/ChatView.vue`
+  went from 4,462 to 155 lines and left
+  `frontend/tests/unit/architecture/sizeRatchetBaseline.json`. No visible
+  change. `STATUS.md` lists what each part moved.
+- **What the chat is made of now:**
+  - `components/chat/ChatArea.vue` is the chat of the active chat: the
+    messages, the composer, the dialogs and the turns. It is the piece
+    PJ32 embeds.
+  - Inside it: `ChatTranscript.vue` (messages or the empty state),
+    `ChatComposerDock.vue` (banners, files, preview, composer),
+    `ChatDialogs.vue` (limit and sign-up gates, memory dialogs, answer
+    feedback, report), `useChatTurnEngine` (send, stream, run, ask again,
+    stop, continue), `useChatAnswerActions` (approvals, memories,
+    feedback, report, media jobs).
+  - `ChatView.vue` keeps the page: `MainLayout`, its start
+    (`useChatBoot`), the `?chat=` / `?message=` links
+    (`useChatQueryLinks`), the app's window events, the native shortcuts,
+    the composer and Smart Search handoffs, and its own chrome.
+- **Bugs fixed on the way** (found while walking the parts):
+  - A guest could chat past the trial limit by stopping every answer:
+    the message was counted only after a completed answer. The count now
+    happens when the turn is accepted (#3842, `StreamGuestTrial`).
+    Security fix.
+  - Stop during an image or video run showed nothing for seconds and the
+    picture still landed. Now "Stopping…" shows at once and the run's
+    media jobs are cancelled, at the provider too (#3859).
+  - The hidden "continue" request showed up as a user message after a
+    reload (#3903); a continued answer is stopped on the server and its
+    request stays hidden for guests, shared chats and search too (#3905,
+    by another session). Both rules hold together: status
+    `Message::STATUS_HIDDEN` and `isContinuationRequest()`.
+  - The report dialog closes with Escape and keeps focus inside (#3877).
+
+**What the owner decided on 2026-12-18**
+
+- **PJ29 stayed open for `ChatArea.vue`.** The agent had proposed to drop it once
+  `ChatView.vue` was under 800 lines; the owner kept it because PJ32
+  embeds one chat instead of building a second one.
+- **Merges:** the owner merged several PRs with `gh pr merge --admin
+  --squash` on their own word, also without waiting for the review. That
+  word covers only the PRs it names. Without it, the AGENTS.md loop
+  applies: Copilot review of the head and `All Checks Passed` green.
+
+**How PJ32 embeds `ChatArea.vue`** (read before PJ32)
+
+- Props: `loads` (`useChatHistoryLoads()`) and `pinned`
+  (`usePinnedAssistantThread()`); the page owns both and hands them in.
+  Emits `sent`. Slots `chrome` and `above-composer`, both with
+  `{ blocked }` (true while the provider setup replaces the composer).
+  `inheritAttrs: false`; the host's class and test id go on the root
+  (`data-testid="section-chat-area"`; the chat page sets `page-chat`).
+- `defineExpose`: `input`, `scrollToBottom`, `resumeRun`, `focusMessage`,
+  `onMessageReference`, `openFeatureGate`, `remindAboutUpgrade`,
+  `onOpenMemory`, `retryConversationAccess`. The chat page calls them
+  from its window events and its start.
+- **It shows the chats store's active chat** (`chats.activeChatId`), not a
+  chat passed in. Two areas on one screen would show the same chat. The
+  project page selects its main chat (§0 #93) through the store, or PJ32
+  adds a `chatId` prop first: decide this at the start of PJ32.
+- Its start (`useChatBoot`) and the URL links stay in `ChatView.vue`. A
+  project page needs its own start: load the project's chats, pick the
+  main chat, then `resumeRun`.
+
+**Next, in this order**
+
+1. **PJ31** (brief in `04_sprints.md`): the board fills itself from the
+   chat. Tests first with the corpus in `backend/tests/Eval/ProjectBoard/`
+   (G14–G17, G20, G23). Behind `PROJECTS.BOARD_ENABLED` (off). Read the
+   "2026-11-29" note of the brief: items only, PJ21 is not built,
+   personal memory untouched.
+2. **PJ32**: the project page with `ChatArea.vue` beside the board
+   (`mockups/project-page.html`, R2 tabs of `06_release_plan.md` §4).
+3. Then PJ33, PJ22, PJ42, PJ43, PJ34, and PJ55 turns the board flag on.
+4. **Small fix, not done yet:** in incognito the files bar still shows the
+   previous chat's files (`composables/useConversationFiles.ts` does not
+   know incognito). Found on main during the PJ29 walk; older than PJ29.
+5. Still waiting for the owner, unchanged from 2026-12-17: the rollout and
+   `LOOP_ENABLED=admins`, PJ79 part 3, `sabre/vobject` and the R2 columns.
+
+**What the next agent must watch**
+
+- **Type-check like CI:** `vue-tsc -b --noEmit` (the `check:types`
+  script), not `vue-tsc -p tsconfig.app.json`. The narrower run missed
+  TS4023 twice: a component that exposes another component's instance
+  leaks that component's private `Props`. Expose a named type instead
+  (`components/chat/composerHandle.ts`).
+- **Stacked PRs and squash merges:** each merge of a lower part makes the
+  next branch conflict. Merge `origin/main` into the branch (never rebase,
+  never force-push), take the newer part's side of a moved file only
+  after `git diff --quiet <base> origin/main -- <file>` shows main did
+  not change it since, and keep both sides in `STATUS.md`.
+- **Other sessions push to the same branches** (on 2026-12-18 to parts 21
+  and 22, and a branch was checked out in another worktree). Fetch and
+  read the branch log before a commit; `gh pr view N --json state` before
+  a push. A branch checked out elsewhere: merge in a temporary detached
+  worktree and push `HEAD:<branch>`.
+- **A red CI run shows many cancelled jobs** (`scripts/ci-cancel-on-failure.sh`).
+  Find the one failed step through
+  `gh api repos/metadist/synaplan/actions/runs/<run>/jobs`.
+- **Walk every change in the browser** before the PR (the owner insists).
+  For audio, give the owner the sentence and wait; never play sound
+  alone.
+- **Composables as props:** pass the return object, destructure its refs
+  in the child; a `reactive()` wrapper unwraps refs in the template only.
+
+**Not checked**
+
+- `main`'s CI after the merge of #3924 (`3435daf56`). The merge commits of
+  #3921 and #3924 were merged without a new CI run on the merged head;
+  look at `main` first.
+- The incognito files bar fix above.
 
 ### Update 2026-12-17 — where the track stands, read this first
 
