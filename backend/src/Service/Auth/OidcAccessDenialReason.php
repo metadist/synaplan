@@ -17,4 +17,8 @@ enum OidcAccessDenialReason: string
     case OpaqueToken = 'opaque_token';
     case ProvisioningDisabled = 'provisioning_disabled';
     case EmailNotVerified = 'email_not_verified';
+    /** A sign-in partner's person whose email or subject another account already has. */
+    case EmailInUse = 'email_in_use';
+    /** A new account through a sign-in partner while the operator paused sign-up. */
+    case SignupPaused = 'signup_paused';
 }

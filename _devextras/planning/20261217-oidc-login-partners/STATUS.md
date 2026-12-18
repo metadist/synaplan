@@ -12,7 +12,7 @@ OP7).
 | ---- | ----- | ----- |
 | OP0 | backend-only (tests only) | in review |
 | OP1 | backend-only | in review, builds on OP0 |
-| OP2 | backend-only | not started — needs OP1, D3, D9 |
+| OP2 | backend-only | in review, builds on OP1 |
 | OP3 | backend-only | not started — needs OP2, D2, D5, D6, D7 |
 | OP4 | no-app-impact | not started — needs OP3, D10 (Docker and CI configuration: ask first) |
 | OP5 | backend-only, ota-candidate | not started — needs OP3, D4 |
@@ -57,3 +57,23 @@ the registry instead of the `OIDC_*` strings. The main provider exists
 whenever `OIDC_DISCOVERY_URL` is set, also without a client id, so an
 install that only accepts its paired cloud's `Bearer` tokens keeps working.
 No partner source is wired yet. The OP0 pins pass unchanged.
+
+2026-12-18: OP2. One identity policy per issuer. A partner's account is
+marked (`oidc_partner` in its details, origin `partner` with the slug) and
+keeps no `oidc_sub`, `oidc_email` or `oidc_username`.
+`Service/Auth/OidcSessionAccounts` finds the account of a session token:
+for a partner only through `BEXTERNALIDENTITIES` (`oidc:<issuer>` plus the
+subject) and only if the account is that partner's; for the main provider
+the old order (`oidc_sub`, email, user name), skipping partner accounts.
+`OidcUserService` refuses a main sign-in onto a partner account and its
+subject lookup skips them. `Service/Auth/OidcPartnerAccounts` is the
+partner's sign-in door (D3): issuer and subject only, an email that any
+account has refuses with the generic answer, roles are not read, an
+address is verified only with `email_verified` true and is a placeholder
+under `oidc.invalid` without a usable email, a new account needs the
+partner's provisioning and no `SIGNUP_PAUSED`, groups come only from the
+partner's `groupsClaim` (`DirectoryGroupSync::syncPartner`). The main
+provider's access policy stays the main provider's. OP1 also learned that
+a partner's issuer must match its document exactly and may not be the
+issuer the main provider's document names. Nothing calls the partner door
+yet; OP3 wires it.

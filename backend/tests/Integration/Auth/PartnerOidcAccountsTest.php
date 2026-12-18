@@ -1,0 +1,293 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Auth;
+
+use App\Entity\User;
+use App\Model\AccountOrigin;
+use App\Repository\ExternalIdentityRepository;
+use App\Repository\UserRepository;
+use App\Service\Auth\OidcAccessDenialReason;
+use App\Service\Auth\OidcAccessDeniedException;
+use App\Service\Auth\OidcPartnerAccounts;
+use App\Service\Auth\OidcSessionAccounts;
+use App\Service\Auth\Provider\OidcProvider;
+use App\Service\Auth\SignupPauseSwitch;
+use App\Service\Iam\DirectoryGroupSync;
+use App\Service\Iam\UserLifecycleService;
+use App\Service\ModelConfigService;
+use App\Service\OidcUserService;
+use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Log\NullLogger;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Security\Core\Exception\CustomUserMessageAuthenticationException;
+
+/**
+ * A sign-in partner's people, against the database: the partner's issuer
+ * and the subject are the account, nothing else reaches it, and the main
+ * provider never reaches a partner's account.
+ */
+final class PartnerOidcAccountsTest extends KernelTestCase
+{
+    private const MAIN = 'https://login.example.test/realms/synaplan';
+    private const ACME = 'https://login.acme.example/realms/main';
+    private const BETA = 'https://login.beta.example/realms/main';
+
+    private EntityManagerInterface $em;
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        $this->em = self::getContainer()->get(EntityManagerInterface::class);
+    }
+
+    public function testTheSameIssuerAndSubjectSignInToTheSameAccount(): void
+    {
+        $claims = $this->claims('same');
+
+        $first = $this->accounts()->signIn($this->acme(), $claims);
+        $again = $this->accounts()->signIn($this->acme(), $claims);
+
+        self::assertSame($first->getId(), $again->getId());
+        self::assertSame($first->getId(), $this->identities()->findOneByTriple('oidc:'.self::ACME, '', $claims['sub'])?->getUserId());
+        self::assertSame($first->getId(), $this->sessions()->find($this->acme(), ['sub' => $claims['sub']])?->getId());
+    }
+
+    public function testANewPartnerAccountIsMarkedAndKeepsNoMainProviderDetails(): void
+    {
+        $claims = $this->claims('shape') + ['given_name' => 'Alice', 'family_name' => 'Partner'];
+
+        $id = $this->accounts()->signIn($this->acme(), $claims)->getId();
+        $this->em->clear();
+        $user = $this->users()->find($id);
+
+        self::assertInstanceOf(User::class, $user);
+        self::assertSame($claims['email'], $user->getMail());
+        self::assertTrue($user->isEmailVerified());
+        self::assertSame('keycloak', $user->getProviderId());
+        self::assertTrue($user->isManagedExternally());
+        self::assertSame(AccountOrigin::Partner, $user->getOrigin());
+        self::assertSame('acme', $user->getOriginRef());
+        self::assertSame('acme', $user->getOidcPartner());
+        $details = $user->getUserDetails();
+        self::assertSame('Alice', $details['first_name'] ?? null);
+        self::assertArrayNotHasKey('oidc_sub', $details);
+        self::assertArrayNotHasKey('oidc_email', $details);
+        self::assertArrayNotHasKey('oidc_username', $details);
+    }
+
+    public function testAnotherIssuerWithTheSameSubjectNeverReachesTheAccount(): void
+    {
+        $claims = $this->claims('shared-sub');
+        $acmeAccount = $this->accounts()->signIn($this->acme(), $claims);
+
+        self::assertNull($this->sessions()->find($this->beta(), ['sub' => $claims['sub']]));
+
+        $betaAccount = $this->accounts()->signIn($this->beta(), ['email' => 'beta-'.$claims['email']] + $claims);
+        self::assertNotSame($acmeAccount->getId(), $betaAccount->getId());
+        self::assertSame('beta', $betaAccount->getOidcPartner());
+    }
+
+    public function testAnEmailThatAnotherAccountHasRefusesTheSignInAndCreatesNothing(): void
+    {
+        $claims = $this->claims('taken');
+        $local = self::getContainer()->get(UserLifecycleService::class)->createUser($claims['email']);
+        $details = $local->getUserDetails();
+
+        $this->assertRefused(OidcAccessDenialReason::EmailInUse, fn () => $this->accounts()->signIn($this->acme(), $claims));
+
+        self::assertNull($this->identities()->findOneByTriple('oidc:'.self::ACME, '', $claims['sub']));
+        self::assertCount(1, $this->users()->findBy(['mail' => $claims['email']]));
+        $this->em->clear();
+        self::assertSame($details, $this->users()->find($local->getId())?->getUserDetails());
+    }
+
+    public function testAnEmailThatAnotherPartnerHasRefusesTheSignIn(): void
+    {
+        $claims = $this->claims('two-partners');
+        $this->accounts()->signIn($this->acme(), $claims);
+
+        $this->assertRefused(
+            OidcAccessDenialReason::EmailInUse,
+            fn () => $this->accounts()->signIn($this->beta(), ['sub' => 'beta-'.$claims['sub']] + $claims),
+        );
+    }
+
+    public function testAPartnersAdministratorRoleNeverMakesAnAdmin(): void
+    {
+        $user = $this->accounts()->signIn($this->acme(), $this->claims('admin') + [
+            'roles' => ['admin', 'administrator'],
+            'realm_access' => ['roles' => ['admin', 'administrator']],
+            'resource_access' => ['synaplan' => ['roles' => ['admin']]],
+        ]);
+
+        self::assertNotSame('ADMIN', $user->getUserLevel());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, bool, bool}>
+     */
+    public static function addresses(): iterable
+    {
+        yield 'verified' => [['email_verified' => true], true, true];
+        yield 'verified as text' => [['email_verified' => 'true'], true, true];
+        yield 'not stated' => [[], true, false];
+        yield 'not verified' => [['email_verified' => false], false, false];
+        yield 'no email' => [['email' => null], false, false];
+        yield 'not an address' => [['email' => 'not-an-address'], false, false];
+    }
+
+    /**
+     * @param array<string, mixed> $override
+     */
+    #[DataProvider('addresses')]
+    public function testEmailVerifiedDecidesTheAddress(array $override, bool $keepsTheEmail, bool $verified): void
+    {
+        $claims = $this->claims('address');
+        unset($claims['email_verified']);
+        $claims = array_filter($override + $claims, static fn (mixed $value): bool => null !== $value);
+
+        $user = $this->accounts()->signIn($this->acme(), $claims);
+
+        $placeholder = sprintf('p-acme-%s@%s', substr(hash('sha256', $claims['sub']), 0, 16), OidcPartnerAccounts::PLACEHOLDER_DOMAIN);
+        self::assertSame($keepsTheEmail ? $claims['email'] : $placeholder, $user->getMail());
+        self::assertSame($verified, $user->isEmailVerified());
+    }
+
+    public function testWithoutProvisioningOnlyAnExistingAccountSignsIn(): void
+    {
+        $existing = $this->accounts()->signIn($this->acme(), $existingClaims = $this->claims('provisioned'));
+        $closed = $this->acme(provisioning: false);
+
+        self::assertSame($existing->getId(), $this->accounts()->signIn($closed, $existingClaims)->getId());
+
+        $newcomer = $this->claims('newcomer');
+        $this->assertRefused(OidcAccessDenialReason::ProvisioningDisabled, fn () => $this->accounts()->signIn($closed, $newcomer));
+        self::assertNull($this->identities()->findOneByTriple('oidc:'.self::ACME, '', $newcomer['sub']));
+        self::assertNull($this->users()->findOneBy(['mail' => $newcomer['email']]));
+    }
+
+    public function testWhileSignUpIsPausedOnlyAnExistingAccountSignsIn(): void
+    {
+        $existing = $this->accounts()->signIn($this->acme(), $existingClaims = $this->claims('before-pause'));
+        $paused = $this->accounts(signupPaused: true);
+
+        self::assertSame($existing->getId(), $paused->signIn($this->acme(), $existingClaims)->getId());
+
+        $newcomer = $this->claims('during-pause');
+        $this->assertRefused(OidcAccessDenialReason::SignupPaused, fn () => $paused->signIn($this->acme(), $newcomer));
+        self::assertNull($this->users()->findOneBy(['mail' => $newcomer['email']]));
+    }
+
+    public function testTheMainProviderNeverReachesAPartnerAccount(): void
+    {
+        $claims = $this->claims('main-reach');
+        $this->accounts()->signIn($this->acme(), $claims);
+        $main = OidcProvider::main(self::MAIN, 'synaplan-app', '', '', 'openid', 'Enterprise SSO');
+
+        self::assertNull($this->sessions()->find($main, ['sub' => $claims['sub']]));
+        self::assertNull($this->sessions()->find($main, ['email' => $claims['email']]));
+        self::assertNull($this->sessions()->find($main, ['preferred_username' => $claims['email']]));
+
+        $this->expectException(CustomUserMessageAuthenticationException::class);
+        self::getContainer()->get(OidcUserService::class)->findOrCreateFromClaims([
+            'iss' => self::MAIN,
+            'sub' => 'main-'.$claims['sub'],
+            'email' => $claims['email'],
+            'email_verified' => true,
+        ]);
+    }
+
+    public function testASubjectLinkedToAnAccountThePartnerDoesNotManageIsRefused(): void
+    {
+        // The partner's issuer was once this install's main provider.
+        $claims = $this->claims('adopt');
+        $before = self::getContainer()->get(OidcUserService::class)->findOrCreateFromClaims(['iss' => self::ACME] + $claims);
+
+        self::assertNull($this->sessions()->find($this->acme(), ['sub' => $claims['sub']]));
+        $this->assertRefused(OidcAccessDenialReason::EmailInUse, fn () => $this->accounts()->signIn($this->acme(), $claims));
+
+        $this->em->clear();
+        self::assertNull($this->users()->find($before->getId())?->getOidcPartner());
+    }
+
+    public function testAClosedAccountIsReturnedUntouchedForTheSignInRule(): void
+    {
+        $claims = $this->claims('closed');
+        $user = $this->accounts()->signIn($this->acme(), $claims);
+        $user->setAccountStatus(User::ACCOUNT_STATUS_SUSPENDED);
+        $this->em->flush();
+        $lastLogin = $user->getUserDetails()['oidc_last_login'] ?? null;
+
+        $again = $this->accounts()->signIn($this->acme(), ['given_name' => 'Changed'] + $claims);
+
+        self::assertSame($user->getId(), $again->getId());
+        self::assertFalse($again->canSignIn());
+        self::assertSame($lastLogin, $again->getUserDetails()['oidc_last_login'] ?? null);
+        self::assertArrayNotHasKey('first_name', $again->getUserDetails());
+    }
+
+    private function accounts(bool $signupPaused = false): OidcPartnerAccounts
+    {
+        $container = self::getContainer();
+        $pause = $this->createStub(SignupPauseSwitch::class);
+        $pause->method('isPaused')->willReturn($signupPaused);
+
+        return new OidcPartnerAccounts(
+            $this->users(),
+            $this->em,
+            $this->identities(),
+            $container->get(ModelConfigService::class),
+            $container->get(DirectoryGroupSync::class),
+            $pause,
+            new NullLogger(),
+        );
+    }
+
+    private function sessions(): OidcSessionAccounts
+    {
+        return new OidcSessionAccounts($this->users(), $this->em->getConnection(), $this->identities(), new NullLogger());
+    }
+
+    private function acme(bool $provisioning = true): OidcProvider
+    {
+        return OidcProvider::partner('acme', 'ACME', self::ACME, 'synaplan', 'test-partner-acme-secret', provisioning: $provisioning);
+    }
+
+    private function beta(): OidcProvider
+    {
+        return OidcProvider::partner('beta', 'Beta', self::BETA, 'synaplan', 'test-partner-beta-secret');
+    }
+
+    /**
+     * @return array{sub: string, email: string, email_verified: bool}
+     */
+    private function claims(string $label): array
+    {
+        $unique = $label.'-'.bin2hex(random_bytes(5));
+
+        return ['sub' => 'sub-'.$unique, 'email' => $unique.'@partner.example.test', 'email_verified' => true];
+    }
+
+    private function assertRefused(OidcAccessDenialReason $reason, \Closure $signIn): void
+    {
+        try {
+            $signIn();
+            self::fail('The sign-in was not refused.');
+        } catch (OidcAccessDeniedException $e) {
+            self::assertSame($reason, $e->reason);
+        }
+    }
+
+    private function users(): UserRepository
+    {
+        return self::getContainer()->get(UserRepository::class);
+    }
+
+    private function identities(): ExternalIdentityRepository
+    {
+        return self::getContainer()->get(ExternalIdentityRepository::class);
+    }
+}

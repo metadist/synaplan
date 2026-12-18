@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Service;
 
+use App\Repository\ExternalIdentityRepository;
+use App\Repository\UserRepository;
 use App\Service\Auth\AuthCookieFactory;
 use App\Service\Auth\JwtValidator;
+use App\Service\Auth\OidcSessionAccounts;
 use App\Service\Auth\OidcTokenService;
 use App\Service\Auth\Provider\OidcDiscovery;
 use App\Tests\Support\OidcAccessPolicyFixture;
@@ -23,9 +26,12 @@ class OidcTokenServiceTest extends TestCase
     {
         return new OidcTokenService(
             $httpClient ?? $this->createMock(HttpClientInterface::class),
-            $this->createMock(\App\Repository\UserRepository::class),
-            $this->createMock(\Doctrine\ORM\EntityManagerInterface::class),
-            $this->createMock(Connection::class),
+            new OidcSessionAccounts(
+                $this->createMock(UserRepository::class),
+                $this->createMock(Connection::class),
+                $this->createStub(ExternalIdentityRepository::class),
+                new NullLogger(),
+            ),
             $this->createMock(LoggerInterface::class),
             $this->createMock(JwtValidator::class),
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
@@ -59,9 +65,12 @@ class OidcTokenServiceTest extends TestCase
 
         $service = new OidcTokenService(
             $httpClient,
-            $this->createMock(\App\Repository\UserRepository::class),
-            $this->createMock(\Doctrine\ORM\EntityManagerInterface::class),
-            $this->createMock(Connection::class),
+            new OidcSessionAccounts(
+                $this->createMock(UserRepository::class),
+                $this->createMock(Connection::class),
+                $this->createStub(ExternalIdentityRepository::class),
+                new NullLogger(),
+            ),
             $logger ?? $this->createMock(LoggerInterface::class),
             $jwtValidator,
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
@@ -227,9 +236,12 @@ class OidcTokenServiceTest extends TestCase
 
         $service = new OidcTokenService(
             $httpClient,
-            $this->createMock(\App\Repository\UserRepository::class),
-            $this->createMock(\Doctrine\ORM\EntityManagerInterface::class),
-            $this->createMock(Connection::class),
+            new OidcSessionAccounts(
+                $this->createMock(UserRepository::class),
+                $this->createMock(Connection::class),
+                $this->createStub(ExternalIdentityRepository::class),
+                new NullLogger(),
+            ),
             $logger,
             $this->createMock(JwtValidator::class),
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
@@ -260,9 +272,12 @@ class OidcTokenServiceTest extends TestCase
 
         $service = new OidcTokenService(
             $httpClient,
-            $this->createMock(\App\Repository\UserRepository::class),
-            $this->createMock(\Doctrine\ORM\EntityManagerInterface::class),
-            $this->createMock(Connection::class),
+            new OidcSessionAccounts(
+                $this->createMock(UserRepository::class),
+                $this->createMock(Connection::class),
+                $this->createStub(ExternalIdentityRepository::class),
+                new NullLogger(),
+            ),
             $logger,
             $this->createMock(JwtValidator::class),
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
@@ -337,9 +352,12 @@ class OidcTokenServiceTest extends TestCase
 
         $service = new OidcTokenService(
             $httpClient,
-            $this->createMock(\App\Repository\UserRepository::class),
-            $this->createMock(\Doctrine\ORM\EntityManagerInterface::class),
-            $this->createMock(Connection::class),
+            new OidcSessionAccounts(
+                $this->createMock(UserRepository::class),
+                $this->createMock(Connection::class),
+                $this->createStub(ExternalIdentityRepository::class),
+                new NullLogger(),
+            ),
             $logger,
             $this->createMock(JwtValidator::class),
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
@@ -436,9 +454,12 @@ class OidcTokenServiceTest extends TestCase
 
         $service = new OidcTokenService(
             $httpClient,
-            $this->createMock(\App\Repository\UserRepository::class),
-            $this->createMock(\Doctrine\ORM\EntityManagerInterface::class),
-            $this->createMock(Connection::class),
+            new OidcSessionAccounts(
+                $this->createMock(UserRepository::class),
+                $this->createMock(Connection::class),
+                $this->createStub(ExternalIdentityRepository::class),
+                new NullLogger(),
+            ),
             $logger,
             $this->createMock(JwtValidator::class),
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
@@ -472,9 +493,12 @@ class OidcTokenServiceTest extends TestCase
 
         $service = new OidcTokenService(
             $httpClient,
-            $this->createMock(\App\Repository\UserRepository::class),
-            $this->createMock(\Doctrine\ORM\EntityManagerInterface::class),
-            $this->createMock(Connection::class),
+            new OidcSessionAccounts(
+                $this->createMock(UserRepository::class),
+                $this->createMock(Connection::class),
+                $this->createStub(ExternalIdentityRepository::class),
+                new NullLogger(),
+            ),
             $logger,
             $this->createMock(JwtValidator::class),
             new AuthCookieFactory('test', 'https://synaplan.example.com'),

@@ -3,13 +3,10 @@
 namespace App\Service\Auth;
 
 use App\Entity\User;
-use App\Repository\UserRepository;
 use App\Service\Auth\Provider\OidcDiscovery;
 use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Auth\Provider\OidcProviders;
 use App\Service\PlatformLink\PlatformBearerAttribution;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
@@ -38,9 +35,7 @@ final class OidcTokenService
 
     public function __construct(
         private HttpClientInterface $httpClient,
-        private UserRepository $userRepository,
-        private EntityManagerInterface $em,
-        private Connection $connection,
+        private OidcSessionAccounts $accounts,
         private LoggerInterface $logger,
         private JwtValidator $jwtValidator,
         private AuthCookieFactory $authCookieFactory,
@@ -237,7 +232,10 @@ final class OidcTokenService
             // A policy refusal must not look like an expired token: callers
             // fall back to the internal app token on null, which would keep a
             // person signed in after their organization or role was revoked.
-            $this->accessPolicy->assertAllowed($claims, 'session');
+            // The policy is the main provider's; partners have none.
+            if ($oidc->isMain()) {
+                $this->accessPolicy->assertAllowed($claims, 'session');
+            }
 
             // A cloud's token is limited on the bearer path. Presented as the
             // session cookie it would be a full session, so it is refused here.
@@ -363,8 +361,11 @@ final class OidcTokenService
      */
     public function resolveLoginClaims(string $accessToken, string $provider = 'keycloak'): ?array
     {
+        $isMain = OidcProvider::MAIN_KEY === $provider;
         if (!self::looksLikeJwt($accessToken)) {
-            $this->accessPolicy->assertOpaqueTokenAllowed('login');
+            if ($isMain) {
+                $this->accessPolicy->assertOpaqueTokenAllowed('login');
+            }
 
             $this->logger->debug('OIDC login: opaque access token, resolving via userinfo', [
                 'provider' => $provider,
@@ -384,7 +385,9 @@ final class OidcTokenService
             return null;
         }
 
-        $this->accessPolicy->assertAllowed($claims, 'login');
+        if ($isMain) {
+            $this->accessPolicy->assertAllowed($claims, 'login');
+        }
 
         // Which profile claims reach the access token depends on the client's
         // protocol mappers, and provisioning needs at least one identifier
@@ -463,16 +466,18 @@ final class OidcTokenService
     }
 
     /**
-     * Get user from OIDC token (validates and returns user).
-     */
-    /**
+     * The account an OIDC session token belongs to, validated against the
+     * provider its key names. A partner's token opens only that partner's
+     * accounts ({@see OidcSessionAccounts}).
+     *
      * @throws OidcAccessDeniedException when the token is valid but the instance policy refuses it
      */
     public function getUserFromOidcToken(string $accessToken, string $provider = 'keycloak'): ?User
     {
         $userInfo = $this->validateOidcToken($accessToken, $provider);
+        $oidc = $this->providers->get($provider);
 
-        if (!$userInfo) {
+        if (!$userInfo || null === $oidc) {
             $this->logger->warning('OIDC token validation returned no user info', [
                 'provider' => $provider,
             ]);
@@ -480,42 +485,7 @@ final class OidcTokenService
             return null;
         }
 
-        // Try to find user by OIDC sub (if present in token)
-        $sub = $userInfo['sub'] ?? null;
-        if ($sub) {
-            $sql = "SELECT BID FROM BUSER WHERE JSON_UNQUOTE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_sub')) = :sub LIMIT 1";
-
-            try {
-                $stmt = $this->connection->prepare($sql);
-                $stmt->bindValue('sub', $sub);
-                $result = $stmt->executeQuery();
-                $row = $result->fetchAssociative();
-
-                if ($row && isset($row['BID'])) {
-                    return $this->userRepository->find($row['BID']);
-                }
-            } catch (\Exception $e) {
-                $this->logger->debug('OIDC sub lookup failed, falling back to email', [
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
-
-        // Fallback: Try by email (Keycloak access tokens may not have 'sub' but have 'email')
-        if (isset($userInfo['email'])) {
-            return $this->userRepository->findOneBy(['mail' => $userInfo['email']]);
-        }
-
-        // Fallback: Try by preferred_username
-        if (isset($userInfo['preferred_username'])) {
-            return $this->userRepository->findOneBy(['mail' => $userInfo['preferred_username']]);
-        }
-
-        $this->logger->warning('OIDC token has no sub, email, or username to identify user', [
-            'provider' => $provider,
-        ]);
-
-        return null;
+        return $this->accounts->find($oidc, $userInfo);
     }
 
     /**

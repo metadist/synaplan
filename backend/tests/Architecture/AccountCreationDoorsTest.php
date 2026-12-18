@@ -5,16 +5,19 @@ declare(strict_types=1);
 namespace App\Tests\Architecture;
 
 use App\Model\AccountOrigin;
+use App\Service\Auth\OidcPartnerAccounts;
 use App\Service\Auth\RegistrationConfig;
 use App\Service\OidcUserService;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
  * Every `new User()` in src/ is a known door.
  *
  * Self-sign-up goes through UserLifecycleService. Directory provisioning,
- * channel identities, fixtures and the login timing dummy stay listed here
- * and do not read REGISTRATION_ENABLED. An unlisted file fails.
+ * a sign-in partner's people, channel identities, fixtures and the login
+ * timing dummy stay listed here and do not read REGISTRATION_ENABLED. An
+ * unlisted file fails.
  */
 final class AccountCreationDoorsTest extends TestCase
 {
@@ -23,6 +26,7 @@ final class AccountCreationDoorsTest extends TestCase
         'src/Command/SeedSystemAgentsCommand.php' => 'operator',
         'src/Controller/AuthController.php' => 'timing-dummy',
         'src/DataFixtures/UserFixtures.php' => 'operator',
+        'src/Service/Auth/OidcPartnerAccounts.php' => 'partner',
         'src/Service/Chat/GuestSessionService.php' => 'channel',
         'src/Service/Email/EmailChatService.php' => 'channel',
         'src/Service/Iam/UserLifecycleService.php' => 'self-signup',
@@ -86,9 +90,13 @@ final class AccountCreationDoorsTest extends TestCase
         self::assertArrayHasKey('src/Service/Admin/AdminPeopleAccountService.php', $doors);
     }
 
-    public function testDirectoryProvisioningDoesNotReadTheRegistrationSwitch(): void
+    /**
+     * @param class-string $door
+     */
+    #[DataProvider('directoryDoors')]
+    public function testDirectoryProvisioningDoesNotReadTheRegistrationSwitch(string $door): void
     {
-        $constructor = (new \ReflectionClass(OidcUserService::class))->getConstructor();
+        $constructor = (new \ReflectionClass($door))->getConstructor();
         self::assertNotNull($constructor);
         $types = array_map(
             static fn (\ReflectionParameter $parameter): ?string => $parameter->getType() instanceof \ReflectionNamedType ? $parameter->getType()->getName() : null,
@@ -96,5 +104,14 @@ final class AccountCreationDoorsTest extends TestCase
         );
 
         self::assertNotContains(RegistrationConfig::class, $types);
+    }
+
+    /**
+     * @return iterable<string, array{class-string}>
+     */
+    public static function directoryDoors(): iterable
+    {
+        yield 'main provider' => [OidcUserService::class];
+        yield 'sign-in partner' => [OidcPartnerAccounts::class];
     }
 }
