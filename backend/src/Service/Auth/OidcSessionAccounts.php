@@ -52,8 +52,14 @@ final readonly class OidcSessionAccounts
             return null;
         }
 
-        $identity = $this->identities->findOneByTriple('oidc:'.$partner->client->issuer, '', $sub);
-        $user = null === $identity ? null : $this->users->find($identity->getUserId());
+        $source = 'oidc:'.$partner->client->issuer;
+        $identity = $this->identities->findOneByTriple($source, '', $sub);
+        // The identity key ignores case: a row that differs from the token
+        // in any byte belongs to another subject.
+        if (null === $identity || $source !== $identity->getSource() || $sub !== $identity->getExternalId()) {
+            return null;
+        }
+        $user = $this->users->find($identity->getUserId());
 
         return $user instanceof User && $partner->slug === $user->getOidcPartner() ? $user : null;
     }

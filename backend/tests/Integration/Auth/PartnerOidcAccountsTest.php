@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Auth;
 
+use App\Entity\ExternalIdentity;
 use App\Entity\User;
 use App\Model\AccountOrigin;
 use App\Repository\ExternalIdentityRepository;
@@ -19,6 +20,7 @@ use App\Service\Iam\UserLifecycleService;
 use App\Service\ModelConfigService;
 use App\Service\OidcUserService;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -229,7 +231,90 @@ final class PartnerOidcAccountsTest extends KernelTestCase
         self::assertArrayNotHasKey('first_name', $again->getUserDetails());
     }
 
-    private function accounts(bool $signupPaused = false): OidcPartnerAccounts
+    public function testASubjectThatDiffersOnlyInCaseIsAnotherPerson(): void
+    {
+        $claims = $this->claims('Case');
+        $first = $this->accounts()->signIn($this->acme(), $claims);
+        $other = ['sub' => strtolower($claims['sub']), 'email' => 'lower-'.$claims['email'], 'email_verified' => true];
+        self::assertNotSame($claims['sub'], $other['sub']);
+
+        $this->assertRefused(OidcAccessDenialReason::SubjectCollision, fn () => $this->accounts()->signIn($this->acme(), $other));
+
+        self::assertNull($this->sessions()->find($this->acme(), ['sub' => $other['sub']]), 'The identity key ignores case; the lookup does not.');
+        self::assertSame($first->getId(), $this->sessions()->find($this->acme(), ['sub' => $claims['sub']])?->getId());
+        self::assertSame(0, $this->accountsWithMail($other['email']));
+    }
+
+    public function testALinkThatFailsLeavesNoAccount(): void
+    {
+        $claims = $this->claims('link-fails');
+        $failing = new class(self::getContainer()->get(ManagerRegistry::class)) extends ExternalIdentityRepository {
+            public function insertIfAbsent(int $userId, string $source, string $externalId, string $instanceId = '', ?int $apiKeyId = null, ?string $mode = null): ?ExternalIdentity
+            {
+                throw new \RuntimeException('The identity could not be written.');
+            }
+        };
+
+        try {
+            $this->accounts(identities: $failing)->signIn($this->acme(), $claims);
+            self::fail('The sign-in did not fail.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('The identity could not be written.', $e->getMessage());
+        }
+
+        self::assertSame(0, $this->accountsWithMail($claims['email']), 'Without its link the account would block every retry with its email.');
+        $this->em->clear();
+        self::assertNotNull($this->accounts()->signIn($this->acme(), $claims)->getId(), 'A retry makes the account.');
+    }
+
+    public function testTheSecondOfTwoFirstSignInsJoinsTheFirstAccount(): void
+    {
+        $claims = $this->claims('race');
+        $winner = $this->accounts()->signIn($this->acme(), $claims);
+        // The second sign-in looked before the first one linked the identity.
+        $late = new class(self::getContainer()->get(ManagerRegistry::class)) extends ExternalIdentityRepository {
+            private bool $looked = false;
+
+            public function findOneByTriple(string $source, string $instanceId, string $externalId): ?ExternalIdentity
+            {
+                if (!$this->looked) {
+                    $this->looked = true;
+
+                    return null;
+                }
+
+                return parent::findOneByTriple($source, $instanceId, $externalId);
+            }
+        };
+        $second = ['email' => 'second-'.$claims['email']] + $claims;
+
+        $joined = $this->accounts(identities: $late)->signIn($this->acme(), $second);
+
+        self::assertSame($winner->getId(), $joined->getId());
+        self::assertSame(0, $this->accountsWithMail($second['email']), 'The losing account is rolled back.');
+        self::assertSame($winner->getId(), $this->identities()->findOneByTriple('oidc:'.self::ACME, '', $claims['sub'])?->getUserId());
+    }
+
+    public function testAnEmailLongerThanTheMailColumnTakesThePlaceholder(): void
+    {
+        $long = str_repeat('a', 60).'@'.str_repeat('b', 60).'.'.str_repeat('c', 60).'.example';
+        $claims = ['email' => $long] + $this->claims('long');
+
+        $user = $this->accounts()->signIn($this->acme(), $claims);
+
+        self::assertStringEndsWith('@'.OidcPartnerAccounts::PLACEHOLDER_DOMAIN, $user->getMail());
+        self::assertFalse($user->isEmailVerified());
+    }
+
+    private function accountsWithMail(string $mail): int
+    {
+        $query = $this->em->getConnection()->prepare('SELECT COUNT(*) FROM BUSER WHERE BMAIL = :mail');
+        $query->bindValue('mail', $mail);
+
+        return (int) $query->executeQuery()->fetchOne();
+    }
+
+    private function accounts(bool $signupPaused = false, ?ExternalIdentityRepository $identities = null): OidcPartnerAccounts
     {
         $container = self::getContainer();
         $pause = $this->createStub(SignupPauseSwitch::class);
@@ -238,7 +323,7 @@ final class PartnerOidcAccountsTest extends KernelTestCase
         return new OidcPartnerAccounts(
             $this->users(),
             $this->em,
-            $this->identities(),
+            $identities ?? $this->identities(),
             $container->get(ModelConfigService::class),
             $container->get(DirectoryGroupSync::class),
             $pause,

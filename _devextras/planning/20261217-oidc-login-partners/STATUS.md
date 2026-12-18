@@ -76,4 +76,12 @@ partner's `groupsClaim` (`DirectoryGroupSync::syncPartner`). The main
 provider's access policy stays the main provider's. OP1 also learned that
 a partner's issuer must match its document exactly and may not be the
 issuer the main provider's document names. Nothing calls the partner door
-yet; OP3 wires it.
+yet; OP3 wires it. From the review: the identity and group keys of the
+database ignore case, so issuers are compared without case (two providers
+may not differ only in case), and a stored subject that differs from the
+token's in any byte is another person's (the sign-in is refused, the
+session finds nothing). A new partner account and its identity link are
+written in one transaction; of two first sign-ins of the same person the
+second joins the first's account. An email longer than `BMAIL` takes the
+placeholder. A byte-exact collation for `BEXTERNALIDENTITIES` and
+`BGROUPS` would be a schema change; it is not part of this step.

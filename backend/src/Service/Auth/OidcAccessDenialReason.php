@@ -21,4 +21,5 @@ enum OidcAccessDenialReason: string
     case EmailInUse = 'email_in_use';
     /** A new account through a sign-in partner while the operator paused sign-up. */
     case SignupPaused = 'signup_paused';
+    case SubjectCollision = 'subject_collision';
 }
