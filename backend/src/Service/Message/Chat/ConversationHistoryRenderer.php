@@ -130,7 +130,16 @@ final readonly class ConversationHistoryRenderer
      */
     public function replayedText(Message $msg): string
     {
-        $text = TurnContextBlock::escape($this->humanizeFileMarkers($msg->getText()));
+        return self::replay($msg);
+    }
+
+    /**
+     * {@see replayedText()} for a caller without the service, such as a
+     * step of a plan that answers inside the same conversation.
+     */
+    public static function replay(Message $msg): string
+    {
+        $text = TurnContextBlock::escape(GeneratedMediaTextRenderer::renderModel((string) $msg->getText()));
 
         return 'IN' === $msg->getDirection() ? $text : VisibleAnswer::withoutReasoning($text);
     }

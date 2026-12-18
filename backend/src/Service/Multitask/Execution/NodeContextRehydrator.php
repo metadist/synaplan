@@ -7,6 +7,8 @@ namespace App\Service\Multitask\Execution;
 use App\Entity\Message;
 use App\Entity\SavedTaskRun;
 use App\Repository\MessageRepository;
+use App\Service\Multitask\Execution\Runner\FileAnalysisRunner;
+use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\TaskPlanStore;
 
 /**
@@ -77,7 +79,7 @@ final readonly class NodeContextRehydrator
                         'type' => is_string($row['type'] ?? null) && '' !== $row['type'] ? $row['type'] : 'file',
                     ];
                 }
-                $context->setResult($nodeId, NodeResult::ok($text, $files));
+                $context->setResult($nodeId, NodeResult::ok($text, $files, $this->doneMetadata($row['capability'], $message)));
                 continue;
             }
             if ('running' === $status) {
@@ -103,5 +105,19 @@ final readonly class NodeContextRehydrator
         }
 
         return $context;
+    }
+
+    /**
+     * A file analysis that read the turn's uploads says so again, or a
+     * document step resumed after an approval attaches them a second time.
+     *
+     * @return array<string, mixed>
+     */
+    private function doneMetadata(string $capability, Message $message): array
+    {
+        $readUploads = Capability::FileAnalysis->value === $capability
+            && (!$message->getFiles()->isEmpty() || $message->getFile() > 0);
+
+        return $readUploads ? [FileAnalysisRunner::META_READ_UPLOADS => true] : [];
     }
 }
