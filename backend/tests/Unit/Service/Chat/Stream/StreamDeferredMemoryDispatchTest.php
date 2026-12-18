@@ -143,17 +143,50 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
         $this->briefFinisher($brief)->afterReply($this->turn(true), new Chat(), [], 'reply text');
     }
 
+    /**
+     * The summary dispatcher also queues the digest pass over the user's
+     * other chats. An incognito turn stores no message, so it queues neither,
+     * even when it names a chat.
+     */
+    public function testAnIncognitoTurnNeverQueuesTheSummaryOrDigestPass(): void
+    {
+        $summaries = $this->createMock(ConversationSummaryRefreshDispatcher::class);
+        $summaries->expects(self::never())->method('dispatch');
+
+        $this->summaryFinisher($summaries)->afterReply($this->turn(true), new Chat(), [], 'reply text');
+    }
+
+    public function testAStoredAnswerQueuesTheSummaryAndDigestPass(): void
+    {
+        $summaries = $this->createMock(ConversationSummaryRefreshDispatcher::class);
+        $summaries->expects(self::once())->method('dispatch');
+
+        $this->summaryFinisher($summaries)->afterReply($this->turn(false), new Chat(), [], 'reply text');
+    }
+
     private function briefFinisher(ProjectBriefDispatcher $brief): StreamTurnFinisher
     {
         return $this->finisher($this->createStub(MemoryExtractionDispatcher::class), $brief);
     }
 
-    private function finisher(MemoryExtractionDispatcher $memory, ProjectBriefDispatcher $brief): StreamTurnFinisher
+    private function summaryFinisher(ConversationSummaryRefreshDispatcher $summaries): StreamTurnFinisher
     {
+        return $this->finisher(
+            $this->createStub(MemoryExtractionDispatcher::class),
+            $this->createStub(ProjectBriefDispatcher::class),
+            $summaries,
+        );
+    }
+
+    private function finisher(
+        MemoryExtractionDispatcher $memory,
+        ProjectBriefDispatcher $brief,
+        ?ConversationSummaryRefreshDispatcher $summaries = null,
+    ): StreamTurnFinisher {
         return new StreamTurnFinisher(
             $this->createStub(EntityManagerInterface::class),
             $memory,
-            $this->createStub(ConversationSummaryRefreshDispatcher::class),
+            $summaries ?? $this->createStub(ConversationSummaryRefreshDispatcher::class),
             $this->createStub(MessageForwardingService::class),
             $this->createStub(ChatTitleService::class),
             $brief,
