@@ -242,4 +242,37 @@ final class OpenAIImageGenerationTest extends TestCase
 
         self::assertSame($expected, $this->sdk->requests()[0]['body']['size']);
     }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>, ?string}>
+     */
+    public static function editSizes(): iterable
+    {
+        yield 'nothing asked keeps the photo\'s orientation' => ['gpt-image-2.5-flare', [], null];
+        yield 'the default size without a ratio is no request' => ['gpt-image-2.5-flare', ['size' => '1024x1024'], null];
+        yield 'auto is the model\'s choice already' => ['gpt-image-2.5-flare', ['size' => 'auto'], null];
+        yield 'a ratio on a model with free sizes' => ['gpt-image-2.5-flare', ['size' => '880x1184', 'aspect_ratio' => '3:4'], '880x1184'];
+        yield 'a ratio on a model with fixed sizes' => ['gpt-image-1', ['size' => '880x1184', 'aspect_ratio' => '3:4'], '1024x1536'];
+        yield 'square' => ['gpt-image-1.5', ['size' => '1024x1024', 'aspect_ratio' => '1:1'], '1024x1024'];
+        yield 'a ratio that is not one' => ['gpt-image-2.5-flare', ['size' => '1024x1024', 'aspect_ratio' => 'wide'], null];
+    }
+
+    /**
+     * @param array<string, string> $options
+     */
+    #[DataProvider('editSizes')]
+    public function testAnEditGetsTheShapeThatWasAskedFor(string $model, array $options, ?string $expected): void
+    {
+        $photo = sys_get_temp_dir().'/openai-image-'.bin2hex(random_bytes(4)).'.png';
+        file_put_contents($photo, base64_decode(self::PIXEL));
+        $images = new OpenAIImageGeneration($this->api(httpResponses: [new MockResponse((string) json_encode(['output' => [['type' => 'image_generation_call', 'result' => self::PIXEL]]]))]), new NullLogger());
+
+        try {
+            $images->generateImage('Make it upright', ['model' => $model, 'images' => [$photo]] + $options);
+        } finally {
+            unlink($photo);
+        }
+
+        self::assertSame($expected, $this->http->requests()[0]['body']['tools'][0]['size'] ?? null);
+    }
 }

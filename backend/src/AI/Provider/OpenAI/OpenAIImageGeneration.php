@@ -350,8 +350,8 @@ final class OpenAIImageGeneration
                         'url' => 'data:image/png;base64,'.$output['result'],
                         'b64_json' => $output['result'],
                         'revised_prompt' => $output['revised_prompt'] ?? $prompt,
-                        // What the model rendered, e.g. 1536x1024: the edit
-                        // request leaves the size to the model.
+                        // What the model rendered, e.g. 1536x1024: an edit
+                        // without an asked shape leaves the size to the model.
                         'size' => is_string($output['size'] ?? null) ? $output['size'] : null,
                     ];
                 }
@@ -437,12 +437,13 @@ final class OpenAIImageGeneration
      * Responses API body for an edit of attached images. Pure: the caller
      * reads and encodes the images.
      *
-     * No `size` is sent, so the model keeps the orientation of the photo.
+     * `size` is sent only for a shape the caller asked for; without one the
+     * model keeps the orientation of the photo.
      * No `input_fidelity` either: gpt-image-2 and later always edit at high
      * input fidelity and must not get the key.
      *
      * @param list<string>         $imageDataUrls `data:` URLs of the attached images
-     * @param array<string, mixed> $options       quality
+     * @param array<string, mixed> $options       quality, size, aspect_ratio
      *
      * @return array{model: string, input: list<array<string, mixed>>, tools: list<array<string, mixed>>}
      */
@@ -460,6 +461,10 @@ final class OpenAIImageGeneration
         $quality = $this->gptImageQuality($model, $options['quality'] ?? null);
         if (null !== $quality) {
             $tool['quality'] = $quality;
+        }
+        $frame = ImageFrame::fromOptions($options);
+        if (null !== $frame && !$frame->auto) {
+            $tool['size'] = $this->gptImageSize($model, $options);
         }
 
         return [
