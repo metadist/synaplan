@@ -88,10 +88,11 @@ export function useMessageFocus(options: MessageFocusOptions) {
 
   /** `[Message:ID]` badges dispatch `open-message-reference` with the target. */
   function onReferenceEvent(event: Event): void {
-    const detail = (event as CustomEvent<{ messageId: number; chatId: number }>).detail
-    const chatId = detail?.chatId
-    const messageId = detail?.messageId
-    if (!chatId || chatId <= 0 || !messageId || messageId <= 0) return
+    const detail: unknown = (event as CustomEvent<unknown>).detail
+    if (typeof detail !== 'object' || detail === null) return
+    const { chatId, messageId } = detail as { chatId?: unknown; messageId?: unknown }
+    // The message id ends up in a CSS selector: take positive integers only.
+    if (!isPositiveId(chatId) || !isPositiveId(messageId)) return
     void enqueue({ chatId, messageId })
   }
 
@@ -113,6 +114,10 @@ export function useMessageFocus(options: MessageFocusOptions) {
   }
 
   return { enqueue, onReferenceEvent, current, yieldsBottomScroll, dispose }
+}
+
+function isPositiveId(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 }
 
 /** Waits for the history store to finish loading; `releaseAll` frees every waiter. */

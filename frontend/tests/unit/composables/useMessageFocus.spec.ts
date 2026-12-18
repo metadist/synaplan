@@ -70,7 +70,10 @@ describe('useMessageFocus', () => {
     incognito.active = false
     incognito.endSession.mockClear()
     info.mockClear()
-    openSourceMessage.mockClear()
+    openSourceMessage.mockReset()
+    openSourceMessage.mockImplementation(async (target, deps) => {
+      await deps.ensureChatReady(target.chatId)
+    })
   })
 
   it('switches to the chat and loads its history itself', async () => {
@@ -133,9 +136,6 @@ describe('useMessageFocus', () => {
 
     expect(openSourceMessage).toHaveBeenCalledTimes(1)
     expect(cancelled).toEqual([false])
-    openSourceMessage.mockImplementation(async (target, deps) => {
-      await deps.ensureChatReady(target.chatId)
-    })
   })
 
   it('keeps a chat load from pulling the view to the bottom over a focus', async () => {
@@ -163,13 +163,16 @@ describe('useMessageFocus', () => {
     expect(info).toHaveBeenCalledWith('messageRefs.notFound')
   })
 
-  it('takes a reference event only with a valid chat and message', async () => {
+  it('takes a reference event only with positive integer ids', async () => {
     const { focus } = setup()
     const event = (detail: unknown) => new CustomEvent('open-message-reference', { detail })
 
     focus.onReferenceEvent(event({ chatId: 0, messageId: 3 }))
     focus.onReferenceEvent(event({ chatId: 2, messageId: -1 }))
     focus.onReferenceEvent(event(undefined))
+    focus.onReferenceEvent(event({ chatId: '1', messageId: '3' }))
+    focus.onReferenceEvent(event({ chatId: 1, messageId: 1.5 }))
+    focus.onReferenceEvent(event({ chatId: 1, messageId: Number.POSITIVE_INFINITY }))
     await Promise.resolve()
     expect(openSourceMessage).not.toHaveBeenCalled()
 
