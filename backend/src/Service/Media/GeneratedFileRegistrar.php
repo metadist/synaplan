@@ -29,9 +29,6 @@ final readonly class GeneratedFileRegistrar
     /** Longer than looking up a free name and storing the row ever takes; a crashed holder frees the name after it. */
     private const NAME_LOCK_SECONDS = 30.0;
 
-    /** `media_{user}_{provider}_{unix time}`: the name a media handler gives a file it stored. */
-    private const MACHINE_NAME = '/^media_\d+_[a-z0-9]+_\d{10}\.[a-z0-9]+$/i';
-
     public function __construct(
         private FileRepository $files,
         private LoggerInterface $logger,
@@ -195,7 +192,7 @@ final readonly class GeneratedFileRegistrar
      */
     public static function shownName(string $stored, string $originKind, string $extension, ?int $madeAt = null): string
     {
-        if (!PublicMediaName::isUnguessable($stored) && 1 !== preg_match(self::MACHINE_NAME, $stored)) {
+        if (!PublicMediaName::isUnguessable($stored) && !StoredMediaName::matches($stored)) {
             return $stored;
         }
         $kind = match ($originKind) {

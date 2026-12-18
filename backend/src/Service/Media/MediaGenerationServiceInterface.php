@@ -6,6 +6,7 @@ namespace App\Service\Media;
 
 use App\AI\Exception\ProviderException;
 use App\Entity\User;
+use App\Model\ImageFrame;
 use App\Service\Exception\NoModelAvailableException;
 use App\Service\Exception\RateLimitExceededException;
 
@@ -22,7 +23,14 @@ interface MediaGenerationServiceInterface
      * resolution actually used (after normalization and provider negotiation), which
      * may differ from the caller's input.
      *
-     * @return array{success: true, file: array{url: string, type: string, mimeType: string}, provider: string, model: string, resolution?: string}
+     * The `size` key is only present for images and is the WIDTHxHEIGHT of the
+     * stored file, which may differ from the requested one.
+     * @param ImageFrame|null $frame For type=image: the size or aspect ratio the caller asked for.
+     *                               The provider renders the nearest shape the model supports.
+     *                               Without one a model that takes pixel sizes renders 1024x1024
+     *                               and any other its own default shape. A film has none.
+     *
+     * @return array{success: true, file: array{url: string, type: string, mimeType: string}, provider: string, model: string, resolution?: string, size?: string}
      *
      * @throws \InvalidArgumentException  on bad input
      * @throws RateLimitExceededException when user exceeds quota
@@ -30,7 +38,7 @@ interface MediaGenerationServiceInterface
      * @throws ProviderException          on AI provider failure
      * @throws \RuntimeException          on storage failure
      */
-    public function generate(User $user, string $prompt, string $type, ?int $modelId = null, ?string $resolution = null): array;
+    public function generate(User $user, string $prompt, string $type, ?int $modelId = null, ?string $resolution = null, ?ImageFrame $frame = null): array;
 
     /**
      * Generate an image from 1-2 input images and a text prompt (pic2pic).

@@ -3,6 +3,7 @@
 namespace App\AI\Provider\Google;
 
 use App\AI\Exception\ProviderException;
+use App\Model\ImageFrame;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -13,6 +14,10 @@ use Psr\Log\LoggerInterface;
  */
 final class GoogleImageGeneration
 {
+    /** The `aspectRatio` values every Gemini image model takes. */
+    private const GEMINI_ASPECT_RATIOS = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'];
+    private const IMAGEN_ASPECT_RATIOS = ['1:1', '3:4', '4:3', '9:16', '16:9'];
+
     public function __construct(
         private readonly GoogleApiClient $api,
         private readonly LoggerInterface $logger,
@@ -66,6 +71,21 @@ final class GoogleImageGeneration
     }
 
     /**
+     * The ratio to send for the shape the caller asked for: the nearest one
+     * the model takes. Null when the caller asked for none or for "auto";
+     * the model then picks its own.
+     *
+     * @param array<mixed>           $options
+     * @param non-empty-list<string> $allowed
+     */
+    private function aspectRatio(array $options, array $allowed): ?string
+    {
+        $frame = ImageFrame::fromOptions($options);
+
+        return null === $frame || $frame->auto ? null : $frame->nearestRatio($allowed);
+    }
+
+    /**
      * Generate image using Gemini native API (Nano Banana).
      *
      * @see https://ai.google.dev/gemini-api/docs/image-generation
@@ -91,9 +111,10 @@ final class GoogleImageGeneration
             ];
 
             // Add aspect ratio if specified
-            if (!empty($options['aspect_ratio'])) {
+            $aspectRatio = $this->aspectRatio($options, self::GEMINI_ASPECT_RATIOS);
+            if (null !== $aspectRatio) {
                 $payload['generationConfig']['imageConfig'] = [
-                    'aspectRatio' => $options['aspect_ratio'],
+                    'aspectRatio' => $aspectRatio,
                 ];
             }
 
@@ -167,9 +188,10 @@ final class GoogleImageGeneration
                 ],
             ];
 
-            if (!empty($options['aspect_ratio'])) {
+            $aspectRatio = $this->aspectRatio($options, self::GEMINI_ASPECT_RATIOS);
+            if (null !== $aspectRatio) {
                 $payload['generationConfig']['imageConfig'] = [
-                    'aspectRatio' => $options['aspect_ratio'],
+                    'aspectRatio' => $aspectRatio,
                 ];
             }
 
@@ -260,7 +282,7 @@ final class GoogleImageGeneration
                 ],
                 'parameters' => [
                     'sampleCount' => $options['n'] ?? 1,
-                    'aspectRatio' => $options['aspect_ratio'] ?? '1:1',
+                    'aspectRatio' => $this->aspectRatio($options, self::IMAGEN_ASPECT_RATIOS) ?? '1:1',
                 ],
             ];
 

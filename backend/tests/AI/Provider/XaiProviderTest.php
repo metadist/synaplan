@@ -458,6 +458,44 @@ class XaiProviderTest extends TestCase
         $this->assertSame('1k', $captured['resolution']);
     }
 
+    /**
+     * @return iterable<string, array{array<string, mixed>, ?string}>
+     */
+    public static function imageShapes(): iterable
+    {
+        yield 'nothing asked' => [[], null];
+        yield 'a default size without a ratio is no request' => [['size' => '1024x1024'], null];
+        yield 'the catalog default' => [['modelConfig' => ['default_aspect_ratio' => '4:3']], '4:3'];
+        yield 'auto is passed on' => [['size' => 'auto', 'modelConfig' => ['default_aspect_ratio' => '4:3']], 'auto'];
+        yield 'a ratio it takes' => [['size' => '880x1184', 'aspect_ratio' => '3:4'], '3:4'];
+        yield 'a size becomes the nearest ratio' => [['size' => '2528x3264', 'aspect_ratio' => '79:102'], '3:4'];
+        yield 'a ratio it does not take' => [['size' => '1024x1280', 'aspect_ratio' => '4:5'], '3:4'];
+        yield 'a very wide one' => [['size' => '4096x512', 'aspect_ratio' => '8:1'], '5:2'];
+        yield 'not a ratio' => [['aspect_ratio' => 'wide"}'], null];
+    }
+
+    /**
+     * xAI takes a fixed list of ratios and no pixel size: a requested shape
+     * goes to the nearest one instead of being sent as it came.
+     *
+     * @param array<string, mixed> $options
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('imageShapes')]
+    public function testGenerateImageSendsARatioXaiTakes(array $options, ?string $expected): void
+    {
+        $captured = [];
+        $client = new MockHttpClient(function (string $method, string $url, array $opts) use (&$captured): MockResponse {
+            $captured = json_decode($opts['body'], true);
+
+            return $this->jsonResponse(['data' => [['b64_json' => base64_encode('X'), 'mime_type' => 'image/png']]]);
+        });
+
+        $this->makeProvider(httpClient: $client)->generateImage('a red cube', ['model' => 'grok-imagine-image'] + $options);
+
+        $this->assertSame($expected, $captured['aspect_ratio'] ?? null);
+        $this->assertArrayNotHasKey('size', $captured);
+    }
+
     public function testGenerateImageFailsLoudlyOnEmptyPayload(): void
     {
         $client = new MockHttpClient(fn () => $this->jsonResponse(['data' => []]));

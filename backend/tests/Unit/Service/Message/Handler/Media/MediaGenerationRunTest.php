@@ -30,6 +30,7 @@ use App\Service\Message\Handler\MediaErrorMessageBuilder;
 use App\Service\RateLimitService;
 use App\Service\Usage\RecordedUsage;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -108,6 +109,31 @@ final class MediaGenerationRunTest extends TestCase
         $this->generation(async: true)->execute($this->request('image', ['track_id' => 'track-1']), null, $this->stream(...), null);
 
         self::assertArrayNotHasKey('cancel_check', $this->log[0][1]);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string, ?string}>
+     */
+    public static function shapes(): iterable
+    {
+        yield 'nothing asked is the square default and no ratio' => [[], '1024x1024', null];
+        yield 'the format the chat model read out of the words' => [['aspect_ratio' => '3:4'], '880x1184', '3:4'];
+        yield 'a size in the request wins over the format in the words' => [['size' => '1536x1024', 'aspect_ratio' => '3:4'], '1536x1024', '3:2'];
+        yield 'a size that is none leaves the format' => [['size' => 'huge', 'aspect_ratio' => '9:16'], '768x1360', '9:16'];
+        yield 'a format that is none is no request' => [['aspect_ratio' => 'tall'], '1024x1024', null];
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('shapes')]
+    public function testAPictureIsAskedForInTheShapeTheTurnNames(array $options, string $size, ?string $ratio): void
+    {
+        $this->generation()->execute($this->request('image', $options), null, $this->stream(...), null);
+
+        self::assertSame('ai generateImage', $this->log[0][0]);
+        self::assertSame($size, $this->log[0][1]['size']);
+        self::assertSame($ratio, $this->log[0][1]['aspect_ratio'] ?? null);
     }
 
     private function stream(string $text): void

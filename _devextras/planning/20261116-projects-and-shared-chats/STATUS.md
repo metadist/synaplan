@@ -25,7 +25,7 @@ to them.
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
-| PJ29 | parts 1–12 merged (#3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885, #3888, #3889), part 13 in review | #3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885, #3888, #3889 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. Part 6: the chat approvals and the report dialog leave it. Part 7: the native shortcuts and the Smart Search handoff leave it. Part 8: the limits, the paywall and the guest hints leave it. Part 9: the pinned assistant thread leaves it. Part 10: opening one message leaves it. Part 11: the running turn's run leaves it. Part 12: asking a turn again leaves it. See "2026-12-17 — R2 starts with the board" below. |
+| PJ29 | parts 1–13 merged (#3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885, #3888, #3889, #3891), part 14 in review | #3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885, #3888, #3889, #3891 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. Part 6: the chat approvals and the report dialog leave it. Part 7: the native shortcuts and the Smart Search handoff leave it. Part 8: the limits, the paywall and the guest hints leave it. Part 9: the pinned assistant thread leaves it. Part 10: opening one message leaves it. Part 11: the running turn's run leaves it. Part 12: asking a turn again leaves it. Part 13: the chat's memories leave it. See "2026-12-17 — R2 starts with the board" below. |
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
@@ -4490,3 +4490,19 @@ The flag migration that turns projects and mails as files on is #3778.
   with the memory highlighted and does nothing once the chat is left;
   two toasts stack, Dismiss asks before deleting and Keep keeps it, Edit
   closes the toast and saves in place, Delete removes the memory.
+- **PJ29 part 14: sending a question leaves `ChatView.vue`** (1,721 →
+  1,446 lines). `useChatSend` holds plugin slash-commands, opening a chat
+  on a blank page before the question shows, the question's bubble (files,
+  a player for a recording, /search, /pic and /vid shown without the
+  command), lifting the chat in the sidebar, and the stream. Unit tests.
+  Two fixes on the way: a chat switch while the attached files load drops
+  the question instead of sending it into the other chat (the files now
+  load together), and a plugin command without a signed-in user answers
+  with the plugin error instead of nothing. Otherwise no behaviour change. The owner chose this over building `ChatArea.vue`
+  now: the template is about 300 lines and `ChatArea` would only pass on
+  some 40 props, while sending, the page start, the shared chat and the
+  chat switch hold most of the script. Walked on the dev stack: a send
+  from a blank page opens a chat that holds the question once after a
+  reload and moves to the top of the sidebar; /search shows the query
+  only; a file is attached and answered; an incognito send touches no
+  chat; a guest send counts one message.

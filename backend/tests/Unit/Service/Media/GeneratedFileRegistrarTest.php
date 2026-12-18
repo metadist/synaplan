@@ -122,6 +122,7 @@ final class GeneratedFileRegistrarTest extends TestCase
         self::assertInstanceOf(File::class, $video);
         self::assertStringStartsWith('video_', $video->getFileName());
         self::assertSame('Offer.docx', GeneratedFileRegistrar::shownName('Offer.docx', 'document', 'docx'));
+        self::assertSame('image_2026-12-16_10-11-12.png', GeneratedFileRegistrar::shownName('media_1_openai_1797343145_9f3a1c7e.png', 'image', 'png', mktime(10, 11, 12, 12, 16, 2026) ?: null), 'the random suffix of a stored name never shows');
         self::assertSame('image_2026-12-16_10-11-12.png', GeneratedFileRegistrar::shownName('media_1_openai_1797343145.png', 'image', 'png', mktime(10, 11, 12, 12, 16, 2026) ?: null), 'the name says when the file was made');
     }
 

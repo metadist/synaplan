@@ -8,6 +8,7 @@ use App\AI\Exception\ProviderException;
 use App\AI\Service\AiFacade;
 use App\Entity\Model;
 use App\Entity\User;
+use App\Model\ImageFrame;
 use App\Service\Exception\NoModelAvailableException;
 use App\Service\Exception\RateLimitExceededException;
 use App\Service\File\UserUploadPathBuilder;
@@ -671,6 +672,38 @@ class MediaGenerationServiceTest extends TestCase
         self::assertSame('image/png', $result['file']['mimeType']);
     }
 
+    public function testTwoGenerationsInTheSameSecondAreStoredUnderDifferentNames(): void
+    {
+        $this->allowRateLimit();
+        $this->setUpModelResolution(42, $this->createModel());
+
+        $bytes = static fn (int $number): string => "\x89PNG\r\n\x1a\n".'image '.$number;
+        $made = 0;
+        $this->aiFacade->method('generateImage')->willReturnCallback(
+            static function () use (&$made, $bytes): array {
+                return ['images' => ['data:image/png;base64,'.base64_encode($bytes(++$made))], 'provider' => 'openai', 'model' => 'dall-e-3'];
+            },
+        );
+
+        // The clock has one-second steps, so a pair that straddles a tick proves
+        // nothing about the name; such a pair is made again.
+        do {
+            $second = time();
+            $first = $this->service->generate($this->createUser(), 'a sunset', 'image', 42);
+            $other = $this->service->generate($this->createUser(), 'a sunset', 'image', 42);
+        } while (time() !== $second);
+
+        $firstUrl = $first['file']['url'];
+        $otherUrl = $other['file']['url'];
+        self::assertNotSame($firstUrl, $otherUrl, 'the second file must not take the name of the first');
+        self::assertStringContainsString('_'.$second.'_', $firstUrl);
+        self::assertStringContainsString('_'.$second.'_', $otherUrl);
+
+        $prefix = '/api/v1/files/uploads/';
+        self::assertSame($bytes($made - 1), file_get_contents($this->uploadDir.'/'.substr($firstUrl, strlen($prefix))), 'the first file is still the first image');
+        self::assertSame($bytes($made), file_get_contents($this->uploadDir.'/'.substr($otherUrl, strlen($prefix))));
+    }
+
     public function testB64JsonWithoutContentTypeDefaultsToPng(): void
     {
         $this->allowRateLimit();
@@ -1041,5 +1074,92 @@ class MediaGenerationServiceTest extends TestCase
         } finally {
             @unlink($tmpFile);
         }
+    }
+
+    // ==================== Size and aspect ratio ====================
+
+    /** A real 3x2 PNG, so the stored file can be measured. */
+    private function pngDataUrl(int $width = 3, int $height = 2): string
+    {
+        $image = imagecreatetruecolor($width, $height);
+        ob_start();
+        imagepng($image);
+
+        return 'data:image/png;base64,'.base64_encode((string) ob_get_clean());
+    }
+
+    public function testWithoutAFrameTheProviderGetsTheSquareDefaultAndNoRatio(): void
+    {
+        $this->allowRateLimit();
+        $this->setUpModelResolution(42, $this->createModel());
+
+        $this->aiFacade->expects(self::once())
+            ->method('generateImage')
+            ->with('sunset', 1, self::callback(static fn (array $o): bool => '1024x1024' === $o['size'] && !array_key_exists('aspect_ratio', $o)))
+            ->willReturn(['images' => [$this->pngDataUrl()]]);
+
+        $this->service->generate($this->createUser(), 'sunset', 'image', 42);
+    }
+
+    public function testARequestedSizeReachesTheProviderWithItsRatio(): void
+    {
+        $this->allowRateLimit();
+        $this->setUpModelResolution(42, $this->createModel());
+
+        $this->aiFacade->expects(self::once())
+            ->method('generateImage')
+            ->with('sunset', 1, self::callback(static fn (array $o): bool => '1024x1536' === $o['size'] && '2:3' === $o['aspect_ratio']))
+            ->willReturn(['images' => [$this->pngDataUrl()]]);
+
+        $this->service->generate($this->createUser(), 'sunset', 'image', 42, null, ImageFrame::ofSize('1024x1536'));
+    }
+
+    public function testAutoReachesTheProviderAsAuto(): void
+    {
+        $this->allowRateLimit();
+        $this->setUpModelResolution(42, $this->createModel());
+
+        $this->aiFacade->expects(self::once())
+            ->method('generateImage')
+            ->with('sunset', 1, self::callback(static fn (array $o): bool => 'auto' === $o['size'] && !array_key_exists('aspect_ratio', $o)))
+            ->willReturn(['images' => [$this->pngDataUrl()]]);
+
+        $this->service->generate($this->createUser(), 'sunset', 'image', 42, null, ImageFrame::ofSize('auto'));
+    }
+
+    public function testTheAnswerAndTheBillCarryTheSizeOfTheStoredFileNotTheRequestedOne(): void
+    {
+        $this->allowRateLimit();
+        $this->setUpModelResolution(42, $this->createModel());
+        $this->aiFacade->method('generateImage')->willReturn(['images' => [$this->pngDataUrl(30, 40)]]);
+
+        $this->rateLimitService->expects(self::once())
+            ->method('recordUsage')
+            ->with(
+                self::anything(),
+                'IMAGES',
+                self::callback(static fn (array $meta): bool => ['images' => 1.0, 'quality' => 'standard', 'size' => '30x40'] === $meta['media_usage']),
+            );
+
+        $result = $this->service->generate($this->createUser(), 'sunset', 'image', 42, null, ImageFrame::ofSize('1024x1536'));
+
+        self::assertSame('30x40', $result['size']);
+    }
+
+    public function testAFileThatCannotBeMeasuredHasNoSizeAndIsBilledAsTheDefault(): void
+    {
+        $this->allowRateLimit();
+        $this->setUpModelResolution(42, $this->createModel());
+        $this->aiFacade->method('generateImage')->willReturn([
+            'images' => ['data:image/png;base64,'.base64_encode("\x89PNG\r\n\x1a\n".str_repeat("\0", 100))],
+        ]);
+
+        $this->rateLimitService->expects(self::once())
+            ->method('recordUsage')
+            ->with(self::anything(), 'IMAGES', self::callback(static fn (array $meta): bool => '1024x1024' === $meta['media_usage']['size']));
+
+        $result = $this->service->generate($this->createUser(), 'sunset', 'image', 42);
+
+        self::assertArrayNotHasKey('size', $result);
     }
 }

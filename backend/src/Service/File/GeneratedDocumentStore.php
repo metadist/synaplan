@@ -312,10 +312,7 @@ final readonly class GeneratedDocumentStore
      */
     private function allocatePath(int $userId, string $filename, string $extension): ?array
     {
-        $sanitized = preg_replace('/[^a-zA-Z0-9._-]/', '_', $filename) ?? $filename;
-        $sanitized = preg_replace('/_+/', '_', $sanitized) ?? $sanitized;
-        $basename = pathinfo($sanitized, PATHINFO_FILENAME);
-        $finalFilename = $basename.'_'.time().'.'.$extension;
+        $finalFilename = StoredDocumentName::build($filename, $extension);
 
         $userBase = $this->userUploadPathBuilder->buildUserBaseRelativePath($userId);
         $relativePath = $userBase.'/'.date('Y').'/'.date('m').'/'.$finalFilename;
