@@ -113,7 +113,16 @@ describe('useTurnRewrites', () => {
     await rewrites.retry(history.messages[1], 'First')
     await rewrites.followUpStep('More')
     await rewrites.retryStep({ prompt: 'p', modelId: 2 })
+    await rewrites.editQuestion(
+      { ...question('q1', 'First'), backendMessageId: 10 } as Message,
+      'B'
+    )
+    await rewrites.selectVersion(11, 'answer')
+    await rewrites.answerAskUser(history.messages[1], { nodeId: 'n1', answer: 'Y', skip: false })
     expect(options.stream).not.toHaveBeenCalled()
+    expect(history.applySavedEdit).not.toHaveBeenCalled()
+    expect(api.selectVersion).not.toHaveBeenCalled()
+    expect(api.answerAskUser).not.toHaveBeenCalled()
   })
 
   it('does nothing for an answer without a question', async () => {
@@ -172,6 +181,23 @@ describe('useTurnRewrites', () => {
     await setup().rewrites.selectVersion(11, 'answer')
     expect(api.selectVersion).toHaveBeenCalledWith(11, 'answer')
     expect(history.loadMessages).toHaveBeenCalledWith(4)
+  })
+
+  it('says so when a version cannot be picked, and ignores a second click meanwhile', async () => {
+    const { rewrites } = setup()
+    let fail: (err: Error) => void = () => {}
+    api.selectVersion.mockImplementationOnce(
+      () => new Promise<void>((_, reject) => (fail = reject))
+    )
+    const first = rewrites.selectVersion(11, 'answer')
+    await rewrites.selectVersion(12, 'answer')
+    expect(api.selectVersion).toHaveBeenCalledTimes(1)
+    fail(new Error('Gone'))
+    await first
+    expect(showError).toHaveBeenCalledWith('chat.versionSelectFailed')
+    expect(history.loadMessages).not.toHaveBeenCalled()
+    await rewrites.selectVersion(12, 'answer')
+    expect(api.selectVersion).toHaveBeenLastCalledWith(12, 'answer')
   })
 
   it('answers a question the answer asked back, and shows a failure', async () => {

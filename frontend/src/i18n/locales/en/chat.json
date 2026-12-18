@@ -324,6 +324,7 @@
     "unarchivedDone": "Back in the sidebar.",
     "showOpenChats": "Open chats",
     "versionLinkFailed": "The new answer is shown, but it was not saved as another version of the previous one.",
+    "versionSelectFailed": "That version could not be opened. Try again.",
     "guestChatKept": "Your guest chat is now in your chats.",
     "guestChatPending": "Your guest chat is still answering. It moves into your chats once it is done.",
     "guestChatOpen": "Open chat"

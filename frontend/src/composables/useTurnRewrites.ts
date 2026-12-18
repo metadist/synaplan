@@ -206,7 +206,12 @@ function useQuestionEdits(options: TurnRewriteOptions) {
     if (chatId) await history.loadMessages(chatId)
   }
 
+  // One version switch at a time: a second click while the first reload runs
+  // would load the transcript twice and could land on the wrong version.
+  let selectingVersion = false
+
   async function editQuestion(message: Message, text: string): Promise<void> {
+    if (!options.canRewrite()) return
     const previousId = message.backendMessageId
     if (!options.isGuest() && !incognito.active && chats.activeChatId == null) return
     const fileIds = attachmentIdsForEdit(message.files)
@@ -218,15 +223,24 @@ function useQuestionEdits(options: TurnRewriteOptions) {
   }
 
   async function selectVersion(messageId: number, kind: 'answer' | 'edit'): Promise<void> {
-    await chatApi.selectVersion(messageId, kind)
-    await reloadActiveChat()
+    if (!options.canRewrite() || selectingVersion) return
+    selectingVersion = true
+    try {
+      await chatApi.selectVersion(messageId, kind)
+      await reloadActiveChat()
+    } catch (err) {
+      console.error('Failed to pick the version', err)
+      showError(t('chat.versionSelectFailed'))
+    } finally {
+      selectingVersion = false
+    }
   }
 
   async function answerAskUser(
     message: Message,
     payload: { nodeId: string; answer: string; skip: boolean }
   ): Promise<void> {
-    if (!message.backendMessageId) return
+    if (!options.canRewrite() || !message.backendMessageId) return
     try {
       await chatApi.answerAskUser(
         message.backendMessageId,

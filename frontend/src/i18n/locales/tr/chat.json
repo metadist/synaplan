@@ -324,6 +324,7 @@
     "unarchivedDone": "Kenar çubuğuna geri döndü.",
     "showOpenChats": "Açık sohbetler",
     "versionLinkFailed": "Yeni yanıt görünüyor, ancak önceki yanıtın başka bir sürümü olarak kaydedilmedi.",
+    "versionSelectFailed": "Bu sürüm açılamadı. Tekrar deneyin.",
     "guestChatKept": "Misafir sohbetin artık sohbetlerinde.",
     "guestChatPending": "Misafir sohbetin hâlâ yanıt veriyor. Tamamlanınca sohbetlerinde görünecek.",
     "guestChatOpen": "Sohbeti aç"
