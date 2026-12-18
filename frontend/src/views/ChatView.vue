@@ -123,7 +123,7 @@
             @cancel-task="handleTaskCancel"
             @false-positive="answerFeedback.openFor"
             @report="messageReport.openFor"
-            @click-memory="handleClickMemory"
+            @click-memory="memories.openOnMemoriesPage"
             @continue="handleContinueResponse"
             @look-deeper="handleLookDeeper"
             @media-job-update="mediaJobs.onUpdate"
@@ -286,17 +286,17 @@
         </ChatInput>
       </div>
 
-      <ChatMemoryPill :visible="memoryToastVisible" :message="memoryToastMessage" />
+      <ChatMemoryPill :visible="memories.pillVisible" :message="memories.pillMessage" />
     </div>
 
     <ChatGateModals :gates="gates" />
 
     <!-- Memory Suggestion Toasts -->
     <MemoryToast
-      :memories="activeMemoryToasts"
-      @dismiss="handleMemoryToastClose"
-      @discard="handleMemoryDiscard"
-      @edit="handleMemoryEdit"
+      :memories="memories.suggestions"
+      @dismiss="memories.dismiss"
+      @discard="memories.discard"
+      @edit="memories.edit"
     />
 
     <FalsePositiveModal
@@ -338,19 +338,19 @@
 
     <!-- Memory Edit Dialog (opens in-place, stays in chat) -->
     <MemoryFormDialog
-      :is-open="isMemoryEditDialogOpen"
-      :memory="editingMemory"
-      :available-categories="availableMemoryCategories"
-      @close="closeMemoryEditDialog"
-      @save="handleMemoryEditSave"
-      @save-multiple="handleMemoryEasySave"
+      :is-open="memories.editDialogOpen"
+      :memory="memories.editingMemory"
+      :available-categories="memories.categories"
+      @close="memories.closeEdit"
+      @save="memories.saveEdit"
+      @save-multiple="memories.saveEasy"
     />
 
     <MemoryDeleteDialog
-      :is-open="isMemoryDeleteDialogOpen"
-      :memory="deletingMemory"
-      @close="closeMemoryDeleteDialog"
-      @confirm="confirmMemoryDelete"
+      :is-open="memories.deleteDialogOpen"
+      :memory="memories.deleting"
+      @close="memories.keep"
+      @confirm="memories.remove"
     />
   </MainLayout>
 </template>
@@ -386,7 +386,6 @@ import { useFreeApiStartOnSend } from '@/composables/useFreeApiStartOnSend'
 import LocalAiDownloadCard from '@/components/setup/LocalAiDownloadCard.vue'
 import { useChatScroll } from '@/composables/useChatScroll'
 import { useMessageQuoting } from '@/composables/useMessageQuoting'
-import { useExtractedMemoryPoll } from '@/composables/useExtractedMemoryPoll'
 import { parseOpenMessageQuery, parsePositiveQueryId } from '@/composables/useScrollToMessage'
 import { useMessageFocus } from '@/composables/useMessageFocus'
 import { useActiveRunAttachment } from '@/composables/useActiveRunAttachment'
@@ -436,7 +435,7 @@ import {
   type TimelineState,
 } from '@/utils/processingTimeline'
 import { useNotification } from '@/composables/useNotification'
-import { useChatMemoryEditing } from '@/composables/useChatMemoryEditing'
+import { useChatMemories } from '@/composables/useChatMemories'
 import { requestComposerFocus } from '@/composables/useComposerTyping'
 import { chatApi } from '@/services/api'
 import { conversationFilesApi } from '@/services/api/conversationFilesApi'
@@ -456,7 +455,6 @@ import { httpClient } from '@/services/api/httpClient'
 import { pluginCommands } from '@/stores/commands'
 import { i18n } from '@/i18n'
 import { mapApiMessageRow, parseContentWithThinking } from '@/utils/messageMapper'
-import type { UserMemory } from '@/services/api/userMemoriesApi'
 import MemoryToast from '@/components/MemoryToast.vue'
 import FalsePositiveModal from '@/components/feedback/FalsePositiveModal.vue'
 import ReportContentModal from '@/components/feedback/ReportContentModal.vue'
@@ -471,7 +469,6 @@ import {
 } from '@/components/chat/chatStreamStop'
 import MemoryFormDialog from '@/components/MemoryFormDialog.vue'
 import MemoryDeleteDialog from '@/components/memories/MemoryDeleteDialog.vue'
-import { useMemoryDeleteQueue } from '@/composables/useMemoryDeleteQueue'
 import PromoTipBanner from '@/components/PromoTipBanner.vue'
 import ChatComposerBanner from '@/components/chat/ChatComposerBanner.vue'
 import ChatMemoryPill from '@/components/chat/ChatMemoryPill.vue'
@@ -844,41 +841,13 @@ const ingestTimeline = (data: StreamUpdatePayload) => {
   message.processingModel = cloneTimelineModel(processingTimeline.value.model)
 }
 
-const {
-  isOpen: isMemoryDeleteDialogOpen,
-  current: deletingMemory,
-  ask: openMemoryDeleteDialog,
-  keep: closeMemoryDeleteDialog,
-  remove: confirmMemoryDelete,
-} = useMemoryDeleteQueue((id) => memoriesStore.removeMemory(id))
-// Memory suggestion toasts
-const activeMemoryToasts = ref<Array<UserMemory & { toastId: number }>>([])
-let memoryToastIdCounter = 0
-
-// Phase 3e: non-blocking pill that surfaces when backgrounded memory
-// extraction (Phase 2) completes after the assistant message has already
-// landed. Lives outside the bubble so it can never push content around.
-const { memoryToastVisible, memoryToastMessage, scheduleMemoryPoll } =
-  useExtractedMemoryPoll(openMemoryDeleteDialog)
+const memories = reactive(useChatMemories())
 
 // Report an answer: feedback on the AI in your own chat, a report against
 // the content in a chat someone shared with you. The server decides which.
 const messageReport = reactive(useMessageReport())
 
 const answerFeedback = reactive(useAnswerFeedback(() => historyStore.messages))
-
-const {
-  isMemoryEditDialogOpen,
-  editingMemory,
-  availableMemoryCategories,
-  handleMemoryEdit,
-  closeMemoryEditDialog,
-  handleMemoryEditSave,
-  handleMemoryEasySave,
-} = useChatMemoryEditing((toastId) => {
-  const index = activeMemoryToasts.value.findIndex((memory) => memory.toastId === toastId)
-  if (index !== -1) activeMemoryToasts.value.splice(index, 1)
-})
 
 // Use mock data in development or when API is not available
 const useMockData = import.meta.env.VITE_USE_MOCK_DATA === 'true' || false
@@ -954,7 +923,7 @@ onMounted(async () => {
     requestComposerFocus()
 
     if (isViewUnmounted) return
-    window.addEventListener('open-memory-dialog', handleOpenMemoryDialogEvent)
+    window.addEventListener('open-memory-dialog', memories.onOpenDialogEvent)
     window.addEventListener('open-feedback-dialog', handleOpenFeedbackDialogEvent)
     window.addEventListener('open-first-run-setup', handleOpenFirstRunSetupEvent)
     window.addEventListener('open-message-reference', messageFocus.onReferenceEvent)
@@ -1067,7 +1036,7 @@ onMounted(async () => {
   requestComposerFocus()
 
   // Setup window event listener for memory dialog (used by MessageText.vue)
-  window.addEventListener('open-memory-dialog', handleOpenMemoryDialogEvent)
+  window.addEventListener('open-memory-dialog', memories.onOpenDialogEvent)
   // Setup window event listener for feedback dialog (used by MessageText.vue)
   window.addEventListener('open-feedback-dialog', handleOpenFeedbackDialogEvent)
   window.addEventListener('open-first-run-setup', handleOpenFirstRunSetupEvent)
@@ -1094,14 +1063,6 @@ const handleVisibilityChangeForToken = () => {
     void retryConversationAccess()
   } else if (chatId && (access === 'read' || access === 'use')) {
     void chatsStore.loadConversationAccess(chatId)
-  }
-}
-
-// Window event handler for memory badges (used by MessageText.vue)
-const handleOpenMemoryDialogEvent = (event: Event) => {
-  const customEvent = event as CustomEvent<{ memory: UserMemory }>
-  if (customEvent.detail?.memory) {
-    handleClickMemory(customEvent.detail.memory)
   }
 }
 
@@ -1154,7 +1115,7 @@ onBeforeUnmount(() => {
     void incognitoStore.endSession()
   }
   stopSessionAudio(streamSession)
-  window.removeEventListener('open-memory-dialog', handleOpenMemoryDialogEvent)
+  window.removeEventListener('open-memory-dialog', memories.onOpenDialogEvent)
   window.removeEventListener('open-feedback-dialog', handleOpenFeedbackDialogEvent)
   window.removeEventListener('open-first-run-setup', handleOpenFirstRunSetupEvent)
   window.removeEventListener('open-message-reference', messageFocus.onReferenceEvent)
@@ -1662,14 +1623,13 @@ const { streamAIResponse } = useChatStreamTurn(
     ingestApprovalRequired: chatApprovals.ingestRequired,
     scrollToBottom,
     offerGuestSignup: gates.offerGuestSignup,
-    suggestMemory: (memory) =>
-      activeMemoryToasts.value.push({ ...memory, toastId: memoryToastIdCounter++ }),
-    offerMemoryDelete: openMemoryDeleteDialog,
+    suggestMemory: memories.suggest,
+    offerMemoryDelete: memories.askDelete,
     recordVersion: versionLinks.recordVersionLink,
     reloadEditedTranscript: versionLinks.reloadEditedTranscript,
     chatInput: () => chatInputRef.value,
     startDictation: () => void chatInputRef.value?.startDictation(),
-    scheduleMemoryPoll,
+    scheduleMemoryPoll: memories.schedulePoll,
     showError: (message, durationMs) => showErrorToast(message, durationMs),
     showLimit: gates.showLimitOrPaywall,
     outgoingAgentId,
@@ -1757,26 +1717,5 @@ const handleTaskCancel = async (nodeId: string) => {
 // only running step (issue #1141).
 function finishStreamingTurnLocally() {
   endTurnLocally(streamSession, stopContext())
-}
-
-// Opens the Memories page; browser Back returns to this chat.
-function handleClickMemory(memory: UserMemory) {
-  router.push({ path: '/memories', query: { highlight: String(memory.id) } })
-}
-
-function handleMemoryDiscard(memory: UserMemory & { toastId: number }) {
-  // Close the toast and open delete confirmation dialog
-  const index = activeMemoryToasts.value.findIndex((m) => m.toastId === memory.toastId)
-  if (index !== -1) {
-    activeMemoryToasts.value.splice(index, 1)
-  }
-  openMemoryDeleteDialog(memory)
-}
-
-function handleMemoryToastClose(toastId: number) {
-  const index = activeMemoryToasts.value.findIndex((m) => m.toastId === toastId)
-  if (index !== -1) {
-    activeMemoryToasts.value.splice(index, 1)
-  }
 }
 </script>
