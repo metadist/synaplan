@@ -143,11 +143,38 @@ describe('usePinnedAssistantThread', () => {
   it('follows a new pin in the URL only after the mount settled', async () => {
     history.messages = [{ agentId: null }]
     const { thread } = setup()
-    thread.markBootstrapped()
+    expect(thread.isBootstrapped()).toBe(true)
 
     queryAgentId.value = 9
     await nextTick()
     await vi.waitFor(() => expect(chats.findOrCreateEmptyChat).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(thread.threadReady.value).toBe(true))
+  })
+
+  it('opens Send again when the pin leaves the URL', async () => {
+    queryAgentId.value = 7
+    history.messages = [{ agentId: null }]
+    const { thread } = setup()
+    thread.markBootstrapped()
+    thread.threadReady.value = false
+
+    queryAgentId.value = null
+    await nextTick()
+
+    expect(thread.threadReady.value).toBe(true)
+    expect(chats.findOrCreateEmptyChat).not.toHaveBeenCalled()
+  })
+
+  it('does not follow a new pin for a guest', async () => {
+    history.messages = [{ agentId: null }]
+    auth.isAuthenticated = false
+    const { thread } = setup()
+
+    queryAgentId.value = 9
+    await nextTick()
+
+    expect(thread.threadReady.value).toBe(true)
+    expect(chats.findOrCreateEmptyChat).not.toHaveBeenCalled()
   })
 
   it('ignores a pin change before the mount settled', async () => {
