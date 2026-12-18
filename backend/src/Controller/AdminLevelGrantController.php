@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Attribute\OpenApi\Iam\ConfirmManagedHeader;
+use App\Attribute\OpenApi\Iam\ManagedAccountConflict;
 use App\DTO\LevelChangeNotice;
 use App\DTO\LevelGrantView;
 use App\Entity\User;
 use App\Model\AccountLevel;
+use App\Model\ManagedAccountAction;
 use App\Repository\UserRepository;
 use App\Service\Admin\AdminPeopleAccountService;
+use App\Service\Iam\ManagedAccountGuard;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -30,6 +34,7 @@ final class AdminLevelGrantController extends AbstractController
     public function __construct(
         private readonly UserRepository $users,
         private readonly AdminPeopleAccountService $people,
+        private readonly ManagedAccountGuard $managedAccounts,
     ) {
     }
 
@@ -70,7 +75,8 @@ final class AdminLevelGrantController extends AbstractController
     )]
     #[OA\Response(response: 403, description: 'Not authorized or cannot change own level')]
     #[OA\Response(response: 404, description: 'User not found, or no administrator grant')]
-    #[OA\Response(response: 409, description: 'Cannot demote the last administrator')]
+    #[ManagedAccountConflict('Cannot demote the last administrator')]
+    #[ConfirmManagedHeader]
     public function remove(
         int $id,
         Request $request,
@@ -84,6 +90,7 @@ final class AdminLevelGrantController extends AbstractController
         if (!$target instanceof User) {
             return $this->json(['error' => 'User not found'], Response::HTTP_NOT_FOUND);
         }
+        $this->managedAccounts->assertConfirmed($actor, $target, $request, ManagedAccountAction::RemoveAdminGrant);
 
         $result = $this->people->removeAdminGrant($actor, $target, (string) $request->getClientIp());
         if ('missing' === $result['outcome']) {

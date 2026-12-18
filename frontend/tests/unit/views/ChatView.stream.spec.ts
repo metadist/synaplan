@@ -87,7 +87,14 @@ async function mountChat(mode: 'member' | 'guest', before?: () => void): Promise
   await router.push('/')
   await router.isReady()
   wrapper = shallowMount(ChatView, {
-    global: { plugins: [router], stubs: { MainLayout: { template: '<div><slot /></div>' } } },
+    global: {
+      plugins: [router],
+      stubs: {
+        MainLayout: { template: '<div><slot /></div>' },
+        ChatArea: false,
+        ChatTranscript: false,
+      },
+    },
   })
   await flushPromises()
   // The blanket httpClient double bypasses the response schemas that
@@ -99,7 +106,7 @@ async function mountChat(mode: 'member' | 'guest', before?: () => void): Promise
 }
 
 async function send(text: string): Promise<void> {
-  wrapper!.findComponent({ name: 'ChatInput' }).vm.$emit('send', text)
+  wrapper!.findComponent({ name: 'ChatComposerDock' }).vm.$emit('send', text)
   await flushPromises()
 }
 
@@ -395,7 +402,7 @@ describe('ChatView stream transcripts', () => {
     await mountChat('member')
     await send('Tell me a long story')
     await replay([...classified, { status: 'data', chunk: 'Once upon a time' }])
-    wrapper!.findComponent({ name: 'ChatInput' }).vm.$emit('stop')
+    wrapper!.findComponent({ name: 'ChatComposerDock' }).vm.$emit('stop')
     await replay([{ status: 'data', chunk: ' — never shown.' }, answerComplete])
 
     expect(transcript()).toMatchSnapshot()

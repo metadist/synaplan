@@ -65,7 +65,14 @@ async function mountChat(): Promise<HTMLElement> {
   await router.push('/')
   await router.isReady()
   wrapper = shallowMount(ChatView, {
-    global: { plugins: [router], stubs: { MainLayout: { template: '<div><slot /></div>' } } },
+    global: {
+      plugins: [router],
+      stubs: {
+        MainLayout: { template: '<div><slot /></div>' },
+        ChatArea: false,
+        ChatTranscript: false,
+      },
+    },
   })
   await flushPromises()
   useMemoriesStore().memories = []
@@ -94,6 +101,14 @@ describe('ChatView keyboard pin', () => {
     wrapper?.unmount()
     wrapper = null
     vi.restoreAllMocks()
+  })
+
+  it('puts the page test id on the embedded chat area that holds the messages', async () => {
+    const container = await mountChat()
+    const page = wrapper!.get('[data-testid="page-chat"]')
+    expect(page.attributes('data-testid')).toBe('page-chat')
+    expect(page.element.contains(container)).toBe(true)
+    expect(wrapper!.find('[data-testid="section-chat-area"]').exists()).toBe(false)
   })
 
   it('observes the message area and re-pins it to the bottom when its height changes', async () => {

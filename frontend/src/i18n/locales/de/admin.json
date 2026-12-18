@@ -292,6 +292,14 @@
       "deleteConfirmTitle": "Benutzer löschen?",
       "deleteConfirmDesc": "Möchtest du {email} wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
       "deleteConfirmCheckbox": "Ja, ich bestätige das Löschen aller Daten dieses Benutzers (inkl. Chats, Widgets, Dokumente)",
+      "managed": {
+        "title": "Ein Single-Sign-on-Konto ändern?",
+        "message": "Ändere dieses Konto nur mit Vorsicht von Hand.",
+        "notice": "Dieses Konto meldet sich per Single Sign-on an. Name, E-Mail, Admin-Rolle und Verzeichnisgruppen kommen vom Identitätsanbieter, und die nächste Anmeldung kann diese Änderung überschreiben.",
+        "acknowledge": "Ich habe verstanden. Trotzdem ändern.",
+        "confirm": "Trotzdem ändern",
+        "deleteNotice": "Dieses Konto meldet sich per Single Sign-on an. Löschst du es hier, bleibt es beim Identitätsanbieter bestehen, und die nächste Anmeldung kann ein neues, leeres Konto anlegen."
+      },
       "userDeleted": "Benutzer {email} wurde erfolgreich gelöscht",
       "userDeleteFailed": "Fehler beim Löschen des Benutzers",
       "levelUpdated": "Benutzer-Level auf {level} aktualisiert",
@@ -1402,12 +1410,22 @@
         "tool_executed": "Werkzeugaufrufe",
         "hub_tool_called": "Aufrufe über den Hub",
         "egress_allow_added": "Ausgehendes Ziel erlaubt",
-        "egress_allow_removed": "Ausgehendes Ziel entfernt"
+        "egress_allow_removed": "Ausgehendes Ziel entfernt",
+        "admin_managed_account_change": "Konto mit Single Sign-on geändert"
       },
       "what": "Was passiert ist",
       "emptyNote": "Dieses Protokoll hält fest, wer was getan hat. Es öffnet keine Chat- oder Dateiinhalte.",
       "someone": "Jemand",
       "anItem": "ein Element",
+      "managedChange": {
+        "level": "Stufe geändert",
+        "remove_admin_grant": "Admin-Zuweisung entfernt",
+        "mark_verified": "Als bestätigt markiert",
+        "resend_verification": "Bestätigungsmail erneut gesendet",
+        "delete": "Gelöscht",
+        "status": "Kontostatus geändert"
+      },
+      "managedViaApiKey": "Per API-Schlüssel.",
       "tool": {
         "empty": "Es sind noch keine Werkzeugaufrufe aufgezeichnet.",
         "emptyAction": "Freigaben öffnen",
@@ -1436,7 +1454,8 @@
         "shareGrant": "{who} hat „{resource}“ mit {subject} geteilt.",
         "shareRevoke": "{who} hat die Freigabe von „{resource}“ für {subject} beendet.",
         "withSubject": "{who}: {action} — {resource}, mit {subject}.",
-        "generic": "{who}: {action} — {resource}."
+        "generic": "{who}: {action} — {resource}.",
+        "managedAccount": "{who}: {change} — {account} (meldet sich per Single Sign-on an)."
       },
       "on": "Ein",
       "off": "Aus",

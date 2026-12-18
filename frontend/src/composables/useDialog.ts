@@ -15,10 +15,16 @@ export interface DialogOptions {
   danger?: boolean
   /** Prompt uses a multiline field. Enter inserts a line; confirm is the button. */
   multiline?: boolean
+  /** A box to tick before confirm can be pressed, with this label. */
+  acknowledge?: string
+  /** A warning shown above that box. */
+  notice?: string
 }
 
 export interface DialogState extends DialogOptions {
   isOpen: boolean
+  /** The box of `acknowledge` is ticked. */
+  acknowledged?: boolean
   resolve?:
     | ((value: boolean) => void)
     | ((value: string | null) => void)

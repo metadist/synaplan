@@ -76,6 +76,13 @@
             @keydown.esc="handleCancel"
           />
 
+          <DialogAcknowledge
+            v-if="dialog.acknowledge"
+            v-model="dialog.acknowledged"
+            :label="dialog.acknowledge"
+            :notice="dialog.notice"
+          />
+
           <!-- Actions -->
           <div class="flex gap-3 justify-end pt-2">
             <button
@@ -96,9 +103,10 @@
             </button>
             <button
               :class="[
-                'px-4 py-2 rounded-xl text-sm font-medium transition-all',
+                'px-4 py-2 rounded-xl text-sm font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed',
                 dialog.danger ? 'bg-red-500 hover:bg-red-600 text-white' : 'btn-primary',
               ]"
+              :disabled="awaitingAcknowledge()"
               data-testid="btn-dialog-confirm"
               @click="handleConfirm"
             >
@@ -115,6 +123,7 @@
 import { ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useDialog } from '@/composables/useDialog'
 import { useFullscreenTeleportTarget } from '@/composables/useFullscreenTeleportTarget'
+import DialogAcknowledge from '@/components/DialogAcknowledge.vue'
 import {
   ExclamationTriangleIcon,
   QuestionMarkCircleIcon,
@@ -179,8 +188,10 @@ watch(
   }
 )
 
+const awaitingAcknowledge = () => Boolean(dialog.value.acknowledge && !dialog.value.acknowledged)
+
 const handleConfirm = () => {
-  if (!dialog.value.isOpen) return
+  if (!dialog.value.isOpen || awaitingAcknowledge()) return
   const resolve = dialog.value.resolve
   if (resolve) {
     if (dialog.value.type === 'choice') {
