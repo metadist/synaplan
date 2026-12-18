@@ -8,7 +8,7 @@ use App\Entity\ProjectItem;
 
 /**
  * The changeable fields of an item as plain values, for the `before` of a
- * log row. Times are ISO 8601 in UTC.
+ * log row, and the way back from such a row. Times are ISO 8601 in UTC.
  */
 final class ProjectItemSnapshot
 {
@@ -31,7 +31,58 @@ final class ProjectItemSnapshot
             'contact' => $item->getContact(),
             'amount' => $item->getAmount(),
             'estimated' => $item->isEstimated(),
+            'proposedChange' => $item->getProposedChange(),
         ];
+    }
+
+    /**
+     * Puts an item back to what a log row's `before` holds. A field the row
+     * does not hold stays as it is.
+     *
+     * @param array<string, mixed> $before
+     */
+    public static function restore(ProjectItem $item, array $before): void
+    {
+        foreach ($before as $field => $value) {
+            match ($field) {
+                'state' => \is_string($value) ? $item->setState($value) : null,
+                'parentId' => $item->setParentId(\is_int($value) ? $value : null),
+                'sort' => $item->setSort(\is_int($value) ? $value : null),
+                'waitingSince' => $item->setWaitingSince(self::read($value)),
+                'title' => \is_string($value) ? $item->setTitle($value) : null,
+                'detail' => $item->setDetail(\is_string($value) ? $value : null),
+                'startAt' => $item->setStartAt(self::read($value)),
+                'endAt' => $item->setEndAt(self::read($value)),
+                'allDay' => $item->setAllDay(true === $value),
+                'rrule' => $item->setRrule(\is_string($value) ? $value : null),
+                'contact' => $item->setContact(\is_string($value) ? $value : null),
+                'amount' => $item->setAmount(\is_string($value) ? $value : null),
+                'estimated' => $item->setEstimated(true === $value),
+                'proposedChange' => $item->setProposedChange(self::change($value)),
+                default => null,
+            };
+        }
+    }
+
+    /**
+     * @return array{fields: array<string, mixed>, stage: int, messageId: int}|null
+     */
+    public static function change(mixed $value): ?array
+    {
+        if (!\is_array($value) || !\is_array($value['fields'] ?? null) || !\is_int($value['stage'] ?? null) || !\is_int($value['messageId'] ?? null)) {
+            return null;
+        }
+        $fields = [];
+        foreach ($value['fields'] as $name => $field) {
+            $fields[(string) $name] = $field;
+        }
+
+        return ['fields' => $fields, 'stage' => $value['stage'], 'messageId' => $value['messageId']];
+    }
+
+    private static function read(mixed $at): ?\DateTimeImmutable
+    {
+        return \is_string($at) ? new \DateTimeImmutable($at) : null;
     }
 
     private static function time(?\DateTimeImmutable $at): ?string

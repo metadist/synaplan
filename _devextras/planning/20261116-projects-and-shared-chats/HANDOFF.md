@@ -4,8 +4,8 @@
 everything below it; inside it, "Update 2026-12-18" wins, then "Update
 2026-12-17", then "Update 2026-12-16", then "Update 2026-12-14", then
 "Update 2026-12-11", then "Update 2026-12-10". On 2026-12-18 PJ29 was
-finished (#3924) and PJ31 part 1 was written; the next step is PJ31
-part 2.**
+finished (#3924) and PJ31 parts 1 and 2 were written; the next step is
+PJ31 part 3.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -120,15 +120,15 @@ this file where they differ.
      What is written without a question is proven in code against the
      person's own message (`ProjectBoardEvidence`); do not move that
      rule into the prompt.
-   - **Part 2, next:** `POST /projects/{uuid}/undo` (all log rows of one
-     answer, found by `BMESSAGEID`), the `project.item` event with
-     `messageId`, and the line "Added: … · Undo" under the answer in
-     `ChatArea.vue`. **Ask the owner first:** a hedged change to an item
-     and "this is done" are only returned as `suggested`, nothing stores
-     them, so they are gone after a reload. Either a nullable JSON column
-     on `BPROJECTITEMS` for the proposed change (schema change, ask
-     first) or the line under the answer offers them once.
-   - **Part 3:** the open items in the context of every project chat
+   - **Part 2 is written** (branch `feat/pj31-board-undo`, on top of
+     part 1): the owner chose a stored proposal (`BPROJECTITEMS.BPROPOSAL`),
+     so a hedged change and "this is done" wait on the item until a yes
+     or no. `GET …/changes`, `POST …/undo` (`{messageId}` only), the
+     `project.item` event and `ProjectBoardLine.vue` under the answer.
+     PJ32's board page shows `proposedChange` of an item too and reuses
+     `projectBoardApi.decide`. Open from the contract: undo by `runId`
+     or `itemUuid`, and an audit event once projects write any.
+   - **Part 3, next:** the open items in the context of every project chat
      (`tools:project_board`, G23, G20).
    - **Part 4:** measure G14–G17 on the corpus, on the memory model and
      on one Ollama model (look at the stack's models and propose one to

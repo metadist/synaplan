@@ -1641,6 +1641,21 @@
       "saved": "Enregistré",
       "saveFailed": "Les instructions n’ont pas pu être enregistrées."
     },
+    "board": {
+      "added": "Ajouté au projet : {items}",
+      "updated": "Modifié dans le projet : {items}",
+      "undo": "Annuler",
+      "undone": "Annulé. Le projet est comme avant.",
+      "undoKept": "{count} élément a été modifié depuis et reste tel quel. | {count} éléments ont été modifiés depuis et restent tels quels.",
+      "addQuestion": "Ajouter « {title} » au projet ?",
+      "doneQuestion": "Marquer « {title} » comme terminé ?",
+      "changeQuestion": "Changer « {title} » pour {to} ?",
+      "changeQuestionPlain": "Modifier « {title} » comme proposé ?",
+      "add": "Ajouter",
+      "yes": "Oui",
+      "no": "Non",
+      "failed": "Cela n'a pas fonctionné. Réessayez."
+    },
     "composer": {
       "inProject": "Dans le projet : {name}",
       "projectFull": "Ce projet est plein. Le fichier reste dans cette conversation et n'a pas été ajouté au projet. Retirez un fichier du projet pour faire de la place.",

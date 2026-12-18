@@ -29,6 +29,9 @@ class ProjectItemLog
     public const ACTION_REJECTED = 'rejected';
     public const ACTION_UNDONE = 'undone';
 
+    /** A change to an item was proposed and waits on it; nothing else changed. */
+    public const ACTION_SUGGESTED = 'suggested';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]

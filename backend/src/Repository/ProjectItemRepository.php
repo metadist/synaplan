@@ -162,6 +162,26 @@ final class ProjectItemRepository extends ServiceEntityRepository
         }
     }
 
+    /**
+     * @param list<int> $ids
+     *
+     * @return list<ProjectItem> those of the ids the viewer may see
+     */
+    public function visibleByIds(int $projectId, int $viewerId, array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+        /** @var list<ProjectItem> $rows */
+        $rows = $this->visible($projectId, $viewerId)
+            ->andWhere('i.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
+    }
+
     private function visible(int $projectId, int $viewerId): QueryBuilder
     {
         return $this->createQueryBuilder('i')

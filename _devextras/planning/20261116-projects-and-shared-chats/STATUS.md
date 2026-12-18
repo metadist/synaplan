@@ -4647,3 +4647,44 @@ The flag migration that turns projects and mails as files on is #3778.
   on more than ten minutes before the job runs loses that exchange; in the
   walk a "Yes, add the new sink" became a second proposal instead of
   accepting the first (safe, but one tap more — tune in part 4).
+- **PJ31 part 2: the line under the answer, undo, and a proposed change
+  that waits** (behind the same switch). Owner, 2026-12-18: a proposed
+  change to an existing item is stored (variant A): `BPROJECTITEMS.BPROPOSAL`
+  (nullable JSON `{fields, stage, messageId}`, migration
+  `Version20261218150000`, idempotent). A hedged change or "this is done"
+  about an open item is kept there with a `suggested` log row and waits
+  until the person answers: `PATCH …/items/{id}` with
+  `{"proposedChange": "accept" | "reject"}` (alone in the body). Accept
+  runs the stored fields through the same rules as a change by hand;
+  closing or dropping the item by hand clears the proposal. Only what the
+  question can name is stored (title, days, amount, done), only about an
+  item the person's message names, and only when a dry run on a copy
+  shows it can be accepted; a later answer replaces the waiting proposal.
+  `GET /projects/{uuid}/changes?messageIds=` lists what answers did
+  (`added`, `proposed`, `updated`, `accepted`, `suggested`, with `undone`
+  and `canUndo`); `POST /projects/{uuid}/undo` with `{messageId}` puts
+  back every item that is still as that answer left it (row lock, an
+  `undone` log row) and counts the ones changed since as `kept`. Both
+  only show and touch items the caller may see, and only the caller's own
+  answers. The `project.item` event (`{projectId, itemUuid, action,
+  messageId}`, user channel) tells the open chat. Frontend:
+  `ProjectBoardLine.vue` under every assistant message of a project chat
+  ("Added to the project: … · Updated in the project: … · Undo", one
+  yes/no row per proposal), store `projectBoard.ts`; one request per page
+  of answers, and the line asks again a few seconds after a fresh answer.
+  **Not built from the contract:** undo by `{runId}` or `{itemUuid}`
+  (only `{messageId}`), and no audit event `project.item.undone` —
+  projects write no audit events yet, the `undone` log row is the record.
+  A second pass reviewed the diff as an attacker (🔒); its findings are
+  fixed and tested (a yes changed fields the question did not show; a
+  proposal that could never be accepted; items of another member through
+  a moved date; a written change hidden behind a proposal; Undo offered
+  where it could not work; a replaced proposal asked under two answers).
+  Walked on the stack as admin with a live model: the line appeared by
+  itself after an answer, yes and no on a proposed day and on "done",
+  "Add" on a proposed item, Undo (the item is dropped, the line says so,
+  a second undo does nothing), the state after a reload, and the demo
+  account with the switch on `admins` (404, no line). Known limits: undo
+  of a moved date keeps a child task the person edited since and restores
+  the others; an undone answer shows no line after a reload; one fresh
+  answer costs up to six small `changes` requests.

@@ -1582,6 +1582,21 @@
       "saved": "Kaydedildi",
       "saveFailed": "Talimatlar kaydedilemedi."
     },
+    "board": {
+      "added": "Projeye eklendi: {items}",
+      "updated": "Projede değiştirildi: {items}",
+      "undo": "Geri al",
+      "undone": "Geri alındı. Proje eskisi gibi.",
+      "undoKept": "{count} öğe sonradan değiştirildi ve olduğu gibi kalıyor. | {count} öğe sonradan değiştirildi ve olduğu gibi kalıyor.",
+      "addQuestion": "“{title}” projeye eklensin mi?",
+      "doneQuestion": "“{title}” tamamlandı olarak işaretlensin mi?",
+      "changeQuestion": "“{title}” şuna değiştirilsin mi: {to}?",
+      "changeQuestionPlain": "“{title}” önerildiği gibi değiştirilsin mi?",
+      "add": "Ekle",
+      "yes": "Evet",
+      "no": "Hayır",
+      "failed": "Olmadı. Lütfen tekrar dene."
+    },
     "composer": {
       "inProject": "Projede: {name}",
       "projectFull": "Bu proje dolu. Dosya bu sohbette kalır ve projeye eklenmedi. Yer açmak için projeden bir dosya kaldır.",

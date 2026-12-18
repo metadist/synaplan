@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useHistoryStore } from '@/stores/history'
 import { useChatsStore } from '@/stores/chats'
+import { useProjectBoardStore } from '@/stores/projectBoard'
 import { useRealtimeStore } from '@/stores/realtime'
 import { useUsageTaximeterStore } from '@/stores/usageTaximeter'
 import { useNotification } from '@/composables/useNotification'
@@ -203,6 +204,12 @@ export const useMediaJobsStore = defineStore('mediaJobs', () => {
                 void useChatsStore().noteExternalActivity(data.chat_id, {
                   firstMessagePreview: data.preview ?? undefined,
                 })
+              }
+            } else if ('project.item' === envelope.type) {
+              // The board changed after an answer: its line reads what was written.
+              const data = envelope.data as { projectId?: string; messageId?: number }
+              if ('string' === typeof data.projectId && 'number' === typeof data.messageId) {
+                useProjectBoardStore().load(data.projectId, data.messageId)
               }
             }
           },
