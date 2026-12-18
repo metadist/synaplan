@@ -46,8 +46,9 @@ interface ListPage {
 
 /**
  * A fresh access token. Dropbox down blocks the check as `target_down`; a
- * refresh token Dropbox no longer takes blocks it as `reauth_required`, because
- * a person has to take a new one.
+ * refresh token Dropbox no longer takes skips it as `access_expired`: a person
+ * has to take a new one on the runner's box, and the installation did nothing
+ * wrong.
  */
 export async function accessToken(target: DropboxTarget): Promise<string> {
   let response: Response
@@ -68,8 +69,8 @@ export async function accessToken(target: DropboxTarget): Promise<string> {
   }
   if (response.status === 400 || response.status === 401) {
     throw new LiveStop(
-      'blocked',
-      'reauth_required',
+      'skipped',
+      'access_expired',
       'Dropbox refuses the refresh token of the suite'
     )
   }
@@ -86,8 +87,8 @@ export async function accessToken(target: DropboxTarget): Promise<string> {
 /**
  * One API call. Whatever keeps the suite from seeing into the Dropbox is no
  * failure of the installation: Dropbox down, busy or slow blocks the check as
- * `target_down`, the suite's own access refused (revoked, a permission
- * missing) as `reauth_required`.
+ * `target_down`; the suite's own access refused (revoked, a permission
+ * missing) skips it as `access_expired`.
  */
 async function call(token: string, route: string, body: object): Promise<Response> {
   let response: Response
@@ -104,8 +105,8 @@ async function call(token: string, route: string, body: object): Promise<Respons
   }
   if (response.status === 401 || response.status === 403) {
     throw new LiveStop(
-      'blocked',
-      'reauth_required',
+      'skipped',
+      'access_expired',
       `Dropbox refuses the suite's own access on ${route}${await summary(response)}`
     )
   }

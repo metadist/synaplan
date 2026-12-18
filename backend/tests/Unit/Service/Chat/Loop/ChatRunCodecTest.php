@@ -191,6 +191,33 @@ final class ChatRunCodecTest extends TestCase
         self::assertSame(IncognitoSessions::LIFETIME_SECONDS, $read->lifetimeSeconds());
     }
 
+    #[\PHPUnit\Framework\Attributes\TestWith([true])]
+    #[\PHPUnit\Framework\Attributes\TestWith([false])]
+    public function testAnIncognitoRunKeepsItsUseSavedSwitch(bool $on): void
+    {
+        $state = new ChatRunState(self::RUN_ID, 7, 0, null, null, null, 'en', '', [], 1);
+        $state->incognito = str_repeat('b', 64);
+        $state->savedContext = $on;
+
+        $read = (new ChatRunCodec())->decode($state->stored(1, 0, 5, null));
+
+        self::assertInstanceOf(ChatRunState::class, $read);
+        self::assertSame($on, $read->savedContext);
+    }
+
+    public function testARunStoredWithoutTheSwitchReadsNothingSaved(): void
+    {
+        $base = ['kind' => 'chat', 'runId' => self::RUN_ID, 'userId' => 7, 'status' => 'running', 'messages' => [], 'basePrompt' => '', 'locale' => 'en'];
+
+        $older = (new ChatRunCodec())->decode(json_encode([...$base, 'chatId' => 0, 'incognito' => str_repeat('b', 64)], \JSON_THROW_ON_ERROR));
+        $chat = (new ChatRunCodec())->decode(json_encode([...$base, 'chatId' => 11, 'savedContext' => true], \JSON_THROW_ON_ERROR));
+
+        self::assertInstanceOf(ChatRunState::class, $older);
+        self::assertInstanceOf(ChatRunState::class, $chat);
+        self::assertFalse($older->savedContext, 'an incognito run from before the switch was carried read nothing saved');
+        self::assertFalse($chat->savedContext, 'only an incognito run has the switch');
+    }
+
     /**
      * @return iterable<string, array{array<string, mixed>}>
      */

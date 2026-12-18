@@ -79,6 +79,7 @@ final readonly class ChatFailureClassifier
     private const CONTENT_FILTER_CODES = [
         'content_filter',
         'content_policy_violation',
+        'moderation_blocked',
         'safety',
     ];
 

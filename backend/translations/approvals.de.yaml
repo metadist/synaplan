@@ -11,4 +11,5 @@ approval:
     node_block: 'Das kann ich nicht tun. Dieser Schritt ist so eingestellt, dass er dieses Tool nie ausführt.'
     connection_block: 'Das kann ich nicht tun. Das Tool „%tool%“ ist in den Berechtigungen dieser Verbindung blockiert.'
     approvals_off: 'Das kann ich nicht tun. Das Tool „%tool%“ braucht eine Freigabe, und Freigaben sind auf dieser Instanz ausgeschaltet.'
+    cannot_ask: 'Das kann ich nicht tun. Dieser Schritt braucht zuerst deine Freigabe, und ein Schritt in einem Aufgabenplan kann nicht danach fragen. Nichts wurde ausgeführt.'
     change_permission: 'Berechtigung ändern'

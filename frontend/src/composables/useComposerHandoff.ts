@@ -92,19 +92,24 @@ export function useSearchAskHandoff(
     }
   }
 
+  // A question that arrives while the previous one is still being delivered
+  // stays in the store; the loop picks it up instead of dropping it, as long
+  // as there is still a composer to hand it to.
   watch(
     [composer, () => smartSearchStore.pendingAsk],
     async ([input, pending]) => {
       if (delivering || !input || !pending) {
         return
       }
-      const text = smartSearchStore.takePendingAsk()
-      if (!text) {
-        return
-      }
       delivering = true
       try {
-        await deliver(text)
+        while (composer.value && smartSearchStore.pendingAsk) {
+          const text = smartSearchStore.takePendingAsk()
+          if (!text) {
+            break
+          }
+          await deliver(text)
+        }
       } finally {
         delivering = false
       }

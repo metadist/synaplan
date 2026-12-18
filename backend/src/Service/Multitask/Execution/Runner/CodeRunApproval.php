@@ -28,6 +28,13 @@ use App\Service\Tool\ToolSource;
  * The file-work approval decision. The sidecar stays in the runner;
  * this only asks the invoker and, when a person must confirm, writes
  * the queued audit row.
+ *
+ * Only a Saved Task run resumes a step paused for an approval. A step of a
+ * chat task plan would leave a `chat:<message>` approval that nothing runs
+ * once approved (ResumeApprovalCommandHandler fails it as
+ * `chat_execution_unsupported`). So it tells the gate it cannot ask: where
+ * the policy asks, the step is refused and no approval is stored, and an
+ * incognito chat keeps its script out of the database.
  */
 final readonly class CodeRunApproval
 {
@@ -85,6 +92,7 @@ final readonly class CodeRunApproval
             ? sprintf('task_run:%d:%s', $savedTaskRunId, $node->id)
             : 'chat:'.(int) ($messageId ?? 0);
         $override = is_string($node?->params['approval'] ?? null) ? $node->params['approval'] : null;
+        $chatPlanStep = null !== $node && null === $savedTaskRunId;
 
         try {
             $outcome = $this->tools()->invoke(
@@ -100,7 +108,7 @@ final readonly class CodeRunApproval
                 new ToolInvocation(
                     Capability::CodeRun->value,
                     $args,
-                    new ToolCaller($userId, ToolChannel::CODE_RUN, unattended: PolicyContext::Unattended === $policyContext),
+                    new ToolCaller($userId, ToolChannel::CODE_RUN, unattended: PolicyContext::Unattended === $policyContext, mayAsk: !$chatPlanStep),
                     decision: new GateRequest(
                         $user,
                         $policyContext,

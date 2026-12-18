@@ -123,6 +123,36 @@ describe('useSearchAskHandoff', () => {
     expect(warning).toHaveBeenCalledWith('search.palette.ask.notSent')
   })
 
+  it('waits for the composer before sending the question', async () => {
+    const composer = ref<HandoffComposer | null>(null)
+    host(() => useSearchAskHandoff(composer, async () => true))
+    search.pendingAsk = 'Later'
+    await flushPromises()
+    expect(search.takePendingAsk).not.toHaveBeenCalled()
+    const input = composerStub()
+    composer.value = input
+    await flushPromises()
+    expect(input.submitText).toHaveBeenCalledWith('Later')
+  })
+
+  it('sends a question that arrives while the previous one is still on its way', async () => {
+    const input = composerStub()
+    let releaseThread: (opened: boolean) => void = () => {}
+    const openThread = vi
+      .fn<() => Promise<boolean>>()
+      .mockImplementationOnce(() => new Promise((resolve) => (releaseThread = resolve)))
+      .mockResolvedValue(true)
+    host(() => useSearchAskHandoff(ref(input), openThread))
+    search.pendingAsk = 'First'
+    await flushPromises()
+    search.pendingAsk = 'Second'
+    await flushPromises()
+    releaseThread(true)
+    await flushPromises()
+    expect(input.submitText).toHaveBeenNthCalledWith(1, 'First')
+    expect(input.submitText).toHaveBeenNthCalledWith(2, 'Second')
+  })
+
   it('says so when the composer refuses to send', async () => {
     const input = composerStub(false)
     host(() => useSearchAskHandoff(ref(input), async () => true))

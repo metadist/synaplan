@@ -32,8 +32,8 @@ test.describe('My Outlook calendar', () => {
     test.setTimeout(300_000)
     let token: string | null = null
 
-    // The suite asks Microsoft itself first: Microsoft down, or the suite's
-    // own access gone, blocks the check; it does not fail the installation.
+    // The suite asks Microsoft itself first: Microsoft down blocks the check,
+    // the suite's own access gone skips it; neither fails the installation.
     await check('O365-01', {}, async () => {
       const fresh = await microsoft.accessToken(microsoft.configured(live))
       await microsoft.reachMailbox(fresh)

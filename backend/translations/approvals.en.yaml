@@ -11,4 +11,5 @@ approval:
     node_block: 'I cannot do that. This step is set to never run this tool.'
     connection_block: 'I cannot do that. The tool "%tool%" is blocked in the permissions of this connection.'
     approvals_off: 'I cannot do that. The tool "%tool%" needs your approval and approvals are turned off on this instance.'
+    cannot_ask: 'I cannot do that. This step needs your approval first, and a step in a task plan cannot ask for it. Nothing ran.'
     change_permission: 'Change permission'

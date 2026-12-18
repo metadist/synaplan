@@ -101,7 +101,7 @@
           <ChatMessageList
             :groups="groupedMessages"
             :live-rows="liveStageRows"
-            :approvals="chatApprovals.byMessage.value"
+            :approvals="chatApprovals.byMessage"
             :run-chat-id="runChatId"
             :processing-status="processingStatus"
             :processing-metadata="processingMetadata"
@@ -318,8 +318,8 @@
     />
 
     <ReportContentModal
-      :is-open="messageReport.open.value"
-      :is-submitting="messageReport.submitting.value"
+      :is-open="messageReport.open"
+      :is-submitting="messageReport.submitting"
       :kind="sharedConversationAccess ? 'shared_content' : 'ai_output'"
       @close="messageReport.close"
       @submit="messageReport.submit"
@@ -636,7 +636,7 @@ const mediaJobsStore = useMediaJobsStore()
 const approvalsStore = useApprovalsStore()
 const guestStore = useGuestStore()
 
-const chatApprovals = useChatApprovals()
+const chatApprovals = reactive(useChatApprovals())
 const configStore = useConfigStore()
 const usageTaximeterStore = useUsageTaximeterStore()
 const memoriesStore = useMemoriesStore()
@@ -897,7 +897,7 @@ const { memoryToastVisible, memoryToastMessage, scheduleMemoryPoll } =
 
 // Report an answer: feedback on the AI in your own chat, a report against
 // the content in a chat someone shared with you. The server decides which.
-const messageReport = useMessageReport()
+const messageReport = reactive(useMessageReport())
 
 const answerFeedback = reactive(useAnswerFeedback(() => historyStore.messages))
 

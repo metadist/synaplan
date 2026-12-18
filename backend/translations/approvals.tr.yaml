@@ -11,4 +11,5 @@ approval:
     node_block: 'Bunu yapamam. Bu adım, bu aracı hiçbir zaman çalıştırmayacak şekilde ayarlandı.'
     connection_block: 'Bunu yapamam. "%tool%" aracı bu bağlantının izinlerinde engellendi.'
     approvals_off: 'Bunu yapamam. "%tool%" aracı onay gerektiriyor ve bu sunucuda onaylar kapalı.'
+    cannot_ask: 'Bunu yapamam. Bu adım önce onayını gerektiriyor ve bir görev planındaki adım onay isteyemez. Hiçbir şey çalıştırılmadı.'
     change_permission: 'İzni değiştir'

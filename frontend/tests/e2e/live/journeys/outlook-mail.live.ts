@@ -115,13 +115,14 @@ test.describe('My mail', () => {
     test.setTimeout(420_000)
 
     await check('O365-03', { model: true }, async () => {
-      // Microsoft down, or the suite's own access gone, blocks the check.
+      // Microsoft down blocks the check; the suite's own access gone skips it.
       const access = await microsoft.accessToken(microsoft.configured(live))
       await microsoft.testConnections(app)
       const zone = (await app.profileTimezone()) ?? BROWSER_ZONE
       const word = plantedWord()
       // Whatever goes wrong on the suite's side before the question is asked
-      // blocks the check; it says nothing about the installation.
+      // blocks the check (its own access refused skips it); it says nothing
+      // about the installation.
       await preparing(() => plant(access, word, zone, own))
 
       const chatId = await newChat(page, own)
