@@ -69,4 +69,30 @@ describe('OAuthCallback closed sign-up', () => {
     expect(wrapper.text()).toContain('It expired or was started in another browser.')
     expect(wrapper.text()).not.toContain('Invalid state parameter')
   })
+
+  it('tells a person that a sign-in partner is not available, without its raw id', async () => {
+    setActivePinia(createPinia())
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/auth/callback', component: OAuthCallback },
+        { path: '/login', name: 'login', component: { template: '<div />' } },
+      ],
+    })
+    window.history.pushState(
+      {},
+      '',
+      '/auth/callback?error=This+sign-in+partner+is+not+available.&error_code=oidc_partner_unavailable&provider=partner%2Facme'
+    )
+    await router.push('/auth/callback')
+    await router.isReady()
+
+    const wrapper = mount(OAuthCallback, { global: { plugins: [router] } })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(
+      'This sign-in partner is not available. Nothing was signed in.'
+    )
+    expect(wrapper.text()).not.toContain('partner/acme')
+  })
 })

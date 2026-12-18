@@ -226,7 +226,7 @@
                   />
                 </svg>
                 <Icon
-                  v-else-if="provider.id === 'keycloak'"
+                  v-else-if="provider.id === 'keycloak' || provider.icon === 'key'"
                   icon="mdi:key-variant"
                   class="w-4.5 h-4.5"
                 />

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Auth;
 
+use App\Service\Auth\Provider\OidcProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
@@ -26,6 +27,10 @@ use Symfony\Component\Lock\LockFactory;
  * An attempt started in a browser is spent only by that browser
  * ({@see LoginBrowserBinding}). One the native app started ends in a handoff
  * to the app and is not bound here.
+ *
+ * Each attempt names the provider it was started for (`keycloak`, or
+ * `partner/<slug>`), and only that provider's callback spends it. An attempt
+ * stored before the key existed counts as the main provider's.
  */
 final readonly class OidcLoginState
 {
@@ -34,7 +39,6 @@ final readonly class OidcLoginState
     public const ID_PATTERN = '[a-f0-9]{32}';
 
     private const CACHE_PREFIX = 'oidc_login_';
-    private const PROVIDER = 'keycloak';
 
     public function __construct(
         #[Autowire(service: 'cache.app')]
@@ -51,8 +55,14 @@ final readonly class OidcLoginState
      * @throws \InvalidArgumentException when the verifier or the scopes cannot be stored
      * @throws \RuntimeException         when the cache does not accept the attempt
      */
-    public function issue(Request $request, string $codeVerifier, string $scopes, bool $native, ?string $language): string
-    {
+    public function issue(
+        Request $request,
+        string $codeVerifier,
+        string $scopes,
+        bool $native,
+        ?string $language,
+        string $provider = OidcProvider::MAIN_KEY,
+    ): string {
         if (1 !== preg_match('/^[A-Za-z0-9._~-]{43,128}$/', $codeVerifier)) {
             throw new \InvalidArgumentException('PKCE verifier is not usable.');
         }
@@ -67,7 +77,8 @@ final readonly class OidcLoginState
             'scopes' => $scopes,
             'native' => $native,
             'language' => $this->language($language),
-            'browser' => $native ? null : $this->browser->start($request, self::PROVIDER),
+            'browser' => $native ? null : $this->browser->start($request, $provider),
+            'provider' => $provider,
         ]);
         $item->expiresAfter(self::TTL_SECONDS);
         if (!$this->cache->save($item)) {
@@ -79,11 +90,12 @@ final readonly class OidcLoginState
 
     /**
      * Read the attempt and forget it. A second callback, one that never
-     * started here, or one in another browser than the attempt's gets nothing.
+     * started here, one in another browser than the attempt's, or the
+     * callback of another provider gets nothing.
      *
      * @return array{pkce_verifier: string, scopes: string, native: bool, language: string|null}|null
      */
-    public function consume(Request $request, string $state): ?array
+    public function consume(Request $request, string $state, string $provider = OidcProvider::MAIN_KEY): ?array
     {
         if (1 !== preg_match('/^'.self::ID_PATTERN.'$/', $state)) {
             return null;
@@ -110,7 +122,7 @@ final readonly class OidcLoginState
                 return null;
             }
 
-            return $this->payload($stored, $request);
+            return $this->payload($stored, $request, $provider);
         } finally {
             $lock->release();
         }
@@ -133,7 +145,7 @@ final readonly class OidcLoginState
     /**
      * @return array{pkce_verifier: string, scopes: string, native: bool, language: string|null}|null
      */
-    private function payload(mixed $stored, Request $request): ?array
+    private function payload(mixed $stored, Request $request, string $provider): ?array
     {
         if (!is_array($stored)) {
             return null;
@@ -149,7 +161,10 @@ final readonly class OidcLoginState
         if (null !== $language && !is_string($language)) {
             return null;
         }
-        if (!$native && !$this->browser->confirm($request, self::PROVIDER, $stored['browser'] ?? null)) {
+        if (($stored['provider'] ?? OidcProvider::MAIN_KEY) !== $provider) {
+            return null;
+        }
+        if (!$native && !$this->browser->confirm($request, $provider, $stored['browser'] ?? null)) {
             return null;
         }
 

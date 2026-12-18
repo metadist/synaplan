@@ -9,8 +9,8 @@
     },
     "counts": {
         "fileLines": 46,
-        "constructorParams": 62,
-        "methodLines": 114
+        "constructorParams": 61,
+        "methodLines": 113
     },
     "fileLines": {
         "src/AI/Messages/MessagesGateway.php": 1025,
@@ -72,7 +72,6 @@
         "src/Controller/ChatController.php::ChatController": 17,
         "src/Controller/FileController.php::FileController": 25,
         "src/Controller/GuestChatController.php::GuestChatController": 12,
-        "src/Controller/KeycloakAuthController.php::KeycloakAuthController": 14,
         "src/Controller/MessageController.php::MessageController": 14,
         "src/Controller/MessagesGatewayController.php::MessagesGatewayController": 15,
         "src/Controller/OpenAICompatibleController.php::OpenAICompatibleController": 11,
@@ -138,7 +137,6 @@
         "src/Controller/AuthController.php::AuthController::refresh": 102,
         "src/Controller/AuthController.php::AuthController::refreshOidcTokens": 105,
         "src/Controller/FileServeController.php::FileServeController::serve": 146,
-        "src/Controller/KeycloakAuthController.php::KeycloakAuthController::callback": 163,
         "src/Controller/MessageController.php::MessageController::sendMessage": 245,
         "src/Controller/MessageController.php::MessageController::uploadFileForChat": 225,
         "src/Controller/MessagesApiController.php::MessagesApiController::streamResponse": 182,

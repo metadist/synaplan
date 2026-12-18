@@ -1,0 +1,270 @@
+> **[Main README](../README.md)** · **[Documentation Index](README.md)** · **Track 2: Administration, Security & Billing**
+> **See also:** [Configuration — SSO-only instances](CONFIGURATION.md#sso-only-instances-no-local-accounts) · [Who can create an account, and who can sign in](IDENTITY.md) · [Users, sharing and directory](CONFIGURATION.md#users-sharing-and-directory-iam)
+
+# Sign-in partners (more OIDC providers)
+
+> **In this guide:** How an install signs people in through more OpenID Connect providers next to its own: the two variables, the fields of an entry, the addresses to give a partner, the identity rules that no setting changes, what turning a partner off does, how to set up the client at the partner, and what the log says when something is wrong.
+
+An install has one main OIDC provider, set with the `OIDC_*` variables
+([SSO-only instances](CONFIGURATION.md#sso-only-instances-no-local-accounts)).
+A **sign-in partner** is one more issuer, with its own client and its own
+rules. It is usually another organization that keeps its people's accounts
+in its own identity provider: a school authority, a hosting company, a
+customer with its own Keycloak. Its people use this install without a second
+password, and their accounts stay apart from yours.
+
+Use a partner when the people already have an account at another
+organization's provider and that provider is not yours. Your own staff and
+your own directory belong to the main provider.
+
+An install without `OIDC_PARTNER_ISSUERS` behaves exactly as before.
+
+---
+
+## Quick start
+
+1. Ask the partner for a client ([Client at the partner](#client-at-the-partner)).
+   Give them the redirect URI `{APP_URL}/api/v1/auth/partner/<slug>/callback`.
+2. Put the entry and the secret into the environment of the backend:
+
+   ```dotenv
+   OIDC_PARTNER_ISSUERS='[{"slug":"acme","name":"ACME Cloud","issuer":"https://login.acme.example/realms/main","clientId":"synaplan","listed":true}]'
+   OIDC_PARTNER_ACME_CLIENT_SECRET=change-me
+   ```
+
+3. Restart the backend and the worker. Each process reads the list once, the
+   first time it needs it.
+4. Open `{APP_URL}/api/v1/auth/partner/acme/login` in a private window, sign
+   in at the partner with a test account, and check that you land in
+   Synaplan.
+5. If the link answers `oidc_partner_unavailable`, the backend log says why:
+   `OIDC partner entry refused` or `OIDC partner skipped`, with the reason.
+
+## The two variables
+
+| Variable                            | Meaning                                                                                                                                                                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OIDC_PARTNER_ISSUERS`              | A JSON list of objects, one per partner. Empty or unset: no partners.                                                                                                                                                                       |
+| `OIDC_PARTNER_<SLUG>_CLIENT_SECRET` | The client secret of one partner. The slug in capitals, `-` becomes `_`: the slug `north-school` reads `OIDC_PARTNER_NORTH_SCHOOL_CLIENT_SECRET`. No other variable can hold a partner's secret. An entry whose secret is empty is refused. |
+
+The secret never goes into the JSON. Keep it in your secret store.
+
+## Fields of an entry
+
+| Field          | Required | Default                               | Meaning                                                                                                                                                                                                                                                                      |
+| -------------- | -------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `slug`         | yes      | —                                     | The partner's stable name: 1 to 32 lowercase letters, digits or hyphens, starting and ending with a letter or digit. Reserved: `keycloak`, `google`, `github`, `apple`, `native`, `partner`. It is part of the addresses, the session cookie and the secret's variable name. |
+| `name`         | yes      | —                                     | At most 80 characters. The text of the button on the login page.                                                                                                                                                                                                             |
+| `issuer`       | yes      | —                                     | The partner's issuer: `https`, without query, fragment or user part (`http` only while `APP_ENV` is `dev` or `test`). It must equal the `issuer` in the partner's discovery document character for character, trailing slash included.                                       |
+| `clientId`     | yes      | —                                     | The client the partner registered for this install.                                                                                                                                                                                                                          |
+| `secretEnv`    | no       | the slug's own variable               | If given, it must be exactly `OIDC_PARTNER_<SLUG>_CLIENT_SECRET` for this slug. Any other name refuses the entry.                                                                                                                                                            |
+| `scopes`       | no       | `openid email profile offline_access` | Scope names separated by single spaces. `openid` is added when missing. Without `offline_access` there is no refresh token, so a sign-out at the partner no longer ends the web session at the next refresh.                                                                 |
+| `audience`     | no       | the client id                         | The `aud` the access token must carry. When it differs from the client id, it is also sent as the `audience` parameter of the authorization request.                                                                                                                         |
+| `enabled`      | no       | `true`                                | `false` turns the partner off ([Turning a partner off](#turning-a-partner-off)).                                                                                                                                                                                             |
+| `listed`       | no       | `false`                               | `true` shows a button with the partner's name on the login and register pages.                                                                                                                                                                                               |
+| `provisioning` | no       | `true`                                | `false`: only people who already have an account through this partner sign in. No account is created.                                                                                                                                                                        |
+| `groupsClaim`  | no       | empty (no groups)                     | Where the token carries the person's groups, as a dotted claim path such as `groups` or `realm_access.roles`. Several paths are separated by commas. `{client_id}` stands for the partner's client id.                                                                       |
+
+Any other field refuses the entry. `payer`, `level` and `accountUrl` (who
+pays for a partner's people) come with a later release and are refused
+today.
+
+Synaplan reads the partner's endpoints from
+`<issuer without trailing slash>/.well-known/openid-configuration`.
+
+Two partners, one of them unlisted, creating no accounts, and reading groups:
+
+```dotenv
+OIDC_PARTNER_ISSUERS='[{"slug":"acme","name":"ACME Cloud","issuer":"https://login.acme.example/realms/main","clientId":"synaplan","listed":true},{"slug":"north-school","name":"North School","issuer":"https://id.north-school.example/","clientId":"synaplan-ai","provisioning":false,"groupsClaim":"groups"}]'
+OIDC_PARTNER_ACME_CLIENT_SECRET=change-me
+OIDC_PARTNER_NORTH_SCHOOL_CLIENT_SECRET=change-me
+```
+
+### When an entry is refused
+
+- A refused entry is skipped. The main provider and the other partners keep
+  working.
+- Each refusal is logged once per process as `OIDC partner entry refused`,
+  with the entry's index (counted from 0), its slug and the reason. The line
+  never holds a secret.
+- A value that is not JSON, or not a list, reads no partner and logs one
+  error.
+- When two entries name the same slug, the first usable one counts and the
+  later one is refused.
+- A partner whose issuer is the main provider's or another partner's is
+  skipped (`OIDC partner skipped: its issuer belongs to another provider`).
+  The account is the issuer plus the subject, so two providers never share
+  an issuer. When the main provider's discovery document names the
+  partner's issuer, the partner is refused at its first sign-in
+  (`OIDC partner refused: the main provider already has its issuer`).
+
+## Addresses
+
+| What                                    | Address                                         |
+| --------------------------------------- | ----------------------------------------------- |
+| Login link                              | `{APP_URL}/api/v1/auth/partner/<slug>/login`    |
+| Redirect URI to register at the partner | `{APP_URL}/api/v1/auth/partner/<slug>/callback` |
+
+- `APP_URL` is the backend's public address.
+- The partner links its people to the login link from its own portal. Add
+  `?language=de` to set the interface language of a new account. The native
+  app adds `?native=1` itself.
+- A person already signed in at the partner lands in Synaplan without a
+  password prompt.
+- A listed partner is also a button on the login page.
+  `GET /api/v1/auth/providers` names it with the id `partner/<slug>`, and
+  every client builds the login link from that id.
+- `OIDC_AUTO_REDIRECT` stays with the main provider. It never sends the
+  login page to a partner.
+- An unknown slug and a partner that is turned off get the same answer: the
+  callback page with `error_code=oidc_partner_unavailable`.
+
+## Identity rules
+
+These rules are fixed. No variable changes them.
+
+- **The issuer and the subject are the account.** The partner's issuer plus
+  the token's `sub` names the account. It is stored as an external identity
+  with the source `oidc:<issuer>`. Nothing else finds an account: no match
+  by email, none by user name.
+- **A taken email refuses the sign-in.** When the token's email already
+  belongs to any account (local, social, the main provider's, another
+  partner's), the sign-in is refused. Nothing is created and the existing
+  account is not touched. The person sees the same generic sentence as for
+  any other refusal (`error_code=oidc_not_authorized`), so the answer never
+  says that the address exists.
+- **No administrators.** A partner's roles are never read. A partner cannot
+  make anyone an administrator.
+- **Verified only when the partner says so.** The address counts as
+  verified only when `email_verified` is `true`. Without a usable email, or
+  with `email_verified` `false`, the account gets the placeholder
+  `p-<slug>-<16 hex digits>@oidc.invalid`.
+- **New accounts.** A new account needs `provisioning` and a sign-up that is
+  not paused (`SIGNUP_PAUSED`). An existing account signs in either way.
+  `REGISTRATION_ENABLED` does not apply, as for the main provider.
+- **Groups.** Only from `groupsClaim`, and only while directory sync is on
+  (`IAM.DIRECTORY_SYNC_ENABLED`). The groups are kept under the partner's
+  issuer, so they never merge with the main provider's or another
+  partner's.
+- **The main provider's policy does not apply.** `OIDC_ORG_*`,
+  `OIDC_REQUIRED_*`, `OIDC_ADMIN_ROLES`, `OIDC_ROLE_*`,
+  `OIDC_ALLOW_USER_PROVISIONING` and `IAM.DIRECTORY_GROUPS_CLAIM` are the
+  main provider's only.
+- **The main provider never reaches a partner's account**, not by subject,
+  email or user name.
+
+## Sessions
+
+- After a partner sign-in the browser carries the partner's tokens in the
+  OIDC cookies with `oidc_provider=partner/<slug>`. They are refreshed at
+  the partner, so a person the partner signs out or deletes loses the web
+  session at the next refresh. That needs `offline_access`.
+- In the app, as for the main provider, a sign-out at the partner does not
+  end the session. Turning the partner off does.
+- A partner's token is never accepted as a `Bearer` token, and never
+  forwarded to the paired cloud (`PLATFORM_LINKS_OIDC_CLOUD_*`) or its MCP
+  server. Token exchange stays with the main provider.
+
+## Turning a partner off
+
+Set `"enabled": false`, or remove the entry, and restart the backend and the
+worker.
+
+- Every session of that partner's accounts ends at its next request:
+  browser cookies, app tokens and API keys alike. The answer is "The
+  sign-in partner of this account is not available. Please contact your
+  provider."
+- The login link answers with `error_code=oidc_partner_unavailable`.
+- A refresh spends the session's refresh token, so the session does not
+  come back when the partner is turned on again. Administrators cannot
+  impersonate those accounts.
+- The accounts stay. Turned on again with the same slug and issuer, the
+  partner's people sign in to the same accounts.
+
+Do not change the slug or the issuer of a partner that has accounts. A new
+slug is a new partner: the accounts belong to the old slug and stay
+refused. A new issuer finds no account for the same people, and their email
+refuses a new one.
+
+## Security notes
+
+- Each secret lives in its own variable only. No log line holds it.
+- `issuer` is `https` outside `dev` and `test`.
+- At sign-in and at every refresh, a JWT access token is checked against
+  the partner's keys, its issuer, the expiry and the audience.
+- A sign-in attempt belongs to the partner and the browser that started it,
+  is spent once, and expires after 10 minutes. One partner's attempt is
+  refused at another partner's callback.
+- A partner's callback takes a code only from the partner's own issuer
+  (RFC 9207). An answer whose `iss` names another issuer is refused, and so
+  is an answer without `iss` when the partner's discovery document sets
+  `authorization_response_iss_parameter_supported`. The code never reaches
+  the partner's token endpoint.
+- Register exact redirect URIs, no wildcards, at every partner and at the
+  main provider. A wildcard such as `{APP_URL}/*` lets one provider answer
+  on another provider's callback.
+- Turning a partner off ends its sessions at their next request. Use it
+  when you stop trusting a partner.
+
+## Client at the partner
+
+The steps for Keycloak. Another OpenID Connect provider needs the same
+settings under its own names.
+
+1. A client in the partner's realm with client authentication on
+   (confidential).
+2. Standard flow (authorization code) on.
+3. PKCE method `S256`.
+4. Valid redirect URI `{APP_URL}/api/v1/auth/partner/<slug>/callback`,
+   exactly this one, without a wildcard.
+5. An audience mapper, so the access token's `aud` contains the client id
+   (Keycloak: a mapper of type "Audience" with the client as included
+   client audience, added to the access token). Or set `audience` to the
+   value the provider puts there.
+6. Client scopes `email` and `profile`, and `offline_access` allowed.
+7. For groups: a mapper that puts the groups into the access token, and
+   that claim in `groupsClaim`.
+
+Ask the partner for the issuer as its discovery document names it, the
+client id, the client secret over a secure channel, a test account, and the
+claim that carries groups if you want groups.
+
+Changing `OIDC_PARTNER_ISSUERS` or a secret needs a restart of the backend
+and the worker.
+
+## Kubernetes and Helm
+
+Set `OIDC_PARTNER_ISSUERS` and each `OIDC_PARTNER_<SLUG>_CLIENT_SECRET` as
+environment variables of the backend and the worker. Keep each secret in a
+Kubernetes Secret and reference it as that variable. The chart has no
+dedicated values for partners yet.
+
+## Troubleshooting
+
+| What you see                                                                               | What to do                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OIDC partner entry refused` in the log                                                    | The `reason` names the rule. Fix the entry and restart. `OIDC_PARTNER_<SLUG>_CLIENT_SECRET is empty` means the backend does not see the secret.                                                                                                                |
+| `OIDC_PARTNER_ISSUERS is not valid JSON` or `must be a JSON list of objects`               | Put the JSON in single quotes in the env file, and use a list `[…]` even for one partner.                                                                                                                                                                      |
+| `OIDC discovery document names another issuer`                                             | The line shows `expected` and `named`. Copy `named` into `issuer` exactly, trailing slash included.                                                                                                                                                            |
+| `Failed to load OIDC discovery config`                                                     | The backend cannot reach the discovery address. When a main provider is set, a partner sign-in also reads the main provider's discovery document, so that one must be reachable too.                                                                           |
+| `OIDC callback refused: the authorization response names another issuer`                   | The answer came from another issuer than the partner's, or without the `iss` the partner's document promises. Check that the login link and the partner's discovery document belong to the same issuer, and that no other provider redirects to this callback. |
+| `JWT audience mismatch` or `JWT missing aud claim`                                         | The token's `aud` lacks the client id. Add the audience mapper at the partner, or set `audience`.                                                                                                                                                              |
+| The callback page says the sign-in could not be finished here (`error_code=login_restart`) | The attempt was started in another browser, expired, or was already used. Start again from the login link in the same browser.                                                                                                                                 |
+| The callback page refuses with `error_code=oidc_not_authorized`                            | The log names the rule: `Partner sign-in refused: the email belongs to another account`, `the partner creates no accounts`, `sign-up is paused`, or `the subject is linked to an account the partner does not manage`.                                         |
+| `error_code=oidc_partner_unavailable`                                                      | The slug is unknown, the partner is turned off, or its entry was refused or skipped. Look for `OIDC partner entry refused` or `OIDC partner skipped` in the log.                                                                                               |
+| `No refresh token received despite requesting a refresh scope`                             | The partner's client does not allow `offline_access`. Allow it, or accept that a sign-out at the partner does not end the web session.                                                                                                                         |
+
+## Compatibility
+
+- Without `OIDC_PARTNER_ISSUERS`, nothing changes: one provider, the
+  `OIDC_*` variables as before, the provider id `keycloak`.
+- Partners come from the environment only. There is no admin page for them
+  yet.
+- Released web and app clients need no update: they build the login link
+  from the provider id.
+- An issuer that was the main provider cannot become a partner for the same
+  people. Their accounts are not the partner's, and the sign-in is refused.
+
+---
+
+> **[Main README](../README.md)** · **[Documentation Index](README.md)** · **Track 2: Administration, Security & Billing**

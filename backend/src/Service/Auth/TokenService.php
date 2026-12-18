@@ -8,6 +8,7 @@ use App\Repository\TokenRepository;
 use App\Repository\UserRepository;
 use App\Security\AccountAccess;
 use App\Security\AccountSignInRefused;
+use App\Service\Auth\Provider\PartnerAccountGate;
 use App\Service\Security\PurposeKey;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -54,6 +55,7 @@ final readonly class TokenService
         private LoggerInterface $logger,
         private AuthCookieFactory $authCookieFactory,
         private AccountActivityRecorder $activity,
+        private PartnerAccountGate $partners,
         #[Autowire('%env(APP_SECRET)%')]
         private string $appSecret,
     ) {
@@ -260,6 +262,19 @@ final readonly class TokenService
         // pending-payment account keeps its session so it can pay.
         if (!$user->canSignIn()) {
             $this->logger->warning('Refresh blocked for suspended account', [
+                'user_id' => $user->getId(),
+            ]);
+
+            return null;
+        }
+
+        // The same holds for an account whose sign-in partner is gone or
+        // turned off: every other request refuses it already. The session is
+        // over, so its refresh token is spent too and does not come back when
+        // the partner is turned on again.
+        if (!$this->partners->admits($user)) {
+            $this->tokenRepository->markAsUsed($refreshToken);
+            $this->logger->warning('Refresh blocked: the sign-in partner of the account is not available', [
                 'user_id' => $user->getId(),
             ]);
 

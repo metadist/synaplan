@@ -106,4 +106,13 @@ final readonly class OidcProvider
     {
         return self::MAIN_KEY === $this->key;
     }
+
+    /**
+     * The path of the callback the provider sends the browser back to; the
+     * redirect URI registered at the provider is `APP_URL` plus this path.
+     */
+    public function callbackPath(): string
+    {
+        return $this->isMain() ? '/api/v1/auth/keycloak/callback' : '/api/v1/auth/partner/'.$this->slug.'/callback';
+    }
 }

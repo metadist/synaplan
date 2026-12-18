@@ -7,6 +7,7 @@ namespace App\Service\Auth;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Security\AccountAccess;
+use App\Service\Auth\Provider\PartnerAccountGate;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\IamConfig;
 use Psr\Log\LoggerInterface;
@@ -75,6 +76,7 @@ final readonly class ImpersonationService
         private AuthCookieFactory $authCookieFactory,
         private AuditLogWriter $auditLogWriter,
         private IamConfig $iamConfig,
+        private PartnerAccountGate $partners,
     ) {
     }
 
@@ -423,6 +425,12 @@ final readonly class ImpersonationService
         $closed = AccountAccess::signIn($target);
         if (null !== $closed) {
             throw new AccessDeniedException(AccountAccess::message($closed));
+        }
+
+        // The firewall refuses every request of such an account, the request
+        // that ends the impersonation included.
+        if (!$this->partners->admits($target)) {
+            throw new AccessDeniedException(AccountAccess::PARTNER_UNAVAILABLE_MESSAGE);
         }
     }
 

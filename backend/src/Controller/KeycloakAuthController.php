@@ -4,30 +4,16 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Model\AccountLanguage;
-use App\Security\AccountAccess;
-use App\Service\Auth\ImpersonationService;
-use App\Service\Auth\LoginState;
 use App\Service\Auth\OAuthLoginResponder;
-use App\Service\Auth\OidcAccessDeniedException;
-use App\Service\Auth\OidcAuthorizeParams;
-use App\Service\Auth\OidcLoginState;
-use App\Service\Auth\OidcScopeResolver;
-use App\Service\Auth\OidcTokenService;
-use App\Service\Auth\Provider\OidcDiscovery;
-use App\Service\Auth\Provider\OidcProvider;
+use App\Service\Auth\OidcAuthorizeRedirect;
+use App\Service\Auth\OidcSignIn;
 use App\Service\Auth\Provider\OidcProviders;
-use App\Service\Auth\TokenService;
-use App\Service\Http\ClientAddress;
-use App\Service\OidcUserService;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * Keycloak OIDC Authentication Controller.
@@ -41,34 +27,25 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * 6. If Keycloak rejects refresh: Session ends (user logged out from Keycloak)
  *
  * PKCE (Proof Key for Code Exchange) protects against authorization code interception attacks.
- * The state sent to the provider is a short id. {@see OidcLoginState} keeps the
+ * The state sent to the provider is a short id. {@see \App\Service\Auth\OidcLoginState} keeps the
  * verifier, so the provider's redirect stays inside a 4 kB header buffer.
  *
  * These routes sign in through the install's own provider (the `OIDC_*`
- * variables, key `keycloak`), read from {@see OidcProviders::main()}.
+ * variables, key `keycloak`), read from {@see OidcProviders::main()}. The
+ * flow itself is shared with the sign-in partners
+ * ({@see OidcAuthorizeRedirect}, {@see OidcSignIn}).
  */
 #[Route('/api/v1/auth/keycloak')]
 class KeycloakAuthController extends AbstractController
 {
-    private string $appEnv;
-
     public function __construct(
-        private HttpClientInterface $httpClient,
-        private TokenService $tokenService,
-        private OidcTokenService $oidcTokenService,
-        private OidcUserService $oidcUserService,
-        private OidcLoginState $oidcLoginState,
-        private OAuthLoginResponder $oauthLoginResponder,
-        private ImpersonationService $impersonationService,
-        private LoggerInterface $logger,
         private OidcProviders $providers,
-        private OidcDiscovery $discovery,
-        private string $appUrl,
+        private OidcAuthorizeRedirect $authorize,
+        private OidcSignIn $signIn,
+        private OAuthLoginResponder $oauthLoginResponder,
+        private LoggerInterface $logger,
         private string $frontendUrl,
-        private OidcScopeResolver $oidcScopeResolver,
-        private OidcAuthorizeParams $oidcAuthorizeParams,
     ) {
-        $this->appEnv = $_ENV['APP_ENV'] ?? 'prod';
     }
 
     #[Route('/login', name: 'keycloak_auth_login', methods: ['GET'])]
@@ -81,72 +58,11 @@ class KeycloakAuthController extends AbstractController
     public function login(Request $request): Response
     {
         try {
-            $main = $this->mainProvider();
-            $discovery = $this->discovery->document($main);
+            $main = $this->providers->main() ?? throw new \RuntimeException('The OIDC provider is not configured (OIDC_DISCOVERY_URL is empty).');
 
-            $redirectUri = $this->appUrl.'/api/v1/auth/keycloak/callback';
-
-            $supported = $discovery['scopes_supported'] ?? null;
-            $resolved = $this->oidcScopeResolver->resolve(
-                $main->client->scopes,
-                is_array($supported) ? $supported : null,
-            );
-            if ([] !== $resolved['replaced']) {
-                $this->logger->info('OIDC scope adjusted to match the provider', [
-                    'configured' => $main->client->scopes,
-                    'requested' => $resolved['scopes'],
-                    'replaced' => $resolved['replaced'],
-                ]);
-            }
-
-            // PKCE (RFC 7636). The verifier stays in the shared cache: Keycloak
-            // echoes state twice, and a signed blob of it overflows a 4 kB proxy buffer.
-            $codeVerifier = $this->generateCodeVerifier();
-            $codeChallenge = $this->generateCodeChallenge($codeVerifier);
-            $state = $this->oidcLoginState->issue(
-                $request, $codeVerifier,
-                $resolved['scopes'],
-                $request->query->getBoolean('native'),
-                AccountLanguage::normalize($request->query->get('language')),
-            );
-
-            $params = [
-                'client_id' => $main->client->id,
-                'redirect_uri' => $redirectUri,
-                'response_type' => 'code',
-                'scope' => $resolved['scopes'],
-                'state' => $state,
-                // PKCE parameters (RFC 7636)
-                'code_challenge' => $codeChallenge,
-                'code_challenge_method' => 'S256', // SHA-256
-            ];
-            $params += $this->oidcAuthorizeParams->params();
-
-            $authUrl = $discovery['authorization_endpoint'].'?'.http_build_query($params);
-
-            $this->logger->info('Keycloak OAuth login initiated with PKCE', [
-                'redirect_uri' => $redirectUri,
-                'pkce_enabled' => true,
-                'scopes' => $resolved['scopes'],
-            ]);
-
-            return $this->redirect($authUrl);
+            return $this->redirect($this->authorize->url($request, $main));
         } catch (\Exception $e) {
-            // Log detailed error information for debugging
-            $errorDetails = [
-                'error' => $e->getMessage(),
-                'exception_class' => get_class($e),
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
-                'code' => $e->getCode(),
-            ];
-
-            // In debug mode, include full stack trace
-            if ('dev' === $this->appEnv) {
-                $errorDetails['trace'] = $e->getTraceAsString();
-            }
-
-            $this->logger->error('Keycloak login initiation failed', $errorDetails);
+            $this->logger->error('Keycloak login initiation failed', ['exception' => $e]);
 
             return $this->redirect($this->frontendUrl.'/auth/callback?'.http_build_query([
                 'error' => 'Failed to initiate Keycloak login',
@@ -163,238 +79,13 @@ class KeycloakAuthController extends AbstractController
     )]
     public function callback(Request $request): Response
     {
-        $code = $request->query->get('code');
-        $state = $request->query->get('state');
-        $oauthError = $request->query->get('error');
+        $main = $this->providers->main();
+        if (null === $main) {
+            $this->logger->error('Keycloak callback without a configured provider (OIDC_DISCOVERY_URL is empty)');
 
-        if (is_string($oauthError) && '' !== $oauthError) {
-            return $this->authorizationRejected($request, $oauthError);
+            return $this->oauthLoginResponder->error('keycloak', 'Failed to authenticate with Keycloak', false);
         }
 
-        // The attempt lives in the shared cache; the state is only its id.
-        $statePayload = is_string($state) && '' !== $state
-            ? $this->oidcLoginState->consume($request, $state)
-            : null;
-
-        if (!$statePayload) {
-            $this->logger->error('Keycloak OAuth state validation failed', [
-                'state_present' => !empty($state),
-            ]);
-
-            return $this->oauthLoginResponder->error('keycloak', 'Invalid state parameter', false, ['error_code' => LoginState::RESTART_CODE]);
-        }
-
-        $native = $statePayload['native'];
-        $codeVerifier = $statePayload['pkce_verifier'];
-
-        if (!$code) {
-            return $this->oauthLoginResponder->error('keycloak', 'Authorization code not received', $native);
-        }
-
-        try {
-            $main = $this->mainProvider();
-
-            // Exchange authorization code for tokens (with PKCE verification)
-            $tokenResponse = $this->httpClient->request('POST', $this->discovery->document($main)['token_endpoint'], [
-                'body' => [
-                    'code' => $code,
-                    'client_id' => $main->client->id,
-                    'client_secret' => $main->client->secret(),
-                    'redirect_uri' => $this->appUrl.'/api/v1/auth/keycloak/callback',
-                    'grant_type' => 'authorization_code',
-                    // PKCE verification (RFC 7636)
-                    'code_verifier' => $codeVerifier,
-                ],
-            ]);
-
-            $tokenData = $tokenResponse->toArray();
-            $accessToken = $tokenData['access_token'] ?? null;
-            $refreshToken = $tokenData['refresh_token'] ?? null;
-            $idToken = $tokenData['id_token'] ?? null;
-            $expiresIn = $tokenData['expires_in'] ?? 300;
-
-            if (!$accessToken) {
-                throw new \Exception('Access token not received from Keycloak');
-            }
-
-            if (!$refreshToken) {
-                $requestedScopes = $statePayload['scopes'];
-                $offlineRequested = $this->oidcScopeResolver->requestsRefreshToken($requestedScopes);
-                $this->logger->log(
-                    $offlineRequested ? 'warning' : 'info',
-                    $offlineRequested
-                        ? 'No refresh token received despite requesting a refresh scope'
-                        : 'No refresh token received (refresh scope not requested, app token provides fallback)',
-                    ['scopes_requested' => $requestedScopes],
-                );
-            }
-
-            // Resolve the user from the access token using the same validation
-            // the refresh path applies, so an audience misconfiguration is
-            // rejected here rather than five minutes into the session (#1520).
-            $userInfo = $this->oidcTokenService->resolveLoginClaims($accessToken, 'keycloak');
-
-            if (null === $userInfo) {
-                return $this->oauthLoginResponder->error('keycloak', 'Failed to authenticate with Keycloak', $native);
-            }
-
-            $this->logger->info('Keycloak user info retrieved', [
-                'sub' => $userInfo['sub'] ?? 'unknown',
-                'email' => $userInfo['email'] ?? 'unknown',
-            ]);
-
-            // Find or create user + sync roles via shared OIDC user service
-            $user = $this->oidcUserService->findOrCreateFromClaims(
-                $userInfo,
-                $refreshToken,
-                AccountLanguage::normalize($statePayload['language']),
-            );
-
-            // Native (mobile) cannot use cross-origin OIDC cookies — hand the app
-            // its own Bearer tokens via the deep-link handoff. A closed account
-            // also exits through OAuthLoginResponder before cookies are set.
-            if ($native || null !== AccountAccess::signIn($user)) {
-                $this->logger->info('Keycloak OAuth successful (native handoff)', [
-                    'user_id' => $user->getId(),
-                    'email' => $user->getMail(),
-                ]);
-
-                return $this->oauthLoginResponder->success($user, $request, 'keycloak', $native);
-            }
-
-            // Create redirect response
-            $callbackUrl = $this->frontendUrl.'/auth/callback?'.http_build_query([
-                'success' => 'true',
-                'provider' => 'keycloak',
-            ]);
-
-            $response = new RedirectResponse($callbackUrl);
-
-            // Store OIDC tokens in HttpOnly cookies (the real tokens from Keycloak)
-            $this->oidcTokenService->storeOidcTokens(
-                $response,
-                $accessToken,
-                $refreshToken,
-                $expiresIn,
-                'keycloak',
-                $idToken,
-            );
-
-            // Also generate our app tokens for internal use, and defensively
-            // wipe any orphan impersonation stash that survived from a prior
-            // session on this browser.
-            $appAccessToken = $this->tokenService->generateAccessToken($user);
-            $appRefreshToken = $this->tokenService->generateRefreshToken($user, ClientAddress::resolve($request));
-            $this->tokenService->addAuthCookies($response, $appAccessToken, $appRefreshToken);
-            $this->impersonationService->attachClearStashCookies($response);
-
-            $this->logger->info('Keycloak OAuth successful', [
-                'user_id' => $user->getId(),
-                'email' => $user->getMail(),
-            ]);
-
-            return $response;
-        } catch (OidcAccessDeniedException) {
-            // The policy already logged the reason; the browser learns nothing
-            // about which rule failed, and no account was created. Clients that
-            // do not know the error code show this sentence as-is.
-            return $this->oauthLoginResponder->error(
-                'keycloak',
-                OidcAccessDeniedException::USER_MESSAGE,
-                $native,
-                ['error_code' => OidcAccessDeniedException::ERROR_CODE],
-            );
-        } catch (\Exception $e) {
-            // Log detailed error information for debugging
-            $errorDetails = [
-                'error' => $e->getMessage(),
-                'exception_class' => get_class($e),
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
-                'code' => $e->getCode(),
-            ];
-
-            // In debug mode, include full stack trace
-            if ('dev' === $this->appEnv) {
-                $errorDetails['trace'] = $e->getTraceAsString();
-            }
-
-            $this->logger->error('Keycloak OAuth callback error', $errorDetails);
-
-            return $this->oauthLoginResponder->error('keycloak', 'Failed to authenticate with Keycloak', $native);
-        }
-    }
-
-    private function authorizationRejected(Request $request, string $oauthError): Response
-    {
-        $description = $request->query->get('error_description');
-        $description = is_string($description) ? $description : null;
-        $state = $request->query->get('state');
-        $statePayload = is_string($state) && '' !== $state
-            ? $this->oidcLoginState->consume($request, $state)
-            : null;
-        $native = (bool) ($statePayload['native'] ?? false);
-
-        $failure = $this->oidcScopeResolver->describeAuthorizationError($oauthError, $description);
-        $this->logger->warning('OIDC authorization rejected by the provider', [
-            'error' => $oauthError,
-            'error_description' => $description,
-            'scopes' => $this->providers->main()?->client->scopes,
-            'error_code' => $failure['code'],
-        ]);
-
-        $extra = ['error_code' => $failure['code']];
-        if (null !== $failure['scope']) {
-            $extra['scope'] = $failure['scope'];
-        }
-
-        return $this->oauthLoginResponder->error('keycloak', $failure['message'], $native, $extra);
-    }
-
-    /**
-     * @throws \RuntimeException when the `OIDC_*` variables configure no provider
-     */
-    private function mainProvider(): OidcProvider
-    {
-        return $this->providers->main() ?? throw new \RuntimeException('The OIDC provider is not configured (OIDC_DISCOVERY_URL is empty).');
-    }
-
-    /**
-     * Generate PKCE code_verifier (RFC 7636).
-     *
-     * Creates a cryptographically random string of 43-128 characters
-     * from the unreserved characters [A-Z] / [a-z] / [0-9] / "-" / "." / "_" / "~"
-     */
-    private function generateCodeVerifier(): string
-    {
-        // Generate 32 random bytes (256 bits) and encode as Base64URL
-        $randomBytes = random_bytes(32);
-
-        return $this->base64UrlEncode($randomBytes);
-    }
-
-    /**
-     * Generate PKCE code_challenge from code_verifier (RFC 7636).
-     *
-     * Uses S256 method: BASE64URL(SHA256(code_verifier))
-     */
-    private function generateCodeChallenge(string $codeVerifier): string
-    {
-        $hash = hash('sha256', $codeVerifier, true);
-
-        return $this->base64UrlEncode($hash);
-    }
-
-    /**
-     * Base64URL encoding (RFC 4648 Section 5).
-     *
-     * Standard Base64 encoding with URL-safe characters:
-     * - Replace '+' with '-'
-     * - Replace '/' with '_'
-     * - Remove padding '='
-     */
-    private function base64UrlEncode(string $data): string
-    {
-        return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+        return $this->signIn->callback($request, $main);
     }
 }

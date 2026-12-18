@@ -154,6 +154,7 @@ final class ModuleOwnershipTest extends TestCase
             'OIDC_CLIENT_SECRET',
             'OIDC_DISCOVERY_URL',
             'OIDC_BEARER_AUDIENCE',
+            'OIDC_PARTNER_ISSUERS',
             'PLATFORM_LINKS_OIDC_CLOUD_TYPE',
             'PLATFORM_LINKS_OIDC_CLOUD_URL',
             'PLATFORM_LINKS_OIDC_CLOUD_CLIENT_ID',

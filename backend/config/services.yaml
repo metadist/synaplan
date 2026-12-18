@@ -1150,6 +1150,13 @@ services:
             $mainScopes: '%env(string:OIDC_SCOPES)%'
             $partnerSources: !tagged_iterator app.oidc_partner_source
 
+    # Sign-in partners from the environment (docs/CONFIGURATION.md). Each
+    # partner's secret is read from OIDC_PARTNER_<SLUG>_CLIENT_SECRET.
+    App\Service\Auth\Provider\OidcPartnerEnvironment:
+        arguments:
+            $issuers: '%env(string:default::OIDC_PARTNER_ISSUERS)%'
+            $appEnv: '%kernel.environment%'
+
     App\Service\Auth\OidcTokenService:
         calls:
             - [setClouds, ['@App\Service\PlatformLink\PlatformBearerAttribution']]
@@ -1167,7 +1174,19 @@ services:
     # Keycloak OIDC OAuth Controller
     App\Controller\KeycloakAuthController:
         arguments:
+            $frontendUrl: '%env(FRONTEND_URL)%'
+
+    # The OIDC sign-in flow, shared by the main provider and the partners.
+    App\Service\Auth\OidcAuthorizeRedirect:
+        arguments:
             $appUrl: '%env(APP_URL)%'
+
+    App\Service\Auth\OidcSignIn:
+        arguments:
+            $appUrl: '%env(APP_URL)%'
+
+    App\Service\Auth\OidcBrowserSession:
+        arguments:
             $frontendUrl: '%env(FRONTEND_URL)%'
 
     # Billing Service (checks if Stripe is configured)

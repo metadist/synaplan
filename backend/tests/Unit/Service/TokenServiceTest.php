@@ -12,8 +12,10 @@ use App\Repository\UserRepository;
 use App\Security\AccountSignInRefused;
 use App\Service\Auth\AccountActivityRecorder;
 use App\Service\Auth\AuthCookieFactory;
+use App\Service\Auth\Provider\PartnerAccountGate;
 use App\Service\Auth\TokenService;
 use App\Service\Client\ClientContextResolver;
+use App\Tests\Support\OidcProvidersFixture;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -125,6 +127,29 @@ final class TokenServiceTest extends TestCase
         self::assertSame($originalExpiry, $refresh->getExpires());
     }
 
+    public function testRefreshTokensRefusesAnAccountWhosePartnerIsGoneAndSpendsTheToken(): void
+    {
+        $user = $this->makeUser();
+        $user->method('getOidcPartner')->willReturn('alpha');
+        $originalExpiry = time() + 3600;
+        $refresh = new Token();
+        $refresh->setUser($user);
+        $refresh->setType(TokenService::TYPE_REFRESH);
+        $refresh->setToken('refresh-partner');
+        $refresh->setExpires($originalExpiry);
+        $refresh->setUsed(false);
+
+        $tokenRepository = $this->createMock(TokenRepository::class);
+        $tokenRepository->method('findValidToken')->willReturn($refresh);
+        $tokenRepository->expects(self::never())->method('save');
+        $tokenRepository->expects(self::once())->method('markAsUsed')->with($refresh);
+
+        $service = $this->makeService(self::SECRET_A, $tokenRepository);
+
+        self::assertNull($service->refreshTokens('refresh-partner'));
+        self::assertSame($originalExpiry, $refresh->getExpires());
+    }
+
     public function testASignInTokenIsTheAccountsWebActivity(): void
     {
         $user = $this->makeUser();
@@ -217,6 +242,7 @@ final class TokenServiceTest extends TestCase
             new NullLogger(),
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
             new AccountActivityRecorder($users, $requests ?? new RequestStack(), new ClientContextResolver()),
+            new PartnerAccountGate(OidcProvidersFixture::none()),
             $secret,
         );
     }

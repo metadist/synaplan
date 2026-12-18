@@ -9,9 +9,11 @@ use App\Repository\UserRepository;
 use App\Security\AccountAccess;
 use App\Service\Auth\AuthCookieFactory;
 use App\Service\Auth\ImpersonationService;
+use App\Service\Auth\Provider\PartnerAccountGate;
 use App\Service\Auth\TokenService;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\IamConfig;
+use App\Tests\Support\OidcProvidersFixture;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -59,6 +61,7 @@ final class ImpersonationServiceTest extends TestCase
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
             $this->auditLogWriter,
             $this->iamConfig,
+            new PartnerAccountGate(OidcProvidersFixture::none()),
         );
     }
 
@@ -96,6 +99,7 @@ final class ImpersonationServiceTest extends TestCase
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
             $this->auditLogWriter,
             $this->iamConfig,
+            new PartnerAccountGate(OidcProvidersFixture::none()),
         );
         $admin = $this->makeUser(id: 1, level: 'ADMIN');
         $target = $this->makeUser(id: 7, level: 'PRO');
@@ -191,6 +195,18 @@ final class ImpersonationServiceTest extends TestCase
         $target = $this->makeUser(id: 7, level: 'PRO', active: false);
         $this->expectException(AccessDeniedException::class);
         $this->expectExceptionMessage(AccountAccess::SUSPENDED_MESSAGE);
+        $this->tokenService->expects(self::never())->method('generateAccessToken');
+
+        $this->service->startImpersonation($admin, $target, $this->requestWithAppTokens(), new Response());
+    }
+
+    public function testStartImpersonationRefusesATargetWhosePartnerIsGone(): void
+    {
+        $admin = $this->makeUser(id: 1, level: 'ADMIN');
+        $target = $this->makeUser(id: 7, level: 'PRO');
+        $target->method('getOidcPartner')->willReturn('alpha');
+        $this->expectException(AccessDeniedException::class);
+        $this->expectExceptionMessage(AccountAccess::PARTNER_UNAVAILABLE_MESSAGE);
         $this->tokenService->expects(self::never())->method('generateAccessToken');
 
         $this->service->startImpersonation($admin, $target, $this->requestWithAppTokens(), new Response());
@@ -885,7 +901,7 @@ final class ImpersonationServiceTest extends TestCase
         );
     }
 
-    private function makeUser(int $id, string $level, bool $active = true): User
+    private function makeUser(int $id, string $level, bool $active = true): User&MockObject
     {
         $user = $this->createMock(User::class);
         $user->method('getId')->willReturn($id);

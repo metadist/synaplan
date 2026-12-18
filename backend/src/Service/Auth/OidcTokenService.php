@@ -278,6 +278,12 @@ final class OidcTokenService
      */
     public function validateBearerToken(string $accessToken, string $provider = 'keycloak'): ?array
     {
+        // Only the main provider's tokens are accepted as `Bearer` (paired
+        // clouds, token exchange). A sign-in partner's token never is.
+        if (OidcProvider::MAIN_KEY !== $provider) {
+            return null;
+        }
+
         $claims = $this->validateJwtClaims($accessToken, $provider);
         if (null === $claims) {
             return null;

@@ -12,11 +12,11 @@ use App\Service\Auth\AuthCookieFactory;
 use App\Service\Auth\ImpersonationService;
 use App\Service\Auth\JwtValidator;
 use App\Service\Auth\OAuthLoginResponder;
-use App\Service\Auth\OidcAuthorizeParams;
 use App\Service\Auth\OidcClaimResolver;
 use App\Service\Auth\OidcLoginState;
-use App\Service\Auth\OidcScopeResolver;
+use App\Service\Auth\OidcPartnerAccounts;
 use App\Service\Auth\OidcSessionAccounts;
+use App\Service\Auth\OidcSignInAccounts;
 use App\Service\Auth\OidcTokenService;
 use App\Service\Auth\Provider\OidcDiscovery;
 use App\Service\Auth\TokenService;
@@ -94,25 +94,22 @@ trait MainOidcFixture
         OidcLoginState $state,
         TokenService $appTokens,
     ): KeycloakAuthController {
-        $authorize = $this->createStub(OidcAuthorizeParams::class);
-        $authorize->method('params')->willReturn([]);
-
-        return new KeycloakAuthController(
+        $flow = new OidcFlowFixture(
             $http,
-            $appTokens,
-            $tokens,
-            $users,
+            OidcProvidersFixture::main(self::MAIN_ISSUER, self::MAIN_CLIENT_ID, self::MAIN_CLIENT_SECRET, '', self::MAIN_SCOPES),
             $state,
-            $this->createStub(OAuthLoginResponder::class),
-            $this->createStub(ImpersonationService::class),
-            new NullLogger(),
-            $providers = OidcProvidersFixture::main(self::MAIN_ISSUER, self::MAIN_CLIENT_ID, self::MAIN_CLIENT_SECRET, '', self::MAIN_SCOPES),
-            new OidcDiscovery($http, new NullLogger(), $providers),
             self::APP_URL,
             self::FRONTEND_URL,
-            new OidcScopeResolver(),
-            $authorize,
         );
+        $responder = $this->createStub(OAuthLoginResponder::class);
+        $signIn = $flow->signIn(
+            $tokens,
+            new OidcSignInAccounts($users, $this->createStub(OidcPartnerAccounts::class)),
+            $responder,
+            $flow->session($tokens, $appTokens, $this->createStub(ImpersonationService::class)),
+        );
+
+        return $flow->keycloakController($signIn, $responder);
     }
 
     /**

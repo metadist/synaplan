@@ -9,13 +9,13 @@ use App\Service\Auth\AuthCookieFactory;
 use App\Service\Auth\ImpersonationService;
 use App\Service\Auth\LoginBrowserBinding;
 use App\Service\Auth\OAuthLoginResponder;
-use App\Service\Auth\OidcAuthorizeParams;
 use App\Service\Auth\OidcLoginState;
-use App\Service\Auth\OidcScopeResolver;
+use App\Service\Auth\OidcPartnerAccounts;
+use App\Service\Auth\OidcSignInAccounts;
 use App\Service\Auth\OidcTokenService;
-use App\Service\Auth\Provider\OidcDiscovery;
 use App\Service\Auth\TokenService;
 use App\Service\OidcUserService;
+use App\Tests\Support\OidcFlowFixture;
 use App\Tests\Support\OidcProvidersFixture;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -76,24 +76,20 @@ final class KeycloakLoginStateTest extends TestCase
 
     private function controller(OidcLoginState $state, MockHttpClient $http): KeycloakAuthController
     {
-        $authorize = $this->createStub(OidcAuthorizeParams::class);
-        $authorize->method('params')->willReturn([]);
-
-        return new KeycloakAuthController(
+        $flow = new OidcFlowFixture(
             $http,
-            $this->createStub(TokenService::class),
-            $this->createStub(OidcTokenService::class),
-            $this->createStub(OidcUserService::class),
+            OidcProvidersFixture::main('https://idp.example', 'client-id', 'client-secret', '', 'openid email profile offline_access'),
             $state,
-            $this->createStub(OAuthLoginResponder::class),
-            $this->createStub(ImpersonationService::class),
-            new NullLogger(),
-            $providers = OidcProvidersFixture::main('https://idp.example', 'client-id', 'client-secret', '', 'openid email profile offline_access'),
-            new OidcDiscovery($http, new NullLogger(), $providers),
-            'https://api.example.com',
-            'https://app.example.com',
-            new OidcScopeResolver(),
-            $authorize,
         );
+        $responder = $this->createStub(OAuthLoginResponder::class);
+        $oidcTokens = $this->createStub(OidcTokenService::class);
+        $signIn = $flow->signIn(
+            $oidcTokens,
+            new OidcSignInAccounts($this->createStub(OidcUserService::class), $this->createStub(OidcPartnerAccounts::class)),
+            $responder,
+            $flow->session($oidcTokens, $this->createStub(TokenService::class), $this->createStub(ImpersonationService::class)),
+        );
+
+        return $flow->keycloakController($signIn, $responder);
     }
 }
