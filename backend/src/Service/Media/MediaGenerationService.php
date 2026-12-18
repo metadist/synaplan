@@ -770,9 +770,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
 
     private function buildFilename(int $userId, string $provider, string $extension): string
     {
-        $sanitized = FileHelper::sanitizeProviderName($provider);
-
-        return sprintf('media_%d_%s_%d.%s', $userId, $sanitized, time(), $extension);
+        return StoredMediaName::build($userId, $provider, $extension);
     }
 
     private function buildRelativePath(int $userId, string $filename): string

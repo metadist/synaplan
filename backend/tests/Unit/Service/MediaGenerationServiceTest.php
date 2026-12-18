@@ -672,6 +672,38 @@ class MediaGenerationServiceTest extends TestCase
         self::assertSame('image/png', $result['file']['mimeType']);
     }
 
+    public function testTwoGenerationsInTheSameSecondAreStoredUnderDifferentNames(): void
+    {
+        $this->allowRateLimit();
+        $this->setUpModelResolution(42, $this->createModel());
+
+        $bytes = static fn (int $number): string => "\x89PNG\r\n\x1a\n".'image '.$number;
+        $made = 0;
+        $this->aiFacade->method('generateImage')->willReturnCallback(
+            static function () use (&$made, $bytes): array {
+                return ['images' => ['data:image/png;base64,'.base64_encode($bytes(++$made))], 'provider' => 'openai', 'model' => 'dall-e-3'];
+            },
+        );
+
+        // The clock has one-second steps, so a pair that straddles a tick proves
+        // nothing about the name; such a pair is made again.
+        do {
+            $second = time();
+            $first = $this->service->generate($this->createUser(), 'a sunset', 'image', 42);
+            $other = $this->service->generate($this->createUser(), 'a sunset', 'image', 42);
+        } while (time() !== $second);
+
+        $firstUrl = $first['file']['url'];
+        $otherUrl = $other['file']['url'];
+        self::assertNotSame($firstUrl, $otherUrl, 'the second file must not take the name of the first');
+        self::assertStringContainsString('_'.$second.'_', $firstUrl);
+        self::assertStringContainsString('_'.$second.'_', $otherUrl);
+
+        $prefix = '/api/v1/files/uploads/';
+        self::assertSame($bytes($made - 1), file_get_contents($this->uploadDir.'/'.substr($firstUrl, strlen($prefix))), 'the first file is still the first image');
+        self::assertSame($bytes($made), file_get_contents($this->uploadDir.'/'.substr($otherUrl, strlen($prefix))));
+    }
+
     public function testB64JsonWithoutContentTypeDefaultsToPng(): void
     {
         $this->allowRateLimit();
