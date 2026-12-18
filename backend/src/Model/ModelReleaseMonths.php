@@ -92,6 +92,8 @@ final class ModelReleaseMonths
         'meta:muse-spark-1.3' => '2026-09', // https://research.meta.ai/blog/introducing-muse-spark-1-3
         'meta:muse-voice-transcribe-1.0' => '2026-09', // https://9to5mac.com/2026/09/01/meta-launches-muse-voice-transcribe-for-real-time-voice-dictation-on-mac
         'meta:muse-wonder-1.0' => '2026-10', // https://letsdatascience.com/news/meta-launches-muse-wonder-and-muse-wonder-full-for-agentic-t-41113cca
+        'mistral:mistral-5-flash' => '2026-12', // https://docs.mistral.ai/resources/release-notes/2026-12-17-mistral-5-nano-and-flash-public-preview
+        'mistral:mistral-5-nano' => '2026-12', // https://docs.mistral.ai/resources/release-notes/2026-12-17-mistral-5-nano-and-flash-public-preview
         'mistral:mistral-large-2512' => '2025-12', // https://docs.mistral.ai/models/mistral-large-3-25-12
         'mistral:mistral-large-4' => '2026-10', // https://docs.mistral.ai/resources/release-note/2026-10-06-mistral-large-4-public-preview
         'mistral:mistral-medium-latest' => '2026-04', // https://docs.mistral.ai/resources/release-notes/2026-04-28-mistral-medium-3-5-release

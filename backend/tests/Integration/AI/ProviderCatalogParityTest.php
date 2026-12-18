@@ -450,7 +450,14 @@ final class ProviderCatalogParityTest extends KernelTestCase
         ['cerebras', 'qwen-3.8-27b', ['none', 'low', 'medium', 'high']],
         ['cerebras', 'gpt-oss-120b', ['low', 'medium', 'high']],
         ['groq', 'openai/gpt-oss-120b', null],
-        ['mistral', 'mistral-large-4', null],
+        ['mistral', 'mistral-large-4', ['low', 'medium', 'high']],
+        ['mistral', 'mistral-large-4-0', ['low', 'medium', 'high']],
+        ['mistral', 'mistral-large-latest', ['low', 'medium', 'high']],
+        ['mistral', 'mistral-large-2512', null],
+        ['mistral', 'mistral-5-flash', ['low', 'high', 'max']],
+        ['mistral', 'mistral-5-nano', ['low', 'high', 'max']],
+        ['mistral', 'mistral-5-0-flash', ['low', 'high', 'max']],
+        ['mistral', 'mistral-5-large', null],
     ];
 
     /** T16 — the model-list probe covers every keyed provider whose endpoint says something */
