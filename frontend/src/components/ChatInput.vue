@@ -1311,7 +1311,7 @@ const sendMessage = async () => {
   // Reconstruct the "/command query" string from the active tool badge so the
   // ChatView/backend contract stays identical to the old slash-command flow.
   // The textarea only holds the query; ChatView strips the prefix for display
-  // and uses the webSearch flag for /search (see handleSendMessage).
+  // and uses the webSearch flag for /search (see useChatSend).
   const query = wrapPastedBlocks(message.value, pastedBlocks.value)
   let messageToSend = query
   if (activeTool.value === 'pic' || activeTool.value === 'vid') {

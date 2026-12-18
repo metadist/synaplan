@@ -248,7 +248,7 @@
           :quote="quoting.pendingQuote.value"
           :before-send="freeApiStartsOnSend ? freeApiStart.readyForSend : undefined"
           @budget-blocked="gates.showLimitOrPaywall"
-          @send="handleSendMessage"
+          @send="chatSend.send"
           @stop="runWorking ? stopRun() : handleUserStop()"
           @guest-feature-gate="gates.openFeatureGate"
           @clear-quote="quoting.clearPendingQuote"
@@ -394,7 +394,7 @@ import { useTurnRewrites, useVersionLinks } from '@/composables/useTurnRewrites'
 import { useFirstRunSetup } from '@/composables/useFirstRunSetup'
 import { useLiveStageChat } from '@/composables/useLiveStageChat'
 import { useLiveStageMedia } from '@/composables/useLiveStageMedia'
-import { useHistoryStore, type Message, type Part } from '@/stores/history'
+import { useHistoryStore, type Message } from '@/stores/history'
 import { useChatsStore } from '@/stores/chats'
 import { iamApi } from '@/services/api/iamApi'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
@@ -440,21 +440,13 @@ import { requestComposerFocus } from '@/composables/useComposerTyping'
 import { chatApi } from '@/services/api'
 import { conversationFilesApi } from '@/services/api/conversationFilesApi'
 import { prefetchSseToken } from '@/services/api/chatApi'
-import { normalizeMediaUrl } from '@/utils/urlHelper'
-import { generatePartId } from '@/utils/mediaParts'
-import { buildUploadUrl, isAudioFileType } from '@/utils/mediaTypes'
-import { fileOnlyTurnMessages } from '@/utils/fileOnlyTurn'
-import { stripPastedBlocks } from '@/utils/pastedContent'
 import { groupMessagesByDay, lookDeeperInput } from '@/utils/chatTurns'
 import { shouldShowSelfAwareEmptyHint } from '@/utils/emptyLandingActions'
-import { claimOwnedChatForSend } from '@/utils/claimOwnedChatForSend'
+import { useChatSend } from '@/composables/useChatSend'
 import { createSmoothStream } from '@/utils/smoothStream'
 import { createContinueStreamHandler } from '@/services/chat/stream/streamUpdateHandler'
 import { paintStreamedAnswer } from '@/services/chat/stream/streamedAnswer'
-import { httpClient } from '@/services/api/httpClient'
-import { pluginCommands } from '@/stores/commands'
-import { i18n } from '@/i18n'
-import { mapApiMessageRow, parseContentWithThinking } from '@/utils/messageMapper'
+import { mapApiMessageRow } from '@/utils/messageMapper'
 import MemoryToast from '@/components/MemoryToast.vue'
 import FalsePositiveModal from '@/components/feedback/FalsePositiveModal.vue'
 import ReportContentModal from '@/components/feedback/ReportContentModal.vue'
@@ -1328,288 +1320,6 @@ const handleContinueResponse = async (message: Message) => {
   }
 }
 
-interface PluginChatRoute {
-  pluginName: string
-  endpoint: string
-}
-
-/**
- * Match a "/command …" message against the slash-commands contributed by
- * installed plugins (manifest `chatCommands`, surfaced via runtime config).
- * Returns the owning plugin + endpoint, or null for non-plugin input.
- */
-const matchPluginChatCommand = (content: string): PluginChatRoute | null => {
-  const match = content.trim().match(/^\/([A-Za-z0-9_-]+)(?:\s|$)/)
-  if (!match) {
-    return null
-  }
-  const name = match[1].toLowerCase()
-  const command = pluginCommands().find((c) => c.name.toLowerCase() === name)
-  if (!command?.pluginName || !command.endpoint) {
-    return null
-  }
-  return { pluginName: command.pluginName, endpoint: command.endpoint }
-}
-
-/**
- * Run a plugin slash-command by posting the message to the plugin's own chat
- * endpoint and rendering the reply locally. Deliberately does NOT go through
- * the AI message pipeline, so no classifier/characterization change is needed.
- */
-const runPluginChatCommand = async (route: PluginChatRoute, text: string): Promise<void> => {
-  const pinnedForTurn = captureOutgoingAgentId()
-  historyStore.addMessage(
-    'user',
-    [{ type: 'text' as const, content: text }],
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    null,
-    null,
-    null,
-    null,
-    pinnedForTurn
-  )
-  const userId = authStore.user?.id
-  if (!userId) {
-    return
-  }
-  const streamingId = historyStore.addStreamingMessage('assistant')
-  try {
-    const data = await httpClient<{ message?: string }>(
-      `/api/v1/user/${userId}/plugins/${route.pluginName}${route.endpoint}`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ message: text, chatId: 'webchat', lang: i18n.global.locale.value }),
-      }
-    )
-    historyStore.finishStreamingMessage(streamingId, [
-      { type: 'text' as const, content: data?.message || t('plugins.commandEmpty') },
-    ])
-  } catch {
-    historyStore.finishStreamingMessage(streamingId, [
-      { type: 'text' as const, content: t('plugins.commandError') },
-    ])
-  }
-}
-
-const handleSendMessage = async (
-  content: string,
-  options?: {
-    includeReasoning?: boolean
-    reasoningEffort?: string
-    webSearch?: boolean
-    modelId?: number
-    fileIds?: number[]
-    voiceReply?: boolean
-    ragGroupKey?: string
-    quotedText?: string
-    quotedMessageId?: number
-    language?: string
-    /** Assistant captured before the optimistic user message is appended. */
-    agentId?: number | null
-  }
-) => {
-  if (needsProviderSetup.value) {
-    return
-  }
-
-  // Plugin slash-commands (e.g. "/fastbill show overdue") are handled by the
-  // owning plugin, not the AI pipeline. Intercept before any other processing.
-  const pluginRoute = matchPluginChatCommand(content)
-  if (pluginRoute) {
-    await runPluginChatCommand(pluginRoute, content.trim())
-    return
-  }
-
-  // A blank page has no chat yet. Open one before the message appears.
-  // The history load for that chat finishes first, so it cannot replace the
-  // message that follows.
-  if (!incognitoStore.active && !isGuestMode.value) {
-    const previousId = chatsStore.activeChatId
-    const chatId = await claimOwnedChatForSend({
-      activeChatId: previousId,
-      suppressHistoryLoad: () => {
-        suppressNextChatHistoryLoad = true
-      },
-      releaseHistoryLoad: () => {
-        suppressNextChatHistoryLoad = false
-      },
-      openOwnedChat: async () => {
-        await chatsStore.findOrCreateEmptyChat()
-      },
-      readActiveChatId: () => chatsStore.activeChatId,
-    })
-    if (chatId == null) {
-      showErrorToast(t('chat.sendNeedsChat'))
-      return
-    }
-    if (previousId == null) {
-      await historyStore.loadMessages(chatId)
-      if (chatsStore.activeChatId !== chatId) {
-        return
-      }
-      historyLoadedChatId = chatId
-    }
-  }
-
-  followNewTurn()
-
-  // Usage taximeter: count this user prompt for the session statistics.
-  if (usageTaximeterStore.active) {
-    usageTaximeterStore.registerPrompt()
-  }
-
-  // Prepare files info if fileIds are provided
-  let files: import('@/stores/history').MessageFile[] | undefined = undefined
-  if (options?.fileIds && options.fileIds.length > 0) {
-    // Import filesService dynamically
-    const { default: filesService } = await import('@/services/filesService')
-
-    // Fetch file details for each fileId
-    files = []
-    for (const fileId of options.fileIds) {
-      try {
-        const response = await filesService.getFileContent(fileId)
-        if (response) {
-          files.push({
-            id: response.id,
-            filename: response.filename,
-            fileType: response.file_type,
-            filePath: response.file_path,
-            fileSize: response.file_size,
-            fileMime: response.mime,
-          })
-        }
-      } catch (error) {
-        console.error('Failed to fetch file details:', fileId, error)
-      }
-    }
-  }
-
-  // File-only send: do not invent a user instruction. "Please review the
-  // attached file." was a new command and stole the previous question
-  // (a screenshot of a how-to became File analysis). Audio already sends
-  // empty text (#955); images and documents follow that contract. The
-  // bubble shows the file chip. Voice notes keep a short placeholder so
-  // the row is not blank before the player appears; that string is not
-  // forwarded.
-  const hasFiles = Boolean(options?.fileIds && options.fileIds.length > 0)
-  const hasOnlyAudioFiles =
-    hasFiles &&
-    (files?.length ?? 0) > 0 &&
-    files!.every((f) => isAudioFileType(f.fileType, f.fileMime))
-  const { display: displayMessage, backend: backendMessage } = fileOnlyTurnMessages(
-    content,
-    hasFiles,
-    hasOnlyAudioFiles,
-    t('chat.voiceMessageDefaultMessage')
-  )
-  const messageToSend = displayMessage
-
-  // Prepare webSearch metadata for user message
-  const webSearchData = options?.webSearch ? { enabled: true } : null
-
-  // Prepare tool metadata based on command in message
-  // Also extract the clean content without command prefix for display
-  let toolData: { command: string; label: string; icon: string } | null = null
-  let displayContent = messageToSend
-  let backendContent = backendMessage
-
-  if (messageToSend.startsWith('/')) {
-    const commandMatch = messageToSend.match(/^\/(\w+)\s+([\s\S]*)$/)
-    if (commandMatch) {
-      const cmd = commandMatch[1]
-      const args = commandMatch[2] || ''
-
-      const toolMap: Record<string, { label: string; icon: string }> = {
-        search: { label: 'Web Search', icon: 'mdi:web' },
-        pic: { label: 'Image Generation', icon: 'mdi:image' },
-        vid: { label: 'Video Generation', icon: 'mdi:video' },
-      }
-
-      if (toolMap[cmd]) {
-        toolData = { command: cmd, ...toolMap[cmd] }
-        // Remove command prefix from display content
-        displayContent = args.trim()
-
-        // For /search, send only the query to backend (we use webSearch flag)
-        // For /pic and /vid, keep the full command (backend needs it for routing)
-        if (cmd === 'search') {
-          backendContent = args.trim()
-        }
-      }
-    }
-  }
-
-  // Add user message with files, webSearch, and tool info
-  // Use displayContent (without command) for the message text shown in UI.
-  //
-  // Issue #955: when the upload contains audio files, surface them as an
-  // <audio> player on the user bubble immediately (in addition to the file
-  // badge). Without this the only visible artifact of a voice upload was
-  // the transcribed text — there was no way to replay the original
-  // recording from the web chat.
-  const optimisticParts: Part[] = displayContent.trim()
-    ? parseContentWithThinking(displayContent, 'user')
-    : []
-  if (files && files.length > 0) {
-    for (const file of files) {
-      if (!isAudioFileType(file.fileType, file.fileMime)) continue
-      const audioUrl = buildUploadUrl(file.filePath)
-      if (!audioUrl) continue
-      optimisticParts.push({
-        partId: generatePartId(),
-        type: 'audio',
-        url: normalizeMediaUrl(audioUrl),
-      })
-    }
-  }
-
-  // Capture before addMessage. The optimistic row has no assistant yet, and
-  // resolvePinnedAgentId() treats any unstamped message as "this thread is
-  // not an assistant chat", which drops the ?agentId= pin on the first send.
-  const pinnedForTurn = options?.agentId ?? captureOutgoingAgentId()
-  historyStore.addMessage(
-    'user',
-    optimisticParts,
-    files,
-    undefined, // provider
-    undefined, // modelLabel
-    undefined, // againData
-    undefined, // backendMessageId
-    undefined, // originalMessageId
-    webSearchData, // webSearch
-    toolData, // tool
-    options?.quotedText ?? null, // quotedText
-    options?.quotedMessageId ?? null, // quotedMessageId
-    pinnedForTurn
-  )
-
-  // Lift the active chat to the top of the sidebar lists right away so the
-  // conversation the user is interacting with is the most prominent one,
-  // matching the backend's `updatedAt DESC` order on the next reload.
-  // Mirrors the backend preview format (30 chars + ellipsis).
-  // Incognito: the turn belongs to no chat — never touch the sidebar.
-  if (chatsStore.activeChatId && !incognitoStore.active) {
-    const previewSource = stripPastedBlocks(displayContent).trim()
-    const preview =
-      previewSource.length > 30 ? previewSource.slice(0, 30) + '…' : previewSource || undefined
-    chatsStore.bumpChatActivity(chatsStore.activeChatId, {
-      firstMessagePreview: preview,
-    })
-  }
-
-  // Notify promo tip system
-  promoTips.onMessageSent()
-
-  // Stream to backend - use backendContent which may differ from displayContent
-  await streamAIResponse(backendContent, { ...options, agentId: pinnedForTurn })
-}
-
 const translate = (key: string, params?: Record<string, unknown>): string =>
   params ? t(key, params) : t(key)
 
@@ -1641,6 +1351,21 @@ const { streamAIResponse } = useChatStreamTurn(
     useMockData,
   }
 )
+
+const chatSend = useChatSend({
+  blocked: () => needsProviderSetup.value,
+  isGuest: () => isGuestMode.value,
+  captureAgentId: captureOutgoingAgentId,
+  holdHistoryLoad: (held) => {
+    suppressNextChatHistoryLoad = held
+  },
+  noteHistoryLoaded: (chatId) => {
+    historyLoadedChatId = chatId
+  },
+  followNewTurn,
+  noteSent: () => promoTips.onMessageSent(),
+  stream: (text, options) => streamAIResponse(text, options),
+})
 
 function stopContext(): StopContext {
   return {
