@@ -142,6 +142,7 @@ describe('useConversationFiles', () => {
     await nextTick()
     expect(files.value.map((file) => file.id)).toEqual([77])
   })
+
   it('shows only the incognito transcript files, not the chat left behind', async () => {
     const chats = useChatsStore()
     chats.setActiveChat(7)
@@ -193,5 +194,60 @@ describe('useConversationFiles', () => {
     await Promise.resolve()
 
     expect(files.value).toEqual([])
+  })
+
+  it('keeps the incognito transcript when the left chat answers 404 late', async () => {
+    const chats = useChatsStore()
+    const history = useHistoryStore()
+    const release = vi.spyOn(chats, 'releaseUnavailableChat')
+    let fail: (error: unknown) => void = () => {}
+    vi.mocked(conversationFilesApi.getConversationFiles).mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject
+      })
+    )
+    chats.setActiveChat(7)
+    useConversationFiles()
+    await nextTick()
+
+    useIncognitoStore().startSession()
+    history.messages.push({
+      id: 'incognito-1',
+      role: 'user',
+      type: 'text',
+      parts: [{ type: 'text', content: 'private question' }],
+      timestamp: new Date(),
+    } as unknown as Message)
+    await nextTick()
+    fail(Object.assign(new Error('gone'), { name: 'ApiError', status: 404 }))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(release).not.toHaveBeenCalled()
+    expect(history.messages.map((message) => message.id)).toEqual(['incognito-1'])
+  })
+
+  it('keeps the newest catalog when an older answer arrives last', async () => {
+    const chats = useChatsStore()
+    let olderAnswer: (value: { success: boolean; files: (typeof apiFile)[] }) => void = () => {}
+    vi.mocked(conversationFilesApi.getConversationFiles)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          olderAnswer = resolve
+        })
+      )
+      .mockResolvedValueOnce({ success: true, files: [apiFile] })
+    chats.setActiveChat(7)
+    const { files, refresh } = useConversationFiles()
+    await nextTick()
+
+    await refresh()
+    expect(files.value.map((file) => file.id)).toEqual([88])
+
+    olderAnswer({ success: true, files: [] })
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(files.value.map((file) => file.id)).toEqual([88])
   })
 })

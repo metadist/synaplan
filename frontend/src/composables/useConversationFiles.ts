@@ -183,7 +183,13 @@ export function useConversationFiles() {
     )
   )
 
+  // Every refresh gets a number; only the answer of the latest one counts.
+  // An older answer, an answer after incognito started, or one after a switch
+  // to another chat is dropped, success and failure alike.
+  let latestRequest = 0
+
   const refresh = async () => {
+    const request = ++latestRequest
     const chatId = chatsStore.activeChatId
     // An incognito transcript is not the active chat: its files are only the
     // ones on its own messages, never the catalog of the chat left behind.
@@ -192,14 +198,20 @@ export function useConversationFiles() {
       return
     }
 
+    const isCurrent = () =>
+      request === latestRequest && !incognito.active && chatsStore.activeChatId === chatId
+
     try {
       const response = await conversationFilesApi.getConversationFiles(chatId)
-      if (incognito.active || chatsStore.activeChatId !== chatId) return
+      if (!isCurrent()) return
       fromApi.value = response.files
     } catch (error) {
+      // Releasing the chat would discard the history store's messages, which
+      // during incognito are the incognito transcript, not this chat.
+      if (!isCurrent()) return
       fromApi.value = []
       const gone = chatGoneStatus(error)
-      if (gone && chatsStore.activeChatId === chatId) {
+      if (gone) {
         void chatsStore.releaseUnavailableChat(chatId, gone)
       }
     }
