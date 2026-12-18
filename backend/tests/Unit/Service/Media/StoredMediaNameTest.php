@@ -34,6 +34,18 @@ final class StoredMediaNameTest extends TestCase
         self::assertMatchesRegularExpression('/^media_1_unknown_\d{10}_[0-9a-f]{8}\.png$/', StoredMediaName::build(1, '../', 'png'));
     }
 
+    public function testAnExtensionThatIsNotLettersAndDigitsCannotLeaveTheFolder(): void
+    {
+        self::assertMatchesRegularExpression('/^media_1_openai_\d{10}_[0-9a-f]{8}\.png$/', StoredMediaName::build(1, 'openai', '.PNG'));
+
+        foreach (['', 'png/../../x', "png\0", 'p g'] as $extension) {
+            $name = StoredMediaName::build(1, 'openai', $extension);
+
+            self::assertMatchesRegularExpression('/^media_1_openai_\d{10}_[0-9a-f]{8}\.bin$/', $name);
+            self::assertTrue(StoredMediaName::matches($name));
+        }
+    }
+
     #[DataProvider('names')]
     public function testMatchesOnlyStoredMediaNames(string $name, bool $expected): void
     {
