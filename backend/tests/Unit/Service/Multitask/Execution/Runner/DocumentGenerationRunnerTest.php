@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Multitask\Execution\Runner;
 
 use App\Entity\File;
 use App\Entity\Message;
+use App\Service\File\FileGenerationEnvelope;
 use App\Service\File\UnreadSourceGuard;
 use App\Service\Message\Handler\ChatHandler;
 use App\Service\Multitask\Execution\NodeContext;
@@ -14,6 +15,7 @@ use App\Service\Multitask\Execution\Runner\DocumentGenerationRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Tests\Support\StoredFileFixtures;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -57,6 +59,41 @@ final class DocumentGenerationRunnerTest extends TestCase
         self::assertCount(3, $seen->getFiles());
         self::assertStringContainsString('Ostsee Logistik, Date: 2026-10-09, Total: 386.50 EUR', $seen->getAllFilesText());
         self::assertStringContainsString('Date: 2026-10-17, Total: 2,015.75 EUR', $seen->getAllFilesText());
+        self::assertStringNotContainsString(DocumentGenerationRunner::NO_QUESTION, $seen->getText(), 'with files attached the model still chooses');
+    }
+
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function formats(): iterable
+    {
+        // Seen live: "als Datei" named no format, the model asked, and the step failed.
+        yield 'no format named' => ['Lege diese Zusammenfassung als Datei in meine Nextcloud.', 'Zusammenfassung: Projekt 42 liegt im Plan.', true];
+        yield 'a PDF wish stays the person\'s' => ['Erstelle die Zusammenfassung als PDF und leg sie in meine Nextcloud.', 'Zusammenfassung: Projekt 42 liegt im Plan.', true];
+        yield 'a txt wish stays the person\'s' => ['Speichere die Notizen als txt-Datei in meiner Nextcloud.', 'Notizen vom Montag.', true];
+        yield 'named by the person' => ['Leg das als Excel in meine Nextcloud.', 'Kosten je Monat.', false];
+        yield 'named in the plan' => ['Leg das in meine Nextcloud.', 'Eine PowerPoint mit drei Folien.', false];
+    }
+
+    #[DataProvider('formats')]
+    public function testAStepWithoutANamedFormatDoesNotAskForOne(string $request, string $prompt, bool $told): void
+    {
+        $seen = null;
+        $handler = $this->createStub(ChatHandler::class);
+        $handler->method('handle')->willReturnCallback(static function (Message $message) use (&$seen): array {
+            $seen = $message->getText();
+
+            return ['metadata' => ['generated_file' => ['path' => '02/summary.docx', 'filename' => 'summary.docx']]];
+        });
+        $runner = new DocumentGenerationRunner($handler, new NullLogger(), $this->createStub(UnreadSourceGuard::class), $this->inputFileText([], []));
+
+        $runner->run(new TaskNode('n1', Capability::DocumentGeneration, [], ['prompt' => $prompt]), new NodeContext($this->owner($request), [], self::OWNER, ['language' => 'de']));
+
+        self::assertIsString($seen);
+        self::assertSame($told, str_contains($seen, DocumentGenerationRunner::NO_QUESTION));
+        if ($told) {
+            self::assertNull(FileGenerationEnvelope::requestedFormat($seen), 'the sentence must not pick a format of its own');
+        }
     }
 
     public function testAnIncognitoDocumentStaysAsEphemeralAsTheSession(): void
