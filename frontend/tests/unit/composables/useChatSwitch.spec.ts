@@ -28,7 +28,7 @@ vi.mock('@/stores/incognito', () => ({ useIncognitoStore: () => incognito }))
 vi.mock('@/stores/usageTaximeter', () => ({ useUsageTaximeterStore: () => taximeter }))
 vi.mock('@/composables/useComposerTyping', () => ({ requestComposerFocus: () => focusComposer() }))
 
-const { useChatSwitch } = await import('@/composables/useChatSwitch')
+const { useChatSwitch, useChatQueryLinks } = await import('@/composables/useChatSwitch')
 
 let streaming = false
 let bootstrapped = true
@@ -48,10 +48,12 @@ function setup() {
       enqueue: vi.fn(async () => {}),
     },
     scrollToBottom: vi.fn(),
-    isBootstrapped: () => bootstrapped,
   }
   const scope = effectScope()
-  scope.run(() => useChatSwitch(options))
+  scope.run(() => {
+    useChatSwitch(options)
+    useChatQueryLinks({ isBootstrapped: () => bootstrapped, focus: options.focus.enqueue })
+  })
   return { options, loads, scope }
 }
 
@@ -125,7 +127,6 @@ describe('useChatSwitch: picking a chat', () => {
       clearQuote: vi.fn(),
       focus: { current: () => 0, yieldsBottomScroll: () => false, enqueue: vi.fn() },
       scrollToBottom: vi.fn(),
-      isBootstrapped: () => false,
     }
     scope.run(() => useChatSwitch(options))
     loads.skip.skipNext()
@@ -209,7 +210,7 @@ describe('useChatSwitch: incognito on and off', () => {
   })
 })
 
-describe('useChatSwitch: links while the page is open', () => {
+describe('useChatQueryLinks: links while the page is open', () => {
   it('opens a ?chat= link and clears it', async () => {
     const { scope } = setup()
     route.query = { chat: '9', q: 'x' }

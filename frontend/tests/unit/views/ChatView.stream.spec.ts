@@ -87,7 +87,14 @@ async function mountChat(mode: 'member' | 'guest', before?: () => void): Promise
   await router.push('/')
   await router.isReady()
   wrapper = shallowMount(ChatView, {
-    global: { plugins: [router], stubs: { MainLayout: { template: '<div><slot /></div>' } } },
+    global: {
+      plugins: [router],
+      stubs: {
+        MainLayout: { template: '<div><slot /></div>' },
+        ChatArea: false,
+        ChatTranscript: false,
+      },
+    },
   })
   await flushPromises()
   // The blanket httpClient double bypasses the response schemas that
