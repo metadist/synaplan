@@ -14,6 +14,7 @@ use App\Service\Iam\DirectoryGroupSync;
 use App\Service\ModelConfigService;
 use App\Service\OidcUserService;
 use App\Tests\Support\OidcAccessPolicyFixture;
+use App\Tests\Support\OidcProvidersFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
@@ -71,7 +72,7 @@ class OidcUserServiceTest extends TestCase
             OidcAccessPolicyFixture::with(allowUserProvisioning: $allowUserProvisioning),
             $oidcAdminRoles,
             $oidcRoleClaims,
-            \App\Tests\Support\OidcProvidersFixture::main('https://idp.example/realms/synaplan/.well-known/openid-configuration', $oidcClientId),
+            OidcProvidersFixture::main('https://idp.example/realms/synaplan/.well-known/openid-configuration', $oidcClientId),
         );
         $service->setLevelGrants($this->levelGrants($oidcAdminRoles));
 

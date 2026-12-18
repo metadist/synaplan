@@ -13,6 +13,7 @@ use App\Service\Auth\OidcClaimResolver;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\DirectoryGroupSync;
 use App\Service\Iam\IamConfig;
+use App\Tests\Support\OidcProvidersFixture;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -38,7 +39,7 @@ final class DirectoryGroupSyncTest extends TestCase
             $this->members,
             $this->audit,
             new NullLogger(),
-            \App\Tests\Support\OidcProvidersFixture::main('https://idp.example/realms/synaplan/.well-known/openid-configuration', 'synaplan'),
+            OidcProvidersFixture::main('https://idp.example/realms/synaplan/.well-known/openid-configuration', 'synaplan'),
         );
     }
 

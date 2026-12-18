@@ -9,8 +9,9 @@ use App\Service\Auth\Provider\OidcPartnerSource;
 use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Auth\Provider\OidcProviders;
 use App\Tests\Support\OidcProvidersFixture;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\AbstractLogger;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -109,17 +110,17 @@ final class OidcProvidersTest extends TestCase
 
     public function testAPartnerMayNotShareAnIssuerWithAnotherProvider(): void
     {
-        $logger = $this->recordingLogger();
+        $log = new TestHandler();
         $providers = new OidcProviders(self::MAIN, 'synaplan-app', '', '', '', [$this->source(
             OidcProvider::partner('copycat', 'Copycat', self::MAIN.'/', 'synaplan', 'test-secret'),
             $this->acme(),
             OidcProvider::partner('twin', 'Twin', self::ACME, 'other', 'test-secret'),
-        )], $logger);
+        )], new Logger('test', [$log]));
 
         self::assertNull($providers->get('partner/copycat'), 'The main provider already has this issuer.');
         self::assertNotNull($providers->get('partner/acme'));
         self::assertNull($providers->get('partner/twin'), 'An earlier partner already has this issuer.');
-        self::assertCount(2, $logger->lines);
+        self::assertCount(2, $log->getRecords());
     }
 
     public function testAFailingSourceLeavesTheMainProviderAndTheOtherSources(): void
@@ -155,33 +156,92 @@ final class OidcProvidersTest extends TestCase
 
     public function testADiscoveryDocumentThatNamesAnotherIssuerIsRefusedForAPartner(): void
     {
-        $discovery = new OidcDiscovery(new MockHttpClient([
-            new MockResponse((string) json_encode(['issuer' => 'https://evil.example/realms/main'])),
-        ]), new NullLogger());
+        $discovery = $this->discovery(OidcProvidersFixture::none(), [
+            self::ACME => 'https://evil.example/realms/main',
+        ]);
 
         $this->expectException(\UnexpectedValueException::class);
         $discovery->document($this->acme());
     }
 
+    public function testAPartnerIssuerMustMatchItsDocumentExactly(): void
+    {
+        $discovery = $this->discovery(OidcProvidersFixture::none(), [
+            self::ACME => self::ACME.'/',
+        ]);
+
+        $this->expectException(\UnexpectedValueException::class);
+        $discovery->document($this->acme());
+    }
+
+    public function testAPartnerIsRefusedWhenTheMainDocumentNamesItsIssuer(): void
+    {
+        $alias = 'https://sso-alias.example.test/realms/acme';
+        $providers = OidcProvidersFixture::withPartners($alias, $this->acme());
+        $acme = $providers->get('partner/acme');
+        self::assertNotNull($acme, 'The registry only sees two different addresses.');
+
+        $log = new TestHandler();
+        $discovery = $this->discovery($providers, [$alias => self::ACME, self::ACME => self::ACME], $log);
+
+        try {
+            $discovery->document($acme);
+            self::fail('A partner may not share the issuer the main document names.');
+        } catch (\UnexpectedValueException) {
+        }
+        self::assertTrue($log->hasErrorThatContains('the main provider already has its issuer'));
+        $main = $providers->main();
+        self::assertNotNull($main);
+        self::assertSame(self::ACME, $discovery->document($main)['issuer'], 'The main provider keeps working.');
+    }
+
+    public function testAPartnerIsRefusedWhileTheMainDocumentCannotBeRead(): void
+    {
+        $providers = OidcProvidersFixture::withPartners(self::MAIN, $this->acme());
+        $acme = $providers->get('partner/acme');
+        self::assertNotNull($acme);
+        $discovery = $this->discovery($providers, [self::ACME => self::ACME]);
+
+        $this->expectException(\Throwable::class);
+        $discovery->document($acme);
+    }
+
     public function testTheDiscoveryDocumentIsReadOncePerProvider(): void
     {
-        $calls = 0;
-        $discovery = new OidcDiscovery(new MockHttpClient(function (string $method, string $url) use (&$calls): MockResponse {
-            ++$calls;
-
-            return new MockResponse((string) json_encode([
-                'issuer' => str_starts_with($url, self::ACME) ? self::ACME : self::MAIN,
-            ]));
-        }), new NullLogger());
         $providers = OidcProvidersFixture::withPartners(self::MAIN, $this->acme());
+        $main = $providers->main();
+        $acme = $providers->get('partner/acme');
+        self::assertNotNull($main);
+        self::assertNotNull($acme);
+        $calls = 0;
+        $discovery = $this->discovery($providers, [self::MAIN => self::MAIN, self::ACME => self::ACME], null, $calls);
 
-        $main = $discovery->document($providers->get('keycloak') ?? self::fail('no main provider'));
-        $acme = $discovery->document($providers->get('partner/acme') ?? self::fail('no partner'));
-        $discovery->document($providers->get('partner/acme') ?? self::fail('no partner'));
+        $acmeDocument = $discovery->document($acme);
+        $discovery->document($acme);
+        $mainDocument = $discovery->document($main);
 
-        self::assertSame(self::MAIN, $main['issuer']);
-        self::assertSame(self::ACME, $acme['issuer']);
-        self::assertSame(2, $calls);
+        self::assertSame(self::MAIN, $mainDocument['issuer']);
+        self::assertSame(self::ACME, $acmeDocument['issuer']);
+        self::assertSame(2, $calls, 'The partner check reads the main document once, for both.');
+    }
+
+    /**
+     * @param array<string, string> $issuers the issuer each discovery address names; any other address fails
+     */
+    private function discovery(OidcProviders $providers, array $issuers, ?TestHandler $log = null, int &$calls = 0): OidcDiscovery
+    {
+        $http = new MockHttpClient(static function (string $method, string $url) use ($issuers, &$calls): MockResponse {
+            ++$calls;
+            foreach ($issuers as $address => $issuer) {
+                if ($url === $address.'/.well-known/openid-configuration') {
+                    return new MockResponse((string) json_encode(['issuer' => $issuer]));
+                }
+            }
+
+            return new MockResponse('', ['http_code' => 503]);
+        });
+
+        return new OidcDiscovery($http, null === $log ? new NullLogger() : new Logger('test', [$log]), $providers);
     }
 
     private function acme(string $name = 'ACME'): OidcProvider
@@ -200,19 +260,6 @@ final class OidcProvidersTest extends TestCase
             public function partners(): array
             {
                 return $this->partners;
-            }
-        };
-    }
-
-    private function recordingLogger(): AbstractLogger
-    {
-        return new class extends AbstractLogger {
-            /** @var list<string> */
-            public array $lines = [];
-
-            public function log($level, \Stringable|string $message, array $context = []): void
-            {
-                $this->lines[] = (string) $message;
             }
         };
     }

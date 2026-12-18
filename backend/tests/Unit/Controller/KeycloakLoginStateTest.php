@@ -13,8 +13,10 @@ use App\Service\Auth\OidcAuthorizeParams;
 use App\Service\Auth\OidcLoginState;
 use App\Service\Auth\OidcScopeResolver;
 use App\Service\Auth\OidcTokenService;
+use App\Service\Auth\Provider\OidcDiscovery;
 use App\Service\Auth\TokenService;
 use App\Service\OidcUserService;
+use App\Tests\Support\OidcProvidersFixture;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -86,8 +88,8 @@ final class KeycloakLoginStateTest extends TestCase
             $this->createStub(OAuthLoginResponder::class),
             $this->createStub(ImpersonationService::class),
             new NullLogger(),
-            \App\Tests\Support\OidcProvidersFixture::main('https://idp.example', 'client-id', 'client-secret', '', 'openid email profile offline_access'),
-            new \App\Service\Auth\Provider\OidcDiscovery($http, new NullLogger()),
+            $providers = OidcProvidersFixture::main('https://idp.example', 'client-id', 'client-secret', '', 'openid email profile offline_access'),
+            new OidcDiscovery($http, new NullLogger(), $providers),
             'https://api.example.com',
             'https://app.example.com',
             new OidcScopeResolver(),

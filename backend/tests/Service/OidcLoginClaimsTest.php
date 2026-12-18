@@ -11,7 +11,9 @@ use App\Service\Auth\OidcAccessDenialReason;
 use App\Service\Auth\OidcAccessDeniedException;
 use App\Service\Auth\OidcAccessPolicy;
 use App\Service\Auth\OidcTokenService;
+use App\Service\Auth\Provider\OidcDiscovery;
 use App\Tests\Support\OidcAccessPolicyFixture;
+use App\Tests\Support\OidcProvidersFixture;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -86,8 +88,8 @@ final class OidcLoginClaimsTest extends TestCase
             $jwtValidator,
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
             $policy ?? OidcAccessPolicyFixture::open(),
-            \App\Tests\Support\OidcProvidersFixture::main(self::REALM, 'synaplan-app', 'test-client-secret'),
-            new \App\Service\Auth\Provider\OidcDiscovery($httpClient, new NullLogger()),
+            $providers = OidcProvidersFixture::main(self::REALM, 'synaplan-app', 'test-client-secret'),
+            new OidcDiscovery($httpClient, new NullLogger(), $providers),
         );
 
         return [$service, $jwtValidator];

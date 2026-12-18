@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Service\Auth\Provider\OidcPartnerSource;
 use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Auth\Provider\OidcProviders;
 
@@ -33,7 +34,7 @@ final class OidcProvidersFixture
      */
     public static function withPartners(string $discoveryUrl, OidcProvider ...$partners): OidcProviders
     {
-        $source = new class(array_values($partners)) implements \App\Service\Auth\Provider\OidcPartnerSource {
+        $source = new class(array_values($partners)) implements OidcPartnerSource {
             /** @param list<OidcProvider> $partners */
             public function __construct(private readonly array $partners)
             {

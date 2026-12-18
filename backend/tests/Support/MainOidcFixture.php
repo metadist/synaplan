@@ -78,8 +78,8 @@ trait MainOidcFixture
             $jwt ?? $this->createStub(JwtValidator::class),
             new AuthCookieFactory('test', self::FRONTEND_URL),
             OidcAccessPolicyFixture::open(),
-            OidcProvidersFixture::main(self::MAIN_ISSUER, self::MAIN_CLIENT_ID, self::MAIN_CLIENT_SECRET),
-            new OidcDiscovery($http, new NullLogger()),
+            $providers = OidcProvidersFixture::main(self::MAIN_ISSUER, self::MAIN_CLIENT_ID, self::MAIN_CLIENT_SECRET),
+            new OidcDiscovery($http, new NullLogger(), $providers),
         );
     }
 
@@ -102,8 +102,8 @@ trait MainOidcFixture
             $this->createStub(OAuthLoginResponder::class),
             $this->createStub(ImpersonationService::class),
             new NullLogger(),
-            OidcProvidersFixture::main(self::MAIN_ISSUER, self::MAIN_CLIENT_ID, self::MAIN_CLIENT_SECRET, '', self::MAIN_SCOPES),
-            new OidcDiscovery($http, new NullLogger()),
+            $providers = OidcProvidersFixture::main(self::MAIN_ISSUER, self::MAIN_CLIENT_ID, self::MAIN_CLIENT_SECRET, '', self::MAIN_SCOPES),
+            new OidcDiscovery($http, new NullLogger(), $providers),
             self::APP_URL,
             self::FRONTEND_URL,
             new OidcScopeResolver(),

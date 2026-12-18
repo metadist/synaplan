@@ -12,6 +12,7 @@ use App\Service\Auth\OidcClaimResolver;
 use App\Service\Iam\DirectoryGroupSync;
 use App\Service\ModelConfigService;
 use App\Service\OidcUserService;
+use App\Tests\Support\OidcProvidersFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
@@ -192,7 +193,7 @@ final class OidcUserServiceExternalIdentityTest extends TestCase
             \App\Tests\Support\OidcAccessPolicyFixture::open(),
             'admin',
             'realm_access.roles',
-            \App\Tests\Support\OidcProvidersFixture::main('https://idp.example/realms/synaplan/.well-known/openid-configuration', 'test-client-id'),
+            OidcProvidersFixture::main('https://idp.example/realms/synaplan/.well-known/openid-configuration', 'test-client-id'),
         );
         $service->setLevelGrants($this->levelGrants());
 

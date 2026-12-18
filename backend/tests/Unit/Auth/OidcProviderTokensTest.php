@@ -129,7 +129,7 @@ final class OidcProviderTokensTest extends TestCase
             new AuthCookieFactory('test', 'https://app.example.test'),
             OidcAccessPolicyFixture::open(),
             $providers,
-            new OidcDiscovery($http, new NullLogger()),
+            new OidcDiscovery($http, new NullLogger(), $providers),
         );
     }
 }
