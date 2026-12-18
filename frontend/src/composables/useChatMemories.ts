@@ -16,7 +16,6 @@ export type SuggestedMemory = UserMemory & { toastId: number }
 export function useChatMemories() {
   const router = useRouter()
   const memoriesStore = useMemoriesStore()
-  const deleteQueue = useMemoryDeleteQueue((id) => memoriesStore.removeMemory(id))
   const suggestions = ref<SuggestedMemory[]>([])
   let nextToastId = 0
 
@@ -24,6 +23,13 @@ export function useChatMemories() {
     const index = suggestions.value.findIndex((memory) => memory.toastId === toastId)
     if (index !== -1) suggestions.value.splice(index, 1)
   }
+
+  // A deleted memory takes every toast that still offers it along, so no
+  // Edit or Dismiss is left pointing at a memory that is gone.
+  const deleteQueue = useMemoryDeleteQueue(async (id) => {
+    await memoriesStore.removeMemory(id)
+    suggestions.value = suggestions.value.filter((memory) => memory.id !== id)
+  })
 
   const poll = useExtractedMemoryPoll(deleteQueue.ask)
   const editing = useChatMemoryEditing(dismiss)
@@ -59,10 +65,13 @@ export function useChatMemories() {
     saveEdit: editing.handleMemoryEditSave,
     saveEasy: editing.handleMemoryEasySave,
     openOnMemoriesPage,
-    /** The `open-memory-dialog` window event a memory badge sends. */
+    /**
+     * The `open-memory-dialog` window event a memory badge sends. An event
+     * without a real memory id leaves the chat where it is.
+     */
     onOpenDialogEvent(event: Event): void {
       const memory = (event as CustomEvent<{ memory?: UserMemory }>).detail?.memory
-      if (memory) openOnMemoriesPage(memory)
+      if (memory && Number.isInteger(memory.id) && memory.id > 0) openOnMemoriesPage(memory)
     },
   }
 }

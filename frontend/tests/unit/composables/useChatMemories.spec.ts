@@ -90,6 +90,23 @@ describe('useChatMemories', () => {
     expect(memories.schedulePoll).toBe(poll.scheduleMemoryPoll)
   })
 
+  it('a deleted memory closes every toast that still offers it', async () => {
+    const memories = useChatMemories()
+    memories.suggest(memory(9))
+    memories.suggest(memory(9))
+    memories.suggest(memory(10))
+    await deleteFromQueue(9)
+    expect(memories.suggestions.value.map((m) => m.id)).toEqual([10])
+  })
+
+  it('keeps the toasts when the delete fails', async () => {
+    const memories = useChatMemories()
+    memories.suggest(memory(11))
+    removeMemory.mockRejectedValueOnce(new Error('boom'))
+    await expect(deleteFromQueue(11)).rejects.toThrow('boom')
+    expect(memories.suggestions.value).toHaveLength(1)
+  })
+
   it('opens a memory badge on the Memories page', () => {
     const memories = useChatMemories()
     memories.onOpenDialogEvent(
@@ -98,6 +115,12 @@ describe('useChatMemories', () => {
     expect(push).toHaveBeenCalledWith({ path: '/memories', query: { highlight: '5' } })
     memories.onOpenDialogEvent(new CustomEvent('open-memory-dialog', { detail: {} }))
     memories.onOpenDialogEvent(new Event('open-memory-dialog'))
+    memories.onOpenDialogEvent(
+      new CustomEvent('open-memory-dialog', { detail: { memory: { id: 'x' } } })
+    )
+    memories.onOpenDialogEvent(
+      new CustomEvent('open-memory-dialog', { detail: { memory: memory(0) } })
+    )
     expect(push).toHaveBeenCalledTimes(1)
   })
 })
