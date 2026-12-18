@@ -68,20 +68,6 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
     public const CHAT_ENDPOINT = 'https://api.mistral.ai/v1/chat/completions';
     private const CHAT_TIMEOUT_SECONDS = 180;
 
-    /**
-     * Models that accept `reasoning_effort`. Large 3's pinned id
-     * (`mistral-large-2512`) rejects the parameter with HTTP 400, so it must
-     * not be sent there. `mistral-large-latest` is Large 4 as of 2026-11-19
-     * and accepts it, the same as the pinned Large 4 ids.
-     *
-     * @var list<string>
-     */
-    private const REASONING_EFFORT_MODELS = [
-        'mistral-large-4',
-        'mistral-large-4-0',
-        'mistral-large-latest',
-    ];
-
     private const TIMEOUT_AUDIO_SECONDS = 120;
 
     /**
@@ -285,8 +271,6 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
             $lowest = MistralReasoning::lowest($model);
             if (null !== $lowest) {
                 $body['reasoning_effort'] = $lowest;
-            } elseif ($this->acceptsReasoningEffort($model)) {
-                $body['reasoning_effort'] = 'none';
             }
             $responseArray = $this->postChatCompletion($body);
             $choice = is_array($responseArray['choices'][0] ?? null) ? $responseArray['choices'][0] : [];
@@ -712,14 +696,13 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
         }
         $requestOptions += MistralReasoning::sampling($model, $sampling);
 
-        // Mistral 5 takes a level from its own list (MistralReasoning). Large 4
-        // only gets thinking off; mistral-large-2512 returns 400
-        // "reasoning_effort is not enabled", so it never gets the parameter.
+        // Mistral 5 and Large 4 take a level from their own list
+        // (MistralReasoning); neither accepts `none`. mistral-large-2512
+        // returns 400 "reasoning_effort is not enabled", so it never gets
+        // the parameter.
         $effort = MistralReasoning::effortFor($model, $options);
         if (null !== $effort) {
             $requestOptions['reasoning_effort'] = $effort;
-        } elseif ($this->acceptsReasoningEffort($model) && array_key_exists('reasoning', $options) && !$options['reasoning']) {
-            $requestOptions['reasoning_effort'] = 'none';
         }
 
         if ($stream) {
@@ -908,11 +891,6 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
     private static function visionMaxTokens(string $model): int
     {
         return null === MistralReasoning::levels($model) ? self::VISION_MAX_TOKENS : self::VISION_THINKING_MAX_TOKENS;
-    }
-
-    private function acceptsReasoningEffort(string $model): bool
-    {
-        return in_array(strtolower($model), self::REASONING_EFFORT_MODELS, true);
     }
 
     /**

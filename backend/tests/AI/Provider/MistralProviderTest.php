@@ -151,16 +151,29 @@ class MistralProviderTest extends TestCase
         $this->assertArrayNotHasKey('response_format', $request);
     }
 
-    public function testReasoningEffortIsSentOnlyWhenLarge4ThinkingIsOff(): void
+    /**
+     * Large 4 always thinks and answers `none`, `minimal` and `max` with
+     * HTTP 400, so Thinking off sends its cheapest level, `low`. Large 3's
+     * pinned id rejects the parameter and never gets it.
+     */
+    public function testLarge4SendsOnlyALevelItLists(): void
     {
         $off = $this->buildChatOptions([], ['model' => 'mistral-large-4', 'reasoning' => false], false);
         $on = $this->buildChatOptions([], ['model' => 'mistral-large-4', 'reasoning' => true], false);
         $alias = $this->buildChatOptions([], ['model' => 'mistral-large-latest', 'reasoning' => false], false);
+        $pinned = $this->buildChatOptions([], ['model' => 'mistral-large-4-0', 'reasoning' => false], false);
+        $medium = $this->buildChatOptions([], ['model' => 'mistral-large-4', 'reasoning_effort' => 'medium'], false);
+        $max = $this->buildChatOptions([], ['model' => 'mistral-large-4', 'reasoning_effort' => 'max'], false);
+        $none = $this->buildChatOptions([], ['model' => 'mistral-large-4', 'reasoning_effort' => 'none'], false);
         $large3 = $this->buildChatOptions([], ['model' => 'mistral-large-2512', 'reasoning' => false], false);
 
-        $this->assertSame('none', $off['reasoning_effort']);
+        $this->assertSame('low', $off['reasoning_effort']);
         $this->assertArrayNotHasKey('reasoning_effort', $on);
-        $this->assertSame('none', $alias['reasoning_effort']);
+        $this->assertSame('low', $alias['reasoning_effort']);
+        $this->assertSame('low', $pinned['reasoning_effort']);
+        $this->assertSame('medium', $medium['reasoning_effort']);
+        $this->assertSame('high', $max['reasoning_effort']);
+        $this->assertSame('low', $none['reasoning_effort']);
         $this->assertArrayNotHasKey('reasoning_effort', $large3);
     }
 
@@ -217,7 +230,7 @@ class MistralProviderTest extends TestCase
         $this->assertArrayNotHasKey('reasoning_effort', $body);
     }
 
-    public function testMistral5VisionCallSendsItsLowestLevelInsteadOfNone(): void
+    public function testVisionCallOnAThinkingModelSendsItsLowestLevelInsteadOfNone(): void
     {
         $image = $this->tempDir.'/pixel.png';
         file_put_contents($image, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', true));
@@ -244,11 +257,12 @@ class MistralProviderTest extends TestCase
 
         $this->assertSame('a pixel', $flash->content);
         $this->assertSame('low', $bodies[0]['reasoning_effort'] ?? null);
-        $this->assertSame('none', $bodies[1]['reasoning_effort'] ?? null);
+        $this->assertSame('low', $bodies[1]['reasoning_effort'] ?? null);
         $this->assertArrayNotHasKey('reasoning_effort', $bodies[2]);
         // Always thinking: an image call without a limit leaves room for the trace.
         $this->assertSame(8192, $bodies[0]['max_tokens'] ?? null);
-        $this->assertSame(2048, $bodies[1]['max_tokens'] ?? null);
+        $this->assertSame(8192, $bodies[1]['max_tokens'] ?? null);
+        $this->assertSame(2048, $bodies[2]['max_tokens'] ?? null);
     }
 
     public function testChatPassesStringContentThrough(): void
