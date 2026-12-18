@@ -12,7 +12,7 @@ export interface SkippableHistoryLoad {
 
 /**
  * Opens the thread a question from Smart Search goes to. Resolves false
- * when there is none.
+ * when there is none or it could not be opened.
  */
 export function useSearchAskThread(historyLoad: SkippableHistoryLoad) {
   const chatsStore = useChatsStore()
@@ -30,15 +30,22 @@ export function useSearchAskThread(historyLoad: SkippableHistoryLoad) {
     // The chat-id watcher reloads history and would replace an optimistic
     // user message. Skip that reload, load the empty thread ourselves, then send.
     historyLoad.skipNext()
-    const chat = await chatsStore.findOrCreateEmptyChat()
-    await nextTick()
-    if (!chat || chat.id === previousChatId) {
+    try {
+      const chat = await chatsStore.findOrCreateEmptyChat()
+      await nextTick()
+      if (!chat || chat.id === previousChatId) {
+        historyLoad.release()
+      }
+      if (!chat) {
+        return false
+      }
+      await historyStore.loadMessages(chat.id)
+      return true
+    } catch {
+      // A failed open must not leave the skip set: the next chat switch would
+      // show no history. Resolving false hands the question back to the composer.
       historyLoad.release()
-    }
-    if (!chat) {
       return false
     }
-    await historyStore.loadMessages(chat.id)
-    return true
   }
 }

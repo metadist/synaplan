@@ -59,4 +59,21 @@ describe('useSearchAskThread', () => {
     expect(load.release).toHaveBeenCalled()
     expect(loadMessages).not.toHaveBeenCalled()
   })
+
+  it('releases the skip and reports no thread when opening the chat fails', async () => {
+    vi.spyOn(useChatsStore(), 'findOrCreateEmptyChat').mockRejectedValue(new Error('offline'))
+
+    expect(await useSearchAskThread(load)()).toBe(false)
+    expect(load.release).toHaveBeenCalled()
+  })
+
+  it('releases the skip when the new thread cannot be loaded', async () => {
+    const chats = useChatsStore()
+    chats.activeChatId = 4
+    vi.spyOn(chats, 'findOrCreateEmptyChat').mockResolvedValue({ id: 9 } as never)
+    vi.spyOn(useHistoryStore(), 'loadMessages').mockRejectedValue(new Error('offline'))
+
+    expect(await useSearchAskThread(load)()).toBe(false)
+    expect(load.release).toHaveBeenCalled()
+  })
 })
