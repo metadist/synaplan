@@ -21,9 +21,6 @@ final readonly class GeneratedFileRegistrar
     /** Files of one second that get a number before the name is left as it is. */
     private const MAX_SAME_NAME = 20;
 
-    /** `media_{user}_{provider}_{unix time}`: the name a media handler gives a file it stored. */
-    private const MACHINE_NAME = '/^media_\d+_[a-z0-9]+_\d{10}\.[a-z0-9]+$/i';
-
     public function __construct(
         private FileRepository $files,
         private LoggerInterface $logger,
@@ -188,7 +185,7 @@ final readonly class GeneratedFileRegistrar
      */
     public static function shownName(string $stored, string $originKind, string $extension, ?int $madeAt = null): string
     {
-        if (!PublicMediaName::isUnguessable($stored) && 1 !== preg_match(self::MACHINE_NAME, $stored)) {
+        if (!PublicMediaName::isUnguessable($stored) && !StoredMediaName::matches($stored)) {
             return $stored;
         }
         $kind = match ($originKind) {

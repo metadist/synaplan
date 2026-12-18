@@ -2005,7 +2005,7 @@ final class AiPathHarness
                     $value,
                 );
                 $value = (string) preg_replace(
-                    ['/tts_[0-9a-f]{32}\./', '/^php[A-Za-z0-9]{6,}$/', '/_[0-9a-f]{32}\./', '/_\d{10}\./', '/^msg_[0-9a-f]{16}$/'],
+                    ['/tts_[0-9a-f]{32}\./', '/^php[A-Za-z0-9]{6,}$/', '/_[0-9a-f]{32}\./', '/_\d{10}(?:_[0-9a-f]{8})?\./', '/^msg_[0-9a-f]{16}$/'],
                     ['tts_<unique>.', '<tmpfile>', '_<random>.', '_<time>.', 'msg_<random>'],
                     $value,
                 );

@@ -195,7 +195,7 @@ final class MediaController extends AbstractController
                             property: 'url',
                             type: 'string',
                             description: 'Relative URL to download the generated file',
-                            example: '/api/v1/files/uploads/01/000/00001/2026/02/media_1_openai_1740000000.png'
+                            example: '/api/v1/files/uploads/01/000/00001/2026/02/media_1_openai_1740000000_9f3a1c7e.png'
                         ),
                         new OA\Property(
                             property: 'type',
