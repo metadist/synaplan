@@ -76,10 +76,40 @@ jobs:
           while IFS= read -r label; do
             args+=(--label "$label")
           done < <(jq -r '.[]' <<< "$LABELS_JSON")
+          # The approval label lifts only this pull request's purchase and
+          # sign-in transport paths (`otaApprovalRequired` in the policy). It
+          # never reaches a store-required path. The release reads the label
+          # again from every merged pull request, so it has to stay on the
+          # pull request, and it can still be added after the merge.
+          approval_label="$(jq -r '.labels.otaApproval' .github/mobile-impact-policy.json)"
+          if jq -e --arg label "$approval_label" 'index($label) != null' <<< "$LABELS_JSON" > /dev/null &&
+            jq -e 'has("otaApprovalRequired")' .github/mobile-impact-policy.json > /dev/null; then
+            args+=(--ota-approved-all)
+          fi
           node scripts/mobile-impact.mjs "${args[@]}"
-          jq -r \
-            '"### Mobile impact: `\(.classification)`\n\n\(.reason)\n\nChanged files: \(.files | length)"' \
+          store_label="$(jq -r '.labels["store-required"]' .github/mobile-impact-policy.json)"
+          jq -r --arg label "$approval_label" --arg store "$store_label" \
+            '"### Mobile impact: `\(.classification)`\n\n\(.reasons[0].reason)\n\nChanged files: \(.files | length)",
+             ([.files[] | select(.approval == "required") | "- `\(.path)`"] |
+               if length > 0
+               then "\nThese paths need a decision on this pull request (AGENTS.md, \"Mobile delivery\"): `\($label)` if the change may ship over the air, `\($store)` if it needs a store review. Without a label the release goes through a store review:\n\n" + join("\n")
+               else empty end)' \
             mobile-impact/manifest.json >> "$GITHUB_STEP_SUMMARY"
+          # A guarded path without a decision fails this check. The release
+          # would treat it as store-required anyway; the red check is there so
+          # that a forgotten label is seen on the pull request and not found
+          # when the release is published.
+          if jq -e '[.files[] | select(.approval == "required")] | length > 0' mobile-impact/manifest.json > /dev/null &&
+            ! jq -e --arg label "$store_label" 'index($label) != null' <<< "$LABELS_JSON" > /dev/null; then
+            jq -r '.files[] | select(.approval == "required") | .path' mobile-impact/manifest.json |
+              while IFS= read -r path; do
+                # A file name is text from the pull request: keep it from
+                # ending the annotation or starting a workflow command.
+                path="${path//[^A-Za-z0-9._\/@+-]/_}"
+                echo "::error file=${path}::This path needs a mobile delivery decision. Add the ${approval_label} label if the change may ship over the air, or ${store_label} if it needs a store review (AGENTS.md, \"Mobile delivery\")."
+              done
+            exit 1
+          fi
 
       - name: Upload impact manifest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
