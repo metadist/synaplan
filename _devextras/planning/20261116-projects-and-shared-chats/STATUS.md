@@ -25,7 +25,7 @@ to them.
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
-| PJ29 | parts 1–3 merged (#3840, #3842, #3865), part 4 in review | #3840, #3842, #3865 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. See "2026-12-17 — R2 starts with the board" below. |
+| PJ29 | parts 1–4 merged (#3840, #3842, #3865, #3867), part 5 in review | #3840, #3842, #3865, #3867 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. See "2026-12-17 — R2 starts with the board" below. |
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
@@ -4367,3 +4367,23 @@ The flag migration that turns projects and mails as files on is #3778.
   "New messages go to the default model", the memory pill after "Merk dir
   …" (same place and colours), and the guest banner with its dismiss. Not
   walked: the store-purchase banner (native app only).
+- **PJ29 part 5: the empty chat, the guest error and the file drop leave
+  `ChatView.vue`** (2,989 → 2,761 lines). The empty landing is
+  `components/chat/ChatEmptyState.vue` with `useEmptyLanding` (heading and
+  hint); the guest error is `ChatGuestError.vue`; the drop overlay is
+  `ChatDropOverlay.vue` with `useFileDrop`. The inline mix card, switched
+  off since #1625 (`computed(() => false)`), is deleted with its two
+  document listeners and the `modelMix.inlinePanelVisible` flag; the round
+  speed-config button stays. Unit tests for the guest error and the drop.
+  Visible fixes: the guest error's buttons used `btn-brand`, a class that
+  does not exist, so "Try again" had no style; they now use `btn-primary`
+  and `btn-secondary`. Its icon is the Heroicon with the danger tokens, and
+  the drop overlay uses the brand tokens (the static `primary` blue did not
+  follow dark mode). A file drag over a chat without a composer (read-only
+  shared chat, provider setup) shows no overlay instead of promising a drop
+  that was silently lost. Walked on the dev stack:
+  the empty chat and its suggested question, a pinned assistant with its
+  starters, incognito, a file drop (overlay, upload, leave without drop,
+  a text drag shows nothing), the guest error (session limit, Try again,
+  disabled trial without retry, Create account) in light and dark, and the
+  phone width.

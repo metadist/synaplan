@@ -3,10 +3,10 @@
     <div
       class="flex flex-col h-full min-h-0 overflow-hidden relative"
       data-testid="page-chat"
-      @dragenter.prevent="handleDragEnter"
-      @dragover.prevent="handleDragOver"
-      @dragleave="handleDragLeave"
-      @drop.prevent="handleDrop"
+      @dragenter.prevent="fileDrop.onDragEnter"
+      @dragover.prevent="fileDrop.onDragOver"
+      @dragleave="fileDrop.onDragLeave"
+      @drop.prevent="fileDrop.onDrop"
     >
       <!-- Incognito toggle + collapsed speed config (desktop): there is no
            chat header, so the buttons float over the top-right of the message
@@ -27,23 +27,7 @@
            the floating chrome (z-30) and never takes taps. -->
       <div class="chat-top-edge" aria-hidden="true" />
 
-      <!-- Drag & Drop Overlay - covers entire chat area -->
-      <Transition name="fade">
-        <div
-          v-if="isDragging"
-          class="absolute inset-0 z-50 flex items-center justify-center bg-primary/10 dark:bg-primary/20 backdrop-blur-sm border-2 border-dashed border-primary rounded-lg pointer-events-none"
-        >
-          <div class="flex flex-col items-center gap-3 p-6 surface-card rounded-xl shadow-lg">
-            <div class="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center">
-              <Icon icon="mdi:cloud-upload" class="w-8 h-8 text-primary" />
-            </div>
-            <div class="text-center">
-              <p class="text-lg font-semibold txt-primary">{{ $t('chatInput.dropFiles') }}</p>
-              <p class="text-sm txt-secondary mt-1">{{ $t('chatInput.dropFilesHint') }}</p>
-            </div>
-          </div>
-        </div>
-      </Transition>
+      <ChatDropOverlay :visible="fileDrop.dragging.value" />
 
       <LiveVoiceStage
         v-if="liveStage && !needsProviderSetup"
@@ -99,120 +83,20 @@
             <span class="ml-2 txt-secondary text-sm">{{ $t('common.loadingMessages') }}</span>
           </div>
 
-          <div
-            v-if="guestStore.initFailed && !authStore.isAuthenticated"
-            class="flex items-center justify-center h-full px-6"
-            data-testid="state-guest-error"
-          >
-            <div class="text-center max-w-md">
-              <div
-                class="w-12 h-12 mx-auto mb-4 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center"
-              >
-                <svg
-                  class="w-6 h-6 text-red-500"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-.833-2.694-.833-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z"
-                  />
-                </svg>
-              </div>
-              <h2 class="text-xl font-semibold txt-primary mb-2">
-                {{
-                  guestStore.guestChatDisabled
-                    ? $t('guest.disabledTitle')
-                    : guestStore.sessionExpired
-                      ? $t('guest.expiredTitle')
-                      : guestStore.rateLimited
-                        ? $t('guest.rateLimitedTitle')
-                        : $t('guest.errorTitle')
-                }}
-              </h2>
-              <p class="txt-secondary mb-4">
-                {{
-                  guestStore.guestChatDisabled
-                    ? $t('guest.disabledDescription')
-                    : guestStore.sessionExpired
-                      ? $t('guest.expiredDescription')
-                      : guestStore.rateLimited
-                        ? $t('guest.rateLimitedDescription')
-                        : $t('guest.errorDescription')
-                }}
-              </p>
-              <div class="flex gap-3 justify-center">
-                <!-- Retrying a disabled trial can never succeed. -->
-                <button
-                  v-if="!guestStore.guestChatDisabled"
-                  class="px-4 py-2 rounded-xl btn-brand text-sm font-medium"
-                  @click="guestStore.retryInit()"
-                >
-                  {{ $t('guest.retry') }}
-                </button>
-                <!-- Sign-in when a stranger cannot create an account. -->
-                <router-link
-                  :to="{ name: isSelfSignupOpen(configStore.auth) ? 'register' : 'login' }"
-                  class="px-4 py-2 rounded-lg border border-[var(--border)] txt-secondary text-sm font-medium hover:bg-[var(--bg-secondary)] transition-colors"
-                >
-                  {{
-                    isSelfSignupOpen(configStore.auth)
-                      ? $t('guest.createAccount')
-                      : $t('auth.signIn')
-                  }}
-                </router-link>
-              </div>
-            </div>
-          </div>
+          <ChatGuestError v-if="guestStore.initFailed && !authStore.isAuthenticated" />
 
-          <div
+          <ChatEmptyState
             v-else-if="
               historyStore.messages.length === 0 && !historyStore.isLoadingMessages && !liveStage
             "
-            class="flex flex-col items-center justify-center px-6 py-8 gap-6"
-            data-testid="state-empty"
-          >
-            <div class="text-center">
-              <div
-                v-if="incognitoStore.active"
-                class="w-12 h-12 mx-auto mb-3 rounded-full surface-chip flex items-center justify-center"
-              >
-                <Icon icon="mdi:incognito" class="w-6 h-6 txt-brand" aria-hidden="true" />
-              </div>
-              <h2 class="text-2xl font-semibold txt-primary mb-2 text-balance max-w-md mx-auto">
-                {{ emptyLandingTitle }}
-              </h2>
-              <p class="txt-secondary">
-                {{ emptyLandingHint }}
-              </p>
-            </div>
-
-            <!-- Speed config: the expanded mix card greets the user on every
-                 fresh chat and collapses into the round top-right button on
-                 the first tap, click, or keystroke elsewhere. -->
-            <div
-              v-if="showInlineMixPanel"
-              ref="inlineMixPanelEl"
-              class="w-full max-w-sm"
-              data-testid="section-model-mix-inline"
-            >
-              <ModelMixPanel @select="dismissInlineMixPanel" />
-            </div>
-
-            <AssistantStarterPrompts
-              v-if="pinnedAgentId && pinnedStarterPrompts.length > 0"
-              :prompts="pinnedStarterPrompts"
-              @pick="handleExamplePick"
-            />
-            <GettingStartedChecklist
-              v-if="authStore.isAuthenticated && !incognitoStore.active && !pinnedAgentId"
-            />
-            <SelfAwareEmptyHint v-if="showSelfAwareEmptyHint" @ask="handleExamplePick" />
-            <MarketingNews v-if="!authStore.isAuthenticated && configStore.marketingNews.enabled" />
-          </div>
+            :title="emptyLanding.title.value"
+            :hint="emptyLanding.hint.value"
+            :starter-prompts="pinnedAgentId ? pinnedStarterPrompts : []"
+            :show-checklist="authStore.isAuthenticated && !incognitoStore.active && !pinnedAgentId"
+            :show-self-aware-hint="showSelfAwareEmptyHint"
+            :show-marketing-news="!authStore.isAuthenticated && configStore.marketingNews.enabled"
+            @pick="handleExamplePick"
+          />
 
           <ChatMessageList
             :groups="groupedMessages"
@@ -516,16 +400,12 @@ import {
 } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { Icon } from '@iconify/vue'
 import MainLayout from '@/components/MainLayout.vue'
 import ChatInput from '@/components/ChatInput.vue'
 import ScrollToBottomButton from '@/components/chat/ScrollToBottomButton.vue'
 import ChatProjectPicker from '@/components/projects/ChatProjectPicker.vue'
 import ChatProjectPlusRow from '@/components/projects/ChatProjectPlusRow.vue'
 import ChatAccessErrorBanner from '@/components/ChatAccessErrorBanner.vue'
-import MarketingNews from '@/components/MarketingNews.vue'
-import AssistantStarterPrompts from '@/components/assistants/AssistantStarterPrompts.vue'
-import SelfAwareEmptyHint from '@/components/chat/SelfAwareEmptyHint.vue'
 import LiveVoiceStage from '@/components/chat/LiveVoiceStage.vue'
 import ConsumptionBar from '@/components/usage/ConsumptionBar.vue'
 import ConsumptionRing from '@/components/usage/ConsumptionRing.vue'
@@ -575,7 +455,6 @@ import { useConversationFilePreview } from '@/composables/useConversationFilePre
 import { isApprovalsEnabled } from '@/composables/useApprovalsFeature'
 import { useGuestStore } from '@/stores/guest'
 import { useConfigStore } from '@/stores/config'
-import { isSelfSignupOpen } from '@/utils/selfSignup'
 import { useUsageTaximeterStore } from '@/stores/usageTaximeter'
 import { useMemoriesStore } from '@/stores/userMemories'
 import { useFeedbackStore } from '@/stores/userFeedback'
@@ -593,9 +472,7 @@ import { newChatOpening, openNewChat } from '@/composables/useNewChatOpening'
 import IncognitoToggle from '@/components/IncognitoToggle.vue'
 import { useIncognitoTab } from '@/composables/useIncognitoTab'
 import ModelMixControl from '@/components/chat/ModelMixControl.vue'
-import ModelMixPanel from '@/components/chat/ModelMixPanel.vue'
 import ServiceReadinessPill from '@/components/chat/ServiceReadinessPill.vue'
-import { useModelMixStore } from '@/stores/modelMix'
 import type { StreamUpdatePayload } from '@/types/chatStream'
 import {
   cloneTimelineModel,
@@ -619,9 +496,7 @@ import { fileOnlyTurnMessages } from '@/utils/fileOnlyTurn'
 import { stripPastedBlocks } from '@/utils/pastedContent'
 import { groupMessagesByDay, lookDeeperInput } from '@/utils/chatTurns'
 import { shouldShowSelfAwareEmptyHint } from '@/utils/emptyLandingActions'
-import { pickEmptyGreetingKey } from '@/utils/emptyGreeting'
 import { claimOwnedChatForSend } from '@/utils/claimOwnedChatForSend'
-import GettingStartedChecklist from '@/components/chat/GettingStartedChecklist.vue'
 import { createSmoothStream } from '@/utils/smoothStream'
 import { createContinueStreamHandler } from '@/services/chat/stream/streamUpdateHandler'
 import { paintStreamedAnswer } from '@/services/chat/stream/streamedAnswer'
@@ -660,6 +535,11 @@ import { useMemoryDeleteQueue } from '@/composables/useMemoryDeleteQueue'
 import PromoTipBanner from '@/components/PromoTipBanner.vue'
 import ChatComposerBanner from '@/components/chat/ChatComposerBanner.vue'
 import ChatMemoryPill from '@/components/chat/ChatMemoryPill.vue'
+import ChatDropOverlay from '@/components/chat/ChatDropOverlay.vue'
+import ChatEmptyState from '@/components/chat/ChatEmptyState.vue'
+import ChatGuestError from '@/components/chat/ChatGuestError.vue'
+import { useEmptyLanding } from '@/composables/useEmptyLanding'
+import { useFileDrop } from '@/composables/useFileDrop'
 import GuestSignupModal from '@/components/guest/GuestSignupModal.vue'
 import GuestHintPopover from '@/components/guest/GuestHintPopover.vue'
 import SubscriptionPaywallModal from '@/components/subscription/SubscriptionPaywallModal.vue'
@@ -691,6 +571,12 @@ const { goToProviderSetup } = useFirstRunSetup()
 
 const chatContainer = ref<HTMLElement | null>(null)
 const chatInputRef = ref<InstanceType<typeof ChatInput> | null>(null)
+// Only a chat with a composer takes dropped files: a read-only shared chat
+// or the provider setup shows no overlay, so a drop is never silently lost.
+const fileDrop = useFileDrop(
+  (files) => chatInputRef.value?.uploadFiles(files),
+  () => chatInputRef.value !== null
+)
 const { files: conversationFiles, dismiss: dismissConversationFile } = useConversationFiles()
 const {
   conversationPreview,
@@ -728,8 +614,6 @@ const {
   beforeFocusScroll,
   afterFocusScroll,
 } = useChatScroll(chatContainer)
-const isDragging = ref(false)
-const dragCounter = ref(0)
 const historyStore = useHistoryStore()
 const chatsStore = useChatsStore()
 const runView = useChatRunView()
@@ -1022,28 +906,7 @@ const showPendingPurchaseBanner = computed(
     pendingPurchaseAtSetup && !pendingPurchaseBannerDismissed.value && !authStore.isAuthenticated
 )
 
-// Chosen once per visit. A refresh picks again; later store updates must not
-// swap the heading while the person is looking at the empty chat.
-const emptyGreetingKey = pickEmptyGreetingKey(Math.random())
-
-const emptyLandingTitle = computed(() => {
-  if (incognitoStore.active) {
-    return t('incognito.emptyTitle')
-  }
-  if (pinnedAgentId.value && pinnedAssistantName.value) {
-    return pinnedAssistantName.value
-  }
-  return t(`companionLinks.greetings.${emptyGreetingKey}`)
-})
-const emptyLandingHint = computed(() => {
-  if (incognitoStore.active) {
-    return t('incognito.emptyHint')
-  }
-  if (pinnedAgentId.value && pinnedAssistantName.value) {
-    return t('assistants.emptyHint', { name: pinnedAssistantName.value })
-  }
-  return t('chatInput.placeholder')
-})
+const emptyLanding = useEmptyLanding(pinnedAgentId, pinnedAssistantName)
 const showGuestSignupModal = ref(false)
 const featureGateOpen = ref(false)
 const featureGateKey = ref('general')
@@ -1146,30 +1009,10 @@ const showSelfAwareEmptyHint = computed(() =>
   shouldShowSelfAwareEmptyHint(emptyLandingActions.value)
 )
 
-// --- Speed config (model mixes) -------------------------------------------
-// The expanded card shows on every fresh, non-incognito chat until the user
-// interacts anywhere (tap, click, or typing); it then collapses into the
-// round ModelMixControl button next to the incognito toggle. The store flag
-// keeps that button hidden while the card is up, on desktop AND mobile.
-const modelMixStore = useModelMixStore()
-const mixPanelDismissed = ref(false)
-const inlineMixPanelEl = ref<HTMLElement | null>(null)
-
-const showInlineMixPanel = computed(() => false)
-
-watch(showInlineMixPanel, (visible) => {
-  modelMixStore.inlinePanelVisible = visible
-})
-
-const dismissInlineMixPanel = () => {
-  mixPanelDismissed.value = true
-}
-
-// A fresh chat gets the card back.
+// Who may do what in the open chat (owner, shared read or use).
 watch(
   () => chatsStore.activeChatId,
   (chatId) => {
-    mixPanelDismissed.value = false
     if (chatId) {
       void chatsStore.loadConversationAccess(chatId)
     } else {
@@ -1178,32 +1021,6 @@ watch(
   },
   { immediate: true }
 )
-
-// "Once tapped, clicked or text is entered, the popup closes": any pointer
-// press outside the card and any keystroke (the composer is focused on load,
-// so typing lands there) collapse it.
-const collapseMixPanelOnPointer = (event: PointerEvent) => {
-  if (!showInlineMixPanel.value) return
-  if (inlineMixPanelEl.value?.contains(event.target as Node)) return
-  dismissInlineMixPanel()
-}
-
-const collapseMixPanelOnKeydown = () => {
-  if (!showInlineMixPanel.value) return
-  dismissInlineMixPanel()
-}
-
-onMounted(() => {
-  modelMixStore.inlinePanelVisible = showInlineMixPanel.value
-  document.addEventListener('pointerdown', collapseMixPanelOnPointer)
-  document.addEventListener('keydown', collapseMixPanelOnKeydown)
-})
-
-onBeforeUnmount(() => {
-  modelMixStore.inlinePanelVisible = false
-  document.removeEventListener('pointerdown', collapseMixPanelOnPointer)
-  document.removeEventListener('keydown', collapseMixPanelOnKeydown)
-})
 
 function handleGuestFeatureGate(key: string) {
   featureGateKey.value = key
@@ -2140,38 +1957,6 @@ watch(queryAgentId, async (id) => {
 
 const groupedMessages = computed(() => groupMessagesByDay(historyStore.messages, getDateLabel))
 
-// Drag & Drop handlers for file upload
-const handleDragEnter = (event: DragEvent) => {
-  // Check if dragging files
-  if (event.dataTransfer?.types.includes('Files')) {
-    dragCounter.value++
-    isDragging.value = true
-  }
-}
-
-const handleDragOver = (event: DragEvent) => {
-  // Just prevent default to allow drop, don't change state here
-  event.preventDefault()
-}
-
-const handleDragLeave = () => {
-  dragCounter.value--
-  // Only hide overlay when truly leaving the area
-  if (dragCounter.value <= 0) {
-    dragCounter.value = 0
-    isDragging.value = false
-  }
-}
-
-const handleDrop = async (event: DragEvent) => {
-  dragCounter.value = 0
-  isDragging.value = false
-  const files = event.dataTransfer?.files
-  if (files && files.length > 0 && chatInputRef.value) {
-    await chatInputRef.value.uploadFiles(Array.from(files))
-  }
-}
-
 let isViewUnmounted = false
 
 function onMediaJobUpdate(message: Message, job: MediaJobInfo): void {
@@ -2974,16 +2759,3 @@ async function submitReport(data: { reason: ReportReason; details: string }) {
   }
 }
 </script>
-
-<style scoped>
-/* Fade transition for drag overlay */
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.2s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-</style>
