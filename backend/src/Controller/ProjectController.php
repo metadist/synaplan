@@ -52,10 +52,11 @@ final class ProjectController extends AbstractController
         tags: ['Projects'],
         responses: [
             new OA\Response(response: 200, description: 'Projects, most recently changed first', content: new OA\JsonContent(
-                required: ['success', 'projects'],
+                required: ['success', 'projects', 'board'],
                 properties: [
                     new OA\Property(property: 'success', type: 'boolean', example: true),
                     new OA\Property(property: 'projects', type: 'array', items: new OA\Items(ref: '#/components/schemas/Project')),
+                    new OA\Property(property: 'board', type: 'boolean', description: 'The project board is on for this account', example: false),
                 ]
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
@@ -69,7 +70,11 @@ final class ProjectController extends AbstractController
         }
         \assert($user instanceof User);
 
-        return $this->json(['success' => true, 'projects' => array_map($this->presenter->project(...), $this->projects->list((int) $user->getId()))]);
+        return $this->json([
+            'success' => true,
+            'projects' => array_map($this->presenter->project(...), $this->projects->list((int) $user->getId())),
+            'board' => $this->access->allowsBoard($user),
+        ]);
     }
 
     #[Route('', name: 'create', methods: ['POST'])]

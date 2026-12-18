@@ -14,6 +14,39 @@ function isBoardOff(error: ApiError): boolean {
   return error.status === 404 && (error.code === NOT_CONFIGURED || error.message === NOT_CONFIGURED)
 }
 
+/**
+ * Items that these changes touched moved on: under the other answers that
+ * name them they show as they are now, "Undo" there no longer fits, and a
+ * proposal they made for such an item is asked under the newer answer only.
+ */
+function movedOn(
+  all: Record<number, BoardChange[]>,
+  changes: BoardChange[],
+  others: (messageId: number) => boolean
+): Record<number, BoardChange[]> {
+  const now = new Map(changes.map((change) => [change.item.id, change.item]))
+  // A newer proposal for an item replaces the one an older answer made.
+  const proposedAgain = new Set(
+    changes.filter((change) => change.action === 'suggested').map((change) => change.item.id)
+  )
+  return Object.fromEntries(
+    Object.entries(all).map(([answer, list]) => [
+      answer,
+      others(Number(answer))
+        ? list
+            .filter((change) => change.action !== 'suggested' || !proposedAgain.has(change.item.id))
+            .map((change) => {
+              const item = now.get(change.item.id)
+              return item ? { ...change, item, canUndo: false } : change
+            })
+        : list,
+    ])
+  )
+}
+
+/** Events about one answer that arrive within this time are read together. */
+const SETTLE_MS = 300
+
 /** The server reads at most this many answers in one call. */
 const PAGE = 100
 
@@ -28,6 +61,7 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
   const off = ref(false)
 
   const waiting = new Map<string, Set<number>>()
+  const settling = new Map<string, number>()
   let scheduled = false
 
   function changesOf(messageId: number): BoardChange[] {
@@ -41,7 +75,10 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
       const next = { ...byAnswer.value }
       for (const id of messageIds) delete next[id]
       for (const answer of answers) next[answer.messageId] = answer.changes
-      byAnswer.value = next
+      byAnswer.value = answers.reduce(
+        (all, answer) => movedOn(all, answer.changes, (other) => other < answer.messageId),
+        next
+      )
     } catch (error) {
       // The line is an extra: an answer without it is still the answer.
       // A project that is gone answers 404 too: only the switch turns the line off.
@@ -68,9 +105,30 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
     })
   }
 
+  /**
+   * The server says an answer changed the board. It says so once per item,
+   * a few milliseconds apart: they are read in one call.
+   */
+  function changed(projectId: string, messageId: number): void {
+    const key = `${projectId}:${messageId}`
+    window.clearTimeout(settling.get(key))
+    settling.set(
+      key,
+      window.setTimeout(() => {
+        settling.delete(key)
+        load(projectId, messageId)
+      }, SETTLE_MS)
+    )
+  }
+
   async function undo(projectId: string, messageId: number): Promise<BoardUndoResult> {
     const result = await projectBoardApi.undo(projectId, messageId)
-    byAnswer.value = { ...byAnswer.value, [messageId]: result.answers[0]?.changes ?? [] }
+    const changes = result.answers[0]?.changes ?? []
+    byAnswer.value = movedOn(
+      { ...byAnswer.value, [messageId]: changes },
+      changes,
+      (other) => other !== messageId
+    )
     return result
   }
 
@@ -87,5 +145,5 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
     )
   }
 
-  return { byAnswer, off, changesOf, load, undo, decide }
+  return { byAnswer, off, changesOf, load, changed, undo, decide }
 })

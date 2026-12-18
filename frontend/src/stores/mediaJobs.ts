@@ -209,7 +209,7 @@ export const useMediaJobsStore = defineStore('mediaJobs', () => {
               // The board changed after an answer: its line reads what was written.
               const data = envelope.data as { projectId?: string; messageId?: number }
               if ('string' === typeof data.projectId && 'number' === typeof data.messageId) {
-                useProjectBoardStore().load(data.projectId, data.messageId)
+                useProjectBoardStore().changed(data.projectId, data.messageId)
               }
             }
           },

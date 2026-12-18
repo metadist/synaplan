@@ -4684,7 +4684,27 @@ The flag migration that turns projects and mails as files on is #3778.
   itself after an answer, yes and no on a proposed day and on "done",
   "Add" on a proposed item, Undo (the item is dropped, the line says so,
   a second undo does nothing), the state after a reload, and the demo
-  account with the switch on `admins` (404, no line). Known limits: undo
-  of a moved date keeps a child task the person edited since and restores
-  the others; an undone answer shows no line after a reload; one fresh
-  answer costs up to six small `changes` requests.
+  account with the switch on `admins` (404, no line). A second, full
+  walk (owner, 2026-12-18: every case of part 1 and part 2) as a member
+  and as admin, on `1`, `admins` and off: a firm task, a cost and a
+  hedged idea; a correction with Undo putting both values back; a hedged
+  day that waits, is replaced by a newer one and accepted; an item
+  changed by hand that Undo leaves alone and says so; pasted third-party
+  text with a planted instruction (nothing written); a plain question; a
+  chat outside a project; German, dark mode, phone width, keyboard only,
+  and a failing server. It found and fixed: `GET /projects` now carries
+  `board` (is the board on for the caller), so the line asks nothing —
+  and logs no 404 — where the board is off; the several `project.item`
+  events of one answer are read in one call; a line under an older
+  answer follows a newer answer or an undo without a reload (no stale
+  Undo, a replaced proposal asked once); the controls flow with the text
+  on a phone, are at least 24 px high, and the keyboard stays on the
+  line after one was used. Known limits: undo of a moved date keeps a
+  child task the person edited since and restores the others; an undone
+  answer, and an answer whose proposed change was accepted, show no line
+  after a reload; a proposed change is only kept when the message names
+  the item's title, so a German message about an item with an English
+  title proposes nothing; a note has no "done"; an answer that wrote
+  nothing is looked up four times (once, then after 3, 8 and 20 s),
+  because the board is read in the background and the event may not
+  arrive.

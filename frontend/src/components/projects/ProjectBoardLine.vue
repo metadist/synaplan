@@ -1,7 +1,9 @@
 <template>
   <div
     v-if="written.length > 0 || open.length > 0 || takenBack"
-    class="flex gap-0 md:gap-4 px-3 md:px-4 pb-2"
+    ref="line"
+    tabindex="-1"
+    class="flex gap-0 md:gap-4 px-3 md:px-4 pb-2 focus:outline-none"
     data-testid="project-board-line"
   >
     <div class="hidden md:block w-10 flex-shrink-0" aria-hidden="true"></div>
@@ -11,56 +13,62 @@
       </p>
       <p
         v-else-if="written.length > 0"
-        class="flex flex-wrap items-center gap-x-2 gap-y-1"
+        class="flex items-start gap-x-2"
         role="status"
         data-testid="project-board-written"
       >
-        <ClipboardDocumentCheckIcon class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-        <span class="min-w-0 break-words">{{ writtenText }}</span>
-        <button
-          v-if="canUndo"
-          type="button"
-          class="rounded text-sm font-medium txt-brand hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] disabled:opacity-50"
-          :disabled="busy"
-          data-testid="btn-project-board-undo"
-          @click="undo"
-        >
-          {{ $t('projects.board.undo') }}
-        </button>
+        <ClipboardDocumentCheckIcon class="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+        <span class="min-w-0 break-words">
+          {{ writtenText }}
+          <button
+            v-if="canUndo"
+            type="button"
+            class="-my-1 rounded px-1 py-1 text-sm font-medium txt-brand hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] disabled:opacity-50"
+            :disabled="busy"
+            data-testid="btn-project-board-undo"
+            @click="undo"
+          >
+            {{ $t('projects.board.undo') }}
+          </button>
+        </span>
       </p>
       <p
         v-for="change in open"
         :key="change.item.id"
-        class="flex flex-wrap items-center gap-x-2 gap-y-1"
+        class="flex items-start gap-x-2"
         data-testid="project-board-proposal"
       >
-        <QuestionMarkCircleIcon class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-        <span class="min-w-0 break-words">{{ question(change) }}</span>
-        <button
-          type="button"
-          class="rounded text-sm font-medium txt-brand hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] disabled:opacity-50"
-          :disabled="busy"
-          data-testid="btn-project-board-yes"
-          @click="decide(change, true)"
-        >
-          {{ $t(change.action === 'proposed' ? 'projects.board.add' : 'projects.board.yes') }}
-        </button>
-        <button
-          type="button"
-          class="rounded text-sm font-medium txt-secondary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] disabled:opacity-50"
-          :disabled="busy"
-          data-testid="btn-project-board-no"
-          @click="decide(change, false)"
-        >
-          {{ $t('projects.board.no') }}
-        </button>
+        <QuestionMarkCircleIcon class="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+        <span class="min-w-0 break-words">
+          {{ question(change) }}
+          <span class="whitespace-nowrap">
+            <button
+              type="button"
+              class="-my-1 rounded px-1 py-1 text-sm font-medium txt-brand hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] disabled:opacity-50"
+              :disabled="busy"
+              data-testid="btn-project-board-yes"
+              @click="decide(change, true)"
+            >
+              {{ $t(change.action === 'proposed' ? 'projects.board.add' : 'projects.board.yes') }}
+            </button>
+            <button
+              type="button"
+              class="-my-1 ml-1 rounded px-1 py-1 text-sm font-medium txt-secondary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] disabled:opacity-50"
+              :disabled="busy"
+              data-testid="btn-project-board-no"
+              @click="decide(change, false)"
+            >
+              {{ $t('projects.board.no') }}
+            </button>
+          </span>
+        </span>
       </p>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ClipboardDocumentCheckIcon, QuestionMarkCircleIcon } from '@heroicons/vue/24/outline'
 import { useNotification } from '@/composables/useNotification'
@@ -68,6 +76,7 @@ import type { BoardChange } from '@/services/api/projectBoardApi'
 import { useChatsStore } from '@/stores/chats'
 import { useProjectBoardStore } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
+import { useProjectsStore } from '@/stores/projects'
 import { proposedChangeText } from '@/utils/projectBoardText'
 
 /**
@@ -89,6 +98,7 @@ const { t, locale } = useI18n()
 const { success, error: notifyError } = useNotification()
 const chats = useChatsStore()
 const projectChats = useProjectChatsStore()
+const projects = useProjectsStore()
 const board = useProjectBoardStore()
 
 const busy = ref(false)
@@ -96,9 +106,19 @@ const takenBack = ref(false)
 /** Proposed changes the person said yes to here: they now read as changed. */
 const accepted = ref<string[]>([])
 const timers: number[] = []
+const line = ref<HTMLElement | null>(null)
 
+/** The control that was used is gone: the keyboard stays on this line. */
+async function keepFocus(): Promise<void> {
+  await nextTick()
+  if (document.activeElement === document.body) line.value?.focus()
+}
+
+/** The chat's project, while the board is on for this person: nothing is asked otherwise. */
 const projectId = computed(() =>
-  chats.activeChatId == null ? undefined : projectChats.projectIdOfChat.get(chats.activeChatId)
+  !projects.board || chats.activeChatId == null
+    ? undefined
+    : projectChats.projectIdOfChat.get(chats.activeChatId)
 )
 const changes = computed(() => (props.messageId ? board.changesOf(props.messageId) : []))
 
@@ -199,6 +219,7 @@ async function undo(): Promise<void> {
   } finally {
     busy.value = false
   }
+  await keepFocus()
 }
 
 async function decide(change: BoardChange, yes: boolean): Promise<void> {
@@ -217,5 +238,6 @@ async function decide(change: BoardChange, yes: boolean): Promise<void> {
   } finally {
     busy.value = false
   }
+  await keepFocus()
 }
 </script>
