@@ -724,6 +724,17 @@ default), the most recently active first, or the inactive accounts first
 `GET /api/v1/admin/users?sort=newest|lastActive|inactive` and returns
 `lastActive` (Unix time, `null` for never) and `lastActiveVia`.
 
+### Origin
+
+**Origin** on the user list says how each account was created: sign-up,
+by an administrator, the setup, the install's OIDC provider, a partner's
+sign-in, an integration's provisioning, a channel (guest chat, mail,
+WhatsApp), or the system. Under the pill the row names the door (Google,
+the issuer, Nextcloud, the administrator's id) and the sign-in provider. The filter next
+to the sort menu lists one origin; the API takes it as
+`GET /api/v1/admin/users?origin=` and returns `origin` and `originRef`. See
+[Where an account came from](IDENTITY.md#where-an-account-came-from).
+
 **Linked sign-in** (shown while groups are on) lists the external identities
 linked to an account, such as company login. It stays empty for an account
 that signs in with email and password.

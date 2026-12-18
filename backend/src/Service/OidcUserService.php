@@ -3,6 +3,7 @@
 namespace App\Service;
 
 use App\Entity\User;
+use App\Model\AccountOrigin;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\UserRepository;
 use App\Security\AccountAccess;
@@ -112,6 +113,7 @@ class OidcUserService
             $user->setMail($email ?? $username.'@keycloak.local');
             $user->setType('WEB');
             $user->setProviderId('keycloak');
+            $user->setOrigin(AccountOrigin::Oidc, $this->claimResolver->issuer($claims, $this->oidcDiscoveryUrl));
             $user->setEmailVerified(true);
             $user->setCreated(date('Y-m-d H:i:s'));
             $user->setUserDetails([]);

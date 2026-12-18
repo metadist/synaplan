@@ -196,7 +196,53 @@
       "email": "E-posta",
       "level": "Seviye",
       "type": "Tür",
-      "provider": "Sağlayıcı",
+      "origin": {
+        "column": "Kaynak",
+        "filterLabel": "Kaynağa göre filtrele",
+        "filterAll": "Tüm kaynaklar",
+        "kind": {
+          "signup": "Kayıt",
+          "admin": "Yönetici",
+          "setup": "Kurulum",
+          "oidc": "OIDC",
+          "partner": "İş ortağı",
+          "provisioned": "Sağlanan",
+          "channel": "Kanal",
+          "system": "Sistem",
+          "unknown": "Bilinmiyor"
+        },
+        "ref": {
+          "signup": {
+            "email": "E-posta formu",
+            "code": "Davet kodu",
+            "google": "Google",
+            "github": "GitHub",
+            "apple": "Apple",
+            "checkout": "Ödemeli kayıt"
+          },
+          "setup": {
+            "wizard": "Kurulum sihirbazı",
+            "bootstrap": "Önyükleme değişkenleri"
+          },
+          "provisioned": {
+            "nextcloud": "Nextcloud",
+            "owncloud": "ownCloud",
+            "opencloud": "OpenCloud"
+          },
+          "channel": {
+            "guest": "Misafir sohbeti",
+            "email": "E-posta",
+            "whatsapp": "WhatsApp"
+          },
+          "system": {
+            "fixture": "Demo verileri"
+          }
+        },
+        "estimated": "tahmini",
+        "byAdmin": "Yönetici #{id} tarafından oluşturuldu",
+        "signIn": "Oturum açma: {provider}",
+        "noRecord": "Kaynak kaydedilmeden önce oluşturuldu"
+      },
       "created": "Oluşturulma",
       "lastActive": "Son etkinlik",
       "lastActiveNever": "Hiçbir zaman",

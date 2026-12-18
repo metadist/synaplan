@@ -7,6 +7,7 @@ namespace App\Tests\Controller;
 use App\Entity\SignupCode;
 use App\Entity\User;
 use App\Message\ProvisionDefaultUserPluginsMessage;
+use App\Model\AccountOrigin;
 use App\Repository\ConfigRepository;
 use App\Repository\SignupCodeRepository;
 use App\Service\Auth\RegistrationConfig;
@@ -116,6 +117,8 @@ final class CodeSignupControllerTest extends WebTestCase
         self::assertSame('PRO', $user->getUserLevel());
         self::assertTrue($user->isEmailVerified());
         self::assertSame('', (string) $user->getPw(), 'The account has no password.');
+        self::assertSame(AccountOrigin::Signup, $user->getOrigin());
+        self::assertSame('code', $user->getOriginRef());
         self::assertSame(1, $this->uses($codeId));
         $this->assertDefaultPluginsQueued((int) $user->getId());
 
