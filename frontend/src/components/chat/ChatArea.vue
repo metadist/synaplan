@@ -90,12 +90,12 @@
       :quoting="quoting"
       :pinned="pinned"
       :gates="gates"
-      :send="turns.send"
       :is-guest="isGuestMode"
       :streaming="turns.isStreaming.value"
       :run-working="runWorking"
       :run-stopping="runStopping"
       :jump-visible="showJumpToBottom && !liveStage"
+      @send="turns.send"
       @jump="jumpToBottom"
       @stop="runWorking ? stopRun() : turns.controls.stop()"
     />

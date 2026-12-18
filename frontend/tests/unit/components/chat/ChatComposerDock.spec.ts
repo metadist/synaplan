@@ -14,7 +14,6 @@ vi.mock('@/services/api/httpClient', () => ({
 const file = { id: 3, name: 'notes.txt' }
 
 function mountDock(canCompose: boolean) {
-  const send = vi.fn()
   const wrapper = shallowMount(ChatComposerDock, {
     props: {
       files: {
@@ -50,7 +49,6 @@ function mountDock(canCompose: boolean) {
         stop: vi.fn(),
       } as never,
       gates: {} as ChatGates,
-      send,
       isGuest: false,
       streaming: false,
       runWorking: false,
@@ -58,28 +56,31 @@ function mountDock(canCompose: boolean) {
       jumpVisible: false,
     },
   })
-  return { wrapper, send }
+  return wrapper
 }
 
 describe('ChatComposerDock', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
   it('gives a read-only viewer the shared banner and the files, but no composer', () => {
-    const { wrapper } = mountDock(false)
+    const wrapper = mountDock(false)
     expect(wrapper.findComponent({ name: 'SharedConversationBanner' }).exists()).toBe(true)
     expect(wrapper.find('[data-testid="section-conversation-files-readonly"]').exists()).toBe(true)
     expect(wrapper.findComponent({ name: 'ChatInput' }).exists()).toBe(false)
   })
 
-  it('sends and stops through the chat', async () => {
-    const { wrapper, send } = mountDock(true)
+  it('hands send, stop and jump to the chat', async () => {
+    const wrapper = mountDock(true)
     const input = wrapper.findComponent({ name: 'ChatInput' })
     expect(wrapper.findComponent({ name: 'SharedConversationBanner' }).exists()).toBe(false)
 
     await input.vm.$emit('send', 'hello')
-    expect(send).toHaveBeenCalledWith('hello')
+    expect(wrapper.emitted('send')).toEqual([['hello', undefined]])
 
     await input.vm.$emit('stop')
     expect(wrapper.emitted('stop')).toHaveLength(1)
+
+    await wrapper.findComponent({ name: 'ScrollToBottomButton' }).vm.$emit('jump')
+    expect(wrapper.emitted('jump')).toHaveLength(1)
   })
 })

@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type ChatInput from '@/components/ChatInput.vue'
+import type { ComposerHandle } from '@/components/chat/composerHandle'
 import { useActiveRunAttachment } from '@/composables/useActiveRunAttachment'
 import type { useChatApprovals } from '@/composables/useChatApprovals'
 import type { ChatGates } from '@/composables/useChatGates'
@@ -27,7 +27,7 @@ export interface ChatTurnEngineOptions {
   canRewrite: () => boolean
   /** No provider can answer: sending is refused. */
   blocked: () => boolean
-  chatInput: () => InstanceType<typeof ChatInput> | null
+  chatInput: () => ComposerHandle | null
   scrollToBottom: (instant?: boolean) => void
   followNewTurn: () => void
   gates: ChatGates

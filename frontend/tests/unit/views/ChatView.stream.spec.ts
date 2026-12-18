@@ -106,7 +106,7 @@ async function mountChat(mode: 'member' | 'guest', before?: () => void): Promise
 }
 
 async function send(text: string): Promise<void> {
-  void wrapper!.findComponent({ name: 'ChatComposerDock' }).props('send')(text)
+  wrapper!.findComponent({ name: 'ChatComposerDock' }).vm.$emit('send', text)
   await flushPromises()
 }
 

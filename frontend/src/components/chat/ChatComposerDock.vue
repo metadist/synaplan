@@ -63,7 +63,7 @@
       :quote="pendingQuote"
       :before-send="freeApiStartsOnSend ? freeApiStart.readyForSend : undefined"
       @budget-blocked="gates.showLimitOrPaywall"
-      @send="send"
+      @send="(content, options) => emit('send', content, options)"
       @stop="emit('stop')"
       @guest-feature-gate="gates.openFeatureGate"
       @clear-quote="clearPendingQuote"
@@ -77,7 +77,7 @@
           :can-delete="canCompose && !isGuest"
           @attach="attachConversationFile"
           @preview="previewConversationFile"
-          @remove="files.remove"
+          @remove="removeConversationFile"
         />
       </template>
       <template #beside-model>
@@ -114,10 +114,11 @@ import FreeApiStartBanner from '@/components/freeapi/FreeApiStartBanner.vue'
 import SharedConversationBanner from '@/components/iam/SharedConversationBanner.vue'
 import ChatProjectPicker from '@/components/projects/ChatProjectPicker.vue'
 import ChatProjectPlusRow from '@/components/projects/ChatProjectPlusRow.vue'
+import type { ComposerHandle } from '@/components/chat/composerHandle'
 import type { ChatGates } from '@/composables/useChatGates'
 import type { useChatFiles } from '@/composables/useChatFiles'
 import type { useChatLanding } from '@/composables/useChatLanding'
-import type { useChatSend } from '@/composables/useChatSend'
+import type { SendOptions } from '@/composables/useChatSend'
 import type { useMessageQuoting } from '@/composables/useMessageQuoting'
 import { newChatOpening } from '@/composables/useNewChatOpening'
 import type { usePinnedAssistantThread } from '@/composables/usePinnedAssistantThread'
@@ -141,14 +142,17 @@ const props = defineProps<{
   quoting: ReturnType<typeof useMessageQuoting>
   pinned: ReturnType<typeof usePinnedAssistantThread>
   gates: ChatGates
-  send: ReturnType<typeof useChatSend>['send']
   isGuest: boolean
   streaming: boolean
   runWorking: boolean
   runStopping: boolean
   jumpVisible: boolean
 }>()
-const emit = defineEmits<{ stop: []; jump: [] }>()
+const emit = defineEmits<{
+  send: [content: string, options?: SendOptions]
+  stop: []
+  jump: []
+}>()
 
 const ChatFilePreview = defineAsyncComponent(() => import('@/components/chat/ChatFilePreview.vue'))
 
@@ -161,6 +165,7 @@ const { locked, access, ownerName, canCompose, retrying, retry, continuing, cont
   props.shared
 const {
   files: chatFiles,
+  remove: removeConversationFile,
   conversationPreview,
   previewConversationFile,
   downloadConversationPreview,
@@ -193,5 +198,8 @@ function closePreview(): void {
   conversationPreview.value = null
 }
 
-defineExpose({ input })
+/** The live composer, or null while a read-only viewer has none. */
+const composer = computed<ComposerHandle | null>(() => input.value)
+
+defineExpose({ input: composer })
 </script>
