@@ -9,6 +9,7 @@ use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Service\File\FileHelper;
 use App\Service\File\GeneratedDocumentStore;
+use App\Service\File\StoredDocumentName;
 use App\Service\File\UserUploadPathBuilder;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -84,7 +85,7 @@ final readonly class DocumentCombineService
             $pdfPaths[] = $pdf;
         }
 
-        $outputName = $this->sanitizeFilename($filename, $ordered);
+        $outputName = StoredDocumentName::build(self::resolvedDisplayName($filename, $ordered), 'pdf');
         $relative = $this->userUploadPathBuilder->buildUserBaseRelativePath($user->getId())
             .'/'.date('Y').'/'.date('m').'/'.$outputName;
         $absolute = $this->uploadDir.'/'.$relative;
@@ -188,16 +189,5 @@ final readonly class DocumentCombineService
         }
 
         return $base.'.pdf';
-    }
-
-    /**
-     * @param list<File> $sources
-     */
-    private function sanitizeFilename(?string $filename, array $sources = []): string
-    {
-        $base = pathinfo(self::resolvedDisplayName($filename, $sources), PATHINFO_FILENAME);
-        $sanitized = preg_replace('/[^a-zA-Z0-9._-]/', '_', $base) ?? 'combined';
-
-        return $sanitized.'_'.time().'.pdf';
     }
 }

@@ -16,6 +16,7 @@ use App\Service\Document\Persist\DocumentTextProjector;
 use App\Service\Document\Render\DocumentRenderer;
 use App\Service\File\FileHelper;
 use App\Service\File\GeneratedDocumentStore;
+use App\Service\File\StoredDocumentName;
 use App\Service\File\Office\DocumentCombineException;
 use App\Service\File\UserUploadPathBuilder;
 use Doctrine\ORM\EntityManagerInterface;
@@ -77,9 +78,8 @@ final readonly class DocumentOfficeMergeService
         }
 
         $display = $this->displayName($filename, $format);
-        $sanitized = preg_replace('/[^a-zA-Z0-9._-]/', '_', pathinfo($display, PATHINFO_FILENAME)) ?? 'combined';
         $relative = $this->userUploadPathBuilder->buildUserBaseRelativePath($user->getId())
-            .'/'.date('Y').'/'.date('m').'/'.$sanitized.'_'.time().'.'.$format;
+            .'/'.date('Y').'/'.date('m').'/'.StoredDocumentName::build($display, $format);
         $absolute = $this->uploadDir.'/'.$relative;
         if (!FileHelper::ensureParentDirectory($absolute)) {
             throw new DocumentCombineException('failed', 'Could not create the output directory', 500);
