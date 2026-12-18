@@ -112,8 +112,10 @@ final readonly class ChatDeletionService
             }
         }
 
-        // Meta first — BMESSAGEMETA has no ON DELETE CASCADE. Plan rows on
-        // BMESSAGE_TASKS cascade with the message delete that follows.
+        // Meta goes with its messages (ChatMessagePurge); plan rows on
+        // BMESSAGE_TASKS cascade. The messages go before the digests are
+        // deactivated: a digest job stores a digest only while its message
+        // exists, so one it stored meanwhile is still deactivated here.
         $this->messageRepository->deleteByChatIds([$chatId]);
 
         $this->chatSummaryRepository->deleteByChatId($chatId);

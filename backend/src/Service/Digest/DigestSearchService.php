@@ -38,9 +38,10 @@ final readonly class DigestSearchService
     /**
      * Search + recency re-rank + stage-2 message pull.
      *
-     * Hits are confirmed against BMESSAGEDIGESTS (active row, same user)
-     * before they can reach a prompt. A Qdrant point whose row was
-     * deactivated or deleted is dropped even when its payload still says active.
+     * Hits are confirmed against BMESSAGEDIGESTS (active row, same user, its
+     * message still there) before they can reach a prompt. A Qdrant point
+     * whose row was deactivated or deleted, or whose chat was deleted, is
+     * dropped even when its payload still says active.
      *
      * @param float[]   $queryVector       Embedding of the current user prompt (memory embedding model)
      * @param list<int> $excludeMessageIds Message ids already in the prompt verbatim. Digests of

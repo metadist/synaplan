@@ -96,6 +96,8 @@ final class MessageDigestServiceTest extends TestCase
         ]);
         $this->aiFacade->method('embed')->willReturn(['embedding' => [0.1, 0.2, 0.3, 0.4], 'usage' => []]);
         $this->qdrantClient->method('isAvailable')->willReturn(true);
+        $this->digestRepository->method('findActiveOwnedId')->willReturn(88001);
+        $this->qdrantClient->expects(self::never())->method('deleteDigests');
 
         $storedDigest = null;
         $this->digestRepository->expects(self::once())
@@ -262,12 +264,58 @@ final class MessageDigestServiceTest extends TestCase
         ]);
         $this->qdrantClient->method('isAvailable')->willReturn(false);
 
-        $this->digestRepository->expects(self::once())->method('upsert');
+        $this->digestRepository->expects(self::once())->method('upsert')->willReturn(88002);
         $this->qdrantClient->expects(self::never())->method('upsertDigest');
 
         $result = $this->service->digestBatch($this->user, $messages);
 
         self::assertSame(1, $result['created']);
+    }
+
+    /**
+     * The chat was deleted while the batch was being digested: the
+     * repository stores nothing, so nothing is counted or embedded.
+     */
+    public function testADigestOfAMessageDeletedMeanwhileIsNeitherCountedNorMirrored(): void
+    {
+        $this->digestRepository->method('findDigestedMessageIds')->willReturn([]);
+        $this->digestRepository->method('findTitlesForChats')->willReturn([]);
+        $this->aiFacade->method('chat')->willReturn([
+            'content' => '[{"title": "office rent letter to realtor", "message_id": 102}]',
+            'usage' => [],
+        ]);
+        $this->qdrantClient->method('isAvailable')->willReturn(true);
+        $this->digestRepository->expects(self::once())->method('upsert')->willReturn(null);
+        $this->aiFacade->expects(self::never())->method('embed');
+        $this->qdrantClient->expects(self::never())->method('upsertDigest');
+
+        $result = $this->service->digestBatch($this->user, [$this->makeMessage(102, 'Letter to the realtor about the office rent increase.')]);
+
+        self::assertSame(0, $result['created']);
+    }
+
+    /**
+     * A chat delete that ran while the point was embedded deactivated the
+     * row and deleted the points it knew of; the late point goes too.
+     */
+    public function testThePointOfADigestDeactivatedWhileItWasEmbeddedIsDeleted(): void
+    {
+        $this->digestRepository->method('findDigestedMessageIds')->willReturn([]);
+        $this->digestRepository->method('findTitlesForChats')->willReturn([]);
+        $this->aiFacade->method('chat')->willReturn([
+            'content' => '[{"title": "office rent letter to realtor", "message_id": 102}]',
+            'usage' => [],
+        ]);
+        $this->aiFacade->method('embed')->willReturn(['embedding' => [0.1, 0.2, 0.3, 0.4], 'usage' => []]);
+        $this->qdrantClient->method('isAvailable')->willReturn(true);
+        $this->digestRepository->method('upsert')->willReturn(515152);
+        $this->digestRepository->expects(self::once())->method('findActiveOwnedId')->with(7, 515152)->willReturn(null);
+        $this->qdrantClient->expects(self::once())->method('upsertDigest');
+        $this->qdrantClient->expects(self::once())
+            ->method('deleteDigests')
+            ->with([MessageDigestService::qdrantPointId(7, 515152)]);
+
+        $this->service->digestBatch($this->user, [$this->makeMessage(102, 'Letter to the realtor about the office rent increase.')]);
     }
 
     public function testTooShortTitlesAreRejectedAndLongTitlesClipped(): void
@@ -358,6 +406,7 @@ final class MessageDigestServiceTest extends TestCase
         $this->digestRepository->method('findDigestedMessageIds')->willReturn([]);
         $this->digestRepository->method('findTitlesForChats')->willReturn([]);
         $this->qdrantClient->method('isAvailable')->willReturn(false);
+        $this->digestRepository->method('upsert')->willReturn(88003);
         $this->aiFacade->method('chat')->willReturn([
             'content' => '{"digests": [{"title": "office rent letter to realtor", "message_id": 102}]}',
             'usage' => [],
