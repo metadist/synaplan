@@ -25,7 +25,7 @@ to them.
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
-| PJ29 | parts 1–15 merged (#3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885, #3888, #3889, #3891, #3895, #3896), part 16 in review | #3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885, #3888, #3889, #3891, #3895, #3896 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. Part 6: the chat approvals and the report dialog leave it. Part 7: the native shortcuts and the Smart Search handoff leave it. Part 8: the limits, the paywall and the guest hints leave it. Part 9: the pinned assistant thread leaves it. Part 10: opening one message leaves it. Part 11: the running turn's run leaves it. Part 12: asking a turn again leaves it. Part 13: the chat's memories leave it. Part 14: sending a question leaves it. Part 15: opening the chat page leaves it. See "2026-12-17 — R2 starts with the board" below. |
+| PJ29 | parts 1–16 merged (#3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885, #3888, #3889, #3891, #3895, #3896, #3899), part 17 in review | #3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885, #3888, #3889, #3891, #3895, #3896, #3899 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. Part 6: the chat approvals and the report dialog leave it. Part 7: the native shortcuts and the Smart Search handoff leave it. Part 8: the limits, the paywall and the guest hints leave it. Part 9: the pinned assistant thread leaves it. Part 10: opening one message leaves it. Part 11: the running turn's run leaves it. Part 12: asking a turn again leaves it. Part 13: the chat's memories leave it. Part 14: sending a question leaves it. Part 15: opening the chat page leaves it. Part 16: the shared chat and switching chats leave it. See "2026-12-17 — R2 starts with the board" below. |
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
@@ -4543,3 +4543,16 @@ The flag migration that turns projects and mails as files on is #3778.
   and mark; a chat shared with use access shows the banner with a locked
   composer and "Continue as my copy" opens an own copy with the composer
   free; read access shows neither Again nor the copy button.
+- **PJ29 part 17: Stop, the per-card Stop and Continue leave
+  `ChatView.vue`** (1,004 → 884 lines). `useChatTurnControls` holds the
+  explicit Stop of a turn, the Stop of one media step (the current turn's
+  card, the plan's own turn id, the turn ends locally after the last
+  step) and continuing a cut-off answer into the same bubble. Unit tests.
+  No behaviour change. Walked on the dev stack: Stop mid-answer frees the
+  composer and the stopped answer is there once after a reload; with two
+  running cards the first Stop cancels one card while the answer goes on,
+  the second ends the turn without the "cancelled by user" text and both
+  reach the backend; Continue response streams on into the same bubble.
+  Found while walking, not changed here: after a reload a continued
+  answer shows the hidden "Continue your previous response." request as a
+  user bubble, because that row ends as `complete`, not `hidden`.
