@@ -2,11 +2,15 @@
 
 Plan: [`00_master_plan.md`](./00_master_plan.md).
 
-D1–D10 are open. Nothing is built.
+Decided on 2026-12-18: D2, D3, D5, D6, D7, D9 and D10, as the plan proposes.
+The owner asked for a first partner sign-in by Sunday, 2026-12-20, tested
+with the local Keycloak (realm `synaplan` as the main provider) and a second
+realm in the same Keycloak as the partner. Open: D1, D4, D8 (steps OP5 to
+OP7).
 
 | Step | Class | State |
 | ---- | ----- | ----- |
-| OP0 | no-app-impact | not started |
+| OP0 | backend-only (tests only) | in review |
 | OP1 | backend-only | not started — after OP0 |
 | OP2 | backend-only | not started — needs OP1, D3, D9 |
 | OP3 | backend-only | not started — needs OP2, D2, D5, D6, D7 |
@@ -31,3 +35,12 @@ the providers list and the clients that build the sign-in address from it
 size ratchet, the route ledger, the mobile-impact policy and the `@oidc`
 E2E setup. Finding F5, the session lookup without the issuer, is why OP2
 comes before the first partner.
+
+2026-12-18: OP0. `tests/Unit/Auth/MainOidcProviderTest.php` pins the main
+provider: the session lookup by `oidc_sub`, then email, then user name
+(F5); refresh, revocation and logout with the main client; the four
+entries of `/api/v1/auth/providers`; a full `keycloak` callback (code
+exchange with the main client, the four `oidc_*` cookies with
+`oidc_provider=keycloak`); and the shape of a new main account. The tests
+build the services through `tests/Support/MainOidcFixture.php`, so OP1
+changes that trait and no assertion. They pass on `main` at `19bf938f1`.

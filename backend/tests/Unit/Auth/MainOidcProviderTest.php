@@ -1,0 +1,370 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Auth;
+
+use App\Entity\User;
+use App\Model\AccountOrigin;
+use App\Repository\ExternalIdentityRepository;
+use App\Repository\UserRepository;
+use App\Service\Auth\AuthCookieFactory;
+use App\Service\Auth\JwtValidator;
+use App\Service\Auth\LoginBrowserBinding;
+use App\Service\Auth\OidcLoginState;
+use App\Service\Auth\OidcTokenService;
+use App\Service\Auth\TokenService;
+use App\Service\OAuth\BrowserBoundState;
+use App\Service\OidcUserService;
+use App\Tests\Support\MainOidcFixture;
+use App\Tests\Support\MemoryLevelGrants;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Result;
+use Doctrine\DBAL\Statement;
+use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\HttpFoundation\Cookie;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
+use Symfony\Contracts\HttpClient\ResponseInterface;
+
+/**
+ * Pins the install's own OIDC provider (key `keycloak`) before sign-in
+ * partners exist, so every later step can prove it changed nothing for
+ * the installs that run one provider today: Helm installs with one SSO,
+ * openDesk, the vSAP integration and the other cloud roll-outs.
+ *
+ * Pinned elsewhere and not repeated here:
+ * - joining an account by its verified or unstated email, refusing an
+ *   unverified one and refusing an account of another provider
+ *   ({@see \App\Tests\Unit\OidcUserServiceTest});
+ * - ADMIN from `OIDC_ADMIN_ROLES` and its removal (same class);
+ * - the issuer-scoped identity before the legacy `oidc_sub`
+ *   ({@see \App\Tests\Unit\OidcUserServiceExternalIdentityTest});
+ * - the audience of cookie and `Bearer` tokens
+ *   ({@see \App\Tests\Service\OidcTokenServiceTest});
+ * - the authorize redirect and its short state
+ *   ({@see \App\Tests\Unit\Controller\KeycloakLoginStateTest}).
+ */
+final class MainOidcProviderTest extends TestCase
+{
+    use MainOidcFixture;
+    use MemoryLevelGrants;
+
+    /** Three segments, so the callback validates it locally like a real access token. */
+    private const ACCESS_JWT = 'header.payload.signature';
+
+    /** @var list<array{method: string, url: string, body: array<string, string>}> */
+    private array $sent = [];
+
+    public function testTheSessionFindsTheAccountByItsOidcSubFirst(): void
+    {
+        $account = $this->account(31, 'ada@example.test');
+        $users = $this->createMock(UserRepository::class);
+        $users->expects(self::once())->method('find')->with(31)->willReturn($account);
+        $users->expects(self::never())->method('findOneBy');
+
+        $service = $this->mainTokenService(
+            $this->idp(),
+            $this->validator(['sub' => 'kc-sub-1', 'email' => 'other@example.test']),
+            $this->connectionFinding(['BID' => 31]),
+            $users,
+        );
+
+        self::assertSame($account, $service->getUserFromOidcToken('access', 'keycloak'));
+    }
+
+    public function testTheSessionFallsBackToTheEmailAndThenToTheUserName(): void
+    {
+        $byMail = $this->account(32, 'ada@example.test');
+        $users = $this->createStub(UserRepository::class);
+        $users->method('findOneBy')->willReturnCallback(
+            static fn (array $criteria): ?User => 'ada@example.test' === ($criteria['mail'] ?? null) ? $byMail : null,
+        );
+
+        $service = $this->mainTokenService(
+            $this->idp(),
+            $this->validator(['sub' => 'kc-sub-unknown', 'email' => 'ada@example.test']),
+            $this->connectionFinding(false),
+            $users,
+        );
+        self::assertSame($byMail, $service->getUserFromOidcToken('access', 'keycloak'));
+
+        $byName = $this->account(33, 'ada@example.test');
+        $names = $this->createMock(UserRepository::class);
+        $names->expects(self::once())->method('findOneBy')->with(['mail' => 'ada@example.test'])->willReturn($byName);
+        $service = $this->mainTokenService(
+            $this->idp(),
+            $this->validator(['sub' => 'kc-sub-unknown', 'preferred_username' => 'ada@example.test']),
+            $this->connectionFinding(false),
+            $names,
+        );
+        self::assertSame($byName, $service->getUserFromOidcToken('access', 'keycloak'));
+    }
+
+    public function testARefreshPostsTheMainClientToTheMainTokenEndpoint(): void
+    {
+        $service = $this->mainTokenService($this->idp(['access_token' => 'new-access', 'refresh_token' => 'new-refresh', 'expires_in' => 300]));
+
+        $tokens = $service->refreshOidcTokens('old-refresh', 'keycloak');
+
+        self::assertSame('new-access', $tokens['access_token'] ?? null);
+        $post = $this->sentTo(self::MAIN_ISSUER.'/protocol/openid-connect/token');
+        self::assertSame('refresh_token', $post['grant_type'] ?? null);
+        self::assertSame('old-refresh', $post['refresh_token'] ?? null);
+        self::assertSame(self::MAIN_CLIENT_ID, $post['client_id'] ?? null);
+        self::assertSame(self::MAIN_CLIENT_SECRET, $post['client_secret'] ?? null);
+    }
+
+    public function testTheLogoutAddressCarriesTheMainClientAndTheIdTokenHint(): void
+    {
+        $service = $this->mainTokenService($this->idp());
+
+        $url = $service->getEndSessionUrl(self::FRONTEND_URL.'/login', 'keycloak', 'id-token-hint');
+
+        self::assertIsString($url);
+        self::assertStringStartsWith(self::MAIN_ISSUER.'/protocol/openid-connect/logout?', $url);
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+        self::assertSame(self::MAIN_CLIENT_ID, $query['client_id'] ?? null);
+        self::assertSame('id-token-hint', $query['id_token_hint'] ?? null);
+        self::assertSame(self::FRONTEND_URL.'/login', $query['post_logout_redirect_uri'] ?? null);
+    }
+
+    public function testRevocationSendsTheMainClient(): void
+    {
+        $service = $this->mainTokenService($this->idp());
+
+        self::assertTrue($service->revokeOidcTokens('access', 'refresh', 'keycloak'));
+
+        $posts = array_values(array_filter($this->sent, static fn (array $sent): bool => 'POST' === $sent['method']));
+        self::assertCount(2, $posts);
+        foreach ($posts as $post) {
+            self::assertSame(self::MAIN_ISSUER.'/protocol/openid-connect/revoke', $post['url']);
+            self::assertSame(self::MAIN_CLIENT_ID, $post['body']['client_id'] ?? null);
+            self::assertSame(self::MAIN_CLIENT_SECRET, $post['body']['client_secret'] ?? null);
+        }
+    }
+
+    public function testTheProvidersListKeepsItsFourEntries(): void
+    {
+        $answer = $this->providers($this->mainProvidersController());
+
+        self::assertSame(['google', 'github', 'apple', 'keycloak'], array_column($answer, 'id'));
+        $main = $answer[3];
+        self::assertSame('Enterprise SSO', $main['name']);
+        self::assertFalse($main['custom_label']);
+        self::assertTrue($main['enabled']);
+        self::assertSame('key', $main['icon']);
+        self::assertFalse($main['auto_redirect']);
+    }
+
+    public function testWithoutTheMainProviderVariablesThereIsNoSingleSignOnButton(): void
+    {
+        $answer = $this->providers($this->mainProvidersController(withMainProvider: false));
+
+        self::assertSame(['google', 'github', 'apple'], array_column($answer, 'id'));
+    }
+
+    public function testTheCallbackSignsInWithTheMainClientAndTheKeycloakCookies(): void
+    {
+        $http = $this->idp([
+            'access_token' => self::ACCESS_JWT,
+            'refresh_token' => 'kc-refresh',
+            'id_token' => 'kc-id',
+            'expires_in' => 300,
+        ]);
+        $account = $this->account(34, 'ada@example.test');
+        $users = $this->createMock(OidcUserService::class);
+        $users->expects(self::once())->method('findOrCreateFromClaims')
+            ->with(self::callback(static fn (array $claims): bool => 'kc-sub-1' === $claims['sub']), 'kc-refresh', null)
+            ->willReturn($account);
+        $appTokens = $this->createStub(TokenService::class);
+        $appTokens->method('generateAccessToken')->willReturn('app-access');
+        $appTokens->method('generateRefreshToken')->willReturn('app-refresh');
+        $state = $this->loginState();
+        $controller = $this->mainKeycloakController(
+            $http,
+            $this->mainTokenService($http, $this->validator(['sub' => 'kc-sub-1', 'email' => 'ada@example.test'])),
+            $users,
+            $state,
+            $appTokens,
+        );
+
+        $start = Request::create('/api/v1/auth/keycloak/login');
+        $authorize = $controller->login($start);
+        self::assertInstanceOf(RedirectResponse::class, $authorize);
+        self::assertStringStartsWith(self::MAIN_ISSUER.'/protocol/openid-connect/auth?', $authorize->getTargetUrl());
+        parse_str((string) parse_url($authorize->getTargetUrl(), PHP_URL_QUERY), $query);
+        self::assertSame(self::MAIN_CLIENT_ID, $query['client_id'] ?? null);
+        self::assertSame(self::APP_URL.'/api/v1/auth/keycloak/callback', $query['redirect_uri'] ?? null);
+        $browser = $start->attributes->get(BrowserBoundState::COOKIE_ATTRIBUTE);
+        self::assertInstanceOf(Cookie::class, $browser);
+
+        $callback = Request::create('/api/v1/auth/keycloak/callback', 'GET', [
+            'code' => 'auth-code',
+            'state' => $query['state'] ?? '',
+        ], [$browser->getName() => (string) $browser->getValue()]);
+        $response = $controller->callback($callback);
+
+        $exchange = $this->sentTo(self::MAIN_ISSUER.'/protocol/openid-connect/token');
+        self::assertSame('authorization_code', $exchange['grant_type'] ?? null);
+        self::assertSame('auth-code', $exchange['code'] ?? null);
+        self::assertSame(self::MAIN_CLIENT_ID, $exchange['client_id'] ?? null);
+        self::assertSame(self::MAIN_CLIENT_SECRET, $exchange['client_secret'] ?? null);
+        self::assertSame(self::APP_URL.'/api/v1/auth/keycloak/callback', $exchange['redirect_uri'] ?? null);
+        self::assertNotEmpty($exchange['code_verifier'] ?? null);
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame(self::FRONTEND_URL.'/auth/callback?success=true&provider=keycloak', $response->getTargetUrl());
+        $cookies = $this->cookies($response);
+        self::assertSame('keycloak', $cookies[OidcTokenService::OIDC_PROVIDER_COOKIE] ?? null);
+        self::assertSame(self::ACCESS_JWT, $cookies[OidcTokenService::OIDC_ACCESS_COOKIE] ?? null);
+        self::assertSame('kc-refresh', $cookies[OidcTokenService::OIDC_REFRESH_COOKIE] ?? null);
+        self::assertSame('kc-id', $cookies[OidcTokenService::OIDC_ID_TOKEN_COOKIE] ?? null);
+    }
+
+    public function testANewAccountKeepsTodaysShape(): void
+    {
+        $users = $this->createStub(UserRepository::class);
+        $identities = $this->createMock(ExternalIdentityRepository::class);
+        $identities->method('findOneByTriple')->willReturn(null);
+        $identities->expects(self::once())->method('upsert')->with(35, 'oidc:'.self::MAIN_ISSUER, 'kc-sub-new');
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('persist')->willReturnCallback(static function (object $entity): void {
+            if ($entity instanceof User && null === $entity->getId()) {
+                (new \ReflectionProperty(User::class, 'id'))->setValue($entity, 35);
+            }
+        });
+
+        $user = $this->mainUserService($users, $em, $identities)->findOrCreateFromClaims([
+            'iss' => self::MAIN_ISSUER,
+            'sub' => 'kc-sub-new',
+            'preferred_username' => 'grace',
+        ]);
+
+        self::assertSame('grace@keycloak.local', $user->getMail());
+        self::assertSame('keycloak', $user->getProviderId());
+        self::assertTrue($user->isManagedExternally());
+        self::assertSame(AccountOrigin::Oidc, $user->getOrigin());
+        self::assertSame(self::MAIN_ISSUER, $user->getOriginRef());
+        self::assertTrue($user->isEmailVerified());
+        $details = $user->getUserDetails();
+        self::assertSame('kc-sub-new', $details['oidc_sub'] ?? null);
+        self::assertNull($details['oidc_email'] ?? null);
+        self::assertSame('grace', $details['oidc_username'] ?? null);
+    }
+
+    /**
+     * A mock of the main provider that answers discovery, records every
+     * request and answers token calls with `$tokens`.
+     *
+     * @param array<string, mixed> $tokens
+     */
+    private function idp(array $tokens = []): MockHttpClient
+    {
+        $this->sent = [];
+
+        return new MockHttpClient(function (string $method, string $url, array $options) use ($tokens): ResponseInterface {
+            $body = [];
+            parse_str(is_string($options['body'] ?? null) ? $options['body'] : '', $body);
+            $this->sent[] = ['method' => $method, 'url' => $url, 'body' => array_map('strval', $body)];
+
+            if (str_ends_with($url, '/.well-known/openid-configuration')) {
+                return new MockResponse((string) json_encode(self::mainDiscovery()));
+            }
+
+            return new MockResponse((string) json_encode($tokens));
+        });
+    }
+
+    /**
+     * @param array<string, mixed> $claims
+     */
+    private function validator(array $claims): JwtValidator
+    {
+        $validator = $this->createStub(JwtValidator::class);
+        $validator->method('validateToken')->willReturn($claims + ['iss' => self::MAIN_ISSUER, 'aud' => self::MAIN_CLIENT_ID]);
+
+        return $validator;
+    }
+
+    /**
+     * @param array<string, mixed>|false $row
+     */
+    private function connectionFinding(array|false $row): Connection
+    {
+        $result = $this->createStub(Result::class);
+        $result->method('fetchAssociative')->willReturn($row);
+        $statement = $this->createStub(Statement::class);
+        $statement->method('executeQuery')->willReturn($result);
+        $connection = $this->createStub(Connection::class);
+        $connection->method('prepare')->willReturn($statement);
+
+        return $connection;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function sentTo(string $url): array
+    {
+        foreach ($this->sent as $sent) {
+            if ('POST' === $sent['method'] && $url === $sent['url']) {
+                return $sent['body'];
+            }
+        }
+        self::fail('Nothing was posted to '.$url);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function providers(\App\Controller\AuthProvidersController $controller): array
+    {
+        $controller->setContainer(new \Symfony\Component\DependencyInjection\Container());
+        $decoded = json_decode((string) $controller->getProviders()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+        return $decoded['providers'];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function cookies(Response $response): array
+    {
+        $values = [];
+        foreach ($response->headers->getCookies() as $cookie) {
+            $values[$cookie->getName()] = (string) $cookie->getValue();
+        }
+
+        return $values;
+    }
+
+    private function loginState(): OidcLoginState
+    {
+        return new OidcLoginState(
+            new ArrayAdapter(),
+            new LockFactory(new InMemoryStore()),
+            new LoginBrowserBinding(new AuthCookieFactory('test', self::FRONTEND_URL), new NullLogger()),
+        );
+    }
+
+    private function account(int $id, string $mail): User
+    {
+        $user = new User();
+        (new \ReflectionProperty(User::class, 'id'))->setValue($user, $id);
+        $user->setMail($mail);
+        $user->setProviderId('keycloak');
+        $user->setUserDetails([]);
+        $user->setPaymentDetails([]);
+
+        return $user;
+    }
+}
