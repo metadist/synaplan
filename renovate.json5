@@ -102,6 +102,10 @@
         'vue',
         'vue-router',
         'vue-i18n',
+        // The vue-i18n monorepo releases these together, and
+        // frontend/src/i18n/shared.ts imports @intlify/core-base directly.
+        // Split across two groups, both PRs changed the same lock entries.
+        '@intlify/**',
         'pinia',
         '@vue/**',
         'vite',
@@ -207,12 +211,14 @@
       enabled: false,
     },
     {
-      description: 'GitHub Actions digest bumps grouped -- no changelog, CI is the review',
-      groupName: 'GitHub Actions Digests',
+      description: 'Everything in workflow files (actions, service images, runners): patch/minor and digest bumps grouped -- CI-infra, CI is the test. Without minor/patch here every action opened its own PR. Majors stay individual.',
+      groupName: 'GitHub Actions',
       matchManagers: [
         'github-actions',
       ],
       matchUpdateTypes: [
+        'minor',
+        'patch',
         'digest',
         'pinDigest',
       ],
