@@ -1013,6 +1013,7 @@ class MessageRepository extends ServiceEntityRepository
     /**
      * The first user-written texts of a chat, oldest first (Smart Search
      * indexes them so an untitled chat is still findable by what was asked).
+     * A hidden request ("Continue response") was not written by the user.
      *
      * @return list<string>
      */
@@ -1022,8 +1023,10 @@ class MessageRepository extends ServiceEntityRepository
             ->select('m.text')
             ->where('m.chatId = :chatId')
             ->andWhere('m.direction = :direction')
+            ->andWhere('m.status <> :hidden')
             ->setParameter('chatId', $chatId)
             ->setParameter('direction', 'IN')
+            ->setParameter('hidden', Message::STATUS_HIDDEN)
             ->orderBy('m.unixTimestamp', 'ASC')
             ->addOrderBy('m.id', 'ASC')
             ->setMaxResults($limit)
@@ -1051,13 +1054,13 @@ class MessageRepository extends ServiceEntityRepository
                       SELECT BCHATID, BTEXT,
                         ROW_NUMBER() OVER (PARTITION BY BCHATID ORDER BY BUNIXTIMES ASC, BID ASC) AS RN
                       FROM BMESSAGES
-                      WHERE BCHATID IN (:chatIds) AND BDIRECT = 'IN'
+                      WHERE BCHATID IN (:chatIds) AND BDIRECT = 'IN' AND BSTATUS <> :hidden
                     ) ranked
                     WHERE RN <= :perChat
                     ORDER BY BCHATID, RN
                 SQL,
-                ['chatIds' => $chunk, 'perChat' => $perChat],
-                ['chatIds' => ArrayParameterType::INTEGER, 'perChat' => ParameterType::INTEGER],
+                ['chatIds' => $chunk, 'perChat' => $perChat, 'hidden' => Message::STATUS_HIDDEN],
+                ['chatIds' => ArrayParameterType::INTEGER, 'perChat' => ParameterType::INTEGER, 'hidden' => ParameterType::STRING],
             );
             foreach ($rows as $row) {
                 $texts[(int) $row['BCHATID']][] = (string) $row['BTEXT'];

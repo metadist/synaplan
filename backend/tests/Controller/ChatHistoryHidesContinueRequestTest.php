@@ -93,6 +93,34 @@ final class ChatHistoryHidesContinueRequestTest extends WebTestCase
         self::assertSame(2, $response['pagination']['total']);
     }
 
+    public function testTheContinueRequestIsLeftOutOfASharedChat(): void
+    {
+        $chat = new Chat();
+        $chat->setUserId($this->user->getId());
+        $chat->setTitle('Shared continued answer');
+        $chat->setCreatedAt(new \DateTime());
+        $chat->setUpdatedAt(new \DateTime());
+        $chat->setShareToken('continue-hidden-'.bin2hex(random_bytes(8)));
+        $chat->setIsPublic(true);
+        $this->em->persist($chat);
+        $this->em->flush();
+
+        $now = time();
+        $this->message($chat, 'IN', 'Write a long essay.', 'CHAT', 'complete', $now);
+        $this->message($chat, 'OUT', 'The essay, continued.', 'CHAT', 'complete', $now + 1);
+        $this->message($chat, 'IN', 'Continue your previous response.', 'CONTINUE', Message::STATUS_HIDDEN, $now + 2)
+            ->setStatus('complete');
+        $this->em->flush();
+
+        $this->client->request('GET', '/api/v1/chats/shared/'.$chat->getShareToken());
+
+        $this->assertResponseIsSuccessful();
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $texts = array_map(static fn (array $m): string => (string) $m['text'], $response['messages']);
+
+        self::assertSame(['Write a long essay.', 'The essay, continued.'], $texts);
+    }
+
     private function message(Chat $chat, string $direction, string $text, string $topic, string $status, int $at): Message
     {
         $message = new Message();

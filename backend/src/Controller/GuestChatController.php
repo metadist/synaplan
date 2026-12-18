@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\Chat;
+use App\Entity\Message;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
 use App\Service\Chat\GuestChatConfig;
@@ -469,7 +470,9 @@ class GuestChatController extends AbstractController
 
         $messages = $this->messageRepository->createQueryBuilder('m')
             ->where('m.chatId = :chatId')
+            ->andWhere('m.status <> :hidden')
             ->setParameter('chatId', $chatId)
+            ->setParameter('hidden', Message::STATUS_HIDDEN)
             ->orderBy('m.unixTimestamp', 'ASC')
             ->addOrderBy('m.id', 'ASC')
             ->getQuery()
