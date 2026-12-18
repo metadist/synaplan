@@ -10,9 +10,9 @@ OP7).
 
 | Step | Class | State |
 | ---- | ----- | ----- |
-| OP0 | backend-only (tests only) | in review |
-| OP1 | backend-only | in review, builds on OP0 |
-| OP2 | backend-only | in review, builds on OP1 |
+| OP0 | backend-only (tests only) | merged 2026-12-18 ([#3927](https://github.com/metadist/synaplan/pull/3927)) |
+| OP1 | backend-only | merged 2026-12-18 ([#3928](https://github.com/metadist/synaplan/pull/3928)) |
+| OP2 | backend-only | in review ([#3932](https://github.com/metadist/synaplan/pull/3932)) |
 | OP3 | backend-only | not started — needs OP2, D2, D5, D6, D7 |
 | OP4 | no-app-impact | not started — needs OP3, D10 (Docker and CI configuration: ask first) |
 | OP5 | backend-only, ota-candidate | not started — needs OP3, D4 |
