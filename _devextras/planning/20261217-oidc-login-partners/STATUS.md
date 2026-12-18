@@ -13,7 +13,7 @@ OP7).
 | OP0 | backend-only (tests only) | merged 2026-12-18 ([#3927](https://github.com/metadist/synaplan/pull/3927)) |
 | OP1 | backend-only | merged 2026-12-18 ([#3928](https://github.com/metadist/synaplan/pull/3928)) |
 | OP2 | backend-only | in review ([#3932](https://github.com/metadist/synaplan/pull/3932)) |
-| OP3 | store-required (`OAuthCallback.vue`), ota-candidate | in review, builds on OP2 |
+| OP3 | store-required (`OAuthCallback.vue`, `useSocialAuth.ts`), ota-candidate | in review, builds on OP2 |
 | OP4 | no-app-impact | not started — needs OP3, D10 (Docker and CI configuration: ask first) |
 | OP5 | backend-only, ota-candidate | not started — needs OP3, D4 |
 | OP6 | backend-only, schema | not started — needs OP3, D1, D2, D8 (schema: ask first) |
@@ -113,10 +113,14 @@ impersonation of a partner account whose partner is gone or turned off
 (`ACCOUNT_PARTNER_UNAVAILABLE`). A partner's callback refuses an answer
 whose `iss` names another issuer, or that lacks the `iss` the partner's
 document promises (RFC 9207, a mix-up), before the code is exchanged. `/api/v1/auth/providers` lists enabled
-partners with `listed` set, after the main entries. Not in this step: the
+partners with `listed` set, after the main entries. The login page shows
+them below the password form (`PartnerSignInButtons.vue`), so each listed
+partner adds to the end of the page; above the form, one more button had
+pushed the submit off a 665 px phone screen in the layout guard. The
+register page shows none. Not in this step: the
 `OidcPartnersModule` feature module and the admin view wait for OP6 and
 OP7, and the payer fields (`payer`, `level`, `accountUrl`) wait for D4, so
 an entry that sets them is refused as an unknown field. The callback page
 names the partner's refusal, so OP3 is `store-required`
-(`OAuthCallback.vue` is authentication transport); a released app shows its
+(`OAuthCallback.vue` and `useSocialAuth.ts` are authentication transport); a released app shows its
 generic error for `oidc_partner_unavailable` until then.

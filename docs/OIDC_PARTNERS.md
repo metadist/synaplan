@@ -61,7 +61,7 @@ The secret never goes into the JSON. Keep it in your secret store.
 | `scopes`       | no       | `openid email profile offline_access` | Scope names separated by single spaces. `openid` is added when missing. Without `offline_access` there is no refresh token, so a sign-out at the partner no longer ends the web session at the next refresh.                                                                 |
 | `audience`     | no       | the client id                         | The `aud` the access token must carry. When it differs from the client id, it is also sent as the `audience` parameter of the authorization request.                                                                                                                         |
 | `enabled`      | no       | `true`                                | `false` turns the partner off ([Turning a partner off](#turning-a-partner-off)).                                                                                                                                                                                             |
-| `listed`       | no       | `false`                               | `true` shows a button with the partner's name on the login and register pages.                                                                                                                                                                                               |
+| `listed`       | no       | `false`                               | `true` shows a button with the partner's name on the login page, below the password form.                                                                                                                                                                                    |
 | `provisioning` | no       | `true`                                | `false`: only people who already have an account through this partner sign in. No account is created.                                                                                                                                                                        |
 | `groupsClaim`  | no       | empty (no groups)                     | Where the token carries the person's groups, as a dotted claim path such as `groups` or `realm_access.roles`. Several paths are separated by commas. `{client_id}` stands for the partner's client id.                                                                       |
 
@@ -113,7 +113,8 @@ OIDC_PARTNER_NORTH_SCHOOL_CLIENT_SECRET=change-me
   app adds `?native=1` itself.
 - A person already signed in at the partner lands in Synaplan without a
   password prompt.
-- A listed partner is also a button on the login page.
+- A listed partner is also a button on the login page, below the password form, so a
+  long list never pushes the form off a small screen. The register page shows none.
   `GET /api/v1/auth/providers` names it with the id `partner/<slug>`, and
   every client builds the login link from that id.
 - `OIDC_AUTO_REDIRECT` stays with the main provider. It never sends the

@@ -226,7 +226,7 @@
                   />
                 </svg>
                 <Icon
-                  v-else-if="provider.id === 'keycloak' || provider.icon === 'key'"
+                  v-else-if="provider.id === 'keycloak'"
                   icon="mdi:key-variant"
                   class="w-4.5 h-4.5"
                 />
@@ -375,6 +375,7 @@
               v-else
               :paused="config.auth.registrationEnabled && config.auth.signupPaused"
             />
+            <PartnerSignInButtons :partners="partnerProviders" @select="handleSocialLogin" />
           </div>
         </template>
       </div>
@@ -435,6 +436,7 @@ import { isNativeApp } from '@/services/api/nativeRuntime'
 import { useSocialAuth } from '@/composables/useSocialAuth'
 import DemoLoginHint from '@/components/auth/DemoLoginHint.vue'
 import LoginEmailLink from '@/components/auth/LoginEmailLink.vue'
+import PartnerSignInButtons from '@/components/auth/PartnerSignInButtons.vue'
 import RegistrationClosedHint from '@/components/auth/RegistrationClosedHint.vue'
 import UnverifiedLoginHint from '@/components/verification/UnverifiedLoginHint.vue'
 import { FIRST_RUN_ADMIN_EMAIL, FIRST_RUN_ADMIN_PASSWORD } from '@/constants/firstRunAdmin'
@@ -484,6 +486,7 @@ const busy = computed(() => loading.value || checkingHuman.value)
 const emailError = ref('')
 const {
   providers: socialProviders,
+  partners: partnerProviders,
   loadProviders: loadSocialProviders,
   signInWith,
   error: socialError,
