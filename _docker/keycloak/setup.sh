@@ -138,19 +138,21 @@ ensure_partner_realm() {
     -s 'config."introspection.token.claim"=true'
 }
 
+# The password is set on every run, so a run that stopped between creating
+# the user and setting its password is repaired by the next one.
 ensure_partner_user() {
   local realm="$1" username="$2" email="$3" first="$4" last="$5"
   if [ -n "$($KCADM get users -r "${realm}" -q username="${username}" -q exact=true --fields id | json_field id)" ]; then
     echo "User ${username} exists in realm ${realm}"
-    return
+  else
+    $KCADM create users -r "${realm}" \
+      -s username="${username}" \
+      -s email="${email}" \
+      -s emailVerified=true \
+      -s enabled=true \
+      -s firstName="${first}" \
+      -s lastName="${last}"
   fi
-  $KCADM create users -r "${realm}" \
-    -s username="${username}" \
-    -s email="${email}" \
-    -s emailVerified=true \
-    -s enabled=true \
-    -s firstName="${first}" \
-    -s lastName="${last}"
   $KCADM set-password -r "${realm}" --username "${username}" --new-password "${PARTNER_PASSWORD}"
 }
 

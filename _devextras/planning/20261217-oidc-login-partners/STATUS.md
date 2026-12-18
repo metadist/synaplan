@@ -15,8 +15,8 @@ OP7).
 | OP2 | backend-only | in review ([#3932](https://github.com/metadist/synaplan/pull/3932)) |
 | OP3 | store-required (`OAuthCallback.vue`, `useSocialAuth.ts`), ota-candidate | in review, builds on OP2 |
 | OP4 | no-app-impact | in review, builds on OP3 |
-| OP5 | backend-only, ota-candidate | not started — needs OP3, D4 |
-| OP6 | backend-only, schema | not started — needs OP3, D1, D2, D8 (schema: ask first) |
+| OP5 | backend-only, ota-candidate | not started — needs OP3, D4; with row 60's H10 also row 60's PH1 (`BPARTNERS`) |
+| OP6 | backend-only, schema | not started — needs OP3, D1, D2, D8 (schema: ask first); with row 60's H10 also row 60's PH1 (`BPARTNERS`) |
 | OP7 | ota-candidate | not started — needs OP6 |
 | OP8 | no-app-impact, `synaplan-charts` | not started — after OP3 and OP6 |
 
