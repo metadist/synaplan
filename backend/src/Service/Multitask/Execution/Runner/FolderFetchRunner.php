@@ -15,6 +15,7 @@ use App\Service\Dav\DavConnectionResolver;
 use App\Service\Dav\DavException;
 use App\Service\Dav\DavTarget;
 use App\Service\Dav\WebDavClient;
+use App\Service\File\FileNamePattern;
 use App\Service\File\FileStorageService;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
@@ -351,7 +352,7 @@ final readonly class FolderFetchRunner implements TaskRunner
             return NodeResult::failed('Synaplan could not reach '.$target->host().'. Nothing was read.', $source->metadata(FolderRead::UNREACHABLE));
         }
 
-        $matched = array_values(array_filter($listed, fn (array $row): bool => $this->nameMatches($pattern, $row['name'])));
+        $matched = FileNamePattern::pick($pattern, $listed);
         if (CloudPickup::MODE_LIST === $mode) {
             if ([] === $matched) {
                 return NodeResult::failed('No files in '.$source->where().' matched. Nothing was read.', $source->metadata(FolderRead::NOTHING));
@@ -611,16 +612,6 @@ final readonly class FolderFetchRunner implements TaskRunner
         } catch (\Throwable) {
             return [];
         }
-    }
-
-    private function nameMatches(string $pattern, string $name): bool
-    {
-        if ('' === $pattern || '*' === $pattern) {
-            return true;
-        }
-        $regex = '/^'.str_replace('\*', '.*', preg_quote($pattern, '/')).'$/i';
-
-        return 1 === preg_match($regex, $name);
     }
 
     /**

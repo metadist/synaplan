@@ -49,7 +49,8 @@ use Symfony\Contracts\Service\Attribute\Required;
  */
 final readonly class CodeRunRunner implements TaskRunner
 {
-    public const QUOTA_COPY = 'You have used this week\'s file-work limit. Nothing new was saved.';
+    public const QUOTA_COPY = 'You have reached your file-work limit. Nothing new was saved.';
+    public const DAILY_TIME_COPY = 'You have used today\'s file-work time. Try again tomorrow. Nothing new was saved.';
     public const CAPACITY_COPY = 'Too many file-work runs are going at once. Wait for one to finish, then try again. Nothing new was saved.';
     public const FORBID_COPY = AssistantSkillGate::REFUSAL;
     public const EGRESS_NEEDS_APPROVALS_COPY = 'Reaching a website from file work needs your approval, and approvals are off on this installation. Nothing new was saved.';
@@ -339,7 +340,7 @@ final readonly class CodeRunRunner implements TaskRunner
         $cpuCap = $this->rateLimits->computeIntSetting($user, 'COMPUTE_CPU_SECONDS_DAILY', $this->defaultCpuCap($user));
         $usedCpu = intdiv($this->runs->sumDurationMsSince($userId, new \DateTimeImmutable('today')), 1000);
         if ($cpuCap <= 0 || $usedCpu >= $cpuCap) {
-            return $this->failedOutcome(self::QUOTA_COPY);
+            return $this->failedOutcome($cpuCap > 0 ? self::DAILY_TIME_COPY : self::QUOTA_COPY);
         }
 
         $image = 'node' === $language ? 'node' : 'python';
@@ -469,7 +470,7 @@ final readonly class CodeRunRunner implements TaskRunner
             $audit->markFinished(ComputeRun::STATUS_SUCCEEDED);
             $this->runs->save($audit);
             $this->rateLimits->recordUsage($user, 'COMPUTE_RUNS', ['cpuSec' => $status->usage['cpuSec']]);
-            $this->refreshWorkspace($user);
+            $this->refreshWorkspace($user, $usedWorkspace);
 
             return [
                 'outcome' => 'ok',
@@ -1073,9 +1074,9 @@ final readonly class CodeRunRunner implements TaskRunner
         return null !== $this->executionGate && $this->executionGate->approvalsEnabled($userId);
     }
 
-    private function refreshWorkspace(User $user): void
+    private function refreshWorkspace(User $user, bool $usedWorkspace): void
     {
-        if (null === $this->workspaces) {
+        if (!$usedWorkspace || null === $this->workspaces) {
             return;
         }
         $row = $this->workspaces->forUser($user);

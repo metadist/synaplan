@@ -204,7 +204,8 @@ final class CodeRunRunnerTest extends TestCase
         $workspace->method('getWorkspaceId')->willReturn('01ARZ3NDEKTSV4RRFFQ69G5FAV');
         $workspaces = $this->createMock(ComputeWorkspaceService::class);
         $workspaces->expects($this->once())->method('ensure')->willReturn($workspace);
-        $workspaces->method('forUser')->willReturn($workspace);
+        // A run that used the folder refreshes it (usage, and renewal of an expiring one).
+        $workspaces->expects($this->once())->method('forUser')->willReturn($workspace);
 
         $capturedOn = null;
         $clientOn = $this->createMock(ComputeClient::class);
@@ -259,6 +260,8 @@ final class CodeRunRunnerTest extends TestCase
         $client->method('collectLogs')->willReturn(['stdout' => '', 'stderr' => '']);
         $workspaces = $this->createMock(ComputeWorkspaceService::class);
         $workspaces->expects($this->never())->method('ensure');
+        // A run without the folder neither renews nor drops it.
+        $workspaces->expects($this->never())->method('forUser');
 
         $this->runner($client, $this->createStub(FileRepository::class), null, true, $workspaces)->run(
             new TaskNode('n1', Capability::CodeRun, params: [
@@ -419,7 +422,7 @@ final class CodeRunRunnerTest extends TestCase
 
             $this->assertFalse($result->isSuccessful());
             $this->assertStringStartsWith($starts, (string) $result->error, $code);
-            $this->assertStringNotContainsString("week's file-work limit", (string) $result->error, $code);
+            $this->assertStringNotContainsString('file-work limit', (string) $result->error, $code);
         }
     }
 

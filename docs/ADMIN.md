@@ -223,7 +223,7 @@ Jobs run in five lanes, so a slow job never holds up the others:
 | Every minute | each tick | unconfirmed copy clean-up, media reaper, stuck chats, desktop jobs, file-work runs, inbound mail handlers |
 | Saved Tasks | each tick | `app:saved-tasks:tick` |
 | Hourly | once an hour | expired temporary files, expired approvals, new-model discovery, Synaplan Demo maintenance, unpaid sign-ups older than 7 days |
-| Daily | once a day at `SYNAPLAN_SCHEDULER_DAILY_AT` (UTC, default `03:30`) | update check, model availability, message digest, documentation sync, approval digest |
+| Daily | once a day at `SYNAPLAN_SCHEDULER_DAILY_AT` (UTC, default `03:30`) | update check, model availability, message digest, documentation sync, approval digest, idle file-work workspaces |
 | Model health | every 15 minutes | `app:model:health-check` |
 
 Every job has a time limit except Saved Tasks, whose runs must not be cut off

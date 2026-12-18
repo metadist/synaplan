@@ -17,7 +17,7 @@ use App\Service\Infrastructure\PerfTimer;
 final class StreamTurnState
 {
     /** The status the request behind "Continue response" is stored with and keeps. */
-    public const CONTINUATION_STATUS = 'hidden';
+    public const CONTINUATION_STATUS = Message::STATUS_HIDDEN;
 
     public ?Chat $chat = null;
 

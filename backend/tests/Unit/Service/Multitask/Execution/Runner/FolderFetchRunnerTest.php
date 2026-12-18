@@ -68,6 +68,20 @@ final class FolderFetchRunnerTest extends TestCase
         self::assertSame(['notes.txt'], $read['files']);
     }
 
+    public function testANameThePlanWroteWithASpaceForAHyphenIsStillListed(): void
+    {
+        $webDav = $this->createStub(WebDavClient::class);
+        $webDav->method('list')->willReturn([
+            ['name' => 'qa-live-7-bericht.pdf', 'path' => 'Docs/qa-live-7-bericht.pdf', 'size' => 12],
+            ['name' => 'qa-live-8-bericht.pdf', 'path' => 'Docs/qa-live-8-bericht.pdf', 'size' => 12],
+        ]);
+
+        $result = $this->webDavRunner($webDav)->run($this->node(['mode' => 'list', 'folder' => 'Docs', 'pattern' => 'qa-live 7-bericht.pdf']), $this->context());
+
+        self::assertTrue($result->isSuccessful());
+        self::assertSame('qa-live-7-bericht.pdf', $result->text);
+    }
+
     public function testFetchFailsClosedWhenNothingCouldBeRead(): void
     {
         $webDav = $this->createMock(WebDavClient::class);

@@ -149,8 +149,12 @@ Per subscription lane, in `RATELIMITS_<LEVEL>`:
 | `COMPUTE_CPU_SECONDS_DAILY` | CPU-seconds per day |
 | `COMPUTE_WORKSPACE_MB` | Size of the persistent folder (used only when workspaces are on) |
 
-A weekly file-work count also applies. Hitting a limit ends the run with one
-sentence the owner can understand — not an HTTP code. Nothing new is saved.
+A file-work run count also applies (`COMPUTE_RUNS_TOTAL` for life on
+`NEW` and `ANONYMOUS`, `COMPUTE_RUNS_HOURLY` on paid levels, plus
+`COMPUTE_RUNS_MONTHLY`, a rolling 30 days, where an operator sets it). Hitting a limit ends the run with one sentence the owner can
+understand — not an HTTP code. Nothing new is saved. The run count says "your
+file-work limit"; the daily CPU time says "today's file-work time" and that it
+starts again tomorrow (server midnight).
 
 Instance defaults (timeout, memory, CPU, output size) are set in the same
 File work admin section. Values above the sidecar caps from `GET /v1/health`
@@ -199,10 +203,18 @@ removes what that run added. Empty files and folders count as 4 KiB each.
 The sentence never claims "nothing was saved" when `/workspace` was
 mounted — a timeout can leave files, and a quota rollback keeps
 pre-existing files (including ones this run changed). PHP stores only the
-opaque id and the quota — never a host path. `WORKSPACE_TTL_DAYS`
-(default 90) is honoured: an idle expired folder is dropped so the next
-run gets a new one; a folder a run still holds stays until that run
-finishes. The sidecar allocates the id and enforces ownership
+opaque id and the quota — never a host path. Idle time, not age, ends a
+folder: once a day the scheduler runs `app:compute:expire-workspaces`. A
+folder no run used for `WORKSPACE_TTL_DAYS` (default 90) becomes
+`expiring` and the owner gets one mail; opening it (or a run using it)
+within 7 days keeps it for another full period. After the 7 days the
+folder is deleted, so the next run gets a new one; a folder a run still
+holds stays until that run finishes. The expiry follows each owner's
+switches: while file work or workspaces are off for that account, its
+folder gets no mail and is not deleted, and a warning already sent is
+void; once the switch is back on, the owner is warned again with a full
+grace. While the sidecar is down or below `REQUIRE_TIER`, the expiry
+changes nothing. The sidecar allocates the id and enforces ownership
 (`owner = user:{id}`). Creation is serialised per user behind a `LOCK_DSN`
 lock so two first runs in flight cannot leave an orphaned sidecar folder
 behind the unique row; if the row then fails to save, the sidecar folder
@@ -241,8 +253,9 @@ disables it:
 1. **Flag off** (`COMPUTE.ENABLED = 0`, Admin → System configuration → Tools & automation): the
    planner stops offering `code_run` on the next turn, gateways stop
    offering `code_execution`, and `/api/v1/compute/*` answers 404. The
-   workspace expiry exits idle; the run reaper still closes rows left
-   open, as it does while file work is on for one group only. Run
+   workspace expiry leaves the folders alone (no mail, no deletion) of
+   every account the flag is off for; the run reaper still closes rows
+   left open, as it does while file work is on for one group only. Run
    history (`BCOMPUTERUNS`) and artefacts in Files stay readable; the
    Workspace browser shows the not-available state instead of an error.
 2. **Sidecar down** (`docker compose stop compute`): the System
