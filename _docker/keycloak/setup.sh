@@ -97,27 +97,33 @@ ensure_partner_realm() {
   client_uuid=$($KCADM get "clients?clientId=synaplan" -r "${realm}" --fields id | json_field id)
   if [ -n "${client_uuid}" ]; then
     echo "Client synaplan exists in realm ${realm}"
-    return
+  else
+    # The offline_access scope stays among the client's optional scopes and
+    # the role among the realm's default roles (Keycloak's defaults), so the
+    # backend's default scopes, which ask for a refresh token, are granted.
+    $KCADM create clients -r "${realm}" \
+      -s clientId=synaplan \
+      -s enabled=true \
+      -s publicClient=false \
+      -s secret="${secret}" \
+      -s standardFlowEnabled=true \
+      -s directAccessGrantsEnabled=true \
+      -s "redirectUris=[$(join_unique , "${redirects[@]}")]" \
+      -s "webOrigins=[$(join_unique , "${origins[@]}")]" \
+      -s 'attributes={"pkce.code.challenge.method":"S256","post.logout.redirect.uris":"'"$(join_unique '##' "${logouts[@]}")"'"}'
+
+    client_uuid=$($KCADM get "clients?clientId=synaplan" -r "${realm}" --fields id | json_field id)
+    if [ -z "${client_uuid}" ]; then
+      echo "ERROR: Could not resolve the synaplan client of realm ${realm}" >&2
+      exit 1
+    fi
   fi
 
-  # The offline_access scope stays among the client's optional scopes and the
-  # role among the realm's default roles (Keycloak's defaults), so the
-  # backend's default scopes, which ask for a refresh token, are granted.
-  $KCADM create clients -r "${realm}" \
-    -s clientId=synaplan \
-    -s enabled=true \
-    -s publicClient=false \
-    -s secret="${secret}" \
-    -s standardFlowEnabled=true \
-    -s directAccessGrantsEnabled=true \
-    -s "redirectUris=[$(join_unique , "${redirects[@]}")]" \
-    -s "webOrigins=[$(join_unique , "${origins[@]}")]" \
-    -s 'attributes={"pkce.code.challenge.method":"S256","post.logout.redirect.uris":"'"$(join_unique '##' "${logouts[@]}")"'"}'
-
-  client_uuid=$($KCADM get "clients?clientId=synaplan" -r "${realm}" --fields id | json_field id)
-  if [ -z "${client_uuid}" ]; then
-    echo "ERROR: Could not resolve the synaplan client of realm ${realm}" >&2
-    exit 1
+  # Checked on every run, so a run that stopped between the client and its
+  # mapper is completed by the next one.
+  if $KCADM get "clients/${client_uuid}/protocol-mappers/models" -r "${realm}" --fields name | grep -q '"synaplan-audience"'; then
+    echo "Audience mapper exists in realm ${realm}"
+    return
   fi
 
   # Same rationale as the synaplan-app mapper below: without an audience of
