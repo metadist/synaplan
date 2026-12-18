@@ -250,7 +250,22 @@ class MessageDigestRepository extends ServiceEntityRepository
     }
 
     /**
-     * Insert or update the row for this (user, message).
+     * Insert or update the row for this (user, message) while the message
+     * still exists. Null when it is gone: its chat was deleted while the
+     * digest job ran, and an active row now would bring the deleted chat
+     * back as an "older conversation".
+     *
+     * The message is read before and after the write. A chat delete removes
+     * the messages first and deactivates the chat's digests after that
+     * ({@see \App\Service\Chat\ChatDeletionService}). So a row written
+     * before that deactivation is deactivated by it, and a row written after
+     * it finds the message gone and removes itself. Removed, not deactivated:
+     * after an account erasure nothing of the account may stay. No lock is
+     * held, so the delete never waits for this job. {@see findActiveMatches()}
+     * drops a digest whose message is gone in any case.
+     *
+     * Call it outside a transaction. Inside one, the second read would see
+     * the snapshot of the first and miss the delete.
      *
      * The only row an update may touch is the one with that pair. A primary-key
      * collision with some other row retries with a fresh id from `$nextId`
@@ -259,7 +274,43 @@ class MessageDigestRepository extends ServiceEntityRepository
      *
      * @param callable(): int $nextId
      */
-    public function upsert(MessageDigest $digest, callable $nextId): int
+    public function upsert(MessageDigest $digest, callable $nextId): ?int
+    {
+        if (!$this->sourceMessageExists($digest)) {
+            return null;
+        }
+
+        $id = $this->write($digest, $nextId);
+        if ($this->sourceMessageExists($digest)) {
+            return $id;
+        }
+
+        $stmt = $this->getEntityManager()->getConnection()->prepare(
+            'DELETE FROM BMESSAGEDIGESTS WHERE BID = :id AND BUSERID = :userId',
+        );
+        $stmt->bindValue('id', $id, ParameterType::INTEGER);
+        $stmt->bindValue('userId', $digest->getUserId(), ParameterType::INTEGER);
+        $stmt->executeStatement();
+
+        return null;
+    }
+
+    /** @phpstan-impure the message can be deleted between two calls */
+    private function sourceMessageExists(MessageDigest $digest): bool
+    {
+        $stmt = $this->getEntityManager()->getConnection()->prepare(
+            'SELECT 1 FROM BMESSAGES WHERE BID = :messageId AND BUSERID = :userId',
+        );
+        $stmt->bindValue('messageId', $digest->getMessageId(), ParameterType::INTEGER);
+        $stmt->bindValue('userId', $digest->getUserId(), ParameterType::INTEGER);
+
+        return false !== $stmt->executeQuery()->fetchOne();
+    }
+
+    /**
+     * @param callable(): int $nextId
+     */
+    private function write(MessageDigest $digest, callable $nextId): int
     {
         $existingId = $this->findIdByUserAndMessage($digest->getUserId(), $digest->getMessageId());
         if (null !== $existingId) {
@@ -293,7 +344,9 @@ class MessageDigestRepository extends ServiceEntityRepository
     /**
      * Active message ids and digest ids for this user among the candidates.
      * One query, so a Qdrant hit whose row is inactive or gone, or whose
-     * message is a failed turn, can be dropped before it reaches a prompt.
+     * message is gone or a failed turn, can be dropped before it reaches a
+     * prompt. A message is gone only with its chat: such a digest belongs to
+     * a deleted chat, whatever left it active.
      * A digest of a project message (made before the project wall, or before
      * its chat joined a project) is never a match.
      *
@@ -329,9 +382,9 @@ class MessageDigestRepository extends ServiceEntityRepository
 
         $rows = $this->getEntityManager()->getConnection()->executeQuery(
             'SELECT d.BID, d.BMESSAGEID FROM BMESSAGEDIGESTS d
-             LEFT JOIN BMESSAGES m ON m.BID = d.BMESSAGEID
+             JOIN BMESSAGES m ON m.BID = d.BMESSAGEID
              WHERE d.BUSERID = :userId AND d.BACTIVE = 1
-               AND (m.BID IS NULL OR m.BTOPIC <> :failedTopic)
+               AND m.BTOPIC <> :failedTopic
                AND NOT EXISTS (
                    SELECT 1 FROM BMESSAGEMETA pm WHERE pm.BMESSAGEID = d.BMESSAGEID AND pm.BMETAKEY = :projectMark
                )

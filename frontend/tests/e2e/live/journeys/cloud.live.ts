@@ -187,7 +187,13 @@ for (const target of TARGETS) {
         if (!cloudFiles) throw new LiveStop('blocked', 'prerequisite_failed', 'no answer to store')
         const out = outFolder(live)
         const before = new Set((await dav.list(cloudFiles, out)).map((entry) => entry.name))
-        await ask(page, `Lege diese Zusammenfassung als Datei in meine ${target.name}.`, 240_000)
+        // The format is named, so the app has no free choice: a PDF, which the
+        // suite cannot read, is then a wrong result rather than another taste.
+        await ask(
+          page,
+          `Lege diese Zusammenfassung als Word-Datei in meine ${target.name}.`,
+          240_000
+        )
 
         // The run's folder is removed with the connection, and what is in it.
         const stored = await eventually(
