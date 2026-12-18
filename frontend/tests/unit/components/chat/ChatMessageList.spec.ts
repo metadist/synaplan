@@ -125,6 +125,16 @@ describe('ChatMessageList', () => {
     expect(row.vm.$attrs['call-paused']).toBe(true)
   })
 
+  it('offers Continue under a cut-off answer only while no turn runs', () => {
+    const cut = message('local-2', 'assistant', { backendMessageId: 43, truncated: true })
+    const groups = [{ label: 'Today', messages: [cut] }]
+    const row = (busy: boolean) =>
+      mountList({ groups, busy }).findAllComponents({ name: 'ChatMessage' })[0]
+
+    expect(row(false).vm.$attrs.truncated).toBe(true)
+    expect(row(true).vm.$attrs.truncated).toBe(false)
+  })
+
   it('hides the rows outside the live call on a phone', () => {
     const wrapper = mountList({ liveRows: new Set([answer.id]) })
     const rows = wrapper.findAll('[data-testid="item-message-group"] ~ div')

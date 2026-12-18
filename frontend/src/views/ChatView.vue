@@ -426,7 +426,6 @@ import {
 } from '@/utils/processingTimeline'
 import { useNotification } from '@/composables/useNotification'
 import { useChatMemories } from '@/composables/useChatMemories'
-import { chatApi } from '@/services/api'
 import { conversationFilesApi } from '@/services/api/conversationFilesApi'
 import { groupMessagesByDay, lookDeeperInput } from '@/utils/chatTurns'
 import { shouldShowSelfAwareEmptyHint } from '@/utils/emptyLandingActions'
@@ -436,8 +435,6 @@ import { createChatHistoryLoads } from '@/composables/useChatHistoryLoads'
 import { useChatSwitch } from '@/composables/useChatSwitch'
 import { useSharedConversation } from '@/composables/useSharedConversation'
 import { useChatWindowEvents } from '@/composables/useChatWindowEvents'
-import { createSmoothStream } from '@/utils/smoothStream'
-import { createContinueStreamHandler } from '@/services/chat/stream/streamUpdateHandler'
 import { paintStreamedAnswer } from '@/services/chat/stream/streamedAnswer'
 import MemoryToast from '@/components/MemoryToast.vue'
 import FalsePositiveModal from '@/components/feedback/FalsePositiveModal.vue'
@@ -446,11 +443,7 @@ import ContradictionModal from '@/components/feedback/ContradictionModal.vue'
 import { useAnswerFeedback } from '@/composables/useAnswerFeedback'
 import { stopSessionAudio, useStreamSession } from '@/composables/useStreamSession'
 import { useChatStreamTurn } from '@/composables/useChatStreamTurn'
-import {
-  endTurnLocally,
-  stopStreamingTurn,
-  type StopContext,
-} from '@/components/chat/chatStreamStop'
+import { useChatTurnControls } from '@/composables/useChatTurnControls'
 import MemoryFormDialog from '@/components/MemoryFormDialog.vue'
 import MemoryDeleteDialog from '@/components/memories/MemoryDeleteDialog.vue'
 import PromoTipBanner from '@/components/PromoTipBanner.vue'
@@ -830,58 +823,6 @@ const handleLookDeeper = (message: Message): void => {
   if (input) void researchStore.lookDeeper(input)
 }
 
-const handleContinueResponse = async (message: Message) => {
-  if (!message.backendMessageId) return
-
-  const chatId = chatsStore.activeChatId
-  const userId = authStore.user?.id
-  if (!chatId || !userId) return
-
-  message.truncated = false
-  message.isStreaming = true
-
-  let fullContent = ''
-  for (const p of message.parts) {
-    if (p.type === 'thinking' && p.content) {
-      fullContent += `<think>${p.content}</think>\n`
-    } else if ((p.type === 'text' || p.type === 'json') && p.content) {
-      fullContent += p.content
-    }
-  }
-
-  const trackId = Date.now()
-  const continueSmoother = createSmoothStream({
-    onRender: (text) => renderStreamingContent(text, message.id),
-  })
-
-  const onUpdate = createContinueStreamHandler({
-    message,
-    text: { content: fullContent, thinkOpen: false },
-    smoother: continueSmoother,
-    history: historyStore,
-    usage: usageTaximeterStore,
-    renderContent: (content) => renderStreamingContent(content, message.id),
-    showError: (text) => showErrorToast(text),
-    t: translate,
-  })
-  const stopStreaming = chatApi.streamMessage({
-    userId,
-    message: '',
-    chatId,
-    trackId,
-    language: locale.value,
-    continueMessageId: message.backendMessageId,
-    agentId: outgoingAgentId(),
-    onUpdate,
-  })
-
-  streamSession.stopStreaming = () => {
-    continueSmoother.flush()
-    continueSmoother.cancel()
-    stopStreaming()
-  }
-}
-
 const translate = (key: string, params?: Record<string, unknown>): string =>
   params ? t(key, params) : t(key)
 
@@ -925,80 +866,19 @@ const chatSend = useChatSend({
   stream: (text, options) => streamAIResponse(text, options),
 })
 
-function stopContext(): StopContext {
-  return {
-    history: historyStore,
-    chats: chatsStore,
-    isGuest: isGuestMode.value,
-    guestSessionId: guestStore.sessionId,
-    incognito: incognitoStore.active,
-  }
-}
-
-// Explicit Stop button (issue #1225): the person WANTS to cancel the turn, so
-// the backend is told to stop and the partial answer is saved as cancelled.
-// Navigating away detaches WITHOUT cancelling (activeRun.detach).
-const handleUserStop = async () => {
-  if (!canRewriteConversation.value) return
-  // CRITICAL: Abort signal FIRST to prevent any further chunk processing
-  streamSession.abortController?.abort()
-  // Unlike navigating away, an explicit Stop really does end the turn.
-  activeRun.noteStopped()
-  await stopStreamingTurn(streamSession, stopContext())
-}
-
-// Per-card Stop: cancel one running media step without ending the whole turn.
-// Mark the card cancelled immediately (the user's intent is the source of truth)
-// and signal the backend so the provider poll aborts and stops billing.
-const handleTaskCancel = async (nodeId: string) => {
-  if (!canRewriteConversation.value) return
-  // Resolve the CURRENT turn's task-plan message via the streaming flag, mirroring
-  // finishStreamingTurnLocally(). Node ids repeat across turns ("n1", "n2", …), so
-  // finding the FIRST active plan could match a stale earlier turn and cancel the
-  // wrong card / send the wrong trackId. The streaming message is the unambiguous
-  // active turn; fall back to the active-plan lookup only if none is currently
-  // streaming.
-  const message =
-    historyStore.messages.find((m) => m.isStreaming && m.taskPlan?.active) ??
-    historyStore.messages.find((m) => m.taskPlan?.active)
-  const card = message?.taskPlan?.cards.find((c) => c.nodeId === nodeId)
-  if (card) {
-    card.state = 'cancelled'
-  }
-
-  // Resolve the turn id reliably: prefer the plan-scoped id captured when the
-  // turn started, falling back to the stream session's trackId. Relying on
-  // streamSession.trackId alone was the root cause of issue #1141 — it can be undefined
-  // (cleared by a racing complete/error handler) so the backend never received
-  // the cancel and the stream stayed open, blocking the input.
-  const trackId = message?.taskPlan?.trackId ?? streamSession.trackId
-  if (trackId !== undefined) {
-    try {
-      await chatApi.cancelTask(trackId, nodeId, streamSession.chatId ?? chatsStore.activeChatId)
-    } catch {
-      // Best-effort: the card already reflects the cancellation locally.
-    }
-  } else {
-    console.warn('⚠️ No trackId for per-card cancel - skipping backend notification')
-  }
-
-  // If this was the last still-running step, end the turn locally so the input
-  // unblocks immediately (issue #1141): a single-node media turn would otherwise
-  // wait for a backend `complete` that may be delayed by the provider poll. We
-  // close the EventSource and finish the streaming message WITHOUT the global
-  // "cancelled by user" notice, since the cancelled card already conveys it.
-  const remaining = message?.taskPlan?.cards.filter(
-    (c) => c.state === 'pending' || c.state === 'running'
-  )
-  if (!remaining || remaining.length === 0) {
-    finishStreamingTurnLocally()
-  }
-}
-
-// Tear down the active stream and unblock the chat input without injecting the
-// global stop's "cancelled by user" text. Used when a per-card Stop cancels the
-// only running step (issue #1141).
-function finishStreamingTurnLocally() {
-  endTurnLocally(streamSession, stopContext())
-}
+const turnControls = useChatTurnControls({
+  session: streamSession,
+  canRewrite: () => canRewriteConversation.value,
+  isGuest: () => isGuestMode.value,
+  noteStopped: () => activeRun.noteStopped(),
+  render: renderStreamingContent,
+  showError: (text) => showErrorToast(text),
+  translate,
+  language: () => locale.value,
+  agentId: () => outgoingAgentId(),
+})
+const handleUserStop = turnControls.stop
+const handleTaskCancel = turnControls.cancelTask
+const handleContinueResponse = turnControls.continueResponse
+const finishStreamingTurnLocally = turnControls.finishLocally
 </script>
