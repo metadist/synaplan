@@ -25,7 +25,7 @@ to them.
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
-| PJ29 | parts 1–9 merged (#3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884), part 10 in review | #3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. Part 6: the chat approvals and the report dialog leave it. Part 7: the native shortcuts and the Smart Search handoff leave it. Part 8: the limits, the paywall and the guest hints leave it. Part 9: the pinned assistant thread leaves it. See "2026-12-17 — R2 starts with the board" below. |
+| PJ29 | parts 1–10 merged (#3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885), part 11 in review | #3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. Part 6: the chat approvals and the report dialog leave it. Part 7: the native shortcuts and the Smart Search handoff leave it. Part 8: the limits, the paywall and the guest hints leave it. Part 9: the pinned assistant thread leaves it. See "2026-12-17 — R2 starts with the board" below. |
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
@@ -4454,3 +4454,16 @@ The flag migration that turns projects and mails as files on is #3778.
   shows one "This message no longer exists."; a badge from an incognito
   session ends it and opens the saved chat; a second focus right after a
   first one wins; a plain chat switch still lands at the bottom.
+- **PJ29 part 11: the running turn's run leaves `ChatView.vue`** (2,182 →
+  2,012 lines). `useActiveRunAttachment` holds the run the view follows:
+  the sidebar's "still answering" mark, Stop ending it, leaving detaching
+  into a quiet watch, and picking a run back up after a reload or a chat
+  switch without a second bubble. `useMessageMediaJobs` holds an answer's
+  background media render: progress, failure, result. Unit tests for both.
+  No behaviour change. Walked on the dev stack: a reload mid-answer keeps
+  writing into one bubble; a chat switch mid-answer keeps the sidebar mark
+  and re-attaches on return; Stop clears the mark and a reload shows one
+  stopped answer; leaving for Memories clears the mark when the turn ends
+  and the answer is there on return; a guest reload mid-answer re-attaches
+  and counts one message; media job progress, failure and result reach the
+  message through the real component events.
