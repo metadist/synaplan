@@ -174,118 +174,23 @@
            centered hero composer) means the "+" menu and its dropdowns always
            open upward with room and are never clipped by the chat container's
            overflow (issue #1285). -->
-      <SharedConversationBanner
-        v-if="sharedConversationLocked && sharedConversationAccess"
-        class="mx-4 mb-3"
-        :owner-name="sharedConversationOwnerName"
-        :shared-via="chatsStore.conversationSource?.sharedVia ?? null"
-        :access="sharedConversationAccess"
-        :can-continue="chatsStore.conversationAccess === 'use'"
-        :busy="continuingSharedConversation"
-        @continue="continueSharedConversation"
-      />
-      <!-- Read-only viewers of a shared chat get no composer, but still see
-           the chat's files (open only, no attach or delete). -->
-      <div
-        v-if="
-          !needsProviderSetup &&
-          !canComposeSharedChat &&
-          !incognitoStore.active &&
-          conversationFiles.length > 0
-        "
-        class="flex max-w-[70rem] mx-auto w-full px-4 mb-3"
-        data-testid="section-conversation-files-readonly"
-      >
-        <ConversationFilesBar
-          :files="conversationFiles"
-          :can-attach="false"
-          :can-delete="false"
-          @preview="previewConversationFile"
-        />
-      </div>
-      <ChatFilePreview
-        :open="conversationPreview !== null"
-        :file="conversationPreview"
-        :guest-session-id="isGuestMode ? guestStore.sessionId : null"
-        :can-reattach="canComposeSharedChat && !isGuestMode"
-        @close="conversationPreview = null"
-        @download="downloadConversationPreview"
-        @reattach="attachOpenPreview"
-      />
-      <ChatAccessErrorBanner
-        v-if="
-          !needsProviderSetup &&
-          !canComposeSharedChat &&
-          (chatsStore.conversationAccessFailed || retryingConversationAccess)
-        "
-        class="max-w-[70rem] mx-auto w-full px-4 mb-3"
-        :retrying="retryingConversationAccess"
-        @retry="retryConversationAccess"
-      />
-      <FreeApiStartBanner
-        v-if="freeApiStartsOnSend && canComposeSharedChat && !isGuestMode"
-        class="max-w-[70rem] mx-auto w-full px-4 mb-2"
-        :error-key="freeApiStart.startErrorKey.value"
-      />
-      <FreeApiChatBanner
-        v-else-if="!needsProviderSetup && canComposeSharedChat && !isGuestMode"
-        class="max-w-[70rem] mx-auto w-full px-4 mb-2"
+      <ChatComposerDock
+        ref="composerDock"
+        :files="chatFiles"
+        :shared="sharedConversation"
+        :landing="landing"
+        :quoting="quoting"
+        :pinned="pinnedAssistant"
+        :gates="gates"
+        :send="chatSend.send"
+        :is-guest="isGuestMode"
         :streaming="isStreaming"
+        :run-working="runWorking"
+        :run-stopping="runStopping"
+        :jump-visible="showJumpToBottom && !liveStage"
+        @jump="jumpToBottom"
+        @stop="runWorking ? stopRun() : handleUserStop()"
       />
-      <div v-if="!needsProviderSetup && canComposeSharedChat" class="relative">
-        <ScrollToBottomButton :visible="showJumpToBottom && !liveStage" @jump="jumpToBottom" />
-        <ChatInput
-          ref="chatInputRef"
-          :is-streaming="isStreaming || runWorking"
-          :stopping="runStopping"
-          :send-locked="!assistantThreadReady || newChatOpening || freeApiStore.busy"
-          :chat-handover="!assistantThreadReady || newChatOpening"
-          :is-guest-mode="isGuestMode"
-          :banner-visible="
-            showPendingPurchaseBanner ||
-            (isGuestMode && guestStore.shouldShowBanner) ||
-            Boolean(pinnedAgentId)
-          "
-          :quote="quoting.pendingQuote.value"
-          :before-send="freeApiStartsOnSend ? freeApiStart.readyForSend : undefined"
-          @budget-blocked="gates.showLimitOrPaywall"
-          @send="chatSend.send"
-          @stop="runWorking ? stopRun() : handleUserStop()"
-          @guest-feature-gate="gates.openFeatureGate"
-          @clear-quote="quoting.clearPendingQuote"
-        >
-          <!-- In incognito the shared chat stays selected: its files stay out of reach. -->
-          <template #beside-plus>
-            <ConversationFilesBar
-              v-if="!incognitoStore.active"
-              :files="conversationFiles"
-              :can-attach="canComposeSharedChat"
-              :can-delete="canComposeSharedChat && !isGuestMode"
-              @attach="attachConversationFile"
-              @preview="previewConversationFile"
-              @remove="removeConversationFile"
-            />
-          </template>
-          <template #beside-model>
-            <ChatProjectPicker ref="projectPicker" :enabled="projectPickerEnabled" />
-          </template>
-          <template #plus-extra="{ anchor, close }">
-            <ChatProjectPlusRow
-              :enabled="projectPickerEnabled"
-              @pick="(close(), projectPicker?.openAt(anchor()))"
-            />
-          </template>
-          <template #banner>
-            <ChatComposerBanner
-              :show-pending-purchase="showPendingPurchaseBanner"
-              :is-guest-mode="isGuestMode"
-              :pinned-assistant-name="pinnedAgentId ? pinnedAssistantName || null : null"
-              @dismiss-pending-purchase="pendingPurchaseBannerDismissed = true"
-              @stop-pinned-assistant="stopPinnedAssistant"
-            />
-          </template>
-        </ChatInput>
-      </div>
 
       <ChatMemoryPill :visible="memories.pillVisible" :message="memories.pillMessage" />
     </div>
@@ -301,22 +206,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import MainLayout from '@/components/MainLayout.vue'
-import ChatInput from '@/components/ChatInput.vue'
-import ScrollToBottomButton from '@/components/chat/ScrollToBottomButton.vue'
-import ChatProjectPicker from '@/components/projects/ChatProjectPicker.vue'
-import ChatProjectPlusRow from '@/components/projects/ChatProjectPlusRow.vue'
-import ChatAccessErrorBanner from '@/components/ChatAccessErrorBanner.vue'
 import LiveVoiceStage from '@/components/chat/LiveVoiceStage.vue'
 import ConsumptionBar from '@/components/usage/ConsumptionBar.vue'
 import ConsumptionRing from '@/components/usage/ConsumptionRing.vue'
 import QuoteSelectionButton from '@/components/QuoteSelectionButton.vue'
 import ProviderSetupBanner from '@/components/setup/ProviderSetupBanner.vue'
-import FreeApiStartBanner from '@/components/freeapi/FreeApiStartBanner.vue'
-import FreeApiChatBanner from '@/components/freeapi/FreeApiChatBanner.vue'
 import LocalAiDownloadCard from '@/components/setup/LocalAiDownloadCard.vue'
 import { useChatScroll } from '@/composables/useChatScroll'
 import { useMessageQuoting } from '@/composables/useMessageQuoting'
@@ -329,12 +227,10 @@ import { useLiveStageChat } from '@/composables/useLiveStageChat'
 import { useLiveStageMedia } from '@/composables/useLiveStageMedia'
 import { useHistoryStore, type Message } from '@/stores/history'
 import { useChatsStore } from '@/stores/chats'
-import SharedConversationBanner from '@/components/iam/SharedConversationBanner.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useMediaJobsStore } from '@/stores/mediaJobs'
 import ChatMessageList from '@/components/chat/ChatMessageList.vue'
 import { useChatRunView } from '@/composables/useChatRunView'
-import ConversationFilesBar from '@/components/chat/ConversationFilesBar.vue'
 import { useChatFiles } from '@/composables/useChatFiles'
 import { useChatApprovals } from '@/composables/useChatApprovals'
 import { useMessageReport } from '@/composables/useMessageReport'
@@ -344,7 +240,6 @@ import { useUsageTaximeterStore } from '@/stores/usageTaximeter'
 import { useIncognitoStore } from '@/stores/incognito'
 import { useResearchStore } from '@/stores/research'
 import { usePinnedAssistantThread } from '@/composables/usePinnedAssistantThread'
-import { newChatOpening } from '@/composables/useNewChatOpening'
 import IncognitoToggle from '@/components/IncognitoToggle.vue'
 import { useIncognitoTab } from '@/composables/useIncognitoTab'
 import ModelMixControl from '@/components/chat/ModelMixControl.vue'
@@ -365,15 +260,14 @@ import { stopSessionAudio, useStreamSession } from '@/composables/useStreamSessi
 import { useChatStreamTurn } from '@/composables/useChatStreamTurn'
 import { useChatTurnControls } from '@/composables/useChatTurnControls'
 import PromoTipBanner from '@/components/PromoTipBanner.vue'
-import ChatComposerBanner from '@/components/chat/ChatComposerBanner.vue'
 import ChatMemoryPill from '@/components/chat/ChatMemoryPill.vue'
 import ChatDropOverlay from '@/components/chat/ChatDropOverlay.vue'
 import ChatEmptyState from '@/components/chat/ChatEmptyState.vue'
 import ChatGuestError from '@/components/chat/ChatGuestError.vue'
 import { useEmptyLanding } from '@/composables/useEmptyLanding'
 import ChatDialogs from '@/components/chat/ChatDialogs.vue'
+import ChatComposerDock from '@/components/chat/ChatComposerDock.vue'
 import { useChatGates } from '@/composables/useChatGates'
-import { hasPendingIapRedemption } from '@/services/nativeIap'
 import { useNativeShortcuts } from '@/composables/useNativeShortcuts'
 import { useComposerQueryHandoff, useSearchAskHandoff } from '@/composables/useComposerHandoff'
 import { useSearchAskThread } from '@/composables/useSearchAskThread'
@@ -387,19 +281,10 @@ const { error: showErrorToast } = useNotification()
 const { goToProviderSetup } = useFirstRunSetup()
 
 const chatContainer = ref<HTMLElement | null>(null)
-const chatInputRef = ref<InstanceType<typeof ChatInput> | null>(null)
-const {
-  drop: fileDrop,
-  files: conversationFiles,
-  remove: removeConversationFile,
-  conversationPreview,
-  previewConversationFile,
-  downloadConversationPreview,
-  attachConversationFile,
-  attachOpenPreview,
-  reattachMessageFile,
-} = useChatFiles(() => chatInputRef.value)
-const ChatFilePreview = defineAsyncComponent(() => import('@/components/chat/ChatFilePreview.vue'))
+const composerDock = ref<InstanceType<typeof ChatComposerDock> | null>(null)
+const chatInputRef = computed(() => composerDock.value?.input ?? null)
+const chatFiles = useChatFiles(() => chatInputRef.value)
+const { drop: fileDrop, reattachMessageFile } = chatFiles
 const quoting = useMessageQuoting(chatContainer)
 const {
   showJumpToBottom,
@@ -414,21 +299,13 @@ const historyStore = useHistoryStore()
 const chatsStore = useChatsStore()
 const runView = useChatRunView()
 const { working: runWorking, stopping: runStopping, stop: stopRun } = runView
+const sharedConversation = useSharedConversation(() => isGuestMode.value)
 const {
   locked: sharedConversationLocked,
   access: sharedConversationAccess,
-  ownerName: sharedConversationOwnerName,
   canCompose: canComposeSharedChat,
-  retrying: retryingConversationAccess,
   retry: retryConversationAccess,
-  continuing: continuingSharedConversation,
-  continueAsCopy: continueSharedConversation,
-} = useSharedConversation(() => isGuestMode.value)
-const projectPicker = ref<InstanceType<typeof ChatProjectPicker> | null>(null)
-/** Own chats of a signed-in person, outside incognito; the server checks ownership again. */
-const projectPickerEnabled = computed(
-  () => authStore.isAuthenticated && !incognitoStore.active && canComposeSharedChat.value
-)
+} = sharedConversation
 
 // Owner-only writes follow the composer's rule (see useSharedConversation).
 const canRewriteConversation = canComposeSharedChat
@@ -444,18 +321,17 @@ const incognitoStore = useIncognitoStore()
 const incognitoTab = useIncognitoTab()
 const researchStore = useResearchStore()
 const historyLoads = createChatHistoryLoads()
+const pinnedAssistant = usePinnedAssistantThread(historyLoads.skip)
 const {
   agentId: pinnedAgentId,
   name: pinnedAssistantName,
   starterPrompts: pinnedStarterPrompts,
-  threadReady: assistantThreadReady,
   isBootstrapped: assistantChatBootstrapped,
   markBootstrapped: markAssistantChatBootstrapped,
-  stop: stopPinnedAssistant,
   openFreshThreadIfNeeded: openFreshAssistantChatIfNeeded,
   captureOutgoingAgentId,
   outgoingAgentId,
-} = usePinnedAssistantThread(historyLoads.skip)
+} = pinnedAssistant
 
 const loadedChat = historyLoads.loadedChat
 
@@ -481,17 +357,6 @@ const isGuestMode = computed(() => !authStore.isAuthenticated && guestStore.isGu
 /** The chat whose runs this view shows: a guest has the one chat of its session. */
 const runChatId = computed(() => (isGuestMode.value ? guestStore.chatId : chatsStore.activeChatId))
 
-// MOBILE-APP SEAM (native onboarding): remind a signed-out user that
-// their store purchase is still waiting for an account. Read once at setup —
-// the flag only changes through a sign-in (which flips isAuthenticated and
-// hides the banner anyway) or a new purchase (full navigation in between).
-const pendingPurchaseAtSetup = hasPendingIapRedemption()
-const pendingPurchaseBannerDismissed = ref(false)
-const showPendingPurchaseBanner = computed(
-  () =>
-    pendingPurchaseAtSetup && !pendingPurchaseBannerDismissed.value && !authStore.isAuthenticated
-)
-
 const emptyLanding = useEmptyLanding(pinnedAgentId, pinnedAssistantName)
 const gates = useChatGates(() =>
   authStore.isAuthenticated ? historyStore.messages.length > 0 : guestStore.messageCount > 0
@@ -507,19 +372,13 @@ const { shown: liveStageChat, rows: liveStageRows } = useLiveStageChat(
   () => scrollToBottom(true)
 )
 
-const {
-  isEmptyLanding,
-  needsProviderSetup,
-  freeApiStore,
-  freeApiStart,
-  freeApiStartsOnSend,
-  showSelfAwareEmptyHint,
-} = useChatLanding({
+const landing = useChatLanding({
   hasPinnedAssistant: () => Boolean(pinnedAgentId.value),
   starterPromptCount: () => pinnedStarterPrompts.value.length,
   canCompose: () => canComposeSharedChat.value,
   setInputText: (text) => chatInputRef.value?.setInputText(text),
 })
+const { isEmptyLanding, needsProviderSetup, showSelfAwareEmptyHint } = landing
 
 // MOBILE-APP SEAM: iOS App Shortcuts land here after the native bootstrap
 // pulls (cold start) or pushes (warm start) the pending action. `open` is a
