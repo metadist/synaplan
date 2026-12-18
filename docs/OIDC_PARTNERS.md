@@ -17,14 +17,18 @@ Use a partner when the people already have an account at another
 organization's provider and that provider is not yours. Your own staff and
 your own directory belong to the main provider.
 
-An install without `OIDC_PARTNER_ISSUERS` behaves exactly as before.
+An install without `OIDC_PARTNER_ISSUERS` behaves exactly as before. An
+install without a main provider (password and social sign-in only, no
+`OIDC_DISCOVERY_URL`) takes partners as well: a partner needs nothing from
+the main provider.
 
 ---
 
 ## Quick start
 
 1. Ask the partner for a client ([Client at the partner](#client-at-the-partner)).
-   Give them the redirect URI `{APP_URL}/api/v1/auth/partner/<slug>/callback`.
+   Give them the redirect URI `{APP_URL}/api/v1/auth/partner/<slug>/callback`
+   and the post-logout redirect URI `{FRONTEND_URL}/logged-out`.
 2. Put the entry and the secret into the environment of the backend:
 
    ```dotenv
@@ -102,12 +106,17 @@ OIDC_PARTNER_NORTH_SCHOOL_CLIENT_SECRET=change-me
 
 ## Addresses
 
-| What                                    | Address                                         |
-| --------------------------------------- | ----------------------------------------------- |
-| Login link                              | `{APP_URL}/api/v1/auth/partner/<slug>/login`    |
-| Redirect URI to register at the partner | `{APP_URL}/api/v1/auth/partner/<slug>/callback` |
+| What                                                | Address                                         |
+| --------------------------------------------------- | ----------------------------------------------- |
+| Login link                                          | `{APP_URL}/api/v1/auth/partner/<slug>/login`    |
+| Redirect URI to register at the partner             | `{APP_URL}/api/v1/auth/partner/<slug>/callback` |
+| Post-logout redirect URI to register at the partner | `{FRONTEND_URL}/logged-out`                     |
 
-- `APP_URL` is the backend's public address.
+- `APP_URL` is the backend's public address, `FRONTEND_URL` the web app's.
+- A sign-out in Synaplan sends the browser to the partner's end-session
+  address and back to the post-logout redirect URI. A partner that does not
+  know that URI shows its own error page after the sign-out; the Synaplan
+  session is ended either way.
 - The partner links its people to the login link from its own portal. Add
   `?language=de` to set the interface language of a new account. The native
   app adds `?native=1` itself.
@@ -178,11 +187,19 @@ These rules are fixed. No variable changes them.
   partner must end the Synaplan session. Microsoft Entra ID and Auth0
   issue a refresh token only with `offline_access`, so there a sign-out
   ends the session only when the partner revokes that token.
+- A partner that gives no answer ends no session. When its discovery
+  document cannot be read, the request does not get through, or it answers
+  with a 5xx, 408 or 429, the refresh answers `503` with the code
+  `OIDC_PROVIDER_UNAVAILABLE` and changes nothing; the web client tries
+  again. Only the partner's refusal of the refresh token ends the session.
 - Without a refresh token from the partner, the web session runs on
   Synaplan's own tokens: a sign-out or a deletion at the partner does not
   end it. Turning the partner off does.
-- In the app, as for the main provider, a sign-out at the partner does not
-  end the session. Turning the partner off does.
+- In the app, as for the main provider, the session runs on Synaplan's own
+  refresh token. Each refresh renews its 30 days, so the session lasts for
+  as long as the app is used. A sign-out or a deletion at the partner does
+  not end it. Suspending the account in Synaplan, or turning the partner
+  off, does.
 - A partner's token is never accepted as a `Bearer` token, and never
   forwarded to the paired cloud (`PLATFORM_LINKS_OIDC_CLOUD_*`) or its MCP
   server. Token exchange stays with the main provider.
@@ -227,6 +244,12 @@ refuses a new one.
   on another provider's callback.
 - Turning a partner off ends its sessions at their next request. Use it
   when you stop trusting a partner.
+- A person the partner removed loses the web session at its next refresh
+  at the partner, in a browser that still sends the partner's cookies. The
+  app's session, a web session without the partner's refresh token, and a
+  browser that dropped the partner's cookies run on Synaplan's own refresh
+  token and last for as long as they are used. Where access must end,
+  suspend the account in Synaplan as well.
 
 ## Client at the partner
 
@@ -238,7 +261,8 @@ settings under its own names.
 2. Standard flow (authorization code) on.
 3. PKCE method `S256`.
 4. Valid redirect URI `{APP_URL}/api/v1/auth/partner/<slug>/callback`,
-   exactly this one, without a wildcard.
+   exactly this one, without a wildcard. Valid post-logout redirect URI
+   `{FRONTEND_URL}/logged-out`.
 5. JWT access tokens (Keycloak's default). An opaque access token is
    refused at sign-in: the session is checked against the partner's keys at
    every refresh.
@@ -260,9 +284,43 @@ and the worker.
 ## Kubernetes and Helm
 
 Set `OIDC_PARTNER_ISSUERS` and each `OIDC_PARTNER_<SLUG>_CLIENT_SECRET` as
-environment variables of the backend and the worker. Keep each secret in a
-Kubernetes Secret and reference it as that variable. The chart has no
-dedicated values for partners yet.
+environment variables of the backend, the worker and the scheduler. The
+chart `metadist/synaplan-charts` has no dedicated values for partners yet.
+Its `env` list carries both, and reaches all three:
+
+```yaml
+env:
+  # Setting env replaces the chart's default list, so repeat its entries.
+  - name: APP_ENV
+    value: "prod"
+  - name: APP_DEBUG
+    value: "false"
+  - name: OIDC_PARTNER_ISSUERS
+    value: '[{"slug":"north-school","name":"North School","issuer":"https://id.north-school.example/","clientId":"synaplan","listed":true}]'
+  - name: OIDC_PARTNER_NORTH_SCHOOL_CLIENT_SECRET
+    valueFrom:
+      secretKeyRef:
+        name: synaplan-oidc-partners
+        key: north-school-client-secret
+```
+
+- Create the Secret before the rollout
+  (`kubectl create secret generic synaplan-oidc-partners --from-literal=north-school-client-secret=…`).
+  A reference to a missing Secret or key keeps every pod from starting.
+  With `optional: true` on the reference the pods start, and the backend
+  refuses that one partner until the secret is there.
+- `env` is a list, and Helm replaces a list instead of merging it. A values
+  file that sets `env` must hold every entry the release needs, including
+  the ones another values file or a wrapper already put there.
+- Put the JSON in a values file. `--set` splits it at the commas.
+- A changed `OIDC_PARTNER_ISSUERS` rolls the pods. A changed Secret does
+  not: run `kubectl rollout restart` for the backend, the worker and the
+  scheduler.
+- The main provider's values (`oidc.*`) are independent of partners. An
+  install with `oidc.enabled: false` takes partners too.
+- Where the outbound traffic guard runs in `enforce` mode
+  (`CONFIG_EGRESS_MODE`), list each partner's host in `CONFIG_EGRESS_ALLOW`,
+  as for the main provider's host.
 
 ## Troubleshooting
 
@@ -272,6 +330,8 @@ dedicated values for partners yet.
 | `OIDC_PARTNER_ISSUERS is not valid JSON` or `must be a JSON list of objects`               | Put the JSON in single quotes in the env file, and use a list `[…]` even for one partner.                                                                                                                                                                      |
 | `OIDC discovery document names another issuer`                                             | The line shows `expected` and `named`. Copy `named` into `issuer` exactly, trailing slash included.                                                                                                                                                            |
 | `Failed to load OIDC discovery config`                                                     | The backend cannot reach the discovery address. When a main provider is set, a partner sign-in also reads the main provider's discovery document, so that one must be reachable too.                                                                           |
+| `Outbound traffic to <host> is not allowed.`                                               | The outbound traffic guard is in `enforce` mode and does not know the partner's host. Add the host of the partner's issuer (and of its token and key addresses, where they differ) to `EGRESS.ALLOW` (`CONFIG_EGRESS_ALLOW`); see [EGRESS.md](EGRESS.md).      |
+| The refresh answers `503` with `OIDC_PROVIDER_UNAVAILABLE`                                 | The partner gave no answer (`OIDC refresh postponed: the provider gave no answer` in the log). Nobody is signed out. Check that the backend reaches the partner's discovery address and token endpoint; the sessions continue when it does.                    |
 | A person who signed out at the partner is still signed in to Synaplan                      | The entry asks for `offline_access`, and the partner's offline token outlives the sign-out. Remove `offline_access` from `scopes` where the partner allows it (Keycloak does), and restart. See "Sessions".                                                    |
 | `OIDC callback refused: the authorization response names another issuer`                   | The answer came from another issuer than the partner's, or without the `iss` the partner's document promises. Check that the login link and the partner's discovery document belong to the same issuer, and that no other provider redirects to this callback. |
 | `OIDC partner sign-in refused: the access token is not a JWT`                              | The partner's client hands out opaque access tokens. Switch it to JWT access tokens.                                                                                                                                                                           |

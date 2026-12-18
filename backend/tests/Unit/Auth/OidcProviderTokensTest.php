@@ -8,6 +8,7 @@ use App\Repository\ExternalIdentityRepository;
 use App\Repository\UserRepository;
 use App\Service\Auth\AuthCookieFactory;
 use App\Service\Auth\JwtValidator;
+use App\Service\Auth\OidcProviderUnavailableException;
 use App\Service\Auth\OidcSessionAccounts;
 use App\Service\Auth\OidcTokenService;
 use App\Service\Auth\Provider\OidcDiscovery;
@@ -15,6 +16,7 @@ use App\Service\Auth\Provider\OidcProvider;
 use App\Tests\Support\OidcAccessPolicyFixture;
 use App\Tests\Support\OidcProvidersFixture;
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -92,18 +94,129 @@ final class OidcProviderTokensTest extends TestCase
         self::assertSame([], $this->validated);
     }
 
-    private function service(): OidcTokenService
+    #[DataProvider('refusals')]
+    public function testAStatusThatRefusesTheRefreshTokenEndsTheSession(int $status): void
+    {
+        self::assertNull($this->service(tokenStatus: $status)->refreshAtProvider('acme-refresh', 'partner/acme'));
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function refusals(): iterable
+    {
+        yield 'invalid_grant' => [400];
+        yield 'invalid_client' => [401];
+        yield 'forbidden' => [403];
+    }
+
+    #[DataProvider('noAnswers')]
+    public function testAStatusThatSaysNothingAboutTheRefreshTokenIsAnOutage(int $status): void
+    {
+        $service = $this->service(tokenStatus: $status);
+
+        $this->expectException(OidcProviderUnavailableException::class);
+        $service->refreshAtProvider('acme-refresh', 'partner/acme');
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function noAnswers(): iterable
+    {
+        yield 'server error' => [500];
+        yield 'bad gateway' => [502];
+        yield 'unavailable' => [503];
+        yield 'gateway timeout' => [504];
+        yield 'request timeout' => [408];
+        yield 'too many requests' => [429];
+    }
+
+    public function testARequestThatDoesNotGetThroughIsAnOutage(): void
+    {
+        $service = $this->service(tokenUnreachable: true);
+
+        $this->expectException(OidcProviderUnavailableException::class);
+        $service->refreshAtProvider('acme-refresh', 'partner/acme');
+    }
+
+    public function testADiscoveryDocumentThatCannotBeReadIsAnOutage(): void
+    {
+        $service = $this->service(discoveryDown: [self::ACME]);
+
+        try {
+            $service->refreshAtProvider('acme-refresh', 'partner/acme');
+            self::fail('An unreadable discovery document is no refusal.');
+        } catch (OidcProviderUnavailableException) {
+        }
+        self::assertSame([], $this->posts(), 'The refresh token is sent nowhere.');
+    }
+
+    /**
+     * A partner is checked against the main provider's issuer, so it cannot
+     * refresh while the main provider's document is unreadable. Its
+     * sessions wait; they do not end.
+     */
+    public function testAPartnerWaitsWhileTheMainProvidersDocumentCannotBeRead(): void
+    {
+        $service = $this->service(discoveryDown: [self::MAIN]);
+
+        try {
+            $service->refreshAtProvider('acme-refresh', 'partner/acme');
+            self::fail('The partner did not refuse anything.');
+        } catch (OidcProviderUnavailableException) {
+        }
+        self::assertSame([], $this->posts());
+    }
+
+    public function testAProviderThatIsOffOrUnknownIsARefusalNotAnOutage(): void
+    {
+        $service = $this->service();
+
+        self::assertNull($service->refreshAtProvider('refresh', 'partner/beta'));
+        self::assertNull($service->refreshAtProvider('refresh', 'partner/unknown'));
+        self::assertSame([], $this->sent);
+    }
+
+    /**
+     * Installs with one provider: every failed refresh is still null, as
+     * before partners.
+     */
+    public function testTheMainProvidersRefreshAnswersNullForRefusalAndOutageAlike(): void
+    {
+        self::assertNull($this->service(tokenStatus: 400)->refreshOidcTokens('main-refresh', 'keycloak'));
+        self::assertNull($this->service(tokenStatus: 503)->refreshOidcTokens('main-refresh', 'keycloak'));
+        self::assertNull($this->service(tokenUnreachable: true)->refreshOidcTokens('main-refresh', 'keycloak'));
+        self::assertNull($this->service(discoveryDown: [self::MAIN])->refreshOidcTokens('main-refresh', 'keycloak'));
+    }
+
+    /**
+     * @return list<array{method: string, url: string, body: array<string, string>}>
+     */
+    private function posts(): array
+    {
+        return array_values(array_filter($this->sent, static fn (array $sent): bool => 'POST' === $sent['method']));
+    }
+
+    /**
+     * @param list<string> $discoveryDown issuers whose discovery document answers 503
+     */
+    private function service(int $tokenStatus = 200, bool $tokenUnreachable = false, array $discoveryDown = []): OidcTokenService
     {
         $this->sent = [];
         $this->validated = [];
 
-        $http = new MockHttpClient(function (string $method, string $url, array $options): ResponseInterface {
+        $http = new MockHttpClient(function (string $method, string $url, array $options) use ($tokenStatus, $tokenUnreachable, $discoveryDown): ResponseInterface {
             $body = [];
             parse_str(is_string($options['body'] ?? null) ? $options['body'] : '', $body);
             $this->sent[] = ['method' => $method, 'url' => $url, 'body' => array_map('strval', $body)];
 
             foreach ([self::MAIN, self::ACME] as $issuer) {
                 if ($url === $issuer.'/.well-known/openid-configuration') {
+                    if (in_array($issuer, $discoveryDown, true)) {
+                        return new MockResponse('', ['http_code' => 503]);
+                    }
+
                     return new MockResponse((string) json_encode([
                         'issuer' => $issuer,
                         'token_endpoint' => $issuer.'/token',
@@ -114,7 +227,11 @@ final class OidcProviderTokensTest extends TestCase
                 }
             }
 
-            return new MockResponse((string) json_encode(['access_token' => 'new', 'expires_in' => 300]));
+            if ($tokenUnreachable) {
+                return new MockResponse('', ['error' => 'Connection refused']);
+            }
+
+            return new MockResponse((string) json_encode(['access_token' => 'new', 'expires_in' => 300]), ['http_code' => $tokenStatus]);
         });
 
         $validator = $this->createStub(JwtValidator::class);

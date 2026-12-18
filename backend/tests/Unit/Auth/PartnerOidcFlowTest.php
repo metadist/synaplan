@@ -151,6 +151,26 @@ final class PartnerOidcFlowTest extends TestCase
         self::assertSame('acme-refresh', $cookies[OidcTokenService::OIDC_REFRESH_COOKIE] ?? null);
     }
 
+    /**
+     * An install without `OIDC_DISCOVERY_URL` (password and social sign-in
+     * only) takes partners as well: nothing in a partner's sign-in asks for
+     * the main provider.
+     */
+    public function testAPartnerSignsInOnAnInstallWithoutAMainProvider(): void
+    {
+        $this->partnerAccounts->expects(self::once())->method('signIn')->willReturn($this->partnerAccount(53));
+
+        $response = $this->finish($this->controller(withMain: false), 'acme', 'acme');
+
+        self::assertSame(self::FRONTEND_URL.'/auth/callback?success=true&provider=partner%2Facme', $this->location($response));
+        $cookies = $this->cookies($response);
+        self::assertSame('partner/acme', $cookies[OidcTokenService::OIDC_PROVIDER_COOKIE] ?? null);
+        self::assertSame('acme-refresh', $cookies[OidcTokenService::OIDC_REFRESH_COOKIE] ?? null);
+        foreach ($this->sent as $sent) {
+            self::assertStringStartsWith(self::ACME, $sent['url'], 'Only the partner is asked.');
+        }
+    }
+
     public function testAStateIssuedForOnePartnerIsRefusedOnAnothersCallback(): void
     {
         $this->partnerAccounts->expects(self::never())->method('signIn');
@@ -302,9 +322,9 @@ final class PartnerOidcFlowTest extends TestCase
     /**
      * @param array<string, string> $signedBy the issuer whose keys signed each partner's token (default: its own)
      */
-    private function controller(array $signedBy = [], string $audience = 'synaplan', ?OidcAuthorizeParams $mainParams = null, bool $quietOn = false): PartnerOidcController
+    private function controller(array $signedBy = [], string $audience = 'synaplan', ?OidcAuthorizeParams $mainParams = null, bool $quietOn = false, bool $withMain = true): PartnerOidcController
     {
-        $providers = $this->providers($quietOn);
+        $providers = $this->providers($quietOn, $withMain);
         $http = $this->identityProviders();
         $validator = $this->createStub(JwtValidator::class);
         $validator->method('validateToken')->willReturnCallback(
@@ -356,10 +376,10 @@ final class PartnerOidcFlowTest extends TestCase
         return new OidcAuthorizeParams(OidcAccessPolicyFixture::with(orgCode: 'org-main'), 'main-api');
     }
 
-    private function providers(bool $quietOn = false): OidcProviders
+    private function providers(bool $quietOn = false, bool $withMain = true): OidcProviders
     {
         return OidcProvidersFixture::withPartners(
-            self::MAIN,
+            $withMain ? self::MAIN : '',
             OidcProvider::partner('acme', 'ACME', self::ACME, 'synaplan', 'test-partner-acme-secret'),
             OidcProvider::partner('beta', 'Beta', self::BETA, 'synaplan', 'test-partner-beta-secret'),
             OidcProvider::partner('quiet', 'Quiet', self::QUIET, 'synaplan', 'test-partner-quiet-secret', enabled: $quietOn),

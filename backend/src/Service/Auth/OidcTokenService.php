@@ -139,6 +139,28 @@ final class OidcTokenService
      */
     public function refreshOidcTokens(string $refreshToken, string $provider = 'keycloak'): ?array
     {
+        try {
+            return $this->refreshAtProvider($refreshToken, $provider);
+        } catch (OidcProviderUnavailableException) {
+            return null;
+        }
+    }
+
+    /**
+     * The refresh, telling a refusal from an outage. Null means the session
+     * is over: the provider refused the refresh token, or the provider is
+     * not configured or turned off.
+     *
+     * @return array<string, mixed>|null
+     *
+     * @throws OidcProviderUnavailableException when the provider gave no
+     *                                          answer: no discovery document,
+     *                                          a failed request, a 5xx, 408
+     *                                          or 429. The refresh token was
+     *                                          not refused and still stands.
+     */
+    public function refreshAtProvider(string $refreshToken, string $provider): ?array
+    {
         $oidc = $this->provider($provider);
         if (null === $oidc) {
             return null;
@@ -156,11 +178,15 @@ final class OidcTokenService
                 ],
             ]);
 
-            if (200 !== $response->getStatusCode()) {
+            $status = $response->getStatusCode();
+            if (200 !== $status) {
                 $this->logger->warning('OIDC token refresh failed', [
-                    'status' => $response->getStatusCode(),
+                    'status' => $status,
                     'provider' => $provider,
                 ]);
+                if (self::isNoAnswer($status)) {
+                    throw new OidcProviderUnavailableException(sprintf('The provider answered the refresh with status %d.', $status));
+                }
 
                 return null;
             }
@@ -185,14 +211,25 @@ final class OidcTokenService
                 // existing cookie in that case.
                 'id_token' => $data['id_token'] ?? null,
             ];
+        } catch (OidcProviderUnavailableException $unavailable) {
+            throw $unavailable;
         } catch (\Exception $e) {
             $this->logger->error('OIDC token refresh error', [
                 'error' => $e->getMessage(),
                 'provider' => $provider,
             ]);
 
-            return null;
+            throw new OidcProviderUnavailableException('The provider did not answer the refresh.', 0, $e);
         }
+    }
+
+    /**
+     * A status that says nothing about the refresh token: the provider is
+     * down or busy. Every other status but 200 is its refusal.
+     */
+    private static function isNoAnswer(int $status): bool
+    {
+        return $status >= 500 || 408 === $status || 429 === $status;
     }
 
     /**

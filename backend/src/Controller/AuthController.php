@@ -12,6 +12,7 @@ use App\Security\TimingDummyHash;
 use App\Service\Auth\ImpersonationService;
 use App\Service\Auth\NativeAuthHandoffService;
 use App\Service\Auth\OidcAccessDeniedException;
+use App\Service\Auth\OidcProviderUnavailableException;
 use App\Service\Auth\OidcTokenService;
 use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Auth\RegistrationConfig;
@@ -456,6 +457,7 @@ class AuthController extends AbstractController
     )]
     #[OA\Response(response: 401, description: 'Invalid or expired refresh token')]
     #[OA\Response(response: 403, description: 'Account suspended or banned')]
+    #[OA\Response(response: 503, description: 'A sign-in partner gave no answer to the refresh (code OIDC_PROVIDER_UNAVAILABLE). The session is unchanged; try again.')]
     public function refresh(Request $request): Response
     {
         // Check if this is an OIDC user (has OIDC refresh token cookie)
@@ -695,6 +697,22 @@ class AuthController extends AbstractController
     }
 
     /**
+     * A sign-in partner gave no answer to the refresh: an outage, not a
+     * refusal. No cookie is cleared and no token is spent, so the next try
+     * can succeed. The clients already read a 503 here as "try again".
+     */
+    private function oidcProviderUnavailable(string $provider): JsonResponse
+    {
+        $this->logger->warning('OIDC refresh postponed: the provider gave no answer', ['provider' => $provider]);
+
+        return new JsonResponse([
+            'error' => 'Sign-in provider unavailable',
+            'code' => OidcProviderUnavailableException::ERROR_CODE,
+            'message' => 'Your sign-in provider did not answer. Please try again in a moment.',
+        ], Response::HTTP_SERVICE_UNAVAILABLE, ['Retry-After' => '30']);
+    }
+
+    /**
      * Refresh OIDC tokens against identity provider (Keycloak).
      * If Keycloak rejects the refresh (user logged out), session is terminated.
      */
@@ -716,7 +734,15 @@ class AuthController extends AbstractController
             }
         }
 
-        $newTokens = $this->oidcTokenService->refreshOidcTokens($oidcRefreshToken, $provider);
+        try {
+            // A partner that gives no answer keeps its sessions. The main
+            // provider keeps its answer: installs with one provider rely on it.
+            $newTokens = str_starts_with($provider, OidcProvider::PARTNER_PREFIX)
+                ? $this->oidcTokenService->refreshAtProvider($oidcRefreshToken, $provider)
+                : $this->oidcTokenService->refreshOidcTokens($oidcRefreshToken, $provider);
+        } catch (OidcProviderUnavailableException) {
+            return $this->oidcProviderUnavailable($provider);
+        }
 
         if (!$newTokens) {
             return $this->oidcRefreshRejected($request, $provider);
