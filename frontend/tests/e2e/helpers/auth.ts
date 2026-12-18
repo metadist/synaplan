@@ -324,11 +324,15 @@ export async function deleteUser(
       return false
     }
 
+    // Cleanup deletes on purpose, so it confirms the account even when its
+    // sign-in manages it (an OIDC account answers 409 MANAGED_ACCOUNT
+    // without this header). A local account ignores the header.
     const deleteResponse = await request.delete(
       `${apiBaseUrl()}/api/v1/admin/users/${targetUser.id}`,
       {
         headers: {
           Cookie: cookieHeader,
+          'X-Synaplan-Confirm-Managed': String(targetUser.id),
         },
       }
     )
