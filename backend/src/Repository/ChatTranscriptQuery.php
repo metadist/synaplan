@@ -8,7 +8,7 @@ use App\Entity\Message;
 
 /**
  * The messages a chat shows: its history page by page, its count, and the
- * whole chat behind a share link. Hidden rows (the request behind "Continue
+ * whole chat behind a share link or a guest session. Hidden rows (the request behind "Continue
  * response") stay out of all of them.
  */
 final readonly class ChatTranscriptQuery
@@ -40,7 +40,7 @@ final readonly class ChatTranscriptQuery
     }
 
     /**
-     * The whole chat, oldest first, as a public share link shows it.
+     * The whole chat, oldest first, as a share link or a guest reload shows it.
      *
      * @return list<Message>
      */
@@ -53,6 +53,7 @@ final readonly class ChatTranscriptQuery
             ->setParameter('chatId', $chatId)
             ->setParameter('hidden', Message::STATUS_HIDDEN)
             ->orderBy('m.unixTimestamp', 'ASC')
+            ->addOrderBy('m.id', 'ASC')
             ->getQuery()
             ->getResult();
 
