@@ -133,6 +133,13 @@ export async function list(access: DavAccess, folder: string): Promise<DavEntry[
     .map(entryOf)
 }
 
+/** The content of a file, as the cloud holds it. */
+export async function read(access: DavAccess, path: string): Promise<Buffer> {
+  const response = await send(access, 'GET', join(access, path))
+  if (response.status !== 200) throw new Error(`GET ${path} answered ${response.status}`)
+  return Buffer.from(await response.arrayBuffer())
+}
+
 export async function ensureFolder(access: DavAccess, folder: string): Promise<void> {
   const response = await send(access, 'MKCOL', join(access, folder))
   // 405: the folder is already there.
