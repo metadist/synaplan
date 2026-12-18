@@ -401,8 +401,7 @@ import { useMediaJobsStore } from '@/stores/mediaJobs'
 import ChatMessageList from '@/components/chat/ChatMessageList.vue'
 import { useChatRunView } from '@/composables/useChatRunView'
 import ConversationFilesBar from '@/components/chat/ConversationFilesBar.vue'
-import { useConversationFiles } from '@/composables/useConversationFiles'
-import { useConversationFilePreview } from '@/composables/useConversationFilePreview'
+import { useChatFiles } from '@/composables/useChatFiles'
 import { useChatApprovals } from '@/composables/useChatApprovals'
 import { useMessageReport } from '@/composables/useMessageReport'
 import { useGuestStore } from '@/stores/guest'
@@ -426,7 +425,6 @@ import {
 } from '@/utils/processingTimeline'
 import { useNotification } from '@/composables/useNotification'
 import { useChatMemories } from '@/composables/useChatMemories'
-import { conversationFilesApi } from '@/services/api/conversationFilesApi'
 import { groupMessagesByDay, lookDeeperInput } from '@/utils/chatTurns'
 import { shouldShowSelfAwareEmptyHint } from '@/utils/emptyLandingActions'
 import { useChatSend } from '@/composables/useChatSend'
@@ -453,7 +451,6 @@ import ChatDropOverlay from '@/components/chat/ChatDropOverlay.vue'
 import ChatEmptyState from '@/components/chat/ChatEmptyState.vue'
 import ChatGuestError from '@/components/chat/ChatGuestError.vue'
 import { useEmptyLanding } from '@/composables/useEmptyLanding'
-import { useFileDrop } from '@/composables/useFileDrop'
 import ChatGateModals from '@/components/chat/ChatGateModals.vue'
 import { useChatGates } from '@/composables/useChatGates'
 import { hasPendingIapRedemption } from '@/services/nativeIap'
@@ -464,44 +461,23 @@ import { useDateFormat } from '@/composables/useDateFormat'
 
 const { t, locale } = useI18n()
 const router = useRouter()
-const { error: showErrorToast, success: showSuccessToast } = useNotification()
+const { error: showErrorToast } = useNotification()
 const { goToProviderSetup } = useFirstRunSetup()
 
 const chatContainer = ref<HTMLElement | null>(null)
 const chatInputRef = ref<InstanceType<typeof ChatInput> | null>(null)
-// Only a chat with a composer takes dropped files: a read-only shared chat
-// or the provider setup shows no overlay, so a drop is never silently lost.
-const fileDrop = useFileDrop(
-  (files) => chatInputRef.value?.uploadFiles(files),
-  () => chatInputRef.value !== null
-)
-const { files: conversationFiles, dismiss: dismissConversationFile } = useConversationFiles()
 const {
+  drop: fileDrop,
+  files: conversationFiles,
+  remove: removeConversationFile,
   conversationPreview,
   previewConversationFile,
   downloadConversationPreview,
   attachConversationFile,
   attachOpenPreview,
   reattachMessageFile,
-} = useConversationFilePreview(() => chatInputRef.value)
+} = useChatFiles(() => chatInputRef.value)
 const ChatFilePreview = defineAsyncComponent(() => import('@/components/chat/ChatFilePreview.vue'))
-
-// Take a file out of this chat. The list and the count update immediately:
-// the file stays in the user's files, so there is nothing to confirm.
-const removeConversationFile = async (file: { id: number | null; name: string }) => {
-  const chatId = chatsStore.activeChatId
-  if (file.id === null || chatId == null) {
-    return
-  }
-  const undo = dismissConversationFile(file.id)
-  try {
-    await conversationFilesApi.detachConversationFile(chatId, file.id)
-    showSuccessToast(t('chat.conversationFiles.deleted', { name: file.name }))
-  } catch {
-    undo()
-    showErrorToast(t('chat.conversationFiles.deleteFailed', { name: file.name }))
-  }
-}
 const quoting = useMessageQuoting(chatContainer)
 const {
   showJumpToBottom,
