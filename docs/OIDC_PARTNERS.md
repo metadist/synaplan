@@ -257,12 +257,15 @@ refuses a new one.
 document names an address it may not use`, with the field). Requests to a
   partner follow no redirects, the key download included. A request to
   another host than the issuer's goes to the public address checked just
-  before it, so a DNS answer cannot move it into the network; a host that
-  now resolves to a private address is refused (`OIDC partner request
-refused: its address no longer reaches a public host`). A host with no DNS
-  answer at that moment is an outage, as above: the request waits and no
-  session ends. The check runs only when a request is sent, so cached
-  signing keys need no lookup.
+  before it, so a DNS answer cannot move it into the network. Behind an
+  outbound proxy (`EGRESS_PROXY`, `HTTPS_PROXY` or the egress gateway) the
+  proxy gets that address too (`CONNECT <ip>:443`, or a one-request gateway
+  grant), in every egress mode, because the proxy would look the name up
+  again. A host that now resolves to a private address is refused
+  (`OIDC partner request refused: its address no longer reaches a public host`).
+  A host with no DNS answer at that moment is an outage, as above: the
+  request waits and no session ends. The check runs only when a request is
+  sent, so cached signing keys need no lookup.
 - A failed partner sign-in sends the callback page `error_code=oidc_auth_failed`,
   which it shows in the person's language. The main provider's answer is
   unchanged.
@@ -347,7 +350,9 @@ env:
   install with `oidc.enabled: false` takes partners too.
 - Where the outbound traffic guard runs in `enforce` mode
   (`CONFIG_EGRESS_MODE`), list each partner's host in `CONFIG_EGRESS_ALLOW`,
-  as for the main provider's host.
+  as for the main provider's host, and the hosts of its token and key
+  addresses where they differ. The pinned address does not replace the
+  allowlist.
 
 ## Troubleshooting
 
@@ -361,6 +366,7 @@ env:
 | `OIDC partner refused: its discovery document names an address it may not use`             | The `field` names the address. The partner's document must name `https` addresses on its issuer's host or on a public host, and must name `authorization_endpoint`, `token_endpoint` and `jwks_uri`. Ask the partner to fix its configuration; no setting here allows it.                                                           |
 | `OIDC partner request refused: its address no longer reaches a public host`                | A token, key, userinfo or revocation address on another host than the issuer's now resolves to a private, loopback or reserved address. Check the partner's DNS; no setting here allows it.                                                                                                                                         |
 | `OIDC partner request postponed: its address has no DNS answer`                            | A token, key, userinfo or revocation address on another host than the issuer's has no DNS answer. Nobody is signed out; the refresh answers `503` until the name resolves again. Check the backend's DNS and the partner's records.                                                                                                 |
+| A partner's token or key address on another host than its issuer fails behind a proxy      | Synaplan sends the proxy `CONNECT <ip>:443` to the address it checked, not the host name. Allow `CONNECT` to IP addresses on the proxy for those hosts, as the typed URL features need too ([EGRESS.md](EGRESS.md)). Partners that serve them from the issuer's host are not affected.                                              |
 | The refresh answers `503` with `OIDC_PROVIDER_UNAVAILABLE`                                 | The partner gave no answer (`OIDC refresh postponed: the provider gave no answer` in the log; `JWT validation postponed: the signing keys could not be read` when only its keys failed). Nobody is signed out. Check that the backend reaches the partner's discovery, token and key addresses; the sessions continue when it does. |
 | A person who signed out at the partner is still signed in to Synaplan                      | The entry asks for `offline_access`, and the partner's offline token outlives the sign-out. Remove `offline_access` from `scopes` where the partner allows it (Keycloak does), and restart. See "Sessions".                                                                                                                         |
 | `OIDC callback refused: the authorization response names another issuer`                   | The answer came from another issuer than the partner's, or without the `iss` the partner's document promises. Check that the login link and the partner's discovery document belong to the same issuer, and that no other provider redirects to this callback.                                                                      |

@@ -43,6 +43,8 @@ Instead, every user-supplied URL is validated by `SsrfGuard`:
 - Private, loopback, link-local (`169.254.0.0/16`), and non-globally-routable IP ranges are rejected.
 - To prevent DNS rebinding between the check and the connection—even behind an outbound HTTP proxy that would normally re-resolve the hostname—Synaplan pins the connection to the validated IP address (`CURLOPT_CONNECT_TO`, or a one-request IP grant when the optional egress gateway is active).
 
+The token, key, userinfo and revocation addresses of an OIDC sign-in partner on another host than its issuer ([OIDC_PARTNERS.md](OIDC_PARTNERS.md)) are not typed, but `SsrfGuard` checks them the same way. They are pinned to the checked address behind a proxy in every mode, `off` included, and they follow no redirects. Unlike a typed URL they do not pass the allowlist: in `enforce` mode their host must be listed in `EGRESS.ALLOW`.
+
 ---
 
 ## 4. The Optional Egress Gateway (`docker-compose.egress.yml`)
@@ -61,7 +63,7 @@ How the gateway works:
 - When `EGRESS_GATEWAY=1` is set, PHP attaches a single-use grant header (`CURLOPT_PROXYHEADER`) for user-typed URLs; the gateway dials the pinned IP and deletes the grant immediately without logging the grant ID.
 - Publishes the allowlist to Redis on container boot and refreshes it on each command and request (24-hour TTL). `REDIS_KEY_PREFIX` must match `RedisService` (`synaplan:{APP_ENV}:`; `synaplan:dev:` in the dev overlay).
 - **Secure compute runs** do not inherit `HTTP_PROXY`: their internal pin-proxy dials approved addresses directly, or forwards `CONNECT <pinned ip>` to the egress gateway using `EGRESS_UPSTREAM` and `EGRESS_UPSTREAM_TOKEN` (`EGRESS_COMPUTE_TOKEN` on the gateway).
-- **Enterprise upstream proxy chaining:** When chained to a corporate proxy via `UPSTREAM_PROXY`, the gateway sends `CONNECT <pinned ip>:<port>`. If the corporate proxy refuses IP-literal `CONNECT` requests, user-typed URL features will fail with `reason=upstream_refused` (logging host and port only); allow IP literals on that tunnel or disable typed-URL features.
+- **Enterprise upstream proxy chaining:** When chained to a corporate proxy via `UPSTREAM_PROXY`, the gateway sends `CONNECT <pinned ip>:<port>`. If the corporate proxy refuses IP-literal `CONNECT` requests, user-typed URL features and OIDC partner addresses on another host than the issuer's will fail with `reason=upstream_refused` (logging host and port only); allow IP literals on that tunnel or disable typed-URL features.
 
 ---
 

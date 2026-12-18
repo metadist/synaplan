@@ -14,11 +14,12 @@ use Symfony\Contracts\HttpClient\ResponseStreamInterface;
 
 /**
  * The one outbound HTTP client. In `off` mode it is a pass-through, so a
- * request is unchanged unless `EGRESS_PROXY` is set. In `report` and
- * `enforce` it checks the first hop before a socket opens, returns without
- * waiting for headers, and follows redirects only when the response is read.
- * A typed URL behind a proxy is pinned to an address the guard already
- * accepted. Without that pin the hostname is not sent.
+ * request is unchanged unless `EGRESS_PROXY` is set or the caller pinned it
+ * ({@see EgressCall::pinned()}). In `report` and `enforce` it checks the
+ * first hop before a socket opens, returns without waiting for headers, and
+ * follows redirects only when the response is read. A typed URL behind a
+ * proxy is pinned to an address the guard already accepted, and so is a
+ * pinned request in every mode. Without that pin the hostname is not sent.
  */
 #[AsDecorator(decorates: 'http_client')]
 final class EgressHttpClient implements HttpClientInterface
@@ -48,7 +49,9 @@ final class EgressHttpClient implements HttpClientInterface
         $url = $this->absoluteUrl($url, $options);
         $options = $this->applyProxy($options);
         if (EgressMode::Off === $this->config->mode() && !$this->config->gateway()) {
-            return $this->inner->request($method, $url, $options);
+            // A proxy resolves the host again, past the caller's `resolve`
+            // pin, so a pinned request is pinned through it here too.
+            return $this->inner->request($method, $url, EgressCall::isPinned($options) ? $this->prepare($url, $options) : $options);
         }
 
         $this->guardHop($url, $options);
@@ -215,13 +218,13 @@ final class EgressHttpClient implements HttpClientInterface
      */
     private function prepare(string $url, array $options): array
     {
-        $typed = EgressCall::isTyped($options);
+        $pinned = EgressCall::isTyped($options) || EgressCall::isPinned($options);
         $options['max_redirects'] = 0;
         if ($this->config->gateway()) {
             $this->directory?->publish($this->policy->publishedRules());
             $options = $this->forceProxyTunnel($options);
         }
-        if ($typed) {
+        if ($pinned) {
             $options = $this->pinThroughProxy($url, $options);
         }
 
@@ -339,6 +342,9 @@ final class EgressHttpClient implements HttpClientInterface
      */
     private function redirectLimit(array $options): int
     {
+        if (EgressCall::isPinned($options)) {
+            return 0;
+        }
         if (!isset($options['max_redirects'])) {
             return self::DEFAULT_REDIRECTS;
         }

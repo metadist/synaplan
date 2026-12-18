@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Auth\Provider;
 
 use App\Service\Auth\OidcProviderUnavailableException;
+use App\Service\Egress\EgressCall;
 use App\Service\Security\BlockedAddressException;
 use App\Service\Security\SsrfGuard;
 use Psr\Log\LoggerInterface;
@@ -110,8 +111,11 @@ final class OidcDiscovery
      * The main provider's requests stay as they were. A partner's follow no
      * redirects. One to another host than the partner's issuer goes to the
      * public address this check resolves now, so a DNS answer cannot move it
-     * into the network after the document was read. The issuer's own host is
-     * the operator's choice and is not pinned.
+     * into the network after the document was read. It is marked pinned
+     * ({@see EgressCall::pinned()}), so the egress client keeps that address
+     * behind a proxy too, where the proxy would resolve the host again; the
+     * egress allowlist still decides the host. The issuer's own host is the
+     * operator's choice and is not pinned.
      *
      * A name without any answer right now is an outage, not a refusal: the
      * partner named a public host, and the next lookup may find it again.
@@ -138,7 +142,7 @@ final class OidcDiscovery
                 throw new BlockedAddressException();
             }
 
-            return [...self::NO_REDIRECTS, ...$this->ssrfGuard->pinnedResolveOption($url)];
+            return EgressCall::pinned([...self::NO_REDIRECTS, ...$this->ssrfGuard->pinnedResolveOption($url)]);
         } catch (BlockedAddressException) {
             if ($this->hasNoAnswer($url)) {
                 $this->logger->warning('OIDC partner request postponed: its address has no DNS answer', [

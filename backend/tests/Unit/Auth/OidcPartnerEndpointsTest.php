@@ -4,10 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Auth;
 
+use App\AI\Catalog\ProviderCatalog;
 use App\Service\Auth\OidcProviderUnavailableException;
 use App\Service\Auth\Provider\OidcDiscovery;
 use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Auth\Provider\OidcProviders;
+use App\Service\Egress\EgressCall;
+use App\Service\Egress\EgressConfig;
+use App\Service\Egress\EgressHttpClient;
+use App\Service\Egress\EgressMetrics;
+use App\Service\Egress\EgressMode;
+use App\Service\Egress\EgressPolicy;
+use App\Service\Egress\EgressTypedUrlGuard;
 use App\Service\Security\HostResolver;
 use App\Service\Security\SsrfGuard;
 use App\Tests\Support\OidcProvidersFixture;
@@ -128,6 +136,42 @@ final class OidcPartnerEndpointsTest extends TestCase
 
         self::assertSame(0, $options['max_redirects'] ?? null);
         self::assertSame('93.184.215.14', $options['resolve'][self::PUBLIC_HOST] ?? null, 'A later DNS answer cannot move the request into the network.');
+        self::assertTrue(EgressCall::isPinned($options), 'The egress client keeps the pin behind a proxy.');
+        self::assertFalse(EgressCall::isTyped($options), 'The egress allowlist still decides the host.');
+    }
+
+    public function testBehindAProxyARequestToAnotherHostStillGoesToTheAddressCheckedNow(): void
+    {
+        $url = 'https://'.self::PUBLIC_HOST.'/certs';
+        $connectTo = null;
+        $transport = new MockHttpClient(function (string $method, string $requested, array $options) use (&$connectTo): MockResponse {
+            $connectTo = $options['extra']['curl'][\CURLOPT_CONNECT_TO] ?? null;
+
+            return new MockResponse('{"keys":[]}');
+        });
+        $guard = new class implements EgressTypedUrlGuard {
+            public function allows(string $url): bool
+            {
+                return false;
+            }
+
+            public function pins(string $host): array
+            {
+                return [];
+            }
+        };
+        EgressConfig::setModeOverride(EgressMode::Off);
+        putenv('EGRESS_PROXY=http://127.0.0.1:9');
+        try {
+            $config = new EgressConfig();
+            $egress = new EgressHttpClient($transport, new EgressPolicy($config, $guard, ProviderCatalog::builtIn()), $config, $guard, new EgressMetrics());
+            $egress->request('GET', $url, $this->discovery([])->requestOptions($this->acme(), $url))->getStatusCode();
+        } finally {
+            putenv('EGRESS_PROXY');
+            EgressConfig::setModeOverride(null);
+        }
+
+        self::assertSame([self::PUBLIC_HOST.':443:93.184.215.14:443'], $connectTo, 'The proxy is sent to the checked address, not asked to resolve the name.');
     }
 
     public function testARequestToAnotherHostThatNowResolvesIntoTheNetworkIsRefused(): void
