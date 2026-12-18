@@ -290,68 +290,12 @@
       <ChatMemoryPill :visible="memories.pillVisible" :message="memories.pillMessage" />
     </div>
 
-    <ChatGateModals :gates="gates" />
-
-    <!-- Memory Suggestion Toasts -->
-    <MemoryToast
-      :memories="memories.suggestions"
-      @dismiss="memories.dismiss"
-      @discard="memories.discard"
-      @edit="memories.edit"
-    />
-
-    <FalsePositiveModal
-      :is-open="answerFeedback.open"
-      :segments="answerFeedback.segments"
-      :full-text="answerFeedback.fullText"
-      :user-message="answerFeedback.userMessage"
-      :is-submitting="answerFeedback.submitting"
-      :is-preview-loading="answerFeedback.previewLoading"
-      :step="answerFeedback.step"
-      :classification="answerFeedback.classification"
-      :summary-options="answerFeedback.summaryOptions"
-      :correction-options="answerFeedback.correctionOptions"
-      @close="answerFeedback.close"
-      @preview="answerFeedback.preview"
-      @save="answerFeedback.save"
-      @back="answerFeedback.back"
-      @regenerate="answerFeedback.regenerate"
-    />
-
-    <ReportContentModal
-      :is-open="messageReport.open"
-      :is-submitting="messageReport.submitting"
-      :kind="sharedConversationAccess ? 'shared_content' : 'ai_output'"
-      @close="messageReport.close"
-      @submit="messageReport.submit"
-    />
-
-    <ContradictionModal
-      :is-open="answerFeedback.contradictionOpen"
-      :contradictions="answerFeedback.contradictions"
-      :new-statement-summary="answerFeedback.pending?.summary ?? ''"
-      :new-statement-correction="answerFeedback.pending?.correction ?? ''"
-      :classification="answerFeedback.pending?.classification ?? 'feedback'"
-      :is-submitting="answerFeedback.submitting"
-      @close="answerFeedback.closeContradiction"
-      @resolve="answerFeedback.resolveContradiction"
-    />
-
-    <!-- Memory Edit Dialog (opens in-place, stays in chat) -->
-    <MemoryFormDialog
-      :is-open="memories.editDialogOpen"
-      :memory="memories.editingMemory"
-      :available-categories="memories.categories"
-      @close="memories.closeEdit"
-      @save="memories.saveEdit"
-      @save-multiple="memories.saveEasy"
-    />
-
-    <MemoryDeleteDialog
-      :is-open="memories.deleteDialogOpen"
-      :memory="memories.deleting"
-      @close="memories.keep"
-      @confirm="memories.remove"
+    <ChatDialogs
+      :gates="gates"
+      :memories="memories"
+      :feedback="answerFeedback"
+      :report="messageReport"
+      :report-kind="sharedConversationAccess ? 'shared_content' : 'ai_output'"
     />
   </MainLayout>
 </template>
@@ -416,16 +360,10 @@ import { useChatSwitch } from '@/composables/useChatSwitch'
 import { useSharedConversation } from '@/composables/useSharedConversation'
 import { useChatWindowEvents } from '@/composables/useChatWindowEvents'
 import { paintStreamedAnswer } from '@/services/chat/stream/streamedAnswer'
-import MemoryToast from '@/components/MemoryToast.vue'
-import FalsePositiveModal from '@/components/feedback/FalsePositiveModal.vue'
-import ReportContentModal from '@/components/feedback/ReportContentModal.vue'
-import ContradictionModal from '@/components/feedback/ContradictionModal.vue'
 import { useAnswerFeedback } from '@/composables/useAnswerFeedback'
 import { stopSessionAudio, useStreamSession } from '@/composables/useStreamSession'
 import { useChatStreamTurn } from '@/composables/useChatStreamTurn'
 import { useChatTurnControls } from '@/composables/useChatTurnControls'
-import MemoryFormDialog from '@/components/MemoryFormDialog.vue'
-import MemoryDeleteDialog from '@/components/memories/MemoryDeleteDialog.vue'
 import PromoTipBanner from '@/components/PromoTipBanner.vue'
 import ChatComposerBanner from '@/components/chat/ChatComposerBanner.vue'
 import ChatMemoryPill from '@/components/chat/ChatMemoryPill.vue'
@@ -433,7 +371,7 @@ import ChatDropOverlay from '@/components/chat/ChatDropOverlay.vue'
 import ChatEmptyState from '@/components/chat/ChatEmptyState.vue'
 import ChatGuestError from '@/components/chat/ChatGuestError.vue'
 import { useEmptyLanding } from '@/composables/useEmptyLanding'
-import ChatGateModals from '@/components/chat/ChatGateModals.vue'
+import ChatDialogs from '@/components/chat/ChatDialogs.vue'
 import { useChatGates } from '@/composables/useChatGates'
 import { hasPendingIapRedemption } from '@/services/nativeIap'
 import { useNativeShortcuts } from '@/composables/useNativeShortcuts'
