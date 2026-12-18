@@ -300,7 +300,7 @@ final class OidcTokenService
                 jwksUri: $discovery['jwks_uri'],
                 expectedIssuer: $discovery['issuer'],
                 expectedAudience: $oidc->client->audience,
-                requestOptions: $this->discovery->requestOptions($oidc, $discovery['jwks_uri']),
+                requestOptions: fn (): array => $this->discovery->requestOptions($oidc, $discovery['jwks_uri']),
             );
 
             if (!$claims) {
@@ -405,7 +405,7 @@ final class OidcTokenService
                 jwksUri: $discovery['jwks_uri'],
                 expectedIssuer: $discovery['issuer'],
                 expectedAudience: $expectedAudience,
-                requestOptions: $this->discovery->requestOptions($oidc, $discovery['jwks_uri']),
+                requestOptions: fn (): array => $this->discovery->requestOptions($oidc, $discovery['jwks_uri']),
             );
 
             if (!$claims) {

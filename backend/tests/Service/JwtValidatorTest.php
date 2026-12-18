@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Service;
 
 use App\Service\Auth\JwtValidator;
+use App\Service\Auth\OidcProviderUnavailableException;
 use PHPUnit\Framework\Constraint\IsType;
 use PHPUnit\Framework\NativeType;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
@@ -167,5 +171,67 @@ class JwtValidatorTest extends TestCase
 
         $this->assertArrayNotHasKey('hint', $context);
         $this->assertSame('synaplan-app', $context['expected']);
+    }
+
+    public function testTheKeyDownloadOptionsAreAskedForOnlyWhenTheKeysAreNotCached(): void
+    {
+        $sent = [];
+        $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$sent): MockResponse {
+            $sent[] = $options['max_redirects'] ?? null;
+
+            return new MockResponse((string) json_encode(['keys' => [[
+                'kty' => 'RSA',
+                'use' => 'sig',
+                'kid' => 'test-key',
+                'n' => 'xGOr-H7A-PWx8WqR7eRZYxH0O8sJkIXvXvw6O8r_HtFRiNw',
+                'e' => 'AQAB',
+            ]]]));
+        });
+        $asked = 0;
+        $options = static function () use (&$asked): array {
+            ++$asked;
+
+            return ['max_redirects' => 0];
+        };
+        $validator = new JwtValidator($http, new ArrayAdapter(), new NullLogger());
+
+        $validator->validateToken(self::unsignedJwt(), 'https://keys.example.test/certs', 'https://issuer.example.test', null, $options);
+        $validator->validateToken(self::unsignedJwt(), 'https://keys.example.test/certs', 'https://issuer.example.test', null, $options);
+
+        self::assertSame(1, $asked, 'Cached keys need no address check and no lookup.');
+        self::assertSame([0], $sent);
+    }
+
+    public function testKeysThatGetNoAnswerAreAnOutageNotAnInvalidToken(): void
+    {
+        $validator = new JwtValidator(new MockHttpClient(new MockResponse('', ['http_code' => 503])), new ArrayAdapter(), new NullLogger());
+
+        $this->expectException(OidcProviderUnavailableException::class);
+        $validator->validateToken(self::unsignedJwt(), 'https://keys.example.test/certs', 'https://issuer.example.test');
+    }
+
+    public function testAnAddressWithoutADnsAnswerIsAnOutageToo(): void
+    {
+        $validator = new JwtValidator(new MockHttpClient(), new ArrayAdapter(), new NullLogger());
+        $noAnswer = static fn (): array => throw new OidcProviderUnavailableException('The partner\'s address has no DNS answer right now.');
+
+        $this->expectException(OidcProviderUnavailableException::class);
+        $validator->validateToken(self::unsignedJwt(), 'https://keys.example.test/certs', 'https://issuer.example.test', null, $noAnswer);
+    }
+
+    public function testAnAddressThatMayNotBeCalledIsAnInvalidToken(): void
+    {
+        $validator = new JwtValidator(new MockHttpClient(), new ArrayAdapter(), new NullLogger());
+        $refused = static fn (): array => throw new \UnexpectedValueException('The partner\'s address no longer reaches a public host.');
+
+        self::assertNull($validator->validateToken(self::unsignedJwt(), 'https://keys.example.test/certs', 'https://issuer.example.test', null, $refused));
+    }
+
+    /** A token in JWS form; its signature never verifies. */
+    private static function unsignedJwt(): string
+    {
+        $part = static fn (string $json): string => rtrim(strtr(base64_encode($json), '+/', '-_'), '=');
+
+        return $part('{"alg":"RS256","typ":"JWT","kid":"test-key"}').'.'.$part('{"sub":"s"}').'.'.$part('not-a-signature');
     }
 }

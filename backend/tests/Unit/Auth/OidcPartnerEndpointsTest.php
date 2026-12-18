@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Auth;
 
+use App\Service\Auth\OidcProviderUnavailableException;
 use App\Service\Auth\Provider\OidcDiscovery;
 use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Auth\Provider\OidcProviders;
@@ -140,6 +141,19 @@ final class OidcPartnerEndpointsTest extends TestCase
         }
 
         self::assertTrue($log->hasErrorThatContains('no longer reaches a public host'));
+    }
+
+    public function testARequestToAnotherHostWithoutADnsAnswerIsAnOutage(): void
+    {
+        $log = new TestHandler();
+
+        try {
+            $this->discovery([], $log)->requestOptions($this->acme(), 'https://gone.acme-cdn.example/certs');
+            self::fail('The request was allowed.');
+        } catch (OidcProviderUnavailableException) {
+        }
+
+        self::assertTrue($log->hasWarningThatContains('its address has no DNS answer'), 'The session waits; nothing is refused.');
     }
 
     public function testTheMainProvidersRequestsKeepTheirOptions(): void

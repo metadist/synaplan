@@ -270,9 +270,9 @@ final class OidcProviderTokensTest extends TestCase
         });
 
         $validator = $this->createStub(JwtValidator::class);
-        $validator->method('validateToken')->willReturnCallback(function (string $token, string $jwksUri, string $expectedIssuer, ?string $expectedAudience = null, array $requestOptions = []) use ($keysDown): ?array {
+        $validator->method('validateToken')->willReturnCallback(function (string $token, string $jwksUri, string $expectedIssuer, ?string $expectedAudience = null, ?\Closure $requestOptions = null) use ($keysDown): ?array {
             $this->validated[] = ['jwksUri' => $jwksUri, 'expectedIssuer' => $expectedIssuer, 'expectedAudience' => $expectedAudience];
-            $this->keyOptions[] = $requestOptions;
+            $this->keyOptions[] = null === $requestOptions ? [] : $requestOptions();
             if ($keysDown) {
                 throw new OidcProviderUnavailableException('The signing keys could not be fetched.');
             }

@@ -56,15 +56,17 @@ final readonly class JwtValidator
     /**
      * Validate JWT token from OIDC provider.
      *
-     * @param array<string, mixed> $requestOptions HTTP client options for the key download (a sign-in
-     *                                             partner's: no redirects, a pinned address)
+     * @param (\Closure(): array<string, mixed>)|null $requestOptions HTTP client options for the key
+     *                                                                download (a sign-in partner's: no redirects,
+     *                                                                a pinned address), asked for only when the
+     *                                                                keys are not cached
      *
      * @return array<string, mixed>|null Token claims if valid, null otherwise
      *
      * @throws OidcProviderUnavailableException when the keys are not cached and the provider gives
      *                                          no answer: that says nothing about the token
      */
-    public function validateToken(string $token, string $jwksUri, string $expectedIssuer, ?string $expectedAudience = null, array $requestOptions = []): ?array
+    public function validateToken(string $token, string $jwksUri, string $expectedIssuer, ?string $expectedAudience = null, ?\Closure $requestOptions = null): ?array
     {
         try {
             // 1. Parse JWT
@@ -121,12 +123,12 @@ final readonly class JwtValidator
     /**
      * Fetch and cache JWKS from OIDC provider.
      *
-     * @param array<string, mixed> $requestOptions
+     * @param (\Closure(): array<string, mixed>)|null $requestOptions
      *
      * @throws OidcProviderUnavailableException when the request does not get through, or the
      *                                          provider answers with a 5xx, 408 or 429
      */
-    private function getJwkSet(string $jwksUri, array $requestOptions): JWKSet
+    private function getJwkSet(string $jwksUri, ?\Closure $requestOptions): JWKSet
     {
         return $this->cache->get(
             'oidc_jwks_'.md5($jwksUri),
@@ -136,8 +138,9 @@ final readonly class JwtValidator
 
                 $this->logger->debug('Fetching JWKS', ['uri' => $jwksUri]);
 
+                $options = null === $requestOptions ? [] : $requestOptions();
                 try {
-                    $jwksData = $this->httpClient->request('GET', $jwksUri, $requestOptions)->toArray();
+                    $jwksData = $this->httpClient->request('GET', $jwksUri, $options)->toArray();
                 } catch (TransportExceptionInterface $e) {
                     throw new OidcProviderUnavailableException('The signing keys could not be fetched.', 0, $e);
                 } catch (HttpExceptionInterface $e) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Auth\Provider;
 
+use App\Service\Auth\OidcProviderUnavailableException;
 use App\Service\Security\BlockedAddressException;
 use App\Service\Security\SsrfGuard;
 use Psr\Log\LoggerInterface;
@@ -112,9 +113,13 @@ final class OidcDiscovery
      * into the network after the document was read. The issuer's own host is
      * the operator's choice and is not pinned.
      *
+     * A name without any answer right now is an outage, not a refusal: the
+     * partner named a public host, and the next lookup may find it again.
+     *
      * @return array<string, mixed>
      *
-     * @throws \UnexpectedValueException when the address no longer reaches a public host
+     * @throws OidcProviderUnavailableException when the other host's name has no answer right now
+     * @throws \UnexpectedValueException        when the address now reaches a private, loopback or reserved host
      */
     public function requestOptions(OidcProvider $provider, string $url): array
     {
@@ -135,11 +140,26 @@ final class OidcDiscovery
 
             return [...self::NO_REDIRECTS, ...$this->ssrfGuard->pinnedResolveOption($url)];
         } catch (BlockedAddressException) {
+            if ($this->hasNoAnswer($url)) {
+                $this->logger->warning('OIDC partner request postponed: its address has no DNS answer', [
+                    'provider' => $provider->key,
+                ]);
+                throw new OidcProviderUnavailableException('The partner\'s address has no DNS answer right now.');
+            }
+
             $this->logger->error('OIDC partner request refused: its address no longer reaches a public host', [
                 'provider' => $provider->key,
             ]);
             throw new \UnexpectedValueException('The partner\'s address no longer reaches a public host.');
         }
+    }
+
+    /** A host name that resolves to nothing at all; a literal IP always has its answer. */
+    private function hasNoAnswer(string $url): bool
+    {
+        $host = trim((string) parse_url($url, \PHP_URL_HOST), '[]');
+
+        return '' !== $host && false === filter_var($host, \FILTER_VALIDATE_IP) && [] === $this->ssrfGuard->resolvedIps($host);
     }
 
     /**
