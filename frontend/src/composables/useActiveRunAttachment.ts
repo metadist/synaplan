@@ -101,6 +101,9 @@ export function useActiveRunAttachment(options: ActiveRunAttachmentOptions) {
     options.finishLocally()
     if (!options.isGuest() && !incognito.active && runId && chatId) {
       chats.watchDetachedRun(chatId, runId)
+      // The quiet watch owns that chat's mark from here; a later Stop or turn
+      // end in another chat must not clear it under a run that still answers.
+      generatingChatId = null
     }
   }
 
@@ -111,28 +114,43 @@ export function useActiveRunAttachment(options: ActiveRunAttachmentOptions) {
    * itself instead of leaving the user on a bare prompt.
    */
   async function resumeIfAny(): Promise<void> {
-    const run = await takeReportedRun(options)
+    const reported = await takeReportedRun(options)
+    if (!reported) return
+    const { run, chatId } = reported
+
     // Already rendering this turn: the tab that started it never left, or a
     // silent in-progress poll re-reported the same run.
-    if (!run || attachedRunId === run.runId || options.isStreaming()) return
+    if (attachedRunId === run.runId || options.isStreaming()) return
 
     // A multitask turn is reported both as `inProgressTurn` (a provisional card
     // bubble) and as `activeRun`. The live re-attach renders it more
     // completely, so the provisional one leaves.
     history.removeMessage(IN_PROGRESS_TURN_ID)
 
-    // The turn's real track id: an invented one would leave Stop unable to
-    // flag the running turn.
-    const trackId = Number.parseInt(run.trackId, 10)
     attachedRunId = run.runId
-    await options.attach({
-      runId: run.runId,
-      partialText: run.partialText,
-      trackId: Number.isFinite(trackId) ? trackId : undefined,
-    })
+    // This view streams the turn again, so its end clears the chat's mark even
+    // when the replay does not repeat the run's start.
+    if (!options.isGuest()) generatingChatId = chatId
+    await options.attach(attachFor(run))
   }
 
   return { noteStarted, noteTerminal, noteStopped, forget, detach, resumeIfAny }
+}
+
+/** What the stream needs to follow a reported run. */
+function attachFor(run: ApiActiveRun): RunAttach {
+  // The turn's real track id: an invented one would leave Stop unable to flag
+  // the running turn.
+  const trackId = Number.parseInt(run.trackId, 10)
+  return {
+    runId: run.runId,
+    partialText: run.partialText,
+    trackId: Number.isFinite(trackId) ? trackId : undefined,
+  }
+}
+
+function reportedRun(isGuest: boolean): ApiActiveRun | null {
+  return isGuest ? useGuestStore().activeRun : useHistoryStore().activeRun
 }
 
 /**
@@ -143,22 +161,28 @@ export function useActiveRunAttachment(options: ActiveRunAttachmentOptions) {
  */
 async function takeReportedRun(
   options: Pick<ActiveRunAttachmentOptions, 'isGuest' | 'runChatId'>
-): Promise<ApiActiveRun | null> {
+): Promise<{ run: ApiActiveRun; chatId: number | null } | null> {
   const chats = useChatsStore()
   const history = useHistoryStore()
+  const chatRuns = useChatRunsStore()
   if (chats.activeChatId) {
     chats.stopDetachedRunWatch(chats.activeChatId)
   }
-  const run = options.isGuest() ? useGuestStore().activeRun : history.activeRun
+  const run = reportedRun(options.isGuest())
   if (!run) return null
 
   const chatId = options.runChatId()
-  const stored = new Set(chatId ? await useChatRunsStore().unfinishedAnswers(chatId) : [])
+  const stored = new Set(chatId ? await chatRuns.unfinishedAnswers(chatId) : [])
+  // That lookup waits on the network. A chat switched meanwhile shows another
+  // transcript, and this run's answer must not stream into it.
+  if (options.runChatId() !== chatId || reportedRun(options.isGuest())?.runId !== run.runId) {
+    return null
+  }
   if (run.replyMessageId != null) stored.add(run.replyMessageId)
   for (const message of history.messages.filter(
     (row) => row.backendMessageId != null && stored.has(row.backendMessageId)
   )) {
     history.removeMessage(message.id)
   }
-  return run
+  return { run, chatId }
 }

@@ -57,6 +57,7 @@ beforeEach(() => {
   history.messages = []
   guest.activeRun = null
   incognito.active = false
+  chatRuns.unfinishedAnswers.mockReset()
   chatRuns.unfinishedAnswers.mockResolvedValue([])
 })
 
@@ -146,6 +147,54 @@ describe('useActiveRunAttachment', () => {
     run.forget()
     await run.resumeIfAny()
     expect(options.attach).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves the mark to the quiet watch after detaching', () => {
+    const { run } = setup()
+    run.noteStarted('run-1')
+    run.detach()
+    chats.markChatGenerating.mockClear()
+    run.noteStopped()
+    run.noteTerminal({ status: 'error' } as never)
+    expect(chats.markChatGenerating).not.toHaveBeenCalled()
+  })
+
+  it('clears the mark when a re-attached run ends, and watches it on leaving', async () => {
+    history.activeRun = { runId: 'run-4', trackId: '1', partialText: '' }
+    const { run } = setup()
+    await run.resumeIfAny()
+    run.detach()
+    expect(chats.watchDetachedRun).toHaveBeenCalledWith(7, 'run-4')
+
+    const again = setup().run
+    await again.resumeIfAny()
+    again.noteTerminal({ status: 'complete' } as never)
+    expect(chats.markChatGenerating).toHaveBeenLastCalledWith(7, false)
+  })
+
+  it('does not attach a run to another chat opened during the lookup', async () => {
+    history.messages = [{ id: 'a', backendMessageId: 13 }]
+    history.activeRun = { runId: 'run-5', trackId: '1', partialText: '', replyMessageId: 13 }
+    chatRuns.unfinishedAnswers.mockImplementation(async () => {
+      chats.activeChatId = 8
+      history.activeRun = null
+      return [13]
+    })
+    const { run, options } = setup()
+    await run.resumeIfAny()
+    expect(options.attach).not.toHaveBeenCalled()
+    expect(history.removeMessage).not.toHaveBeenCalled()
+  })
+
+  it('does not attach a run that ended during the lookup', async () => {
+    history.activeRun = { runId: 'run-6', trackId: '1', partialText: '' }
+    chatRuns.unfinishedAnswers.mockImplementation(async () => {
+      history.activeRun = null
+      return []
+    })
+    const { run, options } = setup()
+    await run.resumeIfAny()
+    expect(options.attach).not.toHaveBeenCalled()
   })
 
   it('does nothing without a reported run', async () => {
