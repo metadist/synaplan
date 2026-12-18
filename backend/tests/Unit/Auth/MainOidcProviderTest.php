@@ -220,7 +220,14 @@ final class MainOidcProviderTest extends TestCase
         self::assertSame(self::MAIN_CLIENT_ID, $exchange['client_id'] ?? null);
         self::assertSame(self::MAIN_CLIENT_SECRET, $exchange['client_secret'] ?? null);
         self::assertSame(self::APP_URL.'/api/v1/auth/keycloak/callback', $exchange['redirect_uri'] ?? null);
-        self::assertNotEmpty($exchange['code_verifier'] ?? null);
+        $verifier = $exchange['code_verifier'] ?? '';
+        self::assertNotSame('', $verifier);
+        self::assertSame('S256', $query['code_challenge_method'] ?? null);
+        self::assertSame(
+            $query['code_challenge'] ?? null,
+            rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '='),
+            'The callback sends the verifier of the challenge the authorize request carried (RFC 7636).',
+        );
 
         self::assertInstanceOf(RedirectResponse::class, $response);
         self::assertSame(self::FRONTEND_URL.'/auth/callback?success=true&provider=keycloak', $response->getTargetUrl());
