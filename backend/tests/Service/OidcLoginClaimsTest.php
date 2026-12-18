@@ -4,18 +4,19 @@ declare(strict_types=1);
 
 namespace App\Tests\Service;
 
+use App\Repository\ExternalIdentityRepository;
 use App\Repository\UserRepository;
 use App\Service\Auth\AuthCookieFactory;
 use App\Service\Auth\JwtValidator;
 use App\Service\Auth\OidcAccessDenialReason;
 use App\Service\Auth\OidcAccessDeniedException;
 use App\Service\Auth\OidcAccessPolicy;
+use App\Service\Auth\OidcSessionAccounts;
 use App\Service\Auth\OidcTokenService;
 use App\Service\Auth\Provider\OidcDiscovery;
 use App\Tests\Support\OidcAccessPolicyFixture;
 use App\Tests\Support\OidcProvidersFixture;
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -81,9 +82,12 @@ final class OidcLoginClaimsTest extends TestCase
 
         $service = new OidcTokenService(
             $httpClient,
-            $this->createStub(UserRepository::class),
-            $this->createStub(EntityManagerInterface::class),
-            $this->createStub(Connection::class),
+            new OidcSessionAccounts(
+                $this->createStub(UserRepository::class),
+                $this->createStub(Connection::class),
+                $this->createStub(ExternalIdentityRepository::class),
+                new NullLogger(),
+            ),
             $logger ?? new NullLogger(),
             $jwtValidator,
             new AuthCookieFactory('test', 'https://synaplan.example.com'),

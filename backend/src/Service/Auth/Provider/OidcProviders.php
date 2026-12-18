@@ -20,7 +20,7 @@ use Psr\Log\NullLogger;
  * refused or turned off. A partner whose issuer is
  * already taken, by the main provider or by an earlier partner, is skipped
  * with a log line: the account key is the issuer plus the subject, so two
- * providers may never share one. A source that fails is skipped too, and
+ * providers may never share one, not even in another case. A source that fails is skipped too, and
  * the main provider and the other partners keep working.
  */
 final class OidcProviders
@@ -137,13 +137,16 @@ final class OidcProviders
 
     /**
      * An issuer in the form two providers are compared by: without the
-     * discovery path and without a trailing slash.
+     * discovery path, without a trailing slash, and in lower case. The
+     * database keys that hold an issuer (identities, directory groups)
+     * ignore case, so two issuers that differ only in case would share
+     * their accounts and groups there.
      */
     public static function issuerOf(string $url): string
     {
         $url = rtrim(trim($url), '/');
         $url = preg_replace('#/\.well-known/openid-configuration$#', '', $url) ?? $url;
 
-        return rtrim($url, '/');
+        return mb_strtolower(rtrim($url, '/'));
     }
 }

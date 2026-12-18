@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Auth;
 
+use App\Repository\ExternalIdentityRepository;
 use App\Repository\UserRepository;
 use App\Service\Auth\AuthCookieFactory;
 use App\Service\Auth\JwtValidator;
+use App\Service\Auth\OidcSessionAccounts;
 use App\Service\Auth\OidcTokenService;
 use App\Service\Auth\Provider\OidcDiscovery;
 use App\Service\Auth\Provider\OidcProvider;
 use App\Tests\Support\OidcAccessPolicyFixture;
 use App\Tests\Support\OidcProvidersFixture;
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -64,6 +65,16 @@ final class OidcProviderTokensTest extends TestCase
             ['jwksUri' => self::MAIN.'/certs', 'expectedIssuer' => self::MAIN, 'expectedAudience' => 'test-client-id'],
             ['jwksUri' => self::ACME.'/certs', 'expectedIssuer' => self::ACME, 'expectedAudience' => 'synaplan'],
         ], $this->validated);
+    }
+
+    public function testAPartnerSignInNeedsAJwtAccessToken(): void
+    {
+        $service = $this->service();
+
+        self::assertNull($service->resolveLoginClaims('opaque-access-token', 'partner/acme'));
+
+        self::assertSame([], $this->sent, 'No userinfo call: an opaque token would lose the session at the first refresh.');
+        self::assertSame([], $this->validated);
     }
 
     public function testAnUnknownKeyOrAPartnerThatIsOffReachesNoProvider(): void
@@ -121,9 +132,12 @@ final class OidcProviderTokensTest extends TestCase
 
         return new OidcTokenService(
             $http,
-            $this->createStub(UserRepository::class),
-            $this->createStub(EntityManagerInterface::class),
-            $this->createStub(Connection::class),
+            new OidcSessionAccounts(
+                $this->createStub(UserRepository::class),
+                $this->createStub(Connection::class),
+                $this->createStub(ExternalIdentityRepository::class),
+                new NullLogger(),
+            ),
             new NullLogger(),
             $validator,
             new AuthCookieFactory('test', 'https://app.example.test'),

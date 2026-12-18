@@ -16,6 +16,7 @@ use App\Service\Auth\OidcAuthorizeParams;
 use App\Service\Auth\OidcClaimResolver;
 use App\Service\Auth\OidcLoginState;
 use App\Service\Auth\OidcScopeResolver;
+use App\Service\Auth\OidcSessionAccounts;
 use App\Service\Auth\OidcTokenService;
 use App\Service\Auth\Provider\OidcDiscovery;
 use App\Service\Auth\TokenService;
@@ -71,9 +72,12 @@ trait MainOidcFixture
     ): OidcTokenService {
         return new OidcTokenService(
             $http,
-            $users ?? $this->createStub(UserRepository::class),
-            $this->createStub(EntityManagerInterface::class),
-            $connection ?? $this->createStub(Connection::class),
+            new OidcSessionAccounts(
+                $users ?? $this->createStub(UserRepository::class),
+                $connection ?? $this->createStub(Connection::class),
+                $this->createStub(ExternalIdentityRepository::class),
+                new NullLogger(),
+            ),
             new NullLogger(),
             $jwt ?? $this->createStub(JwtValidator::class),
             new AuthCookieFactory('test', self::FRONTEND_URL),

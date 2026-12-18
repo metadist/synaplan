@@ -661,6 +661,19 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     }
 
     /**
+     * The slug of the sign-in partner that manages this account, or null.
+     *
+     * A partner's account is reached only through its partner's issuer: the
+     * main provider's lookups by `oidc_sub`, email and user name skip it.
+     */
+    public function getOidcPartner(): ?string
+    {
+        $slug = $this->getUserDetails()['oidc_partner'] ?? null;
+
+        return is_string($slug) && '' !== $slug ? $slug : null;
+    }
+
+    /**
      * Check if user is using external authentication exclusively (no password set).
      * Users without a password cannot change their password locally or confirm actions with a password.
      */

@@ -88,11 +88,13 @@ class OidcUserService
 
         if ($user) {
             // Strict isolation for enterprise users: if an email is already registered
-            // via Google/GitHub/Local, we DO NOT merge it with a Keycloak login.
-            if ('keycloak' !== $user->getProviderId()) {
+            // via Google/GitHub/Local, or belongs to an account a sign-in partner
+            // manages, we DO NOT merge it with a login of the main provider.
+            if ('keycloak' !== $user->getProviderId() || null !== $user->getOidcPartner()) {
                 $this->logger->warning('OIDC login attempt for email registered to different provider', [
                     'email' => $email,
                     'existing_provider' => $user->getProviderId(),
+                    'existing_partner' => $user->getOidcPartner(),
                 ]);
                 throw new CustomUserMessageAuthenticationException('Authentication failed.');
             }
@@ -218,7 +220,9 @@ class OidcUserService
     /**
      * Resolve by the configured issuer first so a colliding `sub` from another
      * IdP cannot log into the wrong local account. Legacy JSON `oidc_sub` is
-     * the fallback for rows written before BEXTERNALIDENTITIES existed.
+     * the fallback for rows written before BEXTERNALIDENTITIES existed. An
+     * account a sign-in partner manages is never found here: only its
+     * partner's issuer reaches it.
      *
      * @param array<string, mixed> $claims
      */
@@ -236,13 +240,13 @@ class OidcUserService
         );
         if (null !== $identity) {
             $user = $this->userRepository->find($identity->getUserId());
-            if ($user instanceof User) {
+            if ($user instanceof User && null === $user->getOidcPartner()) {
                 return $user;
             }
         }
 
         $user = $this->userRepository->findByLegacyOidcSub($sub);
-        if (!$user instanceof User) {
+        if (!$user instanceof User || null !== $user->getOidcPartner()) {
             return null;
         }
         $stored = $user->getUserDetails()['oidc_sub'] ?? null;

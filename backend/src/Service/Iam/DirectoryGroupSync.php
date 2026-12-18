@@ -10,6 +10,7 @@ use App\Entity\User;
 use App\Repository\GroupMemberRepository;
 use App\Repository\GroupRepository;
 use App\Service\Auth\OidcClaimResolver;
+use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Auth\Provider\OidcProviders;
 use Psr\Log\LoggerInterface;
 
@@ -61,9 +62,35 @@ final readonly class DirectoryGroupSync
 
         $main = $this->providers->main();
         $issuer = $this->claimResolver->issuer($claims, $main?->client->discoveryUrl ?? '');
-        $source = 'oidc:'.$issuer;
         $paths = $this->claimResolver->paths($this->iamConfig->directoryGroupsClaim($userId), $main?->client->id ?? '');
-        $externalIds = $this->claimResolver->values($claims, $paths);
+        $this->reconcile($userId, 'oidc:'.$issuer, $this->claimResolver->values($claims, $paths), $ip);
+    }
+
+    /**
+     * A sign-in partner's groups: only from the partner's own claim, and
+     * under the partner's issuer, so a group of the same name from the main
+     * provider or from another partner stays another group. Without a claim
+     * the partner brings no groups.
+     *
+     * @param array<string, mixed> $claims
+     */
+    public function syncPartner(User $user, array $claims, OidcProvider $partner, string $ip = ''): void
+    {
+        $userId = (int) $user->getId();
+        $issuer = $partner->client->issuer;
+        if ('' === $partner->groupsClaim || null === $issuer || !$this->iamConfig->isDirectorySyncEnabled($userId)) {
+            return;
+        }
+
+        $paths = $this->claimResolver->paths($partner->groupsClaim, $partner->client->id);
+        $this->reconcile($userId, 'oidc:'.$issuer, $this->claimResolver->values($claims, $paths), $ip);
+    }
+
+    /**
+     * @param list<string> $externalIds
+     */
+    private function reconcile(int $userId, string $source, array $externalIds, string $ip): void
+    {
         $names = $this->iamConfig->directoryGroupNames($userId);
 
         $desiredGroupIds = [];

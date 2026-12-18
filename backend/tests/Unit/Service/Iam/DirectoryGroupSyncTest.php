@@ -10,6 +10,7 @@ use App\Entity\User;
 use App\Repository\GroupMemberRepository;
 use App\Repository\GroupRepository;
 use App\Service\Auth\OidcClaimResolver;
+use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\DirectoryGroupSync;
 use App\Service\Iam\IamConfig;
@@ -166,6 +167,40 @@ final class DirectoryGroupSyncTest extends TestCase
         self::assertCount(1, $saved, 'only the well-formed claim creates a group');
         self::assertSame('sales', $saved[0]->getExternalId());
         self::assertLessThanOrEqual(Group::NAME_MAX_LENGTH, mb_strlen($saved[0]->getName()));
+    }
+
+    public function testAPartnersGroupsComeFromItsClaimUnderItsIssuer(): void
+    {
+        $this->iamConfig->method('isDirectorySyncEnabled')->willReturn(true);
+        $this->iamConfig->expects(self::never())->method('directoryGroupsClaim');
+        $this->iamConfig->method('directoryGroupNames')->willReturn([]);
+        $this->groups->expects(self::once())
+            ->method('findOneByExternal')
+            ->with('oidc:https://login.acme.example/realms/main', 'sales')
+            ->willReturn(null);
+        $this->groups->method('findOneBySlug')->willReturn(null);
+        $this->members->method('findDirectoryByUserId')->willReturn([]);
+        $this->members->method('findMembership')->willReturn(null);
+
+        $this->sync->syncPartner($this->userWithId(4), [
+            'sub' => 's1',
+            'iss' => 'https://login.acme.example/realms/main',
+            'groups' => ['sales'],
+            'team' => ['ignored'],
+        ], OidcProvider::partner('acme', 'ACME', 'https://login.acme.example/realms/main', 'synaplan', 'test-partner-secret', groupsClaim: 'groups'));
+    }
+
+    public function testAPartnerWithoutAGroupsClaimBringsNoGroups(): void
+    {
+        $this->iamConfig->method('isDirectorySyncEnabled')->willReturn(true);
+        $this->groups->expects(self::never())->method('findOneByExternal');
+        $this->members->expects(self::never())->method('findDirectoryByUserId');
+        $this->members->expects(self::never())->method('remove');
+
+        $this->sync->syncPartner($this->userWithId(4), [
+            'sub' => 's1',
+            'groups' => ['sales'],
+        ], OidcProvider::partner('acme', 'ACME', 'https://login.acme.example/realms/main', 'synaplan', 'test-partner-secret'));
     }
 
     private function userWithId(int $id): User

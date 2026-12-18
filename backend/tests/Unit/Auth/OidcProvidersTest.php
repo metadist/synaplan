@@ -133,12 +133,14 @@ final class OidcProvidersTest extends TestCase
             OidcProvider::partner('copycat', 'Copycat', self::MAIN.'/', 'synaplan', 'test-secret'),
             $this->acme(),
             OidcProvider::partner('twin', 'Twin', self::ACME, 'other', 'test-secret'),
+            OidcProvider::partner('shouty', 'Shouty', 'https://login.acme.example/realms/MAIN', 'other', 'test-secret'),
         )], new Logger('test', [$log]));
 
         self::assertNull($providers->get('partner/copycat'), 'The main provider already has this issuer.');
         self::assertNotNull($providers->get('partner/acme'));
         self::assertNull($providers->get('partner/twin'), 'An earlier partner already has this issuer.');
-        self::assertCount(2, $log->getRecords());
+        self::assertNull($providers->get('partner/shouty'), 'Identities and groups key the issuer without case.');
+        self::assertCount(3, $log->getRecords());
     }
 
     public function testAFailingSourceLeavesTheMainProviderAndTheOtherSources(): void
@@ -165,11 +167,12 @@ final class OidcProvidersTest extends TestCase
         self::assertSame('test-acme-secret', $acme->client->secret());
     }
 
-    public function testIssuersAreComparedWithoutTheDiscoveryPathOrATrailingSlash(): void
+    public function testIssuersAreComparedWithoutTheDiscoveryPathATrailingSlashOrCase(): void
     {
         self::assertSame(self::MAIN, OidcProviders::issuerOf(self::MAIN.'/'));
         self::assertSame(self::MAIN, OidcProviders::issuerOf(self::MAIN.'/.well-known/openid-configuration'));
         self::assertSame(self::MAIN, OidcProviders::issuerOf(' '.self::MAIN.' '));
+        self::assertSame(self::MAIN, OidcProviders::issuerOf('https://Login.Example.test/realms/Synaplan'));
     }
 
     public function testADiscoveryDocumentThatNamesAnotherIssuerIsRefusedForAPartner(): void
