@@ -21,9 +21,7 @@ export function sortByProvider<T extends ProviderNamed>(models: readonly T[]): T
 }
 
 /** The models in provider order, one group per provider, for an `<optgroup>` per provider. */
-export function groupByProvider<T extends ProviderNamed>(
-  models: readonly T[]
-): ProviderGroup<T>[] {
+export function groupByProvider<T extends ProviderNamed>(models: readonly T[]): ProviderGroup<T>[] {
   const groups: ProviderGroup<T>[] = []
   for (const model of sortByProvider(models)) {
     const last = groups.at(-1)
