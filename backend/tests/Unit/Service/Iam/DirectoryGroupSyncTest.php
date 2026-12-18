@@ -230,6 +230,27 @@ final class DirectoryGroupSyncTest extends TestCase
         ], OidcProvider::partner('acme', 'ACME', 'https://login.acme.example/realms/main', 'synaplan', 'test-partner-secret', groupsClaim: 'groups'));
     }
 
+    public function testAPartnerNeverJoinsAGroupOfAnIssuerThatDiffersOnlyInAccents(): void
+    {
+        $this->iamConfig->method('isDirectorySyncEnabled')->willReturn(true);
+        $this->iamConfig->method('directoryGroupNames')->willReturn([]);
+        $other = new Group();
+        $other->setName('sales');
+        $other->setKind(Group::KIND_DIRECTORY);
+        $other->setExternalSource('oidc:https://login.example/realms/café');
+        $other->setExternalId('sales');
+        (new \ReflectionProperty(Group::class, 'id'))->setValue($other, 33);
+        // The key ignores accents too, so the lookup for `…/cafe` finds `…/café`.
+        $this->groups->method('findOneByExternal')->willReturn($other);
+        $this->members->method('findDirectoryByUserId')->willReturn([]);
+        $this->members->expects(self::never())->method('save');
+
+        $this->sync->syncPartner($this->userWithId(4), [
+            'sub' => 's1',
+            'groups' => ['sales'],
+        ], OidcProvider::partner('cafe', 'Cafe', 'https://login.example/realms/cafe', 'synaplan', 'test-partner-secret', groupsClaim: 'groups'));
+    }
+
     public function testTheMainProviderStillReusesAGroupWhoseIdChangedCase(): void
     {
         $this->iamConfig->method('isDirectorySyncEnabled')->willReturn(true);

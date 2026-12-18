@@ -90,7 +90,7 @@
 
         <!-- OIDC Auto-Redirect -->
         <div
-          v-if="oidcAutoRedirect && !sessionExpired && partnerProviders.length === 0"
+          v-if="oidcAutoRedirect && !sessionExpired"
           class="text-center py-8 surface-card rounded-2xl ring-1 ring-black/[0.03] dark:ring-white/[0.04] auth-form-enter"
           data-testid="section-oidc-redirect"
         >
@@ -112,14 +112,13 @@
           </button>
         </div>
 
-        <!-- Session expired + OIDC, or listed partners beside the main SSO -->
+        <!-- Session expired + OIDC -->
         <div
-          v-else-if="oidcAutoRedirect"
+          v-else-if="oidcAutoRedirect && sessionExpired"
           class="space-y-4 auth-form-enter"
           data-testid="section-oidc-session-expired"
         >
           <div
-            v-if="sessionExpired"
             class="p-3.5 rounded-xl border border-brand/20 bg-brand/5 dark:bg-brand/10 flex items-center gap-3 auth-banner-enter"
           >
             <Icon icon="mdi:hand-wave" class="w-5 h-5 flex-shrink-0 text-brand" />
@@ -546,8 +545,6 @@ onMounted(async () => {
   const keycloakProvider = socialProviders.value.find((p) => p.id === 'keycloak')
   if (keycloakProvider?.auto_redirect) {
     oidcAutoRedirect.value = true
-    // Listed partners: the person picks a sign-in, so nothing redirects.
-    if (partnerProviders.value.length > 0) return
     if (!sessionExpired.value) {
       handleSocialLogin('keycloak')
     } else if (allowExpiredAutoRedirect()) {

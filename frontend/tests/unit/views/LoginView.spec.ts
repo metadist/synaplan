@@ -345,25 +345,30 @@ describe('LoginView sign-in partners', () => {
     )
   })
 
-  it('still sends an auto-redirect install without listed partners to its sign-in', async () => {
-    serve([MAIN_AUTO])
+  it('still sends an auto-redirect install to its own sign-in, with or without listed partners', async () => {
+    for (const providers of [[MAIN_AUTO], [MAIN_AUTO, ALPHA]]) {
+      vi.stubGlobal('location', { ...window.location, href: 'http://localhost/login' })
+      serve(providers)
 
-    await mountView()
-    await flushPromises()
+      await mountView()
+      await flushPromises()
 
-    expect(window.location.href).toContain('/api/v1/auth/keycloak/login')
+      expect(window.location.href).toContain('/api/v1/auth/keycloak/login')
+    }
   })
 
-  it('lets the person choose when an auto-redirect install lists partners', async () => {
+  it('offers the listed partners where the auto-redirect is held back after an expired session', async () => {
     serve([MAIN_AUTO, ALPHA])
+    // A redirect just happened, so this visit shows the manual page.
+    sessionStorage.setItem('synaplan_expired_autoredirect_at', String(Date.now()))
 
-    const wrapper = await mountView()
+    const wrapper = await mountView('/login?reason=session_expired')
     await flushPromises()
 
     expect(window.location.href).toBe('http://localhost/login')
-    expect(wrapper.find('[data-testid="section-oidc-redirect"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="btn-social-keycloak"]').exists()).toBe(true)
-    await wrapper.find('[data-testid="btn-social-partner/alpha"]').trigger('click')
+    const fallback = wrapper.get('[data-testid="section-oidc-session-expired"]')
+    expect(fallback.find('[data-testid="btn-social-keycloak"]').exists()).toBe(true)
+    await fallback.get('[data-testid="btn-social-partner/alpha"]').trigger('click')
     await flushPromises()
     expect(window.location.href).toContain('/api/v1/auth/partner/alpha/login')
   })

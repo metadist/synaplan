@@ -473,7 +473,9 @@ final readonly class ImpersonationService
         $tokenEntity = $this->tokenService->validateRefreshToken($stashRefresh);
         $admin = $tokenEntity?->getUser();
 
-        if (!$admin instanceof User || !$admin->isAdmin() || !$admin->isActive()) {
+        // An administrator whose sign-in partner went off has no session of
+        // their own any more, so none is refreshed, recovered or restored.
+        if (!$admin instanceof User || !$admin->isAdmin() || !$admin->isActive() || !$this->partners->admits($admin)) {
             return null;
         }
 

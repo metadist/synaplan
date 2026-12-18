@@ -72,8 +72,9 @@ final readonly class DirectoryGroupSync
      * provider or from another partner stays another group. Without a claim
      * the partner brings no groups, and the ones an earlier claim brought
      * are taken away at the next sign-in. A claim value matches a group only
-     * byte for byte: the group key ignores case, and `admins` must not open
-     * the partner's `Admins`.
+     * when its id and its issuer are the same byte for byte: the group key
+     * ignores case and accents, and `admins` must not open the partner's
+     * `Admins`, nor `…/cafe` another partner's `…/café`.
      *
      * @param array<string, mixed> $claims
      */
@@ -165,8 +166,8 @@ final readonly class DirectoryGroupSync
         }
 
         $existing = $this->groupRepository->findOneByExternal($source, $externalId);
-        if ($existing instanceof Group && $exactIds && $existing->getExternalId() !== $externalId) {
-            $this->logger->warning('Directory group claim skipped: it differs from a known group only in case', [
+        if ($existing instanceof Group && $exactIds && ($existing->getExternalId() !== $externalId || $existing->getExternalSource() !== $source)) {
+            $this->logger->warning('Directory group claim skipped: it differs from a known group only in case or accents', [
                 'source' => $source,
                 'group' => $existing->getId(),
             ]);

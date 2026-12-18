@@ -645,6 +645,27 @@ final class ImpersonationServiceTest extends TestCase
         self::assertNull($this->service->issueRefreshedImpersonationAccessToken($request));
     }
 
+    public function testRefreshReturnsNullWhenTheAdministratorsPartnerWentOff(): void
+    {
+        $admin = $this->makeUser(id: 1, level: 'ADMIN');
+        $admin->method('getOidcPartner')->willReturn('alpha');
+        $target = $this->makeUser(id: 7, level: 'PRO');
+
+        $request = $this->requestWithAppTokens([
+            ImpersonationService::ADMIN_REFRESH_STASH_COOKIE => 'stashed-refresh',
+            TokenService::ACCESS_COOKIE => 'target-access',
+        ]);
+
+        $refreshTokenEntity = $this->createMock(\App\Entity\Token::class);
+        $refreshTokenEntity->method('getUser')->willReturn($admin);
+        $this->tokenService->method('validateRefreshToken')->willReturn($refreshTokenEntity);
+        $this->userRepository->method('find')->willReturn($target);
+        $this->tokenService->expects(self::never())->method('generateAccessToken');
+
+        self::assertNull($this->service->issueRefreshedImpersonationAccessToken($request));
+        self::assertNull($this->service->recoverAdminSessionFromStash($request));
+    }
+
     public function testRefreshReturnsNullWhenTargetIsSuspended(): void
     {
         $admin = $this->makeUser(id: 1, level: 'ADMIN');

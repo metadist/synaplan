@@ -118,10 +118,10 @@ OIDC_PARTNER_NORTH_SCHOOL_CLIENT_SECRET=change-me
   `GET /api/v1/auth/providers` names it with the id `partner/<slug>`, and
   every client builds the login link from that id.
 - `OIDC_AUTO_REDIRECT` stays with the main provider. It never sends the
-  login page to a partner. While at least one partner is listed, the login
-  page does not redirect on its own: it shows the main provider's button
-  and the partners' buttons, so a partner's person can pick theirs.
-  Without a listed partner, the redirect works as before.
+  login page to a partner, and it keeps redirecting to the main provider
+  while partners are listed. A partner's people then use the partner's
+  link; the listed buttons show only on the page a person sees after an
+  expired session, beside the main provider's button.
 - An unknown slug and a partner that is turned off get the same answer: the
   callback page with `error_code=oidc_partner_unavailable`.
 
@@ -153,10 +153,10 @@ These rules are fixed. No variable changes them.
 - **Groups.** Only from `groupsClaim`, and only while directory sync is on
   (`IAM.DIRECTORY_SYNC_ENABLED`). The groups are kept under the partner's
   issuer, so they never merge with the main provider's or another
-  partner's. A claim value matches a group only byte for byte (`admins`
-  is not `Admins`). Each sign-in takes away the groups the claim no
-  longer names, also when `groupsClaim` is emptied; groups an admin
-  assigned stay.
+  partner's. A claim value matches a group only when its id and its
+  issuer are the same byte for byte (`admins` is not `Admins`). Each
+  sign-in takes away the groups the claim no longer names, also when
+  `groupsClaim` is emptied; groups an admin assigned stay.
 - **The main provider's policy does not apply.** `OIDC_ORG_*`,
   `OIDC_REQUIRED_*`, `OIDC_ADMIN_ROLES`, `OIDC_ROLE_*`,
   `OIDC_ALLOW_USER_PROVISIONING` and `IAM.DIRECTORY_GROUPS_CLAIM` are the
