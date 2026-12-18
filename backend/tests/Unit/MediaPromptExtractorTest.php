@@ -2,6 +2,7 @@
 
 namespace App\Tests\Unit;
 
+use App\AI\Exception\ProviderException;
 use App\Entity\Message;
 use App\Service\Message\Handler\ChatHandler;
 use App\Service\Message\MediaPromptExtractor;
@@ -274,5 +275,73 @@ class MediaPromptExtractorTest extends TestCase
 
         $this->assertSame('Hallo, wie gehts dir?', $result['prompt']);
         $this->assertSame('audio', $result['media_type']);
+    }
+
+    public function testADeclinedPromptCarriesTheModelsSentenceAndNoPrompt(): void
+    {
+        $result = $this->extractWith(['content' => "DECLINED: Ich erstelle keine sexuellen Bilder.\nMore text."], ['topic' => 'mediamaker', 'language' => 'de', 'media_type' => 'image']);
+
+        $this->assertSame('', $result['prompt']);
+        $this->assertSame('Ich erstelle keine sexuellen Bilder.', $result['declined'] ?? null);
+        $this->assertSame('image', $result['media_type']);
+    }
+
+    public function testADeclineInsideTheJsonPromptFieldIsADecline(): void
+    {
+        $result = $this->extractWith(['content' => '{"BMEDIA":"image","BTEXT":"declined: I can\'t create that."}']);
+
+        $this->assertSame('', $result['prompt']);
+        $this->assertSame("I can't create that.", $result['declined'] ?? null);
+    }
+
+    public function testAProseRefusalWithoutTheMarkerIsStillAPrompt(): void
+    {
+        // Only the structured marker counts; prose is never read as a refusal.
+        $result = $this->extractWith(['content' => 'A cat that says I am sorry on a sign']);
+
+        $this->assertSame('A cat that says I am sorry on a sign', $result['prompt']);
+        $this->assertArrayNotHasKey('declined', $result);
+    }
+
+    public function testTheMarkerMustOpenTheAnswer(): void
+    {
+        $result = $this->extractWith(['content' => 'A poster with the word DECLINED: in red letters']);
+
+        $this->assertSame('A poster with the word DECLINED: in red letters', $result['prompt']);
+        $this->assertArrayNotHasKey('declined', $result);
+    }
+
+    public function testALongDeclineSentenceIsCut(): void
+    {
+        $result = $this->extractWith(['content' => 'DECLINED: '.str_repeat('a', 400)]);
+
+        $this->assertSame(300, mb_strlen((string) ($result['declined'] ?? '')));
+    }
+
+    public function testAProviderBlockIsADeclineWithoutASentence(): void
+    {
+        $chatHandler = $this->createMock(ChatHandler::class);
+        $chatHandler->method('handle')->willThrowException(ProviderException::contentBlocked('openai', 'content_filter'));
+        $this->message->setText('something the provider blocks');
+
+        $result = (new MediaPromptExtractor($chatHandler, $this->createStub(LoggerInterface::class)))->extract($this->message, [], $this->classification);
+
+        $this->assertSame('', $result['prompt']);
+        $this->assertSame('', $result['declined'] ?? null);
+    }
+
+    /**
+     * @param array<string, mixed> $reply
+     * @param array<string, mixed> $classification
+     *
+     * @return array<string, mixed>
+     */
+    private function extractWith(array $reply, array $classification = ['topic' => 'mediamaker', 'language' => 'en']): array
+    {
+        $chatHandler = $this->createMock(ChatHandler::class);
+        $chatHandler->method('handle')->willReturn($reply);
+        $this->message->setText('make a picture');
+
+        return (new MediaPromptExtractor($chatHandler, $this->createStub(LoggerInterface::class)))->extract($this->message, [], $classification);
     }
 }

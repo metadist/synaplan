@@ -20,6 +20,12 @@ enum ChatFailureReason: string
     case AuthFailed = 'auth_failed';
     case ModelUnavailable = 'model_unavailable';
     case ContentFiltered = 'content_filtered';
+    /**
+     * An image, video or audio model finished without the media and, as a
+     * rule, replied in text. Comes from the exception class and its
+     * text_response context, never from reading the reply.
+     */
+    case NoMedia = 'no_media';
     case Timeout = 'timeout';
     case UpstreamUnavailable = 'upstream_unavailable';
     case Unknown = 'unknown';

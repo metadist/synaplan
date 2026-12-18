@@ -692,6 +692,11 @@
     "busyServer": "Der Server konnte die Nachricht gerade nicht annehmen. Es wurde nichts gesendet. Gleich erneut versuchen.",
     "reconnectingFailed": "Die Verbindung zu Synaplan ist weg. Die Antwort wird weiter geschrieben und erscheint hier, sobald sie fertig ist.",
     "title": "Die Antwort ist nicht fertig geworden",
+    "mediaTitle": {
+      "image": "Es wurde kein Bild erstellt",
+      "video": "Es wurde kein Video erstellt",
+      "audio": "Es wurde kein Audio erstellt"
+    },
     "retry": "Mit einem anderen Modell erneut versuchen",
     "retryWith": "Mit {model} erneut versuchen",
     "retrySame": "Erneut versuchen",
@@ -709,6 +714,7 @@
       "auth_failed": "Der gewählte KI-Dienst ist gerade nicht korrekt eingerichtet. Versuche es später oder wende dich an den Support.",
       "model_unavailable": "Das gewählte Modell ist gerade nicht verfügbar. Wähle ein anderes Modell.",
       "content_filtered": "Der KI-Dienst hat diese Anfrage abgelehnt. Formuliere sie um oder wähle ein anderes Modell.",
+      "no_media": "Das Bild-, Video- oder Audiomodell hat nichts erstellt. Versuche es mit einem anderen Modell.",
       "timeout": "Das gewählte Modell hat zu lange für eine Antwort gebraucht. Versuche es erneut oder wähle ein anderes Modell.",
       "upstream_unavailable": "Der gewählte KI-Dienst ist vorübergehend nicht erreichbar. Versuche es erneut oder wähle ein anderes Modell.",
       "unknown": "Bei der Antwort ist etwas schiefgelaufen. Es wurde keine endgültige Antwort gespeichert.",
