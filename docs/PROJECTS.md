@@ -90,6 +90,7 @@ Projects are on for everyone. An operator turns them off, or on for administrato
 | Setting | Environment | Values |
 | ------- | ----------- | ------ |
 | `PROJECTS / ENABLED` | `PROJECTS_ENABLED` | `1` on for everyone · `admins` on for administrators only · `0` off. Empty follows the stored row. |
+| `PROJECTS / BOARD_ENABLED` | `PROJECTS_BOARD_ENABLED` | The project board (tasks, dates, decisions, costs, notes), off by default. `1` on for everyone who has projects · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_ENABLED`. |
 | `FILES / MAIL_ENABLED` | `FEATURE_FILES_MAIL_ENABLED` | `1` (the default) lets projects take `.eml` and `.msg` files. Off, a mail is refused like any unknown file type. |
 
 While projects are off, every project route answers `404 feature_not_configured`, the sidebar shows no **Projects**, and a chat that belongs to a project works as a plain chat, without the project's files and instructions.

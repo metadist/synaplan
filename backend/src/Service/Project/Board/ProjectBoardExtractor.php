@@ -11,7 +11,7 @@ use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatScope;
-use App\Service\Project\ProjectsConfig;
+use App\Service\Project\ProjectsAccess;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -30,7 +30,7 @@ final readonly class ProjectBoardExtractor
     public const TOPIC = 'tools:project_extract';
 
     public function __construct(
-        private ProjectsConfig $config,
+        private ProjectsAccess $access,
         private ProjectChatScope $scope,
         private ProjectBoardExchange $exchange,
         private ProjectItemRepository $items,
@@ -47,7 +47,7 @@ final readonly class ProjectBoardExtractor
      */
     public function afterAnswer(int $chatId, int $userId): array
     {
-        if (!$this->config->isBoardEnabled()) {
+        if (!$this->access->allowsBoardOwner($userId)) {
             return [];
         }
         $exchange = $this->exchange->last($chatId, $userId);

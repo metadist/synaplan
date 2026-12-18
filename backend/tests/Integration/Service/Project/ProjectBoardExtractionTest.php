@@ -430,10 +430,11 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         $config = new ProjectsConfig($rows);
         $access = $this->createStub(ProjectsAccess::class);
         $access->method('allowsOwner')->willReturn($projectsOn);
+        $access->method('allowsBoardOwner')->willReturn($boardOn);
         $zone = $container->get(ProjectZone::class);
 
         return new ProjectBoardExtractor(
-            $config,
+            $access,
             new ProjectChatScope($config, $container->get(ProjectRepository::class), $access, $container->get(ProjectOverview::class), $container->get(\App\Repository\ProjectBriefRepository::class)),
             new ProjectBoardExchange($container->get(ChatRepository::class), $container->get(MessageRepository::class), $container->get(UserRepository::class), new MockClock($this->now)),
             $this->items,

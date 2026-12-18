@@ -4606,7 +4606,11 @@ The flag migration that turns projects and mails as files on is #3778.
   items in every project chat's context, (4) the live measurement.
   `project_plan` moves to PJ33; §0 #158 is ticked (56 turns).
 - **PJ31 part 1: a project chat is read for items**, behind
-  `PROJECTS.BOARD_ENABLED` (off). After an answer in a project chat the
+  `PROJECTS.BOARD_ENABLED` (off). The switch has three positions like
+  `PROJECTS.ENABLED` (owner, 2026-12-18): `1`, `admins`, `0`, stored or
+  from `PROJECTS_BOARD_ENABLED`; it never reaches further than projects,
+  and with `admins` only an admin's chat is read (walked: an admin's
+  message wrote an item, the demo account's wrote none). After an answer in a project chat the
   stream and the chat run queue `ExtractProjectItemsCommand`
   (`async_ai_high`). `Service/Project/Board/`: the extractor asks the
   person's memory model once (`tools:project_extract`, structured output

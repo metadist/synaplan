@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Project;
 
 use App\Repository\ConfigRepository;
+use App\Service\Project\ProjectsAudience;
 use App\Service\Project\ProjectsConfig;
 use PHPUnit\Framework\TestCase;
 
@@ -26,6 +27,24 @@ final class ProjectsConfigBoardTest extends TestCase
         self::assertTrue($this->config(['ENABLED' => '1', 'BOARD_ENABLED' => '1'])->isBoardEnabled());
         self::assertTrue($this->config(['ENABLED' => '1'], '', 'true')->isBoardEnabled());
         self::assertFalse($this->config(['ENABLED' => '1', 'BOARD_ENABLED' => '1'], '', 'off')->isBoardEnabled());
+    }
+
+    public function testTheBoardCanBeOnForAdminsOnly(): void
+    {
+        self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => '1', 'BOARD_ENABLED' => 'admins'])->boardAudience());
+        self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => '1', 'BOARD_ENABLED' => '1'], '', 'admins')->boardAudience(), 'the variable wins over the stored row');
+        self::assertSame(ProjectsAudience::Everyone, $this->config(['ENABLED' => '1', 'BOARD_ENABLED' => 'admins'], '', '1')->boardAudience());
+        self::assertSame(ProjectsAudience::Off, $this->config(['ENABLED' => '1', 'BOARD_ENABLED' => 'admins'], '', '0')->boardAudience());
+        self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => '1', 'BOARD_ENABLED' => 'admins'], '', 'staff')->boardAudience(), 'an unreadable variable pins nothing');
+        self::assertTrue($this->config(['ENABLED' => '1', 'BOARD_ENABLED' => 'admins'])->isBoardEnabled());
+    }
+
+    public function testTheBoardNeverReachesFurtherThanProjects(): void
+    {
+        self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => 'admins', 'BOARD_ENABLED' => '1'])->boardAudience());
+        self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => 'admins', 'BOARD_ENABLED' => 'admins'])->boardAudience());
+        self::assertSame(ProjectsAudience::Off, $this->config(['ENABLED' => '0', 'BOARD_ENABLED' => 'admins'])->boardAudience());
+        self::assertSame(ProjectsAudience::Off, $this->config(['ENABLED' => 'admins'])->boardAudience());
     }
 
     public function testMaxItemsFallsBackToTheDefault(): void
