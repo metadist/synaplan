@@ -20,6 +20,11 @@ export interface StreamSession {
   trackId: number | undefined
   /** The chat the turn was started in; the person may have switched since. */
   chatId: number | undefined
+  /**
+   * The stored answer a "Continue response" turn appends to. A Stop keeps
+   * the text in that answer and saves no reply of its own.
+   */
+  continuesMessageId: number | undefined
   audio: AudioStreamer | null
   stopBargeIn: (() => void) | null
   /** Stop was pressed and is still telling the server: a second Stop asks nothing new. */
@@ -38,6 +43,7 @@ export function useStreamSession(): StreamSession {
     stopStreaming: null,
     trackId: undefined,
     chatId: undefined,
+    continuesMessageId: undefined,
     audio: null,
     stopBargeIn: null,
     stopping: ref(false),
@@ -65,6 +71,7 @@ export function releaseStreamSession(session: StreamSession): void {
   session.stopStreaming = null
   session.trackId = undefined
   session.chatId = undefined
+  session.continuesMessageId = undefined
 }
 
 /** Silence the spoken reply, if one is playing. */

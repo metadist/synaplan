@@ -6,7 +6,7 @@ import {
   stopStreamingTurn,
   type StopContext,
 } from '@/components/chat/chatStreamStop'
-import type { StreamSession } from '@/composables/useStreamSession'
+import { releaseStreamSession, type StreamSession } from '@/composables/useStreamSession'
 import { useAuthStore } from '@/stores/auth'
 import { useChatsStore } from '@/stores/chats'
 import { useGuestStore } from '@/stores/guest'
@@ -111,7 +111,8 @@ function continueResponse(ctx: Ctx, message: Message): void {
   const smoother = createSmoothStream({
     onRender: (text) => ctx.render(text, message.id),
   })
-  const onUpdate = createContinueStreamHandler({
+  const trackId = Date.now()
+  const paint = createContinueStreamHandler({
     message,
     text: { content: continuationText(message), thinkOpen: false },
     smoother,
@@ -121,17 +122,31 @@ function continueResponse(ctx: Ctx, message: Message): void {
     showError: (text) => ctx.showError(text),
     t: ctx.translate,
   })
+  // The session belongs to this turn until it ends: Stop needs its track id
+  // to tell the backend, which would otherwise keep writing and billing.
+  const onUpdate: typeof paint = (data) => {
+    paint(data)
+    if (
+      (data.status === 'complete' || data.status === 'error') &&
+      ctx.session.trackId === trackId
+    ) {
+      releaseStreamSession(ctx.session)
+    }
+  }
   const stopStreaming = chatApi.streamMessage({
     userId,
     message: '',
     chatId,
-    trackId: Date.now(),
+    trackId,
     language: ctx.language(),
     continueMessageId: message.backendMessageId,
     agentId: ctx.agentId(),
     onUpdate,
   })
 
+  ctx.session.trackId = trackId
+  ctx.session.chatId = chatId
+  ctx.session.continuesMessageId = message.backendMessageId
   ctx.session.stopStreaming = () => {
     smoother.flush()
     smoother.cancel()

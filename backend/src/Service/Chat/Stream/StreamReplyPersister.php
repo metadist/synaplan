@@ -29,6 +29,7 @@ final readonly class StreamReplyPersister
 {
     private const FILE_GENERATION_FAILED = '__FILE_GENERATION_FAILED__';
     private const MEDIA_PLACEHOLDERS = ['image' => '__IMAGE_GENERATING__', 'audio' => '__AUDIO_GENERATING__'];
+    private const CONTINUATION_STATUS = 'hidden';
 
     public function __construct(
         private EntityManagerInterface $em,
@@ -81,9 +82,26 @@ final readonly class StreamReplyPersister
             $incoming->setTopic($classification['topic']);
             $incoming->setLanguage($classification['language']);
         }
-        $incoming->setStatus('complete');
+        // The request behind a continuation stays hidden, as it was stored.
+        $incoming->setStatus($state->continued ? self::CONTINUATION_STATUS : 'complete');
 
         return new StreamReply($outgoing, $text, $generatedFile, $ragSources, $searchResults);
+    }
+
+    /**
+     * A Stop during "Continue response" keeps what the continuation wrote
+     * until the Stop arrived, in the answer it continues. No reply of its own
+     * is stored: the client does not save a stopped continuation, so the
+     * answer stays one message.
+     */
+    public function keepStoppedContinuation(StreamTurnState $state, StreamChunkRelay $relay): void
+    {
+        if (null === $state->continued || '' === $relay->responseText) {
+            return;
+        }
+
+        $state->continued->setText($state->continued->getText().$relay->responseText);
+        $this->em->flush();
     }
 
     /**
