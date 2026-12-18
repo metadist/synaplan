@@ -49,7 +49,7 @@ final class PartnerOidcController extends AbstractController
         description: 'Public. Redirects to the partner\'s authorization endpoint (authorization code flow with PKCE S256). A partner links its people here from its own portal; a listed partner is also a button on the login page. An unknown partner and one that is turned off both redirect to the frontend callback page with `error_code=oidc_partner_unavailable`.',
         tags: ['Authentication'],
         parameters: [
-            new OA\Parameter(name: 'slug', in: 'path', required: true, description: 'The partner\'s slug', schema: new OA\Schema(type: 'string', pattern: '^'.OidcPartnerEnvironment::SLUG_PATTERN.'$', example: 'acme')),
+            new OA\Parameter(name: 'slug', in: 'path', required: true, description: 'The partner\'s slug', schema: new OA\Schema(type: 'string', pattern: '^'.OidcPartnerEnvironment::SLUG_PATTERN.'$', example: 'northwind')),
             new OA\Parameter(name: 'native', in: 'query', required: false, description: 'Started by the native app: the sign-in ends in the app handoff', schema: new OA\Schema(type: 'boolean', example: false)),
             new OA\Parameter(name: 'language', in: 'query', required: false, description: 'The interface language of a new account (two letters)', schema: new OA\Schema(type: 'string', example: 'de')),
         ],
@@ -82,7 +82,7 @@ final class PartnerOidcController extends AbstractController
         description: 'Public; the partner\'s provider redirects the browser here. Spends the state the login issued for this partner in this browser, exchanges the code with the partner\'s client, validates the access token against the partner\'s keys, issuer and audience, and finds or makes the account by the partner\'s rules: the partner\'s issuer and the subject are the account, an email another account has is refused, a partner\'s roles never make an administrator. On success the browser carries the partner\'s tokens with `oidc_provider=partner/<slug>`; the native app gets its handoff.',
         tags: ['Authentication'],
         parameters: [
-            new OA\Parameter(name: 'slug', in: 'path', required: true, description: 'The partner\'s slug', schema: new OA\Schema(type: 'string', pattern: '^'.OidcPartnerEnvironment::SLUG_PATTERN.'$', example: 'acme')),
+            new OA\Parameter(name: 'slug', in: 'path', required: true, description: 'The partner\'s slug', schema: new OA\Schema(type: 'string', pattern: '^'.OidcPartnerEnvironment::SLUG_PATTERN.'$', example: 'northwind')),
             new OA\Parameter(name: 'code', in: 'query', required: false, schema: new OA\Schema(type: 'string')),
             new OA\Parameter(name: 'state', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: '0123456789abcdef0123456789abcdef')),
             new OA\Parameter(name: 'error', in: 'query', required: false, description: 'The provider refused the authorization', schema: new OA\Schema(type: 'string')),
