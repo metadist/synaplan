@@ -302,6 +302,108 @@ final class ProjectItemControllerTest extends WebTestCase
         }
     }
 
+    public function testAProposedChangeWaitsOnTheItemUntilItIsAcceptedOrRejected(): void
+    {
+        $user = $this->signIn();
+        $project = $this->project($user);
+        $task = $this->proposing($this->stored($project, $user, ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN), ['dueAt' => '2026-12-22', 'title' => 'From the chat, later']);
+        $other = $this->proposing($this->stored($project, $user, ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN), ['state' => 'done']);
+
+        self::assertSame(['dueAt' => '2026-12-22', 'title' => 'From the chat, later'], $this->fetch($project, $task->getUuid())['proposedChange']);
+
+        $this->send('PATCH', $project, '/'.$task->getUuid(), ['proposedChange' => 'accept', 'title' => 'Mine']);
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus(), 'a decision travels alone');
+        $this->send('PATCH', $project, '/'.$task->getUuid(), ['proposedChange' => 'maybe']);
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus());
+
+        $this->send('PATCH', $project, '/'.$task->getUuid(), ['proposedChange' => 'accept']);
+        self::assertSame(Response::HTTP_OK, $this->httpStatus(), (string) $this->client->getResponse()->getContent());
+        $accepted = $this->json()['item'];
+        self::assertSame(['From the chat, later', '2026-12-22', null], [$accepted['title'], $accepted['dueAt'], $accepted['proposedChange']]);
+        $log = $this->logOf($task->getUuid());
+        self::assertSame(ProjectItemLog::ACTION_ACCEPTED, end($log)->getAction());
+        self::assertSame('From the chat', end($log)->getBefore()['title'] ?? null);
+
+        $this->send('PATCH', $project, '/'.$other->getUuid(), ['proposedChange' => 'reject']);
+        self::assertSame(Response::HTTP_OK, $this->httpStatus());
+        self::assertSame(['open', null], [$this->json()['item']['state'], $this->json()['item']['proposedChange']], 'a no changes nothing else');
+        $log = $this->logOf($other->getUuid());
+        self::assertSame(ProjectItemLog::ACTION_REJECTED, end($log)->getAction());
+
+        $this->send('PATCH', $project, '/'.$other->getUuid(), ['proposedChange' => 'accept']);
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus(), 'nothing waits any more');
+    }
+
+    public function testAnAcceptedChangePassesTheSameRulesAsOneByHand(): void
+    {
+        $user = $this->signIn();
+        $project = $this->project($user);
+        $note = $this->proposing($this->stored($project, $user, ProjectItem::KIND_NOTE, ProjectItem::STATE_OPEN), ['state' => 'done']);
+        $cost = $this->proposing($this->stored($project, $user, ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN), ['amount' => '12.00', 'kind' => 'cost']);
+        $done = $this->proposing($this->stored($project, $user, ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN), ['state' => 'done']);
+
+        foreach ([$note, $cost] as $item) {
+            $this->send('PATCH', $project, '/'.$item->getUuid(), ['proposedChange' => 'accept']);
+            self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus(), (string) $this->client->getResponse()->getContent());
+        }
+        self::assertSame('open', $this->fetch($project, $note->getUuid())['state']);
+
+        $this->send('PATCH', $project, '/'.$done->getUuid(), ['proposedChange' => 'accept']);
+        self::assertSame(['done', null], [$this->json()['item']['state'], $this->json()['item']['proposedChange']]);
+    }
+
+    public function testClosingAnItemByHandTakesItsProposalAway(): void
+    {
+        $user = $this->signIn();
+        $project = $this->project($user);
+        $task = $this->proposing($this->stored($project, $user, ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN), ['dueAt' => '2026-12-22']);
+
+        $this->send('PATCH', $project, '/'.$task->getUuid(), ['title' => 'Renamed']);
+        self::assertSame(['dueAt' => '2026-12-22'], $this->json()['item']['proposedChange'], 'another edit leaves it');
+        $this->send('PATCH', $project, '/'.$task->getUuid(), ['state' => 'done']);
+        self::assertNull($this->json()['item']['proposedChange']);
+    }
+
+    public function testTheChangesOfAnAnswerAndItsUndoAnswerOverHttp(): void
+    {
+        $user = $this->signIn();
+        $project = $this->project($user);
+        $task = $this->stored($project, $user, ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN);
+        $row = new ProjectItemLog((int) $project->getId(), (int) $task->getId(), ProjectItemLog::ACTION_CREATED, null, (int) $user->getId(), 1);
+        $row->setMessageId(4711);
+        $this->em->persist($row);
+        $this->em->flush();
+        $base = '/api/v1/projects/'.$project->getUuid();
+
+        $this->client->request('GET', $base.'/changes?messageIds=4711,x,-3,4712');
+        self::assertSame(Response::HTTP_OK, $this->httpStatus(), (string) $this->client->getResponse()->getContent());
+        $answers = $this->json()['answers'];
+        self::assertSame([4711], array_column($answers, 'messageId'));
+        $change = $answers[0]['changes'][0];
+        self::assertSame(['added', 1, false, true], [$change['action'], $change['stage'], $change['undone'], $change['canUndo']]);
+        self::assertSame([$task->getUuid(), 'open', null], [$change['item']['id'], $change['item']['state'], $change['item']['proposedChange']]);
+
+        $this->client->request('POST', $base.'/undo', server: ['CONTENT_TYPE' => 'application/json'], content: '{"messageId":"4711"}');
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus());
+
+        $this->client->request('POST', $base.'/undo', server: ['CONTENT_TYPE' => 'application/json'], content: '{"messageId":4711}');
+        self::assertSame(Response::HTTP_OK, $this->httpStatus(), (string) $this->client->getResponse()->getContent());
+        $undone = $this->json();
+        self::assertSame([1, 0], [$undone['restored'], $undone['kept']]);
+        self::assertSame([true, false, 'dropped'], [$undone['answers'][0]['changes'][0]['undone'], $undone['answers'][0]['changes'][0]['canUndo'], $undone['answers'][0]['changes'][0]['item']['state']]);
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     */
+    private function proposing(ProjectItem $item, array $fields): ProjectItem
+    {
+        $item->setProposedChange(['fields' => $fields, 'stage' => 2, 'messageId' => 4711]);
+        $this->em->flush();
+
+        return $item;
+    }
+
     private function signIn(): User
     {
         $user = $this->user();

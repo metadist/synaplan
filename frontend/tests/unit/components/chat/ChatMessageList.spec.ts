@@ -66,6 +66,7 @@ function mountList(props: Record<string, unknown> = {}) {
         RunSteps: stub('RunSteps'),
         RunKeepGoing: stub('RunKeepGoing'),
         RunStoppedRow: stub('RunStoppedRow'),
+        ProjectBoardLine: stub('ProjectBoardLine'),
         ProjectFullNotice: stub('ProjectFullNotice'),
       },
     },
