@@ -201,15 +201,32 @@ describe('useChatSend', () => {
     expect(options.stream).not.toHaveBeenCalled()
   })
 
-  it('shows a plugin failure, and sends nothing signed out', async () => {
+  it('shows a plugin failure', async () => {
     http.mockRejectedValueOnce(new Error('down'))
     await setup().send('/fastbill x')
     expect(history.finishStreamingMessage).toHaveBeenCalledWith('streaming-1', [
       { type: 'text', content: 'plugins.commandError' },
     ])
+  })
+
+  it('answers a signed-out plugin command with the error instead of silence', async () => {
     auth.user = null
-    http.mockClear()
     await setup().send('/fastbill x')
     expect(http).not.toHaveBeenCalled()
+    expect(history.finishStreamingMessage).toHaveBeenCalledWith('streaming-1', [
+      { type: 'text', content: 'plugins.commandError' },
+    ])
+  })
+
+  it('drops the question when the chat changes while its files load', async () => {
+    getFileContent.mockImplementationOnce(async () => {
+      chats.activeChatId = 8
+      return null
+    })
+    const { send, options } = setup()
+    await send('About this file', { fileIds: [5] })
+    expect(history.addMessage).not.toHaveBeenCalled()
+    expect(options.followNewTurn).not.toHaveBeenCalled()
+    expect(options.stream).not.toHaveBeenCalled()
   })
 })

@@ -91,28 +91,30 @@ export function toolCommandOf(
   }
 }
 
+/** The attached files' details, fetched together; a file that fails is left out. */
 async function loadFiles(fileIds: number[] | undefined): Promise<MessageFile[] | undefined> {
   if (!fileIds || fileIds.length === 0) return undefined
   const { default: filesService } = await import('@/services/filesService')
-  const files: MessageFile[] = []
-  for (const fileId of fileIds) {
-    try {
-      const response = await filesService.getFileContent(fileId)
-      if (response) {
-        files.push({
+  const loaded = await Promise.all(
+    fileIds.map(async (fileId): Promise<MessageFile | null> => {
+      try {
+        const response = await filesService.getFileContent(fileId)
+        if (!response) return null
+        return {
           id: response.id,
           filename: response.filename,
           fileType: response.file_type,
           filePath: response.file_path,
           fileSize: response.file_size,
           fileMime: response.mime,
-        })
+        }
+      } catch (error) {
+        console.error('Failed to fetch file details:', fileId, error)
+        return null
       }
-    } catch (error) {
-      console.error('Failed to fetch file details:', fileId, error)
-    }
-  }
-  return files
+    })
+  )
+  return loaded.filter((file): file is MessageFile => file !== null)
 }
 
 /**
@@ -137,6 +139,14 @@ function sidebarPreview(display: string): string | undefined {
 }
 
 type HistoryStore = ReturnType<typeof useHistoryStore>
+
+interface QuestionExtras {
+  files?: MessageFile[]
+  webSearch?: { enabled: boolean } | null
+  tool?: ToolTag | null
+  quotedText?: string
+  quotedMessageId?: number
+}
 
 function addQuestion(
   history: HistoryStore,
@@ -175,11 +185,14 @@ async function runPluginCommand(
   const history = useHistoryStore()
   addQuestion(history, [{ type: 'text' as const, content: text }], agentId)
   const userId = useAuthStore().user?.id
-  if (!userId) return
   const streamingId = history.addStreamingMessage('assistant')
+  if (!userId) {
+    history.finishStreamingMessage(streamingId, [{ type: 'text' as const, content: errorText }])
+    return
+  }
   try {
     const data = await httpClient<{ message?: string }>(
-      `/api/v1/user/${userId}/plugins/${route.pluginName}${route.endpoint}`,
+      `/api/v1/user/${userId}/plugins/${encodeURIComponent(route.pluginName)}${route.endpoint}`,
       {
         method: 'POST',
         body: JSON.stringify({ message: text, chatId: 'webchat', lang: i18n.global.locale.value }),
@@ -245,16 +258,21 @@ export function useChatSend(options: ChatSendOptions) {
       return
     }
     if (!(await ensureChat())) return
+    const chatId = chats.activeChatId
+    const files = await loadFiles(sendOptions?.fileIds)
+    // The stream goes to the active chat: a switch while the files loaded
+    // would put this question into the other chat.
+    if (chats.activeChatId !== chatId) return
     options.followNewTurn()
     if (taximeter.active) taximeter.registerPrompt()
 
-    const files = await loadFiles(sendOptions?.fileIds)
     // A file-only send invents no instruction (see fileOnlyTurnMessages).
     const hasFiles = Boolean(sendOptions?.fileIds?.length)
     const onlyAudio =
       hasFiles &&
-      (files?.length ?? 0) > 0 &&
-      files!.every((file) => isAudioFileType(file.fileType, file.fileMime))
+      files !== undefined &&
+      files.length > 0 &&
+      files.every((file) => isAudioFileType(file.fileType, file.fileMime))
     const turn = fileOnlyTurnMessages(
       content,
       hasFiles,
@@ -284,12 +302,4 @@ export function useChatSend(options: ChatSendOptions) {
   }
 
   return { send }
-}
-
-interface QuestionExtras {
-  files?: MessageFile[]
-  webSearch?: { enabled: boolean } | null
-  tool?: ToolTag | null
-  quotedText?: string
-  quotedMessageId?: number
 }

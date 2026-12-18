@@ -4495,7 +4495,10 @@ The flag migration that turns projects and mails as files on is #3778.
   on a blank page before the question shows, the question's bubble (files,
   a player for a recording, /search, /pic and /vid shown without the
   command), lifting the chat in the sidebar, and the stream. Unit tests.
-  No behaviour change. The owner chose this over building `ChatArea.vue`
+  Two fixes on the way: a chat switch while the attached files load drops
+  the question instead of sending it into the other chat (the files now
+  load together), and a plugin command without a signed-in user answers
+  with the plugin error instead of nothing. Otherwise no behaviour change. The owner chose this over building `ChatArea.vue`
   now: the template is about 300 lines and `ChatArea` would only pass on
   some 40 props, while sending, the page start, the shared chat and the
   chat switch hold most of the script. Walked on the dev stack: a send
