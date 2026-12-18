@@ -12,11 +12,12 @@ use Doctrine\Persistence\ManagerRegistry;
 
 class MessageRepository extends ServiceEntityRepository
 {
-    private const DELETE_ID_BATCH = 500;
     private const FIRST_TEXTS_CHUNK = 500;
 
-    public function __construct(ManagerRegistry $registry)
-    {
+    public function __construct(
+        ManagerRegistry $registry,
+        private readonly ChatMessagePurge $chatMessagePurge,
+    ) {
         parent::__construct($registry, Message::class);
     }
 
@@ -944,10 +945,8 @@ class MessageRepository extends ServiceEntityRepository
     }
 
     /**
-     * Delete all messages for the given chat IDs, and their BMESSAGEMETA rows.
-     *
-     * Bulk DQL skips Doctrine orphanRemoval, and BMESSAGEMETA has no
-     * ON DELETE CASCADE, so meta must be removed first (#1811).
+     * Delete all messages for the given chat IDs, and their BMESSAGEMETA rows
+     * ({@see ChatMessagePurge}).
      *
      * @param array<int> $chatIds
      *
@@ -955,38 +954,7 @@ class MessageRepository extends ServiceEntityRepository
      */
     public function deleteByChatIds(array $chatIds): int
     {
-        if ([] === $chatIds) {
-            return 0;
-        }
-
-        $deleted = 0;
-        foreach (array_chunk(array_values(array_unique($chatIds)), self::DELETE_ID_BATCH) as $chatBatch) {
-            $ids = $this->createQueryBuilder('m')
-                ->select('m.id')
-                ->where('m.chatId IN (:chatIds)')
-                ->setParameter('chatIds', $chatBatch)
-                ->getQuery()
-                ->getSingleColumnResult();
-
-            $messageIds = array_values(array_map(static fn (mixed $id): int => (int) $id, $ids));
-            foreach (array_chunk($messageIds, self::DELETE_ID_BATCH) as $idBatch) {
-                $this->getEntityManager()->createQueryBuilder()
-                    ->delete(MessageMeta::class, 'meta')
-                    ->where('meta.messageId IN (:ids)')
-                    ->setParameter('ids', $idBatch)
-                    ->getQuery()
-                    ->execute();
-            }
-
-            $qb = $this->getEntityManager()->createQueryBuilder();
-            $deleted += $qb->delete(Message::class, 'm')
-                ->where($qb->expr()->in('m.chatId', ':chatIds'))
-                ->setParameter('chatIds', $chatBatch)
-                ->getQuery()
-                ->execute();
-        }
-
-        return $deleted;
+        return [] === $chatIds ? 0 : $this->chatMessagePurge->deleteByChatIds($chatIds);
     }
 
     /**
