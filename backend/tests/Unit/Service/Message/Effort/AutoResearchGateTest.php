@@ -16,6 +16,7 @@ use App\Service\Message\Effort\EffortReason;
 use App\Service\Message\Effort\EffortVerdict;
 use App\Service\Message\Effort\GateDecision;
 use App\Service\Message\Effort\GateTurn;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\RateLimitService;
 use App\Service\Research\Run\ResearchConfig;
@@ -34,6 +35,8 @@ final class AutoResearchGateTest extends ResearchUnitCase
     private bool $budgetAllowed = true;
 
     private string $autoRow = '1';
+
+    private string $routingRow = '1';
 
     public function testAResearchRatingStartsAnAutomaticRunOnce(): void
     {
@@ -86,6 +89,29 @@ final class AutoResearchGateTest extends ResearchUnitCase
         $channel = $this->message();
         $channel->setMessageType('WA');
         self::assertFalse($gate->decide($channel, $rated, [])->startedRun());
+    }
+
+    public function testATurnThatNeedsMoreThanOneStepIsLeftToThePlan(): void
+    {
+        $gate = $this->gate();
+        // Seen live: a vendor list asked for as a Word file in the Dropbox
+        // was rated research; the run replaced the plan and no file came.
+        $rated = $this->rated('research', 'several_parts');
+
+        $planned = $gate->decide($this->message(), $rated + ['multi_step' => true], []);
+
+        self::assertFalse($planned->startedRun());
+        self::assertNull($planned->heldBackBy());
+        self::assertTrue($gate->decide($this->message(), $rated + ['multi_step' => false], [])->startedRun());
+    }
+
+    public function testWithoutMultiTaskRoutingAMultiStepTurnStillResearches(): void
+    {
+        $this->routingRow = '0';
+
+        $decision = $this->gate()->decide($this->message(), $this->rated('research', 'several_parts') + ['multi_step' => true], []);
+
+        self::assertTrue($decision->startedRun(), 'no plan would run, so the research run is the answer');
     }
 
     public function testTheSwitchOffMeansNothingExists(): void
@@ -228,6 +254,7 @@ final class AutoResearchGateTest extends ResearchUnitCase
             fn (int $owner, string $group, string $setting): ?string => match ($setting) {
                 ResearchConfig::AUTO_ENABLED => $this->autoRow,
                 ResearchConfig::MAX_ACTIVE_RUNS => (string) $maxActive,
+                MultitaskRoutingConfig::KEY_ROUTING_ENABLED => $this->routingRow,
                 default => null,
             },
         );
@@ -244,6 +271,6 @@ final class AutoResearchGateTest extends ResearchUnitCase
         $rateLimits = $this->createStub(RateLimitService::class);
         $rateLimits->method('checkCostBudget')->willReturnCallback(fn (): array => ['allowed' => $this->budgetAllowed]);
 
-        return new AutoResearchGate($config, $runs, $this->search, $users, $rateLimits, new NullLogger());
+        return new AutoResearchGate($config, $runs, $this->search, $users, $rateLimits, new MultitaskRoutingConfig($repo), new NullLogger());
     }
 }
