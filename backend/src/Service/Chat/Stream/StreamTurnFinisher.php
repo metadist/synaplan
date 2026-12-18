@@ -11,6 +11,7 @@ use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Memory\MemoryExtractionDispatcher;
 use App\Service\Message\MessageForwardingService;
+use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Project\Brief\ProjectBriefDispatcher;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -33,6 +34,7 @@ final readonly class StreamTurnFinisher
         private MessageForwardingService $messageForwardingService,
         private ChatTitleService $chatTitleService,
         private ProjectBriefDispatcher $projectBrief,
+        private ProjectBoardDispatcher $projectBoard,
     ) {
     }
 
@@ -58,9 +60,11 @@ final readonly class StreamTurnFinisher
                     (int) $turn->caller->user->getId(),
                 );
                 // A turn handed to a chat run has no answer yet: the run
-                // queues the brief update when it posts the answer.
+                // queues the brief update and the board's extraction when it
+                // posts the answer.
                 if (!isset($metadata[ChatRunDelivery::META])) {
                     $this->projectBrief->afterAnswer($chat);
+                    $this->projectBoard->afterAnswer($chat);
                 }
             }
         }

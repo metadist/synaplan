@@ -18,6 +18,7 @@ use App\Service\Chat\Stream\StreamTurnRequest;
 use App\Service\Chat\Stream\StreamUserInput;
 use App\Service\Memory\MemoryExtractionDispatcher;
 use App\Service\Message\MessageForwardingService;
+use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Project\Brief\ProjectBriefDispatcher;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -190,6 +191,7 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
             $this->createStub(MessageForwardingService::class),
             $this->createStub(ChatTitleService::class),
             $brief,
+            $this->createStub(ProjectBoardDispatcher::class),
         );
     }
 

@@ -28,4 +28,10 @@ final class ProjectItemLogRepository extends ServiceEntityRepository
 
         return $rows;
     }
+
+    /** Whether the extraction of this answer already wrote something: a retried job writes nothing twice. */
+    public function hasForMessage(int $projectId, int $messageId): bool
+    {
+        return null !== $this->findOneBy(['projectId' => $projectId, 'messageId' => $messageId]);
+    }
 }

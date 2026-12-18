@@ -1579,8 +1579,11 @@ A limit is a whole number of at least 1. A variable that holds anything else
 (a word, `0`, `2.5`) is passed over and the stored value applies, so a typo
 never replaces a limit that is stored.
 
-The projects switches keep their own names: `PROJECTS_ENABLED` (`1`,
-`admins` or `0`) and `PROJECTS_BOARD_ENABLED`. `CONFIG_PROJECTS_ENABLED`,
+The projects switches keep their own names: `PROJECTS_ENABLED` and
+`PROJECTS_BOARD_ENABLED`, each `1`, `admins` or `0`. `admins` turns the
+feature on for accounts with the admin level only. The board never reaches
+further than projects: with `PROJECTS_ENABLED=admins` the board is for
+admins at most. `CONFIG_PROJECTS_ENABLED`,
 `CONFIG_PROJECTS_BOARD_ENABLED` and `CONFIG_FILES_MAIL_ENABLED` do nothing.
 
 ---

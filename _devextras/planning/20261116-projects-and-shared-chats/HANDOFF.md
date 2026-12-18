@@ -4,7 +4,8 @@
 everything below it; inside it, "Update 2026-12-18" wins, then "Update
 2026-12-17", then "Update 2026-12-16", then "Update 2026-12-14", then
 "Update 2026-12-11", then "Update 2026-12-10". On 2026-12-18 PJ29 was
-finished (#3924); the next step is PJ31.**
+finished (#3924) and PJ31 part 1 was written; the next step is PJ31
+part 2.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -110,11 +111,30 @@ this file where they differ.
 
 **Next, in this order**
 
-1. **PJ31** (brief in `04_sprints.md`): the board fills itself from the
-   chat. Tests first with the corpus in `backend/tests/Eval/ProjectBoard/`
-   (G14–G17, G20, G23). Behind `PROJECTS.BOARD_ENABLED` (off). Read the
-   "2026-11-29" note of the brief: items only, PJ21 is not built,
-   personal memory untouched.
+1. **PJ31** (brief in `04_sprints.md`, its "2026-12-18" note): four
+   parts, one pull request each, all behind `PROJECTS.BOARD_ENABLED`
+   (off). Items only, PJ21 is not built, personal memory untouched.
+   - **Part 1 is written** (branch `feat/pj31-board-extraction`): the
+     corpus of 56 turns and the extraction with the stage rule
+     (`Service/Project/Board/`, `STATUS.md` has the detail).
+     What is written without a question is proven in code against the
+     person's own message (`ProjectBoardEvidence`); do not move that
+     rule into the prompt.
+   - **Part 2, next:** `POST /projects/{uuid}/undo` (all log rows of one
+     answer, found by `BMESSAGEID`), the `project.item` event with
+     `messageId`, and the line "Added: … · Undo" under the answer in
+     `ChatArea.vue`. **Ask the owner first:** a hedged change to an item
+     and "this is done" are only returned as `suggested`, nothing stores
+     them, so they are gone after a reload. Either a nullable JSON column
+     on `BPROJECTITEMS` for the proposed change (schema change, ask
+     first) or the line under the answer offers them once.
+   - **Part 3:** the open items in the context of every project chat
+     (`tools:project_board`, G23, G20).
+   - **Part 4:** measure G14–G17 on the corpus, on the memory model and
+     on one Ollama model (look at the stack's models and propose one to
+     the owner first); numbers into `STATUS.md`. The corpus is frozen
+     once part 1 is merged.
+   - `project_plan` is built in PJ33, not here.
 2. **PJ32**: the project page with `ChatArea.vue` beside the board
    (`mockups/project-page.html`, R2 tabs of `06_release_plan.md` §4).
 3. Then PJ33, PJ22, PJ42, PJ43, PJ34, and PJ55 turns the board flag on.

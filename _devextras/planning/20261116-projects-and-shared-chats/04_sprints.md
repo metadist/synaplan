@@ -326,6 +326,15 @@ start while B is still open. Before PJ32 the mockup gets a second project,
   not built. Personal memory is not touched at all (PJ48). The corpus has
   56 turns if §0 #158 is ticked. Also G23. From R3 on the same call runs
   for a message that gets no answer (§0 #141).
+- **2026-12-18 (owner):** four parts, one pull request each. (1) The
+  corpus of 56 turns (§0 #158 is ticked) and the extraction with the
+  stage rule. (2) `POST /projects/{uuid}/undo`, the `project.item` event
+  and the line "Added: … · Undo" under the answer; this part has
+  frontend, so PJ31 is no longer backend-only. (3) The open items in the
+  context of every project chat (`tools:project_board`, G23, G20).
+  (4) The live measurement of G14–G17 with the numbers in `STATUS.md`.
+  `project_plan` moves to PJ33. The transport is `async_ai_high`, as for
+  the project brief: `async_ai_low` does not exist.
 
 ### PJ32 — project page with chat and board side by side
 
