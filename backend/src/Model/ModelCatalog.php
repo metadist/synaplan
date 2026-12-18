@@ -5346,6 +5346,10 @@ class ModelCatalog
             // The October launch discount is no longer what either page publishes.
             // Context is the live /v1/models max_context_length. The model card
             // says "1M"; the API enforces 524288.
+            // Reasoning takes low|medium|high (MistralReasoning). Without a level
+            // Mistral runs `high`, its recommended default, so the chat starts
+            // there too instead of on the cheapest level:
+            // https://docs.mistral.ai/inference/conversations/reasoning
             'id' => 387,
             'service' => 'Mistral',
             'name' => 'Mistral Large 4',
@@ -5364,7 +5368,7 @@ class ModelCatalog
                 'max_tokens' => 131072,
                 'params' => ['model' => 'mistral-large-4'],
                 'cache_read_price_per_1M' => 0.07,
-                'meta' => ['family' => 'mistral', 'jurisdiction' => 'EU', 'context_window' => '524288', 'max_output' => '131072'],
+                'meta' => ['family' => 'mistral', 'jurisdiction' => 'EU', 'context_window' => '524288', 'max_output' => '131072', 'reasoning_effort_default' => 'high'],
                 'features' => ['vision', 'reasoning', 'tool_use'],
             ],
         ],

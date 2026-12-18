@@ -451,6 +451,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
         ['cerebras', 'gpt-oss-120b', ['low', 'medium', 'high']],
         ['groq', 'openai/gpt-oss-120b', null],
         ['mistral', 'mistral-large-4', ['low', 'medium', 'high']],
+        ['mistral', 'mistral-large-4-0', ['low', 'medium', 'high']],
         ['mistral', 'mistral-large-latest', ['low', 'medium', 'high']],
         ['mistral', 'mistral-large-2512', null],
         ['mistral', 'mistral-5-flash', ['low', 'high', 'max']],

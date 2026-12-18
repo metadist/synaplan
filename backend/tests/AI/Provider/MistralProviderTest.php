@@ -7,6 +7,7 @@ namespace App\Tests\AI\Provider;
 use App\AI\Exception\ProviderException;
 use App\AI\Provider\MistralProvider;
 use App\AI\StructuredOutput\StructuredOutputSchema;
+use App\Model\ModelCatalog;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -165,6 +166,7 @@ class MistralProviderTest extends TestCase
         $medium = $this->buildChatOptions([], ['model' => 'mistral-large-4', 'reasoning_effort' => 'medium'], false);
         $max = $this->buildChatOptions([], ['model' => 'mistral-large-4', 'reasoning_effort' => 'max'], false);
         $none = $this->buildChatOptions([], ['model' => 'mistral-large-4', 'reasoning_effort' => 'none'], false);
+        $rowDefault = $this->buildChatOptions([], ['model' => 'mistral-large-4', 'reasoning' => true, 'modelConfig' => ModelCatalog::find('mistral:mistral-large-4:chat')[0]['json']], false);
         $large3 = $this->buildChatOptions([], ['model' => 'mistral-large-2512', 'reasoning' => false], false);
 
         $this->assertSame('low', $off['reasoning_effort']);
@@ -174,6 +176,8 @@ class MistralProviderTest extends TestCase
         $this->assertSame('medium', $medium['reasoning_effort']);
         $this->assertSame('high', $max['reasoning_effort']);
         $this->assertSame('low', $none['reasoning_effort']);
+        // Thinking on without a level keeps Mistral's own default, `high`.
+        $this->assertSame('high', $rowDefault['reasoning_effort']);
         $this->assertArrayNotHasKey('reasoning_effort', $large3);
     }
 

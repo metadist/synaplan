@@ -804,6 +804,8 @@ class ModelCatalogTest extends TestCase
         $this->assertSame('524288', $chat['json']['meta']['context_window'] ?? null);
         $this->assertContains('reasoning', $chat['json']['features'] ?? []);
         $this->assertContains('vision', $chat['json']['features'] ?? []);
+        // Mistral runs `high` when no level is sent; the chat must not start lower.
+        $this->assertSame('high', $chat['json']['meta']['reasoning_effort_default'] ?? null);
     }
 
     /**
