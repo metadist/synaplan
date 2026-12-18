@@ -61,7 +61,9 @@ final class GoogleMessageFormat
                 $part = [
                     'functionCall' => [
                         'name' => $name,
-                        'args' => $args,
+                        // `[]` encodes as a JSON list, which Gemini rejects
+                        // with a 400; a call without arguments sends `{}`.
+                        'args' => [] === $args ? new \stdClass() : $args,
                     ],
                 ];
                 $sig = GoogleThoughtSignature::fromToolCall($call);
@@ -128,7 +130,7 @@ final class GoogleMessageFormat
         if (is_string($args)) {
             $arguments = '' !== $args ? $args : '{}';
         } else {
-            $arguments = json_encode($args, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
+            $arguments = json_encode([] === $args ? new \stdClass() : $args, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
         }
 
         $call = [
