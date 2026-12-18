@@ -606,6 +606,10 @@ Needs D1, D2, D8.
   `BACCOUNTURL`, `BGROUPSCLAIM`, `BCHECKEDAT`, `BCHECKOK`, `BCHECKMESSAGE`,
   `BCREATED` and `BUPDATED`. Entity `Entity/OidcPartner.php`, repository
   `Repository/OidcPartnerRepository.php`.
+  If the owner takes row 60's H10, the table is `BPARTNERSIGNINS`, keyed
+  by `BPARTNERID` of `BPARTNERS`, with no `BSLUG`, `BNAME`, `BPAYER`,
+  `BLEVEL` or `BACCOUNTURL`: the slug and the name are the partner's, and
+  OP5 adds the payer fields to `BPARTNERS`.
 - `OidcProviders` reads the rows too; per slug the variable wins; every
   write clears the cache.
 - New `Controller/AdminOidcPartnerController.php` (thin), with

@@ -60,12 +60,12 @@ section 2.3 is a database change: the root `AGENTS.md` asks first.**
 | H2 | What a customer is | An account. It has at most one partner. Its main group, if any, belongs to the same partner or to none |
 | H3 | Which door wins | The first. A later door never moves a customer. The operator may move a customer by hand, except one that signs in through a partner: that one belongs to the partner of its sign-in for as long as the account exists |
 | H4 | A main group bound to a sign-in | A main group whose source is `tenant:oidc:<issuer>` admits only accounts with an identity from that issuer, by hand or by claim. An account that signs in through a partner enters only main groups of its partner's issuer. A `tenant:local` main group admits any other account. This is the owner's "all customers of group A should be OIDC" |
-| H5 | What a distributor sees | Per partner: its name, how many customers, how many of them are active, and how many main groups. A totals row. No name, email, id or main-group name of any customer, and nothing about partners of other distributors. Closed accounts are not counted |
+| H5 | What a distributor sees | Per partner: its name, how many customers, how many of them are active, and how many main groups. A totals row. The main groups come with PH4. No name, email, id or main-group name of any customer, and nothing about partners of other distributors. Closed accounts are not counted |
 | H6 | What a partner sees | Nothing in this plan. A partner's own portal (its customers, its main groups) is a later plan |
 | H7 | The switch | `IAM.PARTNERS_ENABLED` → `FEATURE_IAM_PARTNERS_ENABLED`, default off. Off: no admin page, no distributor page, every new route answers 404, every existing answer is unchanged. The OIDC and affiliate doors still write the link when a partner row exists, so turning the switch on later loses no history |
 | H8 | A list import | Admin only, CSV or XLSX (`phpoffice/phpspreadsheet` is already a dependency). A dry run first. It creates new accounts only and sends each an invitation. An email that already has an account is listed as "already has an account" and left alone, so a partner cannot claim existing people by listing them. It is refused into a main group bound to a sign-in: those people come by signing in |
 | H9 | Removing a partner | "Pause" keeps the row and its customers; a paused partner takes no new customer through any door (a new account through its sign-in is refused like `provisioning: false`). "Remove" is offered only while it has no customer and no main group. A partner from the environment is removed from the environment |
-| H10 | Row 59's table | OP6 planned `BOIDC_PARTNERS`. With a partner registry, a sign-in is part of a partner: OP6 stores its columns in `BPARTNERSIGNINS`, one row per partner, keyed by `BPARTNERID`. OP5's payer (`account` or `partner`) and level move to `BPARTNERS` too, so a partner without a sign-in can pay for its customers later. Row 59's D1 and D4 point here |
+| H10 | Row 59's table | OP6 planned `BOIDC_PARTNERS`. With a partner registry, a sign-in is part of a partner: OP6 stores its columns in `BPARTNERSIGNINS`, one row per partner, keyed by `BPARTNERID`. OP5's payer fields move to the partner, so a partner without a sign-in can pay for its customers later: OP5 adds `BPAYER` (`account` or `partner`), `BLEVEL` and `BACCOUNTURL` to `BPARTNERS` in its own migration, and `PARTNERS` gains `payer`, `level` and `accountUrl` with the same precedence (the variable wins). Until OP5, neither plan stores them. Row 59's D1, D4 and OP6 point here |
 | H11 | Partners from the environment | `PARTNERS` (JSON), like `OIDC_PARTNER_ISSUERS`. It wins over a stored row with the same slug, and the admin shows that row locked with the variable's name. Every slug of `OIDC_PARTNER_ISSUERS` is a partner too; when `PARTNERS` does not name it, the partner takes the entry's name and has no distributor |
 | H12 | Words in the interface | en: Distributor, Partner, Customer. de: Distributor, Partner, Kunde. Main group stays as the sprint plan's O1 decides |
 
@@ -177,7 +177,7 @@ it writes.
 | R4 | A main group with a partner admits only accounts of that partner or of none. An account of none that joins becomes the partner's customer, via `main_group`. An account of another partner is refused (`409 MAIN_GROUP_OTHER_PARTNER`) |
 | R5 | A main group from a partner's sign-in (`tenant:oidc:<partner issuer>`) has that partner, set when it is created, and the operator cannot change it |
 | R6 | H4: a sign-in-bound main group admits only accounts of its issuer; an account of a partner sign-in enters only main groups of its issuer (`409 MAIN_GROUP_SIGN_IN`) |
-| R7 | Moving a customer by hand to another partner is refused while it is in a main group of its current partner (`409 PARTNER_MAIN_GROUP`). Move the main group, or take the person out of it first |
+| R7 | Moving a customer by hand to another partner, or unlinking it, is refused while it is in a main group of its current partner (`409 PARTNER_MAIN_GROUP`). Move the main group, or take the person out of it first |
 | R8 | A main group may change its partner only while it has no member of another partner; its members of the old partner move with it, via `main_group`, in one transaction, with an audit row each |
 | R9 | A paused partner takes no new customer through any door (H9). Its customers keep everything |
 | R10 | Erasing an account removes its link. Erasing a distributor's account sets its partners' `BDISTRIBUTORID` to null: they move under the operator |
@@ -201,7 +201,8 @@ and the reason (never an email).
 
 ### 2.6 What a distributor sees
 
-`GET /api/v1/distributor/overview` for the signed-in account:
+`GET /api/v1/distributor/overview` for the signed-in account (the answer
+once PH4 is in):
 
 ```json
 {
@@ -219,7 +220,9 @@ and the reason (never an email).
 - One grouped query in `PartnerRepository`:
   `COUNT(*)` and `SUM(u.BLASTACTIVE >= :since)` over
   `BPARTNERCUSTOMERS` joined to open accounts of `BUSER`, grouped by
-  `BPARTNERID`, plus one count of `BGROUPS` of kind `tenant` per partner.
+  `BPARTNERID`. PH4 adds one count of `BGROUPS` of kind `tenant` per
+  partner and the field `mainGroups`; before PH4 the answer has no such
+  field.
 - The session payload (`/api/v1/auth/me`) gains `distributor: bool`, so
   the sidebar shows "Partners" only to a distributor.
 - The page is read only: a table of partners and a totals row. Empty
@@ -284,7 +287,7 @@ never get a partner from a sign-in (R3 is for partner sign-ins only).
 | - | ------- | --- |
 | J-PH-1 | An operator sets `PARTNERS` with `northwind` under the account `sales@reseller.example` and restarts. Admin → Partners shows Northwind under that distributor, locked with the variable's name | Operator |
 | J-PH-2 | A person signs in through Northwind's sign-in for the first time. People → Users shows them with the pill "Northwind" and "Partner…" disabled with one sentence. Admin → Partners shows 1 customer, 1 active | Partner's person, admin |
-| J-PH-3 | The distributor signs in and opens "Partners": "Northwind · 1 customer · 1 active · 0 main groups" and a totals row, and nothing that names a person. Another account opens the same address and gets "not found" | Distributor |
+| J-PH-3 | The distributor signs in and opens "Partners": "Northwind · 1 customer · 1 active" (and its main groups once PH4 is in) and a totals row, and nothing that names a person. Another account opens the same address and gets "not found" | Distributor |
 | J-PH-4 | An admin creates Contoso with no distributor (under the operator) and assigns an existing password account to it with "Partner…". They try to move Northwind's person to Contoso and read why it is refused | Admin |
 | J-PH-5 | A person signs up through a Dub link of the Dub partner mapped to Contoso. People → Users shows them as Contoso's customer, via affiliate | Admin |
 | J-PH-6 | An admin imports a CSV of three people for Contoso. The dry run lists two new and one "already has an account". Applied, two accounts exist, each has an invitation, both are Contoso's | Admin |
@@ -379,16 +382,26 @@ starts.
 - `DubClient::trackLead()` returns the lead's `link.partnerId`;
   `TrackReferralLeadHandler` hands it to `PartnerCustomers::link(...,
   'affiliate')` through `PartnerRegistry::byAffiliateRef()`.
+- A lead Dub recorded whose answer was lost, or whose link write failed,
+  answers `null` on the retry (a duplicate). The step first confirms
+  which Dub answer names the partner of an existing customer (the
+  customer lookup by `externalId`, with expanded fields) and then
+  recovers from it: in the handler's retry when the lead answer is
+  `null`, and in `app:partners:affiliate-sync` for older leads. If no
+  Dub read names the partner, Dub's `lead.created` webhook is the
+  fallback; that is a new public route, so ask first.
 - Tests: P8; a mapped Dub partner links, an unmapped one and an account
-  with a partner do not; the module off changes nothing.
+  with a partner do not; a replayed lead (answer lost, then `null`)
+  links through the recovery; the module off changes nothing.
 
 ### PH6 Import a partner's customer list
 
 `feat(admin): import a partner's customer list`
 
 - `POST /api/v1/admin/partners/{id}/import` (multipart, `dryRun`), CSV and
-  XLSX through `phpoffice/phpspreadsheet`; columns email, first name,
-  last name, optional main group id; at most 1 000 rows per file.
+  XLSX through `phpoffice/phpspreadsheet`; columns email, first name and
+  last name; at most 1 000 rows per file. An optional main-group column
+  comes only after PH4, through `TenantMembership` and R4–R8.
 - New accounts through `AdminUserProvisioningService` with an
   invitation; existing emails listed and left alone (H8).
 - Tests: P9, J-PH-6.
@@ -420,7 +433,7 @@ starts.
 | P5 | With the switch off, every existing answer is unchanged and every new route answers 404 | every step |
 | P6 | Erasing an account removes its link; erasing a distributor moves its partners under the operator | PH1 |
 | P7 | `PARTNERS` wins over a stored row; a broken entry never breaks the others or a sign-in | PH1, PH2 |
-| P8 | The affiliate door never overwrites a link and ignores an unknown Dub partner | PH5 |
+| P8 | The affiliate door never overwrites a link, ignores an unknown Dub partner, and recovers a lead whose answer was lost | PH5 |
 | P9 | The import never changes an existing account, refuses a sign-in-bound main group, and a dry run writes nothing | PH6 |
 | P10 | Two customers of one partner do not share a circle: the share picker, RAG scope and group policies are unchanged | PH1, PH4 |
 | P11 | The main provider's sign-in (row 59's OP0 pins) and every row 59 test pass unchanged | every step |
