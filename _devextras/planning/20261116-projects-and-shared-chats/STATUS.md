@@ -4507,13 +4507,15 @@ The flag migration that turns projects and mails as files on is #3778.
   only; a file is attached and answered; an incognito send touches no
   chat; a guest send counts one message.
 - **PJ29 part 15: opening the chat page leaves `ChatView.vue`** (1,446 →
-  1,239 lines). `useChatBoot` holds the page start: the realtime channels,
+  1,238 lines). `useChatBoot` holds the page start: the realtime channels,
   a guest's session and reload, the signed-in chat list with the model
   catalog, the incognito tab restore, a `?chat=` / `?message=` link, the
   last chat or a new one, the pinned assistant's thread, and the
   taximeter seed. `useChatWindowEvents` holds the window events the page
   answers (memory and feedback badges, the demo setup CTA, message links)
-  and the SSE token warm-up on focus. Unit tests. No behaviour change.
+  and the SSE token warm-up on focus. They are registered on mount, no
+  longer behind the boot, so a failed chat list or assistant thread no
+  longer leaves them dead. Unit tests. No other behaviour change.
   Walked on the dev stack: sign-in opens the last chat with the composer
   focused; `?chat=` and `?chat=&message=` open and mark the message and
   leave the address; `?agentId=` opens an empty chat with the banner, and

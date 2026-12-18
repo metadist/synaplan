@@ -634,16 +634,17 @@ let historyLoadedChatId: number | null = null
 let watcherHistoryLoad: { chatId: number; done: Promise<void> } | null = null
 // False until the mount has settled the first chat selection.
 let chatBootSettled = false
+const loadedChat = {
+  get: () => historyLoadedChatId,
+  set: (chatId: number) => {
+    historyLoadedChatId = chatId
+  },
+}
 
 const messageFocus = useMessageFocus({
   container: chatContainer,
   historyLoad: historyLoadSkip,
-  loadedChat: {
-    get: () => historyLoadedChatId,
-    set: (chatId) => {
-      historyLoadedChatId = chatId
-    },
-  },
+  loadedChat,
   onHistoryLoaded: () => {
     void activeRun.resumeIfAny()
     if (usageTaximeterStore.active) {
@@ -855,12 +856,7 @@ const chatBoot = useChatBoot({
   restoreIncognitoTab: incognitoTab.restore,
   focusMessage: messageFocus.enqueue,
   watcherLoad: () => watcherHistoryLoad,
-  loadedChat: {
-    get: () => historyLoadedChatId,
-    set: (chatId) => {
-      historyLoadedChatId = chatId
-    },
-  },
+  loadedChat,
   pinnedAssistant: {
     openFreshThreadIfNeeded: openFreshAssistantChatIfNeeded,
     markBootstrapped: markAssistantChatBootstrapped,
@@ -868,10 +864,13 @@ const chatBoot = useChatBoot({
   onSettled: () => {
     chatBootSettled = true
   },
-  listen: windowEvents.listen,
 })
 
-onMounted(() => chatBoot.start())
+onMounted(() => {
+  // Not behind the boot: a failed chat list must not leave the badges dead.
+  windowEvents.listen(authStore.isAuthenticated)
+  return chatBoot.start()
+})
 
 // The view stays mounted when only the query changes, so a `?chat=` link
 // opened from the chat itself (Smart Search, a project's New chat) lands here.

@@ -79,7 +79,6 @@ function setup() {
       markBootstrapped: vi.fn(),
     },
     onSettled: vi.fn(),
-    listen: vi.fn(),
   }
   return { start: useChatBoot(options).start, options }
 }
@@ -101,7 +100,7 @@ beforeEach(() => {
 })
 
 describe('useChatBoot signed in', () => {
-  it('opens the last chat with its history, resumes its run, and listens', async () => {
+  it('opens the last chat with its history, resumes its run, and focuses the composer', async () => {
     const { start, options } = setup()
     await start()
     expect(mediaJobs.subscribe).toHaveBeenCalledWith(2)
@@ -116,7 +115,6 @@ describe('useChatBoot signed in', () => {
     expect(options.onSettled).toHaveBeenCalled()
     expect(options.scrollToBottom).toHaveBeenCalledWith(true)
     expect(focusComposer).toHaveBeenCalled()
-    expect(options.listen).toHaveBeenCalledWith(true)
     expect(prefetch).toHaveBeenCalled()
     expect(options.remindAboutUpgrade).toHaveBeenCalled()
   })
@@ -181,7 +179,7 @@ describe('useChatBoot signed in', () => {
     await start()
     expect(router.replace).not.toHaveBeenCalled()
     expect(options.restoreIncognitoTab).not.toHaveBeenCalled()
-    expect(options.listen).not.toHaveBeenCalled()
+    expect(focusComposer).not.toHaveBeenCalled()
   })
 
   it('still marks the assistant settled when its thread fails to open', async () => {
@@ -190,7 +188,7 @@ describe('useChatBoot signed in', () => {
     await expect(start()).rejects.toThrow('down')
     expect(options.pinnedAssistant.markBootstrapped).toHaveBeenCalled()
     expect(options.onSettled).toHaveBeenCalled()
-    expect(options.listen).not.toHaveBeenCalled()
+    expect(focusComposer).not.toHaveBeenCalled()
   })
 
   it('seeds the taximeter from the loaded history when it runs', async () => {
@@ -207,7 +205,7 @@ describe('useChatBoot as a guest', () => {
     auth.user = null
   })
 
-  it("restores the guest's chat, resumes its run, and listens without the token", async () => {
+  it("restores the guest's chat, resumes its run, and warms no token", async () => {
     guest.chatId = 5
     guest.loadMessages.mockResolvedValueOnce([{ id: 1 }, { id: 2 }])
     const { start, options } = setup()
@@ -219,7 +217,7 @@ describe('useChatBoot as a guest', () => {
     ])
     expect(options.scrollToBottom).toHaveBeenCalled()
     expect(options.resumeRun).toHaveBeenCalled()
-    expect(options.listen).toHaveBeenCalledWith(false)
+    expect(focusComposer).toHaveBeenCalled()
     expect(options.pinnedAssistant.markBootstrapped).toHaveBeenCalled()
     expect(chats.loadChats).not.toHaveBeenCalled()
     expect(approvals.load).not.toHaveBeenCalled()
@@ -242,7 +240,7 @@ describe('useChatBoot as a guest', () => {
     })
     const { start, options } = setup()
     await start()
-    expect(options.listen).not.toHaveBeenCalled()
+    expect(focusComposer).not.toHaveBeenCalled()
     expect(options.pinnedAssistant.markBootstrapped).not.toHaveBeenCalled()
   })
 })

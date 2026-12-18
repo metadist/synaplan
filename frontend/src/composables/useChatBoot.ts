@@ -41,8 +41,6 @@ export interface ChatBootOptions {
   }
   /** The first chat selection is settled. */
   onSettled: () => void
-  /** Window listeners of the chat page; `withToken` adds the SSE token warm-up. */
-  listen: (withToken: boolean) => void
 }
 
 interface BootContext {
@@ -96,7 +94,6 @@ async function startAsGuest(ctx: BootContext): Promise<void> {
     void router.replace({ query: {} })
   }
   requestComposerFocus()
-  options.listen(false)
   options.remindAboutUpgrade()
   options.pinnedAssistant.markBootstrapped()
 }
@@ -192,7 +189,6 @@ async function startSignedIn(ctx: BootContext): Promise<void> {
   if (options.isUnmounted()) return
   if (!link.target) options.scrollToBottom(true)
   requestComposerFocus()
-  options.listen(true)
   // A warm SSE token: the first message of a session never waits for it.
   prefetchSseToken()
   options.remindAboutUpgrade()
