@@ -54,6 +54,9 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
     /** A document illustrated by a whole gallery is not what the planner means. */
     private const MAX_UPSTREAM_IMAGES = 4;
 
+    /** Names no format the detectors read: "Word file" is none of their phrases. */
+    public const NO_QUESTION = 'Nobody can answer a question from this step of a plan, so do not ask which format to use: take the format the request names, or write a Word file if it names none.';
+
     public function __construct(
         private ChatHandler $handler,
         private LoggerInterface $logger,
@@ -140,6 +143,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
         if ([] !== $unread && '' === trim($synthetic->getAllFilesText())) {
             return NodeResult::failed('Synaplan found no text in '.InputFileText::listNames($unread).'. No document was made.');
         }
+        $this->withoutAQuestion($synthetic);
 
         // Force the officemaker topic so ChatHandler loads the file-generation
         // prompt (the one that emits {"BFILEPATH":...,"BFILETEXT":...}) and the
@@ -367,6 +371,24 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
         }
 
         return [$this->withAssistantInstructions($prompt, $context), $documentBody];
+    }
+
+    /**
+     * Asked for a file without a format the step can read ("als Datei") and
+     * with nothing attached, the document model asks which format to use. A
+     * question from a step of a plan reaches nobody: the step fails without a
+     * file, and so does every other model tried after it. The step therefore
+     * tells the model not to ask. The sentence names no format the detectors
+     * read, so a wish they do not know ("als PDF", "als txt") still decides.
+     */
+    private function withoutAQuestion(Message $synthetic): void
+    {
+        if (!$synthetic->getFiles()->isEmpty() || '' !== $synthetic->getFilePath()
+            || null !== FileGenerationEnvelope::requestedFormat((string) $synthetic->getText())) {
+            return;
+        }
+
+        $synthetic->setText($synthetic->getText()."\n\n".self::NO_QUESTION);
     }
 
     /**
