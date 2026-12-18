@@ -14,11 +14,7 @@
       :class="['w-4 h-4 stroke-2', falsePositiveDisabled && 'opacity-50']"
       aria-hidden="true"
     />
-    <LockClosedIcon
-      v-if="guest"
-      class="w-3 h-3 text-amber-600 dark:text-amber-400 absolute -top-0.5 -right-0.5"
-      aria-hidden="true"
-    />
+    <GuestLockBadge v-if="guest" />
   </button>
   <button
     v-if="showReport"
@@ -35,7 +31,8 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { FlagIcon, HandThumbDownIcon, LockClosedIcon } from '@heroicons/vue/24/outline'
+import { FlagIcon, HandThumbDownIcon } from '@heroicons/vue/24/outline'
+import GuestLockBadge from '@/components/chat/GuestLockBadge.vue'
 
 /**
  * "Not correct" and "Report" as plain icons in a reply's action row. Both

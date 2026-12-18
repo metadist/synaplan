@@ -656,7 +656,8 @@
               >
                 <CheckIcon
                   v-if="copied"
-                  class="w-4 h-4 stroke-2 text-green-600 dark:text-green-400"
+                  class="w-4 h-4 stroke-2 text-[var(--status-success-text)]"
+                  aria-hidden="true"
                 />
                 <ClipboardDocumentIcon v-else class="w-4 h-4 stroke-2" aria-hidden="true" />
               </button>
@@ -697,11 +698,7 @@
                     @click.stop="!isGuestMode && handleSimpleAgain()"
                   >
                     <ArrowPathIcon class="w-4 h-4 stroke-2" aria-hidden="true" />
-                    <LockClosedIcon
-                      v-if="isGuestMode"
-                      class="w-3 h-3 text-amber-600 dark:text-amber-400 absolute -top-0.5 -right-0.5"
-                      aria-hidden="true"
-                    />
+                    <GuestLockBadge v-if="isGuestMode" />
                   </button>
 
                   <!-- "Again with…": picking a model re-runs the prompt (see
@@ -723,11 +720,7 @@
                       @keydown.escape="closeModelDropdown"
                     >
                       <ArrowPathIcon class="w-4 h-4 stroke-2" aria-hidden="true" />
-                      <LockClosedIcon
-                        v-if="isGuestMode"
-                        class="w-3 h-3 text-amber-600 dark:text-amber-400 absolute -top-0.5 -right-0.5"
-                        aria-hidden="true"
-                      />
+                      <GuestLockBadge v-if="isGuestMode" />
                     </button>
 
                     <Transition
@@ -1127,7 +1120,6 @@ import {
   ChevronRightIcon,
   EyeIcon,
   LightBulbIcon,
-  LockClosedIcon,
 } from '@heroicons/vue/24/outline'
 import { Icon } from '@iconify/vue'
 import { useModelSelection, type ModelOption } from '@/composables/useModelSelection'
@@ -1157,6 +1149,7 @@ import MessagePart from './MessagePart.vue'
 import KnowledgeSources from '@/components/chat/KnowledgeSources.vue'
 import ResearchReplyActions from '@/components/research/ResearchReplyActions.vue'
 import MessageFeedbackActions from '@/components/chat/MessageFeedbackActions.vue'
+import GuestLockBadge from '@/components/chat/GuestLockBadge.vue'
 import ResearchTurn from '@/components/research/ResearchTurn.vue'
 import { useResearchTurn } from '@/composables/useResearchTurn'
 import WhatWasSentDialog from '@/components/chat/WhatWasSentDialog.vue'

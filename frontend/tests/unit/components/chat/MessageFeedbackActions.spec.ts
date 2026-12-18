@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import MessageFeedbackActions from '@/components/chat/MessageFeedbackActions.vue'
+import GuestLockBadge from '@/components/chat/GuestLockBadge.vue'
 
 const i18n = createI18n({
   legacy: false,
@@ -52,5 +53,16 @@ describe('MessageFeedbackActions', () => {
     await falsePositive.trigger('click')
     expect(wrapper.emitted('false-positive')).toBeUndefined()
     expect(wrapper.find('[data-testid="btn-message-report"]').exists()).toBe(false)
+  })
+
+  it('marks Not correct with the lock for a guest only', () => {
+    const lockOn = (guest: boolean) =>
+      mountActions({ guest })
+        .get('[data-testid="btn-message-false-positive"]')
+        .findComponent(GuestLockBadge)
+        .exists()
+
+    expect(lockOn(true)).toBe(true)
+    expect(lockOn(false)).toBe(false)
   })
 })
