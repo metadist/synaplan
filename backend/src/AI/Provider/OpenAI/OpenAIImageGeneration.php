@@ -217,21 +217,19 @@ final class OpenAIImageGeneration
 
     /**
      * DALL-E has no "auto". DALL-E 3 takes three sizes; an older model keeps
-     * the size it was sent.
+     * the size it was sent when that is a WIDTHxHEIGHT. Anything else is the
+     * default size.
      *
      * @param array<mixed> $options
      */
     private function dalleSize(string $model, array $options): string
     {
-        $size = $options['size'] ?? self::DEFAULT_SIZE;
-        if (!\is_string($size) || ImageFrame::AUTO === $size) {
+        $frame = $this->frameOf($options);
+        if (null === $frame || $frame->auto) {
             return self::DEFAULT_SIZE;
         }
-        if ('dall-e-3' !== $model || \in_array($size, self::DALLE_3_SIZES, true)) {
-            return $size;
-        }
 
-        return $this->frameOf($options)?->nearestSize(self::DALLE_3_SIZES) ?? self::DEFAULT_SIZE;
+        return 'dall-e-3' === $model ? $frame->nearestSize(self::DALLE_3_SIZES) : $frame->size();
     }
 
     /**

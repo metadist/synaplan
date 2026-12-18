@@ -217,4 +217,29 @@ final class OpenAIImageGenerationTest extends TestCase
 
         self::assertSame($expected, $this->sdk->requests()[0]['body']['size']);
     }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function olderDalleSizes(): iterable
+    {
+        yield 'a size is kept' => [['size' => '512x512'], '512x512'];
+        yield 'text that is not a size' => [['size' => 'huge'], '1024x1024'];
+        yield 'a size with text after it' => [['size' => "512x512\n&n=9"], '1024x1024'];
+        yield 'not a string' => [['size' => ['512x512']], '1024x1024'];
+        yield 'auto' => [['size' => 'auto'], '1024x1024'];
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('olderDalleSizes')]
+    public function testAnOlderDallEModelNeverGetsTextThatIsNotASize(array $options, string $expected): void
+    {
+        $images = new OpenAIImageGeneration($this->api([OpenAIFixtures::json(CreateResponse::fake(['data' => [['url' => 'https://example.test/a.png', 'revised_prompt' => 'A bike', 'b64_json' => null]]], null, OverrideStrategy::Replace)->toArray())]), new NullLogger());
+
+        $images->generateImage('A bike', ['model' => 'dall-e-2'] + $options);
+
+        self::assertSame($expected, $this->sdk->requests()[0]['body']['size']);
+    }
 }

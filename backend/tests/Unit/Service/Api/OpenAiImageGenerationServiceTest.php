@@ -25,6 +25,9 @@ final class OpenAiImageGenerationServiceTest extends TestCase
 {
     use OpenAiGatewayDoubles;
 
+    /** A PNG that is 3 pixels wide and 2 high. */
+    private const PNG_3X2 = 'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAC0lEQVQImWNgwAQAABQAAWX1h1kAAAAASUVORK5CYII=';
+
     /** @var list<array{0: string, 1: array<string, mixed>}> */
     private array $recorded = [];
     private int $limitChecks = 0;
@@ -147,6 +150,35 @@ final class OpenAiImageGenerationServiceTest extends TestCase
 
         $this->service([['url' => 'https://cdn.example/a.png']])->create($this->user(), $this->request([]), false);
         self::assertSame(1, $this->limitChecks);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function bodiesWhoseSizeTheModelDidNotRender(): iterable
+    {
+        yield 'a size larger than the model renders' => [['size' => '2048x2048']];
+        yield 'auto, where the model picks the shape' => [['size' => 'auto']];
+        yield 'no size' => [[]];
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    #[DataProvider('bodiesWhoseSizeTheModelDidNotRender')]
+    public function testAnImageWhoseBytesCameBackIsBilledByTheSizeItWasRendered(array $body): void
+    {
+        $this->service([['b64_json' => self::PNG_3X2], ['b64_json' => self::PNG_3X2]])->create($this->user(), $this->request($body + ['n' => 2]), false);
+
+        self::assertSame('3x2', $this->recorded[0][1]['media_usage']['size']);
+        self::assertSame(2.0, $this->recorded[0][1]['media_usage']['images']);
+    }
+
+    public function testADataUrlIsMeasuredToo(): void
+    {
+        $this->service([['url' => 'data:image/png;base64,'.self::PNG_3X2]])->create($this->user(), $this->request(['size' => '1024x1536']), false);
+
+        self::assertSame('3x2', $this->recorded[0][1]['media_usage']['size']);
     }
 
     /**
