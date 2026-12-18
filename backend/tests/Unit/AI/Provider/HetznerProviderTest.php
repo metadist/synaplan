@@ -207,7 +207,8 @@ final class HetznerProviderTest extends TestCase
             self::assertSame('Hetzner', $row['service']);
             $rows[] = $row;
         }
-        self::assertNull(ModelCatalog::entry(475), 'no seventh row without a test');
+        $hetzner = array_filter(ModelCatalog::all(), static fn (array $row): bool => 'Hetzner' === ($row['service'] ?? null));
+        self::assertCount(6, $hetzner, 'no seventh Hetzner row without a test');
 
         return $rows;
     }
