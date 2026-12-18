@@ -15,6 +15,7 @@ use App\Service\Message\SlashCommandCopy;
 use App\Service\ModelConfigService;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
+use App\Service\Multitask\Execution\StepConversation;
 use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\Execution\UpstreamHandover;
 use App\Service\Multitask\Plan\Capability;
@@ -123,9 +124,8 @@ final readonly class ChatRunner implements TaskRunner
         }
         $systemPrompt .= $this->linkedPagesContext($context).$this->answerLanguage($node, $language, $context);
 
-        // Structural handover: whatever the plan wired (or forgot to wire),
-        // the output of every upstream step reaches the answering model.
-        // A correctly spliced `$nX.text` is already in $text → nothing added.
+        // Whatever the plan wired, every upstream output reaches the model (a
+        // spliced `$nX.text` is already in $text), and so do the earlier turns.
         $handover = UpstreamHandover::missing($node, $context, $text, $inputs);
         if ([] !== $handover) {
             $this->logger->info('ChatRunner: plan did not hand over upstream step output, appending it to the prompt', [
@@ -137,6 +137,7 @@ final readonly class ChatRunner implements TaskRunner
 
         $messages = [
             ['role' => 'system', 'content' => $systemPrompt],
+            ...StepConversation::forStep($node, $context),
             ['role' => 'user', 'content' => $text.UpstreamHandover::render($handover, $node, $context, $text)],
         ];
 

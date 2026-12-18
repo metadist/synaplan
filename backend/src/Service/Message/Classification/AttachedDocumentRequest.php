@@ -120,7 +120,8 @@ final class AttachedDocumentRequest
         );
     }
 
-    private static function asksToSummarize(string $text): bool
+    /** A summary or a translation is a new text, not the attached document again. */
+    public static function asksToSummarize(string $text): bool
     {
         return 1 === preg_match('/\b(?:zusammenfass\w*|summar\w*|übersetz\w*|uebersetz\w*|translat\w*)\b|\bfasse?\b.{0,40}\bzusammen\b/iu', $text);
     }

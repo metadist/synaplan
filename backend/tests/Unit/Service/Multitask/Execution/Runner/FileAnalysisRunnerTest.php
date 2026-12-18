@@ -66,6 +66,28 @@ final class FileAnalysisRunnerTest extends TestCase
         self::assertSame([$reference, $invoice], $seen->getFiles()->toArray());
     }
 
+    /**
+     * A document step after this one writes from the answer, not from the
+     * upload again ({@see DocumentGenerationAfterFileAnalysisTest}).
+     */
+    public function testAnAnswerAboutTheUploadsSaysItReadThem(): void
+    {
+        $contract = $this->storedFile(5, 'contract.pdf');
+        $contract->setFileText('Term: 24 months.');
+        $handler = $this->createStub(FileAnalysisHandler::class);
+        $handler->method('handle')->willReturn(['content' => 'Summary: 24 months.', 'metadata' => []]);
+        $invoice = $this->storedFile(11, 'inv-0101.pdf');
+        $runner = new FileAnalysisRunner($handler, new NullLogger(), fileText: $this->inputFileText([$invoice], ['inv-0101.pdf' => 'ACME, 12.00']));
+        $node = new TaskNode('n1', Capability::FileAnalysis, [], ['prompt' => 'Summarize the contract.']);
+
+        $uploaded = $runner->run($node, new NodeContext($this->owner('Summarize the contract.', [$contract]), [], self::OWNER, ['language' => 'en']));
+        $folderOnly = $runner->run(new TaskNode('n2', Capability::FileAnalysis, ['n1'], ['file' => '$n1.file']), $this->folderReadContext([$invoice]));
+
+        self::assertTrue($uploaded->metadata[FileAnalysisRunner::META_READ_UPLOADS] ?? false);
+        self::assertTrue($folderOnly->isSuccessful());
+        self::assertArrayNotHasKey(FileAnalysisRunner::META_READ_UPLOADS, $folderOnly->metadata);
+    }
+
     public function testALegacySingleUploadStaysNextToTheFolderFiles(): void
     {
         $legacy = $this->storedFile(4, 'voice-note.pdf');
