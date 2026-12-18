@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Multitask\Execution\Runner;
 
 use App\Service\Email\ConnectedMailboxSearch;
+use App\Service\Email\MailSearchSince;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\TaskRunner;
@@ -45,6 +46,7 @@ final readonly class EmailSearchRunner implements TaskRunner
     public function __construct(
         private ConnectedMailboxSearch $mailboxes,
         private MultitaskRoutingConfig $routingConfig,
+        private MailSearchSince $since,
     ) {
     }
 
@@ -61,7 +63,7 @@ final readonly class EmailSearchRunner implements TaskRunner
         return [
             new SkillDescriptor(
                 Capability::EmailSearch,
-                'Search the user\'s OWN connected email mailbox(es) live (read-only) and return the newest matching mails. Use ONLY when the user explicitly asks about their own emails ("in my emails", "what did X mail me about …"). params: query (keywords), optional from (sender), optional since (YYYY-MM-DD).',
+                'Search the user\'s OWN connected email mailbox(es) live (read-only) and return the newest matching mails. Use ONLY when the user explicitly asks about their own emails ("in my emails", "what did X mail me about …"). params: query (keywords), optional from (sender), optional since (first day to search). For a period the user names relative to now ("yesterday", "last week", "this month", "the last 3 days") give since as one of '.MailSearchSince::PERIODS.' (e.g. last_3_days), never a computed date: a scheduled rerun works the period out again on its own day. Only a day the user names outright goes as YYYY-MM-DD.',
                 dynamicNote: fn (?int $userId, array $context): ?string => $this->renderAvailabilityNote($userId),
                 enabledFlag: MultitaskRoutingConfig::KEY_EMAIL_SEARCH_ENABLED,
                 enabledDefault: false,
@@ -94,11 +96,16 @@ final readonly class EmailSearchRunner implements TaskRunner
             return NodeResult::failed('no search query for email_search');
         }
 
+        $country = $context->options['client_country'] ?? null;
         $found = $this->mailboxes->search(
             (int) $userId,
             $query,
             $this->stringValue($node->params['from'] ?? null),
-            $this->stringValue($node->params['since'] ?? null),
+            $this->since->resolve(
+                $this->stringValue($node->params['since'] ?? null),
+                (int) $userId,
+                is_string($country) ? $country : null,
+            ),
         );
         if ([] === $found['hits']) {
             if ([] !== $found['errors'] && count($found['errors']) === $found['sources']) {
