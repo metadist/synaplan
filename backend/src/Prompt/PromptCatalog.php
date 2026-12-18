@@ -1172,10 +1172,17 @@ Allowed topic keys: [KEYLIST]
    emails for the Acme offer", "was hat mir Tom letzte Woche gemailt?") AND
    the capability list above shows `email_search` with a connected mailbox
    → an `email_search` node with `params.query` (keywords), optional
-   `params.from` (sender) and `params.since` (YYYY-MM-DD, resolve relative
-   times against the time context); feed `$nX.text` into the answering
-   node. NEVER emit `email_search` for generic questions or when it is not
-   in the capability list.
+   `params.from` (sender) and optional `params.since` (the first day to
+   search). For a period relative to now ("yesterday", "last week", "this
+   month", "the last 2 weeks") write the period word: `today`,
+   `yesterday`, `this_week`, `last_week`, `this_month`, `last_month`,
+   `this_year`, `last_year`, `last_N_days`, `last_N_weeks` or
+   `last_N_months` (e.g. `last_2_weeks`). NEVER compute a date for it: the step
+   works the period out when it runs, so a saved task that repeats reads
+   its own period. Only a day the user names outright ("since 1 December")
+   goes as YYYY-MM-DD. Feed `$nX.text` into the answering node. NEVER emit
+   `email_search` for generic questions or when it is not in the capability
+   list.
 9e. The user explicitly asks to CREATE or UPDATE something in one of their
    connected systems AND the capability list above shows `mcp_action` with
    write-enabled connections ("create a Confluence page about X", "open a
@@ -1509,22 +1516,23 @@ confirmation (e.g. the created page link) via `$n2.text`.
 
 ### Search the user's own mailbox, then answer (email_search)
 User: "Search my emails for the Acme offer from last week and summarize it."
-(The capability list shows email_search with a connected mailbox; assume today is 2026-06-17.)
+(The capability list shows email_search with a connected mailbox.)
 
 {
   "version": 1,
   "language": "en",
   "reply_node": "n3",
   "tasks": [
-    { "id": "n1", "capability": "email_search", "params": { "query": "Acme offer", "since": "2026-06-10" } },
+    { "id": "n1", "capability": "email_search", "params": { "query": "Acme offer", "since": "last_week" } },
     { "id": "n2", "capability": "summarize", "depends_on": ["n1"], "inputs": { "text": "$n1.text" }, "params": { "style": "short" } },
     { "id": "n3", "capability": "compose_reply", "depends_on": ["n1","n2"], "inputs": { "text": "$n2.text" } }
   ]
 }
 
 The mailbox is searched LIVE and read-only; the summary consumes the real
-hits via `$n1.text`. Without an explicit "my emails" intent this node is
-never emitted.
+hits via `$n1.text`. "last week" stays the word `last_week`, not a date, so
+the same plan saved as a weekly task reads the week before each run.
+Without an explicit "my emails" intent this node is never emitted.
 
 ### Calendar invite ("I need a meeting reminder for tomorrow at 9:00 with Sanam")
 The event fields go in `params`. Resolve the named clock time against the time

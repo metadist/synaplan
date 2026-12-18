@@ -229,6 +229,19 @@ Microsoft 365 connection).
   `summarize`/`chat` node consumes. Read-only; nothing is persisted.
 - Hits from all sources are merged newest-first and capped at 10; a failing
   source degrades only itself (per-source error, the rest still answer).
+- `params.since` is the first day to search. A day the user named goes as
+  `YYYY-MM-DD` and stays fixed. A period relative to now ("yesterday",
+  "last week", "this month", "the last 3 days") goes as a period word:
+  `today`, `yesterday`, `this_week`, `last_week`, `this_month`,
+  `last_month`, `this_year`, `last_year`, `last_N_days`, `last_N_weeks`,
+  `last_N_months`. `MailSearchSince` turns it into
+  a day when the step runs, on the user's clock (profile timezone, then
+  country, then server; weeks start on Monday). A Saved Task stores the
+  executed step, so a weekly "what did X write me last week?" reads the
+  week before each run, not the week before the first one. A day with a
+  time keeps its day. An unknown value drops the date filter and is logged.
+  It is a lower bound only: "last week" also
+  returns this week's mail, and the answering step reads the dates.
 
 **Release defaults for the `general` topic** (`PromptCatalog`, bootstrap-only
 — written once when the prompt row is first created, never resurrected over
