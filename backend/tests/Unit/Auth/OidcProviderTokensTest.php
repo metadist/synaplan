@@ -13,6 +13,8 @@ use App\Service\Auth\OidcSessionAccounts;
 use App\Service\Auth\OidcTokenService;
 use App\Service\Auth\Provider\OidcDiscovery;
 use App\Service\Auth\Provider\OidcProvider;
+use App\Service\Security\HostResolver;
+use App\Service\Security\SsrfGuard;
 use App\Tests\Support\OidcAccessPolicyFixture;
 use App\Tests\Support\OidcProvidersFixture;
 use Doctrine\DBAL\Connection;
@@ -41,6 +43,12 @@ final class OidcProviderTokensTest extends TestCase
 
     /** @var list<array<string, mixed>> the HTTP options of each key download */
     private array $keyOptions = [];
+
+    /** A public host for a partner's token address on another host than its issuer. */
+    private const CDN = 'tokens.acme-cdn.example';
+
+    /** @var array<string, list<string>> what DNS answers for each host name */
+    private array $dns = [];
 
     public function testARefreshGoesToTheProviderTheKeyNames(): void
     {
@@ -201,6 +209,56 @@ final class OidcProviderTokensTest extends TestCase
         self::assertSame([], $this->posts());
     }
 
+    /**
+     * @return iterable<string, array{array<string, string>}>
+     */
+    public static function refusedDocuments(): iterable
+    {
+        yield 'another issuer' => [['issuer' => 'https://login.other.example/realms/main']];
+        yield 'a token address inside the network' => [['token_endpoint' => 'https://tokens.internal.example/token']];
+    }
+
+    /**
+     * A partner its discovery refuses has not gone quiet: waiting would keep
+     * its sessions alive on a configuration nobody may use.
+     *
+     * @param array<string, string> $document
+     */
+    #[DataProvider('refusedDocuments')]
+    public function testADiscoveryThatRefusesThePartnerEndsTheSession(array $document): void
+    {
+        $service = $this->service(acmeDocument: $document);
+
+        self::assertNull($service->refreshAtProvider('acme-refresh', 'partner/acme'));
+        self::assertSame([], $this->posts(), 'The refresh token is sent nowhere.');
+    }
+
+    public function testATokenAddressThatNowReachesTheNetworkEndsTheSession(): void
+    {
+        $service = $this->service(acmeDocument: ['token_endpoint' => 'https://'.self::CDN.'/token']);
+        self::assertNotNull($service->refreshAtProvider('acme-refresh', 'partner/acme'));
+
+        $this->dns[self::CDN] = ['10.20.0.7'];
+
+        self::assertNull($service->refreshAtProvider('acme-refresh', 'partner/acme'), 'A private address is refused, not waited for.');
+        self::assertCount(1, $this->posts(), 'The second refresh token is sent nowhere.');
+    }
+
+    public function testATokenAddressWithoutADnsAnswerIsAnOutage(): void
+    {
+        $service = $this->service(acmeDocument: ['token_endpoint' => 'https://'.self::CDN.'/token']);
+        self::assertNotNull($service->refreshAtProvider('acme-refresh', 'partner/acme'));
+
+        $this->dns[self::CDN] = [];
+
+        try {
+            $service->refreshAtProvider('acme-refresh', 'partner/acme');
+            self::fail('A name without an answer is no refusal.');
+        } catch (OidcProviderUnavailableException) {
+        }
+        self::assertCount(1, $this->posts());
+    }
+
     public function testAProviderThatIsOffOrUnknownIsARefusalNotAnOutage(): void
     {
         $service = $this->service();
@@ -231,16 +289,18 @@ final class OidcProviderTokensTest extends TestCase
     }
 
     /**
-     * @param list<string> $discoveryDown issuers whose discovery document answers 503
-     * @param bool         $keysDown      the signing keys cannot be read
+     * @param list<string>          $discoveryDown issuers whose discovery document answers 503
+     * @param bool                  $keysDown      the signing keys cannot be read
+     * @param array<string, string> $acmeDocument  fields that replace those of the partner's discovery document
      */
-    private function service(int $tokenStatus = 200, bool $tokenUnreachable = false, array $discoveryDown = [], bool $keysDown = false): OidcTokenService
+    private function service(int $tokenStatus = 200, bool $tokenUnreachable = false, array $discoveryDown = [], bool $keysDown = false, array $acmeDocument = []): OidcTokenService
     {
         $this->sent = [];
         $this->validated = [];
         $this->keyOptions = [];
+        $this->dns = [self::CDN => ['93.184.215.14'], 'tokens.internal.example' => ['10.20.0.7']];
 
-        $http = new MockHttpClient(function (string $method, string $url, array $options) use ($tokenStatus, $tokenUnreachable, $discoveryDown): ResponseInterface {
+        $http = new MockHttpClient(function (string $method, string $url, array $options) use ($tokenStatus, $tokenUnreachable, $discoveryDown, $acmeDocument): ResponseInterface {
             $body = [];
             parse_str(is_string($options['body'] ?? null) ? $options['body'] : '', $body);
             $this->sent[] = ['method' => $method, 'url' => $url, 'body' => array_map('strval', $body), 'maxRedirects' => $options['max_redirects'] ?? null];
@@ -251,7 +311,7 @@ final class OidcProviderTokensTest extends TestCase
                         return new MockResponse('', ['http_code' => 503]);
                     }
 
-                    return new MockResponse((string) json_encode([
+                    return new MockResponse((string) json_encode((self::ACME === $issuer ? $acmeDocument : []) + [
                         'issuer' => $issuer,
                         'authorization_endpoint' => $issuer.'/auth',
                         'token_endpoint' => $issuer.'/token',
@@ -299,7 +359,19 @@ final class OidcProviderTokensTest extends TestCase
             new AuthCookieFactory('test', 'https://app.example.test'),
             OidcAccessPolicyFixture::open(),
             $providers,
-            new OidcDiscovery($http, new NullLogger(), $providers),
+            new OidcDiscovery($http, new NullLogger(), $providers, new SsrfGuard(new class(fn (string $host): array => $this->dns[$host] ?? []) implements HostResolver {
+                /**
+                 * @param \Closure(string): list<string> $answers
+                 */
+                public function __construct(private readonly \Closure $answers)
+                {
+                }
+
+                public function addresses(string $host): array
+                {
+                    return ($this->answers)($host);
+                }
+            })),
         );
     }
 }

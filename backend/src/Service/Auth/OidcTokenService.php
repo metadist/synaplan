@@ -160,16 +160,20 @@ final class OidcTokenService
 
     /**
      * The refresh, telling a refusal from an outage. Null means the session
-     * is over: the provider refused the refresh token, or the provider is
-     * not configured or turned off.
+     * is over: the provider refused the refresh token, the provider is not
+     * configured or turned off, or the discovery refuses it (its document
+     * names another issuer or an address it may not use, or its token
+     * address now reaches a private host).
      *
      * @return array<string, mixed>|null
      *
      * @throws OidcProviderUnavailableException when the provider gave no
      *                                          answer: no discovery document,
      *                                          a failed request, a 5xx, 408
-     *                                          or 429. The refresh token was
-     *                                          not refused and still stands.
+     *                                          or 429, or a token host with
+     *                                          no DNS answer. The refresh
+     *                                          token was not refused and
+     *                                          still stands.
      */
     public function refreshAtProvider(string $refreshToken, string $provider): ?array
     {
@@ -226,6 +230,14 @@ final class OidcTokenService
             ];
         } catch (OidcProviderUnavailableException $unavailable) {
             throw $unavailable;
+        } catch (\UnexpectedValueException $refused) {
+            // OidcDiscovery refuses the provider; nothing went quiet.
+            $this->logger->error('OIDC token refresh refused: the provider\'s discovery refuses it', [
+                'error' => $refused->getMessage(),
+                'provider' => $provider,
+            ]);
+
+            return null;
         } catch (\Exception $e) {
             $this->logger->error('OIDC token refresh error', [
                 'error' => $e->getMessage(),
