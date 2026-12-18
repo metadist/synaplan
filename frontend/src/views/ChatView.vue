@@ -357,15 +357,7 @@
 </template>
 
 <script setup lang="ts">
-import {
-  ref,
-  reactive,
-  computed,
-  nextTick,
-  onMounted,
-  onBeforeUnmount,
-  defineAsyncComponent,
-} from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import MainLayout from '@/components/MainLayout.vue'
@@ -381,8 +373,6 @@ import QuoteSelectionButton from '@/components/QuoteSelectionButton.vue'
 import ProviderSetupBanner from '@/components/setup/ProviderSetupBanner.vue'
 import FreeApiStartBanner from '@/components/freeapi/FreeApiStartBanner.vue'
 import FreeApiChatBanner from '@/components/freeapi/FreeApiChatBanner.vue'
-import { useFreeApiStore } from '@/stores/freeApi'
-import { useFreeApiStartOnSend } from '@/composables/useFreeApiStartOnSend'
 import LocalAiDownloadCard from '@/components/setup/LocalAiDownloadCard.vue'
 import { useChatScroll } from '@/composables/useChatScroll'
 import { useMessageQuoting } from '@/composables/useMessageQuoting'
@@ -415,18 +405,10 @@ import IncognitoToggle from '@/components/IncognitoToggle.vue'
 import { useIncognitoTab } from '@/composables/useIncognitoTab'
 import ModelMixControl from '@/components/chat/ModelMixControl.vue'
 import ServiceReadinessPill from '@/components/chat/ServiceReadinessPill.vue'
-import type { StreamUpdatePayload } from '@/types/chatStream'
-import {
-  cloneTimelineModel,
-  cloneTimelineSteps,
-  createTimelineState,
-  ingestTimelineEvent,
-  type TimelineState,
-} from '@/utils/processingTimeline'
+import { useProcessingTimeline } from '@/composables/useProcessingTimeline'
 import { useNotification } from '@/composables/useNotification'
 import { useChatMemories } from '@/composables/useChatMemories'
 import { groupMessagesByDay, lookDeeperInput } from '@/utils/chatTurns'
-import { shouldShowSelfAwareEmptyHint } from '@/utils/emptyLandingActions'
 import { useChatSend } from '@/composables/useChatSend'
 import { useChatBoot } from '@/composables/useChatBoot'
 import { createChatHistoryLoads } from '@/composables/useChatHistoryLoads'
@@ -456,6 +438,8 @@ import { useChatGates } from '@/composables/useChatGates'
 import { hasPendingIapRedemption } from '@/services/nativeIap'
 import { useNativeShortcuts } from '@/composables/useNativeShortcuts'
 import { useComposerQueryHandoff, useSearchAskHandoff } from '@/composables/useComposerHandoff'
+import { useSearchAskThread } from '@/composables/useSearchAskThread'
+import { useChatLanding } from '@/composables/useChatLanding'
 import { usePromoTips } from '@/composables/usePromoTips'
 import { useDateFormat } from '@/composables/useDateFormat'
 
@@ -575,16 +559,6 @@ const gates = useChatGates(() =>
   authStore.isAuthenticated ? historyStore.messages.length > 0 : guestStore.messageCount > 0
 )
 
-// Empty landing: no messages, not loading, and not the guest-error state.
-// Keeps the welcome content vertically centered while the composer remains
-// docked at the bottom, leaving enough room for its upward-opening menus.
-const isEmptyLanding = computed(
-  () =>
-    !(guestStore.initFailed && !authStore.isAuthenticated) &&
-    historyStore.messages.length === 0 &&
-    !historyStore.isLoadingMessages
-)
-
 // A running live conversation puts its orb above the messages, and the
 // welcome cards step aside until the first words arrive.
 const liveStage = computed(() => chatInputRef.value?.liveStage ?? null)
@@ -595,36 +569,19 @@ const { shown: liveStageChat, rows: liveStageRows } = useLiveStageChat(
   () => scrollToBottom(true)
 )
 
-// Runtime-config first-run signal: the default chat model has no usable
-// provider. Replace the composer with a tombstone so a fresh install cannot
-// produce the cryptic HTTP 500 the old banner still allowed — unless the
-// Synaplan Demo starts with the admin's first message.
-const chatHasNoProvider = computed(
-  () => authStore.isAuthenticated && configStore.setup.chatReady === false
-)
-const freeApiStore = useFreeApiStore()
-const freeApiStart = useFreeApiStartOnSend(chatHasNoProvider, (text) =>
-  chatInputRef.value?.setInputText(text)
-)
-const freeApiStartsOnSend = freeApiStart.startsOnSend
-const needsProviderSetup = computed(() => chatHasNoProvider.value && !freeApiStartsOnSend.value)
-
-// Empty start page: the self-aware question is the one suggested action in
-// the first week after the account was created. A pinned assistant with its
-// own starters replaces it. It only shows when the composer can submit.
-const emptyLandingActions = computed(() => ({
-  incognito: incognitoStore.active,
-  hasPinnedAssistant: Boolean(pinnedAgentId.value),
-  starterPromptCount: pinnedStarterPrompts.value.length,
-  canCompose: canComposeSharedChat.value,
-  needsProviderSetup: needsProviderSetup.value,
-  hasAccount: authStore.isAuthenticated,
-  accountCreatedAt: authStore.user?.created ?? null,
-  nowMs: Date.now(),
-}))
-const showSelfAwareEmptyHint = computed(() =>
-  shouldShowSelfAwareEmptyHint(emptyLandingActions.value)
-)
+const {
+  isEmptyLanding,
+  needsProviderSetup,
+  freeApiStore,
+  freeApiStart,
+  freeApiStartsOnSend,
+  showSelfAwareEmptyHint,
+} = useChatLanding({
+  hasPinnedAssistant: () => Boolean(pinnedAgentId.value),
+  starterPromptCount: () => pinnedStarterPrompts.value.length,
+  canCompose: () => canComposeSharedChat.value,
+  setInputText: (text) => chatInputRef.value?.setInputText(text),
+})
 
 // MOBILE-APP SEAM: iOS App Shortcuts land here after the native bootstrap
 // pulls (cold start) or pushes (warm start) the pending action. `open` is a
@@ -636,31 +593,7 @@ useNativeShortcuts(chatInputRef, {
 
 useComposerQueryHandoff(chatInputRef)
 
-/** Opens the thread the question goes to. Returns false when there is none. */
-async function openThreadForSearchAsk(): Promise<boolean> {
-  // An incognito session stays incognito: the question joins the current
-  // in-memory conversation instead of a new, stored chat.
-  if (incognitoStore.active) {
-    return true
-  }
-
-  const previousChatId = chatsStore.activeChatId
-  // The chat-id watcher reloads history and would replace an optimistic
-  // user message. Skip that reload, load the empty thread ourselves, then send.
-  historyLoads.skip.skipNext()
-  const chat = await chatsStore.findOrCreateEmptyChat()
-  await nextTick()
-  if (!chat || chat.id === previousChatId) {
-    historyLoads.skip.release()
-  }
-  if (!chat) {
-    return false
-  }
-  await historyStore.loadMessages(chat.id)
-  return true
-}
-
-useSearchAskHandoff(chatInputRef, openThreadForSearchAsk)
+useSearchAskHandoff(chatInputRef, useSearchAskThread(historyLoads.skip))
 
 function handleExamplePick(prompt: string) {
   chatInputRef.value?.submitText(prompt)
@@ -694,19 +627,8 @@ const rewrites = useTurnRewrites({
   stopAudio: () => stopSessionAudio(streamSession),
 })
 
-// Ordered record of the running turn's pipeline steps. `processingStatus`
-// above keeps only the latest phase; this keeps all of them so the bubble can
-// show what is done, what is running and for how long (`ProcessingTimeline`).
-const processingTimeline = ref<TimelineState>(createTimelineState())
-
-const ingestTimeline = (data: StreamUpdatePayload) => {
-  ingestTimelineEvent(processingTimeline.value, data)
-  const message = historyStore.messages.find((m) => m.isStreaming && m.role === 'assistant')
-  if (!message) return
-  // Clone so the next turn's empty timeline cannot wipe this message's summary.
-  message.processingSteps = cloneTimelineSteps(processingTimeline.value.steps)
-  message.processingModel = cloneTimelineModel(processingTimeline.value.model)
-}
+// The running turn's pipeline steps, for the bubble's timeline.
+const { timeline: processingTimeline, ingest: ingestTimeline } = useProcessingTimeline()
 
 const memories = reactive(useChatMemories())
 
