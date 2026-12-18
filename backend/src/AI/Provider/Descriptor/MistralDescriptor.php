@@ -53,7 +53,7 @@ final class MistralDescriptor implements DescribesProviderInterface
             dialects: new ProviderDialects(
                 structuredOutput: StructuredOutputDialect::OPENAI_JSON_SCHEMA,
                 catalogToolUse: true,
-                // Mistral 5 Flash and Nano take low|high|max. Large 4 keeps the on/off toggle.
+                // Mistral 5 Flash and Nano take low|high|max, Large 4 low|medium|high.
                 reasoning: ReasoningLadder::prefixes(MistralReasoning::LEVELS),
             ),
             defaults: new ProviderDefaults(bindings: [
