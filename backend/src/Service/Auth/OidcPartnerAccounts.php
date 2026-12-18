@@ -52,6 +52,9 @@ final readonly class OidcPartnerAccounts
     /** The length of `BUSER.BMAIL`; a longer address takes the placeholder. */
     private const MAIL_MAX_LENGTH = 128;
 
+    /** The length of `BEXTERNALIDENTITIES.BSOURCE` and `.BEXTERNALID`. */
+    private const IDENTITY_MAX_LENGTH = 191;
+
     public function __construct(
         private UserRepository $users,
         private EntityManagerInterface $em,
@@ -78,6 +81,14 @@ final readonly class OidcPartnerAccounts
         }
 
         $source = 'oidc:'.$issuer;
+        if (mb_strlen($source) > self::IDENTITY_MAX_LENGTH || mb_strlen($sub) > self::IDENTITY_MAX_LENGTH) {
+            // Neither could be stored as the account's key, so no account is made.
+            $this->logger->error('Partner sign-in refused: the issuer or the subject is longer than an identity can hold', [
+                'provider' => $partner->key,
+                'subject_length' => mb_strlen($sub),
+            ]);
+            throw new OidcAccessDeniedException(OidcAccessDenialReason::SubjectCollision);
+        }
         $identity = $this->identity($partner, $source, $sub);
         $user = null === $identity ? null : $this->users->find($identity->getUserId());
         if (null === $identity || !$user instanceof User) {

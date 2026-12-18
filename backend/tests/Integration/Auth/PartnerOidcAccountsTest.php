@@ -295,6 +295,15 @@ final class PartnerOidcAccountsTest extends KernelTestCase
         self::assertSame($winner->getId(), $this->identities()->findOneByTriple('oidc:'.self::ACME, '', $claims['sub'])?->getUserId());
     }
 
+    public function testASubjectLongerThanAnIdentityCanHoldIsRefusedBeforeAnAccountIsMade(): void
+    {
+        $claims = ['sub' => str_repeat('s', 200)] + $this->claims('long-sub');
+
+        $this->assertRefused(OidcAccessDenialReason::SubjectCollision, fn () => $this->accounts()->signIn($this->acme(), $claims));
+
+        self::assertSame(0, $this->accountsWithMail($claims['email']));
+    }
+
     public function testAnEmailLongerThanTheMailColumnTakesThePlaceholder(): void
     {
         $long = str_repeat('a', 60).'@'.str_repeat('b', 60).'.'.str_repeat('c', 60).'.example';

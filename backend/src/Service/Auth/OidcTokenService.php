@@ -363,9 +363,17 @@ final class OidcTokenService
     {
         $isMain = OidcProvider::MAIN_KEY === $provider;
         if (!self::looksLikeJwt($accessToken)) {
-            if ($isMain) {
-                $this->accessPolicy->assertOpaqueTokenAllowed('login');
+            if (!$isMain) {
+                // A partner's session is found again on every refresh by its
+                // JWT, checked against the partner's keys. An opaque token
+                // would sign in once and lose the session at the first refresh.
+                $this->logger->error('OIDC partner sign-in refused: the access token is not a JWT', [
+                    'provider' => $provider,
+                ]);
+
+                return null;
             }
+            $this->accessPolicy->assertOpaqueTokenAllowed('login');
 
             $this->logger->debug('OIDC login: opaque access token, resolving via userinfo', [
                 'provider' => $provider,

@@ -67,6 +67,16 @@ final class OidcProviderTokensTest extends TestCase
         ], $this->validated);
     }
 
+    public function testAPartnerSignInNeedsAJwtAccessToken(): void
+    {
+        $service = $this->service();
+
+        self::assertNull($service->resolveLoginClaims('opaque-access-token', 'partner/acme'));
+
+        self::assertSame([], $this->sent, 'No userinfo call: an opaque token would lose the session at the first refresh.');
+        self::assertSame([], $this->validated);
+    }
+
     public function testAnUnknownKeyOrAPartnerThatIsOffReachesNoProvider(): void
     {
         $service = $this->service();
