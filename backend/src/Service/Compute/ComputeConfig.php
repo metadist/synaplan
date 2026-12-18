@@ -104,6 +104,15 @@ final readonly class ComputeConfig
     }
 
     /**
+     * Wired and meeting REQUIRE_TIER. A job that acts for many accounts
+     * checks this once, then each account's switches.
+     */
+    public function sidecarReady(): bool
+    {
+        return $this->hasSidecar() && $this->tierGatePasses();
+    }
+
+    /**
      * Minimum isolation tier for this instance. Synaplan Cloud pins `gvisor`.
      */
     public function requireTier(): string
@@ -234,6 +243,14 @@ final readonly class ComputeConfig
     public function workspacesEnabled(?int $userId = null): bool
     {
         return $this->isEnabled($userId) && $this->boolSetting(self::KEY_WORKSPACES_ENABLED, self::DEFAULT_WORKSPACES_ENABLED, $userId);
+    }
+
+    /**
+     * Workspaces switched on for this account, without the live tier probe.
+     */
+    public function workspacesSwitchedOn(?int $userId = null): bool
+    {
+        return $this->isSwitchedOn($userId) && $this->boolSetting(self::KEY_WORKSPACES_ENABLED, self::DEFAULT_WORKSPACES_ENABLED, $userId);
     }
 
     /**

@@ -17,6 +17,7 @@ use App\Service\Email\InternalEmailService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Mailer\Mailer;
@@ -31,7 +32,7 @@ final class ComputeWorkspaceExpirerTest extends TestCase
     {
         $workspaces = $this->createMock(ComputeWorkspaceRepository::class);
         $workspaces->expects(self::never())->method('findStaleActiveWorkspaces');
-        $workspaces->expects(self::never())->method('findExpiredWorkspaces');
+        $workspaces->expects(self::never())->method('findExpiringWorkspaces');
         $repo = $this->createStub(ConfigRepository::class);
         $repo->method('getValue')->willReturn('1');
         $expirer = new ComputeWorkspaceExpirer(
@@ -56,15 +57,17 @@ final class ComputeWorkspaceExpirerTest extends TestCase
     }
 
     #[DataProvider('switchedOff')]
-    public function testLeavesWorkspacesAloneWhileTheSwitchIsOff(bool $enabled, bool $workspacesOn): void
+    public function testSwitchedOffOwnerIsNeitherMailedNorDeleted(bool $enabled, bool $workspacesOn): void
     {
         $stale = new ComputeWorkspace(7, 'ws-stale', 256);
         $due = new ComputeWorkspace(7, 'ws-due', 256);
         $due->markExpiring(new \DateTimeImmutable('-1 day'));
+        $inGrace = new ComputeWorkspace(7, 'ws-in-grace', 256);
+        $inGrace->markExpiring(new \DateTimeImmutable('+3 days'));
         $workspaces = $this->createMock(ComputeWorkspaceRepository::class);
         $workspaces->method('findStaleActiveWorkspaces')->willReturn([$stale]);
-        $workspaces->method('findExpiredWorkspaces')->willReturn([$due]);
-        $workspaces->expects(self::never())->method('save');
+        $workspaces->method('findExpiringWorkspaces')->willReturn([$due, $inGrace]);
+        $workspaces->expects(self::exactly(2))->method('save');
 
         $transport = $this->createMock(TransportInterface::class);
         $transport->expects(self::never())->method('send');
@@ -80,7 +83,29 @@ final class ComputeWorkspaceExpirerTest extends TestCase
 
         self::assertSame(['notified' => 0, 'deleted' => 0, 'skipped' => 0], $expirer->expire());
         self::assertSame(ComputeWorkspace::STATUS_ACTIVE, $stale->getStatus());
-        self::assertSame(ComputeWorkspace::STATUS_EXPIRING, $due->getStatus());
+        // The owner could not open the folder: the warning is void, and a new
+        // one with a full grace follows once the switch is back on.
+        foreach ([$due, $inGrace] as $warned) {
+            self::assertSame(ComputeWorkspace::STATUS_ACTIVE, $warned->getStatus());
+            self::assertNull($warned->getExpiresAt());
+        }
+    }
+
+    public function testChangesNothingWhileTheSidecarFailsTheTierGate(): void
+    {
+        $workspaces = $this->createMock(ComputeWorkspaceRepository::class);
+        $workspaces->expects(self::never())->method('findStaleActiveWorkspaces');
+        $workspaces->expects(self::never())->method('findExpiringWorkspaces');
+        $repo = $this->createStub(ConfigRepository::class);
+        $repo->method('getValue')->willReturn('1');
+        $unreachable = new MockHttpClient(static function (): MockResponse {
+            throw new \RuntimeException('Connection refused');
+        });
+        $config = new ComputeConfig($repo, 'http://compute:8080', 'token-token-token-token-token-32b', null, null, $unreachable, new ArrayAdapter());
+
+        $expirer = new ComputeWorkspaceExpirer($config, $this->client([]), $workspaces, $this->userWithMail(), $this->mailer(), new NullLogger());
+
+        self::assertSame(['notified' => 0, 'deleted' => 0, 'skipped' => 0], $expirer->expire());
     }
 
     /**
@@ -95,10 +120,12 @@ final class ComputeWorkspaceExpirerTest extends TestCase
         $ownDue->markExpiring(new \DateTimeImmutable('-1 day'));
         $otherDue = new ComputeWorkspace(8, 'ws-other-due', 256);
         $otherDue->markExpiring(new \DateTimeImmutable('-1 day'));
+        $ownInGrace = new ComputeWorkspace(7, 'ws-own-in-grace', 256);
+        $ownInGrace->markExpiring(new \DateTimeImmutable('+3 days'));
 
         $workspaces = $this->createStub(ComputeWorkspaceRepository::class);
         $workspaces->method('findStaleActiveWorkspaces')->willReturn([$ownStale, $otherStale]);
-        $workspaces->method('findExpiredWorkspaces')->willReturn([$ownDue, $otherDue]);
+        $workspaces->method('findExpiringWorkspaces')->willReturn([$ownDue, $otherDue, $ownInGrace]);
 
         $layered = $this->createStub(LayeredConfigResolver::class);
         $layered->method('resolveBool')->willReturnCallback(
@@ -125,8 +152,9 @@ final class ComputeWorkspaceExpirerTest extends TestCase
         self::assertSame(['notified' => 1, 'deleted' => 1, 'skipped' => 0], $expirer->expire());
         self::assertSame(ComputeWorkspace::STATUS_EXPIRING, $ownStale->getStatus());
         self::assertSame(ComputeWorkspace::STATUS_DELETED, $ownDue->getStatus());
+        self::assertSame(ComputeWorkspace::STATUS_EXPIRING, $ownInGrace->getStatus());
         self::assertSame(ComputeWorkspace::STATUS_ACTIVE, $otherStale->getStatus());
-        self::assertSame(ComputeWorkspace::STATUS_EXPIRING, $otherDue->getStatus());
+        self::assertSame(ComputeWorkspace::STATUS_ACTIVE, $otherDue->getStatus());
         self::assertSame(1, $sent);
         self::assertSame(['DELETE http://compute:8080/v1/workspaces/ws-own-due'], $deleted);
     }
@@ -139,7 +167,7 @@ final class ComputeWorkspaceExpirerTest extends TestCase
 
         $workspaces = $this->createMock(ComputeWorkspaceRepository::class);
         $workspaces->method('findStaleActiveWorkspaces')->willReturn([$stale]);
-        $workspaces->method('findExpiredWorkspaces')->willReturn([$due]);
+        $workspaces->method('findExpiringWorkspaces')->willReturn([$due]);
 
         $user = $this->createStub(User::class);
         $user->method('getMail')->willReturn('demo@synaplan.com');
@@ -184,7 +212,7 @@ final class ComputeWorkspaceExpirerTest extends TestCase
         $stale = new ComputeWorkspace(7, 'ws-stale', 256);
         $workspaces = $this->createMock(ComputeWorkspaceRepository::class);
         $workspaces->method('findStaleActiveWorkspaces')->willReturn([$stale]);
-        $workspaces->method('findExpiredWorkspaces')->willReturn([]);
+        $workspaces->method('findExpiringWorkspaces')->willReturn([]);
 
         $user = $this->createStub(User::class);
         $user->method('getMail')->willReturn('ghost@synaplan.local');

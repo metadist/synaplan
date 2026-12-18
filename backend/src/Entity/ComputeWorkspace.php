@@ -136,6 +136,17 @@ class ComputeWorkspace
         $this->lastUsed = $now;
     }
 
+    /**
+     * The owner can no longer open the folder (a switch went off): the
+     * warning is void. The idle clock stays, so once the switch is back
+     * the owner is warned again with a full grace period.
+     */
+    public function cancelExpiry(): void
+    {
+        $this->status = self::STATUS_ACTIVE;
+        $this->expiresAt = null;
+    }
+
     public function markDeleted(): void
     {
         $this->status = self::STATUS_DELETED;

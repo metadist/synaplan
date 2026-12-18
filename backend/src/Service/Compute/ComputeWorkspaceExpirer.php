@@ -20,9 +20,11 @@ use Psr\Log\LoggerInterface;
  *
  * Each workspace follows its owner's switches, not only the global one: file
  * work and workspaces can be on for one account while they are off for
- * everyone else. A workspace whose owner has either switched off is left as
- * it is: no mail (the owner could not open the folder to keep it) and no
- * deletion. The scheduler runs this once a day.
+ * everyone else. While either is off for the owner, who then cannot open the
+ * folder to keep it, the workspace gets no mail and is not deleted, and a
+ * warning already sent is void: once the switch is back the owner is warned
+ * again with a full grace. While the sidecar is down or below REQUIRE_TIER
+ * nothing changes. The scheduler runs this once a day.
  */
 final readonly class ComputeWorkspaceExpirer
 {
@@ -43,26 +45,29 @@ final readonly class ComputeWorkspaceExpirer
      */
     public function expire(): array
     {
+        $result = ['notified' => 0, 'deleted' => 0, 'skipped' => 0];
         if (!$this->config->hasSidecar()) {
-            return ['notified' => 0, 'deleted' => 0, 'skipped' => 0];
+            return $result;
+        }
+        if (!$this->config->sidecarReady()) {
+            $this->logger->warning('ComputeWorkspaceExpirer: sidecar unreachable or below the required tier; nothing expired');
+
+            return $result;
         }
         $now = new \DateTimeImmutable();
-        $notified = 0;
-        $deleted = 0;
-        $skipped = 0;
 
         $staleBefore = $now->modify(sprintf('-%d days', $this->config->workspaceTtlDays()));
         foreach ($this->workspaces->findStaleActiveWorkspaces($staleBefore) as $workspace) {
-            if (!$this->config->workspacesEnabled($workspace->getUserId())) {
+            if (!$this->config->workspacesSwitchedOn($workspace->getUserId())) {
                 continue;
             }
             try {
                 $workspace->markExpiring($now->modify(sprintf('+%d days', self::EXPIRY_GRACE_DAYS)));
                 $this->workspaces->save($workspace);
                 $this->notifyOwner($workspace->getUserId());
-                ++$notified;
+                ++$result['notified'];
             } catch (\Throwable $e) {
-                ++$skipped;
+                ++$result['skipped'];
                 $this->logger->warning('ComputeWorkspaceExpirer: workspace kept for next cycle', [
                     'workspace_id' => $workspace->getWorkspaceId(),
                     'error' => $e->getMessage(),
@@ -70,25 +75,27 @@ final readonly class ComputeWorkspaceExpirer
             }
         }
 
-        foreach ($this->workspaces->findExpiredWorkspaces($now) as $workspace) {
-            if (!$this->config->workspacesEnabled($workspace->getUserId())) {
-                continue;
-            }
+        foreach ($this->workspaces->findExpiringWorkspaces() as $workspace) {
             try {
-                $this->deleteQuietly($workspace);
-                $workspace->markDeleted();
-                $this->workspaces->save($workspace);
-                ++$deleted;
+                if (!$this->config->workspacesSwitchedOn($workspace->getUserId())) {
+                    $workspace->cancelExpiry();
+                    $this->workspaces->save($workspace);
+                } elseif ($workspace->isExpired($now)) {
+                    $this->deleteQuietly($workspace);
+                    $workspace->markDeleted();
+                    $this->workspaces->save($workspace);
+                    ++$result['deleted'];
+                }
             } catch (\Throwable $e) {
-                ++$skipped;
-                $this->logger->warning('ComputeWorkspaceExpirer: deletion deferred to next cycle', [
+                ++$result['skipped'];
+                $this->logger->warning('ComputeWorkspaceExpirer: expiring workspace left for next cycle', [
                     'workspace_id' => $workspace->getWorkspaceId(),
                     'error' => $e->getMessage(),
                 ]);
             }
         }
 
-        return ['notified' => $notified, 'deleted' => $deleted, 'skipped' => $skipped];
+        return $result;
     }
 
     private function notifyOwner(int $userId): void

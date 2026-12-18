@@ -211,8 +211,11 @@ within 7 days keeps it for another full period. After the 7 days the
 folder is deleted, so the next run gets a new one; a folder a run still
 holds stays until that run finishes. The expiry follows each owner's
 switches: while file work or workspaces are off for that account, its
-folder gets no mail and is not deleted. The sidecar allocates the id and
-enforces ownership (`owner = user:{id}`). Creation is serialised per user behind a `LOCK_DSN`
+folder gets no mail and is not deleted, and a warning already sent is
+void; once the switch is back on, the owner is warned again with a full
+grace. While the sidecar is down or below `REQUIRE_TIER`, the expiry
+changes nothing. The sidecar allocates the id and enforces ownership
+(`owner = user:{id}`). Creation is serialised per user behind a `LOCK_DSN`
 lock so two first runs in flight cannot leave an orphaned sidecar folder
 behind the unique row; if the row then fails to save, the sidecar folder
 is deleted. The planner learns the node param (`params.useWorkspace`, and
