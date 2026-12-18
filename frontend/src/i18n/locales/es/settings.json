@@ -909,6 +909,7 @@
           "digest": "resumen de mensajes",
           "syncDocs": "sincronización de la documentación",
           "approvalsDigest": "correo de resumen de aprobaciones",
+          "computeWorkspaceExpiry": "caducidad de espacios de trabajo sin uso",
           "syncPrices": "sincronización de precios de modelos",
           "modelHealth": "comprobación del estado de los modelos"
         }

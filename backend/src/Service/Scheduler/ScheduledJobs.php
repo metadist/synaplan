@@ -53,6 +53,7 @@ final class ScheduledJobs
             'app:digest:run',
             'app:selfaware:sync-docs',
             'app:approvals:digest',
+            'app:compute:expire-workspaces',
             'app:sync-model-prices',
         ],
         self::LANE_HEALTH => [

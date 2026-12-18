@@ -470,7 +470,7 @@ final readonly class CodeRunRunner implements TaskRunner
             $audit->markFinished(ComputeRun::STATUS_SUCCEEDED);
             $this->runs->save($audit);
             $this->rateLimits->recordUsage($user, 'COMPUTE_RUNS', ['cpuSec' => $status->usage['cpuSec']]);
-            $this->refreshWorkspace($user);
+            $this->refreshWorkspace($user, $usedWorkspace);
 
             return [
                 'outcome' => 'ok',
@@ -1074,9 +1074,9 @@ final readonly class CodeRunRunner implements TaskRunner
         return null !== $this->executionGate && $this->executionGate->approvalsEnabled($userId);
     }
 
-    private function refreshWorkspace(User $user): void
+    private function refreshWorkspace(User $user, bool $usedWorkspace): void
     {
-        if (null === $this->workspaces) {
+        if (!$usedWorkspace || null === $this->workspaces) {
             return;
         }
         $row = $this->workspaces->forUser($user);

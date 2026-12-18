@@ -756,6 +756,11 @@ run_scheduler_daily_lane() {
     # approvals. Users on "instant" were mailed when the row was created.
     run_scheduler_job 3600 bin/console --env="$env" app:approvals:digest --no-interaction
 
+    # File-work folders idle past COMPUTE.WORKSPACE_TTL_DAYS: the owner is
+    # mailed once, the folder is deleted 7 days later. Only for owners who
+    # have file work and workspaces on; idle without a compute sidecar.
+    run_scheduler_job 3600 bin/console --env="$env" app:compute:expire-workspaces --no-interaction
+
     if [ "$price_sync" = "1" ]; then
         run_scheduler_job 3600 bin/console --env="$env" app:sync-model-prices --no-interaction
     fi

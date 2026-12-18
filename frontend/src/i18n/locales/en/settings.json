@@ -914,6 +914,7 @@
           "digest": "message digest",
           "syncDocs": "documentation sync",
           "approvalsDigest": "approval digest email",
+          "computeWorkspaceExpiry": "idle workspace expiry",
           "syncPrices": "model price sync",
           "modelHealth": "model health check"
         }
