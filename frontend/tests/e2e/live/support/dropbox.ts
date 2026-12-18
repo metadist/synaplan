@@ -1,11 +1,12 @@
 /**
  * The suite's own access to the Dropbox the `connect` account connected, over
- * the Dropbox API with fetch. It finds what the installation stored there and
- * deletes it. It never goes through the installation: the point is to see the
- * result in the target system.
+ * the Dropbox API with fetch. It finds what the installation stored there,
+ * reads it and deletes it. It never goes through the installation: the point
+ * is to see the result in the target system.
  *
  * The access is a small Dropbox app of its own ("Full Dropbox", so it also
- * sees the folder of an installation whose app has an app folder) and a
+ * sees the folder of an installation whose app has an app folder; permissions
+ * files.metadata.read, files.content.read and files.content.write) and a
  * refresh token of that Dropbox, taken with PKCE: no app secret is needed.
  * Each test asks for a fresh access token. Neither token is ever part of an
  * error message.
@@ -26,6 +27,7 @@ export interface DropboxFile {
 
 const TOKEN_URL = 'https://api.dropboxapi.com/oauth2/token'
 const API_URL = 'https://api.dropboxapi.com/2'
+const CONTENT_URL = 'https://content.dropboxapi.com/2'
 /** Dropbox that accepts the connection but says nothing counts as down. */
 const ANSWER_WITHIN_MS = 15_000
 /** A test Dropbox nobody else works in never needs more pages than this. */
@@ -117,13 +119,17 @@ async function call(token: string, route: string, body: object): Promise<Respons
 }
 
 /** Dropbox's own short error tag, e.g. `path_lookup/not_found/..`; never a token. */
-async function summary(response: Response): Promise<string> {
+function summaryOf(body: string): string {
   try {
-    const body = (await response.json()) as { error_summary?: unknown }
-    return typeof body.error_summary === 'string' ? ` (${body.error_summary})` : ''
+    const parsed = JSON.parse(body) as { error_summary?: unknown }
+    return typeof parsed.error_summary === 'string' ? ` (${parsed.error_summary})` : ''
   } catch {
     return ''
   }
+}
+
+async function summary(response: Response): Promise<string> {
+  return summaryOf(await response.text().catch(() => ''))
 }
 
 /** Every file of the Dropbox this access sees, folders left out. */
@@ -165,6 +171,56 @@ export function inFolder(file: DropboxFile, folders: string[]): boolean {
     const root = parent.slice(0, parent.length - wanted.length)
     return root === '' || /^\/[^/]+\/[^/]+$/.test(root)
   })
+}
+
+/**
+ * The content of one file, in the revision listed. It needs the permission
+ * `files.content.read`. Dropbox refuses a check app without it (400, "does not
+ * have the required scope") and a refresh token taken before the app had it
+ * (401, `missing_scope`); both skip the check as `access_expired` until a
+ * person ticks the permission and takes a new token with
+ * `runner/dropbox-token.sh`.
+ */
+export async function download(token: string, file: DropboxFile): Promise<Buffer> {
+  // A revision is plain ASCII, as the argument header requires; a name may not be.
+  if (!file.rev) throw new Error('the listed file has no revision to download')
+  let response: Response
+  try {
+    response = await fetch(`${CONTENT_URL}/files/download`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Dropbox-API-Arg': JSON.stringify({ path: `rev:${file.rev}` }),
+      },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(ANSWER_WITHIN_MS),
+    })
+  } catch {
+    throw new LiveStop('blocked', 'target_down', 'Dropbox does not answer files/download')
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new LiveStop(
+      'skipped',
+      'access_expired',
+      `Dropbox refuses the suite's own access on files/download${await summary(response)}`
+    )
+  }
+  if (response.status === 429 || response.status >= 500) {
+    throw new LiveStop('blocked', 'target_down', `Dropbox answered ${response.status} on download`)
+  }
+  if (!response.ok) {
+    // Dropbox answers 400 in plain text, other refusals as JSON.
+    const body = await response.text()
+    if (response.status === 400 && /required scope/i.test(body)) {
+      throw new LiveStop(
+        'skipped',
+        'access_expired',
+        "the suite's own Dropbox app lacks the permission files.content.read"
+      )
+    }
+    throw new Error(`Dropbox download answered ${response.status}${summaryOf(body)}`)
+  }
+  return Buffer.from(await response.arrayBuffer())
 }
 
 /**
