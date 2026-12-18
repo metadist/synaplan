@@ -29,6 +29,12 @@ class Message
     /** The topic of a failed turn: its question and the error reply both carry it. */
     public const FAILED_TOPIC = 'ERROR';
 
+    /**
+     * The topic of the hidden request behind "Continue response": it only
+     * carries the turn's tracking id, the answer it continues is the reply.
+     */
+    public const CONTINUE_TOPIC = 'CONTINUE';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]
@@ -225,6 +231,12 @@ class Message
     public function getDirection(): string
     {
         return $this->direction;
+    }
+
+    /** The hidden request of a "Continue response" turn, which no reader sees. */
+    public function isContinuationRequest(): bool
+    {
+        return 'IN' === $this->direction && self::CONTINUE_TOPIC === $this->topic;
     }
 
     public function setDirection(string $direction): self

@@ -157,6 +157,26 @@ describe('continueResponse', () => {
     expect(continuationText(message)).toBe('<think>hmm</think>\nHello')
   })
 
+  it('gives Stop the continuation until it ends', () => {
+    useChatsStore().activeChatId = 3
+    useAuthStore().user = { id: 9 } as never
+    session = { abortController: null, stopStreaming: null } as unknown as StreamSession
+    const message = { id: 'm', role: 'assistant', backendMessageId: 44, parts: [] }
+    setup().continueResponse(message as unknown as Message)
+
+    const { trackId, onUpdate } = (streamMessage.mock.calls[0] as unknown[])[0] as {
+      trackId: number
+      onUpdate: (data: { status?: string }) => void
+    }
+    expect(session.trackId).toBe(trackId)
+    expect(session.chatId).toBe(3)
+    expect(session.continuesMessageId).toBe(44)
+
+    onUpdate({ status: 'complete' })
+    expect(session.trackId).toBeUndefined()
+    expect(session.continuesMessageId).toBeUndefined()
+  })
+
   it('does nothing in a chat the person may only read', () => {
     canRewrite = false
     useChatsStore().activeChatId = 3

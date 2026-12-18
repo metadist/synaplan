@@ -128,6 +128,27 @@ describe('stopStreamingTurn', () => {
     expect(session.stopStreaming).toBeNull()
   })
 
+  it('stops a continuation on the server and keeps it in the answer it continues', async () => {
+    const session = runningSession()
+    session.continuesMessageId = 44
+    const message = answer('Earlier text and more')
+    message.truncated = false
+    message.taskPlan = { trackId: 777 } as Message['taskPlan']
+    const ctx = context(message)
+
+    await stopStreamingTurn(session, ctx)
+    await flushPromises()
+
+    expect(api.stopStream).toHaveBeenCalledWith(555, 42)
+    expect(api.httpClient).not.toHaveBeenCalled()
+    expect(message.isStreaming).toBe(false)
+    expect(message.truncated).toBe(true)
+    expect(ctx.history.messages).toContain(message)
+    expect(ctx.chats.bumpChatActivity).not.toHaveBeenCalled()
+    expect(session.continuesMessageId).toBeUndefined()
+    expect(session.trackId).toBeUndefined()
+  })
+
   it('takes the plan-scoped track id when the session lost its own', async () => {
     const session = runningSession()
     session.trackId = undefined
