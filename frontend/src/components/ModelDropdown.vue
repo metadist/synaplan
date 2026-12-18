@@ -207,7 +207,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useModelListKeyboard } from '@/composables/useModelListKeyboard'
-import { compareProviderThenName } from '@/composables/useModelSelection'
+import { compareProviderThenName } from '@/utils/modelOrder'
 import { CheckIcon, ChevronUpIcon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { Icon } from '@iconify/vue'
 import { useI18n } from 'vue-i18n'

@@ -178,6 +178,7 @@ import LiveVoiceMenuFilter from '@/components/config/LiveVoiceMenuFilter.vue'
 import ServiceIcon from '@/components/icons/ServiceIcon.vue'
 import type { LiveVoiceModel } from '@/services/api/liveVoiceApi'
 import { voiceCompany } from '@/services/liveVoice/company'
+import { sortByProvider } from '@/utils/modelOrder'
 import { voiceCopy } from '@/services/liveVoice/voiceCopy'
 import type { AIModel } from '@/types/ai-models'
 
@@ -250,9 +251,13 @@ const visibleVoices = computed(() => {
   })
 })
 const visibleModels = computed(() => {
-  const sorted = [...props.models].sort((a, b) =>
-    (a.name ?? '').localeCompare(b.name ?? '', undefined, { sensitivity: 'base' })
-  )
+  const sorted = sortByProvider(
+    props.models.map((model) => ({
+      model,
+      service: voiceCompany(model.provider ?? ''),
+      name: model.name ?? '',
+    }))
+  ).map((entry) => entry.model)
   const terms = modelFilterTerms.value
   if (terms.length === 0) return sorted
   return sorted.filter((model) => {

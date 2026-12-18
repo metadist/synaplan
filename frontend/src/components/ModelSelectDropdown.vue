@@ -45,7 +45,7 @@
           <span class="txt-secondary italic">{{ defaultOption }}</span>
         </button>
 
-        <template v-for="group in groups" :key="group.capability">
+        <template v-for="group in sortedGroups" :key="group.capability">
           <div
             v-if="groups.length > 1"
             class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest txt-secondary bg-gray-50 dark:bg-gray-800 sticky top-0 z-10"
@@ -87,6 +87,7 @@ import ServiceIcon from '@/components/icons/ServiceIcon.vue'
 import ModelCostBadge from '@/components/ModelCostBadge.vue'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 import type { AIModel, Capability } from '@/types/ai-models'
+import { sortByProvider } from '@/utils/modelOrder'
 
 export interface ModelGroup {
   label: string
@@ -141,6 +142,11 @@ const updatePanelPosition = () => {
 }
 
 const allModels = computed(() => props.groups.flatMap((g) => g.models))
+
+/** Each group in provider order, so one provider's models sit together. */
+const sortedGroups = computed(() =>
+  props.groups.map((group) => ({ ...group, models: sortByProvider(group.models) }))
+)
 
 const formatValue = (model: AIModel): string | number => {
   return props.valueFormat === 'id' ? model.id : `${model.name} (${model.service})`

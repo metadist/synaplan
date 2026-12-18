@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AdminSearchConfig } from '@/services/api/adminSearchApi'
+import { sortByProvider } from '@/utils/modelOrder'
 
 type Slot = AdminSearchConfig['ai']
 
@@ -18,6 +20,8 @@ const props = defineProps<{
 const emit = defineEmits<{ change: [modelId: number | null] }>()
 
 const { t } = useI18n()
+
+const sortedOptions = computed(() => sortByProvider(props.slotConfig.options))
 
 const optionLabel = (option: Slot['options'][number]): string => {
   const base = `${option.name} (${option.service})`
@@ -53,7 +57,7 @@ const onChange = (event: Event) => {
       <option value="">{{ inheritLabel }}</option>
       <optgroup v-if="globalGroupLabel" :label="globalGroupLabel">
         <option
-          v-for="option in slotConfig.options"
+          v-for="option in sortedOptions"
           :key="option.id"
           :value="String(option.id)"
           :disabled="!option.available"
@@ -63,7 +67,7 @@ const onChange = (event: Event) => {
       </optgroup>
       <template v-else>
         <option
-          v-for="option in slotConfig.options"
+          v-for="option in sortedOptions"
           :key="option.id"
           :value="String(option.id)"
           :disabled="!option.available"

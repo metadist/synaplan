@@ -71,13 +71,19 @@
                   "
                 >
                   <option value="">{{ $t('people.policies.useGlobal') }}</option>
-                  <option
-                    v-for="model in modelsFor(cap)"
-                    :key="model.id"
-                    :value="catalogKey(model)"
+                  <optgroup
+                    v-for="group in providerGroupsFor(cap)"
+                    :key="group.service"
+                    :label="group.service"
                   >
-                    {{ model.name }}
-                  </option>
+                    <option
+                      v-for="model in group.models"
+                      :key="model.id"
+                      :value="catalogKey(model)"
+                    >
+                      {{ model.name }}
+                    </option>
+                  </optgroup>
                 </select>
                 <span
                   v-if="conflicts[`DEFAULTMODEL.${cap}`]"
@@ -136,6 +142,7 @@
                       @change="toggleAllowed(catalogKey(model))"
                     />
                     <span>{{ model.name }}</span>
+                    <span class="text-xs txt-secondary">{{ model.service }}</span>
                   </label>
                 </div>
               </template>
@@ -225,6 +232,7 @@ import { Icon } from '@iconify/vue'
 import { useNotification } from '@/composables/useNotification'
 import { iamApi, type IamGroup, type IamGroupConfigSetting } from '@/services/api/iamApi'
 import { getModels } from '@/services/api/configApi'
+import { groupByProvider, sortByProvider, type ProviderGroup } from '@/utils/modelOrder'
 import { ApiError } from '@/services/api/httpClient'
 import type { AIModel, Capability } from '@/types/ai-models'
 import { ASSIGNABLE_LEVELS } from '@/utils/accountLevels'
@@ -408,8 +416,21 @@ function catalogKey(model: AIModel): string {
   return `${service}:${provider}:${tag}`
 }
 
+/** Every capability's models in provider order, sorted once per load. */
+const sortedModelsByCap = computed(() => {
+  const sorted: Partial<Record<Capability, AIModel[]>> = {}
+  for (const [cap, models] of Object.entries(modelsByCap.value)) {
+    sorted[cap as Capability] = sortByProvider(models ?? [])
+  }
+  return sorted
+})
+
 function modelsFor(cap: string): AIModel[] {
-  return modelsByCap.value[cap as Capability] ?? []
+  return sortedModelsByCap.value[cap as Capability] ?? []
+}
+
+function providerGroupsFor(cap: string): ProviderGroup<AIModel>[] {
+  return groupByProvider(modelsFor(cap))
 }
 
 const limitedCapabilityNames = computed(() => {

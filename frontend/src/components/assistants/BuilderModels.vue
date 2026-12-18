@@ -10,9 +10,11 @@
         @change="patch(slot.key, ($event.target as HTMLSelectElement).value)"
       >
         <option value="">{{ $t('assistants.useDefault') }}</option>
-        <option v-for="option in slot.options" :key="option.key" :value="option.key">
-          {{ option.label }}
-        </option>
+        <optgroup v-for="group in slot.groups" :key="group.service" :label="group.service">
+          <option v-for="option in group.models" :key="option.key" :value="option.key">
+            {{ option.label }}
+          </option>
+        </optgroup>
       </select>
     </label>
 
@@ -85,6 +87,7 @@ import { useAgentsStore } from '@/stores/agents'
 import { emptyAgentDraft } from '@/services/api/agentsApi'
 import { languageOptions } from '@/i18n'
 import type { AIModel, Capability } from '@/types/ai-models'
+import { groupByProvider } from '@/utils/modelOrder'
 
 const { t } = useI18n()
 const store = useAgentsStore()
@@ -107,9 +110,12 @@ const slots = computed(() =>
   slotDefs.map((slot) => ({
     key: slot.key,
     label: t(slot.labelKey),
-    options: (aiConfig.models[slot.cap] ?? []).map((model) => ({
-      key: catalogKey(model),
-      label: model.name || model.providerId,
+    groups: groupByProvider(aiConfig.models[slot.cap] ?? []).map((group) => ({
+      service: group.service,
+      models: group.models.map((model) => ({
+        key: catalogKey(model),
+        label: model.name || model.providerId,
+      })),
     })),
   }))
 )

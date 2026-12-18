@@ -790,6 +790,7 @@ import {
   type PurposeChip,
 } from '@/utils/aiModelDedupe'
 import { useI18n } from 'vue-i18n'
+import { sortByProvider } from '@/utils/modelOrder'
 
 type ModelsData = Partial<Record<Capability, AIModel[]>>
 type ModelsTabId = 'choice' | 'list' | 'topics'
@@ -1354,7 +1355,7 @@ catalogLoad = loadData()
 const modelsByPurpose = computed<Record<string, AIModel[]>>(() => {
   const result: Record<string, AIModel[]> = {}
   for (const [purpose, models] of Object.entries(availableModels.value)) {
-    result[purpose] = [...models].sort((a, b) => a.name.localeCompare(b.name))
+    result[purpose] = sortByProvider(models)
   }
   return result
 })
