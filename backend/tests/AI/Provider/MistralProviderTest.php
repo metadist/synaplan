@@ -205,6 +205,18 @@ class MistralProviderTest extends TestCase
         $this->assertSame(0.5, $large['frequency_penalty']);
     }
 
+    /**
+     * The ladder names Flash and Nano one by one. Another Mistral 5 model
+     * keeps the plain request until its own levels are read.
+     */
+    public function testAnotherMistral5ModelDoesNotInheritTheFlashLadder(): void
+    {
+        $body = $this->buildChatOptions([], ['model' => 'mistral-5-large', 'temperature' => 0.3, 'reasoning_effort' => 'max'], false);
+
+        $this->assertSame(0.3, $body['temperature']);
+        $this->assertArrayNotHasKey('reasoning_effort', $body);
+    }
+
     public function testMistral5VisionCallSendsItsLowestLevelInsteadOfNone(): void
     {
         $image = $this->tempDir.'/pixel.png';
@@ -234,6 +246,9 @@ class MistralProviderTest extends TestCase
         $this->assertSame('low', $bodies[0]['reasoning_effort'] ?? null);
         $this->assertSame('none', $bodies[1]['reasoning_effort'] ?? null);
         $this->assertArrayNotHasKey('reasoning_effort', $bodies[2]);
+        // Always thinking: an image call without a limit leaves room for the trace.
+        $this->assertSame(8192, $bodies[0]['max_tokens'] ?? null);
+        $this->assertSame(2048, $bodies[1]['max_tokens'] ?? null);
     }
 
     public function testChatPassesStringContentThrough(): void

@@ -5517,7 +5517,8 @@ class ModelCatalog
                 'description' => 'Mistral 5 Flash vision - describe images and extract text via the chat endpoint. Same model as the chat row.',
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 // The model always thinks, also at the lowest level the
-                // vision call sends, so the budget leaves room for the trace.
+                // vision call sends. MistralProvider gives an image call
+                // without its own limit the same 8192-token budget.
                 'max_tokens' => 8192,
                 'params' => ['model' => 'mistral-5-flash'],
                 'cache_read_price_per_1M' => 0.025,
@@ -5566,7 +5567,8 @@ class ModelCatalog
                 'description' => 'Mistral 5 Nano vision - describe images and extract text via the chat endpoint. Same model as the chat row.',
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 // The model always thinks, also at the lowest level the
-                // vision call sends, so the budget leaves room for the trace.
+                // vision call sends. MistralProvider gives an image call
+                // without its own limit the same 8192-token budget.
                 'max_tokens' => 8192,
                 'params' => ['model' => 'mistral-5-nano'],
                 'cache_read_price_per_1M' => 0.0125,

@@ -453,6 +453,8 @@ final class ProviderCatalogParityTest extends KernelTestCase
         ['mistral', 'mistral-large-4', null],
         ['mistral', 'mistral-5-flash', ['low', 'high', 'max']],
         ['mistral', 'mistral-5-nano', ['low', 'high', 'max']],
+        ['mistral', 'mistral-5-0-flash', ['low', 'high', 'max']],
+        ['mistral', 'mistral-5-large', null],
     ];
 
     /** T16 — the model-list probe covers every keyed provider whose endpoint says something */

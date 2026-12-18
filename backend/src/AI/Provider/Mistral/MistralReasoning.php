@@ -16,30 +16,37 @@ use App\AI\Provider\ReasoningLevelCatalog;
  *
  * The level also fixes the sampling: these models answer HTTP 400 to any
  * `temperature` or `top_p` other than 1.0 and to any penalty other than 0.0
- * ("controlled by reasoning_effort for this model"), so MistralProvider
- * leaves temperature out and {@see sampling()} drops the penalties.
+ * ("controlled by reasoning_effort for this model"), so {@see sampling()}
+ * drops temperature and the penalties. MistralProvider never sends `top_p`.
  *
  * @see https://docs.mistral.ai/models/mistral-5-flash
  * @see https://docs.mistral.ai/models/mistral-5-nano
  */
 final class MistralReasoning
 {
+    /** @var list<string> no off level: `low` thinks least */
+    private const ALWAYS_THINKING = ['low', 'high', 'max'];
+
     /**
      * Model id prefix (lowercase) => levels, cheapest first. Read live on
      * 2026-12-18: `none` and `medium` return HTTP 400 for both models and
-     * for their `mistral-5-0-*` aliases.
+     * for their `mistral-5-0-*` aliases. Each model is named on its own, so
+     * a later Mistral 5 model with other levels does not inherit this list.
      *
      * @var array<string, list<string>>
      */
     public const LEVELS = [
-        'mistral-5-' => ['low', 'high', 'max'],
+        'mistral-5-flash' => self::ALWAYS_THINKING,
+        'mistral-5-0-flash' => self::ALWAYS_THINKING,
+        'mistral-5-nano' => self::ALWAYS_THINKING,
+        'mistral-5-0-nano' => self::ALWAYS_THINKING,
     ];
 
     /**
-     * Sampling fields the level controls, as ChatSamplingFields names them.
-     * Read live on 2026-12-18; `stop` and `random_seed` are still accepted.
+     * Sampling fields the level controls, as Mistral names them. Read live on
+     * 2026-12-18; `stop` and `random_seed` are still accepted.
      */
-    private const LEVEL_CONTROLLED_SAMPLING = ['presence_penalty', 'frequency_penalty'];
+    private const LEVEL_CONTROLLED_SAMPLING = ['temperature', 'presence_penalty', 'frequency_penalty'];
 
     private function __construct()
     {
