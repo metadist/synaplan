@@ -343,7 +343,8 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
                     $part = [
                         'functionCall' => [
                             'name' => (string) ($block['name'] ?? 'tool'),
-                            'args' => \is_array($block['input'] ?? null) ? $block['input'] : new \stdClass(),
+                            // An empty input must stay a JSON object: a list is a 400 at Gemini.
+                            'args' => \is_array($block['input'] ?? null) && [] !== $block['input'] ? $block['input'] : new \stdClass(),
                         ],
                     ];
                     $sig = $block['thought_signature'] ?? $block['thoughtSignature'] ?? null;
@@ -614,7 +615,7 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
                         $idx = $nextIndex++;
                         $fc = $part['functionCall'];
                         $args = $fc['args'] ?? [];
-                        $json = json_encode(\is_array($args) ? $args : [], \JSON_THROW_ON_ERROR);
+                        $json = json_encode(\is_array($args) && [] !== $args ? $args : new \stdClass(), \JSON_THROW_ON_ERROR);
                         $contentBlock = [
                             'type' => 'tool_use',
                             'id' => 'toolu_gemini_'.$toolIndex++,

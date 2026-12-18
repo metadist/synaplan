@@ -216,6 +216,23 @@ final class GeminiMessagesTranslatorTest extends TestCase
         );
     }
 
+    /** A tool used without input goes back as `"args": {}`; a list there is a 400 at Gemini. */
+    public function testAToolUseWithoutInputIsSentBackWithAnObject(): void
+    {
+        $t = new GeminiMessagesTranslator(new MockHttpClient());
+
+        $payload = $t->toGeminiRequest([
+            'model' => 'gemini-3-flash',
+            'max_tokens' => 32,
+            'messages' => [
+                ['role' => 'user', 'content' => 'hi'],
+                ['role' => 'assistant', 'content' => [['type' => 'tool_use', 'id' => 'tu_1', 'name' => 'read_outline', 'input' => []]]],
+            ],
+        ]);
+
+        $this->assertSame('{"name":"read_outline","args":{}}', json_encode($payload['contents'][1]['parts'][0]['functionCall']));
+    }
+
     public function testThoughtSignatureOnASiblingPartIsAttachedToTheToolUse(): void
     {
         $t = new GeminiMessagesTranslator(new MockHttpClient());
@@ -309,6 +326,26 @@ final class GeminiMessagesTranslatorTest extends TestCase
 
         $this->assertIsArray($toolBlock);
         $this->assertSame('sig-candidate', $toolBlock['thought_signature'] ?? null);
+    }
+
+    public function testAStreamedCallWithoutArgumentsStreamsAnObject(): void
+    {
+        $sse = 'data: '.json_encode([
+            'candidates' => [['content' => ['parts' => [['functionCall' => ['name' => 'read_outline', 'args' => new \stdClass()]]]]]],
+        ], \JSON_THROW_ON_ERROR)."\n\n";
+        $t = new GeminiMessagesTranslator(new MockHttpClient(new MockResponse($sse)));
+        $partial = null;
+        $t->stream(
+            ['model' => 'gemini-3.5-flash', 'max_tokens' => 32, 'messages' => [['role' => 'user', 'content' => 'hi']]],
+            ['api_key' => 'k', 'upstream_url' => 'https://generativelanguage.googleapis.com'],
+            static function (array $event) use (&$partial): void {
+                if ('input_json_delta' === ($event['data']['delta']['type'] ?? null)) {
+                    $partial = $event['data']['delta']['partial_json'];
+                }
+            },
+        );
+
+        $this->assertSame('{}', $partial);
     }
 
     public function testUsageCountsThinkingTokensAsOutput(): void
