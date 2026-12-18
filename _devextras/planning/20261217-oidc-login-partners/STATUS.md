@@ -154,3 +154,26 @@ second visit), J-OP-3 (bob, an administrator at the partner, gets no admin
 navigation), J-OP-4 (carol, whose email has an account, reads one sentence
 and nothing changes), an unknown partner, and the main Keycloak button.
 All five passed twice against the dev stack on 2026-12-18.
+
+2026-12-18: review before the staging install. The first partner goes on
+`web.synaplan.com`, which sets no `OIDC_DISCOVERY_URL`: partners without a
+main provider. `PartnerOidcFlowTest` now signs a partner in on such an
+install and checks that only the partner is asked. The E2E stack always has
+the main Keycloak, so the browser walk of that case is the staging install.
+From the review, in OP3: a partner that gives no answer (an unreadable
+discovery document, a failed request, a 5xx, 408 or 429) no longer ends its
+sessions. `OidcTokenService::refreshAtProvider()` tells a refusal from an
+outage, and the refresh route answers 503 `OIDC_PROVIDER_UNAVAILABLE`
+without clearing a cookie or spending the app refresh token; the clients
+already read a 503 there as "try again". The main provider keeps its
+answer. Kept as it is: with a main provider set, a partner is checked
+against the main issuer, so its sign-ins fail and its refreshes wait while
+the main document cannot be read. Open for the owner: the app's session,
+and a web session without the partner's refresh token, run on Synaplan's
+own refresh token, which each refresh renews for 30 days, as for the main
+provider; a person the partner removed keeps that session for as long as
+it is used, unless the account is suspended here. The guide now names the post-logout redirect
+URI a partner must register (`{FRONTEND_URL}/logged-out`), the Helm `env`
+values that carry both variables, and the outbound guard's allow list.
+For the staging entry: only the eleven fields of the guide. `payer`,
+`level`, `accountUrl` (OP5) and the tenant fields refuse the entry.
