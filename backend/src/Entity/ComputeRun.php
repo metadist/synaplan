@@ -222,6 +222,11 @@ class ComputeRun
         $this->exitCode = $exitCode;
     }
 
+    public function getReason(): ?string
+    {
+        return $this->reason;
+    }
+
     public function setReason(?string $reason): void
     {
         $this->reason = $reason;
@@ -253,6 +258,20 @@ class ComputeRun
     public function setArtefactIds(array $ids): void
     {
         $this->artefactIds = $ids;
+    }
+
+    public function getCreated(): \DateTimeImmutable
+    {
+        return $this->created;
+    }
+
+    /**
+     * A row written while an approval was pending is reused for the run.
+     * It is aged from the run, so the reaper does not take it for stale.
+     */
+    public function startNow(): void
+    {
+        $this->created = new \DateTimeImmutable();
     }
 
     public function markFinished(string $status): void

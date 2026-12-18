@@ -19,6 +19,7 @@ final class ScheduledJobsTest extends TestCase
                 'app:research:reap',
                 'app:desktop:reap-jobs',
                 'app:voice:reap-sessions',
+                'app:compute:reap-runs',
                 'app:process-mail-handlers',
                 'app:process-emails',
                 'app:cloud-watches:sweep',

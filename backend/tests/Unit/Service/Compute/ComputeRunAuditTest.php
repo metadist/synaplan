@@ -53,6 +53,33 @@ final class ComputeRunAuditTest extends TestCase
         }
     }
 
+    public function testARunResumedAfterItsApprovalIsAgedFromTheRun(): void
+    {
+        // The row was written when the approval was asked for, two days ago.
+        $queued = new ComputeRun(7, 'q0123456789abcdef01234567', ComputeRun::VIA_SAVED_TASK, 'python', 'python', []);
+        $queued->setApprovalId(41);
+        (new \ReflectionProperty(ComputeRun::class, 'created'))->setValue($queued, new \DateTimeImmutable('-2 days'));
+        $runs = $this->createStub(ComputeRunRepository::class);
+        $runs->method('findQueuedByApproval')->willReturn($queued);
+        $runs->method('countActiveForUser')->willReturn(1);
+        $runs->method('sumDurationMsSince')->willReturn(0);
+
+        $result = $this->runner($runs)->executeDirect(
+            $this->user(),
+            'python',
+            'print(1)',
+            [],
+            10,
+            ComputeRun::VIA_SAVED_TASK,
+            approvalId: 41,
+            alreadyApproved: true,
+        );
+
+        self::assertSame('ok', $result['outcome']);
+        self::assertSame(ComputeRun::STATUS_SUCCEEDED, $queued->getStatus());
+        self::assertGreaterThan(new \DateTimeImmutable('-1 minute'), $queued->getCreated());
+    }
+
     public function testNoScriptText(): void
     {
         $run = new ComputeRun(1, 'qabc', ComputeRun::VIA_PLANNER, 'python', 'python', ['timeoutSec' => 10]);

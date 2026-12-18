@@ -901,6 +901,7 @@
           "mediaReap": "Aufräumen von Bild- und Videoaufträgen",
           "chatReap": "Aufräumen hängender Chats",
           "desktopReap": "Aufräumen von Desktop-Aufträgen",
+          "computeReap": "Aufräumen von Dateiarbeits-Läufen",
           "mailHandlers": "Verarbeitung eingehender E-Mails",
           "processEmails": "Intelligentes Postfach",
           "cloudCopies": "Aufräumen unbestätigter Kopien",

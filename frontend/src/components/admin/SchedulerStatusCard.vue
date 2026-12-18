@@ -127,6 +127,7 @@ const JOB_LABEL_KEYS: Record<string, string> = {
   'app:media:reap-jobs': 'settings.features.scheduler.jobs.mediaReap',
   'app:chat:reap-stuck': 'settings.features.scheduler.jobs.chatReap',
   'app:desktop:reap-jobs': 'settings.features.scheduler.jobs.desktopReap',
+  'app:compute:reap-runs': 'settings.features.scheduler.jobs.computeReap',
   'app:process-mail-handlers': 'settings.features.scheduler.jobs.mailHandlers',
   'app:process-emails': 'settings.features.scheduler.jobs.processEmails',
   'app:cloud-deliveries:sweep': 'settings.features.scheduler.jobs.cloudCopies',

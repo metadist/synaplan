@@ -221,6 +221,7 @@ assert_contains "app:chat:reap-stuck --no-interaction" "$COMMAND_LOG" "scheduler
 assert_contains "app:research:reap --no-interaction" "$COMMAND_LOG" "scheduler runs research reaper"
 assert_contains "app:desktop:reap-jobs --no-interaction" "$COMMAND_LOG" "scheduler runs desktop job reaper"
 assert_contains "app:voice:reap-sessions --no-interaction" "$COMMAND_LOG" "scheduler runs live-voice reaper"
+assert_contains "app:compute:reap-runs --no-interaction" "$COMMAND_LOG" "scheduler runs the file-work run reaper"
 assert_contains "app:process-mail-handlers --no-interaction" "$COMMAND_LOG" "scheduler runs mail handlers"
 assert_contains "app:saved-tasks:tick --no-interaction" "$COMMAND_LOG" "scheduler runs Saved Tasks tick"
 assert_contains "app:files:reap-ephemeral --no-interaction" "$COMMAND_LOG" "scheduler runs ephemeral-file reaper"
