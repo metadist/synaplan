@@ -136,6 +136,14 @@ over that secret — a wrong or missing secret means every webhook is rejected,
 so subscriptions would be paid for but never activated. Verify with a test event
 from the dashboard before going live.
 
+**A Stripe account shared with another app.** The webhook skips Checkout
+Sessions, subscriptions and their invoices whose `metadata.source` names an
+app listed in `ForeignStripeObject::SOURCES` (today `sismass`; an invoice
+carries its subscription's metadata). Such an object never links a Synaplan
+account, not even through a matching e-mail address. The other app sells its
+own Stripe product, registers its own webhook endpoint, and sets the level of
+its Synaplan accounts through `PATCH /api/v1/admin/users/{id}/level`.
+
 ### 4. Check the result
 
 `GET /api/v1/config/runtime` reports `billing.enabled: true` once the

@@ -61,7 +61,8 @@ final class IncognitoPlanSteps
      * Steps that only read what the person saved and keep nothing. An
      * incognito chat runs them while the person leaves saved memories and
      * knowledge on (confirmed 2026-12-17: an incognito chat reads, but
-     * stores nothing).
+     * stores nothing), as an incognito run on the loop does
+     * ({@see ChatRunIncognitoTools::READS_SAVED}).
      */
     private const READS_SAVED = [Capability::RagQuery, Capability::EmailSearch];
 
@@ -169,14 +170,14 @@ final class IncognitoPlanSteps
     }
 
     /**
-     * Whether "Use saved memories and knowledge" is on for this turn: the
-     * person turned off neither. Either flag alone keeps the reads off.
+     * Whether "Use saved memories and knowledge" is on for this turn, by the
+     * loop's rule ({@see ChatRunIncognitoTools::savedContextOn()}).
      *
      * @param array<string, mixed> $options the turn's options
      */
     public static function readsSaved(array $options): bool
     {
-        return empty($options['disable_knowledge']) && empty($options['disable_memories']);
+        return ChatRunIncognitoTools::savedContextOn($options);
     }
 
     public static function sentence(mixed $language): string

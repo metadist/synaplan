@@ -2,6 +2,8 @@
 
 namespace App\Tests\Unit\Service\Message\Handler;
 
+use App\AI\Exception\ChatFailureReason;
+use App\AI\Exception\NoImageException;
 use App\AI\Exception\ProviderException;
 use App\Service\Message\Handler\MediaErrorMessageBuilder;
 use PHPUnit\Framework\TestCase;
@@ -21,9 +23,11 @@ class MediaErrorMessageBuilderTest extends TestCase
 
         $message = $this->builder->buildErrorMessage($exception, 'image', 'en');
 
-        $this->assertStringContainsString('Google refused to generate the image with code **SAFETY**.', $message);
+        $this->assertStringContainsString('Google refused to generate the image (code SAFETY).', $message);
         $this->assertStringContainsString('This means the content violates the provider\'s safety policies.', $message);
-        $this->assertStringContainsString('> Some text response', $message);
+        $this->assertStringContainsString('“Some text response”', $message);
+        $this->assertStringNotContainsString('**', $message);
+        $this->assertStringNotContainsString('GPT Image', $message);
     }
 
     public function testBuildErrorMessageWithProviderExceptionAndNoBlockReason(): void
@@ -42,8 +46,9 @@ class MediaErrorMessageBuilderTest extends TestCase
         $message = $this->builder->buildErrorMessage($exception, 'image', 'en');
 
         $this->assertSame(
-            "Google returned no image and answered with text instead:\n\n> 10\n\n"
-            .'Rephrase the request as an image instruction or choose a different image model.',
+            "Google did not create an image and replied with text instead:\n\n“10”\n\n"
+            .'Image models reply like this when a request reads like a question, or when they will not make this image. '
+            .'Try a different image model.',
             $message,
         );
     }
@@ -55,8 +60,9 @@ class MediaErrorMessageBuilderTest extends TestCase
         $message = $this->builder->buildErrorMessage($exception, 'image', 'de');
 
         $this->assertSame(
-            "Google hat kein Bild erstellt, sondern mit Text geantwortet:\n\n> Zehn.\n> Alle sichtbar.\n\n"
-            .'Formuliere die Anfrage als Bildanweisung um oder wähle ein anderes Bildmodell.',
+            "Google hat kein Bild erstellt und stattdessen mit Text geantwortet:\n\n„Zehn. Alle sichtbar.“\n\n"
+            .'Bildmodelle antworten so, wenn eine Anfrage wie eine Frage klingt oder wenn sie dieses Bild nicht erstellen. '
+            .'Versuche es mit einem anderen Bildmodell.',
             $message,
         );
         $this->assertStringNotContainsString('gemini-3.1-flash-image', $message);
@@ -68,17 +74,83 @@ class MediaErrorMessageBuilderTest extends TestCase
 
         $message = $this->builder->buildErrorMessage($exception, 'image', 'en');
 
-        $this->assertStringStartsWith('OpenAI returned no image', $message);
-        $this->assertStringContainsString('> '.str_repeat('A', 300)."\n\n", $message);
+        $this->assertStringStartsWith('OpenAI did not create an image', $message);
+        $this->assertStringContainsString('“'.str_repeat('A', 300).'…”', $message);
         $this->assertStringNotContainsString(str_repeat('A', 301), $message);
+    }
+
+    public function testACutReplyEndsAtAWordWithAnEllipsis(): void
+    {
+        $reply = 'Based on the image you shared, I can provide more details about the setting and the atmosphere. '
+            .'This is a scene with a person sitting on a wooden boardwalk bench with a beach and the ocean in the '
+            .'background under a sunny sky. If there are specific details you would like to know about this image, please let me know.';
+        $exception = ProviderException::noImage('google', 'gemini-3.1-flash-image', $reply, 'STOP');
+
+        $message = $this->builder->buildErrorMessage($exception, 'image', 'en');
+
+        $this->assertStringContainsString('about this image…”', $message);
+        $this->assertStringNotContainsString(' ple', $message);
+        $this->assertStringNotContainsString('> ', $message);
+    }
+
+    public function testAnUncutReplyGetsNoEllipsis(): void
+    {
+        $exception = ProviderException::noImage('google', 'gemini-3.1-flash-image', 'A short answer.', 'STOP');
+
+        $message = $this->builder->buildErrorMessage($exception, 'image', 'en');
+
+        $this->assertStringContainsString('“A short answer.”', $message);
+        $this->assertStringNotContainsString('…', $message);
+    }
+
+    public function testQuotationMarksFollowTheLanguage(): void
+    {
+        $exception = ProviderException::noImage('google', 'gemini-3.1-flash-image', '10', 'STOP');
+
+        $this->assertStringContainsString('«10»', $this->builder->buildErrorMessage($exception, 'image', 'es'));
+        $this->assertStringContainsString("«\u{00A0}10\u{00A0}»", $this->builder->buildErrorMessage($exception, 'image', 'fr'));
+        $this->assertStringContainsString('“10”', $this->builder->buildErrorMessage($exception, 'image', 'tr'));
+    }
+
+    public function testAMissingImageIsItsOwnFailureReason(): void
+    {
+        $withText = ProviderException::noImage('google', 'gemini-3.1-flash-image', '10', 'STOP');
+        $withoutText = ProviderException::noImage('google', 'gemini-3.1-flash-image', null, 'STOP');
+        $videoText = new ProviderException('No video', 'google', ['text_response' => 'Sure, here is a story.']);
+
+        $this->assertSame(ChatFailureReason::NoMedia, $this->builder->failureReason($withText));
+        $this->assertSame(ChatFailureReason::NoMedia, $this->builder->failureReason($withoutText));
+        $this->assertSame(ChatFailureReason::NoMedia, $this->builder->failureReason($videoText));
+    }
+
+    public function testABlockedRequestStaysContentFiltered(): void
+    {
+        $filtered = ProviderException::imageFiltered('google', 'imagen-4.0-generate-001', 'The image was filtered.');
+        $blocked = ProviderException::requestBlocked('openai', 'gpt-image-2', 'moderation_blocked');
+
+        $this->assertInstanceOf(NoImageException::class, $blocked);
+        $this->assertSame(ChatFailureReason::ContentFiltered, $this->builder->failureReason($filtered));
+        $this->assertSame(ChatFailureReason::ContentFiltered, $this->builder->failureReason($blocked));
+        $this->assertSame(ChatFailureReason::Unknown, $this->builder->failureReason(new ProviderException('HTTP 500', 'openai')));
+    }
+
+    public function testAModeratedRequestExplainsTheFilterInPlainText(): void
+    {
+        $exception = ProviderException::requestBlocked('openai', 'gpt-image-2', 'moderation_blocked');
+
+        $message = $this->builder->buildErrorMessage($exception, 'image', 'de');
+
+        $this->assertStringStartsWith('OpenAI hat die Erstellung des Bildes abgelehnt (Code SAFETY).', $message);
+        $this->assertStringNotContainsString('moderation_blocked', $message);
+        $this->assertStringNotContainsString('gpt-image-2', $message);
     }
 
     public function testATextOnlyReplyIsLocalizedForSpanishFrenchAndTurkish(): void
     {
         $exception = ProviderException::noImage('google', 'gemini-3.1-flash-image', '10', 'STOP');
 
-        $this->assertStringStartsWith('Google no generó ninguna imagen', $this->builder->buildErrorMessage($exception, 'image', 'es'));
-        $this->assertStringStartsWith("Google n'a généré aucune image", $this->builder->buildErrorMessage($exception, 'image', 'fr'));
+        $this->assertStringStartsWith('Google no creó ninguna imagen', $this->builder->buildErrorMessage($exception, 'image', 'es'));
+        $this->assertStringStartsWith("Google n'a créé aucune image", $this->builder->buildErrorMessage($exception, 'image', 'fr'));
         $this->assertStringStartsWith('Google görsel oluşturmadı', $this->builder->buildErrorMessage($exception, 'image', 'tr'));
     }
 
@@ -88,7 +160,7 @@ class MediaErrorMessageBuilderTest extends TestCase
 
         $message = $this->builder->buildErrorMessage($exception, 'video', 'en');
 
-        $this->assertStringEndsWith('Rephrase the request as a video instruction or choose a different video model.', $message);
+        $this->assertStringEndsWith('Try a different video model.', $message);
         $this->assertStringNotContainsString('image', $message);
     }
 
@@ -98,7 +170,7 @@ class MediaErrorMessageBuilderTest extends TestCase
 
         $message = $this->builder->buildErrorMessage($exception, 'image', 'en');
 
-        $this->assertStringContainsString("> One.\n> Two.\n\n", $message);
+        $this->assertStringContainsString("“One. Two.”\n\n", $message);
     }
 
     public function testAnImageTheSafetyFilterDiscardedExplainsTheFilter(): void
@@ -107,8 +179,8 @@ class MediaErrorMessageBuilderTest extends TestCase
 
         $message = $this->builder->buildErrorMessage($exception, 'image', 'en');
 
-        $this->assertStringContainsString('Google refused to generate the image with code **SAFETY**.', $message);
-        $this->assertStringContainsString('> The image was filtered.', $message);
+        $this->assertStringContainsString('Google refused to generate the image (code SAFETY).', $message);
+        $this->assertStringContainsString('“The image was filtered.”', $message);
         $this->assertStringNotContainsString('answered with text', $message);
     }
 
@@ -136,15 +208,15 @@ class MediaErrorMessageBuilderTest extends TestCase
 
         // Image
         $message = $this->builder->buildErrorMessage($exception, 'image', 'de');
-        $this->assertStringContainsString('OpenAI hat die Erstellung des Bildes mit dem Code **RECITATION** abgelehnt.', $message);
+        $this->assertStringContainsString('OpenAI hat die Erstellung des Bildes abgelehnt (Code RECITATION).', $message);
 
         // Audio
         $message = $this->builder->buildErrorMessage($exception, 'audio', 'de');
-        $this->assertStringContainsString('OpenAI hat die Erstellung des Audios mit dem Code **RECITATION** abgelehnt.', $message);
+        $this->assertStringContainsString('OpenAI hat die Erstellung des Audios abgelehnt (Code RECITATION).', $message);
 
         // Video
         $message = $this->builder->buildErrorMessage($exception, 'video', 'de');
-        $this->assertStringContainsString('OpenAI hat die Erstellung des Videos mit dem Code **RECITATION** abgelehnt.', $message);
+        $this->assertStringContainsString('OpenAI hat die Erstellung des Videos abgelehnt (Code RECITATION).', $message);
     }
 
     public function testBuildContentBlockedMessageUnknownReason(): void
@@ -153,7 +225,7 @@ class MediaErrorMessageBuilderTest extends TestCase
 
         $message = $this->builder->buildErrorMessage($exception, 'image', 'en');
 
-        $this->assertStringContainsString('Anthropic refused to generate the image with code **UNKNOWN_REASON**.', $message);
+        $this->assertStringContainsString('Anthropic refused to generate the image (code UNKNOWN_REASON).', $message);
         $this->assertStringContainsString('The request was blocked for an unknown reason.', $message);
     }
 
@@ -256,8 +328,8 @@ class MediaErrorMessageBuilderTest extends TestCase
 
         $message = $this->builder->buildErrorMessage($exception, 'video', 'en');
 
-        $this->assertStringContainsString('Google refused to generate the video with code **SAFETY**.', $message);
+        $this->assertStringContainsString('Google refused to generate the video (code SAFETY).', $message);
         // The actual provider reason is shown to the user as a quoted explanation.
-        $this->assertStringContainsString("> Sorry, we can't create videos with real people's names or likenesses.", $message);
+        $this->assertStringContainsString("“Sorry, we can't create videos with real people's names or likenesses.”", $message);
     }
 }

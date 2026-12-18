@@ -180,6 +180,13 @@ to `auto`, while a `block` still wins. If that switch is on but approvals
 cannot be produced (`TOOLS.APPROVALS_ENABLED` off), the run is **refused**,
 never run unattended — fail closed.
 
+Only a saved task resumes a step paused for an approval. A file-work step
+of a chat task plan (a turn that does not run on the chat loop) has no way
+back after an approval, so where the policy would ask, the step is
+**refused** with one sentence and no approval is stored. This holds in an
+incognito chat too, which keeps the script out of the database. The chat
+loop asks and runs the call itself.
+
 ## Workspaces and egress
 
 **Workspace.** One folder per user (`BCOMPUTEWORKSPACES`), one run at a

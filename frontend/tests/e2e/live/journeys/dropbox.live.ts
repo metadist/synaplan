@@ -48,8 +48,8 @@ test.describe('Filing in my Dropbox', () => {
     let token: string | null = null
     let folders: string[] = []
 
-    // The suite asks Dropbox itself first: Dropbox down, or the suite's own
-    // access gone, blocks the check; it does not fail the installation.
+    // The suite asks Dropbox itself first: Dropbox down blocks the check, the
+    // suite's own access gone skips it; neither fails the installation.
     await check('DBX-01', {}, async () => {
       const access = await dropbox.accessToken(configured(live))
       // The suite can see into the Dropbox, or DBX-02 could not judge anything.

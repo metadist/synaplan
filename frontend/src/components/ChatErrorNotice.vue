@@ -24,6 +24,8 @@ const props = defineProps<{
   recommendedModelId?: number | null
   failedModelId?: number | null
   modelOptions?: RetryModelOption[]
+  /** What the failed turn was making; a media turn names what is missing instead of "the answer". */
+  mediaKind?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -31,6 +33,13 @@ const emit = defineEmits<{
 }>()
 
 const { t, te } = useI18n()
+
+const MEDIA_KINDS = new Set(['image', 'video', 'audio'])
+const title = computed(() =>
+  props.mediaKind && MEDIA_KINDS.has(props.mediaKind)
+    ? t(`chatError.mediaTitle.${props.mediaKind}`)
+    : t('chatError.title')
+)
 
 const suggestsOtherModel = computed(() => chatErrorSuggestsOtherModel(props.errorReason))
 const showRetry = computed(() => {
@@ -113,7 +122,7 @@ const retry = () => {
       <Icon icon="mdi:alert-circle-outline" class="w-5 h-5 alert-error-text flex-shrink-0 mt-0.5" />
       <div class="space-y-2 min-w-0">
         <h3 class="text-sm font-semibold alert-error-text" data-testid="chat-error-title">
-          {{ t('chatError.title') }}
+          {{ title }}
         </h3>
         <p class="text-sm txt-primary whitespace-pre-wrap" data-testid="chat-error-body">
           {{ explanation }}

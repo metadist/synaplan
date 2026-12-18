@@ -3,10 +3,14 @@
 namespace App\Service\Message\Handler;
 
 use App\AI\Exception\ChatFailureReason;
+use App\AI\Exception\NoImageException;
 use App\AI\Exception\ProviderException;
 
 class MediaErrorMessageBuilder
 {
+    /** A cut reply ends at its last word only when that keeps most of the excerpt. */
+    private const QUOTE_MIN_KEEP_PERCENT = 60;
+
     /**
      * Localized copy when a background job exceeds its platform wait budget.
      */
@@ -50,9 +54,15 @@ class MediaErrorMessageBuilder
     public function failureReason(\Exception $e): ChatFailureReason
     {
         if ($e instanceof ProviderException) {
-            $blockReason = $e->getContext()['block_reason'] ?? null;
+            $context = $e->getContext() ?? [];
+            $blockReason = $context['block_reason'] ?? null;
             if (is_string($blockReason) && '' !== $blockReason) {
                 return ChatFailureReason::ContentFiltered;
+            }
+
+            $textResponse = $context['text_response'] ?? null;
+            if ($e instanceof NoImageException || (is_string($textResponse) && '' !== trim($textResponse))) {
+                return ChatFailureReason::NoMedia;
             }
         }
 
@@ -269,68 +279,106 @@ class MediaErrorMessageBuilder
     }
 
     /**
-     * The model answered in text and produced no image. Quote the reply (an
-     * image model asked a question often answers it instead) and name the
-     * two ways out.
+     * The model answered in text and produced no media. Two causes look the
+     * same from here: the request read like a question, or the model would
+     * not make it (Gemini then ends with STOP, not a safety code). The copy
+     * names both without claiming either, quotes the reply as plain text
+     * (the chat notice does not render Markdown), and points at the one way
+     * out that helps in both cases: another model of the same kind.
      */
     private function buildTextInsteadOfMediaMessage(string $providerName, string $textResponse, string $mediaType, string $lang): string
     {
         $name = ProviderException::displayName($providerName);
-        $quote = $this->quote($textResponse);
+        $quote = $this->inlineQuote($textResponse, $lang);
 
         return match ($lang) {
             'de' => match ($mediaType) {
-                'audio' => "{$name} hat kein Audio erstellt, sondern mit Text geantwortet:\n\n{$quote}\n\n"
-                    .'Formuliere die Anfrage als Audioanweisung um oder wähle ein anderes Audiomodell.',
-                'video' => "{$name} hat kein Video erstellt, sondern mit Text geantwortet:\n\n{$quote}\n\n"
-                    .'Formuliere die Anfrage als Videoanweisung um oder wähle ein anderes Videomodell.',
-                default => "{$name} hat kein Bild erstellt, sondern mit Text geantwortet:\n\n{$quote}\n\n"
-                    .'Formuliere die Anfrage als Bildanweisung um oder wähle ein anderes Bildmodell.',
+                'audio' => "{$name} hat kein Audio erstellt und stattdessen mit Text geantwortet:\n\n{$quote}\n\n"
+                    .'Audiomodelle antworten so, wenn eine Anfrage wie eine Frage klingt oder wenn sie dieses Audio nicht erstellen. '
+                    .'Versuche es mit einem anderen Audiomodell.',
+                'video' => "{$name} hat kein Video erstellt und stattdessen mit Text geantwortet:\n\n{$quote}\n\n"
+                    .'Videomodelle antworten so, wenn eine Anfrage wie eine Frage klingt oder wenn sie dieses Video nicht erstellen. '
+                    .'Versuche es mit einem anderen Videomodell.',
+                default => "{$name} hat kein Bild erstellt und stattdessen mit Text geantwortet:\n\n{$quote}\n\n"
+                    .'Bildmodelle antworten so, wenn eine Anfrage wie eine Frage klingt oder wenn sie dieses Bild nicht erstellen. '
+                    .'Versuche es mit einem anderen Bildmodell.',
             },
             'es' => match ($mediaType) {
-                'audio' => "{$name} no generó ningún audio y respondió con texto:\n\n{$quote}\n\n"
-                    .'Reformula la solicitud como una instrucción de audio o elige otro modelo de audio.',
-                'video' => "{$name} no generó ningún vídeo y respondió con texto:\n\n{$quote}\n\n"
-                    .'Reformula la solicitud como una instrucción de vídeo o elige otro modelo de vídeo.',
-                default => "{$name} no generó ninguna imagen y respondió con texto:\n\n{$quote}\n\n"
-                    .'Reformula la solicitud como una instrucción de imagen o elige otro modelo de imagen.',
+                'audio' => "{$name} no creó ningún audio y respondió con texto:\n\n{$quote}\n\n"
+                    .'Los modelos de audio responden así cuando una solicitud parece una pregunta o cuando no crean ese audio. '
+                    .'Prueba con otro modelo de audio.',
+                'video' => "{$name} no creó ningún vídeo y respondió con texto:\n\n{$quote}\n\n"
+                    .'Los modelos de vídeo responden así cuando una solicitud parece una pregunta o cuando no crean ese vídeo. '
+                    .'Prueba con otro modelo de vídeo.',
+                default => "{$name} no creó ninguna imagen y respondió con texto:\n\n{$quote}\n\n"
+                    .'Los modelos de imagen responden así cuando una solicitud parece una pregunta o cuando no crean esa imagen. '
+                    .'Prueba con otro modelo de imagen.',
             },
             'fr' => match ($mediaType) {
-                'audio' => "{$name} n'a généré aucun audio et a répondu par du texte :\n\n{$quote}\n\n"
-                    .'Reformulez la demande comme une instruction audio ou choisissez un autre modèle audio.',
-                'video' => "{$name} n'a généré aucune vidéo et a répondu par du texte :\n\n{$quote}\n\n"
-                    .'Reformulez la demande comme une instruction vidéo ou choisissez un autre modèle vidéo.',
-                default => "{$name} n'a généré aucune image et a répondu par du texte :\n\n{$quote}\n\n"
-                    ."Reformulez la demande comme une instruction d'image ou choisissez un autre modèle d'image.",
+                'audio' => "{$name} n'a créé aucun audio et a répondu par du texte :\n\n{$quote}\n\n"
+                    .'Les modèles audio répondent ainsi quand une demande ressemble à une question, ou quand ils ne créent pas cet audio. '
+                    .'Essaie un autre modèle audio.',
+                'video' => "{$name} n'a créé aucune vidéo et a répondu par du texte :\n\n{$quote}\n\n"
+                    .'Les modèles vidéo répondent ainsi quand une demande ressemble à une question, ou quand ils ne créent pas cette vidéo. '
+                    .'Essaie un autre modèle vidéo.',
+                default => "{$name} n'a créé aucune image et a répondu par du texte :\n\n{$quote}\n\n"
+                    ."Les modèles d'image répondent ainsi quand une demande ressemble à une question, ou quand ils ne créent pas cette image. "
+                    ."Essaie un autre modèle d'image.",
             },
             'tr' => match ($mediaType) {
                 'audio' => "{$name} ses oluşturmadı, bunun yerine metinle yanıt verdi:\n\n{$quote}\n\n"
-                    .'İsteği bir ses talimatı olarak yeniden yaz veya başka bir ses modeli seç.',
+                    .'Ses modelleri bir istek soru gibi göründüğünde ya da bu sesi oluşturmadıklarında böyle yanıt verir. '
+                    .'Başka bir ses modeli dene.',
                 'video' => "{$name} video oluşturmadı, bunun yerine metinle yanıt verdi:\n\n{$quote}\n\n"
-                    .'İsteği bir video talimatı olarak yeniden yaz veya başka bir video modeli seç.',
+                    .'Video modelleri bir istek soru gibi göründüğünde ya da bu videoyu oluşturmadıklarında böyle yanıt verir. '
+                    .'Başka bir video modeli dene.',
                 default => "{$name} görsel oluşturmadı, bunun yerine metinle yanıt verdi:\n\n{$quote}\n\n"
-                    .'İsteği bir görsel talimatı olarak yeniden yaz veya başka bir görsel modeli seç.',
+                    .'Görsel modelleri bir istek soru gibi göründüğünde ya da bu görseli oluşturmadıklarında böyle yanıt verir. '
+                    .'Başka bir görsel modeli dene.',
             },
             default => match ($mediaType) {
-                'audio' => "{$name} returned no audio and answered with text instead:\n\n{$quote}\n\n"
-                    .'Rephrase the request as an audio instruction or choose a different audio model.',
-                'video' => "{$name} returned no video and answered with text instead:\n\n{$quote}\n\n"
-                    .'Rephrase the request as a video instruction or choose a different video model.',
-                default => "{$name} returned no image and answered with text instead:\n\n{$quote}\n\n"
-                    .'Rephrase the request as an image instruction or choose a different image model.',
+                'audio' => "{$name} did not create any audio and replied with text instead:\n\n{$quote}\n\n"
+                    .'Audio models reply like this when a request reads like a question, or when they will not make this audio. '
+                    .'Try a different audio model.',
+                'video' => "{$name} did not create a video and replied with text instead:\n\n{$quote}\n\n"
+                    .'Video models reply like this when a request reads like a question, or when they will not make this video. '
+                    .'Try a different video model.',
+                default => "{$name} did not create an image and replied with text instead:\n\n{$quote}\n\n"
+                    .'Image models reply like this when a request reads like a question, or when they will not make this image. '
+                    .'Try a different image model.',
             },
         };
     }
 
     /**
-     * Provider text as a Markdown blockquote, cut to the excerpt length. Every
-     * line keeps the marker so a multi-line reply cannot end the quote early.
+     * Provider text as one plain quoted line in the language's quotation
+     * marks. Whitespace runs, line breaks included, become one space. A reply
+     * the exception already cut to its excerpt length ends at a word with an
+     * ellipsis instead of mid-word.
      */
-    private function quote(string $text): string
+    private function inlineQuote(string $text, string $lang): string
     {
-        $lines = preg_split('/\R/u', mb_substr(trim($text), 0, ProviderException::TEXT_EXCERPT_CHARS)) ?: [];
+        $limit = ProviderException::TEXT_EXCERPT_CHARS;
+        $trimmed = trim($text);
+        $wasCut = mb_strlen($trimmed) >= $limit;
+        $flat = trim((string) preg_replace('/\s+/u', ' ', mb_substr($trimmed, 0, $limit)));
 
-        return '> '.implode("\n> ", $lines);
+        if ($wasCut) {
+            $space = mb_strrpos($flat, ' ');
+            if (false !== $space && $space >= intdiv(mb_strlen($flat) * self::QUOTE_MIN_KEEP_PERCENT, 100)) {
+                $flat = mb_substr($flat, 0, $space);
+            }
+            $flat = (string) preg_replace('/[\s,;:.\-–—]+$/u', '', $flat).'…';
+        }
+
+        [$open, $close] = match ($lang) {
+            'de' => ['„', '“'],
+            'es' => ['«', '»'],
+            'fr' => ["«\u{00A0}", "\u{00A0}»"],
+            default => ['“', '”'],
+        };
+
+        return $open.$flat.$close;
     }
 
     private function buildContentBlockedMessage(string $providerName, string $reason, ?string $textResponse, string $mediaType, string $lang): string
@@ -346,18 +394,18 @@ class MediaErrorMessageBuilder
                 'video' => 'des Videos',
                 default => 'des Bildes',
             };
-            $msg = "{$displayName} hat die Erstellung {$mediaLabel} mit dem Code **{$reason}** abgelehnt.\n\n{$explanation}";
+            $msg = "{$displayName} hat die Erstellung {$mediaLabel} abgelehnt (Code {$reason}).\n\n{$explanation}";
         } else {
             $mediaLabel = match ($mediaType) {
                 'audio' => 'audio',
                 'video' => 'video',
                 default => 'image',
             };
-            $msg = "{$displayName} refused to generate the {$mediaLabel} with code **{$reason}**.\n\n{$explanation}";
+            $msg = "{$displayName} refused to generate the {$mediaLabel} (code {$reason}).\n\n{$explanation}";
         }
 
         if (null !== $textResponse && '' !== trim($textResponse)) {
-            $msg .= "\n\n".$this->quote($textResponse);
+            $msg .= "\n\n".$this->inlineQuote($textResponse, $lang);
         }
 
         return $msg;
@@ -373,7 +421,7 @@ class MediaErrorMessageBuilder
                 'SAFETY' => 'Das bedeutet, dass der Inhalt gegen die Sicherheitsrichtlinien des Anbieters verstößt. '
                     .'Häufige Gründe: Darstellung realer Personen, Gewalt, anstößige Inhalte, '
                     .'oder Manipulation von Fotos echter Menschen. '
-                    .'Tipp: Formuliere die Anfrage um oder verwende ein anderes Modell (z.B. GPT Image).',
+                    .'Tipp: Formuliere die Anfrage um oder verwende ein anderes Modell.',
                 'RECITATION' => 'Das bedeutet, dass die Antwort urheberrechtlich geschütztes Material enthalten könnte. '
                     .'Der Anbieter blockiert Inhalte, die zu stark an bestehende Werke erinnern. '
                     .'Tipp: Formuliere die Anfrage origineller oder beschreibe den gewünschten Stil allgemeiner.',
@@ -395,7 +443,7 @@ class MediaErrorMessageBuilder
             'SAFETY' => 'This means the content violates the provider\'s safety policies. '
                 .'Common reasons: depicting real people, violence, offensive content, '
                 .'or manipulating photos of real individuals. '
-                .'Tip: Rephrase your request or try a different model (e.g. GPT Image).',
+                .'Tip: Rephrase your request or try a different model.',
             'RECITATION' => 'This means the response may contain copyrighted material. '
                 .'The provider blocks content that closely resembles existing works. '
                 .'Tip: Make your request more original or describe the desired style more generally.',

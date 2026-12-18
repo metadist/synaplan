@@ -664,11 +664,13 @@
     },
     "image.content_policy": {
         "error": {
-            "class": "ProviderException",
+            "class": "NoImageException",
             "context": {
-                "prompt": "Something forbidden"
+                "block_reason": "SAFETY",
+                "model": "dall-e-3",
+                "provider_code": "content_policy_violation"
             },
-            "message": "Content policy violation: The prompt was rejected by OpenAI safety system",
+            "message": "OpenAI blocked the request (dall-e-3): content_policy_violation",
             "provider": "openai",
             "upstream_status": null
         },
