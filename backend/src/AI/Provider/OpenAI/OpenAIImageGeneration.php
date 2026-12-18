@@ -4,6 +4,7 @@ namespace App\AI\Provider\OpenAI;
 
 use App\AI\Exception\ProviderException;
 use App\Model\ImageTokenUsage;
+use OpenAI\Exceptions\ErrorException;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -15,6 +16,9 @@ use Psr\Log\LoggerInterface;
  */
 final class OpenAIImageGeneration
 {
+    /** OpenAI error codes that mean its moderation refused the request. */
+    private const MODERATION_CODES = ['moderation_blocked', 'content_policy_violation'];
+
     public function __construct(
         private readonly OpenAIApiClient $api,
         private readonly LoggerInterface $logger,
@@ -75,7 +79,12 @@ final class OpenAIImageGeneration
             // and the model, so the chat shows the generic generation error.
             throw $e;
         } catch (\Exception $e) {
-            // Check for content policy violations
+            // A moderation refusal is the request, not an outage: same
+            // outcome as on the gpt-image path, so the circuit stays closed.
+            $code = $e instanceof ErrorException ? $e->getErrorCode() : null;
+            if (is_string($code) && in_array($code, self::MODERATION_CODES, true)) {
+                throw ProviderException::requestBlocked('openai', (string) ($options['model'] ?? 'dall-e-3'), $code);
+            }
             if (false !== stripos($e->getMessage(), 'content_policy')
                 || false !== stripos($e->getMessage(), 'safety')) {
                 throw new ProviderException('Content policy violation: The prompt was rejected by OpenAI safety system', 'openai', ['prompt' => substr($prompt, 0, 100)]);
@@ -125,7 +134,7 @@ final class OpenAIImageGeneration
                     'http_code' => $httpCode,
                     'response' => substr((string) $responseBody, 0, 500),
                 ]);
-                throw new \Exception('HTTP '.$httpCode.': '.$responseBody);
+                throw $this->httpError($httpCode, (string) $responseBody, (string) $model);
             }
 
             $response = json_decode((string) $responseBody, true);
@@ -248,7 +257,7 @@ final class OpenAIImageGeneration
                     'http_code' => $httpCode,
                     'response' => substr((string) $responseBody, 0, 500),
                 ]);
-                throw new \Exception('HTTP '.$httpCode.': '.$responseBody);
+                throw $this->httpError($httpCode, (string) $responseBody, (string) $model);
             }
 
             $response = json_decode((string) $responseBody, true);
@@ -284,6 +293,21 @@ final class OpenAIImageGeneration
         } catch (\Exception $e) {
             throw new ProviderException('OpenAI Responses API pic2pic error: '.$e->getMessage(), 'openai');
         }
+    }
+
+    /**
+     * A refused request is the provider's moderation answering, not a
+     * failure of the service: OpenAI says so with a structured error code.
+     */
+    private function httpError(int $httpCode, string $responseBody, string $model): \Exception
+    {
+        $decoded = json_decode($responseBody, true);
+        $code = is_array($decoded) && is_array($decoded['error'] ?? null) ? ($decoded['error']['code'] ?? null) : null;
+        if (is_string($code) && in_array($code, self::MODERATION_CODES, true)) {
+            return ProviderException::requestBlocked('openai', $model, $code);
+        }
+
+        return new \Exception('HTTP '.$httpCode.': '.$responseBody);
     }
 
     /**

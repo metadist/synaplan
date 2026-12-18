@@ -104,7 +104,7 @@ final readonly class IncognitoChatRuns
             $callerId,
             0,
             null,
-            new ChatRunPrompt($old->provider, $old->model, $old->locale, $old->basePrompt, ChatRunContinuation::transcript($old), $old->rates, $old->window, false, $session, $old->maxOutput),
+            new ChatRunPrompt($old->provider, $old->model, $old->locale, $old->basePrompt, ChatRunContinuation::transcript($old), $old->rates, $old->window, false, new ChatRunIncognito($session, $old->savedContext), $old->maxOutput),
             '',
             ChatRunContinuation::KEY.$runId,
             null,

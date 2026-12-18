@@ -14,7 +14,7 @@ use App\Service\Project\ProjectChatScope;
 /**
  * What the first call of a loop turn may use: the person's own chat and its
  * project, or for an incognito turn the tab's incognito session, which must
- * belong to the person.
+ * belong to the person, and the turn's "Use saved memories and knowledge".
  */
 final readonly class ChatLoopScopes
 {
@@ -47,7 +47,7 @@ final readonly class ChatLoopScopes
                 }
             }
 
-            return ChatRunScope::incognito($user, $session, $this->incognito->files($session));
+            return ChatRunScope::incognito($user, $session, $this->incognito->files($session), ChatRunIncognitoTools::savedContextOn($options));
         }
         $chat = $message->getChat();
         if (!$chat instanceof Chat || $chat->getUserId() !== $user->getId()) {
