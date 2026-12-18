@@ -182,12 +182,12 @@
         :quoting="quoting"
         :pinned="pinnedAssistant"
         :gates="gates"
-        :send="chatSend.send"
         :is-guest="isGuestMode"
         :streaming="isStreaming"
         :run-working="runWorking"
         :run-stopping="runStopping"
         :jump-visible="showJumpToBottom && !liveStage"
+        @send="chatSend.send"
         @jump="jumpToBottom"
         @stop="runWorking ? stopRun() : handleUserStop()"
       />
