@@ -87,6 +87,9 @@ final class ChatTranscriptExporter
 
     private function include(Message $message): bool
     {
+        if ($message->isHidden()) {
+            return false;
+        }
         if ('0' === $message->getMeta(MessageVersionService::VERSION_SELECTED)) {
             return false;
         }

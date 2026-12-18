@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\AI\Messages\AnthropicContentText;
 use App\Entity\Chat;
+use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\ChatRepository;
 use App\Repository\MessageRepository;
@@ -802,7 +803,9 @@ class ChatController extends AbstractController
 
         $queryBuilder = $this->messageRepository->createQueryBuilder('m')
             ->where('m.chatId = :chatId')
+            ->andWhere('m.status <> :hidden')
             ->setParameter('chatId', $chat->getId())
+            ->setParameter('hidden', Message::STATUS_HIDDEN)
             ->orderBy('m.unixTimestamp', 'DESC')
             ->addOrderBy('m.id', 'DESC')
             ->setFirstResult($offset)
@@ -818,7 +821,9 @@ class ChatController extends AbstractController
         $totalCount = $this->messageRepository->createQueryBuilder('m')
             ->select('COUNT(m.id)')
             ->where('m.chatId = :chatId')
+            ->andWhere('m.status <> :hidden')
             ->setParameter('chatId', $chat->getId())
+            ->setParameter('hidden', Message::STATUS_HIDDEN)
             ->getQuery()
             ->getSingleScalarResult();
 
