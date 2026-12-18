@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
+import { useModalFocus } from '@/composables/useModalFocus'
 import type { ReportKind, ReportReason } from '@/services/api/moderationApi'
 
 interface Props {
@@ -79,6 +80,15 @@ watch(
   }
 )
 
+const panel = ref<HTMLElement | null>(null)
+
+// Escape closes like the X; a report already on its way is left to finish.
+useModalFocus(panel, toRef(props, 'isOpen'), () => {
+  if (!props.isSubmitting) {
+    emit('close')
+  }
+})
+
 const handleSubmit = () => {
   if (!canSubmit.value || selectedReason.value === null) {
     return
@@ -101,6 +111,7 @@ const handleSubmit = () => {
         @click.self="emit('close')"
       >
         <div
+          ref="panel"
           class="modal-panel surface-card rounded-2xl shadow-2xl max-w-lg w-full overflow-y-auto scroll-thin"
           role="dialog"
           aria-modal="true"
