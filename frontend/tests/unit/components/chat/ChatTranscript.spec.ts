@@ -61,7 +61,9 @@ describe('ChatTranscript', () => {
 
   it('hands the list actions to the turns and the answer actions', async () => {
     const { wrapper, turns, answers } = mountTranscript()
-    useHistoryStore().messages = [{ id: '1', role: 'user', content: 'Hi', timestamp: new Date() }] as never
+    useHistoryStore().messages = [
+      { id: '1', role: 'user', content: 'Hi', timestamp: new Date() },
+    ] as never
     await wrapper.vm.$nextTick()
     expect(wrapper.findComponent({ name: 'ChatEmptyState' }).exists()).toBe(false)
     const list = wrapper.findComponent({ name: 'ChatMessageList' })
