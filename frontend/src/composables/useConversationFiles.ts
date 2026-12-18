@@ -134,6 +134,37 @@ function dismissConversationFile(
   }
 }
 
+/** One row per file on the loaded messages, first appearance wins. */
+function historyFileRows(messages: HistoryMessageLike[]): ConversationFileRow[] {
+  const seen = new Set<number>()
+  const rows: ConversationFileRow[] = []
+
+  for (const message of messages) {
+    for (const file of message.files ?? []) {
+      const id = attachmentId(file)
+      if (id === null || seen.has(id)) {
+        continue
+      }
+      seen.add(id)
+      const fileType = attachmentType(file)
+      const mime = attachmentMime(file)
+      rows.push({
+        id,
+        reference: `file:${id}`,
+        name: attachmentName(file),
+        category: categoryFromType(fileType),
+        origin: message.role === 'assistant' ? 'generated' : 'uploaded',
+        fileType,
+        messageId: historyMessageId(message),
+        hasText: false,
+        ...(mime ? { mime } : {}),
+      })
+    }
+  }
+
+  return rows
+}
+
 /**
  * Files this chat can still use: the server catalog plus anything already
  * sitting on loaded messages (a just-uploaded PDF is visible before the
@@ -146,35 +177,9 @@ export function useConversationFiles() {
   const incognito = useIncognitoStore()
   const fromApi = ref<ConversationFileRow[]>([])
 
-  const fromMessages = computed((): ConversationFileRow[] => {
-    const seen = new Set<number>()
-    const rows: ConversationFileRow[] = []
-
-    for (const message of historyStore.messages as HistoryMessageLike[]) {
-      for (const file of message.files ?? []) {
-        const id = attachmentId(file)
-        if (id === null || seen.has(id)) {
-          continue
-        }
-        seen.add(id)
-        const fileType = attachmentType(file)
-        const mime = attachmentMime(file)
-        rows.push({
-          id,
-          reference: `file:${id}`,
-          name: attachmentName(file),
-          category: categoryFromType(fileType),
-          origin: message.role === 'assistant' ? 'generated' : 'uploaded',
-          fileType,
-          messageId: historyMessageId(message),
-          hasText: false,
-          ...(mime ? { mime } : {}),
-        })
-      }
-    }
-
-    return rows
-  })
+  const fromMessages = computed(() =>
+    historyFileRows(historyStore.messages as HistoryMessageLike[])
+  )
 
   const hiddenIds = ref<number[]>([])
   const files = computed(() =>
