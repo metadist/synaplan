@@ -42,17 +42,49 @@ describe('ComputeRunCard', () => {
     runtimeFeatures.computeWorkspacesEnabled = false
   })
 
-  it('shows the quota sentence, not a raw error code', () => {
-    const wrapper = mountCard({
-      state: 'failed',
-      error: "You have used this week's file-work limit. Nothing new was saved.",
-    })
-
-    expect(wrapper.get('[data-testid="compute-run-error"]').text()).toContain(
-      "You have used this week's file-work limit"
+  it("shows the quota sentence in the reader's language, not a raw error code", () => {
+    const wrapper = mountCard(
+      {
+        state: 'failed',
+        error: 'You have reached your file-work limit. Nothing new was saved.',
+      },
+      'de'
     )
+
+    const text = wrapper.get('[data-testid="compute-run-error"]').text()
+    expect(text).toContain('Sie haben Ihr Dateiarbeits-Kontingent aufgebraucht')
+    expect(text).not.toContain('später')
     expect(wrapper.text()).not.toContain('sandbox')
     expect(wrapper.text()).not.toContain('stdout')
+  })
+
+  it('says the old weekly sentence of a saved chat as the run limit, without a week', () => {
+    const wrapper = mountCard(
+      {
+        state: 'failed',
+        error: "You have used this week's file-work limit. Nothing new was saved.",
+      },
+      'de'
+    )
+
+    const text = wrapper.get('[data-testid="compute-run-error"]').text()
+    expect(text).toContain('Sie haben Ihr Dateiarbeits-Kontingent aufgebraucht')
+    expect(text).not.toContain('Woche')
+  })
+
+  it("says today's file-work time is used up and to try again tomorrow, not the week", () => {
+    const wrapper = mountCard(
+      {
+        state: 'failed',
+        error: "You have used today's file-work time. Try again tomorrow. Nothing new was saved.",
+      },
+      'de'
+    )
+
+    const text = wrapper.get('[data-testid="compute-run-error"]').text()
+    expect(text).toContain('Sie haben die Dateiarbeits-Zeit für heute aufgebraucht')
+    expect(text).toContain('morgen')
+    expect(text).not.toContain('Woche')
   })
 
   it("says too many runs are going, in the reader's language, not that the week is used up", () => {

@@ -149,8 +149,12 @@ Per subscription lane, in `RATELIMITS_<LEVEL>`:
 | `COMPUTE_CPU_SECONDS_DAILY` | CPU-seconds per day |
 | `COMPUTE_WORKSPACE_MB` | Size of the persistent folder (used only when workspaces are on) |
 
-A weekly file-work count also applies. Hitting a limit ends the run with one
-sentence the owner can understand — not an HTTP code. Nothing new is saved.
+A file-work run count also applies (`COMPUTE_RUNS_TOTAL` for life on
+`NEW` and `ANONYMOUS`, `COMPUTE_RUNS_HOURLY` on paid levels, plus
+`COMPUTE_RUNS_MONTHLY`, a rolling 30 days, where an operator sets it). Hitting a limit ends the run with one sentence the owner can
+understand — not an HTTP code. Nothing new is saved. The run count says "your
+file-work limit"; the daily CPU time says "today's file-work time" and that it
+starts again tomorrow (server midnight).
 
 Instance defaults (timeout, memory, CPU, output size) are set in the same
 File work admin section. Values above the sidecar caps from `GET /v1/health`
