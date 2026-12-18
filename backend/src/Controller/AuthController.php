@@ -13,6 +13,7 @@ use App\Service\Auth\ImpersonationService;
 use App\Service\Auth\NativeAuthHandoffService;
 use App\Service\Auth\OidcAccessDeniedException;
 use App\Service\Auth\OidcTokenService;
+use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Auth\RegistrationConfig;
 use App\Service\Auth\SignupBlockedException;
 use App\Service\Auth\SignupProtection;
@@ -155,7 +156,7 @@ class AuthController extends AbstractController
         }
 
         $user = $this->userRepository->find($userId);
-        if (!$user instanceof User || null !== AccountAccess::signIn($user)) {
+        if (!$user instanceof User || !$this->tokenService->maySignIn($user)) {
             return new JsonResponse(['success' => false, 'error' => 'Invalid or expired handoff token'], Response::HTTP_UNAUTHORIZED);
         }
 
@@ -665,6 +666,35 @@ class AuthController extends AbstractController
     }
 
     /**
+     * The provider refused the refresh (the person signed out there), or the
+     * provider is gone. The session ends. A sign-in partner's session ends
+     * whole: its app refresh token is spent too, so a kept copy does not
+     * bring the session back when the partner is turned on again.
+     */
+    private function oidcRefreshRejected(Request $request, string $provider): JsonResponse
+    {
+        $this->logger->info('OIDC refresh rejected - user logged out from provider', [
+            'provider' => $provider,
+        ]);
+
+        $appRefresh = $request->cookies->get(TokenService::REFRESH_COOKIE);
+        if (str_starts_with($provider, OidcProvider::PARTNER_PREFIX) && is_string($appRefresh) && '' !== $appRefresh) {
+            $this->tokenService->revokeRefreshToken($appRefresh);
+        }
+
+        $response = new JsonResponse([
+            'error' => 'Session expired',
+            'code' => 'OIDC_SESSION_EXPIRED',
+            'message' => 'Your session has expired. Please log in again.',
+        ], Response::HTTP_UNAUTHORIZED);
+
+        $this->tokenService->clearAuthCookies($response);
+        $this->oidcTokenService->clearOidcCookies($response);
+
+        return $response;
+    }
+
+    /**
      * Refresh OIDC tokens against identity provider (Keycloak).
      * If Keycloak rejects the refresh (user logged out), session is terminated.
      */
@@ -689,21 +719,7 @@ class AuthController extends AbstractController
         $newTokens = $this->oidcTokenService->refreshOidcTokens($oidcRefreshToken, $provider);
 
         if (!$newTokens) {
-            $this->logger->info('OIDC refresh rejected - user logged out from provider', [
-                'provider' => $provider,
-            ]);
-
-            $response = new JsonResponse([
-                'error' => 'Session expired',
-                'code' => 'OIDC_SESSION_EXPIRED',
-                'message' => 'Your session has expired. Please log in again.',
-            ], Response::HTTP_UNAUTHORIZED);
-
-            // Clear all auth cookies
-            $this->tokenService->clearAuthCookies($response);
-            $this->oidcTokenService->clearOidcCookies($response);
-
-            return $response;
+            return $this->oidcRefreshRejected($request, $provider);
         }
 
         // Get user from the new access token

@@ -10,7 +10,7 @@
     "counts": {
         "fileLines": 46,
         "constructorParams": 61,
-        "methodLines": 113
+        "methodLines": 112
     },
     "fileLines": {
         "src/AI/Messages/MessagesGateway.php": 1025,
@@ -135,7 +135,6 @@
         "src/Command/SyncModelPricesCommand.php::SyncModelPricesCommand::execute": 360,
         "src/Command/SyncModelPricesCommand.php::SyncModelPricesCommand::extractPricing": 124,
         "src/Controller/AuthController.php::AuthController::refresh": 102,
-        "src/Controller/AuthController.php::AuthController::refreshOidcTokens": 105,
         "src/Controller/FileServeController.php::FileServeController::serve": 146,
         "src/Controller/MessageController.php::MessageController::sendMessage": 245,
         "src/Controller/MessageController.php::MessageController::uploadFileForChat": 225,

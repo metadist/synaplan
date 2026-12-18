@@ -93,6 +93,8 @@ OIDC_PARTNER_NORTH_SCHOOL_CLIENT_SECRET=change-me
   later one is refused.
 - A partner whose issuer is the main provider's or another partner's is
   skipped (`OIDC partner skipped: its issuer belongs to another provider`).
+  Issuers are compared without case, because the database keys that hold
+  them ignore case.
   The account is the issuer plus the subject, so two providers never share
   an issuer. When the main provider's discovery document names the
   partner's issuer, the partner is refused at its first sign-in
@@ -126,7 +128,9 @@ These rules are fixed. No variable changes them.
 - **The issuer and the subject are the account.** The partner's issuer plus
   the token's `sub` names the account. It is stored as an external identity
   with the source `oidc:<issuer>`. Nothing else finds an account: no match
-  by email, none by user name.
+  by email, none by user name. A subject that differs from a linked one only
+  in case is another person and is refused, and so is a subject longer than
+  191 characters.
 - **A taken email refuses the sign-in.** When the token's email already
   belongs to any account (local, social, the main provider's, another
   partner's), the sign-in is refused. Nothing is created and the existing
@@ -217,12 +221,15 @@ settings under its own names.
 3. PKCE method `S256`.
 4. Valid redirect URI `{APP_URL}/api/v1/auth/partner/<slug>/callback`,
    exactly this one, without a wildcard.
-5. An audience mapper, so the access token's `aud` contains the client id
+5. JWT access tokens (Keycloak's default). An opaque access token is
+   refused at sign-in: the session is checked against the partner's keys at
+   every refresh.
+6. An audience mapper, so the access token's `aud` contains the client id
    (Keycloak: a mapper of type "Audience" with the client as included
    client audience, added to the access token). Or set `audience` to the
    value the provider puts there.
-6. Client scopes `email` and `profile`, and `offline_access` allowed.
-7. For groups: a mapper that puts the groups into the access token, and
+7. Client scopes `email` and `profile`, and `offline_access` allowed.
+8. For groups: a mapper that puts the groups into the access token, and
    that claim in `groupsClaim`.
 
 Ask the partner for the issuer as its discovery document names it, the
@@ -248,6 +255,7 @@ dedicated values for partners yet.
 | `OIDC discovery document names another issuer`                                             | The line shows `expected` and `named`. Copy `named` into `issuer` exactly, trailing slash included.                                                                                                                                                            |
 | `Failed to load OIDC discovery config`                                                     | The backend cannot reach the discovery address. When a main provider is set, a partner sign-in also reads the main provider's discovery document, so that one must be reachable too.                                                                           |
 | `OIDC callback refused: the authorization response names another issuer`                   | The answer came from another issuer than the partner's, or without the `iss` the partner's document promises. Check that the login link and the partner's discovery document belong to the same issuer, and that no other provider redirects to this callback. |
+| `OIDC partner sign-in refused: the access token is not a JWT`                              | The partner's client hands out opaque access tokens. Switch it to JWT access tokens.                                                                                                                                                                           |
 | `JWT audience mismatch` or `JWT missing aud claim`                                         | The token's `aud` lacks the client id. Add the audience mapper at the partner, or set `audience`.                                                                                                                                                              |
 | The callback page says the sign-in could not be finished here (`error_code=login_restart`) | The attempt was started in another browser, expired, or was already used. Start again from the login link in the same browser.                                                                                                                                 |
 | The callback page refuses with `error_code=oidc_not_authorized`                            | The log names the rule: `Partner sign-in refused: the email belongs to another account`, `the partner creates no accounts`, `sign-up is paused`, or `the subject is linked to an account the partner does not manage`.                                         |

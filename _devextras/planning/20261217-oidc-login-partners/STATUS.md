@@ -107,8 +107,9 @@ provider is spent and refused at another provider's callback. A partner's
 access token is not a `Bearer` token and is not read from the cookie as
 one (`OidcRequestToken`, `OidcTokenService::validateBearerToken`); its
 session lives on the app cookies. `PartnerAccountGate` refuses a sign-in,
-a request, a refresh (and spends its token) and an impersonation of a
-partner account whose partner is gone or turned off
+a request, a token mint (the native exchange included), a refresh (and
+spends its token, on the app path and on the partner's OIDC path) and an
+impersonation of a partner account whose partner is gone or turned off
 (`ACCOUNT_PARTNER_UNAVAILABLE`). A partner's callback refuses an answer
 whose `iss` names another issuer, or that lacks the `iss` the partner's
 document promises (RFC 9207, a mix-up), before the code is exchanged. `/api/v1/auth/providers` lists enabled

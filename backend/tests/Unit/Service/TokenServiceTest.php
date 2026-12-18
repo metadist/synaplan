@@ -42,6 +42,17 @@ final class TokenServiceTest extends TestCase
         $this->makeService(self::SECRET_A)->generateAccessToken($this->makeUser(User::ACCOUNT_STATUS_SUSPENDED));
     }
 
+    public function testAnAccountWhosePartnerIsGoneIsNotMintedAToken(): void
+    {
+        $user = $this->makeUser();
+        $user->method('getOidcPartner')->willReturn('alpha');
+        $service = $this->makeService(self::SECRET_A);
+
+        self::assertFalse($service->maySignIn($user));
+        $this->expectException(AccountSignInRefused::class);
+        $service->generateRefreshToken($user);
+    }
+
     public function testAPendingPaymentAccountCanStillBeMintedAToken(): void
     {
         $token = $this->makeService(self::SECRET_A)->generateAccessToken(

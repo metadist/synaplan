@@ -5,10 +5,16 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Controller\PartnerOidcController;
+use App\Entity\Token;
+use App\Entity\User;
+use App\Service\Auth\OidcTokenService;
 use App\Service\Auth\Provider\OidcDiscovery;
 use App\Service\Auth\Provider\OidcProviders;
+use App\Service\Auth\TokenService;
+use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\BrowserKit\Cookie as BrowserKitCookie;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
@@ -77,6 +83,42 @@ final class PartnerOidcRoutesTest extends WebTestCase
         parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
         self::assertSame('synaplan', $query['client_id'] ?? null);
         self::assertStringEndsWith('/api/v1/auth/partner/acme/callback', (string) ($query['redirect_uri'] ?? ''));
+    }
+
+    public function testAPartnerSessionWhoseRefreshIsRefusedEndsWithItsAppRefreshToken(): void
+    {
+        $client = static::createClient();
+        $container = static::getContainer();
+        $em = $container->get(EntityManagerInterface::class);
+        $user = new User();
+        $user->setMail('partner-refresh-'.bin2hex(random_bytes(4)).'@partner.example.test');
+        $user->setProviderId('keycloak');
+        $user->setCreated(date('YmdHis'));
+        $user->setUserDetails(['oidc_partner' => 'acme']);
+        $user->setPaymentDetails([]);
+        $em->persist($user);
+        $em->flush();
+        // The session began while the partner was on; no token is minted for it now.
+        $appRefresh = bin2hex(random_bytes(32));
+        $row = new Token();
+        $row->setUser($user);
+        $row->setType(TokenService::TYPE_REFRESH);
+        $row->setToken($appRefresh);
+        $row->setExpires(time() + 3600);
+        $row->setUsed(false);
+        $em->persist($row);
+        $em->flush();
+        $tokens = $container->get(TokenService::class);
+        self::assertNotNull($tokens->validateRefreshToken($appRefresh));
+
+        // The partner is not configured (turned off or removed).
+        $client->getCookieJar()->set(new BrowserKitCookie(OidcTokenService::OIDC_REFRESH_COOKIE, 'partner-refresh'));
+        $client->getCookieJar()->set(new BrowserKitCookie(OidcTokenService::OIDC_PROVIDER_COOKIE, 'partner/acme'));
+        $client->getCookieJar()->set(new BrowserKitCookie(TokenService::REFRESH_COOKIE, $appRefresh));
+        $client->request('POST', '/api/v1/auth/refresh');
+
+        self::assertResponseStatusCodeSame(401);
+        self::assertNull($tokens->validateRefreshToken($appRefresh), 'A kept copy of the app refresh cookie cannot bring the session back.');
     }
 
     public function testASlugOutsideThePatternIsNoPartnerRoute(): void

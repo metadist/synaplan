@@ -487,9 +487,18 @@ final readonly class TokenService
      * from a door that forgot its own check. Pending payment may still sign
      * in, so it can reach checkout.
      */
+    /**
+     * Whether a token may be minted for the account: it is open, and the
+     * sign-in partner that manages it, if any, is available.
+     */
+    public function maySignIn(User $user): bool
+    {
+        return null === AccountAccess::signIn($user) && $this->partners->admits($user);
+    }
+
     private function refuseClosedSignIn(User $user): void
     {
-        if (null === AccountAccess::signIn($user)) {
+        if ($this->maySignIn($user)) {
             return;
         }
 
