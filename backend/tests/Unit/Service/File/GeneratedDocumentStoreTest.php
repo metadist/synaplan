@@ -12,6 +12,7 @@ use App\Service\File\Office\DocumentExportService;
 use App\Service\File\Office\OfficeConverterClient;
 use App\Service\File\UserUploadPathBuilder;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -167,6 +168,79 @@ final class GeneratedDocumentStoreTest extends TestCase
         self::assertNotNull($bundle);
         self::assertNotNull($bundle->export);
         self::assertSame('agenda.pdf', $bundle->export->getFileName());
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, string, bool}>
+     */
+    public static function pdfWishes(): iterable
+    {
+        yield 'source file name' => [
+            'Erstelle eine Datei mit der Zusammenfassung von qa-live-run-bericht.pdf. Nenne die Projektnummer.',
+            'Zusammenfassung.txt',
+            'txt',
+            'Zusammenfassung.txt',
+            false,
+        ];
+        yield 'named Word file and source file name' => [
+            "Erstelle eine Word-Datei mit der Zusammenfassung von qa-live-run-bericht.pdf.\n\nThe file MUST be a .docx file (the user explicitly asked for this format).",
+            'Zusammenfassung.docx',
+            'docx',
+            'Zusammenfassung.docx',
+            false,
+        ];
+        yield 'downloaded source file name' => [
+            'Erstelle eine Datei mit der Zusammenfassung von „bericht (1).pdf“.',
+            'Zusammenfassung.txt',
+            'txt',
+            'Zusammenfassung.txt',
+            false,
+        ];
+        yield 'source file name and a PDF asked for' => [
+            'Erstelle die Zusammenfassung von qa-live-run-bericht.pdf als PDF.',
+            'Zusammenfassung.docx',
+            'docx',
+            'Zusammenfassung.pdf',
+            true,
+        ];
+        yield 'PDF asked for' => [
+            'Erstelle ein PDF mit der Agenda.',
+            'Agenda.docx',
+            'docx',
+            'Agenda.pdf',
+            true,
+        ];
+    }
+
+    /**
+     * A file name ending in .pdf names a file. It does not ask for a PDF,
+     * and the file a cloud receives is the one the answer names.
+     */
+    #[DataProvider('pdfWishes')]
+    public function testOnlyAnAskedPdfIsExportedWhenTheModelOmitsBexport(string $text, string $filename, string $extension, string $primary, bool $exported): void
+    {
+        $converter = self::createStub(OfficeConverterClient::class);
+        $converter->method('isEnabled')->willReturn(true);
+        $converter->method('convert')->willReturnCallback(function (string $source): string {
+            $pdf = dirname($source).'/tmp-export.pdf';
+            file_put_contents($pdf, '%PDF-ok');
+
+            return $pdf;
+        });
+
+        $message = self::createStub(Message::class);
+        $message->method('getUserId')->willReturn(7);
+        $message->method('getText')->willReturn($text);
+        $message->method('getChatId')->willReturn(null);
+
+        $bundle = $this->store($converter)->store(
+            ['filename' => $filename, 'content' => '# Zusammenfassung', 'extension' => $extension],
+            $message,
+        );
+
+        self::assertNotNull($bundle);
+        self::assertSame($exported, null !== $bundle->export);
+        self::assertSame($primary, $bundle->primary()->getFileName());
     }
 
     public function testRefusesEmptyContent(): void
