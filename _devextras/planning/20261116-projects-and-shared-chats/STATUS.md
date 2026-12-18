@@ -25,7 +25,7 @@ to them.
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
-| PJ29 | parts 1–8 merged (#3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875), part 9 in review | #3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. Part 6: the chat approvals and the report dialog leave it. Part 7: the native shortcuts and the Smart Search handoff leave it. See "2026-12-17 — R2 starts with the board" below. |
+| PJ29 | parts 1–8 merged (#3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875), parts 9–10 in review (#3884, part 10 builds on it) | #3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. Part 6: the chat approvals and the report dialog leave it. Part 7: the native shortcuts and the Smart Search handoff leave it. See "2026-12-17 — R2 starts with the board" below. |
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
@@ -4439,3 +4439,18 @@ The flag migration that turns projects and mails as files on is #3778.
   pushed into the URL of an open chat with history moves to an empty chat;
   `?chat=…&agentId=` keeps that chat and sends without the agent; a
   starter prompt sends to the assistant.
+- **PJ29 part 10: opening one message leaves `ChatView.vue`** (2,293 →
+  2,182 lines). `useMessageFocus` holds `[Message:ID]` badges and
+  `/?chat=&message=`: one focus at a time, a newer one cancels the older;
+  it ends an incognito session, switches to the chat, loads its history
+  and older pages until the message is there, scrolls and highlights it,
+  and says when it is gone. A chat load that started before a focus does
+  not pull the view back to the bottom. The pinned assistant and the
+  focus share one history reload skip from the view. Unit tests for every
+  branch. No behaviour change. Walked on the dev stack with a 120-message
+  chat: a cold `/?chat=&message=` on the second message loads all pages
+  and highlights it; a link pushed while the view is open and a badge
+  event into another chat both highlight their message; a missing message
+  shows one "This message no longer exists."; a badge from an incognito
+  session ends it and opens the saved chat; a second focus right after a
+  first one wins; a plain chat switch still lands at the bottom.
