@@ -480,6 +480,7 @@ final class ImpersonationServiceTest extends TestCase
             ->with(7)
             ->willReturn($target);
 
+        $this->tokenService->expects(self::atLeastOnce())->method('maySignIn')->with($target)->willReturn(true);
         $this->tokenService
             ->expects(self::once())
             ->method('generateAccessToken')
@@ -607,6 +608,7 @@ final class ImpersonationServiceTest extends TestCase
             ->method('find')
             ->willReturn($adminTarget);
 
+        $this->tokenService->expects(self::atLeastOnce())->method('maySignIn')->with($adminTarget)->willReturn(true);
         $this->tokenService
             ->expects(self::once())
             ->method('generateAccessToken')
@@ -669,6 +671,34 @@ final class ImpersonationServiceTest extends TestCase
             ]);
 
         $this->userRepository->method('find')->willReturn($target);
+        $this->tokenService->method('maySignIn')->willReturnCallback(static fn (User $user): bool => $user->canSignIn());
+        $this->tokenService->expects(self::never())->method('generateAccessToken');
+
+        self::assertNull($this->service->issueRefreshedImpersonationAccessToken($request));
+    }
+
+    public function testRefreshReturnsNullWhenTheTargetsPartnerWentOff(): void
+    {
+        $admin = $this->makeUser(id: 1, level: 'ADMIN');
+        $target = $this->makeUser(id: 7, level: 'PRO');
+
+        $request = $this->requestWithAppTokens([
+            ImpersonationService::ADMIN_REFRESH_STASH_COOKIE => 'stashed-refresh',
+            TokenService::ACCESS_COOKIE => 'target-access',
+        ]);
+
+        $refreshTokenEntity = $this->createMock(\App\Entity\Token::class);
+        $refreshTokenEntity->method('getUser')->willReturn($admin);
+        $this->tokenService->method('validateRefreshToken')->willReturn($refreshTokenEntity);
+        $this->tokenService->method('decodeAccessTokenIgnoringExpiry')->willReturn([
+            'user_id' => 7,
+            'impersonator_id' => 1,
+            'type' => 'access',
+        ]);
+        $this->userRepository->method('find')->willReturn($target);
+
+        // The account itself is open; only the token gate (its partner) refuses.
+        $this->tokenService->expects(self::once())->method('maySignIn')->with($target)->willReturn(false);
         $this->tokenService->expects(self::never())->method('generateAccessToken');
 
         self::assertNull($this->service->issueRefreshedImpersonationAccessToken($request));

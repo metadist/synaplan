@@ -42,6 +42,7 @@ final readonly class OidcBrowserSession
             $tokens['expires_in'],
             $provider->key,
             $tokens['id_token'],
+            newSession: true,
         );
 
         // The app's own tokens for internal use. An impersonation stash that

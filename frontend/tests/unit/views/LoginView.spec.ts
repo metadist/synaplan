@@ -300,3 +300,71 @@ describe('LoginView social sign-in', () => {
     expect(takeDesktopConnectResume()).toBe(CONNECT)
   })
 })
+
+describe('LoginView sign-in partners', () => {
+  const MAIN_AUTO = { id: 'keycloak', name: 'SSO', enabled: true, icon: 'key', auto_redirect: true }
+  const ALPHA = {
+    id: 'partner/alpha',
+    name: 'Alpha School',
+    enabled: true,
+    icon: 'key',
+    custom_label: true,
+  }
+
+  function serve(providers: unknown[]) {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => ({ providers }) }))
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.stubGlobal('location', { ...window.location, href: 'http://localhost/login' })
+    localStorage.clear()
+    sessionStorage.clear()
+    authState.error.value = ''
+    authState.errorCode.value = null
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('lists a partner below the password form, apart from the other providers', async () => {
+    serve([{ id: 'google', name: 'Google' }, ALPHA])
+
+    const wrapper = await mountView()
+    await flushPromises()
+
+    const html = wrapper.html()
+    expect(
+      wrapper
+        .find('[data-testid="section-social"] [data-testid="btn-social-partner/alpha"]')
+        .exists()
+    ).toBe(false)
+    expect(html.indexOf('data-testid="btn-login"')).toBeLessThan(
+      html.indexOf('btn-social-partner/alpha')
+    )
+  })
+
+  it('still sends an auto-redirect install without listed partners to its sign-in', async () => {
+    serve([MAIN_AUTO])
+
+    await mountView()
+    await flushPromises()
+
+    expect(window.location.href).toContain('/api/v1/auth/keycloak/login')
+  })
+
+  it('lets the person choose when an auto-redirect install lists partners', async () => {
+    serve([MAIN_AUTO, ALPHA])
+
+    const wrapper = await mountView()
+    await flushPromises()
+
+    expect(window.location.href).toBe('http://localhost/login')
+    expect(wrapper.find('[data-testid="section-oidc-redirect"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="btn-social-keycloak"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="btn-social-partner/alpha"]').trigger('click')
+    await flushPromises()
+    expect(window.location.href).toContain('/api/v1/auth/partner/alpha/login')
+  })
+})

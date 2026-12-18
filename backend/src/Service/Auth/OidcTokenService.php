@@ -77,6 +77,11 @@ final class OidcTokenService
 
     /**
      * Store OIDC tokens from provider (Keycloak).
+     *
+     * A refresh may come without an ID token and keeps the one the session
+     * has. A new sign-in ($newSession) never keeps one: an ID token left by
+     * the provider before would go to this provider's logout as its
+     * `id_token_hint`.
      */
     public function storeOidcTokens(
         Response $response,
@@ -85,6 +90,7 @@ final class OidcTokenService
         int $expiresIn,
         string $provider = 'keycloak',
         ?string $idToken = null,
+        bool $newSession = false,
     ): Response {
         // Access token cookie (shorter lifetime based on token expiry)
         $accessExpiry = time() + min($expiresIn, 3600); // Max 1 hour
@@ -113,6 +119,8 @@ final class OidcTokenService
                 $idToken,
                 time() + 86400 * 30
             ));
+        } elseif ($newSession) {
+            $response->headers->setCookie($this->createCookie(self::OIDC_ID_TOKEN_COOKIE, '', 1));
         }
 
         // Provider cookie (to know which OIDC provider to refresh against)

@@ -258,8 +258,10 @@ final readonly class ImpersonationService
             return null;
         }
 
+        // maySignIn() also asks the partner gate: a target whose partner went
+        // off gets no token, and the caller ends the impersonation.
         $target = $this->userRepository->find($payload['user_id']);
-        if (!$target instanceof User || !$target->canSignIn()) {
+        if (!$target instanceof User || !$this->tokenService->maySignIn($target)) {
             return null;
         }
 

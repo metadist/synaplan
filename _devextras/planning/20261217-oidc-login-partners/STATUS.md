@@ -117,7 +117,17 @@ partners with `listed` set, after the main entries. The login page shows
 them below the password form (`PartnerSignInButtons.vue`), so each listed
 partner adds to the end of the page; above the form, one more button had
 pushed the submit off a 665 px phone screen in the layout guard. The
-register page shows none. Not in this step: the
+register page shows none. With `OIDC_AUTO_REDIRECT` and a listed partner,
+the login page shows the main button and the partners' instead of
+redirecting. From the review: a first sign-in holds a named lock per
+issuer and subject, so a second one with the same claims joins the first
+one's account instead of meeting its email; a new sign-in clears an ID
+token the provider before left, so no other issuer's token reaches a
+partner's logout; an impersonation refresh asks the token gate and ends
+cleanly when the target's partner went off; a partner's groups match
+byte for byte and an emptied `groupsClaim` takes them back. The guide
+now says that `offline_access` (the default) keeps a Keycloak session
+alive after a sign-out at the partner. Not in this step: the
 `OidcPartnersModule` feature module and the admin view wait for OP6 and
 OP7, and the payer fields (`payer`, `level`, `accountUrl`) wait for D4, so
 an entry that sets them is refused as an unknown field. The callback page

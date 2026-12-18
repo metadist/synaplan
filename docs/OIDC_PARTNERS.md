@@ -58,7 +58,7 @@ The secret never goes into the JSON. Keep it in your secret store.
 | `issuer`       | yes      | —                                     | The partner's issuer: `https`, without query, fragment or user part (`http` only while `APP_ENV` is `dev` or `test`). It must equal the `issuer` in the partner's discovery document character for character, trailing slash included.                                       |
 | `clientId`     | yes      | —                                     | The client the partner registered for this install.                                                                                                                                                                                                                          |
 | `secretEnv`    | no       | the slug's own variable               | If given, it must be exactly `OIDC_PARTNER_<SLUG>_CLIENT_SECRET` for this slug. Any other name refuses the entry.                                                                                                                                                            |
-| `scopes`       | no       | `openid email profile offline_access` | Scope names separated by single spaces. `openid` is added when missing. Without `offline_access` there is no refresh token, so a sign-out at the partner no longer ends the web session at the next refresh.                                                                 |
+| `scopes`       | no       | `openid email profile offline_access` | Scope names separated by single spaces. `openid` is added when missing. Whether a sign-out at the partner ends the web session depends on `offline_access`; see "Sessions".                                                                                                  |
 | `audience`     | no       | the client id                         | The `aud` the access token must carry. When it differs from the client id, it is also sent as the `audience` parameter of the authorization request.                                                                                                                         |
 | `enabled`      | no       | `true`                                | `false` turns the partner off ([Turning a partner off](#turning-a-partner-off)).                                                                                                                                                                                             |
 | `listed`       | no       | `false`                               | `true` shows a button with the partner's name on the login page, below the password form.                                                                                                                                                                                    |
@@ -118,7 +118,10 @@ OIDC_PARTNER_NORTH_SCHOOL_CLIENT_SECRET=change-me
   `GET /api/v1/auth/providers` names it with the id `partner/<slug>`, and
   every client builds the login link from that id.
 - `OIDC_AUTO_REDIRECT` stays with the main provider. It never sends the
-  login page to a partner.
+  login page to a partner. While at least one partner is listed, the login
+  page does not redirect on its own: it shows the main provider's button
+  and the partners' buttons, so a partner's person can pick theirs.
+  Without a listed partner, the redirect works as before.
 - An unknown slug and a partner that is turned off get the same answer: the
   callback page with `error_code=oidc_partner_unavailable`.
 
@@ -150,7 +153,10 @@ These rules are fixed. No variable changes them.
 - **Groups.** Only from `groupsClaim`, and only while directory sync is on
   (`IAM.DIRECTORY_SYNC_ENABLED`). The groups are kept under the partner's
   issuer, so they never merge with the main provider's or another
-  partner's.
+  partner's. A claim value matches a group only byte for byte (`admins`
+  is not `Admins`). Each sign-in takes away the groups the claim no
+  longer names, also when `groupsClaim` is emptied; groups an admin
+  assigned stay.
 - **The main provider's policy does not apply.** `OIDC_ORG_*`,
   `OIDC_REQUIRED_*`, `OIDC_ADMIN_ROLES`, `OIDC_ROLE_*`,
   `OIDC_ALLOW_USER_PROVISIONING` and `IAM.DIRECTORY_GROUPS_CLAIM` are the
@@ -162,8 +168,19 @@ These rules are fixed. No variable changes them.
 
 - After a partner sign-in the browser carries the partner's tokens in the
   OIDC cookies with `oidc_provider=partner/<slug>`. They are refreshed at
-  the partner, so a person the partner signs out or deletes loses the web
-  session at the next refresh. That needs `offline_access`.
+  the partner, so a person the partner deletes or disables loses the web
+  session at the next refresh.
+- A sign-out at the partner ends the web session only when the partner's
+  refresh token ends with the partner's login session. At Keycloak that
+  is the case without `offline_access`: with it (the default), Keycloak
+  issues an offline token, which outlives the sign-out. Leave
+  `offline_access` out of the entry's `scopes` where a sign-out at the
+  partner must end the Synaplan session. Microsoft Entra ID and Auth0
+  issue a refresh token only with `offline_access`, so there a sign-out
+  ends the session only when the partner revokes that token.
+- Without a refresh token from the partner, the web session runs on
+  Synaplan's own tokens: a sign-out or a deletion at the partner does not
+  end it. Turning the partner off does.
 - In the app, as for the main provider, a sign-out at the partner does not
   end the session. Turning the partner off does.
 - A partner's token is never accepted as a `Bearer` token, and never
@@ -255,6 +272,7 @@ dedicated values for partners yet.
 | `OIDC_PARTNER_ISSUERS is not valid JSON` or `must be a JSON list of objects`               | Put the JSON in single quotes in the env file, and use a list `[…]` even for one partner.                                                                                                                                                                      |
 | `OIDC discovery document names another issuer`                                             | The line shows `expected` and `named`. Copy `named` into `issuer` exactly, trailing slash included.                                                                                                                                                            |
 | `Failed to load OIDC discovery config`                                                     | The backend cannot reach the discovery address. When a main provider is set, a partner sign-in also reads the main provider's discovery document, so that one must be reachable too.                                                                           |
+| A person who signed out at the partner is still signed in to Synaplan                      | The entry asks for `offline_access`, and the partner's offline token outlives the sign-out. Remove `offline_access` from `scopes` where the partner allows it (Keycloak does), and restart. See "Sessions".                                                    |
 | `OIDC callback refused: the authorization response names another issuer`                   | The answer came from another issuer than the partner's, or without the `iss` the partner's document promises. Check that the login link and the partner's discovery document belong to the same issuer, and that no other provider redirects to this callback. |
 | `OIDC partner sign-in refused: the access token is not a JWT`                              | The partner's client hands out opaque access tokens. Switch it to JWT access tokens.                                                                                                                                                                           |
 | `JWT audience mismatch` or `JWT missing aud claim`                                         | The token's `aud` lacks the client id. Add the audience mapper at the partner, or set `audience`.                                                                                                                                                              |
