@@ -31,6 +31,8 @@
           type="button"
           class="btn-primary mt-2 px-4 py-2.5 rounded-xl text-sm font-medium inline-flex items-center"
           data-testid="btn-continue-as-copy"
+          :disabled="busy"
+          :aria-busy="busy"
           @click="$emit('continue')"
         >
           {{ $t('iam.continueAsCopy') }}
@@ -54,8 +56,10 @@ const props = withDefaults(
     sharedVia: ConversationSharedVia | null
     access: 'read' | 'use'
     canContinue?: boolean
+    /** A copy is being made; the button waits for it. */
+    busy?: boolean
   }>(),
-  { canContinue: false }
+  { canContinue: false, busy: false }
 )
 
 defineEmits<{ continue: [] }>()
