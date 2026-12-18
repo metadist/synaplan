@@ -23,10 +23,19 @@ const memories = reactive({
 })
 const feedback = reactive({
   open: false,
+  segments: [],
+  fullText: '',
+  step: 'select',
+  summaryOptions: [],
+  correctionOptions: [],
   contradictionOpen: false,
   contradictions: [],
   pending: null,
+  submitting: false,
   close: vi.fn(),
+  save: vi.fn(),
+  closeContradiction: vi.fn(),
+  resolveContradiction: vi.fn(),
 })
 const report = reactive({ open: true, submitting: false, close: vi.fn(), submit: vi.fn() })
 
@@ -57,5 +66,21 @@ describe('ChatDialogs', () => {
 
     await wrapper.findComponent({ name: 'ReportContentModal' }).vm.$emit('close')
     expect(report.close).toHaveBeenCalled()
+  })
+
+  it('opens the contradiction step empty until feedback is pending', async () => {
+    const wrapper = mountDialogs('ai_output')
+    const contradiction = wrapper.findComponent({ name: 'ContradictionModal' })
+    expect(contradiction.props('newStatementSummary')).toBe('')
+    expect(contradiction.props('newStatementCorrection')).toBe('')
+    expect(contradiction.props('classification')).toBe('feedback')
+
+    const resolution = { action: 'save', itemsToDelete: [] }
+    await contradiction.vm.$emit('resolve', resolution)
+    expect(feedback.resolveContradiction).toHaveBeenCalledWith(resolution)
+
+    const correction = { summary: 'Paris', correction: 'The capital is Paris' }
+    await wrapper.findComponent({ name: 'FalsePositiveModal' }).vm.$emit('save', correction)
+    expect(feedback.save).toHaveBeenCalledWith(correction)
   })
 })
