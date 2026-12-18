@@ -6,6 +6,7 @@ namespace App\Service\SmartSearch;
 
 use App\AI\Credential\ChatReadinessService;
 use App\Entity\Model;
+use App\Model\ModelReleaseMonths;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
 use App\Service\ModelConfigService;
@@ -95,7 +96,7 @@ final readonly class SearchModelConfigService
     /**
      * Models an admin can pick for a slot, each with whether it can answer now.
      *
-     * @return list<array{id: int, name: string, service: string, available: bool, reason: ?string}>
+     * @return list<array{id: int, name: string, service: string, released: ?string, available: bool, reason: ?string}>
      */
     public function options(string $slot): array
     {
@@ -109,6 +110,7 @@ final readonly class SearchModelConfigService
                 'id' => $model->getId(),
                 'name' => $model->getName(),
                 'service' => $model->getService(),
+                'released' => ModelReleaseMonths::of($model->getService(), $model->getProviderId()),
                 'available' => $availability['available'],
                 'reason' => $availability['reason'],
             ];

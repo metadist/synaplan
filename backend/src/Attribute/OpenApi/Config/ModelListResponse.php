@@ -55,6 +55,7 @@ final class ModelListResponse extends OA\Response
                                 new OA\Property(property: 'name', type: 'string', example: 'GPT-6.2 Sol'),
                                 new OA\Property(property: 'service', type: 'string', example: 'OpenAI'),
                                 new OA\Property(property: 'providerId', type: 'string', example: 'gpt-6.2-sol'),
+                                new OA\Property(property: 'released', type: 'string', nullable: true, example: '2026-11', description: 'Month the maker first released this model, YYYY-MM. Null when it is not known.'),
                                 new OA\Property(property: 'availableOn', type: 'string', description: 'The name of the lowest plan that includes the model and that the plans page of this client sells to this account; when that page sells none, the lowest plan on sale that includes it.', example: 'PRO'),
                                 new OA\Property(property: 'purchasable', type: 'boolean', description: 'Whether the plans page of this client (the web or the app, as its User-Agent names it) sells the named plan to this account. When false the picker shows the row without a link.', example: true),
                             ],
