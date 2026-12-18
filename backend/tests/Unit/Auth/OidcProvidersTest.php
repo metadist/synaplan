@@ -108,6 +108,24 @@ final class OidcProvidersTest extends TestCase
         self::assertCount(1, $providers->partners());
     }
 
+    public function testAKeyStaysWithTheFirstSourceWhenItsEntryIsRefusedOrOff(): void
+    {
+        $first = $this->source(
+            OidcProvider::partner('copycat', 'Copycat', self::MAIN, 'synaplan', 'test-secret'),
+            OidcProvider::partner('quiet', 'Quiet', 'https://login.quiet.example/realms/main', 'synaplan', 'test-secret', enabled: false),
+        );
+        $second = $this->source(
+            OidcProvider::partner('copycat', 'Copycat elsewhere', 'https://login.copycat.example/realms/main', 'synaplan', 'test-secret'),
+            OidcProvider::partner('quiet', 'Quiet elsewhere', 'https://login.quiet-two.example/realms/main', 'synaplan', 'test-secret'),
+        );
+
+        $providers = new OidcProviders(self::MAIN, 'synaplan-app', '', '', '', [$first, $second]);
+
+        self::assertNull($providers->get('partner/copycat'), 'The first source refused this key; a later one does not take it.');
+        self::assertNull($providers->get('partner/quiet'), 'The first source turned this key off; a later one does not turn it on.');
+        self::assertSame(['Quiet'], array_map(static fn (OidcProvider $partner): string => $partner->name, $providers->partners()));
+    }
+
     public function testAPartnerMayNotShareAnIssuerWithAnotherProvider(): void
     {
         $log = new TestHandler();

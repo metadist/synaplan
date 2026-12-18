@@ -16,7 +16,8 @@ use Psr\Log\NullLogger;
  * cloud's `Bearer` tokens keeps working.
  *
  * Partners come from the tagged {@see OidcPartnerSource} services, in
- * priority order. Per slug the first source wins. A partner whose issuer is
+ * priority order. Per slug the first source wins, even when its entry is
+ * refused or turned off. A partner whose issuer is
  * already taken, by the main provider or by an earlier partner, is skipped
  * with a log line: the account key is the issuer plus the subject, so two
  * providers may never share one. A source that fails is skipped too, and
@@ -98,6 +99,7 @@ final class OidcProviders
         }
 
         $partners = [];
+        $claimed = [];
         $issuers = null === $this->main ? [] : [self::issuerOf($this->main->client->discoveryUrl) => OidcProvider::MAIN_KEY];
         foreach ($this->partnerSources as $source) {
             try {
@@ -111,9 +113,12 @@ final class OidcProviders
             }
 
             foreach ($named as $partner) {
-                if (isset($partners[$partner->key])) {
+                // The first source that names a key owns it, also when its
+                // entry is refused below: a later source never takes it over.
+                if (isset($claimed[$partner->key])) {
                     continue;
                 }
+                $claimed[$partner->key] = true;
                 $issuer = self::issuerOf((string) $partner->client->issuer);
                 if (isset($issuers[$issuer])) {
                     $this->logger->error('OIDC partner skipped: its issuer belongs to another provider', [
