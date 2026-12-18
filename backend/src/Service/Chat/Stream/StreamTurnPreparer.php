@@ -252,7 +252,7 @@ final readonly class StreamTurnPreparer
         $incoming->setDateTime(date('YmdHis'));
         $incoming->setMessageType('WEB');
         $incoming->setFile(0);
-        $incoming->setTopic($continued ? 'CONTINUE' : 'CHAT');
+        $incoming->setTopic($continued ? Message::CONTINUE_TOPIC : 'CHAT');
         $incoming->setLanguage($state->continued ? $state->continued->getLanguage() : $turn->caller->uiLanguage);
         $incoming->setText($state->messageText);
         $incoming->setDirection('IN');

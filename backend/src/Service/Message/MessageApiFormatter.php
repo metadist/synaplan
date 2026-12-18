@@ -47,7 +47,9 @@ final readonly class MessageApiFormatter
     {
         $rows = [];
         foreach ($messages as $message) {
-            $rows[] = $this->format($message);
+            if (!$message->isContinuationRequest()) {
+                $rows[] = $this->format($message);
+            }
         }
 
         return MessageTurnView::present($rows);
@@ -117,7 +119,7 @@ final readonly class MessageApiFormatter
     {
         return array_values(array_filter(
             $messages,
-            static fn (Message $m): bool => !$m->isHidden() && MessageTurnView::isVisible([
+            static fn (Message $m): bool => !$m->isHidden() && !$m->isContinuationRequest() && MessageTurnView::isVisible([
                 'versionSelected' => self::versionSelected($m),
                 'editSelected' => self::editSelected($m),
                 'branchInactive' => self::branchInactive($m),

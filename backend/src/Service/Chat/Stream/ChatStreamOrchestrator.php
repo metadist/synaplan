@@ -101,17 +101,24 @@ final readonly class ChatStreamOrchestrator
 
         $processingOptions[ChatLoopGate::OPTION] = true;
         $relay = $this->relays->chunks($sse, $turn);
-        $result = $this->messageProcessor->processStream(
-            $state->incoming(),
-            $relay->onChunk(...),
-            $this->relays->statuses($sse),
-            $processingOptions,
-        );
+        try {
+            $result = $this->messageProcessor->processStream(
+                $state->incoming(),
+                $relay->onChunk(...),
+                $this->relays->statuses($sse),
+                $processingOptions,
+            );
+        } catch (StreamCancelledException $cancelled) {
+            $this->replies->keepStoppedContinuation($state, $relay);
+
+            throw $cancelled;
+        }
         $relay->finish();
 
         // A cancel reported as a result: the client already stored the
         // cancelled turn, and an error row on top showed two cards.
         if ($this->failures->isCancellation($result)) {
+            $this->replies->keepStoppedContinuation($state, $relay);
             $this->logCancelled($turn);
 
             return;

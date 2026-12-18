@@ -59,9 +59,13 @@ async function stopAndSettle(session: StreamSession, ctx: StopContext): Promise<
   // navigate-away/reload the backend was never told to stop AND the partial
   // answer was never saved, so the whole response — including media already
   // generated — was lost. Fall back to the plan-scoped id captured when the
-  // turn started.
+  // turn started. A continuation has its own track id: the plan of the
+  // answer it continues belongs to the earlier turn.
   const streamingMessageForTrack = ctx.history.messages.find((m) => m.isStreaming)
-  const trackId = streamingMessageForTrack?.taskPlan?.trackId ?? session.trackId
+  const trackId =
+    session.continuesMessageId !== undefined
+      ? session.trackId
+      : (streamingMessageForTrack?.taskPlan?.trackId ?? session.trackId)
 
   await notifyBackendOfStop(trackId, session.chatId ?? ctx.chats.activeChatId, ctx)
 
@@ -69,6 +73,11 @@ async function stopAndSettle(session: StreamSession, ctx: StopContext): Promise<
   session.indicator.clear()
 
   const streamingMessage = ctx.history.messages.find((m) => m.isStreaming)
+  if (streamingMessage && session.continuesMessageId !== undefined) {
+    keepStoppedContinuation(streamingMessage, ctx)
+    releaseStreamSession(session)
+    return
+  }
   if (streamingMessage) {
     settleStoppedAnswer(streamingMessage, trackId, session.chatId, ctx)
   }
@@ -121,6 +130,16 @@ async function notifyBackendOfStop(
   } else {
     console.warn('⚠️ No trackId - skipping backend notification')
   }
+}
+
+/**
+ * A stopped "Continue response": the backend keeps what the continuation
+ * wrote in the stored answer, so nothing is saved here. The answer is still
+ * cut off, so Continue is offered again.
+ */
+function keepStoppedContinuation(message: Message, ctx: StopContext): void {
+  message.truncated = true
+  ctx.history.finishStreamingMessage(message.id)
 }
 
 /**
