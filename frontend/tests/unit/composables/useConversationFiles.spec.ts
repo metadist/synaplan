@@ -7,6 +7,7 @@ import { conversationFilesApi } from '@/services/api/conversationFilesApi'
 import { useAuthStore } from '@/stores/auth'
 import { useChatsStore } from '@/stores/chats'
 import { useHistoryStore, type Message } from '@/stores/history'
+import { useIncognitoStore } from '@/stores/incognito'
 
 vi.mock('@/services/api/conversationFilesApi', () => ({
   conversationFilesApi: {
@@ -140,5 +141,57 @@ describe('useConversationFiles', () => {
     undo()
     await nextTick()
     expect(files.value.map((file) => file.id)).toEqual([77])
+  })
+  it('shows only the incognito transcript files, not the chat left behind', async () => {
+    const chats = useChatsStore()
+    chats.setActiveChat(7)
+    vi.mocked(conversationFilesApi.getConversationFiles).mockResolvedValueOnce({
+      success: true,
+      files: [apiFile],
+    })
+    const { files } = useConversationFiles()
+    await nextTick()
+    await Promise.resolve()
+    expect(files.value.map((file) => file.id)).toEqual([88])
+
+    const incognito = useIncognitoStore()
+    incognito.startSession()
+    await nextTick()
+    await Promise.resolve()
+
+    expect(files.value).toEqual([])
+    expect(conversationFilesApi.getConversationFiles).toHaveBeenCalledTimes(1)
+
+    vi.mocked(conversationFilesApi.getConversationFiles).mockResolvedValueOnce({
+      success: true,
+      files: [apiFile],
+    })
+    await incognito.endSession()
+    await nextTick()
+    await Promise.resolve()
+
+    expect(conversationFilesApi.getConversationFiles).toHaveBeenCalledTimes(2)
+    expect(files.value.map((file) => file.id)).toEqual([88])
+  })
+
+  it('drops a catalog answer that arrives after incognito started', async () => {
+    const chats = useChatsStore()
+    let answer: (value: { success: boolean; files: (typeof apiFile)[] }) => void = () => {}
+    vi.mocked(conversationFilesApi.getConversationFiles).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve
+      })
+    )
+    chats.setActiveChat(7)
+    const { files } = useConversationFiles()
+    await nextTick()
+
+    useIncognitoStore().startSession()
+    await nextTick()
+    answer({ success: true, files: [apiFile] })
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(files.value).toEqual([])
   })
 })

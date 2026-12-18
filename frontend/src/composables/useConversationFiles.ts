@@ -6,6 +6,7 @@ import { chatGoneStatus } from '@/utils/chatAccessError'
 import { useAuthStore } from '@/stores/auth'
 import { useChatsStore } from '@/stores/chats'
 import { useHistoryStore } from '@/stores/history'
+import { useIncognitoStore } from '@/stores/incognito'
 
 export type { ConversationFileRow }
 
@@ -142,6 +143,7 @@ export function useConversationFiles() {
   const chatsStore = useChatsStore()
   const historyStore = useHistoryStore()
   const authStore = useAuthStore()
+  const incognito = useIncognitoStore()
   const fromApi = ref<ConversationFileRow[]>([])
 
   const fromMessages = computed((): ConversationFileRow[] => {
@@ -183,13 +185,16 @@ export function useConversationFiles() {
 
   const refresh = async () => {
     const chatId = chatsStore.activeChatId
-    if (!chatId || !authStore.isAuthenticated) {
+    // An incognito transcript is not the active chat: its files are only the
+    // ones on its own messages, never the catalog of the chat left behind.
+    if (!chatId || !authStore.isAuthenticated || incognito.active) {
       fromApi.value = []
       return
     }
 
     try {
       const response = await conversationFilesApi.getConversationFiles(chatId)
+      if (incognito.active || chatsStore.activeChatId !== chatId) return
       fromApi.value = response.files
     } catch (error) {
       fromApi.value = []
@@ -204,7 +209,7 @@ export function useConversationFiles() {
     dismissConversationFile(historyStore.messages as HistoryMessageLike[], hiddenIds, fileId)
 
   watch(
-    () => chatsStore.activeChatId,
+    [() => chatsStore.activeChatId, () => incognito.active],
     () => {
       hiddenIds.value = []
       void refresh()
