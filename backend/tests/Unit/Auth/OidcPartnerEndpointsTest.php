@@ -86,9 +86,13 @@ final class OidcPartnerEndpointsTest extends TestCase
         yield 'loopback' => ['revocation_endpoint', 'https://127.0.0.1:8443/revoke'];
         yield 'localhost' => ['token_endpoint', 'https://localhost/token'];
         yield 'a name that resolves into the network' => ['jwks_uri', 'https://qdrant.internal.example/certs'];
-        yield 'the issuer host on another port' => ['token_endpoint', 'https://login.acme.example:8443/token'];
+        yield 'the issuer\'s internal host on another port' => ['token_endpoint', 'https://login.acme.example:8443/token'];
         yield 'credentials in the address' => ['token_endpoint', 'https://user:pass@login.acme.example/realms/main/token'];
         yield 'not a string' => ['jwks_uri', ['https://login.acme.example/certs']];
+        yield 'a local name without a DNS answer' => ['jwks_uri', 'https://keys.localhost/certs'];
+        yield 'an ambiguous numeric host' => ['token_endpoint', 'https://2130706433/token'];
+        yield 'another scheme on a host without a DNS answer' => ['token_endpoint', 'ftp://gone.acme-cdn.example/token'];
+        yield 'credentials on a host without a DNS answer' => ['token_endpoint', 'https://user:pass@gone.acme-cdn.example/token'];
     }
 
     /**
@@ -115,6 +119,22 @@ final class OidcPartnerEndpointsTest extends TestCase
         }
 
         self::assertSame($field, $log->getRecords()[0]->context['field'] ?? null);
+    }
+
+    public function testAnAddressWithoutADnsAnswerWhileTheDocumentIsReadIsAnOutage(): void
+    {
+        $log = new TestHandler();
+        $discovery = $this->discovery([...$this->keycloakLike(self::ACME), 'jwks_uri' => 'https://gone.acme-cdn.example/certs'], $log);
+
+        try {
+            $discovery->document($this->acme());
+            self::fail('A name without an answer is no refusal.');
+        } catch (OidcProviderUnavailableException) {
+        }
+
+        self::assertTrue($log->hasWarningThatContains('OIDC partner discovery postponed: an address has no DNS answer'));
+        self::assertSame('jwks_uri', $log->getRecords()[0]->context['field'] ?? null);
+        self::assertFalse($log->hasErrorRecords(), 'Nothing is refused.');
     }
 
     public function testAPartnerMayLeaveOutUserinfoRevocationAndSignOut(): void
@@ -282,6 +302,8 @@ final class OidcPartnerEndpointsTest extends TestCase
                 return match ($host) {
                     $this->publicHost => ['93.184.215.14'],
                     'qdrant.internal.example' => ['10.20.0.7'],
+                    // The operator may run the issuer inside the network.
+                    'login.acme.example' => ['10.20.0.8'],
                     default => [],
                 };
             }

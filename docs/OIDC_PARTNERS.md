@@ -254,7 +254,11 @@ refuses a new one.
   the issuer is `http`), on the issuer's own host or on a public one. An
   address with another scheme, credentials, or a private, loopback or
   reserved target refuses the partner (`OIDC partner refused: its discovery
-document names an address it may not use`, with the field). Requests to a
+document names an address it may not use`, with the field). A well-formed
+  address on another host whose name has no DNS answer while the document is
+  read is an outage, not a refusal (`OIDC partner discovery postponed: an
+address has no DNS answer`): no session ends, and the next request reads
+  the document again. Requests to a
   partner follow no redirects, the key download included. A request to
   another host than the issuer's goes to the public address checked just
   before it, so a DNS answer cannot move it into the network. Behind an
@@ -366,6 +370,7 @@ env:
 | `OIDC partner refused: its discovery document names an address it may not use`             | The `field` names the address. The partner's document must name `https` addresses on its issuer's host or on a public host, and must name `authorization_endpoint`, `token_endpoint` and `jwks_uri`. Ask the partner to fix its configuration; no setting here allows it.                                                           |
 | `OIDC partner request refused: its address no longer reaches a public host`                | A token, key, userinfo or revocation address on another host than the issuer's now resolves to a private, loopback or reserved address. A refresh that meets it ends the session. Check the partner's DNS; no setting here allows it.                                                                                               |
 | `OIDC partner request postponed: its address has no DNS answer`                            | A token, key, userinfo or revocation address on another host than the issuer's has no DNS answer. Nobody is signed out; the refresh answers `503` until the name resolves again. Check the backend's DNS and the partner's records.                                                                                                 |
+| `OIDC partner discovery postponed: an address has no DNS answer`                           | An address of the partner's discovery document on another host than the issuer's had no DNS answer when the document was read. Nobody is signed out; the next request reads the document again. The `field` names the address. Check the backend's DNS and the partner's records.                                                   |
 | A partner's token or key address on another host than its issuer fails behind a proxy      | Synaplan sends the proxy `CONNECT <ip>:443` to the address it checked, not the host name. Allow `CONNECT` to IP addresses on the proxy for those hosts, as the typed URL features need too ([EGRESS.md](EGRESS.md)). Partners that serve them from the issuer's host are not affected.                                              |
 | The refresh answers `503` with `OIDC_PROVIDER_UNAVAILABLE`                                 | The partner gave no answer (`OIDC refresh postponed: the provider gave no answer` in the log; `JWT validation postponed: the signing keys could not be read` when only its keys failed). Nobody is signed out. Check that the backend reaches the partner's discovery, token and key addresses; the sessions continue when it does. |
 | A person who signed out at the partner is still signed in to Synaplan                      | The entry asks for `offline_access`, and the partner's offline token outlives the sign-out. Remove `offline_access` from `scopes` where the partner allows it (Keycloak does), and restart. See "Sessions".                                                                                                                         |

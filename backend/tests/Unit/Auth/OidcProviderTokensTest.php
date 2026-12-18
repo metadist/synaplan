@@ -259,6 +259,29 @@ final class OidcProviderTokensTest extends TestCase
         self::assertCount(1, $this->posts());
     }
 
+    /**
+     * The document is read anew on a fresh worker. A name without an answer
+     * at that moment keeps the session waiting, and the next refresh reads
+     * the document again.
+     */
+    public function testATokenAddressWithoutADnsAnswerWhileTheDocumentIsReadIsAnOutage(): void
+    {
+        $service = $this->service(acmeDocument: ['token_endpoint' => 'https://'.self::CDN.'/token']);
+        $this->dns[self::CDN] = [];
+
+        try {
+            $service->refreshAtProvider('acme-refresh', 'partner/acme');
+            self::fail('A name without an answer is no refusal.');
+        } catch (OidcProviderUnavailableException) {
+        }
+        self::assertSame([], $this->posts(), 'The refresh token is sent nowhere.');
+
+        $this->dns[self::CDN] = ['93.184.215.14'];
+
+        self::assertNotNull($service->refreshAtProvider('acme-refresh', 'partner/acme'));
+        self::assertCount(1, $this->posts());
+    }
+
     public function testAProviderThatIsOffOrUnknownIsARefusalNotAnOutage(): void
     {
         $service = $this->service();

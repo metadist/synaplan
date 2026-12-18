@@ -271,6 +271,26 @@ final class SsrfGuardTest extends TestCase
         self::assertSame([], $this->guard->pinnedIps('no-such-host.invalid'));
     }
 
+    public function testOnlyANameJudgedByItsAnswersCanHaveNoAnswer(): void
+    {
+        $guard = new SsrfGuard(new class implements HostResolver {
+            public function addresses(string $host): array
+            {
+                return match ($host) {
+                    'public.example' => ['93.184.215.14'],
+                    'internal.example' => ['10.0.0.5'],
+                    default => [],
+                };
+            }
+        });
+
+        self::assertTrue($guard->hasNoAnswer('gone.example'));
+        self::assertTrue($guard->hasNoAnswer('GONE.example.'), 'Read as the guard reads it.');
+        foreach (['public.example', 'internal.example', 'localhost', 'keys.localhost', '2130706433', '0x7f.1', '127.0.0.1', '[::1]', ''] as $host) {
+            self::assertFalse($guard->hasNoAnswer($host), "judged without DNS or by its answers: {$host}");
+        }
+    }
+
     public function testNat64LiteralFollowsTheEmbeddedIpv4Address(): void
     {
         self::assertTrue($this->guard->isBlockedIp('64:ff9b::7f00:1'));

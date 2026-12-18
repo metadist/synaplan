@@ -58,11 +58,14 @@ final class OidcDiscovery
     }
 
     /**
+     * A document that fails is not kept, so the next call reads it again.
+     *
      * @return array<string, mixed>
      *
-     * @throws \Throwable when the document cannot be read, names another
-     *                    issuer, or names the main provider's issuer or an
-     *                    address it may not name for a partner
+     * @throws OidcProviderUnavailableException when a partner's address on another host has no DNS answer right now
+     * @throws \Throwable                       when the document cannot be read, names another
+     *                                          issuer, or names the main provider's issuer or an
+     *                                          address it may not name for a partner
      */
     public function document(OidcProvider $provider): array
     {
@@ -158,18 +161,23 @@ final class OidcDiscovery
         }
     }
 
-    /** A host name that resolves to nothing at all; a literal IP always has its answer. */
+    /** Refused only because the host's name has no DNS answer right now ({@see SsrfGuard::hasNoAnswer()}). */
     private function hasNoAnswer(string $url): bool
     {
-        $host = trim((string) parse_url($url, \PHP_URL_HOST), '[]');
+        $host = (string) parse_url($url, \PHP_URL_HOST);
 
-        return '' !== $host && false === filter_var($host, \FILTER_VALIDATE_IP) && [] === $this->ssrfGuard->resolvedIps($host);
+        return '' !== $host && $this->ssrfGuard->hasNoAnswer($host);
     }
 
     /**
+     * A well-formed address on another host whose name has no DNS answer
+     * right now is an outage, as in {@see requestOptions()}: the partner
+     * named a public host, and the next read may find it again.
+     *
      * @param array<mixed> $document
      *
-     * @throws \UnexpectedValueException when an address is missing or not one the partner may name
+     * @throws \UnexpectedValueException        when an address is missing or not one the partner may name
+     * @throws OidcProviderUnavailableException when an address on another host has no DNS answer right now
      */
     private function assertSafeEndpoints(OidcProvider $partner, array $document): void
     {
@@ -183,32 +191,47 @@ final class OidcDiscovery
             }
             $url = $document[$field] ?? null;
             $parts = is_string($url) ? parse_url($url) : false;
-            if (is_array($parts) && $this->mayName($parts, (string) $url, $issuerAuthority, $httpAllowed)) {
+            if (!is_string($url) || !is_array($parts) || !self::wellFormed($parts, $httpAllowed)) {
+                throw $this->refusedAddress($partner, $field);
+            }
+            if (self::authority($parts) === $issuerAuthority || !$this->ssrfGuard->isBlockedUrl($url)) {
                 continue;
             }
+            if ($this->hasNoAnswer($url)) {
+                $this->logger->warning('OIDC partner discovery postponed: an address has no DNS answer', [
+                    'provider' => $partner->key,
+                    'field' => $field,
+                ]);
+                throw new OidcProviderUnavailableException(sprintf('An address of the discovery document has no DNS answer right now (%s).', $field));
+            }
 
-            $this->logger->error('OIDC partner refused: its discovery document names an address it may not use', [
-                'provider' => $partner->key,
-                'field' => $field,
-            ]);
-            throw new \UnexpectedValueException(sprintf('The discovery document names an address that is not allowed (%s).', $field));
+            throw $this->refusedAddress($partner, $field);
         }
     }
 
+    private function refusedAddress(OidcProvider $partner, string $field): \UnexpectedValueException
+    {
+        $this->logger->error('OIDC partner refused: its discovery document names an address it may not use', [
+            'provider' => $partner->key,
+            'field' => $field,
+        ]);
+
+        return new \UnexpectedValueException(sprintf('The discovery document names an address that is not allowed (%s).', $field));
+    }
+
     /**
+     * A host, no credentials, and `https` (or `http` for an `http` issuer).
+     *
      * @param array<string, int|string> $parts
      */
-    private function mayName(array $parts, string $url, ?string $issuerAuthority, bool $httpAllowed): bool
+    private static function wellFormed(array $parts, bool $httpAllowed): bool
     {
         $scheme = strtolower((string) ($parts['scheme'] ?? ''));
         if ('' === (string) ($parts['host'] ?? '') || isset($parts['user']) || isset($parts['pass'])) {
             return false;
         }
-        if ('https' !== $scheme && !('http' === $scheme && $httpAllowed)) {
-            return false;
-        }
 
-        return self::authority($parts) === $issuerAuthority || !$this->ssrfGuard->isBlockedUrl($url);
+        return 'https' === $scheme || ('http' === $scheme && $httpAllowed);
     }
 
     /**
