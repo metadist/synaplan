@@ -419,7 +419,7 @@ final class CodeRunRunnerTest extends TestCase
 
             $this->assertFalse($result->isSuccessful());
             $this->assertStringStartsWith($starts, (string) $result->error, $code);
-            $this->assertStringNotContainsString("week's file-work limit", (string) $result->error, $code);
+            $this->assertStringNotContainsString('file-work limit', (string) $result->error, $code);
         }
     }
 
