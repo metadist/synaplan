@@ -63,6 +63,27 @@ describe('Dialog with a box to tick', () => {
     await expect(answer).resolves.toBe(true)
   })
 
+  it('names the notice from the box, so a screen reader reads what is acknowledged', async () => {
+    await open()
+
+    const describedBy = byTestId('checkbox-dialog-acknowledge').getAttribute('aria-describedby')
+    expect(describedBy).toBeTruthy()
+    expect(document.getElementById(describedBy as string)).toBe(byTestId('dialog-notice'))
+  })
+
+  it('points at no notice when the dialog has none', async () => {
+    void useDialog().confirm({
+      title: 'Change level',
+      message: 'Sure?',
+      acknowledge: 'I understand. Change it anyway.',
+    })
+    await nextTick()
+    await nextTick()
+
+    expect(document.querySelector('[data-testid="dialog-notice"]')).toBeNull()
+    expect(byTestId('checkbox-dialog-acknowledge').hasAttribute('aria-describedby')).toBe(false)
+  })
+
   it('answers no on cancel, ticked or not', async () => {
     const { answer } = await open()
 

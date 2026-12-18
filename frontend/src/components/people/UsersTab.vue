@@ -348,6 +348,7 @@
             </p>
             <div
               v-if="userToDelete?.managed"
+              :id="deleteManagedNoticeId"
               class="alert-warning text-sm mb-4"
               data-testid="delete-user-managed-notice"
             >
@@ -360,6 +361,7 @@
               <input
                 v-model="deleteConfirmed"
                 type="checkbox"
+                :aria-describedby="userToDelete?.managed ? deleteManagedNoticeId : undefined"
                 class="mt-1 w-4 h-4 text-red-600 rounded border-red-300 focus:ring-red-500 dark:border-red-700 dark:bg-red-900/30 cursor-pointer"
                 data-testid="checkbox-delete-confirm"
               />
@@ -392,7 +394,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -458,6 +460,8 @@ const impersonationDisabled = computed(() => isIamImpersonationDisabled())
 const showDeleteModal = ref(false)
 const userToDelete = ref<AdminUser | null>(null)
 const deleteConfirmed = ref(false)
+// The box names the single sign-on notice, so a screen reader reads it too.
+const deleteManagedNoticeId = useId()
 
 let loadSequence = 0
 

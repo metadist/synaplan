@@ -191,3 +191,40 @@ describe('UsersTab — where an account came from', () => {
     expect(getUsers).toHaveBeenLastCalledWith(1, 50, '', 'newest', 'oidc')
   })
 })
+
+/**
+ * Deleting an account its sign-in manages warns first, and the box to tick
+ * names that warning, so a screen reader reads it with the box.
+ */
+describe('UsersTab — deleting an account the sign-in manages', () => {
+  async function openDelete(managed: boolean) {
+    getUsers.mockResolvedValue({
+      users: [{ ...account(5, null, null), providerId: 'keycloak', managed }],
+      total: 1,
+      page: 1,
+      limit: 50,
+    })
+    const wrapper = mountTab()
+    await flushPromises()
+    await wrapper.get('[data-testid="btn-delete-user-5"]').trigger('click')
+    return wrapper
+  }
+
+  it('names the single sign-on notice from the box to tick', async () => {
+    const wrapper = await openDelete(true)
+
+    const notice = wrapper.get('[data-testid="delete-user-managed-notice"]')
+    const box = wrapper.get('[data-testid="checkbox-delete-confirm"]')
+    expect(notice.attributes('id')).toBeTruthy()
+    expect(box.attributes('aria-describedby')).toBe(notice.attributes('id'))
+  })
+
+  it('shows no notice and names none for an account without single sign-on', async () => {
+    const wrapper = await openDelete(false)
+
+    expect(wrapper.find('[data-testid="delete-user-managed-notice"]').exists()).toBe(false)
+    expect(
+      wrapper.get('[data-testid="checkbox-delete-confirm"]').attributes('aria-describedby')
+    ).toBeUndefined()
+  })
+})
