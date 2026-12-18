@@ -324,6 +324,7 @@
     "unarchivedDone": "De retour dans la barre latérale.",
     "showOpenChats": "Discussions ouvertes",
     "versionLinkFailed": "La nouvelle réponse s'affiche, mais elle n'a pas été enregistrée comme une autre version de la précédente.",
+    "versionSelectFailed": "Impossible d'ouvrir cette version. Réessayez.",
     "guestChatKept": "Votre chat invité est maintenant dans vos chats.",
     "guestChatPending": "Votre chat invité est encore en train de répondre. Il apparaîtra dans vos chats dès qu'il aura terminé.",
     "guestChatOpen": "Ouvrir le chat"

@@ -111,15 +111,15 @@
             :call-active="liveStage !== null"
             :foreign-memory="sharedConversationLocked"
             :busy="isStreaming || runWorking"
-            @regenerate="handleRegenerate"
-            @again="handleAgain"
-            @select-version="selectMessageVersion"
-            @edit-message="editUserMessage"
+            @regenerate="rewrites.regenerate"
+            @again="rewrites.again"
+            @select-version="rewrites.selectVersion"
+            @edit-message="rewrites.editQuestion"
             @reattach-file="reattachMessageFile"
-            @retry="handleRetryMessage"
-            @retry-task="handleTaskRetry"
-            @followup-task="handleTaskFollowup"
-            @ask-user="answerAskUser"
+            @retry="rewrites.retry"
+            @retry-task="rewrites.retryStep"
+            @followup-task="rewrites.followUpStep"
+            @ask-user="rewrites.answerAskUser"
             @cancel-task="handleTaskCancel"
             @false-positive="answerFeedback.openFor"
             @report="messageReport.openFor"
@@ -391,6 +391,7 @@ import { parseOpenMessageQuery, parsePositiveQueryId } from '@/composables/useSc
 import { useMessageFocus } from '@/composables/useMessageFocus'
 import { useActiveRunAttachment } from '@/composables/useActiveRunAttachment'
 import { useMessageMediaJobs } from '@/composables/useMessageMediaJobs'
+import { useTurnRewrites, useVersionLinks } from '@/composables/useTurnRewrites'
 import { useFirstRunSetup } from '@/composables/useFirstRunSetup'
 import { useLiveStageChat } from '@/composables/useLiveStageChat'
 import { useLiveStageMedia } from '@/composables/useLiveStageMedia'
@@ -400,10 +401,6 @@ import { iamApi } from '@/services/api/iamApi'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { canComposeChat, isSharedConversationLocked } from '@/utils/sharedConversationLock'
 import { chatGoneStatus, continueOutcomeAfterRecheck } from '@/utils/chatAccessError'
-import {
-  attachmentIdsForEdit,
-  shouldReloadTranscriptAfterVersionLink,
-} from '@/utils/editTranscript'
 import SharedConversationBanner from '@/components/iam/SharedConversationBanner.vue'
 import { useAiConfigStore } from '@/stores/aiConfig'
 import { useAuthStore } from '@/stores/auth'
@@ -444,7 +441,6 @@ import { requestComposerFocus } from '@/composables/useComposerTyping'
 import { chatApi } from '@/services/api'
 import { conversationFilesApi } from '@/services/api/conversationFilesApi'
 import { prefetchSseToken } from '@/services/api/chatApi'
-import type { ModelOption } from '@/composables/useModelSelection'
 import { normalizeMediaUrl } from '@/utils/urlHelper'
 import { generatePartId } from '@/utils/mediaParts'
 import { buildUploadUrl, isAudioFileType } from '@/utils/mediaTypes'
@@ -459,11 +455,7 @@ import { paintStreamedAnswer } from '@/services/chat/stream/streamedAnswer'
 import { httpClient } from '@/services/api/httpClient'
 import { pluginCommands } from '@/stores/commands'
 import { i18n } from '@/i18n'
-import {
-  mapApiMessageRow,
-  parseContentWithThinking,
-  IN_PROGRESS_TURN_ID,
-} from '@/utils/messageMapper'
+import { mapApiMessageRow, parseContentWithThinking } from '@/utils/messageMapper'
 import type { UserMemory } from '@/services/api/userMemoriesApi'
 import MemoryToast from '@/components/MemoryToast.vue'
 import FalsePositiveModal from '@/components/feedback/FalsePositiveModal.vue'
@@ -829,6 +821,14 @@ const activeRun = useActiveRunAttachment({
   attach: (run) => streamAIResponse('', { attach: run }),
 })
 const mediaJobs = useMessageMediaJobs()
+// Asking a turn again, editing its question, picking a version.
+const versionLinks = useVersionLinks()
+const rewrites = useTurnRewrites({
+  canRewrite: () => canRewriteConversation.value,
+  isGuest: () => isGuestMode.value,
+  stream: (text, options) => streamAIResponse(text, options),
+  stopAudio: () => stopSessionAudio(streamSession),
+})
 
 // Ordered record of the running turn's pipeline steps. `processingStatus`
 // above keeps only the latest phase; this keeps all of them so the bubble can
@@ -1649,52 +1649,6 @@ const handleSendMessage = async (
   await streamAIResponse(backendContent, { ...options, agentId: pinnedForTurn })
 }
 
-/**
- * The stream starts and returns before the server has saved the new answer.
- * Linking immediately used the previous answer's id and rejected the request
- * ("An answer cannot be a version of itself"), which crashed the chat.
- * Call this from the complete/error handler, after that id exists.
- */
-async function reloadEditedTranscript(editedChatId: number | undefined): Promise<void> {
-  if (
-    editedChatId == null ||
-    !shouldReloadTranscriptAfterVersionLink({
-      kind: 'edit',
-      incognito: incognitoStore.active,
-      editedChatId,
-      activeChatId: chatsStore.activeChatId,
-    })
-  ) {
-    return
-  }
-  await historyStore.loadMessages(editedChatId)
-}
-
-function recordVersionLink(
-  link: { kind: 'again' | 'edit'; previousId: number } | undefined,
-  createdId: number | undefined,
-  editedChatId: number | undefined
-): void {
-  if (!link || !createdId || createdId === link.previousId) return
-  void (async () => {
-    try {
-      // Again must not reload: a reload while the next Again is opening
-      // replaces that bubble and closes its model list. An edit reloads
-      // after the link so the open transcript matches the saved question.
-      // A chat switch during the stream must not load this chat over the
-      // one the person is looking at now. A failed link reloads too, so
-      // the optimistic wording does not stay when the server kept the
-      // previous question.
-      await chatApi.linkTurn(createdId, link.kind, link.previousId)
-      if (link.kind === 'edit') await reloadEditedTranscript(editedChatId)
-    } catch (err) {
-      console.error('Failed to record the answer version', err)
-      showErrorToast(t('chat.versionLinkFailed'))
-      if (link.kind === 'edit') await reloadEditedTranscript(editedChatId)
-    }
-  })()
-}
-
 const translate = (key: string, params?: Record<string, unknown>): string =>
   params ? t(key, params) : t(key)
 
@@ -1711,8 +1665,8 @@ const { streamAIResponse } = useChatStreamTurn(
     suggestMemory: (memory) =>
       activeMemoryToasts.value.push({ ...memory, toastId: memoryToastIdCounter++ }),
     offerMemoryDelete: openMemoryDeleteDialog,
-    recordVersion: recordVersionLink,
-    reloadEditedTranscript,
+    recordVersion: versionLinks.recordVersionLink,
+    reloadEditedTranscript: versionLinks.reloadEditedTranscript,
     chatInput: () => chatInputRef.value,
     startDictation: () => void chatInputRef.value?.startDictation(),
     scheduleMemoryPoll,
@@ -1748,123 +1702,6 @@ const handleUserStop = async () => {
   // Unlike navigating away, an explicit Stop really does end the turn.
   activeRun.noteStopped()
   await stopStreamingTurn(streamSession, stopContext())
-}
-
-function findPrecedingUserMessage(messages: Message[], fromIndex: number): Message | null {
-  for (let i = fromIndex - 1; i >= 0; i--) {
-    if (messages[i].role === 'user') return messages[i]
-  }
-  return null
-}
-
-function extractUserText(message: Message): string {
-  return message.parts
-    .filter((p) => p.type === 'text')
-    .map((p) => p.content || '')
-    .join('\n')
-}
-
-const handleAgain = async (backendMessageId: number, modelId?: number) => {
-  if (!canRewriteConversation.value) return
-  if (!authStore.isAuthenticated) {
-    console.error('❌ Not authenticated - redirecting to login')
-    const { error } = useNotification()
-    error(t('auth.sessionExpired'))
-    await router.push({ name: 'login', query: { reason: 'session_expired' } })
-    return
-  }
-
-  const assistantMessage =
-    backendMessageId > 0
-      ? historyStore.messages.find(
-          (m) => m.backendMessageId === backendMessageId && m.role === 'assistant'
-        )
-      : (historyStore.messages.find((m) => m.id === IN_PROGRESS_TURN_ID) ??
-        [...historyStore.messages].reverse().find((m) => m.role === 'assistant' && !!m.errorReason))
-
-  if (!assistantMessage) {
-    console.error('❌ Could not find assistant message with backendMessageId:', backendMessageId)
-    return
-  }
-
-  const messageIndex = historyStore.messages.indexOf(assistantMessage)
-
-  // Search backwards for the nearest user message
-  const userMessage = findPrecedingUserMessage(historyStore.messages, messageIndex)
-
-  if (!userMessage) {
-    console.error('❌ Could not find user message before assistant message')
-    return
-  }
-
-  const userText = extractUserText(userMessage)
-
-  if (!userText) {
-    console.error('❌ No text found in user message')
-    return
-  }
-
-  // Stop any active audio playback before retrying
-  stopSessionAudio(streamSession)
-
-  historyStore.markSuperseded(assistantMessage.id)
-
-  const fileIds = (userMessage.files ?? [])
-    .map((file) => file.id)
-    .filter((id) => Number.isFinite(id) && id > 0)
-
-  // Stream new response directly without creating a duplicate user message.
-  //
-  // With a model pick: `isAgain` skips classification and routes straight to
-  // the picked model (single-prompt "Again with…").
-  //
-  // Without a model pick (multitask "Again"): stream WITHOUT `isAgain` so the
-  // backend re-classifies (`source: ai_sorting`) and the planner can build a
-  // fresh DAG — `isAgain` without a model would silently degrade the turn to
-  // the single-node legacy path.
-  //
-  // Reattach the original file IDs so a file_analysis Again still has the
-  // attachment to analyze (issue #1910). The version link waits for the
-  // saved message id — streamAIResponse returns while the stream is still open.
-  const previousId = assistantMessage.backendMessageId
-  await streamAIResponse(userText, {
-    ...(modelId ? { modelId, isAgain: true, fileIds } : { fileIds }),
-    linkVersion: previousId ? { kind: 'again', previousId } : undefined,
-  })
-}
-
-/**
- * Retry one failed task-plan step with another model. Streams the step's
- * resolved prompt through the Again path (`isAgain` + modelId): the backend
- * maps the model tag to the matching media topic (e.g. TEXT2PIC → tools:pic),
- * so only that sub-task re-runs. The result arrives as a new assistant bubble;
- * the original turn (with its successful parts) is left untouched.
- */
-const handleTaskFollowup = async (prompt: string) => {
-  if (!canRewriteConversation.value) return
-  if (!authStore.isAuthenticated || isGuestMode.value) return
-  if (!prompt.trim()) return
-  const planMessage =
-    historyStore.messages.find((m) => m.isStreaming && m.taskPlan) ??
-    [...historyStore.messages].reverse().find((m) => m.taskPlan)
-  const messageIndex = planMessage ? historyStore.messages.indexOf(planMessage) : -1
-  const userMessage =
-    messageIndex >= 0 ? findPrecedingUserMessage(historyStore.messages, messageIndex) : null
-  const fileIds = (userMessage?.files ?? [])
-    .map((file) => file.id)
-    .filter((id) => Number.isFinite(id) && id > 0)
-  await streamAIResponse(prompt.trim(), { fileIds })
-}
-
-const handleTaskRetry = async (payload: { prompt: string; modelId: number }) => {
-  if (!canRewriteConversation.value) return
-  if (!authStore.isAuthenticated || isGuestMode.value) return
-  if (!payload.prompt || !payload.modelId) return
-
-  // Stop any active audio playback before re-running the step
-  stopSessionAudio(streamSession)
-
-  await streamAIResponse(payload.prompt, { modelId: payload.modelId, isAgain: true })
 }
 
 // Per-card Stop: cancel one running media step without ending the whole turn.
@@ -1920,73 +1757,6 @@ const handleTaskCancel = async (nodeId: string) => {
 // only running step (issue #1141).
 function finishStreamingTurnLocally() {
   endTurnLocally(streamSession, stopContext())
-}
-
-async function answerAskUser(
-  message: Message,
-  payload: { nodeId: string; answer: string; skip: boolean }
-): Promise<void> {
-  if (!message.backendMessageId) return
-  try {
-    await chatApi.answerAskUser(
-      message.backendMessageId,
-      payload.nodeId,
-      payload.answer,
-      payload.skip
-    )
-    const chatId = chatsStore.activeChatId
-    if (chatId) await historyStore.loadMessages(chatId)
-  } catch (err) {
-    showErrorToast(err instanceof Error ? err.message : t('taskPlan.askFailed'))
-  }
-}
-
-async function selectMessageVersion(messageId: number, kind: 'answer' | 'edit'): Promise<void> {
-  await chatApi.selectVersion(messageId, kind)
-  const chatId = chatsStore.activeChatId
-  if (chatId) await historyStore.loadMessages(chatId)
-}
-
-async function editUserMessage(message: Message, text: string): Promise<void> {
-  const previousId = message.backendMessageId
-  if (!isGuestMode.value && !incognitoStore.active && chatsStore.activeChatId == null) return
-  const fileIds = attachmentIdsForEdit(message.files)
-  historyStore.applySavedEdit(message.id, text)
-  await streamAIResponse(text, {
-    ...(fileIds.length > 0 ? { fileIds } : {}),
-    linkVersion: previousId ? { kind: 'edit', previousId } : undefined,
-  })
-}
-
-const handleRegenerate = async (message: Message, modelOption: ModelOption) => {
-  if (!canRewriteConversation.value) return
-  const messageIndex = historyStore.messages.findIndex((m) => m.id === message.id)
-  if (messageIndex <= 0) return
-
-  // Search backwards for the nearest user message
-  const previousMessage = findPrecedingUserMessage(historyStore.messages, messageIndex)
-  if (!previousMessage) return
-
-  const content = extractUserText(previousMessage)
-  if (!content) return
-
-  // Stop any active audio playback before regenerating
-  stopSessionAudio(streamSession)
-
-  historyStore.markSuperseded(message.id)
-
-  // Stream new response directly without creating a duplicate user message
-  await streamAIResponse(content, { modelId: modelOption.id, isAgain: true })
-}
-
-// Handle retry for rate-limited messages
-const handleRetryMessage = async (message: Message, content: string) => {
-  if (!canRewriteConversation.value) return
-  // Clear the error status on the message
-  historyStore.clearMessageError(message.id)
-
-  // Stream the AI response (don't add new user message, it already exists)
-  await streamAIResponse(content)
 }
 
 // Opens the Memories page; browser Back returns to this chat.

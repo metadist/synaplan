@@ -324,6 +324,7 @@
     "unarchivedDone": "De vuelta en la barra lateral.",
     "showOpenChats": "Chats abiertos",
     "versionLinkFailed": "La nueva respuesta se muestra, pero no se guardó como otra versión de la anterior.",
+    "versionSelectFailed": "No se pudo abrir esa versión. Inténtalo de nuevo.",
     "guestChatKept": "Tu chat de invitado ya está en tus chats.",
     "guestChatPending": "Tu chat de invitado todavía está respondiendo. Aparecerá en tus chats cuando termine.",
     "guestChatOpen": "Abrir chat"
