@@ -387,12 +387,8 @@ import LocalAiDownloadCard from '@/components/setup/LocalAiDownloadCard.vue'
 import { useChatScroll } from '@/composables/useChatScroll'
 import { useMessageQuoting } from '@/composables/useMessageQuoting'
 import { useExtractedMemoryPoll } from '@/composables/useExtractedMemoryPoll'
-import {
-  openSourceMessage,
-  parseOpenMessageQuery,
-  parsePositiveQueryId,
-  type OpenMessageTarget,
-} from '@/composables/useScrollToMessage'
+import { parseOpenMessageQuery, parsePositiveQueryId } from '@/composables/useScrollToMessage'
+import { useMessageFocus } from '@/composables/useMessageFocus'
 import { useFirstRunSetup } from '@/composables/useFirstRunSetup'
 import { useLiveStageChat } from '@/composables/useLiveStageChat'
 import { useLiveStageMedia } from '@/composables/useLiveStageMedia'
@@ -505,7 +501,7 @@ import { useDateFormat } from '@/composables/useDateFormat'
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const { error: showErrorToast, success: showSuccessToast, info: notifyInfo } = useNotification()
+const { error: showErrorToast, success: showSuccessToast } = useNotification()
 const { goToProviderSetup } = useFirstRunSetup()
 
 const chatContainer = ref<HTMLElement | null>(null)
@@ -639,6 +635,16 @@ const incognitoStore = useIncognitoStore()
 const incognitoTab = useIncognitoTab()
 const researchStore = useResearchStore()
 let suppressNextChatHistoryLoad = false
+// Lets the pinned assistant and a message focus load a chat's history
+// themselves instead of the chat-id watcher below.
+const historyLoadSkip = {
+  skipNext: () => {
+    suppressNextChatHistoryLoad = true
+  },
+  release: () => {
+    suppressNextChatHistoryLoad = false
+  },
+}
 const {
   agentId: pinnedAgentId,
   name: pinnedAssistantName,
@@ -650,16 +656,8 @@ const {
   openFreshThreadIfNeeded: openFreshAssistantChatIfNeeded,
   captureOutgoingAgentId,
   outgoingAgentId,
-} = usePinnedAssistantThread({
-  skipNext: () => {
-    suppressNextChatHistoryLoad = true
-  },
-  release: () => {
-    suppressNextChatHistoryLoad = false
-  },
-})
+} = usePinnedAssistantThread(historyLoadSkip)
 
-let suppressBottomScrollForFocus = false
 let historyLoadedChatId: number | null = null
 // The history load the activeChatId watcher has in flight. The boot path joins
 // it instead of starting a second load for the same chat: a second load makes
@@ -667,15 +665,26 @@ let historyLoadedChatId: number | null = null
 let watcherHistoryLoad: { chatId: number; done: Promise<void> } | null = null
 // False until the mount has settled the first chat selection.
 let chatBootSettled = false
-let messageFocusGeneration = 0
-let messageFocusQueue: Promise<void> = Promise.resolve()
-const messageFocusIdleStops = new Set<() => void>()
 
-// A chat load that began before a message focus was requested must not pull
-// the view back to the bottom once that focus has already scrolled.
-function bottomScrollYieldsToFocus(focusAtStart: number): boolean {
-  return suppressBottomScrollForFocus || messageFocusGeneration !== focusAtStart
-}
+const messageFocus = useMessageFocus({
+  container: chatContainer,
+  historyLoad: historyLoadSkip,
+  loadedChat: {
+    get: () => historyLoadedChatId,
+    set: (chatId) => {
+      historyLoadedChatId = chatId
+    },
+  },
+  onHistoryLoaded: () => {
+    void resumeActiveRunIfAny()
+    if (usageTaximeterStore.active) {
+      usageTaximeterStore.seedFromHistory(historyStore.messages)
+    }
+  },
+  beforeScroll: beforeFocusScroll,
+  afterScroll: afterFocusScroll,
+  isUnmounted: () => isViewUnmounted,
+})
 
 const promoTips = usePromoTips()
 const { getDateLabel } = useDateFormat()
@@ -946,7 +955,7 @@ onMounted(async () => {
     window.addEventListener('open-memory-dialog', handleOpenMemoryDialogEvent)
     window.addEventListener('open-feedback-dialog', handleOpenFeedbackDialogEvent)
     window.addEventListener('open-first-run-setup', handleOpenFirstRunSetupEvent)
-    window.addEventListener('open-message-reference', handleOpenMessageReferenceEvent)
+    window.addEventListener('open-message-reference', messageFocus.onReferenceEvent)
     gates.maybeRemindAboutUpgrade()
     markAssistantChatBootstrapped()
     return
@@ -991,14 +1000,14 @@ onMounted(async () => {
   }
 
   if (focusTarget) {
-    await enqueueMessageFocus(focusTarget)
+    await messageFocus.enqueue(focusTarget)
   } else if (requestedChatId !== null) {
     chatsStore.setActiveChat(requestedChatId)
   }
   if (isViewUnmounted) return
 
   // If no active chat, create one. A message deep link loads through
-  // enqueueMessageFocus, which owns that chat's history.
+  // messageFocus.enqueue, which owns that chat's history.
   if (!focusTarget) {
     const bootChatId = chatsStore.activeChatId
     if (!bootChatId) {
@@ -1046,7 +1055,7 @@ onMounted(async () => {
   }
 
   // Scroll to newest message after initial load. A message deep link already
-  // scrolled to that message inside enqueueMessageFocus.
+  // scrolled to that message inside messageFocus.enqueue.
   await nextTick()
   if (isViewUnmounted) return
   if (!focusTarget) {
@@ -1060,7 +1069,7 @@ onMounted(async () => {
   // Setup window event listener for feedback dialog (used by MessageText.vue)
   window.addEventListener('open-feedback-dialog', handleOpenFeedbackDialogEvent)
   window.addEventListener('open-first-run-setup', handleOpenFirstRunSetupEvent)
-  window.addEventListener('open-message-reference', handleOpenMessageReferenceEvent)
+  window.addEventListener('open-message-reference', messageFocus.onReferenceEvent)
 
   // Phase 1d: keep the SSE token cache warm.
   //   - Prefetch on mount so the first message of a session never waits.
@@ -1111,125 +1120,6 @@ const handleOpenFirstRunSetupEvent = () => {
   void goToProviderSetup()
 }
 
-function waitForMessagesIdle(): Promise<void> {
-  if (!historyStore.isLoadingMessages) return Promise.resolve()
-  return new Promise((resolve) => {
-    let settled = false
-    let stop: (() => void) | undefined
-    const finish = () => {
-      if (settled) return
-      settled = true
-      stop?.()
-      messageFocusIdleStops.delete(finish)
-      resolve()
-    }
-    stop = watch(
-      () => historyStore.isLoadingMessages,
-      (loading) => {
-        if (!loading) finish()
-      }
-    )
-    messageFocusIdleStops.add(finish)
-    if (!historyStore.isLoadingMessages) finish()
-  })
-}
-
-async function prepareChatForMessage(
-  chatId: number,
-  isCancelled: () => boolean
-): Promise<'ready' | 'gone'> {
-  if (isCancelled()) return 'ready'
-
-  if (incognitoStore.active) {
-    await incognitoStore.endSession()
-    await nextTick()
-    if (historyStore.isLoadingMessages) await waitForMessagesIdle()
-    await nextTick()
-  }
-  if (isCancelled()) return 'ready'
-
-  if (chatsStore.activeChatId !== chatId) {
-    suppressNextChatHistoryLoad = true
-    chatsStore.setActiveChat(chatId)
-    await nextTick()
-    if (historyStore.isLoadingMessages) await waitForMessagesIdle()
-  }
-  if (isCancelled()) return 'ready'
-  if (chatsStore.activeChatId !== chatId) return 'gone'
-  if (historyStore.isLoadingMessages) await waitForMessagesIdle()
-  if (isCancelled()) return 'ready'
-  if (chatsStore.activeChatId !== chatId) return 'gone'
-
-  if (historyLoadedChatId !== chatId) {
-    await historyStore.loadMessages(chatId)
-    if (isCancelled()) return 'ready'
-    if (chatsStore.activeChatId !== chatId) return 'gone'
-    historyLoadedChatId = chatId
-    void resumeActiveRunIfAny()
-    if (usageTaximeterStore.active) {
-      usageTaximeterStore.seedFromHistory(historyStore.messages)
-    }
-  }
-
-  await nextTick()
-  return chatsStore.activeChatId === chatId ? 'ready' : 'gone'
-}
-
-function findLoadedMessageElement(messageId: number): HTMLElement | null {
-  const root = chatContainer.value
-  if (!root) return null
-  return root.querySelector<HTMLElement>(
-    `[data-testid="message-container"][data-message-id="${messageId}"]`
-  )
-}
-
-function enqueueMessageFocus(target: OpenMessageTarget): Promise<void> {
-  const generation = ++messageFocusGeneration
-  const isCancelled = () => generation !== messageFocusGeneration || isViewUnmounted
-  const run = messageFocusQueue.then(async () => {
-    if (isCancelled() || !authStore.isAuthenticated) return
-    suppressBottomScrollForFocus = true
-    try {
-      await openSourceMessage(target, {
-        ensureChatReady: (chatId) => prepareChatForMessage(chatId, isCancelled),
-        isMessageLoaded: (messageId) =>
-          historyStore.messages.some((message) => message.backendMessageId === messageId),
-        hasMoreMessages: () => historyStore.hasMoreMessages,
-        loadOlderMessages: async () => {
-          const chatId = chatsStore.activeChatId
-          if (chatId === null) return
-          await historyStore.loadMoreMessages(chatId)
-        },
-        loadedCount: () => historyStore.messages.length,
-        findElement: findLoadedMessageElement,
-        nextTick: () => nextTick(),
-        beforeScroll: beforeFocusScroll,
-        afterScroll: afterFocusScroll,
-        notifyMissing: () => {
-          notifyInfo(t('messageRefs.notFound'))
-        },
-        isCancelled,
-      })
-    } finally {
-      if (generation === messageFocusGeneration) suppressBottomScrollForFocus = false
-    }
-  })
-  messageFocusQueue = run.then(
-    () => undefined,
-    () => undefined
-  )
-  return run
-}
-
-// [Message:ID] badges and `/?chat=&message=` both land here.
-const handleOpenMessageReferenceEvent = (event: Event) => {
-  const customEvent = event as CustomEvent<{ messageId: number; chatId: number }>
-  const chatId = customEvent.detail?.chatId
-  const messageId = customEvent.detail?.messageId
-  if (!chatId || chatId <= 0 || !messageId || messageId <= 0) return
-  void enqueueMessageFocus({ chatId, messageId })
-}
-
 // The view stays mounted when only the query changes, so a `?chat=` link
 // opened from the chat itself (Smart Search, a project's New chat) lands here.
 watch(
@@ -1243,7 +1133,7 @@ watch(
       query: { ...route.query, chat: undefined, ...(target ? { message: undefined } : {}) },
     })
     if (target) {
-      void enqueueMessageFocus(target)
+      void messageFocus.enqueue(target)
     } else {
       chatsStore.setActiveChat(chatId)
     }
@@ -1386,9 +1276,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('open-memory-dialog', handleOpenMemoryDialogEvent)
   window.removeEventListener('open-feedback-dialog', handleOpenFeedbackDialogEvent)
   window.removeEventListener('open-first-run-setup', handleOpenFirstRunSetupEvent)
-  window.removeEventListener('open-message-reference', handleOpenMessageReferenceEvent)
-  for (const stop of messageFocusIdleStops) stop()
-  messageFocusIdleStops.clear()
+  window.removeEventListener('open-message-reference', messageFocus.onReferenceEvent)
+  messageFocus.dispose()
   window.removeEventListener('focus', prefetchSseToken)
   document.removeEventListener('visibilitychange', handleVisibilityChangeForToken)
 })
@@ -1401,7 +1290,7 @@ onBeforeUnmount(() => {
 watch(
   () => incognitoStore.active,
   async (active) => {
-    const focusAtStart = messageFocusGeneration
+    const focusAtStart = messageFocus.current()
     // Detach any running turn (same semantics as switching chats).
     if (isStreaming.value) {
       handleNavigateAway()
@@ -1423,7 +1312,7 @@ watch(
     }
 
     await nextTick()
-    if (!bottomScrollYieldsToFocus(focusAtStart)) {
+    if (!messageFocus.yieldsBottomScroll(focusAtStart)) {
       scrollToBottom(true)
     }
     requestComposerFocus()
@@ -1434,7 +1323,7 @@ watch(
 watch(
   () => chatsStore.activeChatId,
   async (newChatId, oldChatId) => {
-    const focusAtStart = messageFocusGeneration
+    const focusAtStart = messageFocus.current()
     // The first selection while the view boots (from no chat) is the list
     // arriving, not a pick. An incognito session started meanwhile keeps its
     // transcript; ending that session restores this chat.
@@ -1520,7 +1409,7 @@ watch(
       }
 
       await nextTick()
-      if (!bottomScrollYieldsToFocus(focusAtStart)) {
+      if (!messageFocus.yieldsBottomScroll(focusAtStart)) {
         scrollToBottom(true)
       }
 
