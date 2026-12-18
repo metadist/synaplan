@@ -4,10 +4,9 @@ namespace App\Controller;
 
 use App\AI\Messages\AnthropicContentText;
 use App\Entity\Chat;
-use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\ChatRepository;
-use App\Repository\MessageRepository;
+use App\Repository\ChatTranscriptQuery;
 use App\Repository\UserRepository;
 use App\Service\Chat\ChatActionPolicy;
 use App\Service\Chat\ChatDeletionService;
@@ -40,7 +39,7 @@ class ChatController extends AbstractController
     public function __construct(
         private ChatRepository $chatRepository,
         private ChatDeletionService $chatDeletionService,
-        private MessageRepository $messageRepository,
+        private ChatTranscriptQuery $transcript,
         private WidgetSessionService $widgetSessionService,
         private OgImageService $ogImageService,
         private MessageApiFormatter $messageApiFormatter,
@@ -801,31 +800,14 @@ class ChatController extends AbstractController
         $offset = (int) $request->query->get('offset', 0);
         $limit = min($limit, 100);
 
-        $queryBuilder = $this->messageRepository->createQueryBuilder('m')
-            ->where('m.chatId = :chatId')
-            ->andWhere('m.status <> :hidden')
-            ->setParameter('chatId', $chat->getId())
-            ->setParameter('hidden', Message::STATUS_HIDDEN)
-            ->orderBy('m.unixTimestamp', 'DESC')
-            ->addOrderBy('m.id', 'DESC')
-            ->setFirstResult($offset)
-            ->setMaxResults($limit);
-
-        $messages = $queryBuilder->getQuery()->getResult();
+        $messages = $this->transcript->page((int) $chat->getId(), $limit, $offset);
         $messages = array_reverse($messages);
 
         // Issue #1070: serialization lives in MessageApiFormatter so this
         // endpoint and GET /api/v1/messages/{id} can never diverge.
         $messageData = $this->messageApiFormatter->formatMany($messages);
 
-        $totalCount = $this->messageRepository->createQueryBuilder('m')
-            ->select('COUNT(m.id)')
-            ->where('m.chatId = :chatId')
-            ->andWhere('m.status <> :hidden')
-            ->setParameter('chatId', $chat->getId())
-            ->setParameter('hidden', Message::STATUS_HIDDEN)
-            ->getQuery()
-            ->getSingleScalarResult();
+        $totalCount = $this->transcript->count((int) $chat->getId());
 
         $payload = [
             'success' => true,
@@ -973,10 +955,7 @@ class ChatController extends AbstractController
             return $this->json(['error' => 'Chat not found or not shared'], Response::HTTP_NOT_FOUND);
         }
 
-        $messages = $this->messageRepository->findBy(
-            ['chatId' => $chat->getId()],
-            ['unixTimestamp' => 'ASC']
-        );
+        $messages = $this->transcript->all((int) $chat->getId());
 
         // The canonical formatter, as in the owner's history, so uploads (`files[]`) show (#1175).
         $messageData = $this->messageApiFormatter->formatManyForPublicShare($messages);
@@ -1036,7 +1015,7 @@ class ChatController extends AbstractController
             return $this->json(['success' => false, 'error' => 'Passage not found'], Response::HTTP_NOT_FOUND);
         }
         $chatId = $chat->getId();
-        if (null === $chatId || !$this->messageRepository->chatCitesChunk($chatId, $chunkId)) {
+        if (null === $chatId || !$this->transcript->citesChunk($chatId, $chunkId)) {
             return $this->json(['success' => false, 'error' => 'Passage not found'], Response::HTTP_NOT_FOUND);
         }
 
