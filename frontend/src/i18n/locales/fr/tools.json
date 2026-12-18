@@ -345,6 +345,7 @@
     "done": "Fichiers résultants",
     "failed": "Impossible de terminer",
     "quota": "Vous avez utilisé la limite de travail sur fichiers de cette semaine. Réessayez plus tard ou demandez à un administrateur. Rien de nouveau n’a été enregistré.",
+    "busy": "Trop de travaux sur fichiers sont en cours en même temps. Attendez qu’un se termine, puis réessayez. Rien de nouveau n’a été enregistré.",
     "rerun": "Relancer avec des modifications",
     "rerunNotes": "Notes pour la prochaine tentative",
     "rerunHelp": "L’IA réessaiera avec vos notes",

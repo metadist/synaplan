@@ -30,6 +30,14 @@ final class ComputeRunQuotaTest extends TestCase
         );
     }
 
+    public function testCapacityCopySaysRunsAreGoingNotThatTheWeekIsUsedUp(): void
+    {
+        $this->assertSame(
+            'Too many file-work runs are going at once. Wait for one to finish, then try again. Nothing new was saved.',
+            CodeRunRunner::CAPACITY_COPY,
+        );
+    }
+
     public function testRunnerReturnsQuotaCopyWhenLimitIsExceeded(): void
     {
         $config = $this->createStub(ComputeConfig::class);
@@ -96,7 +104,7 @@ final class ComputeRunQuotaTest extends TestCase
         $this->assertSame(CodeRunRunner::QUOTA_COPY, $result->error);
     }
 
-    public function testRunnerReturnsQuotaCopyWhenConcurrentCapWouldBeExceeded(): void
+    public function testRunnerReturnsCapacityCopyWhenConcurrentCapWouldBeExceeded(): void
     {
         $config = $this->createStub(ComputeConfig::class);
         $config->method('isEnabled')->willReturn(true);
@@ -140,6 +148,6 @@ final class ComputeRunQuotaTest extends TestCase
         );
 
         $this->assertFalse($result->isSuccessful());
-        $this->assertSame(CodeRunRunner::QUOTA_COPY, $result->error);
+        $this->assertSame(CodeRunRunner::CAPACITY_COPY, $result->error);
     }
 }

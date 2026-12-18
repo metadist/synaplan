@@ -6,6 +6,7 @@ import type { TaskCard } from '@/stores/history'
 import { asI18nSchema, loadAllMessages } from '@/i18n/loadAllMessages'
 
 const en = loadAllMessages('en')
+const de = loadAllMessages('de')
 
 const runtimeFeatures = { computeWorkspacesEnabled: false }
 
@@ -13,11 +14,11 @@ vi.mock('@/services/api/httpClient', () => ({
   getConfigSync: () => ({ features: runtimeFeatures }),
 }))
 
-function mountCard(card: Partial<TaskCard>) {
+function mountCard(card: Partial<TaskCard>, locale: 'en' | 'de' = 'en') {
   const i18n = createI18n({
     legacy: false,
-    locale: 'en',
-    messages: { en: asI18nSchema(en) },
+    locale,
+    messages: { en: asI18nSchema(en), de: asI18nSchema(de) },
   })
   return mount(ComputeRunCard, {
     props: {
@@ -52,6 +53,21 @@ describe('ComputeRunCard', () => {
     )
     expect(wrapper.text()).not.toContain('sandbox')
     expect(wrapper.text()).not.toContain('stdout')
+  })
+
+  it("says too many runs are going, in the reader's language, not that the week is used up", () => {
+    const wrapper = mountCard(
+      {
+        state: 'failed',
+        error:
+          'Too many file-work runs are going at once. Wait for one to finish, then try again. Nothing new was saved.',
+      },
+      'de'
+    )
+
+    const text = wrapper.get('[data-testid="compute-run-error"]').text()
+    expect(text).toContain('Gerade laufen zu viele Dateiarbeiten gleichzeitig')
+    expect(text).not.toContain('Woche')
   })
 
   it('hides rerun on a read-only card', () => {

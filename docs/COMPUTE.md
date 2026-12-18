@@ -240,10 +240,11 @@ disables it:
 
 1. **Flag off** (`COMPUTE.ENABLED = 0`, Admin → System configuration → Tools & automation): the
    planner stops offering `code_run` on the next turn, gateways stop
-   offering `code_execution`, `/api/v1/compute/*` answers 404, and both
-   reaper commands exit idle. Run history (`BCOMPUTERUNS`) and artefacts
-   in Files stay readable; the Workspace browser shows the
-   not-available state instead of an error.
+   offering `code_execution`, and `/api/v1/compute/*` answers 404. The
+   workspace expiry exits idle; the run reaper still closes rows left
+   open, as it does while file work is on for one group only. Run
+   history (`BCOMPUTERUNS`) and artefacts in Files stay readable; the
+   Workspace browser shows the not-available state instead of an error.
 2. **Sidecar down** (`docker compose stop compute`): the System
    status card degrades to unreachable (counts kept), the page itself
    stays up, and new runs fail honestly instead of hanging.

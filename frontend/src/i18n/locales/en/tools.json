@@ -345,6 +345,7 @@
     "done": "Result files",
     "failed": "Could not finish",
     "quota": "You have used this week's file-work limit. Try again later, or ask an administrator. Nothing new was saved.",
+    "busy": "Too many file-work runs are going at once. Wait for one to finish, then try again. Nothing new was saved.",
     "rerun": "Re-run with changes",
     "rerunNotes": "Notes for the next attempt",
     "rerunHelp": "The AI will try again with your notes",

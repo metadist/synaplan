@@ -897,6 +897,7 @@
           "mediaReap": "görüntü ve video işi temizliği",
           "chatReap": "takılı sohbet temizliği",
           "desktopReap": "masaüstü işi temizliği",
+          "computeReap": "dosya çalışması temizliği",
           "mailHandlers": "gelen e-posta işleyicileri",
           "processEmails": "akıllı posta kutusu",
           "cloudCopies": "onaylanmamış kopya temizliği",
