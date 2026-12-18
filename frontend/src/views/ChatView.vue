@@ -361,13 +361,12 @@ import {
   reactive,
   computed,
   nextTick,
-  watch,
   onMounted,
   onBeforeUnmount,
   defineAsyncComponent,
 } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import MainLayout from '@/components/MainLayout.vue'
 import ChatInput from '@/components/ChatInput.vue'
 import ScrollToBottomButton from '@/components/chat/ScrollToBottomButton.vue'
@@ -386,7 +385,6 @@ import { useFreeApiStartOnSend } from '@/composables/useFreeApiStartOnSend'
 import LocalAiDownloadCard from '@/components/setup/LocalAiDownloadCard.vue'
 import { useChatScroll } from '@/composables/useChatScroll'
 import { useMessageQuoting } from '@/composables/useMessageQuoting'
-import { parseOpenMessageQuery, parsePositiveQueryId } from '@/composables/useScrollToMessage'
 import { useMessageFocus } from '@/composables/useMessageFocus'
 import { useActiveRunAttachment } from '@/composables/useActiveRunAttachment'
 import { useMessageMediaJobs } from '@/composables/useMessageMediaJobs'
@@ -396,10 +394,6 @@ import { useLiveStageChat } from '@/composables/useLiveStageChat'
 import { useLiveStageMedia } from '@/composables/useLiveStageMedia'
 import { useHistoryStore, type Message } from '@/stores/history'
 import { useChatsStore } from '@/stores/chats'
-import { iamApi } from '@/services/api/iamApi'
-import { isIamSharingEnabled } from '@/composables/useIamFeature'
-import { canComposeChat, isSharedConversationLocked } from '@/utils/sharedConversationLock'
-import { chatGoneStatus, continueOutcomeAfterRecheck } from '@/utils/chatAccessError'
 import SharedConversationBanner from '@/components/iam/SharedConversationBanner.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useMediaJobsStore } from '@/stores/mediaJobs'
@@ -431,13 +425,15 @@ import {
 } from '@/utils/processingTimeline'
 import { useNotification } from '@/composables/useNotification'
 import { useChatMemories } from '@/composables/useChatMemories'
-import { requestComposerFocus } from '@/composables/useComposerTyping'
 import { chatApi } from '@/services/api'
 import { conversationFilesApi } from '@/services/api/conversationFilesApi'
 import { groupMessagesByDay, lookDeeperInput } from '@/utils/chatTurns'
 import { shouldShowSelfAwareEmptyHint } from '@/utils/emptyLandingActions'
 import { useChatSend } from '@/composables/useChatSend'
 import { useChatBoot } from '@/composables/useChatBoot'
+import { createChatHistoryLoads } from '@/composables/useChatHistoryLoads'
+import { useChatSwitch } from '@/composables/useChatSwitch'
+import { useSharedConversation } from '@/composables/useSharedConversation'
 import { useChatWindowEvents } from '@/composables/useChatWindowEvents'
 import { createSmoothStream } from '@/utils/smoothStream'
 import { createContinueStreamHandler } from '@/services/chat/stream/streamUpdateHandler'
@@ -473,7 +469,6 @@ import { usePromoTips } from '@/composables/usePromoTips'
 import { useDateFormat } from '@/composables/useDateFormat'
 
 const { t, locale } = useI18n()
-const route = useRoute()
 const router = useRouter()
 const { error: showErrorToast, success: showSuccessToast } = useNotification()
 const { goToProviderSetup } = useFirstRunSetup()
@@ -527,72 +522,26 @@ const historyStore = useHistoryStore()
 const chatsStore = useChatsStore()
 const runView = useChatRunView()
 const { working: runWorking, stopping: runStopping, stop: stopRun } = runView
-const sharedConversationLocked = computed(() =>
-  isSharedConversationLocked(chatsStore.conversationAccess, incognitoStore.active)
-)
-const sharedConversationAccess = computed(() =>
-  chatsStore.conversationAccess === 'read' || chatsStore.conversationAccess === 'use'
-    ? chatsStore.conversationAccess
-    : null
-)
-const sharedConversationOwnerName = computed(
-  () => chatsStore.conversationSource?.owner?.name?.trim() || null
-)
+const {
+  locked: sharedConversationLocked,
+  access: sharedConversationAccess,
+  ownerName: sharedConversationOwnerName,
+  canCompose: canComposeSharedChat,
+  retrying: retryingConversationAccess,
+  retry: retryConversationAccess,
+  continueAsCopy: continueSharedConversation,
+} = useSharedConversation(() => isGuestMode.value)
 const projectPicker = ref<InstanceType<typeof ChatProjectPicker> | null>(null)
 /** Own chats of a signed-in person, outside incognito; the server checks ownership again. */
 const projectPickerEnabled = computed(
   () => authStore.isAuthenticated && !incognitoStore.active && canComposeSharedChat.value
 )
 
-const canComposeSharedChat = computed(() =>
-  canComposeChat({
-    guest: isGuestMode.value,
-    incognito: incognitoStore.active,
-    access: chatsStore.conversationAccess,
-    sharingEnabled: isIamSharingEnabled(),
-    chatOpen: chatsStore.activeChatId != null,
-  })
-)
 // Owner-only writes (Again, Retry, Stop, task-plan controls). Unresolved
 // access stays null while the lookup is in flight or has failed, so it must
 // not count as owner — same rule as the composer.
 const canRewriteConversation = canComposeSharedChat
 
-const retryingConversationAccess = ref(false)
-const retryConversationAccess = async () => {
-  if (retryingConversationAccess.value) return
-  retryingConversationAccess.value = true
-  try {
-    await chatsStore.retryConversationAccess()
-  } finally {
-    retryingConversationAccess.value = false
-  }
-}
-
-const continueSharedConversation = async () => {
-  const id = chatsStore.activeChatId
-  if (!id) return
-  try {
-    const copy = await iamApi.continueChat(id)
-    chatsStore.setActiveChat(copy.id)
-    await chatsStore.loadChats()
-    await chatsStore.loadConversationAccess(copy.id)
-  } catch (error) {
-    if (chatGoneStatus(error)) {
-      await chatsStore.loadConversationAccess(id)
-      const outcome = continueOutcomeAfterRecheck(
-        chatsStore.activeChatId === id,
-        chatsStore.conversationAccess
-      )
-      if (outcome === 'released') return
-      if (outcome === 'read-only') {
-        showErrorToast(t('iam.continueNeedsUse'))
-        return
-      }
-    }
-    showErrorToast(t('iam.continueFailed'))
-  }
-}
 const authStore = useAuthStore()
 const mediaJobsStore = useMediaJobsStore()
 const guestStore = useGuestStore()
@@ -603,17 +552,7 @@ const usageTaximeterStore = useUsageTaximeterStore()
 const incognitoStore = useIncognitoStore()
 const incognitoTab = useIncognitoTab()
 const researchStore = useResearchStore()
-let suppressNextChatHistoryLoad = false
-// Lets the pinned assistant and a message focus load a chat's history
-// themselves instead of the chat-id watcher below.
-const historyLoadSkip = {
-  skipNext: () => {
-    suppressNextChatHistoryLoad = true
-  },
-  release: () => {
-    suppressNextChatHistoryLoad = false
-  },
-}
+const historyLoads = createChatHistoryLoads()
 const {
   agentId: pinnedAgentId,
   name: pinnedAssistantName,
@@ -625,25 +564,13 @@ const {
   openFreshThreadIfNeeded: openFreshAssistantChatIfNeeded,
   captureOutgoingAgentId,
   outgoingAgentId,
-} = usePinnedAssistantThread(historyLoadSkip)
+} = usePinnedAssistantThread(historyLoads.skip)
 
-let historyLoadedChatId: number | null = null
-// The history load the activeChatId watcher has in flight. The boot path joins
-// it instead of starting a second load for the same chat: a second load makes
-// the first response stale, so the spinner waits for the slower request.
-let watcherHistoryLoad: { chatId: number; done: Promise<void> } | null = null
-// False until the mount has settled the first chat selection.
-let chatBootSettled = false
-const loadedChat = {
-  get: () => historyLoadedChatId,
-  set: (chatId: number) => {
-    historyLoadedChatId = chatId
-  },
-}
+const loadedChat = historyLoads.loadedChat
 
 const messageFocus = useMessageFocus({
   container: chatContainer,
-  historyLoad: historyLoadSkip,
+  historyLoad: historyLoads.skip,
   loadedChat,
   onHistoryLoaded: () => {
     void activeRun.resumeIfAny()
@@ -730,19 +657,6 @@ const showSelfAwareEmptyHint = computed(() =>
   shouldShowSelfAwareEmptyHint(emptyLandingActions.value)
 )
 
-// Who may do what in the open chat (owner, shared read or use).
-watch(
-  () => chatsStore.activeChatId,
-  (chatId) => {
-    if (chatId) {
-      void chatsStore.loadConversationAccess(chatId)
-    } else {
-      chatsStore.resolveConversationAccessAsOwn()
-    }
-  },
-  { immediate: true }
-)
-
 // MOBILE-APP SEAM: iOS App Shortcuts land here after the native bootstrap
 // pulls (cold start) or pushes (warm start) the pending action. `open` is a
 // no-op — the app is already visible. Photos are attached, never auto-sent.
@@ -764,11 +678,11 @@ async function openThreadForSearchAsk(): Promise<boolean> {
   const previousChatId = chatsStore.activeChatId
   // The chat-id watcher reloads history and would replace an optimistic
   // user message. Skip that reload, load the empty thread ourselves, then send.
-  suppressNextChatHistoryLoad = true
+  historyLoads.skip.skipNext()
   const chat = await chatsStore.findOrCreateEmptyChat()
   await nextTick()
   if (!chat || chat.id === previousChatId) {
-    suppressNextChatHistoryLoad = false
+    historyLoads.skip.release()
   }
   if (!chat) {
     return false
@@ -855,15 +769,13 @@ const chatBoot = useChatBoot({
   remindAboutUpgrade: gates.maybeRemindAboutUpgrade,
   restoreIncognitoTab: incognitoTab.restore,
   focusMessage: messageFocus.enqueue,
-  watcherLoad: () => watcherHistoryLoad,
+  watcherLoad: historyLoads.watcherLoad,
   loadedChat,
   pinnedAssistant: {
     openFreshThreadIfNeeded: openFreshAssistantChatIfNeeded,
     markBootstrapped: markAssistantChatBootstrapped,
   },
-  onSettled: () => {
-    chatBootSettled = true
-  },
+  onSettled: historyLoads.settleBoot,
 })
 
 onMounted(() => {
@@ -871,26 +783,6 @@ onMounted(() => {
   windowEvents.listen(authStore.isAuthenticated)
   return chatBoot.start()
 })
-
-// The view stays mounted when only the query changes, so a `?chat=` link
-// opened from the chat itself (Smart Search, a project's New chat) lands here.
-watch(
-  () => [route.query.chat, route.query.message] as const,
-  () => {
-    if (!assistantChatBootstrapped()) return
-    const target = parseOpenMessageQuery(route.query)
-    const chatId = target?.chatId ?? parsePositiveQueryId(route.query.chat)
-    if (chatId === null) return
-    void router.replace({
-      query: { ...route.query, chat: undefined, ...(target ? { message: undefined } : {}) },
-    })
-    if (target) {
-      void messageFocus.enqueue(target)
-    } else {
-      chatsStore.setActiveChat(chatId)
-    }
-  }
-)
 
 // Cleanup: detach the running stream when the component unmounts (user leaves chat)
 onBeforeUnmount(() => {
@@ -908,141 +800,19 @@ onBeforeUnmount(() => {
   messageFocus.dispose()
 })
 
-// Incognito session lifecycle: the toggle (MainLayout on mobile, floating
-// button on desktop) only flips the store flag — this watcher swaps the
-// transcript surface. The session transcript lives exclusively in the
-// in-memory history store; the user's persisted chat is untouched and
-// restored when the session ends.
-watch(
-  () => incognitoStore.active,
-  async (active) => {
-    const focusAtStart = messageFocus.current()
-    // Detach any running turn (same semantics as switching chats).
-    if (isStreaming.value) {
-      activeRun.detach()
-    }
-    quoting.clearPendingQuote()
-    historyStore.clear()
-    historyLoadedChatId = null
-
-    if (!active) {
-      // Session ended: restore the persisted chat. No toast here — the UI
-      // already reflects the change (toggle state + restored chat), so a
-      // confirmation toast would just be noise.
-      if (chatsStore.activeChatId) {
-        await historyStore.loadMessages(chatsStore.activeChatId)
-        if (chatsStore.activeChatId !== null) {
-          historyLoadedChatId = chatsStore.activeChatId
-        }
-      }
-    }
-
-    await nextTick()
-    if (!messageFocus.yieldsBottomScroll(focusAtStart)) {
-      scrollToBottom(true)
-    }
-    requestComposerFocus()
-  }
-)
-
-// Watch for active chat changes and load messages
-watch(
-  () => chatsStore.activeChatId,
-  async (newChatId, oldChatId) => {
-    const focusAtStart = messageFocus.current()
-    // The first selection while the view boots (from no chat) is the list
-    // arriving, not a pick. An incognito session started meanwhile keeps its
-    // transcript; ending that session restores this chat.
-    const bootSelectionUnderIncognito =
-      oldChatId == null && !chatBootSettled && incognitoStore.active
-    // Picking a chat from the sidebar while incognito is active ends the
-    // session (the incognito transcript is meant to be discarded). The
-    // incognito watcher above restores nothing here — this watcher loads the
-    // newly selected chat below.
-    if (oldChatId !== newChatId && incognitoStore.active && !bootSelectionUnderIncognito) {
-      void incognitoStore.endSession()
-    }
-
-    // Switching chats DETACHES a running turn instead of cancelling it
-    // (issue #1223): close the SSE connection and clear local streaming state,
-    // but let the backend finish the turn in the background. Returning to the
-    // chat restores the completed response via loadMessages().
-    if (oldChatId !== newChatId && isStreaming.value) {
-      activeRun.detach()
-    }
-
-    // Cleanup: Delete previous chat if it was empty (no messages)
-    // BUT: Only if the new chat is NOT also empty (to avoid flicker when creating multiple new chats)
-    if (oldChatId && oldChatId !== newChatId) {
-      const oldChat = chatsStore.chats.find((c) => c.id === oldChatId)
-      const newChat = chatsStore.chats.find((c) => c.id === newChatId)
-
-      // Only cleanup if old chat is empty AND new chat has messages OR is not brand new
-      if (oldChat && (oldChat.messageCount === 0 || oldChat.messageCount === undefined)) {
-        // Check if it actually has no messages by looking at history
-        const hadMessages = historyStore.messages.length > 0
-
-        // Don't cleanup if both old and new are empty (rapid "new chat" clicking)
-        const newChatIsEmpty =
-          newChat && (newChat.messageCount === 0 || newChat.messageCount === undefined)
-
-        if (!hadMessages && !newChatIsEmpty) {
-          await chatsStore.deleteChat(oldChatId, true) // silent = true
-        }
-      }
-    }
-
-    if (newChatId) {
-      // Note: Don't call historyStore.clear() here!
-      // loadMessages() replaces messages when offset=0, making clear() redundant.
-      // Calling clear() first causes empty chat if loadMessages() fails silently.
-      // Start chat loads this history itself and keeps Send locked until it
-      // finishes; skipping the second load avoids wiping the first message.
-      // A message deep link sets the skip so it can await its own load.
-      if (oldChatId !== newChatId) {
-        historyLoadedChatId = null
-      }
-      const skippedHistoryLoad = suppressNextChatHistoryLoad || bootSelectionUnderIncognito
-      if (suppressNextChatHistoryLoad) {
-        suppressNextChatHistoryLoad = false
-      } else if (!bootSelectionUnderIncognito) {
-        const done = historyStore.loadMessages(newChatId)
-        watcherHistoryLoad = { chatId: newChatId, done }
-        try {
-          await done
-        } finally {
-          if (watcherHistoryLoad?.done === done) watcherHistoryLoad = null
-        }
-        if (chatsStore.activeChatId === newChatId) {
-          historyLoadedChatId = newChatId
-        }
-      }
-
-      // Coming back to a chat whose turn is still generating: keep watching it
-      // live. A different chat means a different run, so the previous
-      // attachment no longer applies. The message deep link resumes after its
-      // own load; doing it here would attach to the previous transcript.
-      activeRun.forget()
-      if (!skippedHistoryLoad) {
-        void activeRun.resumeIfAny()
-      }
-
-      // Usage taximeter: a chat switch resets the session (not the day totals)
-      // and rebuilds it from the newly loaded history. A message deep link
-      // loads that history itself and seeds after the load.
-      if (!skippedHistoryLoad && usageTaximeterStore.active) {
-        usageTaximeterStore.seedFromHistory(historyStore.messages)
-      }
-
-      await nextTick()
-      if (!messageFocus.yieldsBottomScroll(focusAtStart)) {
-        scrollToBottom(true)
-      }
-
-      requestComposerFocus()
-    }
-  }
-)
+useChatSwitch({
+  loads: historyLoads,
+  isStreaming: () => isStreaming.value,
+  run: {
+    detach: () => activeRun.detach(),
+    forget: () => activeRun.forget(),
+    resume: () => void activeRun.resumeIfAny(),
+  },
+  clearQuote: () => quoting.clearPendingQuote(),
+  focus: messageFocus,
+  scrollToBottom,
+  isBootstrapped: assistantChatBootstrapped,
+})
 
 const groupedMessages = computed(() => groupMessagesByDay(historyStore.messages, getDateLabel))
 
@@ -1148,12 +918,8 @@ const chatSend = useChatSend({
   blocked: () => needsProviderSetup.value,
   isGuest: () => isGuestMode.value,
   captureAgentId: captureOutgoingAgentId,
-  holdHistoryLoad: (held) => {
-    suppressNextChatHistoryLoad = held
-  },
-  noteHistoryLoaded: (chatId) => {
-    historyLoadedChatId = chatId
-  },
+  holdHistoryLoad: (held) => (held ? historyLoads.skip.skipNext() : historyLoads.skip.release()),
+  noteHistoryLoaded: loadedChat.set,
   followNewTurn,
   noteSent: () => promoTips.onMessageSent(),
   stream: (text, options) => streamAIResponse(text, options),
