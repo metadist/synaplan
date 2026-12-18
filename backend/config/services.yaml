@@ -1138,12 +1138,19 @@ services:
             $issuer: '%env(APP_URL)%'
 
     # OIDC Token Service for Keycloak integration
-    App\Service\Auth\OidcTokenService:
+    # The OIDC providers this install signs people in with. The main provider
+    # comes from the OIDC_* variables, unchanged; sign-in partners come from
+    # the services tagged app.oidc_partner_source, in priority order.
+    App\Service\Auth\Provider\OidcProviders:
         arguments:
-            $oidcClientId: '%env(OIDC_CLIENT_ID)%'
-            $oidcClientSecret: '%env(OIDC_CLIENT_SECRET)%'
-            $oidcDiscoveryUrl: '%env(OIDC_DISCOVERY_URL)%'
-            $oidcBearerAudience: '%env(OIDC_BEARER_AUDIENCE)%'
+            $mainDiscoveryUrl: '%env(string:default::OIDC_DISCOVERY_URL)%'
+            $mainClientId: '%env(string:default::OIDC_CLIENT_ID)%'
+            $mainClientSecret: '%env(string:default::OIDC_CLIENT_SECRET)%'
+            $mainBearerAudience: '%env(string:default::OIDC_BEARER_AUDIENCE)%'
+            $mainScopes: '%env(string:OIDC_SCOPES)%'
+            $partnerSources: !tagged_iterator app.oidc_partner_source
+
+    App\Service\Auth\OidcTokenService:
         calls:
             - [setClouds, ['@App\Service\PlatformLink\PlatformBearerAttribution']]
 
@@ -1156,21 +1163,10 @@ services:
         arguments:
             $oidcAdminRoles: '%env(string:OIDC_ADMIN_ROLES)%'
             $oidcRoleClaims: '%env(string:OIDC_ROLE_CLAIMS)%'
-            $oidcClientId: '%env(OIDC_CLIENT_ID)%'
-            $oidcDiscoveryUrl: '%env(string:default::OIDC_DISCOVERY_URL)%'
-
-    App\Service\Iam\DirectoryGroupSync:
-        arguments:
-            $oidcClientId: '%env(OIDC_CLIENT_ID)%'
-            $oidcDiscoveryUrl: '%env(string:default::OIDC_DISCOVERY_URL)%'
 
     # Keycloak OIDC OAuth Controller
     App\Controller\KeycloakAuthController:
         arguments:
-            $oidcClientId: '%env(OIDC_CLIENT_ID)%'
-            $oidcClientSecret: '%env(OIDC_CLIENT_SECRET)%'
-            $oidcDiscoveryUrl: '%env(OIDC_DISCOVERY_URL)%'
-            $oidcScopes: '%env(string:OIDC_SCOPES)%'
             $appUrl: '%env(APP_URL)%'
             $frontendUrl: '%env(FRONTEND_URL)%'
 
@@ -1308,8 +1304,6 @@ services:
         arguments:
             $googleClientId: '%env(string:default::GOOGLE_CLIENT_ID)%'
             $githubClientId: '%env(string:default::GITHUB_CLIENT_ID)%'
-            $oidcClientId: '%env(string:default::OIDC_CLIENT_ID)%'
-            $oidcDiscoveryUrl: '%env(string:default::OIDC_DISCOVERY_URL)%'
             $oidcAutoRedirect: '%env(string:default::OIDC_AUTO_REDIRECT)%'
             $appleClientId: '%env(string:default::APPLE_CLIENT_ID)%'
             $oidcProviderLabel: '%env(string:OIDC_PROVIDER_LABEL)%'

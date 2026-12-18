@@ -11,7 +11,7 @@ OP7).
 | Step | Class | State |
 | ---- | ----- | ----- |
 | OP0 | backend-only (tests only) | in review |
-| OP1 | backend-only | not started — after OP0 |
+| OP1 | backend-only | in review, builds on OP0 |
 | OP2 | backend-only | not started — needs OP1, D3, D9 |
 | OP3 | backend-only | not started — needs OP2, D2, D5, D6, D7 |
 | OP4 | no-app-impact | not started — needs OP3, D10 (Docker and CI configuration: ask first) |
@@ -44,3 +44,16 @@ exchange with the main client, the four `oidc_*` cookies with
 `oidc_provider=keycloak`); and the shape of a new main account. The tests
 build the services through `tests/Support/MainOidcFixture.php`, so OP1
 changes that trait and no assertion. They pass on `main` at `19bf938f1`.
+
+2026-12-18: OP1. `Service/Auth/Provider/` holds the registry:
+`OidcProvider` (key, name, what a sign-in may do), `OidcClient` (discovery
+address, issuer, client, secret, audience, scopes; the secret is masked in
+debug output), `OidcProviders` (the main provider from the `OIDC_*`
+variables, partners from tagged `OidcPartnerSource` services, issuers
+unique) and `OidcDiscovery` (one document per provider key; a fixed issuer
+must match). `OidcTokenService`, `KeycloakAuthController`,
+`AuthProvidersController`, `OidcUserService` and `DirectoryGroupSync` read
+the registry instead of the `OIDC_*` strings. The main provider exists
+whenever `OIDC_DISCOVERY_URL` is set, also without a client id, so an
+install that only accepts its paired cloud's `Bearer` tokens keeps working.
+No partner source is wired yet. The OP0 pins pass unchanged.

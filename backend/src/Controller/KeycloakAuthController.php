@@ -14,6 +14,9 @@ use App\Service\Auth\OidcAuthorizeParams;
 use App\Service\Auth\OidcLoginState;
 use App\Service\Auth\OidcScopeResolver;
 use App\Service\Auth\OidcTokenService;
+use App\Service\Auth\Provider\OidcDiscovery;
+use App\Service\Auth\Provider\OidcProvider;
+use App\Service\Auth\Provider\OidcProviders;
 use App\Service\Auth\TokenService;
 use App\Service\Http\ClientAddress;
 use App\Service\OidcUserService;
@@ -40,6 +43,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * PKCE (Proof Key for Code Exchange) protects against authorization code interception attacks.
  * The state sent to the provider is a short id. {@see OidcLoginState} keeps the
  * verifier, so the provider's redirect stays inside a 4 kB header buffer.
+ *
+ * These routes sign in through the install's own provider (the `OIDC_*`
+ * variables, key `keycloak`), read from {@see OidcProviders::main()}.
  */
 #[Route('/api/v1/auth/keycloak')]
 class KeycloakAuthController extends AbstractController
@@ -55,10 +61,8 @@ class KeycloakAuthController extends AbstractController
         private OAuthLoginResponder $oauthLoginResponder,
         private ImpersonationService $impersonationService,
         private LoggerInterface $logger,
-        private string $oidcClientId,
-        private string $oidcClientSecret,
-        private string $oidcDiscoveryUrl,
-        private string $oidcScopes,
+        private OidcProviders $providers,
+        private OidcDiscovery $discovery,
         private string $appUrl,
         private string $frontendUrl,
         private OidcScopeResolver $oidcScopeResolver,
@@ -77,18 +81,19 @@ class KeycloakAuthController extends AbstractController
     public function login(Request $request): Response
     {
         try {
-            $discovery = $this->getDiscoveryConfig();
+            $main = $this->mainProvider();
+            $discovery = $this->discovery->document($main);
 
             $redirectUri = $this->appUrl.'/api/v1/auth/keycloak/callback';
 
             $supported = $discovery['scopes_supported'] ?? null;
             $resolved = $this->oidcScopeResolver->resolve(
-                $this->oidcScopes,
+                $main->client->scopes,
                 is_array($supported) ? $supported : null,
             );
             if ([] !== $resolved['replaced']) {
                 $this->logger->info('OIDC scope adjusted to match the provider', [
-                    'configured' => $this->oidcScopes,
+                    'configured' => $main->client->scopes,
                     'requested' => $resolved['scopes'],
                     'replaced' => $resolved['replaced'],
                 ]);
@@ -106,7 +111,7 @@ class KeycloakAuthController extends AbstractController
             );
 
             $params = [
-                'client_id' => $this->oidcClientId,
+                'client_id' => $main->client->id,
                 'redirect_uri' => $redirectUri,
                 'response_type' => 'code',
                 'scope' => $resolved['scopes'],
@@ -187,14 +192,14 @@ class KeycloakAuthController extends AbstractController
         }
 
         try {
-            $discovery = $this->getDiscoveryConfig();
+            $main = $this->mainProvider();
 
             // Exchange authorization code for tokens (with PKCE verification)
-            $tokenResponse = $this->httpClient->request('POST', $discovery['token_endpoint'], [
+            $tokenResponse = $this->httpClient->request('POST', $this->discovery->document($main)['token_endpoint'], [
                 'body' => [
                     'code' => $code,
-                    'client_id' => $this->oidcClientId,
-                    'client_secret' => $this->oidcClientSecret,
+                    'client_id' => $main->client->id,
+                    'client_secret' => $main->client->secret(),
                     'redirect_uri' => $this->appUrl.'/api/v1/auth/keycloak/callback',
                     'grant_type' => 'authorization_code',
                     // PKCE verification (RFC 7636)
@@ -334,7 +339,7 @@ class KeycloakAuthController extends AbstractController
         $this->logger->warning('OIDC authorization rejected by the provider', [
             'error' => $oauthError,
             'error_description' => $description,
-            'scopes' => $this->oidcScopes,
+            'scopes' => $this->providers->main()?->client->scopes,
             'error_code' => $failure['code'],
         ]);
 
@@ -346,34 +351,12 @@ class KeycloakAuthController extends AbstractController
         return $this->oauthLoginResponder->error('keycloak', $failure['message'], $native, $extra);
     }
 
-    private function getDiscoveryConfig(): array
+    /**
+     * @throws \RuntimeException when the `OIDC_*` variables configure no provider
+     */
+    private function mainProvider(): OidcProvider
     {
-        $discoveryEndpoint = rtrim($this->oidcDiscoveryUrl, '/').'/.well-known/openid-configuration';
-
-        try {
-            $response = $this->httpClient->request('GET', $discoveryEndpoint);
-            $config = $response->toArray();
-
-            return $config;
-        } catch (\Exception $e) {
-            // Log detailed error information for debugging
-            $errorDetails = [
-                'error' => $e->getMessage(),
-                'exception_class' => get_class($e),
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
-                'code' => $e->getCode(),
-                'discovery_endpoint' => $discoveryEndpoint,
-            ];
-
-            // In debug mode, include full stack trace
-            if ('dev' === $this->appEnv) {
-                $errorDetails['trace'] = $e->getTraceAsString();
-            }
-
-            $this->logger->error('Failed to load Keycloak discovery config', $errorDetails);
-            throw new \Exception('Failed to load OIDC discovery configuration');
-        }
+        return $this->providers->main() ?? throw new \RuntimeException('The OIDC provider is not configured (OIDC_DISCOVERY_URL is empty).');
     }
 
     /**

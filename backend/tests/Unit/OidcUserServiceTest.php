@@ -71,8 +71,7 @@ class OidcUserServiceTest extends TestCase
             OidcAccessPolicyFixture::with(allowUserProvisioning: $allowUserProvisioning),
             $oidcAdminRoles,
             $oidcRoleClaims,
-            $oidcClientId,
-            'https://idp.example/realms/synaplan/.well-known/openid-configuration',
+            \App\Tests\Support\OidcProvidersFixture::main('https://idp.example/realms/synaplan/.well-known/openid-configuration', $oidcClientId),
         );
         $service->setLevelGrants($this->levelGrants($oidcAdminRoles));
 

@@ -17,6 +17,7 @@ use App\Service\Auth\OidcClaimResolver;
 use App\Service\Auth\OidcLoginState;
 use App\Service\Auth\OidcScopeResolver;
 use App\Service\Auth\OidcTokenService;
+use App\Service\Auth\Provider\OidcDiscovery;
 use App\Service\Auth\TokenService;
 use App\Service\Iam\DirectoryGroupSync;
 use App\Service\ModelConfigService;
@@ -77,9 +78,8 @@ trait MainOidcFixture
             $jwt ?? $this->createStub(JwtValidator::class),
             new AuthCookieFactory('test', self::FRONTEND_URL),
             OidcAccessPolicyFixture::open(),
-            self::MAIN_CLIENT_ID,
-            self::MAIN_CLIENT_SECRET,
-            self::MAIN_ISSUER,
+            OidcProvidersFixture::main(self::MAIN_ISSUER, self::MAIN_CLIENT_ID, self::MAIN_CLIENT_SECRET),
+            new OidcDiscovery($http, new NullLogger()),
         );
     }
 
@@ -102,10 +102,8 @@ trait MainOidcFixture
             $this->createStub(OAuthLoginResponder::class),
             $this->createStub(ImpersonationService::class),
             new NullLogger(),
-            self::MAIN_CLIENT_ID,
-            self::MAIN_CLIENT_SECRET,
-            self::MAIN_ISSUER,
-            self::MAIN_SCOPES,
+            OidcProvidersFixture::main(self::MAIN_ISSUER, self::MAIN_CLIENT_ID, self::MAIN_CLIENT_SECRET, '', self::MAIN_SCOPES),
+            new OidcDiscovery($http, new NullLogger()),
             self::APP_URL,
             self::FRONTEND_URL,
             new OidcScopeResolver(),
@@ -139,8 +137,7 @@ trait MainOidcFixture
             OidcAccessPolicyFixture::open(),
             'admin,realm-admin,synaplan-admin,administrator',
             'realm_access.roles,resource_access.{client_id}.roles,groups',
-            self::MAIN_CLIENT_ID,
-            self::MAIN_ISSUER,
+            OidcProvidersFixture::main(self::MAIN_ISSUER, self::MAIN_CLIENT_ID, self::MAIN_CLIENT_SECRET),
         );
         $service->setLevelGrants($this->levelGrants());
 
@@ -156,8 +153,9 @@ trait MainOidcFixture
         return new AuthProvidersController(
             'google-client',
             'github-client',
-            $withMainProvider ? self::MAIN_CLIENT_ID : '',
-            $withMainProvider ? self::MAIN_ISSUER : '',
+            $withMainProvider
+                ? OidcProvidersFixture::main(self::MAIN_ISSUER, self::MAIN_CLIENT_ID, self::MAIN_CLIENT_SECRET)
+                : OidcProvidersFixture::none(),
             'false',
             'apple-client',
             '',

@@ -27,9 +27,8 @@ class OidcTokenServiceTest extends TestCase
             $this->createMock(JwtValidator::class),
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
             OidcAccessPolicyFixture::open(),
-            'test-client-id',
-            'test-client-secret',
-            'https://keycloak.example.com/realms/test'
+            \App\Tests\Support\OidcProvidersFixture::main('https://keycloak.example.com/realms/test', 'test-client-id', 'test-client-secret'),
+            new \App\Service\Auth\Provider\OidcDiscovery($httpClient ?? $this->createMock(HttpClientInterface::class), new \Psr\Log\NullLogger()),
         );
     }
 
@@ -64,10 +63,8 @@ class OidcTokenServiceTest extends TestCase
             $jwtValidator,
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
             OidcAccessPolicyFixture::open(),
-            $oidcClientId,
-            'test-client-secret',
-            'https://keycloak.example.com/realms/test',
-            $oidcBearerAudience,
+            \App\Tests\Support\OidcProvidersFixture::main('https://keycloak.example.com/realms/test', $oidcClientId, 'test-client-secret', $oidcBearerAudience),
+            new \App\Service\Auth\Provider\OidcDiscovery($httpClient, new \Psr\Log\NullLogger()),
         );
 
         return [$service, $jwtValidator];
@@ -234,9 +231,8 @@ class OidcTokenServiceTest extends TestCase
             $this->createMock(JwtValidator::class),
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
             OidcAccessPolicyFixture::open(),
-            'test-client-id',
-            'test-client-secret',
-            'https://keycloak.example.com/realms/test'
+            \App\Tests\Support\OidcProvidersFixture::main('https://keycloak.example.com/realms/test', 'test-client-id', 'test-client-secret'),
+            new \App\Service\Auth\Provider\OidcDiscovery($httpClient, new \Psr\Log\NullLogger()),
         );
 
         $result = $service->revokeOidcTokens('access-token', 'refresh-token', 'keycloak');
@@ -268,9 +264,8 @@ class OidcTokenServiceTest extends TestCase
             $this->createMock(JwtValidator::class),
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
             OidcAccessPolicyFixture::open(),
-            'test-client-id',
-            'test-client-secret',
-            'https://keycloak.example.com/realms/test'
+            \App\Tests\Support\OidcProvidersFixture::main('https://keycloak.example.com/realms/test', 'test-client-id', 'test-client-secret'),
+            new \App\Service\Auth\Provider\OidcDiscovery($httpClient, new \Psr\Log\NullLogger()),
         );
 
         // Should return true (not an error, just unsupported)
@@ -346,9 +341,8 @@ class OidcTokenServiceTest extends TestCase
             $this->createMock(JwtValidator::class),
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
             OidcAccessPolicyFixture::open(),
-            'test-client-id',
-            'test-client-secret',
-            'https://keycloak.example.com/realms/test'
+            \App\Tests\Support\OidcProvidersFixture::main('https://keycloak.example.com/realms/test', 'test-client-id', 'test-client-secret'),
+            new \App\Service\Auth\Provider\OidcDiscovery($httpClient, new \Psr\Log\NullLogger()),
         );
 
         $result = $service->revokeOidcTokens('access-token', null, 'keycloak');
@@ -446,9 +440,8 @@ class OidcTokenServiceTest extends TestCase
             $this->createMock(JwtValidator::class),
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
             OidcAccessPolicyFixture::open(),
-            'test-client-id',
-            'test-client-secret',
-            'https://keycloak.example.com/realms/test'
+            \App\Tests\Support\OidcProvidersFixture::main('https://keycloak.example.com/realms/test', 'test-client-id', 'test-client-secret'),
+            new \App\Service\Auth\Provider\OidcDiscovery($httpClient, new \Psr\Log\NullLogger()),
         );
 
         $logoutUrl = $service->getEndSessionUrl('https://app.example.com', 'keycloak');
@@ -483,9 +476,8 @@ class OidcTokenServiceTest extends TestCase
             $this->createMock(JwtValidator::class),
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
             OidcAccessPolicyFixture::open(),
-            'test-client-id',
-            'test-client-secret',
-            'https://keycloak.example.com/realms/test'
+            \App\Tests\Support\OidcProvidersFixture::main('https://keycloak.example.com/realms/test', 'test-client-id', 'test-client-secret'),
+            new \App\Service\Auth\Provider\OidcDiscovery($httpClient, new \Psr\Log\NullLogger()),
         );
 
         $logoutUrl = $service->getEndSessionUrl('https://app.example.com', 'keycloak');

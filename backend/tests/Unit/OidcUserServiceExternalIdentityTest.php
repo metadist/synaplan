@@ -192,8 +192,7 @@ final class OidcUserServiceExternalIdentityTest extends TestCase
             \App\Tests\Support\OidcAccessPolicyFixture::open(),
             'admin',
             'realm_access.roles',
-            'test-client-id',
-            'https://idp.example/realms/synaplan/.well-known/openid-configuration',
+            \App\Tests\Support\OidcProvidersFixture::main('https://idp.example/realms/synaplan/.well-known/openid-configuration', 'test-client-id'),
         );
         $service->setLevelGrants($this->levelGrants());
 

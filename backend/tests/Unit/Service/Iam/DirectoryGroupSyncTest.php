@@ -38,8 +38,7 @@ final class DirectoryGroupSyncTest extends TestCase
             $this->members,
             $this->audit,
             new NullLogger(),
-            'synaplan',
-            'https://idp.example/realms/synaplan/.well-known/openid-configuration',
+            \App\Tests\Support\OidcProvidersFixture::main('https://idp.example/realms/synaplan/.well-known/openid-configuration', 'synaplan'),
         );
     }
 

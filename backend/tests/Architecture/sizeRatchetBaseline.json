@@ -9,7 +9,7 @@
     },
     "counts": {
         "fileLines": 46,
-        "constructorParams": 63,
+        "constructorParams": 62,
         "methodLines": 114
     },
     "fileLines": {
@@ -72,7 +72,7 @@
         "src/Controller/ChatController.php::ChatController": 17,
         "src/Controller/FileController.php::FileController": 25,
         "src/Controller/GuestChatController.php::GuestChatController": 12,
-        "src/Controller/KeycloakAuthController.php::KeycloakAuthController": 16,
+        "src/Controller/KeycloakAuthController.php::KeycloakAuthController": 14,
         "src/Controller/MessageController.php::MessageController": 14,
         "src/Controller/MessagesGatewayController.php::MessagesGatewayController": 15,
         "src/Controller/OpenAICompatibleController.php::OpenAICompatibleController": 11,
@@ -86,7 +86,6 @@
         "src/MessageHandler/ResumeApprovalCommandHandler.php::ResumeApprovalCommandHandler": 11,
         "src/Service/Agent/AgentCascadeCleanup.php::AgentCascadeCleanup": 11,
         "src/Service/Agent/AgentService.php::AgentService": 11,
-        "src/Service/Auth/OidcTokenService.php::OidcTokenService": 12,
         "src/Service/Chat/ChatDeletionService.php::ChatDeletionService": 12,
         "src/Service/Chat/ConnectedAppProbe.php::ConnectedAppProbe": 20,
         "src/Service/Config/FeatureStatusReporter.php::FeatureStatusReporter": 11,
@@ -100,7 +99,7 @@
         "src/Service/Message/MessageSorter.php::MessageSorter": 18,
         "src/Service/Multitask/Execution/Runner/CodeRunRunner.php::CodeRunRunner": 13,
         "src/Service/Multitask/TaskPlanner.php::TaskPlanner": 17,
-        "src/Service/OidcUserService.php::OidcUserService": 12,
+        "src/Service/OidcUserService.php::OidcUserService": 11,
         "src/Service/Plugin/PluginAgentInstaller.php::PluginAgentInstaller": 12,
         "src/Service/RAG/VectorStorage/DTO/SearchResult.php::SearchResult": 12,
         "src/Service/RAG/VectorStorage/DTO/VectorChunk.php::VectorChunk": 14,
@@ -139,7 +138,7 @@
         "src/Controller/AuthController.php::AuthController::refresh": 102,
         "src/Controller/AuthController.php::AuthController::refreshOidcTokens": 105,
         "src/Controller/FileServeController.php::FileServeController::serve": 146,
-        "src/Controller/KeycloakAuthController.php::KeycloakAuthController::callback": 178,
+        "src/Controller/KeycloakAuthController.php::KeycloakAuthController::callback": 163,
         "src/Controller/MessageController.php::MessageController::sendMessage": 245,
         "src/Controller/MessageController.php::MessageController::uploadFileForChat": 225,
         "src/Controller/MessagesApiController.php::MessagesApiController::streamResponse": 182,

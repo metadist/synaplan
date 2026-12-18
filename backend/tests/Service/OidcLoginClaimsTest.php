@@ -86,9 +86,8 @@ final class OidcLoginClaimsTest extends TestCase
             $jwtValidator,
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
             $policy ?? OidcAccessPolicyFixture::open(),
-            'synaplan-app',
-            'test-client-secret',
-            self::REALM,
+            \App\Tests\Support\OidcProvidersFixture::main(self::REALM, 'synaplan-app', 'test-client-secret'),
+            new \App\Service\Auth\Provider\OidcDiscovery($httpClient, new NullLogger()),
         );
 
         return [$service, $jwtValidator];
