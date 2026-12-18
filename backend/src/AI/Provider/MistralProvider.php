@@ -11,6 +11,7 @@ use App\AI\Interface\SpeechToTextProviderInterface;
 use App\AI\Interface\TextToSpeechProviderInterface;
 use App\AI\Interface\ToolCallingChatProviderInterface;
 use App\AI\Provider\Concerns\ChatCompletionsToolSupport;
+use App\AI\Provider\Mistral\MistralReasoning;
 use App\AI\Stream\OpenAiChatCompletionsDecoder;
 use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\AI\StructuredOutput\StructuredOutputSchema;
@@ -123,7 +124,7 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
 
     public function getDescription(): string
     {
-        return 'Mistral AI — chat (Mistral Medium/Large, including Large 4), transcription (Voxtral Mini Transcribe) and text-to-speech (Voxtral TTS).';
+        return 'Mistral AI — chat (Mistral Medium/Large, Large 4 and Mistral 5 Flash/Nano), transcription (Voxtral Mini Transcribe) and text-to-speech (Voxtral TTS).';
     }
 
     public function getCapabilities(): array
@@ -275,7 +276,10 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
                 ]],
                 'max_tokens' => $options['max_tokens'] ?? self::VISION_MAX_TOKENS,
             ];
-            if ($this->acceptsReasoningEffort($model)) {
+            $lowest = MistralReasoning::lowest($model);
+            if (null !== $lowest) {
+                $body['reasoning_effort'] = $lowest;
+            } elseif ($this->acceptsReasoningEffort($model)) {
                 $body['reasoning_effort'] = 'none';
             }
             $responseArray = $this->postChatCompletion($body);
@@ -695,15 +699,19 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
             'max_tokens' => $options['max_tokens'] ?? ChatProviderInterface::DEFAULT_MAX_COMPLETION_TOKENS,
         ];
 
-        if (isset($options['temperature'])) {
+        $model = is_string($options['model'] ?? null) ? $options['model'] : '';
+        if (isset($options['temperature']) && null === MistralReasoning::levels($model)) {
             $requestOptions['temperature'] = $options['temperature'];
         }
-        $requestOptions += ChatSamplingFields::mistral($options);
+        $requestOptions += MistralReasoning::sampling($model, ChatSamplingFields::mistral($options));
 
-        // Thinking off. Only models that accept the parameter get it —
-        // mistral-large-2512 returns 400 "reasoning_effort is not enabled".
-        $model = is_string($options['model'] ?? null) ? $options['model'] : '';
-        if ($this->acceptsReasoningEffort($model) && array_key_exists('reasoning', $options) && !$options['reasoning']) {
+        // Mistral 5 takes a level from its own list (MistralReasoning). Large 4
+        // only gets thinking off; mistral-large-2512 returns 400
+        // "reasoning_effort is not enabled", so it never gets the parameter.
+        $effort = MistralReasoning::effortFor($model, $options);
+        if (null !== $effort) {
+            $requestOptions['reasoning_effort'] = $effort;
+        } elseif ($this->acceptsReasoningEffort($model) && array_key_exists('reasoning', $options) && !$options['reasoning']) {
             $requestOptions['reasoning_effort'] = 'none';
         }
 

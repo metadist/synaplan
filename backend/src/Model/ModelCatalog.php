@@ -5466,6 +5466,114 @@ class ModelCatalog
                 'cache_read_price_per_1M' => 0.15,
             ],
         ],
+        // Mistral 5 Flash and Nano, Public Preview since 2026-12-17. Pinned ids;
+        // `mistral-5-0-flash` and `mistral-5-0-nano` are aliases of the same
+        // models. Standard tier, read 2026-12-18:
+        // https://docs.mistral.ai/inference/pricing
+        // https://docs.mistral.ai/models/mistral-5-flash
+        // https://docs.mistral.ai/models/mistral-5-nano
+        // Context and capabilities are the live /v1/models entry
+        // (max_context_length 1048576, vision, function calling, reasoning).
+        // Both always think: `reasoning_effort` takes low|high|max only
+        // (MistralReasoning), `none` and `medium` return HTTP 400.
+        [
+            'id' => 475,
+            'service' => 'Mistral',
+            'name' => 'Mistral 5 Flash',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'mistral-5-flash',
+            'priceIn' => 0.21,
+            'inUnit' => 'per1M',
+            'priceOut' => 0.60,
+            'outUnit' => 'per1M',
+            'quality' => 9,
+            'rating' => 3,
+            'json' => [
+                'description' => 'Mistral 5 Flash (Public Preview) - open-weight 422B MoE (24B active) for agentic and coding work. Reasoning, tools and images. 1M context. OpenAI-compatible chat endpoint.',
+                'max_tokens' => 262144,
+                'params' => ['model' => 'mistral-5-flash'],
+                'cache_read_price_per_1M' => 0.025,
+                'meta' => ['family' => 'mistral', 'jurisdiction' => 'EU', 'context_window' => '1048576', 'max_output' => '262144'],
+                'features' => ['vision', 'reasoning', 'tool_use'],
+            ],
+        ],
+        [
+            'id' => 476,
+            'service' => 'Mistral',
+            'name' => 'Mistral 5 Flash (Vision)',
+            'tag' => 'pic2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'mistral-5-flash',
+            'priceIn' => 0.21,
+            'inUnit' => 'per1M',
+            'priceOut' => 0.60,
+            'outUnit' => 'per1M',
+            'quality' => 9,
+            'rating' => 2,
+            'json' => [
+                'description' => 'Mistral 5 Flash vision - describe images and extract text via the chat endpoint. Same model as the chat row.',
+                'prompt' => 'Describe the image in detail. Extract any text you see.',
+                // The model always thinks, also at the lowest level the
+                // vision call sends, so the budget leaves room for the trace.
+                'max_tokens' => 8192,
+                'params' => ['model' => 'mistral-5-flash'],
+                'cache_read_price_per_1M' => 0.025,
+                'features' => ['vision', 'ocr', 'multilingual'],
+                'meta' => ['supports_images' => true],
+            ],
+        ],
+        [
+            'id' => 477,
+            'service' => 'Mistral',
+            'name' => 'Mistral 5 Nano',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'mistral-5-nano',
+            'priceIn' => 0.105,
+            'inUnit' => 'per1M',
+            'priceOut' => 0.30,
+            'outUnit' => 'per1M',
+            'quality' => 8,
+            'rating' => 3,
+            'json' => [
+                'description' => 'Mistral 5 Nano (Public Preview) - open-weight 95B MoE (6.7B active) for fast, low-cost work. Reasoning, tools and images. 1M context. OpenAI-compatible chat endpoint.',
+                'max_tokens' => 262144,
+                'params' => ['model' => 'mistral-5-nano'],
+                'cache_read_price_per_1M' => 0.0125,
+                'meta' => ['family' => 'mistral', 'jurisdiction' => 'EU', 'context_window' => '1048576', 'max_output' => '262144'],
+                'features' => ['vision', 'reasoning', 'tool_use'],
+            ],
+        ],
+        [
+            'id' => 478,
+            'service' => 'Mistral',
+            'name' => 'Mistral 5 Nano (Vision)',
+            'tag' => 'pic2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'mistral-5-nano',
+            'priceIn' => 0.105,
+            'inUnit' => 'per1M',
+            'priceOut' => 0.30,
+            'outUnit' => 'per1M',
+            'quality' => 8,
+            'rating' => 2,
+            'json' => [
+                'description' => 'Mistral 5 Nano vision - describe images and extract text via the chat endpoint. Same model as the chat row.',
+                'prompt' => 'Describe the image in detail. Extract any text you see.',
+                // The model always thinks, also at the lowest level the
+                // vision call sends, so the budget leaves room for the trace.
+                'max_tokens' => 8192,
+                'params' => ['model' => 'mistral-5-nano'],
+                'cache_read_price_per_1M' => 0.0125,
+                'features' => ['vision', 'ocr', 'multilingual'],
+                'meta' => ['supports_images' => true],
+            ],
+        ],
         // ==================== TRUSTEDTOKENS (TNG, Germany) ====================
         // Read 2026-12-09 from https://trustedtokens.eu/api/public/models and
         // https://trustedtokens.eu/models. TrustedTokens publishes EUR per 1M

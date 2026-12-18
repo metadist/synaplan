@@ -807,6 +807,41 @@ class ModelCatalogTest extends TestCase
     }
 
     /**
+     * Mistral 5 Flash and Nano (Public Preview): pinned ids, Standard-tier
+     * prices, 1M context, chat and vision rows on the same model.
+     *
+     * @return iterable<string, array{string, float, float, float}>
+     */
+    public static function mistral5Provider(): iterable
+    {
+        yield 'flash' => ['mistral-5-flash', 0.21, 0.60, 0.025];
+        yield 'nano' => ['mistral-5-nano', 0.105, 0.30, 0.0125];
+    }
+
+    #[DataProvider('mistral5Provider')]
+    public function testMistral5ModelsArePinnedWithPublishedPrices(string $id, float $in, float $out, float $cached): void
+    {
+        $rows = ModelCatalog::find('mistral:'.$id);
+
+        $this->assertCount(2, $rows, "Expected {$id} chat + vision variants");
+        $this->assertSame(['chat', 'pic2text'], array_column($rows, 'tag'));
+
+        foreach ($rows as $row) {
+            $this->assertSame('Mistral', $row['service']);
+            $this->assertSame($id, $row['providerId']);
+            $this->assertSame($id, $row['json']['params']['model'] ?? null);
+            $this->assertEqualsWithDelta($in, (float) $row['priceIn'], 1e-9);
+            $this->assertEqualsWithDelta($out, (float) $row['priceOut'], 1e-9);
+            $this->assertEqualsWithDelta($cached, (float) ($row['json']['cache_read_price_per_1M'] ?? 0.0), 1e-9);
+        }
+
+        $chat = ModelCatalog::find('mistral:'.$id.':chat')[0];
+        $this->assertSame('1048576', $chat['json']['meta']['context_window'] ?? null);
+        $this->assertSame(['vision', 'reasoning', 'tool_use'], $chat['json']['features'] ?? null);
+        $this->assertSame(['mistral', 'EU'], [$chat['json']['meta']['family'] ?? null, $chat['json']['meta']['jurisdiction'] ?? null]);
+    }
+
+    /**
      * GPT-6.3 Astra: $8/$40 per 1M, cached input $0.40/1M, >272k tier
      * (16 / 60, cache 0.80). The API rejects reasoning effort `none`.
      */
@@ -964,6 +999,8 @@ class ModelCatalogTest extends TestCase
             'mistral-medium-3.5' => ['mistral:mistral-medium-latest', 0.15],
             'mistral-large-3' => ['mistral:mistral-large-2512', 0.05],
             'mistral-large-4' => ['mistral:mistral-large-4', 0.07],
+            'mistral-5-flash' => ['mistral:mistral-5-flash', 0.025],
+            'mistral-5-nano' => ['mistral:mistral-5-nano', 0.0125],
             'gemini-3.8-flash' => ['google:gemini-3.8-flash', 0.075],
             'gemini-4-argon' => ['google:gemini-4-argon', 0.20],
             'gemini-4-carbon' => ['google:gemini-4-carbon', 0.10],
