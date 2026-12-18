@@ -346,6 +346,14 @@
             <p class="text-center txt-secondary mb-4">
               {{ $t('admin.users.deleteConfirmDesc', { email: userToDelete?.email }) }}
             </p>
+            <div
+              v-if="userToDelete?.managed"
+              :id="deleteManagedNoticeId"
+              class="alert-warning text-sm mb-4"
+              data-testid="delete-user-managed-notice"
+            >
+              <p class="alert-warning-text">{{ $t('admin.users.managed.deleteNotice') }}</p>
+            </div>
             <label
               class="flex items-start gap-3 p-4 rounded-lg bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-800/30 mb-6 cursor-pointer hover:bg-red-100 dark:hover:bg-red-900/20 transition-colors"
               data-testid="label-delete-confirm"
@@ -353,6 +361,7 @@
               <input
                 v-model="deleteConfirmed"
                 type="checkbox"
+                :aria-describedby="userToDelete?.managed ? deleteManagedNoticeId : undefined"
                 class="mt-1 w-4 h-4 text-red-600 rounded border-red-300 focus:ring-red-500 dark:border-red-700 dark:bg-red-900/30 cursor-pointer"
                 data-testid="checkbox-delete-confirm"
               />
@@ -385,7 +394,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -399,6 +408,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useDateFormat } from '@/composables/useDateFormat'
 import UserLevelGrants from '@/components/people/UserLevelGrants.vue'
 import { useDialog } from '@/composables/useDialog'
+import { useManagedAccountConfirm } from '@/composables/useManagedAccountConfirm'
 import { useNotification } from '@/composables/useNotification'
 import { useEscapeKey } from '@/composables/useEscapeKey'
 import { useLevelName } from '@/composables/useLevelName'
@@ -421,6 +431,7 @@ const { formatDateTime } = useDateFormat()
 const authStore = useAuthStore()
 const { success, error: showError } = useNotification()
 const { confirm } = useDialog()
+const managedAccount = useManagedAccountConfirm()
 const router = useRouter()
 const mailerConfigured = computed(() => isMailerConfigured())
 const showAddUser = ref(false)
@@ -449,6 +460,8 @@ const impersonationDisabled = computed(() => isIamImpersonationDisabled())
 const showDeleteModal = ref(false)
 const userToDelete = ref<AdminUser | null>(null)
 const deleteConfirmed = ref(false)
+// The box names the single sign-on notice, so a screen reader reads it too.
+const deleteManagedNoticeId = useId()
 
 let loadSequence = 0
 
@@ -528,10 +541,14 @@ async function confirmVerify(user: AdminUser): Promise<void> {
   const ok = await confirm({
     title: t('admin.users.markVerified'),
     message: t('admin.users.markVerifiedConfirm', { email: user.email ?? '' }),
+    ...managedAccount.gate(user.managed),
   })
   if (!ok) return
   try {
-    await adminApi.markUserVerified(user.id)
+    const done = await managedAccount.run(user.id, !!user.managed, (confirmId) =>
+      adminApi.markUserVerified(user.id, confirmId)
+    )
+    if (!done) return
     success(t('admin.users.verifiedNow'))
     await loadUsers()
   } catch (err) {
@@ -543,10 +560,14 @@ async function resendVerification(user: AdminUser): Promise<void> {
   const ok = await confirm({
     title: t('admin.users.resendVerification'),
     message: t('admin.users.resendVerificationConfirm', { email: user.email ?? '' }),
+    ...managedAccount.gate(user.managed),
   })
   if (!ok) return
   try {
-    await adminApi.resendUserVerification(user.id)
+    const done = await managedAccount.run(user.id, !!user.managed, (confirmId) =>
+      adminApi.resendUserVerification(user.id, confirmId)
+    )
+    if (!done) return
     success(t('admin.users.resent'))
   } catch (err) {
     showError(err instanceof Error ? err.message : t('admin.users.resendFailed'))
@@ -580,11 +601,18 @@ useEscapeKey(closeDeleteModal, showDeleteModal)
 async function deleteUser() {
   if (!userToDelete.value) return
 
-  const userEmail = userToDelete.value.email
+  const target = userToDelete.value
+  const userEmail = target.email
 
   try {
-    await adminApi.deleteUser(userToDelete.value.id)
-    users.value = users.value.filter((u: AdminUser) => u.id !== userToDelete.value!.id)
+    const done = await managedAccount.run(
+      target.id,
+      !!target.managed,
+      (confirmId) => adminApi.deleteUser(target.id, confirmId),
+      t('admin.users.managed.deleteNotice')
+    )
+    if (!done) return
+    users.value = users.value.filter((u: AdminUser) => u.id !== target.id)
     totalUsers.value--
     closeDeleteModal()
     success(t('admin.users.userDeleted', { email: userEmail }))

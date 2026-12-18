@@ -291,6 +291,14 @@
       "deleteConfirmTitle": "Kullanıcı Silinsin mi?",
       "deleteConfirmDesc": "{email} kullanıcısını silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.",
       "deleteConfirmCheckbox": "Evet, tüm kullanıcı verilerinin silinmesini onaylıyorum (sohbetler, widgetlar, belgeler dahil)",
+      "managed": {
+        "title": "Çoklu oturum açma hesabı değiştirilsin mi?",
+        "message": "Bu hesabı elle değiştirirken dikkatli olun.",
+        "notice": "Bu hesap çoklu oturum açma ile giriş yapıyor. Ad, e-posta, yönetici rolü ve dizin grupları kimlik sağlayıcıdan gelir ve bir sonraki oturum açma bu değişikliğin üzerine yazabilir.",
+        "acknowledge": "Anladım. Yine de değiştir.",
+        "confirm": "Yine de değiştir",
+        "deleteNotice": "Bu hesap çoklu oturum açma ile giriş yapıyor. Burada silmek onu kimlik sağlayıcıdan kaldırmaz ve bir sonraki oturum açma yeni, boş bir hesap oluşturabilir."
+      },
       "userDeleted": "{email} kullanıcısı başarıyla silindi",
       "userDeleteFailed": "Kullanıcı silinemedi",
       "levelUpdated": "Kullanıcı seviyesi {level} olarak güncellendi",
@@ -1398,12 +1406,22 @@
         "tool_executed": "Araç çağrıları",
         "hub_tool_called": "Hub üzerinden çağrılar",
         "egress_allow_added": "Giden hedefe izin verildi",
-        "egress_allow_removed": "Giden hedef kaldırıldı"
+        "egress_allow_removed": "Giden hedef kaldırıldı",
+        "admin_managed_account_change": "Çoklu oturum açmalı hesap değiştirildi"
       },
       "what": "Ne oldu",
       "emptyNote": "Bu kayıt kimin ne yaptığını tutar. Sohbet veya dosya içeriğini açmaz.",
       "someone": "Birisi",
       "anItem": "bir öğe",
+      "managedChange": {
+        "level": "Düzey değiştirildi",
+        "remove_admin_grant": "Yönetici hakkı kaldırıldı",
+        "mark_verified": "Doğrulandı olarak işaretlendi",
+        "resend_verification": "Doğrulama e-postası yeniden gönderildi",
+        "delete": "Silindi",
+        "status": "Hesap durumu değiştirildi"
+      },
+      "managedViaApiKey": "API anahtarıyla.",
       "tool": {
         "empty": "Henüz kayıtlı bir araç çağrısı yok.",
         "emptyAction": "Onayları aç",
@@ -1432,7 +1450,8 @@
         "shareGrant": "{who}, “{resource}” öğesini {subject} ile paylaştı.",
         "shareRevoke": "{who}, “{resource}” paylaşımını {subject} ile durdurdu.",
         "withSubject": "{who}: {action} — {resource}, {subject} ile.",
-        "generic": "{who}: {action} — {resource}."
+        "generic": "{who}: {action} — {resource}.",
+        "managedAccount": "{who}: {change} — {account} (çoklu oturum açma ile giriş yapıyor)."
       },
       "on": "Açık",
       "off": "Kapalı",

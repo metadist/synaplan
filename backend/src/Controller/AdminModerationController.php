@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Attribute\OpenApi\Iam\ConfirmManagedHeader;
+use App\Attribute\OpenApi\Iam\ManagedAccountConflict;
 use App\Entity\ContentReport;
 use App\Entity\User;
+use App\Model\ManagedAccountAction;
 use App\Repository\ContentReportRepository;
 use App\Repository\UserRepository;
+use App\Service\Iam\ManagedAccountGuard;
 use App\Service\Message\ContentModerationService;
 use App\Service\Moderation\ModerationDecisionService;
 use OpenApi\Attributes as OA;
@@ -33,6 +37,7 @@ final class AdminModerationController extends AbstractController
         private readonly ContentReportRepository $reportRepository,
         private readonly UserRepository $userRepository,
         private readonly ModerationDecisionService $decisions,
+        private readonly ManagedAccountGuard $managedAccounts,
     ) {
     }
 
@@ -168,6 +173,8 @@ final class AdminModerationController extends AbstractController
     )]
     #[OA\Response(response: 400, description: 'Invalid status')]
     #[OA\Response(response: 404, description: 'User not found')]
+    #[ManagedAccountConflict]
+    #[ConfirmManagedHeader]
     public function updateUserStatus(int $id, Request $request, #[CurrentUser] ?User $admin): JsonResponse
     {
         $user = $this->userRepository->find($id);
@@ -177,6 +184,9 @@ final class AdminModerationController extends AbstractController
 
         if ($user->getId() === $admin?->getId()) {
             return $this->json(['error' => 'You cannot change your own account status'], Response::HTTP_BAD_REQUEST);
+        }
+        if ($admin instanceof User) {
+            $this->managedAccounts->assertConfirmed($admin, $user, $request, ManagedAccountAction::Status);
         }
 
         $decoded = json_decode($request->getContent(), true);

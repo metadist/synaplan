@@ -136,8 +136,9 @@ final readonly class MessageDigestService
             }
 
             foreach ($proposals as $proposal) {
-                $this->storeDigest($user, $byId[$proposal['message_id']], $proposal['title']);
-                ++$created;
+                if ($this->storeDigest($user, $byId[$proposal['message_id']], $proposal['title'])) {
+                    ++$created;
+                }
             }
         }
 
@@ -371,7 +372,12 @@ PROMPT;
             || str_contains($message, 'Service temporarily unavailable (too many test attempts)');
     }
 
-    private function storeDigest(User $user, Message $message, string $title): void
+    /**
+     * False when the message is gone, before or right after the write: its
+     * chat was deleted while the batch was being digested, and nothing of it
+     * stays stored.
+     */
+    private function storeDigest(User $user, Message $message, string $title): bool
     {
         $digest = new MessageDigest();
         $digest->setUserId($user->getId())
@@ -384,9 +390,42 @@ PROMPT;
             ->setCreated(time());
 
         $storedId = $this->digestRepository->upsert($digest, self::nextDigestId(...));
+        if (null === $storedId) {
+            $this->logger->info('Digest not stored: its message is gone', [
+                'user_id' => $user->getId(),
+                'message_id' => $message->getId(),
+            ]);
+
+            return false;
+        }
         $digest->setId($storedId);
 
-        $this->mirrorToQdrant($user, $digest);
+        if ($this->mirrorToQdrant($user, $digest)) {
+            $this->dropPointOfDeactivatedDigest($user, $storedId);
+        }
+
+        return true;
+    }
+
+    /**
+     * A chat delete that ran while the point was being embedded has already
+     * deactivated the row and deleted the points it knew of. The point that
+     * lands after that would keep the deleted chat's title in Qdrant.
+     */
+    private function dropPointOfDeactivatedDigest(User $user, int $digestId): void
+    {
+        if (null !== $this->digestRepository->findActiveOwnedId($user->getId(), $digestId)) {
+            return;
+        }
+
+        try {
+            $this->qdrantClient->deleteDigests([self::qdrantPointId($user->getId(), $digestId)]);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Failed to delete the point of a digest deactivated meanwhile', [
+                'digest_id' => $digestId,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     /**
