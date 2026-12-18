@@ -427,14 +427,8 @@ import { useMemoriesStore } from '@/stores/userMemories'
 import { useFeedbackStore } from '@/stores/userFeedback'
 import { useIncognitoStore } from '@/stores/incognito'
 import { useResearchStore } from '@/stores/research'
-import { isAgentsEnabled } from '@/composables/useAgentsFeature'
-import {
-  capturePinnedAgentForSend,
-  goToFreshChat,
-  shouldOpenFreshAssistantChat,
-  usePinnedAssistant,
-} from '@/composables/usePinnedAssistant'
-import { newChatOpening, openNewChat } from '@/composables/useNewChatOpening'
+import { usePinnedAssistantThread } from '@/composables/usePinnedAssistantThread'
+import { newChatOpening } from '@/composables/useNewChatOpening'
 import IncognitoToggle from '@/components/IncognitoToggle.vue'
 import { useIncognitoTab } from '@/composables/useIncognitoTab'
 import ModelMixControl from '@/components/chat/ModelMixControl.vue'
@@ -644,29 +638,27 @@ const feedbackStore = useFeedbackStore()
 const incognitoStore = useIncognitoStore()
 const incognitoTab = useIncognitoTab()
 const researchStore = useResearchStore()
+let suppressNextChatHistoryLoad = false
 const {
   agentId: pinnedAgentId,
-  queryAgentId,
   name: pinnedAssistantName,
   starterPrompts: pinnedStarterPrompts,
-} = usePinnedAssistant()
+  threadReady: assistantThreadReady,
+  isBootstrapped: assistantChatBootstrapped,
+  markBootstrapped: markAssistantChatBootstrapped,
+  stop: stopPinnedAssistant,
+  openFreshThreadIfNeeded: openFreshAssistantChatIfNeeded,
+  captureOutgoingAgentId,
+  outgoingAgentId,
+} = usePinnedAssistantThread({
+  skipNext: () => {
+    suppressNextChatHistoryLoad = true
+  },
+  release: () => {
+    suppressNextChatHistoryLoad = false
+  },
+})
 
-function stopPinnedAssistant(): Promise<void> {
-  // A thread that already names the assistant keeps that pin on its messages.
-  // Leave it for an empty chat first, then drop the address pin, so the next
-  // message goes to the default model.
-  return openNewChat(async () => {
-    await chatsStore.findOrCreateEmptyChat()
-    await goToFreshChat(router, route)
-  })
-}
-
-// Start chat (?agentId=) may still be leaving the previous thread. Send stays
-// off until that empty chat is the one on screen, so the first message cannot
-// land in the last conversation.
-const assistantThreadReady = ref(queryAgentId.value == null || !isAgentsEnabled())
-let assistantChatBootstrapped = assistantThreadReady.value
-let suppressNextChatHistoryLoad = false
 let suppressBottomScrollForFocus = false
 let historyLoadedChatId: number | null = null
 // The history load the activeChatId watcher has in flight. The boot path joins
@@ -683,43 +675,6 @@ const messageFocusIdleStops = new Set<() => void>()
 // the view back to the bottom once that focus has already scrolled.
 function bottomScrollYieldsToFocus(focusAtStart: number): boolean {
   return suppressBottomScrollForFocus || messageFocusGeneration !== focusAtStart
-}
-
-async function openFreshAssistantChatIfNeeded(): Promise<void> {
-  if (!queryAgentId.value || !isAgentsEnabled() || !authStore.isAuthenticated) {
-    assistantThreadReady.value = true
-    return
-  }
-  if (!shouldOpenFreshAssistantChat(queryAgentId.value, historyStore.messages)) {
-    assistantThreadReady.value = true
-    return
-  }
-  assistantThreadReady.value = false
-  const previousChatId = chatsStore.activeChatId
-  suppressNextChatHistoryLoad = true
-  try {
-    const chat = await chatsStore.findOrCreateEmptyChat()
-    const chatId = chat?.id ?? chatsStore.activeChatId
-    if (chatId && chatId !== previousChatId) {
-      await historyStore.loadMessages(chatId)
-    }
-  } finally {
-    if (chatsStore.activeChatId === previousChatId) {
-      suppressNextChatHistoryLoad = false
-    }
-    assistantThreadReady.value = true
-  }
-}
-
-function captureOutgoingAgentId(): number | null {
-  return capturePinnedAgentForSend(isAgentsEnabled(), queryAgentId.value, historyStore.messages)
-}
-
-function outgoingAgentId(explicit?: number | null): number | undefined {
-  if (explicit && explicit > 0) {
-    return explicit
-  }
-  return captureOutgoingAgentId() ?? undefined
 }
 
 const promoTips = usePromoTips()
@@ -993,8 +948,7 @@ onMounted(async () => {
     window.addEventListener('open-first-run-setup', handleOpenFirstRunSetupEvent)
     window.addEventListener('open-message-reference', handleOpenMessageReferenceEvent)
     gates.maybeRemindAboutUpgrade()
-    assistantThreadReady.value = true
-    assistantChatBootstrapped = true
+    markAssistantChatBootstrapped()
     return
   }
 
@@ -1078,8 +1032,7 @@ onMounted(async () => {
     }
   } finally {
     if (!isViewUnmounted) {
-      assistantThreadReady.value = true
-      assistantChatBootstrapped = true
+      markAssistantChatBootstrapped()
       chatBootSettled = true
     }
   }
@@ -1282,7 +1235,7 @@ const handleOpenMessageReferenceEvent = (event: Event) => {
 watch(
   () => [route.query.chat, route.query.message] as const,
   () => {
-    if (!assistantChatBootstrapped) return
+    if (!assistantChatBootstrapped()) return
     const target = parseOpenMessageQuery(route.query)
     const chatId = target?.chatId ?? parsePositiveQueryId(route.query.chat)
     if (chatId === null) return
@@ -1575,17 +1528,6 @@ watch(
     }
   }
 )
-
-watch(queryAgentId, async (id) => {
-  if (!assistantChatBootstrapped) {
-    return
-  }
-  if (!id || !authStore.isAuthenticated) {
-    assistantThreadReady.value = true
-    return
-  }
-  await openFreshAssistantChatIfNeeded()
-})
 
 const groupedMessages = computed(() => groupMessagesByDay(historyStore.messages, getDateLabel))
 
