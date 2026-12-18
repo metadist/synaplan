@@ -10,6 +10,7 @@ use App\AI\Provider\OpenAI\OpenAIImageGeneration;
 use App\Tests\Characterization\Support\OpenAIFixtures;
 use OpenAI\Responses\Images\CreateResponse;
 use OpenAI\Testing\Enums\OverrideStrategy;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -161,5 +162,117 @@ final class OpenAIImageGenerationTest extends TestCase
             self::assertNotInstanceOf(NoImageException::class, $e);
             self::assertStringContainsString('HTTP 500', $e->getMessage());
         }
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>, string}>
+     */
+    public static function gptImageSizes(): iterable
+    {
+        yield 'nothing asked' => ['gpt-image-2.5', [], '1024x1024'];
+        yield 'a default size without a ratio is no request' => ['gpt-image-2.5', ['size' => '1024x1024'], '1024x1024'];
+        yield 'auto' => ['gpt-image-2.5', ['size' => 'auto'], 'auto'];
+        yield 'standard portrait' => ['gpt-image-1', ['size' => '1024x1536', 'aspect_ratio' => '2:3'], '1024x1536'];
+        yield 'free size is kept' => ['gpt-image-2.5', ['size' => '2528x3264', 'aspect_ratio' => '79:102'], '2528x3264'];
+        yield 'free size is fitted' => ['gpt-image-2.6-flare', ['size' => '4096x512', 'aspect_ratio' => '8:1'], '2512x848'];
+        yield 'older model takes the nearest standard size' => ['gpt-image-1', ['size' => '880x1184', 'aspect_ratio' => '3:4'], '1024x1536'];
+        yield 'older model, wide' => ['gpt-image-1.5', ['size' => '1360x768', 'aspect_ratio' => '16:9'], '1536x1024'];
+        yield 'a size alone still counts' => ['gpt-image-1', ['size' => '1536x1024'], '1536x1024'];
+        yield 'garbage is the default' => ['gpt-image-2.5', ['size' => 'huge'], '1024x1024'];
+    }
+
+    /**
+     * @param array<string, string> $options
+     */
+    #[DataProvider('gptImageSizes')]
+    public function testGptImageGetsASizeItAccepts(string $model, array $options, string $expected): void
+    {
+        $images = new OpenAIImageGeneration($this->api(curlAnswers: [[(string) json_encode(['data' => [['b64_json' => self::PIXEL]]]), 200, '']]), new NullLogger());
+
+        $images->generateImage('A bike', ['model' => $model] + $options);
+
+        self::assertSame($expected, $this->curlRequests[0]['body']['size']);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, string}>
+     */
+    public static function dalleSizes(): iterable
+    {
+        yield 'nothing asked' => [[], '1024x1024'];
+        yield 'auto is not a size it knows' => [['size' => 'auto'], '1024x1024'];
+        yield 'portrait' => [['size' => '880x1184', 'aspect_ratio' => '3:4'], '1024x1792'];
+        yield 'landscape' => [['size' => '1536x1024', 'aspect_ratio' => '3:2'], '1792x1024'];
+    }
+
+    /**
+     * @param array<string, string> $options
+     */
+    #[DataProvider('dalleSizes')]
+    public function testDallE3GetsOneOfItsThreeSizes(array $options, string $expected): void
+    {
+        $images = new OpenAIImageGeneration($this->api([OpenAIFixtures::json(CreateResponse::fake(['data' => [['url' => 'https://example.test/a.png', 'revised_prompt' => 'A bike', 'b64_json' => null]]], null, OverrideStrategy::Replace)->toArray())]), new NullLogger());
+
+        $images->generateImage('A bike', $options);
+
+        self::assertSame($expected, $this->sdk->requests()[0]['body']['size']);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function olderDalleSizes(): iterable
+    {
+        yield 'a size is kept' => [['size' => '512x512'], '512x512'];
+        yield 'text that is not a size' => [['size' => 'huge'], '1024x1024'];
+        yield 'a size with text after it' => [['size' => "512x512\n&n=9"], '1024x1024'];
+        yield 'not a string' => [['size' => ['512x512']], '1024x1024'];
+        yield 'auto' => [['size' => 'auto'], '1024x1024'];
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('olderDalleSizes')]
+    public function testAnOlderDallEModelNeverGetsTextThatIsNotASize(array $options, string $expected): void
+    {
+        $images = new OpenAIImageGeneration($this->api([OpenAIFixtures::json(CreateResponse::fake(['data' => [['url' => 'https://example.test/a.png', 'revised_prompt' => 'A bike', 'b64_json' => null]]], null, OverrideStrategy::Replace)->toArray())]), new NullLogger());
+
+        $images->generateImage('A bike', ['model' => 'dall-e-2'] + $options);
+
+        self::assertSame($expected, $this->sdk->requests()[0]['body']['size']);
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>, ?string}>
+     */
+    public static function editSizes(): iterable
+    {
+        yield 'nothing asked keeps the photo\'s orientation' => ['gpt-image-2.5-flare', [], null];
+        yield 'the default size without a ratio is no request' => ['gpt-image-2.5-flare', ['size' => '1024x1024'], null];
+        yield 'auto is the model\'s choice already' => ['gpt-image-2.5-flare', ['size' => 'auto'], null];
+        yield 'a ratio on a model with free sizes' => ['gpt-image-2.5-flare', ['size' => '880x1184', 'aspect_ratio' => '3:4'], '880x1184'];
+        yield 'a ratio on a model with fixed sizes' => ['gpt-image-1', ['size' => '880x1184', 'aspect_ratio' => '3:4'], '1024x1536'];
+        yield 'square' => ['gpt-image-1.5', ['size' => '1024x1024', 'aspect_ratio' => '1:1'], '1024x1024'];
+        yield 'a ratio that is not one' => ['gpt-image-2.5-flare', ['size' => '1024x1024', 'aspect_ratio' => 'wide'], null];
+    }
+
+    /**
+     * @param array<string, string> $options
+     */
+    #[DataProvider('editSizes')]
+    public function testAnEditGetsTheShapeThatWasAskedFor(string $model, array $options, ?string $expected): void
+    {
+        $photo = sys_get_temp_dir().'/openai-image-'.bin2hex(random_bytes(4)).'.png';
+        file_put_contents($photo, base64_decode(self::PIXEL));
+        $images = new OpenAIImageGeneration($this->api(httpResponses: [new MockResponse((string) json_encode(['output' => [['type' => 'image_generation_call', 'result' => self::PIXEL]]]))]), new NullLogger());
+
+        try {
+            $images->generateImage('Make it upright', ['model' => $model, 'images' => [$photo]] + $options);
+        } finally {
+            unlink($photo);
+        }
+
+        self::assertSame($expected, $this->http->requests()[0]['body']['tools'][0]['size'] ?? null);
     }
 }

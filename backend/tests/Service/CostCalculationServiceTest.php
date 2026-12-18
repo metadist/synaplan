@@ -309,6 +309,47 @@ class CostCalculationServiceTest extends TestCase
         $this->assertSame('0.016000', $result->totalCost);
     }
 
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function unpricedSizes(): iterable
+    {
+        yield 'smaller than the priced portrait' => ['880x1184', '0.063000'];
+        yield 'smaller than the priced square' => ['512x512', '0.042000'];
+        yield 'four times the square' => ['2048x2048', '0.168000'];
+        yield 'a letter page' => ['2528x3264', '0.330504'];
+        yield 'twice the landscape' => ['3072x1024', '0.126000'];
+        yield 'not a size' => ['auto', '0.042000'];
+    }
+
+    /**
+     * A size without a price of its own costs the priced size of its shape,
+     * times its pixel count: more pixels are never billed as fewer.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('unpricedSizes')]
+    public function testAnUnpricedImageSizeIsBilledByItsShapeAndPixelCount(string $size, string $expected): void
+    {
+        $model = $this->createModelMock(15, 'OpenAI', 0.0, 0.042, 'perImage', 'perImage', $this->gptImageJson());
+        $this->modelRepository->expects(self::any())->method('find')->with(15)->willReturn($model);
+        $this->priceHistoryRepository->method('findPriceAtTimestamp')->willReturn(null);
+
+        $result = $this->service->calculateMediaCost(15, 0, 1.0, null, null, 'medium', $size);
+
+        $this->assertSame($expected, $result->totalCost);
+    }
+
+    public function testAShapeTheTableDoesNotPriceIsBilledFromTheDefaultSizeByItsPixelCount(): void
+    {
+        $json = $this->gptImageJson();
+        $json['quality_prices'] = ['medium' => ['1024x1024' => 0.042]];
+        $model = $this->createModelMock(16, 'OpenAI', 0.0, 0.042, 'perImage', 'perImage', $json);
+        $this->modelRepository->expects(self::any())->method('find')->with(16)->willReturn($model);
+        $this->priceHistoryRepository->method('findPriceAtTimestamp')->willReturn(null);
+
+        $this->assertSame('0.252000', $this->service->calculateMediaCost(16, 0, 1.0, null, null, 'medium', '2048x3072')->totalCost);
+        $this->assertSame('0.042000', $this->service->calculateMediaCost(16, 0, 1.0, null, null, 'medium', '880x1184')->totalCost);
+    }
+
     public function testCalculateMediaCostImageStandardAliasMapsToMedium(): void
     {
         // The app's legacy 'standard' quality must map to the medium tier,

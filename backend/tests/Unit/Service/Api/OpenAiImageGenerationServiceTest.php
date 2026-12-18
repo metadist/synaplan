@@ -15,6 +15,7 @@ use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\Usage\RecordedUsage;
 use App\Tests\Support\OpenAiGatewayDoubles;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -24,9 +25,14 @@ final class OpenAiImageGenerationServiceTest extends TestCase
 {
     use OpenAiGatewayDoubles;
 
+    /** A PNG that is 3 pixels wide and 2 high. */
+    private const PNG_3X2 = 'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAC0lEQVQImWNgwAQAABQAAWX1h1kAAAAASUVORK5CYII=';
+
     /** @var list<array{0: string, 1: array<string, mixed>}> */
     private array $recorded = [];
     private int $limitChecks = 0;
+    /** @var array<string, mixed> The options of the last provider call */
+    private array $options = [];
 
     /**
      * @param list<array<string, mixed>> $images
@@ -39,7 +45,11 @@ final class OpenAiImageGenerationServiceTest extends TestCase
         $models->method('findActiveByTagAndIdentity')->willReturn($model);
 
         $facade = $this->createStub(AiFacade::class);
-        $facade->method('generateImage')->willReturn(['images' => $images, 'provider' => 'test', 'model' => 'img-1', 'image_count' => \count($images)]);
+        $facade->method('generateImage')->willReturnCallback(function (string $prompt, ?int $userId, array $options) use ($images): array {
+            $this->options = $options;
+
+            return ['images' => $images, 'provider' => 'test', 'model' => 'img-1', 'image_count' => \count($images)];
+        });
 
         $rateLimit = $this->createStub(RateLimitService::class);
         $rateLimit->method('checkLimit')->willReturnCallback(function (): array {
@@ -140,5 +150,58 @@ final class OpenAiImageGenerationServiceTest extends TestCase
 
         $this->service([['url' => 'https://cdn.example/a.png']])->create($this->user(), $this->request([]), false);
         self::assertSame(1, $this->limitChecks);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function bodiesWhoseSizeTheModelDidNotRender(): iterable
+    {
+        yield 'a size larger than the model renders' => [['size' => '2048x2048']];
+        yield 'auto, where the model picks the shape' => [['size' => 'auto']];
+        yield 'no size' => [[]];
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    #[DataProvider('bodiesWhoseSizeTheModelDidNotRender')]
+    public function testAnImageWhoseBytesCameBackIsBilledByTheSizeItWasRendered(array $body): void
+    {
+        $this->service([['b64_json' => self::PNG_3X2], ['b64_json' => self::PNG_3X2]])->create($this->user(), $this->request($body + ['n' => 2]), false);
+
+        self::assertSame('3x2', $this->recorded[0][1]['media_usage']['size']);
+        self::assertSame(2.0, $this->recorded[0][1]['media_usage']['images']);
+    }
+
+    public function testADataUrlIsMeasuredToo(): void
+    {
+        $this->service([['url' => 'data:image/png;base64,'.self::PNG_3X2]])->create($this->user(), $this->request(['size' => '1024x1536']), false);
+
+        self::assertSame('3x2', $this->recorded[0][1]['media_usage']['size']);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string, ?string}>
+     */
+    public static function requestedSizes(): iterable
+    {
+        yield 'none is the square default and no request for a shape' => [[], '1024x1024', null];
+        yield 'a size goes on with its ratio' => [['size' => '1024x1536'], '1024x1536', '2:3'];
+        yield 'an odd size keeps its ratio' => [['size' => '2528x3264'], '2528x3264', '79:102'];
+        yield 'auto stays auto' => [['size' => 'auto'], 'auto', null];
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    #[DataProvider('requestedSizes')]
+    public function testTheSizeOfTheRequestReachesTheProviderInTheFormEveryProviderReads(array $body, string $size, ?string $ratio): void
+    {
+        $this->service([['url' => 'data:image/png;base64,QUJD']])->create($this->user(), $this->request($body), false);
+
+        self::assertSame($size, $this->options['size']);
+        self::assertSame($ratio, $this->options['aspect_ratio'] ?? null);
+        self::assertSame('auto' === $size ? '1024x1024' : $size, $this->recorded[0][1]['media_usage']['size']);
     }
 }
