@@ -101,7 +101,7 @@
           <ChatMessageList
             :groups="groupedMessages"
             :live-rows="liveStageRows"
-            :approvals="approvalsByMessage"
+            :approvals="chatApprovals.byMessage"
             :run-chat-id="runChatId"
             :processing-status="processingStatus"
             :processing-metadata="processingMetadata"
@@ -122,15 +122,15 @@
             @ask-user="answerAskUser"
             @cancel-task="handleTaskCancel"
             @false-positive="answerFeedback.openFor"
-            @report="openReportModal"
+            @report="messageReport.openFor"
             @click-memory="handleClickMemory"
             @continue="handleContinueResponse"
             @look-deeper="handleLookDeeper"
             @media-job-update="onMediaJobUpdate"
             @media-job-completed="handleMediaJobCompleted"
-            @approval-approved="onChatApprovalApproved"
-            @approval-rejected="onChatApprovalRejected"
-            @approval-always-allow="onChatApprovalAlwaysAllow"
+            @approval-approved="chatApprovals.approve"
+            @approval-rejected="chatApprovals.reject"
+            @approval-always-allow="chatApprovals.alwaysAllow"
           />
         </div>
       </div>
@@ -350,11 +350,11 @@
     />
 
     <ReportContentModal
-      :is-open="reportModalOpen"
-      :is-submitting="reportSubmitting"
+      :is-open="messageReport.open"
+      :is-submitting="messageReport.submitting"
       :kind="sharedConversationAccess ? 'shared_content' : 'ai_output'"
-      @close="closeReportModal"
-      @submit="submitReport"
+      @close="messageReport.close"
+      @submit="messageReport.submit"
     />
 
     <ContradictionModal
@@ -446,13 +446,13 @@ import { useAuthStore } from '@/stores/auth'
 import { useMediaJobsStore } from '@/stores/mediaJobs'
 import ChatMessageList from '@/components/chat/ChatMessageList.vue'
 import { useApprovalsStore } from '@/stores/approvals'
-import { placeApprovals } from '@/utils/approvalPlacement'
-import { useRealtimeStore } from '@/stores/realtime'
 import { useChatRunView } from '@/composables/useChatRunView'
 import ConversationFilesBar from '@/components/chat/ConversationFilesBar.vue'
 import { useConversationFiles } from '@/composables/useConversationFiles'
 import { useConversationFilePreview } from '@/composables/useConversationFilePreview'
 import { isApprovalsEnabled } from '@/composables/useApprovalsFeature'
+import { useChatApprovals } from '@/composables/useChatApprovals'
+import { useMessageReport } from '@/composables/useMessageReport'
 import { useGuestStore } from '@/stores/guest'
 import { useConfigStore } from '@/stores/config'
 import { useUsageTaximeterStore } from '@/stores/usageTaximeter'
@@ -515,11 +515,6 @@ import type { UserMemory } from '@/services/api/userMemoriesApi'
 import MemoryToast from '@/components/MemoryToast.vue'
 import FalsePositiveModal from '@/components/feedback/FalsePositiveModal.vue'
 import ReportContentModal from '@/components/feedback/ReportContentModal.vue'
-import {
-  reportErrorKey,
-  submitContentReport,
-  type ReportReason,
-} from '@/services/api/moderationApi'
 import ContradictionModal from '@/components/feedback/ContradictionModal.vue'
 import { useAnswerFeedback } from '@/composables/useAnswerFeedback'
 import { stopSessionAudio, useStreamSession } from '@/composables/useStreamSession'
@@ -689,120 +684,9 @@ const aiConfigStore = useAiConfigStore()
 const authStore = useAuthStore()
 const mediaJobsStore = useMediaJobsStore()
 const approvalsStore = useApprovalsStore()
-const realtimeStore = useRealtimeStore()
 const guestStore = useGuestStore()
 
-const chatPendingApprovals = computed(() =>
-  approvalsStore.pending.filter(
-    (row) => row.requestedBy.kind === 'chat' && row.requestedBy.chatId === chatsStore.activeChatId
-  )
-)
-
-/** Each pending approval of this chat, keyed by the answer bubble it sits in. */
-const approvalsByMessage = computed(() =>
-  placeApprovals(historyStore.messages, chatPendingApprovals.value)
-)
-
-async function onChatApprovalApproved(id: number): Promise<void> {
-  try {
-    await approvalsStore.approve(id)
-    showSuccessToast(t('approvals.approvedToast'))
-    void settleChatApproval(id)
-  } catch {
-    showErrorToast(t('approvals.decideFailed'))
-  }
-}
-
-async function onChatApprovalRejected(id: number, reason: string): Promise<void> {
-  try {
-    await approvalsStore.reject(id, reason)
-    showSuccessToast(t('approvals.rejectedToast'))
-    void settleChatApproval(id)
-  } catch {
-    showErrorToast(t('approvals.decideFailed'))
-  }
-}
-
-async function onChatApprovalAlwaysAllow(id: number): Promise<void> {
-  try {
-    await approvalsStore.approve(id, true)
-    showSuccessToast(t('approvals.approvedToast'))
-    void settleChatApproval(id)
-  } catch {
-    showErrorToast(t('approvals.decideFailed'))
-  }
-}
-
-/**
- * Q1: the decided approval continues this thread. Only a healthy socket can be
- * trusted to deliver the `approval.chat_continued` event: while realtime is
- * connecting, reconnecting, or never connected, the event may be missed, so
- * fall back to waiting for the worker outcome, then reload once — the reload
- * is cheap and idempotent either way.
- */
-async function settleChatApproval(id: number): Promise<void> {
-  if (isViewUnmounted) {
-    return
-  }
-  if (realtimeStore.state === 'connected') {
-    return // the approval.chat_continued event reloads the thread
-  }
-  const chatId = chatsStore.activeChatId
-  if (chatId == null) {
-    return
-  }
-  await approvalsStore.waitForOutcome(id)
-  if (isViewUnmounted) {
-    return
-  }
-  await historyStore.loadMessages(chatId)
-}
-
-// Q1: a decided chat approval appends a follow-up message to the thread —
-// from this card or from the Approvals inbox (J-TL-2). Reload the open chat
-// when its thread continued elsewhere.
-const stopContinuationListen = approvalsStore.onChatContinued((continuation) => {
-  if (isViewUnmounted) {
-    return
-  }
-  if (continuation.chatId !== chatsStore.activeChatId) {
-    return
-  }
-  void historyStore.loadMessages(continuation.chatId)
-})
-
-function ingestApprovalRequired(data: StreamUpdatePayload): void {
-  if (!isApprovalsEnabled()) {
-    return
-  }
-  if (data.status !== 'task_update' || data.metadata?.state !== 'waiting_approval') {
-    return
-  }
-  const approvalId = data.metadata.approval_id
-  if (typeof approvalId !== 'number' || approvalId < 1) {
-    return
-  }
-  const rawClass = data.metadata.side_effect
-  const sideEffect =
-    rawClass === 'read' || rawClass === 'write' || rawClass === 'destructive' ? rawClass : 'read'
-  approvalsStore.addFromStream({
-    id: approvalId,
-    tool: typeof data.metadata.tool === 'string' ? data.metadata.tool : '',
-    preview: typeof data.metadata.preview === 'string' ? data.metadata.preview : '',
-    status: 'pending',
-    expiresAt: typeof data.metadata.expires_at === 'number' ? data.metadata.expires_at : 0,
-    created: Math.floor(Date.now() / 1000),
-    requestedBy: {
-      kind: 'chat',
-      chatId: chatsStore.activeChatId,
-      messageId: data.messageId ?? null,
-    },
-    sideEffect,
-    canAlwaysAllow: sideEffect === 'write',
-    canDecide: true,
-  })
-  void approvalsStore.load('pending')
-}
+const chatApprovals = reactive(useChatApprovals())
 const configStore = useConfigStore()
 const usageTaximeterStore = useUsageTaximeterStore()
 const memoriesStore = useMemoriesStore()
@@ -1256,9 +1140,7 @@ const { memoryToastVisible, memoryToastMessage, scheduleMemoryPoll } =
 
 // Report an answer: feedback on the AI in your own chat, a report against
 // the content in a chat someone shared with you. The server decides which.
-const reportModalOpen = ref(false)
-const reportSubmitting = ref(false)
-const reportMessageId = ref<number | null>(null)
+const messageReport = reactive(useMessageReport())
 
 const answerFeedback = reactive(useAnswerFeedback(() => historyStore.messages))
 
@@ -1785,7 +1667,6 @@ async function resumeActiveRunIfAny() {
 onBeforeUnmount(() => {
   isViewUnmounted = true
   mediaJobsStore.unsubscribe()
-  stopContinuationListen()
   handleNavigateAway()
   // Leaving the chat surface ends an incognito session: the transcript is
   // discarded and the session's ephemeral files are deleted (best effort —
@@ -2411,7 +2292,7 @@ const { streamAIResponse } = useChatStreamTurn(
     noteRunStarted,
     noteRunTerminal,
     renderContent: renderStreamingContent,
-    ingestApprovalRequired,
+    ingestApprovalRequired: chatApprovals.ingestRequired,
     scrollToBottom,
     offerGuestSignup: () => {
       // Without a purchase channel the upgrade sheet is not eligible.
@@ -2719,43 +2600,6 @@ function handleMemoryToastClose(toastId: number) {
   const index = activeMemoryToasts.value.findIndex((m) => m.toastId === toastId)
   if (index !== -1) {
     activeMemoryToasts.value.splice(index, 1)
-  }
-}
-
-function openReportModal(messageId: number) {
-  reportMessageId.value = messageId
-  reportModalOpen.value = true
-}
-
-function closeReportModal() {
-  reportModalOpen.value = false
-  reportMessageId.value = null
-}
-
-async function submitReport(data: { reason: ReportReason; details: string }) {
-  if (reportMessageId.value === null) {
-    return
-  }
-  reportSubmitting.value = true
-  try {
-    const result = await submitContentReport({
-      contentType: 'message',
-      contentId: reportMessageId.value,
-      reason: data.reason,
-      details: data.details || null,
-    })
-    closeReportModal()
-    showSuccessToast(
-      t(
-        result.kind === 'shared_content'
-          ? 'moderation.report.shared.success'
-          : 'moderation.report.ai.success'
-      )
-    )
-  } catch (err: unknown) {
-    showErrorToast(t(reportErrorKey(err)))
-  } finally {
-    reportSubmitting.value = false
   }
 }
 </script>
