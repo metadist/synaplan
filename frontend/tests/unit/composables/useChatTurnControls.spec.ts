@@ -157,6 +157,30 @@ describe('continueResponse', () => {
     expect(continuationText(message)).toBe('<think>hmm</think>\nHello')
   })
 
+  it('does nothing in a chat the person may only read', () => {
+    canRewrite = false
+    useChatsStore().activeChatId = 3
+    useAuthStore().user = { id: 9 } as never
+    const message = { id: 'm', backendMessageId: 44, truncated: true, parts: [] }
+    setup().continueResponse(message as unknown as Message)
+    expect(streamMessage).not.toHaveBeenCalled()
+    expect(message.truncated).toBe(true)
+  })
+
+  it('leaves a running turn and its Stop alone', () => {
+    useChatsStore().activeChatId = 3
+    useAuthStore().user = { id: 9 } as never
+    const running = { id: 'r', role: 'assistant', parts: [], isStreaming: true }
+    const cut = { id: 'm', role: 'assistant', backendMessageId: 44, truncated: true, parts: [] }
+    useHistoryStore().messages = [cut, running] as unknown as Message[]
+    const stopRunning = vi.fn()
+    session.stopStreaming = stopRunning
+    setup().continueResponse(cut as unknown as Message)
+    expect(streamMessage).not.toHaveBeenCalled()
+    expect(cut.truncated).toBe(true)
+    expect(session.stopStreaming).toBe(stopRunning)
+  })
+
   it('does nothing for a message that is not saved yet', () => {
     useChatsStore().activeChatId = 3
     useAuthStore().user = { id: 9 } as never

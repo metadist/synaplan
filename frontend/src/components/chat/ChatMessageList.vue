@@ -72,7 +72,7 @@
         :status="message.status"
         :error-type="message.errorType"
         :error-data="message.errorData"
-        :truncated="message.truncated"
+        :truncated="message.truncated && !busy"
         :task-plan="message.taskPlan"
         :schedule-source="userTextBefore(historyStore.messages, message.id)"
         :media-job="message.mediaJob"

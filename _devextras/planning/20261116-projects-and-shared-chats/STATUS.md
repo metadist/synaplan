@@ -4556,3 +4556,8 @@ The flag migration that turns projects and mails as files on is #3778.
   Found while walking, not changed here: after a reload a continued
   answer shows the hidden "Continue your previous response." request as a
   user bubble, because that row ends as `complete`, not `hidden`.
+  Review fix: Continue no longer starts while another turn runs (the
+  second stream took over the running turn's Stop, so that turn could no
+  longer be stopped), the button is hidden while a turn runs, and the
+  composable refuses Continue in a chat the person may only read, like
+  Stop and the per-card Stop.

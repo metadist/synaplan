@@ -93,9 +93,14 @@ async function cancelTask(ctx: Ctx, nodeId: string): Promise<void> {
   if (!remaining || remaining.length === 0) endTurnLocally(ctx.session, stopContext(ctx))
 }
 
-/** "Continue" under a cut-off answer: stream the rest into the same bubble. */
+/**
+ * "Continue" under a cut-off answer: stream the rest into the same bubble.
+ * A reader of a shared chat may not write into it, and a turn that is still
+ * running keeps the session: a second stream would take over its Stop.
+ */
 function continueResponse(ctx: Ctx, message: Message): void {
-  if (!message.backendMessageId) return
+  if (!ctx.canRewrite() || !message.backendMessageId) return
+  if (ctx.history.messages.some((m) => m.isStreaming)) return
   const chatId = ctx.chats.activeChatId
   const userId = ctx.auth.user?.id
   if (!chatId || !userId) return
