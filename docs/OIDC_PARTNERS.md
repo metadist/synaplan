@@ -97,8 +97,8 @@ OIDC_PARTNER_NORTH_SCHOOL_CLIENT_SECRET=change-me
   later one is refused.
 - A partner whose issuer is the main provider's or another partner's is
   skipped (`OIDC partner skipped: its issuer belongs to another provider`).
-  Issuers are compared without case, because the database keys that hold
-  them ignore case.
+  Issuers are compared without case and without accents (`é` as `e`, `ß`
+  as `ss`), because the database keys that hold them ignore both.
   The account is the issuer plus the subject, so two providers never share
   an issuer. When the main provider's discovery document names the
   partner's issuer, the partner is refused at its first sign-in
@@ -143,7 +143,9 @@ These rules are fixed. No variable changes them.
   with the source `oidc:<issuer>`. Nothing else finds an account: no match
   by email, none by user name. A subject that differs from a linked one only
   in case is another person and is refused, and so is a subject longer than
-  191 characters.
+  191 characters. A main-provider sign-in whose issuer and subject the
+  database key matches to a partner's account is refused too, and the
+  partner's link stays where it is.
 - **A taken email refuses the sign-in.** When the token's email already
   belongs to any account (local, social, the main provider's, another
   partner's), the sign-in is refused. Nothing is created and the existing
@@ -155,7 +157,10 @@ These rules are fixed. No variable changes them.
 - **Verified only when the partner says so.** The address counts as
   verified only when `email_verified` is `true`. Without a usable email, or
   with `email_verified` `false`, the account gets the placeholder
-  `p-<slug>-<16 hex digits>@oidc.invalid`.
+  `p-<slug>-<16 hex digits>@oidc.invalid`. An address stored unverified
+  (the partner sent no `email_verified`) becomes verified at a later sign-in
+  that sends the same address with `email_verified` `true`. Nothing takes a
+  verification back.
 - **New accounts.** A new account needs `provisioning` and a sign-up that is
   not paused (`SIGNUP_PAUSED`). An existing account signs in either way.
   `REGISTRATION_ENABLED` does not apply, as for the main provider.
@@ -191,7 +196,11 @@ These rules are fixed. No variable changes them.
   document cannot be read, the request does not get through, or it answers
   with a 5xx, 408 or 429, the refresh answers `503` with the code
   `OIDC_PROVIDER_UNAVAILABLE` and changes nothing; the web client tries
-  again. Only the partner's refusal of the refresh token ends the session.
+  again. The same holds when the refresh worked but the partner's signing
+  keys cannot be read for the new token: the answer is `503`, and it keeps
+  the tokens the partner returned, since the partner may have spent the old
+  refresh token. Only the partner's refusal of the refresh token ends the
+  session.
 - Without a refresh token from the partner, the web session runs on
   Synaplan's own tokens: a sign-out or a deletion at the partner does not
   end it. Turning the partner off does.
@@ -240,12 +249,20 @@ refuses a new one.
   `authorization_response_iss_parameter_supported`. The code never reaches
   the partner's token endpoint.
 - The partner's discovery document names the addresses Synaplan calls and
-  sends browsers to. Each must be an `https` address (`http` only when the
-  issuer is `http`), on the issuer's own host or on a public one. An address
-  with another scheme, credentials, or a private, loopback or reserved
-  target refuses the partner (`OIDC partner refused: its discovery document
-names an address it may not use`, with the field). Requests to a partner
-  follow no redirects.
+  sends browsers to. It must name the authorization, token and key
+  (`jwks_uri`) addresses. Each must be an `https` address (`http` only when
+  the issuer is `http`), on the issuer's own host or on a public one. An
+  address with another scheme, credentials, or a private, loopback or
+  reserved target refuses the partner (`OIDC partner refused: its discovery
+document names an address it may not use`, with the field). Requests to a
+  partner follow no redirects, the key download included. A request to
+  another host than the issuer's goes to the public address checked just
+  before it, so a DNS answer cannot move it into the network; a host that
+  now resolves to a private address is refused (`OIDC partner request
+refused: its address no longer reaches a public host`).
+- A failed partner sign-in sends the callback page `error_code=oidc_auth_failed`,
+  which it shows in the person's language. The main provider's answer is
+  unchanged.
 - Register exact redirect URIs, no wildcards, at every partner and at the
   main provider. A wildcard such as `{APP_URL}/*` lets one provider answer
   on another provider's callback.
@@ -331,23 +348,24 @@ env:
 
 ## Troubleshooting
 
-| What you see                                                                               | What to do                                                                                                                                                                                                                                                     |
-| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OIDC partner entry refused` in the log                                                    | The `reason` names the rule. Fix the entry and restart. `OIDC_PARTNER_<SLUG>_CLIENT_SECRET is empty` means the backend does not see the secret.                                                                                                                |
-| `OIDC_PARTNER_ISSUERS is not valid JSON` or `must be a JSON list of objects`               | Put the JSON in single quotes in the env file, and use a list `[…]` even for one partner.                                                                                                                                                                      |
-| `OIDC discovery document names another issuer`                                             | The line shows `expected` and `named`. Copy `named` into `issuer` exactly, trailing slash included.                                                                                                                                                            |
-| `Failed to load OIDC discovery config`                                                     | The backend cannot reach the discovery address. When a main provider is set, a partner sign-in also reads the main provider's discovery document, so that one must be reachable too.                                                                           |
-| `Outbound traffic to <host> is not allowed.`                                               | The outbound traffic guard is in `enforce` mode and does not know the partner's host. Add the host of the partner's issuer (and of its token and key addresses, where they differ) to `EGRESS.ALLOW` (`CONFIG_EGRESS_ALLOW`); see [EGRESS.md](EGRESS.md).      |
-| `OIDC partner refused: its discovery document names an address it may not use`             | The `field` names the address. The partner's document must name `https` addresses on its issuer's host or on a public host. Ask the partner to fix its configuration; no setting here allows it.                                                               |
-| The refresh answers `503` with `OIDC_PROVIDER_UNAVAILABLE`                                 | The partner gave no answer (`OIDC refresh postponed: the provider gave no answer` in the log). Nobody is signed out. Check that the backend reaches the partner's discovery address and token endpoint; the sessions continue when it does.                    |
-| A person who signed out at the partner is still signed in to Synaplan                      | The entry asks for `offline_access`, and the partner's offline token outlives the sign-out. Remove `offline_access` from `scopes` where the partner allows it (Keycloak does), and restart. See "Sessions".                                                    |
-| `OIDC callback refused: the authorization response names another issuer`                   | The answer came from another issuer than the partner's, or without the `iss` the partner's document promises. Check that the login link and the partner's discovery document belong to the same issuer, and that no other provider redirects to this callback. |
-| `OIDC partner sign-in refused: the access token is not a JWT`                              | The partner's client hands out opaque access tokens. Switch it to JWT access tokens.                                                                                                                                                                           |
-| `JWT audience mismatch` or `JWT missing aud claim`                                         | The token's `aud` lacks the client id. Add the audience mapper at the partner, or set `audience`.                                                                                                                                                              |
-| The callback page says the sign-in could not be finished here (`error_code=login_restart`) | The attempt was started in another browser, expired, or was already used. Start again from the login link in the same browser.                                                                                                                                 |
-| The callback page refuses with `error_code=oidc_not_authorized`                            | The log names the rule: `Partner sign-in refused: the email belongs to another account`, `the partner creates no accounts`, `sign-up is paused`, or `the subject is linked to an account the partner does not manage`.                                         |
-| `error_code=oidc_partner_unavailable`                                                      | The slug is unknown, the partner is turned off, or its entry was refused or skipped. Look for `OIDC partner entry refused` or `OIDC partner skipped` in the log.                                                                                               |
-| `No refresh token received despite requesting a refresh scope`                             | The partner's client does not allow `offline_access`. Allow it, or accept that a sign-out at the partner does not end the web session.                                                                                                                         |
+| What you see                                                                               | What to do                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OIDC partner entry refused` in the log                                                    | The `reason` names the rule. Fix the entry and restart. `OIDC_PARTNER_<SLUG>_CLIENT_SECRET is empty` means the backend does not see the secret.                                                                                                                                                                                     |
+| `OIDC_PARTNER_ISSUERS is not valid JSON` or `must be a JSON list of objects`               | Put the JSON in single quotes in the env file, and use a list `[…]` even for one partner.                                                                                                                                                                                                                                           |
+| `OIDC discovery document names another issuer`                                             | The line shows `expected` and `named`. Copy `named` into `issuer` exactly, trailing slash included.                                                                                                                                                                                                                                 |
+| `Failed to load OIDC discovery config`                                                     | The backend cannot reach the discovery address. When a main provider is set, a partner sign-in also reads the main provider's discovery document, so that one must be reachable too.                                                                                                                                                |
+| `Outbound traffic to <host> is not allowed.`                                               | The outbound traffic guard is in `enforce` mode and does not know the partner's host. Add the host of the partner's issuer (and of its token and key addresses, where they differ) to `EGRESS.ALLOW` (`CONFIG_EGRESS_ALLOW`); see [EGRESS.md](EGRESS.md).                                                                           |
+| `OIDC partner refused: its discovery document names an address it may not use`             | The `field` names the address. The partner's document must name `https` addresses on its issuer's host or on a public host, and must name `authorization_endpoint`, `token_endpoint` and `jwks_uri`. Ask the partner to fix its configuration; no setting here allows it.                                                           |
+| `OIDC partner request refused: its address no longer reaches a public host`                | A token, key, userinfo or revocation address on another host than the issuer's now resolves to a private, loopback or reserved address. Check the partner's DNS; no setting here allows it.                                                                                                                                         |
+| The refresh answers `503` with `OIDC_PROVIDER_UNAVAILABLE`                                 | The partner gave no answer (`OIDC refresh postponed: the provider gave no answer` in the log; `JWT validation postponed: the signing keys could not be read` when only its keys failed). Nobody is signed out. Check that the backend reaches the partner's discovery, token and key addresses; the sessions continue when it does. |
+| A person who signed out at the partner is still signed in to Synaplan                      | The entry asks for `offline_access`, and the partner's offline token outlives the sign-out. Remove `offline_access` from `scopes` where the partner allows it (Keycloak does), and restart. See "Sessions".                                                                                                                         |
+| `OIDC callback refused: the authorization response names another issuer`                   | The answer came from another issuer than the partner's, or without the `iss` the partner's document promises. Check that the login link and the partner's discovery document belong to the same issuer, and that no other provider redirects to this callback.                                                                      |
+| `OIDC partner sign-in refused: the access token is not a JWT`                              | The partner's client hands out opaque access tokens. Switch it to JWT access tokens.                                                                                                                                                                                                                                                |
+| `JWT audience mismatch` or `JWT missing aud claim`                                         | The token's `aud` lacks the client id. Add the audience mapper at the partner, or set `audience`.                                                                                                                                                                                                                                   |
+| The callback page says the sign-in could not be finished here (`error_code=login_restart`) | The attempt was started in another browser, expired, or was already used. Start again from the login link in the same browser.                                                                                                                                                                                                      |
+| The callback page refuses with `error_code=oidc_not_authorized`                            | The log names the rule: `Partner sign-in refused: the email belongs to another account`, `the partner creates no accounts`, `sign-up is paused`, or `the subject is linked to an account the partner does not manage`.                                                                                                              |
+| `error_code=oidc_partner_unavailable`                                                      | The slug is unknown, the partner is turned off, or its entry was refused or skipped. Look for `OIDC partner entry refused` or `OIDC partner skipped` in the log.                                                                                                                                                                    |
+| `No refresh token received despite requesting a refresh scope`                             | The partner's client does not allow `offline_access`. Allow it, or accept that a sign-out at the partner does not end the web session.                                                                                                                                                                                              |
 
 ## Compatibility
 
