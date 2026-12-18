@@ -74,38 +74,39 @@ final class MainOidcProviderTest extends TestCase
         $service = $this->mainTokenService(
             $this->idp(),
             $this->validator(['sub' => 'kc-sub-1', 'email' => 'other@example.test']),
-            $this->connectionFinding(['BID' => 31]),
+            $this->connectionFinding(['BID' => 31], 'kc-sub-1'),
             $users,
         );
 
         self::assertSame($account, $service->getUserFromOidcToken('access', 'keycloak'));
     }
 
-    public function testTheSessionFallsBackToTheEmailAndThenToTheUserName(): void
+    public function testTheSessionFallsBackToTheEmailBeforeTheUserName(): void
     {
         $byMail = $this->account(32, 'ada@example.test');
-        $users = $this->createStub(UserRepository::class);
-        $users->method('findOneBy')->willReturnCallback(
-            static fn (array $criteria): ?User => 'ada@example.test' === ($criteria['mail'] ?? null) ? $byMail : null,
-        );
+        $byName = $this->account(33, 'ada.lovelace');
 
         $service = $this->mainTokenService(
             $this->idp(),
-            $this->validator(['sub' => 'kc-sub-unknown', 'email' => 'ada@example.test']),
-            $this->connectionFinding(false),
-            $users,
+            $this->validator(['sub' => 'kc-sub-unknown', 'email' => 'ada@example.test', 'preferred_username' => 'ada.lovelace']),
+            $this->connectionFinding(false, 'kc-sub-unknown'),
+            $this->usersByMail(['ada@example.test' => $byMail, 'ada.lovelace' => $byName]),
         );
+
         self::assertSame($byMail, $service->getUserFromOidcToken('access', 'keycloak'));
+    }
 
-        $byName = $this->account(33, 'ada@example.test');
-        $names = $this->createMock(UserRepository::class);
-        $names->expects(self::once())->method('findOneBy')->with(['mail' => 'ada@example.test'])->willReturn($byName);
+    public function testWithoutAnEmailTheSessionFindsTheAccountByTheUserName(): void
+    {
+        $byName = $this->account(33, 'ada.lovelace');
+
         $service = $this->mainTokenService(
             $this->idp(),
-            $this->validator(['sub' => 'kc-sub-unknown', 'preferred_username' => 'ada@example.test']),
-            $this->connectionFinding(false),
-            $names,
+            $this->validator(['sub' => 'kc-sub-unknown', 'preferred_username' => 'ada.lovelace']),
+            $this->connectionFinding(false, 'kc-sub-unknown'),
+            $this->usersByMail(['ada.lovelace' => $byName]),
         );
+
         self::assertSame($byName, $service->getUserFromOidcToken('access', 'keycloak'));
     }
 
@@ -296,18 +297,41 @@ final class MainOidcProviderTest extends TestCase
     }
 
     /**
+     * The database answers the `oidc_sub` lookup with `$row`, and only when
+     * the query reads `oidc_sub` and binds `$subject` as `sub`.
+     *
      * @param array<string, mixed>|false $row
      */
-    private function connectionFinding(array|false $row): Connection
+    private function connectionFinding(array|false $row, string $subject): Connection
     {
         $result = $this->createStub(Result::class);
         $result->method('fetchAssociative')->willReturn($row);
-        $statement = $this->createStub(Statement::class);
+        $statement = $this->createMock(Statement::class);
+        $statement->expects(self::once())->method('bindValue')->with('sub', $subject);
         $statement->method('executeQuery')->willReturn($result);
-        $connection = $this->createStub(Connection::class);
-        $connection->method('prepare')->willReturn($statement);
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(self::once())->method('prepare')
+            ->with(self::stringContains("JSON_EXTRACT(BUSERDETAILS, '$.oidc_sub')"))
+            ->willReturn($statement);
 
         return $connection;
+    }
+
+    /**
+     * Accounts found by their stored address only.
+     *
+     * @param array<string, User> $accounts
+     */
+    private function usersByMail(array $accounts): UserRepository
+    {
+        $users = $this->createStub(UserRepository::class);
+        $users->method('findOneBy')->willReturnCallback(
+            static fn (array $criteria): ?User => [] === array_diff_key($criteria, ['mail' => true])
+                ? ($accounts[$criteria['mail'] ?? ''] ?? null)
+                : null,
+        );
+
+        return $users;
     }
 
     /**
