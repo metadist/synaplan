@@ -129,7 +129,6 @@
         "src/AI/Provider/GroqProvider.php::GroqProvider::chatStream": 110,
         "src/AI/Provider/OllamaProvider.php::OllamaProvider::chatStream": 201,
         "src/AI/Provider/TestProvider.php::TestProvider::generateContent": 106,
-        "src/AI/Provider/TheHiveProvider.php::TheHiveProvider::generateImage": 103,
         "src/AI/Provider/TritonProvider.php::TritonProvider::chatStream": 167,
         "src/Command/MigrateLegacyPointIdsCommand.php::MigrateLegacyPointIdsCommand::execute": 104,
         "src/Command/PerfChatStreamCommand.php::PerfChatStreamCommand::execute": 128,

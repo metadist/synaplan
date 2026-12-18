@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Api;
 
+use App\Model\ImageFrame;
+
 /**
  * Parsed POST /v1/images/generations body (OpenAI shape).
  */
@@ -11,8 +13,6 @@ final readonly class OpenAiImageGenerationRequest
 {
     public const MAX_PROMPT_CHARS = 32_000;
     public const MAX_IMAGES = 4;
-    public const MIN_SIDE = 256;
-    public const MAX_SIDE = 4096;
     public const DEFAULT_SIZE = '1024x1024';
 
     private const QUALITIES = ['auto', 'standard', 'hd', 'low', 'medium', 'high'];
@@ -24,6 +24,8 @@ final readonly class OpenAiImageGenerationRequest
         public string $size,
         public ?string $quality,
         public string $responseFormat,
+        /** The size the caller asked for; null when the body named none. */
+        public ?ImageFrame $frame = null,
     ) {
     }
 
@@ -45,10 +47,12 @@ final readonly class OpenAiImageGenerationRequest
             throw OpenAiGatewayException::invalid(sprintf('n must be an integer between 1 and %d', self::MAX_IMAGES), 'invalid_n');
         }
 
-        $size = $body['size'] ?? self::DEFAULT_SIZE;
-        if (!\is_string($size) || !self::isSize($size)) {
-            throw OpenAiGatewayException::invalid(sprintf('size must be "auto" or WIDTHxHEIGHT with each side between %d and %d, e.g. "1024x1024"', self::MIN_SIDE, self::MAX_SIDE), 'invalid_size');
+        try {
+            $frame = null !== ($body['size'] ?? null) ? ImageFrame::ofSize($body['size']) : null;
+        } catch (\InvalidArgumentException $e) {
+            throw OpenAiGatewayException::invalid($e->getMessage(), 'invalid_size');
         }
+        $size = $frame?->size() ?? self::DEFAULT_SIZE;
 
         $quality = $body['quality'] ?? null;
         if (null !== $quality && (!\is_string($quality) || !\in_array($quality, self::QUALITIES, true))) {
@@ -60,18 +64,6 @@ final readonly class OpenAiImageGenerationRequest
             throw OpenAiGatewayException::invalid('response_format must be "url" or "b64_json"', 'invalid_response_format');
         }
 
-        return new self($prompt, OpenAiGatewayModels::modelField($body), $n, $size, $quality, $format);
-    }
-
-    private static function isSize(string $size): bool
-    {
-        if ('auto' === $size) {
-            return true;
-        }
-        if (1 !== preg_match('/^(\d{3,4})x(\d{3,4})$/D', $size, $m)) {
-            return false;
-        }
-
-        return min((int) $m[1], (int) $m[2]) >= self::MIN_SIDE && max((int) $m[1], (int) $m[2]) <= self::MAX_SIDE;
+        return new self($prompt, OpenAiGatewayModels::modelField($body), $n, $size, $quality, $format, $frame);
     }
 }

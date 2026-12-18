@@ -83,6 +83,7 @@ final readonly class ChatRunMedia
                 [
                     'prompt' => ['type' => 'string', 'description' => 'What the picture shows, in detail: subject, style, light, mood. For a change of a picture, say what to change.'],
                     'file_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'Only to start from pictures of this chat: their file_ids.'],
+                    'aspect_ratio' => ['type' => 'string', 'enum' => ChatRunMediaStart::IMAGE_ASPECTS, 'description' => 'Only when the person asked for a format: 3:4 or 2:3 is upright (portrait), 4:3 or 3:2 is wide (landscape), 9:16 is upright for phones.'],
                 ],
                 ['prompt'],
             ],

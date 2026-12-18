@@ -6,6 +6,7 @@ namespace App\Service\Api;
 
 use App\AI\Service\AiFacade;
 use App\Entity\User;
+use App\Model\ImageFrame;
 use App\Model\ImageTokenUsage;
 use App\Service\RateLimitService;
 use Psr\Log\LoggerInterface;
@@ -54,7 +55,10 @@ final readonly class OpenAiImageGenerationService
             'usage_source' => 'OPENAI_API',
             'modelConfig' => $model->getJson(),
             'n' => $request->n,
-            'size' => 'auto' === $request->size ? OpenAiImageGenerationRequest::DEFAULT_SIZE : $request->size,
+            'size' => OpenAiImageGenerationRequest::DEFAULT_SIZE,
+            // The size the caller named, in the form every provider reads:
+            // one renders the nearest size it supports, one the nearest ratio.
+            ...($request->frame?->options() ?? []),
         ];
         if (null !== $request->quality) {
             $options['quality'] = $request->quality;
@@ -161,7 +165,8 @@ final readonly class OpenAiImageGenerationService
                 'media_usage' => array_filter([
                     'images' => (float) \count($images),
                     'quality' => $options['quality'] ?? null,
-                    'size' => $options['size'],
+                    // "auto" has no price of its own: it is billed as the default size.
+                    'size' => ImageFrame::AUTO === $options['size'] ? OpenAiImageGenerationRequest::DEFAULT_SIZE : $options['size'],
                 ], static fn ($value) => null !== $value) + ImageTokenUsage::mediaUsageOf($images),
                 'source' => 'OPENAI_API',
             ]);

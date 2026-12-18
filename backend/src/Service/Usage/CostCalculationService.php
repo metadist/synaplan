@@ -578,15 +578,9 @@ final readonly class CostCalculationService
             return [null, null, null];
         }
 
-        $resolvedSize = is_string($size) && isset($sizes[$size]) ? $size : null;
-        if (null === $resolvedSize) {
-            $defaultSize = $json['default_size'] ?? null;
-            $resolvedSize = is_string($defaultSize) && isset($sizes[$defaultSize])
-                ? $defaultSize
-                : (string) array_key_first($sizes);
-        }
+        [$resolvedSize, $areaFactor] = ImageTierSize::priced($sizes, $size, $json['default_size'] ?? null);
 
-        return [(float) $sizes[$resolvedSize], $resolvedQuality, $resolvedSize];
+        return [(float) $sizes[$resolvedSize] * $areaFactor, $resolvedQuality, $resolvedSize];
     }
 
     /**

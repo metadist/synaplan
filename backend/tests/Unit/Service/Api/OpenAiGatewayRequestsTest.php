@@ -75,6 +75,18 @@ final class OpenAiGatewayRequestsTest extends TestCase
         self::assertSame('1024x1024', $request->size);
         self::assertNull($request->quality);
         self::assertSame('url', $request->responseFormat);
+        self::assertNull($request->frame);
+    }
+
+    public function testImageSizeIsKeptAsTheFrameTheCallerAskedFor(): void
+    {
+        $portrait = OpenAiImageGenerationRequest::fromBody(['prompt' => 'a cat', 'size' => '1024x1536']);
+        $auto = OpenAiImageGenerationRequest::fromBody(['prompt' => 'a cat', 'size' => 'auto']);
+
+        self::assertSame('1024x1536', $portrait->size);
+        self::assertSame(['size' => '1024x1536', 'aspect_ratio' => '2:3'], $portrait->frame?->options());
+        self::assertSame('auto', $auto->size);
+        self::assertSame(['size' => 'auto'], $auto->frame?->options());
     }
 
     /**
@@ -101,6 +113,8 @@ final class OpenAiGatewayRequestsTest extends TestCase
         yield 'n zero' => [['prompt' => 'x', 'n' => 0], 'invalid_n'];
         yield 'n too big' => [['prompt' => 'x', 'n' => OpenAiImageGenerationRequest::MAX_IMAGES + 1], 'invalid_n'];
         yield 'size garbage' => [['prompt' => 'x', 'size' => 'huge'], 'invalid_size'];
+        yield 'size not a string' => [['prompt' => 'x', 'size' => 1024], 'invalid_size'];
+        yield 'size too narrow a shape' => [['prompt' => 'x', 'size' => '256x4096'], 'invalid_size'];
         yield 'size side too large' => [['prompt' => 'x', 'size' => '9999x9999'], 'invalid_size'];
         yield 'size side too small' => [['prompt' => 'x', 'size' => '100x1024'], 'invalid_size'];
         yield 'size with trailing newline' => [['prompt' => 'x', 'size' => "1024x1024\n"], 'invalid_size'];

@@ -45,4 +45,15 @@ final class RenderedImageSize
 
         return $width > $height ? self::LANDSCAPE : self::PORTRAIT;
     }
+
+    /**
+     * WIDTHxHEIGHT of a stored picture: what the model rendered, whatever was
+     * asked for. Null when the file is not a picture PHP can measure.
+     */
+    public static function ofFile(string $path): ?string
+    {
+        $size = is_file($path) ? @getimagesize($path) : false;
+
+        return false !== $size && $size[0] > 0 && $size[1] > 0 ? $size[0].'x'.$size[1] : null;
+    }
 }

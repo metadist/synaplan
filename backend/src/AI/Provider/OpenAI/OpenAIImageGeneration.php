@@ -3,6 +3,7 @@
 namespace App\AI\Provider\OpenAI;
 
 use App\AI\Exception\ProviderException;
+use App\Model\ImageFrame;
 use App\Model\ImageTokenUsage;
 use OpenAI\Exceptions\ErrorException;
 use Psr\Log\LoggerInterface;
@@ -18,6 +19,23 @@ final class OpenAIImageGeneration
 {
     /** OpenAI error codes that mean its moderation refused the request. */
     private const MODERATION_CODES = ['moderation_blocked', 'content_policy_violation'];
+
+    private const DEFAULT_SIZE = '1024x1024';
+    /** The sizes every gpt-image model takes. */
+    private const GPT_IMAGE_SIZES = ['1024x1024', '1024x1536', '1536x1024'];
+    private const DALLE_3_SIZES = ['1024x1024', '1024x1792', '1792x1024'];
+
+    /**
+     * Free WIDTHxHEIGHT sizes of gpt-image-2 and later (Images API reference,
+     * `size`): both edges a multiple of 16 and at most 3840, a shape between
+     * 1:3 and 3:1, 655,360 to 8,294,400 pixels in total.
+     */
+    private const FREE_SIZE_MODELS = '/^gpt-image-(?:[2-9]|\d{2,})(?:[.-]|$)/D';
+    private const FREE_SIZE_MULTIPLE = 16;
+    private const FREE_SIZE_MAX_EDGE = 3840;
+    private const FREE_SIZE_MAX_RATIO = 3.0;
+    private const FREE_SIZE_MIN_PIXELS = 655_360;
+    private const FREE_SIZE_MAX_PIXELS = 8_294_400;
 
     public function __construct(
         private readonly OpenAIApiClient $api,
@@ -47,7 +65,7 @@ final class OpenAIImageGeneration
                 'model' => $model,
                 'prompt' => $prompt,
                 'n' => $options['n'] ?? 1,
-                'size' => $options['size'] ?? '1024x1024',
+                'size' => $this->dalleSize($model, $options),
             ];
 
             // DALL-E 3 specific options
@@ -110,7 +128,7 @@ final class OpenAIImageGeneration
                 'model' => $model,
                 'prompt' => $prompt,
                 'n' => $options['n'] ?? 1,
-                'size' => $options['size'] ?? '1024x1024',
+                'size' => $this->gptImageSize($model, $options),
             ];
 
             $quality = $this->gptImageQuality($model, $options['quality'] ?? null);
@@ -170,6 +188,68 @@ final class OpenAIImageGeneration
             throw $e;
         } catch (\Exception $e) {
             throw new ProviderException('OpenAI '.$model.' error: '.$e->getMessage(), 'openai');
+        }
+    }
+
+    /**
+     * The `size` a gpt-image model accepts for the requested one: "auto"
+     * stays "auto", a size the model takes is sent as it is, any other is
+     * moved to the nearest one the model takes. A caller's string is never
+     * forwarded unchecked.
+     *
+     * @param array<mixed> $options
+     */
+    private function gptImageSize(string $model, array $options): string
+    {
+        $size = $options['size'] ?? self::DEFAULT_SIZE;
+        if (ImageFrame::AUTO === $size || \in_array($size, self::GPT_IMAGE_SIZES, true)) {
+            return $size;
+        }
+        $frame = $this->frameOf($options);
+        if (null === $frame) {
+            return self::DEFAULT_SIZE;
+        }
+
+        return 1 === preg_match(self::FREE_SIZE_MODELS, $model)
+            ? $frame->fitted(self::FREE_SIZE_MULTIPLE, self::FREE_SIZE_MAX_EDGE, self::FREE_SIZE_MAX_RATIO, self::FREE_SIZE_MIN_PIXELS, self::FREE_SIZE_MAX_PIXELS)
+            : $frame->nearestSize(self::GPT_IMAGE_SIZES);
+    }
+
+    /**
+     * DALL-E has no "auto". DALL-E 3 takes three sizes; an older model keeps
+     * the size it was sent.
+     *
+     * @param array<mixed> $options
+     */
+    private function dalleSize(string $model, array $options): string
+    {
+        $size = $options['size'] ?? self::DEFAULT_SIZE;
+        if (!\is_string($size) || ImageFrame::AUTO === $size) {
+            return self::DEFAULT_SIZE;
+        }
+        if ('dall-e-3' !== $model || \in_array($size, self::DALLE_3_SIZES, true)) {
+            return $size;
+        }
+
+        return $this->frameOf($options)?->nearestSize(self::DALLE_3_SIZES) ?? self::DEFAULT_SIZE;
+    }
+
+    /**
+     * The frame of the options. A bare WIDTHxHEIGHT without the ratio a
+     * caller's frame carries still counts as one here: this API takes sizes.
+     *
+     * @param array<mixed> $options
+     */
+    private function frameOf(array $options): ?ImageFrame
+    {
+        $frame = ImageFrame::fromOptions($options);
+        if (null !== $frame) {
+            return $frame;
+        }
+        try {
+            return ImageFrame::ofSize($options['size'] ?? null);
+        } catch (\InvalidArgumentException) {
+            return null;
         }
     }
 

@@ -160,6 +160,50 @@ class MediaControllerTest extends TestCase
         self::assertSame('image/png', $data['file']['mimeType']);
     }
 
+    public function testSizeAndAspectRatioOfTheBodyReachTheServiceAsTheFrame(): void
+    {
+        $frames = [];
+        $this->mediaService->method('generate')->willReturnCallback(static function (User $user, string $prompt, string $type, ?int $modelId, ?string $resolution, ?\App\Model\ImageFrame $frame) use (&$frames): array {
+            $frames[] = $frame?->options();
+
+            return ['success' => true, 'file' => ['url' => '/api/v1/files/uploads/a.png', 'type' => 'image', 'mimeType' => 'image/png'], 'provider' => 'openai', 'model' => 'gpt-image-2.5', 'size' => '1024x1536'];
+        });
+
+        $sized = $this->controller->generate($this->makeRequest(['prompt' => 'sunset', 'type' => 'image', 'size' => '1024x1536']), $this->createUser());
+        $this->controller->generate($this->makeRequest(['prompt' => 'sunset', 'type' => 'image', 'aspect_ratio' => '3:4']), $this->createUser());
+        $this->controller->generate($this->makeRequest(['prompt' => 'sunset', 'type' => 'image']), $this->createUser());
+
+        self::assertSame([['size' => '1024x1536', 'aspect_ratio' => '2:3'], ['size' => '880x1184', 'aspect_ratio' => '3:4'], null], $frames);
+        self::assertSame('1024x1536', json_decode((string) $sized->getContent(), true)['size']);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function refusedShapes(): iterable
+    {
+        yield 'both' => [['type' => 'image', 'size' => '1024x1024', 'aspect_ratio' => '1:1'], 'either "size" or "aspect_ratio"'];
+        yield 'malformed size' => [['type' => 'image', 'size' => '1024x'], 'size must be'];
+        yield 'a size that is not text' => [['type' => 'image', 'size' => ['1024x1024']], 'size must be'];
+        yield 'malformed ratio' => [['type' => 'image', 'aspect_ratio' => '3/4'], 'aspect_ratio must be'];
+        yield 'a size for a film' => [['type' => 'video', 'size' => '1024x1536'], 'type "image" only'];
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('refusedShapes')]
+    public function testAShapeThatCannotBeHonouredIs400AndGeneratesNothing(array $body, string $message): void
+    {
+        $this->mediaService->expects(self::never())->method('generate');
+        $this->mediaService->expects(self::never())->method('startVideoGeneration');
+
+        $response = $this->controller->generate($this->makeRequest(['prompt' => 'sunset'] + $body), $this->createUser());
+
+        self::assertSame(400, $response->getStatusCode());
+        self::assertStringContainsString($message, json_decode((string) $response->getContent(), true)['error']);
+    }
+
     // ==================== Pic2pic Tests ====================
 
     private function createTempImage(): string

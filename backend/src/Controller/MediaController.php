@@ -176,6 +176,20 @@ final class MediaController extends AbstractController
                     nullable: true,
                     example: '1080p'
                 ),
+                new OA\Property(
+                    property: 'size',
+                    type: 'string',
+                    description: 'For type=image: "auto" (the model picks the shape from the prompt) or WIDTHxHEIGHT, each side 256 to 4096, shape between 1:8 and 8:1. The model renders the nearest size it supports; the response reports the size of the stored file. Without size and aspect_ratio a model that takes pixel sizes renders 1024x1024 and any other its own default shape. Not together with aspect_ratio. Refused for type=video.',
+                    nullable: true,
+                    example: '1024x1536'
+                ),
+                new OA\Property(
+                    property: 'aspect_ratio',
+                    type: 'string',
+                    description: 'For type=image: WIDTH:HEIGHT with whole numbers from 1 to 99, between 1:8 and 8:1. The model renders the nearest ratio it supports. Not together with size. Refused for type=video.',
+                    nullable: true,
+                    example: '3:4'
+                ),
             ]
         )
     )]
@@ -220,6 +234,13 @@ final class MediaController extends AbstractController
                     nullable: true,
                     example: '720p'
                 ),
+                new OA\Property(
+                    property: 'size',
+                    type: 'string',
+                    description: 'WIDTHxHEIGHT of the stored picture, which may differ from the requested size. Only present for type=image.',
+                    nullable: true,
+                    example: '1024x1536'
+                ),
             ]
         )
     )]
@@ -240,7 +261,7 @@ final class MediaController extends AbstractController
     )]
     #[OA\Response(
         response: 400,
-        description: 'Invalid request (missing prompt or invalid type)',
+        description: 'Invalid request (missing prompt, invalid type, or a malformed size or aspect_ratio)',
         content: new OA\JsonContent(
             properties: [
                 new OA\Property(property: 'error', type: 'string', example: 'Prompt is required'),
@@ -284,7 +305,7 @@ final class MediaController extends AbstractController
             : null;
 
         try {
-            $answer = $this->webMedia->answer($user, $prompt, $type, $modelId, $resolution);
+            $answer = $this->webMedia->answer($user, $prompt, $type, $modelId, $resolution, $data['size'] ?? null, $data['aspect_ratio'] ?? null);
 
             return $this->json($answer['body'], $answer['status']);
         } catch (\InvalidArgumentException $e) {

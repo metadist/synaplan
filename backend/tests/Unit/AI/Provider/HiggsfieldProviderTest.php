@@ -106,6 +106,36 @@ class HiggsfieldProviderTest extends TestCase
         self::assertSame('https://platform.higgsfield.ai/requests/req-1/status', $captured[1]['url']);
     }
 
+    /**
+     * @return iterable<string, array{array{size?: string, aspect_ratio?: string}, ?string}>
+     */
+    public static function imageShapes(): iterable
+    {
+        yield 'nothing asked' => [[], null];
+        yield 'auto leaves it to the model' => [['size' => 'auto'], null];
+        yield 'a ratio it takes' => [['size' => '880x1184', 'aspect_ratio' => '3:4'], '3:4'];
+        yield 'a size becomes the nearest ratio' => [['size' => '2528x3264', 'aspect_ratio' => '79:102'], '3:4'];
+        yield 'a ratio it does not take' => [['size' => '1024x1280', 'aspect_ratio' => '4:5'], '3:4'];
+        yield 'a very wide one' => [['size' => '4096x512', 'aspect_ratio' => '8:1'], '16:9'];
+    }
+
+    /**
+     * @param array{size?: string, aspect_ratio?: string} $options
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('imageShapes')]
+    public function testARequestedShapeGoesToTheNearestRatio(array $options, ?string $expected): void
+    {
+        $captured = [];
+        $provider = $this->makeProvider([
+            ['status' => 202, 'data' => ['status' => 'queued', 'request_id' => 'req-1', 'status_url' => 'https://platform.higgsfield.ai/requests/req-1/status']],
+            ['status' => 200, 'data' => ['status' => 'completed', 'request_id' => 'req-1', 'images' => [['url' => 'https://img.example/out.png']]]],
+        ], $captured);
+
+        $provider->generateImage('a cat', ['model' => 'higgsfield-ai/soul/standard'] + $options);
+
+        self::assertSame($expected, $captured[0]['options']['json']['aspect_ratio'] ?? null);
+    }
+
     public function testUsesInlineCredentialsForAuthHeader(): void
     {
         $captured = [];

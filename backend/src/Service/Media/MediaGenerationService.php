@@ -9,6 +9,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\File;
 use App\Entity\Model;
 use App\Entity\User;
+use App\Model\ImageFrame;
 use App\Service\Egress\HttpBytes;
 use App\Service\Exception\BudgetExhaustedException;
 use App\Service\Exception\NoModelAvailableException;
@@ -74,7 +75,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
     /**
      * Generate media (image or video) from a text prompt.
      *
-     * @return array{success: true, file: array{url: string, type: string, mimeType: string}, provider: string, model: string, resolution?: string}
+     * @return array{success: true, file: array{url: string, type: string, mimeType: string}, provider: string, model: string, resolution?: string, size?: string}
      *
      * @throws \InvalidArgumentException  on bad input
      * @throws RateLimitExceededException when user exceeds quota
@@ -83,7 +84,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
      * @throws ProviderException          on AI provider failure
      * @throws \RuntimeException          on storage failure
      */
-    public function generate(User $user, string $prompt, string $type, ?int $modelId = null, ?string $resolution = null): array
+    public function generate(User $user, string $prompt, string $type, ?int $modelId = null, ?string $resolution = null, ?ImageFrame $frame = null): array
     {
         $this->validateInput($prompt, $type);
         $this->checkRateLimit($user, $type);
@@ -105,7 +106,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
             'resolution' => $resolution,
         ]);
 
-        $result = $this->callProvider($prompt, $type, $user, $provider, $modelName, $modelConfig, $resolution);
+        $result = $this->callProvider($prompt, $type, $user, $provider, $modelName, $modelConfig, $resolution, $frame);
         $mediaUrl = $this->extractMediaUrl($result, $type);
 
         if (null === $mediaUrl) {
@@ -130,6 +131,10 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
             ? ($this->extractResolutionFromResult($result) ?? $resolution)
             : null;
 
+        // The size on disk is what the model rendered, whatever was asked
+        // for: it is what the caller is told and what the image is billed as.
+        $renderedSize = 'image' === $type ? RenderedImageSize::ofFile($this->uploadDir.'/'.$localPath) : null;
+
         $this->recordUsage(
             $user,
             $type,
@@ -139,7 +144,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
             null,
             $usedResolution,
             'image' === $type ? 'standard' : null,
-            'image' === $type ? self::DEFAULT_IMAGE_SIZE : null,
+            'image' === $type ? ($renderedSize ?? self::DEFAULT_IMAGE_SIZE) : null,
             $result['images'] ?? [],
         );
 
@@ -156,6 +161,9 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
 
         if (null !== $usedResolution) {
             $response['resolution'] = $usedResolution;
+        }
+        if (null !== $renderedSize) {
+            $response['size'] = $renderedSize;
         }
 
         return $response;
@@ -522,6 +530,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
         ?string $modelName,
         array $modelConfig,
         ?string $resolution = null,
+        ?ImageFrame $frame = null,
     ): array {
         if ('video' === $type) {
             return $this->aiFacade->generateVideo($prompt, $user->getId(), [
@@ -541,6 +550,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
             'quality' => 'standard',
             'style' => 'vivid',
             'size' => self::DEFAULT_IMAGE_SIZE,
+            ...($frame?->options() ?? []),
         ]);
     }
 
@@ -801,31 +811,11 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
     ): void {
         $action = 'image' === $type ? 'IMAGES' : 'VIDEOS';
 
-        if ('image' === $type) {
-            // quality/size let per-tier image models (gpt-image) bill the exact
-            // per-image price instead of a flat rate (#1315).
-            $mediaUsage = ['images' => 1.0];
-            if (null !== $quality && '' !== $quality) {
-                $mediaUsage['quality'] = $quality;
-            }
-            if (null !== $size && '' !== $size) {
-                $mediaUsage['size'] = $size;
-            }
-            $mediaUsage += \App\Model\ImageTokenUsage::mediaUsageOf($images);
-        } else {
-            $mediaUsage = [
-                'duration_seconds' => $durationSeconds ?? (float) self::DEFAULT_VIDEO_DURATION,
-            ];
-            if (null !== $resolution && '' !== $resolution) {
-                $mediaUsage['resolution'] = $resolution;
-            }
-        }
-
         \App\Service\Usage\LegacyUsageWriter::record($this->rateLimitService, $user, $action, [
             'provider' => $provider ?? 'unknown',
             'model' => $modelName ?? 'unknown',
             'model_id' => $modelId,
-            'media_usage' => $mediaUsage,
+            'media_usage' => MediaUsageFields::of($type, $durationSeconds ?? (float) self::DEFAULT_VIDEO_DURATION, $resolution, $quality, $size, $images),
         ]);
     }
 }
