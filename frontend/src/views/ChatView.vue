@@ -460,7 +460,6 @@ import { useMemoriesStore } from '@/stores/userMemories'
 import { useFeedbackStore } from '@/stores/userFeedback'
 import { useIncognitoStore } from '@/stores/incognito'
 import { useResearchStore } from '@/stores/research'
-import { useSmartSearchStore } from '@/stores/smartSearch'
 import { isAgentsEnabled } from '@/composables/useAgentsFeature'
 import {
   capturePinnedAgentForSend,
@@ -540,13 +539,8 @@ import GuestHintPopover from '@/components/guest/GuestHintPopover.vue'
 import SubscriptionPaywallModal from '@/components/subscription/SubscriptionPaywallModal.vue'
 import { paywallReasonForLimit, usePaywallPrompt } from '@/composables/usePaywallPrompt'
 import { hasPendingIapRedemption } from '@/services/nativeIap'
-import { isNativeApp } from '@/services/api/nativeRuntime'
-import {
-  consumePendingShortcut,
-  onShortcutAction,
-  type ShortcutActionName,
-} from '@/services/api/nativeShortcuts'
-import { captureNativePhoto, isNativeCameraAvailable } from '@/services/api/nativeCamera'
+import { useNativeShortcuts } from '@/composables/useNativeShortcuts'
+import { useComposerQueryHandoff, useSearchAskHandoff } from '@/composables/useComposerHandoff'
 import { usePromoTips } from '@/composables/usePromoTips'
 import { useDateFormat } from '@/composables/useDateFormat'
 
@@ -555,13 +549,7 @@ const route = useRoute()
 const router = useRouter()
 const { showLimitModal, limitData, checkAndShowLimit, closeLimitModal } = useLimitCheck()
 const { isPaywallOpen, paywallReason, shouldRemind, openPaywall, closePaywall } = usePaywallPrompt()
-const {
-  error: showErrorToast,
-  success: showSuccessToast,
-  warning: notifyWarning,
-  info: notifyInfo,
-} = useNotification()
-const smartSearchStore = useSmartSearchStore()
+const { error: showErrorToast, success: showSuccessToast, info: notifyInfo } = useNotification()
 const { goToProviderSetup } = useFirstRunSetup()
 
 const chatContainer = ref<HTMLElement | null>(null)
@@ -914,104 +902,12 @@ function handleGuestFeatureGate(key: string) {
 // MOBILE-APP SEAM: iOS App Shortcuts land here after the native bootstrap
 // pulls (cold start) or pushes (warm start) the pending action. `open` is a
 // no-op — the app is already visible. Photos are attached, never auto-sent.
-let stopShortcutListen: (() => void) | null = null
-const handledShortcutTokens = new Set<string>()
-// The composer is `v-if`-gated behind provider setup, so a shortcut can arrive
-// before it exists. The action is parked here and run by the watcher below
-// once the composer is mounted, instead of polling for the ref: dictation and
-// the camera are useless without an input to hand their result to, and a
-// captured photo with nowhere to go would be silently discarded.
-const queuedShortcut = ref<Exclude<ShortcutActionName, 'open'> | null>(null)
+useNativeShortcuts(chatInputRef, {
+  active: () => isGuestMode.value,
+  gate: handleGuestFeatureGate,
+})
 
-async function runNativeShortcut(
-  input: InstanceType<typeof ChatInput>,
-  action: Exclude<ShortcutActionName, 'open'>
-): Promise<void> {
-  if ('dictate' === action) {
-    await input.startDictation()
-    return
-  }
-  if (isGuestMode.value) {
-    handleGuestFeatureGate('attach')
-    return
-  }
-  if (!isNativeCameraAvailable()) {
-    showErrorToast(t('chatInput.cameraUnavailable'))
-    return
-  }
-  const file = await captureNativePhoto()
-  if (file) {
-    await chatInputRef.value?.uploadFiles([file])
-  }
-}
-
-function handleNativeShortcut(action: ShortcutActionName, token: string): void {
-  if (token && handledShortcutTokens.has(token)) {
-    return
-  }
-  if (token) {
-    handledShortcutTokens.add(token)
-  }
-  if ('open' !== action) {
-    queuedShortcut.value = action
-  }
-}
-
-watch(
-  [chatInputRef, queuedShortcut],
-  ([input, action]) => {
-    if (!input || !action) {
-      return
-    }
-    queuedShortcut.value = null
-    void runNativeShortcut(input, action)
-  },
-  { flush: 'post' }
-)
-
-const isSummarizeToolQuery = (tool: unknown): boolean =>
-  tool === 'summarize' || (Array.isArray(tool) && tool.includes('summarize'))
-
-watch(
-  [chatInputRef, () => route.query.tool],
-  ([input, tool]) => {
-    if (!input || !isSummarizeToolQuery(tool)) {
-      return
-    }
-    input.armSummarize()
-    const nextQuery = { ...route.query }
-    delete nextQuery.tool
-    void router.replace({ path: route.path, query: nextQuery })
-  },
-  { flush: 'post' }
-)
-
-// Smart Search fills the composer via `?prefill=` (slash commands). A URL
-// can only ever produce a draft. Sending ("Ask in chat") comes solely from
-// the in-memory store intent, so a crafted link cannot send on someone's
-// behalf.
-let deliveringSearchPrefill = false
-let deliveringSearchAsk = false
-
-watch(
-  [chatInputRef, () => route.query.prefill],
-  async ([input, prefill]) => {
-    if (deliveringSearchPrefill || !input || typeof prefill !== 'string' || prefill === '') {
-      return
-    }
-    deliveringSearchPrefill = true
-    try {
-      const nextQuery = { ...route.query }
-      delete nextQuery.prefill
-      delete nextQuery.send
-      await router.replace({ path: route.path, query: nextQuery })
-      chatInputRef.value?.setInputText(prefill)
-    } finally {
-      deliveringSearchPrefill = false
-    }
-  },
-  { flush: 'post' }
-)
+useComposerQueryHandoff(chatInputRef)
 
 /** Opens the thread the question goes to. Returns false when there is none. */
 async function openThreadForSearchAsk(): Promise<boolean> {
@@ -1037,56 +933,7 @@ async function openThreadForSearchAsk(): Promise<boolean> {
   return true
 }
 
-async function deliverSearchAsk(text: string): Promise<void> {
-  if (text.startsWith('/')) {
-    chatInputRef.value?.setInputText(text)
-    notifyWarning(t('search.palette.ask.commandDraft'))
-    return
-  }
-  if (!(await openThreadForSearchAsk())) {
-    chatInputRef.value?.setInputText(text)
-    notifyWarning(t('search.palette.ask.notSent'))
-    return
-  }
-  const sent = (await chatInputRef.value?.submitText(text)) ?? false
-  if (!sent) {
-    notifyWarning(t('search.palette.ask.notSent'))
-  }
-}
-
-watch(
-  [chatInputRef, () => smartSearchStore.pendingAsk],
-  async ([input, pending]) => {
-    if (deliveringSearchAsk || !input || !pending) {
-      return
-    }
-    const text = smartSearchStore.takePendingAsk()
-    if (!text) {
-      return
-    }
-    deliveringSearchAsk = true
-    try {
-      await deliverSearchAsk(text)
-    } finally {
-      deliveringSearchAsk = false
-    }
-  },
-  { flush: 'post' }
-)
-
-function initChatShortcuts(): void {
-  if (!isNativeApp()) {
-    return
-  }
-  stopShortcutListen = onShortcutAction((payload) => {
-    handleNativeShortcut(payload.action, payload.token)
-  })
-  void consumePendingShortcut().then((pending) => {
-    if (pending) {
-      handleNativeShortcut(pending.action, pending.token)
-    }
-  })
-}
+useSearchAskHandoff(chatInputRef, openThreadForSearchAsk)
 
 function handleExamplePick(prompt: string) {
   chatInputRef.value?.submitText(prompt)
@@ -1180,7 +1027,6 @@ function loadBadgesInBackground(): void {
 
 // Init on mount
 onMounted(async () => {
-  initChatShortcuts()
   // Subscribe to the per-user realtime channel so finished renders resolve
   // their banner instantly (push primary). No-op for guests / when realtime is
   // disabled; the 25s banner poll remains the fallback.
@@ -1681,10 +1527,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('open-message-reference', handleOpenMessageReferenceEvent)
   for (const stop of messageFocusIdleStops) stop()
   messageFocusIdleStops.clear()
-  if (stopShortcutListen) {
-    stopShortcutListen()
-    stopShortcutListen = null
-  }
   window.removeEventListener('focus', prefetchSseToken)
   document.removeEventListener('visibilitychange', handleVisibilityChangeForToken)
 })
