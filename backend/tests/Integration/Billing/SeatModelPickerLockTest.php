@@ -107,6 +107,7 @@ final class SeatModelPickerLockTest extends WebTestCase
             'name' => 'Seat rule pro',
             'service' => 'test',
             'providerId' => $this->rowNames['pro'],
+            'released' => null,
             'availableOn' => 'PRO',
             'purchasable' => true,
         ], $pro);

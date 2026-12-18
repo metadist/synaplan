@@ -81,7 +81,7 @@
                       :key="model.id"
                       :value="catalogKey(model)"
                     >
-                      {{ model.name }}
+                      {{ withReleaseMonth(model.name, model.released, locale) }}
                     </option>
                   </optgroup>
                 </select>
@@ -142,7 +142,9 @@
                       @change="toggleAllowed(catalogKey(model))"
                     />
                     <span>{{ model.name }}</span>
-                    <span class="text-xs txt-secondary">{{ model.service }}</span>
+                    <span class="text-xs txt-secondary">{{
+                      withReleaseMonth(model.service, model.released, locale)
+                    }}</span>
                   </label>
                 </div>
               </template>
@@ -233,11 +235,12 @@ import { useNotification } from '@/composables/useNotification'
 import { iamApi, type IamGroup, type IamGroupConfigSetting } from '@/services/api/iamApi'
 import { getModels } from '@/services/api/configApi'
 import { groupByProvider, sortByProvider, type ProviderGroup } from '@/utils/modelOrder'
+import { withReleaseMonth } from '@/utils/modelRelease'
 import { ApiError } from '@/services/api/httpClient'
 import type { AIModel, Capability } from '@/types/ai-models'
 import { ASSIGNABLE_LEVELS } from '@/utils/accountLevels'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { success, error } = useNotification()
 
 const defaultCapabilities = ['CHAT', 'VECTORIZE', 'PIC2TEXT', 'SOUND2TEXT', 'MEM', 'TOOLS'] as const

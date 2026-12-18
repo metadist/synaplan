@@ -45,6 +45,8 @@ export interface AIModel {
   capabilityPrices?: { TEXT2PIC?: number; PIC2PIC?: number }
   selectable?: boolean // Not returned by backend getModels
   description: string | null
+  /** Month the maker first released the model, YYYY-MM. Null or absent when it is not known. */
+  released?: string | null
   isSystemModel: boolean
   features: string[]
   /** Discrete reasoning levels, cheapest first. Absent when the model keeps the on/off Thinking control. */

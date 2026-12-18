@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AdminSearchConfig } from '@/services/api/adminSearchApi'
 import { sortByProvider } from '@/utils/modelOrder'
+import { withReleaseMonth } from '@/utils/modelRelease'
 
 type Slot = AdminSearchConfig['ai']
 
@@ -19,12 +20,12 @@ const props = defineProps<{
 
 const emit = defineEmits<{ change: [modelId: number | null] }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const sortedOptions = computed(() => sortByProvider(props.slotConfig.options))
 
 const optionLabel = (option: Slot['options'][number]): string => {
-  const base = `${option.name} (${option.service})`
+  const base = `${option.name} (${withReleaseMonth(option.service, option.released, locale.value)})`
   if (option.available) return base
   const reason =
     option.reason === 'not_pulled'

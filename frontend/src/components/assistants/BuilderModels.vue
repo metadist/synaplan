@@ -88,8 +88,9 @@ import { emptyAgentDraft } from '@/services/api/agentsApi'
 import { languageOptions } from '@/i18n'
 import type { AIModel, Capability } from '@/types/ai-models'
 import { groupByProvider } from '@/utils/modelOrder'
+import { withReleaseMonth } from '@/utils/modelRelease'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const store = useAgentsStore()
 const aiConfig = useAiConfigStore()
 
@@ -114,7 +115,7 @@ const slots = computed(() =>
       service: group.service,
       models: group.models.map((model) => ({
         key: catalogKey(model),
-        label: model.name || model.providerId,
+        label: withReleaseMonth(model.name || model.providerId, model.released, locale.value),
       })),
     })),
   }))

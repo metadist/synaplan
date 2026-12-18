@@ -65,7 +65,9 @@
                 <span class="font-medium truncate">{{ model.name }}</span>
                 <ModelCostBadge :model="model" :peers="allModels" />
               </div>
-              <div class="text-xs txt-secondary truncate">{{ model.service }}</div>
+              <div class="text-xs txt-secondary truncate">
+                {{ withReleaseMonth(model.service, model.released, locale) }}
+              </div>
             </div>
           </button>
         </template>
@@ -88,6 +90,8 @@ import ModelCostBadge from '@/components/ModelCostBadge.vue'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 import type { AIModel, Capability } from '@/types/ai-models'
 import { sortByProvider } from '@/utils/modelOrder'
+import { withReleaseMonth } from '@/utils/modelRelease'
+import { useI18n } from 'vue-i18n'
 
 export interface ModelGroup {
   label: string
@@ -140,6 +144,8 @@ const updatePanelPosition = () => {
       : { top: `${rect.bottom + 4}px`, bottom: 'auto' }),
   }
 }
+
+const { locale } = useI18n()
 
 const allModels = computed(() => props.groups.flatMap((g) => g.models))
 

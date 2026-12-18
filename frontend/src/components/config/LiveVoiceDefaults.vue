@@ -74,7 +74,7 @@
                   />
                 </span>
                 <span class="block truncate text-xs txt-secondary">{{
-                  voiceCompany(model.provider ?? '')
+                  withReleaseMonth(voiceCompany(model.provider ?? ''), model.released, locale)
                 }}</span>
               </span>
             </button>
@@ -179,6 +179,7 @@ import ServiceIcon from '@/components/icons/ServiceIcon.vue'
 import type { LiveVoiceModel } from '@/services/api/liveVoiceApi'
 import { voiceCompany } from '@/services/liveVoice/company'
 import { sortByProvider } from '@/utils/modelOrder'
+import { withReleaseMonth } from '@/utils/modelRelease'
 import { voiceCopy } from '@/services/liveVoice/voiceCopy'
 import type { AIModel } from '@/types/ai-models'
 
@@ -203,7 +204,7 @@ const emit = defineEmits<{
 /** Same cutoff as the other model menus: a short list is faster to scan than to filter. */
 const FILTER_MIN = 6
 
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const root = ref<HTMLElement | null>(null)
 const modelFilterField = ref<{ focus: () => void } | null>(null)
 const voiceFilterField = ref<{ focus: () => void } | null>(null)
