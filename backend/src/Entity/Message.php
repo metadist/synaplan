@@ -20,6 +20,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(columns: ['BSTATUS', 'BUNIXTIMES'], name: 'idx_message_status_unix')]
 class Message
 {
+    /** Kept out of the transcript: the request behind "Continue response". */
+    public const STATUS_HIDDEN = 'hidden';
+
     /** The language code of a message whose language is not known. */
     public const UNKNOWN_LANGUAGE = 'NN';
 
@@ -236,11 +239,24 @@ class Message
         return $this->status;
     }
 
+    /**
+     * A hidden message (the request behind "Continue response") stays hidden
+     * when its turn settles as complete, cancelled or failed, so it never
+     * shows in the transcript.
+     */
     public function setStatus(string $status): self
     {
+        if (self::STATUS_HIDDEN === $this->status) {
+            return $this;
+        }
         $this->status = $status;
 
         return $this;
+    }
+
+    public function isHidden(): bool
+    {
+        return self::STATUS_HIDDEN === $this->status;
     }
 
     public function getFileText(): string

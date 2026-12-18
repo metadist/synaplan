@@ -437,6 +437,34 @@ class GuestChatControllerTest extends WebTestCase
         $this->assertSame('txt', $outMessages[0]['files'][0]['fileType']);
     }
 
+    public function testGetMessagesLeavesOutTheContinueRequest(): void
+    {
+        $created = $this->createGuestSession();
+        $turn = $this->attachChatWithIncomingMessage($created['sessionId']);
+        $chat = $this->em->find(Chat::class, $turn['chatId']);
+
+        $request = new Message();
+        $request->setUserId(0);
+        $request->setChat($chat);
+        $request->setTrackingId(random_int(1_000_000_000, 9_999_999_999));
+        $request->setDirection('IN');
+        $request->setTopic('CONTINUE');
+        $request->setUnixTimestamp(time() + 1);
+        $request->setDateTime(date('YmdHis'));
+        $request->setText('Continue your previous response.');
+        $request->setStatus(Message::STATUS_HIDDEN);
+        $request->setStatus('complete');
+        $this->em->persist($request);
+        $this->em->flush();
+
+        $this->client->request('GET', "/api/v1/guest/messages/{$created['sessionId']}");
+
+        $this->assertResponseIsSuccessful();
+        $data = json_decode($this->client->getResponse()->getContent(), true);
+        $texts = array_map(static fn (array $m): string => (string) $m['text'], $data['messages']);
+        $this->assertSame(['Guest question'], $texts);
+    }
+
     public function testDownloadFileReturnsAttachment(): void
     {
         $created = $this->createGuestSession();

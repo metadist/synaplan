@@ -68,7 +68,8 @@ final readonly class MessageApiFormatter
     {
         $finished = array_values(array_filter(
             $messages,
-            static fn (Message $message): bool => 'OUT' !== $message->getDirection() || !self::isUnfinished($message),
+            static fn (Message $message): bool => !$message->isHidden()
+                && ('OUT' !== $message->getDirection() || !self::isUnfinished($message)),
         ));
 
         return array_map(
@@ -103,8 +104,9 @@ final readonly class MessageApiFormatter
     }
 
     /**
-     * The messages a reader sees, as entities: without superseded versions,
-     * edited-away questions and inactive branches. Same rule as
+     * The messages a reader sees, as entities: without hidden requests (the
+     * one behind "Continue response"), superseded versions, edited-away
+     * questions and inactive branches. Same rule as
      * {@see self::formatMany()}, for callers that need the text only.
      *
      * @param list<Message> $messages
@@ -115,7 +117,7 @@ final readonly class MessageApiFormatter
     {
         return array_values(array_filter(
             $messages,
-            static fn (Message $m): bool => MessageTurnView::isVisible([
+            static fn (Message $m): bool => !$m->isHidden() && MessageTurnView::isVisible([
                 'versionSelected' => self::versionSelected($m),
                 'editSelected' => self::editSelected($m),
                 'branchInactive' => self::branchInactive($m),
