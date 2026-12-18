@@ -255,7 +255,12 @@ final class OidcProvidersTest extends TestCase
             ++$calls;
             foreach ($issuers as $address => $issuer) {
                 if ($url === $address.'/.well-known/openid-configuration') {
-                    return new MockResponse((string) json_encode(['issuer' => $issuer]));
+                    return new MockResponse((string) json_encode([
+                        'issuer' => $issuer,
+                        'authorization_endpoint' => $issuer.'/protocol/openid-connect/auth',
+                        'token_endpoint' => $issuer.'/protocol/openid-connect/token',
+                        'jwks_uri' => $issuer.'/protocol/openid-connect/certs',
+                    ]));
                 }
             }
 

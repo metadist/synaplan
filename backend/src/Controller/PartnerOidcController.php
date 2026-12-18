@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Service\Auth\OAuthLoginResponder;
 use App\Service\Auth\OidcAuthorizeRedirect;
 use App\Service\Auth\OidcLoginState;
+use App\Service\Auth\OidcScopeResolver;
 use App\Service\Auth\OidcSignIn;
 use App\Service\Auth\Provider\OidcPartnerEnvironment;
 use App\Service\Auth\Provider\OidcProvider;
@@ -70,7 +71,7 @@ final class PartnerOidcController extends AbstractController
             $this->logger->error('OIDC partner sign-in could not start', ['provider' => $partner->key, 'exception' => $e]);
 
             return $this->responder->error($partner->key, 'Failed to start the sign-in with the partner', $request->query->getBoolean('native'), [
-                'error_code' => 'oidc_auth_failed',
+                'error_code' => OidcScopeResolver::CODE_FAILED,
             ]);
         }
     }

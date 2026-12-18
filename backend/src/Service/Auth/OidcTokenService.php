@@ -76,6 +76,18 @@ final class OidcTokenService
     }
 
     /**
+     * The tokens a refresh returned, with its id_token when the provider
+     * sent one, so the RP-Initiated Logout hint stays current instead of the
+     * stale login-time token (#472). A null id_token leaves that cookie.
+     *
+     * @param array<string, mixed> $tokens the answer of {@see refreshAtProvider()} or {@see refreshOidcTokens()}
+     */
+    public function storeRefreshedTokens(Response $response, array $tokens, string $provider): void
+    {
+        $this->storeOidcTokens($response, $tokens['access_token'], $tokens['refresh_token'], $tokens['expires_in'], $provider, $tokens['id_token'] ?? null);
+    }
+
+    /**
      * Store OIDC tokens from provider (Keycloak).
      *
      * A refresh may come without an ID token and keeps the one the session
@@ -170,7 +182,7 @@ final class OidcTokenService
             $discovery = $this->discovery->document($oidc);
 
             $response = $this->httpClient->request('POST', $discovery['token_endpoint'], [
-                ...$oidc->requestOptions(),
+                ...$this->discovery->requestOptions($oidc, $discovery['token_endpoint']),
                 'body' => [
                     'grant_type' => 'refresh_token',
                     'refresh_token' => $refreshToken,
@@ -244,6 +256,9 @@ final class OidcTokenService
      * Performance improvement: ~50-200ms → <5ms (no HTTP call!)
      * Security improvement: Cryptographic signature verification
      *
+     * A provider whose keys cannot be read gives null, as an invalid token
+     * does: the request then falls back to the app token.
+     *
      * @throws OidcAccessDeniedException when the token is valid but the instance policy refuses it
      */
     public function validateOidcToken(string $accessToken, string $provider = 'keycloak'): ?array
@@ -253,6 +268,24 @@ final class OidcTokenService
             return null;
         }
 
+        try {
+            return $this->sessionClaims($oidc, $accessToken);
+        } catch (OidcProviderUnavailableException) {
+            return null;
+        }
+    }
+
+    /**
+     * The claims of a session token, checked against the provider's keys.
+     *
+     * @return array<string, mixed>|null
+     *
+     * @throws OidcAccessDeniedException        when the token is valid but the instance policy refuses it
+     * @throws OidcProviderUnavailableException when the provider's keys could not be read
+     */
+    private function sessionClaims(OidcProvider $oidc, string $accessToken): ?array
+    {
+        $provider = $oidc->key;
         try {
             $discovery = $this->discovery->document($oidc);
 
@@ -267,6 +300,7 @@ final class OidcTokenService
                 jwksUri: $discovery['jwks_uri'],
                 expectedIssuer: $discovery['issuer'],
                 expectedAudience: $oidc->client->audience,
+                requestOptions: $this->discovery->requestOptions($oidc, $discovery['jwks_uri']),
             );
 
             if (!$claims) {
@@ -301,8 +335,8 @@ final class OidcTokenService
                 'family_name' => $claims['family_name'] ?? null,
                 'name' => $claims['name'] ?? null,
             ];
-        } catch (OidcAccessDeniedException $denied) {
-            throw $denied;
+        } catch (OidcAccessDeniedException|OidcProviderUnavailableException $rethrown) {
+            throw $rethrown;
         } catch (\Exception $e) {
             $this->logger->error('OIDC token validation error', [
                 'error' => $e->getMessage(),
@@ -371,6 +405,7 @@ final class OidcTokenService
                 jwksUri: $discovery['jwks_uri'],
                 expectedIssuer: $discovery['issuer'],
                 expectedAudience: $expectedAudience,
+                requestOptions: $this->discovery->requestOptions($oidc, $discovery['jwks_uri']),
             );
 
             if (!$claims) {
@@ -509,7 +544,7 @@ final class OidcTokenService
             }
 
             $response = $this->httpClient->request('GET', $endpoint, [
-                ...$oidc->requestOptions(),
+                ...$this->discovery->requestOptions($oidc, $endpoint),
                 'headers' => ['Authorization' => 'Bearer '.$accessToken],
             ]);
 
@@ -550,6 +585,26 @@ final class OidcTokenService
     }
 
     /**
+     * The account of the access token a refresh has just returned. Unlike
+     * {@see getUserFromOidcToken()}, a provider whose keys cannot be read
+     * says so instead of naming no account: the refresh worked, and the
+     * session stands.
+     *
+     * @throws OidcAccessDeniedException        when the token is valid but the instance policy refuses it
+     * @throws OidcProviderUnavailableException when the provider's keys could not be read
+     */
+    public function getUserFromRefreshedToken(string $accessToken, string $provider): ?User
+    {
+        $oidc = $this->provider($provider);
+        $userInfo = null === $oidc ? null : $this->sessionClaims($oidc, $accessToken);
+        if (null === $oidc || null === $userInfo) {
+            return null;
+        }
+
+        return $this->accounts->find($oidc, $userInfo);
+    }
+
+    /**
      * Revoke OIDC tokens at the provider (Keycloak).
      *
      * Sends revocation requests for both access and refresh tokens.
@@ -583,7 +638,7 @@ final class OidcTokenService
             if ($refreshToken) {
                 try {
                     $this->httpClient->request('POST', $revocationEndpoint, [
-                        ...$oidc->requestOptions(),
+                        ...$this->discovery->requestOptions($oidc, $revocationEndpoint),
                         'body' => [
                             'token' => $refreshToken,
                             'token_type_hint' => 'refresh_token',
@@ -605,7 +660,7 @@ final class OidcTokenService
             // Revoke access token
             try {
                 $this->httpClient->request('POST', $revocationEndpoint, [
-                    ...$oidc->requestOptions(),
+                    ...$this->discovery->requestOptions($oidc, $revocationEndpoint),
                     'body' => [
                         'token' => $accessToken,
                         'token_type_hint' => 'access_token',

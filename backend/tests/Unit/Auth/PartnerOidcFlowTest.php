@@ -189,6 +189,7 @@ final class PartnerOidcFlowTest extends TestCase
         $response = $this->finish($this->controller(), 'acme', 'acme', [], self::MAIN);
 
         self::assertStringContainsString('error=Failed+to+authenticate+with+the+sign-in+partner', $this->location($response));
+        self::assertSame('oidc_auth_failed', $this->query($response)['error_code'] ?? null, 'The callback page translates the code.');
         self::assertSame([], $this->posts(), 'The code never reaches the partner\'s token endpoint.');
     }
 
@@ -222,6 +223,7 @@ final class PartnerOidcFlowTest extends TestCase
         $response = $this->finish($controller, 'beta', 'beta');
 
         self::assertStringContainsString('error=Failed+to+authenticate+with+the+sign-in+partner', $this->location($response));
+        self::assertSame('oidc_auth_failed', $this->query($response)['error_code'] ?? null);
         self::assertArrayNotHasKey(OidcTokenService::OIDC_ACCESS_COOKIE, $this->cookies($response));
     }
 

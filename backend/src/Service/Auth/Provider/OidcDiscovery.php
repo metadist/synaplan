@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Auth\Provider;
 
+use App\Service\Security\BlockedAddressException;
 use App\Service\Security\SsrfGuard;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -23,17 +24,25 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * alias of another issuer.
  *
  * A partner's document also names the addresses this install calls and
- * sends browsers to. Each must be an absolute URL with `https` (or `http`
+ * sends browsers to. It must name the authorization, token and key
+ * addresses. Each address must be an absolute URL with `https` (or `http`
  * when the issuer is `http`, which only `dev` and `test` allow). One on
  * another host than the issuer's must not reach a private, loopback or
  * reserved address. A partner that names anything else is refused, so its
  * document cannot turn the sign-out into a `javascript:` address or the
- * token calls into requests inside the network.
+ * token calls into requests inside the network. {@see requestOptions()}
+ * keeps it so for every later request.
  */
 final class OidcDiscovery
 {
     /** The addresses of a partner's document that are called or opened. */
     private const ENDPOINTS = ['authorization_endpoint', 'token_endpoint', 'jwks_uri', 'userinfo_endpoint', 'revocation_endpoint', 'end_session_endpoint'];
+
+    /** A partner's answers are not followed elsewhere: a redirect would lead past the address checks. */
+    private const NO_REDIRECTS = ['max_redirects' => 0];
+
+    /** The addresses without which a partner cannot sign anybody in. */
+    private const REQUIRED_ENDPOINTS = ['authorization_endpoint', 'token_endpoint', 'jwks_uri'];
 
     /** @var array<string, array<string, mixed>> */
     private array $documents = [];
@@ -61,7 +70,7 @@ final class OidcDiscovery
 
         $endpoint = $provider->client->discoveryEndpoint();
         try {
-            $document = $this->httpClient->request('GET', $endpoint, $provider->requestOptions())->toArray();
+            $document = $this->httpClient->request('GET', $endpoint, $provider->isMain() ? [] : self::NO_REDIRECTS)->toArray();
         } catch (\Throwable $e) {
             $this->logger->error('Failed to load OIDC discovery config', [
                 'url' => $endpoint,
@@ -96,9 +105,47 @@ final class OidcDiscovery
     }
 
     /**
+     * HTTP client options for a request to one of the provider's addresses.
+     * The main provider's requests stay as they were. A partner's follow no
+     * redirects. One to another host than the partner's issuer goes to the
+     * public address this check resolves now, so a DNS answer cannot move it
+     * into the network after the document was read. The issuer's own host is
+     * the operator's choice and is not pinned.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws \UnexpectedValueException when the address no longer reaches a public host
+     */
+    public function requestOptions(OidcProvider $provider, string $url): array
+    {
+        if ($provider->isMain()) {
+            return [];
+        }
+
+        $parts = parse_url($url);
+        $issuer = parse_url((string) $provider->client->issuer);
+        if (is_array($parts) && is_array($issuer) && self::authority($parts) === self::authority($issuer)) {
+            return self::NO_REDIRECTS;
+        }
+
+        try {
+            if ($this->ssrfGuard->isBlockedUrl($url)) {
+                throw new BlockedAddressException();
+            }
+
+            return [...self::NO_REDIRECTS, ...$this->ssrfGuard->pinnedResolveOption($url)];
+        } catch (BlockedAddressException) {
+            $this->logger->error('OIDC partner request refused: its address no longer reaches a public host', [
+                'provider' => $provider->key,
+            ]);
+            throw new \UnexpectedValueException('The partner\'s address no longer reaches a public host.');
+        }
+    }
+
+    /**
      * @param array<mixed> $document
      *
-     * @throws \UnexpectedValueException when an address is not one the partner may name
+     * @throws \UnexpectedValueException when an address is missing or not one the partner may name
      */
     private function assertSafeEndpoints(OidcProvider $partner, array $document): void
     {
@@ -107,10 +154,10 @@ final class OidcDiscovery
         $httpAllowed = is_array($issuer) && 'http' === strtolower((string) ($issuer['scheme'] ?? ''));
 
         foreach (self::ENDPOINTS as $field) {
-            if (!array_key_exists($field, $document)) {
+            if (!array_key_exists($field, $document) && !in_array($field, self::REQUIRED_ENDPOINTS, true)) {
                 continue;
             }
-            $url = $document[$field];
+            $url = $document[$field] ?? null;
             $parts = is_string($url) ? parse_url($url) : false;
             if (is_array($parts) && $this->mayName($parts, (string) $url, $issuerAuthority, $httpAllowed)) {
                 continue;

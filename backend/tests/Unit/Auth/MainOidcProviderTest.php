@@ -9,15 +9,22 @@ use App\Model\AccountOrigin;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\UserRepository;
 use App\Service\Auth\AuthCookieFactory;
+use App\Service\Auth\ImpersonationService;
 use App\Service\Auth\JwtValidator;
 use App\Service\Auth\LoginBrowserBinding;
+use App\Service\Auth\NativeAuthHandoffService;
+use App\Service\Auth\OAuthLoginResponder;
 use App\Service\Auth\OidcLoginState;
+use App\Service\Auth\OidcPartnerAccounts;
+use App\Service\Auth\OidcSignInAccounts;
 use App\Service\Auth\OidcTokenService;
 use App\Service\Auth\TokenService;
 use App\Service\OAuth\BrowserBoundState;
 use App\Service\OidcUserService;
 use App\Tests\Support\MainOidcFixture;
 use App\Tests\Support\MemoryLevelGrants;
+use App\Tests\Support\OidcFlowFixture;
+use App\Tests\Support\OidcProvidersFixture;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Result;
 use Doctrine\DBAL\Statement;
@@ -236,6 +243,51 @@ final class MainOidcProviderTest extends TestCase
         self::assertSame(self::ACCESS_JWT, $cookies[OidcTokenService::OIDC_ACCESS_COOKIE] ?? null);
         self::assertSame('kc-refresh', $cookies[OidcTokenService::OIDC_REFRESH_COOKIE] ?? null);
         self::assertSame('kc-id', $cookies[OidcTokenService::OIDC_ID_TOKEN_COOKIE] ?? null);
+    }
+
+    public function testAFailedCallbackKeepsItsAnswer(): void
+    {
+        $http = $this->idp(['access_token' => self::ACCESS_JWT, 'expires_in' => 300]);
+        $users = $this->createMock(OidcUserService::class);
+        $users->expects(self::never())->method('findOrCreateFromClaims');
+        $invalid = $this->createStub(JwtValidator::class);
+        $invalid->method('validateToken')->willReturn(null);
+        $tokens = $this->mainTokenService($http, $invalid);
+        $appTokens = $this->createStub(TokenService::class);
+        $impersonation = $this->createStub(ImpersonationService::class);
+        // The answer itself is under test, so the responder is the real one.
+        $responder = new OAuthLoginResponder($appTokens, $impersonation, $this->createStub(NativeAuthHandoffService::class), self::FRONTEND_URL, 'com.synaplan.app');
+        $flow = new OidcFlowFixture(
+            $http,
+            OidcProvidersFixture::main(self::MAIN_ISSUER, self::MAIN_CLIENT_ID, self::MAIN_CLIENT_SECRET, '', self::MAIN_SCOPES),
+            $this->loginState(),
+            self::APP_URL,
+            self::FRONTEND_URL,
+        );
+        $controller = $flow->keycloakController($flow->signIn(
+            $tokens,
+            new OidcSignInAccounts($users, $this->createStub(OidcPartnerAccounts::class)),
+            $responder,
+            $flow->session($tokens, $appTokens, $impersonation),
+        ), $responder);
+
+        $start = Request::create('/api/v1/auth/keycloak/login');
+        $authorize = $controller->login($start);
+        self::assertInstanceOf(RedirectResponse::class, $authorize);
+        parse_str((string) parse_url($authorize->getTargetUrl(), PHP_URL_QUERY), $query);
+        $browser = $start->attributes->get(BrowserBoundState::COOKIE_ATTRIBUTE);
+        self::assertInstanceOf(Cookie::class, $browser);
+        $response = $controller->callback(Request::create('/api/v1/auth/keycloak/callback', 'GET', [
+            'code' => 'auth-code',
+            'state' => $query['state'] ?? '',
+        ], [$browser->getName() => (string) $browser->getValue()]));
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame(
+            self::FRONTEND_URL.'/auth/callback?error=Failed+to+authenticate+with+Keycloak&provider=keycloak',
+            $response->getTargetUrl(),
+            'A partner\'s failure names oidc_auth_failed; the main provider\'s answer stays as it was.',
+        );
     }
 
     public function testANewAccountKeepsTodaysShape(): void

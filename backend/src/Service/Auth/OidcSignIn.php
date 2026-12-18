@@ -62,14 +62,14 @@ final readonly class OidcSignIn
         $native = $attempt['native'];
         $code = $request->query->get('code');
         if (!is_string($code) || '' === $code) {
-            return $this->responder->error($provider->key, 'Authorization code not received', $native);
+            return $this->failed($provider, $native, 'Authorization code not received');
         }
 
         try {
             if ($this->answeredByAnotherIssuer($request, $provider)) {
                 $this->logger->warning('OIDC callback refused: the authorization response names another issuer', ['provider' => $provider->key]);
 
-                return $this->responder->error($provider->key, self::failure($provider), $native);
+                return $this->failed($provider, $native);
             }
 
             $tokens = $this->exchange($provider, $code, $attempt['pkce_verifier'], $attempt['scopes']);
@@ -79,7 +79,7 @@ final readonly class OidcSignIn
             // session (#1520).
             $claims = $this->oidcTokens->resolveLoginClaims($tokens['access_token'], $provider->key);
             if (null === $claims) {
-                return $this->responder->error($provider->key, self::failure($provider), $native);
+                return $this->failed($provider, $native);
             }
 
             $user = $this->accounts->signIn($provider, $claims, $tokens['refresh_token'], AccountLanguage::normalize($attempt['language']));
@@ -107,7 +107,7 @@ final readonly class OidcSignIn
         } catch (\Exception $e) {
             $this->logger->error('OIDC callback failed', ['provider' => $provider->key, 'exception' => $e]);
 
-            return $this->responder->error($provider->key, self::failure($provider), $native);
+            return $this->failed($provider, $native);
         }
     }
 
@@ -151,7 +151,7 @@ final readonly class OidcSignIn
         }
 
         $data = $this->httpClient->request('POST', $endpoint, [
-            ...$provider->requestOptions(),
+            ...$this->discovery->requestOptions($provider, $endpoint),
             'body' => [
                 'code' => $code,
                 'client_id' => $provider->client->id,
@@ -215,8 +215,24 @@ final readonly class OidcSignIn
         return $this->responder->error($provider->key, $failure['message'], $attempt['native'] ?? false, $extra);
     }
 
-    private static function failure(OidcProvider $provider): string
+    /**
+     * The answer to a sign-in that did not work, without its reason. A
+     * partner's names the code the callback page translates
+     * ({@see OidcScopeResolver::CODE_FAILED}), so the person reads a
+     * sentence instead of the English message. The main provider's answer
+     * stays as it was.
+     */
+    private function failed(OidcProvider $provider, bool $native, ?string $message = null): Response
     {
-        return $provider->isMain() ? 'Failed to authenticate with Keycloak' : 'Failed to authenticate with the sign-in partner';
+        if ($provider->isMain()) {
+            return $this->responder->error($provider->key, $message ?? 'Failed to authenticate with Keycloak', $native);
+        }
+
+        return $this->responder->error(
+            $provider->key,
+            $message ?? 'Failed to authenticate with the sign-in partner',
+            $native,
+            ['error_code' => OidcScopeResolver::CODE_FAILED],
+        );
     }
 }

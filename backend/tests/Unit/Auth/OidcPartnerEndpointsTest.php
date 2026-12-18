@@ -82,6 +82,75 @@ final class OidcPartnerEndpointsTest extends TestCase
         yield 'not a string' => ['jwks_uri', ['https://login.acme.example/certs']];
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function requiredAddresses(): iterable
+    {
+        yield 'the authorization address' => ['authorization_endpoint'];
+        yield 'the token address' => ['token_endpoint'];
+        yield 'the signing keys' => ['jwks_uri'];
+    }
+
+    #[DataProvider('requiredAddresses')]
+    public function testAPartnerWithoutAnAddressItSignsInWithIsRefused(string $field): void
+    {
+        $document = $this->keycloakLike(self::ACME);
+        unset($document[$field]);
+        $log = new TestHandler();
+
+        try {
+            $this->discovery($document, $log)->document($this->acme());
+            self::fail($field.' may not be missing.');
+        } catch (\UnexpectedValueException) {
+        }
+
+        self::assertSame($field, $log->getRecords()[0]->context['field'] ?? null);
+    }
+
+    public function testAPartnerMayLeaveOutUserinfoRevocationAndSignOut(): void
+    {
+        $document = $this->keycloakLike(self::ACME);
+        unset($document['userinfo_endpoint'], $document['revocation_endpoint'], $document['end_session_endpoint']);
+
+        self::assertArrayNotHasKey('end_session_endpoint', $this->discovery($document)->document($this->acme()));
+    }
+
+    public function testARequestToThePartnersOwnHostFollowsNoRedirect(): void
+    {
+        self::assertSame(['max_redirects' => 0], $this->discovery([])->requestOptions($this->acme(), self::ACME.'/protocol/openid-connect/token'));
+    }
+
+    public function testARequestToAnotherHostGoesToTheAddressCheckedNow(): void
+    {
+        $options = $this->discovery([])->requestOptions($this->acme(), 'https://'.self::PUBLIC_HOST.'/certs');
+
+        self::assertSame(0, $options['max_redirects'] ?? null);
+        self::assertSame('93.184.215.14', $options['resolve'][self::PUBLIC_HOST] ?? null, 'A later DNS answer cannot move the request into the network.');
+    }
+
+    public function testARequestToAnotherHostThatNowResolvesIntoTheNetworkIsRefused(): void
+    {
+        $log = new TestHandler();
+
+        try {
+            $this->discovery([], $log)->requestOptions($this->acme(), 'https://qdrant.internal.example/certs');
+            self::fail('The request was allowed.');
+        } catch (\UnexpectedValueException) {
+        }
+
+        self::assertTrue($log->hasErrorThatContains('no longer reaches a public host'));
+    }
+
+    public function testTheMainProvidersRequestsKeepTheirOptions(): void
+    {
+        $providers = OidcProvidersFixture::main(self::MAIN);
+        $main = $providers->main();
+        self::assertNotNull($main);
+
+        self::assertSame([], $this->discovery([], providers: $providers)->requestOptions($main, 'http://keycloak:8080/realms/synaplan/protocol/openid-connect/certs'));
+    }
+
     public function testAnHttpIssuerMayNameHttpAddressesOnItsOwnHost(): void
     {
         $issuer = 'http://host.docker.internal:8080/realms/alpha';

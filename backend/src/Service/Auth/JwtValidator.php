@@ -17,6 +17,8 @@ use Jose\Component\Signature\Serializer\CompactSerializer;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
+use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -54,16 +56,22 @@ final readonly class JwtValidator
     /**
      * Validate JWT token from OIDC provider.
      *
+     * @param array<string, mixed> $requestOptions HTTP client options for the key download (a sign-in
+     *                                             partner's: no redirects, a pinned address)
+     *
      * @return array<string, mixed>|null Token claims if valid, null otherwise
+     *
+     * @throws OidcProviderUnavailableException when the keys are not cached and the provider gives
+     *                                          no answer: that says nothing about the token
      */
-    public function validateToken(string $token, string $jwksUri, string $expectedIssuer, ?string $expectedAudience = null): ?array
+    public function validateToken(string $token, string $jwksUri, string $expectedIssuer, ?string $expectedAudience = null, array $requestOptions = []): ?array
     {
         try {
             // 1. Parse JWT
             $jws = $this->serializer->unserialize($token);
 
             // 2. Get JWKS (cached)
-            $jwkSet = $this->getJwkSet($jwksUri);
+            $jwkSet = $this->getJwkSet($jwksUri, $requestOptions);
 
             // 3. Verify signature
             $isValid = $this->jwsVerifier->verifyWithKeySet($jws, $jwkSet, 0);
@@ -91,6 +99,13 @@ final readonly class JwtValidator
             }
 
             return $claims;
+        } catch (OidcProviderUnavailableException $unavailable) {
+            $this->logger->error('JWT validation postponed: the signing keys could not be read', [
+                'error' => $unavailable->getPrevious()?->getMessage() ?? $unavailable->getMessage(),
+                'jwks_uri' => $jwksUri,
+            ]);
+
+            throw $unavailable;
         } catch (\Exception $e) {
             $this->logger->error('JWT validation error', [
                 'error' => $e->getMessage(),
@@ -105,19 +120,34 @@ final readonly class JwtValidator
 
     /**
      * Fetch and cache JWKS from OIDC provider.
+     *
+     * @param array<string, mixed> $requestOptions
+     *
+     * @throws OidcProviderUnavailableException when the request does not get through, or the
+     *                                          provider answers with a 5xx, 408 or 429
      */
-    private function getJwkSet(string $jwksUri): JWKSet
+    private function getJwkSet(string $jwksUri, array $requestOptions): JWKSet
     {
         return $this->cache->get(
             'oidc_jwks_'.md5($jwksUri),
-            function (ItemInterface $item) use ($jwksUri): JWKSet {
+            function (ItemInterface $item) use ($jwksUri, $requestOptions): JWKSet {
                 // Cache for 1 hour (JWKS rarely changes)
                 $item->expiresAfter(3600);
 
                 $this->logger->debug('Fetching JWKS', ['uri' => $jwksUri]);
 
-                $response = $this->httpClient->request('GET', $jwksUri);
-                $jwksData = $response->toArray();
+                try {
+                    $jwksData = $this->httpClient->request('GET', $jwksUri, $requestOptions)->toArray();
+                } catch (TransportExceptionInterface $e) {
+                    throw new OidcProviderUnavailableException('The signing keys could not be fetched.', 0, $e);
+                } catch (HttpExceptionInterface $e) {
+                    $status = $e->getResponse()->getStatusCode();
+                    if ($status >= 500 || 408 === $status || 429 === $status) {
+                        throw new OidcProviderUnavailableException(sprintf('The signing keys answered with status %d.', $status), 0, $e);
+                    }
+
+                    throw $e;
+                }
 
                 return JWKSet::createFromKeyData($jwksData);
             }

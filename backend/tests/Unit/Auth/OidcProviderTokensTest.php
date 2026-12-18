@@ -39,6 +39,9 @@ final class OidcProviderTokensTest extends TestCase
     /** @var list<array{jwksUri: string, expectedIssuer: string, expectedAudience: string|null}> */
     private array $validated = [];
 
+    /** @var list<array<string, mixed>> the HTTP options of each key download */
+    private array $keyOptions = [];
+
     public function testARefreshGoesToTheProviderTheKeyNames(): void
     {
         $service = $this->service();
@@ -69,6 +72,33 @@ final class OidcProviderTokensTest extends TestCase
             ['jwksUri' => self::MAIN.'/certs', 'expectedIssuer' => self::MAIN, 'expectedAudience' => 'test-client-id'],
             ['jwksUri' => self::ACME.'/certs', 'expectedIssuer' => self::ACME, 'expectedAudience' => 'synaplan'],
         ], $this->validated);
+    }
+
+    public function testAPartnersKeysAreReadWithoutRedirectsAndTheMainProvidersAsBefore(): void
+    {
+        $service = $this->service();
+
+        $service->validateOidcToken('a.b.c', 'keycloak');
+        $service->validateOidcToken('a.b.c', 'partner/acme');
+
+        self::assertSame([[], ['max_redirects' => 0]], $this->keyOptions);
+    }
+
+    public function testKeysThatCannotBeReadMakeNoSessionTokenValidButPostponeARefreshedOne(): void
+    {
+        $service = $this->service(keysDown: true);
+
+        self::assertNull($service->validateOidcToken('a.b.c', 'partner/acme'), 'A request falls back to the app token, as before.');
+        self::assertNull($service->getUserFromOidcToken('a.b.c', 'partner/acme'));
+
+        $this->expectException(OidcProviderUnavailableException::class);
+        $service->getUserFromRefreshedToken('a.b.c', 'partner/acme');
+    }
+
+    public function testARefreshedTokenOfAProviderThatIsOffNamesNoAccount(): void
+    {
+        self::assertNull($this->service(keysDown: true)->getUserFromRefreshedToken('a.b.c', 'partner/beta'));
+        self::assertSame([], $this->validated);
     }
 
     public function testAPartnerSignInNeedsAJwtAccessToken(): void
@@ -202,11 +232,13 @@ final class OidcProviderTokensTest extends TestCase
 
     /**
      * @param list<string> $discoveryDown issuers whose discovery document answers 503
+     * @param bool         $keysDown      the signing keys cannot be read
      */
-    private function service(int $tokenStatus = 200, bool $tokenUnreachable = false, array $discoveryDown = []): OidcTokenService
+    private function service(int $tokenStatus = 200, bool $tokenUnreachable = false, array $discoveryDown = [], bool $keysDown = false): OidcTokenService
     {
         $this->sent = [];
         $this->validated = [];
+        $this->keyOptions = [];
 
         $http = new MockHttpClient(function (string $method, string $url, array $options) use ($tokenStatus, $tokenUnreachable, $discoveryDown): ResponseInterface {
             $body = [];
@@ -221,6 +253,7 @@ final class OidcProviderTokensTest extends TestCase
 
                     return new MockResponse((string) json_encode([
                         'issuer' => $issuer,
+                        'authorization_endpoint' => $issuer.'/auth',
                         'token_endpoint' => $issuer.'/token',
                         'jwks_uri' => $issuer.'/certs',
                         'end_session_endpoint' => $issuer.'/logout',
@@ -237,8 +270,12 @@ final class OidcProviderTokensTest extends TestCase
         });
 
         $validator = $this->createStub(JwtValidator::class);
-        $validator->method('validateToken')->willReturnCallback(function (string $token, string $jwksUri, string $expectedIssuer, ?string $expectedAudience = null): ?array {
+        $validator->method('validateToken')->willReturnCallback(function (string $token, string $jwksUri, string $expectedIssuer, ?string $expectedAudience = null, array $requestOptions = []) use ($keysDown): ?array {
             $this->validated[] = ['jwksUri' => $jwksUri, 'expectedIssuer' => $expectedIssuer, 'expectedAudience' => $expectedAudience];
+            $this->keyOptions[] = $requestOptions;
+            if ($keysDown) {
+                throw new OidcProviderUnavailableException('The signing keys could not be fetched.');
+            }
 
             return null;
         });
