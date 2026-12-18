@@ -14,7 +14,7 @@ OP7).
 | OP1 | backend-only | merged 2026-12-18 ([#3928](https://github.com/metadist/synaplan/pull/3928)) |
 | OP2 | backend-only | in review ([#3932](https://github.com/metadist/synaplan/pull/3932)) |
 | OP3 | store-required (`OAuthCallback.vue`, `useSocialAuth.ts`), ota-candidate | in review, builds on OP2 |
-| OP4 | no-app-impact | not started — needs OP3, D10 (Docker and CI configuration: ask first) |
+| OP4 | no-app-impact | in review, builds on OP3 |
 | OP5 | backend-only, ota-candidate | not started — needs OP3, D4 |
 | OP6 | backend-only, schema | not started — needs OP3, D1, D2, D8 (schema: ask first) |
 | OP7 | ota-candidate | not started — needs OP6 |
@@ -136,3 +136,21 @@ an entry that sets them is refused as an unknown field. The callback page
 names the partner's refusal, so OP3 is `store-required`
 (`OAuthCallback.vue` and `useSocialAuth.ts` are authentication transport); a released app shows its
 generic error for `oidc_partner_unavailable` until then.
+
+2026-12-18: OP4. `_docker/keycloak/setup.sh` adds the partner realms
+`alpha`, `beta` and `gamma` (client `synaplan`, PKCE S256, an audience
+mapper; users `alice`, `bob` with the realm role `administrator`, `carol`
+with the email of the seeded demo account, `gina`). Each create checks
+first, and a run against a Keycloak that already has the realm `synaplan`
+adds the partners and stops there with exit 0 instead of failing. The
+partner realms' issuers are on Keycloak's HTTP port
+(`KC_PARTNER_FRONTEND_URL`): the backend does not trust the self-signed
+certificate of the HTTPS hostname, and a partner's issuer must be the
+address the backend reads. `docker-compose.test.yml` configures alpha
+(listed) and beta (unlisted) for every test stack; gamma stays out.
+`frontend/tests/e2e/tests/oidc-partners.spec.ts` (`@ci @oidc`, the OIDC
+job) walks J-OP-2 (alice through the Alpha button, the same account on the
+second visit), J-OP-3 (bob, an administrator at the partner, gets no admin
+navigation), J-OP-4 (carol, whose email has an account, reads one sentence
+and nothing changes), an unknown partner, and the main Keycloak button.
+All five passed twice against the dev stack on 2026-12-18.

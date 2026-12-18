@@ -231,6 +231,27 @@ self-signed certificate once, and let `host.docker.internal` resolve to
 _devextras/testing/cloud-apps/env-check.sh --cloud nextcloud,opencloud --oidc
 ```
 
+**Sign-in partners.** The same script adds three partner realms for
+[sign-in partners](OIDC_PARTNERS.md): `alpha`, `beta` and `gamma`, each with
+a confidential client `synaplan` (secret `test-partner-<realm>-secret`). The
+users, all with the password `testpass123`, are `alice` (alpha), `bob` with
+the realm role `administrator` and `carol` with the email of the seeded
+`demo@synaplan.com` (beta), and `gina` (gamma). The partner realms are added
+on a Keycloak that already has the realm `synaplan` too:
+`docker compose --profile oidc up -d --force-recreate keycloak_setup`. Their
+issuers are on Keycloak's HTTP port (`KC_PARTNER_FRONTEND_URL`), because a
+partner's issuer must be the address the backend reads. Synaplan signs in
+through alpha (a button on `/login`) and beta (only its link) with:
+
+```bash
+OIDC_PARTNER_ISSUERS='[{"slug":"alpha","name":"Alpha","issuer":"http://host.docker.internal:8080/realms/alpha","clientId":"synaplan","listed":true},{"slug":"beta","name":"Beta","issuer":"http://host.docker.internal:8080/realms/beta","clientId":"synaplan"}]'
+OIDC_PARTNER_ALPHA_CLIENT_SECRET=test-partner-alpha-secret
+OIDC_PARTNER_BETA_CLIENT_SECRET=test-partner-beta-secret
+```
+
+The journeys run with
+`cd frontend && npm run test:e2e:oidc -- oidc-partners.spec.ts`.
+
 ### OpenCloud and its MCP server (optional)
 
 For `PLATFORM_LINKS_OIDC_CLOUD_MCP_URL`: a person signed in to Synaplan

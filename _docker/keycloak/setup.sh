@@ -11,6 +11,8 @@
 #   KC_OC_*, KC_EXCHANGE_* - OpenCloud clients (defaults below)
 #   KC_NC_CLIENT_ID, KC_NC_CLIENT_SECRET, KC_NC_ORIGIN - Nextcloud client
 #                      (defaults: nextcloud, nextcloud-dev-secret, http://localhost:8081)
+#   KC_PARTNER_FRONTEND_URL - Base address of the sign-in partner realms' issuers
+#                      (default: http://host.docker.internal:8080, the dev stack)
 
 set -e
 
@@ -27,6 +29,153 @@ json_field() {
 $KCADM config credentials \
   --server "${KC_SERVER}" \
   --realm master --user admin --password admin
+
+# --- Sign-in partners (OIDC_PARTNER_ISSUERS) ---
+# Three more issuers, one realm each, for the partner journeys
+# (frontend/tests/e2e/tests/oidc-partners.spec.ts):
+#
+#   alpha  alice                       a listed partner: a button on /login
+#   beta   bob (role administrator),   a partner reached only by its link
+#          carol (demo@synaplan.com, the email of a seeded local account)
+#   gamma  gina                        in no stack's OIDC_PARTNER_ISSUERS yet
+#
+# Each realm has a confidential client "synaplan" (secret
+# test-partner-<realm>-secret) whose access tokens name it as audience. Each
+# create checks first, so this block runs against a Keycloak that has them.
+#
+# A partner's issuer is fixed: its discovery document has to name exactly the
+# configured issuer, and the backend reads that document at the issuer's own
+# address. The synaplan realm advertises the HTTPS hostname (KC_HOSTNAME),
+# whose self-signed certificate the backend does not trust, so these realms
+# get a frontend URL on Keycloak's HTTP port: their issuer is
+# ${KC_PARTNER_FRONTEND_URL}/realms/<realm>, which the backend and the browser
+# both reach. The backend accepts an http issuer only in dev and test.
+
+PARTNER_FRONTEND_URL="${KC_PARTNER_FRONTEND_URL:-http://host.docker.internal:8080}"
+PARTNER_PASSWORD=testpass123
+# The backends whose callbacks a partner client accepts: this stack's, and
+# the dev (8000) and test (8001) defaults, so one realm serves either stack.
+PARTNER_BACKENDS=("${KC_ORIGIN}" http://localhost:8000 http://localhost:8001)
+# Where a sign-out returns to (FRONTEND_URL/logged-out): the Vite dev server,
+# the test app, and this stack's backend.
+PARTNER_FRONTENDS=(http://localhost:5173 http://localhost:8001 "${KC_ORIGIN}")
+
+# Its arguments, each once, joined by the first argument.
+join_unique() {
+  local separator="$1" out="" seen=" " item
+  shift
+  for item in "$@"; do
+    [ -z "${item}" ] && continue
+    case "${seen}" in *" ${item} "*) continue ;; esac
+    seen="${seen}${item} "
+    out="${out:+${out}${separator}}${item}"
+  done
+  echo "${out}"
+}
+
+ensure_partner_realm() {
+  local realm="$1" secret="$2" client_uuid backend redirects=() origins=() logouts=() frontend
+  if [ -z "$($KCADM get "realms/${realm}" --fields realm 2>/dev/null | json_field realm)" ]; then
+    $KCADM create realms \
+      -s realm="${realm}" -s enabled=true \
+      -s loginWithEmailAllowed=true \
+      -s sslRequired=none
+  else
+    echo "Realm ${realm} exists"
+  fi
+  # Every run, so a changed KC_PARTNER_FRONTEND_URL reaches an existing realm.
+  $KCADM update "realms/${realm}" -s "attributes.frontendUrl=${PARTNER_FRONTEND_URL}"
+
+  for backend in "${PARTNER_BACKENDS[@]}"; do
+    redirects+=("\"${backend}/api/v1/auth/partner/${realm}/callback\"")
+    origins+=("\"${backend}\"")
+  done
+  for frontend in "${PARTNER_FRONTENDS[@]}"; do
+    logouts+=("${frontend}/*")
+  done
+
+  client_uuid=$($KCADM get "clients?clientId=synaplan" -r "${realm}" --fields id | json_field id)
+  if [ -n "${client_uuid}" ]; then
+    echo "Client synaplan exists in realm ${realm}"
+    return
+  fi
+
+  # The offline_access scope stays among the client's optional scopes and the
+  # role among the realm's default roles (Keycloak's defaults), so the
+  # backend's default scopes, which ask for a refresh token, are granted.
+  $KCADM create clients -r "${realm}" \
+    -s clientId=synaplan \
+    -s enabled=true \
+    -s publicClient=false \
+    -s secret="${secret}" \
+    -s standardFlowEnabled=true \
+    -s directAccessGrantsEnabled=true \
+    -s "redirectUris=[$(join_unique , "${redirects[@]}")]" \
+    -s "webOrigins=[$(join_unique , "${origins[@]}")]" \
+    -s 'attributes={"pkce.code.challenge.method":"S256","post.logout.redirect.uris":"'"$(join_unique '##' "${logouts[@]}")"'"}'
+
+  client_uuid=$($KCADM get "clients?clientId=synaplan" -r "${realm}" --fields id | json_field id)
+  if [ -z "${client_uuid}" ]; then
+    echo "ERROR: Could not resolve the synaplan client of realm ${realm}" >&2
+    exit 1
+  fi
+
+  # Same rationale as the synaplan-app mapper below: without an audience of
+  # its own, a partner's token has to name the client (aud=synaplan).
+  $KCADM create "clients/${client_uuid}/protocol-mappers/models" -r "${realm}" \
+    -s name=synaplan-audience \
+    -s protocol=openid-connect \
+    -s protocolMapper=oidc-audience-mapper \
+    -s 'config."included.client.audience"=synaplan' \
+    -s 'config."access.token.claim"=true' \
+    -s 'config."id.token.claim"=false' \
+    -s 'config."introspection.token.claim"=true'
+}
+
+ensure_partner_user() {
+  local realm="$1" username="$2" email="$3" first="$4" last="$5"
+  if [ -n "$($KCADM get users -r "${realm}" -q username="${username}" -q exact=true --fields id | json_field id)" ]; then
+    echo "User ${username} exists in realm ${realm}"
+    return
+  fi
+  $KCADM create users -r "${realm}" \
+    -s username="${username}" \
+    -s email="${email}" \
+    -s emailVerified=true \
+    -s enabled=true \
+    -s firstName="${first}" \
+    -s lastName="${last}"
+  $KCADM set-password -r "${realm}" --username "${username}" --new-password "${PARTNER_PASSWORD}"
+}
+
+ensure_partner_realm alpha test-partner-alpha-secret
+ensure_partner_realm beta test-partner-beta-secret
+ensure_partner_realm gamma test-partner-gamma-secret
+
+ensure_partner_user alpha alice alice@alpha.example Alice Alpha
+ensure_partner_user beta bob bob@beta.example Bob Beta
+ensure_partner_user beta carol demo@synaplan.com Carol Beta
+ensure_partner_user gamma gina gina@gamma.example Gina Gamma
+
+# A partner's roles never make an administrator; bob proves it.
+if [ -z "$($KCADM get roles/administrator -r beta --fields name 2>/dev/null | json_field name)" ]; then
+  $KCADM create roles -r beta -s name=administrator
+fi
+$KCADM add-roles -r beta --uusername bob --rolename administrator
+
+echo "Sign-in partner realms provisioned"
+echo "  Issuers: ${PARTNER_FRONTEND_URL}/realms/{alpha,beta,gamma} (client synaplan)"
+echo "  Users: alice (alpha), bob and carol (beta), gina (gamma)"
+
+# The rest of this script creates the synaplan realm without checking first,
+# so it runs only against a Keycloak without that realm: a new container (dev
+# and test keep Keycloak's data in the container, not in a volume). Run again,
+# for example to add the partner realms above, it stops here.
+if [ -n "$($KCADM get realms/synaplan --fields realm 2>/dev/null | json_field realm)" ]; then
+  echo "Realm synaplan exists; it is left as it is"
+  echo "Keycloak provisioning complete"
+  exit 0
+fi
 
 $KCADM create realms \
   -s realm=synaplan -s enabled=true \
