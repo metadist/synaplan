@@ -100,10 +100,17 @@ class ComputeWorkspace
             && $this->expiresAt <= ($now ?? new \DateTimeImmutable());
     }
 
+    /**
+     * The idle clock only moves forward: the sidecar counts runs only, so a
+     * renewal (the owner opened the folder) must not be undone by an older
+     * sidecar time.
+     */
     public function applyUsage(int $usedMb, ?\DateTimeImmutable $lastUsed): void
     {
         $this->usedMb = max(0, $usedMb);
-        $this->lastUsed = $lastUsed;
+        if (null === $this->lastUsed || ($lastUsed instanceof \DateTimeImmutable && $lastUsed > $this->lastUsed)) {
+            $this->lastUsed = $lastUsed;
+        }
     }
 
     public function getLastUsed(): ?\DateTimeImmutable
@@ -119,12 +126,14 @@ class ComputeWorkspace
 
     /**
      * The owner came back inside the grace period: another full period,
-     * like a fresh workspace.
+     * like a fresh workspace. Opening counts as use, so the idle clock
+     * starts again and the daily expiry does not warn again tomorrow.
      */
-    public function renew(\DateTimeImmutable $expiresAt): void
+    public function renew(\DateTimeImmutable $expiresAt, \DateTimeImmutable $now): void
     {
         $this->status = self::STATUS_ACTIVE;
         $this->expiresAt = $expiresAt;
+        $this->lastUsed = $now;
     }
 
     public function markDeleted(): void

@@ -16,12 +16,11 @@ use Symfony\Component\Lock\LockFactory;
  * Expires idle file-work workspaces (CS29): warns the owner once, then
  * deletes the sidecar folder after the grace period.
  *
- * Intended to be run as a cron job (e.g. daily). The cluster-wide lock means
- * it is safe to schedule on every node — only one run executes at a time.
- * Exits immediately (idle, not broken) when compute is disabled.
- *
- *   0 3 * * * cd /path/to/synaplan && docker compose exec -T backend \
- *       php bin/console app:compute:expire-workspaces >> /var/log/synaplan-compute-expiry.log 2>&1
+ * The scheduler runs it once a day (ScheduledJobs, daily lane). The
+ * cluster-wide lock outlasts the scheduler's time limit, so a manual run
+ * never overlaps it. Exits immediately (idle, not broken) when no compute
+ * sidecar is wired; a workspace whose owner has file work or workspaces
+ * switched off is left alone.
  */
 #[AsCommand(
     name: 'app:compute:expire-workspaces',
@@ -29,6 +28,9 @@ use Symfony\Component\Lock\LockFactory;
 )]
 final class ComputeExpireWorkspacesCommand extends Command
 {
+    /** Longer than the daily lane's time limit (3600 s) plus its kill grace. */
+    private const LOCK_TTL_SECONDS = 3900;
+
     public function __construct(
         private readonly ComputeWorkspaceExpirer $expirer,
         private readonly LockFactory $lockFactory,
@@ -40,7 +42,7 @@ final class ComputeExpireWorkspacesCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
 
-        $lock = $this->lockFactory->createLock('compute-workspace-expirer', 300);
+        $lock = $this->lockFactory->createLock('compute-workspace-expirer', self::LOCK_TTL_SECONDS);
         if (!$lock->acquire()) {
             $io->note('Previous expirer run is still active. Skipping.');
 

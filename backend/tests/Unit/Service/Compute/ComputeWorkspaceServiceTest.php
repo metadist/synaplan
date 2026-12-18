@@ -154,7 +154,7 @@ final class ComputeWorkspaceServiceTest extends TestCase
 
     public function testExpiredWorkspaceIsDroppedSoTheNextEnsureCreatesANewFolder(): void
     {
-        $expired = new ComputeWorkspace(7, '01ARZ3NDEKTSV4RRFFQ69G5FAV', 256, new \DateTimeImmutable('-1 day'));
+        $expired = self::pastGrace();
         $repo = $this->createMock(ComputeWorkspaceRepository::class);
         $repo->method('findAccessibleForUser')->willReturnOnConsecutiveCalls($expired, null);
         $repo->expects($this->once())->method('remove')->with($expired);
@@ -178,7 +178,7 @@ final class ComputeWorkspaceServiceTest extends TestCase
 
     public function testExpiredWorkspaceStaysWhileARunHoldsIt(): void
     {
-        $expired = new ComputeWorkspace(7, '01ARZ3NDEKTSV4RRFFQ69G5FAV', 256, new \DateTimeImmutable('-1 day'));
+        $expired = self::pastGrace();
         $repo = $this->createMock(ComputeWorkspaceRepository::class);
         $repo->method('findAccessibleForUser')->willReturn($expired);
         $repo->expects($this->never())->method('remove');
@@ -199,7 +199,7 @@ final class ComputeWorkspaceServiceTest extends TestCase
 
     public function testExpiredWorkspaceStaysWhenTheSidecarIsUnreachable(): void
     {
-        $expired = new ComputeWorkspace(7, '01ARZ3NDEKTSV4RRFFQ69G5FAV', 256, new \DateTimeImmutable('-1 day'));
+        $expired = self::pastGrace();
         $repo = $this->createMock(ComputeWorkspaceRepository::class);
         $repo->method('findAccessibleForUser')->willReturn($expired);
         $repo->expects($this->never())->method('remove');
@@ -215,9 +215,32 @@ final class ComputeWorkspaceServiceTest extends TestCase
         self::assertSame($expired, $service->forUser($user));
     }
 
+    public function testActiveWorkspaceIsNeverDroppedForItsAge(): void
+    {
+        // Created with the TTL as expiresAt long ago, used every day since:
+        // only the daily expiry (idle time, mail first) may end it.
+        $old = new ComputeWorkspace(7, '01ARZ3NDEKTSV4RRFFQ69G5FAV', 256, new \DateTimeImmutable('-30 days'));
+        $repo = $this->createMock(ComputeWorkspaceRepository::class);
+        $repo->method('findAccessibleForUser')->willReturn($old);
+        $repo->expects($this->never())->method('remove');
+
+        $client = $this->createMock(ComputeClient::class);
+        $client->expects($this->never())->method('deleteWorkspace');
+        $client->expects($this->never())->method('createWorkspace');
+
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn(7);
+
+        $service = new ComputeWorkspaceService($this->config(), $client, $repo, $this->createStub(RateLimitService::class), $this->locks());
+
+        self::assertSame($old, $service->ensure($user));
+        self::assertSame(ComputeWorkspace::STATUS_ACTIVE, $old->getStatus());
+    }
+
     public function testExpiringWorkspaceRenewsWhenTheOwnerOpensItInGrace(): void
     {
         $expiring = new ComputeWorkspace(7, '01ARZ3NDEKTSV4RRFFQ69G5FAV', 256);
+        $expiring->applyUsage(10, new \DateTimeImmutable('-100 days'));
         $expiring->markExpiring(new \DateTimeImmutable('+3 days'));
         $repo = $this->createMock(ComputeWorkspaceRepository::class);
         $repo->method('findAccessibleForUser')->willReturn($expiring);
@@ -235,6 +258,13 @@ final class ComputeWorkspaceServiceTest extends TestCase
         self::assertSame($expiring, $service->forUser($user));
         self::assertSame(ComputeWorkspace::STATUS_ACTIVE, $expiring->getStatus());
         self::assertFalse($expiring->isExpired());
+        // Opening counts as use, so the next daily expiry does not warn again.
+        self::assertGreaterThan(new \DateTimeImmutable('-1 minute'), $expiring->getLastUsed());
+
+        // The sidecar only records runs; its older time must not undo the renewal.
+        $expiring->applyUsage(12, new \DateTimeImmutable('-100 days'));
+        self::assertGreaterThan(new \DateTimeImmutable('-1 minute'), $expiring->getLastUsed());
+        self::assertSame(12, $expiring->getUsedMb());
     }
 
     public function testExpiringWorkspacePastGraceIsDropped(): void
@@ -273,6 +303,14 @@ final class ComputeWorkspaceServiceTest extends TestCase
 
         self::assertSame($expiring, $service->ensure($user));
         self::assertSame(ComputeWorkspace::STATUS_ACTIVE, $expiring->getStatus());
+    }
+
+    private static function pastGrace(): ComputeWorkspace
+    {
+        $row = new ComputeWorkspace(7, '01ARZ3NDEKTSV4RRFFQ69G5FAV', 256);
+        $row->markExpiring(new \DateTimeImmutable('-1 day'));
+
+        return $row;
     }
 
     private function locks(): LockFactory

@@ -17,6 +17,12 @@ use Psr\Log\LoggerInterface;
  * 7-day grace and the owner is mailed once (the `expiring` state itself is
  * the once-guard: mail is best-effort and never retried into a loop). Past
  * the grace the sidecar folder is deleted and the row flips to `deleted`.
+ *
+ * Each workspace follows its owner's switches, not only the global one: file
+ * work and workspaces can be on for one account while they are off for
+ * everyone else. A workspace whose owner has either switched off is left as
+ * it is: no mail (the owner could not open the folder to keep it) and no
+ * deletion. The scheduler runs this once a day.
  */
 final readonly class ComputeWorkspaceExpirer
 {
@@ -37,7 +43,7 @@ final readonly class ComputeWorkspaceExpirer
      */
     public function expire(): array
     {
-        if (!$this->config->isEnabled()) {
+        if (!$this->config->hasSidecar()) {
             return ['notified' => 0, 'deleted' => 0, 'skipped' => 0];
         }
         $now = new \DateTimeImmutable();
@@ -47,6 +53,9 @@ final readonly class ComputeWorkspaceExpirer
 
         $staleBefore = $now->modify(sprintf('-%d days', $this->config->workspaceTtlDays()));
         foreach ($this->workspaces->findStaleActiveWorkspaces($staleBefore) as $workspace) {
+            if (!$this->config->workspacesEnabled($workspace->getUserId())) {
+                continue;
+            }
             try {
                 $workspace->markExpiring($now->modify(sprintf('+%d days', self::EXPIRY_GRACE_DAYS)));
                 $this->workspaces->save($workspace);
@@ -62,6 +71,9 @@ final readonly class ComputeWorkspaceExpirer
         }
 
         foreach ($this->workspaces->findExpiredWorkspaces($now) as $workspace) {
+            if (!$this->config->workspacesEnabled($workspace->getUserId())) {
+                continue;
+            }
             try {
                 $this->deleteQuietly($workspace);
                 $workspace->markDeleted();

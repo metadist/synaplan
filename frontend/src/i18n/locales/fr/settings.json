@@ -914,6 +914,7 @@
           "digest": "résumé des messages",
           "syncDocs": "synchronisation de la documentation",
           "approvalsDigest": "e-mail de résumé des approbations",
+          "computeWorkspaceExpiry": "expiration des espaces de travail inutilisés",
           "syncPrices": "synchronisation des prix des modèles",
           "modelHealth": "contrôle de santé des modèles"
         }
