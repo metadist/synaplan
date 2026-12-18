@@ -1,7 +1,10 @@
 <template>
+  <!-- Two roots (the area and its dialogs): the host's attributes, such as a
+       class or the page's test id, land on the area. -->
   <div
     class="flex flex-col h-full min-h-0 overflow-hidden relative"
-    data-testid="page-chat"
+    data-testid="section-chat-area"
+    v-bind="$attrs"
     @dragenter.prevent="fileDrop.onDragEnter"
     @dragover.prevent="fileDrop.onDragOver"
     @dragleave="fileDrop.onDragLeave"
@@ -154,6 +157,8 @@ import { useIncognitoStore } from '@/stores/incognito'
  * history loads and the pinned assistant, and puts its own chrome and
  * notices into the slots.
  */
+defineOptions({ inheritAttrs: false })
+
 const props = defineProps<{
   loads: ChatHistoryLoads
   pinned: ReturnType<typeof usePinnedAssistantThread>

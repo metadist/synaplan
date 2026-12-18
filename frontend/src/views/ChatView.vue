@@ -2,6 +2,7 @@
   <MainLayout>
     <ChatArea
       ref="chatArea"
+      data-testid="page-chat"
       :loads="historyLoads"
       :pinned="pinnedAssistant"
       @sent="promoTips.onMessageSent()"
