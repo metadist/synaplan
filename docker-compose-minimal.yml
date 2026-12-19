@@ -46,7 +46,7 @@ services:
   #   docker compose -f docker-compose-minimal.yml logs -f startup-notes
   # ----------------------------------------------------------------------------
   startup-notes:
-    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     container_name: synaplan-startup-notes
     command:
       - sh
@@ -624,7 +624,7 @@ services:
 
   # phpMyAdmin (optional - for DB management)
   phpmyadmin:
-    image: phpmyadmin:latest@sha256:d83e1d3f616cee67a335bcf51010e3c2f62ada3d0afc9a9f6b765873c75e126a
+    image: phpmyadmin:latest@sha256:cbae5e38f782c43f2b0fb4ca4fa3ed876be7df093792b6ac284cb9485ea5eb3c
     container_name: synaplan-phpmyadmin
     environment:
       PMA_HOST: db
