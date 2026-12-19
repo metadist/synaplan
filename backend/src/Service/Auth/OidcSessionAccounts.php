@@ -125,30 +125,31 @@ final readonly class OidcSessionAccounts
      * account the sign-in opened. Both keys ignore case, so the stored value
      * is compared again byte for byte.
      *
+     * The stored subject is asked only when the issuer has no identity for
+     * the subject. An identity that differs from the token in a byte is
+     * another subject's: the token opens nobody, and no older row is tried
+     * in its place.
+     *
      * @param array<string, mixed> $claims
      */
     private function bySubject(array $claims, string $sub): ?User
     {
-        return $this->byIdentity($claims, $sub) ?? $this->byStoredSubject($sub);
-    }
-
-    /**
-     * @param array<string, mixed> $claims
-     */
-    private function byIdentity(array $claims, string $sub): ?User
-    {
         $issuer = $claims['iss'] ?? null;
-        if (!is_string($issuer) || '' === $issuer) {
-            return null;
+        $source = is_string($issuer) && '' !== $issuer ? 'oidc:'.$issuer : null;
+        $identity = null === $source ? null : $this->identities->findOneByTriple($source, '', $sub);
+        if (null === $identity) {
+            return $this->byStoredSubject($sub);
         }
-        $source = 'oidc:'.$issuer;
-        $identity = $this->identities->findOneByTriple($source, '', $sub);
-        if (null === $identity || $source !== $identity->getSource() || $sub !== $identity->getExternalId()) {
+        if ($source !== $identity->getSource() || $sub !== $identity->getExternalId()) {
+            $this->logger->warning('OIDC token names a subject that differs from the linked identity in case or accents', [
+                'provider' => OidcProvider::MAIN_KEY,
+            ]);
+
             return null;
         }
         $user = $this->users->find($identity->getUserId());
 
-        return $user instanceof User ? $user : null;
+        return $user instanceof User ? $user : $this->byStoredSubject($sub);
     }
 
     private function byStoredSubject(string $sub): ?User
