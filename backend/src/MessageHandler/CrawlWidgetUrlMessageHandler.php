@@ -11,6 +11,7 @@ use App\Service\File\FileHelper;
 use App\Service\File\VectorizationService;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\Research\UrlContentService;
+use App\Service\Widget\WidgetKnowledgeFolder;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -63,7 +64,7 @@ final readonly class CrawlWidgetUrlMessageHandler
             return;
         }
 
-        $groupKey = sprintf('WIDGET:%s', $widgetId);
+        $groupKey = WidgetKnowledgeFolder::key($widgetId);
         $fileId = self::buildFileId($widgetId, $nodeId);
 
         $this->vectorStorage->deleteByFile($ownerId, $fileId);

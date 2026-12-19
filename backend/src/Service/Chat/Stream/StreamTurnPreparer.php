@@ -17,6 +17,7 @@ use App\Service\Project\File\ProjectFileIntake;
 use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Realtime\SseWriter;
+use App\Service\Widget\WidgetKnowledgeFolder;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -425,21 +426,27 @@ final readonly class StreamTurnPreparer
             ]);
         }
 
-        return $this->withRagGroupKey($processingOptions, $isWidget, $options->ragGroupKey);
+        return $this->withRagGroupKey($processingOptions, $turn->caller, $options->ragGroupKey);
     }
 
     /**
      * The knowledge-base folder picked in the composer. A widget never
-     * honours a caller-supplied key: it is locked to its own configuration,
-     * so an embedding page cannot widen or redirect retrieval.
+     * honours a caller-supplied key: it searches its own folder, as on the
+     * widget's message route, so an embedding page cannot widen or redirect
+     * retrieval.
      *
      * @param array<string, mixed> $processingOptions
      *
      * @return array<string, mixed>
      */
-    private function withRagGroupKey(array $processingOptions, bool $isWidgetMode, ?string $ragGroupKey): array
+    private function withRagGroupKey(array $processingOptions, StreamCaller $caller, ?string $ragGroupKey): array
     {
-        if ($isWidgetMode || empty($ragGroupKey)) {
+        if (null !== $caller->widgetSession) {
+            $processingOptions['rag_group_key'] = WidgetKnowledgeFolder::key($caller->widgetSession->getWidgetId());
+
+            return $processingOptions;
+        }
+        if (empty($ragGroupKey)) {
             return $processingOptions;
         }
 
