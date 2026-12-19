@@ -12,6 +12,7 @@ use App\Service\Notification\DiscordNotificationService;
 use App\Service\Realtime\SseWriter;
 use App\Service\Widget\WidgetAgentRuntime;
 use App\Service\Widget\WidgetApiContext;
+use App\Service\Widget\WidgetKnowledgeFolder;
 use App\Service\Widget\WidgetSessionService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -103,7 +104,7 @@ final readonly class WidgetReply
             'fixed_task_prompt' => $turn->widget->getTaskPromptTopic(),
             'skipSorting' => true,
             'channel' => 'WIDGET',
-            'rag_group_key' => sprintf('WIDGET:%s', $turn->widget->getWidgetId()),
+            'rag_group_key' => WidgetKnowledgeFolder::key($turn->widget->getWidgetId()),
             'rag_limit' => max(1, min(self::MAX_RAG_LIMIT, (int) ($config['ragResultLimit'] ?? self::DEFAULT_RAG_LIMIT))),
             'rag_min_score' => isset($config['ragMinScore']) ? max(0.0, min(1.0, (float) $config['ragMinScore'])) : self::DEFAULT_RAG_MIN_SCORE,
             'widget_id' => $turn->widget->getWidgetId(),
