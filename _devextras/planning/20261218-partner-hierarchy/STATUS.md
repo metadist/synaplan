@@ -70,6 +70,14 @@ three audiences, the pages follow in a second one:
   a partner is paused is read from the held row, so a partner paused since
   the request loaded it takes no new customer.
 
+- From the fourth review round: a first sign-in asks again whether the
+  partner takes customers, in the transaction that stores its account and
+  with the partner's row held; a link is written from the account's own
+  row, so an erased account gets none, and a link whose account is gone no
+  longer counts and goes with its partner; a sign-in or a refresh whose
+  token no longer carries the manager role is refused while the role's end
+  cannot be written.
+
 Open after the review, not built:
 
 - The partner's row is held with a row lock. On a database cluster that

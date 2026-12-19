@@ -213,6 +213,44 @@ final class PartnerAdminTest extends KernelTestCase
         }
     }
 
+    public function testAnAccountErasedWhileItIsLinkedGetsNoLink(): void
+    {
+        $fixture = new PartnerRegistryFixture(self::getContainer());
+        $admin = $this->admin($fixture);
+        $partner = $admin->create(['slug' => $this->slug(), 'name' => 'Asked'], 1);
+        $account = $fixture->account('erased-'.bin2hex(random_bytes(5)).'@example.test');
+        $userId = (int) $account->getId();
+        // The account is erased after the request loaded it.
+        $this->connection()->executeStatement('DELETE FROM BUSER WHERE BID = :id', ['id' => $userId]);
+        $audited = $this->auditRows('partner.link');
+
+        $this->assertRefused(PartnerRefusal::AccountNotFound, static fn () => $fixture->customers->link($account, $partner, PartnerCustomer::VIA_ADMIN, 1));
+        $this->assertRefused(PartnerRefusal::AccountNotFound, static fn () => $fixture->customers->assign($account, $partner, 1, '', true));
+
+        self::assertNull($fixture->customers->of($userId));
+        self::assertSame($audited, $this->auditRows('partner.link'));
+    }
+
+    public function testALinkWhoseAccountIsGoneDoesNotKeepItsPartner(): void
+    {
+        $fixture = new PartnerRegistryFixture(self::getContainer());
+        $admin = $this->admin($fixture);
+        $partner = $admin->create(['slug' => $this->slug(), 'name' => 'Left over'], 1);
+        $id = (int) $partner->getId();
+        $gone = 1 + (int) $this->connection()->fetchOne('SELECT COALESCE(MAX(BID), 0) FROM BUSER');
+        // A link written in the moment its account was erased.
+        $this->connection()->executeStatement(
+            'INSERT INTO BPARTNERCUSTOMERS (BUSERID, BPARTNERID, BVIA, BROLE, BCREATED) VALUES (:userId, :partnerId, :via, :role, :now)',
+            ['userId' => $gone, 'partnerId' => $id, 'via' => PartnerCustomer::VIA_ADMIN, 'role' => PartnerCustomer::ROLE_CUSTOMER, 'now' => time()],
+        );
+
+        self::assertSame(0, $fixture->customers->countOf($partner), 'Nobody is the customer.');
+        $admin->remove($partner, 1);
+
+        self::assertSame(0, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM BPARTNERS WHERE BID = :id', ['id' => $id]));
+        self::assertSame(0, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM BPARTNERCUSTOMERS WHERE BPARTNERID = :id', ['id' => $id]), 'Nothing is left of the partner.');
+    }
+
     public function testAnAffiliateReferenceAnotherRequestTookIsNotWritten(): void
     {
         $taken = 'ref-'.bin2hex(random_bytes(4));

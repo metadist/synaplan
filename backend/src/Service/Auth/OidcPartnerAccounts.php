@@ -132,7 +132,13 @@ final readonly class OidcPartnerAccounts
                 'exception' => $e,
             ]);
         }
-        $this->partnerDoor->entered($partner, $user, $claims);
+        if (!$this->partnerDoor->entered($partner, $user, $claims)) {
+            $this->logger->error('Partner sign-in refused: a manager role the token no longer carries could not be ended', [
+                'provider' => $partner->key,
+                'user_id' => $user->getId(),
+            ]);
+            throw new OidcAccessDeniedException(OidcAccessDenialReason::ManagerRoleNotEnded);
+        }
 
         return $user;
     }
@@ -206,6 +212,9 @@ final readonly class OidcPartnerAccounts
         $connection->beginTransaction();
         $open = true;
         try {
+            // Asked again, now with the partner's row held until the account
+            // is stored: a pause that commits first refuses this account.
+            $this->admit($partner);
             $this->em->persist($user);
             $this->em->flush();
             if ($orphan instanceof ExternalIdentity) {
@@ -271,10 +280,7 @@ final readonly class OidcPartnerAccounts
             $this->logger->info('Partner sign-in refused: sign-up is paused', ['provider' => $partner->key]);
             throw new OidcAccessDeniedException(OidcAccessDenialReason::SignupPaused);
         }
-        if (!$this->partnerDoor->admitsNewAccount($partner)) {
-            $this->logger->info('Partner sign-in refused: the partner is paused and takes no new customer', ['provider' => $partner->key]);
-            throw new OidcAccessDeniedException(OidcAccessDenialReason::ProvisioningDisabled);
-        }
+        $this->admit($partner);
 
         [$mail, $verified] = $this->address($partner, $claims);
         if (null !== $this->users->findOneBy(['mail' => $mail])) {
@@ -294,6 +300,17 @@ final readonly class OidcPartnerAccounts
         $user->applySignupLanguage($signupLanguage);
 
         return $user;
+    }
+
+    /**
+     * @throws OidcAccessDeniedException when the partner is paused
+     */
+    private function admit(OidcProvider $partner): void
+    {
+        if (!$this->partnerDoor->admitsNewAccount($partner)) {
+            $this->logger->info('Partner sign-in refused: the partner is paused and takes no new customer', ['provider' => $partner->key]);
+            throw new OidcAccessDeniedException(OidcAccessDenialReason::ProvisioningDisabled);
+        }
     }
 
     /**

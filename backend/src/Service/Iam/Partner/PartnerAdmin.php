@@ -153,6 +153,7 @@ final readonly class PartnerAdmin
 
             $id = (string) $partner->getId();
             $slug = $partner->getSlug();
+            $this->customers->dropLeftovers($partner);
             $this->partners->delete($partner);
             $this->audit->append($actorId, 'partner.delete', PartnerCustomers::AUDIT_RESOURCE, $id, ['partner' => $slug], $ip);
         });

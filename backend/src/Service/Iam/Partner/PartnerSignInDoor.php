@@ -26,10 +26,14 @@ use Psr\Log\LoggerInterface;
  *   else. A manager an administrator or the environment named keeps the
  *   role whatever the token says.
  *
- * Nothing here ever fails a sign-in: a registry that cannot be read or
- * written is logged, and the person signs in. The registry writes its rows
- * at once and never through the unit of work, so a write that fails leaves
- * the entity manager of the sign-in as it was.
+ * A registry that cannot be read or written is logged, and the person signs
+ * in, with one exception: a manager role that the token no longer carries
+ * and that could not be ended. A session does not start or go on with a
+ * role the partner took away, so that sign-in and that refresh are refused
+ * until the role's end can be written.
+ *
+ * The registry writes its rows at once and never through the unit of work,
+ * so a write that fails leaves the entity manager of the sign-in as it was.
  */
 final readonly class PartnerSignInDoor
 {
@@ -41,11 +45,16 @@ final readonly class PartnerSignInDoor
     ) {
     }
 
-    /** Whether the partner takes a person who has no account yet. */
+    /**
+     * Whether the partner takes a person who has no account yet, as the
+     * partner's row says it now. Asked in the transaction that stores the
+     * account, the row stays held until that ends: a pause that commits
+     * first refuses the account, and a later one finds it there.
+     */
     public function admitsNewAccount(OidcProvider $signIn): bool
     {
         try {
-            return !$this->registry->forSignIn($signIn)->isPaused();
+            return $this->customers->takesNewCustomers($this->registry->forSignIn($signIn));
         } catch (\Throwable $e) {
             $this->logger->error('Partner registry could not be read at a first sign-in', ['provider' => $signIn->key, 'exception' => $e]);
 
@@ -55,13 +64,17 @@ final readonly class PartnerSignInDoor
 
     /**
      * @param array<string, mixed> $claims claims of a token the partner's issuer signed
+     *
+     * @return bool false when the token does not carry the manager role and the role an earlier token gave could not be ended
      */
-    public function entered(OidcProvider $signIn, User $user, array $claims): void
+    public function entered(OidcProvider $signIn, User $user, array $claims): bool
     {
         try {
             $partner = $this->registry->forSignIn($signIn);
             $this->customers->link($user, $partner, PartnerCustomer::VIA_OIDC, (int) $user->getId());
             $this->applyRole($signIn, $partner, (int) $user->getId(), $claims);
+
+            return true;
         } catch (\Throwable $e) {
             $this->logger->error('Partner registry could not be written at a sign-in', [
                 'provider' => $signIn->key,
@@ -69,15 +82,19 @@ final readonly class PartnerSignInDoor
                 'exception' => $e,
             ]);
         }
+
+        return !$this->keepsARoleTheTokenLacks($signIn, (int) $user->getId(), $claims);
     }
 
     /**
      * @param array<string, mixed> $claims claims of the access token a refresh returned
+     *
+     * @return bool false when the token does not carry the manager role and the role an earlier token gave could not be ended
      */
-    public function refreshed(OidcProvider $signIn, User $user, array $claims): void
+    public function refreshed(OidcProvider $signIn, User $user, array $claims): bool
     {
         if (null === $signIn->slug) {
-            return;
+            return true;
         }
         try {
             // Also when the sign-in names no role any more: a role it gave
@@ -86,6 +103,8 @@ final readonly class PartnerSignInDoor
             if ($partner instanceof Partner) {
                 $this->applyRole($signIn, $partner, (int) $user->getId(), $claims);
             }
+
+            return true;
         } catch (\Throwable $e) {
             $this->logger->error('Partner manager role could not be checked at a refresh', [
                 'provider' => $signIn->key,
@@ -93,6 +112,42 @@ final readonly class PartnerSignInDoor
                 'exception' => $e,
             ]);
         }
+
+        return !$this->keepsARoleTheTokenLacks($signIn, (int) $user->getId(), $claims);
+    }
+
+    /**
+     * After a failed write: whether the account is still stored as a
+     * manager by a claim that this token does not carry.
+     *
+     * @param array<string, mixed> $claims
+     */
+    private function keepsARoleTheTokenLacks(OidcProvider $signIn, int $userId, array $claims): bool
+    {
+        if ($this->holds($signIn, $claims)) {
+            return false;
+        }
+        try {
+            $link = $this->customers->of($userId);
+        } catch (\Throwable) {
+            // Where the registry cannot be read, no role is answered from it either.
+            return false;
+        }
+
+        return null !== $link && PartnerCustomer::ROLE_MANAGER === $link['role'] && PartnerCustomer::ROLE_VIA_CLAIM === $link['roleVia'];
+    }
+
+    /**
+     * @param array<string, mixed> $claims
+     */
+    private function holds(OidcProvider $signIn, array $claims): bool
+    {
+        if (!$signIn->manager->isNamed()) {
+            return false;
+        }
+        $paths = $this->claimResolver->paths($signIn->manager->claimSpec(), $this->claimResolver->literal($signIn->client->id));
+
+        return in_array($signIn->manager->role, $this->claimResolver->roleValues($claims, $paths), true);
     }
 
     /**
@@ -100,11 +155,7 @@ final readonly class PartnerSignInDoor
      */
     private function applyRole(OidcProvider $signIn, Partner $partner, int $userId, array $claims): void
     {
-        $holds = false;
-        if ($signIn->manager->isNamed()) {
-            $paths = $this->claimResolver->paths($signIn->manager->claimSpec(), $this->claimResolver->literal($signIn->client->id));
-            $holds = in_array($signIn->manager->role, $this->claimResolver->roleValues($claims, $paths), true);
-        }
+        $holds = $this->holds($signIn, $claims);
 
         try {
             $this->customers->setManager($userId, $partner, $holds, PartnerCustomer::ROLE_VIA_CLAIM, $userId);

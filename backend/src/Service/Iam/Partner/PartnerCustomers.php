@@ -56,6 +56,28 @@ final readonly class PartnerCustomers
     }
 
     /**
+     * Whether the partner takes a new customer, as its row says it now. In
+     * a transaction of the caller the row stays held until that ends: a
+     * pause that commits first is seen here, and one that comes later
+     * waits and finds the customer there.
+     *
+     * @throws PartnerRefusedException when the partner is gone
+     */
+    public function takesNewCustomers(Partner $partner): bool
+    {
+        return $this->holding($partner, static fn (bool $paused): bool => !$paused);
+    }
+
+    /**
+     * Removes what is left of the links of a partner that has no customer:
+     * links whose account was erased in the moment they were written.
+     */
+    public function dropLeftovers(Partner $partner): int
+    {
+        return $this->links->deleteOfPartner((int) $partner->getId());
+    }
+
+    /**
      * Runs a change of the partner's links, or of the partner itself, in
      * one transaction that holds the partner's row. A link and a change or
      * the removal of its partner never pass each other: the second waits,
@@ -92,7 +114,7 @@ final readonly class PartnerCustomers
      *
      * @return bool true when this call wrote the link
      *
-     * @throws PartnerRefusedException when the account's sign-in belongs to another partner, the partner is paused and the account has no partner yet, or the partner is gone
+     * @throws PartnerRefusedException when the account's sign-in belongs to another partner, the partner is paused and the account has no partner yet, or the partner or the account is gone
      */
     public function link(User $user, Partner $partner, string $via, int $actorId = 0, string $ip = ''): bool
     {
@@ -128,7 +150,12 @@ final readonly class PartnerCustomers
                 // The held row decides, not the object the request loaded.
                 throw new PartnerRefusedException(PartnerRefusal::Paused);
             }
-            if (!$this->links->insertIfAbsent($userId, (int) $partner->getId(), $via)) {
+            $written = $this->links->insertIfAbsent($userId, (int) $partner->getId(), $via);
+            if (null === $written) {
+                // Erased since the caller loaded it: a link would outlive its account.
+                throw new PartnerRefusedException(PartnerRefusal::AccountNotFound, 'The account was erased.');
+            }
+            if (!$written) {
                 return false;
             }
             $this->audit->append($actorId, 'partner.link', self::AUDIT_RESOURCE, (string) $partner->getId(), [
