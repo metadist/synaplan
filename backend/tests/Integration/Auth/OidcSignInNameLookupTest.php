@@ -50,6 +50,19 @@ final class OidcSignInNameLookupTest extends KernelTestCase
         self::assertSame([$first->getId(), $second->getId()], $this->ids('oidc_email', 'shared-'.$tag.'@example.test'), 'Two are enough to know the name is not one account.');
     }
 
+    public function testAStoredNullIsNotTheNameNull(): void
+    {
+        // A sign-in without a user name stores null. Older than the two
+        // accounts really called "null", it must not take one of the two
+        // places and hide that the name is not one account.
+        $this->account('nobody-'.bin2hex(random_bytes(5)).'@example.test', ['oidc_username' => null, 'oidc_email' => null]);
+        $first = $this->account('null-a-'.bin2hex(random_bytes(5)).'@example.test', ['oidc_username' => 'null']);
+        $second = $this->account('null-b-'.bin2hex(random_bytes(5)).'@example.test', ['oidc_username' => 'NULL']);
+
+        self::assertSame([$first->getId(), $second->getId()], $this->ids('oidc_username', 'null'));
+        self::assertSame([], $this->ids('oidc_email', 'null'), 'No sign-in stored the address "null".');
+    }
+
     /**
      * @return list<int|null>
      */
