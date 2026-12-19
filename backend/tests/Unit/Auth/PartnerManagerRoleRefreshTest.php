@@ -83,9 +83,23 @@ final class PartnerManagerRoleRefreshTest extends TestCase
         self::assertTrue($claims['email_verified']);
         self::assertSame('ada', $claims['preferred_username']);
         self::assertSame(self::CLAIMS['realm_access'], $claims['realm_access'], 'The token\'s own roles stay.');
-        self::assertSame(self::CLAIMS['sub'], $claims['sub'], 'Userinfo never replaces a claim of the token.');
+        self::assertSame(self::CLAIMS['sub'], $claims['sub']);
         self::assertArrayNotHasKey('roles', $claims);
         self::assertArrayNotHasKey('groups', $claims);
+    }
+
+    public function testUserinfoAboutAnotherSubjectAddsNothing(): void
+    {
+        // The profile is the one of the person the token names. An answer
+        // about somebody else, or about nobody, gives the sign-in no
+        // address and no name (OpenID Connect Core 1.0, section 5.3.2).
+        $door = $this->createStub(PartnerSignInDoor::class);
+
+        foreach (['another-sub', 'ACME-SUB-1', null] as $subject) {
+            $claims = $this->service($door, $this->account(), $subject)->resolveLoginClaims('a.b.c', 'partner/acme');
+
+            self::assertSame(self::CLAIMS, $claims, 'The token\'s claims alone, for a userinfo subject of '.var_export($subject, true));
+        }
     }
 
     private function account(): User
@@ -100,13 +114,15 @@ final class PartnerManagerRoleRefreshTest extends TestCase
         return $user;
     }
 
-    private function service(PartnerSignInDoor $door, User $account): OidcTokenService
+    /**
+     * @param string|null $userInfoSubject the subject the userinfo endpoint answers for; null for none
+     */
+    private function service(PartnerSignInDoor $door, User $account, ?string $userInfoSubject = self::CLAIMS['sub']): OidcTokenService
     {
-        $http = new MockHttpClient(static function (string $method, string $url): MockResponse {
+        $http = new MockHttpClient(static function (string $method, string $url) use ($userInfoSubject): MockResponse {
             $issuer = str_starts_with($url, self::ACME) ? self::ACME : self::MAIN;
             if (str_ends_with($url, '/userinfo')) {
-                return new MockResponse((string) json_encode([
-                    'sub' => 'another-sub',
+                return new MockResponse((string) json_encode(array_filter(['sub' => $userInfoSubject], is_string(...)) + [
                     'email' => 'ada@acme.example',
                     'email_verified' => true,
                     'preferred_username' => 'ada',
