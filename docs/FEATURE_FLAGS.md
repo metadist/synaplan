@@ -97,11 +97,21 @@ Two related switches keep their previous defaults on purpose:
 - `SAVEDTASKS.ENABLED` was already on; it is listed under **Routing** and is
   unchanged.
 
+## Switches that start off
+
+| Feature | What it shows | `BCONFIG` key | Environment variable | Default |
+| ------- | ------------- | ------------- | -------------------- | ------- |
+| Sales partners | The pages that show the partner registry: who brought which account, and under which distributor ([Sales partners](PARTNERS.md)). The registry itself is written either way, so switching it on later loses no history | `IAM.PARTNERS_ENABLED` | `FEATURE_IAM_PARTNERS_ENABLED` | off |
+
+`deploy/compose.yaml` does not forward this variable: the single-machine
+stack carries no partner settings. Set it in the Helm values or in
+`backend/.env`.
+
 ## Where each flag lives in the admin UI
 
 | Features tab section | Flags |
 | -------------------- | ----- |
-| Users & sharing | `FEATURE_IAM_GROUPS_ENABLED`, `FEATURE_IAM_SHARING_ENABLED`, `FEATURE_IAM_USER_SEARCH_ENABLED`, `FEATURE_IAM_GROUP_POLICIES_ENABLED`, `FEATURE_IAM_DIRECTORY_SYNC_ENABLED` |
+| Users & sharing | `FEATURE_IAM_GROUPS_ENABLED`, `FEATURE_IAM_SHARING_ENABLED`, `FEATURE_IAM_USER_SEARCH_ENABLED`, `FEATURE_IAM_GROUP_POLICIES_ENABLED`, `FEATURE_IAM_DIRECTORY_SYNC_ENABLED`, `FEATURE_IAM_PARTNERS_ENABLED` |
 | Agents | `FEATURE_AGENTS_ENABLED`, `FEATURE_AGENTS_ROUTABLE_ENABLED`, `FEATURE_BUNDLE_ENABLED` |
 | Saved tasks & watched pages | `FEATURE_WORKFLOWS_BUILDER_ENABLED`, `FEATURE_MULTITASK_URL_FETCH_ENABLED` |
 | Tools & approvals | `FEATURE_TOOLS_REGISTRY_ENABLED`, `FEATURE_TOOLS_APPROVALS_ENABLED`, `FEATURE_TOOLS_CUSTOM_HTTP_ENABLED`, `FEATURE_TOOLS_HUB_ENABLED` |

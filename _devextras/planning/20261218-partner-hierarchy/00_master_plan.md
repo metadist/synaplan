@@ -51,8 +51,26 @@ from the row 59 branches (`test/oidc-partner-realms`, 2026-12-18).
 ## 0. Decisions for the owner
 
 The owner decided the goal on 2026-12-18 (quoted above). The rows below
-turn it into rules. Each step names the rows it needs. **The schema of
-section 2.3 is a database change: the root `AGENTS.md` asks first.**
+turn it into rules. Each step names the rows it needs.
+
+**Decided on 2026-12-19.** The owner took H1–H12 as proposed, with two
+changes, and approved the two tables of section 2.3:
+
+- **H6 changed.** A partner's own administrators see the partner's
+  customers, read-only. The owner: "As a partner I must be able to log in
+  and see the 'admin' style page of users, but only with the users I have
+  provisioned."
+- **Who is a distributor's or a partner's administrator.** The operator
+  names the accounts by email (`PARTNERS`, or the admin page). A partner
+  can also mark its administrators with a role in its own identity
+  provider, switched on per partner (`managerRole`). That role only ever
+  shows the partner's own customers and never makes an administrator of
+  the install.
+- **Provisioning.** At the first sign-in, as row 59 built it. No SCIM and
+  no accounts made ahead of a sign-in in this plan.
+
+`BPARTNERSIGNINS` (H10) and `BGROUPS.BPARTNERID` (PH4) are not approved
+yet: each step asks.
 
 | # | Question | Proposal |
 | - | -------- | -------- |
@@ -61,7 +79,7 @@ section 2.3 is a database change: the root `AGENTS.md` asks first.**
 | H3 | Which door wins | The first. A later door never moves a customer. The operator may move a customer by hand, except one that signs in through a partner: that one belongs to the partner of its sign-in for as long as the account exists |
 | H4 | A main group bound to a sign-in | A main group whose source is `tenant:oidc:<issuer>` admits only accounts with an identity from that issuer, by hand or by claim. An account that signs in through a partner enters only main groups of its partner's issuer. A `tenant:local` main group admits any other account. This is the owner's "all customers of group A should be OIDC" |
 | H5 | What a distributor sees | Per partner: its name, how many customers, how many of them are active, and how many main groups. A totals row. The main groups come with PH4. No name, email, id or main-group name of any customer, and nothing about partners of other distributors. Closed accounts are not counted |
-| H6 | What a partner sees | Nothing in this plan. A partner's own portal (its customers, its main groups) is a later plan |
+| H6 | What a partner sees | Decided 2026-12-19: a manager of a partner sees the partner's customers (name, email, door, joined, last active), read-only, and nothing of another partner. A manager is a customer of that partner with the role `manager` (R11). Writing (invite, remove, main groups) stays a later plan |
 | H7 | The switch | `IAM.PARTNERS_ENABLED` → `FEATURE_IAM_PARTNERS_ENABLED`, default off. Off: no admin page, no distributor page, every new route answers 404, every existing answer is unchanged. The OIDC and affiliate doors still write the link when a partner row exists, so turning the switch on later loses no history |
 | H8 | A list import | Admin only, CSV or XLSX (`phpoffice/phpspreadsheet` is already a dependency). A dry run first. It creates new accounts only and sends each an invitation. An email that already has an account is listed as "already has an account" and left alone, so a partner cannot claim existing people by listing them. It is refused into a main group bound to a sign-in: those people come by signing in |
 | H9 | Removing a partner | "Pause" keeps the row and its customers; a paused partner takes no new customer through any door (a new account through its sign-in is refused like `provisioning: false`). "Remove" is offered only while it has no customer and no main group. A partner from the environment is removed from the environment |
@@ -122,7 +140,7 @@ places would have to learn to skip the new kinds, and the ninth would
 leak. So partners and distributors live in tables of their own, and only
 the main group is a group. Test P10 pins it.
 
-### 2.3 Storage (schema change: ask first)
+### 2.3 Storage (schema approved 2026-12-19)
 
 Raw idempotent SQL (`docs/MIGRATIONS.md`), times in Unix seconds like
 `BGROUPS`. No foreign keys, like `BGROUPMEMBERS`: the services and the
@@ -148,6 +166,8 @@ CREATE TABLE IF NOT EXISTS BPARTNERCUSTOMERS (
   BUSERID BIGINT NOT NULL,                 -- one partner per account
   BPARTNERID BIGINT NOT NULL,
   BVIA VARCHAR(16) NOT NULL,               -- oidc | affiliate | import | admin | main_group
+  BROLE VARCHAR(16) NOT NULL DEFAULT 'customer', -- customer | manager (H6, R11)
+  BROLEVIA VARCHAR(16) DEFAULT NULL,       -- admin | environment | claim: who gave the manager role
   BCREATED BIGINT NOT NULL,
   PRIMARY KEY (BUSERID),
   KEY idx_partnercustomer_partner (BPARTNERID)
@@ -157,6 +177,10 @@ CREATE TABLE IF NOT EXISTS BPARTNERCUSTOMERS (
 ALTER TABLE BGROUPS ADD COLUMN IF NOT EXISTS BPARTNERID BIGINT DEFAULT NULL;
 CREATE INDEX IF NOT EXISTS idx_group_partner ON BGROUPS (BPARTNERID);
 ```
+
+`BROLE` and `BROLEVIA` came with the decision of 2026-12-19 (H6): the
+manager role sits on the link, so a manager is always a customer of the
+partner it manages, and no third table is needed.
 
 `BUSER` gets no column: the link table keeps the door and the time, and
 the largest table is not altered. Row 59's OP6 adds `BPARTNERSIGNINS`
@@ -181,6 +205,7 @@ it writes.
 | R8 | A main group may change its partner only while it has no member of another partner; its members of the old partner move with it, via `main_group`, in one transaction, with an audit row each |
 | R9 | A paused partner takes no new customer through any door (H9). Its customers keep everything |
 | R10 | Erasing an account removes its link. Erasing a distributor's account sets its partners' `BDISTRIBUTORID` to null: they move under the operator |
+| R11 | A manager is a customer of its partner whose link has the role `manager`. Three sources give it: the admin, `managers` in `PARTNERS`, and the role a partner's sign-in names (`managerRole`, read from the access token at every sign-in and at every token refresh). The environment and a claim take back only what they gave; a claim never takes over a role the admin or the environment gave; the admin takes back any. A manager is never an administrator: the role is not in `getRoles()` |
 
 Every write of R1–R10 writes an audit row (`partner.link`,
 `partner.move`, `partner.unlink`, `partner.update`).
@@ -246,8 +271,8 @@ once PH4 is in):
 | Variable | Meaning | Step |
 | -------- | ------- | ---- |
 | `FEATURE_IAM_PARTNERS_ENABLED` | The switch (H7), `BCONFIG` `IAM.PARTNERS_ENABLED`, seeded `0` | PH1 |
-| `PARTNERS` | JSON list of `{slug, name, distributor, status, affiliateRef}`. `distributor` is an account's email; an unknown email leaves the partner under the operator with a warning in the log. A broken entry is skipped with a log line and never breaks the others or a sign-in | PH1 |
-| `OIDC_PARTNER_ISSUERS` | Unchanged. Every slug in it is a partner (H11) | PH1 |
+| `PARTNERS` | JSON list of `{slug, name, distributor, status, affiliateRef, managers}`. `distributor` is an account's email and `managers` a list of up to 50; an email that names no usable account leaves the partner without that distributor or manager, with a warning in the log. A broken entry is skipped with a log line and never breaks the others or a sign-in | PH1 |
+| `OIDC_PARTNER_ISSUERS` | Every slug in it is a partner (H11). An entry may name `managerRole` (a role at the partner whose holders manage it here) and `managerClaim` (where the token carries the roles; Keycloak's places by default) | PH1 |
 | `CONFIG_IAM_PARTNERS_ACTIVE_DAYS` | The window of "active", 1–365, default 30 | PH3 |
 
 Rows from the environment are written into `BPARTNERS` when they are
@@ -256,6 +281,13 @@ overview, `app:partners:sync`), so links can point at a row id. The
 environment wins on every sync. A slug removed from the environment keeps
 its row and its customers and becomes editable in the admin. No container
 start script changes.
+
+From the environment an email names an account only when the address is
+exactly the account's (without case), the account's address is verified,
+and the account was not made by another partner's sign-in: that
+partner's provider chose the address, so it proves nothing here. The
+admin page may pick any account as a distributor and shows through which
+partner it signs in.
 
 ### 2.9 Installs that use none of it
 
@@ -324,14 +356,21 @@ starts.
   validation of `OidcPartnerEnvironment`, shared where it fits);
   `PartnerRegistry` syncs the environment into rows (2.8) and answers
   `bySlug()`, `byAffiliateRef()`; `PartnerCustomers` owns R1–R3, R9, R10.
-- `OidcPartnerAccounts`: a new account links via `oidc` inside OP2's
-  transaction; a returning account without a link (made before PH1) is
+- `OidcPartnerAccounts`: a new account links via `oidc` right after
+  OP2's transaction, not inside it (as built: the door never fails a
+  sign-in, so a registry error is logged and the next sign-in links the
+  account); a returning account without a link (made before PH1) is
   linked at its next sign-in; `app:partners:sync` links every account
-  with origin `partner` and that slug at once.
-- Erasers in `Service/Iam/Erasure/`: `PartnerCustomerEraser` (the link), and the distributor's
-  partners move under the operator (R10).
-- The switch row, seeded `0`; `FeatureFlagChainTest`, and
-  `AdminSwitchReachesMembersTest` with a probe or a reason.
+  with origin `partner` and that slug at once. A paused partner refuses
+  a new account like `provisioning: false`.
+- `PartnerSignInDoor` reads `managerRole` from the access token at the
+  sign-in and at every token refresh (R11).
+- `Service/Iam/Erasure/PartnerEraser`: the link goes, and the
+  distributor's partners move under the operator (R10).
+- The switch row, seeded `0`, one answer for the whole install (no
+  per-user row is read); `AdminSwitchReachesMembersTest` with a reason
+  until PH3 gives it a probe. It is not a group policy switch, so
+  `FeatureFlagChainTest` does not list it.
 - Tests: P1, P3, P5, P6, P7, P11; the race of R1 as in OP2's
   `testTheSecondOfTwoFirstSignInsJoinsTheFirstAccount`.
 - Docs: `docs/CONFIGURATION.md` (`PARTNERS`, the switch), a section
@@ -340,17 +379,25 @@ starts.
 
 ### PH2 Partners and distributors in the admin
 
-`feat(admin): partners and their distributors`
+`feat(admin): sales partners and their distributors`
+
+The admin already has a page "Partners" (`/admin/partners`,
+`PartnersView.vue`, `/api/v1/federation`): company federation. The page
+of this plan is **Sales partners** (de "Vertriebspartner") at
+`/admin/sales-partners`. The API path `/api/v1/admin/partners` is free.
 
 - `Controller/AdminPartnerController.php` (thin): `GET/POST
   /api/v1/admin/partners`, `PATCH/DELETE /api/v1/admin/partners/{id}`;
-  `PUT /api/v1/admin/users/{id}/partner` with `{"partnerId": int|null}`.
-  A write to an environment row answers `409 PARTNER_FROM_ENVIRONMENT`.
-- The admin users row gains `partner: {id, slug, name, via} | null`
-  (only while the switch is on). OpenAPI, then
+  a partner's people: `GET /api/v1/admin/partners/{id}/users`, `PUT
+  /api/v1/admin/partners/{id}/users` with `{"email", "role"}` (link,
+  move, or change the role), `DELETE
+  /api/v1/admin/partners/{id}/users/{userId}`. A write to an environment
+  row answers `409 PARTNER_FROM_ENVIRONMENT`. Every route answers 404
+  while the switch is off.
+- `features.iamPartners` in the runtime config. OpenAPI, then
   `make -C frontend generate-schemas`.
-- Admin → Partners page, `PartnerPicker.vue`, the pill; copy in the
-  namespace that owns People → Users, in all five locales.
+- Admin → Sales partners page; copy in all five locales, with the audit
+  labels of the `partner.*` actions.
 - Tests: `AdminRoutesRequireAdminTest` rows; route probes; P3, P7 (the
   variable wins over a row); Vitest for the page's states; J-PH-1, J-PH-2
   (with OP4's `alpha`) and J-PH-4 in a new `partners.spec.ts`.
@@ -359,9 +406,19 @@ starts.
 
 `feat(iam): a distributor sees its partners' numbers`
 
-- `Controller/DistributorController.php` (thin), the overview of 2.6;
-  `IAM.PARTNERS_ACTIVE_DAYS`; `distributor` in the session payload.
-- The "Partners" page and its sidebar entry for distributors.
+- `Controller/DistributorController.php` (thin): `GET
+  /api/v1/distributor/overview`, the numbers of 2.6;
+  `IAM.PARTNERS_ACTIVE_DAYS`.
+- `Controller/PartnerUsersController.php` (thin): `GET
+  /api/v1/partner/users`, the customers of the partner the caller
+  manages (H6), read-only and paged.
+- `partnerRole: {distributor: bool, manager: {slug, name} | null}` in the
+  runtime config, through a `RuntimeConfigContributorInterface`. The
+  entries of `PARTNERS` that name the caller's email are applied when it
+  is read, so a role needs no command.
+- The pages "My partners" (distributor) and "My customers" (manager) and
+  their sidebar entries, shown by role. Each route answers 404 to an
+  account without the role and while the switch is off.
 - Tests: P2 (a `RouteAccessProbe` as another distributor and as a plain
   account), the 404 when off, the count of closed accounts, J-PH-3.
 
@@ -393,7 +450,11 @@ starts.
     group whose issuer matches a partner's only without case or accents
     keep `BPARTNERID` null. A group whose stored partner is not its
     issuer's partner (the issuer moved to another slug) is left as it is,
-    with a warning: R8 moves it.
+    with a warning. R8 does not repair it: R5 keeps the operator from
+    changing the partner of an issuer-bound group, and R3 keeps its
+    members with the partner of their sign-in. Moving an issuer to
+    another slug needs its own repair, which moves the group and its
+    `oidc` links together; it is not part of this plan.
   - Members are reconciled without moving a link (R2):
     - An account with an identity from the issuer is the partner's
       customer through `oidc` (R3). PH1's sync has linked it; one it has
@@ -407,8 +468,10 @@ starts.
     - The last two are reported: one warning log line per group with the
       two counts (no email, no name), and the account ids per group in
       `app:partners:sync`'s output. The admin takes such a person out of
-      the group, or for an account of no partner, adds them again, which
-      links them through `main_group` (R4). New joins follow R4–R6; the
+      the group. Adding an account of no partner again is refused by R6
+      (`MAIN_GROUP_SIGN_IN`) until it has an identity from the issuer;
+      once the person signs in through the partner, they are its
+      customer through `oidc` and may join. New joins follow R4–R6; the
       backfill refuses nothing that was there before.
 - Tests: P4, P10, P12, J-PH-7.
 

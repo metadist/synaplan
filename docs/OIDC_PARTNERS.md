@@ -69,6 +69,9 @@ The secret never goes into the JSON. Keep it in your secret store.
 | `provisioning` | no       | `true`                                | `false`: only people who already have an account through this partner sign in. No account is created.                                                                                                                                                                        |
 | `groupsClaim`  | no       | empty (no groups)                     | Where the token carries the person's groups, as a dotted claim path such as `groups` or `realm_access.roles`. Several paths are separated by commas. `{client_id}` stands for the partner's client id.                                                                       |
 
+| `managerRole`  | no       | empty (no managers by role)           | A role at the partner whose holders manage the partner here: they see the partner's own customers ([Sales partners](PARTNERS.md#managers)). At most 64 letters, digits and `. _ : / @ -`, compared exactly. It never makes an administrator.                             |
+| `managerClaim` | no       | Keycloak's places                     | Where the access token carries the person's roles, as `groupsClaim` is written. Default: `realm_access.roles`, `resource_access.{client_id}.roles` and `roles`. Needs a `managerRole`.                                                                                       |
+
 Any other field refuses the entry. `payer`, `level` and `accountUrl` (who
 pays for a partner's people) come with a later release and are refused
 today.
@@ -152,8 +155,11 @@ These rules are fixed. No variable changes them.
   account is not touched. The person sees the same generic sentence as for
   any other refusal (`error_code=oidc_not_authorized`), so the answer never
   says that the address exists.
-- **No administrators.** A partner's roles are never read. A partner cannot
-  make anyone an administrator.
+- **No administrators.** A partner cannot make an administrator of this
+  install. The one role that is read is the `managerRole` of the partner's
+  own entry, when the entry names one: its holders see that partner's
+  customers ([Sales partners](PARTNERS.md#managers)) and nothing else.
+  `OIDC_ADMIN_ROLES` is the main provider's only.
 - **Verified only when the partner says so.** The address counts as
   verified only when `email_verified` is `true`. Without a usable email, or
   with `email_verified` `false`, the account gets the placeholder
@@ -245,6 +251,18 @@ refuses a new one.
   the partner's keys, its issuer, the expiry and the audience. A partner's
   token without a numeric `exp` is refused, so a copied token stops
   working. The main provider keeps accepting one without, as before.
+- A partner's groups and its manager role are read from the access token
+  alone. When that token names neither an address nor a user name, the
+  sign-in asks the partner's userinfo for the person's profile (address,
+  whether it is verified, user name, name, language) and takes nothing
+  else from it. The answer must name the `sub` of the access token, byte
+  for byte: an answer about another subject, or about none, adds nothing
+  (OpenID Connect Core 1.0, section 5.3.2). A profile claim that
+  `groupsClaim` or `managerClaim` reads is not taken from userinfo either,
+  so a group or a role never depends on what only userinfo says.
+- In `groupsClaim` and `managerClaim`, `{client_id}` stands for the client
+  ID as one key: the roles of the client `synaplan.app` are read from
+  `resource_access` → `synaplan.app` → `roles`.
 - A sign-in attempt belongs to the partner and the browser that started it,
   is spent once, and expires after 10 minutes. One partner's attempt is
   refused at another partner's callback.
@@ -311,7 +329,9 @@ settings under its own names.
    value the provider puts there.
 7. Client scopes `email` and `profile`, and `offline_access` allowed.
 8. For groups: a mapper that puts the groups into the access token, and
-   that claim in `groupsClaim`.
+   that claim in `groupsClaim`. For a manager role: the role in the access
+   token (Keycloak's default "realm roles" mapper does it), and its name in
+   `managerRole`. A claim that only userinfo returns is not read.
 
 Ask the partner for the issuer as its discovery document names it, the
 client id, the client secret over a secure channel, a test account, and the
@@ -375,6 +395,7 @@ env:
 | `OIDC partner refused: its discovery document names an address it may not use`             | The `field` names the address. The partner's document must name `https` addresses on its issuer's host or on a public host, and must name `authorization_endpoint`, `token_endpoint` and `jwks_uri`. Ask the partner to fix its configuration; no setting here allows it.                                                           |
 | `OIDC partner request refused: its address no longer reaches a public host`                | A token, key, userinfo or revocation address on another host than the issuer's now resolves to a private, loopback or reserved address. A refresh that meets it ends the session. Check the partner's DNS; no setting here allows it.                                                                                               |
 | `OIDC partner request postponed: its address has no DNS answer`                            | A token, key, userinfo or revocation address on another host than the issuer's has no DNS answer. Nobody is signed out; the refresh answers `503` until the name resolves again. Check the backend's DNS and the partner's records.                                                                                                 |
+| `OIDC partner userinfo not used: it does not answer for the subject of the token`          | The partner's userinfo endpoint named another `sub` than the access token, or none. The sign-in goes on with the token's claims alone, so an account without an address in the token gets a placeholder address. The partner's provider has to return the same `sub` in both.                                                        |
 | `OIDC partner discovery postponed: an address has no DNS answer`                           | An address of the partner's discovery document on another host than the issuer's had no DNS answer when the document was read. Nobody is signed out; the next request reads the document again. The `field` names the address. Check the backend's DNS and the partner's records.                                                   |
 | A partner's token or key address on another host than its issuer fails behind a proxy      | Synaplan sends the proxy `CONNECT <ip>:443` to the address it checked, not the host name. Allow `CONNECT` to IP addresses on the proxy for those hosts, as the typed URL features need too ([EGRESS.md](EGRESS.md)). Partners that serve them from the issuer's host are not affected.                                              |
 | The refresh answers `503` with `OIDC_PROVIDER_UNAVAILABLE`                                 | The partner gave no answer (`OIDC refresh postponed: the provider gave no answer` in the log; `JWT validation postponed: the signing keys could not be read` when only its keys failed). Nobody is signed out. Check that the backend reaches the partner's discovery, token and key addresses; the sessions continue when it does. |

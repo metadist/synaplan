@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\UserRepository;
 use App\Service\Auth\Provider\OidcProvider;
+use App\Service\Iam\Partner\PartnerSignInDoor;
 use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
 
@@ -36,7 +37,25 @@ final readonly class OidcSessionAccounts
         private Connection $connection,
         private ExternalIdentityRepository $identities,
         private LoggerInterface $logger,
+        private ?PartnerSignInDoor $partnerDoor = null,
     ) {
+    }
+
+    /**
+     * The account of the access token a refresh has just returned. A
+     * partner's token also says whether the person still holds the
+     * partner's manager role.
+     *
+     * @param array<string, mixed> $claims claims of a token that `$provider` validated
+     */
+    public function refreshed(OidcProvider $provider, array $claims): ?User
+    {
+        $user = $this->find($provider, $claims);
+        if ($user instanceof User && !$provider->isMain()) {
+            $this->partnerDoor?->refreshed($provider, $user, $claims);
+        }
+
+        return $user;
     }
 
     /**

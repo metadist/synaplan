@@ -1157,6 +1157,12 @@ services:
             $issuers: '%env(string:default::OIDC_PARTNER_ISSUERS)%'
             $appEnv: '%kernel.environment%'
 
+    # Partners from the PARTNERS variable (a JSON list): who sells this
+    # install, under which distributor, and who manages a partner.
+    App\Service\Iam\Partner\PartnerEnvironment:
+        arguments:
+            $partners: '%env(string:default::PARTNERS)%'
+
     App\Service\Auth\OidcTokenService:
         calls:
             - [setClouds, ['@App\Service\PlatformLink\PlatformBearerAttribution']]

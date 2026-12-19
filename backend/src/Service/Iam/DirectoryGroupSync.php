@@ -88,7 +88,7 @@ final readonly class DirectoryGroupSync
 
         $values = [];
         if ('' !== $partner->groupsClaim) {
-            $values = $this->claimResolver->values($claims, $this->claimResolver->paths($partner->groupsClaim, $partner->client->id));
+            $values = $this->claimResolver->values($claims, $this->claimResolver->paths($partner->groupsClaim, $this->claimResolver->literal($partner->client->id)));
         }
         $this->reconcile($userId, 'oidc:'.$issuer, $values, $ip, exactIds: true);
     }

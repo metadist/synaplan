@@ -101,7 +101,7 @@ final readonly class OidcRequestToken
         $provider = $this->provider($request);
         $tokens = $this->oidc->refreshOidcTokens($refreshToken, $provider);
         $accessToken = $tokens['access_token'] ?? null;
-        if (!is_string($accessToken) || '' === $accessToken || !$this->accept($request, $accessToken, $userId)) {
+        if (!is_string($accessToken) || '' === $accessToken || !$this->accept($request, $accessToken, $userId, true)) {
             return null;
         }
 
@@ -120,7 +120,7 @@ final readonly class OidcRequestToken
      * True when the token is valid and belongs to this account. The answer is
      * kept for the rest of the request, until the token expires.
      */
-    private function accept(Request $request, string $token, int $userId): bool
+    private function accept(Request $request, string $token, int $userId, bool $renewed = false): bool
     {
         $exp = self::expiry($token);
         if ($exp <= time() + self::EXPIRY_MARGIN_SECONDS) {
@@ -128,7 +128,7 @@ final readonly class OidcRequestToken
         }
 
         try {
-            $owner = $this->oidc->getUserFromOidcToken($token, $this->provider($request));
+            $owner = $this->oidc->getUserFromOidcToken($token, $this->provider($request), $renewed);
         } catch (OidcAccessDeniedException) {
             return false;
         }

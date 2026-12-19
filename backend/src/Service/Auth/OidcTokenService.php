@@ -329,6 +329,11 @@ final class OidcTokenService
                 return null;
             }
 
+            // A partner's manager role is read from the whole token.
+            if (!$oidc->isMain()) {
+                return $claims;
+            }
+
             // Return claims in same format as before (for compatibility)
             return [
                 'sub' => $claims['sub'] ?? null,
@@ -496,7 +501,13 @@ final class OidcTokenService
         // with a synthetic address. The validated claims stay authoritative.
         if (!isset($claims['email']) && !isset($claims['preferred_username'])) {
             $userInfo = $this->fetchUserInfo($accessToken, $provider) ?? [];
-            $claims = array_merge($userInfo, $claims);
+            // A partner's roles and groups come from its access token alone,
+            // the one a refresh validates again: userinfo adds the profile,
+            // and only when it answers for the token's subject.
+            if (!$isMain && [] !== $userInfo && ($userInfo['sub'] ?? null) !== ($claims['sub'] ?? null)) {
+                $this->logger->warning('OIDC partner userinfo not used: it does not answer for the subject of the token', ['provider' => $provider]);
+            }
+            $claims = array_merge($isMain ? $userInfo : ($this->providers->get($provider)?->profileFrom($userInfo, $claims['sub'] ?? null) ?? []), $claims);
         }
 
         return $claims;
@@ -572,9 +583,11 @@ final class OidcTokenService
      * provider its key names. A partner's token opens only that partner's
      * accounts ({@see OidcSessionAccounts}).
      *
+     * @param bool $renewed the token has just come from a refresh, so a partner's manager role is read from it again
+     *
      * @throws OidcAccessDeniedException when the token is valid but the instance policy refuses it
      */
-    public function getUserFromOidcToken(string $accessToken, string $provider = 'keycloak'): ?User
+    public function getUserFromOidcToken(string $accessToken, string $provider = 'keycloak', bool $renewed = false): ?User
     {
         $userInfo = $this->validateOidcToken($accessToken, $provider);
         $oidc = $this->providers->get($provider);
@@ -587,7 +600,7 @@ final class OidcTokenService
             return null;
         }
 
-        return $this->accounts->find($oidc, $userInfo);
+        return $renewed ? $this->accounts->refreshed($oidc, $userInfo) : $this->accounts->find($oidc, $userInfo);
     }
 
     /**
@@ -607,7 +620,7 @@ final class OidcTokenService
             return null;
         }
 
-        return $this->accounts->find($oidc, $userInfo);
+        return $this->accounts->refreshed($oidc, $userInfo);
     }
 
     /**

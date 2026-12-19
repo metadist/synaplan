@@ -27,6 +27,30 @@ class AuditLogEntryRepository extends ServiceEntityRepository
     }
 
     /**
+     * Writes one row at once, in the caller's database transaction and
+     * outside the unit of work. A change written the same way commits or
+     * rolls back together with its row, and a failure leaves the entity
+     * manager usable, which a failed flush does not.
+     *
+     * @param array<string, mixed>|null $subject
+     */
+    public function append(int $actorId, string $action, string $resourceKind, string $resourceId, ?array $subject, string $ip): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'INSERT INTO BAUDITLOG (BACTORID, BACTION, BRESOURCEKIND, BRESOURCEID, BSUBJECT, BIP, BCREATED) VALUES (:actorId, :action, :kind, :resourceId, :subject, :ip, :now)',
+            [
+                'actorId' => $actorId,
+                'action' => $action,
+                'kind' => $resourceKind,
+                'resourceId' => $resourceId,
+                'subject' => null === $subject ? null : json_encode($subject, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION),
+                'ip' => $ip,
+                'now' => time(),
+            ],
+        );
+    }
+
+    /**
      * Newest first. `$afterId` is a cursor (exclusive) for the next page.
      *
      * @return list<AuditLogEntry>
