@@ -88,6 +88,28 @@ final readonly class PartnerRegistry
     }
 
     /**
+     * Brings one partner in step with the environment as it is now: its
+     * entry is written again, or, when `PARTNERS` no longer names it, the
+     * roles the variable gave are taken back.
+     */
+    public function review(Partner $partner): void
+    {
+        $entry = $this->environment->entry($partner->getSlug());
+        if (null !== $entry) {
+            $this->apply($entry);
+
+            return;
+        }
+        $this->releaseUnnamedRoles($partner, $this->signInOf($partner));
+    }
+
+    /** The `PARTNERS` variable names the slug, with or without a row yet. */
+    public function namesSlug(string $slug): bool
+    {
+        return null !== $this->environment->entry($slug);
+    }
+
+    /**
      * Takes back the manager roles of a source that names nobody any more.
      * A partner whose sign-in names no manager role, or that has no sign-in,
      * has no manager by a claim. A partner that `PARTNERS` does not name

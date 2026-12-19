@@ -22,6 +22,8 @@ enum PartnerRefusal: string
     case OtherPartner = 'PARTNER_OTHER_PARTNER';
     /** No account has the address. */
     case AccountNotFound = 'PARTNER_ACCOUNT_NOT_FOUND';
+    /** No partner has the id. */
+    case NotFound = 'PARTNER_NOT_FOUND';
     /** The slug or the affiliate reference belongs to another partner. */
     case Taken = 'PARTNER_TAKEN';
     /** A field of the request breaks a rule. */
@@ -30,7 +32,7 @@ enum PartnerRefusal: string
     public function status(): int
     {
         return match ($this) {
-            self::AccountNotFound => 404,
+            self::AccountNotFound, self::NotFound => 404,
             self::Invalid => 400,
             default => 409,
         };

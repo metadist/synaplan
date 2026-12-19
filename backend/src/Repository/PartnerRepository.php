@@ -26,6 +26,27 @@ class PartnerRepository extends ServiceEntityRepository
     }
 
     /**
+     * Runs the statements of one change in one transaction: all of them
+     * are written, or none is.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $change
+     *
+     * @return T
+     */
+    public function atomically(\Closure $change): mixed
+    {
+        return $this->getEntityManager()->getConnection()->transactional($change);
+    }
+
+    /** Reads the row again, so the object says what the database says. */
+    public function reload(Partner $partner): void
+    {
+        $this->getEntityManager()->refresh($partner);
+    }
+
+    /**
      * Writes the partner's fields at once, outside the unit of work, and
      * reads the row back. A sign-in keeps the registry in step this way: a
      * write that fails leaves the entity manager usable, which a failed
@@ -50,10 +71,37 @@ class PartnerRepository extends ServiceEntityRepository
         }
     }
 
-    public function remove(Partner $partner): void
+    /**
+     * Removes the partner's row at once, so the caller's transaction
+     * decides with it, and lets go of the object.
+     */
+    public function delete(Partner $partner): void
     {
-        $this->getEntityManager()->remove($partner);
-        $this->getEntityManager()->flush();
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'DELETE FROM BPARTNERS WHERE BID = :id',
+            ['id' => $partner->getId()],
+        );
+        $this->getEntityManager()->detach($partner);
+    }
+
+    /**
+     * A new partner, or null when the slug or the affiliate reference is
+     * taken: both are unique, so of two requests that add the same partner
+     * at once, one adds it and the other learns that it exists.
+     */
+    public function insert(string $slug, string $name, string $status, ?string $affiliateRef, ?int $distributorId): ?Partner
+    {
+        $now = time();
+        try {
+            $this->getEntityManager()->getConnection()->executeStatement(
+                'INSERT INTO BPARTNERS (BSLUG, BNAME, BSTATUS, BAFFILIATEREF, BDISTRIBUTORID, BCREATED, BUPDATED) VALUES (:slug, :name, :status, :affiliateRef, :distributorId, :now, :now)',
+                ['slug' => $slug, 'name' => $name, 'status' => $status, 'affiliateRef' => $affiliateRef, 'distributorId' => $distributorId, 'now' => $now],
+            );
+        } catch (UniqueConstraintViolationException) {
+            return null;
+        }
+
+        return $this->findBySlug($slug);
     }
 
     public function findBySlug(string $slug): ?Partner

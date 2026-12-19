@@ -34,7 +34,8 @@ $KCADM config credentials \
 # Three more issuers, one realm each, for the partner journeys
 # (frontend/tests/e2e/tests/oidc-partners.spec.ts):
 #
-#   alpha  alice                       a listed partner: a button on /login
+#   alpha  alice, arno,                a listed partner: a button on /login
+#          amy (role synaplan-partner-admin, the partner's manager role)
 #   beta   bob (role administrator),   a partner reached only by its link
 #          carol (demo@synaplan.com, the email of a seeded local account)
 #   gamma  gina                        in no stack's OIDC_PARTNER_ISSUERS yet
@@ -171,9 +172,18 @@ if [ -z "$($KCADM get roles/administrator -r beta --fields name 2>/dev/null | js
 fi
 $KCADM add-roles -r beta --uusername bob --rolename administrator
 
+# alpha names a manager role (managerRole in OIDC_PARTNER_ISSUERS): amy holds
+# it and sees alpha's customers, alice and arno do not.
+ensure_partner_user alpha amy amy@alpha.example Amy Alpha
+ensure_partner_user alpha arno arno@alpha.example Arno Alpha
+if [ -z "$($KCADM get roles/synaplan-partner-admin -r alpha --fields name 2>/dev/null | json_field name)" ]; then
+  $KCADM create roles -r alpha -s name=synaplan-partner-admin
+fi
+$KCADM add-roles -r alpha --uusername amy --rolename synaplan-partner-admin
+
 echo "Sign-in partner realms provisioned"
 echo "  Issuers: ${PARTNER_FRONTEND_URL}/realms/{alpha,beta,gamma} (client synaplan)"
-echo "  Users: alice (alpha), bob and carol (beta), gina (gamma)"
+echo "  Users: alice, amy and arno (alpha), bob and carol (beta), gina (gamma)"
 
 # What the main provider's sign-in needs from realm synaplan and lacks, one
 # item a line; nothing when it has all of it: the client, an audience mapper
