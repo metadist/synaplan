@@ -122,6 +122,32 @@ final class MainOidcProviderTest extends TestCase
         self::assertSame($linked, $service->getUserFromOidcToken('access', 'keycloak'));
     }
 
+    public function testAnIdentityOfAnotherSubjectOpensNobodyAndNoOlderRowInItsPlace(): void
+    {
+        // The identity key ignores case: asking for kc-sub-1 returns the
+        // identity of KC-SUB-1, which is account 35's. Account 36 still
+        // stores kc-sub-1 from before identities existed. The token opens
+        // neither: not the other subject's account, and not the older row
+        // in its place, which is never asked.
+        $users = $this->createMock(UserRepository::class);
+        $users->expects(self::never())->method('find');
+        $identities = $this->createStub(ExternalIdentityRepository::class);
+        $identities->method('findOneByTriple')
+            ->willReturn((new ExternalIdentity())->setUserId(35)->setSource('oidc:'.self::MAIN_ISSUER)->setExternalId('KC-SUB-1'));
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(self::never())->method('prepare');
+
+        $service = $this->mainTokenService(
+            $this->idp(),
+            $this->validator(['sub' => 'kc-sub-1', 'iss' => self::MAIN_ISSUER]),
+            $connection,
+            $users,
+            $identities,
+        );
+
+        self::assertNull($service->getUserFromOidcToken('access', 'keycloak'));
+    }
+
     public function testASubjectNoSignInLinkedOpensNoAccountByItsEmailOrUserName(): void
     {
         $users = $this->createMock(UserRepository::class);
