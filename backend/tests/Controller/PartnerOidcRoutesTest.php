@@ -17,6 +17,7 @@ use App\Service\Auth\Provider\OidcDiscovery;
 use App\Service\Auth\Provider\OidcProviders;
 use App\Service\Auth\TokenService;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -158,44 +159,8 @@ final class PartnerOidcRoutesTest extends WebTestCase
 
     public function testAPartnerWhoseKeysCannotBeReadAfterTheRefreshKeepsTheSessionAndItsNewTokens(): void
     {
-        $this->setVariable('OIDC_PARTNER_ISSUERS', (string) json_encode([[
-            'slug' => 'acme',
-            'name' => 'ACME Cloud',
-            'issuer' => self::ACME,
-            'clientId' => 'synaplan',
-        ]]));
-        $this->setVariable('OIDC_PARTNER_ACME_CLIENT_SECRET', 'test-partner-acme-secret');
-        $client = static::createClient();
-        $client->disableReboot();
-        $container = static::getContainer();
         // The partner refreshes and may have spent the old refresh token; its signing keys answer 503.
-        $http = new MockHttpClient(static fn (string $method, string $url): MockResponse => match (true) {
-            self::ACME.'/.well-known/openid-configuration' === $url => new MockResponse((string) json_encode([
-                'issuer' => self::ACME,
-                'authorization_endpoint' => self::ACME.'/protocol/openid-connect/auth',
-                'token_endpoint' => self::ACME.'/protocol/openid-connect/token',
-                'jwks_uri' => self::ACME.'/protocol/openid-connect/certs',
-            ])),
-            str_ends_with($url, '/.well-known/openid-configuration') => new MockResponse((string) json_encode(['issuer' => 'https://main.example.test/realms/synaplan'])),
-            self::ACME.'/protocol/openid-connect/token' === $url => new MockResponse((string) json_encode([
-                'access_token' => self::unsignedJwt(),
-                'refresh_token' => 'rotated-partner-refresh',
-                'expires_in' => 300,
-            ])),
-            default => new MockResponse('', ['http_code' => 503]),
-        });
-        $providers = $container->get(OidcProviders::class);
-        $container->set(OidcTokenService::class, new OidcTokenService(
-            $http,
-            $container->get(OidcSessionAccounts::class),
-            new NullLogger(),
-            new JwtValidator($http, new ArrayAdapter(), new NullLogger()),
-            $container->get(AuthCookieFactory::class),
-            $container->get(OidcAccessPolicy::class),
-            $providers,
-            new OidcDiscovery($http, new NullLogger(), $providers),
-        ));
-
+        $client = $this->refreshingPartner(self::refreshed(), new MockResponse('', ['http_code' => 503]));
         $appRefresh = $this->partnerSession($client);
         $client->request('POST', '/api/v1/auth/refresh');
 
@@ -208,63 +173,43 @@ final class PartnerOidcRoutesTest extends WebTestCase
         foreach ($cookies as $name => $cookie) {
             self::assertFalse($cookie->isCleared(), $name.' is not cleared.');
         }
-        self::assertNotNull($container->get(TokenService::class)->validateRefreshToken($appRefresh), 'An outage spends no token.');
+        self::assertNotNull(static::getContainer()->get(TokenService::class)->validateRefreshToken($appRefresh), 'An outage spends no token.');
     }
 
-    public function testAPartnerRefreshWhoseNewTokenIsRefusedEndsTheSessionWithItsAppRefreshToken(): void
+    /**
+     * @return iterable<string, array{array<string, mixed>}> a refresh answer (HTTP 200) whose
+     *                                                       new token the session cannot keep
+     */
+    public static function refusedRefreshes(): iterable
     {
-        $this->setVariable('OIDC_PARTNER_ISSUERS', (string) json_encode([[
-            'slug' => 'acme',
-            'name' => 'ACME Cloud',
-            'issuer' => self::ACME,
-            'clientId' => 'synaplan',
-        ]]));
-        $this->setVariable('OIDC_PARTNER_ACME_CLIENT_SECRET', 'test-partner-acme-secret');
-        $client = static::createClient();
-        $client->disableReboot();
-        $container = static::getContainer();
-        // The partner refreshes, but its keys do not verify the token it returns.
-        $http = new MockHttpClient(static fn (string $method, string $url): MockResponse => match (true) {
-            self::ACME.'/.well-known/openid-configuration' === $url => new MockResponse((string) json_encode([
-                'issuer' => self::ACME,
-                'authorization_endpoint' => self::ACME.'/protocol/openid-connect/auth',
-                'token_endpoint' => self::ACME.'/protocol/openid-connect/token',
-                'jwks_uri' => self::ACME.'/protocol/openid-connect/certs',
-            ])),
-            str_ends_with($url, '/.well-known/openid-configuration') => new MockResponse((string) json_encode(['issuer' => 'https://main.example.test/realms/synaplan'])),
-            self::ACME.'/protocol/openid-connect/token' === $url => new MockResponse((string) json_encode([
-                'access_token' => self::unsignedJwt(),
-                'refresh_token' => 'rotated-partner-refresh',
-                'expires_in' => 300,
-            ])),
-            self::ACME.'/protocol/openid-connect/certs' === $url => new MockResponse((string) json_encode(['keys' => [[
-                'kty' => 'RSA',
-                'use' => 'sig',
-                'kid' => 'k1',
-                'n' => 'xGOr-H7A-PWx8WqR7eRZYxH0O8sJkIXvXvw6O8r_HtFRiNw',
-                'e' => 'AQAB',
-            ]]])),
-            default => new MockResponse('', ['http_code' => 404]),
-        });
-        $providers = $container->get(OidcProviders::class);
-        $container->set(OidcTokenService::class, new OidcTokenService(
-            $http,
-            $container->get(OidcSessionAccounts::class),
-            new NullLogger(),
-            new JwtValidator($http, new ArrayAdapter(), new NullLogger()),
-            $container->get(AuthCookieFactory::class),
-            $container->get(OidcAccessPolicy::class),
-            $providers,
-            new OidcDiscovery($http, new NullLogger(), $providers),
-        ));
+        // The token is in JWS form, but the partner's keys do not verify it.
+        yield 'a token its keys do not verify' => [self::refreshed()];
+        yield 'no access token' => [['refresh_token' => 'rotated-partner-refresh', 'expires_in' => 300]];
+        yield 'a null access token' => [['access_token' => null, 'refresh_token' => 'rotated-partner-refresh']];
+        yield 'an access token that is a list' => [['access_token' => ['not', 'a', 'token'], 'refresh_token' => 'rotated-partner-refresh']];
+        yield 'an empty access token' => [['access_token' => '', 'refresh_token' => 'rotated-partner-refresh']];
+    }
 
+    /**
+     * @param array<string, mixed> $tokenAnswer
+     */
+    #[DataProvider('refusedRefreshes')]
+    public function testAPartnerRefreshWhoseNewTokenIsRefusedEndsTheSessionWithItsAppRefreshToken(array $tokenAnswer): void
+    {
+        $client = $this->refreshingPartner($tokenAnswer, new MockResponse((string) json_encode(['keys' => [[
+            'kty' => 'RSA',
+            'use' => 'sig',
+            'kid' => 'k1',
+            'n' => 'xGOr-H7A-PWx8WqR7eRZYxH0O8sJkIXvXvw6O8r_HtFRiNw',
+            'e' => 'AQAB',
+        ]]])));
         $appRefresh = $this->partnerSession($client);
         $client->request('POST', '/api/v1/auth/refresh');
 
         self::assertResponseStatusCodeSame(401);
         $answer = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         self::assertSame('OIDC_SESSION_EXPIRED', $answer['code'] ?? null);
-        self::assertNull($container->get(TokenService::class)->validateRefreshToken($appRefresh), 'A kept copy of the app refresh cookie cannot bring the session back.');
+        self::assertNull(static::getContainer()->get(TokenService::class)->validateRefreshToken($appRefresh), 'A kept copy of the app refresh cookie cannot bring the session back.');
 
         // The kept copy, sent without the partner's cookies, opens nothing.
         $client->getCookieJar()->clear();
@@ -319,6 +264,51 @@ final class PartnerOidcRoutesTest extends WebTestCase
     }
 
     /**
+     * The partner acme, configured from the environment, whose token endpoint
+     * answers a refresh with $tokenAnswer and whose signing keys answer $keys.
+     *
+     * @param array<string, mixed> $tokenAnswer
+     */
+    private function refreshingPartner(array $tokenAnswer, MockResponse $keys): KernelBrowser
+    {
+        $this->setVariable('OIDC_PARTNER_ISSUERS', (string) json_encode([[
+            'slug' => 'acme',
+            'name' => 'ACME Cloud',
+            'issuer' => self::ACME,
+            'clientId' => 'synaplan',
+        ]]));
+        $this->setVariable('OIDC_PARTNER_ACME_CLIENT_SECRET', 'test-partner-acme-secret');
+        $client = static::createClient();
+        $client->disableReboot();
+        $container = static::getContainer();
+        $http = new MockHttpClient(static fn (string $method, string $url): MockResponse => match (true) {
+            self::ACME.'/.well-known/openid-configuration' === $url => new MockResponse((string) json_encode([
+                'issuer' => self::ACME,
+                'authorization_endpoint' => self::ACME.'/protocol/openid-connect/auth',
+                'token_endpoint' => self::ACME.'/protocol/openid-connect/token',
+                'jwks_uri' => self::ACME.'/protocol/openid-connect/certs',
+            ])),
+            str_ends_with($url, '/.well-known/openid-configuration') => new MockResponse((string) json_encode(['issuer' => 'https://main.example.test/realms/synaplan'])),
+            self::ACME.'/protocol/openid-connect/token' === $url => new MockResponse((string) json_encode($tokenAnswer)),
+            self::ACME.'/protocol/openid-connect/certs' === $url => $keys,
+            default => new MockResponse('', ['http_code' => 404]),
+        });
+        $providers = $container->get(OidcProviders::class);
+        $container->set(OidcTokenService::class, new OidcTokenService(
+            $http,
+            $container->get(OidcSessionAccounts::class),
+            new NullLogger(),
+            new JwtValidator($http, new ArrayAdapter(), new NullLogger()),
+            $container->get(AuthCookieFactory::class),
+            $container->get(OidcAccessPolicy::class),
+            $providers,
+            new OidcDiscovery($http, new NullLogger(), $providers),
+        ));
+
+        return $client;
+    }
+
+    /**
      * A partner's account with an app refresh token, and the browser's
      * cookies of its session at the partner.
      *
@@ -358,6 +348,16 @@ final class PartnerOidcRoutesTest extends WebTestCase
         $em->flush();
 
         return $user;
+    }
+
+    /**
+     * A partner's answer to a refresh: a new token in JWS form and a rotated refresh token.
+     *
+     * @return array<string, mixed>
+     */
+    private static function refreshed(): array
+    {
+        return ['access_token' => self::unsignedJwt(), 'refresh_token' => 'rotated-partner-refresh', 'expires_in' => 300];
     }
 
     /** A token in JWS form whose signature is never checked: the keys cannot be read. */

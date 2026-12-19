@@ -1361,6 +1361,8 @@ services:
       # The OpenCloud of the opencloud profile, when its port is not the default.
       KC_OC_ORIGIN: https://host.docker.internal:${SYNAPLAN_OPENCLOUD_PORT:-9200}
       KC_OC_CALLBACK: https://host.docker.internal:${SYNAPLAN_OPENCLOUD_PORT:-9200}/oidc-callback.html
+      # The sign-in partner realms' issuers (alpha, beta, gamma), on Keycloak's HTTP port.
+      KC_PARTNER_FRONTEND_URL: http://host.docker.internal:${SYNAPLAN_KEYCLOAK_HTTP_PORT:-8080}
     volumes:
       - ./_docker/keycloak/setup.sh:/setup/setup.sh:ro
     profiles: [oidc]

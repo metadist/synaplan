@@ -12,11 +12,11 @@ OP7).
 | ---- | ----- | ----- |
 | OP0 | backend-only (tests only) | merged 2026-12-18 ([#3927](https://github.com/metadist/synaplan/pull/3927)) |
 | OP1 | backend-only | merged 2026-12-18 ([#3928](https://github.com/metadist/synaplan/pull/3928)) |
-| OP2 | backend-only | in review ([#3932](https://github.com/metadist/synaplan/pull/3932)) |
-| OP3 | store-required (`OAuthCallback.vue`, `useSocialAuth.ts`), ota-candidate | in review, builds on OP2 |
-| OP4 | no-app-impact | not started — needs OP3, D10 (Docker and CI configuration: ask first) |
-| OP5 | backend-only, ota-candidate | not started — needs OP3, D4 |
-| OP6 | backend-only, schema | not started — needs OP3, D1, D2, D8 (schema: ask first) |
+| OP2 | backend-only | merged 2026-12-18 ([#3932](https://github.com/metadist/synaplan/pull/3932)) |
+| OP3 | store-required (`OAuthCallback.vue`, `useSocialAuth.ts`), ota-candidate | merged 2026-12-19 ([#3934](https://github.com/metadist/synaplan/pull/3934)) |
+| OP4 | no-app-impact | in review ([#3935](https://github.com/metadist/synaplan/pull/3935)); carries one OP3 review fix that came after the merge (a refresh answer without an access token) |
+| OP5 | backend-only, ota-candidate | not started — needs OP3, D4; with row 60's H10 also row 60's PH1 (`BPARTNERS`) |
+| OP6 | backend-only, schema | not started — needs OP3, D1, D2, D8 (schema: ask first); with row 60's H10 also row 60's PH1 (`BPARTNERS`) |
 | OP7 | ota-candidate | not started — needs OP6 |
 | OP8 | no-app-impact, `synaplan-charts` | not started — after OP3 and OP6 |
 
@@ -136,3 +136,59 @@ an entry that sets them is refused as an unknown field. The callback page
 names the partner's refusal, so OP3 is `store-required`
 (`OAuthCallback.vue` and `useSocialAuth.ts` are authentication transport); a released app shows its
 generic error for `oidc_partner_unavailable` until then.
+
+2026-12-18: OP4. `_docker/keycloak/setup.sh` adds the partner realms
+`alpha`, `beta` and `gamma` (client `synaplan`, PKCE S256, an audience
+mapper; users `alice`, `bob` with the realm role `administrator`, `carol`
+with the email of the seeded demo account, `gina`). Each create checks
+first, and a run against a Keycloak that already has the realm `synaplan`
+adds the partners and stops there with exit 0 instead of failing. The
+partner realms' issuers are on Keycloak's HTTP port
+(`KC_PARTNER_FRONTEND_URL`): the backend does not trust the self-signed
+certificate of the HTTPS hostname, and a partner's issuer must be the
+address the backend reads. `docker-compose.test.yml` configures alpha
+(listed) and beta (unlisted) for every test stack; gamma stays out.
+`frontend/tests/e2e/tests/oidc-partners.spec.ts` (`@ci @oidc`, the OIDC
+job) walks J-OP-2 (alice through the Alpha button, the same account on the
+second visit), J-OP-3 (bob, an administrator at the partner, gets no admin
+navigation), J-OP-4 (carol, whose email has an account, reads one sentence
+and nothing changes), an unknown partner, and the main Keycloak button.
+All five passed twice against the dev stack on 2026-12-18.
+
+2026-12-18: review before the staging install. The first partner goes on
+`web.synaplan.com`, which sets no `OIDC_DISCOVERY_URL`: partners without a
+main provider. `PartnerOidcFlowTest` now signs a partner in on such an
+install and checks that only the partner is asked. The E2E stack always has
+the main Keycloak, so the browser walk of that case is the staging install.
+From the review, in OP3: a partner that gives no answer (an unreadable
+discovery document, a failed request, a 5xx, 408 or 429) no longer ends its
+sessions. `OidcTokenService::refreshAtProvider()` tells a refusal from an
+outage, and the refresh route answers 503 `OIDC_PROVIDER_UNAVAILABLE`
+without clearing a cookie or spending the app refresh token; the clients
+already read a 503 there as "try again". The main provider keeps its
+answer. Kept as it is: with a main provider set, a partner is checked
+against the main issuer, so its sign-ins fail and its refreshes wait while
+the main document cannot be read. Open for the owner: the app's session,
+and a web session without the partner's refresh token, run on Synaplan's
+own refresh token, which each refresh renews for 30 days, as for the main
+provider; a person the partner removed keeps that session for as long as
+it is used, unless the account is suspended here. The guide now names the post-logout redirect
+URI a partner must register (`{FRONTEND_URL}/logged-out`), the Helm `env`
+values that carry both variables, and the outbound guard's allow list.
+For the staging entry: only the eleven fields of the guide. `payer`,
+`level`, `accountUrl` (OP5) and the tenant fields refuse the entry.
+
+2026-12-18: second review of OP3 and OP4 (Copilot, 12 threads). Fixed in
+OP3: a token from the `Authorization` header no longer takes the OIDC cookie
+branch beside an empty `oidc_access_token` cookie, so a partner's token
+cannot sign in as `Bearer` (a kernel test sends that request). Every partner
+request gets `OidcDiscovery::requestOptions()`: no redirects, the key
+download included, and an address on another host pinned to the public
+address checked before the request. A partner's document must name the
+authorization, token and key addresses. A key outage after a partner
+refresh answers 503 and keeps the returned tokens. A failed partner sign-in
+sends `error_code=oidc_auth_failed`. Issuers are compared without accents as
+well as case, the main provider's group sync and sign-in never reach a
+partner's group or identity across accents, and a later `email_verified`
+true confirms a partner account's stored address. The main provider's
+answers are pinned unchanged.
