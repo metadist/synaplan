@@ -29,9 +29,18 @@ vi.mock('@/composables/useDialog', () => ({
 
 import SalesPartnersView from '@/views/SalesPartnersView.vue'
 
+/** How many people panels were made: each selection gets one of its own. */
+let panels = 0
+
 const PageHeader = {
   props: ['title', 'subtitle'],
   template: '<header><h1>{{ title }}</h1><slot name="actions" /></header>',
+}
+
+const FormDialog = {
+  props: ['open', 'partner'],
+  emits: ['saved', 'close'],
+  template: '<div data-testid="stub-form" :data-open="open" :data-partner="partner?.slug" />',
 }
 
 async function mountView() {
@@ -41,14 +50,12 @@ async function mountView() {
         MainLayout: { template: '<div><slot /></div>' },
         RouterLink: { template: '<a><slot /></a>' },
         PageHeader,
-        SalesPartnerFormDialog: {
-          props: ['open', 'partner'],
-          template:
-            '<div data-testid="stub-form" :data-open="open" :data-partner="partner?.slug" />',
-        },
+        SalesPartnerFormDialog: FormDialog,
         SalesPartnerPeoplePanel: {
           props: ['partner'],
-          template: '<div data-testid="stub-people" :data-partner="partner.slug" />',
+          data: () => ({ serial: ++panels }),
+          template:
+            '<div data-testid="stub-people" :data-partner="partner.slug" :data-serial="serial" />',
         },
       },
     },
@@ -61,6 +68,7 @@ describe('SalesPartnersView', () => {
   beforeEach(() => {
     for (const mock of [list, update, remove, confirm, success, error]) mock.mockReset()
     confirm.mockResolvedValue(true)
+    panels = 0
   })
 
   it('shows a spinner while the list loads', async () => {
@@ -172,6 +180,44 @@ describe('SalesPartnersView', () => {
 
     await people.trigger('click')
     expect(wrapper.find('[data-testid="stub-people"]').exists()).toBe(false)
+  })
+
+  it('gives each partner a people panel of its own', async () => {
+    const beta = partner({ id: 8, slug: 'beta', name: 'Beta Works' })
+    list.mockResolvedValue({ partners: [partner(), beta], activeDays: 30 })
+    const wrapper = await mountView()
+
+    await wrapper.get('[data-testid="btn-sales-partner-people-7"]').trigger('click')
+    expect(wrapper.get('[data-testid="stub-people"]').attributes('data-serial')).toBe('1')
+
+    // What is still pending for the first partner never lands in the second one's panel.
+    await wrapper.get('[data-testid="btn-sales-partner-people-8"]').trigger('click')
+    const panel = wrapper.get('[data-testid="stub-people"]')
+    expect(panel.attributes('data-partner')).toBe('beta')
+    expect(panel.attributes('data-serial')).toBe('2')
+  })
+
+  it('keeps the newer list when an older refresh answers last', async () => {
+    const both = { partners: [partner(), partner({ id: 8, slug: 'beta' })], activeDays: 30 }
+    list.mockResolvedValue(both)
+    const wrapper = await mountView()
+
+    // Two changes in a row start two refreshes, and the first answers last.
+    let answerOlder: (value: typeof both) => void = () => {}
+    list
+      .mockReturnValueOnce(new Promise((resolve) => (answerOlder = resolve)))
+      .mockResolvedValueOnce({ partners: [partner()], activeDays: 30 })
+    const form = wrapper.getComponent(FormDialog)
+    form.vm.$emit('saved')
+    form.vm.$emit('saved')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="row-sales-partner-8"]').exists()).toBe(false)
+
+    answerOlder(both)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="row-sales-partner-8"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="row-sales-partner-7"]').exists()).toBe(true)
   })
 
   it('pauses a partner after a confirmation and resumes it without one', async () => {

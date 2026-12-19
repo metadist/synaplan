@@ -49,6 +49,7 @@
             />
             <div v-if="selected" ref="peoplePanel">
               <SalesPartnerPeoplePanel
+                :key="selected.id"
                 :partner="selected"
                 @close="selectedId = null"
                 @changed="load(true)"
@@ -107,24 +108,32 @@ const selected = computed(
   () => partners.value.find((partner) => partner.id === selectedId.value) ?? null
 )
 
-/** `quiet` refreshes the numbers after a change without replacing the page by a spinner. */
+/**
+ * `quiet` refreshes the numbers after a change without replacing the page by
+ * a spinner. Two changes in a row start two refreshes: only the answer to the
+ * last one is shown, so an older list never comes back over a newer one.
+ */
+let request = 0
 async function load(quiet = false) {
+  const current = ++request
   if (!quiet) {
     loading.value = true
     error.value = ''
   }
   try {
     const data = await salesPartnersApi.list()
+    if (current !== request) return
     partners.value = data.partners
     activeDays.value = data.activeDays
   } catch {
+    if (current !== request) return
     if (quiet) {
       showError(t('salesPartners.admin.loadFailed'))
     } else {
       error.value = t('salesPartners.admin.loadFailed')
     }
   } finally {
-    loading.value = false
+    if (current === request) loading.value = false
   }
 }
 
