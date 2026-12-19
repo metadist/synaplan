@@ -78,6 +78,27 @@ test('classifies People page as ota-candidate', () => {
   assert.equal(result.classification, 'ota-candidate')
 })
 
+test('classifies the sales-partner pages as ota-candidate', () => {
+  const webPaths = [
+    'frontend/src/views/SalesPartnersView.vue',
+    'frontend/src/views/DistributorView.vue',
+    'frontend/src/views/PartnerCustomersView.vue',
+    'frontend/src/components/sales-partners/SalesPartnerTable.vue',
+    'frontend/src/components/sales-partners/SalesPartnerPeoplePanel.vue',
+    'frontend/src/components/sidebar/MobileNavRoleLink.vue',
+    'frontend/src/composables/usePartnerRole.ts',
+    'frontend/src/composables/usePartnerNav.ts',
+    'frontend/src/composables/usePartnerRefusal.ts',
+    'frontend/src/router/partnerGuards.ts',
+    'frontend/src/router/partnerRoutes.ts',
+    'frontend/src/services/api/salesPartnersApi.ts',
+  ]
+
+  for (const path of webPaths) {
+    assert.equal(classifyFiles([entry(path, 'A')], policy).classification, 'ota-candidate', path)
+  }
+})
+
 test('classifies platform-connect handshake as ota-candidate', () => {
   const result = classifyFiles(
     [

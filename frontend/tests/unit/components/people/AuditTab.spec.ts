@@ -122,3 +122,41 @@ describe('AuditTab tool calls', () => {
     expect(wrapper.get('[data-testid="audit-empty-approvals"]').text()).toBe('Open Approvals')
   })
 })
+
+describe('AuditTab partner registry', () => {
+  const partnerLink = {
+    id: 9,
+    actorId: 1,
+    actorName: 'Ada Admin',
+    action: 'partner.link',
+    kind: 'partner',
+    resourceId: '7',
+    resourceName: 'North Resellers',
+    subjectName: null,
+    subject: { user_id: 31, partner: 'north', via: 'admin' },
+    ip: '',
+    created: 1_700_000_200,
+  }
+
+  beforeEach(() => {
+    listAudit.mockReset()
+    listAudit.mockResolvedValue({ entries: [partnerLink], nextCursor: null })
+  })
+
+  it('names every partner action instead of showing its key', async () => {
+    const wrapper = await mountTab()
+    const chip = (action: string) => wrapper.get(`[data-testid="audit-filter-${action}"]`).text()
+
+    expect(chip('partner.create')).toBe('Sales partner added')
+    expect(chip('partner.update')).toBe('Sales partner or manager role changed')
+    expect(chip('partner.delete')).toBe('Sales partner removed')
+    expect(chip('partner.link')).toBe('Account linked to a sales partner')
+    expect(chip('partner.move')).toBe('Account moved to another sales partner')
+    expect(chip('partner.unlink')).toBe('Account taken out of a sales partner')
+
+    expect(wrapper.text()).toContain(
+      'Ada Admin: Account linked to a sales partner — North Resellers.'
+    )
+    expect(wrapper.text()).not.toContain('partner.link')
+  })
+})

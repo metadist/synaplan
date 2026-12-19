@@ -40,11 +40,13 @@ test.describe('@ci Operate topics', () => {
       const links = flyout.locator('[data-testid^="link-sidebar-v2-admin-"]')
       await expect(links.last()).toBeVisible({ timeout: TIMEOUTS.STANDARD })
       // Partners is listed only when the install has a public https address;
-      // Capacity only while the watchdog reports (capacity.spec.ts covers it).
+      // Capacity only while the watchdog reports (capacity.spec.ts covers it);
+      // Sales partners only while the partner registry is switched on.
       const ids = await links.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))
       const environmentDependent = [
         'link-sidebar-v2-admin-partners',
         'link-sidebar-v2-admin-capacity',
+        'link-sidebar-v2-admin-sales-partners',
       ]
       expect(ids.filter((id) => !environmentDependent.includes(id ?? ''))).toEqual([
         'link-sidebar-v2-admin-dashboard',

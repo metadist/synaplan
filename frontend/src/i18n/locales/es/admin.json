@@ -1407,7 +1407,13 @@
         "hub_tool_called": "Llamadas a través del hub",
         "egress_allow_added": "Destino saliente permitido",
         "egress_allow_removed": "Destino saliente quitado",
-        "admin_managed_account_change": "Cuenta con inicio de sesión único cambiada"
+        "admin_managed_account_change": "Cuenta con inicio de sesión único cambiada",
+        "partner_create": "Socio comercial añadido",
+        "partner_update": "Socio comercial o rol de gestor cambiado",
+        "partner_delete": "Socio comercial quitado",
+        "partner_link": "Cuenta vinculada a un socio comercial",
+        "partner_move": "Cuenta movida a otro socio comercial",
+        "partner_unlink": "Cuenta retirada de un socio comercial"
       },
       "what": "Qué ocurrió",
       "emptyNote": "Este registro indica quién hizo qué. No abre el contenido de chats ni de archivos.",
@@ -1900,6 +1906,144 @@
       "not_partner": "No se encontró esa conexión.",
       "bad_url": "Esa dirección no es un servidor https público.",
       "replay": "Esta solicitud ya se usó."
+    }
+  },
+  "salesPartners": {
+    "status": {
+      "active": "Activo",
+      "paused": "En pausa"
+    },
+    "role": {
+      "customer": "Cliente",
+      "manager": "Gestor"
+    },
+    "roleVia": {
+      "admin": "Asignado por un administrador",
+      "environment": "Definido por el entorno",
+      "claim": "Del inicio de sesión del socio"
+    },
+    "door": {
+      "oidc": "Inicio de sesión del socio",
+      "affiliate": "Enlace de recomendación",
+      "import": "Importación",
+      "admin": "Administrador",
+      "main_group": "Grupo principal"
+    },
+    "accountStatus": {
+      "active": "Activa",
+      "pending_payment": "Pago pendiente",
+      "suspended": "Suspendida",
+      "banned": "Bloqueada"
+    },
+    "activeHint": "Activos en los últimos {days} días",
+    "columns": {
+      "partner": "Socio",
+      "partners": "Socios",
+      "distributor": "Distribuidor",
+      "signIn": "Inicio de sesión propio",
+      "customers": "Clientes",
+      "activeCustomers": "Clientes activos",
+      "managers": "Gestores"
+    },
+    "people": {
+      "name": "Nombre",
+      "door": "Alta mediante",
+      "role": "Rol",
+      "joined": "Cliente desde"
+    },
+    "pager": {
+      "label": "Páginas",
+      "position": "Página {page} de {pages}"
+    },
+    "refusal": {
+      "generic": "No ha funcionado. Inténtelo de nuevo.",
+      "PARTNER_SET_BY_SIGN_IN": "Esta cuenta inicia sesión a través de un socio y permanece con ese socio. Aquí no se puede mover ni retirar.",
+      "PARTNER_PAUSED": "Este socio está en pausa y no admite clientes nuevos. Reanúdelo primero.",
+      "PARTNER_FROM_ENVIRONMENT": "El entorno define este socio o su inicio de sesión. Cámbielo allí.",
+      "PARTNER_IN_USE": "Este socio todavía tiene clientes. Póngalo en pausa o mueva primero a sus clientes.",
+      "PARTNER_OTHER_PARTNER": "Esta cuenta es cliente de otro socio.",
+      "PARTNER_ACCOUNT_NOT_FOUND": "No se encontró ninguna cuenta que coincida. Compruebe la dirección de correo.",
+      "PARTNER_NOT_FOUND": "Este socio ya no existe. Recargue la página.",
+      "PARTNER_TAKEN": "Otro socio ya usa este nombre corto o esta referencia de afiliado.",
+      "PARTNER_INVALID": "Uno de los valores no es válido. Revise los campos e inténtelo de nuevo."
+    },
+    "admin": {
+      "subtitle": "Empresas que traen clientes a este servidor, sus distribuidores y las cuentas que ha traído cada una.",
+      "add": "Añadir socio",
+      "empty": "Aún no hay socios comerciales.",
+      "emptyHint": "Añada un socio aquí o indique los socios en la variable de entorno PARTNERS.",
+      "loadFailed": "No se pudieron cargar los socios comerciales.",
+      "activeNote": "Los clientes activos usaron su cuenta en los últimos {days} días.",
+      "locked": "Definido por la variable de entorno {key}, así que no se puede cambiar aquí.",
+      "signsInThrough": "Inicia sesión a través de {slug}",
+      "people": "Personas",
+      "pause": "Pausar",
+      "resume": "Reanudar",
+      "pauseTitle": "¿Pausar este socio?",
+      "pauseMessage": "{name} no admite clientes nuevos mientras esté en pausa. Sus clientes lo conservan todo y siguen iniciando sesión.",
+      "removeTitle": "¿Quitar este socio?",
+      "removeMessage": "{name} se quita de la lista. Un socio que todavía tiene clientes no se puede quitar.",
+      "created": "Socio añadido.",
+      "saved": "Socio guardado.",
+      "paused": "{name} está en pausa.",
+      "resumed": "{name} vuelve a admitir clientes nuevos.",
+      "removed": "{name} se ha quitado.",
+      "signIn": {
+        "none": "Ninguno",
+        "on": "Activado",
+        "off": "Desactivado",
+        "listed": "Visible en la página de inicio de sesión",
+        "unlisted": "No visible en la página de inicio de sesión",
+        "managerRole": "Rol de gestor: {role}"
+      },
+      "form": {
+        "titleCreate": "Añadir socio",
+        "titleEdit": "Editar {name}",
+        "slug": "Nombre corto (slug)",
+        "slugHint": "De 1 a 32 letras minúsculas, cifras y guiones. No se puede cambiar después.",
+        "distributorEmail": "Distribuidor (correo)",
+        "distributorHint": "Opcional. La dirección de correo de una cuenta existente. Déjelo vacío si el socio no tiene distribuidor.",
+        "affiliateRef": "Referencia de afiliado",
+        "affiliateHint": "Opcional. Hasta 64 letras, cifras y . _ : -",
+        "slugInvalid": "El nombre corto admite de 1 a 32 letras minúsculas, cifras y guiones, y empieza y termina con una letra o una cifra.",
+        "nameRequired": "Introduzca un nombre."
+      },
+      "peoplePanel": {
+        "title": "Personas de {name}",
+        "pausedHint": "Este socio está en pausa. Conserva a sus clientes y no admite nuevos hasta que se reanude.",
+        "loadFailed": "No se pudieron cargar las personas de este socio.",
+        "empty": "Este socio aún no tiene clientes.",
+        "oidcHint": "Las cuentas que llegaron por el inicio de sesión propio del socio permanecen con él, así que no se pueden retirar aquí.",
+        "addEmail": "Añadir una cuenta por correo",
+        "addHint": "La cuenta ya debe existir. Una cuenta de otro socio pasa a este.",
+        "added": "{email} pertenece ahora a este socio.",
+        "makeManager": "Hacer gestor",
+        "makeCustomer": "Hacer cliente",
+        "makeManagerTitle": "¿Hacer gestor a esta cuenta?",
+        "makeManagerMessage": "{email} verá la dirección de correo, el nombre y el estado de todos los clientes de {partner}.",
+        "makeCustomerTitle": "¿Retirar el rol de gestor?",
+        "makeCustomerReturns": "{email} tiene el rol por el inicio de sesión de {partner} o por el entorno. Vuelve por sí solo si no se retira también allí.",
+        "madeManager": "{email} ahora es gestor.",
+        "madeCustomer": "{email} vuelve a ser cliente.",
+        "takeOut": "Retirar",
+        "takeOutTitle": "¿Retirar esta cuenta?",
+        "takeOutMessage": "{email} deja de ser cliente de {partner}. La cuenta en sí queda como está.",
+        "takenOut": "{email} se ha retirado."
+      }
+    },
+    "distributor": {
+      "subtitle": "Los socios que dependen de usted, en cifras. Las cuentas en sí permanecen con cada socio.",
+      "empty": "Aún no hay ningún socio a su cargo.",
+      "emptyHint": "Un administrador añade socios y le indica a usted como su distribuidor.",
+      "loadFailed": "No se pudieron cargar sus socios.",
+      "note": "Un cliente activo usó la cuenta en los últimos {days} días."
+    },
+    "manager": {
+      "subtitle": "Los clientes del socio que usted gestiona.",
+      "total": "Clientes: {count}",
+      "readOnly": "Esta lista es de solo lectura. Las cuentas y los roles los cambia un administrador.",
+      "empty": "Este socio aún no tiene clientes.",
+      "loadFailed": "No se pudieron cargar sus clientes."
     }
   },
   "capacity": {

@@ -73,3 +73,16 @@ Open after the review, not built:
   changes none; a role its source no longer gives is not answered even when
   its end could not be written; a move and an unlink change only the link
   that was read.
+
+2026-12-19: PH2 and PH3, the pages. In review, on top of the API:
+
+- `/admin/sales-partners` (Admin → Sales partners), `/distributor` (account
+  menu → My partners) and `/partner/customers` (account menu → My
+  customers). The entries follow `partnerRole` of the runtime config.
+- Walked in a browser on the local stack with the operator, a distributor,
+  a manager by a role at the partner, a manager by email and a plain
+  customer. `docs/DEVELOPMENT.md` lists the accounts.
+- Not built: an end-to-end spec. The CI stack does not pass `PARTNERS` and
+  the switch to the backend yet (`docker-compose.test.yml`: ask first).
+- The native app reloads the runtime config at its next start after an
+  in-app social sign-in, so a new role shows there after a restart.

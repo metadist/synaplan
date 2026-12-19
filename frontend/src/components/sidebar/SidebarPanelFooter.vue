@@ -132,6 +132,20 @@
               </span>
               <span>{{ $t('nav.profile') }}</span>
             </button>
+            <button
+              v-for="link in partnerRoleLinks"
+              :key="link.key"
+              type="button"
+              role="menuitem"
+              class="dropdown-item"
+              :data-testid="`btn-sidebar-v2-${link.key}`"
+              @click="go(link.path)"
+            >
+              <span class="account-menu-well account-menu-well--profile" aria-hidden="true">
+                <component :is="link.icon" class="w-4 h-4" />
+              </span>
+              <span>{{ link.label }}</span>
+            </button>
             <p class="px-3 pt-2 pb-1 type-label txt-secondary">
               {{ $t('nav.websites') }}
             </p>
@@ -223,6 +237,7 @@ import { isSelfSignupOpen } from '@/utils/selfSignup'
 import { useSmartSearchStore } from '@/stores/smartSearch'
 import { useAuth } from '@/composables/useAuth'
 import { paletteShortcutLabel } from '@/composables/search/shortcut'
+import { usePartnerRoleLinks } from '@/composables/usePartnerNav'
 import { isPurchaseAllowed } from '@/services/api/nativeServer'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 
@@ -237,6 +252,8 @@ const authStore = useAuthStore()
 const configStore = useConfigStore()
 const smartSearchStore = useSmartSearchStore()
 const { logout, isImpersonating } = useAuth()
+/** My partners (distributor) and My customers (a partner's manager). */
+const partnerRoleLinks = usePartnerRoleLinks()
 
 const isGuestMode = computed(() => !authStore.isAuthenticated)
 const purchaseAllowed = isPurchaseAllowed()

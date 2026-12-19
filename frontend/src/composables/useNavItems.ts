@@ -31,6 +31,7 @@ import { isAgentsEnabled } from './useAgentsFeature'
 import { capacityNavEntries } from './useCapacityNav'
 import { adminUserNavEntries } from './useAdminUserNav'
 import { meetingNotesNavEntries } from './useMeetingNotesNav'
+import { salesPartnerNavEntries } from './usePartnerNav'
 
 export interface NavChild {
   /** Stable identifier used for data-testid — never derived from the route path */
@@ -234,9 +235,7 @@ export function useNavItems() {
         requiresAuth: true,
         gateFeature: 'files',
       })
-    }
 
-    if (canSeeManage(signedIn.value)) {
       const assistants = t('nav.groupAssistants')
       const automations = t('nav.groupAutomations')
       const apps = t('nav.groupApps')
@@ -358,6 +357,7 @@ export function useNavItems() {
           badge: badge(disabledFeaturesCount.value + servicesDownCount.value),
         },
         ...adminUserNavEntries({ people: t('nav.adminPeople'), usage: t('nav.adminUsage') }),
+        ...salesPartnerNavEntries(t('nav.adminSalesPartners')),
         ...(partnersListed.value
           ? [
               {

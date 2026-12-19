@@ -1411,7 +1411,13 @@
         "hub_tool_called": "Aufrufe über den Hub",
         "egress_allow_added": "Ausgehendes Ziel erlaubt",
         "egress_allow_removed": "Ausgehendes Ziel entfernt",
-        "admin_managed_account_change": "Konto mit Single Sign-on geändert"
+        "admin_managed_account_change": "Konto mit Single Sign-on geändert",
+        "partner_create": "Vertriebspartner hinzugefügt",
+        "partner_update": "Vertriebspartner oder Manager-Rolle geändert",
+        "partner_delete": "Vertriebspartner entfernt",
+        "partner_link": "Konto einem Vertriebspartner zugeordnet",
+        "partner_move": "Konto zu einem anderen Vertriebspartner verschoben",
+        "partner_unlink": "Konto aus einem Vertriebspartner herausgenommen"
       },
       "what": "Was passiert ist",
       "emptyNote": "Dieses Protokoll hält fest, wer was getan hat. Es öffnet keine Chat- oder Dateiinhalte.",
@@ -1904,6 +1910,144 @@
       "not_partner": "Diese Verbindung wurde nicht gefunden.",
       "bad_url": "Das ist keine öffentliche https-Adresse.",
       "replay": "Diese Anfrage wurde bereits verwendet."
+    }
+  },
+  "salesPartners": {
+    "status": {
+      "active": "Aktiv",
+      "paused": "Pausiert"
+    },
+    "role": {
+      "customer": "Kunde",
+      "manager": "Manager"
+    },
+    "roleVia": {
+      "admin": "Von einem Administrator vergeben",
+      "environment": "Durch die Umgebung festgelegt",
+      "claim": "Aus der Anmeldung des Partners"
+    },
+    "door": {
+      "oidc": "Anmeldung des Partners",
+      "affiliate": "Empfehlungslink",
+      "import": "Import",
+      "admin": "Administrator",
+      "main_group": "Hauptgruppe"
+    },
+    "accountStatus": {
+      "active": "Aktiv",
+      "pending_payment": "Zahlung ausstehend",
+      "suspended": "Gesperrt",
+      "banned": "Gebannt"
+    },
+    "activeHint": "In den letzten {days} Tagen aktiv",
+    "columns": {
+      "partner": "Partner",
+      "partners": "Partner",
+      "distributor": "Distributor",
+      "signIn": "Eigene Anmeldung",
+      "customers": "Kunden",
+      "activeCustomers": "Aktive Kunden",
+      "managers": "Manager"
+    },
+    "people": {
+      "name": "Name",
+      "door": "Zugang über",
+      "role": "Rolle",
+      "joined": "Kunde seit"
+    },
+    "pager": {
+      "label": "Seiten",
+      "position": "Seite {page} von {pages}"
+    },
+    "refusal": {
+      "generic": "Das hat nicht geklappt. Bitte versuchen Sie es erneut.",
+      "PARTNER_SET_BY_SIGN_IN": "Dieses Konto meldet sich über einen Partner an und bleibt bei diesem Partner. Es lässt sich hier weder verschieben noch herausnehmen.",
+      "PARTNER_PAUSED": "Dieser Partner ist pausiert und nimmt keine neuen Kunden auf. Setzen Sie ihn zuerst fort.",
+      "PARTNER_FROM_ENVIRONMENT": "Die Umgebung legt diesen Partner oder seine Anmeldung fest. Ändern Sie es dort.",
+      "PARTNER_IN_USE": "Dieser Partner hat noch Kunden. Pausieren Sie ihn oder verschieben Sie zuerst seine Kunden.",
+      "PARTNER_OTHER_PARTNER": "Dieses Konto ist Kunde eines anderen Partners.",
+      "PARTNER_ACCOUNT_NOT_FOUND": "Es wurde kein passendes Konto gefunden. Prüfen Sie die E-Mail-Adresse.",
+      "PARTNER_NOT_FOUND": "Diesen Partner gibt es nicht mehr. Laden Sie die Seite neu.",
+      "PARTNER_TAKEN": "Ein anderer Partner verwendet dieses Kürzel oder diese Affiliate-Referenz bereits.",
+      "PARTNER_INVALID": "Einer der Werte ist ungültig. Prüfen Sie die Felder und versuchen Sie es erneut."
+    },
+    "admin": {
+      "subtitle": "Unternehmen, die Kunden auf diesen Server bringen, ihre Distributoren und die Konten, die jedes von ihnen gebracht hat.",
+      "add": "Partner hinzufügen",
+      "empty": "Noch keine Vertriebspartner.",
+      "emptyHint": "Fügen Sie hier einen Partner hinzu oder nennen Sie Partner in der Umgebungsvariable PARTNERS.",
+      "loadFailed": "Die Vertriebspartner konnten nicht geladen werden.",
+      "activeNote": "Aktive Kunden haben ihr Konto in den letzten {days} Tagen genutzt.",
+      "locked": "Durch die Umgebungsvariable {key} festgelegt und hier deshalb nicht änderbar.",
+      "signsInThrough": "Meldet sich über {slug} an",
+      "people": "Personen",
+      "pause": "Pausieren",
+      "resume": "Fortsetzen",
+      "pauseTitle": "Diesen Partner pausieren?",
+      "pauseMessage": "{name} nimmt keine neuen Kunden auf, solange der Partner pausiert ist. Seine Kunden behalten alles und melden sich weiter an.",
+      "removeTitle": "Diesen Partner entfernen?",
+      "removeMessage": "{name} wird aus der Liste entfernt. Ein Partner, der noch Kunden hat, lässt sich nicht entfernen.",
+      "created": "Partner hinzugefügt.",
+      "saved": "Partner gespeichert.",
+      "paused": "{name} ist pausiert.",
+      "resumed": "{name} nimmt wieder neue Kunden auf.",
+      "removed": "{name} wurde entfernt.",
+      "signIn": {
+        "none": "Keine",
+        "on": "An",
+        "off": "Aus",
+        "listed": "Auf der Anmeldeseite sichtbar",
+        "unlisted": "Nicht auf der Anmeldeseite sichtbar",
+        "managerRole": "Manager-Rolle: {role}"
+      },
+      "form": {
+        "titleCreate": "Partner hinzufügen",
+        "titleEdit": "{name} bearbeiten",
+        "slug": "Kürzel (Slug)",
+        "slugHint": "1 bis 32 Kleinbuchstaben, Ziffern und Bindestriche. Es lässt sich später nicht ändern.",
+        "distributorEmail": "Distributor (E-Mail)",
+        "distributorHint": "Optional. Die E-Mail-Adresse eines vorhandenen Kontos. Leer lassen, wenn der Partner keinen Distributor hat.",
+        "affiliateRef": "Affiliate-Referenz",
+        "affiliateHint": "Optional. Bis zu 64 Buchstaben, Ziffern und . _ : -",
+        "slugInvalid": "Das Kürzel besteht aus 1 bis 32 Kleinbuchstaben, Ziffern und Bindestrichen und beginnt und endet mit einem Buchstaben oder einer Ziffer.",
+        "nameRequired": "Bitte einen Namen eingeben."
+      },
+      "peoplePanel": {
+        "title": "Personen von {name}",
+        "pausedHint": "Dieser Partner ist pausiert. Er behält seine Kunden und nimmt keine neuen auf, bis er fortgesetzt wird.",
+        "loadFailed": "Die Personen dieses Partners konnten nicht geladen werden.",
+        "empty": "Dieser Partner hat noch keine Kunden.",
+        "oidcHint": "Konten, die über die eigene Anmeldung des Partners gekommen sind, bleiben beim Partner und lassen sich hier deshalb nicht herausnehmen.",
+        "addEmail": "Konto per E-Mail hinzufügen",
+        "addHint": "Das Konto muss bereits bestehen. Ein Konto eines anderen Partners wechselt hierher.",
+        "added": "{email} gehört jetzt zu diesem Partner.",
+        "makeManager": "Zum Manager machen",
+        "makeCustomer": "Zum Kunden machen",
+        "makeManagerTitle": "Dieses Konto zum Manager machen?",
+        "makeManagerMessage": "{email} sieht dann E-Mail-Adresse, Name und Status aller Kunden von {partner}.",
+        "makeCustomerTitle": "Die Manager-Rolle entziehen?",
+        "makeCustomerReturns": "{email} hat die Rolle aus der Anmeldung von {partner} oder aus der Umgebung. Sie kommt von selbst zurück, solange sie dort nicht ebenfalls entzogen wird.",
+        "madeManager": "{email} ist jetzt Manager.",
+        "madeCustomer": "{email} ist wieder Kunde.",
+        "takeOut": "Herausnehmen",
+        "takeOutTitle": "Dieses Konto herausnehmen?",
+        "takeOutMessage": "{email} ist dann kein Kunde von {partner} mehr. Das Konto selbst bleibt, wie es ist.",
+        "takenOut": "{email} wurde herausgenommen."
+      }
+    },
+    "distributor": {
+      "subtitle": "Die Partner unter Ihnen in Zahlen. Die Konten selbst bleiben beim jeweiligen Partner.",
+      "empty": "Unter Ihnen ist noch kein Partner eingetragen.",
+      "emptyHint": "Ein Administrator fügt Partner hinzu und nennt Sie als deren Distributor.",
+      "loadFailed": "Ihre Partner konnten nicht geladen werden.",
+      "note": "Ein aktiver Kunde hat das Konto in den letzten {days} Tagen genutzt."
+    },
+    "manager": {
+      "subtitle": "Die Kunden des Partners, den Sie betreuen.",
+      "total": "Kunden: {count}",
+      "readOnly": "Diese Liste ist nur zum Lesen. Konten und Rollen ändert ein Administrator.",
+      "empty": "Dieser Partner hat noch keine Kunden.",
+      "loadFailed": "Ihre Kunden konnten nicht geladen werden."
     }
   },
   "capacity": {

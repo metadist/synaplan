@@ -313,6 +313,8 @@
                     <UserGroupIcon class="w-5 h-5" />
                     <span>{{ $t('nav.myGroups') }}</span>
                   </button>
+                  <MobileNavRoleLink link-key="my-partners" @open="handleNavigate" />
+                  <MobileNavRoleLink link-key="my-customers" @open="handleNavigate" />
                   <button
                     v-if="isMemoryServiceAvailable"
                     class="v2-drawer-account"
@@ -642,6 +644,7 @@ import GuestHintPopover from './guest/GuestHintPopover.vue'
 import SchedulerStaleHint from './SchedulerStaleHint.vue'
 import ChatShareModal from './ChatShareModal.vue'
 import ShareDialog from './iam/ShareDialog.vue'
+import MobileNavRoleLink from './sidebar/MobileNavRoleLink.vue'
 
 const { t } = useI18n()
 const { formatRelativeTime } = useDateFormat()
@@ -721,6 +724,8 @@ const accountActive = computed(() =>
     '/statistics',
     '/feedbacks',
     '/subscription',
+    '/distributor',
+    '/partner/customers',
   ].some(isPathActive)
 )
 
