@@ -332,7 +332,9 @@ final class OidcTokenService
             // Return claims in same format as before (for compatibility)
             return [
                 'sub' => $claims['sub'] ?? null,
+                'iss' => $claims['iss'] ?? null,
                 'email' => $claims['email'] ?? null,
+                'email_verified' => $claims['email_verified'] ?? null,
                 'preferred_username' => $claims['preferred_username'] ?? null,
                 'given_name' => $claims['given_name'] ?? null,
                 'family_name' => $claims['family_name'] ?? null,

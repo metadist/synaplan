@@ -20,12 +20,17 @@ use Psr\Log\LoggerInterface;
  * email, no user name, so a subject or an address that another issuer's
  * account shares never opens that account.
  *
- * The main provider keeps its lookup for its own accounts: `oidc_sub`, then
- * the email, then the user name. Each step skips an account a partner
- * manages, so the main provider never reaches one.
+ * The main provider's token opens the account its subject signed in to
+ * (the identity of its issuer, else a stored `oidc_sub`). Only a token
+ * without a subject names its account by the address, or else the user
+ * name, that the account's last sign-in stored, and then only an account
+ * of the main provider. No step reaches an account a partner manages.
  */
 final readonly class OidcSessionAccounts
 {
+    /** Token claim => the `BUSERDETAILS` key the sign-in stored it under; the first claim present decides. */
+    private const array SIGN_IN_NAMES = ['email' => 'oidc_email', 'preferred_username' => 'oidc_username'];
+
     public function __construct(
         private UserRepository $users,
         private Connection $connection,
@@ -70,31 +75,20 @@ final readonly class OidcSessionAccounts
     private function mainAccount(array $claims): ?User
     {
         $sub = $claims['sub'] ?? null;
-        if ($sub) {
-            $sql = "SELECT BID FROM BUSER WHERE JSON_UNQUOTE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_sub')) = :sub LIMIT 1";
+        if (is_string($sub) && '' !== $sub) {
+            // The subject is the account. A subject no sign-in has linked
+            // names nobody, whatever address or user name the token carries.
+            return $this->mainOnly($this->bySubject($claims, $sub));
+        }
 
-            try {
-                $stmt = $this->connection->prepare($sql);
-                $stmt->bindValue('sub', $sub);
-                $row = $stmt->executeQuery()->fetchAssociative();
-
-                if ($row && isset($row['BID'])) {
-                    return $this->mainOnly($this->users->find($row['BID']));
-                }
-            } catch (\Exception $e) {
-                $this->logger->debug('OIDC sub lookup failed, falling back to email', [
-                    'error' => $e->getMessage(),
-                ]);
+        // A client without Keycloak's `basic` scope issues access tokens
+        // that carry no subject. They name the account by the address, or
+        // else the user name, of its last sign-in.
+        foreach (self::SIGN_IN_NAMES as $claim => $stored) {
+            $name = $claims[$claim] ?? null;
+            if (is_string($name) && '' !== $name) {
+                return $this->byLastSignIn($claims, $claim, $stored, $name);
             }
-        }
-
-        // Keycloak access tokens may lack 'sub' but carry 'email'.
-        if (isset($claims['email'])) {
-            return $this->mainOnly($this->users->findOneBy(['mail' => $claims['email']]));
-        }
-
-        if (isset($claims['preferred_username'])) {
-            return $this->mainOnly($this->users->findOneBy(['mail' => $claims['preferred_username']]));
         }
 
         $this->logger->warning('OIDC token has no sub, email, or username to identify user', [
@@ -102,6 +96,99 @@ final readonly class OidcSessionAccounts
         ]);
 
         return null;
+    }
+
+    /**
+     * The account the subject is linked to: the identity of the token's
+     * issuer, else the stored `oidc_sub` of an account from before
+     * identities existed. The sign-in resolves a subject in the same order
+     * ({@see \App\Service\OidcUserService}), so the session opens the
+     * account the sign-in opened. Both keys ignore case, so the stored value
+     * is compared again byte for byte.
+     *
+     * The stored subject is asked only when the issuer has no identity for
+     * the subject. An identity that differs from the token in a byte is
+     * another subject's: the token opens nobody, and no older row is tried
+     * in its place.
+     *
+     * @param array<string, mixed> $claims
+     */
+    private function bySubject(array $claims, string $sub): ?User
+    {
+        $issuer = $claims['iss'] ?? null;
+        $source = is_string($issuer) && '' !== $issuer ? 'oidc:'.$issuer : null;
+        $identity = null === $source ? null : $this->identities->findOneByTriple($source, '', $sub);
+        if (null === $identity) {
+            return $this->byStoredSubject($sub);
+        }
+        if ($source !== $identity->getSource() || $sub !== $identity->getExternalId()) {
+            $this->logger->warning('OIDC token names a subject that differs from the linked identity in case or accents', [
+                'provider' => OidcProvider::MAIN_KEY,
+            ]);
+
+            return null;
+        }
+        $user = $this->users->find($identity->getUserId());
+
+        return $user instanceof User ? $user : $this->byStoredSubject($sub);
+    }
+
+    private function byStoredSubject(string $sub): ?User
+    {
+        $sql = "SELECT BID FROM BUSER WHERE JSON_UNQUOTE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_sub')) = :sub LIMIT 1";
+
+        try {
+            $stmt = $this->connection->prepare($sql);
+            $stmt->bindValue('sub', $sub);
+            $row = $stmt->executeQuery()->fetchAssociative();
+            $user = $row && isset($row['BID']) ? $this->users->find($row['BID']) : null;
+            if ($user instanceof User && $sub === ($user->getUserDetails()['oidc_sub'] ?? null)) {
+                return $user;
+            }
+        } catch (\Exception $e) {
+            $this->logger->debug('OIDC sub lookup failed', [
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return null;
+    }
+
+    /**
+     * The main provider's own account that last signed in under this address
+     * or user name. What the sign-in stored decides, not the account's own
+     * address: an account made for a user name has a placeholder address,
+     * and the provider's address can differ from the one the account keeps.
+     *
+     * Two accounts under one name mean the name does not say whose it is,
+     * and nobody is opened. An account of another sign-in method is never
+     * opened this way, and neither is one by an address the provider says
+     * is not verified: it is whatever the person typed in.
+     *
+     * @param array<string, mixed> $claims
+     */
+    private function byLastSignIn(array $claims, string $claim, string $stored, string $name): ?User
+    {
+        $verified = filter_var($claims['email_verified'] ?? true, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        $accounts = array_values(array_filter(
+            $this->users->findByOidcSignInName($stored, $name),
+            static function (User $user) use ($stored, $name): bool {
+                $signedInAs = $user->getUserDetails()[$stored] ?? null;
+
+                return is_string($signedInAs) && mb_strtolower($signedInAs) === mb_strtolower($name);
+            },
+        ));
+        $user = 1 === count($accounts) ? $this->mainOnly($accounts[0]) : null;
+        if (null === $user || OidcProvider::MAIN_KEY !== $user->getProviderId() || ('email' === $claim && false === $verified)) {
+            $this->logger->warning('OIDC token without a subject names no account it may open', [
+                'claim' => $claim,
+                'accounts' => count($accounts),
+            ]);
+
+            return null;
+        }
+
+        return $user;
     }
 
     private function mainOnly(?User $user): ?User

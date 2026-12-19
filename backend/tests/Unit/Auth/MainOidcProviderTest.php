@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Auth;
 
 use App\Controller\KeycloakAuthController;
+use App\Entity\ExternalIdentity;
 use App\Entity\User;
 use App\Model\AccountOrigin;
 use App\Repository\ExternalIdentityRepository;
@@ -31,6 +32,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Result;
 use Doctrine\DBAL\Statement;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -73,50 +75,233 @@ final class MainOidcProviderTest extends TestCase
     /** @var list<array{method: string, url: string, body: array<string, string>}> */
     private array $sent = [];
 
-    public function testTheSessionFindsTheAccountByItsOidcSubFirst(): void
+    public function testTheSessionFindsAnAccountFromBeforeIdentitiesByItsStoredSubject(): void
     {
-        $account = $this->account(31, 'ada@example.test');
+        $account = $this->account(31, 'ada@example.test', ['oidc_sub' => 'kc-sub-1']);
         $users = $this->createMock(UserRepository::class);
         $users->expects(self::once())->method('find')->with(31)->willReturn($account);
-        $users->expects(self::never())->method('findOneBy');
+        $users->expects(self::never())->method('findByOidcSignInName');
+        $identities = $this->createMock(ExternalIdentityRepository::class);
+        $identities->expects(self::once())->method('findOneByTriple')
+            ->with('oidc:'.self::MAIN_ISSUER, '', 'kc-sub-1')
+            ->willReturn(null);
 
         $service = $this->mainTokenService(
             $this->idp(),
-            $this->validator(['sub' => 'kc-sub-1', 'email' => 'other@example.test']),
+            $this->validator(['sub' => 'kc-sub-1', 'iss' => self::MAIN_ISSUER, 'email' => 'other@example.test']),
             $this->connectionFinding(['BID' => 31], 'kc-sub-1'),
             $users,
+            $identities,
         );
 
         self::assertSame($account, $service->getUserFromOidcToken('access', 'keycloak'));
     }
 
-    public function testTheSessionFallsBackToTheEmailBeforeTheUserName(): void
+    public function testTheIssuerIdentityWinsOverAStoredSubjectOfAnotherAccount(): void
     {
-        $byMail = $this->account(32, 'ada@example.test');
-        $byName = $this->account(33, 'ada.lovelace');
+        // Subjects are unique per issuer only. The sign-in resolves the
+        // issuer's identity first, so the session has to open that account
+        // and not the one an older sign-in stored the same subject on.
+        $linked = $this->account(35, 'ada@example.test');
+        $users = $this->createMock(UserRepository::class);
+        $users->expects(self::once())->method('find')->with(35)->willReturn($linked);
+        $identities = $this->createStub(ExternalIdentityRepository::class);
+        $identities->method('findOneByTriple')
+            ->willReturn((new ExternalIdentity())->setUserId(35)->setSource('oidc:'.self::MAIN_ISSUER)->setExternalId('kc-sub-1'));
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(self::never())->method('prepare');
+
+        $service = $this->mainTokenService(
+            $this->idp(),
+            $this->validator(['sub' => 'kc-sub-1', 'iss' => self::MAIN_ISSUER]),
+            $connection,
+            $users,
+            $identities,
+        );
+
+        self::assertSame($linked, $service->getUserFromOidcToken('access', 'keycloak'));
+    }
+
+    public function testAnIdentityOfAnotherSubjectOpensNobodyAndNoOlderRowInItsPlace(): void
+    {
+        // The identity key ignores case: asking for kc-sub-1 returns the
+        // identity of KC-SUB-1, which is account 35's. Account 36 still
+        // stores kc-sub-1 from before identities existed. The token opens
+        // neither: not the other subject's account, and not the older row
+        // in its place, which is never asked.
+        $users = $this->createMock(UserRepository::class);
+        $users->expects(self::never())->method('find');
+        $identities = $this->createStub(ExternalIdentityRepository::class);
+        $identities->method('findOneByTriple')
+            ->willReturn((new ExternalIdentity())->setUserId(35)->setSource('oidc:'.self::MAIN_ISSUER)->setExternalId('KC-SUB-1'));
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(self::never())->method('prepare');
+
+        $service = $this->mainTokenService(
+            $this->idp(),
+            $this->validator(['sub' => 'kc-sub-1', 'iss' => self::MAIN_ISSUER]),
+            $connection,
+            $users,
+            $identities,
+        );
+
+        self::assertNull($service->getUserFromOidcToken('access', 'keycloak'));
+    }
+
+    public function testASubjectNoSignInLinkedOpensNoAccountByItsEmailOrUserName(): void
+    {
+        $users = $this->createMock(UserRepository::class);
+        $users->expects(self::never())->method('findByOidcSignInName');
 
         $service = $this->mainTokenService(
             $this->idp(),
             $this->validator(['sub' => 'kc-sub-unknown', 'email' => 'ada@example.test', 'preferred_username' => 'ada.lovelace']),
             $this->connectionFinding(false, 'kc-sub-unknown'),
-            $this->usersByMail(['ada@example.test' => $byMail, 'ada.lovelace' => $byName]),
+            $users,
+        );
+
+        self::assertNull($service->getUserFromOidcToken('access', 'keycloak'));
+    }
+
+    public function testAStoredSubjectThatDiffersInCaseIsAnotherSubject(): void
+    {
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn($this->account(31, 'ada@example.test', ['oidc_sub' => 'KC-SUB-1']));
+
+        $service = $this->mainTokenService(
+            $this->idp(),
+            $this->validator(['sub' => 'kc-sub-1', 'email' => 'ada@example.test']),
+            $this->connectionFinding(['BID' => 31], 'kc-sub-1'),
+            $users,
+        );
+
+        self::assertNull($service->getUserFromOidcToken('access', 'keycloak'));
+    }
+
+    public function testTheIssuerIdentityFindsTheAccountAnotherSubjectSignedInToLast(): void
+    {
+        $account = $this->account(31, 'ada@example.test', ['oidc_sub' => 'kc-sub-2']);
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn($account);
+        $identities = $this->createMock(ExternalIdentityRepository::class);
+        $identities->expects(self::once())->method('findOneByTriple')
+            ->with('oidc:'.self::MAIN_ISSUER, '', 'kc-sub-1')
+            ->willReturn((new ExternalIdentity())->setUserId(31)->setSource('oidc:'.self::MAIN_ISSUER)->setExternalId('kc-sub-1'));
+
+        $service = $this->mainTokenService(
+            $this->idp(),
+            $this->validator(['sub' => 'kc-sub-1', 'iss' => self::MAIN_ISSUER]),
+            null,
+            $users,
+            $identities,
+        );
+
+        self::assertSame($account, $service->getUserFromOidcToken('access', 'keycloak'));
+    }
+
+    public function testATokenWithoutASubjectFindsTheAccountByTheEmailBeforeTheUserName(): void
+    {
+        $byMail = $this->account(32, 'ada@example.test', ['oidc_email' => 'Ada@Example.test']);
+        $byName = $this->account(33, 'ada.lovelace@keycloak.local', ['oidc_username' => 'ada.lovelace']);
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(self::never())->method('prepare');
+
+        $service = $this->mainTokenService(
+            $this->idp(),
+            $this->validator(['email' => 'ada@example.test', 'preferred_username' => 'ada.lovelace']),
+            $connection,
+            $this->usersSignedInAs($byMail, $byName),
         );
 
         self::assertSame($byMail, $service->getUserFromOidcToken('access', 'keycloak'));
     }
 
-    public function testWithoutAnEmailTheSessionFindsTheAccountByTheUserName(): void
+    public function testATokenWithoutASubjectAndEmailFindsTheAccountMadeForItsUserName(): void
     {
-        $byName = $this->account(33, 'ada.lovelace');
+        // An account made without an address keeps a placeholder one.
+        $byName = $this->account(33, 'grace@keycloak.local', ['oidc_username' => 'grace']);
 
         $service = $this->mainTokenService(
             $this->idp(),
-            $this->validator(['sub' => 'kc-sub-unknown', 'preferred_username' => 'ada.lovelace']),
-            $this->connectionFinding(false, 'kc-sub-unknown'),
-            $this->usersByMail(['ada.lovelace' => $byName]),
+            $this->validator(['preferred_username' => 'Grace']),
+            null,
+            $this->usersSignedInAs($byName),
         );
 
         self::assertSame($byName, $service->getUserFromOidcToken('access', 'keycloak'));
+    }
+
+    public function testATokenWithoutASubjectFindsTheAccountByTheAddressOfItsLastSignIn(): void
+    {
+        // The provider's address changed; the account keeps its own.
+        $moved = $this->account(36, 'ada.old@example.test', ['oidc_email' => 'ada.new@example.test']);
+        $holder = $this->account(37, 'ada.new@example.test');
+        $holder->setProviderId('local');
+
+        $service = $this->mainTokenService(
+            $this->idp(),
+            $this->validator(['email' => 'ada.new@example.test']),
+            null,
+            $this->usersSignedInAs($moved, $holder),
+        );
+
+        self::assertSame($moved, $service->getUserFromOidcToken('access', 'keycloak'));
+    }
+
+    public function testATokenWithoutASubjectOpensNobodyWhenTwoAccountsSignedInUnderItsName(): void
+    {
+        $first = $this->account(38, 'ada@example.test', ['oidc_email' => 'ada@example.test']);
+        $second = $this->account(39, 'ada.second@example.test', ['oidc_email' => 'ada@example.test']);
+
+        $service = $this->mainTokenService(
+            $this->idp(),
+            $this->validator(['email' => 'ada@example.test']),
+            null,
+            $this->usersSignedInAs($first, $second),
+        );
+
+        self::assertNull($service->getUserFromOidcToken('access', 'keycloak'));
+    }
+
+    /**
+     * @param array<string, mixed>  $claims
+     * @param array<string, string> $details
+     */
+    #[DataProvider('accountsATokenWithoutASubjectMayNotOpen')]
+    public function testATokenWithoutASubjectOpensOnlyTheAccountThatSignedInUnderItsName(
+        array $claims,
+        string $providerId,
+        array $details,
+    ): void {
+        $account = $this->account(34, 'ada@example.test', $details);
+        $account->setProviderId($providerId);
+
+        $service = $this->mainTokenService(
+            $this->idp(),
+            $this->validator($claims),
+            null,
+            $this->usersSignedInAs($account),
+        );
+
+        self::assertNull($service->getUserFromOidcToken('access', 'keycloak'));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string, array<string, string>}>
+     */
+    public static function accountsATokenWithoutASubjectMayNotOpen(): iterable
+    {
+        $email = ['email' => 'ada@example.test'];
+
+        yield 'an account with a password' => [$email, 'local', []];
+        yield 'an account of another sign-in method that once stored the address' => [$email, 'google', ['oidc_email' => 'ada@example.test']];
+        yield 'an account that never signed in through the provider' => [$email, 'keycloak', []];
+        yield 'an account that last signed in under another address' => [$email, 'keycloak', ['oidc_email' => 'other@example.test']];
+        yield 'an address the provider says is not verified' => [$email + ['email_verified' => false], 'keycloak', ['oidc_email' => 'ada@example.test']];
+        yield 'an account a sign-in partner manages' => [$email, 'keycloak', ['oidc_email' => 'ada@example.test', 'oidc_partner' => 'northwind']];
+        yield 'a user name that equals an address the account did not sign in with' => [
+            ['preferred_username' => 'ada@example.test'], 'keycloak', ['oidc_email' => 'ada@example.test', 'oidc_username' => 'ada.lovelace'],
+        ];
     }
 
     public function testARefreshPostsTheMainClientToTheMainTokenEndpoint(): void
@@ -383,17 +568,17 @@ final class MainOidcProviderTest extends TestCase
     }
 
     /**
-     * Accounts found by their stored address only.
-     *
-     * @param array<string, User> $accounts
+     * Accounts found by what their last sign-in stored, without case, as
+     * the repository's query finds them.
      */
-    private function usersByMail(array $accounts): UserRepository
+    private function usersSignedInAs(User ...$accounts): UserRepository
     {
         $users = $this->createStub(UserRepository::class);
-        $users->method('findOneBy')->willReturnCallback(
-            static fn (array $criteria): ?User => [] === array_diff_key($criteria, ['mail' => true])
-                ? ($accounts[$criteria['mail'] ?? ''] ?? null)
-                : null,
+        $users->method('findByOidcSignInName')->willReturnCallback(
+            static fn (string $key, string $name): array => array_values(array_filter(
+                $accounts,
+                static fn (User $account): bool => mb_strtolower((string) ($account->getUserDetails()[$key] ?? '')) === mb_strtolower($name),
+            )),
         );
 
         return $users;
@@ -472,13 +657,16 @@ final class MainOidcProviderTest extends TestCase
         );
     }
 
-    private function account(int $id, string $mail): User
+    /**
+     * @param array<string, string> $details what the account's last sign-in stored
+     */
+    private function account(int $id, string $mail, array $details = []): User
     {
         $user = new User();
         (new \ReflectionProperty(User::class, 'id'))->setValue($user, $id);
         $user->setMail($mail);
         $user->setProviderId('keycloak');
-        $user->setUserDetails([]);
+        $user->setUserDetails($details);
         $user->setPaymentDetails([]);
 
         return $user;
