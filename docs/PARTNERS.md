@@ -243,6 +243,22 @@ page (the chart can run it as a post-upgrade job).
 chart's README shows for `OIDC_PARTNER_ISSUERS`. A change needs a rollout of
 the backend and the worker.
 
+## The pages
+
+Each audience has a page of its own. The navigation shows an entry only to
+the role that may use it, and it changes with the signed-in account:
+
+| Who                 | Page                    | Where it is                              | What it does                                                                                             |
+| ------------------- | ----------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Administrator       | `/admin/sales-partners` | Admin → Sales partners                   | Lists every partner with its numbers; adds, changes, pauses and removes one; opens a partner's people.    |
+| Distributor         | `/distributor`          | Account menu → My partners               | Its partners with customers and active customers, and a total. Nothing to open: no account is shown.     |
+| A partner's manager | `/partner/customers`    | Account menu → My customers              | The customers of its own partner. Read only.                                                             |
+
+An account without the role gets the "not found" page for a role's address,
+as it does while the switch is off. The pages only decide what is shown; the
+routes in [Who sees what](#who-sees-what) check the role again on every
+request.
+
 ## Troubleshooting
 
 | What you see                                                    | Why                                                                                                         |

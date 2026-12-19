@@ -72,6 +72,8 @@ const ACCOUNT_PANEL_ROOTS = [
   '/statistics',
   '/feedbacks',
   '/subscription',
+  '/distributor',
+  '/partner/customers',
 ]
 
 export function isAccountPanelPath(path: string): boolean {

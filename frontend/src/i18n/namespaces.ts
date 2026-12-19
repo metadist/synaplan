@@ -124,6 +124,7 @@ export const NAMESPACE_KEYS: Record<I18nNamespace, readonly string[]> = {
     'people',
     'platformConnect',
     'providerHelp',
+    'salesPartners',
     'statistics',
   ],
   config: ['config'],
