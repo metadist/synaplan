@@ -115,7 +115,9 @@ The rules, the same for every door:
   it exists. No door links it to another partner, and nobody moves or unlinks
   it.
 - A paused partner takes no new customer and keeps its own. Its customers
-  keep signing in, and its managers keep the role.
+  keep signing in, and its managers keep the role. The status that counts
+  is the stored one at the moment the link is written: a partner that
+  another request paused a moment earlier takes none.
 - Erasing an account removes its link. Erasing a distributor's account moves
   its partners under the operator; the partners and their customers stay.
 - Every link, move, unlink and role change writes an audit row
@@ -123,6 +125,12 @@ The rules, the same for every door:
   the same transaction as the change: a link never changes without its row.
   An administrator who adds, changes or removes a partner writes one too
   (`partner.create`, `partner.update`, `partner.delete`).
+- An administrator who links or moves an account as a manager writes the
+  link and the role together: when one of them cannot be written, the
+  account stays where it was.
+- A change to a partner sets the fields the request names. The others keep
+  what is stored at that moment, also when another request changed them
+  since the page was loaded.
 
 ## Managers
 

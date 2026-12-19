@@ -47,19 +47,22 @@ class PartnerCustomerRepository extends ServiceEntityRepository
     }
 
     /**
-     * Holds the partner's row until the transaction ends. A link is written
-     * only to a partner that is still there, and a partner is removed only
-     * while no link to it is being written: whoever comes second waits and
-     * then sees what the first one did.
+     * Holds the partner's row until the transaction ends, and says what its
+     * status is now. A link is written only to a partner that is still
+     * there and still takes customers, and a partner is changed or removed
+     * only while no link to it is being written: whoever comes second waits
+     * and then sees what the first one did.
      *
-     * @return bool false when the partner is gone
+     * @return string|null the status the row has now; null when the partner is gone
      */
-    public function holdPartner(int $partnerId): bool
+    public function holdPartner(int $partnerId): ?string
     {
-        return false !== $this->getEntityManager()->getConnection()->fetchOne(
-            'SELECT BID FROM BPARTNERS WHERE BID = :partnerId FOR UPDATE',
+        $status = $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT BSTATUS FROM BPARTNERS WHERE BID = :partnerId FOR UPDATE',
             ['partnerId' => $partnerId],
         );
+
+        return false === $status ? null : (string) $status;
     }
 
     /**

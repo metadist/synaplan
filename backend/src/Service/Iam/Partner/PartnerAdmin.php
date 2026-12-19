@@ -109,8 +109,12 @@ final readonly class PartnerAdmin
         }
 
         try {
-            // The row and its audit row are written together, or neither is.
-            $this->partners->atomically(function () use ($partner, $set, $actorId, $ip): void {
+            // The row is held and read again before the fields are set: a
+            // field this request does not name keeps what another request
+            // wrote since the partner was loaded. The row and its audit row
+            // are written together, or neither is.
+            $this->customers->holding($partner, function () use ($partner, $set, $actorId, $ip): void {
+                $this->partners->reload($partner);
                 $this->write($partner, $set);
                 $this->audit->append($actorId, 'partner.update', PartnerCustomers::AUDIT_RESOURCE, (string) $partner->getId(), [
                     'partner' => $partner->getSlug(),
@@ -173,8 +177,9 @@ final readonly class PartnerAdmin
         }
         $userId = (int) $user->getId();
 
-        $this->customers->assign($user, $partner, $actorId, $ip);
-        $this->customers->setManager($userId, $partner, PartnerCustomer::ROLE_MANAGER === $role, PartnerCustomer::ROLE_VIA_ADMIN, $actorId, $ip);
+        // A link or a move and its role are one transaction: a request that
+        // fails leaves the account where it was.
+        $this->customers->assign($user, $partner, $actorId, $ip, PartnerCustomer::ROLE_MANAGER === $role);
 
         $link = $this->customers->of($userId);
         if (null === $link || $link['partnerId'] !== (int) $partner->getId()) {

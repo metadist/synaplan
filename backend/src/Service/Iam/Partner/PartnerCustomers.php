@@ -57,26 +57,31 @@ final readonly class PartnerCustomers
 
     /**
      * Runs a change of the partner's links, or of the partner itself, in
-     * one transaction that holds the partner's row. A link and the removal
-     * of its partner never pass each other: the second waits, and then
-     * finds the partner gone or the customer there.
+     * one transaction that holds the partner's row. A link and a change or
+     * the removal of its partner never pass each other: the second waits,
+     * and then finds the partner gone or paused, or the customer there.
+     *
+     * The change is told whether the partner is paused as the held row
+     * says it, which may be newer than the object the request loaded.
      *
      * @template T
      *
-     * @param \Closure(): T $change
+     * @param \Closure(bool): T $change
      *
      * @return T
      *
      * @throws PartnerRefusedException when the partner is gone
+     * @throws \Throwable              what the change throws; nothing of it is written then
      */
     public function holding(Partner $partner, \Closure $change): mixed
     {
         return $this->links->atomically(function () use ($partner, $change): mixed {
-            if (!$this->links->holdPartner((int) $partner->getId())) {
+            $status = $this->links->holdPartner((int) $partner->getId());
+            if (null === $status) {
                 throw new PartnerRefusedException(PartnerRefusal::NotFound, 'The partner was removed.');
             }
 
-            return $change();
+            return $change(Partner::STATUS_PAUSED === $status);
         });
     }
 
@@ -90,6 +95,14 @@ final readonly class PartnerCustomers
      * @throws PartnerRefusedException when the account's sign-in belongs to another partner, the partner is paused and the account has no partner yet, or the partner is gone
      */
     public function link(User $user, Partner $partner, string $via, int $actorId = 0, string $ip = ''): bool
+    {
+        return $this->linked($user, $partner, $via, $actorId, $ip, false);
+    }
+
+    /**
+     * @param bool $asManager an administrator's link with the manager role: both are written, or neither is
+     */
+    private function linked(User $user, Partner $partner, string $via, int $actorId, string $ip, bool $asManager): bool
     {
         $userId = (int) $user->getId();
         $signInSlug = $user->getOidcPartner();
@@ -108,12 +121,13 @@ final readonly class PartnerCustomers
             // which is every sign-in after the first.
             return false;
         }
-        if (null === $signInSlug && $partner->isPaused()) {
-            // A paused partner takes no new customer and keeps its own.
-            throw new PartnerRefusedException(PartnerRefusal::Paused);
-        }
 
-        return $this->holding($partner, function () use ($userId, $partner, $via, $actorId, $ip): bool {
+        return $this->holding($partner, function (bool $paused) use ($userId, $partner, $signInSlug, $via, $actorId, $ip, $asManager): bool {
+            if ($paused && null === $signInSlug) {
+                // A paused partner takes no new customer and keeps its own.
+                // The held row decides, not the object the request loaded.
+                throw new PartnerRefusedException(PartnerRefusal::Paused);
+            }
             if (!$this->links->insertIfAbsent($userId, (int) $partner->getId(), $via)) {
                 return false;
             }
@@ -122,6 +136,9 @@ final readonly class PartnerCustomers
                 'partner' => $partner->getSlug(),
                 'via' => $via,
             ], $ip);
+            if ($asManager) {
+                $this->setManager($userId, $partner, true, PartnerCustomer::ROLE_VIA_ADMIN, $actorId, $ip);
+            }
 
             return true;
         });
@@ -129,33 +146,42 @@ final readonly class PartnerCustomers
 
     /**
      * An administrator gives the account a partner: a link when it has
-     * none, a move when it has another.
+     * none, a move when it has another. With a role, the link or the move
+     * and the role are one transaction: when the role or one of the audit
+     * rows cannot be written, the account stays where it was.
+     *
+     * @param bool|null $manager the role at the partner: manager or customer; null leaves the role as it is
      *
      * @throws PartnerRefusedException
      */
-    public function assign(User $user, Partner $partner, int $actorId, string $ip = ''): void
+    public function assign(User $user, Partner $partner, int $actorId, string $ip = '', ?bool $manager = null): void
     {
         $userId = (int) $user->getId();
         $link = $this->links->of($userId);
         if (null === $link) {
-            if (!$this->link($user, $partner, PartnerCustomer::VIA_ADMIN, $actorId, $ip)) {
+            if (!$this->linked($user, $partner, PartnerCustomer::VIA_ADMIN, $actorId, $ip, true === $manager)) {
                 // Another door linked it in between: decide again on what is there.
-                $this->assign($user, $partner, $actorId, $ip);
+                $this->assign($user, $partner, $actorId, $ip, $manager);
             }
 
             return;
         }
         if ($link['partnerId'] === (int) $partner->getId()) {
+            if (null !== $manager) {
+                $this->setManager($userId, $partner, $manager, PartnerCustomer::ROLE_VIA_ADMIN, $actorId, $ip);
+            }
+
             return;
         }
         if (null !== $user->getOidcPartner() || PartnerCustomer::VIA_OIDC === $link['via']) {
             throw new PartnerRefusedException(PartnerRefusal::SetBySignIn);
         }
-        if ($partner->isPaused()) {
-            throw new PartnerRefusedException(PartnerRefusal::Paused);
-        }
 
-        $moved = $this->holding($partner, function () use ($userId, $partner, $link, $actorId, $ip): bool {
+        $moved = $this->holding($partner, function (bool $paused) use ($userId, $partner, $link, $actorId, $ip, $manager): bool {
+            if ($paused) {
+                // The held row decides, not the object the request loaded.
+                throw new PartnerRefusedException(PartnerRefusal::Paused);
+            }
             if (!$this->links->move($userId, $link, (int) $partner->getId())) {
                 return false;
             }
@@ -164,13 +190,17 @@ final readonly class PartnerCustomers
                 'partner' => $partner->getSlug(),
                 'from_partner_id' => $link['partnerId'],
             ], $ip);
+            if (true === $manager) {
+                // A moved account arrives as a plain customer.
+                $this->setManager($userId, $partner, true, PartnerCustomer::ROLE_VIA_ADMIN, $actorId, $ip);
+            }
 
             return true;
         });
         if (!$moved) {
             // Another request moved or removed the link since it was read:
             // decide again on what is there.
-            $this->assign($user, $partner, $actorId, $ip);
+            $this->assign($user, $partner, $actorId, $ip, $manager);
         }
     }
 

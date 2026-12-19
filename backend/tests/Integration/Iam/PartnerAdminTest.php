@@ -7,13 +7,16 @@ namespace App\Tests\Integration\Iam;
 use App\Entity\Partner;
 use App\Entity\PartnerCustomer;
 use App\Repository\AuditLogEntryRepository;
+use App\Repository\PartnerCustomerRepository;
 use App\Repository\PartnerRepository;
 use App\Repository\UserRepository;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\Partner\PartnerAdmin;
+use App\Service\Iam\Partner\PartnerCustomers;
 use App\Service\Iam\Partner\PartnerRefusal;
 use App\Service\Iam\Partner\PartnerRefusedException;
 use App\Tests\Support\PartnerRegistryFixture;
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -117,6 +120,99 @@ final class PartnerAdminTest extends KernelTestCase
         self::assertInstanceOf(Partner::class, $this->admin($fixture)->create(['slug' => $slug, 'name' => 'Now'], 1));
     }
 
+    public function testAChangeKeepsWhatAnotherRequestWroteToAFieldItDoesNotName(): void
+    {
+        $fixture = new PartnerRegistryFixture(self::getContainer());
+        $admin = $this->admin($fixture);
+        $partner = $admin->create(['slug' => $this->slug(), 'name' => 'As it was'], 1);
+        $this->pauseBehindTheObject($partner);
+
+        $admin->update($partner, ['name' => 'Renamed'], 1);
+
+        self::assertSame('Renamed', $this->inTheRow($partner, 'BNAME'));
+        self::assertSame(Partner::STATUS_PAUSED, $this->inTheRow($partner, 'BSTATUS'), 'A request that names the name alone does not resume the partner.');
+        self::assertTrue($partner->isPaused(), 'The object says what the row says.');
+    }
+
+    public function testAPartnerThatWasRemovedIsNotChanged(): void
+    {
+        $fixture = new PartnerRegistryFixture(self::getContainer());
+        $admin = $this->admin($fixture);
+        $partner = $admin->create(['slug' => $this->slug(), 'name' => 'Gone'], 1);
+        $id = (int) $partner->getId();
+        $this->connection()->executeStatement('DELETE FROM BPARTNERS WHERE BID = :id', ['id' => $id]);
+        $audited = $this->auditRows('partner.update');
+
+        $this->assertRefused(PartnerRefusal::NotFound, static fn () => $admin->update($partner, ['name' => 'Late'], 1));
+
+        self::assertSame(0, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM BPARTNERS WHERE BID = :id', ['id' => $id]));
+        self::assertSame($audited, $this->auditRows('partner.update'));
+    }
+
+    public function testAPartnerPausedSinceItWasLoadedTakesNoNewCustomer(): void
+    {
+        $fixture = new PartnerRegistryFixture(self::getContainer());
+        $admin = $this->admin($fixture);
+        $partner = $admin->create(['slug' => $this->slug(), 'name' => 'Paused meanwhile'], 1);
+        $other = $admin->create(['slug' => $this->slug(), 'name' => 'Other'], 1);
+        $own = $fixture->account('own-'.bin2hex(random_bytes(5)).'@example.test');
+        $new = $fixture->account('new-'.bin2hex(random_bytes(5)).'@example.test');
+        $elsewhere = $fixture->account('elsewhere-'.bin2hex(random_bytes(5)).'@example.test');
+        $fixture->customers->assign($own, $partner, 1);
+        $fixture->customers->assign($elsewhere, $other, 1);
+        $this->pauseBehindTheObject($partner);
+
+        $this->assertRefused(PartnerRefusal::Paused, static fn () => $admin->assign($partner, $new->getMail(), 'customer', 1));
+        $this->assertRefused(PartnerRefusal::Paused, static fn () => $admin->assign($partner, $elsewhere->getMail(), 'manager', 1));
+
+        self::assertNull($fixture->customers->of((int) $new->getId()));
+        self::assertSame((int) $other->getId(), $fixture->customers->of((int) $elsewhere->getId())['partnerId'] ?? null);
+        // A paused partner keeps its own customers, and their roles change.
+        self::assertSame(PartnerCustomer::ROLE_MANAGER, $admin->assign($partner, $own->getMail(), 'manager', 1)['role']);
+    }
+
+    public function testAnAccountIsNotLinkedOrMovedWithoutTheRoleThatWasAsked(): void
+    {
+        $fixture = new PartnerRegistryFixture(self::getContainer());
+        $partner = $this->admin($fixture)->create(['slug' => $this->slug(), 'name' => 'Asked'], 1);
+        $other = $this->admin($fixture)->create(['slug' => $this->slug(), 'name' => 'Other'], 1);
+        $new = $fixture->account('new-'.bin2hex(random_bytes(5)).'@example.test');
+        $elsewhere = $fixture->account('elsewhere-'.bin2hex(random_bytes(5)).'@example.test');
+        $fixture->customers->assign($elsewhere, $other, 1);
+        // The audit log takes the row of the link and of the move, and is
+        // away for the row of the role.
+        $rows = self::getContainer()->get(AuditLogEntryRepository::class);
+        $audit = $this->createStub(AuditLogEntryRepository::class);
+        $audit->method('append')->willReturnCallback(static function (int $actorId, string $action, string $kind, string $id, ?array $subject, string $ip) use ($rows): void {
+            if ('partner.update' === $action) {
+                throw new \RuntimeException('The audit log is away.');
+            }
+            $rows->append($actorId, $action, $kind, $id, $subject, $ip);
+        });
+        $admin = new PartnerAdmin(
+            $this->partners(),
+            $fixture->registry,
+            new PartnerCustomers(self::getContainer()->get(PartnerCustomerRepository::class), new AuditLogWriter($audit)),
+            self::getContainer()->get(UserRepository::class),
+            self::getContainer()->get(AuditLogWriter::class),
+        );
+        $audited = [$this->auditRows('partner.link'), $this->auditRows('partner.move')];
+
+        self::assertFalse($this->happens(static fn () => $admin->assign($partner, $new->getMail(), 'manager', 1)));
+        self::assertFalse($this->happens(static fn () => $admin->assign($partner, $elsewhere->getMail(), 'manager', 1)));
+
+        self::assertNull($fixture->customers->of((int) $new->getId()), 'Not linked as a plain customer.');
+        $kept = $fixture->customers->of((int) $elsewhere->getId());
+        self::assertSame((int) $other->getId(), $kept['partnerId'] ?? null, 'Not moved as a plain customer.');
+        self::assertSame($audited, [$this->auditRows('partner.link'), $this->auditRows('partner.move')]);
+        // The retry, with the audit log back, links and moves with the role.
+        foreach ([$new, $elsewhere] as $account) {
+            $link = $this->admin($fixture)->assign($partner, $account->getMail(), 'manager', 1);
+            self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_ADMIN], [$link['role'], $link['roleVia']]);
+            self::assertSame((int) $partner->getId(), $fixture->customers->of((int) $account->getId())['partnerId'] ?? null);
+        }
+    }
+
     public function testAnAffiliateReferenceAnotherRequestTookIsNotWritten(): void
     {
         $taken = 'ref-'.bin2hex(random_bytes(4));
@@ -201,16 +297,32 @@ final class PartnerAdminTest extends KernelTestCase
         return true;
     }
 
+    /** Another request pauses the partner after this one loaded it. */
+    private function pauseBehindTheObject(Partner $partner): void
+    {
+        $this->connection()->executeStatement('UPDATE BPARTNERS SET BSTATUS = :status WHERE BID = :id', ['status' => Partner::STATUS_PAUSED, 'id' => $partner->getId()]);
+        self::assertFalse($partner->isPaused(), 'The object is the one that was loaded before.');
+    }
+
     private function nameInTheRow(Partner $partner): string
     {
-        return (string) self::getContainer()->get(EntityManagerInterface::class)->getConnection()
-            ->fetchOne('SELECT BNAME FROM BPARTNERS WHERE BID = :id', ['id' => $partner->getId()]);
+        return $this->inTheRow($partner, 'BNAME');
+    }
+
+    /** @param 'BNAME'|'BSTATUS' $column */
+    private function inTheRow(Partner $partner, string $column): string
+    {
+        return (string) $this->connection()->fetchOne('SELECT '.$column.' FROM BPARTNERS WHERE BID = :id', ['id' => $partner->getId()]);
     }
 
     private function auditRows(string $action): int
     {
-        return (int) self::getContainer()->get(EntityManagerInterface::class)->getConnection()
-            ->fetchOne('SELECT COUNT(*) FROM BAUDITLOG WHERE BACTION = :action', ['action' => $action]);
+        return (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM BAUDITLOG WHERE BACTION = :action', ['action' => $action]);
+    }
+
+    private function connection(): Connection
+    {
+        return self::getContainer()->get(EntityManagerInterface::class)->getConnection();
     }
 
     private function partners(): PartnerRepository
