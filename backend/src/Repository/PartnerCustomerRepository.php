@@ -47,6 +47,22 @@ class PartnerCustomerRepository extends ServiceEntityRepository
     }
 
     /**
+     * Holds the partner's row until the transaction ends. A link is written
+     * only to a partner that is still there, and a partner is removed only
+     * while no link to it is being written: whoever comes second waits and
+     * then sees what the first one did.
+     *
+     * @return bool false when the partner is gone
+     */
+    public function holdPartner(int $partnerId): bool
+    {
+        return false !== $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT BID FROM BPARTNERS WHERE BID = :partnerId FOR UPDATE',
+            ['partnerId' => $partnerId],
+        );
+    }
+
+    /**
      * @return array{partnerId: int, via: string, role: string, roleVia: string|null, created: int}|null
      */
     public function of(int $userId): ?array

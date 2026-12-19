@@ -42,6 +42,11 @@ final readonly class PartnerAdmin
         if (!is_string($slug) || 1 !== preg_match('/^'.OidcPartnerEnvironment::SLUG_PATTERN.'$/', $slug)) {
             throw new PartnerRefusedException(PartnerRefusal::Invalid, 'The slug takes 1 to 32 lower-case letters, digits and hyphens, and starts and ends with a letter or a digit.');
         }
+        if ($this->registry->namesSlug($slug)) {
+            // Also before its row exists: the variable's partner is never
+            // made from a request's fields.
+            throw new PartnerRefusedException(PartnerRefusal::FromEnvironment, 'The PARTNERS variable names this partner. Change it there.');
+        }
         if (null !== $this->registry->bySlug($slug)) {
             throw new PartnerRefusedException(PartnerRefusal::Taken, 'A partner with this slug exists.');
         }
@@ -50,11 +55,10 @@ final readonly class PartnerAdmin
         $affiliateRef = $this->affiliateRef($data['affiliateRef'] ?? null, null);
         $distributor = $this->distributor($data['distributorEmail'] ?? null);
 
-        $partner = $this->partners->findOrCreate($slug, $name);
-        $partner->setStatus($status);
-        $partner->setAffiliateRef($affiliateRef);
-        $partner->setDistributorId(null === $distributor ? null : (int) $distributor->getId());
-        $this->partners->save($partner);
+        $partner = $this->partners->insert($slug, $name, $status, $affiliateRef, null === $distributor ? null : (int) $distributor->getId());
+        if (!$partner instanceof Partner) {
+            throw new PartnerRefusedException(PartnerRefusal::Taken, 'A partner with this slug or this affiliate reference was added at the same moment.');
+        }
         $this->audit->record($actorId, 'partner.create', PartnerCustomers::AUDIT_RESOURCE, (string) $partner->getId(), [
             'partner' => $slug,
             'distributor_id' => $partner->getDistributorId(),
@@ -120,14 +124,18 @@ final readonly class PartnerAdmin
         if ($this->registry->isLocked($partner) || null !== $this->registry->signInOf($partner)) {
             throw new PartnerRefusedException(PartnerRefusal::FromEnvironment, 'The environment names this partner or its sign-in. Remove it there first.');
         }
-        if ($this->customers->countOf($partner) > 0) {
-            throw new PartnerRefusedException(PartnerRefusal::InUse, 'The partner has customers. Pause it, or move its customers first.');
-        }
+        // The partner's row is held from the count to the removal, so a
+        // customer linked at the same moment is either counted or refused.
+        $this->customers->holding($partner, function () use ($partner, $actorId, $ip): void {
+            if ($this->customers->countOf($partner) > 0) {
+                throw new PartnerRefusedException(PartnerRefusal::InUse, 'The partner has customers. Pause it, or move its customers first.');
+            }
 
-        $id = (string) $partner->getId();
-        $slug = $partner->getSlug();
-        $this->partners->remove($partner);
-        $this->audit->record($actorId, 'partner.delete', PartnerCustomers::AUDIT_RESOURCE, $id, ['partner' => $slug], $ip);
+            $id = (string) $partner->getId();
+            $slug = $partner->getSlug();
+            $this->partners->delete($partner);
+            $this->audit->append($actorId, 'partner.delete', PartnerCustomers::AUDIT_RESOURCE, $id, ['partner' => $slug], $ip);
+        });
     }
 
     /**

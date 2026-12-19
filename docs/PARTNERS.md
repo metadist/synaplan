@@ -73,11 +73,16 @@ other entries and every sign-in keep working.
 A partner that `PARTNERS` no longer names keeps its row, its customers and
 its distributor, and an administrator edits it from then on. The managers
 the entry named lose the role, because nobody names them any more; they stay
-customers. A manager an administrator named keeps the role. This happens at
-the next `app:partners:sync`, the next sign-in through the partner's own
-sign-in, or when an administrator opens the list of partners. To end a
-distributor's access, take the distributor out of the entry first, or change
-it in the admin afterwards.
+customers. A manager an administrator named keeps the role. This happens
+with the former manager's next request, and also at the next
+`app:partners:sync`, the next sign-in through the partner's own sign-in, and
+when an administrator opens the list of partners. To end a distributor's
+access, take the distributor out of the entry first, or change it in the
+admin afterwards.
+
+The same holds inside an entry that stays: a manager taken off `managers`,
+or a distributor another address replaced, loses the role with their next
+request.
 
 ### Which account an email names
 
@@ -171,8 +176,14 @@ What keeps them apart:
 - The role is asked on every request, so taking it away ends the access
   with the next request.
 - A partner the `PARTNERS` variable names is changed there: the admin routes
-  answer 409 `PARTNER_FROM_ENVIRONMENT`. A partner with customers is not
-  removed (409 `PARTNER_IN_USE`); pause it instead.
+  answer 409 `PARTNER_FROM_ENVIRONMENT`, also to a request that adds its
+  slug before its row exists. A slug or an affiliate reference that a
+  partner already has answers 409 `PARTNER_TAKEN`. A partner with customers
+  is not removed (409 `PARTNER_IN_USE`); pause it instead.
+- A link and the removal of its partner never pass each other: an account
+  linked while its partner is removed is refused with 404
+  `PARTNER_NOT_FOUND`, or the removal is refused because the customer is
+  there.
 - An account a partner's sign-in made is not moved or taken out
   (409 `PARTNER_SET_BY_SIGN_IN`).
 

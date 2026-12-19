@@ -61,6 +61,54 @@ final class PartnerRolesTest extends KernelTestCase
         self::assertNull($ofStranger->manages);
     }
 
+    public function testAPersonTheVariableNoLongerNamesLosesTheRoleWithTheNextRequest(): void
+    {
+        $this->switch(true);
+        $slug = 'roles-'.bin2hex(random_bytes(4));
+        $accounts = new PartnerRegistryFixture(self::getContainer());
+        $distributor = $accounts->account($this->mail('distributor'));
+        $successor = $accounts->account($this->mail('successor'));
+        $manager = $accounts->account($this->mail('manager'));
+        $named = $this->roles(new PartnerRegistryFixture(self::getContainer(), [[
+            'slug' => $slug,
+            'name' => 'Roles',
+            'distributor' => $distributor->getMail(),
+            'managers' => [$manager->getMail()],
+        ]]));
+        self::assertTrue($named->of($distributor)->isDistributor());
+        self::assertSame($slug, $named->of($manager)->manages?->getSlug());
+
+        // A rollout names another distributor and no manager. Nothing runs
+        // a sync, and no administrator opens the list.
+        $changed = new PartnerRegistryFixture(self::getContainer(), [['slug' => $slug, 'name' => 'Roles', 'distributor' => $successor->getMail()]]);
+        $roles = $this->roles($changed);
+
+        self::assertFalse($roles->of($distributor)->isDistributor());
+        self::assertNull($roles->of($manager)->manages);
+        self::assertSame(PartnerCustomer::ROLE_CUSTOMER, $changed->customers->of((int) $manager->getId())['role'] ?? null, 'The account stays a customer.');
+        self::assertTrue($roles->of($successor)->isDistributor());
+    }
+
+    public function testAnEntryThatLeftTheVariableTakesItsManagersAlongAndLeavesTheDistributor(): void
+    {
+        $this->switch(true);
+        $slug = 'roles-'.bin2hex(random_bytes(4));
+        $accounts = new PartnerRegistryFixture(self::getContainer());
+        $distributor = $accounts->account($this->mail('distributor'));
+        $manager = $accounts->account($this->mail('manager'));
+        (new PartnerRegistryFixture(self::getContainer(), [[
+            'slug' => $slug,
+            'name' => 'Roles',
+            'distributor' => $distributor->getMail(),
+            'managers' => [$manager->getMail()],
+        ]]))->registry->sync();
+
+        $roles = $this->roles(new PartnerRegistryFixture(self::getContainer()));
+
+        self::assertNull($roles->of($manager)->manages, 'Nobody names the manager any more.');
+        self::assertTrue($roles->of($distributor)->isDistributor(), 'The row keeps its distributor; an administrator changes it from now on.');
+    }
+
     public function testNobodyHasARoleWhileTheSwitchIsOff(): void
     {
         $this->switch(false);

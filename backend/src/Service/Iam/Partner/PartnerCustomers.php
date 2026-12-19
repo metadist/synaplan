@@ -49,13 +49,38 @@ final readonly class PartnerCustomers
     }
 
     /**
+     * Runs a change of the partner's links, or of the partner itself, in
+     * one transaction that holds the partner's row. A link and the removal
+     * of its partner never pass each other: the second waits, and then
+     * finds the partner gone or the customer there.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $change
+     *
+     * @return T
+     *
+     * @throws PartnerRefusedException when the partner is gone
+     */
+    public function holding(Partner $partner, \Closure $change): mixed
+    {
+        return $this->links->atomically(function () use ($partner, $change): mixed {
+            if (!$this->links->holdPartner((int) $partner->getId())) {
+                throw new PartnerRefusedException(PartnerRefusal::NotFound, 'The partner was removed.');
+            }
+
+            return $change();
+        });
+    }
+
+    /**
      * Links the account through a door when it has no partner yet.
      *
      * @param int $actorId the account that decided it; 0 for the environment
      *
      * @return bool true when this call wrote the link
      *
-     * @throws PartnerRefusedException when the account's sign-in belongs to another partner, or the partner is paused and the account has no partner yet
+     * @throws PartnerRefusedException when the account's sign-in belongs to another partner, the partner is paused and the account has no partner yet, or the partner is gone
      */
     public function link(User $user, Partner $partner, string $via, int $actorId = 0, string $ip = ''): bool
     {
@@ -70,16 +95,18 @@ final readonly class PartnerCustomers
             $via = PartnerCustomer::VIA_OIDC;
         } elseif (PartnerCustomer::VIA_OIDC === $via) {
             throw new \LogicException('Only an account of a partner sign-in is linked through it.');
-        } elseif ($partner->isPaused()) {
-            if (null !== $this->links->of($userId)) {
-                // A paused partner takes no new customer and keeps its own:
-                // an account that has a partner is not a new one.
-                return false;
-            }
+        }
+        if (null !== $this->links->of($userId)) {
+            // The first door won. Nothing is held and nothing is written,
+            // which is every sign-in after the first.
+            return false;
+        }
+        if (null === $signInSlug && $partner->isPaused()) {
+            // A paused partner takes no new customer and keeps its own.
             throw new PartnerRefusedException(PartnerRefusal::Paused);
         }
 
-        return $this->links->atomically(function () use ($userId, $partner, $via, $actorId, $ip): bool {
+        return $this->holding($partner, function () use ($userId, $partner, $via, $actorId, $ip): bool {
             if (!$this->links->insertIfAbsent($userId, (int) $partner->getId(), $via)) {
                 return false;
             }
@@ -121,7 +148,7 @@ final readonly class PartnerCustomers
             throw new PartnerRefusedException(PartnerRefusal::Paused);
         }
 
-        $this->links->atomically(function () use ($userId, $partner, $link, $actorId, $ip): void {
+        $this->holding($partner, function () use ($userId, $partner, $link, $actorId, $ip): void {
             $this->links->move($userId, (int) $partner->getId());
             $this->audit->append($actorId, 'partner.move', self::AUDIT_RESOURCE, (string) $partner->getId(), [
                 'user_id' => $userId,

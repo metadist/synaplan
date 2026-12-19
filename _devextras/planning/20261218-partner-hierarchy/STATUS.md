@@ -51,3 +51,20 @@ three audiences, the pages follow in a second one:
   (`distributor`, `manager`) for the navigation.
 - A missing partner answers 404 `PARTNER_NOT_FOUND`.
 
+- From the review: `PartnerRoles` also checks what an account holds from the
+  variable against the variable as it is now, so a manager or a distributor
+  taken out of `PARTNERS` loses the role with the next request. Adding a
+  partner is a strict insert, and a slug the variable names is refused
+  before its row exists. A link and the removal of its partner hold the
+  partner's row in one transaction.
+
+Open after the review, not built:
+
+- The partner's row is held with a row lock. On a database cluster that
+  writes on several nodes, two nodes can still pass each other in the same
+  moment. A foreign key from `BPARTNERCUSTOMERS` to `BPARTNERS` closes that
+  (schema: ask first).
+- The main provider's role mapping still splits a client ID with dots into
+  path segments (`resource_access.{client_id}.roles`). Sign-in partners
+  read the client ID as one key. Changing the main provider could make
+  administrators on an existing install, so it needs a decision.

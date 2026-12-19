@@ -34,7 +34,10 @@ final readonly class PartnerRoles
      *
      * The entries of `PARTNERS` that name the account's address are written
      * first, so a distributor or a manager the environment names needs no
-     * command and no restart after its account exists.
+     * command and no restart after its account exists. What the account
+     * holds from the variable is then checked against the variable as it
+     * is now, so a distributor or a manager taken out of `PARTNERS` loses
+     * the role with this request, not with the next sync.
      */
     public function of(User $user): PartnerRole
     {
@@ -46,11 +49,58 @@ final readonly class PartnerRoles
         $this->applyEntriesNaming($user);
 
         $link = $this->links->of($userId);
+        $distributes = $this->partners->ofDistributor($userId);
+        if ($this->tookBack($user, $link, $distributes)) {
+            $link = $this->links->of($userId);
+            $distributes = $this->partners->ofDistributor($userId);
+        }
         $manages = null !== $link && PartnerCustomer::ROLE_MANAGER === $link['role']
             ? $this->partners->find($link['partnerId'])
             : null;
 
-        return new PartnerRole($this->partners->ofDistributor($userId), $manages instanceof Partner ? $manages : null);
+        return new PartnerRole($distributes, $manages instanceof Partner ? $manages : null);
+    }
+
+    /**
+     * Reviews the partners where the account holds something the variable
+     * no longer gives it: a distributor another address replaced, a
+     * manager whose address left the entry or whose entry left the
+     * variable. A partner without an entry keeps the distributor an
+     * administrator set.
+     *
+     * @param array{partnerId: int, role: string, roleVia: string|null}|null $link
+     * @param list<Partner>                                                  $distributes
+     *
+     * @return bool true when a partner was reviewed and the rows are to be read again
+     */
+    private function tookBack(User $user, ?array $link, array $distributes): bool
+    {
+        $email = PartnerEnvironment::folded((string) $user->getMail());
+        $stale = array_values(array_filter($distributes, function (Partner $partner) use ($email): bool {
+            $entry = $this->registry->entryOf($partner);
+
+            return null !== $entry && $entry->distributor !== $email;
+        }));
+        if (null !== $link && PartnerCustomer::ROLE_VIA_ENVIRONMENT === $link['roleVia']) {
+            $partner = $this->partners->find($link['partnerId']);
+            if ($partner instanceof Partner && !in_array($email, $this->registry->entryOf($partner)->managers ?? [], true)) {
+                $stale[] = $partner;
+            }
+        }
+
+        try {
+            foreach ($stale as $partner) {
+                $this->registry->review($partner);
+            }
+        } catch (\Throwable $e) {
+            // The rows answer as they are: a role is never guessed.
+            $this->logger->error('Partner roles of an account could not be checked against the environment', [
+                'user_id' => $user->getId(),
+                'exception' => $e,
+            ]);
+        }
+
+        return [] !== $stale;
     }
 
     private function applyEntriesNaming(User $user): void
