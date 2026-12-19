@@ -77,6 +77,15 @@ async function findAccount(request: APIRequestContext, email: string): Promise<A
   return users?.find((u) => u.email === email) ?? null
 }
 
+/** Deletes the account of the email, so the journey starts with a first sign-in. */
+async function withoutAccount(request: APIRequestContext, email: string) {
+  await deleteUser(request, email)
+  expect(
+    await findAccount(request, email),
+    `${email} has no account before the first sign-in`
+  ).toBeNull()
+}
+
 /** Signed out of Synaplan and of every Keycloak realm, as a new visitor. */
 async function startOver(page: Page) {
   await page.goto('about:blank')
@@ -88,7 +97,7 @@ test.describe('@ci @oidc Sign-in partners', () => {
     page,
     request,
   }) => {
-    await deleteUser(request, ALICE.email)
+    await withoutAccount(request, ALICE.email)
 
     const first = await test.step('First visit: the Alpha button makes an account', async () => {
       await page.goto('/login')
@@ -132,7 +141,11 @@ test.describe('@ci @oidc Sign-in partners', () => {
 
   test("bob signs in through beta's link, and his administrator role gives no admin navigation", async ({
     page,
+    request,
   }) => {
+    // A new account each run, so the role check covers the account being made.
+    await withoutAccount(request, BOB.email)
+
     await page.goto(`${getApiUrl()}/api/v1/auth/partner/beta/login`)
     await signInAtKeycloak(page, 'beta', BOB.user)
     await expect(page.locator(selectors.chat.textInput)).toBeVisible({ timeout: TIMEOUTS.LONG })
@@ -141,6 +154,11 @@ test.describe('@ci @oidc Sign-in partners', () => {
     expect(me?.email).toBe(BOB.email)
     expect(me?.isAdmin).toBe(false)
     expect(me?.level).not.toBe('ADMIN')
+
+    const account = await findAccount(request, BOB.email)
+    expect(account?.id).toBe(me?.id)
+    expect(account?.origin).toBe('partner')
+    expect(account?.originRef).toBe('beta')
 
     await expect(page.locator(selectors.nav.sidebarV2ChatNav)).toBeVisible({
       timeout: TIMEOUTS.STANDARD,
