@@ -175,7 +175,7 @@ it writes.
 | R2 | The first door wins. `affiliate`, `import` and `main_group` never overwrite a link |
 | R3 | An account that signs in through a partner is that partner's customer from its first sign-in on, via `oidc`. The operator cannot move or unlink it (`409 PARTNER_SET_BY_SIGN_IN`) |
 | R4 | A main group with a partner admits only accounts of that partner or of none. An account of none that joins becomes the partner's customer, via `main_group`. An account of another partner is refused (`409 MAIN_GROUP_OTHER_PARTNER`) |
-| R5 | A main group from a partner's sign-in (`tenant:oidc:<partner issuer>`) has that partner, set when it is created, and the operator cannot change it |
+| R5 | A main group from a partner's sign-in (`tenant:oidc:<partner issuer>`) has that partner, set when it is created (a group made before PH4 gets it from PH4's backfill), and the operator cannot change it |
 | R6 | H4: a sign-in-bound main group admits only accounts of its issuer; an account of a partner sign-in enters only main groups of its issuer (`409 MAIN_GROUP_SIGN_IN`) |
 | R7 | Moving a customer by hand to another partner, or unlinking it, is refused while it is in a main group of its current partner (`409 PARTNER_MAIN_GROUP`). Move the main group, or take the person out of it first |
 | R8 | A main group may change its partner only while it has no member of another partner; its members of the old partner move with it, via `main_group`, in one transaction, with an audit row each |
@@ -373,7 +373,44 @@ starts.
 - `TenantMembership` asks `PartnerCustomers` for R4–R8; R5 when the
   sign-in creates a main group of a partner issuer.
 - The admin group API and People → Groups show and set the partner.
-- Tests: P4, P10, J-PH-7.
+- **Backfill.** PH4 can come after sprint step 4, so main groups of
+  `tenant:oidc:<partner issuer>` may already exist. The migration only adds
+  the column, null for every group: which issuer is which partner's lives
+  in `OIDC_PARTNER_ISSUERS` and `PartnerRegistry`, not in SQL.
+  `PartnerMainGroups::backfill()` gives those groups their partner:
+  - For each partner with a sign-in, one update of the `BGROUPS` rows of
+    kind `tenant` whose `BEXTERNALSOURCE` is `tenant:oidc:` and the
+    partner's issuer, compared byte for byte (`BINARY`, as OP2 compares a
+    partner's group key: the collation ignores case and accents), and
+    whose `BPARTNERID` is null. A group that has a partner is never
+    touched, so a second run changes nothing.
+  - It runs in every `PartnerRegistry` sync (2.8): the first sign-in,
+    admin list or distributor overview after the upgrade does it, and a
+    Helm install needs no command. `app:partners:sync` runs it too and
+    prints the report below. A sign-in that enters a main group of its
+    issuer without a partner sets it there and then (R5).
+  - A group of the main provider's issuer, a `tenant:local` group and a
+    group whose issuer matches a partner's only without case or accents
+    keep `BPARTNERID` null. A group whose stored partner is not its
+    issuer's partner (the issuer moved to another slug) is left as it is,
+    with a warning: R8 moves it.
+  - Members are reconciled without moving a link (R2):
+    - An account with an identity from the issuer is the partner's
+      customer through `oidc` (R3). PH1's sync has linked it; one it has
+      not is linked now.
+    - An account of no partner without an identity from the issuer was
+      put in the group by hand before R6 existed. It keeps its membership
+      and stays without a partner: a membership from before the rules is
+      not a door.
+    - An account of another partner (an `affiliate`, `import` or `admin`
+      link) keeps its link.
+    - The last two are reported: one warning log line per group with the
+      two counts (no email, no name), and the account ids per group in
+      `app:partners:sync`'s output. The admin takes such a person out of
+      the group, or for an account of no partner, adds them again, which
+      links them through `main_group` (R4). New joins follow R4–R6; the
+      backfill refuses nothing that was there before.
+- Tests: P4, P10, P12, J-PH-7.
 
 ### PH5 An affiliate partner brings its customers
 
@@ -437,6 +474,7 @@ starts.
 | P9 | The import never changes an existing account, refuses a sign-in-bound main group, and a dry run writes nothing | PH6 |
 | P10 | Two customers of one partner do not share a circle: the share picker, RAG scope and group policies are unchanged | PH1, PH4 |
 | P11 | The main provider's sign-in (row 59's OP0 pins) and every row 59 test pass unchanged | every step |
+| P12 | An upgrade to PH4 with main groups made before it: each group of a partner's issuer gets that partner, and only it; a group of the main provider's issuer, a `tenant:local` group and an issuer that differs only in case keep none; no member's link changes; the hand-added account of no partner and the account of another partner are reported; a second run changes nothing | PH4 |
 
 ## 7. Risks
 
@@ -446,6 +484,7 @@ starts.
 | A partner claims existing people by listing their emails | The import creates new accounts only (H8, P9) |
 | A main group mixes sign-in accounts and password accounts | R4–R6 (P4) |
 | Two doors attribute one account | The primary key and the first door wins (R1, R2, P1) |
+| An install reaches PH4 with main groups from partner sign-ins | PH4's backfill gives them their partner, idempotently, and reports members it cannot reconcile without moving a link (R2, P12) |
 | A partner becomes a sharing circle | Partners are not groups (2.2, P10) |
 | An install that uses none of it changes | The switch, empty tables, P5 and P11 |
 | A distributor's account is deleted | Its partners move under the operator (R10, P6) |
