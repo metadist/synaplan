@@ -459,6 +459,23 @@ final class PartnerRegistryTest extends KernelTestCase
         self::assertSame([PartnerCustomer::ROLE_CUSTOMER, null], $this->role($fixture, (int) $local->getId()));
     }
 
+    public function testTheVariableNeverTakesOverARoleAnAdministratorGave(): void
+    {
+        $slug = $this->slug('both');
+        $accounts = $this->fixture();
+        $manager = $accounts->account($this->mail('manager'));
+        $partner = $this->partners()->findOrCreate($slug, 'Both');
+        $accounts->customers->assign($manager, $partner, 1);
+        $accounts->customers->setManager((int) $manager->getId(), $partner, true, PartnerCustomer::ROLE_VIA_ADMIN, 1);
+
+        // The variable names the same person, and later drops the name.
+        $this->fixture([['slug' => $slug, 'name' => 'Both', 'managers' => [$manager->getMail()]]])->registry->sync();
+        self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_ADMIN], $this->role($accounts, (int) $manager->getId()), 'The role stays the administrator\'s.');
+        $this->fixture([['slug' => $slug, 'name' => 'Both']])->registry->sync();
+
+        self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_ADMIN], $this->role($accounts, (int) $manager->getId()), 'The variable takes back only what it gave.');
+    }
+
     public function testATokenNeverTakesBackARoleAnAdministratorGave(): void
     {
         $signIn = $this->acme(managerRole: self::MANAGER_ROLE);

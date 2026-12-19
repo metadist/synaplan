@@ -28,6 +28,13 @@ final readonly class PartnerCustomers
 {
     public const AUDIT_RESOURCE = 'partner';
 
+    /** Who gave a manager role, from the weakest to the strongest. */
+    private const array GRANT_RANK = [
+        PartnerCustomer::ROLE_VIA_CLAIM => 1,
+        PartnerCustomer::ROLE_VIA_ENVIRONMENT => 2,
+        PartnerCustomer::ROLE_VIA_ADMIN => 3,
+    ];
+
     public function __construct(
         private PartnerCustomerRepository $links,
         private AuditLogWriter $audit,
@@ -165,9 +172,12 @@ final readonly class PartnerCustomers
             return false;
         }
         $isManager = PartnerCustomer::ROLE_MANAGER === $link['role'];
-        if ($manager && $isManager && ($link['roleVia'] === $source || PartnerCustomer::ROLE_VIA_CLAIM === $source)) {
-            // A claim never takes over a role that an administrator or the
-            // environment gave.
+        if ($manager && $isManager && (self::GRANT_RANK[$source] ?? 0) <= (self::GRANT_RANK[$link['roleVia']] ?? 0)) {
+            // A grant stays with the strongest source that gave it: a claim
+            // never takes over a role of the environment or an
+            // administrator, and the environment never one of an
+            // administrator. Each takes back only what is its own, so the
+            // administrator's manager stays when the variable drops the name.
             return false;
         }
         if (!$manager && (!$isManager || (PartnerCustomer::ROLE_VIA_ADMIN !== $source && $link['roleVia'] !== $source))) {

@@ -138,6 +138,11 @@ makes an administrator, and the main provider's `OIDC_ADMIN_ROLES` is not read
 for a partner's people. A manager named by email keeps the role whatever the
 token says.
 
+A role stays with the strongest source that gave it: an administrator, then
+the variable, then the role at the partner. Each takes back only what is its
+own. A manager an administrator named stays a manager when `PARTNERS` names
+the same person and later drops the name.
+
 In Keycloak: create a realm role (for example `synaplan-partner-admin`),
 assign it to the partner's administrators, and leave the client's default
 "realm roles" mapper on so the role reaches the access token.
