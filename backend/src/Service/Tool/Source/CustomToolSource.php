@@ -6,8 +6,7 @@ namespace App\Service\Tool\Source;
 
 use App\Entity\CustomTool;
 use App\Repository\CustomToolRepository;
-use App\Repository\ShareRepository;
-use App\Service\Iam\ResourceKind\ToolResourceKind;
+use App\Service\Tool\Custom\CustomToolAccess;
 use App\Service\Tool\SideEffect;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolsConfig;
@@ -19,7 +18,7 @@ final readonly class CustomToolSource implements ToolSourceInterface
     public function __construct(
         private CustomToolRepository $tools,
         private ToolsConfig $toolsConfig,
-        private ?ShareRepository $shares = null,
+        private ?CustomToolAccess $access = null,
     ) {
     }
 
@@ -35,16 +34,7 @@ final readonly class CustomToolSource implements ToolSourceInterface
         }
 
         $owned = $this->tools->findEnabledByOwner($userId);
-        $sharedIds = [];
-        if (null !== $this->shares) {
-            foreach ($this->shares->findForSubjects($userId, [], ToolResourceKind::KEY) as $share) {
-                $resourceId = $share->getResourceId();
-                if (ctype_digit($resourceId)) {
-                    $sharedIds[] = (int) $resourceId;
-                }
-            }
-        }
-        $shared = $this->tools->findEnabledByIds($sharedIds);
+        $shared = $this->tools->findEnabledByIds($this->access?->sharedIds($userId) ?? []);
         // Owned tools come first so a shared tool that happens to carry the same
         // name is shadowed instead of blowing up the registry with a duplicate.
         $descriptors = [];
