@@ -75,6 +75,7 @@
                 "help": "bool",
                 "iamGroups": "bool",
                 "iamImpersonationDisabled": "bool",
+                "iamPartners": "bool",
                 "iamPolicies": "bool",
                 "iamSharing": "bool",
                 "mailFilesEnabled": "bool",
@@ -210,6 +211,10 @@
                     "configured": "bool",
                     "gated": "bool"
                 }
+            },
+            "partnerRole": {
+                "distributor": "bool",
+                "manager": "null"
             },
             "plugins": "list",
             "progressNarration": {
@@ -329,6 +334,7 @@
                 "help": "bool",
                 "iamGroups": "bool",
                 "iamImpersonationDisabled": "bool",
+                "iamPartners": "bool",
                 "iamPolicies": "bool",
                 "iamSharing": "bool",
                 "mailFilesEnabled": "bool",
@@ -464,6 +470,10 @@
                     "configured": "bool",
                     "gated": "bool"
                 }
+            },
+            "partnerRole": {
+                "distributor": "bool",
+                "manager": "null"
             },
             "plugins": "list",
             "progressNarration": {
@@ -583,6 +593,7 @@
                 "help": "bool",
                 "iamGroups": "bool",
                 "iamImpersonationDisabled": "bool",
+                "iamPartners": "bool",
                 "iamPolicies": "bool",
                 "iamSharing": "bool",
                 "mailFilesEnabled": "bool",
@@ -718,6 +729,10 @@
                     "configured": "bool",
                     "gated": "bool"
                 }
+            },
+            "partnerRole": {
+                "distributor": "bool",
+                "manager": "null"
             },
             "plugins": "list",
             "progressNarration": {
