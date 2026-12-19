@@ -160,12 +160,12 @@ final class OidcTokenService
 
     /**
      * The refresh, telling a refusal from an outage. Null means the session
-     * is over: the provider refused the refresh token, the provider is not
-     * configured or turned off, or the discovery refuses it (its document
-     * names another issuer or an address it may not use, or its token
-     * address now reaches a private host).
+     * is over: the provider refused the refresh token, answered without an
+     * access token, is not configured or turned off, or the discovery refuses
+     * it (its document names another issuer or an address it may not use, or
+     * its token address now reaches a private host).
      *
-     * @return array<string, mixed>|null
+     * @return array{access_token: string, refresh_token: string, expires_in: int, token_type: string, id_token: string|null}|null
      *
      * @throws OidcProviderUnavailableException when the provider gave no
      *                                          answer: no discovery document,
@@ -208,26 +208,16 @@ final class OidcTokenService
                 return null;
             }
 
-            $data = $response->toArray();
+            $tokens = OidcRefreshAnswer::tokens($response->toArray(), $refreshToken);
+            if (null === $tokens) {
+                // The provider may have spent the old refresh token with this answer.
+                $this->logger->error('OIDC token refresh refused: the answer carries no access token', ['provider' => $provider]);
 
-            $this->logger->info('OIDC tokens refreshed successfully', [
-                'provider' => $provider,
-                'expires_in' => $data['expires_in'] ?? 'unknown',
-            ]);
+                return null;
+            }
+            $this->logger->info('OIDC tokens refreshed successfully', ['provider' => $provider, 'expires_in' => $tokens['expires_in']]);
 
-            return [
-                'access_token' => $data['access_token'],
-                'refresh_token' => $data['refresh_token'] ?? $refreshToken, // Some providers don't rotate
-                'expires_in' => $data['expires_in'] ?? 3600,
-                'token_type' => $data['token_type'] ?? 'Bearer',
-                // Keycloak returns a fresh id_token on the refresh_token grant.
-                // Surfacing it lets callers re-store the id_token cookie so the
-                // RP-Initiated Logout id_token_hint stays current instead of the
-                // stale login-time token living for the full cookie lifetime (#472).
-                // Null when the provider omits it — callers must not clobber the
-                // existing cookie in that case.
-                'id_token' => $data['id_token'] ?? null,
-            ];
+            return $tokens;
         } catch (OidcProviderUnavailableException $unavailable) {
             throw $unavailable;
         } catch (\UnexpectedValueException $refused) {
