@@ -80,15 +80,16 @@ From the environment, an email names an account only when:
 Otherwise the log says `Partner entry: an address names no usable account`
 with the slug, the field and the reason, and the partner stays without that
 distributor or manager until the account exists. The entry is applied again
-at every sign-in through the partner's own sign-in and by
-`app:partners:sync`, so nobody has to restart for it.
+when the named person opens the app, at every sign-in through the partner's
+own sign-in, when an administrator opens the list of partners, and by
+`app:partners:sync`. Nobody has to restart or run a command for it.
 
 ## How an account becomes a customer
 
 | Door    | When                                                                                             |
 | ------- | ------------------------------------------------------------------------------------------------ |
 | `oidc`  | The first sign-in through the partner's own sign-in. An account from before this release is linked at its next sign-in. |
-| `admin` | The environment names the account as a manager of the partner.                                   |
+| `admin` | The environment names the account as a manager of the partner, or an administrator links it (`PUT /api/v1/admin/partners/{id}/users`). |
 
 The rules, the same for every door:
 
@@ -101,7 +102,9 @@ The rules, the same for every door:
 - Erasing an account removes its link. Erasing a distributor's account moves
   its partners under the operator; the partners and their customers stay.
 - Every link, move, unlink and role change writes an audit row
-  (`partner.link`, `partner.move`, `partner.unlink`, `partner.update`).
+  (`partner.link`, `partner.move`, `partner.unlink`, `partner.update`), and
+  so does an administrator who adds, changes or removes a partner
+  (`partner.create`, `partner.update`, `partner.delete`).
 
 ## Managers
 
@@ -130,6 +133,42 @@ In Keycloak: create a realm role (for example `synaplan-partner-admin`),
 assign it to the partner's administrators, and leave the client's default
 "realm roles" mapper on so the role reaches the access token.
 
+## Who sees what
+
+Three audiences read the registry, each through routes of its own. All of
+them answer 404 while `FEATURE_IAM_PARTNERS_ENABLED` is off.
+
+| Who                | Route                                   | What it answers                                                                                  |
+| ------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Administrator      | `GET /api/v1/admin/partners`            | Every partner: distributor, sign-in, customers, active customers, managers, customers per door.  |
+| Administrator      | `POST`, `PATCH`, `DELETE` on a partner  | Adds, changes (name, status, affiliate reference, distributor by email) or removes a partner.    |
+| Administrator      | `GET`, `PUT`, `DELETE` `…/{id}/users`   | The partner's customers; links an account by email as customer or manager; takes one out.        |
+| Distributor        | `GET /api/v1/distributor/overview`      | Its own partners with customer and active-customer numbers and a total. No account, no address. |
+| A partner's manager | `GET /api/v1/partner/users`            | The customers of its own partner: address, name, status, door, role, joined, last active.        |
+
+What keeps them apart:
+
+- A distributor reads numbers only. No route gives it an account, an address
+  or an id, and it never reads a partner another account distributes.
+- A manager's partner comes from the manager's own link, never from the
+  request: no parameter reaches another partner. A manager reads and changes
+  nothing; it gets no account id.
+- Neither role is an administrator. The admin routes answer 403 to both.
+- The role is asked on every request, so taking it away ends the access
+  with the next request.
+- A partner the `PARTNERS` variable names is changed there: the admin routes
+  answer 409 `PARTNER_FROM_ENVIRONMENT`. A partner with customers is not
+  removed (409 `PARTNER_IN_USE`); pause it instead.
+- An account a partner's sign-in made is not moved or taken out
+  (409 `PARTNER_SET_BY_SIGN_IN`).
+
+The app learns which pages to show from `features.iamPartners` and
+`partnerRole` of `GET /api/v1/config/runtime`. That only decides the
+navigation; each route checks the role again.
+
+A customer counts as active for `CONFIG_IAM_PARTNERS_ACTIVE_DAYS` days after
+its last activity (30 by default).
+
 ## The command
 
 ```bash
@@ -140,10 +179,12 @@ It writes every partner the environment names and links every account a
 partner's sign-in made before the registry existed, then prints one row per
 partner with its customer count. Running it twice changes nothing.
 
-A partner with a sign-in of its own needs no command: it is written at the
-first sign-in through it. Run the command after a deploy that adds a
-partner without a sign-in, a distributor, or a manager by email (the chart
-can run it as a post-upgrade job).
+The command is optional. A partner with a sign-in of its own is written at
+the first sign-in through it, every partner of the environment is written
+when an administrator opens the list, and a distributor or a manager named
+by email gets the role when that person opens the app. Run the command
+after a deploy when the numbers should be complete before anyone opens a
+page (the chart can run it as a post-upgrade job).
 
 ## Kubernetes and Helm
 

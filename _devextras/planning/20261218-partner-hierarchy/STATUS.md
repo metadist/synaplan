@@ -11,8 +11,8 @@ Open: `BPARTNERSIGNINS` (H10) and `BGROUPS.BPARTNERID` (PH4).
 | Step | Class | State |
 | ---- | ----- | ----- |
 | PH1 | backend-only, schema | in review (`feat/partner-registry`) |
-| PH2 | ota-candidate | in work — admin API and the Sales partners page |
-| PH3 | ota-candidate | in work — distributor numbers and the partner's read-only customer page |
+| PH2 | ota-candidate | API in review (`feat/partner-apis`); the Sales partners page is in work |
+| PH3 | ota-candidate | API in review (`feat/partner-apis`); the distributor and manager pages are in work |
 | PH4 | ota-candidate, schema | not started — needs the sprint plan's step 3 and a schema go |
 | PH5 | backend-only | not started |
 | PH6 | ota-candidate | not started |
@@ -35,3 +35,19 @@ Open: `BPARTNERSIGNINS` (H10) and `BGROUPS.BPARTNERID` (PH4).
   No page reads it yet; PH2 and PH3 add them.
 - The admin page is named "Sales partners": "Partners" is the federation
   page.
+
+2026-12-19: PH2 and PH3, the API. One pull request holds the routes of all
+three audiences, the pages follow in a second one:
+
+- `/api/v1/admin/partners` (list, add, change, remove, customers, link by
+  email, take out), `GET /api/v1/distributor/overview` and
+  `GET /api/v1/partner/users`.
+- The admin routes ask for the administrator role before the switch, so an
+  account without the role gets 403 whether the registry is on or off.
+- `PartnerRoles` answers what an account is. It applies the `PARTNERS`
+  entries that name the account's address first, so a distributor or a
+  manager named by email needs no command.
+- The runtime config carries `features.iamPartners` and `partnerRole`
+  (`distributor`, `manager`) for the navigation.
+- A missing partner answers 404 `PARTNER_NOT_FOUND`.
+

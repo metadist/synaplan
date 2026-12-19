@@ -40,6 +40,12 @@ final readonly class PartnerCustomers
         return $this->links->of($userId);
     }
 
+    /** How many accounts are the partner's customers, closed ones included. */
+    public function countOf(Partner $partner): int
+    {
+        return $this->links->countOf((int) $partner->getId());
+    }
+
     /**
      * Links the account through a door when it has no partner yet.
      *

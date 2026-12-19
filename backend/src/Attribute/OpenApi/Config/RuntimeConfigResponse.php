@@ -99,6 +99,7 @@ final class RuntimeConfigResponse extends OA\Response
                     new OA\Property(property: 'iamSharing', type: 'boolean', example: false, description: 'When true, owners can share a knowledge folder, chat, AI assistant, saved task or chat widget with a user, a group or everyone. Requires iamGroups. On by default; pin with FEATURE_IAM_SHARING_ENABLED.'),
                     new OA\Property(property: 'iamImpersonationDisabled', type: 'boolean', example: false, description: 'When true, administrators cannot start an impersonation session (IAM.ADMIN_IMPERSONATION=disabled).'),
                     new OA\Property(property: 'iamPolicies', type: 'boolean', example: false, description: 'When true, Users shows Policies and group defaults / allowed models apply. Requires iamGroups. On by default; pin with FEATURE_IAM_GROUP_POLICIES_ENABLED.'),
+                    new OA\Property(property: 'iamPartners', type: 'boolean', example: false, description: 'When true, the partner registry is on: Admin shows Sales partners, and a distributor and a partner\'s manager get their own page (see partnerRole). Off by default; switch on with FEATURE_IAM_PARTNERS_ENABLED.'),
                     new OA\Property(property: 'officeConvertEnabled', type: 'boolean', example: false, description: 'When true, Collabora CODE convert-to is configured (OFFICE_CONVERT_URL). Office thumbnails, PDF export, inline preview and combine stay off while this is false.'),
                     new OA\Property(property: 'officeEditorEnabled', type: 'boolean', example: false, description: 'When true, the office editor is configured (OFFICE_PUBLIC_URL and OFFICE_WOPI_URL). Open in editor stays off while this is false. Conversion does not require it.'),
                     new OA\Property(property: 'computeEnabled', type: 'boolean', example: false, description: 'When true, file work is on (sidecar URL + token and COMPUTE.ENABLED). The API-key create form then offers the compute:run grant.'),
@@ -482,6 +483,26 @@ final class RuntimeConfigResponse extends OA\Response
                         description: 'True only on a fresh dev/test install whose seeded admin@synaplan.com password is still the fixture default. The login page may then show that account. Always false in production.'
                     ),
                 ]
+            ),
+            new OA\Property(
+                property: 'partnerRole',
+                type: 'object',
+                description: 'What the signed-in account is in the partner hierarchy besides a customer. Both are empty for anonymous clients and while features.iamPartners is false. It decides what the navigation shows; each route checks the role again.',
+                required: ['distributor', 'manager'],
+                properties: [
+                    new OA\Property(property: 'distributor', type: 'boolean', example: false, description: 'True when at least one partner was added under this account: it may read GET /api/v1/distributor/overview.'),
+                    new OA\Property(
+                        property: 'manager',
+                        type: 'object',
+                        nullable: true,
+                        description: 'The partner whose customers this account may read through GET /api/v1/partner/users, or null.',
+                        required: ['slug', 'name'],
+                        properties: [
+                            new OA\Property(property: 'slug', type: 'string', example: 'northwind'),
+                            new OA\Property(property: 'name', type: 'string', example: 'Northwind Schools'),
+                        ],
+                    ),
+                ],
             ),
             new OA\Property(
                 property: 'modules',
