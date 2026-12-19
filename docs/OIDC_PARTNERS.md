@@ -239,7 +239,9 @@ refuses a new one.
 - Each secret lives in its own variable only. No log line holds it.
 - `issuer` is `https` outside `dev` and `test`.
 - At sign-in and at every refresh, a JWT access token is checked against
-  the partner's keys, its issuer, the expiry and the audience.
+  the partner's keys, its issuer, the expiry and the audience. A partner's
+  token without a numeric `exp` is refused, so a copied token stops
+  working. The main provider keeps accepting one without, as before.
 - A sign-in attempt belongs to the partner and the browser that started it,
   is spent once, and expires after 10 minutes. One partner's attempt is
   refused at another partner's callback.
@@ -297,9 +299,9 @@ settings under its own names.
 4. Valid redirect URI `{APP_URL}/api/v1/auth/partner/<slug>/callback`,
    exactly this one, without a wildcard. Valid post-logout redirect URI
    `{FRONTEND_URL}/logged-out`.
-5. JWT access tokens (Keycloak's default). An opaque access token is
-   refused at sign-in: the session is checked against the partner's keys at
-   every refresh.
+5. JWT access tokens with an expiry (`exp`), as Keycloak issues them. An
+   opaque access token, or one without `exp`, is refused at sign-in: the
+   session is checked against the partner's keys at every refresh.
 6. An audience mapper, so the access token's `aud` contains the client id
    (Keycloak: a mapper of type "Audience" with the client as included
    client audience, added to the access token). Or set `audience` to the
@@ -377,6 +379,7 @@ env:
 | `OIDC callback refused: the authorization response names another issuer`                   | The answer came from another issuer than the partner's, or without the `iss` the partner's document promises. Check that the login link and the partner's discovery document belong to the same issuer, and that no other provider redirects to this callback.                                                                      |
 | `OIDC partner sign-in refused: the access token is not a JWT`                              | The partner's client hands out opaque access tokens. Switch it to JWT access tokens.                                                                                                                                                                                                                                                |
 | `JWT audience mismatch` or `JWT missing aud claim`                                         | The token's `aud` lacks the client id. Add the audience mapper at the partner, or set `audience`.                                                                                                                                                                                                                                   |
+| `JWT refused: it carries no numeric expiration (exp)`                                      | The partner's access token has no `exp`, or not as a number. Give the partner's access tokens a lifetime.                                                                                                                                                                                                                           |
 | The callback page says the sign-in could not be finished here (`error_code=login_restart`) | The attempt was started in another browser, expired, or was already used. Start again from the login link in the same browser.                                                                                                                                                                                                      |
 | The callback page refuses with `error_code=oidc_not_authorized`                            | The log names the rule: `Partner sign-in refused: the email belongs to another account`, `the partner creates no accounts`, `sign-up is paused`, or `the subject is linked to an account the partner does not manage`.                                                                                                              |
 | `error_code=oidc_partner_unavailable`                                                      | The slug is unknown, the partner is turned off, or its entry was refused or skipped. Look for `OIDC partner entry refused` or `OIDC partner skipped` in the log.                                                                                                                                                                    |

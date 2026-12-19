@@ -313,6 +313,7 @@ final class OidcTokenService
                 expectedIssuer: $discovery['issuer'],
                 expectedAudience: $oidc->client->audience,
                 requestOptions: fn (): array => $this->discovery->requestOptions($oidc, $discovery['jwks_uri']),
+                requireExpiry: !$oidc->isMain(),
             );
 
             if (!$claims) {
@@ -418,6 +419,7 @@ final class OidcTokenService
                 expectedIssuer: $discovery['issuer'],
                 expectedAudience: $expectedAudience,
                 requestOptions: fn (): array => $this->discovery->requestOptions($oidc, $discovery['jwks_uri']),
+                requireExpiry: !$oidc->isMain(),
             );
 
             if (!$claims) {

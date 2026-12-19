@@ -6,6 +6,8 @@ namespace App\Tests\Service;
 
 use App\Service\Auth\JwtValidator;
 use App\Service\Auth\OidcProviderUnavailableException;
+use Firebase\JWT\JWT;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Constraint\IsType;
 use PHPUnit\Framework\NativeType;
 use PHPUnit\Framework\TestCase;
@@ -225,6 +227,56 @@ class JwtValidatorTest extends TestCase
         $refused = static fn (): array => throw new \UnexpectedValueException('The partner\'s address no longer reaches a public host.');
 
         self::assertNull($validator->validateToken(self::unsignedJwt(), 'https://keys.example.test/certs', 'https://issuer.example.test', null, $refused));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, bool, bool}> the expiry claims, whether the
+     *                                                                   caller requires an expiry, and
+     *                                                                   whether the token is accepted
+     */
+    public static function expiries(): iterable
+    {
+        yield 'a partner token without exp' => [[], true, false];
+        yield 'a partner token whose exp is a string' => [['exp' => '4102444800'], true, false];
+        yield 'a partner token whose exp is null' => [['exp' => null], true, false];
+        yield 'a partner token that has expired' => [['exp' => time() - 60], true, false];
+        yield 'a partner token that expires later' => [['exp' => time() + 300], true, true];
+        yield 'a main-provider token without exp, as before' => [[], false, true];
+        yield 'a main-provider token that has expired' => [['exp' => time() - 60], false, false];
+    }
+
+    /**
+     * A sign-in partner's token must expire, so a copy of it stops working.
+     * The main provider's tokens are accepted without one, as before.
+     *
+     * @param array<string, mixed> $expiry
+     */
+    #[DataProvider('expiries')]
+    public function testOnlyACallerThatRequiresAnExpiryRefusesATokenWithoutOne(array $expiry, bool $requireExpiry, bool $accepted): void
+    {
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        self::assertNotFalse($key);
+        self::assertTrue(openssl_pkey_export($key, $privateKey));
+        $rsa = openssl_pkey_get_details($key)['rsa'] ?? [];
+        $encode = static fn (string $raw): string => rtrim(strtr(base64_encode($raw), '+/', '-_'), '=');
+        $jwks = (string) json_encode(['keys' => [[
+            'kty' => 'RSA',
+            'use' => 'sig',
+            'alg' => 'RS256',
+            'kid' => 'partner-key',
+            'n' => $encode($rsa['n']),
+            'e' => $encode($rsa['e']),
+        ]]]);
+        $token = JWT::encode($expiry + [
+            'iss' => 'https://issuer.example.test',
+            'aud' => 'synaplan',
+            'sub' => 'partner-subject',
+        ], $privateKey, 'RS256', 'partner-key');
+        $validator = new JwtValidator(new MockHttpClient(new MockResponse($jwks)), new ArrayAdapter(), new NullLogger());
+
+        $claims = $validator->validateToken($token, 'https://keys.example.test/certs', 'https://issuer.example.test', 'synaplan', requireExpiry: $requireExpiry);
+
+        self::assertSame($accepted, null !== $claims);
     }
 
     /** A token in JWS form; its signature never verifies. */

@@ -60,13 +60,17 @@ final readonly class JwtValidator
      *                                                                download (a sign-in partner's: no redirects,
      *                                                                a pinned address), asked for only when the
      *                                                                keys are not cached
+     * @param bool                                    $requireExpiry  refuse a token without a numeric `exp`: a
+     *                                                                sign-in partner's token must expire, so a
+     *                                                                copy of it stops working (the main provider
+     *                                                                keeps accepting one without, as before)
      *
      * @return array<string, mixed>|null Token claims if valid, null otherwise
      *
      * @throws OidcProviderUnavailableException when the keys are not cached and the provider gives
      *                                          no answer: that says nothing about the token
      */
-    public function validateToken(string $token, string $jwksUri, string $expectedIssuer, ?string $expectedAudience = null, ?\Closure $requestOptions = null): ?array
+    public function validateToken(string $token, string $jwksUri, string $expectedIssuer, ?string $expectedAudience = null, ?\Closure $requestOptions = null, bool $requireExpiry = false): ?array
     {
         try {
             // 1. Parse JWT
@@ -96,7 +100,7 @@ final readonly class JwtValidator
             }
 
             // 5. Validate claims
-            if (!$this->validateClaims($claims, $expectedIssuer, $expectedAudience)) {
+            if (!$this->validateClaims($claims, $expectedIssuer, $expectedAudience, $requireExpiry)) {
                 return null;
             }
 
@@ -162,9 +166,19 @@ final readonly class JwtValidator
      *
      * @param array<string, mixed> $claims
      */
-    private function validateClaims(array $claims, string $expectedIssuer, ?string $expectedAudience): bool
+    private function validateClaims(array $claims, string $expectedIssuer, ?string $expectedAudience, bool $requireExpiry = false): bool
     {
         $now = time();
+
+        // RFC 7519 section 2: a NumericDate is a JSON number.
+        $expiry = $claims['exp'] ?? null;
+        if ($requireExpiry && !is_int($expiry) && !is_float($expiry)) {
+            $this->logger->warning('JWT refused: it carries no numeric expiration (exp)', [
+                'expected_issuer' => $expectedIssuer,
+            ]);
+
+            return false;
+        }
 
         // Check expiration (exp)
         if (isset($claims['exp']) && $claims['exp'] < $now) {

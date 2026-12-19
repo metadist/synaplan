@@ -41,6 +41,9 @@ final class OidcProviderTokensTest extends TestCase
     /** @var list<array{jwksUri: string, expectedIssuer: string, expectedAudience: string|null}> */
     private array $validated = [];
 
+    /** @var list<bool> whether each validation required the token to carry an expiry */
+    private array $expiryRequired = [];
+
     /** @var list<array<string, mixed>> the HTTP options of each key download */
     private array $keyOptions = [];
 
@@ -80,6 +83,18 @@ final class OidcProviderTokensTest extends TestCase
             ['jwksUri' => self::MAIN.'/certs', 'expectedIssuer' => self::MAIN, 'expectedAudience' => 'test-client-id'],
             ['jwksUri' => self::ACME.'/certs', 'expectedIssuer' => self::ACME, 'expectedAudience' => 'synaplan'],
         ], $this->validated);
+    }
+
+    public function testOnlyAPartnersTokenMustCarryAnExpiryAtSignInAndOnEveryRequest(): void
+    {
+        $service = $this->service();
+
+        $service->validateOidcToken('a.b.c', 'keycloak');
+        $service->validateOidcToken('a.b.c', 'partner/acme');
+        $service->resolveLoginClaims('a.b.c', 'keycloak');
+        $service->resolveLoginClaims('a.b.c', 'partner/acme');
+
+        self::assertSame([false, true, false, true], $this->expiryRequired);
     }
 
     public function testAPartnersKeysAreReadWithoutRedirectsAndTheMainProvidersAsBefore(): void
@@ -320,6 +335,7 @@ final class OidcProviderTokensTest extends TestCase
     {
         $this->sent = [];
         $this->validated = [];
+        $this->expiryRequired = [];
         $this->keyOptions = [];
         $this->dns = [self::CDN => ['93.184.215.14'], 'tokens.internal.example' => ['10.20.0.7']];
 
@@ -353,8 +369,9 @@ final class OidcProviderTokensTest extends TestCase
         });
 
         $validator = $this->createStub(JwtValidator::class);
-        $validator->method('validateToken')->willReturnCallback(function (string $token, string $jwksUri, string $expectedIssuer, ?string $expectedAudience = null, ?\Closure $requestOptions = null) use ($keysDown): ?array {
+        $validator->method('validateToken')->willReturnCallback(function (string $token, string $jwksUri, string $expectedIssuer, ?string $expectedAudience = null, ?\Closure $requestOptions = null, bool $requireExpiry = false) use ($keysDown): ?array {
             $this->validated[] = ['jwksUri' => $jwksUri, 'expectedIssuer' => $expectedIssuer, 'expectedAudience' => $expectedAudience];
+            $this->expiryRequired[] = $requireExpiry;
             $this->keyOptions[] = null === $requestOptions ? [] : $requestOptions();
             if ($keysDown) {
                 throw new OidcProviderUnavailableException('The signing keys could not be fetched.');
