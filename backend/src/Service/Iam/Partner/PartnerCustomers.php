@@ -122,37 +122,56 @@ final readonly class PartnerCustomers
             throw new PartnerRefusedException(PartnerRefusal::Paused);
         }
 
-        $this->links->atomically(function () use ($userId, $partner, $link, $actorId, $ip): void {
-            $this->links->move($userId, (int) $partner->getId());
+        $moved = $this->links->atomically(function () use ($userId, $partner, $link, $actorId, $ip): bool {
+            if (!$this->links->move($userId, $link, (int) $partner->getId())) {
+                return false;
+            }
             $this->audit->append($actorId, 'partner.move', self::AUDIT_RESOURCE, (string) $partner->getId(), [
                 'user_id' => $userId,
                 'partner' => $partner->getSlug(),
                 'from_partner_id' => $link['partnerId'],
             ], $ip);
+
+            return true;
         });
+        if (!$moved) {
+            // Another request moved or removed the link since it was read:
+            // decide again on what is there.
+            $this->assign($user, $partner, $actorId, $ip);
+        }
     }
 
     /**
-     * An administrator takes the account out of its partner.
+     * An administrator takes the account out of its partner. Only the link
+     * that was read is removed: an account another request moved in between
+     * keeps its new partner.
+     *
+     * @param Partner|null $of the partner the account is taken out of; null for whichever it has
+     *
+     * @return bool true when this call removed the link
      *
      * @throws PartnerRefusedException when the account signs in through its partner
      */
-    public function unlink(User $user, int $actorId, string $ip = ''): void
+    public function unlink(User $user, int $actorId, string $ip = '', ?Partner $of = null): bool
     {
         $userId = (int) $user->getId();
         $link = $this->links->of($userId);
-        if (null === $link) {
-            return;
+        if (null === $link || (null !== $of && $link['partnerId'] !== (int) $of->getId())) {
+            return false;
         }
         if (null !== $user->getOidcPartner() || PartnerCustomer::VIA_OIDC === $link['via']) {
             throw new PartnerRefusedException(PartnerRefusal::SetBySignIn);
         }
 
-        $this->links->atomically(function () use ($userId, $link, $actorId, $ip): void {
-            $this->links->delete($userId);
+        return $this->links->atomically(function () use ($userId, $link, $actorId, $ip): bool {
+            if (!$this->links->deleteOf($userId, $link)) {
+                return false;
+            }
             $this->audit->append($actorId, 'partner.unlink', self::AUDIT_RESOURCE, (string) $link['partnerId'], [
                 'user_id' => $userId,
             ], $ip);
+
+            return true;
         });
     }
 

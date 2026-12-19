@@ -138,6 +138,34 @@ final class PartnerRegistryTest extends KernelTestCase
         self::assertNull($fixture->customers->of((int) $user->getId()));
     }
 
+    public function testAMoveOrAnUnlinkTouchesOnlyTheLinkThatWasRead(): void
+    {
+        $fixture = $this->fixture();
+        $first = $this->partners()->findOrCreate($this->slug('first'), 'First');
+        $second = $this->partners()->findOrCreate($this->slug('second'), 'Second');
+        $third = $this->partners()->findOrCreate($this->slug('third'), 'Third');
+        $user = $fixture->account($this->mail('moved'));
+        $userId = (int) $user->getId();
+        $fixture->customers->assign($user, $first, 1);
+        $read = $this->linkOf($fixture, $user);
+
+        // Another request moves the account before this one writes.
+        $fixture->customers->assign($user, $second, 1);
+        $unlinks = $this->audited('partner.unlink');
+
+        self::assertFalse($this->links()->move($userId, $read, (int) $third->getId()));
+        self::assertFalse($this->links()->deleteOf($userId, $read));
+        self::assertFalse($fixture->customers->unlink($user, 1, '', $first), 'The account is not the first partner\'s any more.');
+        self::assertSame((int) $second->getId(), $this->linkOf($fixture, $user)['partnerId'], 'The link the other request wrote stands.');
+        self::assertSame($unlinks, $this->audited('partner.unlink'), 'Nothing was removed, so nothing is told.');
+
+        self::assertTrue($fixture->customers->unlink($user, 1, '', $second));
+        self::assertNull($fixture->customers->of($userId));
+        self::assertSame($unlinks + 1, $this->audited('partner.unlink'));
+        self::assertFalse($fixture->customers->unlink($user, 1), 'An account without a partner is taken out of none.');
+        self::assertSame($unlinks + 1, $this->audited('partner.unlink'));
+    }
+
     public function testAPausedPartnerTakesNoNewCustomerAndKeepsItsOwn(): void
     {
         $open = $this->fixture([], $this->acme());
@@ -616,6 +644,11 @@ final class PartnerRegistryTest extends KernelTestCase
     private function slug(string $label): string
     {
         return substr($label, 0, 16).'-'.bin2hex(random_bytes(4));
+    }
+
+    private function audited(string $action): int
+    {
+        return (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM BAUDITLOG WHERE BACTION = :action', ['action' => $action]);
     }
 
     private function rows(string $table): int
