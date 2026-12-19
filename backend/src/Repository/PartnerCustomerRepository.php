@@ -72,11 +72,29 @@ class PartnerCustomerRepository extends ServiceEntityRepository
         return true;
     }
 
-    public function setRole(int $userId, string $role, ?string $roleVia): void
+    /**
+     * Changes the role of a link that is still what the caller read: the
+     * same partner, role and source. A link that another request changed
+     * in between is left alone, so one source never overwrites what
+     * another source gave meanwhile.
+     *
+     * @param array{partnerId: int, role: string, roleVia: string|null} $read the link as the caller read it
+     *
+     * @return bool true when this call changed the role
+     */
+    public function setRole(int $userId, array $read, string $role, ?string $roleVia): bool
     {
-        $this->getEntityManager()->getConnection()->executeStatement(
-            'UPDATE BPARTNERCUSTOMERS SET BROLE = :role, BROLEVIA = :roleVia WHERE BUSERID = :userId',
-            ['role' => $role, 'roleVia' => $roleVia, 'userId' => $userId],
+        return 1 === (int) $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE BPARTNERCUSTOMERS SET BROLE = :role, BROLEVIA = :roleVia
+             WHERE BUSERID = :userId AND BPARTNERID = :partnerId AND BROLE = :wasRole AND BROLEVIA <=> :wasRoleVia',
+            [
+                'role' => $role,
+                'roleVia' => $roleVia,
+                'userId' => $userId,
+                'partnerId' => $read['partnerId'],
+                'wasRole' => $read['role'],
+                'wasRoleVia' => $read['roleVia'],
+            ],
         );
     }
 
@@ -192,6 +210,25 @@ class PartnerCustomerRepository extends ServiceEntityRepository
         );
 
         return array_map('intval', $ids);
+    }
+
+    /**
+     * Every manager a given source made, in one query.
+     *
+     * @return array<int, list<int>> account ids by partner id
+     */
+    public function managersBySource(string $roleVia): array
+    {
+        $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
+            'SELECT BPARTNERID AS partner, BUSERID AS user FROM BPARTNERCUSTOMERS WHERE BROLE = :role AND BROLEVIA = :roleVia ORDER BY BPARTNERID ASC, BUSERID ASC',
+            ['role' => PartnerCustomer::ROLE_MANAGER, 'roleVia' => $roleVia],
+        );
+        $managers = [];
+        foreach ($rows as $row) {
+            $managers[(int) $row['partner']][] = (int) $row['user'];
+        }
+
+        return $managers;
     }
 
     /**

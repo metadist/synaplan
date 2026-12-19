@@ -47,7 +47,7 @@ final readonly class PartnerCustomers
      *
      * @return bool true when this call wrote the link
      *
-     * @throws PartnerRefusedException when the account's sign-in belongs to another partner, or the partner is paused
+     * @throws PartnerRefusedException when the account's sign-in belongs to another partner, or the partner is paused and the account has no partner yet
      */
     public function link(User $user, Partner $partner, string $via, int $actorId = 0, string $ip = ''): bool
     {
@@ -63,6 +63,11 @@ final readonly class PartnerCustomers
         } elseif (PartnerCustomer::VIA_OIDC === $via) {
             throw new \LogicException('Only an account of a partner sign-in is linked through it.');
         } elseif ($partner->isPaused()) {
+            if (null !== $this->links->of($userId)) {
+                // A paused partner takes no new customer and keeps its own:
+                // an account that has a partner is not a new one.
+                return false;
+            }
             throw new PartnerRefusedException(PartnerRefusal::Paused);
         }
 
@@ -162,7 +167,11 @@ final readonly class PartnerCustomers
             return false;
         }
 
-        $this->links->setRole($userId, $manager ? PartnerCustomer::ROLE_MANAGER : PartnerCustomer::ROLE_CUSTOMER, $manager ? $source : null);
+        if (!$this->links->setRole($userId, $link, $manager ? PartnerCustomer::ROLE_MANAGER : PartnerCustomer::ROLE_CUSTOMER, $manager ? $source : null)) {
+            // Another request changed the link since it was read. What it
+            // wrote stands; this source decides again at its next turn.
+            return false;
+        }
         $this->audit->record($actorId, 'partner.update', self::AUDIT_RESOURCE, (string) $partner->getId(), [
             'user_id' => $userId,
             'partner' => $partner->getSlug(),

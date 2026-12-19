@@ -97,7 +97,8 @@ The rules, the same for every door:
 - An account a partner's sign-in made belongs to that partner for as long as
   it exists. No door links it to another partner, and nobody moves or unlinks
   it.
-- A paused partner takes no new customer.
+- A paused partner takes no new customer and keeps its own. Its customers
+  keep signing in, and its managers keep the role.
 - Erasing an account removes its link. Erasing a distributor's account moves
   its partners under the operator; the partners and their customers stay.
 - Every link, move, unlink and role change writes an audit row
@@ -116,7 +117,8 @@ one from the environment:
    `OIDC_PARTNER_ISSUERS` entry. A person whose access token carries that
    role is a manager; a person whose token no longer carries it is not. The
    token is read at every sign-in and at every token refresh, so taking the
-   role away at the partner ends it here with the next token (minutes, with
+   role away at the partner, or taking `managerRole` out of the entry, ends
+   it here with the next token (minutes, with
    Keycloak's defaults). The role is looked for in `realm_access.roles`,
    `resource_access.<clientId>.roles` and `roles`; `managerClaim` names
    another place.
@@ -138,7 +140,9 @@ docker compose exec backend php bin/console app:partners:sync
 
 It writes every partner the environment names and links every account a
 partner's sign-in made before the registry existed, then prints one row per
-partner with its customer count. Running it twice changes nothing.
+partner with its customer count. It also takes back the manager roles of a
+claim when the partner's sign-in names no `managerRole` any more, or the
+partner has no sign-in any more. Running it twice changes nothing.
 
 A partner with a sign-in of its own needs no command: it is written at the
 first sign-in through it. Run the command after a deploy that adds a

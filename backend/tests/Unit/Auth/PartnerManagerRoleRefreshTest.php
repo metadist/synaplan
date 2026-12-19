@@ -70,6 +70,24 @@ final class PartnerManagerRoleRefreshTest extends TestCase
         self::assertSame($account, $this->service($door, $account)->getUserFromOidcToken('a.b.c', 'partner/acme'));
     }
 
+    public function testUserinfoAddsThePersonsProfileAndNeverARoleOrAGroup(): void
+    {
+        // The access token names no address and no user name, so the
+        // sign-in asks userinfo. Only who the person is comes from there:
+        // a refresh validates the access token alone, and a role it never
+        // carried would end at the first refresh.
+        $claims = $this->service($this->createStub(PartnerSignInDoor::class), $this->account())->resolveLoginClaims('a.b.c', 'partner/acme');
+
+        self::assertIsArray($claims);
+        self::assertSame('ada@acme.example', $claims['email']);
+        self::assertTrue($claims['email_verified']);
+        self::assertSame('ada', $claims['preferred_username']);
+        self::assertSame(self::CLAIMS['realm_access'], $claims['realm_access'], 'The token\'s own roles stay.');
+        self::assertSame(self::CLAIMS['sub'], $claims['sub'], 'Userinfo never replaces a claim of the token.');
+        self::assertArrayNotHasKey('roles', $claims);
+        self::assertArrayNotHasKey('groups', $claims);
+    }
+
     private function account(): User
     {
         $user = new User();
@@ -86,12 +104,23 @@ final class PartnerManagerRoleRefreshTest extends TestCase
     {
         $http = new MockHttpClient(static function (string $method, string $url): MockResponse {
             $issuer = str_starts_with($url, self::ACME) ? self::ACME : self::MAIN;
+            if (str_ends_with($url, '/userinfo')) {
+                return new MockResponse((string) json_encode([
+                    'sub' => 'another-sub',
+                    'email' => 'ada@acme.example',
+                    'email_verified' => true,
+                    'preferred_username' => 'ada',
+                    'roles' => ['synaplan-partner-admin'],
+                    'groups' => ['staff'],
+                ]));
+            }
 
             return new MockResponse((string) json_encode([
                 'issuer' => $issuer,
                 'authorization_endpoint' => $issuer.'/auth',
                 'token_endpoint' => $issuer.'/token',
                 'jwks_uri' => $issuer.'/certs',
+                'userinfo_endpoint' => $issuer.'/userinfo',
             ]));
         });
         $validator = $this->createStub(JwtValidator::class);
