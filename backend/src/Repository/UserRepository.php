@@ -390,15 +390,17 @@ class UserRepository extends ServiceEntityRepository
      * The accounts whose last sign-in through the install's own OIDC provider
      * stored this address (`oidc_email`) or user name (`oidc_username`),
      * compared without case. At most two are read: one is the account, two
-     * mean the name does not say whose it is.
+     * mean the name does not say whose it is. Only a stored text counts: a
+     * sign-in without a user name stores JSON null, which reads as the text
+     * "null" once unquoted and would take one of the two places.
      *
      * @return list<User>
      */
     public function findByOidcSignInName(string $key, string $name): array
     {
         $sql = match ($key) {
-            'oidc_email' => "SELECT BID FROM BUSER WHERE LOWER(JSON_UNQUOTE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_email'))) = :value ORDER BY BID ASC LIMIT 2",
-            'oidc_username' => "SELECT BID FROM BUSER WHERE LOWER(JSON_UNQUOTE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_username'))) = :value ORDER BY BID ASC LIMIT 2",
+            'oidc_email' => "SELECT BID FROM BUSER WHERE JSON_TYPE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_email')) = 'STRING' AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_email'))) = :value ORDER BY BID ASC LIMIT 2",
+            'oidc_username' => "SELECT BID FROM BUSER WHERE JSON_TYPE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_username')) = 'STRING' AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_username'))) = :value ORDER BY BID ASC LIMIT 2",
             default => null,
         };
         if (null === $sql || '' === $name) {
