@@ -21,6 +21,7 @@ use App\Service\Iam\Erasure\UserErasure;
 use App\Service\Iam\Partner\PartnerCustomers;
 use App\Service\Iam\Partner\PartnerRefusal;
 use App\Service\Iam\Partner\PartnerRefusedException;
+use App\Service\Iam\Partner\PartnerRegistry;
 use App\Service\Iam\Partner\PartnerSignInDoor;
 use App\Tests\Support\PartnerRegistryFixture;
 use Doctrine\ORM\EntityManagerInterface;
@@ -485,6 +486,21 @@ final class PartnerRegistryTest extends KernelTestCase
 
         // With the registry back, the next sign-in ends the role and goes on.
         self::assertSame((int) $user->getId(), (int) $fixture->accounts()->signIn($signIn, $claims)->getId());
+        self::assertSame([PartnerCustomer::ROLE_CUSTOMER, null], $this->role($fixture, (int) $user->getId()));
+    }
+
+    public function testAFailureBeforeTheRoleIsReadStillEndsARoleTheTokenLacks(): void
+    {
+        $signIn = $this->acme(managerRole: self::MANAGER_ROLE);
+        $fixture = $this->fixture([], $signIn);
+        $claims = $this->claims('boss');
+        $user = $fixture->accounts()->signIn($signIn, $claims + ['realm_access' => ['roles' => [self::MANAGER_ROLE]]]);
+        // Another part of the registry fails at this sign-in; the link itself can be written.
+        $registry = $this->createStub(PartnerRegistry::class);
+        $registry->method('forSignIn')->willThrowException(new \RuntimeException('The partner cannot be read.'));
+        $door = new PartnerSignInDoor($registry, $fixture->customers, new OidcClaimResolver(), new NullLogger());
+
+        self::assertTrue($door->entered($signIn, $user, $claims), 'The sign-in goes on: the role could be ended.');
         self::assertSame([PartnerCustomer::ROLE_CUSTOMER, null], $this->role($fixture, (int) $user->getId()));
     }
 

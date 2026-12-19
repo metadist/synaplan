@@ -319,13 +319,15 @@ final readonly class PartnerCustomers
      * partner took away does not stay because the audit log is away. The
      * caller logs it.
      *
+     * @param Partner|null $partner the partner the role is of; null for whichever the account has
+     *
      * @return bool true when this call ended the role
      */
-    public function endClaimRole(int $userId, Partner $partner): bool
+    public function endClaimRole(int $userId, ?Partner $partner = null): bool
     {
         $link = $this->links->of($userId);
         if (null === $link
-            || $link['partnerId'] !== (int) $partner->getId()
+            || (null !== $partner && $link['partnerId'] !== (int) $partner->getId())
             || PartnerCustomer::ROLE_MANAGER !== $link['role']
             || PartnerCustomer::ROLE_VIA_CLAIM !== $link['roleVia']
         ) {

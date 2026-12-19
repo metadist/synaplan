@@ -117,8 +117,10 @@ final readonly class PartnerSignInDoor
     }
 
     /**
-     * After a failed write: whether the account is still stored as a
-     * manager by a claim that this token does not carry.
+     * After a failure: whether the account stays a manager by a claim that
+     * this token does not carry. The role's end is tried once more on its
+     * own, so only a role that really cannot be ended refuses a session,
+     * and not another part of the registry that failed before it.
      *
      * @param array<string, mixed> $claims
      */
@@ -133,8 +135,18 @@ final readonly class PartnerSignInDoor
             // Where the registry cannot be read, no role is answered from it either.
             return false;
         }
+        if (null === $link || PartnerCustomer::ROLE_MANAGER !== $link['role'] || PartnerCustomer::ROLE_VIA_CLAIM !== $link['roleVia']) {
+            return false;
+        }
+        try {
+            if ($this->customers->endClaimRole($userId)) {
+                $this->logger->error('Partner manager role ended without its audit row', ['provider' => $signIn->key, 'user_id' => $userId]);
+            }
 
-        return null !== $link && PartnerCustomer::ROLE_MANAGER === $link['role'] && PartnerCustomer::ROLE_VIA_CLAIM === $link['roleVia'];
+            return false;
+        } catch (\Throwable) {
+            return true;
+        }
     }
 
     /**
