@@ -131,15 +131,48 @@ class PartnerCustomerRepository extends ServiceEntityRepository
         );
     }
 
-    /** An administrator moves the account: it arrives as a plain customer. */
-    public function move(int $userId, int $partnerId): void
+    /**
+     * An administrator moves the account: it arrives as a plain customer.
+     * Only the link the caller read is moved. A link that another request
+     * moved or removed in between is left alone.
+     *
+     * @param array{partnerId: int, via: string} $read the link as the caller read it
+     *
+     * @return bool true when this call moved the link
+     */
+    public function move(int $userId, array $read, int $partnerId): bool
     {
-        $this->getEntityManager()->getConnection()->executeStatement(
-            'UPDATE BPARTNERCUSTOMERS SET BPARTNERID = :partnerId, BVIA = :via, BROLE = :role, BROLEVIA = NULL WHERE BUSERID = :userId',
-            ['partnerId' => $partnerId, 'via' => PartnerCustomer::VIA_ADMIN, 'role' => PartnerCustomer::ROLE_CUSTOMER, 'userId' => $userId],
+        return 1 === (int) $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE BPARTNERCUSTOMERS SET BPARTNERID = :partnerId, BVIA = :via, BROLE = :role, BROLEVIA = NULL
+             WHERE BUSERID = :userId AND BPARTNERID = :wasPartnerId AND BVIA = :wasVia',
+            [
+                'partnerId' => $partnerId,
+                'via' => PartnerCustomer::VIA_ADMIN,
+                'role' => PartnerCustomer::ROLE_CUSTOMER,
+                'userId' => $userId,
+                'wasPartnerId' => $read['partnerId'],
+                'wasVia' => $read['via'],
+            ],
         );
     }
 
+    /**
+     * Removes the link the caller read, and no other: an account that
+     * another request moved in between keeps its new partner.
+     *
+     * @param array{partnerId: int, via: string} $read the link as the caller read it
+     *
+     * @return bool true when this call removed the link
+     */
+    public function deleteOf(int $userId, array $read): bool
+    {
+        return 1 === (int) $this->getEntityManager()->getConnection()->executeStatement(
+            'DELETE FROM BPARTNERCUSTOMERS WHERE BUSERID = :userId AND BPARTNERID = :wasPartnerId AND BVIA = :wasVia',
+            ['userId' => $userId, 'wasPartnerId' => $read['partnerId'], 'wasVia' => $read['via']],
+        );
+    }
+
+    /** Removes whatever link the account has: an erased account keeps none. */
     public function delete(int $userId): int
     {
         return (int) $this->getEntityManager()->getConnection()->executeStatement(
