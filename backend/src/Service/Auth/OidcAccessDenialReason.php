@@ -22,4 +22,6 @@ enum OidcAccessDenialReason: string
     /** A new account through a sign-in partner while the operator paused sign-up. */
     case SignupPaused = 'signup_paused';
     case SubjectCollision = 'subject_collision';
+    /** A partner's manager role that the token no longer carries and that could not be ended. */
+    case ManagerRoleNotEnded = 'manager_role_not_ended';
 }

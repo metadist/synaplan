@@ -117,9 +117,13 @@ The rules, the same for every door:
 - A paused partner takes no new customer and keeps its own. Its customers
   keep signing in, and its managers keep the role. The status that counts
   is the stored one at the moment the link is written: a partner that
-  another request paused a moment earlier takes none.
+  another request paused a moment earlier takes none. A first sign-in asks
+  again in the transaction that stores its account, so a pause that lands
+  while a person signs in for the first time makes no account.
 - Erasing an account removes its link. Erasing a distributor's account moves
   its partners under the operator; the partners and their customers stay.
+  An account erased while it is being linked gets no link, and a link whose
+  account is gone counts for nothing and goes with its partner.
 - Every link, move, unlink and role change writes an audit row
   (`partner.link`, `partner.move`, `partner.unlink`, `partner.update`) in
   the same transaction as the change: a link never changes without its row.
@@ -155,6 +159,12 @@ The role at the partner decides only who manages **that** partner. It never
 makes an administrator, and the main provider's `OIDC_ADMIN_ROLES` is not read
 for a partner's people. A manager named by email keeps the role whatever the
 token says.
+
+No session starts or goes on with a role the partner took away. When the
+token no longer carries the role and the registry cannot write its end (the
+database takes no write at that moment), that sign-in is refused and that
+session ends at its refresh. The person signs in again once the database
+writes, and is a plain customer then. Everybody else signs in as usual.
 
 A role stays with the strongest source that gave it: an administrator, then
 the variable, then the role at the partner. Each takes back only what is its
@@ -255,6 +265,8 @@ the backend and the worker.
 | `Partner entry: an address names no usable account`             | See "Which account an email names".                                                                         |
 | `Partner entry: a manager is a customer of another partner`     | The first door wins. An administrator moves the account first, if it may be moved.                          |
 | `Partner sign-in refused: the partner is paused and takes no new customer` | `status` is `paused`: no new account through the sign-in.                                        |
+| `Partner sign-in refused: a manager role the token no longer carries could not be ended` | The partner took the manager role away and the registry could not write that. The sign-in is refused until it can; the line before it names the failed write. |
+| `Partner session ended: a manager role the token no longer carries could not be ended` | The same at a token refresh: the session ends instead of going on with the role. |
 | `Partner entry: a manager cannot become a customer of the partner` | The account was made by another partner's sign-in, or the partner is paused.                             |
 | `Partner entry: the affiliate reference belongs to another partner` | Two entries name the same `affiliateRef`; the second keeps none.                                        |
 | A person has the role at the partner but is no manager          | The role is not in the access token (check the client's mappers), or `managerRole` differs in case.         |

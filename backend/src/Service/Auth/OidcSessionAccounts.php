@@ -44,15 +44,21 @@ final readonly class OidcSessionAccounts
     /**
      * The account of the access token a refresh has just returned. A
      * partner's token also says whether the person still holds the
-     * partner's manager role.
+     * partner's manager role. When the token no longer carries the role
+     * and its end cannot be written, the session ends: nobody is answered.
      *
      * @param array<string, mixed> $claims claims of a token that `$provider` validated
      */
     public function refreshed(OidcProvider $provider, array $claims): ?User
     {
         $user = $this->find($provider, $claims);
-        if ($user instanceof User && !$provider->isMain()) {
-            $this->partnerDoor?->refreshed($provider, $user, $claims);
+        if ($user instanceof User && !$provider->isMain() && false === $this->partnerDoor?->refreshed($provider, $user, $claims)) {
+            $this->logger->error('Partner session ended: a manager role the token no longer carries could not be ended', [
+                'provider' => $provider->key,
+                'user_id' => $user->getId(),
+            ]);
+
+            return null;
         }
 
         return $user;

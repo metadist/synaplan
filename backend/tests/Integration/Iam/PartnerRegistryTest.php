@@ -10,6 +10,7 @@ use App\Entity\User;
 use App\Repository\AuditLogEntryRepository;
 use App\Repository\PartnerCustomerRepository;
 use App\Repository\PartnerRepository;
+use App\Repository\UserRepository;
 use App\Service\Auth\OidcAccessDenialReason;
 use App\Service\Auth\OidcAccessDeniedException;
 use App\Service\Auth\OidcClaimResolver;
@@ -455,6 +456,76 @@ final class PartnerRegistryTest extends KernelTestCase
         $door->refreshed($signIn, $user, $claims);
 
         self::assertSame([PartnerCustomer::ROLE_CUSTOMER, null], $this->role($fixture, (int) $user->getId()), 'Nobody keeps a role the partner took away.');
+    }
+
+    public function testNoSessionStartsOrGoesOnWithARoleThatCouldNotBeEnded(): void
+    {
+        $signIn = $this->acme(managerRole: self::MANAGER_ROLE);
+        $fixture = $this->fixture([], $signIn);
+        $claims = $this->claims('boss');
+        $asManager = $claims + ['realm_access' => ['roles' => [self::MANAGER_ROLE]]];
+        $user = $fixture->accounts()->signIn($signIn, $asManager);
+        // The registry is read, and none of its rows can be written.
+        $links = $this->createStub(PartnerCustomerRepository::class);
+        $links->method('of')->willReturnCallback(fn (int $userId): ?array => $this->links()->of($userId));
+        $links->method('atomically')->willReturnCallback(static fn (\Closure $change): mixed => $change());
+        $links->method('setRole')->willThrowException(new \RuntimeException('The database takes no write.'));
+        $door = new PartnerSignInDoor($fixture->registry, new PartnerCustomers($links, self::getContainer()->get(AuditLogWriter::class)), new OidcClaimResolver(), new NullLogger());
+
+        self::assertTrue($door->refreshed($signIn, $user, $asManager), 'A token that carries the role changes nothing.');
+        self::assertFalse($door->refreshed($signIn, $user, $claims), 'The partner took the role away and its end was not written.');
+        self::assertFalse($door->entered($signIn, $user, $claims));
+        self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_CLAIM], $this->role($fixture, (int) $user->getId()));
+        try {
+            $fixture->accounts(door: $door)->signIn($signIn, $claims);
+            self::fail('A sign-in started a session with a role the partner took away.');
+        } catch (OidcAccessDeniedException $e) {
+            self::assertSame(OidcAccessDenialReason::ManagerRoleNotEnded, $e->reason);
+        }
+
+        // With the registry back, the next sign-in ends the role and goes on.
+        self::assertSame((int) $user->getId(), (int) $fixture->accounts()->signIn($signIn, $claims)->getId());
+        self::assertSame([PartnerCustomer::ROLE_CUSTOMER, null], $this->role($fixture, (int) $user->getId()));
+    }
+
+    public function testARegistryThatCannotBeReadEndsNoSession(): void
+    {
+        $signIn = $this->acme(managerRole: self::MANAGER_ROLE);
+        $fixture = $this->fixture([], $signIn);
+        $claims = $this->claims('plain');
+        $user = $fixture->accounts()->signIn($signIn, $claims);
+        $links = $this->createStub(PartnerCustomerRepository::class);
+        $links->method('of')->willThrowException(new \RuntimeException('The database is away.'));
+        $door = new PartnerSignInDoor($fixture->registry, new PartnerCustomers($links, self::getContainer()->get(AuditLogWriter::class)), new OidcClaimResolver(), new NullLogger());
+
+        self::assertTrue($door->refreshed($signIn, $user, $claims), 'No role is answered from a registry that cannot be read, so nothing is at stake.');
+        self::assertTrue($door->entered($signIn, $user, $claims));
+    }
+
+    public function testAPartnerPausedWhileAFirstSignInRunsMakesNoAccount(): void
+    {
+        $signIn = $this->acme();
+        $fixture = $this->fixture([], $signIn);
+        $partner = $fixture->registry->forSignIn($signIn);
+        self::assertTrue($fixture->door->admitsNewAccount($signIn));
+
+        // Another request pauses the partner; this one still holds the object it loaded.
+        $this->em->getConnection()->executeStatement('UPDATE BPARTNERS SET BSTATUS = :status WHERE BID = :id', ['status' => Partner::STATUS_PAUSED, 'id' => $partner->getId()]);
+        self::assertFalse($partner->isPaused());
+        self::assertFalse($fixture->door->admitsNewAccount($signIn), 'The row decides, not the object.');
+
+        // The pause lands between the first look and the account's transaction.
+        $door = $this->createMock(PartnerSignInDoor::class);
+        $door->expects(self::exactly(2))->method('admitsNewAccount')->willReturnOnConsecutiveCalls(true, false);
+        $claims = $this->claims('late');
+        try {
+            $fixture->accounts(door: $door)->signIn($signIn, $claims);
+            self::fail('A paused partner made an account.');
+        } catch (OidcAccessDeniedException $e) {
+            self::assertSame(OidcAccessDenialReason::ProvisioningDisabled, $e->reason);
+        }
+        self::assertNull(self::getContainer()->get(UserRepository::class)->findOneBy(['mail' => $claims['email']]));
+        self::assertTrue($this->em->isOpen());
     }
 
     public function testPausingAPartnerKeepsTheManagersTheVariableNames(): void
