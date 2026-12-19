@@ -69,13 +69,14 @@ trait MainOidcFixture
         ?JwtValidator $jwt = null,
         ?Connection $connection = null,
         ?UserRepository $users = null,
+        ?ExternalIdentityRepository $identities = null,
     ): OidcTokenService {
         return new OidcTokenService(
             $http,
             new OidcSessionAccounts(
                 $users ?? $this->createStub(UserRepository::class),
                 $connection ?? $this->createStub(Connection::class),
-                $this->createStub(ExternalIdentityRepository::class),
+                $identities ?? $this->createStub(ExternalIdentityRepository::class),
                 new NullLogger(),
             ),
             new NullLogger(),

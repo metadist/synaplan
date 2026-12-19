@@ -21,12 +21,17 @@ use Psr\Log\LoggerInterface;
  * email, no user name, so a subject or an address that another issuer's
  * account shares never opens that account.
  *
- * The main provider keeps its lookup for its own accounts: `oidc_sub`, then
- * the email, then the user name. Each step skips an account a partner
- * manages, so the main provider never reaches one.
+ * The main provider's token opens the account its subject signed in to
+ * (`oidc_sub`, else the identity of its issuer). Only a token without a
+ * subject names its account by the address, or else the user name, of the
+ * account's last sign-in, and then only an account of the main provider.
+ * No step reaches an account a partner manages.
  */
 final readonly class OidcSessionAccounts
 {
+    /** Token claim => the `BUSERDETAILS` key the sign-in stored it under; the first claim present decides. */
+    private const array SIGN_IN_NAMES = ['email' => 'oidc_email', 'preferred_username' => 'oidc_username'];
+
     public function __construct(
         private UserRepository $users,
         private Connection $connection,
@@ -89,31 +94,20 @@ final readonly class OidcSessionAccounts
     private function mainAccount(array $claims): ?User
     {
         $sub = $claims['sub'] ?? null;
-        if ($sub) {
-            $sql = "SELECT BID FROM BUSER WHERE JSON_UNQUOTE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_sub')) = :sub LIMIT 1";
+        if (is_string($sub) && '' !== $sub) {
+            // The subject is the account. A subject no sign-in has linked
+            // names nobody, whatever address or user name the token carries.
+            return $this->mainOnly($this->bySubject($claims, $sub));
+        }
 
-            try {
-                $stmt = $this->connection->prepare($sql);
-                $stmt->bindValue('sub', $sub);
-                $row = $stmt->executeQuery()->fetchAssociative();
-
-                if ($row && isset($row['BID'])) {
-                    return $this->mainOnly($this->users->find($row['BID']));
-                }
-            } catch (\Exception $e) {
-                $this->logger->debug('OIDC sub lookup failed, falling back to email', [
-                    'error' => $e->getMessage(),
-                ]);
+        // A client without Keycloak's `basic` scope issues access tokens
+        // that carry no subject. They name the account by the address, or
+        // else the user name, of its last sign-in.
+        foreach (self::SIGN_IN_NAMES as $claim => $stored) {
+            $name = $claims[$claim] ?? null;
+            if (is_string($name) && '' !== $name) {
+                return $this->byLastSignIn($claims, $claim, $stored, $name);
             }
-        }
-
-        // Keycloak access tokens may lack 'sub' but carry 'email'.
-        if (isset($claims['email'])) {
-            return $this->mainOnly($this->users->findOneBy(['mail' => $claims['email']]));
-        }
-
-        if (isset($claims['preferred_username'])) {
-            return $this->mainOnly($this->users->findOneBy(['mail' => $claims['preferred_username']]));
         }
 
         $this->logger->warning('OIDC token has no sub, email, or username to identify user', [
@@ -121,6 +115,75 @@ final readonly class OidcSessionAccounts
         ]);
 
         return null;
+    }
+
+    /**
+     * The account the subject is linked to: the stored `oidc_sub`, else the
+     * identity of the token's issuer. Both keys ignore case, so the stored
+     * value is compared again byte for byte.
+     *
+     * @param array<string, mixed> $claims
+     */
+    private function bySubject(array $claims, string $sub): ?User
+    {
+        $sql = "SELECT BID FROM BUSER WHERE JSON_UNQUOTE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_sub')) = :sub LIMIT 1";
+
+        try {
+            $stmt = $this->connection->prepare($sql);
+            $stmt->bindValue('sub', $sub);
+            $row = $stmt->executeQuery()->fetchAssociative();
+            $user = $row && isset($row['BID']) ? $this->users->find($row['BID']) : null;
+            if ($user instanceof User && $sub === ($user->getUserDetails()['oidc_sub'] ?? null)) {
+                return $user;
+            }
+        } catch (\Exception $e) {
+            $this->logger->debug('OIDC sub lookup failed', [
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        $issuer = $claims['iss'] ?? null;
+        if (!is_string($issuer) || '' === $issuer) {
+            return null;
+        }
+        $source = 'oidc:'.$issuer;
+        $identity = $this->identities->findOneByTriple($source, '', $sub);
+        if (null === $identity || $source !== $identity->getSource() || $sub !== $identity->getExternalId()) {
+            return null;
+        }
+        $user = $this->users->find($identity->getUserId());
+
+        return $user instanceof User ? $user : null;
+    }
+
+    /**
+     * The main provider's own account that last signed in under this address
+     * or user name. An account of another sign-in method is never opened
+     * this way, and neither is one by an address the provider says is not
+     * verified: it is whatever the person typed in.
+     *
+     * @param array<string, mixed> $claims
+     */
+    private function byLastSignIn(array $claims, string $claim, string $stored, string $name): ?User
+    {
+        $user = $this->mainOnly($this->users->findOneBy(['mail' => $name]));
+        if (null === $user) {
+            return null;
+        }
+
+        $verified = filter_var($claims['email_verified'] ?? true, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        $signedInAs = $user->getUserDetails()[$stored] ?? null;
+        $sameName = is_string($signedInAs) && mb_strtolower($signedInAs) === mb_strtolower($name);
+        if (OidcProvider::MAIN_KEY !== $user->getProviderId() || !$sameName || ('email' === $claim && false === $verified)) {
+            $this->logger->warning('OIDC token without a subject names an account it may not open', [
+                'user_id' => $user->getId(),
+                'claim' => $claim,
+            ]);
+
+            return null;
+        }
+
+        return $user;
     }
 
     private function mainOnly(?User $user): ?User
