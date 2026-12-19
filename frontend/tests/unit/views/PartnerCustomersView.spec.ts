@@ -134,4 +134,20 @@ describe('PartnerCustomersView', () => {
     expect(customers).toHaveBeenLastCalledWith(2)
     expect(wrapper.get('[data-testid="text-partner-people-page"]').text()).toBe('Page 2 of 3')
   })
+
+  it('shows the last page that holds customers when the list shrank past the asked page', async () => {
+    customers.mockResolvedValueOnce(page({ total: 51 }))
+    const wrapper = await mountView()
+
+    // A customer left the partner: page 2 is past the end now.
+    customers
+      .mockResolvedValueOnce(page({ users: [], total: 50, page: 2 }))
+      .mockResolvedValueOnce(page({ total: 50 }))
+    await wrapper.get('[data-testid="btn-partner-people-next"]').trigger('click')
+    await flushPromises()
+
+    expect(customers.mock.calls.map(([at]) => at)).toEqual([1, 2, 1])
+    expect(wrapper.find('[data-testid="partner-customers-empty"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="table-partner-people"]').text()).toContain('amy@example.com')
+  })
 })

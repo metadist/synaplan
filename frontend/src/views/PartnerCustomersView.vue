@@ -29,7 +29,7 @@
             </p>
 
             <EmptyState
-              v-if="customers.users.length === 0"
+              v-if="customers.total === 0"
               :title="$t('salesPartners.manager.empty')"
               test-id="partner-customers-empty"
             />
@@ -60,7 +60,11 @@ import PartnerLoadState from '@/components/sales-partners/PartnerLoadState.vue'
 import PartnerPager from '@/components/sales-partners/PartnerPager.vue'
 import PartnerPeopleTable from '@/components/sales-partners/PartnerPeopleTable.vue'
 import PartnerStatusPill from '@/components/sales-partners/PartnerStatusPill.vue'
-import { salesPartnersApi, type PartnerCustomersPage } from '@/services/api/salesPartnersApi'
+import {
+  pageWithinRange,
+  salesPartnersApi,
+  type PartnerCustomersPage,
+} from '@/services/api/salesPartnersApi'
 
 /**
  * The customers of the partner the signed-in account manages. Read only:
@@ -76,7 +80,7 @@ async function load(page = 1) {
   loading.value = true
   error.value = ''
   try {
-    customers.value = await salesPartnersApi.customers(page)
+    customers.value = await pageWithinRange((at) => salesPartnersApi.customers(at), page)
   } catch {
     error.value = t('salesPartners.manager.loadFailed')
   } finally {

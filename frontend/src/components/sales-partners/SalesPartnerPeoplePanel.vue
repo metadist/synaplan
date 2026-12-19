@@ -39,7 +39,7 @@
       @retry="load()"
     >
       <EmptyState
-        v-if="people.length === 0"
+        v-if="total === 0"
         bare
         :title="$t('salesPartners.admin.peoplePanel.empty')"
         test-id="partner-people-empty"
@@ -96,6 +96,7 @@ import { useNotification } from '@/composables/useNotification'
 import { usePartnerRefusal } from '@/composables/usePartnerRefusal'
 import {
   PARTNER_PEOPLE_PER_PAGE,
+  pageWithinRange,
   salesPartnersApi,
   type SalesPartner,
   type SalesPartnerPerson,
@@ -138,7 +139,10 @@ async function load(target: number = page.value, quiet = false) {
     error.value = ''
   }
   try {
-    const data = await salesPartnersApi.people(props.partner.id, target)
+    const data = await pageWithinRange(
+      (at) => salesPartnersApi.people(props.partner.id, at),
+      target
+    )
     if (current !== request) return
     people.value = data.users
     total.value = data.total

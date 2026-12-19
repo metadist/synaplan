@@ -32,6 +32,26 @@ export type PartnerCustomer = PartnerCustomersPage['users'][number]
 
 export const PARTNER_PEOPLE_PER_PAGE = 50
 
+/** What both people lists answer about the page they hold. */
+type PeoplePage = Pick<PartnerCustomersPage, 'total' | 'page' | 'perPage'> & {
+  users: readonly unknown[]
+}
+
+/**
+ * Asks for a page of people. A list that shrank since the pager was drawn
+ * can leave the asked page past the end: it comes back empty while people
+ * are left on earlier pages. Then the last page that holds somebody is
+ * asked for instead, so the screen never says "nobody" with people left.
+ */
+export async function pageWithinRange<T extends PeoplePage>(
+  fetch: (page: number) => Promise<T>,
+  page: number
+): Promise<T> {
+  const data = await fetch(page)
+  const last = data.perPage > 0 ? Math.ceil(data.total / data.perPage) : 0
+  return data.users.length === 0 && last >= 1 && last < data.page ? fetch(last) : data
+}
+
 const ADMIN = '/api/v1/admin/partners'
 
 function pageParams(page: number): Record<string, string> {

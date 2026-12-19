@@ -266,6 +266,20 @@ describe('SalesPartnerPeoplePanel', () => {
     expect(wrapper.get('[data-testid="text-partner-people-page"]').text()).toBe('Page 2 of 3')
   })
 
+  it('shows the last page that holds somebody when the list shrank past the asked page', async () => {
+    people.mockResolvedValue(page([ada], 51))
+    const wrapper = await mountPanel()
+
+    // Another administrator took an account out: page 2 is past the end now.
+    people.mockResolvedValueOnce(page([], 50, 2)).mockResolvedValueOnce(page([ada, amy], 50, 1))
+    await wrapper.get('[data-testid="btn-partner-people-next"]').trigger('click')
+    await flushPromises()
+
+    expect(people.mock.calls.map(([, at]) => at)).toEqual([1, 2, 1])
+    expect(wrapper.find('[data-testid="partner-people-empty"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="table-partner-people"]').text()).toContain('amy@example.com')
+  })
+
   it('loads the first page of another partner when the selection changes', async () => {
     people.mockResolvedValue(page())
     const wrapper = await mountPanel()
