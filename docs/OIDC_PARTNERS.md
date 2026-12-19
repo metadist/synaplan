@@ -255,9 +255,11 @@ refuses a new one.
   alone. When that token names neither an address nor a user name, the
   sign-in asks the partner's userinfo for the person's profile (address,
   whether it is verified, user name, name, language) and takes nothing
-  else from it. A profile claim that `groupsClaim` or `managerClaim` reads
-  is not taken from userinfo either, so a group or a role never depends on
-  what only userinfo says.
+  else from it. The answer must name the `sub` of the access token, byte
+  for byte: an answer about another subject, or about none, adds nothing
+  (OpenID Connect Core 1.0, section 5.3.2). A profile claim that
+  `groupsClaim` or `managerClaim` reads is not taken from userinfo either,
+  so a group or a role never depends on what only userinfo says.
 - In `groupsClaim` and `managerClaim`, `{client_id}` stands for the client
   ID as one key: the roles of the client `synaplan.app` are read from
   `resource_access` → `synaplan.app` → `roles`.
@@ -393,6 +395,7 @@ env:
 | `OIDC partner refused: its discovery document names an address it may not use`             | The `field` names the address. The partner's document must name `https` addresses on its issuer's host or on a public host, and must name `authorization_endpoint`, `token_endpoint` and `jwks_uri`. Ask the partner to fix its configuration; no setting here allows it.                                                           |
 | `OIDC partner request refused: its address no longer reaches a public host`                | A token, key, userinfo or revocation address on another host than the issuer's now resolves to a private, loopback or reserved address. A refresh that meets it ends the session. Check the partner's DNS; no setting here allows it.                                                                                               |
 | `OIDC partner request postponed: its address has no DNS answer`                            | A token, key, userinfo or revocation address on another host than the issuer's has no DNS answer. Nobody is signed out; the refresh answers `503` until the name resolves again. Check the backend's DNS and the partner's records.                                                                                                 |
+| `OIDC partner userinfo not used: it does not answer for the subject of the token`          | The partner's userinfo endpoint named another `sub` than the access token, or none. The sign-in goes on with the token's claims alone, so an account without an address in the token gets a placeholder address. The partner's provider has to return the same `sub` in both.                                                        |
 | `OIDC partner discovery postponed: an address has no DNS answer`                           | An address of the partner's discovery document on another host than the issuer's had no DNS answer when the document was read. Nobody is signed out; the next request reads the document again. The `field` names the address. Check the backend's DNS and the partner's records.                                                   |
 | A partner's token or key address on another host than its issuer fails behind a proxy      | Synaplan sends the proxy `CONNECT <ip>:443` to the address it checked, not the host name. Allow `CONNECT` to IP addresses on the proxy for those hosts, as the typed URL features need too ([EGRESS.md](EGRESS.md)). Partners that serve them from the issuer's host are not affected.                                              |
 | The refresh answers `503` with `OIDC_PROVIDER_UNAVAILABLE`                                 | The partner gave no answer (`OIDC refresh postponed: the provider gave no answer` in the log; `JWT validation postponed: the signing keys could not be read` when only its keys failed). Nobody is signed out. Check that the backend reaches the partner's discovery, token and key addresses; the sessions continue when it does. |
