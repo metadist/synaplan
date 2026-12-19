@@ -162,6 +162,9 @@ security:
         - { path: ^/api/v1/auth/apple/login, roles: PUBLIC_ACCESS }
         - { path: ^/api/v1/auth/apple/callback, roles: PUBLIC_ACCESS }
         - { path: ^/api/v1/auth/apple/native, roles: PUBLIC_ACCESS }
+        # Sign-in partners (OIDC_PARTNER_ISSUERS): a signed-out browser starts
+        # and finishes the sign-in here. The slug pattern is the controller's.
+        - { path: '^/api/v1/auth/partner/[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?/(login|callback)$', roles: PUBLIC_ACCESS }
 
         # Outbound connector consent: the provider redirects the browser here
         # cross-site, where the SameSite=Strict auth cookie is not sent. The

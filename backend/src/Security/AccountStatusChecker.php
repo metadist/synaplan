@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Security;
 
 use App\Entity\User;
+use App\Service\Auth\Provider\PartnerAccountGate;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Exception\CustomUserMessageAccountStatusException;
 use Symfony\Component\Security\Core\User\UserCheckerInterface;
@@ -18,9 +19,17 @@ use Symfony\Component\Security\Core\User\UserInterface;
  * (cookie/bearer token, API key, OIDC) — a suspended user's existing tokens stop
  * working immediately, no per-authenticator duplication. Password login has its
  * own explicit check in AuthController for a cleaner error message.
+ *
+ * An account a sign-in partner manages is refused, too, while that partner
+ * is unknown or turned off ({@see PartnerAccountGate}).
  */
 final class AccountStatusChecker implements UserCheckerInterface
 {
+    public function __construct(
+        private readonly PartnerAccountGate $partners,
+    ) {
+    }
+
     public function checkPreAuth(UserInterface $user): void
     {
         if (!$user instanceof User) {
@@ -34,6 +43,10 @@ final class AccountStatusChecker implements UserCheckerInterface
         $closed = AccountAccess::signIn($user);
         if (null !== $closed) {
             throw new CustomUserMessageAccountStatusException(AccountAccess::message($closed));
+        }
+
+        if (!$this->partners->admits($user)) {
+            throw new CustomUserMessageAccountStatusException(AccountAccess::message(AccountAccess::PARTNER_UNAVAILABLE));
         }
     }
 

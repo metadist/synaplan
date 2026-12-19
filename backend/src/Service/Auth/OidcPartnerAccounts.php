@@ -28,9 +28,10 @@ use Psr\Log\LoggerInterface;
  *   address exists. The existing account is not touched.
  * - A partner's roles never make an ADMIN; they are not read at all.
  * - The address is the token's email. It counts as verified only when
- *   `email_verified` is true; without the claim it is stored unverified.
- *   Without an email, or with `email_verified` false, the address is a
- *   placeholder that no other partner can produce.
+ *   `email_verified` is true; without the claim it is stored unverified,
+ *   until a later sign-in states it verified for the same address. Nothing
+ *   takes a verification back. Without an email, or with `email_verified`
+ *   false, the address is a placeholder that no other partner can produce.
  * - A new account needs the partner's `provisioning` and a sign-up that is
  *   not paused (`SIGNUP_PAUSED`). An existing account signs in either way.
  *   Like the main provider, a partner does not read `REGISTRATION_ENABLED`:
@@ -92,7 +93,7 @@ final readonly class OidcPartnerAccounts
         $identity = $this->identity($partner, $source, $sub);
         $user = null === $identity ? null : $this->users->find($identity->getUserId());
         if (null === $identity || !$user instanceof User) {
-            $identity = $this->createLinked($partner, $source, $sub, $identity, $claims, $signupLanguage);
+            $identity = $this->firstSignIn($partner, $source, $sub, $claims, $signupLanguage);
             $user = $this->users->find($identity->getUserId());
             if (!$user instanceof User) {
                 throw new \RuntimeException('The account of a partner identity could not be read.');
@@ -114,6 +115,7 @@ final readonly class OidcPartnerAccounts
         }
 
         $this->refreshDetails($user, $claims);
+        self::confirmAddress($user, $claims);
         $identity->touchLastSeen();
         $this->em->flush();
 
@@ -149,6 +151,36 @@ final readonly class OidcPartnerAccounts
         }
 
         return $identity;
+    }
+
+    /**
+     * A first sign-in, one at a time per subject. Two that overlap (a double
+     * click, two tabs) would both miss the identity, and the second would
+     * then meet the first one's email or its unique key. Under the lock the
+     * identity is read again, so the second joins the first one's account.
+     *
+     * @param array<string, mixed> $claims
+     *
+     * @throws OidcAccessDeniedException
+     */
+    private function firstSignIn(OidcProvider $partner, string $source, string $sub, array $claims, ?string $signupLanguage): ExternalIdentity
+    {
+        $held = $this->identities->holdSubject($source, $sub);
+        if (!$held) {
+            $this->logger->warning('Partner first sign-in runs without its lock', ['provider' => $partner->key]);
+        }
+        try {
+            $identity = $this->identity($partner, $source, $sub);
+            if (null !== $identity && $this->users->find($identity->getUserId()) instanceof User) {
+                return $this->raceWinner($partner, $source, $sub);
+            }
+
+            return $this->createLinked($partner, $source, $sub, $identity, $claims, $signupLanguage);
+        } finally {
+            if ($held) {
+                $this->identities->releaseSubject($source, $sub);
+            }
+        }
     }
 
     /**
@@ -276,6 +308,23 @@ final readonly class OidcPartnerAccounts
         $sub = (string) ($claims['sub'] ?? '');
 
         return [sprintf('p-%s-%s@%s', $partner->slug, substr(hash('sha256', $sub), 0, 16), self::PLACEHOLDER_DOMAIN), false];
+    }
+
+    /**
+     * A return sign-in that states the stored address verified confirms it.
+     * Only that address: another one, or a claim that is not a plain true,
+     * changes nothing, and a verified address stays verified.
+     *
+     * @param array<string, mixed> $claims
+     */
+    private static function confirmAddress(User $user, array $claims): void
+    {
+        if ($user->isEmailVerified() || ($claims['email'] ?? null) !== $user->getMail()) {
+            return;
+        }
+        if (true === filter_var($claims['email_verified'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)) {
+            $user->setEmailVerified(true);
+        }
     }
 
     /**

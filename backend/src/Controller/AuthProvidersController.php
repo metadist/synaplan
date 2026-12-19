@@ -37,10 +37,12 @@ class AuthProvidersController extends AbstractController
                     type: 'array',
                     items: new OA\Items(
                         properties: [
-                            new OA\Property(property: 'id', type: 'string', example: 'google'),
+                            new OA\Property(property: 'id', type: 'string', example: 'google', description: 'The sign-in route is /api/v1/auth/{id}/login. A sign-in partner\'s id is partner/<slug>.'),
                             new OA\Property(property: 'name', type: 'string', example: 'Google'),
                             new OA\Property(property: 'enabled', type: 'boolean', example: true),
-                            new OA\Property(property: 'custom_label', type: 'boolean', example: false, description: 'True when an administrator set OIDC_PROVIDER_LABEL. Absent or false means the client should show its translated "Enterprise SSO" label.'),
+                            new OA\Property(property: 'icon', type: 'string', example: 'google', description: 'google, github, apple or key'),
+                            new OA\Property(property: 'auto_redirect', type: 'boolean', example: false, description: 'Main OIDC provider only (OIDC_AUTO_REDIRECT)'),
+                            new OA\Property(property: 'custom_label', type: 'boolean', example: false, description: 'True when the name is the one to show: OIDC_PROVIDER_LABEL for the main provider, or a sign-in partner\'s name. Absent or false on the main provider means the client should show its translated "Enterprise SSO" label.'),
                         ]
                     )
                 ),
@@ -87,8 +89,25 @@ class AuthProvidersController extends AbstractController
         ];
 
         return $this->json([
-            'providers' => array_values(array_filter($providers, fn ($p) => $p['enabled'])),
+            'providers' => [...array_values(array_filter($providers, fn ($p) => $p['enabled'])), ...$this->partnerButtons()],
         ]);
+    }
+
+    /**
+     * Sign-in partners that are on and listed (`OIDC_PARTNER_ISSUERS`).
+     *
+     * @return list<array{id: string, name: string, custom_label: true, enabled: true, icon: string}>
+     */
+    private function partnerButtons(): array
+    {
+        $buttons = [];
+        foreach ($this->oidcProviders->enabledPartners() as $partner) {
+            if ($partner->listed) {
+                $buttons[] = ['id' => $partner->key, 'name' => $partner->name, 'custom_label' => true, 'enabled' => true, 'icon' => 'key'];
+            }
+        }
+
+        return $buttons;
     }
 
     /**

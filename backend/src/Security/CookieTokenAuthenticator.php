@@ -117,9 +117,11 @@ class CookieTokenAuthenticator extends AbstractAuthenticator
 
         // Defer to OidcBearerAuthenticator for JWT Bearer tokens when no cookies are present.
         // JWTs have 3 dot-separated parts; app tokens use HMAC format (2 parts).
+        // An empty cookie counts as absent, so it cannot pull a Bearer token
+        // into the cookie session path.
         if (str_starts_with($authHeader, 'Bearer ')
-            && !$request->cookies->has(TokenService::ACCESS_COOKIE)
-            && !$request->cookies->has(OidcTokenService::OIDC_ACCESS_COOKIE)
+            && null === self::cookie($request, TokenService::ACCESS_COOKIE)
+            && null === self::cookie($request, OidcTokenService::OIDC_ACCESS_COOKIE)
         ) {
             $token = substr($authHeader, 7);
             if (3 === count(explode('.', $token))) {
@@ -140,14 +142,18 @@ class CookieTokenAuthenticator extends AbstractAuthenticator
             throw new CustomUserMessageAuthenticationException('No access token provided');
         }
 
-        // Check if OIDC token (try OIDC validation first if OIDC cookies present)
-        if ($request->cookies->has(OidcTokenService::OIDC_ACCESS_COOKIE)) {
+        // Check if OIDC token (try OIDC validation first if OIDC cookies present).
+        // Only the cookie's own token takes this path: a token from the
+        // Authorization header is never an OIDC session token, so a sign-in
+        // partner's token cannot authenticate as a Bearer token through it.
+        $oidcCookie = self::cookie($request, OidcTokenService::OIDC_ACCESS_COOKIE);
+        if (null !== $oidcCookie) {
             $oidcProvider = $request->cookies->get(OidcTokenService::OIDC_PROVIDER_COOKIE, 'keycloak');
 
             // Try OIDC token validation. A policy refusal is not an expired
             // token: falling back to the app cookie would keep the session.
             try {
-                $user = $this->oidcTokenService->getUserFromOidcToken($token, $oidcProvider);
+                $user = $this->oidcTokenService->getUserFromOidcToken($oidcCookie, $oidcProvider);
             } catch (OidcAccessDeniedException) {
                 throw new CustomUserMessageAuthenticationException('Authentication failed');
             }
@@ -221,6 +227,16 @@ class CookieTokenAuthenticator extends AbstractAuthenticator
             'message' => $exception->getMessage(),
             'code' => 'AUTH_FAILED',
         ], Response::HTTP_UNAUTHORIZED);
+    }
+
+    /**
+     * A cookie's value, or null when it is missing or empty.
+     */
+    private static function cookie(Request $request, string $name): ?string
+    {
+        $value = $request->cookies->get($name);
+
+        return is_string($value) && '' !== $value ? $value : null;
     }
 
     /**

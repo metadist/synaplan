@@ -70,7 +70,11 @@ final readonly class DirectoryGroupSync
      * A sign-in partner's groups: only from the partner's own claim, and
      * under the partner's issuer, so a group of the same name from the main
      * provider or from another partner stays another group. Without a claim
-     * the partner brings no groups.
+     * the partner brings no groups, and the ones an earlier claim brought
+     * are taken away at the next sign-in. A claim value matches a group only
+     * when its id and its issuer are the same byte for byte: the group key
+     * ignores case and accents, and `admins` must not open the partner's
+     * `Admins`, nor `…/cafe` another partner's `…/café`.
      *
      * @param array<string, mixed> $claims
      */
@@ -78,18 +82,21 @@ final readonly class DirectoryGroupSync
     {
         $userId = (int) $user->getId();
         $issuer = $partner->client->issuer;
-        if ('' === $partner->groupsClaim || null === $issuer || !$this->iamConfig->isDirectorySyncEnabled($userId)) {
+        if (null === $issuer || !$this->iamConfig->isDirectorySyncEnabled($userId)) {
             return;
         }
 
-        $paths = $this->claimResolver->paths($partner->groupsClaim, $partner->client->id);
-        $this->reconcile($userId, 'oidc:'.$issuer, $this->claimResolver->values($claims, $paths), $ip);
+        $values = [];
+        if ('' !== $partner->groupsClaim) {
+            $values = $this->claimResolver->values($claims, $this->claimResolver->paths($partner->groupsClaim, $partner->client->id));
+        }
+        $this->reconcile($userId, 'oidc:'.$issuer, $values, $ip, exactIds: true);
     }
 
     /**
      * @param list<string> $externalIds
      */
-    private function reconcile(int $userId, string $source, array $externalIds, string $ip): void
+    private function reconcile(int $userId, string $source, array $externalIds, string $ip, bool $exactIds = false): void
     {
         $names = $this->iamConfig->directoryGroupNames($userId);
 
@@ -105,8 +112,10 @@ final readonly class DirectoryGroupSync
                 ]);
                 continue;
             }
-            $group = $this->upsertDirectoryGroup($source, $externalId, $names[$externalId] ?? $externalId);
-            $desiredGroupIds[(int) $group->getId()] = $group;
+            $group = $this->upsertDirectoryGroup($source, $externalId, $names[$externalId] ?? $externalId, $exactIds);
+            if (null !== $group) {
+                $desiredGroupIds[(int) $group->getId()] = $group;
+            }
         }
 
         $existing = $this->groupMemberRepository->findDirectoryByUserId($userId);
@@ -146,7 +155,7 @@ final readonly class DirectoryGroupSync
         }
     }
 
-    private function upsertDirectoryGroup(string $source, string $externalId, string $displayName): Group
+    private function upsertDirectoryGroup(string $source, string $externalId, string $displayName, bool $exactIds): ?Group
     {
         $displayName = trim($displayName);
         if ('' === $displayName) {
@@ -157,6 +166,14 @@ final readonly class DirectoryGroupSync
         }
 
         $existing = $this->groupRepository->findOneByExternal($source, $externalId);
+        if ($existing instanceof Group && !self::sameKey($existing, $source, $externalId, $exactIds)) {
+            $this->logger->warning('Directory group claim skipped: it differs from a known group only in case or accents', [
+                'source' => $source,
+                'group' => $existing->getId(),
+            ]);
+
+            return null;
+        }
         if ($existing instanceof Group) {
             if ($existing->getName() !== $displayName) {
                 $existing->setName($displayName);
@@ -175,6 +192,21 @@ final readonly class DirectoryGroupSync
         $this->groupRepository->save($group);
 
         return $group;
+    }
+
+    /**
+     * The group key ignores case and accents, so the row found may belong to
+     * another issuer. A partner's group must match byte for byte. The main
+     * provider's may differ in case, as it always could, but not in accents:
+     * a group of `/café` is never one of `/cafe`.
+     */
+    private static function sameKey(Group $existing, string $source, string $externalId, bool $exactIds): bool
+    {
+        if ($exactIds) {
+            return $existing->getExternalId() === $externalId && $existing->getExternalSource() === $source;
+        }
+
+        return mb_strtolower((string) $existing->getExternalSource()) === mb_strtolower($source);
     }
 
     private function uniqueDirectorySlug(string $name): string

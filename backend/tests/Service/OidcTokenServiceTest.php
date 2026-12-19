@@ -312,6 +312,39 @@ class OidcTokenServiceTest extends TestCase
         $this->assertTrue($refreshCookie->isCleared());
     }
 
+    public function testANewSignInWithoutAnIdTokenClearsTheOneOfTheSessionBefore(): void
+    {
+        $service = $this->createService();
+
+        $response = new \Symfony\Component\HttpFoundation\Response();
+        $service->storeOidcTokens($response, 'access-token', null, 300, 'partner/beta', null, newSession: true);
+
+        $idCookie = $this->cookie($response, OidcTokenService::OIDC_ID_TOKEN_COOKIE);
+        $this->assertNotNull($idCookie, 'the earlier provider\'s ID token must not reach this one\'s logout');
+        $this->assertTrue($idCookie->isCleared());
+    }
+
+    public function testARefreshWithoutAnIdTokenKeepsTheSessionsOne(): void
+    {
+        $service = $this->createService();
+
+        $response = new \Symfony\Component\HttpFoundation\Response();
+        $service->storeOidcTokens($response, 'access-token', 'refresh-token', 300, 'keycloak');
+
+        $this->assertNull($this->cookie($response, OidcTokenService::OIDC_ID_TOKEN_COOKIE));
+    }
+
+    private function cookie(\Symfony\Component\HttpFoundation\Response $response, string $name): ?\Symfony\Component\HttpFoundation\Cookie
+    {
+        foreach ($response->headers->getCookies() as $cookie) {
+            if ($name === $cookie->getName()) {
+                return $cookie;
+            }
+        }
+
+        return null;
+    }
+
     public function testStoreOidcTokensSetsRefreshCookieWhenProvided(): void
     {
         $service = $this->createService();

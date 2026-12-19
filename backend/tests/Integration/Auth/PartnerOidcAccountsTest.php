@@ -158,6 +158,46 @@ final class PartnerOidcAccountsTest extends KernelTestCase
         self::assertSame($verified, $user->isEmailVerified());
     }
 
+    public function testAReturnSignInThatStatesTheStoredAddressVerifiedConfirmsIt(): void
+    {
+        $claims = $this->claims('confirm');
+        unset($claims['email_verified']);
+        $user = $this->accounts()->signIn($this->acme(), $claims);
+        self::assertFalse($user->isEmailVerified());
+
+        $this->accounts()->signIn($this->acme(), ['email' => 'other-'.$claims['email'], 'email_verified' => true] + $claims);
+        self::assertFalse($this->reloaded($user)->isEmailVerified(), 'Another address confirms nothing.');
+
+        $this->accounts()->signIn($this->acme(), ['email_verified' => 'yes-ish'] + $claims);
+        self::assertFalse($this->reloaded($user)->isEmailVerified(), 'Only a plain true confirms.');
+
+        $this->accounts()->signIn($this->acme(), ['email_verified' => true] + $claims);
+        self::assertTrue($this->reloaded($user)->isEmailVerified());
+        self::assertSame($claims['email'], $this->reloaded($user)->getMail());
+
+        $this->accounts()->signIn($this->acme(), ['email_verified' => false] + $claims);
+        self::assertTrue($this->reloaded($user)->isEmailVerified(), 'Nothing takes a verification back.');
+    }
+
+    public function testAMainSignInWhoseSubjectAPartnerHoldsUnderAnAccentedIssuerIsRefused(): void
+    {
+        // The identity key ignores accents: `…/main` and `…/maín` share it.
+        $accented = OidcProvider::partner('acme', 'ACME', 'https://login.acme.example/realms/maín', 'synaplan', 'test-partner-acme-secret');
+        $claims = $this->claims('accent');
+        $partnerAccount = $this->accounts()->signIn($accented, $claims);
+        $mainClaims = ['iss' => self::ACME, 'sub' => $claims['sub'], 'email' => 'main-'.$claims['email'], 'email_verified' => true];
+
+        $this->assertRefused(
+            OidcAccessDenialReason::SubjectCollision,
+            fn () => self::getContainer()->get(OidcUserService::class)->findOrCreateFromClaims($mainClaims),
+        );
+
+        $this->em->clear();
+        self::assertSame($partnerAccount->getId(), $this->identities()->findOneByTriple('oidc:'.self::ACME, '', $claims['sub'])?->getUserId());
+        self::assertSame(0, $this->accountsWithMail($mainClaims['email']));
+        self::assertSame($partnerAccount->getId(), $this->accounts()->signIn($accented, $claims)->getId());
+    }
+
     public function testWithoutProvisioningOnlyAnExistingAccountSignsIn(): void
     {
         $existing = $this->accounts()->signIn($this->acme(), $existingClaims = $this->claims('provisioned'));
@@ -271,14 +311,43 @@ final class PartnerOidcAccountsTest extends KernelTestCase
     {
         $claims = $this->claims('race');
         $winner = $this->accounts()->signIn($this->acme(), $claims);
-        // The second sign-in looked before the first one linked the identity.
-        $late = new class(self::getContainer()->get(ManagerRegistry::class)) extends ExternalIdentityRepository {
-            private bool $looked = false;
+
+        // The second sign-in, with the very same claims, looked before the
+        // first one linked the identity; under the lock it reads it again.
+        $joined = $this->accounts(identities: $this->lateIdentities(misses: 1))->signIn($this->acme(), $claims);
+
+        self::assertSame($winner->getId(), $joined->getId());
+        self::assertSame(1, $this->accountsWithMail($claims['email']));
+    }
+
+    public function testWithoutTheLockTheIdentitysUniqueKeyStillDecides(): void
+    {
+        $claims = $this->claims('race-unlocked');
+        $winner = $this->accounts()->signIn($this->acme(), $claims);
+        // Missed outside and inside the lock (as when the lock times out);
+        // another email so the account itself can be written.
+        $second = ['email' => 'second-'.$claims['email']] + $claims;
+
+        $joined = $this->accounts(identities: $this->lateIdentities(misses: 2))->signIn($this->acme(), $second);
+
+        self::assertSame($winner->getId(), $joined->getId());
+        self::assertSame(0, $this->accountsWithMail($second['email']), 'The losing account is rolled back.');
+        self::assertSame($winner->getId(), $this->identities()->findOneByTriple('oidc:'.self::ACME, '', $claims['sub'])?->getUserId());
+    }
+
+    /** An identity repository whose first lookups miss, as a sign-in that ran before another one committed. */
+    private function lateIdentities(int $misses): ExternalIdentityRepository
+    {
+        return new class(self::getContainer()->get(ManagerRegistry::class), $misses) extends ExternalIdentityRepository {
+            public function __construct(ManagerRegistry $registry, private int $misses)
+            {
+                parent::__construct($registry);
+            }
 
             public function findOneByTriple(string $source, string $instanceId, string $externalId): ?ExternalIdentity
             {
-                if (!$this->looked) {
-                    $this->looked = true;
+                if ($this->misses > 0) {
+                    --$this->misses;
 
                     return null;
                 }
@@ -286,13 +355,6 @@ final class PartnerOidcAccountsTest extends KernelTestCase
                 return parent::findOneByTriple($source, $instanceId, $externalId);
             }
         };
-        $second = ['email' => 'second-'.$claims['email']] + $claims;
-
-        $joined = $this->accounts(identities: $late)->signIn($this->acme(), $second);
-
-        self::assertSame($winner->getId(), $joined->getId());
-        self::assertSame(0, $this->accountsWithMail($second['email']), 'The losing account is rolled back.');
-        self::assertSame($winner->getId(), $this->identities()->findOneByTriple('oidc:'.self::ACME, '', $claims['sub'])?->getUserId());
     }
 
     public function testASubjectLongerThanAnIdentityCanHoldIsRefusedBeforeAnAccountIsMade(): void
@@ -313,6 +375,15 @@ final class PartnerOidcAccountsTest extends KernelTestCase
 
         self::assertStringEndsWith('@'.OidcPartnerAccounts::PLACEHOLDER_DOMAIN, $user->getMail());
         self::assertFalse($user->isEmailVerified());
+    }
+
+    private function reloaded(User $user): User
+    {
+        $this->em->clear();
+        $fresh = $this->users()->find($user->getId());
+        self::assertInstanceOf(User::class, $fresh);
+
+        return $fresh;
     }
 
     private function accountsWithMail(string $mail): int

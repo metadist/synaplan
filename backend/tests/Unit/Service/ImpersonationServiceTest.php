@@ -9,9 +9,11 @@ use App\Repository\UserRepository;
 use App\Security\AccountAccess;
 use App\Service\Auth\AuthCookieFactory;
 use App\Service\Auth\ImpersonationService;
+use App\Service\Auth\Provider\PartnerAccountGate;
 use App\Service\Auth\TokenService;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\IamConfig;
+use App\Tests\Support\OidcProvidersFixture;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -59,6 +61,7 @@ final class ImpersonationServiceTest extends TestCase
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
             $this->auditLogWriter,
             $this->iamConfig,
+            new PartnerAccountGate(OidcProvidersFixture::none()),
         );
     }
 
@@ -96,6 +99,7 @@ final class ImpersonationServiceTest extends TestCase
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
             $this->auditLogWriter,
             $this->iamConfig,
+            new PartnerAccountGate(OidcProvidersFixture::none()),
         );
         $admin = $this->makeUser(id: 1, level: 'ADMIN');
         $target = $this->makeUser(id: 7, level: 'PRO');
@@ -191,6 +195,18 @@ final class ImpersonationServiceTest extends TestCase
         $target = $this->makeUser(id: 7, level: 'PRO', active: false);
         $this->expectException(AccessDeniedException::class);
         $this->expectExceptionMessage(AccountAccess::SUSPENDED_MESSAGE);
+        $this->tokenService->expects(self::never())->method('generateAccessToken');
+
+        $this->service->startImpersonation($admin, $target, $this->requestWithAppTokens(), new Response());
+    }
+
+    public function testStartImpersonationRefusesATargetWhosePartnerIsGone(): void
+    {
+        $admin = $this->makeUser(id: 1, level: 'ADMIN');
+        $target = $this->makeUser(id: 7, level: 'PRO');
+        $target->method('getOidcPartner')->willReturn('alpha');
+        $this->expectException(AccessDeniedException::class);
+        $this->expectExceptionMessage(AccountAccess::PARTNER_UNAVAILABLE_MESSAGE);
         $this->tokenService->expects(self::never())->method('generateAccessToken');
 
         $this->service->startImpersonation($admin, $target, $this->requestWithAppTokens(), new Response());
@@ -464,6 +480,7 @@ final class ImpersonationServiceTest extends TestCase
             ->with(7)
             ->willReturn($target);
 
+        $this->tokenService->expects(self::atLeastOnce())->method('maySignIn')->with($target)->willReturn(true);
         $this->tokenService
             ->expects(self::once())
             ->method('generateAccessToken')
@@ -591,6 +608,7 @@ final class ImpersonationServiceTest extends TestCase
             ->method('find')
             ->willReturn($adminTarget);
 
+        $this->tokenService->expects(self::atLeastOnce())->method('maySignIn')->with($adminTarget)->willReturn(true);
         $this->tokenService
             ->expects(self::once())
             ->method('generateAccessToken')
@@ -627,6 +645,27 @@ final class ImpersonationServiceTest extends TestCase
         self::assertNull($this->service->issueRefreshedImpersonationAccessToken($request));
     }
 
+    public function testRefreshReturnsNullWhenTheAdministratorsPartnerWentOff(): void
+    {
+        $admin = $this->makeUser(id: 1, level: 'ADMIN');
+        $admin->method('getOidcPartner')->willReturn('alpha');
+        $target = $this->makeUser(id: 7, level: 'PRO');
+
+        $request = $this->requestWithAppTokens([
+            ImpersonationService::ADMIN_REFRESH_STASH_COOKIE => 'stashed-refresh',
+            TokenService::ACCESS_COOKIE => 'target-access',
+        ]);
+
+        $refreshTokenEntity = $this->createMock(\App\Entity\Token::class);
+        $refreshTokenEntity->method('getUser')->willReturn($admin);
+        $this->tokenService->method('validateRefreshToken')->willReturn($refreshTokenEntity);
+        $this->userRepository->method('find')->willReturn($target);
+        $this->tokenService->expects(self::never())->method('generateAccessToken');
+
+        self::assertNull($this->service->issueRefreshedImpersonationAccessToken($request));
+        self::assertNull($this->service->recoverAdminSessionFromStash($request));
+    }
+
     public function testRefreshReturnsNullWhenTargetIsSuspended(): void
     {
         $admin = $this->makeUser(id: 1, level: 'ADMIN');
@@ -653,6 +692,34 @@ final class ImpersonationServiceTest extends TestCase
             ]);
 
         $this->userRepository->method('find')->willReturn($target);
+        $this->tokenService->method('maySignIn')->willReturnCallback(static fn (User $user): bool => $user->canSignIn());
+        $this->tokenService->expects(self::never())->method('generateAccessToken');
+
+        self::assertNull($this->service->issueRefreshedImpersonationAccessToken($request));
+    }
+
+    public function testRefreshReturnsNullWhenTheTargetsPartnerWentOff(): void
+    {
+        $admin = $this->makeUser(id: 1, level: 'ADMIN');
+        $target = $this->makeUser(id: 7, level: 'PRO');
+
+        $request = $this->requestWithAppTokens([
+            ImpersonationService::ADMIN_REFRESH_STASH_COOKIE => 'stashed-refresh',
+            TokenService::ACCESS_COOKIE => 'target-access',
+        ]);
+
+        $refreshTokenEntity = $this->createMock(\App\Entity\Token::class);
+        $refreshTokenEntity->method('getUser')->willReturn($admin);
+        $this->tokenService->method('validateRefreshToken')->willReturn($refreshTokenEntity);
+        $this->tokenService->method('decodeAccessTokenIgnoringExpiry')->willReturn([
+            'user_id' => 7,
+            'impersonator_id' => 1,
+            'type' => 'access',
+        ]);
+        $this->userRepository->method('find')->willReturn($target);
+
+        // The account itself is open; only the token gate (its partner) refuses.
+        $this->tokenService->expects(self::once())->method('maySignIn')->with($target)->willReturn(false);
         $this->tokenService->expects(self::never())->method('generateAccessToken');
 
         self::assertNull($this->service->issueRefreshedImpersonationAccessToken($request));
@@ -885,7 +952,7 @@ final class ImpersonationServiceTest extends TestCase
         );
     }
 
-    private function makeUser(int $id, string $level, bool $active = true): User
+    private function makeUser(int $id, string $level, bool $active = true): User&MockObject
     {
         $user = $this->createMock(User::class);
         $user->method('getId')->willReturn($id);

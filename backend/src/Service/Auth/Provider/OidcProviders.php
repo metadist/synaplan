@@ -137,16 +137,29 @@ final class OidcProviders
 
     /**
      * An issuer in the form two providers are compared by: without the
-     * discovery path, without a trailing slash, and in lower case. The
-     * database keys that hold an issuer (identities, directory groups)
-     * ignore case, so two issuers that differ only in case would share
-     * their accounts and groups there.
+     * discovery path, without a trailing slash, in lower case and without
+     * accents. The database keys that hold an issuer (identities, directory
+     * groups) compare with `utf8mb4_unicode_ci`, so two issuers that differ
+     * only in case or accents would share their accounts and groups there.
      */
     public static function issuerOf(string $url): string
     {
         $url = rtrim(trim($url), '/');
         $url = preg_replace('#/\.well-known/openid-configuration$#', '', $url) ?? $url;
 
-        return mb_strtolower(rtrim($url, '/'));
+        return self::folded(rtrim($url, '/'));
+    }
+
+    /**
+     * What `utf8mb4_unicode_ci` treats as equal: case, accents, compatibility
+     * forms (`ﬁ`, full-width letters) and `ß` against `ss`. Letters of their
+     * own, such as `ø` or `ł`, stay apart there and here.
+     */
+    private static function folded(string $text): string
+    {
+        $decomposed = \Normalizer::normalize($text, \Normalizer::FORM_KD);
+        $bare = preg_replace('/\p{Mn}+/u', '', false === $decomposed ? $text : $decomposed) ?? $text;
+
+        return strtr(mb_strtolower($bare), ['ß' => 'ss']);
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Auth;
 
+use App\Service\Auth\Provider\OidcProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
@@ -21,7 +22,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
  *
  * A token is only handed out for the person it was issued to: it is checked
  * (signature, issuer, expiry, audience) and resolved to its account first.
- * The token is never logged.
+ * The token is never logged. Only the main provider's token (`keycloak`) is
+ * handed out: a sign-in partner's token never reaches the paired cloud.
  */
 final readonly class OidcRequestToken
 {
@@ -54,7 +56,7 @@ final readonly class OidcRequestToken
     public function accessTokenFor(int $userId, bool $renew = false): ?string
     {
         $request = $this->requests->getMainRequest();
-        if (null === $request || $userId < 1) {
+        if (null === $request || $userId < 1 || OidcProvider::MAIN_KEY !== $this->provider($request)) {
             return null;
         }
 

@@ -149,6 +149,29 @@ describe('useSocialAuth provider list', () => {
     expect(prepare).toHaveBeenCalledWith('signup')
   })
 
+  it('keeps sign-in partners apart from the other providers', async () => {
+    serve([
+      { id: 'keycloak', name: 'SSO', enabled: true, icon: 'keycloak' },
+      { id: 'partner/alpha', name: 'Alpha School', enabled: true, icon: 'key', custom_label: true },
+    ])
+    const auth = useSocialAuth()
+
+    await auth.loadProviders()
+
+    expect(auth.providers.value.map((p) => p.id)).toEqual(['keycloak'])
+    expect(auth.partners.value.map((p) => p.id)).toEqual(['partner/alpha'])
+  })
+
+  it('starts the human check when only a sign-in partner can be clicked', async () => {
+    serve([{ id: 'partner/alpha', name: 'Alpha School', enabled: true, icon: 'key' }])
+    const auth = useSocialAuth()
+
+    await auth.loadProviders()
+
+    expect(auth.providers.value).toHaveLength(0)
+    expect(prepare).toHaveBeenCalledWith('signup')
+  })
+
   it('starts no check when there is no provider to click', async () => {
     serve([])
 

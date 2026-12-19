@@ -89,7 +89,7 @@ final readonly class SsrfGuard
             return true;
         }
 
-        if (in_array($host, self::BLOCKED_HOSTS, true) || str_ends_with($host, '.localhost')) {
+        if (self::isBlockedName($host)) {
             return true;
         }
 
@@ -111,6 +111,22 @@ final readonly class SsrfGuard
         }
 
         return [] === $ips;
+    }
+
+    /**
+     * True when the guard refuses the host only because its name has no DNS
+     * answer right now: a name it would judge by its answers, not a literal
+     * IP, a local name or a spelling it refuses by itself. A caller can
+     * treat that as an outage and try again later, never as a pass.
+     */
+    public function hasNoAnswer(string $host): bool
+    {
+        $host = $this->canonicalHost($host);
+        if ('' === $host || self::isBlockedName($host) || false !== filter_var($host, \FILTER_VALIDATE_IP)) {
+            return false;
+        }
+
+        return [] === $this->resolveIps($host);
     }
 
     /**
@@ -311,6 +327,12 @@ final readonly class SsrfGuard
         $lastLabel = false === $dot ? $host : substr($host, $dot + 1);
 
         return 1 === preg_match(self::NUMERIC_LABEL, $lastLabel) ? '' : $host;
+    }
+
+    /** A local name, refused whatever DNS answers for it. */
+    private static function isBlockedName(string $canonicalHost): bool
+    {
+        return in_array($canonicalHost, self::BLOCKED_HOSTS, true) || str_ends_with($canonicalHost, '.localhost');
     }
 
     private function blockedIpFlags(): int

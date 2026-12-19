@@ -76,7 +76,24 @@ final class OidcTokenService
     }
 
     /**
+     * The tokens a refresh returned, with its id_token when the provider
+     * sent one, so the RP-Initiated Logout hint stays current instead of the
+     * stale login-time token (#472). A null id_token leaves that cookie.
+     *
+     * @param array<string, mixed> $tokens the answer of {@see refreshAtProvider()} or {@see refreshOidcTokens()}
+     */
+    public function storeRefreshedTokens(Response $response, array $tokens, string $provider): void
+    {
+        $this->storeOidcTokens($response, $tokens['access_token'], $tokens['refresh_token'], $tokens['expires_in'], $provider, $tokens['id_token'] ?? null);
+    }
+
+    /**
      * Store OIDC tokens from provider (Keycloak).
+     *
+     * A refresh may come without an ID token and keeps the one the session
+     * has. A new sign-in ($newSession) never keeps one: an ID token left by
+     * the provider before would go to this provider's logout as its
+     * `id_token_hint`.
      */
     public function storeOidcTokens(
         Response $response,
@@ -85,6 +102,7 @@ final class OidcTokenService
         int $expiresIn,
         string $provider = 'keycloak',
         ?string $idToken = null,
+        bool $newSession = false,
     ): Response {
         // Access token cookie (shorter lifetime based on token expiry)
         $accessExpiry = time() + min($expiresIn, 3600); // Max 1 hour
@@ -113,6 +131,8 @@ final class OidcTokenService
                 $idToken,
                 time() + 86400 * 30
             ));
+        } elseif ($newSession) {
+            $response->headers->setCookie($this->createCookie(self::OIDC_ID_TOKEN_COOKIE, '', 1));
         }
 
         // Provider cookie (to know which OIDC provider to refresh against)
@@ -131,6 +151,32 @@ final class OidcTokenService
      */
     public function refreshOidcTokens(string $refreshToken, string $provider = 'keycloak'): ?array
     {
+        try {
+            return $this->refreshAtProvider($refreshToken, $provider);
+        } catch (OidcProviderUnavailableException) {
+            return null;
+        }
+    }
+
+    /**
+     * The refresh, telling a refusal from an outage. Null means the session
+     * is over: the provider refused the refresh token, the provider is not
+     * configured or turned off, or the discovery refuses it (its document
+     * names another issuer or an address it may not use, or its token
+     * address now reaches a private host).
+     *
+     * @return array<string, mixed>|null
+     *
+     * @throws OidcProviderUnavailableException when the provider gave no
+     *                                          answer: no discovery document,
+     *                                          a failed request, a 5xx, 408
+     *                                          or 429, or a token host with
+     *                                          no DNS answer. The refresh
+     *                                          token was not refused and
+     *                                          still stands.
+     */
+    public function refreshAtProvider(string $refreshToken, string $provider): ?array
+    {
         $oidc = $this->provider($provider);
         if (null === $oidc) {
             return null;
@@ -140,6 +186,7 @@ final class OidcTokenService
             $discovery = $this->discovery->document($oidc);
 
             $response = $this->httpClient->request('POST', $discovery['token_endpoint'], [
+                ...$this->discovery->requestOptions($oidc, $discovery['token_endpoint']),
                 'body' => [
                     'grant_type' => 'refresh_token',
                     'refresh_token' => $refreshToken,
@@ -148,11 +195,15 @@ final class OidcTokenService
                 ],
             ]);
 
-            if (200 !== $response->getStatusCode()) {
+            $status = $response->getStatusCode();
+            if (200 !== $status) {
                 $this->logger->warning('OIDC token refresh failed', [
-                    'status' => $response->getStatusCode(),
+                    'status' => $status,
                     'provider' => $provider,
                 ]);
+                if (self::isNoAnswer($status)) {
+                    throw new OidcProviderUnavailableException(sprintf('The provider answered the refresh with status %d.', $status));
+                }
 
                 return null;
             }
@@ -177,14 +228,33 @@ final class OidcTokenService
                 // existing cookie in that case.
                 'id_token' => $data['id_token'] ?? null,
             ];
+        } catch (OidcProviderUnavailableException $unavailable) {
+            throw $unavailable;
+        } catch (\UnexpectedValueException $refused) {
+            // OidcDiscovery refuses the provider; nothing went quiet.
+            $this->logger->error('OIDC token refresh refused: the provider\'s discovery refuses it', [
+                'error' => $refused->getMessage(),
+                'provider' => $provider,
+            ]);
+
+            return null;
         } catch (\Exception $e) {
             $this->logger->error('OIDC token refresh error', [
                 'error' => $e->getMessage(),
                 'provider' => $provider,
             ]);
 
-            return null;
+            throw new OidcProviderUnavailableException('The provider did not answer the refresh.', 0, $e);
         }
+    }
+
+    /**
+     * A status that says nothing about the refresh token: the provider is
+     * down or busy. Every other status but 200 is its refusal.
+     */
+    private static function isNoAnswer(int $status): bool
+    {
+        return $status >= 500 || 408 === $status || 429 === $status;
     }
 
     /**
@@ -198,6 +268,9 @@ final class OidcTokenService
      * Performance improvement: ~50-200ms → <5ms (no HTTP call!)
      * Security improvement: Cryptographic signature verification
      *
+     * A provider whose keys cannot be read gives null, as an invalid token
+     * does: the request then falls back to the app token.
+     *
      * @throws OidcAccessDeniedException when the token is valid but the instance policy refuses it
      */
     public function validateOidcToken(string $accessToken, string $provider = 'keycloak'): ?array
@@ -207,6 +280,24 @@ final class OidcTokenService
             return null;
         }
 
+        try {
+            return $this->sessionClaims($oidc, $accessToken);
+        } catch (OidcProviderUnavailableException) {
+            return null;
+        }
+    }
+
+    /**
+     * The claims of a session token, checked against the provider's keys.
+     *
+     * @return array<string, mixed>|null
+     *
+     * @throws OidcAccessDeniedException        when the token is valid but the instance policy refuses it
+     * @throws OidcProviderUnavailableException when the provider's keys could not be read
+     */
+    private function sessionClaims(OidcProvider $oidc, string $accessToken): ?array
+    {
+        $provider = $oidc->key;
         try {
             $discovery = $this->discovery->document($oidc);
 
@@ -221,6 +312,8 @@ final class OidcTokenService
                 jwksUri: $discovery['jwks_uri'],
                 expectedIssuer: $discovery['issuer'],
                 expectedAudience: $oidc->client->audience,
+                requestOptions: fn (): array => $this->discovery->requestOptions($oidc, $discovery['jwks_uri']),
+                requireExpiry: !$oidc->isMain(),
             );
 
             if (!$claims) {
@@ -255,8 +348,8 @@ final class OidcTokenService
                 'family_name' => $claims['family_name'] ?? null,
                 'name' => $claims['name'] ?? null,
             ];
-        } catch (OidcAccessDeniedException $denied) {
-            throw $denied;
+        } catch (OidcAccessDeniedException|OidcProviderUnavailableException $rethrown) {
+            throw $rethrown;
         } catch (\Exception $e) {
             $this->logger->error('OIDC token validation error', [
                 'error' => $e->getMessage(),
@@ -278,6 +371,12 @@ final class OidcTokenService
      */
     public function validateBearerToken(string $accessToken, string $provider = 'keycloak'): ?array
     {
+        // Only the main provider's tokens are accepted as `Bearer` (paired
+        // clouds, token exchange). A sign-in partner's token never is.
+        if (OidcProvider::MAIN_KEY !== $provider) {
+            return null;
+        }
+
         $claims = $this->validateJwtClaims($accessToken, $provider);
         if (null === $claims) {
             return null;
@@ -319,6 +418,8 @@ final class OidcTokenService
                 jwksUri: $discovery['jwks_uri'],
                 expectedIssuer: $discovery['issuer'],
                 expectedAudience: $expectedAudience,
+                requestOptions: fn (): array => $this->discovery->requestOptions($oidc, $discovery['jwks_uri']),
+                requireExpiry: !$oidc->isMain(),
             );
 
             if (!$claims) {
@@ -457,6 +558,7 @@ final class OidcTokenService
             }
 
             $response = $this->httpClient->request('GET', $endpoint, [
+                ...$this->discovery->requestOptions($oidc, $endpoint),
                 'headers' => ['Authorization' => 'Bearer '.$accessToken],
             ]);
 
@@ -497,6 +599,26 @@ final class OidcTokenService
     }
 
     /**
+     * The account of the access token a refresh has just returned. Unlike
+     * {@see getUserFromOidcToken()}, a provider whose keys cannot be read
+     * says so instead of naming no account: the refresh worked, and the
+     * session stands.
+     *
+     * @throws OidcAccessDeniedException        when the token is valid but the instance policy refuses it
+     * @throws OidcProviderUnavailableException when the provider's keys could not be read
+     */
+    public function getUserFromRefreshedToken(string $accessToken, string $provider): ?User
+    {
+        $oidc = $this->provider($provider);
+        $userInfo = null === $oidc ? null : $this->sessionClaims($oidc, $accessToken);
+        if (null === $oidc || null === $userInfo) {
+            return null;
+        }
+
+        return $this->accounts->find($oidc, $userInfo);
+    }
+
+    /**
      * Revoke OIDC tokens at the provider (Keycloak).
      *
      * Sends revocation requests for both access and refresh tokens.
@@ -530,6 +652,7 @@ final class OidcTokenService
             if ($refreshToken) {
                 try {
                     $this->httpClient->request('POST', $revocationEndpoint, [
+                        ...$this->discovery->requestOptions($oidc, $revocationEndpoint),
                         'body' => [
                             'token' => $refreshToken,
                             'token_type_hint' => 'refresh_token',
@@ -551,6 +674,7 @@ final class OidcTokenService
             // Revoke access token
             try {
                 $this->httpClient->request('POST', $revocationEndpoint, [
+                    ...$this->discovery->requestOptions($oidc, $revocationEndpoint),
                     'body' => [
                         'token' => $accessToken,
                         'token_type_hint' => 'access_token',

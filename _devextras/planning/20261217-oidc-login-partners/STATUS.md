@@ -13,7 +13,7 @@ OP7).
 | OP0 | backend-only (tests only) | merged 2026-12-18 ([#3927](https://github.com/metadist/synaplan/pull/3927)) |
 | OP1 | backend-only | merged 2026-12-18 ([#3928](https://github.com/metadist/synaplan/pull/3928)) |
 | OP2 | backend-only | in review ([#3932](https://github.com/metadist/synaplan/pull/3932)) |
-| OP3 | backend-only | not started — needs OP2, D2, D5, D6, D7 |
+| OP3 | store-required (`OAuthCallback.vue`, `useSocialAuth.ts`), ota-candidate | in review, builds on OP2 |
 | OP4 | no-app-impact | not started — needs OP3, D10 (Docker and CI configuration: ask first) |
 | OP5 | backend-only, ota-candidate | not started — needs OP3, D4 |
 | OP6 | backend-only, schema | not started — needs OP3, D1, D2, D8 (schema: ask first) |
@@ -84,4 +84,55 @@ session finds nothing). A new partner account and its identity link are
 written in one transaction; of two first sign-ins of the same person the
 second joins the first's account. An email longer than `BMAIL` takes the
 placeholder. A byte-exact collation for `BEXTERNALIDENTITIES` and
-`BGROUPS` would be a schema change; it is not part of this step.
+`BGROUPS` would be a schema change; it is not part of this step. A
+partner that hands out opaque access tokens is refused at sign-in (its
+session is found again by its JWT at every refresh), and so is an issuer or
+subject longer than an identity can hold.
+
+2026-12-18: OP3. Partners come from `OIDC_PARTNER_ISSUERS`, a JSON list
+(`Service/Auth/Provider/OidcPartnerEnvironment`), and each partner's secret
+from its own variable `OIDC_PARTNER_<SLUG>_CLIENT_SECRET`. An entry with an
+unknown field, a reserved or malformed slug, an issuer that is not `https`
+(`http` only in `dev` and `test`), a secret variable that is not its own or
+is empty, or a value of the wrong type is refused alone and logged with
+its index, slug and reason; an unreadable list adds no partner. The sign-in
+runs at `/api/v1/auth/partner/{slug}/login` and `/callback`
+(`PartnerOidcController`) through the same three services as the main
+provider: `OidcAuthorizeRedirect` (PKCE S256, state bound to the provider
+key), `OidcSignIn` (state, code exchange, claims, account) and
+`OidcBrowserSession` (cookies with `oidc_provider=partner/<slug>`).
+`KeycloakAuthController` uses them for `keycloak` and keeps its addresses,
+answers and cookies; the OP0 pins pass unchanged. A state issued for one
+provider is spent and refused at another provider's callback. A partner's
+access token is not a `Bearer` token and is not read from the cookie as
+one (`OidcRequestToken`, `OidcTokenService::validateBearerToken`); its
+session lives on the app cookies. `PartnerAccountGate` refuses a sign-in,
+a request, a token mint (the native exchange included), a refresh (and
+spends its token, on the app path and on the partner's OIDC path) and an
+impersonation of a partner account whose partner is gone or turned off
+(`ACCOUNT_PARTNER_UNAVAILABLE`). A partner's callback refuses an answer
+whose `iss` names another issuer, or that lacks the `iss` the partner's
+document promises (RFC 9207, a mix-up), before the code is exchanged. `/api/v1/auth/providers` lists enabled
+partners with `listed` set, after the main entries. The login page shows
+them below the password form (`PartnerSignInButtons.vue`), so each listed
+partner adds to the end of the page; above the form, one more button had
+pushed the submit off a 665 px phone screen in the layout guard. The
+register page shows none. `OIDC_AUTO_REDIRECT` keeps redirecting to the
+main provider while partners are listed (the `oidc-redirect` CI entry
+pins it); the page after an expired session shows the partners' buttons
+beside the main one. From the review: a first sign-in holds a named lock per
+issuer and subject, so a second one with the same claims joins the first
+one's account instead of meeting its email; a new sign-in clears an ID
+token the provider before left, so no other issuer's token reaches a
+partner's logout; an impersonation refresh asks the token gate and ends
+cleanly when the target's or the administrator's partner went off; a
+partner's groups match in id and issuer byte for byte, and an emptied
+`groupsClaim` takes them back. The guide
+now says that `offline_access` (the default) keeps a Keycloak session
+alive after a sign-out at the partner. Not in this step: the
+`OidcPartnersModule` feature module and the admin view wait for OP6 and
+OP7, and the payer fields (`payer`, `level`, `accountUrl`) wait for D4, so
+an entry that sets them is refused as an unknown field. The callback page
+names the partner's refusal, so OP3 is `store-required`
+(`OAuthCallback.vue` and `useSocialAuth.ts` are authentication transport); a released app shows its
+generic error for `oidc_partner_unavailable` until then.

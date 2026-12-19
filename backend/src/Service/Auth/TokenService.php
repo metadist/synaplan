@@ -8,6 +8,7 @@ use App\Repository\TokenRepository;
 use App\Repository\UserRepository;
 use App\Security\AccountAccess;
 use App\Security\AccountSignInRefused;
+use App\Service\Auth\Provider\PartnerAccountGate;
 use App\Service\Security\PurposeKey;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -54,6 +55,7 @@ final readonly class TokenService
         private LoggerInterface $logger,
         private AuthCookieFactory $authCookieFactory,
         private AccountActivityRecorder $activity,
+        private PartnerAccountGate $partners,
         #[Autowire('%env(APP_SECRET)%')]
         private string $appSecret,
     ) {
@@ -266,6 +268,19 @@ final readonly class TokenService
             return null;
         }
 
+        // The same holds for an account whose sign-in partner is gone or
+        // turned off: every other request refuses it already. The session is
+        // over, so its refresh token is spent too and does not come back when
+        // the partner is turned on again.
+        if (!$this->partners->admits($user)) {
+            $this->tokenRepository->markAsUsed($refreshToken);
+            $this->logger->warning('Refresh blocked: the sign-in partner of the account is not available', [
+                'user_id' => $user->getId(),
+            ]);
+
+            return null;
+        }
+
         // Generate new access token
         $accessToken = $this->generateAccessToken($user);
 
@@ -472,9 +487,18 @@ final readonly class TokenService
      * from a door that forgot its own check. Pending payment may still sign
      * in, so it can reach checkout.
      */
+    /**
+     * Whether a token may be minted for the account: it is open, and the
+     * sign-in partner that manages it, if any, is available.
+     */
+    public function maySignIn(User $user): bool
+    {
+        return null === AccountAccess::signIn($user) && $this->partners->admits($user);
+    }
+
     private function refuseClosedSignIn(User $user): void
     {
-        if (null === AccountAccess::signIn($user)) {
+        if ($this->maySignIn($user)) {
             return;
         }
 
