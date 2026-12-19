@@ -68,6 +68,17 @@ Any other field refuses the entry. A refused entry is skipped with the log
 line `Partner entry refused` (index, slug and reason, never an email); the
 other entries and every sign-in keep working.
 
+### An entry that leaves the variable
+
+A partner that `PARTNERS` no longer names keeps its row, its customers and
+its distributor, and an administrator edits it from then on. The managers
+the entry named lose the role, because nobody names them any more; they stay
+customers. A manager an administrator named keeps the role. This happens at
+the next `app:partners:sync`, the next sign-in through the partner's own
+sign-in, or when an administrator opens the list of partners. To end a
+distributor's access, take the distributor out of the entry first, or change
+it in the admin afterwards.
+
 ### Which account an email names
 
 From the environment, an email names an account only when:
@@ -103,8 +114,9 @@ The rules, the same for every door:
 - Erasing an account removes its link. Erasing a distributor's account moves
   its partners under the operator; the partners and their customers stay.
 - Every link, move, unlink and role change writes an audit row
-  (`partner.link`, `partner.move`, `partner.unlink`, `partner.update`), and
-  so does an administrator who adds, changes or removes a partner
+  (`partner.link`, `partner.move`, `partner.unlink`, `partner.update`) in
+  the same transaction as the change: a link never changes without its row.
+  An administrator who adds, changes or removes a partner writes one too
   (`partner.create`, `partner.update`, `partner.delete`).
 
 ## Managers

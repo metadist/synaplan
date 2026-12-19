@@ -15,7 +15,9 @@ use Doctrine\Persistence\ManagerRegistry;
 /**
  * The link of an account to its partner. Every write is one statement, so
  * a link is never half written, and every read comes from the table: no
- * entity is kept that a later statement could leave stale.
+ * entity is kept that a later statement could leave stale. Nothing here
+ * goes through the unit of work, so a write that fails leaves the entity
+ * manager of the request usable.
  *
  * @extends ServiceEntityRepository<PartnerCustomer>
  */
@@ -27,6 +29,21 @@ class PartnerCustomerRepository extends ServiceEntityRepository
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, PartnerCustomer::class);
+    }
+
+    /**
+     * Runs the statements of one change in one transaction: all of them
+     * are written, or none is.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $change
+     *
+     * @return T
+     */
+    public function atomically(\Closure $change): mixed
+    {
+        return $this->getEntityManager()->getConnection()->transactional($change);
     }
 
     /**

@@ -27,7 +27,9 @@ use Psr\Log\LoggerInterface;
  *   role whatever the token says.
  *
  * Nothing here ever fails a sign-in: a registry that cannot be read or
- * written is logged, and the person signs in.
+ * written is logged, and the person signs in. The registry writes its rows
+ * at once and never through the unit of work, so a write that fails leaves
+ * the entity manager of the sign-in as it was.
  */
 final readonly class PartnerSignInDoor
 {
@@ -100,7 +102,7 @@ final readonly class PartnerSignInDoor
     {
         $holds = false;
         if ($signIn->manager->isNamed()) {
-            $paths = $this->claimResolver->paths($signIn->manager->claimSpec(), $signIn->client->id);
+            $paths = $this->claimResolver->paths($signIn->manager->claimSpec(), $this->claimResolver->literal($signIn->client->id));
             $holds = in_array($signIn->manager->role, $this->claimResolver->roleValues($claims, $paths), true);
         }
 

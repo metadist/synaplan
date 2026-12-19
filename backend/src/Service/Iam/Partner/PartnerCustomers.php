@@ -12,7 +12,9 @@ use App\Service\Iam\AuditLogWriter;
 
 /**
  * Which partner an account belongs to. Every write of a link goes through
- * here, and each writes an audit row.
+ * here, and each writes an audit row in the same transaction: a link never
+ * changes without its row, and a row never tells of a change that was not
+ * written.
  *
  * - An account has at most one partner. The first door that links it wins:
  *   a later door changes nothing.
@@ -77,16 +79,18 @@ final readonly class PartnerCustomers
             throw new PartnerRefusedException(PartnerRefusal::Paused);
         }
 
-        if (!$this->links->insertIfAbsent($userId, (int) $partner->getId(), $via)) {
-            return false;
-        }
-        $this->audit->record($actorId, 'partner.link', self::AUDIT_RESOURCE, (string) $partner->getId(), [
-            'user_id' => $userId,
-            'partner' => $partner->getSlug(),
-            'via' => $via,
-        ], $ip);
+        return $this->links->atomically(function () use ($userId, $partner, $via, $actorId, $ip): bool {
+            if (!$this->links->insertIfAbsent($userId, (int) $partner->getId(), $via)) {
+                return false;
+            }
+            $this->audit->append($actorId, 'partner.link', self::AUDIT_RESOURCE, (string) $partner->getId(), [
+                'user_id' => $userId,
+                'partner' => $partner->getSlug(),
+                'via' => $via,
+            ], $ip);
 
-        return true;
+            return true;
+        });
     }
 
     /**
@@ -117,12 +121,14 @@ final readonly class PartnerCustomers
             throw new PartnerRefusedException(PartnerRefusal::Paused);
         }
 
-        $this->links->move($userId, (int) $partner->getId());
-        $this->audit->record($actorId, 'partner.move', self::AUDIT_RESOURCE, (string) $partner->getId(), [
-            'user_id' => $userId,
-            'partner' => $partner->getSlug(),
-            'from_partner_id' => $link['partnerId'],
-        ], $ip);
+        $this->links->atomically(function () use ($userId, $partner, $link, $actorId, $ip): void {
+            $this->links->move($userId, (int) $partner->getId());
+            $this->audit->append($actorId, 'partner.move', self::AUDIT_RESOURCE, (string) $partner->getId(), [
+                'user_id' => $userId,
+                'partner' => $partner->getSlug(),
+                'from_partner_id' => $link['partnerId'],
+            ], $ip);
+        });
     }
 
     /**
@@ -141,10 +147,12 @@ final readonly class PartnerCustomers
             throw new PartnerRefusedException(PartnerRefusal::SetBySignIn);
         }
 
-        $this->links->delete($userId);
-        $this->audit->record($actorId, 'partner.unlink', self::AUDIT_RESOURCE, (string) $link['partnerId'], [
-            'user_id' => $userId,
-        ], $ip);
+        $this->links->atomically(function () use ($userId, $link, $actorId, $ip): void {
+            $this->links->delete($userId);
+            $this->audit->append($actorId, 'partner.unlink', self::AUDIT_RESOURCE, (string) $link['partnerId'], [
+                'user_id' => $userId,
+            ], $ip);
+        });
     }
 
     /**
@@ -173,19 +181,23 @@ final readonly class PartnerCustomers
             return false;
         }
 
-        if (!$this->links->setRole($userId, $link, $manager ? PartnerCustomer::ROLE_MANAGER : PartnerCustomer::ROLE_CUSTOMER, $manager ? $source : null)) {
-            // Another request changed the link since it was read. What it
-            // wrote stands; this source decides again at its next turn.
-            return false;
-        }
-        $this->audit->record($actorId, 'partner.update', self::AUDIT_RESOURCE, (string) $partner->getId(), [
-            'user_id' => $userId,
-            'partner' => $partner->getSlug(),
-            'role' => $manager ? PartnerCustomer::ROLE_MANAGER : PartnerCustomer::ROLE_CUSTOMER,
-            'via' => $source,
-        ], $ip);
+        $role = $manager ? PartnerCustomer::ROLE_MANAGER : PartnerCustomer::ROLE_CUSTOMER;
 
-        return true;
+        return $this->links->atomically(function () use ($userId, $partner, $link, $role, $manager, $source, $actorId, $ip): bool {
+            if (!$this->links->setRole($userId, $link, $role, $manager ? $source : null)) {
+                // Another request changed the link since it was read. What it
+                // wrote stands; this source decides again at its next turn.
+                return false;
+            }
+            $this->audit->append($actorId, 'partner.update', self::AUDIT_RESOURCE, (string) $partner->getId(), [
+                'user_id' => $userId,
+                'partner' => $partner->getSlug(),
+                'role' => $role,
+                'via' => $source,
+            ], $ip);
+
+            return true;
+        });
     }
 
     /** Erasing an account removes its link; nothing else of it is kept. */

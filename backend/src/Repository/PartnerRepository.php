@@ -25,6 +25,31 @@ class PartnerRepository extends ServiceEntityRepository
         $this->getEntityManager()->flush();
     }
 
+    /**
+     * Writes the partner's fields at once, outside the unit of work, and
+     * reads the row back. A sign-in keeps the registry in step this way: a
+     * write that fails leaves the entity manager usable, which a failed
+     * flush does not, and the partner object says what the row says.
+     */
+    public function write(Partner $partner): void
+    {
+        try {
+            $this->getEntityManager()->getConnection()->executeStatement(
+                'UPDATE BPARTNERS SET BNAME = :name, BSTATUS = :status, BDISTRIBUTORID = :distributorId, BAFFILIATEREF = :affiliateRef, BUPDATED = :updated WHERE BID = :id',
+                [
+                    'name' => $partner->getName(),
+                    'status' => $partner->getStatus(),
+                    'distributorId' => $partner->getDistributorId(),
+                    'affiliateRef' => $partner->getAffiliateRef(),
+                    'updated' => $partner->getUpdated(),
+                    'id' => $partner->getId(),
+                ],
+            );
+        } finally {
+            $this->getEntityManager()->refresh($partner);
+        }
+    }
+
     public function remove(Partner $partner): void
     {
         $this->getEntityManager()->remove($partner);
