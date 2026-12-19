@@ -155,6 +155,8 @@ final class ModuleOwnershipTest extends TestCase
             'OIDC_DISCOVERY_URL',
             'OIDC_BEARER_AUDIENCE',
             'OIDC_PARTNER_ISSUERS',
+            // Who sells the install and who may see a partner's customers.
+            'PARTNERS',
             'PLATFORM_LINKS_OIDC_CLOUD_TYPE',
             'PLATFORM_LINKS_OIDC_CLOUD_URL',
             'PLATFORM_LINKS_OIDC_CLOUD_CLIENT_ID',

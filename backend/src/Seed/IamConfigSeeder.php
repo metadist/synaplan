@@ -38,7 +38,7 @@ final readonly class IamConfigSeeder implements SeederInterface
 
     public function description(): string
     {
-        return 'BCONFIG, group=IAM, ownerId=0 — feature flags default ON';
+        return 'BCONFIG, group=IAM, ownerId=0 — feature flags default ON (user search and sales partners OFF)';
     }
 
     public function seed(): SeedResult
@@ -54,6 +54,8 @@ final readonly class IamConfigSeeder implements SeederInterface
             ['ownerId' => 0, 'group' => IamConfig::CONFIG_GROUP, 'setting' => IamConfig::KEY_EVERYONE_SHARES, 'value' => $this->everyoneSharesSeedValue()],
             ['ownerId' => 0, 'group' => IamConfig::CONFIG_GROUP, 'setting' => IamConfig::KEY_ADMIN_IMPERSONATION, 'value' => IamConfig::IMPERSONATION_AUDITED],
             ['ownerId' => 0, 'group' => IamConfig::CONFIG_GROUP, 'setting' => IamConfig::KEY_AUDIT_RETENTION_DAYS, 'value' => (string) IamConfig::DEFAULT_AUDIT_RETENTION_DAYS],
+            ['ownerId' => 0, 'group' => IamConfig::CONFIG_GROUP, 'setting' => IamConfig::KEY_PARTNERS_ENABLED, 'value' => '0'],
+            ['ownerId' => 0, 'group' => IamConfig::CONFIG_GROUP, 'setting' => IamConfig::KEY_PARTNERS_ACTIVE_DAYS, 'value' => (string) IamConfig::DEFAULT_PARTNERS_ACTIVE_DAYS],
         ];
 
         return BConfigSeeder::insertIfMissing($this->connection, 'iam_config', $rows);

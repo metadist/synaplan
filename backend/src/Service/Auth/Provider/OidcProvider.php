@@ -35,6 +35,7 @@ final readonly class OidcProvider
         public bool $provisioning,
         public string $groupsClaim,
         public string $source,
+        public OidcManagerRole $manager = new OidcManagerRole(),
     ) {
     }
 
@@ -73,6 +74,10 @@ final readonly class OidcProvider
      * A sign-in partner. Its issuer is fixed: the discovery document has to
      * name the same one, and every token has to carry it. Without an
      * audience of its own, a token has to name the client.
+     *
+     * `managerRole` names a role at the partner whose holders may see the
+     * partner's own customers, and `managerClaim` says where the token
+     * carries its roles ({@see OidcManagerRole}).
      */
     public static function partner(
         string $slug,
@@ -88,6 +93,8 @@ final readonly class OidcProvider
         bool $provisioning = true,
         string $groupsClaim = '',
         string $source = self::SOURCE_ENV,
+        string $managerRole = '',
+        string $managerClaim = '',
     ): self {
         return new self(
             key: self::PARTNER_PREFIX.$slug,
@@ -99,6 +106,7 @@ final readonly class OidcProvider
             provisioning: $provisioning,
             groupsClaim: $groupsClaim,
             source: $source,
+            manager: new OidcManagerRole($managerRole, $managerClaim),
         );
     }
 

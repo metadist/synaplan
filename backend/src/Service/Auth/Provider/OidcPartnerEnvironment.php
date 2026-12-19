@@ -11,7 +11,8 @@ use Psr\Log\LoggerInterface;
  *
  * Each object names one partner: `slug`, `name`, `issuer` and `clientId`
  * are required; `secretEnv`, `scopes`, `audience`, `enabled`, `listed`,
- * `provisioning` and `groupsClaim` are optional. The client secret is read
+ * `provisioning`, `groupsClaim`, `managerRole` and `managerClaim` are
+ * optional. The client secret is read
  * from `OIDC_PARTNER_<SLUG>_CLIENT_SECRET` (the slug in capitals, `-` as
  * `_`) and from no other variable.
  *
@@ -30,9 +31,11 @@ final readonly class OidcPartnerEnvironment implements OidcPartnerSource
 
     public const DEFAULT_SCOPES = 'openid email profile offline_access';
 
-    private const FIELDS = ['slug', 'name', 'issuer', 'clientId', 'secretEnv', 'scopes', 'audience', 'enabled', 'listed', 'provisioning', 'groupsClaim'];
+    private const FIELDS = ['slug', 'name', 'issuer', 'clientId', 'secretEnv', 'scopes', 'audience', 'enabled', 'listed', 'provisioning', 'groupsClaim', 'managerRole', 'managerClaim'];
 
     private const NAME_MAX = 80;
+
+    private const MANAGER_ROLE_MAX = 64;
 
     /** @var \Closure(string): string */
     private \Closure $variable;
@@ -164,6 +167,17 @@ final readonly class OidcPartnerEnvironment implements OidcPartnerSource
         if (!is_string($groupsClaim) || 1 !== preg_match('/^[A-Za-z0-9_.:{}\\\\\/, -]{0,255}$/', $groupsClaim)) {
             return 'groupsClaim must be a claim path such as "groups" or "realm_access.roles"';
         }
+        $managerRole = $entry['managerRole'] ?? '';
+        if (!is_string($managerRole) || 1 !== preg_match('/^[A-Za-z0-9_.:\/@-]{0,'.self::MANAGER_ROLE_MAX.'}$/', $managerRole)) {
+            return 'managerRole must be a role name of at most '.self::MANAGER_ROLE_MAX.' letters, digits and . _ : / @ -, or left out';
+        }
+        $managerClaim = $entry['managerClaim'] ?? '';
+        if (!is_string($managerClaim) || 1 !== preg_match('/^[A-Za-z0-9_.:{}\\\\\/, -]{0,255}$/', $managerClaim)) {
+            return 'managerClaim must be a claim path such as "realm_access.roles", or left out';
+        }
+        if ('' !== trim($managerClaim) && '' === $managerRole) {
+            return 'managerClaim needs a managerRole';
+        }
 
         return null;
     }
@@ -188,6 +202,8 @@ final readonly class OidcPartnerEnvironment implements OidcPartnerSource
             provisioning: (bool) ($entry['provisioning'] ?? true),
             groupsClaim: trim((string) ($entry['groupsClaim'] ?? '')),
             source: OidcProvider::SOURCE_ENV,
+            managerRole: (string) ($entry['managerRole'] ?? ''),
+            managerClaim: trim((string) ($entry['managerClaim'] ?? '')),
         );
     }
 

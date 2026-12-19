@@ -16,6 +16,7 @@ use App\Service\Auth\OidcSessionAccounts;
 use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Auth\SignupPauseSwitch;
 use App\Service\Iam\DirectoryGroupSync;
+use App\Service\Iam\Partner\PartnerSignInDoor;
 use App\Service\Iam\UserLifecycleService;
 use App\Service\ModelConfigService;
 use App\Service\OidcUserService;
@@ -408,6 +409,7 @@ final class PartnerOidcAccountsTest extends KernelTestCase
             $container->get(DirectoryGroupSync::class),
             $pause,
             new NullLogger(),
+            $container->get(PartnerSignInDoor::class),
         );
     }
 

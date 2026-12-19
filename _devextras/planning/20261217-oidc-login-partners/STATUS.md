@@ -14,7 +14,7 @@ OP7).
 | OP1 | backend-only | merged 2026-12-18 ([#3928](https://github.com/metadist/synaplan/pull/3928)) |
 | OP2 | backend-only | merged 2026-12-18 ([#3932](https://github.com/metadist/synaplan/pull/3932)) |
 | OP3 | store-required (`OAuthCallback.vue`, `useSocialAuth.ts`), ota-candidate | merged 2026-12-19 ([#3934](https://github.com/metadist/synaplan/pull/3934)) |
-| OP4 | no-app-impact | in review ([#3935](https://github.com/metadist/synaplan/pull/3935)); carries one OP3 review fix that came after the merge (a refresh answer without an access token) |
+| OP4 | no-app-impact | merged 2026-12-19 ([#3935](https://github.com/metadist/synaplan/pull/3935)); carries one OP3 review fix that came after the merge (a refresh answer without an access token) |
 | OP5 | backend-only, ota-candidate | not started — needs OP3, D4; with row 60's H10 also row 60's PH1 (`BPARTNERS`) |
 | OP6 | backend-only, schema | not started — needs OP3, D1, D2, D8 (schema: ask first); with row 60's H10 also row 60's PH1 (`BPARTNERS`) |
 | OP7 | ota-candidate | not started — needs OP6 |
@@ -178,7 +178,7 @@ values that carry both variables, and the outbound guard's allow list.
 For the staging entry: only the eleven fields of the guide. `payer`,
 `level`, `accountUrl` (OP5) and the tenant fields refuse the entry.
 
-2026-12-18: second review of OP3 and OP4 (Copilot, 12 threads). Fixed in
+2026-12-18: second review of OP3 and OP4 (12 threads). Fixed in
 OP3: a token from the `Authorization` header no longer takes the OIDC cookie
 branch beside an empty `oidc_access_token` cookie, so a partner's token
 cannot sign in as `Bearer` (a kernel test sends that request). Every partner

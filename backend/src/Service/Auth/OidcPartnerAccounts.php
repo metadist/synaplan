@@ -12,6 +12,7 @@ use App\Repository\UserRepository;
 use App\Security\AccountAccess;
 use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Iam\DirectoryGroupSync;
+use App\Service\Iam\Partner\PartnerSignInDoor;
 use App\Service\ModelConfigService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -37,6 +38,8 @@ use Psr\Log\LoggerInterface;
  *   Like the main provider, a partner does not read `REGISTRATION_ENABLED`:
  *   the operator chose the partner, so self-sign-up does not apply.
  * - Groups come only from the partner's `groupsClaim`, under its issuer.
+ * - The account is the partner's customer in the partner registry
+ *   ({@see PartnerSignInDoor}); a paused partner makes no new account.
  * - A new account and the link of its identity are written together: a
  *   link that fails leaves no account behind, and of two first sign-ins of
  *   the same person the second signs in to the account the first made.
@@ -64,6 +67,7 @@ final readonly class OidcPartnerAccounts
         private DirectoryGroupSync $groups,
         private SignupPauseSwitch $signupPause,
         private LoggerInterface $logger,
+        private PartnerSignInDoor $partnerDoor,
     ) {
     }
 
@@ -128,6 +132,7 @@ final readonly class OidcPartnerAccounts
                 'exception' => $e,
             ]);
         }
+        $this->partnerDoor->entered($partner, $user, $claims);
 
         return $user;
     }
@@ -265,6 +270,10 @@ final readonly class OidcPartnerAccounts
         if ($this->signupPause->isPaused()) {
             $this->logger->info('Partner sign-in refused: sign-up is paused', ['provider' => $partner->key]);
             throw new OidcAccessDeniedException(OidcAccessDenialReason::SignupPaused);
+        }
+        if (!$this->partnerDoor->admitsNewAccount($partner)) {
+            $this->logger->info('Partner sign-in refused: the partner is paused and takes no new customer', ['provider' => $partner->key]);
+            throw new OidcAccessDeniedException(OidcAccessDenialReason::ProvisioningDisabled);
         }
 
         [$mail, $verified] = $this->address($partner, $claims);

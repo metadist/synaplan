@@ -1,0 +1,209 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Repository;
+
+use App\Entity\PartnerCustomer;
+use App\Entity\User;
+use App\Model\AccountOrigin;
+use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\Persistence\ManagerRegistry;
+
+/**
+ * The link of an account to its partner. Every write is one statement, so
+ * a link is never half written, and every read comes from the table: no
+ * entity is kept that a later statement could leave stale.
+ *
+ * @extends ServiceEntityRepository<PartnerCustomer>
+ */
+class PartnerCustomerRepository extends ServiceEntityRepository
+{
+    /** Accounts that are closed are not a partner's customers in any number. */
+    private const CLOSED_STATUSES = [User::ACCOUNT_STATUS_SUSPENDED, User::ACCOUNT_STATUS_BANNED];
+
+    public function __construct(ManagerRegistry $registry)
+    {
+        parent::__construct($registry, PartnerCustomer::class);
+    }
+
+    /**
+     * @return array{partnerId: int, via: string, role: string, roleVia: string|null, created: int}|null
+     */
+    public function of(int $userId): ?array
+    {
+        $row = $this->getEntityManager()->getConnection()->fetchAssociative(
+            'SELECT BPARTNERID, BVIA, BROLE, BROLEVIA, BCREATED FROM BPARTNERCUSTOMERS WHERE BUSERID = :userId',
+            ['userId' => $userId],
+        );
+        if (false === $row) {
+            return null;
+        }
+
+        return [
+            'partnerId' => (int) $row['BPARTNERID'],
+            'via' => (string) $row['BVIA'],
+            'role' => (string) $row['BROLE'],
+            'roleVia' => null === $row['BROLEVIA'] ? null : (string) $row['BROLEVIA'],
+            'created' => (int) $row['BCREATED'],
+        ];
+    }
+
+    /**
+     * Links the account when it has no partner yet. The account is the
+     * primary key, so of two doors that race, one writes and the other
+     * learns that the account is taken.
+     *
+     * @return bool false when the account already has a partner
+     */
+    public function insertIfAbsent(int $userId, int $partnerId, string $via, string $role = PartnerCustomer::ROLE_CUSTOMER, ?string $roleVia = null): bool
+    {
+        try {
+            $this->getEntityManager()->getConnection()->executeStatement(
+                'INSERT INTO BPARTNERCUSTOMERS (BUSERID, BPARTNERID, BVIA, BROLE, BROLEVIA, BCREATED) VALUES (:userId, :partnerId, :via, :role, :roleVia, :now)',
+                ['userId' => $userId, 'partnerId' => $partnerId, 'via' => $via, 'role' => $role, 'roleVia' => $roleVia, 'now' => time()],
+            );
+        } catch (UniqueConstraintViolationException) {
+            return false;
+        }
+
+        return true;
+    }
+
+    public function setRole(int $userId, string $role, ?string $roleVia): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE BPARTNERCUSTOMERS SET BROLE = :role, BROLEVIA = :roleVia WHERE BUSERID = :userId',
+            ['role' => $role, 'roleVia' => $roleVia, 'userId' => $userId],
+        );
+    }
+
+    /** An administrator moves the account: it arrives as a plain customer. */
+    public function move(int $userId, int $partnerId): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE BPARTNERCUSTOMERS SET BPARTNERID = :partnerId, BVIA = :via, BROLE = :role, BROLEVIA = NULL WHERE BUSERID = :userId',
+            ['partnerId' => $partnerId, 'via' => PartnerCustomer::VIA_ADMIN, 'role' => PartnerCustomer::ROLE_CUSTOMER, 'userId' => $userId],
+        );
+    }
+
+    public function delete(int $userId): int
+    {
+        return (int) $this->getEntityManager()->getConnection()->executeStatement(
+            'DELETE FROM BPARTNERCUSTOMERS WHERE BUSERID = :userId',
+            ['userId' => $userId],
+        );
+    }
+
+    public function countOf(int $partnerId): int
+    {
+        return (int) $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM BPARTNERCUSTOMERS WHERE BPARTNERID = :partnerId',
+            ['partnerId' => $partnerId],
+        );
+    }
+
+    /**
+     * The numbers of each partner, over accounts that are not closed: one
+     * grouped query, no account in the answer.
+     *
+     * @param list<int> $partnerIds
+     *
+     * @return array<int, array{customers: int, activeCustomers: int, managers: int, doors: array<string, int>}>
+     */
+    public function numbers(array $partnerIds, int $activeSince): array
+    {
+        if ([] === $partnerIds) {
+            return [];
+        }
+
+        $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
+            'SELECT c.BPARTNERID AS partner, c.BVIA AS via, COUNT(*) AS customers,
+                    SUM(CASE WHEN u.BLASTACTIVE >= :since THEN 1 ELSE 0 END) AS active,
+                    SUM(CASE WHEN c.BROLE = :manager THEN 1 ELSE 0 END) AS managers
+             FROM BPARTNERCUSTOMERS c
+             INNER JOIN BUSER u ON u.BID = c.BUSERID
+             WHERE c.BPARTNERID IN (:partners) AND u.BACCOUNTSTATUS NOT IN (:closed)
+             GROUP BY c.BPARTNERID, c.BVIA',
+            ['partners' => $partnerIds, 'since' => $activeSince, 'manager' => PartnerCustomer::ROLE_MANAGER, 'closed' => self::CLOSED_STATUSES],
+            ['partners' => ArrayParameterType::INTEGER, 'closed' => ArrayParameterType::STRING],
+        );
+
+        $numbers = [];
+        foreach ($rows as $row) {
+            $partner = (int) $row['partner'];
+            $numbers[$partner] ??= ['customers' => 0, 'activeCustomers' => 0, 'managers' => 0, 'doors' => []];
+            $numbers[$partner]['customers'] += (int) $row['customers'];
+            $numbers[$partner]['activeCustomers'] += (int) $row['active'];
+            $numbers[$partner]['managers'] += (int) $row['managers'];
+            $numbers[$partner]['doors'][(string) $row['via']] = (int) $row['customers'];
+        }
+
+        return $numbers;
+    }
+
+    /**
+     * The accounts of one partner, for the people who may see them.
+     *
+     * @return list<array{id: int, email: string, status: string, created: string, lastActive: int, details: string, via: string, role: string, roleVia: string|null, linked: int}>
+     */
+    public function people(int $partnerId, int $limit, int $offset): array
+    {
+        $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
+            'SELECT u.BID AS id, u.BMAIL AS email, u.BACCOUNTSTATUS AS status, u.BCREATED AS created, u.BLASTACTIVE AS lastActive,
+                    u.BUSERDETAILS AS details, c.BVIA AS via, c.BROLE AS role, c.BROLEVIA AS roleVia, c.BCREATED AS linked
+             FROM BPARTNERCUSTOMERS c
+             INNER JOIN BUSER u ON u.BID = c.BUSERID
+             WHERE c.BPARTNERID = :partnerId
+             ORDER BY u.BMAIL ASC, u.BID ASC
+             LIMIT '.max(1, $limit).' OFFSET '.max(0, $offset),
+            ['partnerId' => $partnerId],
+        );
+
+        return array_map(static fn (array $row): array => [
+            'id' => (int) $row['id'],
+            'email' => (string) $row['email'],
+            'status' => (string) $row['status'],
+            'created' => (string) $row['created'],
+            'lastActive' => (int) $row['lastActive'],
+            'details' => (string) $row['details'],
+            'via' => (string) $row['via'],
+            'role' => (string) $row['role'],
+            'roleVia' => null === $row['roleVia'] ? null : (string) $row['roleVia'],
+            'linked' => (int) $row['linked'],
+        ], $rows);
+    }
+
+    /**
+     * Accounts a partner's sign-in made that have no link yet (made before
+     * the registry existed).
+     *
+     * @return list<int>
+     */
+    public function unlinkedSignInAccounts(string $slug): array
+    {
+        $ids = $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'SELECT u.BID FROM BUSER u
+             LEFT JOIN BPARTNERCUSTOMERS c ON c.BUSERID = u.BID
+             WHERE u.BORIGIN = :origin AND u.BORIGINREF = :slug AND c.BUSERID IS NULL',
+            ['origin' => AccountOrigin::Partner->value, 'slug' => $slug],
+        );
+
+        return array_map('intval', $ids);
+    }
+
+    /**
+     * @return list<int> the partner's managers a given source made
+     */
+    public function managerIds(int $partnerId, string $roleVia): array
+    {
+        $ids = $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'SELECT BUSERID FROM BPARTNERCUSTOMERS WHERE BPARTNERID = :partnerId AND BROLE = :role AND BROLEVIA = :roleVia',
+            ['partnerId' => $partnerId, 'role' => PartnerCustomer::ROLE_MANAGER, 'roleVia' => $roleVia],
+        );
+
+        return array_map('intval', $ids);
+    }
+}

@@ -46,6 +46,8 @@ final class OidcPartnerEnvironmentTest extends TestCase
                 'listed' => true,
                 'provisioning' => false,
                 'groupsClaim' => 'realm_access.roles',
+                'managerRole' => 'synaplan-partner-admin',
+                'managerClaim' => 'resource_access.{client_id}.roles',
             ],
         ]);
 
@@ -62,6 +64,7 @@ final class OidcPartnerEnvironmentTest extends TestCase
         self::assertFalse($acme->listed);
         self::assertTrue($acme->provisioning);
         self::assertSame('', $acme->groupsClaim);
+        self::assertFalse($acme->manager->isNamed(), 'Without a manager role, no token makes a partner manager.');
         self::assertSame(OidcProvider::SOURCE_ENV, $acme->source);
 
         self::assertSame('partner/beta-corp', $beta->key);
@@ -73,6 +76,8 @@ final class OidcPartnerEnvironmentTest extends TestCase
         self::assertTrue($beta->listed);
         self::assertFalse($beta->provisioning);
         self::assertSame('realm_access.roles', $beta->groupsClaim);
+        self::assertSame('synaplan-partner-admin', $beta->manager->role);
+        self::assertSame('resource_access.{client_id}.roles', $beta->manager->claimSpec());
         self::assertSame([], $this->log->getRecords());
     }
 
@@ -100,6 +105,11 @@ final class OidcPartnerEnvironmentTest extends TestCase
         yield 'empty scopes' => [['scopes' => ''] + $acme, 'scopes must be a non-empty string'];
         yield 'scopes with a quote' => [['scopes' => 'openid "email"'] + $acme, 'scopes must be scope names'];
         yield 'a groups claim with a quote' => [['groupsClaim' => 'groups"'] + $acme, 'groupsClaim must be'];
+        yield 'a manager role with a space' => [['managerRole' => 'partner admin'] + $acme, 'managerRole must be'];
+        yield 'a manager role that is not text' => [['managerRole' => true] + $acme, 'managerRole must be'];
+        yield 'a long manager role' => [['managerRole' => str_repeat('r', 65)] + $acme, 'managerRole must be'];
+        yield 'a manager claim with a quote' => [['managerRole' => 'boss', 'managerClaim' => 'roles"'] + $acme, 'managerClaim must be'];
+        yield 'a manager claim without a role' => [['managerClaim' => 'roles'] + $acme, 'managerClaim needs a managerRole'];
     }
 
     /**

@@ -329,6 +329,11 @@ final class OidcTokenService
                 return null;
             }
 
+            // A partner's manager role is read from the whole token.
+            if (!$oidc->isMain()) {
+                return $claims;
+            }
+
             // Return claims in same format as before (for compatibility)
             return [
                 'sub' => $claims['sub'] ?? null,
@@ -570,9 +575,11 @@ final class OidcTokenService
      * provider its key names. A partner's token opens only that partner's
      * accounts ({@see OidcSessionAccounts}).
      *
+     * @param bool $renewed the token has just come from a refresh, so a partner's manager role is read from it again
+     *
      * @throws OidcAccessDeniedException when the token is valid but the instance policy refuses it
      */
-    public function getUserFromOidcToken(string $accessToken, string $provider = 'keycloak'): ?User
+    public function getUserFromOidcToken(string $accessToken, string $provider = 'keycloak', bool $renewed = false): ?User
     {
         $userInfo = $this->validateOidcToken($accessToken, $provider);
         $oidc = $this->providers->get($provider);
@@ -585,7 +592,7 @@ final class OidcTokenService
             return null;
         }
 
-        return $this->accounts->find($oidc, $userInfo);
+        return $renewed ? $this->accounts->refreshed($oidc, $userInfo) : $this->accounts->find($oidc, $userInfo);
     }
 
     /**
@@ -605,7 +612,7 @@ final class OidcTokenService
             return null;
         }
 
-        return $this->accounts->find($oidc, $userInfo);
+        return $this->accounts->refreshed($oidc, $userInfo);
     }
 
     /**

@@ -21,6 +21,8 @@ use App\Service\Feature\FeatureFlagEnv;
  *     every registered account, #2060)
  *   - DIRECTORY_SYNC_ENABLED — OIDC group claim upsert (S4)
  *   - GROUP_POLICIES_ENABLED — Users → Policies and group-layer defaults (S5)
+ *   - PARTNERS_ENABLED — the sales partner pages and their routes (off unless
+ *     an operator turns it on; install-wide, no per-user row)
  *
  * Resolution mirrors {@see \App\Service\Desktop\DesktopAgentConfig}: an
  * explicit `FEATURE_IAM_*` environment variable pins the flag
@@ -46,6 +48,8 @@ final readonly class IamConfig
     public const KEY_EVERYONE_SHARES = 'EVERYONE_SHARES';
     public const KEY_ADMIN_IMPERSONATION = 'ADMIN_IMPERSONATION';
     public const KEY_AUDIT_RETENTION_DAYS = 'AUDIT_RETENTION_DAYS';
+    public const KEY_PARTNERS_ENABLED = 'PARTNERS_ENABLED';
+    public const KEY_PARTNERS_ACTIVE_DAYS = 'PARTNERS_ACTIVE_DAYS';
 
     public const EVERYONE_SHARES_ANY_OWNER = 'any_owner';
     public const EVERYONE_SHARES_ADMINS_ONLY = 'admins_only';
@@ -63,6 +67,8 @@ final readonly class IamConfig
 
     public const DEFAULT_DIRECTORY_GROUPS_CLAIM = 'groups';
     public const DEFAULT_AUDIT_RETENTION_DAYS = 365;
+    public const DEFAULT_PARTNERS_ACTIVE_DAYS = 30;
+    public const MAX_PARTNERS_ACTIVE_DAYS = 365;
 
     /** Code fallback when no BCONFIG row exists at all; the seeder writes ON rows. */
     private const DEFAULT_ENABLED = false;
@@ -273,6 +279,28 @@ final readonly class IamConfig
         }
 
         return max(0, (int) $raw);
+    }
+
+    /**
+     * The sales partner pages (admin, distributor, partner) and their routes.
+     * One answer for the whole install: a per-user row is not read, so no
+     * account can turn the pages on for itself.
+     */
+    public function isPartnersEnabled(): bool
+    {
+        return $this->resolveFlag(self::KEY_PARTNERS_ENABLED, null, false);
+    }
+
+    /** For how many days after its last activity a customer counts as active. */
+    public function partnersActiveDays(): int
+    {
+        $raw = $this->resolveString(self::KEY_PARTNERS_ACTIVE_DAYS, null);
+        if (!is_string($raw) || 1 !== preg_match('/^\d{1,3}$/', trim($raw))) {
+            return self::DEFAULT_PARTNERS_ACTIVE_DAYS;
+        }
+        $days = (int) trim($raw);
+
+        return $days >= 1 && $days <= self::MAX_PARTNERS_ACTIVE_DAYS ? $days : self::DEFAULT_PARTNERS_ACTIVE_DAYS;
     }
 
     private function resolveString(string $setting, ?int $userId): ?string

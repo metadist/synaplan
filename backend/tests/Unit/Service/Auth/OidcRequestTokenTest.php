@@ -81,7 +81,7 @@ final class OidcRequestTokenTest extends TestCase
             'token_type' => 'Bearer',
             'id_token' => 'id-2',
         ]);
-        $oidc->expects(self::once())->method('getUserFromOidcToken')->with($renewed, 'keycloak')->willReturn($this->user(self::USER_ID));
+        $oidc->expects(self::once())->method('getUserFromOidcToken')->with($renewed, 'keycloak', true)->willReturn($this->user(self::USER_ID));
         $stack = $this->stack(['oidc_access_token' => self::jwt(time() - 5), 'oidc_refresh_token' => 'refresh-1']);
         $tokens = new OidcRequestToken($stack, $oidc);
 

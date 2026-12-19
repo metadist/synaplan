@@ -103,6 +103,12 @@ final readonly class FeaturesTab implements SystemConfigTab
                 default: 'true',
                 row: new DatabaseRow(IamConfig::CONFIG_GROUP, IamConfig::KEY_DIRECTORY_SYNC_ENABLED),
             ),
+            'FEATURE_IAM_PARTNERS_ENABLED' => new FieldDefinition(
+                type: 'boolean',
+                description: 'Sales partners: show Sales partners under Admin, let a distributor see the numbers of its partners, and let a partner\'s managers see the partner\'s own customers. Off: none of these pages or their routes exist. Accounts that sign in through a partner are linked to it either way.',
+                default: 'false',
+                row: new DatabaseRow(IamConfig::CONFIG_GROUP, IamConfig::KEY_PARTNERS_ENABLED),
+            ),
         ]);
     }
 

@@ -69,6 +69,9 @@ The secret never goes into the JSON. Keep it in your secret store.
 | `provisioning` | no       | `true`                                | `false`: only people who already have an account through this partner sign in. No account is created.                                                                                                                                                                        |
 | `groupsClaim`  | no       | empty (no groups)                     | Where the token carries the person's groups, as a dotted claim path such as `groups` or `realm_access.roles`. Several paths are separated by commas. `{client_id}` stands for the partner's client id.                                                                       |
 
+| `managerRole`  | no       | empty (no managers by role)           | A role at the partner whose holders manage the partner here: they see the partner's own customers ([Sales partners](PARTNERS.md#managers)). At most 64 letters, digits and `. _ : / @ -`, compared exactly. It never makes an administrator.                             |
+| `managerClaim` | no       | Keycloak's places                     | Where the access token carries the person's roles, as `groupsClaim` is written. Default: `realm_access.roles`, `resource_access.{client_id}.roles` and `roles`. Needs a `managerRole`.                                                                                       |
+
 Any other field refuses the entry. `payer`, `level` and `accountUrl` (who
 pays for a partner's people) come with a later release and are refused
 today.
@@ -152,8 +155,11 @@ These rules are fixed. No variable changes them.
   account is not touched. The person sees the same generic sentence as for
   any other refusal (`error_code=oidc_not_authorized`), so the answer never
   says that the address exists.
-- **No administrators.** A partner's roles are never read. A partner cannot
-  make anyone an administrator.
+- **No administrators.** A partner cannot make an administrator of this
+  install. The one role that is read is the `managerRole` of the partner's
+  own entry, when the entry names one: its holders see that partner's
+  customers ([Sales partners](PARTNERS.md#managers)) and nothing else.
+  `OIDC_ADMIN_ROLES` is the main provider's only.
 - **Verified only when the partner says so.** The address counts as
   verified only when `email_verified` is `true`. Without a usable email, or
   with `email_verified` `false`, the account gets the placeholder

@@ -194,6 +194,20 @@ The partner registers the redirect URI
 `{APP_URL}/api/v1/auth/partner/<slug>/callback`, and links its people to
 `{APP_URL}/api/v1/auth/partner/<slug>/login`.
 
+**Sales partners.** The partner registry records which partner brought an
+account, under which distributor, and who manages a partner. Every sign-in
+partner is a partner in it. Guide: [Sales partners](PARTNERS.md).
+
+| Variable | Default | Notes |
+|----------|---------|-------|
+| `PARTNERS` | empty | A JSON list of objects, one per partner: `slug` and `name` are required; `distributor` (an account's email), `status` (`active` or `paused`), `affiliateRef` and `managers` (a list of emails) are optional. It wins over the stored row of the same slug. A refused entry is skipped and logged as `Partner entry refused`; the other entries and every sign-in keep working. Read once per process |
+| `FEATURE_IAM_PARTNERS_ENABLED` | off | The switch for the pages that show the registry (`IAM.PARTNERS_ENABLED`). The registry is written either way |
+| `CONFIG_IAM_PARTNERS_ACTIVE_DAYS` | `30` | For how many days after its last activity a customer counts as active, 1 to 365 (`IAM.PARTNERS_ACTIVE_DAYS`) |
+
+```dotenv
+PARTNERS='[{"slug":"acme","name":"ACME Cloud","distributor":"sales@reseller.example","managers":["it@acme.example"]}]'
+```
+
 **No AI provider step either.** The wizard's provider page is a convenience, not
 the only way in: a key in the environment (for example `GROQ_API_KEY`,
 `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) is picked up on start, so a fully
@@ -1065,6 +1079,8 @@ with its `FEATURE_*` environment variable (see
 | `IAM.DIRECTORY_GROUP_NAMES` | `{}` | JSON map of claim value → display name |
 | `IAM.ADMIN_IMPERSONATION` | `audited` | `audited` writes an audit row; `disabled` blocks “View as user” |
 | `IAM.AUDIT_RETENTION_DAYS` | `365` | Days to keep Users audit rows; `0` keeps them forever |
+| `IAM.PARTNERS_ENABLED` | `0` | The pages that show the partner registry (`FEATURE_IAM_PARTNERS_ENABLED`); see [Sales partners](PARTNERS.md) |
+| `IAM.PARTNERS_ACTIVE_DAYS` | `30` | For how many days after its last activity a customer counts as active in a partner's numbers, 1 to 365 (`CONFIG_IAM_PARTNERS_ACTIVE_DAYS`) |
 
 Group policy rows live in `BGROUPCONFIG`. Only this allow-list is read from
 the group layer (`IAM.GROUP_POLICIES_ENABLED` must be on):
