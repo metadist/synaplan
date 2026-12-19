@@ -40,9 +40,9 @@ use Psr\Log\NullLogger;
  *   - A non-empty key from a normal (non-widget) chat is forwarded into
  *     `processingOptions['rag_group_key']`.
  *   - Widget mode must NEVER honour a caller-supplied key — an embedded
- *     widget is locked to its own configuration and cannot widen or
- *     redirect retrieval.
- *   - An empty/null key is a no-op (default, unscoped retrieval).
+ *     widget is locked to its own folder (`WIDGET:<id>`), with or without
+ *     a key in the request, and cannot widen or redirect retrieval.
+ *   - An empty/null key from a normal chat is a no-op.
  */
 final class StreamRagGroupKeyTest extends TestCase
 {
@@ -58,8 +58,17 @@ final class StreamRagGroupKeyTest extends TestCase
     {
         $options = $this->processingOptions(true, 'kb-research');
 
-        $this->assertArrayNotHasKey('rag_group_key', $options);
+        $this->assertSame('WIDGET:wdg_stream', $options['rag_group_key']);
         $this->assertTrue($options['is_widget_mode']);
+    }
+
+    public function testAWidgetSearchesItsOwnFolderWithoutAKeyInTheRequest(): void
+    {
+        foreach ([null, ''] as $requested) {
+            $options = $this->processingOptions(true, $requested);
+
+            self::assertSame('WIDGET:wdg_stream', $options['rag_group_key'], 'The same folder as on the widget\'s message route.');
+        }
     }
 
     public function testEmptyKeyIsNoOp(): void
@@ -95,7 +104,7 @@ final class StreamRagGroupKeyTest extends TestCase
      */
     private function processingOptions(bool $widget, ?string $ragGroupKey, ?Chat $chat = null, bool $projectsOn = false, ?Project $project = null): array
     {
-        $caller = new StreamCaller(new User(), 'en', widgetSession: $widget ? new WidgetSession() : null);
+        $caller = new StreamCaller(new User(), 'en', widgetSession: $widget ? (new WidgetSession())->setWidgetId('wdg_stream') : null);
         $turn = new StreamTurnRequest(
             caller: $caller,
             chatId: '7',

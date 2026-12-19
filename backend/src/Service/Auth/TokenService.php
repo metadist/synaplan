@@ -45,6 +45,13 @@ final readonly class TokenService
      */
     public const IMPERSONATOR_ATTRIBUTE = 'access_token_impersonator_id';
 
+    /**
+     * Claim of an access token that {@see exchangeAccessToken()} issued, and
+     * the request attribute that says the request arrived with such a token.
+     */
+    public const CLAIM_EXCHANGED = 'xch';
+    public const EXCHANGED_ATTRIBUTE = 'access_token_exchanged';
+
     // Token types for DB
     public const TYPE_ACCESS = 'access';
     public const TYPE_REFRESH = 'refresh';
@@ -74,7 +81,7 @@ final readonly class TokenService
      * is the administrator's doing, and a derived token adds nothing to the
      * call that asked for it.
      */
-    public function generateAccessToken(User $user, ?int $impersonatorId = null, ?int $mailboxGeneration = null): string
+    public function generateAccessToken(User $user, ?int $impersonatorId = null, ?int $mailboxGeneration = null, bool $exchanged = false): string
     {
         $this->refuseClosedSignIn($user);
         if (null === $impersonatorId && null === $mailboxGeneration) {
@@ -95,8 +102,28 @@ final readonly class TokenService
         if (null !== $impersonatorId) {
             $payload['impersonator_id'] = $impersonatorId;
         }
+        if ($exchanged) {
+            $payload[self::CLAIM_EXCHANGED] = true;
+        }
 
         return $this->encodeToken($payload);
+    }
+
+    /**
+     * An access token for a client that can send neither the session cookie
+     * nor a header: an EventSource, a download link. It is marked, and a
+     * request that arrives with a marked token gets no further one, so a
+     * session lasts only as long as its refresh token renews it.
+     *
+     * @return string|null null when the request's own token came from here
+     */
+    public function exchangeAccessToken(Request $request, User $user, ?int $impersonatorId = null): ?string
+    {
+        if (true === $request->attributes->get(self::EXCHANGED_ATTRIBUTE)) {
+            return null;
+        }
+
+        return $this->generateAccessToken($user, $impersonatorId, $this->carriedMailboxGeneration($request), true);
     }
 
     /**
@@ -132,6 +159,8 @@ final readonly class TokenService
             'access_token_mbg',
             is_int($generation) || (is_string($generation) && ctype_digit($generation)) ? (int) $generation : 0,
         );
+
+        $request->attributes->set(self::EXCHANGED_ATTRIBUTE, true === ($payload[self::CLAIM_EXCHANGED] ?? false));
 
         $impersonatorId = $payload['impersonator_id'] ?? null;
         if (is_int($impersonatorId) || (is_string($impersonatorId) && ctype_digit($impersonatorId))) {
