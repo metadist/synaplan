@@ -502,8 +502,12 @@ final class OidcTokenService
         if (!isset($claims['email']) && !isset($claims['preferred_username'])) {
             $userInfo = $this->fetchUserInfo($accessToken, $provider) ?? [];
             // A partner's roles and groups come from its access token alone,
-            // the one a refresh validates again: userinfo adds the profile.
-            $claims = array_merge($isMain ? $userInfo : ($this->providers->get($provider)?->profileFrom($userInfo) ?? []), $claims);
+            // the one a refresh validates again: userinfo adds the profile,
+            // and only when it answers for the token's subject.
+            if (!$isMain && [] !== $userInfo && ($userInfo['sub'] ?? null) !== ($claims['sub'] ?? null)) {
+                $this->logger->warning('OIDC partner userinfo not used: it does not answer for the subject of the token', ['provider' => $provider]);
+            }
+            $claims = array_merge($isMain ? $userInfo : ($this->providers->get($provider)?->profileFrom($userInfo, $claims['sub'] ?? null) ?? []), $claims);
         }
 
         return $claims;

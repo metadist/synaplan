@@ -12,8 +12,10 @@ use PHPUnit\Framework\TestCase;
  */
 final class PartnerProfileClaimsTest extends TestCase
 {
+    private const SUBJECT = 'ada-sub';
+
     private const USERINFO = [
-        'sub' => 'another-sub',
+        'sub' => self::SUBJECT,
         'email' => 'ada@acme.example',
         'email_verified' => true,
         'preferred_username' => 'partner-admin',
@@ -28,30 +30,42 @@ final class PartnerProfileClaimsTest extends TestCase
     {
         self::assertSame(
             ['email', 'email_verified', 'preferred_username', 'name', 'locale'],
-            array_keys($this->partner()->profileFrom(self::USERINFO)),
+            array_keys($this->partner()->profileFrom(self::USERINFO, self::SUBJECT)),
         );
     }
 
     public function testAProfileClaimThatDecidesARoleOrAGroupIsLeftToTheAccessToken(): void
     {
-        $byUserName = $this->partner(managerRole: 'partner-admin', managerClaim: 'roles, preferred_username')->profileFrom(self::USERINFO);
+        $byUserName = $this->partner(managerRole: 'partner-admin', managerClaim: 'roles, preferred_username')->profileFrom(self::USERINFO, self::SUBJECT);
         self::assertArrayNotHasKey('preferred_username', $byUserName, 'A refresh reads the role from the access token alone, so the sign-in does too.');
         self::assertArrayHasKey('email', $byUserName);
 
-        $byLocale = $this->partner(groupsClaim: 'groups,locale.teams')->profileFrom(self::USERINFO);
+        $byLocale = $this->partner(groupsClaim: 'groups,locale.teams')->profileFrom(self::USERINFO, self::SUBJECT);
         self::assertArrayNotHasKey('locale', $byLocale);
         self::assertArrayHasKey('preferred_username', $byLocale);
 
         self::assertArrayHasKey(
             'preferred_username',
-            $this->partner(managerClaim: 'preferred_username')->profileFrom(self::USERINFO),
+            $this->partner(managerClaim: 'preferred_username')->profileFrom(self::USERINFO, self::SUBJECT),
             'Without a role to look for, the claim decides nothing.',
         );
     }
 
     public function testADefaultRoleClaimTakesNoProfileClaimAway(): void
     {
-        self::assertCount(5, $this->partner(managerRole: 'partner-admin')->profileFrom(self::USERINFO));
+        self::assertCount(5, $this->partner(managerRole: 'partner-admin')->profileFrom(self::USERINFO, self::SUBJECT));
+    }
+
+    public function testAnAnswerAboutAnotherSubjectAddsNothing(): void
+    {
+        $partner = $this->partner();
+
+        self::assertSame([], $partner->profileFrom(['sub' => 'another-sub'] + self::USERINFO, self::SUBJECT));
+        self::assertSame([], $partner->profileFrom(['sub' => 'ADA-SUB'] + self::USERINFO, self::SUBJECT), 'A subject is compared byte for byte.');
+        self::assertSame([], $partner->profileFrom(array_diff_key(self::USERINFO, ['sub' => true]), self::SUBJECT), 'An answer that names no subject is nobody\'s.');
+        self::assertSame([], $partner->profileFrom(['sub' => 7] + self::USERINFO, 7), 'A subject is a string.');
+        self::assertSame([], $partner->profileFrom(['sub' => ''] + self::USERINFO, ''));
+        self::assertSame([], $partner->profileFrom(self::USERINFO, null));
     }
 
     private function partner(string $groupsClaim = '', string $managerRole = '', string $managerClaim = ''): OidcProvider

@@ -131,12 +131,20 @@ final readonly class OidcProvider
      * therefore left to the token too: from userinfo it would give at the
      * sign-in what the first refresh takes back.
      *
+     * An answer about another subject than the token's adds nothing, and
+     * neither does one that names no subject (OpenID Connect Core 1.0,
+     * section 5.3.2): the profile is the one of the person who signed in.
+     *
      * @param array<string, mixed> $userInfo
+     * @param mixed                $subject  the `sub` of the validated access token
      *
      * @return array<string, mixed>
      */
-    public function profileFrom(array $userInfo): array
+    public function profileFrom(array $userInfo, mixed $subject): array
     {
+        if (!is_string($subject) || '' === $subject || ($userInfo['sub'] ?? null) !== $subject) {
+            return [];
+        }
         $profile = array_intersect_key($userInfo, self::PROFILE_CLAIMS);
         $resolver = new OidcClaimResolver();
         $specs = $this->groupsClaim.','.($this->manager->isNamed() ? $this->manager->claimSpec() : '');

@@ -58,21 +58,29 @@ three audiences, the pages follow in a second one:
   before its row exists. A link and the removal of its partner hold the
   partner's row in one transaction.
 
-Open after the review, not built:
-
-- The partner's row is held with a row lock. On a database cluster that
-  writes on several nodes, two nodes can still pass each other in the same
-  moment. A foreign key from `BPARTNERCUSTOMERS` to `BPARTNERS` closes that
-  (schema: ask first).
-- The main provider's role mapping still splits a client ID with dots into
-  path segments (`resource_access.{client_id}.roles`). Sign-in partners
-  read the client ID as one key. Changing the main provider could make
-  administrators on an existing install, so it needs a decision.
 - From the second review round: adding and changing a partner write the row
   and its audit row in one transaction; a request refused for one field
   changes none; a role its source no longer gives is not answered even when
   its end could not be written; a move and an unlink change only the link
   that was read.
+
+- From the third review round: a change to a partner holds its row and reads
+  it again, so a field the request does not name keeps what another request
+  wrote; a link or a move with the manager role is one transaction; whether
+  a partner is paused is read from the held row, so a partner paused since
+  the request loaded it takes no new customer.
+
+Open after the review, not built:
+
+- The partner's row is held with a row lock. On a database cluster that
+  writes on several nodes, two nodes can still pass each other in the same
+  moment: a link and the removal of its partner, or a link and a pause. A
+  foreign key from `BPARTNERCUSTOMERS` to `BPARTNERS` closes the first
+  (schema: ask first).
+- The main provider's role mapping still splits a client ID with dots into
+  path segments (`resource_access.{client_id}.roles`). Sign-in partners
+  read the client ID as one key. Changing the main provider could make
+  administrators on an existing install, so it needs a decision.
 
 2026-12-19: PH2 and PH3, the pages. In review, on top of the API:
 
