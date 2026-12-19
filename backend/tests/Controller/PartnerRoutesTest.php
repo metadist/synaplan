@@ -116,6 +116,7 @@ final class PartnerRoutesTest extends WebTestCase
         self::assertNull($partner['signIn']);
         self::assertSame(['id' => $distributor->getId(), 'email' => $distributor->getMail(), 'signsInThrough' => null], $partner['distributor']);
         self::assertSame(0, $partner['customers']);
+        self::assertStringContainsString('"doors":{}', (string) $this->client->getResponse()->getContent(), 'A partner without customers answers an empty map, not a list.');
         $uri = '/api/v1/admin/partners/'.$partner['id'];
 
         $this->send('POST', '/api/v1/admin/partners', ['slug' => $slug, 'name' => 'Again']);
@@ -136,6 +137,7 @@ final class PartnerRoutesTest extends WebTestCase
         $this->client->request('GET', '/api/v1/admin/partners');
         self::assertSame(Response::HTTP_OK, $this->code());
         self::assertContains($slug, array_column($this->json()['partners'], 'slug'));
+        self::assertStringNotContainsString('"doors":[]', (string) $this->client->getResponse()->getContent());
         self::assertSame(IamConfig::DEFAULT_PARTNERS_ACTIVE_DAYS, $this->json()['activeDays']);
 
         $this->client->request('DELETE', $uri);

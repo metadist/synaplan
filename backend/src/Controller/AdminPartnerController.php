@@ -24,6 +24,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
+use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
 
 /**
  * The partner registry for administrators: partners, their distributor,
@@ -34,6 +35,9 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 #[OA\Tag(name: 'IAM Partners')]
 final class AdminPartnerController extends AbstractController
 {
+    /** A partner without customers answers `doors: {}`, not `[]`. */
+    private const KEEP_EMPTY_MAPS = [AbstractObjectNormalizer::PRESERVE_EMPTY_OBJECTS => true];
+
     public function __construct(
         private readonly IamConfig $iamConfig,
         private readonly PartnerRepository $partners,
@@ -53,7 +57,7 @@ final class AdminPartnerController extends AbstractController
         return $this->guard($user) ?? $this->json([
             'partners' => $this->directory->all(),
             'activeDays' => $this->iamConfig->partnersActiveDays(),
-        ]);
+        ], Response::HTTP_OK, [], self::KEEP_EMPTY_MAPS);
     }
 
     #[Route('', name: 'create', methods: ['POST'])]
@@ -272,7 +276,7 @@ final class AdminPartnerController extends AbstractController
 
         return match (true) {
             null === $result => new JsonResponse(null, Response::HTTP_NO_CONTENT),
-            $result instanceof Partner => $this->json(['partner' => $this->directory->one($result)], $status),
+            $result instanceof Partner => $this->json(['partner' => $this->directory->one($result)], $status, [], self::KEEP_EMPTY_MAPS),
             default => $this->json($result, $status),
         };
     }
