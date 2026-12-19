@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Auth\Provider;
 
+use App\Service\Auth\OidcClaimResolver;
+
 /**
  * One OpenID Connect provider this install signs people in with.
  *
@@ -24,6 +26,12 @@ final readonly class OidcProvider
     public const SOURCE_MAIN = 'main';
     /** A partner from `OIDC_PARTNER_ISSUERS`. */
     public const SOURCE_ENV = 'env';
+
+    /** Who a person is. The userinfo endpoint may add these to a partner's access token. */
+    private const array PROFILE_CLAIMS = [
+        'email' => true, 'email_verified' => true, 'preferred_username' => true,
+        'name' => true, 'given_name' => true, 'family_name' => true, 'locale' => true,
+    ];
 
     private function __construct(
         public string $key,
@@ -113,6 +121,30 @@ final readonly class OidcProvider
     public function isMain(): bool
     {
         return self::MAIN_KEY === $this->key;
+    }
+
+    /**
+     * What the userinfo endpoint may add to this partner's access token:
+     * who the person is, never what the person may do. Roles and groups
+     * are read from the access token alone, the token a refresh validates
+     * again. A profile claim that `managerClaim` or `groupsClaim` reads is
+     * therefore left to the token too: from userinfo it would give at the
+     * sign-in what the first refresh takes back.
+     *
+     * @param array<string, mixed> $userInfo
+     *
+     * @return array<string, mixed>
+     */
+    public function profileFrom(array $userInfo): array
+    {
+        $profile = array_intersect_key($userInfo, self::PROFILE_CLAIMS);
+        $resolver = new OidcClaimResolver();
+        $specs = $this->groupsClaim.','.($this->manager->isNamed() ? $this->manager->claimSpec() : '');
+        foreach ($resolver->paths($specs, $resolver->literal($this->client->id)) as $segments) {
+            unset($profile[$segments[0]]);
+        }
+
+        return $profile;
     }
 
     /**

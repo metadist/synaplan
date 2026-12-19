@@ -7,17 +7,23 @@ namespace App\Tests\Integration\Iam;
 use App\Entity\Partner;
 use App\Entity\PartnerCustomer;
 use App\Entity\User;
+use App\Repository\AuditLogEntryRepository;
 use App\Repository\PartnerCustomerRepository;
 use App\Repository\PartnerRepository;
 use App\Service\Auth\OidcAccessDenialReason;
 use App\Service\Auth\OidcAccessDeniedException;
+use App\Service\Auth\OidcClaimResolver;
 use App\Service\Auth\Provider\OidcProvider;
+use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\Erasure\PartnerEraser;
 use App\Service\Iam\Erasure\UserErasure;
+use App\Service\Iam\Partner\PartnerCustomers;
 use App\Service\Iam\Partner\PartnerRefusal;
 use App\Service\Iam\Partner\PartnerRefusedException;
+use App\Service\Iam\Partner\PartnerSignInDoor;
 use App\Tests\Support\PartnerRegistryFixture;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -319,6 +325,95 @@ final class PartnerRegistryTest extends KernelTestCase
         self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_ADMIN], $this->role($gone, (int) $byHand->getId()), 'A role an administrator gave is not a claim\'s to take back.');
     }
 
+    public function testTheManagersOfAnEntryEndWhenTheEntryLeavesTheVariable(): void
+    {
+        $slug = $this->slug('left');
+        $accounts = $this->fixture();
+        $named = $accounts->account($this->mail('named'));
+        $byHand = $accounts->account($this->mail('by-hand'));
+        $this->fixture([['slug' => $slug, 'name' => 'Left', 'managers' => [$named->getMail()]]])->registry->sync();
+        $partner = $this->partners()->findBySlug($slug);
+        self::assertInstanceOf(Partner::class, $partner);
+        $accounts->customers->assign($byHand, $partner, 1);
+        $accounts->customers->setManager((int) $byHand->getId(), $partner, true, PartnerCustomer::ROLE_VIA_ADMIN, 1);
+        self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_ENVIRONMENT], $this->role($accounts, (int) $named->getId()));
+
+        $gone = $this->fixture();
+        $gone->registry->sync();
+
+        self::assertSame([PartnerCustomer::ROLE_CUSTOMER, null], $this->role($gone, (int) $named->getId()), 'Nobody names the manager any more; the account stays a customer.');
+        self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_ADMIN], $this->role($gone, (int) $byHand->getId()), 'A role an administrator gave is not the variable\'s to take back.');
+        self::assertInstanceOf(Partner::class, $this->partners()->findBySlug($slug), 'The row stays.');
+    }
+
+    public function testASignInTakesBackTheRolesOfAnEntryThatLeftTheVariable(): void
+    {
+        $signIn = $this->acme();
+        $accounts = $this->fixture();
+        $named = $accounts->account($this->mail('named'));
+        $this->fixture([['slug' => 'acme', 'name' => 'ACME', 'managers' => [$named->getMail()]]], $signIn)->registry->sync();
+        self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_ENVIRONMENT], $this->role($accounts, (int) $named->getId()));
+
+        $left = $this->fixture([], $signIn);
+        $left->accounts()->signIn($signIn, $this->claims('someone'));
+
+        self::assertSame([PartnerCustomer::ROLE_CUSTOMER, null], $this->role($left, (int) $named->getId()));
+    }
+
+    public function testAClientWithDotsInItsNameKeepsItsRoles(): void
+    {
+        $signIn = OidcProvider::partner('acme', 'ACME', self::ACME, 'synaplan.app', 'test-partner-acme-secret', managerRole: self::MANAGER_ROLE);
+        $fixture = $this->fixture([], $signIn);
+
+        $boss = $fixture->accounts()->signIn($signIn, $this->claims('boss') + ['resource_access' => ['synaplan.app' => ['roles' => [self::MANAGER_ROLE]]]]);
+        $nested = $fixture->accounts()->signIn($signIn, $this->claims('nested') + ['resource_access' => ['synaplan' => ['app' => ['roles' => [self::MANAGER_ROLE]]]]]);
+
+        self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_CLAIM], $this->role($fixture, (int) $boss->getId()), 'The client ID is one key of resource_access.');
+        self::assertSame([PartnerCustomer::ROLE_CUSTOMER, null], $this->role($fixture, (int) $nested->getId()), 'Nested keys are another client.');
+    }
+
+    public function testALinkIsNotWrittenWithoutItsAuditRow(): void
+    {
+        $fixture = $this->fixture();
+        $partner = $this->partners()->findOrCreate($this->slug('atomic'), 'Atomic');
+        $user = $fixture->account($this->mail('late'));
+        $customers = $this->customersWithoutAnAuditLog();
+
+        try {
+            $customers->link($user, $partner, PartnerCustomer::VIA_ADMIN, 1);
+            self::fail('The audit row was not written, and nothing said so.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('The audit log is away.', $e->getMessage());
+        }
+
+        self::assertNull($fixture->customers->of((int) $user->getId()), 'A link without its audit row is rolled back.');
+        self::assertTrue($fixture->customers->link($user, $partner, PartnerCustomer::VIA_ADMIN, 1), 'The next try writes both.');
+        $fixture->customers->setManager((int) $user->getId(), $partner, true, PartnerCustomer::ROLE_VIA_ADMIN, 1);
+        self::assertFalse($this->changesWithoutAnAuditLog(static fn () => $customers->setManager((int) $user->getId(), $partner, false, PartnerCustomer::ROLE_VIA_ADMIN, 1)));
+        self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_ADMIN], $this->role($fixture, (int) $user->getId()), 'The role is as it was.');
+        self::assertFalse($this->changesWithoutAnAuditLog(static fn () => $customers->unlink($user, 1)));
+        self::assertNotNull($fixture->customers->of((int) $user->getId()), 'The link is as it was.');
+    }
+
+    public function testARegistryThatCannotBeWrittenLeavesTheSignInItsEntityManager(): void
+    {
+        $signIn = $this->acme(managerRole: self::MANAGER_ROLE);
+        $fixture = $this->fixture([], $signIn);
+        $claims = $this->claims('signs-in') + ['realm_access' => ['roles' => [self::MANAGER_ROLE]]];
+        $user = $fixture->accounts()->signIn($signIn, $claims);
+        $this->links()->delete((int) $user->getId());
+        $door = new PartnerSignInDoor($fixture->registry, $this->customersWithoutAnAuditLog(), new OidcClaimResolver(), new NullLogger());
+
+        $door->entered($signIn, $user, $claims);
+
+        self::assertNull($fixture->customers->of((int) $user->getId()), 'Nothing of the registry was written.');
+        self::assertTrue($this->em->isOpen(), 'The sign-in goes on with the entity manager it had.');
+        $user->setUserDetails($user->getUserDetails() + ['locale' => 'de']);
+        $this->em->flush();
+        $fixture->door->entered($signIn, $user, $claims);
+        self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_CLAIM], $this->role($fixture, (int) $user->getId()), 'The next sign-in writes what this one could not.');
+    }
+
     public function testPausingAPartnerKeepsTheManagersTheVariableNames(): void
     {
         $slug = $this->slug('paused');
@@ -435,6 +530,27 @@ final class PartnerRegistryTest extends KernelTestCase
         self::assertNotNull($link, 'The account has no partner.');
 
         return $link;
+    }
+
+    /** The link service of a day on which no audit row can be written. */
+    private function customersWithoutAnAuditLog(): PartnerCustomers
+    {
+        $audit = $this->createStub(AuditLogEntryRepository::class);
+        $audit->method('append')->willThrowException(new \RuntimeException('The audit log is away.'));
+
+        return new PartnerCustomers($this->links(), new AuditLogWriter($audit));
+    }
+
+    /** @return bool false when the change stopped at the audit row */
+    private function changesWithoutAnAuditLog(\Closure $change): bool
+    {
+        try {
+            $change();
+        } catch (\RuntimeException) {
+            return false;
+        }
+
+        return true;
     }
 
     private function assertRefused(PartnerRefusal $reason, \Closure $change): void

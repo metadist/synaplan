@@ -24,7 +24,9 @@ use Psr\Log\LoggerInterface;
  * - Every sign-in partner (`OIDC_PARTNER_ISSUERS`) is a partner too. When
  *   `PARTNERS` does not name it, it gets a row with the sign-in's name, and
  *   an administrator edits the rest.
- * - A slug the environment no longer names keeps its row and its customers.
+ * - A slug the environment no longer names keeps its row, its customers and
+ *   its distributor, and an administrator edits it from then on. The
+ *   managers the variable named lose the role: nobody names them any more.
  *
  * Rows are written when they are needed: a sign-in through the partner, the
  * admin's list, an account the variable names, `app:partners:sync`. A sync
@@ -50,7 +52,8 @@ final readonly class PartnerRegistry
 
     /**
      * Writes every partner the environment names, and takes back the
-     * manager roles of a claim that no sign-in names any more.
+     * manager roles whose source names nobody any more: a claim no sign-in
+     * reads, an entry that left `PARTNERS`.
      */
     public function sync(): void
     {
@@ -62,10 +65,11 @@ final readonly class PartnerRegistry
                 $this->partners->findOrCreate($signIn->slug, $signIn->name);
             }
         }
-        foreach (array_keys($this->links->managersBySource(PartnerCustomer::ROLE_VIA_CLAIM)) as $partnerId) {
+        $partnerIds = array_keys($this->links->managersBySource(PartnerCustomer::ROLE_VIA_CLAIM) + $this->links->managersBySource(PartnerCustomer::ROLE_VIA_ENVIRONMENT));
+        foreach ($partnerIds as $partnerId) {
             $partner = $this->partners->find($partnerId);
             if ($partner instanceof Partner) {
-                $this->releaseUnnamedClaimRoles($partner, $this->signInOf($partner));
+                $this->releaseUnnamedRoles($partner, $this->signInOf($partner));
             }
         }
     }
@@ -78,22 +82,31 @@ final readonly class PartnerRegistry
         $slug = (string) $signIn->slug;
         $entry = $this->environment->entry($slug);
         $partner = null === $entry ? $this->partners->findOrCreate($slug, $signIn->name) : $this->apply($entry);
-        $this->releaseUnnamedClaimRoles($partner, $signIn);
+        $this->releaseUnnamedRoles($partner, $signIn);
 
         return $partner;
     }
 
     /**
-     * A partner whose sign-in names no manager role, or that has no sign-in
-     * any more, has no manager by a claim: nobody holds a role from it.
+     * Takes back the manager roles of a source that names nobody any more.
+     * A partner whose sign-in names no manager role, or that has no sign-in,
+     * has no manager by a claim. A partner that `PARTNERS` does not name
+     * has no manager from the environment. Its customers stay, and so do
+     * the managers an administrator named.
      */
-    private function releaseUnnamedClaimRoles(Partner $partner, ?OidcProvider $signIn): void
+    private function releaseUnnamedRoles(Partner $partner, ?OidcProvider $signIn): void
     {
-        if (null !== $signIn && $signIn->manager->isNamed()) {
-            return;
+        $unnamed = [];
+        if (null === $signIn || !$signIn->manager->isNamed()) {
+            $unnamed[] = PartnerCustomer::ROLE_VIA_CLAIM;
         }
-        foreach ($this->links->managerIds((int) $partner->getId(), PartnerCustomer::ROLE_VIA_CLAIM) as $userId) {
-            $this->customers->setManager($userId, $partner, false, PartnerCustomer::ROLE_VIA_CLAIM);
+        if (null === $this->environment->entry($partner->getSlug())) {
+            $unnamed[] = PartnerCustomer::ROLE_VIA_ENVIRONMENT;
+        }
+        foreach ($unnamed as $source) {
+            foreach ($this->links->managerIds((int) $partner->getId(), $source) as $userId) {
+                $this->customers->setManager($userId, $partner, false, $source);
+            }
         }
     }
 
@@ -116,7 +129,7 @@ final readonly class PartnerRegistry
             $partner->setStatus($entry->status);
             $partner->setDistributorId($distributorId);
             $partner->setAffiliateRef($affiliateRef);
-            $this->partners->save($partner);
+            $this->partners->write($partner);
         }
 
         $this->applyManagers($entry, $partner);

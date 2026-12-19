@@ -255,7 +255,12 @@ refuses a new one.
   alone. When that token names neither an address nor a user name, the
   sign-in asks the partner's userinfo for the person's profile (address,
   whether it is verified, user name, name, language) and takes nothing
-  else from it.
+  else from it. A profile claim that `groupsClaim` or `managerClaim` reads
+  is not taken from userinfo either, so a group or a role never depends on
+  what only userinfo says.
+- In `groupsClaim` and `managerClaim`, `{client_id}` stands for the client
+  ID as one key: the roles of the client `synaplan.app` are read from
+  `resource_access` → `synaplan.app` → `roles`.
 - A sign-in attempt belongs to the partner and the browser that started it,
   is spent once, and expires after 10 minutes. One partner's attempt is
   refused at another partner's callback.
