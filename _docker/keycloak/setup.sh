@@ -175,12 +175,37 @@ echo "Sign-in partner realms provisioned"
 echo "  Issuers: ${PARTNER_FRONTEND_URL}/realms/{alpha,beta,gamma} (client synaplan)"
 echo "  Users: alice (alpha), bob and carol (beta), gina (gamma)"
 
+# What the main provider's sign-in needs from realm synaplan and lacks, one
+# item a line; nothing when it has all of it: the client, an audience mapper
+# on it, and the E2E user testuser with the realm role administrator.
+main_realm_gaps() {
+  local client_uuid
+  client_uuid=$($KCADM get "clients?clientId=${CLIENT_ID}" -r synaplan --fields id | json_field id)
+  if [ -z "${client_uuid}" ]; then
+    echo "client ${CLIENT_ID}"
+  elif ! $KCADM get "clients/${client_uuid}/protocol-mappers/models" -r synaplan --fields protocolMapper | grep -q '"oidc-audience-mapper"'; then
+    echo "an audience mapper on client ${CLIENT_ID}"
+  fi
+  if ! $KCADM get-roles -r synaplan --uusername testuser 2>/dev/null | grep -q '"administrator"'; then
+    echo "user testuser with the realm role administrator"
+  fi
+}
+
 # The rest of this script creates the synaplan realm without checking first,
 # so it runs only against a Keycloak without that realm: a new container (dev
 # and test keep Keycloak's data in the container, not in a volume). Run again,
-# for example to add the partner realms above, it stops here.
+# for example to add the partner realms above, it stops here, once the realm
+# has what the main provider's sign-in needs. A realm an earlier run left
+# half made stops the script with an error instead of a success.
 if [ -n "$($KCADM get realms/synaplan --fields realm 2>/dev/null | json_field realm)" ]; then
-  echo "Realm synaplan exists; it is left as it is"
+  GAPS=$(main_realm_gaps)
+  if [ -n "${GAPS}" ]; then
+    echo "ERROR: Realm synaplan exists, but an earlier run stopped before it was complete. It lacks:" >&2
+    echo "${GAPS}" | sed 's/^/  - /' >&2
+    echo "Delete the realm (kcadm.sh delete realms/synaplan) or recreate the Keycloak container, then run this script again." >&2
+    exit 1
+  fi
+  echo "Realm synaplan exists and has its client, audience mapper and testuser; it is left as it is"
   echo "Keycloak provisioning complete"
   exit 0
 fi
