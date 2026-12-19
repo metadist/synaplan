@@ -1411,7 +1411,13 @@
         "hub_tool_called": "Calls through the hub",
         "egress_allow_added": "Outbound destination allowed",
         "egress_allow_removed": "Outbound destination removed",
-        "admin_managed_account_change": "Changed an account its sign-in manages"
+        "admin_managed_account_change": "Changed an account its sign-in manages",
+        "partner_create": "Sales partner added",
+        "partner_update": "Sales partner or manager role changed",
+        "partner_delete": "Sales partner removed",
+        "partner_link": "Account linked to a sales partner",
+        "partner_move": "Account moved to another sales partner",
+        "partner_unlink": "Account taken out of a sales partner"
       },
       "what": "What happened",
       "emptyNote": "This log records who did what. It does not open chat or file contents.",
@@ -1904,6 +1910,144 @@
       "not_partner": "That connection was not found.",
       "bad_url": "That address is not a public https server.",
       "replay": "This request was already used."
+    }
+  },
+  "salesPartners": {
+    "status": {
+      "active": "Active",
+      "paused": "Paused"
+    },
+    "role": {
+      "customer": "Customer",
+      "manager": "Manager"
+    },
+    "roleVia": {
+      "admin": "Given by an administrator",
+      "environment": "Set by the environment",
+      "claim": "From the partner's sign-in"
+    },
+    "door": {
+      "oidc": "Partner sign-in",
+      "affiliate": "Referral link",
+      "import": "Import",
+      "admin": "Administrator",
+      "main_group": "Main group"
+    },
+    "accountStatus": {
+      "active": "Active",
+      "pending_payment": "Payment pending",
+      "suspended": "Suspended",
+      "banned": "Banned"
+    },
+    "activeHint": "Active in the last {days} days",
+    "columns": {
+      "partner": "Partner",
+      "partners": "Partners",
+      "distributor": "Distributor",
+      "signIn": "Own sign-in",
+      "customers": "Customers",
+      "activeCustomers": "Active customers",
+      "managers": "Managers"
+    },
+    "people": {
+      "name": "Name",
+      "door": "Added through",
+      "role": "Role",
+      "joined": "Customer since"
+    },
+    "pager": {
+      "label": "Pages",
+      "position": "Page {page} of {pages}"
+    },
+    "refusal": {
+      "generic": "That did not work. Please try again.",
+      "PARTNER_SET_BY_SIGN_IN": "This account signs in through a partner and stays with that partner. It cannot be moved or taken out here.",
+      "PARTNER_PAUSED": "This partner is paused and takes no new customers. Resume it first.",
+      "PARTNER_FROM_ENVIRONMENT": "The environment sets this partner or its sign-in. Change it there.",
+      "PARTNER_IN_USE": "This partner still has customers. Pause it, or move its customers first.",
+      "PARTNER_OTHER_PARTNER": "This account is the customer of another partner.",
+      "PARTNER_ACCOUNT_NOT_FOUND": "No matching account was found. Check the email address.",
+      "PARTNER_NOT_FOUND": "This partner no longer exists. Reload the page.",
+      "PARTNER_TAKEN": "Another partner already uses this short name or affiliate reference.",
+      "PARTNER_INVALID": "One of the values is not valid. Check the fields and try again."
+    },
+    "admin": {
+      "subtitle": "Companies that bring customers to this server, their distributors and the accounts each of them brought.",
+      "add": "Add partner",
+      "empty": "No sales partners yet.",
+      "emptyHint": "Add a partner here, or name partners in the PARTNERS environment variable.",
+      "loadFailed": "The sales partners could not be loaded.",
+      "activeNote": "Active customers used their account in the last {days} days.",
+      "locked": "Set by the environment variable {key}, so it cannot be changed here.",
+      "signsInThrough": "Signs in through {slug}",
+      "people": "People",
+      "pause": "Pause",
+      "resume": "Resume",
+      "pauseTitle": "Pause this partner?",
+      "pauseMessage": "{name} takes no new customers while it is paused. Its customers keep everything and keep signing in.",
+      "removeTitle": "Remove this partner?",
+      "removeMessage": "{name} is removed from the list. A partner that still has customers cannot be removed.",
+      "created": "Partner added.",
+      "saved": "Partner saved.",
+      "paused": "{name} is paused.",
+      "resumed": "{name} takes new customers again.",
+      "removed": "{name} was removed.",
+      "signIn": {
+        "none": "None",
+        "on": "On",
+        "off": "Off",
+        "listed": "Shown on the sign-in page",
+        "unlisted": "Not shown on the sign-in page",
+        "managerRole": "Manager role: {role}"
+      },
+      "form": {
+        "titleCreate": "Add partner",
+        "titleEdit": "Edit {name}",
+        "slug": "Short name (slug)",
+        "slugHint": "1 to 32 lower-case letters, digits and hyphens. It cannot be changed later.",
+        "distributorEmail": "Distributor (email)",
+        "distributorHint": "Optional. The email address of an existing account. Leave it empty when the partner has no distributor.",
+        "affiliateRef": "Affiliate reference",
+        "affiliateHint": "Optional. Up to 64 letters, digits and . _ : -",
+        "slugInvalid": "The short name takes 1 to 32 lower-case letters, digits and hyphens, and starts and ends with a letter or a digit.",
+        "nameRequired": "Enter a name."
+      },
+      "peoplePanel": {
+        "title": "People of {name}",
+        "pausedHint": "This partner is paused. It keeps its customers and takes no new ones until it is resumed.",
+        "loadFailed": "The people of this partner could not be loaded.",
+        "empty": "This partner has no customers yet.",
+        "oidcHint": "Accounts that came through the partner's own sign-in stay with the partner, so they cannot be taken out here.",
+        "addEmail": "Add an account by email",
+        "addHint": "The account must already exist. An account of another partner moves here.",
+        "added": "{email} is now with this partner.",
+        "makeManager": "Make manager",
+        "makeCustomer": "Make customer",
+        "makeManagerTitle": "Make this account a manager?",
+        "makeManagerMessage": "{email} will see the email address, name and status of every customer of {partner}.",
+        "makeCustomerTitle": "Take the manager role away?",
+        "makeCustomerReturns": "{email} has the role from the sign-in of {partner} or from the environment. It comes back by itself unless it is taken away there too.",
+        "madeManager": "{email} is now a manager.",
+        "madeCustomer": "{email} is a customer again.",
+        "takeOut": "Take out",
+        "takeOutTitle": "Take this account out?",
+        "takeOutMessage": "{email} is no longer a customer of {partner}. The account itself stays as it is.",
+        "takenOut": "{email} was taken out."
+      }
+    },
+    "distributor": {
+      "subtitle": "The partners under you, in numbers. The accounts themselves stay with each partner.",
+      "empty": "No partner is listed under you yet.",
+      "emptyHint": "An administrator adds partners and names you as their distributor.",
+      "loadFailed": "Your partners could not be loaded.",
+      "note": "An active customer used the account in the last {days} days."
+    },
+    "manager": {
+      "subtitle": "The customers of the partner you manage.",
+      "total": "Customers: {count}",
+      "readOnly": "This list is read only. An administrator changes accounts and roles.",
+      "empty": "This partner has no customers yet.",
+      "loadFailed": "Your customers could not be loaded."
     }
   },
   "capacity": {

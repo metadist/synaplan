@@ -9,6 +9,7 @@ vi.mock('@/services/api/httpClient', () => ({
 import {
   isIamGroupsEnabled,
   isIamImpersonationDisabled,
+  isIamPartnersEnabled,
   isIamPoliciesEnabled,
   isIamSharingEnabled,
 } from '@/composables/useIamFeature'
@@ -25,6 +26,13 @@ describe('useIamFeature', () => {
     expect(isIamSharingEnabled()).toBe(false)
     expect(isIamImpersonationDisabled()).toBe(false)
     expect(isIamPoliciesEnabled()).toBe(false)
+    expect(isIamPartnersEnabled()).toBe(false)
+  })
+
+  it('reads iamPartners from runtime config', () => {
+    getConfigSync.mockReturnValue({ features: { iamPartners: true } })
+
+    expect(isIamPartnersEnabled()).toBe(true)
   })
 
   it('reads iamPolicies from runtime config', () => {

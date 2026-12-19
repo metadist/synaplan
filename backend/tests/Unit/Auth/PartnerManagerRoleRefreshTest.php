@@ -47,16 +47,30 @@ final class PartnerManagerRoleRefreshTest extends TestCase
             self::callback(static fn (OidcProvider $provider): bool => 'acme' === $provider->slug),
             $account,
             self::CLAIMS,
-        );
+        )->willReturn(true);
 
         self::assertSame($account, $this->service($door, $account)->getUserFromRefreshedToken('a.b.c', 'partner/acme'));
+    }
+
+    public function testASessionDoesNotGoOnWithARoleThatCouldNotBeEnded(): void
+    {
+        // The token no longer carries the manager role and the registry
+        // could not write its end: the refresh names nobody, which ends
+        // the session, instead of going on with the stored role.
+        $account = $this->account();
+        $door = $this->createStub(PartnerSignInDoor::class);
+        $door->method('refreshed')->willReturn(false);
+
+        self::assertNull($this->service($door, $account)->getUserFromRefreshedToken('a.b.c', 'partner/acme'));
+        self::assertNull($this->service($door, $account)->getUserFromOidcToken('a.b.c', 'partner/acme', true));
+        self::assertSame($account, $this->service($door, $account)->getUserFromOidcToken('a.b.c', 'partner/acme'), 'A request that renewed nothing asks no door.');
     }
 
     public function testATokenARequestRenewedReachesThePartnerDoorToo(): void
     {
         $account = $this->account();
         $door = $this->createMock(PartnerSignInDoor::class);
-        $door->expects(self::once())->method('refreshed')->with(self::anything(), $account, self::CLAIMS);
+        $door->expects(self::once())->method('refreshed')->with(self::anything(), $account, self::CLAIMS)->willReturn(true);
 
         self::assertSame($account, $this->service($door, $account)->getUserFromOidcToken('a.b.c', 'partner/acme', true));
     }

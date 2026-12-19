@@ -51,6 +51,7 @@ import {
 import { appRouteGuard } from '@/router/appGuards'
 import { groupsRouteGuard } from '@/router/iamGuards'
 import { adminUsageRoute, peopleRoute } from '@/router/adminUserRoutes'
+import { partnerRoutes } from '@/router/partnerRoutes'
 import { payFirstRoutes } from '@/router/payFirstRoutes'
 import {
   adminDashboardRedirect,
@@ -727,6 +728,7 @@ const router = createRouter({
     },
     peopleRoute,
     adminUsageRoute,
+    ...partnerRoutes,
     {
       path: '/subscription',
       name: 'subscription',

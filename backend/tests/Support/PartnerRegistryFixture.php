@@ -61,8 +61,8 @@ final readonly class PartnerRegistryFixture
         $this->door = new PartnerSignInDoor($this->registry, $this->customers, new OidcClaimResolver(), $logger);
     }
 
-    /** The partner sign-in door, wired to this registry. */
-    public function accounts(?SignupPauseSwitch $signupPause = null, ?LoggerInterface $logger = null): OidcPartnerAccounts
+    /** The partner sign-in, wired to this registry or to the door the test names. */
+    public function accounts(?SignupPauseSwitch $signupPause = null, ?LoggerInterface $logger = null, ?PartnerSignInDoor $door = null): OidcPartnerAccounts
     {
         return new OidcPartnerAccounts(
             $this->container->get(UserRepository::class),
@@ -72,7 +72,7 @@ final readonly class PartnerRegistryFixture
             $this->container->get(DirectoryGroupSync::class),
             $signupPause ?? $this->container->get(SignupPauseSwitch::class),
             $logger ?? new NullLogger(),
-            $this->door,
+            $door ?? $this->door,
         );
     }
 

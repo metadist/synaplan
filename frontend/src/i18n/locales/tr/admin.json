@@ -1407,7 +1407,13 @@
         "hub_tool_called": "Hub üzerinden çağrılar",
         "egress_allow_added": "Giden hedefe izin verildi",
         "egress_allow_removed": "Giden hedef kaldırıldı",
-        "admin_managed_account_change": "Çoklu oturum açmalı hesap değiştirildi"
+        "admin_managed_account_change": "Çoklu oturum açmalı hesap değiştirildi",
+        "partner_create": "Satış ortağı eklendi",
+        "partner_update": "Satış ortağı veya sorumlu rolü değiştirildi",
+        "partner_delete": "Satış ortağı kaldırıldı",
+        "partner_link": "Hesap bir satış ortağına bağlandı",
+        "partner_move": "Hesap başka bir satış ortağına taşındı",
+        "partner_unlink": "Hesap bir satış ortağından çıkarıldı"
       },
       "what": "Ne oldu",
       "emptyNote": "Bu kayıt kimin ne yaptığını tutar. Sohbet veya dosya içeriğini açmaz.",
@@ -1900,6 +1906,144 @@
       "not_partner": "Bu bağlantı bulunamadı.",
       "bad_url": "Bu adres genel bir https sunucusu değil.",
       "replay": "Bu istek zaten kullanıldı."
+    }
+  },
+  "salesPartners": {
+    "status": {
+      "active": "Aktif",
+      "paused": "Duraklatıldı"
+    },
+    "role": {
+      "customer": "Müşteri",
+      "manager": "Sorumlu"
+    },
+    "roleVia": {
+      "admin": "Bir yönetici verdi",
+      "environment": "Ortam tarafından belirlendi",
+      "claim": "Ortağın girişinden"
+    },
+    "door": {
+      "oidc": "Ortağın girişi",
+      "affiliate": "Tavsiye bağlantısı",
+      "import": "İçe aktarma",
+      "admin": "Yönetici",
+      "main_group": "Ana grup"
+    },
+    "accountStatus": {
+      "active": "Aktif",
+      "pending_payment": "Ödeme bekleniyor",
+      "suspended": "Askıya alındı",
+      "banned": "Yasaklandı"
+    },
+    "activeHint": "Son {days} günde aktif",
+    "columns": {
+      "partner": "Ortak",
+      "partners": "Ortaklar",
+      "distributor": "Distribütör",
+      "signIn": "Kendi girişi",
+      "customers": "Müşteriler",
+      "activeCustomers": "Aktif müşteriler",
+      "managers": "Sorumlular"
+    },
+    "people": {
+      "name": "Ad",
+      "door": "Geliş yolu",
+      "role": "Rol",
+      "joined": "Müşteri olduğu tarih"
+    },
+    "pager": {
+      "label": "Sayfalar",
+      "position": "Sayfa {page} / {pages}"
+    },
+    "refusal": {
+      "generic": "Bu işlem yapılamadı. Lütfen tekrar deneyin.",
+      "PARTNER_SET_BY_SIGN_IN": "Bu hesap bir ortak üzerinden giriş yapıyor ve o ortakta kalır. Buradan taşınamaz veya çıkarılamaz.",
+      "PARTNER_PAUSED": "Bu ortak duraklatıldı ve yeni müşteri almıyor. Önce sürdürün.",
+      "PARTNER_FROM_ENVIRONMENT": "Bu ortağı veya girişini ortam belirliyor. Orada değiştirin.",
+      "PARTNER_IN_USE": "Bu ortağın hâlâ müşterileri var. Ortağı duraklatın veya önce müşterilerini taşıyın.",
+      "PARTNER_OTHER_PARTNER": "Bu hesap başka bir ortağın müşterisi.",
+      "PARTNER_ACCOUNT_NOT_FOUND": "Eşleşen bir hesap bulunamadı. E-posta adresini kontrol edin.",
+      "PARTNER_NOT_FOUND": "Bu ortak artık yok. Sayfayı yeniden yükleyin.",
+      "PARTNER_TAKEN": "Başka bir ortak bu kısa adı veya satış ortaklığı referansını zaten kullanıyor.",
+      "PARTNER_INVALID": "Değerlerden biri geçerli değil. Alanları kontrol edip tekrar deneyin."
+    },
+    "admin": {
+      "subtitle": "Bu sunucuya müşteri getiren şirketler, distribütörleri ve her birinin getirdiği hesaplar.",
+      "add": "Ortak ekle",
+      "empty": "Henüz satış ortağı yok.",
+      "emptyHint": "Buradan bir ortak ekleyin veya ortakları PARTNERS ortam değişkeninde belirtin.",
+      "loadFailed": "Satış ortakları yüklenemedi.",
+      "activeNote": "Aktif müşteriler hesaplarını son {days} günde kullandı.",
+      "locked": "{key} ortam değişkeni tarafından belirlendiği için burada değiştirilemez.",
+      "signsInThrough": "{slug} üzerinden giriş yapıyor",
+      "people": "Kişiler",
+      "pause": "Duraklat",
+      "resume": "Sürdür",
+      "pauseTitle": "Bu ortak duraklatılsın mı?",
+      "pauseMessage": "{name} duraklatılmışken yeni müşteri almaz. Müşterileri her şeyini korur ve giriş yapmaya devam eder.",
+      "removeTitle": "Bu ortak kaldırılsın mı?",
+      "removeMessage": "{name} listeden kaldırılır. Hâlâ müşterisi olan bir ortak kaldırılamaz.",
+      "created": "Ortak eklendi.",
+      "saved": "Ortak kaydedildi.",
+      "paused": "{name} duraklatıldı.",
+      "resumed": "{name} yeniden yeni müşteri alıyor.",
+      "removed": "{name} kaldırıldı.",
+      "signIn": {
+        "none": "Yok",
+        "on": "Açık",
+        "off": "Kapalı",
+        "listed": "Giriş sayfasında gösteriliyor",
+        "unlisted": "Giriş sayfasında gösterilmiyor",
+        "managerRole": "Sorumlu rolü: {role}"
+      },
+      "form": {
+        "titleCreate": "Ortak ekle",
+        "titleEdit": "{name} ortağını düzenle",
+        "slug": "Kısa ad (slug)",
+        "slugHint": "1 ile 32 arasında küçük harf, rakam ve kısa çizgi. Sonradan değiştirilemez.",
+        "distributorEmail": "Distribütör (e-posta)",
+        "distributorHint": "İsteğe bağlı. Var olan bir hesabın e-posta adresi. Ortağın distribütörü yoksa boş bırakın.",
+        "affiliateRef": "Satış ortaklığı referansı",
+        "affiliateHint": "İsteğe bağlı. En fazla 64 harf, rakam ve . _ : -",
+        "slugInvalid": "Kısa ad 1 ile 32 arasında küçük harf, rakam ve kısa çizgiden oluşur; bir harf veya rakamla başlar ve biter.",
+        "nameRequired": "Bir ad girin."
+      },
+      "peoplePanel": {
+        "title": "{name} kişileri",
+        "pausedHint": "Bu ortak duraklatıldı. Müşterilerini korur ve sürdürülene kadar yenisini almaz.",
+        "loadFailed": "Bu ortağın kişileri yüklenemedi.",
+        "empty": "Bu ortağın henüz müşterisi yok.",
+        "oidcHint": "Ortağın kendi girişinden gelen hesaplar ortakta kalır; bu yüzden buradan çıkarılamaz.",
+        "addEmail": "E-posta ile hesap ekle",
+        "addHint": "Hesap zaten var olmalıdır. Başka bir ortağın hesabı buraya taşınır.",
+        "added": "{email} artık bu ortakta.",
+        "makeManager": "Sorumlu yap",
+        "makeCustomer": "Müşteri yap",
+        "makeManagerTitle": "Bu hesap sorumlu yapılsın mı?",
+        "makeManagerMessage": "{email}, {partner} ortağının tüm müşterilerinin e-posta adresini, adını ve durumunu görür.",
+        "makeCustomerTitle": "Sorumlu rolü geri alınsın mı?",
+        "makeCustomerReturns": "{email} bu rolü {partner} ortağının girişinden veya ortamdan alıyor. Orada da geri alınmazsa kendiliğinden geri gelir.",
+        "madeManager": "{email} artık sorumlu.",
+        "madeCustomer": "{email} yeniden müşteri.",
+        "takeOut": "Çıkar",
+        "takeOutTitle": "Bu hesap çıkarılsın mı?",
+        "takeOutMessage": "{email} artık {partner} ortağının müşterisi olmaz. Hesabın kendisi olduğu gibi kalır.",
+        "takenOut": "{email} çıkarıldı."
+      }
+    },
+    "distributor": {
+      "subtitle": "Size bağlı ortaklar, sayılarla. Hesapların kendisi her ortakta kalır.",
+      "empty": "Size bağlı bir ortak henüz yok.",
+      "emptyHint": "Bir yönetici ortakları ekler ve sizi distribütörleri olarak belirtir.",
+      "loadFailed": "Ortaklarınız yüklenemedi.",
+      "note": "Aktif bir müşteri hesabını son {days} günde kullanmıştır."
+    },
+    "manager": {
+      "subtitle": "Sorumlusu olduğunuz ortağın müşterileri.",
+      "total": "Müşteriler: {count}",
+      "readOnly": "Bu liste yalnızca okunur. Hesapları ve rolleri bir yönetici değiştirir.",
+      "empty": "Bu ortağın henüz müşterisi yok.",
+      "loadFailed": "Müşterileriniz yüklenemedi."
     }
   },
   "capacity": {

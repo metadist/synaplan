@@ -34,7 +34,9 @@ export function inferNavContext(path: string, meta: Record<string, unknown> = {}
     path.startsWith('/feedbacks') ||
     path.startsWith('/subscription') ||
     path === '/groups' ||
-    path.startsWith('/groups/')
+    path.startsWith('/groups/') ||
+    path === '/distributor' ||
+    path === '/partner/customers'
   ) {
     return 'personal'
   }

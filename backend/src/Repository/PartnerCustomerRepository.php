@@ -10,6 +10,7 @@ use App\Model\AccountOrigin;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -47,6 +48,25 @@ class PartnerCustomerRepository extends ServiceEntityRepository
     }
 
     /**
+     * Holds the partner's row until the transaction ends, and says what its
+     * status is now. A link is written only to a partner that is still
+     * there and still takes customers, and a partner is changed or removed
+     * only while no link to it is being written: whoever comes second waits
+     * and then sees what the first one did.
+     *
+     * @return string|null the status the row has now; null when the partner is gone
+     */
+    public function holdPartner(int $partnerId): ?string
+    {
+        $status = $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT BSTATUS FROM BPARTNERS WHERE BID = :partnerId FOR UPDATE',
+            ['partnerId' => $partnerId],
+        );
+
+        return false === $status ? null : (string) $status;
+    }
+
+    /**
      * @return array{partnerId: int, via: string, role: string, roleVia: string|null, created: int}|null
      */
     public function of(int $userId): ?array
@@ -71,22 +91,26 @@ class PartnerCustomerRepository extends ServiceEntityRepository
     /**
      * Links the account when it has no partner yet. The account is the
      * primary key, so of two doors that race, one writes and the other
-     * learns that the account is taken.
+     * learns that the account is taken. The row is written from the
+     * account's own row: an account that was erased since the caller
+     * loaded it gets no link.
      *
-     * @return bool false when the account already has a partner
+     * @return bool|null true when this call wrote the link; false when the account already has a partner; null when the account is gone
      */
-    public function insertIfAbsent(int $userId, int $partnerId, string $via, string $role = PartnerCustomer::ROLE_CUSTOMER, ?string $roleVia = null): bool
+    public function insertIfAbsent(int $userId, int $partnerId, string $via, string $role = PartnerCustomer::ROLE_CUSTOMER, ?string $roleVia = null): ?bool
     {
         try {
-            $this->getEntityManager()->getConnection()->executeStatement(
-                'INSERT INTO BPARTNERCUSTOMERS (BUSERID, BPARTNERID, BVIA, BROLE, BROLEVIA, BCREATED) VALUES (:userId, :partnerId, :via, :role, :roleVia, :now)',
+            $written = (int) $this->getEntityManager()->getConnection()->executeStatement(
+                'INSERT INTO BPARTNERCUSTOMERS (BUSERID, BPARTNERID, BVIA, BROLE, BROLEVIA, BCREATED)
+                 SELECT u.BID, :partnerId, :via, :role, :roleVia, :now FROM BUSER u WHERE u.BID = :userId',
                 ['userId' => $userId, 'partnerId' => $partnerId, 'via' => $via, 'role' => $role, 'roleVia' => $roleVia, 'now' => time()],
+                ['userId' => ParameterType::INTEGER, 'partnerId' => ParameterType::INTEGER, 'now' => ParameterType::INTEGER],
             );
         } catch (UniqueConstraintViolationException) {
             return false;
         }
 
-        return true;
+        return 1 === $written ? true : null;
     }
 
     /**
@@ -165,10 +189,27 @@ class PartnerCustomerRepository extends ServiceEntityRepository
         );
     }
 
+    /**
+     * How many accounts are the partner's customers, closed ones included.
+     * A link whose account is gone is not one of them.
+     */
     public function countOf(int $partnerId): int
     {
         return (int) $this->getEntityManager()->getConnection()->fetchOne(
-            'SELECT COUNT(*) FROM BPARTNERCUSTOMERS WHERE BPARTNERID = :partnerId',
+            'SELECT COUNT(*) FROM BPARTNERCUSTOMERS c INNER JOIN BUSER u ON u.BID = c.BUSERID WHERE c.BPARTNERID = :partnerId',
+            ['partnerId' => $partnerId],
+        );
+    }
+
+    /**
+     * Removes every link to the partner. For the moment a partner without
+     * a customer is removed: what is left then are links whose account was
+     * erased in the same moment they were written.
+     */
+    public function deleteOfPartner(int $partnerId): int
+    {
+        return (int) $this->getEntityManager()->getConnection()->executeStatement(
+            'DELETE FROM BPARTNERCUSTOMERS WHERE BPARTNERID = :partnerId',
             ['partnerId' => $partnerId],
         );
     }

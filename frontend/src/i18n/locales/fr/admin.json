@@ -1411,7 +1411,13 @@
         "hub_tool_called": "Appels via le hub",
         "egress_allow_added": "Destination sortante autorisée",
         "egress_allow_removed": "Destination sortante retirée",
-        "admin_managed_account_change": "Compte à authentification unique modifié"
+        "admin_managed_account_change": "Compte à authentification unique modifié",
+        "partner_create": "Partenaire commercial ajouté",
+        "partner_update": "Partenaire commercial ou rôle de gestionnaire modifié",
+        "partner_delete": "Partenaire commercial retiré",
+        "partner_link": "Compte rattaché à un partenaire commercial",
+        "partner_move": "Compte déplacé vers un autre partenaire commercial",
+        "partner_unlink": "Compte retiré d’un partenaire commercial"
       },
       "what": "Ce qui s’est passé",
       "emptyNote": "Ce journal indique qui a fait quoi. Il n’ouvre pas le contenu des chats ni des fichiers.",
@@ -1904,6 +1910,144 @@
       "not_partner": "Cette connexion est introuvable.",
       "bad_url": "Cette adresse n’est pas un serveur https public.",
       "replay": "Cette demande a déjà été utilisée."
+    }
+  },
+  "salesPartners": {
+    "status": {
+      "active": "Actif",
+      "paused": "En pause"
+    },
+    "role": {
+      "customer": "Client",
+      "manager": "Gestionnaire"
+    },
+    "roleVia": {
+      "admin": "Attribué par un administrateur",
+      "environment": "Défini par l’environnement",
+      "claim": "Issu de la connexion du partenaire"
+    },
+    "door": {
+      "oidc": "Connexion du partenaire",
+      "affiliate": "Lien de recommandation",
+      "import": "Import",
+      "admin": "Administrateur",
+      "main_group": "Groupe principal"
+    },
+    "accountStatus": {
+      "active": "Actif",
+      "pending_payment": "Paiement en attente",
+      "suspended": "Suspendu",
+      "banned": "Banni"
+    },
+    "activeHint": "Actifs au cours des {days} derniers jours",
+    "columns": {
+      "partner": "Partenaire",
+      "partners": "Partenaires",
+      "distributor": "Distributeur",
+      "signIn": "Connexion propre",
+      "customers": "Clients",
+      "activeCustomers": "Clients actifs",
+      "managers": "Gestionnaires"
+    },
+    "people": {
+      "name": "Nom",
+      "door": "Arrivé par",
+      "role": "Rôle",
+      "joined": "Client depuis"
+    },
+    "pager": {
+      "label": "Pages",
+      "position": "Page {page} sur {pages}"
+    },
+    "refusal": {
+      "generic": "Cela n’a pas fonctionné. Veuillez réessayer.",
+      "PARTNER_SET_BY_SIGN_IN": "Ce compte se connecte par l’intermédiaire d’un partenaire et reste chez ce partenaire. Il ne peut être ni déplacé ni retiré ici.",
+      "PARTNER_PAUSED": "Ce partenaire est en pause et n’accepte aucun nouveau client. Reprenez-le d’abord.",
+      "PARTNER_FROM_ENVIRONMENT": "L’environnement définit ce partenaire ou sa connexion. Modifiez-le à cet endroit.",
+      "PARTNER_IN_USE": "Ce partenaire a encore des clients. Mettez-le en pause ou déplacez d’abord ses clients.",
+      "PARTNER_OTHER_PARTNER": "Ce compte est client d’un autre partenaire.",
+      "PARTNER_ACCOUNT_NOT_FOUND": "Aucun compte correspondant n’a été trouvé. Vérifiez l’adresse e-mail.",
+      "PARTNER_NOT_FOUND": "Ce partenaire n’existe plus. Rechargez la page.",
+      "PARTNER_TAKEN": "Un autre partenaire utilise déjà ce nom court ou cette référence d’affiliation.",
+      "PARTNER_INVALID": "L’une des valeurs n’est pas valide. Vérifiez les champs et réessayez."
+    },
+    "admin": {
+      "subtitle": "Les entreprises qui amènent des clients sur ce serveur, leurs distributeurs et les comptes que chacune a amenés.",
+      "add": "Ajouter un partenaire",
+      "empty": "Aucun partenaire commercial pour le moment.",
+      "emptyHint": "Ajoutez un partenaire ici ou indiquez les partenaires dans la variable d’environnement PARTNERS.",
+      "loadFailed": "Impossible de charger les partenaires commerciaux.",
+      "activeNote": "Les clients actifs ont utilisé leur compte au cours des {days} derniers jours.",
+      "locked": "Défini par la variable d’environnement {key}, donc impossible à modifier ici.",
+      "signsInThrough": "Se connecte par {slug}",
+      "people": "Personnes",
+      "pause": "Mettre en pause",
+      "resume": "Reprendre",
+      "pauseTitle": "Mettre ce partenaire en pause ?",
+      "pauseMessage": "{name} n’accepte aucun nouveau client tant qu’il est en pause. Ses clients conservent tout et continuent de se connecter.",
+      "removeTitle": "Retirer ce partenaire ?",
+      "removeMessage": "{name} est retiré de la liste. Un partenaire qui a encore des clients ne peut pas être retiré.",
+      "created": "Partenaire ajouté.",
+      "saved": "Partenaire enregistré.",
+      "paused": "{name} est en pause.",
+      "resumed": "{name} accepte de nouveau des clients.",
+      "removed": "{name} a été retiré.",
+      "signIn": {
+        "none": "Aucune",
+        "on": "Activée",
+        "off": "Désactivée",
+        "listed": "Affichée sur la page de connexion",
+        "unlisted": "Non affichée sur la page de connexion",
+        "managerRole": "Rôle de gestionnaire : {role}"
+      },
+      "form": {
+        "titleCreate": "Ajouter un partenaire",
+        "titleEdit": "Modifier {name}",
+        "slug": "Nom court (slug)",
+        "slugHint": "De 1 à 32 lettres minuscules, chiffres et tirets. Il ne peut pas être modifié ensuite.",
+        "distributorEmail": "Distributeur (e-mail)",
+        "distributorHint": "Facultatif. L’adresse e-mail d’un compte existant. Laissez vide si le partenaire n’a pas de distributeur.",
+        "affiliateRef": "Référence d’affiliation",
+        "affiliateHint": "Facultatif. Jusqu’à 64 lettres, chiffres et . _ : -",
+        "slugInvalid": "Le nom court comporte de 1 à 32 lettres minuscules, chiffres et tirets, et commence et se termine par une lettre ou un chiffre.",
+        "nameRequired": "Saisissez un nom."
+      },
+      "peoplePanel": {
+        "title": "Personnes de {name}",
+        "pausedHint": "Ce partenaire est en pause. Il garde ses clients et n’en accepte aucun nouveau jusqu’à sa reprise.",
+        "loadFailed": "Impossible de charger les personnes de ce partenaire.",
+        "empty": "Ce partenaire n’a pas encore de clients.",
+        "oidcHint": "Les comptes arrivés par la connexion propre du partenaire restent chez lui et ne peuvent donc pas être retirés ici.",
+        "addEmail": "Ajouter un compte par e-mail",
+        "addHint": "Le compte doit déjà exister. Un compte d’un autre partenaire passe ici.",
+        "added": "{email} est maintenant chez ce partenaire.",
+        "makeManager": "Nommer gestionnaire",
+        "makeCustomer": "Repasser client",
+        "makeManagerTitle": "Nommer ce compte gestionnaire ?",
+        "makeManagerMessage": "{email} verra l’adresse e-mail, le nom et le statut de tous les clients de {partner}.",
+        "makeCustomerTitle": "Retirer le rôle de gestionnaire ?",
+        "makeCustomerReturns": "{email} tient ce rôle de la connexion de {partner} ou de l’environnement. Il revient de lui-même s’il n’y est pas retiré aussi.",
+        "madeManager": "{email} est maintenant gestionnaire.",
+        "madeCustomer": "{email} est de nouveau client.",
+        "takeOut": "Retirer",
+        "takeOutTitle": "Retirer ce compte ?",
+        "takeOutMessage": "{email} n’est plus client de {partner}. Le compte lui-même reste tel quel.",
+        "takenOut": "{email} a été retiré."
+      }
+    },
+    "distributor": {
+      "subtitle": "Les partenaires qui dépendent de vous, en chiffres. Les comptes eux-mêmes restent chez chaque partenaire.",
+      "empty": "Aucun partenaire ne dépend encore de vous.",
+      "emptyHint": "Un administrateur ajoute les partenaires et vous désigne comme leur distributeur.",
+      "loadFailed": "Impossible de charger vos partenaires.",
+      "note": "Un client actif a utilisé son compte au cours des {days} derniers jours."
+    },
+    "manager": {
+      "subtitle": "Les clients du partenaire que vous gérez.",
+      "total": "Clients : {count}",
+      "readOnly": "Cette liste est en lecture seule. Un administrateur modifie les comptes et les rôles.",
+      "empty": "Ce partenaire n’a pas encore de clients.",
+      "loadFailed": "Impossible de charger vos clients."
     }
   },
   "capacity": {
