@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Iam;
 
 use App\Entity\Partner;
 use App\Entity\PartnerCustomer;
+use App\Repository\AuditLogEntryRepository;
 use App\Repository\PartnerRepository;
 use App\Repository\UserRepository;
 use App\Service\Iam\AuditLogWriter;
@@ -13,6 +14,7 @@ use App\Service\Iam\Partner\PartnerAdmin;
 use App\Service\Iam\Partner\PartnerRefusal;
 use App\Service\Iam\Partner\PartnerRefusedException;
 use App\Tests\Support\PartnerRegistryFixture;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -76,6 +78,80 @@ final class PartnerAdminTest extends KernelTestCase
         self::assertSame((int) $other->getId(), $fixture->customers->of((int) $moved->getId())['partnerId'] ?? null);
     }
 
+    public function testARequestRefusedForOneFieldChangesNone(): void
+    {
+        $fixture = new PartnerRegistryFixture(self::getContainer());
+        $admin = $this->admin($fixture);
+        $partner = $admin->create(['slug' => $this->slug(), 'name' => 'As it was'], 1);
+
+        $this->assertRefused(PartnerRefusal::Invalid, static fn () => $admin->update($partner, ['name' => 'Renamed', 'status' => 'closed'], 1));
+
+        self::assertSame('As it was', $partner->getName(), 'The object says what the row says.');
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+        self::assertSame('As it was', $this->nameInTheRow($partner));
+    }
+
+    public function testAPartnerIsNotAddedOrChangedWithoutItsAuditRow(): void
+    {
+        $fixture = new PartnerRegistryFixture(self::getContainer());
+        $partner = $this->admin($fixture)->create(['slug' => $this->slug(), 'name' => 'As it was'], 1);
+        $audit = $this->createStub(AuditLogEntryRepository::class);
+        $audit->method('append')->willThrowException(new \RuntimeException('The audit log is away.'));
+        $admin = new PartnerAdmin(
+            $this->partners(),
+            $fixture->registry,
+            $fixture->customers,
+            self::getContainer()->get(UserRepository::class),
+            new AuditLogWriter($audit),
+        );
+        $slug = $this->slug();
+
+        self::assertFalse($this->happens(static fn () => $admin->create(['slug' => $slug, 'name' => 'Never'], 1)));
+        self::assertFalse($this->happens(static fn () => $admin->update($partner, ['name' => 'Renamed', 'status' => 'paused'], 1)));
+
+        self::assertSame(0, (int) self::getContainer()->get(EntityManagerInterface::class)->getConnection()->fetchOne('SELECT COUNT(*) FROM BPARTNERS WHERE BSLUG = :slug', ['slug' => $slug]));
+        self::assertSame('As it was', $this->nameInTheRow($partner));
+        self::assertSame('As it was', $partner->getName());
+        self::assertFalse($partner->isPaused());
+        // The retry, with the audit log back, adds the same slug.
+        self::assertInstanceOf(Partner::class, $this->admin($fixture)->create(['slug' => $slug, 'name' => 'Now'], 1));
+    }
+
+    public function testAnAffiliateReferenceAnotherRequestTookIsNotWritten(): void
+    {
+        $taken = 'ref-'.bin2hex(random_bytes(4));
+        self::assertInstanceOf(Partner::class, $this->partners()->insert($this->slug(), 'Holder', Partner::STATUS_ACTIVE, $taken, null));
+        $late = $this->partners()->insert($this->slug(), 'Late', Partner::STATUS_ACTIVE, null, null);
+        self::assertInstanceOf(Partner::class, $late);
+
+        // The check a moment earlier saw the reference free.
+        $late->setAffiliateRef($taken);
+        try {
+            $this->partners()->write($late);
+            self::fail('Two partners hold one affiliate reference.');
+        } catch (UniqueConstraintViolationException) {
+        }
+
+        self::assertNull($late->getAffiliateRef(), 'The object says what the row says.');
+        self::assertTrue(self::getContainer()->get(EntityManagerInterface::class)->isOpen());
+    }
+
+    public function testAnAccountIsTakenOutOfItsOwnPartnerOnly(): void
+    {
+        $fixture = new PartnerRegistryFixture(self::getContainer());
+        $admin = $this->admin($fixture);
+        $partner = $admin->create(['slug' => $this->slug(), 'name' => 'Asked'], 1);
+        $other = $admin->create(['slug' => $this->slug(), 'name' => 'Other'], 1);
+        $customer = $fixture->account('customer-'.bin2hex(random_bytes(5)).'@example.test');
+        $fixture->customers->assign($customer, $other, 1);
+
+        $this->assertRefused(PartnerRefusal::AccountNotFound, static fn () => $admin->unlink($partner, (int) $customer->getId(), 1));
+        self::assertSame((int) $other->getId(), $fixture->customers->of((int) $customer->getId())['partnerId'] ?? null);
+
+        $admin->unlink($other, (int) $customer->getId(), 1);
+        self::assertNull($fixture->customers->of((int) $customer->getId()));
+    }
+
     public function testAPartnerWithACustomerStaysWithItsAuditTrail(): void
     {
         $fixture = new PartnerRegistryFixture(self::getContainer());
@@ -109,6 +185,26 @@ final class PartnerAdminTest extends KernelTestCase
         } catch (PartnerRefusedException $e) {
             self::assertSame($reason, $e->reason);
         }
+    }
+
+    /** @return bool false when the change stopped at the audit row */
+    private function happens(\Closure $change): bool
+    {
+        try {
+            $change();
+        } catch (\RuntimeException $e) {
+            self::assertSame('The audit log is away.', $e->getMessage());
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function nameInTheRow(Partner $partner): string
+    {
+        return (string) self::getContainer()->get(EntityManagerInterface::class)->getConnection()
+            ->fetchOne('SELECT BNAME FROM BPARTNERS WHERE BID = :id', ['id' => $partner->getId()]);
     }
 
     private function auditRows(string $action): int

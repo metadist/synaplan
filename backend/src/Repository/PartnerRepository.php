@@ -26,6 +26,27 @@ class PartnerRepository extends ServiceEntityRepository
     }
 
     /**
+     * Runs the statements of one change in one transaction: all of them
+     * are written, or none is.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $change
+     *
+     * @return T
+     */
+    public function atomically(\Closure $change): mixed
+    {
+        return $this->getEntityManager()->getConnection()->transactional($change);
+    }
+
+    /** Reads the row again, so the object says what the database says. */
+    public function reload(Partner $partner): void
+    {
+        $this->getEntityManager()->refresh($partner);
+    }
+
+    /**
      * Writes the partner's fields at once, outside the unit of work, and
      * reads the row back. A sign-in keeps the registry in step this way: a
      * write that fails leaves the entity manager usable, which a failed

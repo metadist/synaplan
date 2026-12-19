@@ -5,11 +5,18 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Iam;
 
 use App\Entity\PartnerCustomer;
+use App\Repository\AuditLogEntryRepository;
 use App\Repository\ConfigRepository;
 use App\Repository\PartnerCustomerRepository;
 use App\Repository\PartnerRepository;
+use App\Repository\UserRepository;
+use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\IamConfig;
+use App\Service\Iam\Partner\PartnerCustomers;
+use App\Service\Iam\Partner\PartnerEnvironment;
+use App\Service\Iam\Partner\PartnerRegistry;
 use App\Service\Iam\Partner\PartnerRoles;
+use App\Tests\Support\OidcProvidersFixture;
 use App\Tests\Support\PartnerRegistryFixture;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -109,6 +116,28 @@ final class PartnerRolesTest extends KernelTestCase
         self::assertTrue($roles->of($distributor)->isDistributor(), 'The row keeps its distributor; an administrator changes it from now on.');
     }
 
+    public function testARoleTheVariableTookBackIsNotAnsweredEvenWhenItsEndCannotBeWritten(): void
+    {
+        $this->switch(true);
+        $slug = 'roles-'.bin2hex(random_bytes(4));
+        $accounts = new PartnerRegistryFixture(self::getContainer());
+        $distributor = $accounts->account($this->mail('distributor'));
+        $manager = $accounts->account($this->mail('manager'));
+        (new PartnerRegistryFixture(self::getContainer(), [[
+            'slug' => $slug,
+            'name' => 'Roles',
+            'distributor' => $distributor->getMail(),
+            'managers' => [$manager->getMail()],
+        ]]))->registry->sync();
+
+        // The variable drops the manager, and the row cannot be written.
+        $roles = $this->rolesWhoseRowsCannotBeWritten([['slug' => $slug, 'name' => 'Roles', 'distributor' => $distributor->getMail()]]);
+
+        self::assertNull($roles->of($manager)->manages);
+        self::assertSame(PartnerCustomer::ROLE_MANAGER, $accounts->customers->of((int) $manager->getId())['role'] ?? null, 'The row still says manager: its end was not written.');
+        self::assertTrue($roles->of($distributor)->isDistributor(), 'What the variable still gives is answered.');
+    }
+
     public function testNobodyHasARoleWhileTheSwitchIsOff(): void
     {
         $this->switch(false);
@@ -136,6 +165,33 @@ final class PartnerRolesTest extends KernelTestCase
             $fixture->registry,
             self::getContainer()->get(PartnerRepository::class),
             self::getContainer()->get(PartnerCustomerRepository::class),
+            new NullLogger(),
+        );
+    }
+
+    /**
+     * @param list<array<string, mixed>> $partners the `PARTNERS` variable
+     */
+    private function rolesWhoseRowsCannotBeWritten(array $partners): PartnerRoles
+    {
+        $container = self::getContainer();
+        $audit = $this->createStub(AuditLogEntryRepository::class);
+        $audit->method('append')->willThrowException(new \RuntimeException('The audit log is away.'));
+        $registry = new PartnerRegistry(
+            new PartnerEnvironment(json_encode($partners, JSON_THROW_ON_ERROR), new NullLogger()),
+            OidcProvidersFixture::withPartners(''),
+            $container->get(PartnerRepository::class),
+            $container->get(PartnerCustomerRepository::class),
+            new PartnerCustomers($container->get(PartnerCustomerRepository::class), new AuditLogWriter($audit)),
+            $container->get(UserRepository::class),
+            new NullLogger(),
+        );
+
+        return new PartnerRoles(
+            $container->get(IamConfig::class),
+            $registry,
+            $container->get(PartnerRepository::class),
+            $container->get(PartnerCustomerRepository::class),
             new NullLogger(),
         );
     }

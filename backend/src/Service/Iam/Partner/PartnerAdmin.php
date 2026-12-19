@@ -11,6 +11,7 @@ use App\Repository\PartnerRepository;
 use App\Repository\UserRepository;
 use App\Service\Auth\Provider\OidcPartnerEnvironment;
 use App\Service\Iam\AuditLogWriter;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
 /**
  * What an administrator changes in the partner registry: partners, their
@@ -55,14 +56,22 @@ final readonly class PartnerAdmin
         $affiliateRef = $this->affiliateRef($data['affiliateRef'] ?? null, null);
         $distributor = $this->distributor($data['distributorEmail'] ?? null);
 
-        $partner = $this->partners->insert($slug, $name, $status, $affiliateRef, null === $distributor ? null : (int) $distributor->getId());
+        $distributorId = null === $distributor ? null : (int) $distributor->getId();
+        // The row and its audit row are written together, or neither is.
+        $partner = $this->partners->atomically(function () use ($slug, $name, $status, $affiliateRef, $distributorId, $actorId, $ip): ?Partner {
+            $partner = $this->partners->insert($slug, $name, $status, $affiliateRef, $distributorId);
+            if ($partner instanceof Partner) {
+                $this->audit->append($actorId, 'partner.create', PartnerCustomers::AUDIT_RESOURCE, (string) $partner->getId(), [
+                    'partner' => $slug,
+                    'distributor_id' => $distributorId,
+                ], $ip);
+            }
+
+            return $partner;
+        });
         if (!$partner instanceof Partner) {
             throw new PartnerRefusedException(PartnerRefusal::Taken, 'A partner with this slug or this affiliate reference was added at the same moment.');
         }
-        $this->audit->record($actorId, 'partner.create', PartnerCustomers::AUDIT_RESOURCE, (string) $partner->getId(), [
-            'partner' => $slug,
-            'distributor_id' => $partner->getDistributorId(),
-        ], $ip);
 
         return $partner;
     }
@@ -80,35 +89,42 @@ final readonly class PartnerAdmin
             throw new PartnerRefusedException(PartnerRefusal::FromEnvironment, 'The PARTNERS variable names this partner. Change it there.');
         }
 
-        $changed = [];
+        // Every field is checked before the partner is touched: a request
+        // that is refused for one field changes none.
+        $set = [];
         if (array_key_exists('name', $data)) {
-            $partner->setName(self::name($data['name']));
-            $changed[] = 'name';
+            $set['name'] = self::name($data['name']);
         }
         if (array_key_exists('status', $data)) {
-            $partner->setStatus(self::status($data['status']));
-            $changed[] = 'status';
+            $set['status'] = self::status($data['status']);
         }
         if (array_key_exists('affiliateRef', $data)) {
-            $partner->setAffiliateRef($this->affiliateRef($data['affiliateRef'], $partner));
-            $changed[] = 'affiliateRef';
+            $set['affiliateRef'] = $this->affiliateRef($data['affiliateRef'], $partner);
         }
         if (array_key_exists('distributorEmail', $data)) {
-            $distributor = $this->distributor($data['distributorEmail']);
-            $partner->setDistributorId(null === $distributor ? null : (int) $distributor->getId());
-            $changed[] = 'distributor';
+            $set['distributor'] = $this->distributor($data['distributorEmail'])?->getId();
         }
-        if ([] === $changed) {
+        if ([] === $set) {
             return $partner;
         }
 
-        $this->partners->save($partner);
-        $this->audit->record($actorId, 'partner.update', PartnerCustomers::AUDIT_RESOURCE, (string) $partner->getId(), [
-            'partner' => $partner->getSlug(),
-            'changed' => $changed,
-            'status' => $partner->getStatus(),
-            'distributor_id' => $partner->getDistributorId(),
-        ], $ip);
+        try {
+            // The row and its audit row are written together, or neither is.
+            $this->partners->atomically(function () use ($partner, $set, $actorId, $ip): void {
+                $this->write($partner, $set);
+                $this->audit->append($actorId, 'partner.update', PartnerCustomers::AUDIT_RESOURCE, (string) $partner->getId(), [
+                    'partner' => $partner->getSlug(),
+                    'changed' => array_keys($set),
+                    'status' => $partner->getStatus(),
+                    'distributor_id' => $partner->getDistributorId(),
+                ], $ip);
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Another request took the reference after this one looked.
+            throw new PartnerRefusedException(PartnerRefusal::Taken, 'Another partner has this affiliate reference.');
+        } finally {
+            $this->partners->reload($partner);
+        }
 
         return $partner;
     }
@@ -169,19 +185,37 @@ final readonly class PartnerAdmin
     }
 
     /**
-     * Takes an account out of the partner.
+     * Takes an account out of the partner, and out of no other: an account
+     * that was moved in the same moment keeps its new partner.
      *
      * @throws PartnerRefusedException
      */
     public function unlink(Partner $partner, int $userId, int $actorId, string $ip = ''): void
     {
         $user = $this->users->find($userId);
-        $link = $this->customers->of($userId);
-        if (!$user instanceof User || null === $link || $link['partnerId'] !== (int) $partner->getId()) {
+        if (!$user instanceof User || !$this->customers->unlink($user, $actorId, $ip, $partner)) {
             throw new PartnerRefusedException(PartnerRefusal::AccountNotFound, 'The account is not a customer of this partner.');
         }
+    }
 
-        $this->customers->unlink($user, $actorId, $ip);
+    /**
+     * @param array<string, mixed> $set the checked values, by field
+     */
+    private function write(Partner $partner, array $set): void
+    {
+        if (array_key_exists('name', $set)) {
+            $partner->setName((string) $set['name']);
+        }
+        if (array_key_exists('status', $set)) {
+            $partner->setStatus((string) $set['status']);
+        }
+        if (array_key_exists('affiliateRef', $set)) {
+            $partner->setAffiliateRef(null === $set['affiliateRef'] ? null : (string) $set['affiliateRef']);
+        }
+        if (array_key_exists('distributor', $set)) {
+            $partner->setDistributorId(null === $set['distributor'] ? null : (int) $set['distributor']);
+        }
+        $this->partners->write($partner);
     }
 
     private static function name(mixed $name): string

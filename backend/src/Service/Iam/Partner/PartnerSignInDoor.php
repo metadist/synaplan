@@ -106,6 +106,19 @@ final readonly class PartnerSignInDoor
             $holds = in_array($signIn->manager->role, $this->claimResolver->roleValues($claims, $paths), true);
         }
 
-        $this->customers->setManager($userId, $partner, $holds, PartnerCustomer::ROLE_VIA_CLAIM, $userId);
+        try {
+            $this->customers->setManager($userId, $partner, $holds, PartnerCustomer::ROLE_VIA_CLAIM, $userId);
+        } catch (\Throwable $e) {
+            if (!$holds && $this->customers->endClaimRole($userId, $partner)) {
+                // The token no longer carries the role. Its end is written
+                // even when its audit row cannot be: nobody keeps a role the
+                // partner took away.
+                $this->logger->error('Partner manager role ended without its audit row', [
+                    'provider' => $signIn->key,
+                    'user_id' => $userId,
+                ]);
+            }
+            throw $e;
+        }
     }
 }

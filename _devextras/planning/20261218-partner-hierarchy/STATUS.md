@@ -68,3 +68,8 @@ Open after the review, not built:
   path segments (`resource_access.{client_id}.roles`). Sign-in partners
   read the client ID as one key. Changing the main provider could make
   administrators on an existing install, so it needs a decision.
+- From the second review round: adding and changing a partner write the row
+  and its audit row in one transaction; a request refused for one field
+  changes none; a role its source no longer gives is not answered even when
+  its end could not be written; a move and an unlink change only the link
+  that was read.
