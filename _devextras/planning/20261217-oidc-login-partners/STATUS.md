@@ -12,9 +12,9 @@ OP7).
 | ---- | ----- | ----- |
 | OP0 | backend-only (tests only) | merged 2026-12-18 ([#3927](https://github.com/metadist/synaplan/pull/3927)) |
 | OP1 | backend-only | merged 2026-12-18 ([#3928](https://github.com/metadist/synaplan/pull/3928)) |
-| OP2 | backend-only | in review ([#3932](https://github.com/metadist/synaplan/pull/3932)) |
-| OP3 | store-required (`OAuthCallback.vue`, `useSocialAuth.ts`), ota-candidate | in review, builds on OP2 |
-| OP4 | no-app-impact | in review, builds on OP3 |
+| OP2 | backend-only | merged 2026-12-18 ([#3932](https://github.com/metadist/synaplan/pull/3932)) |
+| OP3 | store-required (`OAuthCallback.vue`, `useSocialAuth.ts`), ota-candidate | merged 2026-12-19 ([#3934](https://github.com/metadist/synaplan/pull/3934)) |
+| OP4 | no-app-impact | in review ([#3935](https://github.com/metadist/synaplan/pull/3935)); carries one OP3 review fix that came after the merge (a refresh answer without an access token) |
 | OP5 | backend-only, ota-candidate | not started — needs OP3, D4; with row 60's H10 also row 60's PH1 (`BPARTNERS`) |
 | OP6 | backend-only, schema | not started — needs OP3, D1, D2, D8 (schema: ask first); with row 60's H10 also row 60's PH1 (`BPARTNERS`) |
 | OP7 | ota-candidate | not started — needs OP6 |
