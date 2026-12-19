@@ -211,6 +211,68 @@ final class PartnerOidcRoutesTest extends WebTestCase
         self::assertNotNull($container->get(TokenService::class)->validateRefreshToken($appRefresh), 'An outage spends no token.');
     }
 
+    public function testAPartnerRefreshWhoseNewTokenIsRefusedEndsTheSessionWithItsAppRefreshToken(): void
+    {
+        $this->setVariable('OIDC_PARTNER_ISSUERS', (string) json_encode([[
+            'slug' => 'acme',
+            'name' => 'ACME Cloud',
+            'issuer' => self::ACME,
+            'clientId' => 'synaplan',
+        ]]));
+        $this->setVariable('OIDC_PARTNER_ACME_CLIENT_SECRET', 'test-partner-acme-secret');
+        $client = static::createClient();
+        $client->disableReboot();
+        $container = static::getContainer();
+        // The partner refreshes, but its keys do not verify the token it returns.
+        $http = new MockHttpClient(static fn (string $method, string $url): MockResponse => match (true) {
+            self::ACME.'/.well-known/openid-configuration' === $url => new MockResponse((string) json_encode([
+                'issuer' => self::ACME,
+                'authorization_endpoint' => self::ACME.'/protocol/openid-connect/auth',
+                'token_endpoint' => self::ACME.'/protocol/openid-connect/token',
+                'jwks_uri' => self::ACME.'/protocol/openid-connect/certs',
+            ])),
+            str_ends_with($url, '/.well-known/openid-configuration') => new MockResponse((string) json_encode(['issuer' => 'https://main.example.test/realms/synaplan'])),
+            self::ACME.'/protocol/openid-connect/token' === $url => new MockResponse((string) json_encode([
+                'access_token' => self::unsignedJwt(),
+                'refresh_token' => 'rotated-partner-refresh',
+                'expires_in' => 300,
+            ])),
+            self::ACME.'/protocol/openid-connect/certs' === $url => new MockResponse((string) json_encode(['keys' => [[
+                'kty' => 'RSA',
+                'use' => 'sig',
+                'kid' => 'k1',
+                'n' => 'xGOr-H7A-PWx8WqR7eRZYxH0O8sJkIXvXvw6O8r_HtFRiNw',
+                'e' => 'AQAB',
+            ]]])),
+            default => new MockResponse('', ['http_code' => 404]),
+        });
+        $providers = $container->get(OidcProviders::class);
+        $container->set(OidcTokenService::class, new OidcTokenService(
+            $http,
+            $container->get(OidcSessionAccounts::class),
+            new NullLogger(),
+            new JwtValidator($http, new ArrayAdapter(), new NullLogger()),
+            $container->get(AuthCookieFactory::class),
+            $container->get(OidcAccessPolicy::class),
+            $providers,
+            new OidcDiscovery($http, new NullLogger(), $providers),
+        ));
+
+        $appRefresh = $this->partnerSession($client);
+        $client->request('POST', '/api/v1/auth/refresh');
+
+        self::assertResponseStatusCodeSame(401);
+        $answer = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('OIDC_SESSION_EXPIRED', $answer['code'] ?? null);
+        self::assertNull($container->get(TokenService::class)->validateRefreshToken($appRefresh), 'A kept copy of the app refresh cookie cannot bring the session back.');
+
+        // The kept copy, sent without the partner's cookies, opens nothing.
+        $client->getCookieJar()->clear();
+        $client->getCookieJar()->set(new BrowserKitCookie(TokenService::REFRESH_COOKIE, $appRefresh));
+        $client->request('POST', '/api/v1/auth/refresh');
+        self::assertResponseStatusCodeSame(401);
+    }
+
     public function testAPartnersTokenInTheAuthorizationHeaderIsNoSessionBesideAnEmptyCookie(): void
     {
         // The partner is on, so its gate admits the account: only the token path decides.

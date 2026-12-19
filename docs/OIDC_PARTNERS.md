@@ -199,8 +199,11 @@ These rules are fixed. No variable changes them.
   again. The same holds when the refresh worked but the partner's signing
   keys cannot be read for the new token: the answer is `503`, and it keeps
   the tokens the partner returned, since the partner may have spent the old
-  refresh token. Only the partner's refusal of the refresh token ends the
-  session.
+  refresh token. The session ends only when the partner refuses the refresh
+  token, or when the new token fails its checks (signature, issuer, expiry,
+  audience, or a key address the backend may not use). Synaplan's app
+  refresh token is then spent too, so a kept copy does not bring the
+  session back.
 - Without a refresh token from the partner, the web session runs on
   Synaplan's own tokens: a sign-out or a deletion at the partner does not
   end it. Turning the partner off does.

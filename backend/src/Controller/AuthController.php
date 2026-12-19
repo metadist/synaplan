@@ -668,10 +668,11 @@ class AuthController extends AbstractController
     }
 
     /**
-     * The provider refused the refresh (the person signed out there), or the
-     * provider is gone. The session ends. A sign-in partner's session ends
+     * The provider refused the refresh (the person signed out there), the
+     * provider is gone, or a sign-in partner's new token fails its checks
+     * (the log names which). The session ends. A sign-in partner's session ends
      * whole: its app refresh token is spent too, so a kept copy does not
-     * bring the session back when the partner is turned on again.
+     * bring the session back.
      */
     private function oidcRefreshRejected(Request $request, string $provider): JsonResponse
     {
@@ -773,7 +774,7 @@ class AuthController extends AbstractController
             return $this->oidcRefreshRejected($request, $provider);
         }
 
-        // Get user from the new access token
+        // A partner token its keys refuse ends the session whole, as a refused refresh does.
         try {
             $user = $partner
                 ? $this->oidcTokenService->getUserFromRefreshedToken($newTokens['access_token'], $provider)
@@ -784,15 +785,14 @@ class AuthController extends AbstractController
             return $this->oidcProviderUnavailable($provider, $newTokens);
         }
 
-        $user = $this->oidcAccountOrRefusal($user);
+        $user = null === $user && $partner
+            ? $this->oidcRefreshRejected($request, $provider)
+            : $this->oidcAccountOrRefusal($user);
         if ($user instanceof JsonResponse) {
             return $user;
         }
 
-        $this->logger->info('OIDC tokens refreshed', [
-            'user_id' => $user->getId(),
-            'provider' => $provider,
-        ]);
+        $this->logger->info('OIDC tokens refreshed', ['user_id' => $user->getId(), 'provider' => $provider]);
 
         $response = new JsonResponse([
             'success' => true,
@@ -810,7 +810,6 @@ class AuthController extends AbstractController
 
         $this->oidcTokenService->storeRefreshedTokens($response, $newTokens, $provider);
 
-        // Also update our internal tokens
         $appAccessToken = $this->tokenService->generateAccessToken($user);
         $response->headers->setCookie(
             $this->tokenService->createAccessCookie($appAccessToken)
