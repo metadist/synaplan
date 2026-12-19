@@ -21,10 +21,10 @@ use Psr\Log\LoggerInterface;
  * account shares never opens that account.
  *
  * The main provider's token opens the account its subject signed in to
- * (`oidc_sub`, else the identity of its issuer). Only a token without a
- * subject names its account by the address, or else the user name, of the
- * account's last sign-in, and then only an account of the main provider.
- * No step reaches an account a partner manages.
+ * (the identity of its issuer, else a stored `oidc_sub`). Only a token
+ * without a subject names its account by the address, or else the user
+ * name, that the account's last sign-in stored, and then only an account
+ * of the main provider. No step reaches an account a partner manages.
  */
 final readonly class OidcSessionAccounts
 {
@@ -99,13 +99,40 @@ final readonly class OidcSessionAccounts
     }
 
     /**
-     * The account the subject is linked to: the stored `oidc_sub`, else the
-     * identity of the token's issuer. Both keys ignore case, so the stored
-     * value is compared again byte for byte.
+     * The account the subject is linked to: the identity of the token's
+     * issuer, else the stored `oidc_sub` of an account from before
+     * identities existed. The sign-in resolves a subject in the same order
+     * ({@see \App\Service\OidcUserService}), so the session opens the
+     * account the sign-in opened. Both keys ignore case, so the stored value
+     * is compared again byte for byte.
      *
      * @param array<string, mixed> $claims
      */
     private function bySubject(array $claims, string $sub): ?User
+    {
+        return $this->byIdentity($claims, $sub) ?? $this->byStoredSubject($sub);
+    }
+
+    /**
+     * @param array<string, mixed> $claims
+     */
+    private function byIdentity(array $claims, string $sub): ?User
+    {
+        $issuer = $claims['iss'] ?? null;
+        if (!is_string($issuer) || '' === $issuer) {
+            return null;
+        }
+        $source = 'oidc:'.$issuer;
+        $identity = $this->identities->findOneByTriple($source, '', $sub);
+        if (null === $identity || $source !== $identity->getSource() || $sub !== $identity->getExternalId()) {
+            return null;
+        }
+        $user = $this->users->find($identity->getUserId());
+
+        return $user instanceof User ? $user : null;
+    }
+
+    private function byStoredSubject(string $sub): ?User
     {
         $sql = "SELECT BID FROM BUSER WHERE JSON_UNQUOTE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_sub')) = :sub LIMIT 1";
 
@@ -123,42 +150,38 @@ final readonly class OidcSessionAccounts
             ]);
         }
 
-        $issuer = $claims['iss'] ?? null;
-        if (!is_string($issuer) || '' === $issuer) {
-            return null;
-        }
-        $source = 'oidc:'.$issuer;
-        $identity = $this->identities->findOneByTriple($source, '', $sub);
-        if (null === $identity || $source !== $identity->getSource() || $sub !== $identity->getExternalId()) {
-            return null;
-        }
-        $user = $this->users->find($identity->getUserId());
-
-        return $user instanceof User ? $user : null;
+        return null;
     }
 
     /**
      * The main provider's own account that last signed in under this address
-     * or user name. An account of another sign-in method is never opened
-     * this way, and neither is one by an address the provider says is not
-     * verified: it is whatever the person typed in.
+     * or user name. What the sign-in stored decides, not the account's own
+     * address: an account made for a user name has a placeholder address,
+     * and the provider's address can differ from the one the account keeps.
+     *
+     * Two accounts under one name mean the name does not say whose it is,
+     * and nobody is opened. An account of another sign-in method is never
+     * opened this way, and neither is one by an address the provider says
+     * is not verified: it is whatever the person typed in.
      *
      * @param array<string, mixed> $claims
      */
     private function byLastSignIn(array $claims, string $claim, string $stored, string $name): ?User
     {
-        $user = $this->mainOnly($this->users->findOneBy(['mail' => $name]));
-        if (null === $user) {
-            return null;
-        }
-
         $verified = filter_var($claims['email_verified'] ?? true, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-        $signedInAs = $user->getUserDetails()[$stored] ?? null;
-        $sameName = is_string($signedInAs) && mb_strtolower($signedInAs) === mb_strtolower($name);
-        if (OidcProvider::MAIN_KEY !== $user->getProviderId() || !$sameName || ('email' === $claim && false === $verified)) {
-            $this->logger->warning('OIDC token without a subject names an account it may not open', [
-                'user_id' => $user->getId(),
+        $accounts = array_values(array_filter(
+            $this->users->findByOidcSignInName($stored, $name),
+            static function (User $user) use ($stored, $name): bool {
+                $signedInAs = $user->getUserDetails()[$stored] ?? null;
+
+                return is_string($signedInAs) && mb_strtolower($signedInAs) === mb_strtolower($name);
+            },
+        ));
+        $user = 1 === count($accounts) ? $this->mainOnly($accounts[0]) : null;
+        if (null === $user || OidcProvider::MAIN_KEY !== $user->getProviderId() || ('email' === $claim && false === $verified)) {
+            $this->logger->warning('OIDC token without a subject names no account it may open', [
                 'claim' => $claim,
+                'accounts' => count($accounts),
             ]);
 
             return null;
