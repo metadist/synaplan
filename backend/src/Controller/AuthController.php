@@ -1162,7 +1162,7 @@ class AuthController extends AbstractController
     #[OA\Get(
         path: '/api/v1/auth/token',
         summary: 'Get current access token',
-        description: 'Returns the current access token for SSE/EventSource (which cannot send cookies)',
+        description: 'Returns a short-lived access token for SSE/EventSource and download links (which cannot send cookies or headers). The returned token cannot be exchanged for another.',
         tags: ['Authentication']
     )]
     #[OA\Response(
@@ -1174,6 +1174,7 @@ class AuthController extends AbstractController
             ]
         )
     )]
+    #[OA\Response(response: 403, description: 'The request used a token this route issued; such a token is not exchanged again')]
     public function getToken(Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
         if (!$user) {
@@ -1190,11 +1191,10 @@ class AuthController extends AbstractController
             $impersonatorId = $admin?->getId();
         }
 
-        $accessToken = $this->tokenService->generateAccessToken(
-            $user,
-            $impersonatorId,
-            $this->tokenService->carriedMailboxGeneration($request),
-        );
+        $accessToken = $this->tokenService->exchangeAccessToken($request, $user, $impersonatorId);
+        if (null === $accessToken) {
+            return $this->json(['error' => 'This token cannot be exchanged for another', 'code' => 'TOKEN_NOT_EXCHANGEABLE'], Response::HTTP_FORBIDDEN);
+        }
 
         return $this->json([
             'token' => $accessToken,
