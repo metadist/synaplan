@@ -17,9 +17,11 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 /**
  * Executes one custom HTTP tool call.
  *
- * Safety properties: the SSRF guard runs on the rendered URL, the resolved
- * address is pinned for the actual request (no DNS rebinding between check and
- * call), redirects are refused, the body is read as a stream and cut at the
+ * Safety properties: only the owner and an account with a `use` share run
+ * the tool ({@see CustomToolAccess}), the SSRF guard runs on the rendered
+ * URL, the resolved address is pinned for the actual request (no DNS
+ * rebinding between check and call), redirects are refused, the body is read
+ * as a stream and cut at the
  * operator's byte cap, and every transport failure surfaces as
  * {@see InvalidToolTemplateException} so callers never see raw client errors.
  */
@@ -36,6 +38,7 @@ final readonly class HttpToolExecutor
         private ToolsConfig $toolsConfig,
         private CredentialVaultInterface $credentials,
         private LoggerInterface $logger,
+        private CustomToolAccess $access,
     ) {
     }
 
@@ -46,6 +49,15 @@ final readonly class HttpToolExecutor
      */
     public function execute(CustomTool $tool, array $input, int $actorId): array
     {
+        if (!$this->access->mayRun($actorId, $tool)) {
+            $this->logger->warning('HttpToolExecutor: call refused, the tool is not the actor\'s to run', [
+                'tool' => $tool->getName(),
+                'owner_id' => $tool->getOwnerId(),
+                'actor_id' => $actorId,
+            ]);
+            throw new InvalidToolTemplateException('This tool is not available');
+        }
+
         $request = $this->resolve($tool, $input, includeSecret: true);
         $pinnedIp = $this->assertSafe($request['url'], $tool->getOwnerId());
         $host = (string) parse_url($request['url'], \PHP_URL_HOST);
