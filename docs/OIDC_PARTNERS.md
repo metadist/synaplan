@@ -251,6 +251,11 @@ refuses a new one.
   the partner's keys, its issuer, the expiry and the audience. A partner's
   token without a numeric `exp` is refused, so a copied token stops
   working. The main provider keeps accepting one without, as before.
+- A partner's groups and its manager role are read from the access token
+  alone. When that token names neither an address nor a user name, the
+  sign-in asks the partner's userinfo for the person's profile (address,
+  whether it is verified, user name, name, language) and takes nothing
+  else from it.
 - A sign-in attempt belongs to the partner and the browser that started it,
   is spent once, and expires after 10 minutes. One partner's attempt is
   refused at another partner's callback.
@@ -317,7 +322,9 @@ settings under its own names.
    value the provider puts there.
 7. Client scopes `email` and `profile`, and `offline_access` allowed.
 8. For groups: a mapper that puts the groups into the access token, and
-   that claim in `groupsClaim`.
+   that claim in `groupsClaim`. For a manager role: the role in the access
+   token (Keycloak's default "realm roles" mapper does it), and its name in
+   `managerRole`. A claim that only userinfo returns is not read.
 
 Ask the partner for the issuer as its discovery document names it, the
 client id, the client secret over a secure channel, a test account, and the

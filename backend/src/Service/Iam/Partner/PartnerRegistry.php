@@ -48,7 +48,10 @@ final readonly class PartnerRegistry
     ) {
     }
 
-    /** Writes every partner the environment names. */
+    /**
+     * Writes every partner the environment names, and takes back the
+     * manager roles of a claim that no sign-in names any more.
+     */
     public function sync(): void
     {
         foreach ($this->environment->entries() as $entry) {
@@ -56,7 +59,13 @@ final readonly class PartnerRegistry
         }
         foreach ($this->signIns->partners() as $signIn) {
             if (null !== $signIn->slug && null === $this->environment->entry($signIn->slug)) {
-                $this->forSignIn($signIn);
+                $this->partners->findOrCreate($signIn->slug, $signIn->name);
+            }
+        }
+        foreach (array_keys($this->links->managersBySource(PartnerCustomer::ROLE_VIA_CLAIM)) as $partnerId) {
+            $partner = $this->partners->find($partnerId);
+            if ($partner instanceof Partner) {
+                $this->releaseUnnamedClaimRoles($partner, $this->signInOf($partner));
             }
         }
     }
@@ -69,14 +78,23 @@ final readonly class PartnerRegistry
         $slug = (string) $signIn->slug;
         $entry = $this->environment->entry($slug);
         $partner = null === $entry ? $this->partners->findOrCreate($slug, $signIn->name) : $this->apply($entry);
-        if (!$signIn->manager->isNamed()) {
-            // The sign-in names no manager role any more: nobody holds one from it.
-            foreach ($this->links->managerIds((int) $partner->getId(), PartnerCustomer::ROLE_VIA_CLAIM) as $userId) {
-                $this->customers->setManager($userId, $partner, false, PartnerCustomer::ROLE_VIA_CLAIM);
-            }
-        }
+        $this->releaseUnnamedClaimRoles($partner, $signIn);
 
         return $partner;
+    }
+
+    /**
+     * A partner whose sign-in names no manager role, or that has no sign-in
+     * any more, has no manager by a claim: nobody holds a role from it.
+     */
+    private function releaseUnnamedClaimRoles(Partner $partner, ?OidcProvider $signIn): void
+    {
+        if (null !== $signIn && $signIn->manager->isNamed()) {
+            return;
+        }
+        foreach ($this->links->managerIds((int) $partner->getId(), PartnerCustomer::ROLE_VIA_CLAIM) as $userId) {
+            $this->customers->setManager($userId, $partner, false, PartnerCustomer::ROLE_VIA_CLAIM);
+        }
     }
 
     /**

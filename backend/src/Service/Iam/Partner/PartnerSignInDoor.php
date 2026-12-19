@@ -74,10 +74,12 @@ final readonly class PartnerSignInDoor
      */
     public function refreshed(OidcProvider $signIn, User $user, array $claims): void
     {
-        if (!$signIn->manager->isNamed() || null === $signIn->slug) {
+        if (null === $signIn->slug) {
             return;
         }
         try {
+            // Also when the sign-in names no role any more: a role it gave
+            // earlier ends with this token, not with the next sign-in.
             $partner = $this->registry->bySlug($signIn->slug);
             if ($partner instanceof Partner) {
                 $this->applyRole($signIn, $partner, (int) $user->getId(), $claims);

@@ -33,6 +33,12 @@ final class OidcTokenService
     public const OIDC_ID_TOKEN_COOKIE = 'oidc_id_token';
     public const OIDC_PROVIDER_COOKIE = 'oidc_provider';
 
+    /** What userinfo may add to a partner's access token: who the person is, never what the person may do. */
+    private const array PARTNER_PROFILE_CLAIMS = [
+        'email' => true, 'email_verified' => true, 'preferred_username' => true,
+        'name' => true, 'given_name' => true, 'family_name' => true, 'locale' => true,
+    ];
+
     public function __construct(
         private HttpClientInterface $httpClient,
         private OidcSessionAccounts $accounts,
@@ -501,7 +507,9 @@ final class OidcTokenService
         // with a synthetic address. The validated claims stay authoritative.
         if (!isset($claims['email']) && !isset($claims['preferred_username'])) {
             $userInfo = $this->fetchUserInfo($accessToken, $provider) ?? [];
-            $claims = array_merge($userInfo, $claims);
+            // A partner's roles and groups come from its access token alone,
+            // the one a refresh validates again: userinfo adds the profile.
+            $claims = array_merge($isMain ? $userInfo : array_intersect_key($userInfo, self::PARTNER_PROFILE_CLAIMS), $claims);
         }
 
         return $claims;

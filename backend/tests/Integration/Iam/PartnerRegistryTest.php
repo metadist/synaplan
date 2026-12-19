@@ -280,6 +280,90 @@ final class PartnerRegistryTest extends KernelTestCase
         self::assertSame([PartnerCustomer::ROLE_CUSTOMER, null], $this->role($plain, $userId));
     }
 
+    public function testARoleOfAClaimEndsWhenTheSignInNamesNoRoleAnyMore(): void
+    {
+        $signIn = $this->acme(managerRole: self::MANAGER_ROLE);
+        $named = $this->fixture([['slug' => 'acme', 'name' => 'ACME']], $signIn);
+        $claims = $this->claims('boss') + ['realm_access' => ['roles' => [self::MANAGER_ROLE]]];
+        $second = $this->claims('deputy') + ['realm_access' => ['roles' => [self::MANAGER_ROLE]]];
+        $user = $named->accounts()->signIn($signIn, $claims);
+        $deputy = $named->accounts()->signIn($signIn, $second);
+        self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_CLAIM], $this->role($named, (int) $user->getId()));
+
+        // The next token ends it, also for a partner the variable names.
+        $plain = $this->fixture([['slug' => 'acme', 'name' => 'ACME']], $this->acme());
+        $plain->door->refreshed($this->acme(), $user, $claims);
+        self::assertSame([PartnerCustomer::ROLE_CUSTOMER, null], $this->role($plain, (int) $user->getId()));
+
+        // And a sync ends it for the people who have not come back yet.
+        self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_CLAIM], $this->role($plain, (int) $deputy->getId()));
+        $plain->registry->sync();
+        self::assertSame([PartnerCustomer::ROLE_CUSTOMER, null], $this->role($plain, (int) $deputy->getId()));
+    }
+
+    public function testARoleOfAClaimEndsWhenThePartnerHasNoSignInAnyMore(): void
+    {
+        $signIn = $this->acme(managerRole: self::MANAGER_ROLE);
+        $fixture = $this->fixture([], $signIn);
+        $user = $fixture->accounts()->signIn($signIn, $this->claims('boss') + ['realm_access' => ['roles' => [self::MANAGER_ROLE]]]);
+        $partner = $this->partners()->findBySlug('acme');
+        self::assertInstanceOf(Partner::class, $partner);
+        $byHand = $fixture->account($this->mail('by-hand'));
+        $fixture->customers->assign($byHand, $partner, 1);
+        $fixture->customers->setManager((int) $byHand->getId(), $partner, true, PartnerCustomer::ROLE_VIA_ADMIN, 1);
+
+        $gone = $this->fixture();
+        $gone->registry->sync();
+
+        self::assertSame([PartnerCustomer::ROLE_CUSTOMER, null], $this->role($gone, (int) $user->getId()));
+        self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_ADMIN], $this->role($gone, (int) $byHand->getId()), 'A role an administrator gave is not a claim\'s to take back.');
+    }
+
+    public function testPausingAPartnerKeepsTheManagersTheVariableNames(): void
+    {
+        $slug = $this->slug('paused');
+        $accounts = $this->fixture();
+        $manager = $accounts->account($this->mail('manager'));
+        $late = $accounts->account($this->mail('late'));
+        $this->fixture([['slug' => $slug, 'name' => 'Paused', 'managers' => [$manager->getMail()]]])->registry->sync();
+        $partner = $this->partners()->findBySlug($slug);
+        self::assertInstanceOf(Partner::class, $partner);
+
+        $paused = $this->fixture([['slug' => $slug, 'name' => 'Paused', 'status' => 'paused', 'managers' => [$manager->getMail(), $late->getMail()]]]);
+        $paused->registry->sync();
+        $paused->registry->sync();
+
+        self::assertTrue($partner->isPaused());
+        self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_ENVIRONMENT], $this->role($paused, (int) $manager->getId()), 'A manager from before the pause keeps the role.');
+        self::assertNull($paused->customers->of((int) $late->getId()), 'A paused partner takes no new customer, also as a manager.');
+        self::assertFalse($paused->customers->link($manager, $partner, PartnerCustomer::VIA_AFFILIATE), 'An account that has a partner is not a new customer: nothing to link, nothing to refuse.');
+    }
+
+    public function testARoleAnotherSourceGaveMeanwhileIsNotOverwritten(): void
+    {
+        $signIn = $this->acme(managerRole: self::MANAGER_ROLE);
+        $fixture = $this->fixture([], $signIn);
+        $user = $fixture->accounts()->signIn($signIn, $this->claims('raced') + ['realm_access' => ['roles' => [self::MANAGER_ROLE]]]);
+        $userId = (int) $user->getId();
+        $partner = $this->partners()->findBySlug('acme');
+        self::assertInstanceOf(Partner::class, $partner);
+        // A refresh read the link while the claim held the role ...
+        $read = $this->linkOf($fixture, $user);
+        // ... and before it wrote, an administrator gave the role.
+        self::assertTrue($fixture->customers->setManager($userId, $partner, true, PartnerCustomer::ROLE_VIA_ADMIN, 1));
+
+        self::assertFalse($this->links()->setRole($userId, $read, PartnerCustomer::ROLE_CUSTOMER, null), 'The link is no longer what was read.');
+        self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_ADMIN], $this->role($fixture, $userId));
+
+        $other = $this->partners()->findOrCreate($this->slug('moved'), 'Moved');
+        $local = $fixture->account($this->mail('moved'));
+        $fixture->customers->assign($local, $partner, 1);
+        $stale = $this->linkOf($fixture, $local);
+        $fixture->customers->assign($local, $other, 1);
+        self::assertFalse($this->links()->setRole((int) $local->getId(), $stale, PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_ADMIN), 'A role is never written onto a link that moved to another partner.');
+        self::assertSame([PartnerCustomer::ROLE_CUSTOMER, null], $this->role($fixture, (int) $local->getId()));
+    }
+
     public function testATokenNeverTakesBackARoleAnAdministratorGave(): void
     {
         $signIn = $this->acme(managerRole: self::MANAGER_ROLE);
