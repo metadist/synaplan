@@ -62,7 +62,8 @@ People who already have an account sign in with OIDC or use an API key an admini
 SETUP_WIZARD_ENABLED=false
 REGISTRATION_ENABLED=false
 GUEST_CHAT_ENABLED=false
-OIDC_DISCOVERY_URL=https://idp.example.com/realms/main/.well-known/openid-configuration
+# The issuer's address; the full .well-known/openid-configuration address works too.
+OIDC_DISCOVERY_URL=https://idp.example.com/realms/main
 OIDC_CLIENT_ID=synaplan
 OIDC_CLIENT_SECRET=<client secret>
 OIDC_AUTO_REDIRECT=true

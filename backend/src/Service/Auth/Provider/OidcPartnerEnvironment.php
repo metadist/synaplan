@@ -131,6 +131,11 @@ final readonly class OidcPartnerEnvironment implements OidcPartnerSource
                 ? 'issuer must be an http or https URL without query or fragment'
                 : 'issuer must be an https URL without query or fragment';
         }
+        // Tokens carry the issuer itself, never its discovery address, so
+        // such an entry could only fail at its first sign-in.
+        if (str_ends_with(rtrim($entry['issuer'], '/'), OidcClient::DISCOVERY_PATH)) {
+            return 'issuer must be the issuer itself, without '.OidcClient::DISCOVERY_PATH;
+        }
         if (!is_string($entry['clientId'] ?? null) || '' === trim($entry['clientId'])) {
             return 'clientId is required';
         }
