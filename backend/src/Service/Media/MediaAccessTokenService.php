@@ -10,7 +10,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
- * Short-lived, read-only credential for loading a user's own media.
+ * Short-lived, read-only credential for loading the media a user may read.
  *
  * MOBILE-APP SEAM (Epic 7). An `<img>`, `<audio>` or `<video>` element cannot
  * send an `Authorization` header, and inside the native shell there is no
@@ -20,7 +20,7 @@ use Symfony\Component\HttpFoundation\Request;
  * Putting the session access token there (what `QueryTokenAuthenticator`
  * accepts) means a URL that leaks through a log, a screenshot or a `Referer`
  * hands over the whole session. This token instead carries a single purpose:
- * it only ever identifies the owner for a media read, is verified explicitly by
+ * it only ever identifies its user for a media read, is verified explicitly by
  * the serving controllers rather than by a firewall authenticator, and so can
  * never authenticate anything else.
  *

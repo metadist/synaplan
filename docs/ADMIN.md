@@ -828,6 +828,9 @@ Sharing needs both `IAM.GROUPS_ENABLED` and `IAM.SHARING_ENABLED` set to `1`
 - A copy made with "continue as copy" keeps the conversation text, but the
   owner's files are readable and searchable only while the share exists.
   Revoking the share closes them again on the next request.
+- A shared conversation shows its media: the recipient plays its generated
+  images, videos and audio and opens its attachments while the share exists.
+  Revoking the share closes them again on the next request.
 - The public link token of a conversation is only returned to its owner; a
   group share never exposes it.
 - `IAM.DIRECTORY_SYNC_ENABLED` (seeded `1`) puts users into groups from the

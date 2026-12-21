@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Iam;
 
 use App\Entity\File;
+use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\MessageMetaRepository;
@@ -36,10 +37,36 @@ final readonly class SharedFileAccess
         if ($file->getUserId() === (int) $user->getId()) {
             return true;
         }
+
+        return $this->iamConfig->isSharingEnabled((int) $user->getId()) && $this->fileIsSharedWith($user, $file);
+    }
+
+    /**
+     * Whether an upload someone else owns reaches me through a live share.
+     * The serving route knows an upload by its path inside the upload
+     * directory. The path can be the media of a chat message, a stored file,
+     * or both: a generated video is the media of the answer that made it and
+     * a file any later message can carry. The caller has already let the
+     * owner through.
+     */
+    public function uploadIsSharedWith(User $user, ?Message $message, string $relativePath): bool
+    {
         if (!$this->iamConfig->isSharingEnabled((int) $user->getId())) {
             return false;
         }
 
+        $chatId = $message?->getChatId();
+        if (null !== $chatId && $this->accessGate->decide($user, ConversationKind::KEY, (string) $chatId, Permission::Read)) {
+            return true;
+        }
+
+        $file = $this->fileRepository->findOneBy(['filePath' => $relativePath]);
+
+        return $file instanceof File && $this->fileIsSharedWith($user, $file);
+    }
+
+    private function fileIsSharedWith(User $user, File $file): bool
+    {
         $groupKey = $file->getGroupKey();
         if (null !== $groupKey && '' !== $groupKey) {
             $folderId = KnowledgeFolderKind::resourceId($file->getUserId(), $groupKey);

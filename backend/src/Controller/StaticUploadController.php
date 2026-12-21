@@ -8,6 +8,7 @@ use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
 use App\Service\File\FileHelper;
 use App\Service\File\UploadRequestPath;
+use App\Service\Iam\SharedFileAccess;
 use App\Service\Media\AnonymousMediaGate;
 use App\Service\Media\MediaAccessTokenService;
 use Psr\Log\LoggerInterface;
@@ -22,7 +23,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 /**
  * Serve static uploads (e.g., generated images) with auth check.
  *
- * For AI-generated content - only visible to owner or if chat is shared
+ * For AI-generated content - visible to its owner, to an account the chat is
+ * shared with, and to anyone while the chat has a public link
  */
 #[Route('/api/v1/files/uploads')]
 class StaticUploadController extends AbstractController
@@ -32,6 +34,7 @@ class StaticUploadController extends AbstractController
         private FileRepository $fileRepository,
         private MediaAccessTokenService $mediaAccessTokenService,
         private AnonymousMediaGate $anonymousMediaGate,
+        private SharedFileAccess $sharedFileAccess,
         private string $uploadDir,
         private LoggerInterface $logger,
     ) {
@@ -48,8 +51,8 @@ class StaticUploadController extends AbstractController
      * Access control:
      * - A path with a `.` or `..` segment or a NUL byte is refused (404) first
      * - og/ and widget-icons/ are public
-     * - Owner can always access
-     * - Public if chat is shared
+     * - The owner, and an account the chat or the folder is shared with
+     * - Public while the chat has a public link
      *
      * Supports HTTP Range requests for video/audio seeking.
      */
@@ -70,7 +73,7 @@ class StaticUploadController extends AbstractController
         // A media element cannot send an Authorization header, so clients that
         // have no cookie either (the native shell is cross-origin) identify
         // themselves with a read-only media token in the query string. It only
-        // ever stands in for the owner of a media read — see
+        // ever stands in for its user on a media read — see
         // MediaAccessTokenService.
         $user ??= $this->mediaAccessTokenService->resolveUser($request);
 
@@ -89,7 +92,7 @@ class StaticUploadController extends AbstractController
         // old-style name from before this instance was upgraded.
         //
         // Do not widen that gate. Anything reachable only from our own
-        // authenticated UI must go through the ownership check below.
+        // authenticated UI must go through the access check below.
         if ($this->anonymousMediaGate->allows($filename)) {
             $this->logger->info('StaticUploadController: Serving anonymously fetchable media', [
                 'path' => $path,
@@ -120,7 +123,7 @@ class StaticUploadController extends AbstractController
         $message = $context['message'];
         $ownerUserId = $context['owner_user_id'];
 
-        // 2. Check if file is public (chat is shared) AND not expired
+        // 2. Check if file is public (chat has a public link) AND not expired
         $chat = $message?->getChat();
         $isPublicCheck = $chat ? $chat->isPublic() : false;
         $isExpiredCheck = $message ? $message->isShareExpired() : false;
@@ -140,7 +143,7 @@ class StaticUploadController extends AbstractController
             'owner_id' => $ownerUserId,
         ]);
 
-        // 3. Permission check: Public files OR authenticated owner
+        // 3. Permission check: public files, the owner, or a live share
         if (!$isPublicAndValid) {
             // Not public - require authentication
             if (!$user) {
@@ -155,8 +158,8 @@ class StaticUploadController extends AbstractController
                 ], Response::HTTP_UNAUTHORIZED);
             }
 
-            // Check ownership (only owner can access private files)
-            if ($ownerUserId !== $user->getId()) {
+            // The owner, or an account the chat or the folder is shared with
+            if ($ownerUserId !== $user->getId() && !$this->sharedFileAccess->uploadIsSharedWith($user, $message, $path)) {
                 $this->logger->warning('StaticUploadController: Forbidden access attempt', [
                     'path' => $path,
                     'user_id' => $user->getId(),
@@ -185,7 +188,7 @@ class StaticUploadController extends AbstractController
             ], Response::HTTP_GONE);
         }
 
-        // 5. Serve the file. Owner-checked (and media-token) responses must
+        // 5. Serve the file. Access-checked (and media-token) responses must
         // not sit in a shared cache: the credential lives in the URL, and a
         // public max-age longer than the token TTL would keep serving the
         // file after the token has died.
@@ -249,11 +252,11 @@ class StaticUploadController extends AbstractController
 
         // Prefer the owning Message's user_id when an attachment exists.
         // The legacy `Message::filePath` branch above derives ownership
-        // from the Message; mirroring that here keeps access decisions
-        // consistent if the File row and its owning Message ever drift
-        // (e.g. impersonation paths or future schema migrations) — we
-        // never want a File-fallback to grant access the Message branch
-        // would have refused.
+        // from the Message; mirroring that here keeps ownership consistent
+        // if the File row and its owning Message ever drift (e.g.
+        // impersonation paths or future schema migrations) — a File
+        // fallback never makes someone the owner whom the Message branch
+        // would not. Shares are a separate question: SharedFileAccess.
         $ownerUserId = $linkedMessage instanceof Message
             ? $linkedMessage->getUserId()
             : $file->getUserId();
