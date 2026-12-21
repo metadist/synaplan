@@ -234,7 +234,9 @@ What happens for such an account:
   with the same 409 once its receipt is verified.
 - **More usage can still be bought.** Where billing is on, the top-up on
   "My usage" and in the limit dialog stays. The person pays for it, not the
-  partner.
+  partner. The reload (an invoice on a running Stripe subscription) is not
+  offered to such an account, unless the person still runs a Stripe
+  subscription of their own.
 - **The way back.** With `accountUrl` (or the person's own
   `accountUrlClaim`) the account menu shows "Back to <name>" and the
   profile a button to the partner's account page, both in a new tab.

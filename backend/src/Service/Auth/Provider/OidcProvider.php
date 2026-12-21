@@ -156,6 +156,9 @@ final readonly class OidcProvider
         foreach ($resolver->paths($specs, $resolver->literal($this->client->id)) as $segments) {
             unset($profile[$segments[0]]);
         }
+        // The level a partner pays for, and the person's page at the partner,
+        // are the token's to say too: userinfo may not raise a level.
+        unset($profile[$this->plan->levelClaim], $profile[$this->plan->accountUrlClaim]);
 
         return $profile;
     }
