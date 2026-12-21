@@ -32,6 +32,12 @@ use Symfony\Component\Uid\Uuid;
  * to a proposal opens it as it stands and
  * changes none of its fields. An item is read again under a lock before
  * it is changed, so what the person did meanwhile is not overwritten.
+ *
+ * A title the person turned down is not added again, with one exception
+ * (owner, 2026-12-21): the person says it plainly in their own message
+ * (stage 1), and had turned it down before the model was asked. Then it
+ * is written as a new item; the dropped one stays as it is. A "no"
+ * pressed while the model was asked is the newer word and holds.
  */
 final readonly class ProjectBoardWriter
 {
@@ -44,8 +50,7 @@ final readonly class ProjectBoardWriter
     /** The fields of a proposed change that the question under the answer names. */
     private const SHOWN = ['title' => true, 'dueAt' => true, 'startAt' => true, 'endAt' => true, 'amount' => true];
 
-    /** A title that is on the board, or that the person turned down, is not added again. */
-    private const TAKEN = [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED, ProjectItem::STATE_DROPPED];
+    private const ON_BOARD = [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED];
 
     public function __construct(
         private ProjectItemRepository $items,
@@ -58,12 +63,13 @@ final readonly class ProjectBoardWriter
     }
 
     /**
-     * @param list<ProjectBoardOp> $ops
-     * @param list<ProjectItem>    $listed the items the model was given, in the order it saw them (number 1 first)
+     * @param list<ProjectBoardOp>        $ops
+     * @param list<ProjectItem>           $listed     the items the model was given, in the order it saw them (number 1 first)
+     * @param array<string, list<string>> $turnedDown the titles of the items that were dropped before the model was asked, by kind
      *
      * @return list<array{action: string, stage: int, item: string, kind: string}>
      */
-    public function write(Project $project, int $userId, string $message, int $questionId, int $answerId, array $ops, array $listed): array
+    public function write(Project $project, int $userId, string $message, int $questionId, int $answerId, array $ops, array $listed, array $turnedDown = []): array
     {
         $turn = new ProjectBoardTurn(
             (int) $project->getId(),
@@ -73,6 +79,7 @@ final readonly class ProjectBoardWriter
             $answerId,
             $this->zone->of($project),
             1 === \count(array_filter($listed, static fn (ProjectItem $item): bool => ProjectItem::STATE_PROPOSED === $item->getState())),
+            array_map(static fn (array $titles): array => array_fill_keys(array_map(self::plain(...), $titles), true), $turnedDown),
         );
         $room = $this->config->maxItems() - $this->items->countInProject($turn->projectId);
         $titles = [];
@@ -98,22 +105,23 @@ final readonly class ProjectBoardWriter
     }
 
     /**
-     * @param array<string, array<string, true>> $titles the titles taken, by kind, read once per kind
+     * @param array<string, array<string, bool>> $titles the titles taken, by kind, read once per kind: true is on the board, false is turned down
      *
      * @return array{action: string, stage: int, item: string, kind: string}|null
      */
     private function add(ProjectBoardOp $op, ProjectBoardTurn $turn, int &$room, array &$titles): ?array
     {
         $fields = $this->input->read($op->fields, $op->kind, $turn->zone, true);
-        $titles[$op->kind] ??= array_fill_keys(array_map(self::plain(...), $this->items->titlesOfKind($turn->projectId, $op->kind, self::TAKEN)), true);
+        $titles[$op->kind] ??= $this->taken($turn->projectId, $op->kind);
         $key = self::plain((string) $fields['title']);
-        // The same news told twice leaves one item (G23).
-        if ($room < 1 || isset($titles[$op->kind][$key])) {
+        $stage = ProjectBoardStage::of($op, $turn->message);
+        $written = ProjectBoardStage::WRITTEN === $stage;
+        // The same news told twice leaves one item (G23). What was turned down comes back only on the person's plain word.
+        $reopens = $written && isset($turn->turnedDown[$op->kind][$key]);
+        if ($room < 1 || (isset($titles[$op->kind][$key]) && ($titles[$op->kind][$key] || !$reopens))) {
             return null;
         }
 
-        $stage = ProjectBoardStage::of($op, $turn->message);
-        $written = ProjectBoardStage::WRITTEN === $stage;
         $item = new ProjectItem(
             Uuid::v4()->toRfc4122(),
             $turn->projectId,
@@ -253,6 +261,17 @@ final readonly class ProjectBoardWriter
         $row = new ProjectItemLog($turn->projectId, (int) $item->getId(), $action, $before, $turn->userId, $stage);
         $row->setMessageId($turn->answerId);
         $this->em->persist($row);
+    }
+
+    /**
+     * @return array<string, bool> the plain titles of one kind that are taken: true is on the board, false is turned down
+     */
+    private function taken(int $projectId, string $kind): array
+    {
+        $dropped = array_fill_keys(array_map(self::plain(...), $this->items->titlesOfKind($projectId, $kind, [ProjectItem::STATE_DROPPED])), false);
+        $onBoard = array_fill_keys(array_map(self::plain(...), $this->items->titlesOfKind($projectId, $kind, self::ON_BOARD)), true);
+
+        return [...$dropped, ...$onBoard];
     }
 
     private static function plain(string $title): string

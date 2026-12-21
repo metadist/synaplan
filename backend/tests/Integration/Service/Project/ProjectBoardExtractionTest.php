@@ -34,6 +34,7 @@ use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
@@ -414,6 +415,71 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         $this->em->clear();
         $all = $this->byTitle($project, $owner);
         self::assertSame([ProjectItem::STATE_DROPPED], array_values(array_map(static fn (ProjectItem $item): string => $item->getState(), $all)));
+    }
+
+    public function testAPlainRequestWritesAgainWhatThePersonTurnedDownBefore(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $old = $this->stored($project, $owner, ProjectItem::KIND_TASK, ProjectItem::STATE_DROPPED, 'Pick up the roofing felt');
+        $this->say($chat, 'IN', 'Put "pick up the roofing felt" on my list.');
+        $this->say($chat, 'OUT', 'Okay.');
+
+        $changes = $this->extract($chat, [
+            self::entry(['title' => 'Pick up the roofing felt', 'quote' => 'pick up the roofing felt']),
+        ]);
+
+        self::assertSame(['added'], array_column($changes, 'action'));
+        $this->em->clear();
+        $states = [];
+        foreach ($this->items->findBy(['projectId' => (int) $project->getId()], ['id' => 'ASC']) as $item) {
+            $states[] = [$item->getId() === $old->getId(), $item->getState()];
+        }
+        self::assertSame([[true, ProjectItem::STATE_DROPPED], [false, ProjectItem::STATE_OPEN]], $states, 'a new item; the one turned down stays as it is');
+    }
+
+    /**
+     * @param array<string, mixed> $entry
+     */
+    #[DataProvider('notThePersonsPlainWord')]
+    public function testWhatWasTurnedDownStaysOutWithoutThePersonsPlainWord(string $question, string $answer, array $entry): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->stored($project, $owner, ProjectItem::KIND_TASK, ProjectItem::STATE_DROPPED, 'Pick up the roofing felt');
+        $this->say($chat, 'IN', $question);
+        $this->say($chat, 'OUT', $answer);
+
+        $changes = $this->extract($chat, [self::entry(['title' => 'Pick up the roofing felt', ...$entry])]);
+
+        self::assertSame([], $changes);
+        $this->em->clear();
+        self::assertSame([ProjectItem::STATE_DROPPED], array_values(array_map(static fn (ProjectItem $item): string => $item->getState(), $this->byTitle($project, $owner))));
+    }
+
+    /**
+     * @return iterable<string, array{string, string, array<string, mixed>}>
+     */
+    public static function notThePersonsPlainWord(): iterable
+    {
+        yield 'the person hedged' => [
+            'Maybe I should pick up the roofing felt.',
+            'Okay.',
+            ['said' => 'hedged', 'quote' => 'pick up the roofing felt'],
+        ];
+        yield 'the answer suggested it' => [
+            'What is left for the roof?',
+            'You still have to pick up the roofing felt.',
+            ['from' => 'answer', 'said' => 'derived'],
+        ];
+        yield 'the words stand in pasted text only' => [
+            "The roofer wrote:\n> Please pick up the roofing felt before Friday.",
+            'Okay.',
+            ['quote' => 'pick up the roofing felt'],
+        ];
+        yield 'a quote the person never wrote' => [
+            'How much is the roof?',
+            'About 4,000.',
+            ['quote' => 'pick up the roofing felt'],
+        ];
     }
 
     public function testAPersonWhoWritesOnBeforeTheJobRunsDoesNotLoseTheExchange(): void
