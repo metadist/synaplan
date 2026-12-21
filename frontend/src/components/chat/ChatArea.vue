@@ -46,6 +46,7 @@
         'max-md:hidden': liveStage && !liveStageChat,
       }"
       data-testid="section-messages"
+      data-print-root
       @scroll="handleScroll"
     >
       <ChatTranscript
@@ -135,6 +136,7 @@ import { useChatRunView } from '@/composables/useChatRunView'
 import { useChatFiles } from '@/composables/useChatFiles'
 import { useChatAnswerActions } from '@/composables/useChatAnswerActions'
 import { useChatSwitch } from '@/composables/useChatSwitch'
+import { useChatPrint } from '@/composables/useChatPrint'
 import { useSharedConversation } from '@/composables/useSharedConversation'
 import { useEmptyLanding } from '@/composables/useEmptyLanding'
 import { useChatGates } from '@/composables/useChatGates'
@@ -259,6 +261,7 @@ useChatSwitch({
   focus: messageFocus,
   scrollToBottom,
 })
+useChatPrint({ loads: props.loads })
 
 // Leaving the chat detaches the running stream; the backend finishes it.
 onBeforeUnmount(() => {

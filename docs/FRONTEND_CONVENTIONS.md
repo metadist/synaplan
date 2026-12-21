@@ -130,6 +130,7 @@ and the live-conversation waveform.
 | Action | Glyph |
 | ------ | ----- |
 | Download | `ArrowDownTrayIcon` |
+| Print (a chat on paper or as PDF) | `PrinterIcon` |
 | Preview / view | `EyeIcon` |
 | Delete | `TrashIcon` (`text-red-400/70 hover:text-red-500`, never the secondary ink) |
 | Open in chat | `ChatBubbleLeftRightIcon` |

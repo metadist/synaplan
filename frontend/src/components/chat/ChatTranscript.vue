@@ -1,9 +1,11 @@
 <template>
   <div class="max-w-[70rem] mx-auto py-6 px-4" :class="{ 'my-auto w-full': landing }">
+    <ChatPrintHeader v-if="historyStore.messages.length > 0" />
+
     <!-- Loading indicator for infinite scroll -->
     <div
       v-if="historyStore.isLoadingMessages"
-      class="flex items-center justify-center py-4"
+      class="flex items-center justify-center py-4 print:hidden"
       data-testid="state-loading"
     >
       <svg class="w-4 h-4 animate-spin txt-brand" fill="none" viewBox="0 0 24 24">
@@ -74,6 +76,7 @@ import { computed } from 'vue'
 import ChatEmptyState from '@/components/chat/ChatEmptyState.vue'
 import ChatGuestError from '@/components/chat/ChatGuestError.vue'
 import ChatMessageList from '@/components/chat/ChatMessageList.vue'
+import ChatPrintHeader from '@/components/chat/ChatPrintHeader.vue'
 import type { ChatAnswerActions } from '@/composables/useChatAnswerActions'
 import type { useChatTurnEngine } from '@/composables/useChatTurnEngine'
 import type { useEmptyLanding } from '@/composables/useEmptyLanding'

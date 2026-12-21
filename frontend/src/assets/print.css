@@ -1,0 +1,176 @@
+/*
+ * A chat on paper (Ctrl+P, or Print in the chat menu).
+ *
+ * The chat marks its message column with [data-print-root]. On paper only
+ * that column is left: the app around it is hidden, and every box that holds
+ * it gives up its fixed height and its scroll, so the whole conversation flows
+ * over as many pages as it needs. useTheme drops the dark classes while the
+ * browser prints, so the paper is light whatever theme is on screen.
+ *
+ * The rules sit in the base layer and are important. For important rules the
+ * first layer wins, so they beat the important bubble rules in the utilities
+ * layer and the unlayered glass rules in style-v2.css, whatever their
+ * specificity. A page without a print root prints as before.
+ */
+@page {
+  margin: 16mm 14mm;
+}
+
+@layer base {
+  @media print {
+    /* Everything that is not the column, inside it, or around it. */
+    body:has([data-print-root])
+      :not([data-print-root], [data-print-root] *, :has([data-print-root])) {
+      display: none !important;
+    }
+
+    /* The boxes around the column: no fixed height, no scroll, no paint. */
+    :has([data-print-root]),
+    [data-print-root] {
+      display: block !important;
+      position: static !important;
+      inset: auto !important;
+      width: auto !important;
+      max-width: none !important;
+      height: auto !important;
+      min-height: 0 !important;
+      max-height: none !important;
+      overflow: visible !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      background: #fff !important;
+      box-shadow: none !important;
+      backdrop-filter: none !important;
+      transform: none !important;
+      filter: none !important;
+      contain: none !important;
+    }
+
+    [data-print-root] {
+      color: #111 !important;
+    }
+
+    /* The page margin replaces the column's own gutter. */
+    [data-print-root] > * {
+      max-width: none !important;
+      padding: 0 !important;
+    }
+
+    /* Paper is still and flat: nothing fades in halfway, and no shadow
+       turns into a grey smudge in the PDF. */
+    [data-print-root] *,
+    [data-print-root] *::before,
+    [data-print-root] *::after {
+      animation: none !important;
+      transition: none !important;
+      box-shadow: none !important;
+      text-shadow: none !important;
+    }
+
+    /* A scroll box would cut its content at the page edge. */
+    [data-print-root] :is(.overflow-auto, .overflow-x-auto, .overflow-y-auto) {
+      overflow: visible !important;
+    }
+
+    /* An answer reads as text on the page, without a box. */
+    [data-print-root] .bubble-ai {
+      background: none !important;
+      border: 0 !important;
+      backdrop-filter: none !important;
+      border-radius: 0 !important;
+    }
+
+    [data-print-root] .bubble-ai .markdown-content [data-testid='message-text'] {
+      padding-inline-end: 0 !important;
+    }
+
+    /* A question keeps its own box: dark ink, a brand edge, a light tint
+       when background graphics print. On screen the text is white on the
+       brand fill, which paper without backgrounds would make invisible. */
+    [data-print-root] .bubble-user {
+      background: #eef2fb !important;
+      color: #111 !important;
+      backdrop-filter: none !important;
+      border: 1px solid #c3cde6 !important;
+      border-inline-start: 3px solid var(--brand) !important;
+      break-inside: avoid;
+    }
+
+    [data-print-root] .bubble-user * {
+      color: inherit !important;
+      border-color: #c3cde6 !important;
+      text-decoration-color: currentColor !important;
+    }
+
+    [data-print-root] .bubble-user .text-white\/80 {
+      color: #555 !important;
+    }
+
+    /* Chips lose their fill on paper; a hairline keeps their shape. */
+    [data-print-root] .surface-chip {
+      border: 1px solid #d4d4d8 !important;
+    }
+
+    /* Code wraps at the page edge instead of scrolling off it. */
+    [data-print-root] pre {
+      white-space: pre-wrap !important;
+      overflow-wrap: anywhere !important;
+      overflow: visible !important;
+    }
+
+    /* Its fill is gone without background graphics; a hairline frames it. */
+    [data-print-root] .code-block {
+      border: 1px solid #d4d4d8 !important;
+    }
+
+    [data-print-root] pre code {
+      white-space: inherit !important;
+      overflow: visible !important;
+    }
+
+    [data-print-root] .table-scroll,
+    [data-print-root] .mermaid-diagram,
+    [data-print-root] .mermaid-block,
+    [data-print-root] .katex-block {
+      overflow: visible !important;
+    }
+
+    /* Only a word too long for its column breaks; short ones stay whole. */
+    [data-print-root] th,
+    [data-print-root] td {
+      overflow-wrap: break-word;
+    }
+
+    /* A table that runs over a page repeats its header row. */
+    [data-print-root] thead {
+      display: table-header-group;
+    }
+
+    /* Not important: a picture that sets its own height keeps it. */
+    [data-print-root] img,
+    [data-print-root] video {
+      max-width: 100% !important;
+      height: auto;
+    }
+
+    [data-print-root] tr,
+    [data-print-root] img,
+    [data-print-root] svg,
+    [data-print-root] figure,
+    [data-print-root] blockquote,
+    [data-print-root] .mermaid-rendered {
+      break-inside: avoid;
+    }
+
+    [data-print-root] :is(h1, h2, h3, h4, h5, h6) {
+      break-after: avoid;
+    }
+
+    /* The sources of an answer print as a list, collapsed or not. */
+    [data-print-root] [data-testid='message-sources-list'] {
+      display: block !important;
+    }
+  }
+}

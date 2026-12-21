@@ -15,14 +15,18 @@ const mq = matchMedia('(prefers-color-scheme: dark)')
 const systemDark = ref(mq.matches)
 mq.addEventListener('change', (e) => (systemDark.value = e.matches))
 
+// Paper is light: while the browser prints, every theme renders the light palette.
+const printing = ref(false)
+
 /** Resolved mode: true when the app is actually rendering a dark palette. */
 const isDark = computed(
   () =>
-    theme.value === 'dark' ||
-    theme.value === 'oled' ||
-    (theme.value === 'system' && systemDark.value)
+    !printing.value &&
+    (theme.value === 'dark' ||
+      theme.value === 'oled' ||
+      (theme.value === 'system' && systemDark.value))
 )
-const isOled = computed(() => theme.value === 'oled')
+const isOled = computed(() => !printing.value && theme.value === 'oled')
 
 const apply = () => {
   document.documentElement.classList.toggle('dark', isDark.value)
@@ -32,6 +36,19 @@ const apply = () => {
 
 watchEffect(apply)
 apply()
+
+/**
+ * Switch the page to the light palette for printing, or back. The classes
+ * change at once: the browser lays out the print right after `beforeprint`.
+ */
+export function setPrintTheme(on: boolean): void {
+  if (printing.value === on) return
+  printing.value = on
+  apply()
+}
+
+addEventListener('beforeprint', () => setPrintTheme(true))
+addEventListener('afterprint', () => setPrintTheme(false))
 
 const THEME_ORDER: Theme[] = ['light', 'dark', 'oled', 'system']
 
