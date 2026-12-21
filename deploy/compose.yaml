@@ -224,7 +224,7 @@ x-app-volumes: &app-volumes
 
 services:
   secrets-init:
-    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     restart: "no"
     environment:
       APP_SECRET: "${APP_SECRET:-}"
@@ -721,7 +721,7 @@ services:
     networks: [internal]
 
   ollama:
-    image: ollama/ollama:latest@sha256:f9a92abdf334d4b28a0f4549ba42b155382ed8cfb154e9a88411daa61fad8c60
+    image: ollama/ollama:latest@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
     profiles: [local-ai]
     environment:
       OLLAMA_HOST: 0.0.0.0
@@ -737,7 +737,7 @@ services:
     networks: [internal]
 
   whisper-models:
-    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     profiles: [local-ai]
     # The model name is passed as an environment variable and expanded by the
     # container's shell inside quotes, instead of being interpolated by Compose
