@@ -36,8 +36,12 @@ final class RecordingGateway implements CheckoutSessionGateway
     /** @var array<string, StripeObject> */
     public array $rawSessions = [];
 
+    /** @var list<string> every session id Stripe was asked about */
+    public array $lookups = [];
+
     public function retrieve(string $sessionId, ?StripeObject &$loaded = null): ?PaidCheckout
     {
+        $this->lookups[] = $sessionId;
         $loaded = $this->rawSessions[$sessionId] ?? null;
 
         return $this->sessions[$sessionId] ?? null;

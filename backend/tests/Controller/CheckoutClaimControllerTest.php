@@ -191,10 +191,30 @@ final class CheckoutClaimControllerTest extends WebTestCase
 
     public function testAnUnknownSessionIsNotFound(): void
     {
-        $this->claim('cs_nobody');
+        // The shape of a real id: `cs_live_` and 58 letters and digits.
+        $sessionId = 'cs_live_'.str_repeat('a1B2c3D4', 7).'e5';
+        $this->claim($sessionId);
 
         self::assertResponseStatusCodeSame(404);
         self::assertSame('PAY_FIRST_SESSION_NOT_FOUND', $this->json()['code']);
+        self::assertSame([$sessionId], $this->gateway->lookups, 'Stripe is asked about an id it could have issued.');
+    }
+
+    /**
+     * The id comes from the address bar. Text that is no Checkout session id
+     * is answered like an unknown session and never sent to Stripe, whose
+     * SDK refuses a "." or ".." in the request path with an exception of
+     * its own.
+     */
+    public function testTextThatIsNoSessionIdIsNotFoundWithoutAskingStripe(): void
+    {
+        foreach (['.', '..', '%2e%2e', 'cs_test_a/../b', 'cs_', 'sub_1Abc', "cs_test_a\nb", 'cs_'.str_repeat('a', 253)] as $text) {
+            $this->claim($text);
+
+            self::assertResponseStatusCodeSame(404, 'for '.json_encode($text));
+            self::assertSame('PAY_FIRST_SESSION_NOT_FOUND', $this->json()['code']);
+        }
+        self::assertSame([], $this->gateway->lookups);
     }
 
     public function testTheWebhookAndTheBrowserCreateOneAccount(): void

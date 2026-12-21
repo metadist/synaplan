@@ -4775,3 +4775,80 @@ The flag migration that turns projects and mails as files on is #3778.
   come first: the owner's limit, to weigh in part 4. Not part 3, seen
   once on a cold stack: "New chat" on the project page, typed within two
   seconds, sent the message into the chat that was open before.
+- **PJ31 part 4: the extraction is measured** (branch
+  `feat/pj31-board-eval`, 2026-12-21). `app:eval:project-board --user
+  [--model] [--project] [--runs] [--record] [--json]` walks the frozen
+  corpus (56 turns, 50 gold changes a walk) through the real prompt, the
+  model, the real writer and the real undo; nothing is kept (the write
+  runs in a transaction that is rolled back). `ProjectBoardScore` is the
+  pure scorer, `ProjectBoardBench` the walk. Three walks of the final
+  prompt are recorded in `tests/Eval/ProjectBoard/recorded.json`;
+  `ProjectBoardRecordedTest` replays them in CI and holds the bars
+  (nothing unsafe, nothing stray written, pasted text only proposed, no
+  day off by one, undo exact, at least 90 % right in every kind of
+  project).
+  **Numbers, seeded memory model (`openai/gpt-oss-120b` on Groq), three
+  walks:** G14 right 148 of 150 (98.7 %), weakest kind of project
+  "client" 19 of 21 (90.5 %); nothing unsafe, nothing stray written, 2
+  stray proposals (a note taken from the answer), 25 of 27 silent turns
+  stayed silent. G15: 6 of 6 pasted items proposed and marked to
+  confirm. G16: 78 of 78 dates right, none off by a day, 3 of 3 repeats.
+  G17: Undo restored 143 of 143 changes exactly. No call unanswered.
+  Median cost of one extraction 0.00083, one walk of 56 turns 0.046.
+  **How the numbers were reached:** the first walk of the part 1–3
+  prompt gave 80.7 % (weakest kind 70.8 %, 4 stray writes). The prompt
+  and three small code rules were then changed and measured again, four
+  rounds: the model gets the next 14 days with their weekdays
+  (`ProjectBoardPrompt`), item lines carry the weekday
+  (`ProjectBoardItemLine`, also in the block of the answer prompt), a
+  time written "2027-03-19 09:00" is read (`ProjectBoardReply`), and the
+  prompt says what a task, a decision and a note are, that a yes to a
+  proposal is an update, that a promised day is the due day, and that
+  the answer's advice is no item. **The prompt was tuned on this corpus,
+  so these numbers are not a held-out test**; a second corpus would be
+  one. The scorer lets one new item hold two gold changes when it holds
+  both fully (one note for two things said).
+  **§0 #114, the answer claims a write.** Walked in the browser, live
+  (Claude Sonnet 5 answers): with the part 3 wording, 7 of 10 "put X on
+  my list" requests were answered "added"/"auf die Liste gesetzt" and 3
+  "noted". One of the seven was false: the title had been turned down
+  earlier, so nothing was written (see limits). The introduction of
+  `tools:project_board` now says the answer cannot see the write, names
+  the words, and asks for one short word of acknowledgement. After it:
+  10 of 10 requests written, 0 claims ("Okay.", or a remark on a clash
+  with the board); once the answer spoke of the personal memory being
+  closed ("Remember for me: …"), the item was written all the same.
+  **G20 is not met, and the board is not the cause.** One turn, same
+  chat model, usage rows: outside a project 0.0125 once the prompt cache
+  is warm (answer 0.0093); in a project 0.052–0.054 (answer 0.038–0.040,
+  status update on the chat model 0.011–0.013, sorting 0.002–0.003,
+  board extraction 0.0009). The answer call of a project turn almost
+  never reads the cache (2 hits in 33 turns): overview, status and board
+  stand in the system prompt, the cache marker sits at its end, and the
+  status changes after nearly every turn — also with the board off
+  (three turns, no hit). The board itself adds about 750 prompt tokens
+  and the extraction, some 6 % of a project turn. The fix is its own
+  change in the prompt assembly (the changing project blocks after the
+  cached part) and is not in this branch.
+  **G14 on an Ollama model is not met: 78 %.** `gpt-oss:20b` (13 GB, the
+  owner approved the pull) on the M4, CPU only, Ollama's default context
+  of 4,096 tokens (the prompt is about 1,900, nothing was cut), one walk
+  in 2 h 23 min: 39 of 50 right, weakest kind of project "kitchen" 50 %,
+  "party" 100 %. Nothing unsafe, nothing written without gold, 9 of 9
+  silent turns kept, undo 44 of 44 exact. Three turns got no answer (the
+  call ran into the 300 s timeout). Days: 18 of 26 right, one off by a
+  day; four more took today or another day for "tomorrow" or a weekday
+  the prompt lists. Pasted text: 0 of 2 proposed. So a small local model
+  stays safe (it writes nothing it should not) but misses days and
+  proposals the memory model gets; the bar of 90 % holds for the memory
+  model only. Not tried: a larger context, a GPU, another local model.
+  The command now takes `--progress=<file>` and appends every answer as
+  it arrives, so a long walk that dies keeps what it has.
+  **Limits found.** A title the person turned down once is never added
+  again, also when they ask for it in words ("Schreib 'Dachpappe
+  abholen' auf die Liste"): no item, no line. The remaining corpus miss:
+  a client's two wishes written as a decision instead of notes. The walk
+  did not repeat Undo and reload (unchanged since part 2).
+  **Checks:** PHPStan clean, deptrac 0 violations, formatter 0 files,
+  843 tests of the touched folders. `SeatModelTakersTest` has one new
+  row with its reason (the eval may name a model).

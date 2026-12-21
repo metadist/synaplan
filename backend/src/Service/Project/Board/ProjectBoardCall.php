@@ -8,6 +8,7 @@ use App\AI\Service\AiFacade;
 use App\AI\StructuredOutput\Schema\ProjectBoardSchema;
 use App\AI\StructuredOutput\StructuredOutputConfig;
 use App\Entity\User;
+use App\Service\ModelConfigService;
 use App\Service\Project\ProjectSideModel;
 use App\Service\RateLimitService;
 use App\Service\Usage\LegacyUsageWriter;
@@ -30,6 +31,7 @@ final readonly class ProjectBoardCall
     public function __construct(
         private AiFacade $ai,
         private ProjectSideModel $models,
+        private ModelConfigService $catalog,
         private RateLimitService $rates,
         private StructuredOutputConfig $structuredOutput,
         private LoggerInterface $logger,
@@ -38,11 +40,27 @@ final readonly class ProjectBoardCall
 
     public function ask(User $user, string $instruction, string $prompt): ?string
     {
+        return $this->priced($user, $instruction, $prompt)['content'] ?? null;
+    }
+
+    /**
+     * The same call with what it was charged.
+     *
+     * @param int|null $modelId another model than the one of a project's side calls, for the board eval only
+     *
+     * @return array{content: ?string, cost: float}|null
+     */
+    public function priced(User $user, string $instruction, string $prompt, ?int $modelId = null): ?array
+    {
         $userId = (int) $user->getId();
         if (!$this->rates->checkCostBudget($user)['allowed']) {
             return null;
         }
-        $config = $this->models->for($userId);
+        $config = null === $modelId ? $this->models->for($userId) : [
+            'model' => $this->catalog->getModelName($modelId),
+            'provider' => $this->catalog->getProviderForModel($modelId),
+            'model_id' => $modelId,
+        ];
         if (null === $config['provider'] || null === $config['model']) {
             return null;
         }
@@ -65,7 +83,7 @@ final readonly class ProjectBoardCall
                 $options,
             );
             $content = \is_string($response['content'] ?? null) ? $response['content'] : null;
-            LegacyUsageWriter::record($this->rates, $user, self::USAGE_ACTION, [
+            $recorded = LegacyUsageWriter::record($this->rates, $user, self::USAGE_ACTION, [
                 'provider' => $config['provider'],
                 'model' => $config['model'],
                 'model_id' => $config['model_id'],
@@ -79,6 +97,6 @@ final readonly class ProjectBoardCall
             return null;
         }
 
-        return $content;
+        return ['content' => $content, 'cost' => (float) $recorded->chargedCost];
     }
 }

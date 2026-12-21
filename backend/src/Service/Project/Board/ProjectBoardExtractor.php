@@ -94,7 +94,7 @@ final readonly class ProjectBoardExtractor
         return \array_slice($items, 0, ProjectBoardPrompt::ITEMS);
     }
 
-    private static function instruction(): string
+    public static function instruction(): string
     {
         foreach (PromptCatalog::all() as $entry) {
             if (self::TOPIC === $entry['topic']) {

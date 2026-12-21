@@ -21,6 +21,8 @@ final class ProjectBoardPrompt
     public const MESSAGE_CHARS = 6000;
     public const ANSWER_CHARS = 3000;
 
+    private const DAYS_AHEAD = 14;
+
     private function __construct()
     {
     }
@@ -37,10 +39,26 @@ final class ProjectBoardPrompt
         }
 
         return 'Project: "'.ProjectOverviewBlock::name($projectName)."\"\n"
-            .'Today: '.$local->format('l, Y-m-d').', '.$local->format('H:i').' ('.$zone->getName().")\n\n"
+            .'Today: '.$local->format('l, Y-m-d').', '.$local->format('H:i').' ('.$zone->getName().")\n"
+            .'The days after today: '.self::days($local)."\n\n"
             ."Items on the board:\n<items>\n".([] === $lines ? '(none yet)' : implode("\n", $lines))."\n</items>\n\n"
             ."What the person wrote:\n<message>\n".self::cut($message, self::MESSAGE_CHARS)."\n</message>\n\n"
             ."What the assistant answered (context only):\n<answer>\n".self::cut($answer, self::ANSWER_CHARS)."\n</answer>";
+    }
+
+    /**
+     * The next two weeks with their weekdays. A model that works a weekday
+     * out by itself lands on the wrong day now and then; one that reads it
+     * off does not.
+     */
+    private static function days(\DateTimeImmutable $local): string
+    {
+        $days = [];
+        for ($ahead = 1; $ahead <= self::DAYS_AHEAD; ++$ahead) {
+            $days[] = $local->modify('+'.$ahead.' days')->format('l Y-m-d');
+        }
+
+        return implode(', ', $days);
     }
 
     private static function line(int $number, ProjectItem $item, \DateTimeZone $zone): string

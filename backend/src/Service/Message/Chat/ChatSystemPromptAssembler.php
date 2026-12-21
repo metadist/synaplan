@@ -142,9 +142,9 @@ final readonly class ChatSystemPromptAssembler
 
     /**
      * The sections every channel starts with, in this order: the assistant
-     * or topic prompt, platform hints, the project's instructions and what
-     * the project holds, how the
-     * person's memory changes and the conversation summary.
+     * or topic prompt, platform hints, the project's instructions and the
+     * note that the project's blocks are attached, how the person's memory
+     * changes and the conversation summary.
      *
      * The summary condenses the older turns of a long thread, so the topic
      * and the person's position survive while the verbatim thread stays
@@ -166,9 +166,9 @@ final readonly class ChatSystemPromptAssembler
             $prompt .= ChatPromptBlocks::projectInstructions(is_string($options['project_name'] ?? null) ? $options['project_name'] : '', $projectInstructions);
         }
 
-        $projectOverview = $options['project_overview'] ?? null;
-        if (is_string($projectOverview)) {
-            $prompt .= $projectOverview;
+        // What the project holds changes between turns, so it rides in the turn context ({@see lookedUp()}).
+        if (is_string($options['project_overview'] ?? null)) {
+            $prompt .= ChatPromptBlocks::projectContextNote();
         }
 
         $prompt .= ChatPromptBlocks::answeredQuestions($this->askedBefore($options));
@@ -211,8 +211,9 @@ final readonly class ChatSystemPromptAssembler
     }
 
     /**
-     * What every channel looks up for the message: the local time, then the
-     * knowledge base, memories, feedback and digests found for the question.
+     * What every channel looks up for the message: the local time, what the
+     * chat's project holds, then the knowledge base, memories, feedback and
+     * digests found for the question.
      *
      * @param array<string, mixed> $options
      *
@@ -221,6 +222,11 @@ final readonly class ChatSystemPromptAssembler
     private function lookedUp(ChatTurn $turn, array $options): array
     {
         $sections = [$this->sections->timeContext($turn->personal->user, $options)];
+
+        $projectOverview = $options['project_overview'] ?? null;
+        if (is_string($projectOverview)) {
+            $sections[] = $projectOverview;
+        }
 
         $knowledge = $turn->knowledgeSection();
         if ('' !== $knowledge) {
