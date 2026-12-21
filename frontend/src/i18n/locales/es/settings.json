@@ -41,6 +41,13 @@
   "profile": {
     "title": "Configuración de Perfil",
     "subtitle": "Administra tu información personal y configuración de cuenta",
+    "partnerPlan": {
+      "title": "Tu plan viene de {partner}",
+      "body": "{partner} define tu plan y lo paga. Aquí no se puede cambiar.",
+      "link": "Abrir tu cuenta de {partner}",
+      "ownPlan": "Todavía tienes un plan que compraste tú. Sigue activo hasta que lo canceles.",
+      "ownPlanLink": "Gestionar tu propio plan"
+    },
     "personalInfo": {
       "title": "Información Personal",
       "firstName": "Nombre",

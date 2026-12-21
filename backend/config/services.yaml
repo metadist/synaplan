@@ -181,6 +181,10 @@ parameters:
     # "Forgot password" mails: per client IP and per address, per hour.
     env(PASSWORD_RESET_IP_LIMIT): '10'
     env(PASSWORD_RESET_ADDRESS_LIMIT): '3'
+    # Wrong passwords on the sign-in form: per connection and per account
+    # address, per 15 minutes.
+    env(LOGIN_IP_LIMIT): '20'
+    env(LOGIN_ADDRESS_LIMIT): '10'
     # Invitation codes without a password: per client IP and per address, per hour.
     env(CODE_SIGNUP_IP_LIMIT): '10'
     env(CODE_SIGNUP_ADDRESS_LIMIT): '5'
@@ -998,11 +1002,17 @@ services:
         arguments:
             $frontendUrl: '%env(FRONTEND_URL)%'
 
-    # Outbound MCP traffic checks the resolved address on every connection,
-    # so a host name that later resolves into a private range is refused.
-    mcp.http_client:
+    # Outbound MCP traffic resolves a host name once: the address SsrfGuard
+    # accepted is the address the request connects to. Behind it the client
+    # still checks the address of every connection, redirects included.
+    mcp.no_private_network_client:
         class: Symfony\Component\HttpClient\NoPrivateNetworkHttpClient
         arguments: ['@http_client']
+
+    mcp.http_client:
+        class: App\Service\Security\PinnedPublicHttpClient
+        arguments:
+            $inner: '@mcp.no_private_network_client'
 
     mcp.oauth_client:
         class: App\Service\OAuth\OAuthClient

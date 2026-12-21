@@ -330,7 +330,8 @@
         "code": "bir kayıt kodu",
         "admin": "bir yönetici",
         "directory": "dizin",
-        "bootstrap": "ilk kurulum"
+        "bootstrap": "ilk kurulum",
+        "partner": "bir iş ortağı"
       },
       "loadFailed": "Kullanıcılar yüklenemedi",
       "invalidResponse": "Sunucu beklenmedik bir yanıt gönderdi"

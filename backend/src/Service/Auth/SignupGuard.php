@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Auth;
 
+use App\Service\Http\AddressBucket;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
@@ -48,7 +49,7 @@ final readonly class SignupGuard
             $this->logger->notice('Signup admitted while paused: invitation code', ['ip' => $clientIp]);
         }
 
-        $ip = null !== $clientIp && '' !== $clientIp ? $clientIp : 'unknown';
+        $ip = AddressBucket::of($clientIp);
         $perIp = $this->signupIpLimiter->create($ip)->consume();
         if (!$perIp->isAccepted()) {
             $this->logger->warning('Signup refused: per-IP limit reached', ['ip' => $clientIp]);

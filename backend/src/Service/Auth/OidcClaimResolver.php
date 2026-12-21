@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Auth;
 
+use App\Service\Auth\Provider\OidcClient;
+
 /**
  * Dotted-path claim reader shared by OIDC role mapping and directory group sync.
  *
@@ -118,8 +120,7 @@ final readonly class OidcClaimResolver
             return $iss;
         }
 
-        $discovery = rtrim($discoveryUrl, '/');
-        $fromDiscovery = preg_replace('#/\.well-known/openid-configuration$#', '', $discovery) ?? $discovery;
+        $fromDiscovery = OidcClient::issuerBase($discoveryUrl);
 
         return '' !== $fromDiscovery ? $fromDiscovery : 'unknown';
     }

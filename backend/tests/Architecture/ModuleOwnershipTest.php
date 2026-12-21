@@ -193,6 +193,8 @@ final class ModuleOwnershipTest extends TestCase
             'EMAIL_LINK_IP_LIMIT',
             'EMAIL_LINK_ADDRESS_LIMIT',
             'PASSWORD_RESET_IP_LIMIT',
+            'LOGIN_IP_LIMIT',
+            'LOGIN_ADDRESS_LIMIT',
             'PASSWORD_RESET_ADDRESS_LIMIT',
             'CODE_SIGNUP_IP_LIMIT',
             'CODE_SIGNUP_ADDRESS_LIMIT',

@@ -331,7 +331,8 @@
         "code": "un code d'inscription",
         "admin": "un administrateur",
         "directory": "l'annuaire",
-        "bootstrap": "la configuration initiale"
+        "bootstrap": "la configuration initiale",
+        "partner": "un partenaire"
       },
       "loadFailed": "Impossible de charger les utilisateurs",
       "invalidResponse": "Le serveur a renvoyé une réponse inattendue"

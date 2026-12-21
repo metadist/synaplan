@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Service\Dav;
 
+use App\Service\Egress\EgressCall;
 use App\Service\Egress\EgressRefusedException;
 use App\Service\Http\MovingUpload;
+use App\Service\Security\BlockedAddressException;
 use App\Service\Security\SsrfGuard;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\Exception\TimeoutExceptionInterface;
@@ -294,18 +296,29 @@ final readonly class WebDavClient
         if ('https' !== $scheme && !($insecureLocal && 'http' === $scheme)) {
             throw new DavException(0, 'Only https:// WebDAV addresses are allowed');
         }
+        // One text for both refusals: telling them apart would reveal which internal names exist.
+        $refused = new DavException(0, sprintf('No public server was found at %s. Check the address for a typo. An address in a private or reserved network is blocked.', $target->host()));
         if (!$insecureLocal && $this->ssrfGuard->isBlockedUrl($url)) {
-            // One text for both: telling them apart would reveal which internal names exist.
-            throw new DavException(0, sprintf('No public server was found at %s. Check the address for a typo. An address in a private or reserved network is blocked.', $target->host()));
+            throw $refused;
+        }
+        try {
+            // Connect to the address that was just checked, not to a second lookup.
+            $pin = $insecureLocal ? [] : $this->ssrfGuard->pinnedResolveOption($url);
+        } catch (BlockedAddressException) {
+            throw $refused;
         }
 
-        return $this->httpClient->request($method, $url, $options + [
+        $request = $pin + $options + [
             'auth_basic' => [$target->username, $target->password],
             'headers' => $headers,
             'body' => $body ?? '',
             'timeout' => $this->timeoutSeconds,
             'max_redirects' => 0,
-        ]);
+        ];
+
+        // The mark keeps the pin behind an outbound proxy, which would look
+        // the name up again. A local test server is neither checked nor pinned.
+        return $this->httpClient->request($method, $url, $insecureLocal ? $request : EgressCall::pinned($request));
     }
 
     /**

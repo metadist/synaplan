@@ -11,6 +11,7 @@ use App\Service\File\FileTypeResolver;
 use App\Service\Message\Classification\AttachedDocumentRequest;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\UpstreamHandover;
+use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 
 /**
@@ -29,6 +30,9 @@ use App\Service\Multitask\Plan\TaskNode;
  */
 final class DocumentStepSource
 {
+    /** Steps that hand the text of the steps before them on in their own. */
+    private const TEXT_RELAYS = [Capability::Chat, Capability::Summarize, Capability::Translate];
+
     private function __construct()
     {
     }
@@ -59,13 +63,32 @@ final class DocumentStepSource
             .UpstreamHandover::renderBlocks($missing);
     }
 
-    /** Whether a step this one depends on already read the turn's uploads. */
+    /**
+     * Whether the uploads already reached this step as text: a step it
+     * depends on read them, or did so through steps that pass the text they
+     * were given on (analysis, answer, document). A web search or a picture
+     * in between does not carry the analysis, so the upload stays.
+     */
     public static function uploadsRead(TaskNode $node, NodeContext $context): bool
     {
-        foreach ($node->dependsOn as $dependency) {
+        $seen = [$node->id => true];
+        $queue = $node->dependsOn;
+        while ([] !== $queue) {
+            $dependency = array_shift($queue);
+            if (isset($seen[$dependency])) {
+                continue;
+            }
+            $seen[$dependency] = true;
             $result = $context->getResult($dependency);
-            if (null !== $result && $result->isSuccessful() && true === ($result->metadata[FileAnalysisRunner::META_READ_UPLOADS] ?? false)) {
+            if (null === $result || !$result->isSuccessful()) {
+                continue;
+            }
+            if (true === ($result->metadata[FileAnalysisRunner::META_READ_UPLOADS] ?? false)) {
                 return true;
+            }
+            $step = $context->planNode($dependency);
+            if (null !== $step && [] === $result->files && in_array($step->capability, self::TEXT_RELAYS, true)) {
+                array_push($queue, ...$step->dependsOn);
             }
         }
 

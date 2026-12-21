@@ -333,6 +333,7 @@ class AuthController extends AbstractController
         )
     )]
     #[OA\Response(response: 401, description: 'Invalid credentials')]
+    #[OA\Response(response: 429, description: 'Too many wrong passwords from this connection or for this address (LOGIN_RATE_LIMITED); see Retry-After')]
     #[OA\Response(response: 415, description: 'The body must be sent as application/json (AUTH_JSON_REQUIRED)')]
     #[OA\Response(
         response: 403,

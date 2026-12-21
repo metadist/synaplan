@@ -45,6 +45,7 @@ Provider keys are the common case and belong in the UI — see [AI Providers](#a
 | `SIGNUP_PAUSED` | *unset* | Temporarily closes every self-sign-up door. The answer is `SIGNUP_PAUSED` (503) |
 | `OIDC_ALLOW_USER_PROVISIONING` | `true` | The only switch that stops a first OIDC sign-in from creating an account. Independent of `REGISTRATION_*` |
 | `SYMFONY_TRUSTED_PROXIES` | *unset* | The proxy that actually connects to Synaplan, so sign-up limits see the visitor and not the ingress. Trust only that hop |
+| `LOGIN_IP_LIMIT`, `LOGIN_ADDRESS_LIMIT` | `20`, `10` | Wrong passwords on the sign-in form per 15 minutes: per connection (an IPv6 /64 counts as one), and per account address from any connection. A full window answers `LOGIN_RATE_LIMITED` (429) before the password is checked ([details](ADMIN.md#wrong-passwords-on-the-sign-in-form)) |
 | `CONTENT_REPORT_USER_LIMIT`, `CONTENT_REPORT_IP_LIMIT` | `30`, `10` | Content reports per signed-in account per hour, and per client IP per hour from the public page of a shared chat. Each report emails the operator inbox ([details](ADMIN.md#content-reports)) |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | *unset* | Human check in front of sign-up and the social doors. When set, reCAPTCHA is ignored |
 | `GUEST_CHAT_ENABLED` | *unset* | Pins the anonymous guest trial. A channel door, not a self-sign-up door ([details](IDENTITY.md)) |
@@ -137,11 +138,16 @@ SETUP_WIZARD_ENABLED=false
 REGISTRATION_ENABLED=false
 GUEST_CHAT_ENABLED=false
 
-OIDC_DISCOVERY_URL=https://idp.example.com/realms/main/.well-known/openid-configuration
+OIDC_DISCOVERY_URL=https://idp.example.com/realms/main
 OIDC_CLIENT_ID=synaplan
 OIDC_CLIENT_SECRET=…
 OIDC_AUTO_REDIRECT=true
 ```
+
+`OIDC_DISCOVERY_URL` is the issuer's address. Synaplan reads the discovery
+document at `<issuer>/.well-known/openid-configuration`. The full discovery
+address works as well: Synaplan removes the `/.well-known/openid-configuration`
+part instead of adding it a second time.
 
 The database then stays empty until the first person signs in, and that is a
 normal steady state rather than a pending setup: the API serves requests as
@@ -182,7 +188,7 @@ addresses to register and the troubleshooting are in
 
 | Variable | Default | Notes |
 |----------|---------|-------|
-| `OIDC_PARTNER_ISSUERS` | empty (no partners) | A JSON list of objects, one per partner: `slug`, `name`, `issuer` and `clientId` are required. A refused entry is skipped and logged as `OIDC partner entry refused`; the main provider and the other partners keep working. Read once per process, so a change needs a restart of the backend and the worker |
+| `OIDC_PARTNER_ISSUERS` | empty (no partners) | A JSON list of objects, one per partner: `slug`, `name`, `issuer` and `clientId` are required. `payer`, `level`, `accountUrl`, `levelClaim` and `accountUrlClaim` say that the partner pays for its people and which level they get ([Who pays](OIDC_PARTNERS.md#who-pays-for-a-partners-people)). A refused entry is skipped and logged as `OIDC partner entry refused`; the main provider and the other partners keep working. Read once per process, so a change needs a restart of the backend and the worker |
 | `OIDC_PARTNER_<SLUG>_CLIENT_SECRET` | *unset* | The client secret of one partner, the slug in capitals with `-` as `_` (`acme` reads `OIDC_PARTNER_ACME_CLIENT_SECRET`). No other variable can hold it, and an entry without its secret is refused |
 
 ```dotenv
@@ -777,6 +783,8 @@ follows the stored row. See `docs/PROJECTS.md`.
 | `PROJECTS / INSTRUCTIONS_MAX_CHARS` | `4000` | Longest project instructions. |
 | `PROJECTS / MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. |
 | `PROJECTS / MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. |
+| `PROJECTS / BOARD_ITEMS_IN_PROMPT` | `40` | Most board items an answer in a project chat is told of: the open ones first, then the done ones. |
+| `PROJECTS / BOARD_PROMPT_MAX_TOKENS` | `2000` | Most tokens those items take in the prompt of an answer, with their introduction (about 350 tokens). An item that no longer fits is counted, not shown. Below about 400 no item fits and the answer is told nothing of the board. |
 | `FILES / MAIL_ENABLED` | `1` | `1` accepts `.eml` and `.msg` files and reads them. Off, a mail is refused like any unknown file type. |
 
 ---
@@ -1612,6 +1620,8 @@ follow the stored value.
 | `CONFIG_PROJECTS_MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. A higher value stays at `25` |
 | `CONFIG_PROJECTS_MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. A higher value stays at `2` |
 | `CONFIG_PROJECTS_MAX_ITEMS` | `1000` | Most board items one project holds |
+| `CONFIG_PROJECTS_BOARD_ITEMS_IN_PROMPT` | `40` | Most board items an answer in a project chat is told of |
+| `CONFIG_PROJECTS_BOARD_PROMPT_MAX_TOKENS` | `2000` | Most tokens those items take in the prompt of an answer, with their introduction; below about 400 nothing is told |
 
 A limit is a whole number of at least 1. A variable that holds anything else
 (a word, `0`, `2.5`) is passed over and the stored value applies, so a typo

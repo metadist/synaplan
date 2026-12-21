@@ -330,7 +330,8 @@
         "code": "un código de registro",
         "admin": "un administrador",
         "directory": "el directorio",
-        "bootstrap": "la configuración inicial"
+        "bootstrap": "la configuración inicial",
+        "partner": "un partner"
       },
       "loadFailed": "No se pudieron cargar los usuarios",
       "invalidResponse": "El servidor envió una respuesta inesperada"
