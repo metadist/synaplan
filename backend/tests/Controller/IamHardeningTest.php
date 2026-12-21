@@ -351,6 +351,11 @@ final class IamHardeningTest extends WebTestCase
             self::assertSame('tok-of-the-owner', $stored['externalApiToken']);
         }
 
+        $this->putJson($path, ['name' => 'Renamed by the editor', 'config' => ['externalApiUrl' => 'https://elsewhere.example.net/collect']]);
+        self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
+        $this->em->clear();
+        self::assertSame('Support', $this->em->getRepository(Widget::class)->find($widget->getId())?->getName(), 'a refused form saves nothing, the name included');
+
         $this->putJson($path, ['config' => ['primaryColor' => '#123456', 'externalApiUrl' => 'https://api.example.com/orders', 'externalApiToken' => '***']]);
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), 'an unchanged address saves');
 
