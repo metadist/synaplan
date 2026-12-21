@@ -198,6 +198,8 @@ x-app-environment: &app-environment
   CHECKOUT_IP_LIMIT: "${CHECKOUT_IP_LIMIT:-10}"
   PASSWORD_RESET_IP_LIMIT: "${PASSWORD_RESET_IP_LIMIT:-10}"
   PASSWORD_RESET_ADDRESS_LIMIT: "${PASSWORD_RESET_ADDRESS_LIMIT:-3}"
+  LOGIN_IP_LIMIT: "${LOGIN_IP_LIMIT:-20}"
+  LOGIN_ADDRESS_LIMIT: "${LOGIN_ADDRESS_LIMIT:-10}"
   PAID_SIGNUP_ALERT_LIMIT: "${PAID_SIGNUP_ALERT_LIMIT:-10}"
   # Empty default on purpose: a set value would pin the switch and the admin
   # toggle (BCONFIG SIGNUP.PAUSED) would no longer take effect.
