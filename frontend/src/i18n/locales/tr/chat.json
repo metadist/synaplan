@@ -1443,7 +1443,19 @@
     "tabs": {
       "chats": "Sohbetler",
       "files": "Dosyalar",
-      "ai": "Yapay zekâ"
+      "ai": "Yapay zekâ",
+      "chat": "Sohbet"
+    },
+    "panes": {
+      "chat": "Proje sohbeti",
+      "tabs": "Proje",
+      "divider": "Sohbetin genişliği",
+      "chatsOf": "Bu projedeki sohbetler",
+      "chatFailed": "Sohbet yüklenemedi. Yeniden denemek için sayfayı yenileyin.",
+      "hideTabs": "Projeyi gizle",
+      "showTabs": "Projeyi göster",
+      "hideChat": "Sohbeti gizle",
+      "showChat": "Sohbeti göster"
     },
     "files": {
       "search": "Dosyalarda ara…",

@@ -1502,7 +1502,19 @@
     "tabs": {
       "chats": "Chats",
       "files": "Files",
-      "ai": "AI"
+      "ai": "AI",
+      "chat": "Chat"
+    },
+    "panes": {
+      "chat": "Project chat",
+      "tabs": "Project",
+      "divider": "Width of the chat",
+      "chatsOf": "Chats in this project",
+      "chatFailed": "The chat could not be loaded. Reload the page to try again.",
+      "hideTabs": "Hide the project",
+      "showTabs": "Show the project",
+      "hideChat": "Hide the chat",
+      "showChat": "Show the chat"
     },
     "files": {
       "search": "Search in the files …",

@@ -1502,7 +1502,19 @@
     "tabs": {
       "chats": "Conversations",
       "files": "Fichiers",
-      "ai": "IA"
+      "ai": "IA",
+      "chat": "Chat"
+    },
+    "panes": {
+      "chat": "Chat du projet",
+      "tabs": "Projet",
+      "divider": "Largeur du chat",
+      "chatsOf": "Chats de ce projet",
+      "chatFailed": "Le chat n'a pas pu être chargé. Rechargez la page pour réessayer.",
+      "hideTabs": "Masquer le projet",
+      "showTabs": "Afficher le projet",
+      "hideChat": "Masquer le chat",
+      "showChat": "Afficher le chat"
     },
     "files": {
       "search": "Rechercher dans les fichiers…",

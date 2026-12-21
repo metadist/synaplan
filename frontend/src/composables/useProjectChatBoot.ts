@@ -1,0 +1,88 @@
+import { ref } from 'vue'
+import { useAiConfigStore } from '@/stores/aiConfig'
+import { useAuthStore } from '@/stores/auth'
+import { useChatsStore } from '@/stores/chats'
+import { useHistoryStore } from '@/stores/history'
+import { useProjectChatsStore } from '@/stores/projectChats'
+import { loadBadgesInBackground, subscribeChatRealtime } from '@/composables/useChatBoot'
+import { parsePositiveQueryId } from '@/composables/useScrollToMessage'
+import { prefetchSseToken } from '@/services/api/chatApi'
+import type { ChatHistoryLoads } from '@/composables/useChatHistoryLoads'
+import type { ProjectChatItem } from '@/services/api/projectsApi'
+
+/**
+ * The chat a project page opens: the one its link names when that chat is in
+ * the project, else the chat the person wrote in last. None when the project
+ * has no chat yet.
+ */
+export function projectChatToOpen(chats: ProjectChatItem[], asked: unknown): number | null {
+  const wished = parsePositiveQueryId(asked)
+  if (wished !== null && chats.some((chat) => chat.id === wished)) return wished
+  let latest: ProjectChatItem | null = null
+  for (const chat of chats) {
+    if (latest === null || Date.parse(chat.updatedAt) > Date.parse(latest.updatedAt)) latest = chat
+  }
+  return latest?.id ?? null
+}
+
+export interface ProjectChatBootOptions {
+  projectId: () => string
+  /** The chat the page's address asks for, if any. */
+  askedChat: () => unknown
+  loads: ChatHistoryLoads
+  /** The pinned assistant has nothing to decide on a project page. */
+  markBootstrapped: () => void
+  isUnmounted: () => boolean
+}
+
+/**
+ * Opening the chat of a project page: the realtime channels, the chat list
+ * and the models, then the project's chat with its history. The chat area is
+ * shown once `ready`: until then the history still holds the chat of the
+ * page the person came from.
+ */
+export function useProjectChatBoot(options: ProjectChatBootOptions) {
+  const auth = useAuthStore()
+  const chats = useChatsStore()
+  const history = useHistoryStore()
+  const projectChats = useProjectChatsStore()
+  const ready = ref(false)
+  const failed = ref(false)
+
+  async function start(): Promise<void> {
+    ready.value = false
+    failed.value = false
+    const projectId = options.projectId()
+    subscribeChatRealtime(auth)
+    loadBadgesInBackground()
+    try {
+      const aiConfig = useAiConfigStore()
+      await Promise.all([
+        projectChats.refresh(projectId),
+        chats.loadChats(),
+        aiConfig.loadModels(),
+        aiConfig.loadDefaults(),
+      ])
+      if (options.isUnmounted()) return
+      const chatId =
+        projectChatToOpen(projectChats.chatsOf(projectId), options.askedChat()) ??
+        (await projectChats.create(projectId)).id
+      if (options.isUnmounted()) return
+      // What the history holds belongs to another chat: a failed load must
+      // not show it under this one.
+      history.clear()
+      chats.setActiveChat(chatId)
+      await history.loadMessages(chatId)
+      if (options.isUnmounted()) return
+      options.loads.loadedChat.set(chatId)
+      options.loads.settleBoot()
+      options.markBootstrapped()
+      ready.value = true
+      prefetchSseToken()
+    } catch {
+      if (!options.isUnmounted()) failed.value = true
+    }
+  }
+
+  return { ready, failed, start }
+}

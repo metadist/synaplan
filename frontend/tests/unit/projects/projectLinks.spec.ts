@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openingProjectTab, projectFilesLink } from '@/utils/projectLinks'
+import { openingProjectTab, openingWorkspaceTab, projectFilesLink } from '@/utils/projectLinks'
 
 describe('project links', () => {
   it('points at the Files tab of a project', () => {
@@ -25,5 +25,21 @@ describe('project links', () => {
     expect(openingProjectTab('nonsense', 3)).toBe('chats')
     expect(openingProjectTab(['files', 'ai'], 3)).toBe('chats')
     expect(openingProjectTab(null, 0)).toBe('files')
+  })
+
+  it('opens the page in two panes on Files, and one column in the chat', () => {
+    expect(openingWorkspaceTab(undefined, true)).toBe('files')
+    expect(openingWorkspaceTab(undefined, false)).toBe('chat')
+  })
+
+  it('opens the page in two panes on the tab the link asked for', () => {
+    expect(openingWorkspaceTab('ai', true)).toBe('ai')
+    expect(openingWorkspaceTab('files', false)).toBe('files')
+  })
+
+  it('has no chat tab to ask for: the chat is a pane', () => {
+    expect(openingWorkspaceTab('chat', true)).toBe('files')
+    expect(openingWorkspaceTab('chats', true)).toBe('files')
+    expect(openingWorkspaceTab('chats', false)).toBe('chat')
   })
 })

@@ -75,8 +75,10 @@ test.describe('@ci Projects', () => {
     })
 
     await test.step('Act: start a chat in the project', async () => {
-      await page.locator(PROJECTS.tabChats).filter({ visible: true }).first().click()
-      await page.locator(PROJECTS.newChat).click()
+      // The chat sits beside the tabs; its other chats are behind its title.
+      await page.locator(PROJECTS.chatSwitch).click()
+      await page.locator(PROJECTS.chatSwitchNew).click()
+      await expect(page.locator(PROJECTS.chatPane)).toBeVisible()
     })
 
     await test.step('Assert: the composer names the project', async () => {

@@ -25,11 +25,12 @@ import { nextTick, onUnmounted, ref, watch } from 'vue'
 
 /**
  * A menu that opens under its trigger and stays on screen: it flips above
- * the trigger and shifts left when there is no room. Escape, a click
+ * the trigger and shifts left when there is no room. It lines up with the
+ * trigger's right edge, or with its left edge when `align` is `start`. Escape, a click
  * outside, scrolling and resizing close it; the arrows walk its entries.
  * Without a trigger slot, `openAt(button)` opens it under a button elsewhere.
  */
-defineProps<{ label: string; testid?: string }>()
+const props = defineProps<{ label: string; testid?: string; align?: 'start' | 'end' }>()
 
 const PAD = 8
 const GAP = 4
@@ -52,7 +53,8 @@ function place(): void {
   if (!box || !el) return
   const width = el.offsetWidth
   const height = el.offsetHeight
-  const left = Math.max(PAD, Math.min(box.right - width, window.innerWidth - PAD - width))
+  const wished = props.align === 'start' ? box.left : box.right - width
+  const left = Math.max(PAD, Math.min(wished, window.innerWidth - PAD - width))
   const below = box.bottom + GAP
   const fitsBelow = below + height <= window.innerHeight - PAD
   const top = fitsBelow ? below : Math.max(PAD, box.top - GAP - height)

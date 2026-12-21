@@ -4924,3 +4924,55 @@ The flag migration that turns projects and mails as files on is #3778.
   pull request of their own. Five walked turns on one model is all there
   is. **Older limit, unchanged:** a title of 30 characters or more
   inside quotation marks counts as pasted text and is only proposed.
+- **PJ32 part 1: the project page is the chat beside the project's tabs**
+  (branch `feat/pj32-project-page-chat-board`). The owner decided on
+  2026-12-21, before the work:
+  - **PJ32 is four pull requests**: 1) the two panes, 2) the tabs Tasks
+    and Calendar as lists that can be ticked, 3) the quick-add line,
+    4) the Overview with its cards and `GET /projects/{uuid}/board`
+    (G37). The written status on top stays in PJ33.
+  - **The page opens the chat the person wrote in last**; a project
+    without a chat gets a new one. The project's other chats are behind
+    the chat's title. No main chat per project and no `BMAINCHATID`
+    (§0 #93 is answered this way for now; a fixed main chat may come
+    with shared projects).
+  - **The layout is kept in the browser**, per account and device
+    (`localStorage`), not on the server: no schema change and no layout
+    endpoint.
+  - **The page is behind the board switch.** With
+    `PROJECTS_BOARD_ENABLED` off the project page is the page of `main`,
+    tab Chats included. No new switch.
+  **Built** (frontend only): `ProjectWorkspace.vue` (two panes; one
+  column with the chat as first tab where the page is under 800 px),
+  `ProjectChatPane.vue` with `useProjectChatBoot.ts` (the chat area's
+  start on a project page) and `ProjectChatSwitcher.vue`,
+  `ProjectPaneDivider.vue` (drag, arrow keys, Home and End),
+  `useProjectLayout.ts` (chat width 25–70 %, the hidden side),
+  `ProjectHeader.vue` (taken out of `ProjectView.vue`, used by both
+  pages). The chat is never narrower than 420 px beside the tabs; the
+  divider reports that as its smallest value. Tabs in this part: Files
+  and AI. A drop on the project's side goes to its files; a drop on the
+  chat stays the chat's.
+  **Walked** on the running stack with the board on: divider by drag and
+  by keys, each side hidden and shown, the layout after a reload, the
+  chat menu, a chat picked and kept by the address after a reload, a new
+  chat, a sent message with its board line and the chat's new title, a
+  file dropped on the project's side, the tab AI, 375 and 320 px (lands
+  in the chat, no sideways scroll), dark. With the board off: the page
+  of `main`, rename and the tab Chats as before.
+  A second walk covered what the first left out: a file dropped on the
+  chat (stays the chat's attachment, the answer reads it), `?tab=ai`, a
+  second project and the change between two, delete with Cancel, the
+  switch on `admins` (the admin sees the panes, a member the page of
+  `main`, another person's project stays unknown). **Two findings.**
+  1) A file given to the chat becomes a file of the project, and the
+  list beside the chat stayed as it was until a reload: the list is now
+  read again when a message is sent and when its answer is written.
+  2) "Delete chats too" on a project whose chat has messages answers 500
+  on `main` (`ProjectService::delete` flushes after the chats are
+  removed, while their messages are still managed): the chats are gone,
+  the project stays. Not from this change; fixed in a pull request of
+  its own.
+  **Not in this part:** the Playwright side of G34 (visual snapshots,
+  axe) and G37; the E2E stack has the board off, so the two panes are
+  covered by Vitest only.
