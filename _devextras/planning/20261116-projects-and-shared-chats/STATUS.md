@@ -4830,9 +4830,20 @@ The flag migration that turns projects and mails as files on is #3778.
   and the extraction, some 6 % of a project turn. The fix is its own
   change in the prompt assembly (the changing project blocks after the
   cached part) and is not in this branch.
-  **Not measured:** G14 on an Ollama model. The stack's Ollama holds only
-  the embedding model; pulling a chat model is a download the owner
-  decides. The command takes `--model`, so the number is one run away.
+  **G14 on an Ollama model is not met: 78 %.** `gpt-oss:20b` (13 GB, the
+  owner approved the pull) on the M4, CPU only, Ollama's default context
+  of 4,096 tokens (the prompt is about 1,900, nothing was cut), one walk
+  in 2 h 23 min: 39 of 50 right, weakest kind of project "kitchen" 50 %,
+  "party" 100 %. Nothing unsafe, nothing written without gold, 9 of 9
+  silent turns kept, undo 44 of 44 exact. Three turns got no answer (the
+  call ran into the 300 s timeout). Days: 18 of 26 right, one off by a
+  day; four more took today or another day for "tomorrow" or a weekday
+  the prompt lists. Pasted text: 0 of 2 proposed. So a small local model
+  stays safe (it writes nothing it should not) but misses days and
+  proposals the memory model gets; the bar of 90 % holds for the memory
+  model only. Not tried: a larger context, a GPU, another local model.
+  The command now takes `--progress=<file>` and appends every answer as
+  it arrives, so a long walk that dies keeps what it has.
   **Limits found.** A title the person turned down once is never added
   again, also when they ask for it in words ("Schreib 'Dachpappe
   abholen' auf die Liste"): no item, no line. The remaining corpus miss:

@@ -54,6 +54,7 @@ final class ProjectBoardEvalCommand extends Command
             ->addOption('project', null, InputOption::VALUE_REQUIRED, 'Only these projects of the corpus, by ID, comma-separated (the bar needs all)')
             ->addOption('runs', null, InputOption::VALUE_REQUIRED, 'How often the corpus is walked', (string) self::RUNS)
             ->addOption('record', null, InputOption::VALUE_OPTIONAL, 'Write the model\'s answers of every run for the CI test, to this path or to '.self::RECORDED, false)
+            ->addOption('progress', null, InputOption::VALUE_REQUIRED, 'Append every turn\'s answer to this file as it arrives (one JSON line each): a long walk on a local model that dies keeps what it has')
             ->addOption('json', null, InputOption::VALUE_NONE, 'Print the scores as JSON');
     }
 
@@ -76,13 +77,19 @@ final class ProjectBoardEvalCommand extends Command
         $now = new \DateTimeImmutable($corpus['now']);
         $zone = new \DateTimeZone($corpus['zone']);
 
+        $progress = $input->getOption('progress');
+        $progress = \is_string($progress) && '' !== $progress ? $progress : null;
+
         $scores = [];
         for ($run = 0, $runs = max(1, (int) $input->getOption('runs')); $run < $runs; ++$run) {
-            $scores[] = ProjectBoardScore::run($corpus, function (array $project, array $turn) use ($userId, $modelId, $now, $zone): array {
+            $scores[] = ProjectBoardScore::run($corpus, function (array $project, array $turn) use ($userId, $modelId, $now, $zone, $progress, $run): array {
                 // The bench clears the entity manager after every turn: the account is read again.
                 $user = $this->users->find($userId);
                 \assert($user instanceof User);
                 $asked = $this->bench->ask($user, $project['name'], $turn, $now, $zone, $modelId);
+                if (null !== $progress) {
+                    file_put_contents($progress, json_encode(['walk' => $run + 1, 'turn' => $turn['id'], 'reply' => $asked['reply']], \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR)."\n", \FILE_APPEND);
+                }
 
                 return $asked + $this->bench->apply($userId, $project['name'], $turn, $zone, $asked['reply']);
             });

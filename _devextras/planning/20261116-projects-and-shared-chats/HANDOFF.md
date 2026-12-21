@@ -7,7 +7,8 @@ everything below it; inside it, "Update 2026-12-18" wins, then "Update
 finished (#3924) and PJ31 parts 1 and 2 were written; they are merged
 (#3939, #3940). On 2026-12-21 PJ31 part 3 was merged (#3958) and part 4
 was written (branch `feat/pj31-board-eval`); open after it: G14 on an
-Ollama model, and the prompt cache of project turns (G20).**
+Ollama model is not met (78 %), and the prompt cache of project turns
+(G20).**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -146,8 +147,11 @@ this file where they differ.
      undo exact (numbers and how they were reached: `STATUS.md`). The
      extraction prompt and the board introduction changed; the answer no
      longer claims a write in the walked requests.
-   - **Open after part 4:** (a) G14 on an Ollama model: the owner
-     decides the pull, then `app:eval:project-board --model=<id>`.
+   - **Open after part 4:** (a) G14 on an Ollama model is not met:
+     `gpt-oss:20b` on CPU reached 78 % (39 of 50, three timeouts, days
+     and pasted text missed, nothing unsafe; `STATUS.md`). The owner
+     decides whether the bar holds for local models or another model
+     is tried.
      (b) G20 is not met: a project turn costs about four times a turn
      outside, because the changing project blocks (status, overview,
      board) sit before the cache marker of the system prompt; the fix is
