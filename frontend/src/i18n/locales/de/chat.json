@@ -1479,6 +1479,8 @@
     "create": "Anlegen",
     "createFailed": "Das Projekt konnte nicht angelegt werden.",
     "sidebarEmpty": "Noch keine Projekte.",
+    "beta": "Beta",
+    "betaHint": "Projekte sind neu. Einiges kann sich noch ändern.",
     "unavailable": "Projekte sind hier nicht verfügbar.",
     "notFound": "Dieses Projekt gibt es nicht.",
     "loadFailed": "Das Projekt konnte nicht geladen werden.",

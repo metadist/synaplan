@@ -1422,6 +1422,8 @@
     "create": "Crear",
     "createFailed": "No se pudo crear el proyecto.",
     "sidebarEmpty": "Aún no hay proyectos.",
+    "beta": "Beta",
+    "betaHint": "Los proyectos son nuevos. Algunas cosas aún pueden cambiar.",
     "unavailable": "Los proyectos no están disponibles aquí.",
     "notFound": "Este proyecto no existe.",
     "loadFailed": "No se pudo cargar el proyecto.",

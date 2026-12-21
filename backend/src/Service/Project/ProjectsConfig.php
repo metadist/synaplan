@@ -12,10 +12,12 @@ use App\Service\Config\PositiveIntSetting;
  * answers 404 `feature_not_configured`, and a chat in a project is treated
  * as a plain chat (no pinned folder, no instructions).
  *
- * `PROJECTS.ENABLED` and `PROJECTS_ENABLED` have a third value, `admins`:
- * on for accounts with the admin level, off for everyone else. The board's
- * switch (`PROJECTS.BOARD_ENABLED`, `PROJECTS_BOARD_ENABLED`) has the same
- * three values. Whether one person has projects, or the board, is
+ * `PROJECTS.ENABLED` and `PROJECTS_ENABLED` have two values between on and
+ * off. `admins`: on for accounts with the admin level, off for everyone
+ * else. `paid`: on for accounts on a paid plan and for administrators, off
+ * for an account that pays nothing. The board's switch
+ * (`PROJECTS.BOARD_ENABLED`, `PROJECTS_BOARD_ENABLED`) has the same four
+ * values. Whether one person has projects, or the board, is
  * {@see ProjectsAccess}.
  */
 final readonly class ProjectsConfig
@@ -38,6 +40,7 @@ final readonly class ProjectsConfig
     private const ON = ['1', 'true', 'on', 'yes'];
     private const OFF = ['0', 'false', 'off', 'no'];
     private const ADMINS = ['admins', 'admin'];
+    private const PAID = ['paid'];
 
     public function __construct(
         private ConfigRepository $configRepository,
@@ -79,8 +82,9 @@ final readonly class ProjectsConfig
     /**
      * Who has the project board (items, `PROJECTS.BOARD_ENABLED`). It needs
      * projects and never reaches further than they do: with projects off
-     * the board is off, and with projects for admins the board is for
-     * admins at most. PROJECTS_BOARD_ENABLED pins it when it names a
+     * the board is off, with projects for admins the board is for admins
+     * at most, and with projects for paid plans the board is for paid
+     * plans at most. PROJECTS_BOARD_ENABLED pins it when it names a
      * position.
      */
     public function boardAudience(): ProjectsAudience
@@ -93,7 +97,7 @@ final readonly class ProjectsConfig
             ?? $this->read((string) $this->configRepository->getValue(0, self::GROUP, self::BOARD_ENABLED))
             ?? ProjectsAudience::Off;
 
-        return ProjectsAudience::Everyone === $board ? $projects : $board;
+        return $projects->narrowerOf($board);
     }
 
     /** Whether the board exists on this install, for someone. */
@@ -138,6 +142,9 @@ final readonly class ProjectsConfig
         $value = strtolower(trim($value));
         if (\in_array($value, self::ADMINS, true)) {
             return ProjectsAudience::Admins;
+        }
+        if (\in_array($value, self::PAID, true)) {
+            return ProjectsAudience::Paid;
         }
         if (\in_array($value, self::ON, true)) {
             return ProjectsAudience::Everyone;

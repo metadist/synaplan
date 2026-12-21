@@ -772,13 +772,14 @@ saved tasks keep the classic path either way.
 ## Projects (BCONFIG)
 
 One place per undertaking, with its files and chats. On for everyone.
-`PROJECTS_ENABLED=1` pins projects on for everyone, `PROJECTS_ENABLED=admins`
-for administrators only, and `PROJECTS_ENABLED=0` pins them off. Empty
-follows the stored row. See `docs/PROJECTS.md`.
+`PROJECTS_ENABLED=1` pins projects on for everyone, `PROJECTS_ENABLED=paid`
+for accounts on a paid plan, `PROJECTS_ENABLED=admins` for administrators
+only, and `PROJECTS_ENABLED=0` pins them off. Empty follows the stored row.
+See `docs/PROJECTS.md`.
 
 | Group / Key | Default | Description |
 |-------------|---------|-------------|
-| `PROJECTS / ENABLED` | `1` | Master switch: `1`, `admins` or `0`. Off means every project route answers `404 feature_not_configured`, and a chat in a project works as a plain chat. Env: `PROJECTS_ENABLED`. |
+| `PROJECTS / ENABLED` | `1` | Master switch: `1`, `paid`, `admins` or `0`. Off means every project route answers `404 feature_not_configured`, and a chat in a project works as a plain chat. Env: `PROJECTS_ENABLED`. |
 | `PROJECTS / MAX_SOURCES` | `500` | Most files one project holds. A lower value lowers the limit; a higher one is capped at `500`. |
 | `PROJECTS / INSTRUCTIONS_MAX_CHARS` | `4000` | Longest project instructions. |
 | `PROJECTS / MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. |
@@ -1628,10 +1629,14 @@ A limit is a whole number of at least 1. A variable that holds anything else
 never replaces a limit that is stored.
 
 The projects switches keep their own names: `PROJECTS_ENABLED` and
-`PROJECTS_BOARD_ENABLED`, each `1`, `admins` or `0`. `admins` turns the
-feature on for accounts with the admin level only. The board never reaches
-further than projects: with `PROJECTS_ENABLED=admins` the board is for
-admins at most. `CONFIG_PROJECTS_ENABLED`,
+`PROJECTS_BOARD_ENABLED`, each `1`, `paid`, `admins` or `0`. `admins` turns
+the feature on for accounts with the admin level only. `paid` turns it on
+for accounts on a paid plan (EDU, CORE, PRO, Legacy Pro, Team, Business)
+and for administrators; an account that pays nothing gets what `0` gives.
+An install that sells no plan has no paid plans to tell apart, so there
+`paid` is everyone. The board never reaches further than projects: with
+`PROJECTS_ENABLED=admins` the board is for admins at most, with
+`PROJECTS_ENABLED=paid` for paid plans at most. `CONFIG_PROJECTS_ENABLED`,
 `CONFIG_PROJECTS_BOARD_ENABLED` and `CONFIG_FILES_MAIL_ENABLED` do nothing.
 
 ---

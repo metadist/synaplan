@@ -59,8 +59,8 @@ its last entries are PJ32 parts 1 and 2.
 | A project is deleted together with chats that have messages | #3994 |
 | PJ32 part 2: tabs Tasks and Calendar as lists | #3996 |
 
-Everything is behind `PROJECTS_BOARD_ENABLED` (`0`, `1` or `admins`;
-`ProjectsConfig`). Off: the old project page, no board call. The E2E
+Everything is behind `PROJECTS_BOARD_ENABLED` (`0`, `1`, `paid` or
+`admins`; `ProjectsConfig`). Off: the old project page, no board call. The E2E
 stack has it on (`backend/.env.test`), so Playwright sees the two-pane
 page and the board; the dev and walk stacks have it off until a
 `BCONFIG` row (`PROJECTS` / `BOARD_ENABLED`) or the variable turns it on.
@@ -125,6 +125,14 @@ unless it comes up)
 - PJ31 in four parts; `project_plan` in PJ33; corpus of 56 turns,
   frozen; a hedged change is a stored proposal (Variant A).
 - The board switch takes `admins`, like Projects and the agentic loop.
+- Both projects switches take `paid` since 2026-12-21: accounts on a
+  paid plan and administrators (`ProjectsAudience::Paid`, decided by
+  `PremiumFeatureGate`; everyone on an install that sells no plan). The
+  owner asked for it to open projects to paying accounts on the hosted
+  platform as a beta. **Projects** carries a "Beta" note in the sidebar
+  (`ProjectsSidebarSection.vue`, `projects.beta`); it comes off when the
+  owner says so. The sidebar section now waits for the list call, so an
+  account without projects never sees it.
 - The 90 % bar of G14 does not hold for local models.
 - Both side calls run on the person's default chat model, provisional.
 - A plain statement brings a turned-down item back. Sameness is the

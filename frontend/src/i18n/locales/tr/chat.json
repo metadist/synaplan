@@ -1422,6 +1422,8 @@
     "create": "Oluştur",
     "createFailed": "Proje oluşturulamadı.",
     "sidebarEmpty": "Henüz proje yok.",
+    "beta": "Beta",
+    "betaHint": "Projeler yeni. Bazı şeyler hâlâ değişebilir.",
     "unavailable": "Projeler burada kullanılamıyor.",
     "notFound": "Bu proje yok.",
     "loadFailed": "Proje yüklenemedi.",
