@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/services/api/projectsApi', () => ({ projectsApi: api }))
 
 import { useProjectsStore } from '@/stores/projects'
+import { useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { ApiError } from '@/services/api/httpClient'
 
@@ -51,10 +52,10 @@ describe('projects store', () => {
     expect(store.projectOfChat(6)).toBeUndefined()
     expect(store.projectOfChat(null)).toBeUndefined()
     expect(store.available).toBe(true)
-    expect(store.board).toBe(true)
+    expect(useProjectBoardSwitch().on).toBe(true)
 
     store.reset()
-    expect(store.board).toBe(false)
+    expect(store.loaded).toBe(false)
   })
 
   it('treats the module gate 404 as "not available", not as an error', async () => {

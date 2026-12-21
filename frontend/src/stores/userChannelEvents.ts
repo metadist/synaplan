@@ -1,0 +1,26 @@
+import type { RealtimeEnvelope } from '@/services/realtime/types'
+import { useChatsStore } from '@/stores/chats'
+import { useProjectBoardStore } from '@/stores/projectBoard'
+
+/**
+ * What the per-user channel carries besides media job updates: each event
+ * goes to the store that shows it.
+ */
+export function noteUserChannelEvent(envelope: RealtimeEnvelope): void {
+  if ('chat.activity' === envelope.type) {
+    // An inbound-channel message (WhatsApp, email) landed — re-sort
+    // that chat to the top of the list without a manual reload (#1372).
+    const data = envelope.data as { chat_id?: number; preview?: string | null }
+    if ('number' === typeof data.chat_id) {
+      void useChatsStore().noteExternalActivity(data.chat_id, {
+        firstMessagePreview: data.preview ?? undefined,
+      })
+    }
+  } else if ('project.item' === envelope.type) {
+    // The board changed after an answer: its line reads what was written.
+    const data = envelope.data as { projectId?: string; messageId?: number }
+    if ('string' === typeof data.projectId && 'number' === typeof data.messageId) {
+      useProjectBoardStore().changed(data.projectId, data.messageId)
+    }
+  }
+}

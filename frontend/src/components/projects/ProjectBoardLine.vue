@@ -74,7 +74,7 @@ import { ClipboardDocumentCheckIcon, QuestionMarkCircleIcon } from '@heroicons/v
 import { useNotification } from '@/composables/useNotification'
 import type { BoardChange } from '@/services/api/projectBoardApi'
 import { useChatsStore } from '@/stores/chats'
-import { useProjectBoardStore } from '@/stores/projectBoard'
+import { useProjectBoardStore, useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { useProjectsStore } from '@/stores/projects'
 import { proposedChangeText } from '@/utils/projectBoardText'
@@ -100,6 +100,7 @@ const chats = useChatsStore()
 const projectChats = useProjectChatsStore()
 const projects = useProjectsStore()
 const board = useProjectBoardStore()
+const boardSwitch = useProjectBoardSwitch()
 
 const busy = ref(false)
 const takenBack = ref(false)
@@ -114,9 +115,12 @@ async function keepFocus(): Promise<void> {
   if (document.activeElement === document.body) line.value?.focus()
 }
 
+/** The project list was read, projects exist here, and it said the board is on. */
+const boardOn = computed(() => projects.loaded && projects.available && boardSwitch.on)
+
 /** The chat's project, while the board is on for this person: nothing is asked otherwise. */
 const projectId = computed(() =>
-  !projects.board || chats.activeChatId == null
+  !boardOn.value || chats.activeChatId == null
     ? undefined
     : projectChats.projectIdOfChat.get(chats.activeChatId)
 )

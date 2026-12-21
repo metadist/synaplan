@@ -7,7 +7,7 @@ import { ApiError } from '@/services/api/httpClient'
 import { projectBoardApi, type BoardChange, type BoardItem } from '@/services/api/projectBoardApi'
 import type { ProjectChatItem } from '@/services/api/projectsApi'
 import { useChatsStore } from '@/stores/chats'
-import { useProjectBoardStore } from '@/stores/projectBoard'
+import { useProjectBoardStore, useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { useProjectsStore } from '@/stores/projects'
 import en from '@/i18n/locales/en/chat.json'
@@ -57,7 +57,8 @@ describe('ProjectBoardLine', () => {
     setActivePinia(createPinia())
     useChatsStore().activeChatId = 31
     useProjectChatsStore().set(PROJECT, [{ id: 31 } as ProjectChatItem])
-    useProjectsStore().board = true
+    useProjectsStore().loaded = true
+    useProjectBoardSwitch().on = true
   })
 
   it('names what was added and changed, with one Undo', async () => {
@@ -83,7 +84,7 @@ describe('ProjectBoardLine', () => {
   })
 
   it('asks nothing while the board is off for this person', async () => {
-    useProjectsStore().board = false
+    useProjectBoardSwitch().on = false
 
     const line = await mountLine([change('added')])
 
@@ -263,6 +264,19 @@ describe('ProjectBoardLine', () => {
 
     expect(document.activeElement).toBe(line.get('[data-testid="project-board-line"]').element)
     line.unmount()
+  })
+
+  it('asks nothing before the project list was read, or where projects are off', async () => {
+    const shown = async (): Promise<boolean> =>
+      (await mountLine([change('added')])).find('[data-testid="project-board-line"]').exists()
+
+    useProjectsStore().loaded = false
+    expect(await shown()).toBe(false)
+
+    useProjectsStore().loaded = true
+    useProjectsStore().available = false
+    expect(await shown()).toBe(false)
+    expect(api.changes).not.toHaveBeenCalled()
   })
 
   it('reads the several events of one answer in one call', async () => {

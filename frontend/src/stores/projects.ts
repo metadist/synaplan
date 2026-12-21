@@ -7,6 +7,7 @@ import {
   type ProjectPatch,
 } from '@/services/api/projectsApi'
 import { featureNotConfigured } from '@/services/api/featureNotConfigured'
+import { useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
 
 /** Pinned projects first, then the most recently changed. */
@@ -15,6 +16,13 @@ const newestFirst = (list: ProjectItem[]): ProjectItem[] =>
     (a, b) =>
       Number(b.pinned) - Number(a.pinned) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
   )
+
+/** The list as the server has it; it also says whether the board is on for this person. */
+async function readList(): Promise<ProjectItem[]> {
+  const answer = await projectsApi.list()
+  useProjectBoardSwitch().on = answer.board
+  return newestFirst(answer.projects)
+}
 
 /**
  * Projects of the signed-in person. `available` is false when the module is
@@ -25,8 +33,6 @@ export const useProjectsStore = defineStore('projects', () => {
   const chats = useProjectChatsStore()
   const projects = ref<ProjectItem[]>([])
   const available = ref(true)
-  /** The project board is on for this person. Off until the server says so. */
-  const board = ref(false)
   const loaded = ref(false)
   const loading = ref(false)
   const loadFailed = ref(false)
@@ -50,19 +56,16 @@ export const useProjectsStore = defineStore('projects', () => {
     loading.value = true
     loadFailed.value = false
     try {
-      const answer = await projectsApi.list()
-      const list = newestFirst(answer.projects)
+      const list = await readList()
       const byProject = await chats.loadAll(list.map((p) => p.id))
       if (seq !== loadSeq) return
       projects.value = list
       chats.replaceAll(byProject)
       available.value = true
-      board.value = answer.board
     } catch (error) {
       if (seq !== loadSeq) return
       if (featureNotConfigured(error)) {
         available.value = false
-        board.value = false
         projects.value = []
         chats.replaceAll({})
       } else {
@@ -104,7 +107,6 @@ export const useProjectsStore = defineStore('projects', () => {
     projects.value = []
     chats.replaceAll({})
     available.value = true
-    board.value = false
     loaded.value = false
     loading.value = false
     loadFailed.value = false
@@ -113,7 +115,6 @@ export const useProjectsStore = defineStore('projects', () => {
   return {
     projects,
     available,
-    board,
     loaded,
     loading,
     loadFailed,

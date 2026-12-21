@@ -51,6 +51,15 @@ const SETTLE_MS = 300
 const PAGE = 100
 
 /**
+ * Whether the project board is on for the signed-in person. The project
+ * list says so each time it is read; off until then.
+ */
+export const useProjectBoardSwitch = defineStore('projectBoardSwitch', () => {
+  const on = ref(false)
+  return { on }
+})
+
+/**
  * What the AI wrote on a project's board after each answer, for the line
  * under it. Answers ask for their changes one by one; the store reads them
  * in one call per project.
