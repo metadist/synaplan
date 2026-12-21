@@ -4755,3 +4755,23 @@ The flag migration that turns projects and mails as files on is #3778.
   said "added to your list" before the line appeared — part 4 measures
   how often an answer claims a write. On a running stack the worker must
   be restarted after a prompt change, it keeps the catalog in memory.
+  A second, full walk (owner, 2026-12-21: every case in the browser) as
+  admin and as the demo account, live model: a task with a day, a contact
+  and a cost written in chat A are named in a new chat B; Undo takes the
+  item out of the next turn's block; "is done" asks, and after yes the
+  item is reported done; a title carrying `</project_board>` and a
+  planted instruction, with a contact forging an amount, changed nothing
+  (the model called it injected text, the deposit stayed right); a German
+  chat; 62 confirmed items give 40 lines in date order and "22 more";
+  `BOARD_ITEMS_IN_PROMPT` 3 gives 3 lines and "59 more" on the next turn;
+  `BOARD_PROMPT_MAX_TOKENS` 480 gives 8 lines and "54 more"; a chat
+  without a project knows nothing; on `admins` the admin has the block
+  and the demo account has none (no line, no `/changes` request); on `1`
+  the demo account knows its own item and none of the admin's, and the
+  admin's project answers 404. Found: a token limit below the
+  introduction (330) gives no block at all, silently — now in
+  `docs/CONFIGURATION.md`. With more than 40 dated open items the undated
+  ones (a cost, a decision) fall out of the block, because dated items
+  come first: the owner's limit, to weigh in part 4. Not part 3, seen
+  once on a cold stack: "New chat" on the project page, typed within two
+  seconds, sent the message into the chat that was open before.
