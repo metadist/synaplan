@@ -198,8 +198,20 @@ final class GuestSessionService
         return $this->sessionRepository->findBySessionId($sessionId);
     }
 
+    /**
+     * May the session send a message now? This is asked where a turn is
+     * admitted, so a refusal for the installation's window is written to the
+     * log here. {@see getRemainingMessages()} and {@see isLimitReached()}
+     * only report, and log nothing.
+     */
     public function checkLimit(GuestSession $session): bool
     {
+        if ($this->installationIsFull()) {
+            $this->warnInstallationFull();
+
+            return false;
+        }
+
         return $this->getRemainingMessages($session) > 0;
     }
 
@@ -208,6 +220,17 @@ final class GuestSessionService
         return 0 === $this->getRemainingMessages($session);
     }
 
+    /**
+     * Counts a message that {@see checkLimit()} admitted, for the one caller
+     * that cannot use {@see spendMessage()}: "Keep going" learns only from
+     * the run it opens whether this press costs a message, and a press that
+     * opens nothing costs nothing. The installation's window cannot give a
+     * place back, so the place is taken after the run is open and not
+     * before. A guest could otherwise fill the window for everybody by
+     * pressing again and again. Presses that arrive at the same moment can
+     * therefore run over the window by those few; each of them costs its
+     * session a message.
+     */
     public function incrementCount(GuestSession $session): void
     {
         $session->incrementMessageCount();
@@ -218,10 +241,12 @@ final class GuestSessionService
     /**
      * Spends one trial message of the session, unless none is left. Unlike
      * {@see checkLimit()} followed by {@see incrementCount()}, two turns that
-     * start at the same time cannot both take the last message. The session
-     * is tied to the turn's chat, so the guest Stop finds the turn.
+     * start at the same time cannot both take the last message: neither the
+     * session's last one nor the last place in the installation's window.
+     * The session is tied to the turn's chat, so the guest Stop finds the
+     * turn.
      *
-     * @return bool false when the session had no message left
+     * @return bool false when the session had no message left, or the installation's window no place
      */
     public function spendMessage(GuestSession $session, ?int $chatId = null): bool
     {
@@ -229,19 +254,27 @@ final class GuestSessionService
         if (null === $id) {
             return false;
         }
+        // A look that counts nothing: while the window is full, nothing is
+        // written at all.
         if ($this->installationIsFull()) {
-            $this->logger->warning('Guest message refused: installation-wide limit reached', ['setting' => 'GUEST_MESSAGE_GLOBAL_LIMIT']);
+            $this->warnInstallationFull();
 
             return false;
         }
+        // The session first: one with nothing left never reaches the
+        // installation's window, so it cannot fill that by asking.
         if (!$this->sessionRepository->spendMessage($id)) {
             return false;
         }
-        // Counted only after a message was really spent: a session with
-        // nothing left cannot fill the installation's window by asking. Turns
-        // that arrive at the same moment may pass the check above together,
-        // so the window can run over by those few.
-        $this->installationCeiling?->take(self::EVERY_GUEST);
+        // The window decides under its lock. A turn that arrived in the same
+        // moment may have taken the last place since the look above: then
+        // this one is refused, and its session gets the message back.
+        if (null !== $this->installationCeiling?->take(self::EVERY_GUEST)) {
+            $this->sessionRepository->returnMessage($id);
+            $this->warnInstallationFull();
+
+            return false;
+        }
         // The count changed in the database only: read it back.
         $this->em->refresh($session);
         if (null !== $chatId && $session->getChatId() !== $chatId) {
@@ -282,6 +315,11 @@ final class GuestSessionService
     private function installationIsFull(): bool
     {
         return true === $this->installationCeiling?->isFull(self::EVERY_GUEST);
+    }
+
+    private function warnInstallationFull(): void
+    {
+        $this->logger->warning('Guest message refused: installation-wide limit reached', ['setting' => 'GUEST_MESSAGE_GLOBAL_LIMIT']);
     }
 
     /**

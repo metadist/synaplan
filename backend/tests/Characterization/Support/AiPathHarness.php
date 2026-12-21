@@ -139,6 +139,7 @@ use App\Service\Vision\VisionModelResolver;
 use App\Service\Widget\Turn\StoredVisitorMessage;
 use App\Service\Widget\Turn\WidgetAnswerStore;
 use App\Service\Widget\Turn\WidgetTurnGate;
+use App\Service\Widget\WidgetConnectionLimit;
 use App\Service\Widget\WidgetDomainGuard;
 use App\Service\Widget\WidgetRealtimeBroadcaster;
 use App\Service\Widget\WidgetService;
@@ -501,7 +502,7 @@ final class AiPathHarness
         $sessions->method('getOrCreateSession')->willReturn($session);
         $sessions->method('checkSessionLimit')->willReturn(['allowed' => true, 'remaining' => 10, 'retry_after' => 0, 'reason' => null]);
 
-        $turnGate = new WidgetTurnGate($widgetService, $this->createStub(WidgetDomainGuard::class), $sessionResolver, $sessions, $em, new WidgetVisitorIdentity('characterization', $em, new NullLogger()), new LimitWindow($this->createStub(RateLimiterFactoryInterface::class), 0), new NullLogger());
+        $turnGate = new WidgetTurnGate($widgetService, $this->createStub(WidgetDomainGuard::class), $sessionResolver, $sessions, $em, new WidgetVisitorIdentity('characterization', $em, new NullLogger()), new WidgetConnectionLimit(new LimitWindow($this->createStub(RateLimiterFactoryInterface::class), 0), new NullLogger()));
         $widgetTurn = $turnGate->admit('wdg_char_1', Request::create(
             '/api/v1/widget/wdg_char_1/message',
             'POST',

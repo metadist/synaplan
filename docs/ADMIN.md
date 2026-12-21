@@ -506,14 +506,18 @@ trial. Visitors behind one shared address (an office, a school, a mobile
 carrier) share that budget: when a campaign sends many such visitors, raise
 `GUEST_IP_MESSAGE_LIMIT`. The installation limit is the ceiling on what a
 flood from many addresses can cost. While it is full, every guest sees the end
-of the trial and the way to an account, nobody sees an error, and the log
-says `Guest message refused: installation-wide limit reached` with the
-setting's name. The window slides, so the trial comes back by itself.
+of the trial and the way to an account, nobody sees an error, and every
+refused turn is one warning in the log, `Guest message refused:
+installation-wide limit reached`, with the setting's name. The window slides,
+so the trial comes back by itself. A turn that is refused costs its session
+nothing.
 
 **Widgets.** A widget session has its own limits (messages per minute and in
 total, set on the widget). The caller chooses the session id, so those limits
 alone do not stop a script that takes a fresh session for every message. The
-window per connection does, over all widgets and sessions. It is sized for
+window per connection does, over all widgets and sessions, on both routes a
+visitor's message can arrive by (the widget's own and the chat stream called
+with the widget headers). It is sized for
 many visitors behind one address, not for one person: at the default a
 connection may send two messages a second for a whole minute. A full window
 answers 429 with `reason: connection_limit_exceeded` and `retryAfter`, the

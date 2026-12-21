@@ -690,18 +690,74 @@ class GuestSessionServiceTest extends TestCase
     {
         $ceiling = self::ceiling(1);
         $ceiling->take('all');
-        $sessionRepo = $this->createMock(GuestSessionRepository::class);
-        $sessionRepo->expects(self::never())->method('spendMessage');
         $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects(self::once())->method('warning')->with(self::stringContains('installation-wide limit'), ['setting' => 'GUEST_MESSAGE_GLOBAL_LIMIT']);
-        $service = $this->createService(sessionRepo: $sessionRepo, logger: $logger, installationCeiling: $ceiling);
+        $logger->expects(self::never())->method('warning');
+        $service = $this->createService(logger: $logger, installationCeiling: $ceiling);
         $fresh = $this->storedSession(3);
 
         self::assertSame(0, $service->getRemainingMessages($fresh), 'A guest who has not written yet sees the end of the trial');
-        self::assertFalse($service->checkLimit($fresh));
-        self::assertTrue($service->isLimitReached($fresh));
+        self::assertTrue($service->isLimitReached($fresh), 'Reading the state writes nothing to the log');
+    }
+
+    public function testATurnRefusedForTheInstallationIsInTheLogWithTheSettingsName(): void
+    {
+        $ceiling = self::ceiling(1);
+        $ceiling->take('all');
+        $sessionRepo = $this->createMock(GuestSessionRepository::class);
+        $sessionRepo->expects(self::never())->method('spendMessage');
+        $sessionRepo->expects(self::never())->method('returnMessage');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::exactly(2))->method('warning')->with(self::stringContains('installation-wide limit'), ['setting' => 'GUEST_MESSAGE_GLOBAL_LIMIT']);
+        $service = $this->createService(sessionRepo: $sessionRepo, logger: $logger, installationCeiling: $ceiling);
+        $fresh = $this->storedSession(3);
+
+        self::assertFalse($service->checkLimit($fresh), 'Where the stream and "Keep going" admit a turn');
         self::assertFalse($service->spendMessage($fresh), 'Nothing is spent from the session while the installation is full');
         self::assertSame(0, $fresh->getMessageCount());
+    }
+
+    public function testATurnThatLosesTheLastPlaceGetsItsMessageBack(): void
+    {
+        // Another turn takes the last place between the look and the count.
+        $ceiling = $this->createStub(LimitWindow::class);
+        $ceiling->method('isFull')->willReturn(false);
+        $ceiling->method('take')->willReturn(1800);
+        $sessionRepo = $this->createMock(GuestSessionRepository::class);
+        $sessionRepo->expects(self::once())->method('spendMessage')->with(3)->willReturn(true);
+        $sessionRepo->expects(self::once())->method('returnMessage')->with(3);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(self::stringContains('installation-wide limit'), ['setting' => 'GUEST_MESSAGE_GLOBAL_LIMIT']);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::never())->method('refresh');
+        $service = $this->createService(em: $em, sessionRepo: $sessionRepo, logger: $logger, installationCeiling: $ceiling);
+
+        self::assertFalse($service->spendMessage($this->storedSession(3)), 'The window decides: the turn does not start');
+    }
+
+    public function testASessionWithNothingLeftTakesNoPlaceOfTheInstallation(): void
+    {
+        $ceiling = self::ceiling(1);
+        $sessionRepo = $this->createMock(GuestSessionRepository::class);
+        $sessionRepo->method('spendMessage')->willReturn(false);
+        $sessionRepo->expects(self::never())->method('returnMessage');
+        $service = $this->createService(sessionRepo: $sessionRepo, installationCeiling: $ceiling);
+
+        for ($i = 0; $i < 5; ++$i) {
+            self::assertFalse($service->spendMessage($this->storedSession(3)));
+        }
+
+        self::assertFalse($ceiling->isFull('all'), 'Asking with an empty session fills nothing');
+    }
+
+    public function testTheLastPlaceGoesToOneTurnOnly(): void
+    {
+        $ceiling = self::ceiling(1);
+        $sessionRepo = $this->createStub(GuestSessionRepository::class);
+        $sessionRepo->method('spendMessage')->willReturn(true);
+        $service = $this->createService(sessionRepo: $sessionRepo, installationCeiling: $ceiling);
+
+        self::assertTrue($service->spendMessage($this->storedSession(1)));
+        self::assertFalse($service->spendMessage($this->storedSession(2)));
     }
 
     public function testTheOlderCountingPathCountsForTheInstallationToo(): void

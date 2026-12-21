@@ -10,6 +10,7 @@ use App\Entity\WidgetSession;
 use App\Service\Http\LimitWindow;
 use App\Service\Widget\Turn\WidgetTurn;
 use App\Service\Widget\Turn\WidgetTurnGate;
+use App\Service\Widget\WidgetConnectionLimit;
 use App\Service\Widget\WidgetDomainGuard;
 use App\Service\Widget\WidgetRequestRefused;
 use App\Service\Widget\WidgetService;
@@ -278,7 +279,7 @@ final class WidgetTurnGateTest extends TestCase
             $this->connectionLimit,
         );
 
-        return new WidgetTurnGate($widgets, new WidgetDomainGuard($this->createStub(Security::class), new NullLogger(), new \App\Service\Widget\WidgetOriginValidator()), $resolver, $sessions, $em, $this->identity(), $this->connectionWindow, new NullLogger());
+        return new WidgetTurnGate($widgets, new WidgetDomainGuard($this->createStub(Security::class), new NullLogger(), new \App\Service\Widget\WidgetOriginValidator()), $resolver, $sessions, $em, $this->identity(), new WidgetConnectionLimit($this->connectionWindow, new NullLogger()));
     }
 
     /**
