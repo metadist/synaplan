@@ -1639,6 +1639,21 @@
       "saved": "Gespeichert",
       "saveFailed": "Die Anweisungen konnten nicht gespeichert werden."
     },
+    "board": {
+      "added": "Zum Projekt hinzugefügt: {items}",
+      "updated": "Im Projekt geändert: {items}",
+      "undo": "Rückgängig",
+      "undone": "Zurückgenommen. Das Projekt ist wieder wie vorher.",
+      "undoKept": "{count} Eintrag wurde seitdem geändert und bleibt, wie er ist. | {count} Einträge wurden seitdem geändert und bleiben, wie sie sind.",
+      "addQuestion": "„{title}“ zum Projekt hinzufügen?",
+      "doneQuestion": "„{title}“ als erledigt markieren?",
+      "changeQuestion": "„{title}“ ändern auf {to}?",
+      "changeQuestionPlain": "„{title}“ wie vorgeschlagen ändern?",
+      "add": "Hinzufügen",
+      "yes": "Ja",
+      "no": "Nein",
+      "failed": "Das hat nicht geklappt. Bitte versuche es noch einmal."
+    },
     "composer": {
       "inProject": "Im Projekt: {name}",
       "projectFull": "Dieses Projekt ist voll. Die Datei bleibt in diesem Chat und wurde nicht zum Projekt hinzugefügt. Entferne eine Datei aus dem Projekt, um Platz zu schaffen.",

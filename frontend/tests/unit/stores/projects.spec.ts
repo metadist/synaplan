@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/services/api/projectsApi', () => ({ projectsApi: api }))
 
 import { useProjectsStore } from '@/stores/projects'
+import { useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { ApiError } from '@/services/api/httpClient'
 
@@ -34,10 +35,13 @@ describe('projects store', () => {
   })
 
   it('loads projects newest first and indexes their chats', async () => {
-    api.list.mockResolvedValue([
-      project('a', '2026-11-01T10:00:00+00:00'),
-      project('b', '2026-11-02T10:00:00+00:00'),
-    ])
+    api.list.mockResolvedValue({
+      projects: [
+        project('a', '2026-11-01T10:00:00+00:00'),
+        project('b', '2026-11-02T10:00:00+00:00'),
+      ],
+      board: true,
+    })
     api.listChats.mockImplementation(async (id: string) =>
       id === 'a' ? [{ id: 5, title: 'Plan', updatedAt: '2026-11-01T10:00:00+00:00' }] : []
     )
@@ -48,6 +52,10 @@ describe('projects store', () => {
     expect(store.projectOfChat(6)).toBeUndefined()
     expect(store.projectOfChat(null)).toBeUndefined()
     expect(store.available).toBe(true)
+    expect(useProjectBoardSwitch().on).toBe(true)
+
+    store.reset()
+    expect(store.loaded).toBe(false)
   })
 
   it('treats the module gate 404 as "not available", not as an error', async () => {
@@ -74,10 +82,13 @@ describe('projects store', () => {
   })
 
   it('moving a chat refreshes its old and its new project', async () => {
-    api.list.mockResolvedValue([
-      project('a', '2026-11-01T10:00:00+00:00'),
-      project('b', '2026-11-02T10:00:00+00:00'),
-    ])
+    api.list.mockResolvedValue({
+      projects: [
+        project('a', '2026-11-01T10:00:00+00:00'),
+        project('b', '2026-11-02T10:00:00+00:00'),
+      ],
+      board: false,
+    })
     const chat = { id: 5, title: 'Plan', updatedAt: '2026-11-01T10:00:00+00:00' }
     let inB = false
     api.listChats.mockImplementation(async (id: string) => {
@@ -96,7 +107,10 @@ describe('projects store', () => {
   })
 
   it('removing a chat drops it from the index', async () => {
-    api.list.mockResolvedValue([project('a', '2026-11-01T10:00:00+00:00')])
+    api.list.mockResolvedValue({
+      projects: [project('a', '2026-11-01T10:00:00+00:00')],
+      board: false,
+    })
     api.listChats.mockResolvedValue([
       { id: 5, title: 'Plan', updatedAt: '2026-11-01T10:00:00+00:00' },
     ])
@@ -108,7 +122,10 @@ describe('projects store', () => {
   })
 
   it('deleting a project forgets it and its chats', async () => {
-    api.list.mockResolvedValue([project('a', '2026-11-01T10:00:00+00:00')])
+    api.list.mockResolvedValue({
+      projects: [project('a', '2026-11-01T10:00:00+00:00')],
+      board: false,
+    })
     api.listChats.mockResolvedValue([
       { id: 5, title: 'Plan', updatedAt: '2026-11-01T10:00:00+00:00' },
     ])
@@ -122,7 +139,10 @@ describe('projects store', () => {
   })
 
   it('reset clears everything so no project outlives a sign-out', async () => {
-    api.list.mockResolvedValue([project('a', '2026-11-01T10:00:00+00:00')])
+    api.list.mockResolvedValue({
+      projects: [project('a', '2026-11-01T10:00:00+00:00')],
+      board: false,
+    })
     api.listChats.mockResolvedValue([])
     const store = useProjectsStore()
     await store.load()

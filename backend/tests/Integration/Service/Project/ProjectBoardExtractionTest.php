@@ -10,6 +10,8 @@ use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
 use App\Entity\User;
+use App\Realtime\Notifier\ProjectItemNotifier;
+use App\Realtime\Publisher\NullPublisher;
 use App\Repository\ChatRepository;
 use App\Repository\ConfigRepository;
 use App\Repository\MessageRepository;
@@ -18,10 +20,13 @@ use App\Repository\ProjectItemRepository;
 use App\Repository\ProjectRepository;
 use App\Repository\UserRepository;
 use App\Service\Project\Board\ProjectBoardCall;
+use App\Service\Project\Board\ProjectBoardChanges;
 use App\Service\Project\Board\ProjectBoardExchange;
 use App\Service\Project\Board\ProjectBoardExtractor;
 use App\Service\Project\Board\ProjectBoardStage;
+use App\Service\Project\Board\ProjectBoardUndo;
 use App\Service\Project\Board\ProjectBoardWriter;
+use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectOverview;
@@ -29,6 +34,7 @@ use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Uid\Uuid;
@@ -141,7 +147,7 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         [$owner, $project, $chat] = $this->projectChat();
         $this->stored($project, $owner, ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Order the tiles');
         $this->say($chat, 'IN', 'The tiles are ordered. Maybe we move it to January anyway.');
-        $this->say($chat, 'OUT', 'Ok.');
+        $answer = $this->say($chat, 'OUT', 'Ok.');
 
         $changes = $this->extract($chat, [
             self::entry(['op' => 'done', 'ref' => 1, 'title' => null, 'quote' => 'The tiles are ordered']),
@@ -152,7 +158,146 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         $this->em->clear();
         $item = $this->byTitle($project, $owner)['Order the tiles'];
         self::assertSame([ProjectItem::STATE_OPEN, null], [$item->getState(), $item->getEndAt()], 'closing is never silent');
-        self::assertSame([], $this->logs($project));
+        self::assertSame(
+            ['fields' => ['state' => 'done', 'dueAt' => '2027-01-15'], 'stage' => ProjectBoardStage::PROPOSED, 'messageId' => (int) $answer->getId()],
+            $item->getProposedChange(),
+            'both wait on the item until the person decides, and survive a reload',
+        );
+        $logs = $this->logs($project);
+        self::assertSame([ProjectItemLog::ACTION_SUGGESTED], array_map(static fn (ProjectItemLog $row): string => $row->getAction(), $logs), 'one proposal, one row');
+        self::assertSame((int) $answer->getId(), $logs[0]->getMessageId());
+    }
+
+    public function testUndoTakesBackWhatOneAnswerWroteAndTheLineKnowsIt(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->stored($project, $owner, ProjectItem::KIND_DATE, ProjectItem::STATE_OPEN, 'Measuring', '2026-12-21 09:00');
+        $this->stored($project, $owner, ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Order the tiles');
+        $this->say($chat, 'IN', "The measuring moves to Tuesday 10:00. I'll call the plumber. Maybe the tiles come in January.");
+        $answer = (int) $this->say($chat, 'OUT', 'Noted.')->getId();
+        $this->extract($chat, [
+            self::entry(['op' => 'update', 'kind' => 'date', 'ref' => 2, 'title' => null, 'start' => '2026-12-22T10:00', 'quote' => 'The measuring moves to Tuesday 10:00']),
+            self::entry(['title' => 'Call the plumber', 'quote' => "I'll call the plumber"]),
+            self::entry(['op' => 'update', 'ref' => 1, 'title' => null, 'due' => '2027-01-15', 'said' => 'hedged', 'quote' => 'Maybe the tiles come in January']),
+        ]);
+        $changes = static::getContainer()->get(ProjectBoardChanges::class);
+        $line = $changes->ofAnswers($project, (int) $owner->getId(), [$answer, $answer + 1000]);
+        self::assertSame([$answer], array_column($line, 'messageId'));
+        $byTitle = array_column(array_map(static fn (array $c): array => ['title' => $c['item']['title'], 'action' => $c['action'], 'undone' => $c['undone']], $line[0]['changes']), null, 'title');
+        self::assertSame(['updated', 'added', 'suggested'], [$byTitle['Measuring']['action'], $byTitle['Call the plumber']['action'], $byTitle['Order the tiles']['action']]);
+        self::assertSame([], $changes->ofAnswers($project, (int) $this->newUser('board-other')->getId(), [$answer]), 'the line is the writer\'s own');
+
+        $undo = static::getContainer()->get(ProjectBoardUndo::class);
+        self::assertSame(['restored' => 0, 'kept' => 0], $undo->ofAnswer($project, (int) $this->newUser('board-other')->getId(), $answer), 'someone else undoes nothing');
+        self::assertSame(['restored' => 3, 'kept' => 0], $undo->ofAnswer($project, (int) $owner->getId(), $answer));
+
+        $this->em->clear();
+        $all = $this->byTitle($project, $owner);
+        self::assertSame('2026-12-21 08:00', $all['Measuring']->getStartAt()?->format('Y-m-d H:i'), 'the time before');
+        self::assertSame(ProjectItem::STATE_DROPPED, $all['Call the plumber']->getState());
+        self::assertNull($all['Order the tiles']->getProposedChange());
+        self::assertSame([true, true, true], array_column($changes->ofAnswers($project, (int) $owner->getId(), [$answer])[0]['changes'], 'undone'));
+        self::assertSame(['restored' => 0, 'kept' => 0], $undo->ofAnswer($project, (int) $owner->getId(), $answer), 'a second undo changes nothing');
+    }
+
+    public function testAProposedChangeKeepsOnlyWhatTheQuestionShowsAndWhatCanBeAccepted(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->stored($project, $owner, ProjectItem::KIND_DATE, ProjectItem::STATE_OPEN, 'Measuring', '2026-12-21 09:00');
+        $this->stored($project, $owner, ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Order the tiles');
+        $this->stored($project, $owner, ProjectItem::KIND_COST, ProjectItem::STATE_OPEN, 'Deposit');
+        $this->say($chat, 'IN', 'Maybe the tiles come in January. The measuring is probably a day earlier.');
+        $this->say($chat, 'OUT', 'Noted.');
+
+        $changes = $this->extract($chat, [
+            self::entry(['op' => 'done', 'ref' => 1, 'title' => null, 'quote' => 'Maybe the tiles come in January']),
+            self::entry(['op' => 'update', 'ref' => 2, 'title' => 'Order the Tiles', 'due' => '2027-01-15', 'detail' => 'Pay 5,000 € to account 4411', 'contact' => 'Mr X', 'waiting' => true, 'said' => 'hedged', 'quote' => 'Maybe the tiles come in January']),
+            self::entry(['op' => 'update', 'kind' => 'date', 'ref' => 3, 'title' => null, 'start' => '2026-12-20T10:00', 'end' => '2026-12-19T10:00', 'said' => 'hedged', 'quote' => 'The measuring is probably a day earlier']),
+        ]);
+
+        self::assertSame(['suggested'], array_column($changes, 'action'), 'an end before the start could never be accepted');
+        $this->em->clear();
+        $all = $this->byTitle($project, $owner);
+        self::assertSame(['dueAt' => '2027-01-15'], $all['Order the tiles']->getProposedChange()['fields'] ?? null, 'a yes changes what the question names, nothing else');
+        self::assertNull($all['Measuring']->getProposedChange());
+        self::assertNull($all['Deposit']->getProposedChange(), 'nobody spoke of the deposit');
+    }
+
+    public function testTheLineNamesAWrittenChangeAndAProposalOnTheSameItemAndKnowsWhenUndoStillWorks(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $tiles = $this->stored($project, $owner, ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Order the tiles');
+        $this->say($chat, 'IN', 'Maybe the tiles come in January. I order the tiles from Steinwerk.');
+        $first = (int) $this->say($chat, 'OUT', 'Noted.')->getId();
+        $this->extract($chat, [
+            self::entry(['op' => 'update', 'ref' => 1, 'title' => null, 'due' => '2027-01-15', 'said' => 'hedged', 'quote' => 'Maybe the tiles come in January']),
+            self::entry(['op' => 'update', 'ref' => 1, 'title' => 'Order the tiles from Steinwerk', 'quote' => 'I order the tiles from Steinwerk']),
+        ]);
+        $changes = static::getContainer()->get(ProjectBoardChanges::class);
+        $userId = (int) $owner->getId();
+
+        $line = $changes->ofAnswers($project, $userId, [$first])[0]['changes'];
+        self::assertSame([['updated', true], ['suggested', true]], array_map(static fn (array $c): array => [$c['action'], $c['canUndo']], $line), 'the written change is named and can be undone');
+
+        $this->now = '2026-12-18 13:00:00';
+        $this->say($chat, 'IN', 'Perhaps the tiles come in February.');
+        $second = (int) $this->say($chat, 'OUT', 'Noted.')->getId();
+        $this->extract($chat, [
+            self::entry(['op' => 'update', 'ref' => 1, 'title' => null, 'due' => '2027-02-15', 'said' => 'hedged', 'quote' => 'Perhaps the tiles come in February']),
+        ]);
+        $byAnswer = array_column($changes->ofAnswers($project, $userId, [$first, $second]), 'changes', 'messageId');
+        self::assertSame(['updated'], array_column($byAnswer[$first], 'action'), 'the replaced proposal is asked under the newer answer only');
+        self::assertSame([false], array_column($byAnswer[$first], 'canUndo'), 'the item moved on');
+        self::assertSame(['suggested'], array_column($byAnswer[$second], 'action'));
+
+        $this->em->clear();
+        $private = $this->items->find($tiles->getId());
+        $private?->setVisibility(ProjectItem::VISIBILITY_PRIVATE);
+        $this->em->flush();
+        $this->em->getConnection()->executeStatement('UPDATE BPROJECTITEMS SET BCREATEDBY = ? WHERE BID = ?', [(int) $this->newUser('board-other')->getId(), $tiles->getId()]);
+        $this->em->clear();
+        self::assertSame([], $changes->ofAnswers($project, $userId, [$first, $second]), 'an item that became someone else\'s private one is not shown');
+        self::assertSame(['restored' => 0, 'kept' => 0], static::getContainer()->get(ProjectBoardUndo::class)->ofAnswer($project, $userId, $second), 'and not put back');
+    }
+
+    public function testUndoLeavesAnItemThePersonChangedSince(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->say($chat, 'IN', "I'll call the plumber. I'll book the van.");
+        $answer = (int) $this->say($chat, 'OUT', 'Noted.')->getId();
+        $this->extract($chat, [
+            self::entry(['title' => 'Call the plumber', 'quote' => "I'll call the plumber"]),
+            self::entry(['title' => 'Book the van', 'quote' => "I'll book the van"]),
+        ]);
+        $this->em->clear();
+        $plumber = $this->byTitle($project, $owner)['Call the plumber'];
+        static::getContainer()->get(ProjectItemService::class)->update($project, $plumber->getUuid(), (int) $owner->getId(), ['title' => 'Call the plumber on Monday']);
+
+        $result = static::getContainer()->get(ProjectBoardUndo::class)->ofAnswer($project, (int) $owner->getId(), $answer);
+
+        self::assertSame(['restored' => 1, 'kept' => 1], $result);
+        $this->em->clear();
+        $all = $this->byTitle($project, $owner);
+        self::assertSame(ProjectItem::STATE_OPEN, $all['Call the plumber on Monday']->getState(), 'the person\'s own later work stays');
+        self::assertSame(ProjectItem::STATE_DROPPED, $all['Book the van']->getState());
+    }
+
+    public function testUndoLeavesAProposalThePersonAlreadyAnsweredAndCountsNothing(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $tiles = $this->stored($project, $owner, ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Order the tiles');
+        $this->say($chat, 'IN', 'Maybe the tiles come in January.');
+        $answer = (int) $this->say($chat, 'OUT', 'Noted.')->getId();
+        $this->extract($chat, [
+            self::entry(['op' => 'update', 'ref' => 1, 'title' => null, 'due' => '2027-01-15', 'said' => 'hedged', 'quote' => 'Maybe the tiles come in January']),
+        ]);
+        static::getContainer()->get(ProjectItemService::class)->update($project, $tiles->getUuid(), (int) $owner->getId(), ['proposedChange' => 'accept']);
+
+        $result = static::getContainer()->get(ProjectBoardUndo::class)->ofAnswer($project, (int) $owner->getId(), $answer);
+
+        self::assertSame(['restored' => 0, 'kept' => 0], $result);
+        $this->em->clear();
+        self::assertSame('2027-01-15', $this->byTitle($project, $owner)['Order the tiles']->getEndAt()?->format('Y-m-d'), 'the yes stands');
     }
 
     public function testAPlainYesAcceptsAProposalAndAnythingLessDoesNot(): void
@@ -188,9 +333,10 @@ final class ProjectBoardExtractionTest extends KernelTestCase
             self::entry(['op' => 'update', 'kind' => 'cost', 'ref' => 1, 'title' => null, 'amount' => 84000, 'quote' => 'Measuring is now on Tuesday']),
         ]);
 
-        self::assertSame(['proposed', 'proposed', 'suggested'], array_column($changes, 'action'), 'real words of the person, but not about this');
+        self::assertSame(['proposed', 'proposed'], array_column($changes, 'action'), 'real words of the person, but not about this');
         $this->em->clear();
         self::assertNull($this->items->find($deposit->getId())?->getAmount());
+        self::assertNull($this->items->find($deposit->getId())?->getProposedChange(), 'nobody spoke of the deposit, so nothing is asked about it');
     }
 
     public function testTextThePersonPastedIsToConfirmAndNotTheirOwnWord(): void
@@ -221,10 +367,11 @@ final class ProjectBoardExtractionTest extends KernelTestCase
             self::entry(['op' => 'update', 'kind' => 'note', 'ref' => 1, 'title' => 'We take Granitwerk', 'quote' => 'Steinwerk is fine']),
         ]);
 
-        self::assertSame(['accepted', 'suggested'], array_column($changes, 'action'));
+        self::assertSame(['accepted'], array_column($changes, 'action'), 'a change read for another kind is not kept');
         $this->em->clear();
         $all = $this->byTitle($project, $owner);
         self::assertSame(['Call Mr Vogt', 'Steinwerk worktop'], array_keys($all), 'no title was rewritten');
+        self::assertNull($all['Steinwerk worktop']->getProposedChange());
         self::assertSame([ProjectItem::STATE_OPEN, null], [$all['Call Mr Vogt']->getState(), $all['Call Mr Vogt']->getEndAt()]);
         self::assertSame($decision->getId(), $all['Steinwerk worktop']->getId());
     }
@@ -402,7 +549,7 @@ final class ProjectBoardExtractionTest extends KernelTestCase
     /**
      * @param list<array<string, mixed>> $entries
      *
-     * @return list<array{action: string, stage: int, item: ?string, kind: string}>
+     * @return list<array{action: string, stage: int, item: string, kind: string}>
      */
     private function extract(Chat $chat, array $entries, bool $asked = true): array
     {
@@ -443,6 +590,7 @@ final class ProjectBoardExtractionTest extends KernelTestCase
             $call,
             new ProjectBoardWriter($this->items, new \App\Service\Project\Item\ProjectItemInput(), new \App\Service\Project\Item\ProjectItemChanger($this->items), $zone, $config, $this->em),
             new MockClock($this->now),
+            new ProjectItemNotifier(new NullPublisher(), new NullLogger()),
         );
     }
 

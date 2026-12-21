@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useHistoryStore } from '@/stores/history'
 import { useChatsStore } from '@/stores/chats'
+import { noteUserChannelEvent } from '@/stores/userChannelEvents'
 import { useRealtimeStore } from '@/stores/realtime'
 import { useUsageTaximeterStore } from '@/stores/usageTaximeter'
 import { useNotification } from '@/composables/useNotification'
@@ -195,15 +196,8 @@ export const useMediaJobsStore = defineStore('mediaJobs', () => {
           onPublication: (envelope) => {
             if ('media_job.update' === envelope.type) {
               applyUpdate(envelope.data as unknown as MediaJobUpdate)
-            } else if ('chat.activity' === envelope.type) {
-              // An inbound-channel message (WhatsApp, email) landed — re-sort
-              // that chat to the top of the list without a manual reload (#1372).
-              const data = envelope.data as { chat_id?: number; preview?: string | null }
-              if ('number' === typeof data.chat_id) {
-                void useChatsStore().noteExternalActivity(data.chat_id, {
-                  firstMessagePreview: data.preview ?? undefined,
-                })
-              }
+            } else {
+              noteUserChannelEvent(envelope)
             }
           },
         })

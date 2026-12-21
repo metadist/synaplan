@@ -1582,6 +1582,21 @@
       "saved": "Guardado",
       "saveFailed": "No se pudieron guardar las instrucciones."
     },
+    "board": {
+      "added": "Añadido al proyecto: {items}",
+      "updated": "Cambiado en el proyecto: {items}",
+      "undo": "Deshacer",
+      "undone": "Deshecho. El proyecto está como antes.",
+      "undoKept": "{count} elemento se cambió después y se queda como está. | {count} elementos se cambiaron después y se quedan como están.",
+      "addQuestion": "¿Añadir «{title}» al proyecto?",
+      "doneQuestion": "¿Marcar «{title}» como hecho?",
+      "changeQuestion": "¿Cambiar «{title}» a {to}?",
+      "changeQuestionPlain": "¿Cambiar «{title}» como se propone?",
+      "add": "Añadir",
+      "yes": "Sí",
+      "no": "No",
+      "failed": "No ha funcionado. Inténtalo de nuevo."
+    },
     "composer": {
       "inProject": "En el proyecto: {name}",
       "projectFull": "Este proyecto está lleno. El archivo se queda en este chat y no se añadió al proyecto. Quita un archivo del proyecto para hacer sitio.",

@@ -68,6 +68,7 @@ final readonly class ProjectItemPresenter
             'amount' => $item->getAmount(),
             'estimated' => $item->isEstimated(),
             'sourceKind' => $item->getSourceKind(),
+            'proposedChange' => $item->getProposedChange()['fields'] ?? null,
             'createdAt' => $item->getCreated()->format(\DateTimeInterface::ATOM),
             'updatedAt' => $item->getUpdated()->format(\DateTimeInterface::ATOM),
         ];

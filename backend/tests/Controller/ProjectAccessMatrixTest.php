@@ -65,6 +65,8 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         'api_projects_items_create' => ['POST', '/{uuid}/items', ['kind' => 'task', 'title' => 'Measure'], 201, 404],
         'api_projects_items_get' => ['GET', '/{uuid}/items/{itemId}', null, 200, 404],
         'api_projects_items_update' => ['PATCH', '/{uuid}/items/{itemId}', ['title' => 'Measure twice'], 200, 404],
+        'api_projects_board_changes' => ['GET', '/{uuid}/changes?messageIds=1', null, 200, 404],
+        'api_projects_board_undo' => ['POST', '/{uuid}/undo', ['messageId' => 1], 200, 404],
     ];
 
     private KernelBrowser $client;

@@ -7,6 +7,7 @@ namespace App\Service\Project\Board;
 use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Prompt\PromptCatalog;
+use App\Realtime\Notifier\ProjectItemNotifier;
 use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\Item\ProjectZone;
@@ -39,11 +40,12 @@ final readonly class ProjectBoardExtractor
         private ProjectBoardCall $call,
         private ProjectBoardWriter $writer,
         private ClockInterface $clock,
+        private ProjectItemNotifier $notifier,
     ) {
     }
 
     /**
-     * @return list<array{action: string, stage: int, item: ?string, kind: string}> what was written or suggested
+     * @return list<array{action: string, stage: int, item: string, kind: string}> what was written or suggested
      */
     public function afterAnswer(int $chatId, int $userId): array
     {
@@ -69,7 +71,10 @@ final readonly class ProjectBoardExtractor
             return [];
         }
 
-        return $this->writer->write($project, $userId, $question->getText(), (int) $question->getId(), $answerId, ProjectBoardReply::parse($reply), $listed);
+        $changes = $this->writer->write($project, $userId, $question->getText(), (int) $question->getId(), $answerId, ProjectBoardReply::parse($reply), $listed);
+        $this->notifier->wrote($project->getUuid(), $userId, $answerId, $changes);
+
+        return $changes;
     }
 
     /**

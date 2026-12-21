@@ -1641,6 +1641,21 @@
       "saved": "Saved",
       "saveFailed": "The instructions could not be saved."
     },
+    "board": {
+      "added": "Added to the project: {items}",
+      "updated": "Updated in the project: {items}",
+      "undo": "Undo",
+      "undone": "Taken back. The project is as it was before.",
+      "undoKept": "{count} item was changed since and stays as it is. | {count} items were changed since and stay as they are.",
+      "addQuestion": "Add “{title}” to the project?",
+      "doneQuestion": "Mark “{title}” as done?",
+      "changeQuestion": "Change “{title}” to {to}?",
+      "changeQuestionPlain": "Change “{title}” as proposed?",
+      "add": "Add",
+      "yes": "Yes",
+      "no": "No",
+      "failed": "That did not work. Please try again."
+    },
     "composer": {
       "inProject": "In project: {name}",
       "projectFull": "This project is full. The file stays in this chat and was not added to the project. Remove a file from the project to make room.",
