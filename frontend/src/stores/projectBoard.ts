@@ -45,6 +45,48 @@ function movedOn(
   )
 }
 
+/** An item changed: under every answer that names it, it shows as it is now. */
+function shownAsNow(
+  all: Record<number, BoardChange[]>,
+  item: BoardItem
+): Record<number, BoardChange[]> {
+  return Object.fromEntries(
+    Object.entries(all).map(([answer, changes]) => [
+      answer,
+      changes.map((change) =>
+        change.item.id === item.id ? { ...change, item, canUndo: false } : change
+      ),
+    ])
+  )
+}
+
+/**
+ * Asks for the changes of single answers; calls of the same tick share one
+ * request per project, in pages the server accepts.
+ */
+function inOneRequest(
+  read: (projectId: string, messageIds: number[]) => Promise<void>
+): (projectId: string, messageId: number) => void {
+  const waiting = new Map<string, Set<number>>()
+  let scheduled = false
+  return (projectId, messageId) => {
+    const ids = waiting.get(projectId) ?? new Set<number>()
+    ids.add(messageId)
+    waiting.set(projectId, ids)
+    if (scheduled) return
+    scheduled = true
+    queueMicrotask(() => {
+      scheduled = false
+      const batches = [...waiting.entries()]
+      waiting.clear()
+      for (const [project, wanted] of batches) {
+        const all = [...wanted]
+        for (let at = 0; at < all.length; at += PAGE) void read(project, all.slice(at, at + PAGE))
+      }
+    })
+  }
+}
+
 /** Events about one answer that arrive within this time are read together. */
 const SETTLE_MS = 300
 
@@ -72,9 +114,7 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
   /** Counts up when an answer's line changed the board: lists of items read again. */
   const revision = ref(0)
 
-  const waiting = new Map<string, Set<number>>()
   const settling = new Map<string, number>()
-  let scheduled = false
 
   function changesOf(messageId: number): BoardChange[] {
     return byAnswer.value[messageId] ?? []
@@ -98,23 +138,11 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
     }
   }
 
-  /** Ask for one answer's changes; calls of the same tick share one request. */
+  const ask = inOneRequest(read)
+
+  /** Ask for one answer's changes. */
   function load(projectId: string, messageId: number): void {
-    if (off.value) return
-    const ids = waiting.get(projectId) ?? new Set<number>()
-    ids.add(messageId)
-    waiting.set(projectId, ids)
-    if (scheduled) return
-    scheduled = true
-    queueMicrotask(() => {
-      scheduled = false
-      const batches = [...waiting.entries()]
-      waiting.clear()
-      for (const [project, wanted] of batches) {
-        const all = [...wanted]
-        for (let at = 0; at < all.length; at += PAGE) void read(project, all.slice(at, at + PAGE))
-      }
-    })
+    if (!off.value) ask(projectId, messageId)
   }
 
   /**
@@ -146,28 +174,6 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
     return result
   }
 
-  /** An item changed: under every answer that names it, it shows as it is now. */
-  function noteItem(item: BoardItem): void {
-    byAnswer.value = Object.fromEntries(
-      Object.entries(byAnswer.value).map(([answer, changes]) => [
-        answer,
-        changes.map((change) =>
-          change.item.id === item.id ? { ...change, item, canUndo: false } : change
-        ),
-      ])
-    )
-  }
-
-  /** The person answered a proposal under an answer: the item is theirs now. */
-  async function decide(
-    projectId: string,
-    itemId: string,
-    decision: BoardItemChange
-  ): Promise<void> {
-    noteItem(await projectBoardApi.decide(projectId, itemId, decision))
-    revision.value++
-  }
-
   /** The board's own page changed an item; it keeps its list itself. */
   async function change(
     projectId: string,
@@ -175,8 +181,14 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
     to: BoardItemChange
   ): Promise<BoardItem> {
     const item = await projectBoardApi.decide(projectId, itemId, to)
-    noteItem(item)
+    byAnswer.value = shownAsNow(byAnswer.value, item)
     return item
+  }
+
+  /** The person answered a proposal under an answer: the item is theirs now. */
+  async function decide(projectId: string, itemId: string, to: BoardItemChange): Promise<void> {
+    await change(projectId, itemId, to)
+    revision.value++
   }
 
   return { byAnswer, off, revision, changesOf, load, changed, undo, decide, change }
