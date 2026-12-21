@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution\Runner;
 
+use App\Service\Egress\EgressCall;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\TaskRunner;
@@ -82,13 +83,13 @@ final readonly class OutboundWebhookRunner implements TaskRunner
         }
 
         try {
-            $response = $this->httpClient->request('POST', $url, $this->ssrfGuard->pinnedResolveOption($url) + [
+            $response = $this->httpClient->request('POST', $url, EgressCall::pinned($this->ssrfGuard->pinnedResolveOption($url) + [
                 'headers' => $headers,
                 'body' => $json,
                 'max_redirects' => 0,
                 'timeout' => self::TIMEOUT_SECONDS,
                 'max_duration' => self::TIMEOUT_SECONDS,
-            ]);
+            ]));
             $status = $response->getStatusCode();
             if ($status >= 300 && $status < 400) {
                 $response->cancel();

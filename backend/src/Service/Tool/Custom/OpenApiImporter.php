@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Tool\Custom;
 
+use App\Service\Egress\EgressCall;
 use App\Service\Security\BlockedAddressException;
 use App\Service\Security\SsrfGuard;
 use Symfony\Component\Yaml\Exception\ParseException;
@@ -31,11 +32,11 @@ final readonly class OpenApiImporter
             throw new InvalidToolTemplateException('This URL is not allowed');
         }
         try {
-            $response = $this->httpClient->request('GET', $url, $this->ssrfGuard->pinnedResolveOption($url) + [
+            $response = $this->httpClient->request('GET', $url, EgressCall::pinned($this->ssrfGuard->pinnedResolveOption($url) + [
                 'max_redirects' => 0,
                 'timeout' => 15,
                 'max_duration' => 20,
-            ]);
+            ]));
             if (200 !== $response->getStatusCode()) {
                 $response->cancel();
                 throw new InvalidToolTemplateException(sprintf('The description could not be fetched (HTTP %d)', $response->getStatusCode()));

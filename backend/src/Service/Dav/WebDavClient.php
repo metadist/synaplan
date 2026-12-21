@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Dav;
 
+use App\Service\Egress\EgressCall;
 use App\Service\Egress\EgressRefusedException;
 use App\Service\Http\MovingUpload;
 use App\Service\Security\BlockedAddressException;
@@ -307,13 +308,17 @@ final readonly class WebDavClient
             throw $refused;
         }
 
-        return $this->httpClient->request($method, $url, $pin + $options + [
+        $request = $pin + $options + [
             'auth_basic' => [$target->username, $target->password],
             'headers' => $headers,
             'body' => $body ?? '',
             'timeout' => $this->timeoutSeconds,
             'max_redirects' => 0,
-        ]);
+        ];
+
+        // The mark keeps the pin behind an outbound proxy, which would look
+        // the name up again. A local test server is neither checked nor pinned.
+        return $this->httpClient->request($method, $url, $insecureLocal ? $request : EgressCall::pinned($request));
     }
 
     /**

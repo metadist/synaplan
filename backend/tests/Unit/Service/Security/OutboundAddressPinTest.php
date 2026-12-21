@@ -4,10 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Security;
 
+use App\AI\Catalog\ProviderCatalog;
 use App\Entity\Message;
 use App\Service\Dav\DavException;
 use App\Service\Dav\DavTarget;
 use App\Service\Dav\WebDavClient;
+use App\Service\Egress\EgressCall;
+use App\Service\Egress\EgressConfig;
+use App\Service\Egress\EgressHttpClient;
+use App\Service\Egress\EgressMetrics;
+use App\Service\Egress\EgressMode;
+use App\Service\Egress\EgressPolicy;
+use App\Service\Egress\EgressTypedUrlGuard;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\Runner\OutboundWebhookRunner;
 use App\Service\Multitask\Plan\Capability;
@@ -21,6 +29,7 @@ use App\Service\Tool\Custom\OpenApiImporter;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 
@@ -38,6 +47,12 @@ final class OutboundAddressPinTest extends TestCase
 
     /** @var list<array<string, mixed>> */
     private array $sent = [];
+
+    protected function tearDown(): void
+    {
+        putenv('EGRESS_PROXY');
+        EgressConfig::setModeOverride(null);
+    }
 
     public function testThePinningClientConnectsToTheCheckedAddress(): void
     {
@@ -132,6 +147,98 @@ final class OutboundAddressPinTest extends TestCase
         } catch (DavException) {
             self::assertSame([], $this->sent);
         }
+    }
+
+    public function testBehindAProxyThePinningClientTellsTheProxyTheCheckedAddress(): void
+    {
+        // The chain the MCP services get: the pin, the client that checks
+        // every connection, the egress client, the transport.
+        $client = new PinnedPublicHttpClient(
+            new NoPrivateNetworkHttpClient($this->behindProxy($this->http())),
+            new SsrfGuard($this->steadyResolver()),
+        );
+
+        $client->request('POST', 'https://'.self::HOST.'/mcp', ['max_redirects' => 0])->getStatusCode();
+
+        $this->assertProxyDialsTheCheckedAddress();
+    }
+
+    public function testBehindAProxyTheOpenApiImportTellsTheProxyTheCheckedAddress(): void
+    {
+        $importer = new OpenApiImporter($this->behindProxy($this->http('{"openapi":"3.0.3","paths":{}}')), new SsrfGuard($this->steadyResolver()));
+
+        try {
+            $importer->previewFromUrl('https://'.self::HOST.'/openapi.json');
+        } catch (InvalidToolTemplateException) {
+            // An empty description is refused after the fetch; the fetch is what counts here.
+        }
+
+        $this->assertProxyDialsTheCheckedAddress();
+    }
+
+    public function testBehindAProxyTheOutboundWebhookTellsTheProxyTheCheckedAddress(): void
+    {
+        $runner = new OutboundWebhookRunner($this->behindProxy($this->http()), new SsrfGuard($this->steadyResolver()), new StepInputResolver(), new NullLogger());
+
+        self::assertTrue($runner->run($this->webhookNode(), $this->context())->isSuccessful());
+
+        $this->assertProxyDialsTheCheckedAddress();
+    }
+
+    public function testBehindAProxyWebDavTellsTheProxyTheCheckedAddress(): void
+    {
+        $client = new WebDavClient($this->behindProxy($this->http()), new SsrfGuard($this->steadyResolver()));
+
+        $client->exists(new DavTarget('https://'.self::HOST.'/dav/', 'ada', 'not-a-real-password'), '');
+
+        $this->assertProxyDialsTheCheckedAddress();
+    }
+
+    public function testALocalWebDavTestServerIsNeitherPinnedNorMarked(): void
+    {
+        $client = new WebDavClient($this->behindProxy($this->http()), new SsrfGuard($this->steadyResolver()), true, 'dev');
+
+        $client->exists(new DavTarget('http://'.self::HOST.'/dav/', 'ada', 'not-a-real-password'), '');
+
+        self::assertCount(1, $this->sent);
+        self::assertArrayNotHasKey('resolve', array_filter($this->sent[0], static fn (mixed $value): bool => [] !== $value));
+        self::assertArrayNotHasKey(\CURLOPT_CONNECT_TO, $this->sent[0]['extra']['curl'] ?? []);
+    }
+
+    private function assertProxyDialsTheCheckedAddress(): void
+    {
+        self::assertCount(1, $this->sent);
+        self::assertSame(
+            [self::HOST.':443:'.self::PUBLIC_ADDRESS.':443'],
+            $this->sent[0]['extra']['curl'][\CURLOPT_CONNECT_TO] ?? null,
+            'The proxy is told the checked address, not the name.',
+        );
+        self::assertArrayNotHasKey(EgressCall::PINNED, $this->sent[0]['extra'] ?? [], 'The marker stays inside the egress client.');
+    }
+
+    /**
+     * The egress client as an installation with an outbound proxy runs it:
+     * mode `off`, `EGRESS_PROXY` set. A proxy resolves a host name itself,
+     * so only a request marked as pinned keeps its checked address.
+     */
+    private function behindProxy(MockHttpClient $transport): EgressHttpClient
+    {
+        putenv('EGRESS_PROXY=http://127.0.0.1:9');
+        EgressConfig::setModeOverride(EgressMode::Off);
+        $config = new EgressConfig();
+        $guard = new class implements EgressTypedUrlGuard {
+            public function allows(string $url): bool
+            {
+                return true;
+            }
+
+            public function pins(string $host): array
+            {
+                return [];
+            }
+        };
+
+        return new EgressHttpClient($transport, new EgressPolicy($config, $guard, ProviderCatalog::builtIn()), $config, $guard, new EgressMetrics());
     }
 
     private function http(string $body = '{}'): MockHttpClient
