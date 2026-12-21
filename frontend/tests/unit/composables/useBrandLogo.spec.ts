@@ -63,4 +63,17 @@ describe('useBrandLogo', () => {
     expect(logoSrc.value).toBe('https://brand.test/logo.svg')
     expect(iconSrc.value).toBe('https://brand.test/icon.svg')
   })
+
+  it('names a custom mark only once the hoster set one, per theme', () => {
+    expect(useBrandLogo(isDark).customIconSrc.value).toBeNull()
+
+    branding.logoDarkUrl = 'https://brand.test/logo-dark.svg'
+    const { customIconSrc } = useBrandLogo(isDark)
+    expect(customIconSrc.value).toBeNull()
+    isDark.value = true
+    expect(customIconSrc.value).toBe('https://brand.test/logo-dark.svg')
+
+    branding.iconUrl = 'https://brand.test/icon.svg'
+    expect(useBrandLogo(isDark).customIconSrc.value).toBe('https://brand.test/icon.svg')
+  })
 })

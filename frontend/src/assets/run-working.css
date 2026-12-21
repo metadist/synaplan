@@ -1,0 +1,728 @@
+/*
+ * The bird at work (RunWorking.vue): the brand bird perches on the left of a
+ * 180 x 60 strip and acts out what the run does; the task itself plays out to
+ * its right; a track below fills with the plan. Only transform and opacity
+ * move, on the compositor. Every motion stops under prefers-reduced-motion.
+ */
+.rw-strip {
+  --rw-ink: var(--txt-secondary);
+  --rw-accent: var(--brand);
+  --rw-shine: var(--brand-light);
+  --rw-paper: var(--bg-card);
+  position: relative;
+  width: 180px;
+  height: 60px;
+  flex-shrink: 0;
+}
+.dark .rw-strip {
+  --rw-accent: var(--brand-light);
+  --rw-shine: var(--txt-primary);
+}
+
+/* The bird: its mood moves the outer box, the shine runs over the mark. */
+.rw-bird {
+  position: absolute;
+  left: 5px;
+  bottom: 6px;
+  width: 40px;
+  height: 48px;
+  transform-origin: 50% 100%;
+}
+.rw-mark {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    105deg,
+    var(--rw-accent) 38%,
+    var(--rw-shine) 50%,
+    var(--rw-accent) 62%
+  );
+  background-size: 300% 100%;
+  -webkit-mask: var(--rw-mask) center / contain no-repeat;
+  mask: var(--rw-mask) center / contain no-repeat;
+  animation: rw-shine 2.8s linear infinite;
+}
+.rw-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+[data-scene='think'] .rw-bird {
+  animation: rw-ponder 3.2s ease-in-out infinite;
+}
+[data-scene='search'] .rw-bird {
+  animation: rw-scan 2.4s ease-in-out infinite;
+}
+[data-scene='read'] .rw-bird {
+  animation: rw-nod 2.4s ease-in-out infinite;
+}
+[data-scene='make'] .rw-bird,
+[data-scene='code'] .rw-bird {
+  animation: rw-peck 1.4s ease-in-out infinite;
+}
+[data-scene='media'] .rw-bird,
+[data-scene='send'] .rw-bird {
+  animation: rw-hop 1.6s ease-in-out infinite;
+}
+[data-scene='tool'] .rw-bird {
+  animation: rw-peck 0.9s ease-in-out infinite;
+}
+
+/* The task, to the right of the bird. */
+.rw-scene {
+  position: absolute;
+  left: 52px;
+  top: 2px;
+  width: 96px;
+  height: 48px;
+  color: var(--rw-ink);
+  overflow: visible;
+  /* Inherited, so a shape's own stroke-width attribute still wins: a class would override it. */
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rw-ink {
+  fill: none;
+  stroke: currentColor;
+}
+.rw-faint {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  opacity: 0.35;
+}
+.rw-accent {
+  fill: var(--rw-accent);
+}
+.rw-accent-ink {
+  fill: none;
+  stroke: var(--rw-accent);
+}
+.rw-paper {
+  fill: var(--rw-paper);
+}
+
+/* think: thoughts rise into a cloud that keeps three dots going. */
+.rw-cloud {
+  animation: rw-float 3s ease-in-out infinite alternate;
+}
+.rw-dot {
+  animation: rw-bounce 1.2s ease-in-out infinite;
+}
+.rw-dot:nth-of-type(2),
+.rw-puff:nth-of-type(2) {
+  animation-delay: 0.2s;
+}
+.rw-dot:nth-of-type(3) {
+  animation-delay: 0.4s;
+}
+.rw-puff {
+  animation: rw-blink 1.2s ease-in-out infinite;
+}
+
+/* search: a lens sweeps the results and pings where it stops. */
+.rw-lens {
+  transform: translate(32px, 25px);
+  animation: rw-lens 3.2s ease-in-out infinite;
+}
+.rw-ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rw-ping 0.8s ease-out infinite;
+}
+
+/* read: an open book turns its pages. */
+.rw-page-turn {
+  transform-origin: 48px 0;
+  animation: rw-turn 2.4s ease-in-out infinite;
+}
+
+/* make: the lines write themselves, a pencil follows, a check lands. */
+.rw-write {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: rw-write 4s linear infinite;
+}
+.rw-write:nth-of-type(2) {
+  animation-name: rw-write-2;
+}
+.rw-write:nth-of-type(3) {
+  animation-name: rw-write-3;
+}
+.rw-write:nth-of-type(4) {
+  animation-name: rw-write-4;
+}
+.rw-pencil {
+  transform: translate(52px, 33px);
+  animation: rw-pencil 4s linear infinite;
+}
+.rw-check {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rw-check 4s ease-out infinite;
+}
+.rw-check-mark {
+  fill: none;
+  stroke: var(--on-brand);
+}
+
+/* media: a picture develops while sparks go off around it. */
+.rw-develop {
+  opacity: 0.3;
+  animation: rw-develop 2.4s ease-in-out infinite alternate;
+}
+.rw-sun {
+  animation: rw-rise 2.4s ease-in-out infinite alternate;
+}
+.rw-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rw-spark 1.8s ease-in-out infinite;
+}
+.rw-spark:nth-of-type(2) {
+  animation-delay: 0.6s;
+}
+.rw-spark:nth-of-type(3) {
+  animation-delay: 1.2s;
+}
+
+/* send: a paper plane takes off along a dashed trail. */
+.rw-trail {
+  stroke-dasharray: 2 4;
+  animation: rw-dash 0.8s linear infinite;
+}
+.rw-plane {
+  transform: translate(48px, 22px) rotate(-20deg);
+  animation: rw-fly 2.2s ease-in-out infinite;
+}
+
+/* code: lines get typed behind a blinking cursor. */
+.rw-type {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: rw-type 3.6s steps(8, end) infinite;
+}
+.rw-type:nth-of-type(2) {
+  animation-name: rw-type-2;
+}
+.rw-type:nth-of-type(3) {
+  animation-name: rw-type-3;
+}
+.rw-cursor {
+  transform: translate(46px, 34px);
+  animation: rw-cursor 3.6s linear infinite;
+}
+.rw-caret {
+  animation: rw-caret 0.6s steps(1, end) infinite;
+}
+
+/* tool: two gears turn each other. */
+.rw-gear {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rw-spin 6s linear infinite;
+}
+.rw-gear-small {
+  animation-duration: 4s;
+  animation-direction: reverse;
+}
+
+/* The track: the plan's share done, or a glide while nothing counts it. */
+.rw-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--usage-track);
+  overflow: hidden;
+}
+.rw-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--rw-accent);
+  transition: width 0.6s ease;
+}
+.rw-glide {
+  width: 34%;
+  animation: rw-glide 1.8s ease-in-out infinite;
+}
+.rw-clock {
+  position: absolute;
+  right: 0;
+  bottom: 9px;
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Stop was asked for: the bird holds still until the run ends. */
+.rw-strip[data-stopping] .rw-bird,
+.rw-strip[data-stopping] .rw-scene,
+.rw-strip[data-stopping] .rw-scene *,
+.rw-strip[data-stopping] .rw-mark {
+  animation-play-state: paused;
+}
+.rw-strip[data-stopping] {
+  opacity: 0.55;
+}
+
+/* Coming and going: the strip rises in; at the end the bird takes off over the steps above. */
+.run-working-enter-active {
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+}
+.run-working-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+.run-working-leave-active {
+  transition:
+    height 0.35s ease 0.35s,
+    opacity 0.25s ease 0.4s;
+}
+.run-working-leave-to {
+  height: 0;
+  opacity: 0;
+}
+.run-working-leave-active .rw-bird {
+  animation: rw-takeoff 0.6s ease-in forwards;
+}
+.run-working-leave-active .rw-scene,
+.run-working-leave-active .rw-clock,
+.run-working-leave-active .rw-track {
+  transition: opacity 0.2s ease;
+  opacity: 0;
+}
+
+@keyframes rw-shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+@keyframes rw-ponder {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  35% {
+    transform: rotate(-7deg);
+  }
+  70% {
+    transform: translateY(-1px) rotate(3deg);
+  }
+}
+@keyframes rw-scan {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  15%,
+  35% {
+    transform: rotate(-8deg);
+  }
+  50%,
+  70% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes rw-nod {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes rw-peck {
+  0%,
+  45%,
+  100% {
+    transform: rotate(0);
+  }
+  12% {
+    transform: rotate(13deg);
+  }
+  24% {
+    transform: rotate(1deg);
+  }
+  34% {
+    transform: rotate(10deg);
+  }
+}
+@keyframes rw-hop {
+  0%,
+  62%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  10% {
+    transform: translateY(0) scale(1.08, 0.9);
+  }
+  30% {
+    transform: translateY(-7px) scale(0.95, 1.06);
+  }
+  50% {
+    transform: translateY(0) scale(1.06, 0.93);
+  }
+}
+@keyframes rw-takeoff {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+  25% {
+    transform: translateY(1px) scale(1.08, 0.9);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(70px, -56px) rotate(-18deg) scale(0.55);
+    opacity: 0;
+  }
+}
+@keyframes rw-float {
+  to {
+    transform: translateY(-1.5px);
+  }
+}
+@keyframes rw-bounce {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+@keyframes rw-blink {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes rw-lens {
+  0%,
+  100% {
+    transform: translate(20px, 13px);
+  }
+  12%,
+  25% {
+    transform: translate(60px, 25px);
+  }
+  37%,
+  50% {
+    transform: translate(32px, 36px);
+  }
+  62%,
+  75% {
+    transform: translate(70px, 13px);
+  }
+  87% {
+    transform: translate(20px, 13px);
+  }
+}
+@keyframes rw-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+@keyframes rw-turn {
+  0%,
+  12% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  60% {
+    transform: scaleX(-1);
+    opacity: 1;
+  }
+  80%,
+  100% {
+    transform: scaleX(-1);
+    opacity: 0;
+  }
+}
+@keyframes rw-write {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  15%,
+  88% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes rw-write-2 {
+  0%,
+  15% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  30%,
+  88% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes rw-write-3 {
+  0%,
+  30% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  45%,
+  88% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes rw-write-4 {
+  0%,
+  45% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  58%,
+  88% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes rw-pencil {
+  0% {
+    transform: translate(36px, 20px);
+    opacity: 1;
+  }
+  15% {
+    transform: translate(60px, 20px);
+  }
+  16% {
+    transform: translate(36px, 26px);
+  }
+  30% {
+    transform: translate(60px, 26px);
+  }
+  31% {
+    transform: translate(36px, 32px);
+  }
+  45% {
+    transform: translate(57px, 32px);
+  }
+  46% {
+    transform: translate(36px, 38px);
+  }
+  58% {
+    transform: translate(49px, 38px);
+    opacity: 1;
+  }
+  66%,
+  100% {
+    transform: translate(52px, 33px);
+    opacity: 0;
+  }
+}
+@keyframes rw-check {
+  0%,
+  60% {
+    transform: scale(0);
+    opacity: 0;
+  }
+  68% {
+    transform: scale(1.2);
+    opacity: 1;
+  }
+  74%,
+  88% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+@keyframes rw-develop {
+  from {
+    opacity: 0.12;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+@keyframes rw-rise {
+  from {
+    transform: translateY(5px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes rw-spark {
+  0%,
+  100% {
+    transform: scale(0) rotate(0);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1) rotate(45deg);
+    opacity: 1;
+  }
+}
+@keyframes rw-dash {
+  to {
+    stroke-dashoffset: -6;
+  }
+}
+@keyframes rw-fly {
+  0% {
+    transform: translate(6px, 38px) rotate(-4deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  40% {
+    transform: translate(34px, 33px) rotate(-14deg);
+  }
+  70% {
+    transform: translate(62px, 20px) rotate(-26deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(90px, 4px) rotate(-30deg);
+    opacity: 0;
+  }
+}
+@keyframes rw-type {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  25%,
+  88% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes rw-type-2 {
+  0%,
+  25% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  50%,
+  88% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes rw-type-3 {
+  0%,
+  50% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  75%,
+  88% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes rw-cursor {
+  0%,
+  25% {
+    transform: translate(62px, 19px);
+  }
+  25.1%,
+  50% {
+    transform: translate(54px, 27px);
+  }
+  50.1%,
+  100% {
+    transform: translate(46px, 34px);
+  }
+}
+@keyframes rw-caret {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes rw-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes rw-glide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rw-strip,
+  .rw-strip * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .rw-write,
+  .rw-type {
+    stroke-dashoffset: 0;
+  }
+  .rw-check,
+  .rw-spark {
+    transform: scale(1);
+  }
+  .rw-glide {
+    transform: translateX(100%);
+  }
+}

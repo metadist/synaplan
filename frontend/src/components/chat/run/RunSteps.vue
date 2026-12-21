@@ -20,11 +20,6 @@
         class="w-4 h-4 flex-shrink-0 text-[var(--status-warning-text)] dark:text-[var(--status-warning)]"
         aria-hidden="true"
       />
-      <span
-        v-else-if="live"
-        class="w-1.5 h-1.5 rounded-full bg-[var(--brand)] animate-pulse flex-shrink-0"
-        aria-hidden="true"
-      />
       <span class="truncate" data-testid="text-run-summary">{{ headline }}</span>
       <ChevronDownIcon
         v-if="rows.length > 0"
@@ -45,6 +40,10 @@
       </li>
     </ol>
 
+    <Transition name="run-working">
+      <RunWorking v-if="live && !waiting" :card="card" class="mt-1" />
+    </Transition>
+
     <RunQuestions v-if="card.questions" :run="card" />
   </div>
 </template>
@@ -59,6 +58,7 @@ import { useChatRunsStore } from '@/stores/chatRuns'
 import RunQuestions from './RunQuestions.vue'
 import RunStepRow from './RunStepRow.vue'
 import RunToolGroup from './RunToolGroup.vue'
+import RunWorking from './RunWorking.vue'
 import { CHEVRON, TOGGLE, useTook } from './runStepText'
 
 /**
@@ -67,6 +67,8 @@ import { CHEVRON, TOGGLE, useTook } from './runStepText'
  * list is open and grows. Once it has ended one grey line stays ("Worked
  * 1 min 6 s"); opening it shows the steps again, for as long as the chat
  * exists.
+ *
+ * While the run works, the bird at work sits below the list (RunWorking).
  *
  * The chat stream feeds the list for the first minutes. After that, and
  * after a reload, the run is read by its id until it ends.
