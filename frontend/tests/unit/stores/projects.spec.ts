@@ -139,6 +139,39 @@ describe('projects store', () => {
     expect(useProjectBoardSwitch().on).toBe(true)
   })
 
+  it('a plan change asks again after a first call that failed', async () => {
+    const auth = useAuthStore()
+    auth.user = { id: 7, email: 'person@example.com', level: 'NEW' }
+    api.list.mockRejectedValueOnce(new ApiError(500, 'boom'))
+    const store = useProjectsStore()
+    await store.loadOnce()
+    expect(store.loaded).toBe(false)
+
+    api.list.mockResolvedValueOnce({ projects: [], board: false })
+    auth.user = { ...auth.user, level: 'CORE' }
+    await vi.waitFor(() => expect(store.loaded).toBe(true))
+    expect(api.list).toHaveBeenCalledTimes(2)
+    expect(store.available).toBe(true)
+  })
+
+  it('takes the board from the newest call only: a late answer of the plan before changes nothing', async () => {
+    let answerOfThePlanBefore: (value: { projects: never[]; board: boolean }) => void = () => {}
+    api.list.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerOfThePlanBefore = resolve
+      })
+    )
+    api.list.mockResolvedValueOnce({ projects: [], board: false })
+    const store = useProjectsStore()
+    const first = store.load()
+    await store.load()
+    expect(useProjectBoardSwitch().on).toBe(false)
+
+    answerOfThePlanBefore({ projects: [], board: true })
+    await first
+    expect(useProjectBoardSwitch().on).toBe(false)
+  })
+
   it('leaves another account to the reset: a new sign-in asks once, through loadOnce', async () => {
     const auth = useAuthStore()
     auth.user = { id: 7, email: 'person@example.com', level: 'CORE' }

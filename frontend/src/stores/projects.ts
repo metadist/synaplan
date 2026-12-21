@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, watch, type Ref } from 'vue'
+import { ref, watch } from 'vue'
 import {
   projectsApi,
   type DeleteChatsMode,
@@ -18,28 +18,18 @@ const newestFirst = (list: ProjectItem[]): ProjectItem[] =>
       Number(b.pinned) - Number(a.pinned) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
   )
 
-/** The list as the server has it; it also says whether the board is on for this person. */
-async function readList(): Promise<ProjectItem[]> {
-  const answer = await projectsApi.list()
-  useProjectBoardSwitch().on = answer.board
-  return newestFirst(answer.projects)
-}
-
 /**
  * Asks for the list again when the signed-in account changes its level. A
  * purchase or a restore in the app keeps the account and changes its level,
  * and with it whether the account has projects and the board: what the list
- * answered for the level before no longer holds. Another account is not
+ * answered for the level before no longer holds, and neither does a call
+ * that failed. A store nobody asked stays unasked. Another account is not
  * this watcher's business: signing in or out resets the store.
  */
-function onPlanChange(
-  loaded: Ref<boolean>,
-  loading: Ref<boolean>,
-  load: () => Promise<void>
-): void {
+function onPlanChange(askedBefore: () => boolean, load: () => Promise<void>): void {
   const auth = useAuthStore()
   watch([() => auth.user?.id ?? null, () => auth.user?.level ?? null], ([id], [idBefore]) => {
-    if (id !== null && id === idBefore && (loaded.value || loading.value)) void load()
+    if (id !== null && id === idBefore && askedBefore()) void load()
   })
 }
 
@@ -82,11 +72,13 @@ export const useProjectsStore = defineStore('projects', () => {
     loading.value = true
     loadFailed.value = false
     try {
-      const list = await readList()
-      const byProject = await chats.loadAll(list.map((p) => p.id))
+      const answer = await projectsApi.list()
+      const byProject = await chats.loadAll(answer.projects.map((p) => p.id))
       if (seq !== loadSeq) return
-      projects.value = list
+      projects.value = newestFirst(answer.projects)
       chats.replaceAll(byProject)
+      // Only the newest call says whether the board is on for this person.
+      useProjectBoardSwitch().on = answer.board
       available.value = true
     } catch (error) {
       if (seq !== loadSeq) return
@@ -128,7 +120,7 @@ export const useProjectsStore = defineStore('projects', () => {
     chats.forget(projectId)
   }
 
-  onPlanChange(loaded, loading, load)
+  onPlanChange(() => loaded.value || loading.value || loadFailed.value, load)
 
   function reset(): void {
     loadSeq++
