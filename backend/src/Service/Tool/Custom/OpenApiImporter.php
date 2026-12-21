@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Tool\Custom;
 
+use App\Service\Security\BlockedAddressException;
 use App\Service\Security\SsrfGuard;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
@@ -30,7 +31,7 @@ final readonly class OpenApiImporter
             throw new InvalidToolTemplateException('This URL is not allowed');
         }
         try {
-            $response = $this->httpClient->request('GET', $url, [
+            $response = $this->httpClient->request('GET', $url, $this->ssrfGuard->pinnedResolveOption($url) + [
                 'max_redirects' => 0,
                 'timeout' => 15,
                 'max_duration' => 20,
@@ -50,6 +51,8 @@ final readonly class OpenApiImporter
                     throw new InvalidToolTemplateException('The description is too large');
                 }
             }
+        } catch (BlockedAddressException $e) {
+            throw new InvalidToolTemplateException('This URL is not allowed', 0, $e);
         } catch (HttpClientExceptionInterface $e) {
             throw new InvalidToolTemplateException('The description could not be fetched: '.$e->getMessage(), 0, $e);
         }

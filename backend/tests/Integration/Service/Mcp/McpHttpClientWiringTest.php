@@ -11,12 +11,13 @@ use App\Service\Mcp\McpOAuthDiscovery;
 use App\Service\Mcp\McpOAuthRegistration;
 use App\Service\Mcp\McpOAuthTokenProvider;
 use App\Service\OAuth\OAuthClient;
+use App\Service\Security\PinnedPublicHttpClient;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
 
 /**
- * Every outbound MCP request checks the resolved address when it connects,
- * not only when the address was saved, and goes through the egress filter
+ * Every outbound MCP request connects to the address that was checked,
+ * checks the address again when it connects, and goes through the egress filter
  * like every other outbound request.
  */
 final class McpHttpClientWiringTest extends KernelTestCase
@@ -26,20 +27,20 @@ final class McpHttpClientWiringTest extends KernelTestCase
         $container = static::getContainer();
 
         foreach ([McpClient::class, McpOAuthDiscovery::class, McpOAuthRegistration::class] as $id) {
-            self::assertInstanceOf(NoPrivateNetworkHttpClient::class, $this->property($container->get($id), 'httpClient'), $id);
+            $this->assertPinnedGuard($this->property($container->get($id), 'httpClient'), $id);
         }
 
         foreach ([McpOAuthConsentService::class, McpOAuthTokenProvider::class] as $id) {
             $oauth = $this->property($container->get($id), 'oauth');
             self::assertInstanceOf(OAuthClient::class, $oauth, $id);
-            self::assertInstanceOf(NoPrivateNetworkHttpClient::class, $this->property($oauth, 'httpClient'), $id);
+            $this->assertPinnedGuard($this->property($oauth, 'httpClient'), $id);
         }
     }
 
     public function testTheGuardWrapsTheEgressFilter(): void
     {
         $client = $this->property(static::getContainer()->get(McpClient::class), 'httpClient');
-        self::assertInstanceOf(NoPrivateNetworkHttpClient::class, $client);
+        $this->assertPinnedGuard($client, McpClient::class);
 
         $chain = [];
         for ($depth = 0; \is_object($client) && $depth < 6; ++$depth) {
@@ -51,6 +52,16 @@ final class McpHttpClientWiringTest extends KernelTestCase
         }
 
         self::fail('MCP requests skip the egress filter: '.implode(' > ', $chain));
+    }
+
+    /**
+     * The client pins the address the guard checked, and behind the pin the
+     * address of every connection is checked again.
+     */
+    private function assertPinnedGuard(mixed $client, string $id): void
+    {
+        self::assertInstanceOf(PinnedPublicHttpClient::class, $client, $id);
+        self::assertInstanceOf(NoPrivateNetworkHttpClient::class, $this->property($client, 'inner'), $id);
     }
 
     /** The client a decorator hands its requests to, or null at the transport. */
