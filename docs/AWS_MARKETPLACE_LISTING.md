@@ -250,6 +250,34 @@ something in the image, and the same image fails again; an hourly retry would
 only repeat a rejection somebody has already read. Build a new AMI, or dispatch
 the workflow once the reason is gone.
 
+**Reading a rejection.** The run that reports a failed change set prints its
+`ErrorDetailList`. For a finding in the image the code is `SCAN_ERROR` and the
+message is a link to a short JSON report that names the finding and the exact
+file:
+
+```bash
+aws marketplace-catalog describe-change-set --catalog AWSMarketplace \
+  --region us-east-1 --change-set-id <id> \
+  --query 'ChangeSet[].ErrorDetailList' --output json
+```
+
+A path under `/var/lib/docker/overlay2/<layer>/diff/` is a file inside one of
+the pre-pulled container images, and the rest of the path is its place in that
+image. AWS scans every layer, so deleting the file in a later build step does
+not clear the finding: it has to stay out of the build.
+
+That is how 6.2.0 to 6.4.0 were rejected. The backend image shipped
+`backend/tests/`, and the scan reported a mail fixture with an executable
+attached as malware. The root `.dockerignore` now keeps test code and test data
+out of the image, and `tests/image-ships-no-test-code.test.mjs` holds it there.
+
+The scan does not end at publication. AWS scans published versions again and
+writes to the seller account when a version has an open finding; the findings
+themselves are shown only in the Marketplace Management Portal, under **Server
+Products** → **Review products** → **Versions**. An image is as old as its
+build, so the answer to a finding in an old version is a current release on the
+listing and the old version restricted.
+
 `SmokeTested` is the tag [`aws-ami.yml`](../.github/workflows/aws-ami.yml) writes
 onto the x86_64 image once it booted and served. It is required, not preferred:
 the AMI build may be dispatched from any branch, so a deployment fix can be
