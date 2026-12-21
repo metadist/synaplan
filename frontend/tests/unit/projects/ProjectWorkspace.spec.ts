@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { ref } from 'vue'
+import { defineComponent, ref } from 'vue'
 import ProjectWorkspace from '@/components/projects/ProjectWorkspace.vue'
 import { englishI18n } from './fixtures'
 
@@ -37,6 +37,13 @@ function pageWidth(width: number): void {
 
 const loadFiles = vi.fn(async () => undefined)
 
+const ChatPaneStub = defineComponent({
+  props: { projectId: { type: String, default: '' } },
+  emits: ['turn'],
+  template:
+    '<section data-testid="section-project-chat" :data-project="projectId"><slot name="actions" /></section>',
+})
+
 function mountWorkspace() {
   const files = { count: ref(14), dropWithoutFile: ref(false), upload: vi.fn(), load: loadFiles }
   return mount(ProjectWorkspace, {
@@ -44,12 +51,7 @@ function mountWorkspace() {
     global: {
       plugins: [englishI18n()],
       stubs: {
-        ProjectChatPane: {
-          props: ['projectId'],
-          emits: ['turn'],
-          template:
-            '<section data-testid="section-project-chat" :data-project="projectId"><slot name="actions" /></section>',
-        },
+        ProjectChatPane: ChatPaneStub,
         ProjectFilesTab: { template: '<div data-testid="stub-files" />' },
         ProjectInstructionsTab: { template: '<div data-testid="stub-ai" />' },
         ProjectDropOverlay: true,
@@ -223,7 +225,7 @@ describe('ProjectWorkspace', () => {
     const w = mountWorkspace()
     await flushPromises()
 
-    w.findComponent('[data-testid="section-project-chat"]').vm.$emit('turn')
+    w.findComponent(ChatPaneStub).vm.$emit('turn')
 
     expect(loadFiles).toHaveBeenCalledTimes(1)
   })
