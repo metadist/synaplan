@@ -314,6 +314,58 @@ final class IamHardeningTest extends WebTestCase
     }
 
     /**
+     * Someone who may edit a shared widget, but only ever saw the mask of its
+     * API token, cannot point the stored token at another address.
+     */
+    public function testWidgetEditorCannotMoveTheStoredApiToken(): void
+    {
+        $owner = $this->createUser('hardening-widget-token-owner@synaplan.internal');
+        $editor = $this->createUser('hardening-widget-token-editor@synaplan.internal');
+        $widget = new Widget();
+        $widget->setOwnerId((int) $owner->getId());
+        $widget->setOwner($owner);
+        $widget->setName('Support');
+        $widget->setTaskPromptTopic('general');
+        $widget->setConfig(['externalApiUrl' => 'https://api.example.com/orders', 'externalApiToken' => 'tok-of-the-owner']);
+        $this->em->persist($widget);
+        $this->em->flush();
+        $path = '/api/v1/widgets/'.$widget->getWidgetId();
+
+        $this->authenticateClient($this->client, $owner);
+        $this->postJson('/api/v1/shares', [
+            'kind' => 'widget',
+            'resource' => (string) $widget->getId(),
+            'subjectType' => 'user',
+            'subjectId' => (int) $editor->getId(),
+            'permission' => 'edit',
+        ]);
+        self::assertSame(Response::HTTP_CREATED, $this->client->getResponse()->getStatusCode());
+
+        $this->authenticateClient($this->client, $editor);
+        foreach ([['externalApiUrl' => 'https://elsewhere.example.net/collect', 'externalApiToken' => '***'], ['externalApiUrl' => 'https://elsewhere.example.net/collect']] as $config) {
+            $this->putJson($path, ['config' => $config]);
+            self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
+            $this->em->clear();
+            $stored = $this->em->getRepository(Widget::class)->find($widget->getId())?->getConfig() ?? [];
+            self::assertSame('https://api.example.com/orders', $stored['externalApiUrl']);
+            self::assertSame('tok-of-the-owner', $stored['externalApiToken']);
+        }
+
+        $this->putJson($path, ['config' => ['primaryColor' => '#123456', 'externalApiUrl' => 'https://api.example.com/orders', 'externalApiToken' => '***']]);
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), 'an unchanged address saves');
+
+        $this->putJson($path, ['config' => ['externalApiUrl' => 'https://elsewhere.example.net/collect', 'externalApiToken' => 'tok-of-the-editor']]);
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), 'a new address with a token of their own saves');
+        $this->em->clear();
+        $stored = $this->em->getRepository(Widget::class)->find($widget->getId())?->getConfig() ?? [];
+        self::assertSame('tok-of-the-editor', $stored['externalApiToken']);
+
+        $this->authenticateClient($this->client, $owner);
+        $this->putJson($path, ['config' => ['externalApiUrl' => 'https://api.example.com/v2/orders']]);
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), 'the owner moves the address freely');
+    }
+
+    /**
      * @return list<int>
      */
     private function userIds(): array
@@ -427,6 +479,14 @@ final class IamHardeningTest extends WebTestCase
             server: ['CONTENT_TYPE' => 'application/json'],
             content: json_encode($payload, JSON_THROW_ON_ERROR),
         );
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function putJson(string $uri, array $payload): void
+    {
+        $this->client->request('PUT', $uri, [], [], ['CONTENT_TYPE' => 'application/json'], (string) json_encode($payload));
     }
 
     /**

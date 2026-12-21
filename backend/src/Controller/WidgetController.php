@@ -22,6 +22,7 @@ use App\Service\Iam\ResourceKind\WidgetKind;
 use App\Service\Memory\UserMemoryService;
 use App\Service\Notification\SlackNotificationService;
 use App\Service\Research\UrlContentService;
+use App\Service\Widget\WidgetEditorConfig;
 use App\Service\Widget\WidgetService;
 use App\Service\Widget\WidgetSessionService;
 use App\Service\Widget\WidgetSetupService;
@@ -402,9 +403,9 @@ class WidgetController extends AbstractController
             }
 
             if (isset($data['config']) && is_array($data['config'])) {
-                // An editor only ever saw the masked credentials; a round-trip
-                // of the mask must not overwrite the owner's real values.
-                $this->widgetService->updateWidget($widget, self::withoutSecretMasks($data['config']));
+                // An editor only ever saw the masked credentials: a mask never
+                // overwrites the owner's value, and the token keeps its address.
+                $this->widgetService->updateWidget($widget, WidgetEditorConfig::accept($data['config'], $widget->getConfig(), $widget->getOwnerId() === $user->getId()));
             }
 
             if (isset($data['status']) && in_array($data['status'], ['active', 'inactive'])) {
@@ -1507,38 +1508,18 @@ class WidgetController extends AbstractController
     }
 
     /**
-     * Config keys that are credentials. They are the owner's alone; a sharee
-     * sees that the integration is configured, never the secret itself.
-     */
-    private const SECRET_CONFIG_KEYS = ['slackWebhookUrl', 'externalApiToken'];
-    private const SECRET_MASK = '***';
-
-    /**
+     * A sharee sees that an integration is configured, never the credential
+     * itself ({@see WidgetEditorConfig}).
+     *
      * @param array<string, mixed> $config
      *
      * @return array<string, mixed>
      */
     private static function withoutSecrets(array $config): array
     {
-        foreach (self::SECRET_CONFIG_KEYS as $key) {
+        foreach (WidgetEditorConfig::SECRET_KEYS as $key) {
             if (isset($config[$key]) && is_string($config[$key]) && '' !== $config[$key]) {
-                $config[$key] = self::SECRET_MASK;
-            }
-        }
-
-        return $config;
-    }
-
-    /**
-     * @param array<string, mixed> $config
-     *
-     * @return array<string, mixed>
-     */
-    private static function withoutSecretMasks(array $config): array
-    {
-        foreach (self::SECRET_CONFIG_KEYS as $key) {
-            if (self::SECRET_MASK === ($config[$key] ?? null)) {
-                unset($config[$key]);
+                $config[$key] = WidgetEditorConfig::SECRET_MASK;
             }
         }
 
