@@ -1503,7 +1503,9 @@
       "chats": "Chats",
       "files": "Files",
       "ai": "AI",
-      "chat": "Chat"
+      "chat": "Chat",
+      "tasks": "Tasks",
+      "calendar": "Calendar"
     },
     "panes": {
       "chat": "Project chat",
@@ -1667,6 +1669,53 @@
       "yes": "Yes",
       "no": "No",
       "failed": "That did not work. Please try again."
+    },
+    "items": {
+      "loading": "Loading …",
+      "loadFailed": "The list could not be loaded.",
+      "retry": "Try again",
+      "empty": {
+        "task": "No tasks yet",
+        "date": "No dates yet"
+      },
+      "emptyHint": {
+        "task": "Say in the chat what needs doing, and it appears here.",
+        "date": "Mention an appointment in the chat, and it appears here."
+      },
+      "nothing": "Nothing in this view.",
+      "filterLabel": "Which ones to show",
+      "filter": {
+        "all": "All",
+        "open": "Open",
+        "done": "Done",
+        "upcoming": "Upcoming",
+        "past": "Past"
+      },
+      "group": {
+        "overdue": "Overdue",
+        "week": "Next 7 days",
+        "later": "Later",
+        "noDate": "No day",
+        "done": "Done",
+        "repeating": "Repeating"
+      },
+      "markDone": "“{title}” is done",
+      "remove": "Remove “{title}”",
+      "reject": "Do not add “{title}”",
+      "removed": "Removed “{title}”.",
+      "toConfirm": "To confirm",
+      "waiting": "Waiting on others",
+      "allDay": "All day",
+      "until": "until {day}",
+      "rhythm": {
+        "daily": "Every day",
+        "weekly": "Every week",
+        "monthly": "Every month",
+        "yearly": "Every year"
+      },
+      "proposedDone": "Proposed: mark as done.",
+      "proposedChange": "Proposed change: {to}.",
+      "proposedPlain": "A change is proposed."
     },
     "composer": {
       "inProject": "In project: {name}",

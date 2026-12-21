@@ -1444,7 +1444,9 @@
       "chats": "Chats",
       "files": "Archivos",
       "ai": "IA",
-      "chat": "Chat"
+      "chat": "Chat",
+      "tasks": "Tareas",
+      "calendar": "Calendario"
     },
     "panes": {
       "chat": "Chat del proyecto",
@@ -1608,6 +1610,53 @@
       "yes": "Sí",
       "no": "No",
       "failed": "No ha funcionado. Inténtalo de nuevo."
+    },
+    "items": {
+      "loading": "Cargando …",
+      "loadFailed": "No se pudo cargar la lista.",
+      "retry": "Reintentar",
+      "empty": {
+        "task": "Aún no hay tareas",
+        "date": "Aún no hay fechas"
+      },
+      "emptyHint": {
+        "task": "Di en el chat qué hay que hacer y aparecerá aquí.",
+        "date": "Menciona una cita en el chat y aparecerá aquí."
+      },
+      "nothing": "Nada en esta vista.",
+      "filterLabel": "Cuáles mostrar",
+      "filter": {
+        "all": "Todas",
+        "open": "Abiertas",
+        "done": "Hechas",
+        "upcoming": "Próximas",
+        "past": "Pasadas"
+      },
+      "group": {
+        "overdue": "Atrasadas",
+        "week": "Próximos 7 días",
+        "later": "Más adelante",
+        "noDate": "Sin día",
+        "done": "Hechas",
+        "repeating": "Periódicas"
+      },
+      "markDone": "«{title}» está hecha",
+      "remove": "Quitar «{title}»",
+      "reject": "No añadir «{title}»",
+      "removed": "«{title}» quitado.",
+      "toConfirm": "Por confirmar",
+      "waiting": "Esperando a otros",
+      "allDay": "Todo el día",
+      "until": "hasta {day}",
+      "rhythm": {
+        "daily": "Cada día",
+        "weekly": "Cada semana",
+        "monthly": "Cada mes",
+        "yearly": "Cada año"
+      },
+      "proposedDone": "Propuesta: marcar como hecha.",
+      "proposedChange": "Cambio propuesto: {to}.",
+      "proposedPlain": "Hay un cambio propuesto."
     },
     "composer": {
       "inProject": "En el proyecto: {name}",

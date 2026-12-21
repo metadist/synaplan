@@ -34,6 +34,8 @@ describe('project links', () => {
 
   it('opens the page in two panes on the tab the link asked for', () => {
     expect(openingWorkspaceTab('ai', true)).toBe('ai')
+    expect(openingWorkspaceTab('tasks', true)).toBe('tasks')
+    expect(openingWorkspaceTab('calendar', false)).toBe('calendar')
     expect(openingWorkspaceTab('files', false)).toBe('files')
   })
 

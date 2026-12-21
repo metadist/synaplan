@@ -15,6 +15,16 @@ vi.mock('@/composables/useNotification', () => ({
   useNotification: () => ({ error: vi.fn(), warning: vi.fn(), success: vi.fn() }),
 }))
 vi.mock('@/composables/useDialog', () => ({ useDialog: () => ({ confirm: vi.fn() }) }))
+vi.mock('@/composables/useProjectItems', () => ({
+  useProjectItems: () => ({
+    items: ref([]),
+    loading: ref(false),
+    failed: ref(false),
+    busy: ref(new Set()),
+    openTasks: ref(3),
+    load: vi.fn(),
+  }),
+}))
 
 const PROJECT = { id: '11111111-1111-1111-1111-111111111111', name: 'New kitchen' }
 
@@ -52,6 +62,10 @@ function mountWorkspace() {
       plugins: [englishI18n()],
       stubs: {
         ProjectChatPane: ChatPaneStub,
+        ProjectBoardTab: {
+          props: ['kind'],
+          template: '<div data-testid="stub-board" :data-kind="kind" />',
+        },
         ProjectFilesTab: { template: '<div data-testid="stub-files" />' },
         ProjectInstructionsTab: { template: '<div data-testid="stub-ai" />' },
         ProjectDropOverlay: true,
@@ -176,7 +190,13 @@ describe('ProjectWorkspace', () => {
     expect(wrapper.find('[data-testid="btn-project-toggle-tabs"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="btn-project-toggle-chat"]').exists()).toBe(false)
     const strip = wrapper.findAll('[role="tab"]').map((tab) => tab.attributes('data-testid'))
-    expect(strip).toEqual(['tab-project-chat', 'tab-project-files', 'tab-project-ai'])
+    expect(strip).toEqual([
+      'tab-project-chat',
+      'tab-project-tasks',
+      'tab-project-calendar',
+      'tab-project-files',
+      'tab-project-ai',
+    ])
     expect(wrapper.find('[data-testid="stub-files"]').exists()).toBe(false)
   })
 
@@ -219,6 +239,18 @@ describe('ProjectWorkspace', () => {
       project: { id: '22222222-2222-2222-2222-222222222222', name: 'Party' } as never,
     })
     expect(chat(wrapper).attributes('data-project')).toBe('22222222-2222-2222-2222-222222222222')
+  })
+
+  it('lists tasks and dates on tabs of their own, with the open tasks counted', async () => {
+    query = { tab: 'tasks' }
+    const w = mountWorkspace()
+    await flushPromises()
+
+    expect(w.get('[data-testid="stub-board"]').attributes('data-kind')).toBe('task')
+    expect(w.get('[data-testid="tab-project-tasks"]').text()).toContain('3')
+
+    await w.get('[data-testid="tab-project-calendar"]').trigger('click')
+    expect(w.get('[data-testid="stub-board"]').attributes('data-kind')).toBe('date')
   })
 
   it('reads the files again after a turn of the chat', async () => {

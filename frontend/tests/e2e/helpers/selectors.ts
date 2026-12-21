@@ -664,6 +664,14 @@ export const selectors = {
     chatPane: '[data-testid="section-project-chat"]',
     chatSwitch: '[data-testid="btn-project-chat-switch"]',
     chatSwitchNew: '[data-testid="btn-project-chat-new"]',
+    /** Tasks and Calendar tabs (board on): one `li` per item; `data-state` is its state */
+    tabTasks: '[data-testid="tab-project-tasks"]',
+    tabCalendar: '[data-testid="tab-project-calendar"]',
+    boardItem: '[data-testid^="item-project-board-"]',
+    boardGroup: (key: string) => `[data-testid="group-project-items-${key}"]`,
+    boardFilter: (key: string) => `[data-testid="btn-project-items-filter-${key}"]`,
+    boardItemDone: '[data-testid="input-project-item-done"]',
+    boardItemRemove: '[data-testid="btn-project-item-remove"]',
     delete: '[data-testid="btn-project-delete"]',
     /** Composer: the project picker, its options and the link to the project page */
     chatPicker: '[data-testid="btn-chat-project"]',

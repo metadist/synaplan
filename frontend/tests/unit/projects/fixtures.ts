@@ -2,6 +2,7 @@ import { createI18n } from 'vue-i18n'
 import chat from '@/i18n/locales/en/chat.json'
 import core from '@/i18n/locales/en/core.json'
 import files from '@/i18n/locales/en/files.json'
+import type { BoardItem } from '@/services/api/projectBoardApi'
 import type { ProjectSourceItem } from '@/services/api/projectsApi'
 
 export function projectFile(overrides: Partial<ProjectSourceItem> = {}): ProjectSourceItem {
@@ -25,6 +26,34 @@ export function projectFile(overrides: Partial<ProjectSourceItem> = {}): Project
     takenAt: null,
     thumbUrl: null,
     sorting: false,
+    ...overrides,
+  }
+}
+
+/** An open task of a board, without a day. */
+export function boardItem(overrides: Partial<BoardItem> = {}): BoardItem {
+  return {
+    id: '00000000-0000-4000-8000-000000000001',
+    kind: 'task',
+    state: 'open',
+    parentId: null,
+    sort: null,
+    visibility: 'project',
+    waitingSince: null,
+    title: 'Buy a rake',
+    detail: null,
+    startAt: null,
+    endAt: null,
+    dueAt: null,
+    allDay: true,
+    rrule: null,
+    contact: null,
+    amount: null,
+    estimated: false,
+    sourceKind: 'message',
+    proposedChange: null,
+    createdAt: '2026-12-01T09:00:00+00:00',
+    updatedAt: '2026-12-01T09:00:00+00:00',
     ...overrides,
   }
 }

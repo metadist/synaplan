@@ -1,0 +1,227 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { defineComponent, h, ref, type Ref } from 'vue'
+import { useProjectItems, type ProjectItems } from '@/composables/useProjectItems'
+import type { BoardItem } from '@/services/api/projectBoardApi'
+import { useProjectBoardStore } from '@/stores/projectBoard'
+import { boardItem, englishI18n } from './fixtures'
+
+const api = vi.hoisted(() => ({ items: vi.fn(), decide: vi.fn(), changes: vi.fn(), undo: vi.fn() }))
+const toast = vi.hoisted(() => ({ push: vi.fn(), error: vi.fn() }))
+
+vi.mock('@/services/api/projectBoardApi', () => ({ projectBoardApi: api }))
+vi.mock('@/composables/useNotification', () => ({ useNotification: () => toast }))
+
+const KITCHEN = '11111111-1111-1111-1111-111111111111'
+const GARDEN = '22222222-2222-2222-2222-222222222222'
+
+function mountItems(projectId: Ref<string>): ProjectItems {
+  let items!: ProjectItems
+  mount(
+    defineComponent({
+      setup() {
+        items = useProjectItems(projectId)
+        return () => h('div')
+      },
+    }),
+    { global: { plugins: [englishI18n()] } }
+  )
+  return items
+}
+
+/** The server answers a change with the item as it then is. */
+function serverApplies(): void {
+  api.decide.mockImplementation(
+    async (_project: string, id: string, to: { state?: BoardItem['state'] }) =>
+      boardItem({ id, state: to.state ?? 'open' })
+  )
+}
+
+describe('the items of a project board', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    for (const mock of [...Object.values(api), ...Object.values(toast)]) mock.mockReset()
+    api.items.mockResolvedValue([boardItem({ id: 'a' }), boardItem({ id: 'b', state: 'done' })])
+  })
+
+  it('reads the items once and counts the open tasks', async () => {
+    const items = mountItems(ref(KITCHEN))
+    expect(items.loading.value).toBe(true)
+    await flushPromises()
+
+    expect(api.items).toHaveBeenCalledExactlyOnceWith(KITCHEN)
+    expect(items.loading.value).toBe(false)
+    expect(items.items.value.map((item) => item.id)).toEqual(['a', 'b'])
+    expect(items.openTasks.value).toBe(1)
+  })
+
+  it('says so when the list cannot be read', async () => {
+    api.items.mockRejectedValue(new Error('offline'))
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+
+    expect(items.failed.value).toBe(true)
+    expect(items.loading.value).toBe(false)
+  })
+
+  it('keeps the list it has when a later read fails', async () => {
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+    api.items.mockRejectedValue(new Error('offline'))
+    await items.load()
+
+    expect(items.failed.value).toBe(false)
+    expect(items.items.value).toHaveLength(2)
+  })
+
+  it('reads again when an answer in the chat changed the board', async () => {
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+    api.items.mockResolvedValue([boardItem({ id: 'c' })])
+
+    useProjectBoardStore().revision++
+    await flushPromises()
+
+    expect(items.items.value.map((item) => item.id)).toEqual(['c'])
+  })
+
+  it('reads the other project and drops the answer of the one before', async () => {
+    const project = ref(KITCHEN)
+    let answerKitchen: (list: BoardItem[]) => void = () => undefined
+    api.items.mockImplementation(
+      (id: string) =>
+        new Promise<BoardItem[]>((resolve) => {
+          if (id === KITCHEN) answerKitchen = resolve
+          else resolve([boardItem({ id: 'garden' })])
+        })
+    )
+    const items = mountItems(project)
+
+    project.value = GARDEN
+    await flushPromises()
+    answerKitchen([boardItem({ id: 'kitchen' })])
+    await flushPromises()
+
+    expect(items.items.value.map((item) => item.id)).toEqual(['garden'])
+  })
+
+  it('ticks a task and opens it again', async () => {
+    serverApplies()
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+
+    await items.setDone(items.items.value[0], true)
+    expect(api.decide).toHaveBeenLastCalledWith(KITCHEN, 'a', { state: 'done' })
+    expect(items.openTasks.value).toBe(0)
+
+    await items.setDone(items.items.value.find((item) => item.id === 'a') as BoardItem, false)
+    expect(api.decide).toHaveBeenLastCalledWith(KITCHEN, 'a', { state: 'open' })
+    expect(items.openTasks.value).toBe(1)
+  })
+
+  it('leaves the task as it was and says so when the server refuses', async () => {
+    api.decide.mockRejectedValue(new Error('no'))
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+
+    await items.setDone(items.items.value[0], true)
+
+    expect(items.items.value[0].state).toBe('open')
+    expect(toast.error).toHaveBeenCalledOnce()
+    expect(items.busy.value.size).toBe(0)
+  })
+
+  it('reads the list again after a refused change, so an item that is gone leaves it', async () => {
+    api.decide.mockRejectedValue(new Error('gone'))
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+    api.items.mockResolvedValue([boardItem({ id: 'b', state: 'done' })])
+
+    await items.remove(items.items.value[0])
+    await flushPromises()
+
+    expect(api.items).toHaveBeenCalledTimes(2)
+    expect(items.items.value.map((item) => item.id)).toEqual(['b'])
+    expect(toast.push).not.toHaveBeenCalled()
+  })
+
+  it('does not send a second change of an item while the first one waits', async () => {
+    let answer: (item: BoardItem) => void = () => undefined
+    api.decide.mockImplementation(() => new Promise<BoardItem>((resolve) => (answer = resolve)))
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+
+    const first = items.setDone(items.items.value[0], true)
+    expect(items.busy.value.has('a')).toBe(true)
+    await items.setDone(items.items.value[0], true)
+    answer(boardItem({ id: 'a', state: 'done' }))
+    await first
+
+    expect(api.decide).toHaveBeenCalledOnce()
+    expect(items.busy.value.size).toBe(0)
+  })
+
+  it('adds a proposed item on yes and takes it off the list on no', async () => {
+    serverApplies()
+    api.items.mockResolvedValue([
+      boardItem({ id: 'yes', state: 'proposed' }),
+      boardItem({ id: 'no', state: 'proposed' }),
+    ])
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+
+    await items.answer(items.items.value[0], true)
+    await items.answer(items.items.value.find((item) => item.id === 'no') as BoardItem, false)
+
+    expect(api.decide).toHaveBeenCalledWith(KITCHEN, 'yes', { state: 'open' })
+    expect(api.decide).toHaveBeenCalledWith(KITCHEN, 'no', { state: 'dropped' })
+    expect(items.items.value.map((item) => [item.id, item.state])).toEqual([['yes', 'open']])
+    expect(toast.push).not.toHaveBeenCalled()
+  })
+
+  it('accepts or rejects a change proposed to an item', async () => {
+    serverApplies()
+    api.items.mockResolvedValue([boardItem({ id: 'a', proposedChange: { dueAt: '2026-12-22' } })])
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+
+    await items.answer(items.items.value[0], true)
+    expect(api.decide).toHaveBeenLastCalledWith(KITCHEN, 'a', { proposedChange: 'accept' })
+    await items.answer(items.items.value[0], false)
+    expect(api.decide).toHaveBeenLastCalledWith(KITCHEN, 'a', { proposedChange: 'reject' })
+  })
+
+  it('removes an item and puts it back as it was with Undo', async () => {
+    serverApplies()
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+    const finished = items.items.value[1]
+
+    await items.remove(finished)
+    expect(items.items.value.map((item) => item.id)).toEqual(['a'])
+    const shown = toast.push.mock.calls[0][0]
+    expect(shown.message).toBe('Removed “Buy a rake”.')
+
+    shown.action.onClick()
+    await flushPromises()
+
+    expect(api.decide.mock.calls.map((call) => call[2])).toEqual([
+      { state: 'dropped' },
+      { state: 'open' },
+      { state: 'done' },
+    ])
+    expect(items.items.value.find((item) => item.id === 'b')?.state).toBe('done')
+  })
+
+  it('shows no Undo when the item could not be removed', async () => {
+    api.decide.mockRejectedValue(new Error('no'))
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+
+    await items.remove(items.items.value[0])
+
+    expect(toast.push).not.toHaveBeenCalled()
+    expect(items.items.value).toHaveLength(2)
+  })
+})

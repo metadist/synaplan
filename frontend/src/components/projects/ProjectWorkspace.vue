@@ -80,6 +80,8 @@
         <TabNav v-model="tab" :tabs="tabs" :aria-label="project.name" testid="tabs-project" />
 
         <div v-show="!chatTab" class="mt-4">
+          <ProjectBoardTab v-if="tab === 'tasks'" kind="task" :board="board" />
+          <ProjectBoardTab v-else-if="tab === 'calendar'" kind="date" :board="board" />
           <ProjectFilesTab v-if="tab === 'files'" :project="project" :files="files" />
           <!-- Stays mounted so an unsaved draft survives a tab switch. -->
           <ProjectInstructionsTab v-show="tab === 'ai'" :project="project" />
@@ -90,11 +92,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { ChevronDoubleLeftIcon, ChevronDoubleRightIcon } from '@heroicons/vue/24/outline'
 import TabNav, { type TabNavItem } from '@/components/TabNav.vue'
+import ProjectBoardTab from './ProjectBoardTab.vue'
 import ProjectChatPane from './ProjectChatPane.vue'
 import ProjectDropOverlay from './ProjectDropOverlay.vue'
 import ProjectFilesTab from './ProjectFilesTab.vue'
@@ -103,6 +106,7 @@ import ProjectInstructionsTab from './ProjectInstructionsTab.vue'
 import ProjectPaneDivider from './ProjectPaneDivider.vue'
 import { usePageDrop, type PageDrop } from '@/composables/usePageDrop'
 import type { ProjectFiles } from '@/composables/useProjectFiles'
+import { useProjectItems } from '@/composables/useProjectItems'
 import {
   CHAT_WIDTH_MAX,
   CHAT_WIDTH_MIN,
@@ -129,6 +133,8 @@ const CHAT_MIN_WIDTH = 420
 const { t } = useI18n()
 const route = useRoute()
 const layout = useProjectLayout()
+/** The board's items, for the Tasks and Calendar tabs and the count on the tab. */
+const board = useProjectItems(toRef(() => props.project.id))
 
 const root = ref<HTMLElement | null>(null)
 const wide = ref(true)
@@ -162,6 +168,13 @@ const tabs = computed<TabNavItem[]>(() => [
   ...(wide.value
     ? []
     : [{ id: 'chat', label: t('projects.tabs.chat'), testid: 'tab-project-chat' }]),
+  {
+    id: 'tasks',
+    label: t('projects.tabs.tasks'),
+    testid: 'tab-project-tasks',
+    badge: board.openTasks.value,
+  },
+  { id: 'calendar', label: t('projects.tabs.calendar'), testid: 'tab-project-calendar' },
   {
     id: 'files',
     label: t('projects.tabs.files'),

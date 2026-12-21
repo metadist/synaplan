@@ -3,10 +3,10 @@ import type { RouteLocationRaw } from 'vue-router'
 export type ProjectTabId = 'chats' | 'files' | 'ai'
 
 /** The tabs of the page in two panes; `chat` exists only where it is one column. */
-export type WorkspaceTabId = 'chat' | 'files' | 'ai'
+export type WorkspaceTabId = 'chat' | 'tasks' | 'calendar' | 'files' | 'ai'
 
 const TABS: readonly ProjectTabId[] = ['chats', 'files', 'ai']
-const WORKSPACE_TABS: readonly WorkspaceTabId[] = ['files', 'ai']
+const WORKSPACE_TABS: readonly WorkspaceTabId[] = ['tasks', 'calendar', 'files', 'ai']
 
 /** The project page, opened on its Files tab. */
 export function projectFilesLink(projectId: string): RouteLocationRaw {
