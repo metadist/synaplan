@@ -161,17 +161,8 @@
             <div
               v-for="plan in plans"
               :key="plan.id"
-              class="surface-card rounded-xl p-6 @5xl:p-8 flex flex-col transition-shadow"
-              :class="[
-                plan.id === RECOMMENDED_LEVEL && !isCurrentPlan(plan.id)
-                  ? 'border-2 border-[var(--brand)] hover:shadow-xl'
-                  : '',
-                isCurrentPlan(plan.id) ? 'ring-2 ring-[var(--status-success)]' : 'hover:shadow-xl',
-                isLowerPlan(plan.id) ? 'opacity-60' : '',
-                plan.id === preselectedPlan && !isCurrentPlan(plan.id)
-                  ? 'ring-2 ring-[var(--brand)]'
-                  : '',
-              ]"
+              class="surface-card rounded-xl p-6 @5xl:p-8 flex flex-col"
+              :class="[cardOutline(plan.id), isLowerPlan(plan.id) ? 'opacity-60' : '']"
               :data-plan-id="plan.id"
               data-testid="card-plan"
             >
@@ -496,6 +487,20 @@ function getStatusText(status: string): string {
   const i18nKey = `subscription.manage.status${capitalize(camelKey)}`
 
   return te(i18nKey) ? t(i18nKey) : status
+}
+
+/**
+ * One outline per card: the current plan, then the tier picked on the paywall
+ * (`?plan=`), then the recommended one. An outline, not a ring or border, because
+ * the design-v2 `.surface-card` rule sets its own box-shadow and border.
+ */
+function cardOutline(planId: string): string {
+  if (isCurrentPlan(planId)) return 'outline outline-2 outline-[var(--status-success-text)]'
+  if (planId === preselectedPlan.value) return 'outline outline-2 outline-[var(--brand)]'
+  if (planId === RECOMMENDED_LEVEL && !isLowerPlan(planId)) {
+    return 'outline outline-1 outline-[var(--brand)]'
+  }
+  return ''
 }
 
 function capitalize(str: string): string {
