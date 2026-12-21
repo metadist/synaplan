@@ -380,21 +380,13 @@ class StripeWebhookController extends AbstractController
                 unset($recorded['payment_failed'], $recorded['payment_failed_at']);
             }
 
-            // Track cancellation at period end (user canceled but still has access until period ends)
-            $recorded['cancel_at_period_end'] = $subscription->cancel_at_period_end ?? false;
-            if ($subscription->cancel_at_period_end) {
-                $recorded['cancel_at'] = $subscription->cancel_at;
-            } else {
-                // Remove cancellation info if subscription was reactivated
-                unset($recorded['cancel_at']);
-            }
-
             return $recorded;
         });
-        if ($subscription->cancel_at_period_end) {
+        $scheduledEnd = StripeEntitlement::scheduledEnd($subscription);
+        if (null !== $scheduledEnd) {
             $this->logger->info('User subscription scheduled for cancellation', [
                 'user_id' => $user->getId(),
-                'cancel_at' => $subscription->cancel_at,
+                'cancel_at' => $scheduledEnd,
             ]);
         }
         $this->em->flush();

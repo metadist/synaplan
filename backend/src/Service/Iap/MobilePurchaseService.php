@@ -9,6 +9,7 @@ use App\Repository\UserRepository;
 use App\Service\Billing\StripeSubscriptionHold;
 use App\Service\Iam\LevelGrantService;
 use App\Service\Iam\LevelGrantSource;
+use App\Service\Iam\Partner\PartnerPaidPlan;
 use App\Service\Iap\Exception\IapConflictException;
 use App\Service\Iap\Exception\IapNotConfiguredException;
 use App\Service\Iap\Exception\IapVerificationException;
@@ -50,6 +51,7 @@ final readonly class MobilePurchaseService
         private LevelGrantService $levelGrants,
         private LockFactory $lockFactory,
         private IapPurchaseHistory $history,
+        private PartnerPaidPlan $partnerPlans,
     ) {
     }
 
@@ -82,6 +84,11 @@ final readonly class MobilePurchaseService
         if ('NEW' === $tier) {
             throw new IapVerificationException(sprintf('Unknown IAP product "%s" — refusing to grant a tier.', $entitlement->productId));
         }
+
+        // No new plan for an account whose partner pays. Asked after the
+        // verification: only the receipt says whether this is the subscription
+        // the account already holds, which keeps reporting.
+        $this->partnerPlans->refuseNewStorePlan($user, $entitlement->purchaseId);
 
         // Never unlock a PENDING purchase (Google deferred/SCA). Wait for the
         // RTDN that confirms it; do not touch the user's current level.

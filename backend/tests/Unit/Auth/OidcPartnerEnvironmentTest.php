@@ -81,6 +81,40 @@ final class OidcPartnerEnvironmentTest extends TestCase
         self::assertSame([], $this->log->getRecords());
     }
 
+    public function testAPartnerPaysForItsPeopleOnlyWhenItsEntrySaysSo(): void
+    {
+        $base = ['name' => 'ACME Cloud', 'issuer' => 'https://login.acme.example/realms/main', 'clientId' => 'synaplan'];
+        [$plain, $account, $paying] = $this->partners([
+            ['slug' => 'acme'] + $base,
+            ['slug' => 'beta-corp', 'payer' => 'account'] + $base,
+            [
+                'slug' => 'delta',
+                'payer' => 'partner',
+                'level' => 'CORE',
+                'accountUrl' => ' https://portal.delta.example/account ',
+                'levelClaim' => 'synaplan_level',
+                'accountUrlClaim' => 'synaplan_account_url',
+            ] + $base,
+        ]);
+
+        self::assertFalse($plain->plan->partnerPays);
+        self::assertFalse($account->plan->partnerPays);
+        self::assertTrue($paying->plan->partnerPays);
+        self::assertSame('CORE', $paying->plan->level);
+        self::assertSame('https://portal.delta.example/account', $paying->plan->accountUrl);
+        self::assertSame('synaplan_level', $paying->plan->levelClaim);
+        self::assertSame('synaplan_account_url', $paying->plan->accountUrlClaim);
+        self::assertFalse($this->log->hasErrorRecords());
+    }
+
+    public function testAnHttpAccountAddressIsAcceptedOnlyInDevelopmentAndTests(): void
+    {
+        $entry = ['slug' => 'acme', 'name' => 'ACME', 'issuer' => 'https://login.acme.example/realms/main', 'clientId' => 'synaplan', 'payer' => 'partner', 'level' => 'EDU', 'accountUrl' => 'http://localhost:9000/account'];
+
+        self::assertCount(1, $this->partners([$entry], 'dev'));
+        self::assertCount(0, $this->partners([$entry], 'prod'));
+    }
+
     /**
      * @return iterable<string, array{array<mixed>, string}>
      */
@@ -89,7 +123,19 @@ final class OidcPartnerEnvironmentTest extends TestCase
         $acme = ['slug' => 'acme', 'name' => 'ACME', 'issuer' => 'https://login.acme.example/realms/main', 'clientId' => 'synaplan'];
 
         yield 'not an object' => [['acme'], 'not an object'];
-        yield 'an unknown field' => [['payer' => 'partner'] + $acme, 'unknown field: payer'];
+        yield 'an unknown field' => [['billing' => 'partner'] + $acme, 'unknown field: billing'];
+        yield 'an unknown payer' => [['payer' => 'nobody'] + $acme, 'payer must be'];
+        yield 'a paying partner without a level' => [['payer' => 'partner'] + $acme, 'payer "partner" needs a level'];
+        yield 'a level nobody can buy' => [['payer' => 'partner', 'level' => 'ADMIN'] + $acme, 'payer "partner" needs a level'];
+        yield 'a level in small letters' => [['payer' => 'partner', 'level' => 'edu'] + $acme, 'payer "partner" needs a level'];
+        yield 'a level without a paying partner' => [['level' => 'EDU'] + $acme, 'level needs payer "partner"'];
+        yield 'an account address without a paying partner' => [['payer' => 'account', 'accountUrl' => 'https://portal.acme.example/'] + $acme, 'accountUrl needs payer "partner"'];
+        yield 'an http account address' => [['payer' => 'partner', 'level' => 'EDU', 'accountUrl' => 'http://portal.acme.example/'] + $acme, 'accountUrl must be an https URL'];
+        yield 'an account address that is a script' => [['payer' => 'partner', 'level' => 'EDU', 'accountUrl' => 'javascript:alert(1)'] + $acme, 'accountUrl must be an https URL'];
+        yield 'an account address with a user' => [['payer' => 'partner', 'level' => 'EDU', 'accountUrl' => 'https://user@portal.acme.example/'] + $acme, 'accountUrl must be an https URL'];
+        yield 'an empty level claim' => [['payer' => 'partner', 'level' => 'EDU', 'levelClaim' => ' '] + $acme, 'levelClaim must be a non-empty string'];
+        yield 'a level claim with a quote' => [['payer' => 'partner', 'level' => 'EDU', 'levelClaim' => 'plan"'] + $acme, 'levelClaim must be the name of a claim'];
+        yield 'an address claim that is not text' => [['payer' => 'partner', 'level' => 'EDU', 'accountUrlClaim' => true] + $acme, 'accountUrlClaim must be a non-empty string'];
         yield 'a slug in capitals' => [['slug' => 'ACME'] + $acme, 'slug must be'];
         yield 'a slug with a slash' => [['slug' => 'acme/x'] + $acme, 'slug must be'];
         yield 'a slug ending in a hyphen' => [['slug' => 'acme-'] + $acme, 'slug must be'];
@@ -99,6 +145,8 @@ final class OidcPartnerEnvironmentTest extends TestCase
         yield 'an http issuer' => [['issuer' => 'http://login.acme.example/realms/main'] + $acme, 'issuer must be an https URL'];
         yield 'an issuer with a query' => [['issuer' => 'https://login.acme.example/realms/main?x=1'] + $acme, 'issuer must be'];
         yield 'an issuer with a user' => [['issuer' => 'https://user@login.acme.example/realms/main'] + $acme, 'issuer must be'];
+        yield 'a discovery address as issuer' => [['issuer' => 'https://login.acme.example/realms/main/.well-known/openid-configuration'] + $acme, 'issuer must be the issuer itself, without /.well-known/openid-configuration'];
+        yield 'a discovery address with a slash' => [['issuer' => 'https://login.acme.example/realms/main/.well-known/openid-configuration/'] + $acme, 'issuer must be the issuer itself'];
         yield 'no client' => [['clientId' => ''] + $acme, 'clientId is required'];
         yield 'another secret variable' => [['secretEnv' => 'OIDC_CLIENT_SECRET'] + $acme, 'secretEnv must be OIDC_PARTNER_ACME_CLIENT_SECRET'];
         yield 'a flag as text' => [['enabled' => 'true'] + $acme, 'enabled must be true or false'];

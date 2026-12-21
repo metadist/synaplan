@@ -11,6 +11,7 @@ use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
+use App\Service\Multitask\Plan\TaskPlan;
 use Doctrine\Common\Collections\ArrayCollection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -32,6 +33,25 @@ final class NodeContextTest extends TestCase
         $m->method('getFiles')->willReturn(new ArrayCollection());
 
         return $m;
+    }
+
+    public function testAStepOfThePlanIsKnownOnceThePlanIs(): void
+    {
+        $context = $this->context($this->message());
+
+        self::assertNull($context->planNode('n1'));
+
+        $context->usePlan(TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'file_analysis', 'inputs' => ['files' => '$message.files']],
+                ['id' => 'n2', 'capability' => 'chat', 'depends_on' => ['n1'], 'inputs' => ['prompt' => '$message.text']],
+            ],
+        ]));
+
+        self::assertSame(['n1'], $context->planNode('n2')?->dependsOn);
+        self::assertSame(Capability::FileAnalysis, $context->planNode('n1')?->capability);
+        self::assertNull($context->planNode('n9'));
     }
 
     public function testANodeNeverGetsTheOptionToAskForAWebSearch(): void

@@ -592,7 +592,7 @@ import { useDateFormat } from '@/composables/useDateFormat'
 import * as widgetSessionsApi from '@/services/api/widgetSessionsApi'
 import { useNotification } from '@/composables/useNotification'
 import { useAuth } from '@/composables/useAuth'
-import { isPurchaseAllowed } from '@/services/api/nativeServer'
+import { canBuyPlan } from '@/composables/usePartnerPlan'
 
 const props = withDefaults(
   defineProps<{
@@ -617,7 +617,7 @@ const { error, success } = useNotification()
 const { isPro } = useAuth()
 
 // No purchase path on a custom server in the native app (store IAP only).
-const purchaseAllowed = isPurchaseAllowed()
+const purchaseAllowed = computed(() => canBuyPlan())
 
 // Existing summary found message
 const existingSummaryFound = ref(false)

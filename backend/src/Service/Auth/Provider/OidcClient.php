@@ -15,8 +15,11 @@ namespace App\Service\Auth\Provider;
  */
 final readonly class OidcClient
 {
+    /** Where a provider's discovery document lies below its issuer (OpenID Connect Discovery 1.0, section 4). */
+    public const DISCOVERY_PATH = '/.well-known/openid-configuration';
+
     /**
-     * @param string      $discoveryUrl the issuer's base address; the discovery document is read below it
+     * @param string      $discoveryUrl the issuer's base address, or its full discovery address; see {@see self::issuerBase()}
      * @param string|null $issuer       the issuer a token must carry; null takes the discovery document's
      * @param string|null $audience     the `aud` a token must carry; null checks none on the session path
      */
@@ -36,10 +39,30 @@ final readonly class OidcClient
         return $this->secret;
     }
 
+    /**
+     * The issuer's base address in a configured discovery address.
+     *
+     * `OIDC_DISCOVERY_URL` holds either the issuer
+     * (`https://idp.example/realms/main`) or the full discovery address
+     * (`https://idp.example/realms/main/.well-known/openid-configuration`).
+     * Both name the same provider, so both give the same base: without
+     * surrounding blanks, without the discovery path, without a trailing
+     * slash. An empty address stays empty.
+     */
+    public static function issuerBase(string $url): string
+    {
+        $base = rtrim(trim($url), '/');
+        if (str_ends_with($base, self::DISCOVERY_PATH)) {
+            $base = rtrim(substr($base, 0, -\strlen(self::DISCOVERY_PATH)), '/');
+        }
+
+        return $base;
+    }
+
     /** Where the provider describes itself (OpenID Connect Discovery 1.0). */
     public function discoveryEndpoint(): string
     {
-        return rtrim($this->discoveryUrl, '/').'/.well-known/openid-configuration';
+        return self::issuerBase($this->discoveryUrl).self::DISCOVERY_PATH;
     }
 
     /**

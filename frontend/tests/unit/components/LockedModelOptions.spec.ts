@@ -23,6 +23,8 @@ vi.mock('@/stores/config', () => ({
   }),
 }))
 
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isAuthenticated: true }) }))
+
 vi.mock('@/services/api/nativeServer', () => ({
   isPurchaseAllowed: () => shop.purchase,
 }))

@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
-import { isPurchaseAllowed } from '@/services/api/nativeServer'
+import { canBuyPlan } from '@/composables/usePartnerPlan'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import type { LimitCheckResult } from '@/composables/useLimitCheck'
 import { isTopLevel } from '@/utils/accountLevels'
@@ -83,7 +83,7 @@ export function usePaywallPrompt() {
   const paywallReason = ref<PaywallReason>('reminder')
 
   function canSell(): boolean {
-    return config.billing.enabled && isPurchaseAllowed()
+    return config.billing.enabled && canBuyPlan()
   }
 
   /**

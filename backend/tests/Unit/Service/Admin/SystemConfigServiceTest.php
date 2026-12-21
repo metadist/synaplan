@@ -763,8 +763,9 @@ final class SystemConfigServiceTest extends TestCase
 
             self::assertFalse($result['success'], $key.' must not be writable here');
             self::assertSame(ProviderKeyCatalog::MANAGED_BY, $result['managedBy'] ?? null);
-            self::assertStringContainsString('Providers & keys', $result['message'] ?? '');
-            self::assertStringContainsString($key, $result['message'] ?? '');
+            $message = $result['message'] ?? '';
+            self::assertStringContainsString('Providers & keys', $message);
+            self::assertStringContainsString($key, $message);
         }
     }
 
@@ -999,8 +1000,9 @@ final class SystemConfigServiceTest extends TestCase
 
         $this->assertFalse($result['success']);
         $this->assertFalse($result['requiresRestart']);
-        $this->assertStringContainsString('CONFIG_BRANDING_BRAND_NAME', $result['message'] ?? '');
-        $this->assertStringContainsString('not saved', $result['message'] ?? '');
+        $message = $result['message'] ?? '';
+        $this->assertStringContainsString('CONFIG_BRANDING_BRAND_NAME', $message);
+        $this->assertStringContainsString('not saved', $message);
     }
 
     public function testFeaturePinWinsOverConfigPinOnTheFeaturesTab(): void

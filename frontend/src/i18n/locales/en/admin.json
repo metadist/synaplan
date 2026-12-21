@@ -331,7 +331,8 @@
         "code": "a sign-up code",
         "admin": "an administrator",
         "directory": "the directory",
-        "bootstrap": "first-run setup"
+        "bootstrap": "first-run setup",
+        "partner": "a partner"
       },
       "loadFailed": "Failed to load users",
       "invalidResponse": "The server sent an unexpected response"

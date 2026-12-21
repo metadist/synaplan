@@ -12,6 +12,7 @@ use App\Repository\UserRepository;
 use App\Security\AccountAccess;
 use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Iam\DirectoryGroupSync;
+use App\Service\Iam\Partner\PartnerPaidPlan;
 use App\Service\Iam\Partner\PartnerSignInDoor;
 use App\Service\ModelConfigService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -68,6 +69,7 @@ final readonly class OidcPartnerAccounts
         private SignupPauseSwitch $signupPause,
         private LoggerInterface $logger,
         private PartnerSignInDoor $partnerDoor,
+        private PartnerPaidPlan $paidPlan,
     ) {
     }
 
@@ -139,8 +141,29 @@ final readonly class OidcPartnerAccounts
             ]);
             throw new OidcAccessDeniedException(OidcAccessDenialReason::ManagerRoleNotEnded);
         }
+        $this->applyPlan($partner, $user, $claims);
 
         return $user;
+    }
+
+    /**
+     * The level and the address of a partner that pays for its people. A
+     * failure leaves the account as it was and never refuses the sign-in:
+     * the next one applies the entry again.
+     *
+     * @param array<string, mixed> $claims
+     */
+    private function applyPlan(OidcProvider $partner, User $user, array $claims): void
+    {
+        try {
+            $this->paidPlan->signedIn($partner, $user, $claims);
+        } catch (\Throwable $e) {
+            $this->logger->error('Partner plan could not be applied; sign-in continues with the account as it was', [
+                'provider' => $partner->key,
+                'user_id' => $user->getId(),
+                'exception' => $e,
+            ]);
+        }
     }
 
     /**

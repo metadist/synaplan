@@ -199,6 +199,21 @@ framework:
             limit: '%env(int:PASSWORD_RESET_ADDRESS_LIMIT)%'
             interval: '1 hour'
             cache_pool: 'cache.rate_limiter'
+        # Wrong passwords on the sign-in form (LoginThrottle): per connection
+        # and per account address, keyed by its hash. Only failures count, and
+        # a correct password clears the address window.
+        # (LOGIN_IP_LIMIT, default 20 per 15 minutes; LOGIN_ADDRESS_LIMIT,
+        # default 10 per 15 minutes).
+        login_ip:
+            policy: 'sliding_window'
+            limit: '%env(int:LOGIN_IP_LIMIT)%'
+            interval: '15 minutes'
+            cache_pool: 'cache.rate_limiter'
+        login_address:
+            policy: 'sliding_window'
+            limit: '%env(int:LOGIN_ADDRESS_LIMIT)%'
+            interval: '15 minutes'
+            cache_pool: 'cache.rate_limiter'
         # Invitation codes without a password (CodeSignup): per client IP and
         # per address, so a valid code cannot be used to flood a mailbox.
         # (CODE_SIGNUP_IP_LIMIT, default 10 per hour; CODE_SIGNUP_ADDRESS_LIMIT,

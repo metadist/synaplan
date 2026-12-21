@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Service\Auth\Provider\OidcClient;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -60,10 +61,11 @@ class OidcController extends AbstractController
     )]
     public function discovery(): JsonResponse
     {
-        $discoveryUrl = $_ENV['OIDC_DISCOVERY_URL'] ?? null;
+        // OIDC_DISCOVERY_URL may hold the issuer or its full discovery address.
+        $issuer = OidcClient::issuerBase((string) ($_ENV['OIDC_DISCOVERY_URL'] ?? ''));
         $clientId = $_ENV['OIDC_CLIENT_ID'] ?? null;
 
-        if (!$discoveryUrl || !$clientId) {
+        if ('' === $issuer || !$clientId) {
             return $this->json([
                 'success' => false,
                 'error' => 'OIDC not configured',
@@ -74,8 +76,8 @@ class OidcController extends AbstractController
 
         return $this->json([
             'success' => true,
-            'discovery_url' => rtrim($discoveryUrl, '/').'/.well-known/openid-configuration',
-            'issuer' => $discoveryUrl,
+            'discovery_url' => $issuer.OidcClient::DISCOVERY_PATH,
+            'issuer' => $issuer,
             'client_id' => $clientId,
             'auto_redirect' => $autoRedirect,
             // Client secret is NEVER exposed!

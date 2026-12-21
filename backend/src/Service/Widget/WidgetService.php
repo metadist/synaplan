@@ -166,6 +166,27 @@ final readonly class WidgetService
     }
 
     /**
+     * Save the name and the settings an editor's form sent.
+     *
+     * The settings are checked before anything is written, so a form that is
+     * refused saves nothing, the name included.
+     *
+     * @throws \InvalidArgumentException when the settings are refused ({@see WidgetEditorConfig::accept()})
+     */
+    public function applyEditorForm(Widget $widget, mixed $name, mixed $config, bool $isOwner): void
+    {
+        $accepted = is_array($config) ? WidgetEditorConfig::accept($config, $widget->getConfig(), $isOwner) : null;
+
+        if (null !== $name) {
+            $this->updateWidgetName($widget, $name);
+        }
+
+        if (null !== $accepted) {
+            $this->updateWidget($widget, $accepted);
+        }
+    }
+
+    /**
      * Update widget name.
      */
     public function updateWidgetName(Widget $widget, string $name): void

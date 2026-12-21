@@ -17,6 +17,12 @@ describe('signupBlockedText', () => {
     )
   })
 
+  it('translates the wrong-password limit of the sign-in form', () => {
+    expect(signupBlockedText(t, 'LOGIN_RATE_LIMITED', 'Too many sign-in attempts.')).toBe(
+      't:auth.signupBlocked.loginRateLimited'
+    )
+  })
+
   it('never shows the raw busy body or transport texts', () => {
     expect(signupBlockedText(t, undefined, 'server_busy')).toBe('t:auth.signupBlocked.busy')
     expect(signupBlockedText(t, undefined, 'Network error')).toBe('t:auth.signupBlocked.network')

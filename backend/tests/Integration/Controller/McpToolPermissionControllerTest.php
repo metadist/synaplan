@@ -114,7 +114,7 @@ class McpToolPermissionControllerTest extends WebTestCase
     private function createServer(int $userId): int
     {
         $em = $this->client->getContainer()->get('doctrine')->getManager();
-        $server = (new McpServerConfig())->setUserId($userId)->setName('perm-test')->setUrl('https://perm-test.example.com/mcp');
+        $server = (new McpServerConfig())->setUserId($userId)->setName('perm-test')->setUrl('https://perm-test.invalid/mcp');
         $em->persist($server);
         $em->flush();
         $this->createdIds[] = (int) $server->getId();
