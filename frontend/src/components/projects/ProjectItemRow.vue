@@ -1,0 +1,206 @@
+<template>
+  <li
+    class="flex items-start gap-x-3 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 px-3 py-2.5"
+    :data-testid="`item-project-board-${item.id}`"
+    :data-state="item.state"
+  >
+    <p
+      v-if="isDate"
+      class="w-32 flex-shrink-0 pt-0.5 text-sm font-medium txt-primary"
+      data-testid="text-project-item-day"
+    >
+      {{ startDay }}
+    </p>
+    <QuestionMarkCircleIcon
+      v-else-if="proposed"
+      class="mt-0.5 h-5 w-5 flex-shrink-0 txt-secondary"
+      aria-hidden="true"
+    />
+    <input
+      v-else
+      type="checkbox"
+      class="checkbox-brand mt-0.5 flex-shrink-0"
+      :checked="done"
+      :disabled="busy"
+      :aria-label="$t('projects.items.markDone', { title: item.title })"
+      data-testid="input-project-item-done"
+      @change="emit('done', !done)"
+    />
+
+    <div class="min-w-0 flex-1">
+      <p
+        class="break-words text-sm"
+        :class="done ? 'txt-secondary line-through' : 'txt-primary'"
+        data-testid="text-project-item-title"
+      >
+        {{ item.title }}
+      </p>
+      <p v-if="item.detail" class="line-clamp-2 break-words text-xs txt-secondary">
+        {{ item.detail }}
+      </p>
+      <p v-if="facts.length > 0 || dueText" class="text-xs txt-secondary">
+        <span
+          v-if="dueText"
+          :class="late && 'font-medium text-red-600 dark:text-red-400'"
+          data-testid="text-project-item-due"
+          >{{ dueText }}</span
+        >
+        <template v-for="(fact, index) in facts" :key="fact">
+          <span v-if="index > 0 || dueText" aria-hidden="true"> · </span>{{ fact }}
+        </template>
+      </p>
+      <p
+        v-if="proposal"
+        class="mt-1 text-sm txt-secondary"
+        data-testid="text-project-item-proposal"
+      >
+        {{ proposal }}
+        <span class="whitespace-nowrap">
+          <button
+            type="button"
+            :class="[LINK, 'txt-brand']"
+            :disabled="busy"
+            data-testid="btn-project-item-yes"
+            @click="emit('answer', true)"
+          >
+            {{ $t('projects.board.yes') }}
+          </button>
+          <button
+            type="button"
+            :class="[LINK, 'ml-1 txt-secondary']"
+            :disabled="busy"
+            data-testid="btn-project-item-no"
+            @click="emit('answer', false)"
+          >
+            {{ $t('projects.board.no') }}
+          </button>
+        </span>
+      </p>
+    </div>
+
+    <div class="flex flex-shrink-0 items-center gap-x-1">
+      <button
+        v-if="proposed"
+        type="button"
+        :class="[LINK, 'txt-brand']"
+        :disabled="busy"
+        data-testid="btn-project-item-add"
+        @click="emit('answer', true)"
+      >
+        {{ $t('projects.board.add') }}
+      </button>
+      <button
+        type="button"
+        class="icon-ghost inline-flex h-9 w-9 items-center justify-center rounded-lg disabled:opacity-50"
+        :disabled="busy"
+        :aria-label="removeLabel"
+        :title="removeLabel"
+        data-testid="btn-project-item-remove"
+        @click="proposed ? emit('answer', false) : emit('remove')"
+      >
+        <XMarkIcon class="h-5 w-5" aria-hidden="true" />
+      </button>
+    </div>
+  </li>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { QuestionMarkCircleIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import type { BoardItem } from '@/services/api/projectBoardApi'
+import { boardTime, repeatRhythm } from '@/utils/projectBoardGroups'
+import { proposedChangeText } from '@/utils/projectBoardText'
+
+/**
+ * One task or date of a project's board. A task is ticked; a date shows its
+ * day. An item the AI proposed waits here for "Add", and a change it
+ * proposed to an item for a yes or no.
+ */
+const props = defineProps<{
+  item: BoardItem
+  /** The item waits for the server. */
+  busy?: boolean
+  /** An open task whose day is over. */
+  late?: boolean
+}>()
+const emit = defineEmits<{ done: [done: boolean]; answer: [yes: boolean]; remove: [] }>()
+
+const LINK =
+  '-my-1 rounded px-1 py-1 text-sm font-medium hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] disabled:opacity-50'
+
+const { t, locale } = useI18n()
+
+const isDate = computed(() => props.item.kind === 'date')
+const proposed = computed(() => props.item.state === 'proposed')
+const done = computed(() => props.item.state === 'done')
+
+function day(date: Date): string {
+  return new Intl.DateTimeFormat(locale.value, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+  }).format(date)
+}
+
+function clock(date: Date): string {
+  return new Intl.DateTimeFormat(locale.value, { hour: '2-digit', minute: '2-digit' }).format(date)
+}
+
+function sameDay(a: Date, b: Date): boolean {
+  return a.toDateString() === b.toDateString()
+}
+
+const start = computed(() => boardTime(props.item.startAt))
+const startDay = computed(() => (start.value ? day(start.value) : ''))
+
+/** A task's day, with its time of day when it has one. */
+const dueText = computed(() => {
+  const due = boardTime(props.item.dueAt)
+  if (!due) return ''
+  return props.item.allDay ? day(due) : `${day(due)}, ${clock(due)}`
+})
+
+/** A date's time of day, or how long it runs. */
+function span(): string {
+  const from = start.value
+  if (!from) return ''
+  const to = boardTime(props.item.endAt)
+  if (to && !sameDay(from, to)) {
+    const until = t('projects.items.until', { day: day(to) })
+    return props.item.allDay ? until : `${clock(from)} ${until}, ${clock(to)}`
+  }
+  if (props.item.allDay) return t('projects.items.allDay')
+  return to && to.getTime() !== from.getTime() ? `${clock(from)}–${clock(to)}` : clock(from)
+}
+
+const facts = computed(() => {
+  const item = props.item
+  const rhythm = repeatRhythm(item.rrule)
+  return [
+    isDate.value ? span() : '',
+    rhythm ? t(`projects.items.rhythm.${rhythm}`) : '',
+    item.waitingSince ? t('projects.items.waiting') : '',
+    item.contact ?? '',
+    isDate.value && proposed.value ? t('projects.items.toConfirm') : '',
+  ].filter((fact) => fact !== '')
+})
+
+/** The change the AI proposes to this item, in a few words. */
+const proposal = computed(() => {
+  const fields = props.item.proposedChange
+  if (!fields || proposed.value) return ''
+  if (fields.state === 'done') return t('projects.items.proposedDone')
+  const { title, ...rest } = fields
+  const shown = title === props.item.title ? rest : fields
+  const to = proposedChangeText(shown, day)
+  return to ? t('projects.items.proposedChange', { to }) : t('projects.items.proposedPlain')
+})
+
+const removeLabel = computed(() =>
+  t(proposed.value ? 'projects.items.reject' : 'projects.items.remove', {
+    title: props.item.title,
+  })
+)
+</script>

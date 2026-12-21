@@ -4968,11 +4968,59 @@ The flag migration that turns projects and mails as files on is #3778.
   1) A file given to the chat becomes a file of the project, and the
   list beside the chat stayed as it was until a reload: the list is now
   read again when a message is sent and when its answer is written.
-  2) "Delete chats too" on a project whose chat has messages answers 500
-  on `main` (`ProjectService::delete` flushes after the chats are
-  removed, while their messages are still managed): the chats are gone,
-  the project stays. Not from this change; fixed in a pull request of
-  its own.
-  **Not in this part:** the Playwright side of G34 (visual snapshots,
-  axe) and G37; the E2E stack has the board off, so the two panes are
-  covered by Vitest only.
+  2) "Delete chats too" on a project whose chat has messages answered 500
+  on `main` (`ProjectService::delete` flushed after the chats were
+  removed, while their messages were still managed): the chats were
+  gone, the project stayed. Fixed in #3994 (`ChatDeletionService`
+  detaches the deleted messages and their loaded meta rows; test
+  `ProjectDeleteWithChatsTest`).
+  Merged as #3993. **Correction:** the E2E stack has the board **on**
+  (`backend/.env.test`, `PROJECTS_BOARD_ENABLED=1`), so every project
+  page in Playwright is the two-pane page; `projects.spec.ts` starts its
+  chat from the chat title beside the tabs.
+  **Not in this part:** the visual snapshots of G34, and G37.
+
+- **PJ32 part 2: the tabs Tasks and Calendar** (branch
+  `feat/pj32-board-tabs`). Frontend only; the item API of PJ31 was
+  enough (`GET` and `PATCH /projects/{uuid}/items`).
+  - **Tabs.** The two-pane page has Tasks (with the count of open
+    tasks), Calendar, Files, AI; `?tab=tasks` and `?tab=calendar` open
+    them. The page still opens on Files; the Overview tab is part 4.
+  - **Tasks** (`ProjectBoardTab.vue`, `kind="task"`): groups Overdue,
+    Next 7 days, Later, No day, Done (`utils/projectBoardGroups.ts`);
+    filter All / Open / Done. A tick marks a task done, a second one
+    opens it again. A task the AI proposed shows "Add" and a cross in
+    place of the tick. A change the AI proposed to an item shows under
+    it with Yes / No (`proposedChange: accept|reject`). The cross takes
+    an item off the board (`state: dropped`) with "Removed · Undo" for
+    8 s; Undo opens it again and marks it done again if it was done.
+  - **Calendar** (`kind="date"`): a list, not a grid. Upcoming: what
+    repeats (with "Every week" and so on; occurrences are not expanded),
+    the next seven days, then month by month; Past: month by month, the
+    latest first. A date still running today is upcoming.
+  - **One list for both tabs** (`useProjectItems.ts`): read once per
+    project, read again when the board store's `revision` moves (an
+    answer wrote to the board, Undo or a yes/no under an answer); an
+    older answer never replaces a newer one. A yes/no on a tab also
+    updates the line under the answer (`noteItem`).
+  - **Not in this part:** the "Add a task …" line (part 3), editing a
+    title or a day, "Add to my calendar", expanded recurrences, the
+    Overview (part 4). The tab a person clicked is not kept in the
+    address, as in part 1: a reload opens the tab the link names.
+  **Checked:** whole `vue-tsc` exit 0; ESLint and Prettier clean;
+  Vitest 57 files / 651 tests (projects, stores, board line), locale
+  parity 113; Playwright `projects.spec.ts` 6 passed on the test stack
+  (new journey J-PJ-32: listed by day, ticked, reload, filter, removed
+  and put back, calendar, axe, no sideways scroll).
+  **Walked** on the stack, board on, as the administrator, in "New
+  kitchen": groups and count; tick and untick; "Add" on a proposed
+  task; remove and Undo; filters; Calendar upcoming and past; a chat
+  message with a date and a task updated the open tab and the count
+  without a reload, "Undo" under the answer took both off again; a
+  proposed new day accepted and a proposed "done" rejected (both seeded
+  in the database in the server's format); the empty states in a new
+  project; dark theme; phone width (one column, no sideways scroll).
+  Board off: the old page, no request for items.
+  **Not walked:** an overdue task, a repeating date and a date over
+  several days exist only in the unit tests and (overdue) the E2E
+  journey; a failed load and a refused change only in unit tests.

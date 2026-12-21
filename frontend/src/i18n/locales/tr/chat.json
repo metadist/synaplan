@@ -1444,7 +1444,9 @@
       "chats": "Sohbetler",
       "files": "Dosyalar",
       "ai": "Yapay zekâ",
-      "chat": "Sohbet"
+      "chat": "Sohbet",
+      "tasks": "Görevler",
+      "calendar": "Takvim"
     },
     "panes": {
       "chat": "Proje sohbeti",
@@ -1608,6 +1610,53 @@
       "yes": "Evet",
       "no": "Hayır",
       "failed": "Olmadı. Lütfen tekrar dene."
+    },
+    "items": {
+      "loading": "Yükleniyor …",
+      "loadFailed": "Liste yüklenemedi.",
+      "retry": "Tekrar dene",
+      "empty": {
+        "task": "Henüz görev yok",
+        "date": "Henüz tarih yok"
+      },
+      "emptyHint": {
+        "task": "Yapılacakları sohbette söyleyin, burada görünür.",
+        "date": "Sohbette bir randevudan söz edin, burada görünür."
+      },
+      "nothing": "Bu görünümde bir şey yok.",
+      "filterLabel": "Hangileri gösterilsin",
+      "filter": {
+        "all": "Tümü",
+        "open": "Açık",
+        "done": "Tamamlandı",
+        "upcoming": "Yaklaşan",
+        "past": "Geçmiş"
+      },
+      "group": {
+        "overdue": "Gecikmiş",
+        "week": "Önümüzdeki 7 gün",
+        "later": "Daha sonra",
+        "noDate": "Günü yok",
+        "done": "Tamamlandı",
+        "repeating": "Yinelenen"
+      },
+      "markDone": "“{title}” tamamlandı",
+      "remove": "“{title}” ögesini kaldır",
+      "reject": "“{title}” eklenmesin",
+      "removed": "“{title}” kaldırıldı.",
+      "toConfirm": "Onay bekliyor",
+      "waiting": "Başkalarını bekliyor",
+      "allDay": "Tüm gün",
+      "until": "{day} tarihine kadar",
+      "rhythm": {
+        "daily": "Her gün",
+        "weekly": "Her hafta",
+        "monthly": "Her ay",
+        "yearly": "Her yıl"
+      },
+      "proposedDone": "Öneri: tamamlandı olarak işaretle.",
+      "proposedChange": "Önerilen değişiklik: {to}.",
+      "proposedPlain": "Bir değişiklik önerildi."
     },
     "composer": {
       "inProject": "Projede: {name}",

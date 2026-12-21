@@ -1503,7 +1503,9 @@
       "chats": "Conversations",
       "files": "Fichiers",
       "ai": "IA",
-      "chat": "Chat"
+      "chat": "Chat",
+      "tasks": "Tâches",
+      "calendar": "Calendrier"
     },
     "panes": {
       "chat": "Chat du projet",
@@ -1667,6 +1669,53 @@
       "yes": "Oui",
       "no": "Non",
       "failed": "Cela n'a pas fonctionné. Réessayez."
+    },
+    "items": {
+      "loading": "Chargement …",
+      "loadFailed": "La liste n’a pas pu être chargée.",
+      "retry": "Réessayer",
+      "empty": {
+        "task": "Pas encore de tâches",
+        "date": "Pas encore de dates"
+      },
+      "emptyHint": {
+        "task": "Dites dans le chat ce qu’il faut faire, et cela apparaît ici.",
+        "date": "Mentionnez un rendez-vous dans le chat, et il apparaît ici."
+      },
+      "nothing": "Rien dans cette vue.",
+      "filterLabel": "Lesquelles afficher",
+      "filter": {
+        "all": "Toutes",
+        "open": "Ouvertes",
+        "done": "Terminées",
+        "upcoming": "À venir",
+        "past": "Passées"
+      },
+      "group": {
+        "overdue": "En retard",
+        "week": "7 prochains jours",
+        "later": "Plus tard",
+        "noDate": "Sans jour",
+        "done": "Terminées",
+        "repeating": "Récurrentes"
+      },
+      "markDone": "« {title} » est terminée",
+      "remove": "Retirer « {title} »",
+      "reject": "Ne pas ajouter « {title} »",
+      "removed": "« {title} » retiré.",
+      "toConfirm": "À confirmer",
+      "waiting": "En attente d’autres personnes",
+      "allDay": "Toute la journée",
+      "until": "jusqu’au {day}",
+      "rhythm": {
+        "daily": "Chaque jour",
+        "weekly": "Chaque semaine",
+        "monthly": "Chaque mois",
+        "yearly": "Chaque année"
+      },
+      "proposedDone": "Proposition : marquer comme terminée.",
+      "proposedChange": "Modification proposée : {to}.",
+      "proposedPlain": "Une modification est proposée."
     },
     "composer": {
       "inProject": "Dans le projet : {name}",

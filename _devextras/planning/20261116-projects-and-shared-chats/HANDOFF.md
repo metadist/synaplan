@@ -9,9 +9,14 @@ finished (#3924) and PJ31 parts 1 and 2 were written; they are merged
 was merged (#3960), with the prompt cache of project turns (#3972) and
 the side calls on the chat model (#3982). PJ32 is four pull requests
 (owner, 2026-12-21); part 1, the two panes behind the board switch, is
-written (`STATUS.md`, last entry): the page opens the chat written in
-last, the layout is kept in the browser, there is no main chat column.
-Next: PJ32 part 2 (tabs Tasks and Calendar). Open after PJ31: G20 is not met,
+merged (#3993, with the delete fix #3994): the page opens the chat
+written in last, the layout is kept in the browser, there is no main
+chat column. Part 2, the tabs Tasks and Calendar as lists, is written
+(`STATUS.md`, last entry; `useProjectItems.ts`, `ProjectBoardTab.vue`,
+`ProjectItemRow.vue`, `utils/projectBoardGroups.ts`). The E2E stack has
+the board on, so Playwright sees the two-pane page.
+Next: PJ32 part 3 (the "Add a task …" line), then part 4 (Overview and
+`GET /projects/{uuid}/board`, G37). Open after PJ31: G20 is not met,
 G14 is not measured on the chat model. A title turned down comes back on
 the person's plain word and is known in other words too (#3986; not
 measured on the corpus, `STATUS.md`, last entry).**

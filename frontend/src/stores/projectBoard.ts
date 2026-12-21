@@ -4,7 +4,8 @@ import { ApiError } from '@/services/api/httpClient'
 import {
   projectBoardApi,
   type BoardChange,
-  type BoardDecision,
+  type BoardItem,
+  type BoardItemChange,
   type BoardUndoResult,
 } from '@/services/api/projectBoardApi'
 
@@ -68,6 +69,8 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
   const byAnswer = ref<Record<number, BoardChange[]>>({})
   /** The board is off for this person: nothing is asked again. */
   const off = ref(false)
+  /** Counts up when an answer's line changed the board: lists of items read again. */
+  const revision = ref(0)
 
   const waiting = new Map<string, Set<number>>()
   const settling = new Map<string, number>()
@@ -126,6 +129,7 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
       window.setTimeout(() => {
         settling.delete(key)
         load(projectId, messageId)
+        revision.value++
       }, SETTLE_MS)
     )
   }
@@ -138,21 +142,42 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
       changes,
       (other) => other !== messageId
     )
+    revision.value++
     return result
   }
 
-  /** The person answered a proposal: the item is theirs now, under every answer that names it. */
-  async function decide(projectId: string, itemId: string, decision: BoardDecision): Promise<void> {
-    const item = await projectBoardApi.decide(projectId, itemId, decision)
+  /** An item changed: under every answer that names it, it shows as it is now. */
+  function noteItem(item: BoardItem): void {
     byAnswer.value = Object.fromEntries(
       Object.entries(byAnswer.value).map(([answer, changes]) => [
         answer,
         changes.map((change) =>
-          change.item.id === itemId ? { ...change, item, canUndo: false } : change
+          change.item.id === item.id ? { ...change, item, canUndo: false } : change
         ),
       ])
     )
   }
 
-  return { byAnswer, off, changesOf, load, changed, undo, decide }
+  /** The person answered a proposal under an answer: the item is theirs now. */
+  async function decide(
+    projectId: string,
+    itemId: string,
+    decision: BoardItemChange
+  ): Promise<void> {
+    noteItem(await projectBoardApi.decide(projectId, itemId, decision))
+    revision.value++
+  }
+
+  /** The board's own page changed an item; it keeps its list itself. */
+  async function change(
+    projectId: string,
+    itemId: string,
+    to: BoardItemChange
+  ): Promise<BoardItem> {
+    const item = await projectBoardApi.decide(projectId, itemId, to)
+    noteItem(item)
+    return item
+  }
+
+  return { byAnswer, off, revision, changesOf, load, changed, undo, decide, change }
 })

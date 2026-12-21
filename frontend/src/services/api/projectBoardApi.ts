@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { httpClient } from './httpClient'
 import {
   GetApiProjectsBoardChangesResponseSchema,
+  GetApiProjectsItemsListResponseSchema,
   PatchApiProjectsItemsUpdateResponseSchema,
   PostApiProjectsBoardUndoResponseSchema,
   ProjectBoardAnswerChanges,
@@ -18,8 +19,9 @@ export interface BoardUndoResult {
   answers: BoardAnswerChanges[]
 }
 
-/** What a person answers to something the AI proposed. */
-export type BoardDecision = { state: 'open' | 'dropped' } | { proposedChange: 'accept' | 'reject' }
+/** What a person does with an item: answer a proposal, finish it, open it again, remove it. */
+export type BoardItemChange =
+  { state: 'open' | 'done' | 'dropped' } | { proposedChange: 'accept' | 'reject' }
 
 function path(projectId: string, rest: string): string {
   return `/api/v1/projects/${encodeURIComponent(projectId)}${rest}`
@@ -42,7 +44,15 @@ export const projectBoardApi = {
     })
   },
 
-  async decide(projectId: string, itemId: string, decision: BoardDecision): Promise<BoardItem> {
+  /** Every item of the board the person may see, without the dropped ones. */
+  async items(projectId: string): Promise<BoardItem[]> {
+    const data = await httpClient(path(projectId, '/items'), {
+      schema: GetApiProjectsItemsListResponseSchema,
+    })
+    return data.items
+  },
+
+  async decide(projectId: string, itemId: string, decision: BoardItemChange): Promise<BoardItem> {
     const data = await httpClient(path(projectId, `/items/${encodeURIComponent(itemId)}`), {
       method: 'PATCH',
       body: JSON.stringify(decision),
