@@ -232,8 +232,9 @@ final readonly class ChatLoopTurn
 
     /**
      * The chat's system prompt as every unit starts from it: the project's
-     * instructions and overview are left out, because a unit adds them only
-     * while the chat is still in the project, as they are then.
+     * instructions are left out, because a unit adds them only while the
+     * chat is still in the project, as they are then. The overview is not
+     * in the system prompt: it leaves the turn context in {@see transcript()}.
      *
      * @param array<string, mixed> $options
      */
@@ -247,19 +248,15 @@ final readonly class ChatLoopTurn
             $system = str_replace(ChatPromptBlocks::projectInstructions(\is_string($options['project_name'] ?? null) ? $options['project_name'] : '', $instructions), '', $system);
         }
 
-        $overview = $options['project_overview'] ?? null;
-        if (\is_string($overview) && '' !== $overview) {
-            $system = str_replace($overview, '', $system);
-        }
-
         return $system;
     }
 
     /**
      * The thread and the current turn as the run starts from them. In a
-     * project chat the sources found in its folder leave the turn context:
-     * a unit searches the folder itself, and only while the chat is still
-     * in the project.
+     * project chat the sources found in its folder and the project's
+     * overview leave the turn context: a unit searches the folder itself
+     * and reads the overview as it is then, and only while the chat is
+     * still in the project.
      *
      * @param list<array<string, mixed>> $transcript
      * @param array<string, mixed>       $options
@@ -268,21 +265,23 @@ final readonly class ChatLoopTurn
      */
     private function transcript(array $transcript, ChatTurn $turn, array $options): array
     {
-        $section = $turn->knowledgeSection();
         $last = array_key_last($transcript);
-        if (!\is_string($options['rag_group_key'] ?? null) || '' === $section || null === $last) {
+        if (!\is_string($options['rag_group_key'] ?? null) || null === $last) {
             return $transcript;
         }
-        $content = $transcript[$last]['content'] ?? null;
-        if (\is_string($content)) {
-            $transcript[$last]['content'] = TurnContextBlock::withoutSection($content, $section);
-        } elseif (\is_array($content)) {
-            foreach ($content as $i => $part) {
-                if (\is_array($part) && 'text' === ($part['type'] ?? null) && \is_string($part['text'] ?? null)) {
-                    $content[$i]['text'] = TurnContextBlock::withoutSection($part['text'], $section);
+        $overview = $options['project_overview'] ?? null;
+        foreach ([$turn->knowledgeSection(), \is_string($overview) ? $overview : ''] as $section) {
+            $content = $transcript[$last]['content'] ?? null;
+            if (\is_string($content)) {
+                $transcript[$last]['content'] = TurnContextBlock::withoutSection($content, $section);
+            } elseif (\is_array($content)) {
+                foreach ($content as $i => $part) {
+                    if (\is_array($part) && 'text' === ($part['type'] ?? null) && \is_string($part['text'] ?? null)) {
+                        $content[$i]['text'] = TurnContextBlock::withoutSection($part['text'], $section);
+                    }
                 }
+                $transcript[$last]['content'] = $content;
             }
-            $transcript[$last]['content'] = $content;
         }
 
         return $transcript;
