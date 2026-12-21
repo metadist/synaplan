@@ -13,6 +13,15 @@ use Stripe\StripeObject;
 interface CheckoutSessionGateway
 {
     /**
+     * What the id of a Checkout session looks like; Stripe ids are at most
+     * 255 characters. Code that takes an id from a request holds it against
+     * this before it asks Stripe: other text names no session, and a "." or
+     * ".." would change the path of the request. An id that Stripe itself
+     * sent, in a signed webhook, is not checked.
+     */
+    public const SESSION_ID_PATTERN = '/^cs_[A-Za-z0-9_]{1,252}$/D';
+
+    /**
      * @param array<string, mixed> $params Stripe `checkout.sessions.create` parameters
      *
      * @return array{id: string, url: string}
