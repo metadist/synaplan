@@ -71,10 +71,16 @@ The secret never goes into the JSON. Keep it in your secret store.
 
 | `managerRole`  | no       | empty (no managers by role)           | A role at the partner whose holders manage the partner here: they see the partner's own customers ([Sales partners](PARTNERS.md#managers)). At most 64 letters, digits and `. _ : / @ -`, compared exactly. It never makes an administrator.                             |
 | `managerClaim` | no       | Keycloak's places                     | Where the access token carries the person's roles, as `groupsClaim` is written. Default: `realm_access.roles`, `resource_access.{client_id}.roles` and `roles`. Needs a `managerRole`.                                                                                       |
+| `payer` | no | `account` | Who pays for the partner's people. `account`: each person pays like anyone else. `partner`: the partner pays, sets the level and the app stops selling a plan to these accounts ([Who pays](#who-pays-for-a-partners-people)). |
+| `level` | with `payer` `partner` | — | The level every person of the partner gets: `EDU`, `CORE` or `PRO`. |
+| `accountUrl` | no | empty (no link) | The partner's own account page, shown as "Back to <name>" in the account menu. `https`, with a host, without a user part, at most 512 characters (`http` only while `APP_ENV` is `dev` or `test`). Needs `payer` `partner`. |
+| `levelClaim` | no | empty (the entry's `level` for everyone) | A top-level claim of the access token that names one person's level (`EDU`, `CORE` or `PRO`, any casing). A missing or unknown value falls back to `level`. Needs `payer` `partner`. |
+| `accountUrlClaim` | no | empty (the entry's `accountUrl` for everyone) | A top-level claim of the access token that carries one person's own account page, under the rules of `accountUrl`. A missing or unusable value falls back to `accountUrl`. Needs `payer` `partner`. |
 
-Any other field refuses the entry. `payer`, `level` and `accountUrl` (who
-pays for a partner's people) come with a later release and are refused
-today.
+Any other field refuses the entry. So does a payer field that does not fit:
+a `payer` other than `account` or `partner`, `payer` `partner` without a
+`level`, or `level`, `accountUrl`, `levelClaim` or `accountUrlClaim` without
+`payer` `partner`.
 
 Synaplan reads the partner's endpoints from
 `<issuer without trailing slash>/.well-known/openid-configuration`. Write the
@@ -187,6 +193,59 @@ These rules are fixed. No variable changes them.
   main provider's only.
 - **The main provider never reaches a partner's account**, not by subject,
   email or user name.
+
+## Who pays for a partner's people
+
+By default a person who signs in through a partner is an account like any
+other: it starts on the free level and buys its own plan where billing is
+on. With `"payer":"partner"` the partner has the contract with the operator
+and its people get their level from the entry.
+
+```dotenv
+OIDC_PARTNER_ISSUERS='[{"slug":"acme","name":"ACME Cloud","issuer":"https://login.acme.example/realms/main","clientId":"synaplan","listed":true,"payer":"partner","level":"CORE","accountUrl":"https://portal.acme.example/account","levelClaim":"synaplan_level"}]'
+```
+
+What happens for such an account:
+
+- **The level comes with the sign-in.** At the first sign-in the account is
+  created with the level of the entry, and every later sign-in sets it
+  again. With `levelClaim` the partner sends the level per person, so one
+  realm can hold EDU, CORE and PRO customers; a change at the partner
+  reaches Synaplan at the person's next sign-in. The level is stored as a
+  grant of the source `partner` with the slug as its reference, beside
+  grants of other sources (a code, an administrator). The highest one
+  counts, as for every account.
+- **Which partner and distributor.** The account is tied to the partner by
+  its sign-in. With the partner registry on
+  ([Sales partners](PARTNERS.md)), the partner's distributor counts it in
+  its numbers and the partner's managers see it in their list.
+- **No plan is sold to it.** The app hides Upgrade, Subscription and the
+  billing address, and the profile says who sets the plan. The server
+  refuses a plan purchase for the account with HTTP 409 and the code
+  `MANAGED_BY_PARTNER`, whatever the app shows.
+- **A plan the person bought earlier keeps running.** An account that
+  already pays for a plan of its own (Stripe or a store) keeps it beside
+  the partner's level; the higher one counts. For such an account the
+  subscription page and the billing address stay, and the profile says so,
+  so the person can end what they pay for themselves. Nothing is cancelled
+  for them. This holds while the subscription exists, also on hold, in its
+  grace period or with an open invoice. A store keeps reporting that one
+  subscription (restore, renewal); any other store purchase is refused
+  with the same 409 once its receipt is verified.
+- **More usage can still be bought.** Where billing is on, the top-up on
+  "My usage" and in the limit dialog stays. The person pays for it, not the
+  partner. The reload (an invoice on a running Stripe subscription) is not
+  offered to such an account, unless the person still runs a Stripe
+  subscription of their own.
+- **The way back.** With `accountUrl` (or the person's own
+  `accountUrlClaim`) the account menu shows "Back to <name>" and the
+  profile a button to the partner's account page, both in a new tab.
+  Without it the menu only names the partner.
+
+Taking `payer` `partner` away, or the partner out of the list, ends the
+grant at the person's next sign-in through the partner; the account and its
+data stay. An install without a paying partner sends no `managedBy` in its
+runtime config, and its app shows nothing of this.
 
 ## Sessions
 
@@ -336,6 +395,11 @@ settings under its own names.
    that claim in `groupsClaim`. For a manager role: the role in the access
    token (Keycloak's default "realm roles" mapper does it), and its name in
    `managerRole`. A claim that only userinfo returns is not read.
+9. For a level per person: a mapper that puts the level (`EDU`, `CORE` or
+   `PRO`) into the access token as a top-level claim, and that claim's name
+   in `levelClaim`. Keycloak: a "User Attribute" mapper on the client, token
+   claim name `synaplan_level`, added to the access token. The same for a
+   person's own account page and `accountUrlClaim`.
 
 Ask the partner for the issuer as its discovery document names it, the
 client id, the client secret over a secure channel, a test account, and the

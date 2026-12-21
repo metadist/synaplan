@@ -7,6 +7,7 @@ namespace App\Service\Multitask\Execution;
 use App\Entity\Message;
 use App\Service\Message\Chat\FreshInfoRequest;
 use App\Service\Multitask\Plan\TaskNode;
+use App\Service\Multitask\Plan\TaskPlan;
 
 /**
  * Execution context shared across a plan's nodes.
@@ -98,6 +99,13 @@ final class NodeContext
      * @var array<string, int>
      */
     private array $grantedApprovalIds = [];
+
+    /**
+     * The steps of the plan this context runs, by id.
+     *
+     * @var array<string, TaskNode>
+     */
+    private array $planNodes = [];
 
     /**
      * @param array<int, Message|array{role: string, content: string}> $thread
@@ -250,6 +258,24 @@ final class NodeContext
     public function clearResult(string $nodeId): void
     {
         unset($this->results[$nodeId]);
+    }
+
+    /**
+     * The plan this context runs, so a step can look past the steps it names
+     * to the ones those build on.
+     */
+    public function usePlan(TaskPlan $plan): void
+    {
+        $this->planNodes = [];
+        foreach ($plan->nodes as $node) {
+            $this->planNodes[$node->id] = $node;
+        }
+    }
+
+    /** A step of the plan this context runs; null before {@see usePlan()}. */
+    public function planNode(string $nodeId): ?TaskNode
+    {
+        return $this->planNodes[$nodeId] ?? null;
     }
 
     public function getResult(string $nodeId): ?NodeResult

@@ -446,6 +446,39 @@ class SubscriptionControllerStripeOutboundTest extends WebTestCase
         $this->assertFalse($recorded['settled']);
     }
 
+    /**
+     * /sync writes the scheduled end the way the webhook does: the date of a
+     * cancellation in the customer portal (`cancel_at` without
+     * `cancel_at_period_end`) is recorded, and a date Stripe no longer has
+     * is dropped.
+     */
+    public function testSyncFromStripeFollowsTheScheduledEndOfTheSubscription(): void
+    {
+        $customerId = 'cus_'.bin2hex(random_bytes(8));
+        $this->seedStripeCustomerId($customerId);
+        $subId = 'sub_sync_cancel_'.bin2hex(random_bytes(4));
+        $now = time();
+        $cancelAt = $now + 30 * 86400;
+
+        $cancelled = [...$this->stripeSubscriptionPayload($subId, $customerId, self::PRICE_PRO, $now, 'in_sync_1'), 'cancel_at' => $cancelAt];
+        $this->stripeMock->expect('GET', 'subscriptions', ['object' => 'list', 'has_more' => false, 'url' => '/v1/subscriptions', 'data' => [$cancelled]]);
+        $this->stripeMock->expect('GET', 'invoices/in_sync_1', $this->stripeInvoicePayload('in_sync_1', $customerId, $subId, 'paid'));
+
+        $this->postJson('/api/v1/subscription/sync');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame($cancelAt, $this->storedSubscription()['cancel_at']);
+
+        $renewing = $this->stripeSubscriptionPayload($subId, $customerId, self::PRICE_PRO, $now, 'in_sync_1');
+        $this->stripeMock->expect('GET', 'subscriptions', ['object' => 'list', 'has_more' => false, 'url' => '/v1/subscriptions', 'data' => [$renewing]]);
+        $this->stripeMock->expect('GET', 'invoices/in_sync_1', $this->stripeInvoicePayload('in_sync_1', $customerId, $subId, 'paid'));
+
+        $this->postJson('/api/v1/subscription/sync');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertArrayNotHasKey('cancel_at', $this->storedSubscription());
+    }
+
     public function testSyncFromStripeDowngradesToNewWhenNoActiveSubscriptions(): void
     {
         $customerId = 'cus_'.bin2hex(random_bytes(8));
@@ -484,6 +517,20 @@ class SubscriptionControllerStripeOutboundTest extends WebTestCase
         $this->assertSame('no_customer', $body['status']);
         $this->assertSame(0, count($this->stripeMock->captured()),
             'No Stripe call must be issued for users without a customer id');
+    }
+
+    /**
+     * The subscription record as the database holds it. The second request
+     * of a test runs on a new kernel, which no longer manages `$this->user`.
+     *
+     * @return array<string, mixed>
+     */
+    private function storedSubscription(): array
+    {
+        $connection = $this->client->getContainer()->get('doctrine')->getConnection();
+        $details = json_decode((string) $connection->fetchOne('SELECT BPAYMENTDETAILS FROM BUSER WHERE BID = ?', [$this->user->getId()]), true);
+
+        return is_array($details) && is_array($details['subscription'] ?? null) ? $details['subscription'] : [];
     }
 
     private function seedStripeCustomerId(string $customerId): void

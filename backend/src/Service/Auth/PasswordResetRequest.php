@@ -9,6 +9,7 @@ use App\Message\SendPasswordResetMessage;
 use App\Repository\UserRepository;
 use App\Repository\VerificationTokenRepository;
 use App\Service\Email\InternalEmailService;
+use App\Service\Http\AddressBucket;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -51,7 +52,7 @@ final readonly class PasswordResetRequest
     public function request(string $email, ?string $clientIp): void
     {
         $email = mb_strtolower(trim($email));
-        $this->limit($this->ipLimiter, null !== $clientIp && '' !== $clientIp ? $clientIp : 'unknown');
+        $this->limit($this->ipLimiter, AddressBucket::of($clientIp));
         $this->limit($this->addressLimiter, hash('sha256', $email));
 
         if (false !== filter_var($email, \FILTER_VALIDATE_EMAIL)) {

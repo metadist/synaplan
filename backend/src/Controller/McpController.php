@@ -12,6 +12,7 @@ use App\Mcp\McpHubTools;
 use App\Mcp\McpServerFactory;
 use App\Repository\DesktopDeviceRepository;
 use App\Service\Auth\Provider\OidcClient;
+use App\Service\Http\AddressBucket;
 use App\Service\Http\ClientAddress;
 use GuzzleHttp\Psr7\ServerRequest;
 use Mcp\Server\Server;
@@ -74,7 +75,7 @@ class McpController extends AbstractController
                 return $this->unauthorized();
             }
 
-            $limit = $this->mcpDiscoveryAnonLimiter->create(ClientAddress::resolve($request) ?? 'unknown')->consume();
+            $limit = $this->mcpDiscoveryAnonLimiter->create(AddressBucket::of(ClientAddress::resolve($request)))->consume();
             if (!$limit->isAccepted()) {
                 return $this->tooManyRequests($limit->getRetryAfter());
             }

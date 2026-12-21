@@ -329,7 +329,7 @@ final readonly class StripeEntitlement
             $kept = $sameSubscription ? $previous : [];
             $periodStart = $firstItem instanceof StripeObject ? ($firstItem['current_period_start'] ?? null) : null;
 
-            return array_merge($kept, [
+            $record = array_merge($kept, [
                 'source' => BillingService::SOURCE_STRIPE,
                 'stripe_subscription_id' => $subscription->id,
                 'status' => $subscription->status ?? null,
@@ -338,7 +338,19 @@ final readonly class StripeEntitlement
                 'subscription_end' => $firstItem instanceof StripeObject ? ($firstItem['current_period_end'] ?? null) : null,
                 'plan' => $level,
                 'settled' => $settled,
+                'cancel_at_period_end' => true === ($subscription['cancel_at_period_end'] ?? false),
             ]);
+
+            // `cancel_at` is there only while an end is scheduled, so a
+            // cancellation that was taken back leaves no date behind.
+            $scheduledEnd = self::scheduledEnd($subscription);
+            if (null === $scheduledEnd) {
+                unset($record['cancel_at']);
+            } else {
+                $record['cancel_at'] = $scheduledEnd;
+            }
+
+            return $record;
         });
 
         if (!$settled || !AccountLevel::isPaid($level)) {
@@ -377,6 +389,21 @@ final readonly class StripeEntitlement
         $this->anomalyAlert->paidTierGranted($user, $level);
 
         return true;
+    }
+
+    /**
+     * When Stripe will end the subscription (Unix seconds), or null while
+     * it renews. `cancel_at` holds that date however the end was scheduled.
+     * `cancel_at_period_end` does not say it: a subscription in flexible
+     * billing mode, which Stripe creates by default since API version
+     * 2025-09-30, that is cancelled in the customer portal gets `cancel_at`
+     * and keeps `cancel_at_period_end` false.
+     */
+    public static function scheduledEnd(StripeObject $subscription): ?int
+    {
+        $cancelAt = $subscription['cancel_at'] ?? null;
+
+        return is_numeric($cancelAt) && (int) $cancelAt > 0 ? (int) $cancelAt : null;
     }
 
     /**

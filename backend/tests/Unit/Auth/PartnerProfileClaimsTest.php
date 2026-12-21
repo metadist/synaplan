@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Auth;
 
+use App\Service\Auth\Provider\OidcPartnerPlan;
 use App\Service\Auth\Provider\OidcProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -68,7 +69,17 @@ final class PartnerProfileClaimsTest extends TestCase
         self::assertSame([], $partner->profileFrom(self::USERINFO, null));
     }
 
-    private function partner(string $groupsClaim = '', string $managerRole = '', string $managerClaim = ''): OidcProvider
+    public function testThePlanAPartnerPaysForIsTheTokensToSayNotUserinfos(): void
+    {
+        $plan = new OidcPartnerPlan(true, 'EDU', '', 'preferred_username', 'locale');
+
+        $profile = $this->partner(plan: $plan)->profileFrom(self::USERINFO, self::SUBJECT);
+
+        self::assertSame(['email', 'email_verified', 'name'], array_keys($profile));
+        self::assertSame('EDU', $plan->levelFor($profile), 'Userinfo raises no level: the entry\'s level stays.');
+    }
+
+    private function partner(string $groupsClaim = '', string $managerRole = '', string $managerClaim = '', OidcPartnerPlan $plan = new OidcPartnerPlan()): OidcProvider
     {
         return OidcProvider::partner(
             'acme',
@@ -79,6 +90,7 @@ final class PartnerProfileClaimsTest extends TestCase
             groupsClaim: $groupsClaim,
             managerRole: $managerRole,
             managerClaim: $managerClaim,
+            plan: $plan,
         );
     }
 }

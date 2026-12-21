@@ -259,9 +259,9 @@ final readonly class MessageSorter
         if (null !== $this->officePdfRouting) {
             $promptText = $this->officePdfRouting->decoratePrompt($promptText);
         }
-        // Connected systems (MCP servers) the BMULTI vote has to know about —
-        // appended, not templated, so stored prompt rows need no migration.
-        // Empty for users without a connection: their prompt is unchanged.
+        // Connected systems (MCP servers, a mailbox) the BMULTI vote has to
+        // know about — appended, not templated, so stored prompt rows need no
+        // migration. Empty for users without a connection: their prompt is unchanged.
         if (null !== $this->connectedSystems) {
             $promptText .= $this->connectedSystems->renderForSorter($userId);
         }

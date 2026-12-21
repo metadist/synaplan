@@ -171,6 +171,59 @@ final class DagExecutorTest extends TestCase
     }
 
     /**
+     * A step names only the steps it reads, but some rules look further back
+     * (a document step after analysis and answer): the run hands every step
+     * the plan it runs in.
+     */
+    public function testEveryStepSeesThePlanItRunsIn(): void
+    {
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n3',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'extract_text', 'inputs' => ['files' => '$message.files']],
+                ['id' => 'n2', 'capability' => 'summarize', 'depends_on' => ['n1'], 'inputs' => ['text' => '$n1.text']],
+                ['id' => 'n3', 'capability' => 'compose_reply', 'depends_on' => ['n2'], 'inputs' => ['text' => '$n2.text']],
+            ],
+        ]);
+        $seen = null;
+        $runner = $this->runner(function (TaskNode $node, NodeContext $ctx) use (&$seen): NodeResult {
+            if ('n3' === $node->id) {
+                $seen = $ctx->planNode('n2')?->dependsOn;
+            }
+
+            return NodeResult::ok('text of '.$node->id);
+        });
+
+        $this->executor($runner)->execute($plan, $this->context());
+
+        self::assertSame(['n1'], $seen);
+    }
+
+    /** A run resumed on a context rebuilt from storage knows the plan too. */
+    public function testAResumedStepSeesThePlanItRunsIn(): void
+    {
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'mcp_action', 'params' => ['server_id' => 3, 'tool' => 'create']],
+                ['id' => 'n2', 'capability' => 'compose_reply', 'depends_on' => ['n1'], 'inputs' => ['text' => '$n1.text']],
+            ],
+        ]);
+        $seen = null;
+        $runner = $this->runner(function (TaskNode $node, NodeContext $ctx) use (&$seen): NodeResult {
+            $seen = $ctx->planNode('n1')?->capability;
+
+            return NodeResult::ok('done');
+        });
+        $context = $this->context();
+        $context->setResult('n1', NodeResult::waitingApproval(42));
+
+        $this->executor($runner)->resume($plan, $context, 'n1', []);
+
+        self::assertSame(Capability::McpAction, $seen);
+    }
+
+    /**
      * A write-class step pauses the plan; resume() must mark that node as
      * approved so the runner skips the gate (otherwise a second approval would
      * be opened and the run would pause forever), merge the approved arguments,

@@ -10,6 +10,7 @@ use App\Message\SendCodeSignupMessage;
 use App\Model\AccountOrigin;
 use App\Repository\SignupCodeRepository;
 use App\Repository\UserRepository;
+use App\Service\Http\AddressBucket;
 use App\Service\Iam\UserLifecycleService;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Psr\Cache\CacheItemPoolInterface;
@@ -59,7 +60,7 @@ final readonly class CodeSignup
     public function request(string $email, string $code, ?string $clientIp, string $locale): bool
     {
         $email = mb_strtolower(trim($email));
-        $this->limit($this->ipLimiter, null !== $clientIp && '' !== $clientIp ? $clientIp : 'unknown');
+        $this->limit($this->ipLimiter, AddressBucket::of($clientIp));
         if (false !== filter_var($email, \FILTER_VALIDATE_EMAIL)) {
             $this->limit($this->addressLimiter, hash('sha256', $email));
         }

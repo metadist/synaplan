@@ -42,18 +42,24 @@ export function sanitizeMermaidSvg(svg: string): string {
 /**
  * Shared mermaid configuration.
  *
- * Mermaid 12 switched the default layout to ELK and the default look to
- * `neo`, which re-lays out and recolours every diagram. `layout: 'dagre'` and
- * `look: 'classic'` keep diagrams in existing chats rendering as before.
+ * Mermaid 13 points the `default` and `dark` themes at a new palette; the
+ * `classic` themes keep the colours of diagrams in existing chats.
+ *
+ * Mermaid 13 measures labels on a canvas in the configured font family, so
+ * it needs a real family list: a CSS keyword such as `inherit` is measured in
+ * the canvas default font and the drawn label overflows its box. The list
+ * matches the app's body font in `style.css`; where that font is not loaded
+ * (the embedded widget), measuring and drawing fall back to the same system font.
  */
+const MERMAID_FONT_FAMILY =
+  '"Plus Jakarta Sans Variable", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif'
+
 function mermaidConfig(theme: 'light' | 'dark'): MermaidConfig {
   return {
     startOnLoad: false,
-    theme: theme === 'dark' ? 'dark' : 'default',
-    layout: 'dagre',
-    look: 'classic',
+    theme: theme === 'dark' ? 'classic-dark' : 'classic',
     securityLevel: 'strict',
-    fontFamily: 'inherit',
+    fontFamily: MERMAID_FONT_FAMILY,
     suppressErrorRendering: true, // Don't render error messages in DOM
   }
 }

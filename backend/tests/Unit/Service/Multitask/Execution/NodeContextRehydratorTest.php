@@ -56,6 +56,51 @@ final class NodeContextRehydratorTest extends TestCase
         self::assertSame([], $context->getResult('n2')?->metadata);
     }
 
+    /** Extraction, summary, approval, document: the resumed document step gets no upload either. */
+    public function testATextExtractionThatReadTheUploadsSaysSoAfterAResume(): void
+    {
+        $message = $this->message('');
+        $message->setFile(1);
+        $message->setFileType('pdf');
+        $message->setFileText('Contract text.');
+        $rows = [
+            ['nodeId' => 'n1', 'capability' => 'extract_text', 'status' => 'done', 'text' => 'Contract text.', 'url' => null, 'type' => null, 'jobKey' => null, 'error' => null],
+            ['nodeId' => 'n2', 'capability' => 'summarize', 'status' => 'done', 'text' => 'Summary.', 'url' => null, 'type' => null, 'jobKey' => null, 'error' => null],
+        ];
+
+        $context = $this->rehydrator($message, $rows)->fromRun($this->waitingRun());
+
+        self::assertTrue($context->getResult('n1')?->metadata[FileAnalysisRunner::META_READ_UPLOADS] ?? false);
+        self::assertSame([], $context->getResult('n2')?->metadata);
+    }
+
+    public function testAnExtractionWithoutUploadsSaysNothingAfterAResume(): void
+    {
+        $rows = [
+            ['nodeId' => 'n1', 'capability' => 'extract_text', 'status' => 'done', 'text' => 'Folder text.', 'url' => null, 'type' => null, 'jobKey' => null, 'error' => null],
+        ];
+
+        $context = $this->rehydrator($this->message(''), $rows)->fromRun($this->waitingRun());
+
+        self::assertSame([], $context->getResult('n1')?->metadata);
+    }
+
+    /** An extraction of a folder's files beside an upload did not read the upload. */
+    public function testAnExtractionThatHoldsNotTheUploadSaysNothingAfterAResume(): void
+    {
+        $message = $this->message('');
+        $message->setFile(1);
+        $message->setFileType('pdf');
+        $message->setFileText('Price list 2027.');
+        $rows = [
+            ['nodeId' => 'n1', 'capability' => 'extract_text', 'status' => 'done', 'text' => 'Folder text.', 'url' => null, 'type' => null, 'jobKey' => null, 'error' => null],
+        ];
+
+        $context = $this->rehydrator($message, $rows)->fromRun($this->waitingRun());
+
+        self::assertSame([], $context->getResult('n1')?->metadata);
+    }
+
     /**
      * @param list<array{nodeId: string, capability: string, status: string, text: ?string, url: ?string, type: ?string, jobKey: ?string, error: ?string}> $rows
      */

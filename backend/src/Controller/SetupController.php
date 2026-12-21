@@ -13,6 +13,7 @@ use App\Service\Auth\TokenService;
 use App\Service\Chat\GuestChatConfig;
 use App\Service\Client\ClientContextResolver;
 use App\Service\Email\MailerConfig;
+use App\Service\Http\AddressBucket;
 use App\Service\Http\ClientAddress;
 use App\Service\Setup\SetupRefusal;
 use App\Service\Setup\SetupRefusedException;
@@ -176,7 +177,7 @@ final class SetupController extends AbstractController
         #[MapRequestPayload] SetupAdminRequest $dto,
         Request $request,
     ): JsonResponse {
-        if (!$this->setupAttemptLimiter->create(ClientAddress::resolve($request) ?? 'unknown')->consume()->isAccepted()) {
+        if (!$this->setupAttemptLimiter->create(AddressBucket::of(ClientAddress::resolve($request)))->consume()->isAccepted()) {
             return $this->json(['error' => 'too_many_requests'], Response::HTTP_TOO_MANY_REQUESTS);
         }
 

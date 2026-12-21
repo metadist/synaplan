@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution\Runner;
 
+use App\Service\Egress\EgressCall;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\TaskRunner;
@@ -11,6 +12,7 @@ use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Skill\SkillDescriptor;
 use App\Service\SavedTask\Graph\StepInputResolver;
+use App\Service\Security\BlockedAddressException;
 use App\Service\Security\SsrfGuard;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientExceptionInterface;
@@ -81,13 +83,13 @@ final readonly class OutboundWebhookRunner implements TaskRunner
         }
 
         try {
-            $response = $this->httpClient->request('POST', $url, [
+            $response = $this->httpClient->request('POST', $url, EgressCall::pinned($this->ssrfGuard->pinnedResolveOption($url) + [
                 'headers' => $headers,
                 'body' => $json,
                 'max_redirects' => 0,
                 'timeout' => self::TIMEOUT_SECONDS,
                 'max_duration' => self::TIMEOUT_SECONDS,
-            ]);
+            ]));
             $status = $response->getStatusCode();
             if ($status >= 300 && $status < 400) {
                 $response->cancel();
@@ -97,6 +99,8 @@ final readonly class OutboundWebhookRunner implements TaskRunner
             if ($status >= 400) {
                 return NodeResult::failed('The other system did not accept the result');
             }
+        } catch (BlockedAddressException) {
+            return NodeResult::failed('That address cannot be reached from here');
         } catch (HttpClientExceptionInterface $e) {
             $this->logger->info('OutboundWebhookRunner: call failed', [
                 'step' => $node->id,
