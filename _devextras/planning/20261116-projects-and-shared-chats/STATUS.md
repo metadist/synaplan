@@ -4993,7 +4993,7 @@ The flag migration that turns projects and mails as files on is #3778.
     place of the tick. A change the AI proposed to an item shows under
     it with Yes / No (`proposedChange: accept|reject`). The cross takes
     an item off the board (`state: dropped`) with "Removed · Undo" for
-    8 s; Undo opens it again and marks it done again if it was done.
+    12 s (8 s was short for the keyboard); Undo opens it again and marks it done again if it was done.
   - **Calendar** (`kind="date"`): a list, not a grid. Upcoming: what
     repeats (with "Every week" and so on; occurrences are not expanded),
     the next seven days, then month by month; Past: month by month, the

@@ -4,8 +4,8 @@ import { useNotification } from '@/composables/useNotification'
 import { projectBoardApi, type BoardItem } from '@/services/api/projectBoardApi'
 import { useProjectBoardStore } from '@/stores/projectBoard'
 
-/** How long "Removed · Undo" stays. */
-const UNDO_TOAST_MS = 8000
+/** How long "Removed · Undo" stays: long enough to reach it with the keyboard. */
+const UNDO_TOAST_MS = 12000
 
 export interface ProjectItems {
   items: Ref<BoardItem[]>
