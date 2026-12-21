@@ -5,7 +5,7 @@ import { SETTINGS_SECTION_ICONS } from '@/components/settings/settingsSectionIco
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 import { isNativeServerControlAvailable } from '@/services/api/nativeServer'
-import { canBuyPlan } from '@/composables/usePartnerPlan'
+import { canOpenSubscription } from '@/composables/usePartnerPlan'
 
 export interface SettingsSectionLink {
   /** DOM id of the section on its page. */
@@ -51,7 +51,7 @@ export function settingsSectionLinks(
 export function useSettingsSections(profileLoadFailed: MaybeRef<boolean> = false) {
   const config = useConfigStore()
   const showApp = isNativeServerControlAvailable()
-  const showBilling = computed(() => config.billing.enabled && canBuyPlan())
+  const showBilling = computed(() => config.billing.enabled && canOpenSubscription())
 
   const sections = computed(() =>
     settingsSectionLinks(toValue(profileLoadFailed), showBilling.value, showApp)
@@ -129,7 +129,7 @@ export function settingsLocationFor(
   const allowed = new Set(
     settingsSectionLinks(
       false,
-      config.billing.enabled && canBuyPlan(),
+      config.billing.enabled && canOpenSubscription(),
       isNativeServerControlAvailable()
     ).map((item) => item.slug)
   )

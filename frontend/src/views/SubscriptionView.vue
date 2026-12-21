@@ -320,7 +320,7 @@ import { subscriptionApi, type SubscriptionStatus } from '@/services/api/subscri
 import { useConfigStore } from '@/stores/config'
 import { useAuth } from '@/composables/useAuth'
 import { useDialog } from '@/composables/useDialog'
-import { canBuyPlan } from '@/composables/usePartnerPlan'
+import { canOpenSubscription } from '@/composables/usePartnerPlan'
 import { getNativePlatform } from '@/services/api/nativeRuntime'
 import { useSubscriptionPurchase } from '@/composables/useSubscriptionPurchase'
 import { hasHighestPlanForSale, RECOMMENDED_LEVEL } from '@/utils/accountLevels'
@@ -503,7 +503,7 @@ function formatDate(timestamp: string | number): string {
 onMounted(async () => {
   // Defense in depth next to the router guard: no billing, or a custom server
   // in the native app (no store purchase channel) → no subscription page.
-  if (!config.billing.enabled || !canBuyPlan()) {
+  if (!config.billing.enabled || !canOpenSubscription()) {
     router.push('/')
     return
   }

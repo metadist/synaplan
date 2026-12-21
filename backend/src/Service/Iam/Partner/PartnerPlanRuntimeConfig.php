@@ -25,7 +25,11 @@ final readonly class PartnerPlanRuntimeConfig implements RuntimeConfigContributo
         $manager = $context->user instanceof User ? $this->plans->managerOf($context->user) : null;
 
         return [
-            'managedBy' => null === $manager ? null : ['name' => $manager->name, 'accountUrl' => $manager->accountUrl],
+            'managedBy' => null === $manager ? null : [
+                'name' => $manager->name,
+                'accountUrl' => $manager->accountUrl,
+                'ownPlan' => $manager->ownPlan,
+            ],
         ];
     }
 }

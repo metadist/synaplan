@@ -11,7 +11,8 @@ import { authReady } from '@/stores/auth'
 import { useGlobalErrorStore } from '@/stores/globalError'
 import { useGuestStore, GUEST_STORAGE_KEY } from '@/stores/guest'
 import { isNativeApp } from '@/services/api/nativeRuntime'
-import { canBuyPlan } from '@/composables/usePartnerPlan'
+import { canOpenSubscription } from '@/composables/usePartnerPlan'
+import { isPurchaseAllowed } from '@/services/api/nativeServer'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 import { shouldShowOnboarding } from '@/composables/useOnboarding'
 import { resolveForcedPasswordChange, CHANGE_PASSWORD_ROUTE } from '@/router/forcedPasswordChange'
@@ -70,7 +71,23 @@ const guardSubscription = (
   const configStore = useConfigStore()
   // A custom server in the native app has no store purchase channel, so the
   // subscription pages (prices, checkout) must be unreachable there.
-  if (!configStore.billing.enabled || !canBuyPlan()) {
+  if (!configStore.billing.enabled || !canOpenSubscription()) {
+    next(resolveDefaultRoute())
+  } else {
+    next()
+  }
+}
+
+/**
+ * The pages a payment returns to. They sell nothing, and a top-up returns
+ * here too, so an account whose partner pays for its plan gets through.
+ */
+const guardPaymentReturn = (
+  _to: RouteLocationNormalized,
+  _from: RouteLocationNormalized,
+  next: NavigationGuardNext
+) => {
+  if (!useConfigStore().billing.enabled || !isPurchaseAllowed()) {
     next(resolveDefaultRoute())
   } else {
     next()
@@ -749,7 +766,7 @@ const router = createRouter({
         titleKey: 'pageTitles.subscriptionSuccess',
         i18n: ['settings', 'config', 'tools'],
       },
-      beforeEnter: guardSubscription,
+      beforeEnter: guardPaymentReturn,
     },
     {
       path: '/subscription/cancel',
@@ -760,7 +777,7 @@ const router = createRouter({
         titleKey: 'pageTitles.subscriptionCancel',
         i18n: ['settings', 'config', 'tools'],
       },
-      beforeEnter: guardSubscription,
+      beforeEnter: guardPaymentReturn,
     },
     // 404 - Must be last
     {

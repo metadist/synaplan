@@ -71,7 +71,7 @@ final class PartnerPaidPlanRoutesTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $config = json_decode((string) $client->getResponse()->getContent(), true);
-        self::assertSame(['name' => 'ACME Cloud', 'accountUrl' => 'https://portal.acme.example/u/1001'], $config['managedBy']);
+        self::assertSame(['name' => 'ACME Cloud', 'accountUrl' => 'https://portal.acme.example/u/1001', 'ownPlan' => false], $config['managedBy']);
     }
 
     public function testAnAccountThatPaysForItselfIsNotTouched(): void

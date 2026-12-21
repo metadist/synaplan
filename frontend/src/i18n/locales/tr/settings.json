@@ -44,7 +44,9 @@
     "partnerPlan": {
       "title": "Planınız {partner} tarafından sağlanıyor",
       "body": "Planınızı {partner} belirler ve öder. Buradan değiştirilemez.",
-      "link": "{partner} hesabınızı açın"
+      "link": "{partner} hesabınızı açın",
+      "ownPlan": "Kendi satın aldığınız bir planınız hâlâ var. Siz sonlandırana kadar devam eder.",
+      "ownPlanLink": "Kendi planınızı yönetin"
     },
     "personalInfo": {
       "title": "Kişisel Bilgiler",

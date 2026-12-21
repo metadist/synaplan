@@ -55,7 +55,7 @@ import { ChartBarIcon, HandThumbUpIcon, LightBulbIcon, StarIcon } from '@heroico
 import SidebarNavLink from './SidebarNavLink.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
-import { canBuyPlan } from '@/composables/usePartnerPlan'
+import { canOpenSubscription } from '@/composables/usePartnerPlan'
 import { useSettingsSectionLinks } from '@/composables/useSettingsSections'
 import { usePartnerRoleLinks } from '@/composables/usePartnerNav'
 
@@ -65,7 +65,7 @@ const authStore = useAuthStore()
 const configStore = useConfigStore()
 const { preferenceLinks, deleteLink } = useSettingsSectionLinks()
 const partnerRoleLinks = usePartnerRoleLinks()
-const purchaseAllowed = computed(() => canBuyPlan())
+const purchaseAllowed = computed(() => canOpenSubscription())
 
 const headingClass = 'px-2.5 pb-1.5 type-label txt-secondary'
 

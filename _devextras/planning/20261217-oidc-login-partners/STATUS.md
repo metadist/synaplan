@@ -211,8 +211,16 @@ plan proposes, with these differences:
 - The payer fields stay in `OIDC_PARTNER_ISSUERS`. Nothing was added to
   `BPARTNERS`, so there is no schema change.
 
-Not in this step: an account that already holds a paid plan and later signs
-in through a paying partner keeps that plan beside the partner's grant (the
-highest level counts); the pay-first sign-up can still attach a paid plan to
+An account that already holds a paid plan and later signs in through a
+paying partner keeps that plan beside the partner's grant (the highest level
+counts). The runtime config says so (`managedBy.ownPlan`), and the app keeps
+the subscription page and the billing address for it, so the person can end
+it. The pages a payment returns to stay open for a partner-paid account,
+because the top-up returns there.
+
+Not in this step: the phone app loads the runtime config without the
+account's token, so it does not learn `managedBy` (as it does not learn
+`partnerRole`); there the app still offers a plan and the server refuses the
+purchase with 409. The pay-first sign-up can still attach a paid plan to
 a partner's address; the profile page still names the sign-in method as
 "Keycloak/OIDC" beside the new partner note.

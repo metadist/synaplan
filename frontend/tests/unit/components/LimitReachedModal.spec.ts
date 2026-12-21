@@ -32,6 +32,8 @@ vi.mock('@/services/api/nativeServer', () => ({
 // The reload offer reads the error class of the HTTP client; the client itself is not needed here.
 const runtime = vi.hoisted((): { managedBy?: unknown } => ({}))
 
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isAuthenticated: true }) }))
+
 vi.mock('@/services/api/httpClient', () => ({
   ApiError: class ApiError extends Error {},
   getConfigSync: () => runtime,

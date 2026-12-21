@@ -219,6 +219,12 @@ What happens for such an account:
   billing address, and the profile says who sets the plan. The server
   refuses a plan purchase for the account with HTTP 409 and the code
   `MANAGED_BY_PARTNER`, whatever the app shows.
+- **A plan the person bought earlier keeps running.** An account that
+  already pays for a plan of its own (Stripe or a store) keeps it beside
+  the partner's level; the higher one counts. For such an account the
+  subscription page and the billing address stay, and the profile says so,
+  so the person can end what they pay for themselves. Nothing is cancelled
+  for them.
 - **More usage can still be bought.** Where billing is on, the top-up on
   "My usage" and in the limit dialog stays. The person pays for it, not the
   partner.

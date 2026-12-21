@@ -49,6 +49,22 @@ final class PartnerPaidPlanTest extends KernelTestCase
         self::assertSame('oidc', $fixture->customers->of((int) $user->getId())['via'] ?? null);
         $manager = $this->plans($acme)->managerOf($user);
         self::assertSame(['acme', 'ACME', 'https://portal.acme.example/account'], [$manager?->slug, $manager?->name, $manager?->accountUrl]);
+        self::assertFalse($manager?->ownPlan, 'The account bought nothing itself.');
+    }
+
+    public function testAnAccountThatStillHoldsItsOwnPlanIsToldSo(): void
+    {
+        $acme = $this->acme(new OidcPartnerPlan(true, 'CORE', 'https://portal.acme.example/account'));
+        $fixture = new PartnerRegistryFixture(self::getContainer(), [], $acme);
+        $user = $fixture->accounts()->signIn($acme, $this->claims('own-plan'));
+
+        $this->grants->replace($user, LevelGrantSource::STRIPE, 'PRO', 'sub_test_own_plan', null);
+
+        self::assertTrue($this->plans($acme)->managerOf($user)?->ownPlan, 'The person must stay able to end what they pay for themselves.');
+
+        $this->grants->remove($user, LevelGrantSource::STRIPE);
+
+        self::assertFalse($this->plans($acme)->managerOf($user)?->ownPlan);
     }
 
     public function testTheTokenNamesThePersonsOwnLevelAndAddressAndALaterSignInFollowsIt(): void

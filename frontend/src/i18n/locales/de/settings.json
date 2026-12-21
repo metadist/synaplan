@@ -44,7 +44,9 @@
     "partnerPlan": {
       "title": "Dein Tarif kommt von {partner}",
       "body": "{partner} legt deinen Tarif fest und bezahlt ihn. Hier lässt er sich nicht ändern.",
-      "link": "Dein Konto bei {partner} öffnen"
+      "link": "Dein Konto bei {partner} öffnen",
+      "ownPlan": "Du hast noch einen Tarif, den du selbst gekauft hast. Er läuft weiter, bis du ihn beendest.",
+      "ownPlanLink": "Eigenen Tarif verwalten"
     },
     "personalInfo": {
       "title": "Persönliche Informationen",

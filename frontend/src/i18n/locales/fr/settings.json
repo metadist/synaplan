@@ -281,7 +281,9 @@
     "partnerPlan": {
       "title": "Votre offre vient de {partner}",
       "body": "{partner} définit votre offre et la paie. Elle ne peut pas être modifiée ici.",
-      "link": "Ouvrir votre compte {partner}"
+      "link": "Ouvrir votre compte {partner}",
+      "ownPlan": "Vous avez encore une offre que vous avez achetée vous-même. Elle continue jusqu’à ce que vous y mettiez fin.",
+      "ownPlanLink": "Gérer votre propre offre"
     },
     "personalInfo": {
       "title": "Informations personnelles",

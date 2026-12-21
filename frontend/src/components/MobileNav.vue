@@ -362,7 +362,7 @@
                     v-if="
                       !authStore.isAdmin &&
                       configStore.billing.enabled &&
-                      purchaseAllowed &&
+                      subscriptionOpen &&
                       authStore.isPro
                     "
                     class="v2-drawer-account"
@@ -617,7 +617,7 @@ import {
   isNativeServerControlAvailable,
   openNativeServerOverlay,
 } from '../services/api/nativeServer'
-import { canBuyPlan } from '../composables/usePartnerPlan'
+import { canBuyPlan, canOpenSubscription } from '../composables/usePartnerPlan'
 import PartnerAccountLink from './PartnerAccountLink.vue'
 import { useAuthStore } from '../stores/auth'
 import { useChatsStore, isDefaultChatTitle, type Chat as StoreChat } from '../stores/chats'
@@ -658,6 +658,7 @@ const chatsStore = useChatsStore()
 
 // No purchase path on a custom server in the native app (store IAP only).
 const purchaseAllowed = computed(() => canBuyPlan())
+const subscriptionOpen = computed(() => canOpenSubscription())
 const sidebarStore = useSidebarStore()
 const dialog = useDialog()
 const { logout, isImpersonating } = useAuth()

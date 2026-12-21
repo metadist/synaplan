@@ -84,6 +84,8 @@ final readonly class PartnerPaidPlan
             (string) $slug,
             $partner->name,
             is_string($own) && '' !== $own ? $own : ('' !== $partner->plan->accountUrl ? $partner->plan->accountUrl : null),
+            null !== $this->grants->levelFrom($user, LevelGrantSource::STRIPE)
+                || null !== $this->grants->levelFrom($user, LevelGrantSource::IAP),
         );
     }
 }

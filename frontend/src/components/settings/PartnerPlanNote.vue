@@ -12,6 +12,12 @@
     <p class="txt-secondary text-sm">
       {{ $t('profile.partnerPlan.body', { partner: manager.name }) }}
     </p>
+    <p v-if="manager.ownPlan" class="txt-secondary text-sm mt-2" data-testid="text-own-plan">
+      {{ $t('profile.partnerPlan.ownPlan') }}
+      <router-link to="/subscription" class="underline" data-testid="link-own-plan">
+        {{ $t('profile.partnerPlan.ownPlanLink') }}
+      </router-link>
+    </p>
     <a
       v-if="manager.accountUrl"
       class="btn-secondary mt-4 inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium"
