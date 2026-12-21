@@ -2193,6 +2193,14 @@
                 "tab": "ai",
                 "type": "password"
             },
+            "TURNSTILE_HOSTNAMES": {
+                "default": "",
+                "description": "More host names a Turnstile check may be solved on, comma separated. The hosts of FRONTEND_URL and APP_URL always count; a check solved on any other page is refused. A lone * stands for every name.",
+                "section": "recaptcha",
+                "sensitive": false,
+                "tab": "auth",
+                "type": "text"
+            },
             "TURNSTILE_SECRET_KEY": {
                 "default": "",
                 "description": "Cloudflare Turnstile secret key",
@@ -2503,6 +2511,7 @@
                         "fields": [
                             "TURNSTILE_SITE_KEY",
                             "TURNSTILE_SECRET_KEY",
+                            "TURNSTILE_HOSTNAMES",
                             "RECAPTCHA_ENABLED",
                             "RECAPTCHA_SITE_KEY",
                             "RECAPTCHA_SECRET_KEY",
@@ -4176,6 +4185,11 @@
                 "keySource": "none",
                 "value": ""
             },
+            "TURNSTILE_HOSTNAMES": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
             "TURNSTILE_SECRET_KEY": {
                 "isMasked": false,
                 "isSet": false,
@@ -5555,6 +5569,11 @@
                 "isMasked": false,
                 "isSet": false,
                 "keySource": "none",
+                "value": ""
+            },
+            "TURNSTILE_HOSTNAMES": {
+                "isMasked": false,
+                "isSet": false,
                 "value": ""
             },
             "TURNSTILE_SECRET_KEY": {
@@ -7964,6 +7983,14 @@
                 "tab": "ai",
                 "type": "password"
             },
+            "TURNSTILE_HOSTNAMES": {
+                "default": "",
+                "description": "More host names a Turnstile check may be solved on, comma separated. The hosts of FRONTEND_URL and APP_URL always count; a check solved on any other page is refused. A lone * stands for every name.",
+                "section": "recaptcha",
+                "sensitive": false,
+                "tab": "auth",
+                "type": "text"
+            },
             "TURNSTILE_SECRET_KEY": {
                 "default": "",
                 "description": "Cloudflare Turnstile secret key",
@@ -8274,6 +8301,7 @@
                         "fields": [
                             "TURNSTILE_SITE_KEY",
                             "TURNSTILE_SECRET_KEY",
+                            "TURNSTILE_HOSTNAMES",
                             "RECAPTCHA_ENABLED",
                             "RECAPTCHA_SITE_KEY",
                             "RECAPTCHA_SECRET_KEY",
@@ -10051,6 +10079,11 @@
                 "keySource": "none",
                 "value": ""
             },
+            "TURNSTILE_HOSTNAMES": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
             "TURNSTILE_SECRET_KEY": {
                 "isMasked": false,
                 "isSet": false,
@@ -11331,6 +11364,11 @@
                 "isMasked": false,
                 "isSet": false,
                 "keySource": "none",
+                "value": ""
+            },
+            "TURNSTILE_HOSTNAMES": {
+                "isMasked": false,
+                "isSet": false,
                 "value": ""
             },
             "TURNSTILE_SECRET_KEY": {
@@ -12631,6 +12669,11 @@
                 "isMasked": false,
                 "isSet": false,
                 "keySource": "none",
+                "value": ""
+            },
+            "TURNSTILE_HOSTNAMES": {
+                "isMasked": false,
+                "isSet": false,
                 "value": ""
             },
             "TURNSTILE_SECRET_KEY": {
@@ -13999,6 +14042,11 @@
                 "keySource": "none",
                 "value": ""
             },
+            "TURNSTILE_HOSTNAMES": {
+                "isMasked": false,
+                "isSet": false,
+                "value": ""
+            },
             "TURNSTILE_SECRET_KEY": {
                 "isMasked": false,
                 "isSet": false,
@@ -15363,6 +15411,11 @@
                 "isMasked": false,
                 "isSet": false,
                 "keySource": "none",
+                "value": ""
+            },
+            "TURNSTILE_HOSTNAMES": {
+                "isMasked": false,
+                "isSet": false,
                 "value": ""
             },
             "TURNSTILE_SECRET_KEY": {

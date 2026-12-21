@@ -47,7 +47,7 @@ final readonly class SignupChallenge
     public function verify(?string $token, string $action, ?string $remoteIp): bool
     {
         return match ($this->provider()) {
-            self::PROVIDER_TURNSTILE => $this->turnstile->verify((string) $token, $remoteIp),
+            self::PROVIDER_TURNSTILE => $this->turnstile->verify((string) $token, $action, $remoteIp),
             self::PROVIDER_RECAPTCHA => $this->recaptcha->verify((string) $token, $action, $remoteIp),
             default => true,
         };

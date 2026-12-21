@@ -108,6 +108,10 @@ final readonly class AuthTab implements SystemConfigTab
                 description: 'Cloudflare Turnstile secret key',
                 sensitive: true,
             ),
+            'TURNSTILE_HOSTNAMES' => new FieldDefinition(
+                type: 'text',
+                description: 'More host names a Turnstile check may be solved on, comma separated. The hosts of FRONTEND_URL and APP_URL always count; a check solved on any other page is refused. A lone * stands for every name.',
+            ),
             'RECAPTCHA_ENABLED' => new FieldDefinition(
                 type: 'boolean',
                 description: 'Enable reCAPTCHA',
