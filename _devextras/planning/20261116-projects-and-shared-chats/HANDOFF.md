@@ -5,8 +5,9 @@ everything below it; inside it, "Update 2026-12-18" wins, then "Update
 2026-12-17", then "Update 2026-12-16", then "Update 2026-12-14", then
 "Update 2026-12-11", then "Update 2026-12-10". On 2026-12-18 PJ29 was
 finished (#3924) and PJ31 parts 1 and 2 were written; they are merged
-(#3939, #3940). On 2026-12-21 PJ31 part 3 was written (branch
-`feat/pj31-board-context`); the next step is PJ31 part 4.**
+(#3939, #3940). On 2026-12-21 PJ31 part 3 was merged (#3958) and part 4
+was written (branch `feat/pj31-board-eval`); open after it: G14 on an
+Ollama model, and the prompt cache of project turns (G20).**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -130,18 +131,29 @@ this file where they differ.
      `projectBoardApi.decide`. Open from the contract: undo by `runId`
      or `itemUuid`, and an audit event once projects write any.
    - **Parts 1 and 2 are merged** (#3939, #3940, 2026-12-21).
-   - **Part 3 is written** (branch `feat/pj31-board-context`): the
+   - **Part 3 is merged** (#3958): the
      confirmed items stand in the overview of every project chat
      (`ProjectBoardContext`, `ProjectBoardBlock`, `tools:project_board`;
      limits `PROJECTS.BOARD_ITEMS_IN_PROMPT` and
      `PROJECTS.BOARD_PROMPT_MAX_TOKENS`). The extraction prompt now takes
      "put X on my list" as a stated item. When projects are shared, the
      block must be read as the chat's person, not the project's owner.
-   - **Part 4, next:** measure G14–G17 and G20, and how often an answer
-     claims a write (§0 #114), on the corpus, on the memory model and
-     on one Ollama model (look at the stack's models and propose one to
-     the owner first); numbers into `STATUS.md`. The corpus is frozen
-     once part 1 is merged.
+   - **Part 4 is written** (branch `feat/pj31-board-eval`):
+     `app:eval:project-board` walks the frozen corpus through the real
+     writer and undo; three recorded walks are replayed in CI
+     (`tests/Eval/ProjectBoard/recorded.json`). Memory model: 98.7 %
+     right, weakest kind of project 90.5 %, nothing unsafe, no day off,
+     undo exact (numbers and how they were reached: `STATUS.md`). The
+     extraction prompt and the board introduction changed; the answer no
+     longer claims a write in the walked requests.
+   - **Open after part 4:** (a) G14 on an Ollama model: the owner
+     decides the pull, then `app:eval:project-board --model=<id>`.
+     (b) G20 is not met: a project turn costs about four times a turn
+     outside, because the changing project blocks (status, overview,
+     board) sit before the cache marker of the system prompt; the fix is
+     its own pull request in the prompt assembly. (c) A title turned
+     down once is not added again even when the person asks for it:
+     decide whether a stated request reopens it.
    - `project_plan` is built in PJ33, not here.
 2. **PJ32**: the project page with `ChatArea.vue` beside the board
    (`mockups/project-page.html`, R2 tabs of `06_release_plan.md` §4).
