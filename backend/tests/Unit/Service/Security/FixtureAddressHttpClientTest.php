@@ -13,7 +13,8 @@ use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 
 /**
  * A request pinned to the address the test resolver invents never reaches the
- * transport; every other request passes unchanged.
+ * transport, and neither does a pin to that address. Every other request
+ * passes.
  */
 final class FixtureAddressHttpClientTest extends TestCase
 {
@@ -45,13 +46,50 @@ final class FixtureAddressHttpClientTest extends TestCase
 
     public function testAPinOfAnotherHostInTheSameMapDoesNotStopTheRequest(): void
     {
-        $pins = ['api.example.com' => '198.51.100.7', 'files.example.org' => FixtureHostResolver::PUBLIC_ADDRESS];
-
-        $response = $this->client()->request('GET', 'https://api.example.com/v1', ['resolve' => $pins]);
+        $response = $this->client()->request('GET', 'https://api.example.com/v1', [
+            'resolve' => ['api.example.com' => '198.51.100.7', 'files.example.org' => FixtureHostResolver::PUBLIC_ADDRESS],
+        ]);
 
         self::assertSame('ok', $response->getContent());
         self::assertCount(1, $this->sent);
-        self::assertSame($pins, $this->sent[0]['options']['resolve']);
+        self::assertSame(['api.example.com' => '198.51.100.7'], $this->sent[0]['options']['resolve']);
+    }
+
+    /**
+     * The transport remembers every pin it is given and uses it for a later
+     * request of the same client that names the host without a pin.
+     */
+    public function testAPinToTheInventedAddressNeverReachesTheTransport(): void
+    {
+        $client = $this->client();
+
+        $client->request('GET', 'https://api.example.com/v1', [
+            'resolve' => ['api.example.com' => '198.51.100.7', 'files.example.org' => FixtureHostResolver::PUBLIC_ADDRESS],
+        ]);
+        $client->request('GET', 'https://files.example.org/data');
+
+        $withDefault = $client->withOptions(['resolve' => ['cloud.example' => FixtureHostResolver::PUBLIC_ADDRESS]]);
+        $withDefault->request('GET', 'https://api.example.com/v1');
+
+        self::assertCount(3, $this->sent);
+        foreach ($this->sent as $request) {
+            self::assertNotContains(FixtureHostResolver::PUBLIC_ADDRESS, $request['options']['resolve'] ?? [], $request['url']);
+        }
+    }
+
+    public function testAnInternationalHostNameAndItsAsciiFormAreOneHost(): void
+    {
+        $ascii = $this->client()->withOptions([
+            'resolve' => ['xn--bcher-kva.example' => FixtureHostResolver::PUBLIC_ADDRESS],
+        ]);
+        $this->assertRefused(fn (): mixed => $ascii->request('GET', 'https://bücher.example/data'), 'xn--bcher-kva.example');
+
+        $this->assertRefused(
+            fn (): mixed => $this->client()->request('GET', 'https://xn--bcher-kva.example/data', [
+                'resolve' => ['bücher.example' => FixtureHostResolver::PUBLIC_ADDRESS],
+            ]),
+            'xn--bcher-kva.example',
+        );
     }
 
     public function testThePinIsFoundWhateverTheSpellingOfTheHost(): void

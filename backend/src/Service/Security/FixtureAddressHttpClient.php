@@ -19,9 +19,11 @@ use Symfony\Contracts\HttpClient\ResponseStreamInterface;
  * time out. No server stands behind such a name, so the request fails here at
  * once, with the words of an unknown host, and nothing leaves the machine.
  *
- * The pin of another host in the same map does not stop a request. The
- * egress filter in front of this guard follows redirects itself, so every hop
- * arrives here as a request of its own.
+ * A pin to that address never reaches the transport, whichever host it names:
+ * the transport remembers every pin for the later requests of the same
+ * client. A request to another host passes without it. The egress filter in
+ * front of this guard follows redirects itself, so every hop arrives here as
+ * a request of its own.
  */
 final readonly class FixtureAddressHttpClient implements HttpClientInterface
 {
@@ -41,7 +43,7 @@ final readonly class FixtureAddressHttpClient implements HttpClientInterface
             throw new TransportException(sprintf('Could not resolve host: %s (the name exists only in tests)', $host));
         }
 
-        return $this->inner->request($method, $url, $options);
+        return $this->inner->request($method, $url, self::withoutInventedPins($options));
     }
 
     public function stream(iterable|ResponseInterface $responses, ?float $timeout = null): ResponseStreamInterface
@@ -57,7 +59,7 @@ final readonly class FixtureAddressHttpClient implements HttpClientInterface
         }
         $defaults['resolve'] = self::pins($options) + self::pins($defaults);
 
-        return new self($this->inner->withOptions($options), $defaults);
+        return new self($this->inner->withOptions(self::withoutInventedPins($options)), $defaults);
     }
 
     /**
@@ -73,13 +75,36 @@ final readonly class FixtureAddressHttpClient implements HttpClientInterface
         $pins = self::pins($options) + self::pins($this->defaults);
         $host = self::host($url) ?? self::host($options['base_uri'] ?? null) ?? self::host($this->defaults['base_uri'] ?? null);
 
-        if (null === $host) {
-            $pinned = array_search(FixtureHostResolver::PUBLIC_ADDRESS, $pins, true);
-
-            return false === $pinned ? null : (string) $pinned;
+        if (null !== $host) {
+            return self::isInvented($pins[$host] ?? null) ? $host : null;
+        }
+        foreach ($pins as $pinned => $address) {
+            if (self::isInvented($address)) {
+                return (string) $pinned;
+            }
         }
 
-        return FixtureHostResolver::PUBLIC_ADDRESS === ($pins[$host] ?? null) ? $host : null;
+        return null;
+    }
+
+    /**
+     * The options as the transport may see them: without a pin to the
+     * invented address.
+     *
+     * @param array<string, mixed> $options
+     *
+     * @return array<string, mixed>
+     */
+    private static function withoutInventedPins(array $options): array
+    {
+        if (\is_array($options['resolve'] ?? null)) {
+            $options['resolve'] = array_filter(
+                $options['resolve'],
+                static fn (mixed $address): bool => !self::isInvented($address),
+            );
+        }
+
+        return $options;
     }
 
     /**
@@ -105,9 +130,24 @@ final readonly class FixtureAddressHttpClient implements HttpClientInterface
         return \is_string($host) && '' !== $host ? self::compared($host) : null;
     }
 
-    /** Host names compare without case, brackets or the trailing dot. */
+    /**
+     * Host names compare as the transport connects to them: an international
+     * name in its ASCII form, without case, brackets or the trailing dot.
+     */
     private static function compared(string $host): string
     {
-        return rtrim(strtolower(trim($host, '[]')), '.');
+        $host = trim($host, '[]');
+        $ascii = idn_to_ascii(
+            $host,
+            \IDNA_DEFAULT | \IDNA_USE_STD3_RULES | \IDNA_CHECK_BIDI | \IDNA_CHECK_CONTEXTJ | \IDNA_NONTRANSITIONAL_TO_ASCII,
+            \INTL_IDNA_VARIANT_UTS46,
+        );
+
+        return rtrim(strtolower(\is_string($ascii) && '' !== $ascii ? $ascii : $host), '.');
+    }
+
+    private static function isInvented(mixed $address): bool
+    {
+        return FixtureHostResolver::PUBLIC_ADDRESS === $address;
     }
 }
