@@ -32,7 +32,7 @@ final readonly class PayFirstClaim
      */
     public function claim(string $sessionId, ?string $nonce): PayFirstClaimResult
     {
-        $checkout = '' !== $sessionId ? $this->gateway->retrieve($sessionId) : null;
+        $checkout = 1 === preg_match(CheckoutSessionGateway::SESSION_ID_PATTERN, $sessionId) ? $this->gateway->retrieve($sessionId) : null;
         if (null === $checkout) {
             return new PayFirstClaimResult(PayFirstClaimResult::NOT_FOUND);
         }

@@ -129,7 +129,7 @@ final readonly class UsageTopup
      */
     public function confirmForUser(User $user, string $sessionId): array
     {
-        if (1 !== preg_match('/^cs_[A-Za-z0-9_]+$/', $sessionId)) {
+        if (1 !== preg_match(CheckoutSessionGateway::SESSION_ID_PATTERN, $sessionId)) {
             throw new UsageTopupRejected('That payment could not be checked.', 'TOPUP_NOT_FOUND', 404);
         }
 
