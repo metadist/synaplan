@@ -132,6 +132,20 @@ describe('the items of a project board', () => {
     expect(items.busy.value.size).toBe(0)
   })
 
+  it('reads the list again after a refused change, so an item that is gone leaves it', async () => {
+    api.decide.mockRejectedValue(new Error('gone'))
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+    api.items.mockResolvedValue([boardItem({ id: 'b', state: 'done' })])
+
+    await items.remove(items.items.value[0])
+    await flushPromises()
+
+    expect(api.items).toHaveBeenCalledTimes(2)
+    expect(items.items.value.map((item) => item.id)).toEqual(['b'])
+    expect(toast.push).not.toHaveBeenCalled()
+  })
+
   it('does not send a second change of an item while the first one waits', async () => {
     let answer: (item: BoardItem) => void = () => undefined
     api.decide.mockImplementation(() => new Promise<BoardItem>((resolve) => (answer = resolve)))

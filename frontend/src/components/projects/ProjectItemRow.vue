@@ -16,16 +16,18 @@
       class="mt-0.5 h-5 w-5 flex-shrink-0 txt-secondary"
       aria-hidden="true"
     />
-    <input
-      v-else
-      type="checkbox"
-      class="checkbox-brand mt-0.5 flex-shrink-0"
-      :checked="done"
-      :disabled="busy"
-      :aria-label="$t('projects.items.markDone', { title: item.title })"
-      data-testid="input-project-item-done"
-      @change="emit('done', !done)"
-    />
+    <!-- The label is the touch target: the box alone is 20 pixels. -->
+    <label v-else class="-m-2 flex flex-shrink-0 cursor-pointer p-2">
+      <input
+        type="checkbox"
+        class="checkbox-brand mt-0.5"
+        :checked="done"
+        :disabled="busy"
+        :aria-label="$t('projects.items.markDone', { title: item.title })"
+        data-testid="input-project-item-done"
+        @change="emit('done', !done)"
+      />
+    </label>
 
     <div class="min-w-0 flex-1">
       <p

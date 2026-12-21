@@ -5021,6 +5021,24 @@ The flag migration that turns projects and mails as files on is #3778.
   in the database in the server's format); the empty states in a new
   project; dark theme; phone width (one column, no sideways scroll).
   Board off: the old page, no request for items.
-  **Not walked:** an overdue task, a repeating date and a date over
-  several days exist only in the unit tests and (overdue) the E2E
-  journey; a failed load and a refused change only in unit tests.
+  **Second walk, after the pull request was open** (items seeded by
+  hand on the stack): an overdue task (red day), a waiting task with a
+  long title and a contact, a weekly date, a date over four days, a
+  date with a time, a past date; a failed load with "Try again"; a
+  change the model proposed itself (a new day and "done" from one hedged
+  message), answered once on the tab and once under the answer; tick,
+  untick and remove with the keyboard; a change of an item that was
+  gone on the server; German; phone width in the light theme. Three
+  findings, fixed on the branch:
+  - A changed task moves to another group and took the keyboard focus
+    with it. `ProjectBoardTab.keepingFocus` puts it back on the same
+    control, or on the filter when the item left the list.
+  - After a refused change the list stayed as it was, with an item that
+    no longer exists. `useProjectItems.change` reads the list again.
+  - The tick box was a 20 px touch target; its label is now 36 px.
+  The size ratchet (`tests/unit/architecture/sizeRatchet.spec.ts`)
+  failed in CI on the first head: the board store was 116 lines. Two
+  helpers left it (`shownAsNow`, `inOneRequest`). Run that spec before
+  a push that grows a store or a composable.
+  **Not walked:** the dark theme after these three fixes; a repeating
+  date shows the day it started, not its next occurrence.

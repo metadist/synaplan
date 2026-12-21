@@ -1,5 +1,5 @@
 <template>
-  <section :data-testid="`section-project-${kind}s`">
+  <section ref="section" :data-testid="`section-project-${kind}s`">
     <p v-if="board.loading.value" class="text-sm txt-secondary" role="status">
       {{ $t('projects.items.loading') }}
     </p>
@@ -69,9 +69,9 @@
             :item="item"
             :busy="board.busy.value.has(item.id)"
             :late="group.kind === 'overdue'"
-            @done="(done) => board.setDone(item, done)"
-            @answer="(yes) => board.answer(item, yes)"
-            @remove="board.remove(item)"
+            @done="(done) => keepingFocus(item, () => board.setDone(item, done))"
+            @answer="(yes) => keepingFocus(item, () => board.answer(item, yes))"
+            @remove="keepingFocus(item, () => board.remove(item))"
           />
         </ul>
       </div>
@@ -80,12 +80,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CalendarDaysIcon, ClipboardDocumentCheckIcon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ProjectItemRow from './ProjectItemRow.vue'
 import type { ProjectItems } from '@/composables/useProjectItems'
+import type { BoardItem } from '@/services/api/projectBoardApi'
 import {
   groupDates,
   groupTasks,
@@ -125,6 +126,30 @@ const groups = computed<BoardGroup[]>(() =>
     ? groupTasks(mine.value, filter.value as TaskFilter, now.value)
     : groupDates(mine.value, filter.value as DateFilter, now.value)
 )
+
+const section = ref<HTMLElement | null>(null)
+
+/**
+ * A changed item moves to another group, or leaves the list, and takes the
+ * focus with it: it goes back to the same control of the item, or to the
+ * filter when the item is gone, unless the person moved on meanwhile.
+ */
+async function keepingFocus(item: BoardItem, change: () => Promise<void>): Promise<void> {
+  const control = document.activeElement?.getAttribute('data-testid')
+  await change()
+  await nextTick()
+  const root = section.value
+  const at = document.activeElement
+  if (!root || (at && at !== document.body && !root.contains(at))) return
+  if (at instanceof HTMLElement && root.contains(at) && !at.matches(':disabled')) return
+  const row = root.querySelector<HTMLElement>(`[data-testid="item-project-board-${item.id}"]`)
+  const same = control ? row?.querySelector<HTMLElement>(`[data-testid="${control}"]`) : null
+  const next =
+    same ??
+    row?.querySelector<HTMLElement>('input, button') ??
+    root.querySelector<HTMLElement>('[aria-pressed="true"]')
+  next?.focus()
+}
 
 function heading(group: BoardGroup): string {
   if (group.kind !== 'month' || !group.month) return t(`projects.items.group.${group.kind}`)

@@ -73,6 +73,52 @@ describe('the Tasks and Calendar tabs of a project', () => {
     expect(w.get('[data-testid="text-project-items-none"]').text()).toBe('Nothing in this view.')
   })
 
+  it('keeps the focus on a task that moved to another group', async () => {
+    const board = boardOf(tasks)
+    board.setDone.mockImplementation(async (item: BoardItem) => {
+      board.items.value = board.items.value.map((other) =>
+        other.id === item.id ? { ...other, state: 'done' as const } : other
+      )
+    })
+    const w = mount(ProjectBoardTab, {
+      props: { kind: 'task', board },
+      global: { plugins: [englishI18n()] },
+      attachTo: document.body,
+    })
+    const box = w.get(`${group('overdue')} [data-testid="input-project-item-done"]`)
+    ;(box.element as HTMLElement).focus()
+    await box.setValue(true)
+    await vi.waitFor(() =>
+      expect(document.activeElement?.closest('[data-testid="item-project-board-late"]')).not.toBe(
+        null
+      )
+    )
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('input-project-item-done')
+    expect(w.find(group('overdue')).exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('moves the focus to the filter when the focused item is gone', async () => {
+    const board = boardOf(tasks)
+    board.remove.mockImplementation(async (item: BoardItem) => {
+      board.items.value = board.items.value.filter((other) => other.id !== item.id)
+    })
+    const w = mount(ProjectBoardTab, {
+      props: { kind: 'task', board },
+      global: { plugins: [englishI18n()] },
+      attachTo: document.body,
+    })
+    const cross = w.get(`${group('overdue')} [data-testid="btn-project-item-remove"]`)
+    ;(cross.element as HTMLElement).focus()
+    await cross.trigger('click')
+    await vi.waitFor(() =>
+      expect(document.activeElement?.getAttribute('data-testid')).toBe(
+        'btn-project-items-filter-all'
+      )
+    )
+    w.unmount()
+  })
+
   it('passes a tick, an answer and a removal on with their item', async () => {
     const board = boardOf(tasks)
     const w = tab('task', board)

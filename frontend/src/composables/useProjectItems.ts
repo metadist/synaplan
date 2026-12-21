@@ -77,6 +77,8 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
       return changed
     } catch {
       notify.error(t('projects.board.failed'))
+      // The list may be behind the board: an item someone else changed or removed.
+      if (project === projectId.value) await load()
       return null
     } finally {
       const rest = new Set(busy.value)
