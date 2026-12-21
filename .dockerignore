@@ -42,5 +42,26 @@ Thumbs.db
 
 # Testing
 backend/phpunit.xml
+
+# Test code and test data stay out of the image. A release image is scanned
+# for malware wherever it is published, and a fixture that only imitates an
+# attack (an executable attached to a mail, an archive bomb) is reported there
+# as the real thing: one such file kept every release out of a marketplace
+# listing. Removing the folder in a later build step would not help, because
+# the layer that copied it stays in the image.
+#
+# Two folders are read at runtime and are kept: the corpora of the evaluation
+# commands (`app:search:eval` and its siblings), and the web pages a research
+# run opens in the test environment, which the E2E stack runs from the built
+# image. Both hold text only. tests/image-ships-no-test-code.test.mjs checks
+# these rules against the tree and against every tests/ path the application
+# names.
+backend/tests/*
+!backend/tests/Eval
+!backend/tests/Fixtures
+backend/tests/Fixtures/*
+!backend/tests/Fixtures/research
+# A plugin's backend is copied whole as well, and nothing reads its tests.
+plugins/*/backend/tests
 frontend/coverage
 
