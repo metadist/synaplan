@@ -49,6 +49,12 @@ final readonly class LoginThrottle
      */
     private const LOCK_TTL_SECONDS = 5.0;
     private const BUSY_RETRY_AFTER_SECONDS = 1;
+    /**
+     * Every attempt id starts with a letter. The ids are array keys in the
+     * stored list of open attempts, and PHP turns a key made of digits only
+     * into an integer, which {@see open()} would not count.
+     */
+    private const ATTEMPT_ID_PREFIX = 'a';
     private const MAX_ADDRESS_LENGTH = 255;
 
     public function __construct(
@@ -73,7 +79,7 @@ final readonly class LoginThrottle
      */
     public function begin(string $email, ?string $clientIp): LoginAttempt
     {
-        $attempt = new LoginAttempt(AddressBucket::of($clientIp), $this->addressKey($email), bin2hex(random_bytes(8)));
+        $attempt = new LoginAttempt(AddressBucket::of($clientIp), $this->addressKey($email), self::ATTEMPT_ID_PREFIX.bin2hex(random_bytes(8)));
         $locks = $this->lock($attempt);
         try {
             $this->admit($this->ipLimiter, 'connection', $attempt->connectionKey);

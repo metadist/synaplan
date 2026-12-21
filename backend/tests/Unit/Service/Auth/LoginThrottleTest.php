@@ -186,6 +186,19 @@ final class LoginThrottleTest extends TestCase
         self::assertSame(Response::HTTP_UNAUTHORIZED, $event->getResponse()->getStatusCode());
     }
 
+    public function testAnAttemptIdIsNeverANumber(): void
+    {
+        $throttle = $this->throttle();
+
+        // An id of digits only would become an integer array key in the
+        // stored list of open attempts and would hold no place.
+        for ($i = 1; $i <= 200; ++$i) {
+            $attempt = $throttle->begin('user'.$i.'@example.com', '198.51.100.'.($i % 250));
+            self::assertMatchesRegularExpression('/^a[0-9a-f]{16}$/', $attempt->id);
+            $throttle->finish($attempt, null);
+        }
+    }
+
     public function testAttemptsRunSideBySideWhileThereIsRoom(): void
     {
         $throttle = $this->throttle();
