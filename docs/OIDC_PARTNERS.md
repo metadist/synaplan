@@ -224,7 +224,10 @@ What happens for such an account:
   the partner's level; the higher one counts. For such an account the
   subscription page and the billing address stay, and the profile says so,
   so the person can end what they pay for themselves. Nothing is cancelled
-  for them.
+  for them. This holds while the subscription exists, also on hold, in its
+  grace period or with an open invoice. A store keeps reporting that one
+  subscription (restore, renewal); any other store purchase is refused
+  with the same 409 once its receipt is verified.
 - **More usage can still be bought.** Where billing is on, the top-up on
   "My usage" and in the limit dialog stays. The person pays for it, not the
   partner.

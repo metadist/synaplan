@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service;
 
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Service\Iam\Partner\PartnerPaidPlan;
 use App\Service\Iap\AppleReceiptVerifierInterface;
 use App\Service\Iap\Exception\IapConflictException;
 use App\Service\Iap\Exception\IapNotConfiguredException;
@@ -17,6 +18,7 @@ use App\Service\Iap\IapPlatform;
 use App\Service\Iap\IapPricingService;
 use App\Service\Iap\IapPurchaseHistory;
 use App\Service\Iap\MobilePurchaseService;
+use App\Tests\Support\OidcProvidersFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -518,6 +520,7 @@ final class MobilePurchaseServiceTest extends TestCase
             $this->levelGrants(),
             $locks ?? new LockFactory(new InMemoryStore()),
             new IapPurchaseHistory(),
+            new PartnerPaidPlan(OidcProvidersFixture::none(), $this->levelGrants(), $em),
         );
     }
 

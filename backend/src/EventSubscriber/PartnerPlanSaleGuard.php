@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\EventSubscriber;
 
 use App\Entity\User;
+use App\Service\Iam\Partner\PartnerManagesPlanException;
 use App\Service\Iam\Partner\PartnerPaidPlan;
+use App\Service\Iam\Partner\PartnerPlanManager;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
@@ -25,15 +28,17 @@ use Symfony\Component\HttpKernel\KernelEvents;
  *
  * Runs after the firewall (priority 8), which names the account.
  */
-#[AsEventListener(event: KernelEvents::REQUEST, priority: 4)]
 final readonly class PartnerPlanSaleGuard
 {
     public const CODE = 'MANAGED_BY_PARTNER';
 
-    public const STORE_ROUTE = 'iap_verify';
-
-    /** Subscription checkout on the web, and the purchase an app store reports. */
-    public const PLAN_SALE_ROUTES = ['subscription_checkout', self::STORE_ROUTE];
+    /**
+     * Subscription checkout on the web. A store purchase is refused after
+     * its receipt is verified ({@see PartnerPaidPlan::refuseNewStorePlan()}),
+     * because only the receipt says whether it is the subscription the
+     * account already holds.
+     */
+    public const PLAN_SALE_ROUTES = ['subscription_checkout'];
 
     public function __construct(
         private Security $security,
@@ -41,28 +46,35 @@ final readonly class PartnerPlanSaleGuard
     ) {
     }
 
-    public function __invoke(RequestEvent $event): void
+    #[AsEventListener(event: KernelEvents::REQUEST, priority: 4)]
+    public function onRequest(RequestEvent $event): void
     {
         if (!$event->isMainRequest() || !\in_array($event->getRequest()->attributes->get('_route'), self::PLAN_SALE_ROUTES, true)) {
             return;
         }
         $user = $this->security->getUser();
         $manager = $user instanceof User ? $this->plans->managerOf($user) : null;
-        if (null === $manager) {
-            return;
+        if (null !== $manager) {
+            $event->setResponse(self::refusal($manager));
         }
+    }
 
-        // A store plan the account already holds keeps reporting through the
-        // same route (restore, renewal): that is no new sale.
-        if ($manager->storePlan && self::STORE_ROUTE === $event->getRequest()->attributes->get('_route')) {
-            return;
+    #[AsEventListener(event: KernelEvents::EXCEPTION)]
+    public function onException(ExceptionEvent $event): void
+    {
+        $refused = $event->getThrowable();
+        if ($refused instanceof PartnerManagesPlanException) {
+            $event->setResponse(self::refusal($refused->manager));
         }
+    }
 
-        $event->setResponse(new JsonResponse([
+    private static function refusal(PartnerPlanManager $manager): JsonResponse
+    {
+        return new JsonResponse([
             'error' => sprintf('%s manages the plan of this account.', $manager->name),
             'code' => self::CODE,
             'partner' => $manager->name,
             'accountUrl' => $manager->accountUrl,
-        ], Response::HTTP_CONFLICT));
+        ], Response::HTTP_CONFLICT);
     }
 }

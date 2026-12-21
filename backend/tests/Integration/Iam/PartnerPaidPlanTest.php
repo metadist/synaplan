@@ -8,6 +8,7 @@ use App\Service\Auth\Provider\OidcPartnerPlan;
 use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Iam\LevelGrantService;
 use App\Service\Iam\LevelGrantSource;
+use App\Service\Iam\Partner\PartnerManagesPlanException;
 use App\Service\Iam\Partner\PartnerPaidPlan;
 use App\Tests\Support\OidcProvidersFixture;
 use App\Tests\Support\PartnerRegistryFixture;
@@ -52,19 +53,54 @@ final class PartnerPaidPlanTest extends KernelTestCase
         self::assertFalse($manager?->ownPlan, 'The account bought nothing itself.');
     }
 
-    public function testAnAccountThatStillHoldsItsOwnPlanIsToldSo(): void
+    public function testAnAccountThatStillHoldsItsOwnSubscriptionIsToldSoWhateverItGrantsNow(): void
     {
         $acme = $this->acme(new OidcPartnerPlan(true, 'CORE', 'https://portal.acme.example/account'));
         $fixture = new PartnerRegistryFixture(self::getContainer(), [], $acme);
         $user = $fixture->accounts()->signIn($acme, $this->claims('own-plan'));
+        $plans = $this->plans($acme);
 
-        $this->grants->replace($user, LevelGrantSource::STRIPE, 'PRO', 'sub_test_own_plan', null);
+        foreach (['active', 'grace_period', 'on_hold', 'past_due', 'paused'] as $status) {
+            $user->setSubscriptionData(['source' => 'google', 'status' => $status, 'purchase_token' => 'token-held']);
+            self::assertTrue($plans->managerOf($user)?->ownPlan, $status.': the person must stay able to end what they pay for themselves.');
+        }
+        foreach (['canceled', 'expired', 'refunded'] as $status) {
+            $user->setSubscriptionData(['source' => 'google', 'status' => $status, 'purchase_token' => 'token-held']);
+            self::assertFalse($plans->managerOf($user)?->ownPlan, $status.': that subscription is over.');
+        }
+    }
 
-        self::assertTrue($this->plans($acme)->managerOf($user)?->ownPlan, 'The person must stay able to end what they pay for themselves.');
+    public function testAStoreSellsNoNewPlanButTheHeldSubscriptionKeepsReporting(): void
+    {
+        $acme = $this->acme(new OidcPartnerPlan(true, 'CORE'));
+        $fixture = new PartnerRegistryFixture(self::getContainer(), [], $acme);
+        $user = $fixture->accounts()->signIn($acme, $this->claims('store'));
+        $plans = $this->plans($acme);
 
-        $this->grants->remove($user, LevelGrantSource::STRIPE);
+        try {
+            $plans->refuseNewStorePlan($user, 'token-new');
+            self::fail('An account without a subscription of its own buys none in a store.');
+        } catch (PartnerManagesPlanException $refused) {
+            self::assertSame('ACME', $refused->manager->name);
+        }
 
-        self::assertFalse($this->plans($acme)->managerOf($user)?->ownPlan);
+        // On hold: no level is granted, and the subscription is still the person's to recover.
+        $user->setSubscriptionData(['source' => 'google', 'status' => 'on_hold', 'purchase_token' => 'token-held']);
+        $plans->refuseNewStorePlan($user, 'token-held');
+
+        $this->expectException(PartnerManagesPlanException::class);
+        $plans->refuseNewStorePlan($user, 'token-other');
+    }
+
+    public function testAnAccountThatPaysForItselfBuysInAStoreAsBefore(): void
+    {
+        $free = $this->acme(new OidcPartnerPlan());
+        $fixture = new PartnerRegistryFixture(self::getContainer(), [], $free);
+        $user = $fixture->accounts()->signIn($free, $this->claims('free'));
+
+        $this->plans($free)->refuseNewStorePlan($user, 'token-new');
+
+        self::assertNull($this->plans($free)->managerOf($user));
     }
 
     public function testTheTokenNamesThePersonsOwnLevelAndAddressAndALaterSignInFollowsIt(): void

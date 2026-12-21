@@ -6,12 +6,17 @@ namespace App\Tests\Controller;
 
 use App\Entity\User;
 use App\EventSubscriber\PartnerPlanSaleGuard;
-use App\Service\Iam\LevelGrantService;
-use App\Service\Iam\LevelGrantSource;
+use App\Service\Iam\Partner\PartnerManagesPlanException;
+use App\Service\Iam\Partner\PartnerPaidPlan;
+use App\Service\Iam\Partner\PartnerPlanManager;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
  * An account whose sign-in partner pays for it, through the whole kernel:
@@ -33,12 +38,12 @@ final class PartnerPaidPlanRoutesTest extends WebTestCase
         parent::tearDown();
     }
 
-    public function testNoPlanIsSoldToAPartnersCustomerOnTheWebOrThroughAStore(): void
+    public function testNoPlanIsSoldToAPartnersCustomerOnTheWeb(): void
     {
         $client = $this->clientWithPartner(['payer' => 'partner', 'level' => 'EDU', 'accountUrl' => 'https://portal.acme.example/account']);
         $this->authenticateClient($client, $this->account(['oidc_partner' => 'acme']));
 
-        foreach (['/api/v1/subscription/checkout' => ['planId' => 'PRO'], '/api/v1/iap/verify' => ['platform' => 'ios']] as $path => $body) {
+        foreach (['/api/v1/subscription/checkout' => ['planId' => 'PRO']] as $path => $body) {
             $client->request('POST', $path, server: ['CONTENT_TYPE' => 'application/json'], content: (string) json_encode($body));
 
             self::assertResponseStatusCodeSame(409, $path);
@@ -89,22 +94,36 @@ final class PartnerPaidPlanRoutesTest extends WebTestCase
         self::assertNotSame(PartnerPlanSaleGuard::CODE, is_array($answer) ? ($answer['code'] ?? null) : null);
     }
 
-    public function testAStorePlanTheAccountAlreadyHoldsKeepsReportingButTheWebSellsNothing(): void
+    public function testAnAccountThatStillHoldsItsOwnSubscriptionKeepsThePageButBuysNothingOnTheWeb(): void
     {
         $client = $this->clientWithPartner(['payer' => 'partner', 'level' => 'EDU']);
         $user = $this->account(['oidc_partner' => 'acme']);
-        static::getContainer()->get(LevelGrantService::class)->replace($user, LevelGrantSource::IAP, 'PRO', 'store-test-own-plan', null);
+        $user->setSubscriptionData(['source' => 'apple', 'status' => 'grace_period', 'original_transaction_id' => 'held-transaction']);
+        static::getContainer()->get(EntityManagerInterface::class)->flush();
         $this->authenticateClient($client, $user);
 
         $client->request('GET', '/api/v1/config/runtime');
         self::assertTrue(json_decode((string) $client->getResponse()->getContent(), true)['managedBy']['ownPlan']);
 
-        $client->request('POST', '/api/v1/iap/verify', server: ['CONTENT_TYPE' => 'application/json'], content: '{"platform":"ios"}');
-        $answer = json_decode((string) $client->getResponse()->getContent(), true);
-        self::assertNotSame(PartnerPlanSaleGuard::CODE, is_array($answer) ? ($answer['code'] ?? null) : null, 'A restore of the held store plan is no new sale.');
-
         $client->request('POST', '/api/v1/subscription/checkout', server: ['CONTENT_TYPE' => 'application/json'], content: '{"planId":"PRO"}');
         self::assertResponseStatusCodeSame(409);
+    }
+
+    public function testAStorePurchaseRefusedAfterItsVerificationIsAnsweredTheSameWay(): void
+    {
+        $guard = new PartnerPlanSaleGuard(self::createStub(Security::class), static::getContainer()->get(PartnerPaidPlan::class));
+        $kernel = self::createStub(HttpKernelInterface::class);
+        $event = new ExceptionEvent($kernel, new Request(), HttpKernelInterface::MAIN_REQUEST, new PartnerManagesPlanException(new PartnerPlanManager('acme', 'ACME Cloud', null)));
+
+        $guard->onException($event);
+
+        $response = $event->getResponse();
+        self::assertNotNull($response);
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame(
+            ['error' => 'ACME Cloud manages the plan of this account.', 'code' => PartnerPlanSaleGuard::CODE, 'partner' => 'ACME Cloud', 'accountUrl' => null],
+            json_decode((string) $response->getContent(), true),
+        );
     }
 
     public function testAnInstallWithoutPartnersAnswersNoManager(): void

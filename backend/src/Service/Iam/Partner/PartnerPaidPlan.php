@@ -79,14 +79,29 @@ final readonly class PartnerPaidPlan
             return null;
         }
         $own = $user->getUserDetails()[self::ACCOUNT_URL_KEY] ?? null;
-        $storePlan = null !== $this->grants->levelFrom($user, LevelGrantSource::IAP);
 
         return new PartnerPlanManager(
             (string) $slug,
             $partner->name,
             is_string($own) && '' !== $own ? $own : ('' !== $partner->plan->accountUrl ? $partner->plan->accountUrl : null),
-            $storePlan || null !== $this->grants->levelFrom($user, LevelGrantSource::STRIPE),
-            $storePlan,
+            PartnerOwnPlan::held($user),
         );
+    }
+
+    /**
+     * A store reports a purchase for this account, already verified. The
+     * subscription the account holds keeps reporting (restore, renewal,
+     * recovery from a hold); any other purchase would be a new plan.
+     *
+     * @throws PartnerManagesPlanException
+     */
+    public function refuseNewStorePlan(User $user, string $purchaseId): void
+    {
+        $manager = $this->managerOf($user);
+        if (null === $manager || PartnerOwnPlan::storePurchaseId($user) === $purchaseId) {
+            return;
+        }
+
+        throw new PartnerManagesPlanException($manager);
     }
 }
