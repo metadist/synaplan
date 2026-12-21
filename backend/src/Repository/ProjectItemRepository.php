@@ -88,6 +88,28 @@ final class ProjectItemRepository extends ServiceEntityRepository
         return $rows;
     }
 
+    /**
+     * @param list<string> $states
+     *
+     * @return list<string> the titles of a project's items of one kind in these states
+     */
+    public function titlesOfKind(int $projectId, string $kind, array $states): array
+    {
+        /** @var list<string> $titles */
+        $titles = $this->createQueryBuilder('i')
+            ->select('i.title')
+            ->where('i.projectId = :project')
+            ->andWhere('i.kind = :kind')
+            ->andWhere('i.state IN (:states)')
+            ->setParameter('project', $projectId)
+            ->setParameter('kind', $kind)
+            ->setParameter('states', $states)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return $titles;
+    }
+
     public function countInProject(int $projectId): int
     {
         return (int) $this->createQueryBuilder('i')

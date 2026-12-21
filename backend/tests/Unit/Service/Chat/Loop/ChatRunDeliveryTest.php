@@ -13,6 +13,7 @@ use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunMemory;
 use App\Service\Chat\Loop\ChatRunState;
+use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Project\Brief\ProjectBriefDispatcher;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
 use Doctrine\ORM\EntityManagerInterface;
@@ -163,6 +164,6 @@ final class ChatRunDeliveryTest extends TestCase
             $this->memorySteps[] = $answer;
         });
 
-        return new ChatRunDelivery(new MemoryRunKeys($clock), $chats, $messages, $this->createStub(MessageMetaRepository::class), $em, $clock, $brief, $memory);
+        return new ChatRunDelivery(new MemoryRunKeys($clock), $chats, $messages, $this->createStub(MessageMetaRepository::class), $em, $clock, $brief, $memory, $this->createStub(ProjectBoardDispatcher::class));
     }
 }

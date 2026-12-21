@@ -64,12 +64,26 @@ final class ProjectsAccessTest extends TestCase
         self::assertFalse($access->allowsOwner(null));
     }
 
-    public function testTheBoardNeedsBothItsSwitchAndThePerson(): void
+    public function testTheBoardHasItsOwnAudience(): void
     {
-        self::assertTrue($this->access(ProjectsAudience::Admins, board: true)->allowsBoard($this->user('ADMIN')));
-        self::assertFalse($this->access(ProjectsAudience::Admins, board: true)->allowsBoard($this->user('PRO')));
-        self::assertFalse($this->access(ProjectsAudience::Admins, board: false)->allowsBoard($this->user('ADMIN')));
-        self::assertTrue($this->access(ProjectsAudience::Everyone, board: true)->allowsBoard($this->user('PRO')));
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturnCallback(fn (int $id): User => 1 === $id ? $this->user('ADMIN') : $this->user('PRO'));
+        $forAdmins = $this->access(ProjectsAudience::Everyone, $users, ProjectsAudience::Admins);
+
+        self::assertTrue($forAdmins->allowsBoard($this->user('ADMIN')));
+        self::assertFalse($forAdmins->allowsBoard($this->user('PRO')), 'projects for everyone, the board for admins');
+        self::assertFalse($forAdmins->allowsBoard(null));
+        self::assertTrue($forAdmins->allowsBoardOwner(1));
+        self::assertFalse($forAdmins->allowsBoardOwner(2));
+        self::assertFalse($forAdmins->allowsBoardOwner(null));
+
+        $off = $this->access(ProjectsAudience::Everyone, $users);
+        self::assertFalse($off->allowsBoard($this->user('ADMIN')));
+        self::assertFalse($off->allowsBoardOwner(1));
+
+        $everyone = $this->access(ProjectsAudience::Everyone, $users, ProjectsAudience::Everyone);
+        self::assertTrue($everyone->allowsBoard($this->user('PRO')));
+        self::assertTrue($everyone->allowsBoardOwner(2));
     }
 
     private function user(string $level): User
@@ -77,12 +91,13 @@ final class ProjectsAccessTest extends TestCase
         return (new User())->setUserLevel($level);
     }
 
-    private function access(ProjectsAudience $audience, ?UserRepository $users = null, bool $board = false): ProjectsAccess
+    private function access(ProjectsAudience $audience, ?UserRepository $users = null, ProjectsAudience $board = ProjectsAudience::Off): ProjectsAccess
     {
         $config = $this->createStub(ProjectsConfig::class);
         $config->method('audience')->willReturn($audience);
         $config->method('isEnabled')->willReturn(ProjectsAudience::Off !== $audience);
-        $config->method('isBoardEnabled')->willReturn($board && ProjectsAudience::Off !== $audience);
+        $config->method('boardAudience')->willReturn($board);
+        $config->method('isBoardEnabled')->willReturn(ProjectsAudience::Off !== $board);
 
         return new ProjectsAccess($config, $users ?? $this->createStub(UserRepository::class));
     }

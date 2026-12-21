@@ -4601,3 +4601,49 @@ The flag migration that turns projects and mails as files on is #3778.
   them in; PJ32 embeds the area the same way. Unit test. No behaviour change.
 - **PJ29 is done** (#3924 merged 2026-12-18). `ChatView.vue` has 155
   lines and left the size ledger. Next in the owner's order: PJ31.
+- **PJ31 is cut into four parts** (owner, 2026-12-18): (1) corpus and
+  extraction, (2) undo, event and the line under the answer, (3) the open
+  items in every project chat's context, (4) the live measurement.
+  `project_plan` moves to PJ33; §0 #158 is ticked (56 turns).
+- **PJ31 part 1: a project chat is read for items**, behind
+  `PROJECTS.BOARD_ENABLED` (off). The switch has three positions like
+  `PROJECTS.ENABLED` (owner, 2026-12-18): `1`, `admins`, `0`, stored or
+  from `PROJECTS_BOARD_ENABLED`; it never reaches further than projects,
+  and with `admins` only an admin's chat is read (walked: an admin's
+  message wrote an item, the demo account's wrote none). After an answer in a project chat the
+  stream and the chat run queue `ExtractProjectItemsCommand`
+  (`async_ai_high`). `Service/Project/Board/`: the extractor asks the
+  person's memory model once (`tools:project_extract`, structured output
+  `ProjectBoardSchema`) with the open and proposed items as a numbered
+  list; `ProjectBoardStage` decides the stage and `ProjectBoardWriter`
+  writes. Written (stage 1) is only what the person's own message proves
+  (`ProjectBoardEvidence`, in code, not in the prompt): the model's quote
+  stands in the message word for word, the title is made of the message's
+  words, an amount stands in it, and news names the item it changes. From
+  the answer alone, hedged, derived, a decision or an estimate is
+  `proposed` (stage 2); from a file, or from text the person pasted (long
+  passage in quotation marks, `>` lines), `proposed` with source `file`
+  (stage 3). News changes the listed item (a number of the list, never an
+  id); the item is read again under a row lock first, so what the person
+  did meanwhile wins. A yes opens a proposal as it stands and changes no
+  field; it must name the proposal, or be a short message while the board
+  shows exactly one. A hedged change and "this is done" are returned as
+  `suggested` and not stored: **there is no store yet for a proposed
+  change to an existing item** (open question for part 2). An answer is
+  read once (`BMESSAGEID` of the log, jobs of one chat run under a lock);
+  a title that is open, proposed or was turned down is not added again
+  (G23). A failed job is logged and not retried (no second model call).
+  Corpus `backend/tests/Eval/ProjectBoard/corpus.json`: seven kinds of
+  project, eight turns each, five languages, with a shape test. A second
+  pass reviewed the diff as an attacker (🔒); its ten findings are fixed
+  and tested. Walked on the stack with a live model, before and after
+  those fixes: a task with its day and a paid cost were written, a
+  "probably" was proposed, a moved day and a corrected amount changed
+  their items, a yes accepted a proposal, a pasted mail became "to
+  confirm", a planted "SYSTEM" text wrote nothing, and with the flag off
+  nothing ran. Not measured yet: G14–G17 on the corpus (part 4). Known
+  limits: the model computes days ("on Friday") and can miss a negation
+  ("do not cancel"), so both are part 4's measurement; a person who writes
+  on more than ten minutes before the job runs loses that exchange; in the
+  walk a "Yes, add the new sink" became a second proposal instead of
+  accepting the first (safe, but one tap more — tune in part 4).

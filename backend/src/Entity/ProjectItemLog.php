@@ -120,6 +120,12 @@ class ProjectItemLog
         return null === $this->messageId ? null : (int) $this->messageId;
     }
 
+    /** The answer whose extraction made the change, so one "Undo" finds everything that answer wrote. */
+    public function setMessageId(?int $messageId): void
+    {
+        $this->messageId = $messageId;
+    }
+
     public function getRunId(): ?int
     {
         return null === $this->runId ? null : (int) $this->runId;
