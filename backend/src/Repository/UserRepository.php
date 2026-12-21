@@ -14,6 +14,9 @@ use Doctrine\Persistence\ManagerRegistry;
 
 class UserRepository extends ServiceEntityRepository
 {
+    /** The collation of `BUSER.BMAIL`. */
+    private const MAIL_COLLATION = 'utf8mb4_unicode_ci';
+
     /** An account's activity time is stored at most once in this many seconds. */
     public const LAST_ACTIVE_MIN_INTERVAL_SECONDS = 60;
 
@@ -153,6 +156,31 @@ class UserRepository extends ServiceEntityRepository
     public function findByEmail(string $email): ?User
     {
         return $this->findOneBy(['mail' => $email]);
+    }
+
+    /**
+     * One key for every spelling of an address that the sign-in lookup
+     * treats as the same account.
+     *
+     * `BUSER.BMAIL` compares with {@see self::MAIL_COLLATION}, which ignores
+     * case and accents, so `ada@…` and `Áda@…` find one account. The key is
+     * the database's own sort weight for the address under that collation;
+     * it needs no row, so it is the same for an address with and without an
+     * account. Null when the database cannot answer.
+     */
+    public function mailCollationKey(string $email): ?string
+    {
+        try {
+            $statement = $this->getEntityManager()->getConnection()->prepare(
+                'SELECT HEX(WEIGHT_STRING(CAST(:mail AS CHAR(255)) COLLATE '.self::MAIL_COLLATION.'))'
+            );
+            $statement->bindValue('mail', $email);
+            $key = $statement->executeQuery()->fetchOne();
+        } catch (\Doctrine\DBAL\Exception) {
+            return null;
+        }
+
+        return is_string($key) && '' !== $key ? $key : null;
     }
 
     /**
