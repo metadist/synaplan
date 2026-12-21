@@ -400,18 +400,7 @@ class WidgetController extends AbstractController
         try {
             // An editor only ever saw the masked credentials: a mask never
             // overwrites the owner's value, and the token keeps its address.
-            // Checked before anything is saved, so a refused form saves nothing.
-            $config = isset($data['config']) && is_array($data['config'])
-                ? WidgetEditorConfig::accept($data['config'], $widget->getConfig(), $widget->getOwnerId() === $user->getId())
-                : null;
-
-            if (isset($data['name'])) {
-                $this->widgetService->updateWidgetName($widget, $data['name']);
-            }
-
-            if (null !== $config) {
-                $this->widgetService->updateWidget($widget, $config);
-            }
+            $this->widgetService->applyEditorForm($widget, $data['name'] ?? null, $data['config'] ?? null, $widget->getOwnerId() === $user->getId());
 
             if (isset($data['status']) && in_array($data['status'], ['active', 'inactive'])) {
                 $widget->setStatus($data['status']);
