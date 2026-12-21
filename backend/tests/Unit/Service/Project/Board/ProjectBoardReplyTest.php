@@ -29,6 +29,15 @@ final class ProjectBoardReplyTest extends TestCase
         self::assertSame([ProjectBoardOp::ADD, 'stated', 'message', 'the words'], [$ops[0]->op, $ops[0]->said, $ops[0]->from, $ops[0]->quote]);
     }
 
+    public function testATimeOfDayWrittenWithASpaceIsRead(): void
+    {
+        $ops = ProjectBoardReply::parse(self::reply([
+            self::entry(['kind' => 'date', 'title' => 'Exam 2027-03-19 09:00', 'start' => '2027-03-19 09:00', 'end' => '2027-03-19']),
+        ]));
+
+        self::assertSame(['title' => 'Exam 2027-03-19 09:00', 'startAt' => '2027-03-19T09:00', 'endAt' => '2027-03-19'], $ops[0]->fields);
+    }
+
     public function testTheAnswerMayBeFencedOrWrappedInWords(): void
     {
         $json = self::reply([self::entry(['kind' => 'note', 'title' => 'The niche is 560 x 590 mm'])]);

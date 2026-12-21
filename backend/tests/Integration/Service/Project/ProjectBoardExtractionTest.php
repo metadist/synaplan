@@ -139,7 +139,7 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         self::assertSame(ProjectItemLog::ACTION_UPDATED, $log->getAction());
         self::assertSame('2026-12-21T08:00:00+00:00', $log->getBefore()['startAt'] ?? null, 'Undo knows the time before');
         self::assertSame($date->getId(), $log->getItemId());
-        self::assertStringContainsString('#1 · date · open · "Measuring" · 2026-12-21 09:00', $this->prompts[0]);
+        self::assertStringContainsString('#1 · date · open · "Measuring" · Mon 2026-12-21 09:00', $this->prompts[0]);
     }
 
     public function testAHedgedChangeAndADoneAreSuggestedAndNothingIsTouched(): void

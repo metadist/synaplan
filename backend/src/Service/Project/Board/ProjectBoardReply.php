@@ -16,6 +16,8 @@ use App\Service\Project\Item\ProjectItemInput;
 final class ProjectBoardReply
 {
     /** The model's field names and the item field each one fills, per kind. */
+    private const SPACED_MOMENT = '/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/';
+
     private const FIELDS = [
         ProjectItem::KIND_TASK => ['title' => 'title', 'detail' => 'detail', 'due' => 'dueAt', 'contact' => 'contact', 'waiting' => 'waiting'],
         ProjectItem::KIND_DATE => ['title' => 'title', 'detail' => 'detail', 'start' => 'startAt', 'end' => 'endAt', 'repeat' => 'rrule', 'contact' => 'contact'],
@@ -83,7 +85,8 @@ final class ProjectBoardReply
         foreach (self::FIELDS[$kind] as $name => $field) {
             $value = $entry[$name] ?? null;
             if (null !== $value && '' !== $value) {
-                $fields[$field] = $value;
+                // Some models write a time of day as "2027-03-19 09:00".
+                $fields[$field] = \is_string($value) ? (string) preg_replace(self::SPACED_MOMENT, '$1T$2', $value) : $value;
             }
         }
         if (ProjectBoardOp::ADD === $op && !\is_string($fields['title'] ?? null)) {

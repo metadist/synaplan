@@ -8,7 +8,9 @@ use App\Entity\ProjectItem;
 
 /**
  * One board item as one line a model reads: kind, state, title and, where
- * set, the time, the amount and the contact.
+ * set, the time with its weekday, the amount and the contact. The weekday
+ * is there because a model that works it out from the date gets it wrong
+ * now and then.
  *
  * Title and contact were typed by a person or written by a model, so they
  * are data: one line each, no control or format characters, no angle
@@ -38,7 +40,7 @@ final class ProjectBoardItemLine
         ];
         $at = $item->getStartAt() ?? $item->getEndAt();
         if (null !== $at) {
-            $parts[] = (ProjectItem::KIND_TASK === $item->getKind() ? 'due ' : '').($item->isAllDay() ? $at->format('Y-m-d') : $at->setTimezone($zone)->format('Y-m-d H:i'));
+            $parts[] = (ProjectItem::KIND_TASK === $item->getKind() ? 'due ' : '').($item->isAllDay() ? $at->format('D Y-m-d') : $at->setTimezone($zone)->format('D Y-m-d H:i'));
         }
         if (null !== $item->getAmount()) {
             $parts[] = $item->getAmount().($item->isEstimated() ? ' (estimate)' : '');
