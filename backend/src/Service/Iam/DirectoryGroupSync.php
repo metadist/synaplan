@@ -10,6 +10,8 @@ use App\Entity\User;
 use App\Repository\GroupMemberRepository;
 use App\Repository\GroupRepository;
 use App\Service\Auth\OidcClaimResolver;
+use App\Service\Auth\Provider\OidcProvider;
+use App\Service\Auth\Provider\OidcProviders;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -27,8 +29,7 @@ final readonly class DirectoryGroupSync
         private GroupMemberRepository $groupMemberRepository,
         private AuditLogWriter $auditLogWriter,
         private LoggerInterface $logger,
-        private string $oidcClientId = '',
-        private string $oidcDiscoveryUrl = '',
+        private OidcProviders $providers,
     ) {
     }
 
@@ -59,10 +60,44 @@ final readonly class DirectoryGroupSync
             return;
         }
 
-        $issuer = $this->claimResolver->issuer($claims, $this->oidcDiscoveryUrl);
-        $source = 'oidc:'.$issuer;
-        $paths = $this->claimResolver->paths($this->iamConfig->directoryGroupsClaim($userId), $this->oidcClientId);
-        $externalIds = $this->claimResolver->values($claims, $paths);
+        $main = $this->providers->main();
+        $issuer = $this->claimResolver->issuer($claims, $main?->client->discoveryUrl ?? '');
+        $paths = $this->claimResolver->paths($this->iamConfig->directoryGroupsClaim($userId), $main?->client->id ?? '');
+        $this->reconcile($userId, 'oidc:'.$issuer, $this->claimResolver->values($claims, $paths), $ip);
+    }
+
+    /**
+     * A sign-in partner's groups: only from the partner's own claim, and
+     * under the partner's issuer, so a group of the same name from the main
+     * provider or from another partner stays another group. Without a claim
+     * the partner brings no groups, and the ones an earlier claim brought
+     * are taken away at the next sign-in. A claim value matches a group only
+     * when its id and its issuer are the same byte for byte: the group key
+     * ignores case and accents, and `admins` must not open the partner's
+     * `Admins`, nor `…/cafe` another partner's `…/café`.
+     *
+     * @param array<string, mixed> $claims
+     */
+    public function syncPartner(User $user, array $claims, OidcProvider $partner, string $ip = ''): void
+    {
+        $userId = (int) $user->getId();
+        $issuer = $partner->client->issuer;
+        if (null === $issuer || !$this->iamConfig->isDirectorySyncEnabled($userId)) {
+            return;
+        }
+
+        $values = [];
+        if ('' !== $partner->groupsClaim) {
+            $values = $this->claimResolver->values($claims, $this->claimResolver->paths($partner->groupsClaim, $this->claimResolver->literal($partner->client->id)));
+        }
+        $this->reconcile($userId, 'oidc:'.$issuer, $values, $ip, exactIds: true);
+    }
+
+    /**
+     * @param list<string> $externalIds
+     */
+    private function reconcile(int $userId, string $source, array $externalIds, string $ip, bool $exactIds = false): void
+    {
         $names = $this->iamConfig->directoryGroupNames($userId);
 
         $desiredGroupIds = [];
@@ -77,8 +112,10 @@ final readonly class DirectoryGroupSync
                 ]);
                 continue;
             }
-            $group = $this->upsertDirectoryGroup($source, $externalId, $names[$externalId] ?? $externalId);
-            $desiredGroupIds[(int) $group->getId()] = $group;
+            $group = $this->upsertDirectoryGroup($source, $externalId, $names[$externalId] ?? $externalId, $exactIds);
+            if (null !== $group) {
+                $desiredGroupIds[(int) $group->getId()] = $group;
+            }
         }
 
         $existing = $this->groupMemberRepository->findDirectoryByUserId($userId);
@@ -118,7 +155,7 @@ final readonly class DirectoryGroupSync
         }
     }
 
-    private function upsertDirectoryGroup(string $source, string $externalId, string $displayName): Group
+    private function upsertDirectoryGroup(string $source, string $externalId, string $displayName, bool $exactIds): ?Group
     {
         $displayName = trim($displayName);
         if ('' === $displayName) {
@@ -129,6 +166,14 @@ final readonly class DirectoryGroupSync
         }
 
         $existing = $this->groupRepository->findOneByExternal($source, $externalId);
+        if ($existing instanceof Group && !self::sameKey($existing, $source, $externalId, $exactIds)) {
+            $this->logger->warning('Directory group claim skipped: it differs from a known group only in case or accents', [
+                'source' => $source,
+                'group' => $existing->getId(),
+            ]);
+
+            return null;
+        }
         if ($existing instanceof Group) {
             if ($existing->getName() !== $displayName) {
                 $existing->setName($displayName);
@@ -147,6 +192,21 @@ final readonly class DirectoryGroupSync
         $this->groupRepository->save($group);
 
         return $group;
+    }
+
+    /**
+     * The group key ignores case and accents, so the row found may belong to
+     * another issuer. A partner's group must match byte for byte. The main
+     * provider's may differ in case, as it always could, but not in accents:
+     * a group of `/café` is never one of `/cafe`.
+     */
+    private static function sameKey(Group $existing, string $source, string $externalId, bool $exactIds): bool
+    {
+        if ($exactIds) {
+            return $existing->getExternalId() === $externalId && $existing->getExternalSource() === $source;
+        }
+
+        return mb_strtolower((string) $existing->getExternalSource()) === mb_strtolower($source);
     }
 
     private function uniqueDirectorySlug(string $name): string

@@ -103,6 +103,7 @@ const failureCode = ref<string | null>(null)
 const knownBlock = computed(() => {
   if (failureCode.value === 'oidc_access_denied') return 'auth.oidcAccessDenied'
   if (failureCode.value === 'oidc_not_authorized') return 'auth.oidcNotAuthorized'
+  if (failureCode.value === 'oidc_partner_unavailable') return 'auth.oidcPartnerUnavailable'
   return signupBlockedI18nKey(failureCode.value)
 })
 
@@ -111,6 +112,7 @@ const providerName = computed(() => {
   if (provider.value === 'github') return 'GitHub'
   if (provider.value === 'apple') return 'Apple'
   if (provider.value === 'keycloak') return t('auth.enterpriseSso')
+  if (provider.value?.startsWith('partner/')) return t('auth.signInPartner')
   return provider.value
 })
 
@@ -129,6 +131,7 @@ const oauthErrorMessage = (
   if (errorCode === 'oidc_access_denied') return t('auth.oidcAccessDenied')
   if (errorCode === 'oidc_auth_failed') return t('auth.oidcAuthFailed')
   if (errorCode === 'oidc_not_authorized') return t('auth.oidcNotAuthorized')
+  if (errorCode === 'oidc_partner_unavailable') return t('auth.oidcPartnerUnavailable')
   if (errorCode === 'login_restart') return t('auth.loginRestart')
   const blockedKey = signupBlockedI18nKey(errorCode)
   if (blockedKey) return t(blockedKey)

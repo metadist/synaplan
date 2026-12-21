@@ -35,6 +35,16 @@ final readonly class OidcClaimResolver
     }
 
     /**
+     * A text used as one path segment: its dots are not separators. A
+     * sign-in partner's client ID goes into a path this way, so the client
+     * `synaplan.app` stays the one key its provider files its roles under.
+     */
+    public function literal(string $segment): string
+    {
+        return str_replace('.', '\\.', $segment);
+    }
+
+    /**
      * Flatten every matching claim path into a unique list of string values.
      *
      * @param array<string, mixed> $claims

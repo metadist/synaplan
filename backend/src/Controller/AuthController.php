@@ -12,7 +12,9 @@ use App\Security\TimingDummyHash;
 use App\Service\Auth\ImpersonationService;
 use App\Service\Auth\NativeAuthHandoffService;
 use App\Service\Auth\OidcAccessDeniedException;
+use App\Service\Auth\OidcProviderUnavailableException;
 use App\Service\Auth\OidcTokenService;
+use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Auth\RegistrationConfig;
 use App\Service\Auth\SignupBlockedException;
 use App\Service\Auth\SignupProtection;
@@ -155,7 +157,7 @@ class AuthController extends AbstractController
         }
 
         $user = $this->userRepository->find($userId);
-        if (!$user instanceof User || null !== AccountAccess::signIn($user)) {
+        if (!$user instanceof User || !$this->tokenService->maySignIn($user)) {
             return new JsonResponse(['success' => false, 'error' => 'Invalid or expired handoff token'], Response::HTTP_UNAUTHORIZED);
         }
 
@@ -455,6 +457,7 @@ class AuthController extends AbstractController
     )]
     #[OA\Response(response: 401, description: 'Invalid or expired refresh token')]
     #[OA\Response(response: 403, description: 'Account suspended or banned')]
+    #[OA\Response(response: 503, description: 'A sign-in partner gave no answer to the refresh (code OIDC_PROVIDER_UNAVAILABLE). The session is unchanged; try again.')]
     public function refresh(Request $request): Response
     {
         // Check if this is an OIDC user (has OIDC refresh token cookie)
@@ -665,6 +668,79 @@ class AuthController extends AbstractController
     }
 
     /**
+     * The provider refused the refresh (the person signed out there), the
+     * provider is gone, or a sign-in partner's new token fails its checks
+     * (the log names which). The session ends. A sign-in partner's session ends
+     * whole: its app refresh token is spent too, so a kept copy does not
+     * bring the session back.
+     */
+    private function oidcRefreshRejected(Request $request, string $provider): JsonResponse
+    {
+        $this->logger->info('OIDC refresh rejected - user logged out from provider', [
+            'provider' => $provider,
+        ]);
+
+        $appRefresh = $request->cookies->get(TokenService::REFRESH_COOKIE);
+        if (str_starts_with($provider, OidcProvider::PARTNER_PREFIX) && is_string($appRefresh) && '' !== $appRefresh) {
+            $this->tokenService->revokeRefreshToken($appRefresh);
+        }
+
+        $response = new JsonResponse([
+            'error' => 'Session expired',
+            'code' => 'OIDC_SESSION_EXPIRED',
+            'message' => 'Your session has expired. Please log in again.',
+        ], Response::HTTP_UNAUTHORIZED);
+
+        $this->tokenService->clearAuthCookies($response);
+        $this->oidcTokenService->clearOidcCookies($response);
+
+        return $response;
+    }
+
+    /**
+     * A sign-in partner gave no answer to the refresh, or its keys could not
+     * be read for the token it returned: an outage, not a refusal. No cookie
+     * is cleared and no app token is spent; the clients read a 503 here as
+     * "try again". Returned tokens are kept: the old refresh token may be spent.
+     *
+     * @param array<string, mixed>|null $newTokens
+     */
+    private function oidcProviderUnavailable(string $provider, ?array $newTokens = null): JsonResponse
+    {
+        $this->logger->warning('OIDC refresh postponed: the provider gave no answer', ['provider' => $provider]);
+
+        $response = new JsonResponse([
+            'error' => 'Sign-in provider unavailable',
+            'code' => OidcProviderUnavailableException::ERROR_CODE,
+            'message' => 'Your sign-in provider did not answer. Please try again in a moment.',
+        ], Response::HTTP_SERVICE_UNAVAILABLE, ['Retry-After' => '30']);
+        if (null !== $newTokens) {
+            $this->oidcTokenService->storeRefreshedTokens($response, $newTokens, $provider);
+        }
+
+        return $response;
+    }
+
+    /**
+     * The account of an OIDC session when it may go on, else the answer that
+     * ends the session: no account, or one that may not sign in.
+     */
+    private function oidcAccountOrRefusal(?User $user): User|JsonResponse
+    {
+        if (null === $user) {
+            $response = new JsonResponse(['error' => 'User not found', 'code' => 'USER_NOT_FOUND'], Response::HTTP_UNAUTHORIZED);
+        } elseif (null !== AccountAccess::signIn($user)) {
+            $response = $this->accountSuspendedResponse($user, 'OIDC refresh');
+        } else {
+            return $user;
+        }
+        $this->tokenService->clearAuthCookies($response);
+        $this->oidcTokenService->clearOidcCookies($response);
+
+        return $response;
+    }
+
+    /**
      * Refresh OIDC tokens against identity provider (Keycloak).
      * If Keycloak rejects the refresh (user logged out), session is terminated.
      */
@@ -677,66 +753,46 @@ class AuthController extends AbstractController
             } catch (OidcAccessDeniedException) {
                 return $this->oidcSessionEnded('OIDC refresh refused by instance policy');
             }
-            if ($knownUser instanceof User && null !== AccountAccess::signIn($knownUser)) {
-                $response = $this->accountSuspendedResponse($knownUser, 'OIDC refresh');
-                $this->tokenService->clearAuthCookies($response);
-                $this->oidcTokenService->clearOidcCookies($response);
-
-                return $response;
+            $known = $knownUser instanceof User ? $this->oidcAccountOrRefusal($knownUser) : null;
+            if ($known instanceof JsonResponse) {
+                return $known;
             }
         }
 
-        $newTokens = $this->oidcTokenService->refreshOidcTokens($oidcRefreshToken, $provider);
+        // A partner that gives no answer keeps its sessions. The main
+        // provider keeps its answer: installs with one provider rely on it.
+        $partner = str_starts_with($provider, OidcProvider::PARTNER_PREFIX);
+        try {
+            $newTokens = $partner
+                ? $this->oidcTokenService->refreshAtProvider($oidcRefreshToken, $provider)
+                : $this->oidcTokenService->refreshOidcTokens($oidcRefreshToken, $provider);
+        } catch (OidcProviderUnavailableException) {
+            return $this->oidcProviderUnavailable($provider);
+        }
 
         if (!$newTokens) {
-            $this->logger->info('OIDC refresh rejected - user logged out from provider', [
-                'provider' => $provider,
-            ]);
-
-            $response = new JsonResponse([
-                'error' => 'Session expired',
-                'code' => 'OIDC_SESSION_EXPIRED',
-                'message' => 'Your session has expired. Please log in again.',
-            ], Response::HTTP_UNAUTHORIZED);
-
-            // Clear all auth cookies
-            $this->tokenService->clearAuthCookies($response);
-            $this->oidcTokenService->clearOidcCookies($response);
-
-            return $response;
+            return $this->oidcRefreshRejected($request, $provider);
         }
 
-        // Get user from the new access token
+        // A partner token its keys refuse ends the session whole, as a refused refresh does.
         try {
-            $user = $this->oidcTokenService->getUserFromOidcToken($newTokens['access_token'], $provider);
+            $user = $partner
+                ? $this->oidcTokenService->getUserFromRefreshedToken($newTokens['access_token'], $provider)
+                : $this->oidcTokenService->getUserFromOidcToken($newTokens['access_token'], $provider);
         } catch (OidcAccessDeniedException) {
             return $this->oidcSessionEnded('OIDC refresh refused by instance policy');
+        } catch (OidcProviderUnavailableException) {
+            return $this->oidcProviderUnavailable($provider, $newTokens);
         }
 
-        if (!$user) {
-            $response = new JsonResponse([
-                'error' => 'User not found',
-                'code' => 'USER_NOT_FOUND',
-            ], Response::HTTP_UNAUTHORIZED);
-
-            $this->tokenService->clearAuthCookies($response);
-            $this->oidcTokenService->clearOidcCookies($response);
-
-            return $response;
+        $user = null === $user && $partner
+            ? $this->oidcRefreshRejected($request, $provider)
+            : $this->oidcAccountOrRefusal($user);
+        if ($user instanceof JsonResponse) {
+            return $user;
         }
 
-        if (null !== AccountAccess::signIn($user)) {
-            $response = $this->accountSuspendedResponse($user, 'OIDC refresh');
-            $this->tokenService->clearAuthCookies($response);
-            $this->oidcTokenService->clearOidcCookies($response);
-
-            return $response;
-        }
-
-        $this->logger->info('OIDC tokens refreshed', [
-            'user_id' => $user->getId(),
-            'provider' => $provider,
-        ]);
+        $this->logger->info('OIDC tokens refreshed', ['user_id' => $user->getId(), 'provider' => $provider]);
 
         $response = new JsonResponse([
             'success' => true,
@@ -752,20 +808,8 @@ class AuthController extends AbstractController
             ],
         ]);
 
-        // Update OIDC tokens. Pass the refreshed id_token (when the provider
-        // returned one) so the id_token cookie backing the RP-Initiated Logout
-        // hint stays current instead of the stale login-time token (#472). A
-        // null id_token leaves the existing cookie untouched.
-        $this->oidcTokenService->storeOidcTokens(
-            $response,
-            $newTokens['access_token'],
-            $newTokens['refresh_token'],
-            $newTokens['expires_in'],
-            $provider,
-            $newTokens['id_token'] ?? null,
-        );
+        $this->oidcTokenService->storeRefreshedTokens($response, $newTokens, $provider);
 
-        // Also update our internal tokens
         $appAccessToken = $this->tokenService->generateAccessToken($user);
         $response->headers->setCookie(
             $this->tokenService->createAccessCookie($appAccessToken)
@@ -1118,7 +1162,7 @@ class AuthController extends AbstractController
     #[OA\Get(
         path: '/api/v1/auth/token',
         summary: 'Get current access token',
-        description: 'Returns the current access token for SSE/EventSource (which cannot send cookies)',
+        description: 'Returns a short-lived access token for SSE/EventSource and download links (which cannot send cookies or headers). The returned token cannot be exchanged for another.',
         tags: ['Authentication']
     )]
     #[OA\Response(
@@ -1130,6 +1174,7 @@ class AuthController extends AbstractController
             ]
         )
     )]
+    #[OA\Response(response: 403, description: 'The request used a token this route issued; such a token is not exchanged again')]
     public function getToken(Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
         if (!$user) {
@@ -1146,11 +1191,10 @@ class AuthController extends AbstractController
             $impersonatorId = $admin?->getId();
         }
 
-        $accessToken = $this->tokenService->generateAccessToken(
-            $user,
-            $impersonatorId,
-            $this->tokenService->carriedMailboxGeneration($request),
-        );
+        $accessToken = $this->tokenService->exchangeAccessToken($request, $user, $impersonatorId);
+        if (null === $accessToken) {
+            return $this->json(['error' => 'This token cannot be exchanged for another', 'code' => 'TOKEN_NOT_EXCHANGEABLE'], Response::HTTP_FORBIDDEN);
+        }
 
         return $this->json([
             'token' => $accessToken,

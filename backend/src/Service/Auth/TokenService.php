@@ -8,6 +8,7 @@ use App\Repository\TokenRepository;
 use App\Repository\UserRepository;
 use App\Security\AccountAccess;
 use App\Security\AccountSignInRefused;
+use App\Service\Auth\Provider\PartnerAccountGate;
 use App\Service\Security\PurposeKey;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -44,6 +45,13 @@ final readonly class TokenService
      */
     public const IMPERSONATOR_ATTRIBUTE = 'access_token_impersonator_id';
 
+    /**
+     * Claim of an access token that {@see exchangeAccessToken()} issued, and
+     * the request attribute that says the request arrived with such a token.
+     */
+    public const CLAIM_EXCHANGED = 'xch';
+    public const EXCHANGED_ATTRIBUTE = 'access_token_exchanged';
+
     // Token types for DB
     public const TYPE_ACCESS = 'access';
     public const TYPE_REFRESH = 'refresh';
@@ -54,6 +62,7 @@ final readonly class TokenService
         private LoggerInterface $logger,
         private AuthCookieFactory $authCookieFactory,
         private AccountActivityRecorder $activity,
+        private PartnerAccountGate $partners,
         #[Autowire('%env(APP_SECRET)%')]
         private string $appSecret,
     ) {
@@ -72,7 +81,7 @@ final readonly class TokenService
      * is the administrator's doing, and a derived token adds nothing to the
      * call that asked for it.
      */
-    public function generateAccessToken(User $user, ?int $impersonatorId = null, ?int $mailboxGeneration = null): string
+    public function generateAccessToken(User $user, ?int $impersonatorId = null, ?int $mailboxGeneration = null, bool $exchanged = false): string
     {
         $this->refuseClosedSignIn($user);
         if (null === $impersonatorId && null === $mailboxGeneration) {
@@ -93,8 +102,28 @@ final readonly class TokenService
         if (null !== $impersonatorId) {
             $payload['impersonator_id'] = $impersonatorId;
         }
+        if ($exchanged) {
+            $payload[self::CLAIM_EXCHANGED] = true;
+        }
 
         return $this->encodeToken($payload);
+    }
+
+    /**
+     * An access token for a client that can send neither the session cookie
+     * nor a header: an EventSource, a download link. It is marked, and a
+     * request that arrives with a marked token gets no further one, so a
+     * session lasts only as long as its refresh token renews it.
+     *
+     * @return string|null null when the request's own token came from here
+     */
+    public function exchangeAccessToken(Request $request, User $user, ?int $impersonatorId = null): ?string
+    {
+        if (true === $request->attributes->get(self::EXCHANGED_ATTRIBUTE)) {
+            return null;
+        }
+
+        return $this->generateAccessToken($user, $impersonatorId, $this->carriedMailboxGeneration($request), true);
     }
 
     /**
@@ -130,6 +159,8 @@ final readonly class TokenService
             'access_token_mbg',
             is_int($generation) || (is_string($generation) && ctype_digit($generation)) ? (int) $generation : 0,
         );
+
+        $request->attributes->set(self::EXCHANGED_ATTRIBUTE, true === ($payload[self::CLAIM_EXCHANGED] ?? false));
 
         $impersonatorId = $payload['impersonator_id'] ?? null;
         if (is_int($impersonatorId) || (is_string($impersonatorId) && ctype_digit($impersonatorId))) {
@@ -260,6 +291,19 @@ final readonly class TokenService
         // pending-payment account keeps its session so it can pay.
         if (!$user->canSignIn()) {
             $this->logger->warning('Refresh blocked for suspended account', [
+                'user_id' => $user->getId(),
+            ]);
+
+            return null;
+        }
+
+        // The same holds for an account whose sign-in partner is gone or
+        // turned off: every other request refuses it already. The session is
+        // over, so its refresh token is spent too and does not come back when
+        // the partner is turned on again.
+        if (!$this->partners->admits($user)) {
+            $this->tokenRepository->markAsUsed($refreshToken);
+            $this->logger->warning('Refresh blocked: the sign-in partner of the account is not available', [
                 'user_id' => $user->getId(),
             ]);
 
@@ -472,9 +516,18 @@ final readonly class TokenService
      * from a door that forgot its own check. Pending payment may still sign
      * in, so it can reach checkout.
      */
+    /**
+     * Whether a token may be minted for the account: it is open, and the
+     * sign-in partner that manages it, if any, is available.
+     */
+    public function maySignIn(User $user): bool
+    {
+        return null === AccountAccess::signIn($user) && $this->partners->admits($user);
+    }
+
     private function refuseClosedSignIn(User $user): void
     {
-        if (null === AccountAccess::signIn($user)) {
+        if ($this->maySignIn($user)) {
             return;
         }
 

@@ -6,7 +6,7 @@
         "methodLines": 50
     },
     "counts": {
-        "methodLines": 100,
+        "methodLines": 98,
         "entityManager": 14,
         "aiFacade": 5
     },
@@ -37,8 +37,6 @@
         "src/Controller/InboundEmailHandlerController.php::InboundEmailHandlerController::create": 79,
         "src/Controller/InboundEmailHandlerController.php::InboundEmailHandlerController::testConnectionPreview": 98,
         "src/Controller/InboundEmailHandlerController.php::InboundEmailHandlerController::update": 92,
-        "src/Controller/KeycloakAuthController.php::KeycloakAuthController::callback": 178,
-        "src/Controller/KeycloakAuthController.php::KeycloakAuthController::login": 82,
         "src/Controller/LegacyApiController.php::LegacyApiController::promptUpdate": 71,
         "src/Controller/MediaController.php::MediaController::generateFromImages": 53,
         "src/Controller/MessageController.php::MessageController::getExtractedMemories": 71,

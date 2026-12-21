@@ -7,7 +7,9 @@ namespace App\Tests\Unit\Service\Iam;
 use App\Entity\Share;
 use App\Repository\ConfigRepository;
 use App\Service\Auth\RegistrationConfig;
+use App\Service\Feature\FeatureFlagEnv;
 use App\Service\Iam\IamConfig;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -51,6 +53,44 @@ final class IamConfigTest extends TestCase
 
         self::assertTrue($this->iam->isGroupsEnabled(4));
         self::assertFalse($this->iam->isGroupsEnabled(9));
+    }
+
+    public function testThePartnerPagesAreOffUntilTheInstallTurnsThemOn(): void
+    {
+        self::assertFalse($this->partnerRows(null)->isPartnersEnabled());
+        self::assertTrue($this->partnerRows('1')->isPartnersEnabled());
+        self::assertFalse($this->partnerRows('0')->isPartnersEnabled());
+    }
+
+    public function testTheEnvironmentWinsOverTheStoredPartnerSwitch(): void
+    {
+        $pinnedOff = new FeatureFlagEnv(['FEATURE_IAM_PARTNERS_ENABLED' => 'false']);
+        $pinnedOn = new FeatureFlagEnv(['FEATURE_IAM_PARTNERS_ENABLED' => 'true']);
+
+        self::assertFalse($this->partnerRows('1', flags: $pinnedOff)->isPartnersEnabled());
+        self::assertTrue($this->partnerRows('0', flags: $pinnedOn)->isPartnersEnabled());
+        self::assertTrue($this->partnerRows(null, flags: $pinnedOn)->isPartnersEnabled());
+    }
+
+    #[DataProvider('activeDays')]
+    public function testACustomerCountsAsActiveForTheStoredNumberOfDays(?string $stored, int $days): void
+    {
+        self::assertSame($days, $this->partnerRows(null, $stored)->partnersActiveDays());
+    }
+
+    /**
+     * @return iterable<string, array{string|null, int}>
+     */
+    public static function activeDays(): iterable
+    {
+        yield 'no row' => [null, IamConfig::DEFAULT_PARTNERS_ACTIVE_DAYS];
+        yield 'a week' => ['7', 7];
+        yield 'the longest' => ['365', 365];
+        yield 'padded' => [' 14 ', 14];
+        yield 'zero' => ['0', IamConfig::DEFAULT_PARTNERS_ACTIVE_DAYS];
+        yield 'more than a year' => ['366', IamConfig::DEFAULT_PARTNERS_ACTIVE_DAYS];
+        yield 'not a number' => ['soon', IamConfig::DEFAULT_PARTNERS_ACTIVE_DAYS];
+        yield 'negative' => ['-3', IamConfig::DEFAULT_PARTNERS_ACTIVE_DAYS];
     }
 
     public function testSharingRequiresGroups(): void
@@ -152,6 +192,29 @@ final class IamConfigTest extends TestCase
         self::assertFalse($reaches($person));
         self::assertFalse($reaches($person));
         self::assertFalse($reaches($person));
+    }
+
+    /**
+     * The install's rows of the partner settings. A row of an account is
+     * never asked for: no account turns the pages on for itself.
+     */
+    private function partnerRows(?string $enabled, ?string $activeDays = null, ?FeatureFlagEnv $flags = null): IamConfig
+    {
+        $config = $this->createMock(ConfigRepository::class);
+        $config->method('getValue')->willReturnCallback(
+            static function (int $ownerId, string $group, string $setting) use ($enabled, $activeDays): ?string {
+                self::assertSame(0, $ownerId);
+                self::assertSame(IamConfig::CONFIG_GROUP, $group);
+
+                return match ($setting) {
+                    IamConfig::KEY_PARTNERS_ENABLED => $enabled,
+                    IamConfig::KEY_PARTNERS_ACTIVE_DAYS => $activeDays,
+                    default => null,
+                };
+            }
+        );
+
+        return new IamConfig($config, $flags);
     }
 
     /**

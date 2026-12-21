@@ -342,6 +342,30 @@ class CookieTokenAuthenticatorTest extends TestCase
         $this->assertSame('789', $badge->getUserIdentifier());
     }
 
+    public function testAnEmptyOidcCookieDoesNotPullABearerJwtIntoTheCookiePath(): void
+    {
+        $request = new Request();
+        $request->cookies->set(OidcTokenService::OIDC_ACCESS_COOKIE, '');
+        $request->cookies->set(OidcTokenService::OIDC_PROVIDER_COOKIE, 'partner/acme');
+        $request->headers->set('Authorization', 'Bearer header.partner.jwt');
+
+        $this->assertFalse($this->authenticator->supports($request), 'The Bearer authenticator decides, and it takes no partner token.');
+    }
+
+    public function testATokenFromTheHeaderNeverTakesTheOidcSessionPath(): void
+    {
+        $request = new Request();
+        $request->cookies->set(OidcTokenService::OIDC_ACCESS_COOKIE, '');
+        $request->cookies->set(OidcTokenService::OIDC_PROVIDER_COOKIE, 'partner/acme');
+        $request->headers->set('Authorization', 'Bearer header-token');
+
+        $this->oidcTokenService->expects($this->never())->method('getUserFromOidcToken');
+        $this->tokenService->expects($this->once())->method('validateAccessToken')->with('header-token')->willReturn(null);
+
+        $this->expectException(AuthenticationException::class);
+        $this->authenticator->authenticate($request);
+    }
+
     // ========== Token Extraction Priority Tests ==========
 
     public function testExtractTokenPrefersOidcOverAppToken(): void

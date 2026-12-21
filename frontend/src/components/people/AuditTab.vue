@@ -145,6 +145,12 @@ const ACTION_KEYS: Record<string, string> = {
   'egress.allow_removed': 'people.audit.action.egress_allow_removed',
   'tool.executed': 'people.audit.action.tool_executed',
   'hub.tool_called': 'people.audit.action.hub_tool_called',
+  'partner.create': 'people.audit.action.partner_create',
+  'partner.update': 'people.audit.action.partner_update',
+  'partner.delete': 'people.audit.action.partner_delete',
+  'partner.link': 'people.audit.action.partner_link',
+  'partner.move': 'people.audit.action.partner_move',
+  'partner.unlink': 'people.audit.action.partner_unlink',
 }
 
 const selectedAction = ref<string | undefined>(undefined)

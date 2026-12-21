@@ -96,6 +96,12 @@ final readonly class SharingTab implements SystemConfigTab
                 default: (string) IamConfig::DEFAULT_AUDIT_RETENTION_DAYS,
                 row: new DatabaseRow(IamConfig::CONFIG_GROUP, IamConfig::KEY_AUDIT_RETENTION_DAYS),
             ),
+            'IAM_PARTNERS_ACTIVE_DAYS' => new FieldDefinition(
+                type: 'number',
+                description: 'Sales partners: for how many days after its last activity a customer counts as active in a partner\'s numbers. 1 to 365. Default 30.',
+                default: (string) IamConfig::DEFAULT_PARTNERS_ACTIVE_DAYS,
+                row: new DatabaseRow(IamConfig::CONFIG_GROUP, IamConfig::KEY_PARTNERS_ACTIVE_DAYS),
+            ),
         ]);
     }
 }

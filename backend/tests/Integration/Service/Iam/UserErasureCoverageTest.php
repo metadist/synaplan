@@ -23,6 +23,7 @@ final class UserErasureCoverageTest extends KernelTestCase
         'ApprovalEraser', 'SavedTaskEraser', 'CloudWatchEraser', 'UrlWatchEraser', 'NotionEraser', 'ConversationEraser',
         'VoiceSessionEraser', 'FileEraser', 'ComputeEraser', 'InboxEraser',
         'ConfigEraser', 'ProjectEraser', 'PromptEraser', 'DisclosureEraser', 'AccountRecordsEraser', 'SignupCodeUseEraser', 'LevelGrantEraser',
+        'PartnerEraser',
         'MemoryEraser', 'IdentityEraser', 'CredentialEraser', 'ResearchEraser',
     ];
 

@@ -232,6 +232,34 @@ class ExternalIdentityRepository extends ServiceEntityRepository
     }
 
     /**
+     * Hold a named lock for one subject while its first sign-in makes an
+     * account, so two overlapping first sign-ins of one person run one after
+     * the other. False when the lock was not had within the timeout; the
+     * caller then goes on as before and the unique key decides.
+     */
+    public function holdSubject(string $source, string $externalId, int $timeoutSeconds = 10): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare('SELECT GET_LOCK(:name, :timeout)');
+        $statement->bindValue('name', self::subjectLockName($source, $externalId));
+        $statement->bindValue('timeout', $timeoutSeconds, ParameterType::INTEGER);
+
+        return 1 === (int) $statement->executeQuery()->fetchOne();
+    }
+
+    public function releaseSubject(string $source, string $externalId): void
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare('SELECT RELEASE_LOCK(:name)');
+        $statement->bindValue('name', self::subjectLockName($source, $externalId));
+        $statement->executeQuery();
+    }
+
+    /** At most 64 characters, the limit of a MariaDB lock name. */
+    private static function subjectLockName(string $source, string $externalId): string
+    {
+        return 'synaplan_identity_'.sha1($source."\0".$externalId);
+    }
+
+    /**
      * The latest committed row for this triple, with no lock.
      *
      * This is how a snapshot that missed the insert learns the winner's id.

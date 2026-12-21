@@ -30,10 +30,10 @@ None is decided. Each step names the decisions it needs.
 
 | # | Question | Proposal |
 | - | -------- | -------- |
-| D1 | Where partners are kept | A table `BOIDC_PARTNERS`, edited in Admin → Configuration → Authentication, and the variable `OIDC_PARTNER_ISSUERS` (JSON). An entry from the variable wins over a row with the same slug and shows locked with the variable's name (root `AGENTS.md`, "Configured from the environment"). The table is a schema change: ask first |
+| D1 | Where partners are kept | A table `BOIDC_PARTNERS`, edited in Admin → Configuration → Authentication, and the variable `OIDC_PARTNER_ISSUERS` (JSON). An entry from the variable wins over a row with the same slug and shows locked with the variable's name (root `AGENTS.md`, "Configured from the environment"). The table is a schema change: ask first. Row 60 ([partner hierarchy](../20261218-partner-hierarchy/00_master_plan.md), H10) proposes a partner registry `BPARTNERS` instead, with this step's columns in `BPARTNERSIGNINS`, one row per partner |
 | D2 | Where a partner's client secret is kept | An entry from the variable reads its secret from `OIDC_PARTNER_<SLUG>_CLIENT_SECRET` (the slug in capitals, `-` as `_`), and from no other variable. A row made in the admin keeps its secret encrypted in the credential vault (`Service/Credential/AesCredentialVault.php`). No answer of the API contains it; the page shows "Set" and offers "Replace" |
 | D3 | A partner's identity rules | Fixed, not settable. The same issuer and subject are the same account. An email that already belongs to an account is refused with the generic "Authentication failed" and no hint. There is no lookup by email or user name. A partner's roles never make an ADMIN. The email counts as verified only when `email_verified` is `true`. A paused sign-up (`SIGNUP_PAUSED`) stops new partner accounts too. The main provider keeps today's rules for its own accounts, which OP0 pins, but its fallbacks (the legacy `oidc_sub`, the join by email, the session's lookup by email and user name) skip every account a partner manages: a main sign-in with such an account's email is refused like one with the email of a Google account |
-| D4 | Who pays for a partner's people | Per partner. `account` (default): the person pays like anyone else. `partner`: the partner bills its people. The account then gets a level grant of source `partner` at the entry's level, the plan page links to the partner's `accountUrl` instead of selling, and Checkout, reload and in-app purchase are refused |
+| D4 | Who pays for a partner's people | Per partner. `account` (default): the person pays like anyone else. `partner`: the partner bills its people. The account then gets a level grant of source `partner` at the entry's level, the plan page links to the partner's `accountUrl` instead of selling, and Checkout, reload and in-app purchase are refused. Row 60 (H10) keeps the payer and the level on the partner, so a partner without a sign-in can pay too |
 | D5 | Sessions after a partner sign-in | As for the main provider: the partner's tokens go into the OIDC cookies and are refreshed at the partner, so a partner who signs a person out or deletes them ends the web session at the next refresh. Partners ask for `offline_access` by default for that. Turning a partner off here ends every session of its accounts at their next request, whatever carries it: the OIDC cookies, the app cookies, the app's tokens or an API key (the firewall's account check). In the app, as for the main provider today, a sign-out at the partner does not reach the session; turning the partner off does. The alternative, Synaplan's own session only, keeps web sessions alive after the partner removed a person |
 | D6 | Partner tokens as `Bearer` (token exchange for Nextcloud, OpenCloud, Desktop) | Not in this plan. `OidcBearerAuthenticator` keeps accepting the main provider only, and a test proves that a partner token is refused |
 | D7 | Buttons on the login page | Per partner (`listed`), off by default. A partner links its people to `/api/v1/auth/partner/<slug>/login` from its own portal. An install with a few partners lists them. Finding the partner from an email domain is not in this plan |
@@ -336,8 +336,8 @@ confirm each class when the step starts.
 | OP2 | Identity rules per issuer and an issuer-scoped session | OP1, D3, D9 | backend-only |
 | OP3 | Partners from the environment, with their own sign-in | OP2, D2, D5, D6, D7 | backend-only |
 | OP4 | Three partner realms in the E2E stack | OP3, D10 | no-app-impact |
-| OP5 | Who pays for a partner's people | OP3, D4 | backend-only, ota-candidate |
-| OP6 | Partners in the database and the admin API | OP3, D1, D2, D8 | backend-only, schema |
+| OP5 | Who pays for a partner's people | OP3, D4; with row 60's H10 also row 60's PH1 | backend-only, ota-candidate |
+| OP6 | Partners in the database and the admin API | OP3, D1, D2, D8; with row 60's H10 also row 60's PH1 | backend-only, schema |
 | OP7 | The "Sign-in partners" card and the partner buttons | OP6 | ota-candidate |
 | OP8 | The operator guide and the chart | OP3, OP6 | no-app-impact, and `synaplan-charts` |
 
@@ -554,7 +554,8 @@ Needs D10.
 
 `feat(billing): a sign-in partner can pay for its people`
 
-Needs D4. Goal: J-OP-6.
+Needs D4, and with row 60's H10 also row 60's PH1, which creates
+`BPARTNERS`. Goal: J-OP-6.
 
 - `LevelGrantSource::PARTNER`, in `ALL` and in the display order.
 - `OidcSignIn`, after `findOrCreateFromClaims()`: with payer `partner`,
@@ -597,7 +598,8 @@ Needs D4. Goal: J-OP-6.
 
 `feat(admin): manage OIDC sign-in partners without a restart`
 
-Needs D1, D2, D8.
+Needs D1, D2, D8, and with row 60's H10 also row 60's PH1, which creates
+`BPARTNERS`.
 
 - Migration, raw idempotent SQL (`docs/MIGRATIONS.md`): `BOIDC_PARTNERS`
   with `BID`, `BSLUG` (unique), `BNAME`, `BISSUER` (unique), `BCLIENTID`,
@@ -606,6 +608,10 @@ Needs D1, D2, D8.
   `BACCOUNTURL`, `BGROUPSCLAIM`, `BCHECKEDAT`, `BCHECKOK`, `BCHECKMESSAGE`,
   `BCREATED` and `BUPDATED`. Entity `Entity/OidcPartner.php`, repository
   `Repository/OidcPartnerRepository.php`.
+  If the owner takes row 60's H10, the table is `BPARTNERSIGNINS`, keyed
+  by `BPARTNERID` of `BPARTNERS`, with no `BSLUG`, `BNAME`, `BPAYER`,
+  `BLEVEL` or `BACCOUNTURL`: the slug and the name are the partner's, and
+  OP5 adds the payer fields to `BPARTNERS`.
 - `OidcProviders` reads the rows too; per slug the variable wins; every
   write clears the cache.
 - New `Controller/AdminOidcPartnerController.php` (thin), with
