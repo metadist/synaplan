@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Billing\PayFirst;
 
 use App\Service\Billing\PlanAvailability;
+use App\Service\Http\AddressBucket;
 use App\Service\Referral\ReferralClickId;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -56,7 +57,7 @@ final readonly class PayFirstCheckout
             throw PayFirstException::planInvalid();
         }
 
-        $this->consume($this->checkoutStartIpLimiter, null !== $clientIp && '' !== $clientIp ? $clientIp : 'unknown');
+        $this->consume($this->checkoutStartIpLimiter, AddressBucket::of($clientIp));
         $this->consume($this->checkoutStartEmailLimiter, hash('sha256', mb_strtolower($email)));
 
         $nonce = rtrim(strtr(base64_encode(random_bytes(self::NONCE_BYTES)), '+/', '-_'), '=');

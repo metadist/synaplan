@@ -456,8 +456,8 @@ Always run behind a reverse proxy (nginx, Caddy, Traefik) with TLS termination. 
 ### Account creation: limits, human check, kill switch
 
 Every path that creates an account — the email form and the Google, GitHub
-and Apple callbacks — goes through the same protection. Existing accounts are
-never throttled; only *new* accounts are.
+and Apple callbacks — goes through the same protection. Only *new* accounts are throttled here; for existing accounts see
+[Wrong passwords on the sign-in form](#wrong-passwords-on-the-sign-in-form).
 
 | Control | Where | Default |
 | ------- | ----- | ------- |
@@ -467,6 +467,8 @@ never throttled; only *new* accounts are.
 | Paid tiers for day-old accounts per hour before an alert | `PAID_SIGNUP_ALERT_LIMIT` | 10 |
 | "Forgot password" requests per client IP per hour | `PASSWORD_RESET_IP_LIMIT` | 10 |
 | "Forgot password" requests per address per hour | `PASSWORD_RESET_ADDRESS_LIMIT` | 3 |
+| Wrong passwords per connection per 15 minutes | `LOGIN_IP_LIMIT` | 20 |
+| Wrong passwords per account address per 15 minutes | `LOGIN_ADDRESS_LIMIT` | 10 |
 | **Pause sign-up** | Admin → System configuration → Sign-in & registration (or `SIGNUP_PAUSED=true`) | off |
 | Human check (sign-up, sign-in, "forgot password") | `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (Cloudflare Turnstile), else `RECAPTCHA_*` | none |
 | Alert inbox | `APP_ADMIN_EMAIL` (fallback `APP_SENDER_EMAIL`) | — |
@@ -479,6 +481,29 @@ Cloudflare edge in `SYMFONY_TRUSTED_PROXIES` handed the request to the
 application. A local proxy that forwards the header, or a Cloudflare range not
 listed in `SYMFONY_TRUSTED_PROXIES`, does not, so a visitor cannot pick a fresh
 allowance by sending it.
+
+### Wrong passwords on the sign-in form
+
+The password form counts wrong passwords in two windows of 15 minutes. One
+is per connection, so one machine cannot walk a list of accounts. One is per
+account address, from any connection, so many machines cannot share the work
+on one account. A sign-in that works is never counted, and a correct password
+clears the window of its address.
+
+While a window is full the form answers 429 with `LOGIN_RATE_LIMITED` and a
+`Retry-After` header, before the password is looked at. The answer is the
+same for an address with and without an account. The person sees "Too many
+sign-in attempts. Please wait a few minutes and try again."
+
+Someone who knows a person's address can fill that person's window on
+purpose and keep the password form closed for them. Sign-in with Google,
+GitHub, Apple, a one-time link or the company's own sign-in is not behind
+this window. Raise `LOGIN_ADDRESS_LIMIT` when that matters more to you than
+slow guessing; the human check stays in front either way.
+
+For every per-connection limit on this page an IPv4 address counts as
+itself and an IPv6 address counts as its /64, because one subscriber or one
+server holds a whole /64.
 
 The pause switch is the emergency brake during a flood of fake accounts: it
 takes effect at once on all nodes (shared Redis + BCONFIG), refuses every new

@@ -45,6 +45,7 @@ Provider keys are the common case and belong in the UI — see [AI Providers](#a
 | `SIGNUP_PAUSED` | *unset* | Temporarily closes every self-sign-up door. The answer is `SIGNUP_PAUSED` (503) |
 | `OIDC_ALLOW_USER_PROVISIONING` | `true` | The only switch that stops a first OIDC sign-in from creating an account. Independent of `REGISTRATION_*` |
 | `SYMFONY_TRUSTED_PROXIES` | *unset* | The proxy that actually connects to Synaplan, so sign-up limits see the visitor and not the ingress. Trust only that hop |
+| `LOGIN_IP_LIMIT`, `LOGIN_ADDRESS_LIMIT` | `20`, `10` | Wrong passwords on the sign-in form per 15 minutes: per connection (an IPv6 /64 counts as one), and per account address from any connection. A full window answers `LOGIN_RATE_LIMITED` (429) before the password is checked ([details](ADMIN.md#wrong-passwords-on-the-sign-in-form)) |
 | `CONTENT_REPORT_USER_LIMIT`, `CONTENT_REPORT_IP_LIMIT` | `30`, `10` | Content reports per signed-in account per hour, and per client IP per hour from the public page of a shared chat. Each report emails the operator inbox ([details](ADMIN.md#content-reports)) |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | *unset* | Human check in front of sign-up and the social doors. When set, reCAPTCHA is ignored |
 | `GUEST_CHAT_ENABLED` | *unset* | Pins the anonymous guest trial. A channel door, not a self-sign-up door ([details](IDENTITY.md)) |

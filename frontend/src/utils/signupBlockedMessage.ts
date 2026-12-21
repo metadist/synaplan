@@ -8,6 +8,7 @@
  */
 const KEYS: Record<string, string> = {
   SIGNUP_RATE_LIMITED: 'auth.signupBlocked.rateLimited',
+  LOGIN_RATE_LIMITED: 'auth.signupBlocked.loginRateLimited',
   SIGNUP_CLOSED: 'auth.signupBlocked.closed',
   SIGNUP_EDGE_REQUIRED: 'auth.signupBlocked.edgeRequired',
   ACCOUNT_SUSPENDED: 'auth.signupBlocked.suspended',

@@ -17,6 +17,7 @@ use App\Service\Billing\StripeEntitlement;
 use App\Service\Billing\UsageTopup;
 use App\Service\Billing\UsageTopupRejected;
 use App\Service\Client\ClientContextResolver;
+use App\Service\Http\AddressBucket;
 use App\Service\Http\ClientAddress;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -903,7 +904,7 @@ class SubscriptionController extends AbstractController
      */
     private function checkCheckoutRateLimit(User $user, Request $request): bool
     {
-        $ip = ClientAddress::resolve($request) ?? 'unknown';
+        $ip = AddressBucket::of(ClientAddress::resolve($request));
         if (!$this->checkoutIpLimiter->create($ip)->consume()->isAccepted()) {
             $this->logger->warning('Checkout per-IP limit reached', ['ip' => $ip, 'user_id' => $user->getId()]);
 

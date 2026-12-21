@@ -10,6 +10,7 @@ use App\Service\Billing\PayFirst\PayFirstClaim;
 use App\Service\Billing\PayFirst\PayFirstClaimResult;
 use App\Service\Billing\PayFirst\PayFirstConfig;
 use App\Service\Billing\PayFirst\PayFirstException;
+use App\Service\Http\AddressBucket;
 use App\Service\Http\ClientAddress;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -64,7 +65,7 @@ final class CheckoutClaimController extends AbstractController
         if (!$this->config->canSettle()) {
             return $this->notFound();
         }
-        if (!$this->claimLimiter->create(ClientAddress::resolve($request) ?? 'unknown')->consume()->isAccepted()) {
+        if (!$this->claimLimiter->create(AddressBucket::of(ClientAddress::resolve($request)))->consume()->isAccepted()) {
             return $this->json(['success' => false, 'error' => 'Too many attempts. Please wait a few minutes and try again.', 'code' => 'PAY_FIRST_RATE_LIMITED'], Response::HTTP_TOO_MANY_REQUESTS);
         }
 

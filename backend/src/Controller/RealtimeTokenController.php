@@ -15,6 +15,7 @@ use App\Realtime\Token\RealtimeSubject;
 use App\Realtime\Token\RealtimeTokenService;
 use App\Realtime\Token\WidgetVisitorAccess;
 use App\Realtime\Token\WidgetVisitorAccessChecker;
+use App\Service\Http\AddressBucket;
 use App\Service\Http\ClientAddress;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
@@ -143,7 +144,7 @@ final class RealtimeTokenController extends AbstractController
     public function issueWidgetToken(Request $request, string $widgetId, string $sessionId): JsonResponse
     {
         $limit = $this->realtimeWidgetTokenLimiter
-            ->create(ClientAddress::resolve($request) ?? 'unknown')
+            ->create(AddressBucket::of(ClientAddress::resolve($request)))
             ->consume();
         if (!$limit->isAccepted()) {
             return $this->json(['error' => 'too_many_requests'], Response::HTTP_TOO_MANY_REQUESTS);
@@ -228,7 +229,7 @@ final class RealtimeTokenController extends AbstractController
         // anonymous visitor path needs the per-IP brake.
         if (null === $user) {
             $limit = $this->realtimeSubscribeAnonLimiter
-                ->create(ClientAddress::resolve($request) ?? 'unknown')
+                ->create(AddressBucket::of(ClientAddress::resolve($request)))
                 ->consume();
             if (!$limit->isAccepted()) {
                 return $this->json(['error' => 'too_many_requests'], Response::HTTP_TOO_MANY_REQUESTS);
