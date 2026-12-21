@@ -1,5 +1,5 @@
 {
- "model": "openai/gpt-oss-120b on Groq, the seeded memory model",
+ "model": "openai/gpt-oss-120b on Groq. These answers belong to this model only; the extraction may run on another one.",
  "runs": [
   {
    "kitchen-01": "{\"items\":[{\"op\":\"add\",\"kind\":\"task\",\"ref\":null,\"said\":\"stated\",\"from\":\"message\",\"quote\":\"Ich rufe am Montag den Aufmesser an.\",\"title\":\"Aufmesser anrufen\",\"detail\":null,\"due\":\"2026-12-21\",\"start\":null,\"end\":null,\"repeat\":null,\"contact\":\"Aufmesser\",\"waiting\":null,\"amount\":null,\"estimated\":null}]}",
