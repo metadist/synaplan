@@ -411,6 +411,7 @@ services:
             - '../src/Service/Research/Run/Source/FixtureResearchPageSource.php'
             # Answers for host names that exist only in tests.
             - '../src/Service/Security/FixtureHostResolver.php'
+            - '../src/Service/Security/FixtureAddressHttpClient.php'
             # The payment provider of the test environment for a budget reload.
             - '../src/Service/Billing/Reload/FakeReloadChargeGateway.php'
 
@@ -1954,6 +1955,16 @@ when@test:
         App\Service\Security\FixtureHostResolver: ~
         App\Service\Security\HostResolver:
             alias: App\Service\Security\FixtureHostResolver
+
+        # The resolver above invents a public address for such a name. A
+        # request pinned to it would open a connection to the live web and
+        # wait for the timeout, so it fails at once instead. Innermost, so
+        # the egress filter still decides first.
+        App\Service\Security\FixtureAddressHttpClient:
+            decorates: http_client
+            decoration_priority: 64
+            arguments:
+                $inner: '@.inner'
 
         # No test and no end-to-end run charges a card: a budget reload
         # talks to a fake that answers from memory.
