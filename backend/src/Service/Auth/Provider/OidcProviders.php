@@ -144,10 +144,7 @@ final class OidcProviders
      */
     public static function issuerOf(string $url): string
     {
-        $url = rtrim(trim($url), '/');
-        $url = preg_replace('#/\.well-known/openid-configuration$#', '', $url) ?? $url;
-
-        return self::folded(rtrim($url, '/'));
+        return self::folded(OidcClient::issuerBase($url));
     }
 
     /**

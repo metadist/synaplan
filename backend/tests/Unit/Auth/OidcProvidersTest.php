@@ -252,6 +252,20 @@ final class OidcProvidersTest extends TestCase
         $discovery->document($acme);
     }
 
+    public function testTheMainProviderMayBeConfiguredWithItsFullDiscoveryAddress(): void
+    {
+        $providers = OidcProvidersFixture::withPartners(self::MAIN.'/.well-known/openid-configuration', $this->acme());
+        $main = $providers->main();
+        $acme = $providers->get('partner/acme');
+        self::assertNotNull($main);
+        self::assertNotNull($acme);
+        self::assertSame(self::MAIN.'/.well-known/openid-configuration', $main->client->discoveryEndpoint());
+        $discovery = $this->discovery($providers, [self::MAIN => self::MAIN, self::ACME => self::ACME]);
+
+        self::assertSame(self::ACME, $discovery->document($acme)['issuer'], 'A partner sign-in checks the main document at its one address.');
+        self::assertSame(self::MAIN, $discovery->document($main)['issuer']);
+    }
+
     public function testTheDiscoveryDocumentIsReadOncePerProvider(): void
     {
         $providers = OidcProvidersFixture::withPartners(self::MAIN, $this->acme());

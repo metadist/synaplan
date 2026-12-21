@@ -83,7 +83,11 @@ a `payer` other than `account` or `partner`, `payer` `partner` without a
 `payer` `partner`.
 
 Synaplan reads the partner's endpoints from
-`<issuer without trailing slash>/.well-known/openid-configuration`.
+`<issuer without trailing slash>/.well-known/openid-configuration`. Write the
+issuer itself, not that address: a token carries the issuer, so an `issuer`
+that ends in `/.well-known/openid-configuration` is refused (`issuer must be
+the issuer itself`). The main provider's `OIDC_DISCOVERY_URL` takes either
+form.
 
 Two partners, one of them unlisted, creating no accounts, and reading groups:
 
