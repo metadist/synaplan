@@ -200,6 +200,12 @@ Widgets respect subscription-level limits:
 | TEAM | 50 | 200 |
 | BUSINESS | Unlimited | Unlimited |
 
+On top of these the installation counts widget messages per connection per
+minute, over all widgets and sessions (`WIDGET_MESSAGE_IP_LIMIT`, default 120,
+`0` = off). It stops a script that takes a new session for every message. A
+full window answers 429 with `reason: connection_limit_exceeded` and
+`retryAfter` in seconds ([details](ADMIN.md#public-chats-guest-trial-and-widgets)).
+
 ---
 
 ## Building (Development)

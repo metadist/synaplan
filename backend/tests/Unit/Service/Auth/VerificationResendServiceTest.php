@@ -14,10 +14,13 @@ use App\Repository\VerificationTokenRepository;
 use App\Service\Auth\VerificationResendService;
 use App\Service\Email\InternalEmailService;
 use App\Service\Email\MailerConfig;
+use App\Service\Http\LimitWindow;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 final class VerificationResendServiceTest extends TestCase
 {
@@ -205,7 +208,58 @@ final class VerificationResendServiceTest extends TestCase
         $this->assertSame(5, $attempt->getAttempts());
     }
 
-    private function service(): VerificationResendService
+    public function testOneConnectionCannotWalkAListOfAddresses(): void
+    {
+        $_ENV['MAILER_DSN'] = 'smtp://127.0.0.1:1025';
+        $this->attempts->method('findByEmail')->willReturn(null);
+        $this->users->method('findOneBy')->willReturn(null);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects($this->exactly(3))->method('persist');
+        $this->em = $em;
+        $service = $this->service(connectionLimit: 2);
+
+        $this->assertSame(VerificationResendStatus::Accepted, $service->resend('one@example.com', '203.0.113.9')->status);
+        $this->assertSame(VerificationResendStatus::Accepted, $service->resend('two@example.com', '203.0.113.9')->status);
+        $refused = $service->resend('three@example.com', '203.0.113.9');
+
+        $this->assertSame(VerificationResendStatus::RateLimited, $refused->status);
+        $this->assertFalse($refused->maxAttemptsReached(), 'The answer is "wait", not "your allowance is used up"');
+        $this->assertSame(5, $refused->remainingAttempts, 'The refused request spent nothing of the address');
+        $this->assertGreaterThanOrEqual(1, $refused->waitSeconds);
+        $this->assertNotNull($refused->nextAvailableAt);
+        $this->assertSame(VerificationResendStatus::Accepted, $service->resend('four@example.com', '203.0.113.10')->status, 'Another connection is not held up');
+    }
+
+    public function testAnIpv6ConnectionIsItsNetworkForTheResendWindow(): void
+    {
+        $_ENV['MAILER_DSN'] = 'smtp://127.0.0.1:1025';
+        $this->attempts->method('findByEmail')->willReturn(null);
+        $this->users->method('findOneBy')->willReturn(null);
+        $service = $this->service(connectionLimit: 1);
+
+        $service->resend('one@example.com', '2001:db8:12:34::1');
+
+        $this->assertSame(VerificationResendStatus::RateLimited, $service->resend('two@example.com', '2001:db8:12:34:ffff::2')->status);
+    }
+
+    public function testAnAddressInItsCoolDownDoesNotUseUpTheConnection(): void
+    {
+        $_ENV['MAILER_DSN'] = 'smtp://127.0.0.1:1025';
+        $attempt = new EmailVerificationAttempt();
+        $attempt->setEmail('ada@example.com');
+        $attempt->incrementAttempts();
+        $this->attempts->method('findByEmail')->willReturnCallback(static fn (string $email): ?EmailVerificationAttempt => 'ada@example.com' === $email ? $attempt : null);
+        $this->users->method('findOneBy')->willReturn(null);
+        $service = $this->service(connectionLimit: 1);
+
+        for ($i = 0; $i < 3; ++$i) {
+            $this->assertSame(VerificationResendStatus::RateLimited, $service->resend('ada@example.com', '203.0.113.9')->status);
+        }
+
+        $this->assertSame(VerificationResendStatus::Accepted, $service->resend('new@example.com', '203.0.113.9')->status);
+    }
+
+    private function service(int $connectionLimit = 0): VerificationResendService
     {
         return new VerificationResendService(
             $this->attempts,
@@ -215,6 +269,10 @@ final class VerificationResendServiceTest extends TestCase
             $this->mail,
             new MailerConfig(),
             new NullLogger(),
+            new LimitWindow(
+                new RateLimiterFactory(['id' => 'verification_resend_ip', 'policy' => 'sliding_window', 'limit' => max(1, $connectionLimit), 'interval' => '1 hour'], new InMemoryStorage()),
+                $connectionLimit,
+            ),
         );
     }
 

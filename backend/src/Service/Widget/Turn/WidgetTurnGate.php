@@ -7,6 +7,9 @@ namespace App\Service\Widget\Turn;
 use App\Entity\User;
 use App\Entity\Widget;
 use App\Entity\WidgetSession;
+use App\Service\Http\AddressBucket;
+use App\Service\Http\ClientAddress;
+use App\Service\Http\LimitWindow;
 use App\Service\Widget\InvalidWidgetSessionId;
 use App\Service\Widget\WidgetDomainGuard;
 use App\Service\Widget\WidgetRequestRefused;
@@ -15,16 +18,23 @@ use App\Service\Widget\WidgetSessionResolver;
 use App\Service\Widget\WidgetSessionService;
 use App\Service\Widget\WidgetVisitorIdentity;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * First stage of a widget turn: admits the visitor's message or refuses it
  * with the answer the widget shows. In order: the body, the widget and its
- * owner's limits, the embedding domain, the visitor's session, the session's
- * message limit (not for the owner's internal session) and the owner. The
- * session's first message records the visitor's country. The visitor's id
- * is kept only when the embedding site signed it.
+ * owner's limits, the embedding domain, the connection's window, the
+ * visitor's session, the session's message limit (not for the owner's
+ * internal session) and the owner. The session's first message records the
+ * visitor's country. The visitor's id is kept only when the embedding site
+ * signed it.
+ *
+ * The connection's window (`WIDGET_MESSAGE_IP_LIMIT` per minute) comes
+ * before the session: the caller chooses the session id, so without it a
+ * script gets a fresh session, and a fresh session limit, for every message.
  */
 final readonly class WidgetTurnGate
 {
@@ -35,6 +45,9 @@ final readonly class WidgetTurnGate
         private WidgetSessionService $sessions,
         private EntityManagerInterface $em,
         private WidgetVisitorIdentity $visitorIdentity,
+        #[Autowire(service: 'app.limit_window.widget_messages')]
+        private LimitWindow $connectionWindow,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -63,6 +76,7 @@ final readonly class WidgetTurnGate
 
         $config = $widget->getConfig();
         $this->domains->check($config, $request, $widget->getOwnerId());
+        $this->checkConnectionWindow($widgetId, $request);
 
         try {
             $session = $this->sessionResolver->resolve($request, $widget, (string) $data['sessionId']);
@@ -86,6 +100,22 @@ final readonly class WidgetTurnGate
             externalUserId: $this->visitorIdentity->verified($widget, $data),
             heldForOperator: $heldForOperator,
         );
+    }
+
+    /**
+     * Same answer as the session's own per-minute limit, so the widget shows
+     * what it already shows for a visitor who writes too fast.
+     */
+    private function checkConnectionWindow(string $widgetId, Request $request): void
+    {
+        $address = ClientAddress::resolve($request);
+        $retryAfter = $this->connectionWindow->take(AddressBucket::of($address));
+        if (null === $retryAfter) {
+            return;
+        }
+        $this->logger->warning('Widget message refused: per-connection limit reached', ['widget_id' => $widgetId, 'ip' => $address, 'setting' => 'WIDGET_MESSAGE_IP_LIMIT']);
+
+        throw WidgetRequestRefused::json(['error' => 'Rate limit exceeded', 'reason' => 'connection_limit_exceeded', 'remaining' => 0, 'retryAfter' => $retryAfter], Response::HTTP_TOO_MANY_REQUESTS);
     }
 
     /** Cloudflare's geolocation header, kept from the session's first message on. */

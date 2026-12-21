@@ -9,10 +9,13 @@ use App\Entity\User;
 use App\Model\AccountOrigin;
 use App\Repository\GuestSessionRepository;
 use App\Repository\UserRepository;
+use App\Service\Http\AddressBucket;
 use App\Service\Http\ClientAddress;
+use App\Service\Http\LimitWindow;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 
 final class GuestSessionService
@@ -22,15 +25,20 @@ final class GuestSessionService
     public const MAX_SESSIONS_PER_IP = 5;
 
     /**
-     * Hard cap on guest messages per IP across all active sessions.
+     * Hard cap on guest messages per connection across all active sessions
+     * (`GUEST_IP_MESSAGE_LIMIT`; this is its shipped value).
      *
      * Prevents incognito-window resets from granting a fresh quota: the
-     * counter is aggregated over every non-expired session from the same IP.
-     * Aligns with DEFAULT_MAX_MESSAGES so a single guest user gets the same
-     * effective trial whether they reuse one session or spread requests
-     * across many.
+     * counter is aggregated over every non-expired session from the same
+     * connection. Aligns with DEFAULT_MAX_MESSAGES so a single guest user
+     * gets the same effective trial whether they reuse one session or spread
+     * requests across many. A connection is an IPv4 address or an IPv6 /64
+     * ({@see AddressBucket}).
      */
     public const MAX_MESSAGES_PER_IP = 5;
+
+    /** The one key of the installation-wide window: every guest message counts there. */
+    private const EVERY_GUEST = 'all';
 
     /**
      * Dedicated processing identity for browser guest chat (issue #1879).
@@ -64,12 +72,21 @@ final class GuestSessionService
     private ?User $cachedProcessingUser = null;
 
     /**
-     * @param int $maxSessionsPerIp anti-abuse cap on concurrent active guest
-     *                              sessions per IP. Defaults to
-     *                              self::MAX_SESSIONS_PER_IP in production; the
-     *                              E2E suite raises it via GUEST_MAX_SESSIONS_PER_IP
-     *                              because every test hits the server from the
-     *                              same client IP and would otherwise 429.
+     * @param int              $maxSessionsPerIp    anti-abuse cap on concurrent active guest
+     *                                              sessions per IP. Defaults to
+     *                                              self::MAX_SESSIONS_PER_IP in production; the
+     *                                              E2E suite raises it via GUEST_MAX_SESSIONS_PER_IP
+     *                                              because every test hits the server from the
+     *                                              same client IP and would otherwise 429.
+     * @param int              $maxMessagesPerIp    guest messages one connection gets over all
+     *                                              its sessions in 24 hours
+     *                                              (`GUEST_IP_MESSAGE_LIMIT`). 0 or less: no
+     *                                              budget per connection, each session keeps
+     *                                              its own.
+     * @param LimitWindow|null $installationCeiling guest messages for the whole
+     *                                              installation per hour
+     *                                              (`GUEST_MESSAGE_GLOBAL_LIMIT`). While it is
+     *                                              full no guest has a message left.
      */
     public function __construct(
         private EntityManagerInterface $em,
@@ -78,12 +95,27 @@ final class GuestSessionService
         private LoggerInterface $logger,
         private GuestChatConfig $guestChatConfig,
         private int $maxSessionsPerIp = self::MAX_SESSIONS_PER_IP,
+        private int $maxMessagesPerIp = self::MAX_MESSAGES_PER_IP,
+        #[Autowire(service: 'app.limit_window.guest_messages')]
+        private ?LimitWindow $installationCeiling = null,
     ) {
     }
 
     public function resolveClientIp(Request $request): ?string
     {
         return ClientAddress::resolve($request);
+    }
+
+    /**
+     * What the limits per connection count a guest by: an IPv4 address, or
+     * the /64 of an IPv6 address, because one subscriber holds a whole /64
+     * and a budget per full address would be 2^64 budgets.
+     */
+    private function connectionOf(Request $request): ?string
+    {
+        $address = $this->resolveClientIp($request);
+
+        return null === $address || '' === $address ? null : AddressBucket::of($address);
     }
 
     /**
@@ -104,7 +136,7 @@ final class GuestSessionService
             throw new \LogicException(sprintf('Session ID already exists: %s', substr($sessionId, 0, 12)));
         }
 
-        $ip = $this->resolveClientIp($request);
+        $ip = $this->connectionOf($request);
 
         if ($ip) {
             $activeCount = $this->sessionRepository->countActiveSessionsByIp($ip);
@@ -123,9 +155,9 @@ final class GuestSessionService
         $session->setIpAddress($ip);
 
         $maxMessages = self::DEFAULT_MAX_MESSAGES;
-        if ($ip) {
+        if ($ip && $this->maxMessagesPerIp > 0) {
             $alreadySpent = $this->sessionRepository->sumActiveMessageCountByIp($ip);
-            $ipRemaining = max(0, self::MAX_MESSAGES_PER_IP - $alreadySpent);
+            $ipRemaining = max(0, $this->maxMessagesPerIp - $alreadySpent);
             $maxMessages = min(self::DEFAULT_MAX_MESSAGES, $ipRemaining);
 
             if (0 === $maxMessages) {
@@ -180,6 +212,7 @@ final class GuestSessionService
     {
         $session->incrementMessageCount();
         $this->em->flush();
+        $this->installationCeiling?->take(self::EVERY_GUEST);
     }
 
     /**
@@ -193,9 +226,22 @@ final class GuestSessionService
     public function spendMessage(GuestSession $session, ?int $chatId = null): bool
     {
         $id = $session->getId();
-        if (null === $id || !$this->sessionRepository->spendMessage($id)) {
+        if (null === $id) {
             return false;
         }
+        if ($this->installationIsFull()) {
+            $this->logger->warning('Guest message refused: installation-wide limit reached', ['setting' => 'GUEST_MESSAGE_GLOBAL_LIMIT']);
+
+            return false;
+        }
+        if (!$this->sessionRepository->spendMessage($id)) {
+            return false;
+        }
+        // Counted only after a message was really spent: a session with
+        // nothing left cannot fill the installation's window by asking. Turns
+        // that arrive at the same moment may pass the check above together,
+        // so the window can run over by those few.
+        $this->installationCeiling?->take(self::EVERY_GUEST);
         // The count changed in the database only: read it back.
         $this->em->refresh($session);
         if (null !== $chatId && $session->getChatId() !== $chatId) {
@@ -209,23 +255,33 @@ final class GuestSessionService
     /**
      * Compute the messages a guest session may still send.
      *
-     * Combines the session's own remaining budget with the per-IP cap so
-     * spinning up new incognito sessions cannot bypass the trial quota:
-     * `min(session_remaining, MAX_MESSAGES_PER_IP - sum(active sessions on same IP))`.
+     * Combines the session's own remaining budget with the cap per
+     * connection so spinning up new incognito sessions cannot bypass the
+     * trial quota:
+     * `min(session_remaining, GUEST_IP_MESSAGE_LIMIT - sum(active sessions on the same connection))`.
+     * While the installation-wide window is full, nobody has a message left.
      */
     public function getRemainingMessages(GuestSession $session): int
     {
+        if ($this->installationIsFull()) {
+            return 0;
+        }
         $sessionRemaining = $session->getRemainingMessages();
 
         $ip = $session->getIpAddress();
-        if (!$ip) {
+        if (!$ip || $this->maxMessagesPerIp < 1) {
             return $sessionRemaining;
         }
 
         $aggregated = $this->sessionRepository->sumActiveMessageCountByIp($ip, $session->getId());
-        $ipRemaining = max(0, self::MAX_MESSAGES_PER_IP - $aggregated - $session->getMessageCount());
+        $ipRemaining = max(0, $this->maxMessagesPerIp - $aggregated - $session->getMessageCount());
 
         return min($sessionRemaining, $ipRemaining);
+    }
+
+    private function installationIsFull(): bool
+    {
+        return true === $this->installationCeiling?->isFull(self::EVERY_GUEST);
     }
 
     /**

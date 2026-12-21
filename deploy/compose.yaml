@@ -92,6 +92,16 @@ x-app-environment: &app-environment
   # Empty keeps the application default / the value set in the admin UI.
   REGISTRATION_MODE: "${REGISTRATION_MODE:-}"
   GUEST_CHAT_ENABLED: "${GUEST_CHAT_ENABLED:-}"
+  # The public chats (docs/CONFIGURATION.md): guest sessions open at once per
+  # connection, guest trial messages per connection in 24 hours and for the
+  # whole installation per hour, visitor messages to chat widgets per
+  # connection per minute, and "send the verification email again" per
+  # connection per hour. 0 switches a message limit off.
+  GUEST_MAX_SESSIONS_PER_IP: "${GUEST_MAX_SESSIONS_PER_IP:-5}"
+  GUEST_IP_MESSAGE_LIMIT: "${GUEST_IP_MESSAGE_LIMIT:-5}"
+  GUEST_MESSAGE_GLOBAL_LIMIT: "${GUEST_MESSAGE_GLOBAL_LIMIT:-1000}"
+  WIDGET_MESSAGE_IP_LIMIT: "${WIDGET_MESSAGE_IP_LIMIT:-120}"
+  VERIFICATION_RESEND_IP_LIMIT: "${VERIFICATION_RESEND_IP_LIMIT:-20}"
   # Feature-flag pins (docs/FEATURE_FLAGS.md). Every flag is ON by default and
   # managed under Admin → System configuration → Features; an empty value here
   # keeps it that way. "false" pins the feature off for this deployment and

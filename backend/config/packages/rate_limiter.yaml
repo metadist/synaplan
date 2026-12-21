@@ -214,6 +214,39 @@ framework:
             limit: '%env(int:LOGIN_ADDRESS_LIMIT)%'
             interval: '15 minutes'
             cache_pool: 'cache.rate_limiter'
+        # The public chats, read through App\Service\Http\LimitWindow: a
+        # setting of 0 switches its window off.
+        #
+        # Guest trial messages for the whole installation
+        # (GUEST_MESSAGE_GLOBAL_LIMIT, default 1000 per hour). Each connection
+        # already has its own small budget; this is the ceiling on what a
+        # flood from many addresses can cost. While it is full a guest sees
+        # the end of the trial, with the way to an account.
+        guest_message_global:
+            policy: 'sliding_window'
+            limit: '%env(int:GUEST_MESSAGE_GLOBAL_LIMIT)%'
+            interval: '1 hour'
+            cache_pool: 'cache.rate_limiter'
+        # Visitor messages to embedded widgets per connection
+        # (WIDGET_MESSAGE_IP_LIMIT, default 120 per minute). A widget session
+        # has its own limits, but the caller chooses the session id, so a
+        # script could take a fresh session for every message. Sized for an
+        # office or a campus behind one address: it stops a flood, not a busy
+        # customer site.
+        widget_message_ip:
+            policy: 'sliding_window'
+            limit: '%env(int:WIDGET_MESSAGE_IP_LIMIT)%'
+            interval: '1 minute'
+            cache_pool: 'cache.rate_limiter'
+        # "Send the verification email again" per connection
+        # (VERIFICATION_RESEND_IP_LIMIT, default 20 per hour). Each address
+        # has a cool-down of its own; this stops one caller walking a list of
+        # addresses.
+        verification_resend_ip:
+            policy: 'sliding_window'
+            limit: '%env(int:VERIFICATION_RESEND_IP_LIMIT)%'
+            interval: '1 hour'
+            cache_pool: 'cache.rate_limiter'
         # Invitation codes without a password (CodeSignup): per client IP and
         # per address, so a valid code cannot be used to flood a mailbox.
         # (CODE_SIGNUP_IP_LIMIT, default 10 per hour; CODE_SIGNUP_ADDRESS_LIMIT,
