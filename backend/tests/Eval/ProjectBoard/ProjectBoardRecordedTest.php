@@ -11,14 +11,20 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * Gate G14 to Gate G17 on recorded answers: what the seeded memory model
- * answered to the 56 turns of the corpus, three walks, goes through the
- * real writer and the real undo again. No model is called. A change to the
- * stage rule, the evidence check or the writer that lets a recorded answer
+ * Gate G14 to Gate G17 on recorded answers: what one model
+ * (`openai/gpt-oss-120b` on Groq, named in `recorded.json`) answered to
+ * the 56 turns of the corpus, three walks, goes through the real writer
+ * and the real undo again. No model is called. A change to the stage
+ * rule, the evidence check or the writer that lets a recorded answer
  * through, or drops one, shows here.
  *
- * The answers are re-recorded after a change to the extraction prompt:
- * `php bin/console app:eval:project-board --user=1 --runs=3 --record`.
+ * The answers say nothing about another model: the extraction runs on
+ * the model the installation and the account configure, which need not
+ * be the recorded one.
+ *
+ * The answers are re-recorded after a change to the extraction prompt,
+ * on the model the option names:
+ * `php bin/console app:eval:project-board --user=1 --model=<id> --runs=3 --record`.
  */
 final class ProjectBoardRecordedTest extends KernelTestCase
 {
