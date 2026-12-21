@@ -7,6 +7,7 @@ namespace App\Service\Chat;
 use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Repository\ChatRepository;
 use App\Repository\ChatSummaryRepository;
 use App\Repository\DocumentRevisionRepository;
@@ -117,12 +118,40 @@ final readonly class ChatDeletionService
         // deactivated: a digest job stores a digest only while its message
         // exists, so one it stored meanwhile is still deactivated here.
         $this->messageRepository->deleteByChatIds([$chatId]);
+        $this->forgetDeleted($messages);
 
         $this->chatSummaryRepository->deleteByChatId($chatId);
         $this->digestMaintenance->deactivateForChat($userId, $chatId);
         $this->shareRepository->deleteByResource(ConversationKind::KEY, (string) $chatId);
         $this->ogImageService->deleteOgImage($chat);
         $this->em->remove($chat);
+    }
+
+    /**
+     * The rows are gone, the loaded objects are not. Left managed, a message
+     * would point at a chat that no longer exists, and its meta at a message
+     * that no longer exists, on the next flush of the same request (a
+     * project deleted together with its chats).
+     *
+     * @param list<Message> $messages
+     */
+    private function forgetDeleted(array $messages): void
+    {
+        $deleted = [];
+        foreach ($messages as $message) {
+            $deleted[spl_object_id($message)] = true;
+        }
+
+        $loadedMeta = $this->em->getUnitOfWork()->getIdentityMap()[MessageMeta::class] ?? [];
+        foreach ($loadedMeta as $meta) {
+            $of = $meta instanceof MessageMeta ? $meta->getMessage() : null;
+            if (null !== $of && isset($deleted[spl_object_id($of)])) {
+                $this->em->detach($meta);
+            }
+        }
+        foreach ($messages as $message) {
+            $this->em->detach($message);
+        }
     }
 
     /**
