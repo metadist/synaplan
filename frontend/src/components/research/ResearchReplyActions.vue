@@ -12,8 +12,8 @@ import LookDeeperAction from '@/components/research/LookDeeperAction.vue'
 import ResearchDownload from '@/components/research/ResearchDownload.vue'
 
 /**
- * The research controls in a reply's footer, left of the "…" menu: Look
- * deeper under a direct answer, Download under a finished research reply.
+ * The research controls in a reply's action row: Look deeper under a
+ * direct answer, Download under a finished research reply.
  * Each decides on its own whether it shows. The footer mounts this for
  * signed-in people only.
  */
