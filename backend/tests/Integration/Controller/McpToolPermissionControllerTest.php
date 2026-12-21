@@ -111,10 +111,16 @@ class McpToolPermissionControllerTest extends WebTestCase
         return $this->client->getResponse()->getStatusCode();
     }
 
+    /**
+     * The host never resolves, in the test environment too: the connection is
+     * refused at once. A name like `perm-test.example.com` gets a real public
+     * address there ({@see \App\Service\Security\FixtureHostResolver}), and
+     * every request of a test then waits a full MCP timeout for it.
+     */
     private function createServer(int $userId): int
     {
         $em = $this->client->getContainer()->get('doctrine')->getManager();
-        $server = (new McpServerConfig())->setUserId($userId)->setName('perm-test')->setUrl('https://perm-test.example.com/mcp');
+        $server = (new McpServerConfig())->setUserId($userId)->setName('perm-test')->setUrl('https://perm-test.invalid/mcp');
         $em->persist($server);
         $em->flush();
         $this->createdIds[] = (int) $server->getId();
