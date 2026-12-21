@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 
 import {
   ARCHITECTURES,
+  PUBLIC_VERSIONS_KEPT,
   buildChangeSet,
+  buildRestrictChangeSet,
   missingArchitectures,
   runCli,
   versionTitle,
+  versionsToRestrict,
 } from '../scripts/marketplace-change-set.mjs'
 
 const options = (overrides = {}) => ({
@@ -26,9 +32,13 @@ test('offers the AMI as one version of the listing', () => {
   const [change] = buildChangeSet(options())
 
   assert.equal(change.ChangeType, 'AddDeliveryOptions')
-  assert.deepEqual(change.Entity, { Identifier: 'prod-example', Type: 'AmiProduct@1.0' })
+  assert.deepEqual(change.Entity, {
+    Identifier: 'prod-example',
+    Type: 'AmiProduct@1.0',
+  })
 
-  const source = change.DetailsDocument.DeliveryOptions[0].Details.AmiDeliveryOptionDetails.AmiSource
+  const source =
+    change.DetailsDocument.DeliveryOptions[0].Details.AmiDeliveryOptionDetails.AmiSource
   assert.equal(source.AmiId, 'ami-0123456789abcdef0')
   assert.equal(source.AccessRoleArn, options().role)
   assert.equal(source.UserName, 'ec2-user')
@@ -97,6 +107,10 @@ test('does not confuse one release with another', () => {
   assert.deepEqual(missingArchitectures('4.4.3', ['14.4.3 (x86_64)', '4.4.30 (x86_64)']), [
     'x86_64',
   ])
+  assert.deepEqual(missingArchitectures('4.4', ['4.4.3 (x86_64)']), ['x86_64'])
+  assert.deepEqual(missingArchitectures('4.4.3', ['4.4.3.1 (x86_64)', '4.4.3-rc1 (x86_64)']), [
+    'x86_64',
+  ])
 })
 
 test('refuses to decide without a release', () => {
@@ -114,8 +128,8 @@ test('refuses to title a version for an architecture it has no name for', () => 
 })
 
 test('refuses a command it does not know', () => {
-  assert.throws(() => runCli([]), /expected change-set or missing/)
-  assert.throws(() => runCli(['submit']), /expected change-set or missing/)
+  assert.throws(() => runCli([]), /expected change-set, missing or restrict/)
+  assert.throws(() => runCli(['submit']), /expected change-set, missing or restrict/)
 })
 
 test('prints the change set as one JSON document', () => {
@@ -138,4 +152,186 @@ test('prints the change set as one JSON document', () => {
   const parsed = JSON.parse(output)
   assert.equal(parsed.length, 1)
   assert.equal(parsed[0].DetailsDocument.Version.VersionTitle, '4.4.3 (x86_64)')
+})
+
+// The listing as `describe-entity` returns it, reduced to what the decision
+// reads. The first version predates the title convention and carries two
+// delivery options, exactly like the real one.
+const listed = (title, created, options = [['opt-' + title, 'Public']]) => ({
+  Id: `version-${title}`,
+  VersionTitle: title,
+  CreationDate: created,
+  DeliveryOptions: options.map(([Id, Visibility]) => ({ Id, Visibility })),
+})
+
+const listing = (...extra) => ({
+  Versions: [
+    listed('4.2.4', '2026-08-27T17:54:05.179Z', [
+      ['opt-new-vpc', 'Public'],
+      ['opt-existing-vpc', 'Public'],
+    ]),
+    listed('5.10.5 (x86_64)', '2026-11-27T08:10:35.199Z'),
+    listed('6.0.0 (x86_64)', '2026-11-27T18:08:50.847Z'),
+    ...extra,
+  ],
+})
+
+const titles = (result) => result.versions.map((entry) => entry.title)
+
+test('restricts every version older than the pinned release once it is live', () => {
+  const result = versionsToRestrict(listing(), '6.0.0')
+
+  assert.equal(result.live, true)
+  assert.deepEqual(titles(result), ['4.2.4', '5.10.5 (x86_64)'])
+  assert.deepEqual(result.versions[0].deliveryOptionIds, ['opt-new-vpc', 'opt-existing-vpc'])
+  assert.equal(PUBLIC_VERSIONS_KEPT, 1)
+})
+
+// Without the pinned release there is nothing newer to offer in place of what
+// would be closed — and a release AWS is still ingesting is not on the listing.
+test('restricts nothing while the pinned release is not on the listing', () => {
+  assert.deepEqual(versionsToRestrict(listing(), '6.4.0'), {
+    live: false,
+    versions: [],
+  })
+  assert.deepEqual(versionsToRestrict({ Versions: [] }, '6.4.0'), {
+    live: false,
+    versions: [],
+  })
+})
+
+test('does not take a pinned release that is itself restricted for live', () => {
+  const entity = listing(
+    listed('6.4.0 (x86_64)', '2026-12-20T10:00:00.000Z', [['opt-640', 'Restricted']])
+  )
+
+  assert.deepEqual(versionsToRestrict(entity, '6.4.0'), {
+    live: false,
+    versions: [],
+  })
+})
+
+// A pin can point behind the listing, after a rollback. What is newer than the
+// pin stays, so the newest version is never the one closed.
+test('never restricts the pinned release or anything newer', () => {
+  const entity = listing(listed('6.4.0 (x86_64)', '2026-12-20T10:00:00.000Z'))
+
+  assert.deepEqual(titles(versionsToRestrict(entity, '6.0.0')), ['4.2.4', '5.10.5 (x86_64)'])
+  assert.deepEqual(titles(versionsToRestrict(entity, '6.4.0')), [
+    '4.2.4',
+    '5.10.5 (x86_64)',
+    '6.0.0 (x86_64)',
+  ])
+})
+
+// AWS rejects the whole change set for an option that is not public, and the
+// second run after a restriction must find nothing left to do.
+test('names only delivery options that are still public', () => {
+  const entity = {
+    Versions: [
+      listed('4.2.4', '2026-08-27T17:54:05.179Z', [
+        ['opt-new-vpc', 'Restricted'],
+        ['opt-existing-vpc', 'Public'],
+      ]),
+      listed('5.10.5 (x86_64)', '2026-11-27T08:10:35.199Z', [['opt-5105', 'Restricted']]),
+      listed('5.10.6 (x86_64)', '2026-11-27T09:00:00.000Z', [['opt-5106', 'Limited']]),
+      listed('6.0.0 (x86_64)', '2026-11-27T18:08:50.847Z'),
+    ],
+  }
+
+  assert.deepEqual(versionsToRestrict(entity, '6.0.0').versions, [
+    { title: '4.2.4', deliveryOptionIds: ['opt-existing-vpc'] },
+  ])
+})
+
+// Age is the listing's CreationDate, not the order of the array or the number
+// in the title.
+test('decides age by creation date, and leaves a version without one alone', () => {
+  const entity = {
+    Versions: [
+      listed('6.0.0 (x86_64)', '2026-11-27T18:08:50.847Z'),
+      listed('9.9.9 (x86_64)', '2026-09-01T00:00:00.000Z'),
+      listed('5.0.0 (x86_64)', undefined),
+      listed('5.1.0 (x86_64)', 'not a date'),
+      listed('4.2.4', '2026-08-27T17:54:05.179Z'),
+    ],
+  }
+
+  assert.deepEqual(titles(versionsToRestrict(entity, '6.0.0')), ['4.2.4', '9.9.9 (x86_64)'])
+})
+
+test('does not confuse the pinned release with a neighbour when restricting', () => {
+  const entity = {
+    Versions: [listed('6.0.0 (x86_64)', '2026-11-27T18:08:50.847Z')],
+  }
+
+  assert.equal(versionsToRestrict(entity, '6.0').live, false)
+  assert.equal(versionsToRestrict(entity, '6.0.00').live, false)
+  assert.equal(versionsToRestrict(entity, '16.0.0').live, false)
+})
+
+test('keeps more recent versions public only when told to', () => {
+  assert.deepEqual(titles(versionsToRestrict(listing(), '6.0.0', 2)), ['4.2.4'])
+  assert.deepEqual(titles(versionsToRestrict(listing(), '6.0.0', 5)), [])
+  assert.throws(
+    () => versionsToRestrict(listing(), '6.0.0', 0),
+    /at least one version stays public/
+  )
+})
+
+test('refuses to decide on a document that is not the listing', () => {
+  assert.throws(() => versionsToRestrict(listing(), ''), /missing: version/)
+  assert.throws(() => versionsToRestrict({}, '6.0.0'), /no Versions array/)
+  assert.throws(() => versionsToRestrict(null, '6.0.0'), /no Versions array/)
+})
+
+test('restricts all of them in one change', () => {
+  const changeSet = buildRestrictChangeSet({
+    product: 'prod-example',
+    deliveryOptionIds: ['opt-a', 'opt-b', 'opt-a'],
+  })
+
+  assert.deepEqual(changeSet, [
+    {
+      ChangeType: 'RestrictDeliveryOptions',
+      Entity: { Identifier: 'prod-example', Type: 'AmiProduct@1.0' },
+      DetailsDocument: { DeliveryOptionIds: ['opt-a', 'opt-b'] },
+    },
+  ])
+  assert.throws(
+    () =>
+      buildRestrictChangeSet({
+        product: 'prod-example',
+        deliveryOptionIds: [],
+      }),
+    /deliveryOptionIds/
+  )
+  assert.throws(
+    () => buildRestrictChangeSet({ product: '', deliveryOptionIds: ['opt-a'] }),
+    /missing: product/
+  )
+})
+
+test('prints what to restrict from the entity document in a file', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'marketplace-restrict-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const file = join(directory, 'entity.json')
+  writeFileSync(file, JSON.stringify(listing()))
+
+  const run = (version) =>
+    JSON.parse(
+      runCli(['restrict', '--product', 'prod-example', '--version', version, '--entity-file', file])
+    )
+
+  const live = run('6.0.0')
+  assert.equal(live.live, true)
+  assert.deepEqual(live.titles, ['4.2.4', '5.10.5 (x86_64)'])
+  assert.deepEqual(live.changeSet[0].DetailsDocument.DeliveryOptionIds, [
+    'opt-new-vpc',
+    'opt-existing-vpc',
+    'opt-5.10.5 (x86_64)',
+  ])
+
+  assert.deepEqual(run('6.4.0'), { live: false, titles: [], changeSet: [] })
+  assert.throws(() => runCli(['restrict', '--version', '6.0.0']), /missing: entity-file/)
 })

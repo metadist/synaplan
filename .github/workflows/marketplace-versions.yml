@@ -4,6 +4,11 @@ name: Marketplace Versions
 # received it. The only place that submits a version — aws-ami.yml builds and
 # smoke-tests the x86_64 image and marks it, nothing more.
 #
+# Once the release is live on the listing, the same job closes every older
+# version to new buyers. An AMI is as old as its build, so an old version keeps
+# collecting operating system findings, and AWS restricts the whole product when
+# such versions stay public. Existing subscribers keep theirs.
+#
 # x86_64 only: an AWS Marketplace AMI product is tied to the CPU architecture of
 # the versions it has already published, so arm64 cannot become a second version
 # of this listing — see scripts/marketplace-change-set.mjs for what that cost to
@@ -378,24 +383,90 @@ jobs:
             echo "Nothing was offered this run." >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      # After the offer, and only when nothing is in flight and nothing was just
+      # submitted: AWS works on one change set per product at a time. Which
+      # versions are closed is decided in scripts/marketplace-change-set.mjs —
+      # none while the pinned release is not public on the listing, and never
+      # that release or anything newer.
+      - name: Restrict the versions older than the release
+        id: restrict
+        if: steps.config.outputs.configured == 'true' && steps.finished.outputs.inflight == '0' && steps.offer.outputs.submitted == ''
+        env:
+          PRODUCT_ID: ${{ secrets.AWS_MARKETPLACE_PRODUCT_ID }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          # Read again rather than reused from the step above: this decision
+          # needs the delivery options and their visibility, and a file, since
+          # the whole document is larger than one argument may be.
+          entity="${RUNNER_TEMP}/marketplace-entity.json"
+          aws marketplace-catalog describe-entity \
+            --catalog AWSMarketplace --entity-id "$PRODUCT_ID" \
+            --query DetailsDocument --output json > "$entity"
+
+          plan="$(
+            node scripts/marketplace-change-set.mjs restrict \
+              --product "$PRODUCT_ID" --version "$VERSION" --entity-file "$entity"
+          )"
+
+          count="$(printf '%s' "$plan" | jq -r '.titles | length')"
+          if [ "$(printf '%s' "$plan" | jq -r .live)" != true ]; then
+            echo "\`${VERSION}\` is not live on the listing yet, so no older version is restricted." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$count" -eq 0 ]; then
+            echo "No version older than \`${VERSION}\` is public; nothing to restrict." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          id="$(
+            aws marketplace-catalog start-change-set \
+              --catalog AWSMarketplace \
+              --intent APPLY \
+              --client-request-token "synaplan-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-restrict" \
+              --change-set "$(printf '%s' "$plan" | jq -c .changeSet)" \
+              --query ChangeSetId --output text
+          )"
+
+          {
+            echo "Asked AWS to restrict ${count} version(s) older than \`${VERSION}\`, as change set \`${id}\`. New buyers stop seeing them once it is applied; existing subscribers keep theirs. A later run reports a rejection."
+            echo ""
+            printf '%s' "$plan" | jq -r '.titles[] | "- `\(.)`"'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Count and range only: the full list is in the summary, and a Discord
+          # message has a length limit a long listing would exceed.
+          echo "restricted=$(printf '%s' "$plan" | jq -r '"\(.titles | length) (\(.titles[0]) to \(.titles[-1]))" | gsub("[\r\n]"; " ")')" >> "$GITHUB_OUTPUT"
+
       # Only ever speaks when something happened. An hourly job that reports
       # "nothing to do" teaches everyone to ignore the channel it reports to.
       - name: Report to Discord
-        if: always() && (steps.offer.outputs.submitted != '' || steps.finished.outputs.failed != '')
+        if: always() && (steps.offer.outputs.submitted != '' || steps.finished.outputs.failed != '' || steps.restrict.outputs.restricted != '')
         env:
           HOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
           SUBMITTED: ${{ steps.offer.outputs.submitted }}
           FAILED: ${{ steps.finished.outputs.failed }}
+          RESTRICTED: ${{ steps.restrict.outputs.restricted }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           test -n "${HOOK:-}" || exit 0
 
+          # Each thing that happened gets its sentence: a rejection from an
+          # earlier run and a submission or a restriction from this one can
+          # fall into the same hour.
+          content=''
           if [ -n "${FAILED:-}" ]; then
-            content="AWS Marketplace rejected a version. Change sets: ${FAILED}. ${RUN_URL}"
-          else
-            content="AWS Marketplace received \`${SUBMITTED}\`. Review takes a few days. ${RUN_URL}"
+            content="AWS Marketplace rejected a change set: ${FAILED}. "
           fi
+          if [ -n "${SUBMITTED:-}" ]; then
+            content="${content}AWS Marketplace received \`${SUBMITTED}\`. Review takes a few days. "
+          fi
+          if [ -n "${RESTRICTED:-}" ]; then
+            content="${content}AWS Marketplace was asked to restrict older versions for new buyers: ${RESTRICTED}. "
+          fi
+          content="${content}${RUN_URL}"
 
           curl --silent --show-error --fail-with-body \
             -H 'Content-Type: application/json' \
