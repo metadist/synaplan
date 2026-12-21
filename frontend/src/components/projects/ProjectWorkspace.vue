@@ -13,6 +13,7 @@
       :project-id="project.id"
       :class="wide ? (tabsShown ? 'flex-none' : 'flex-1') : 'order-2 flex-1'"
       :style="wide && tabsShown ? { width: `${chatPercent}%` } : {}"
+      @turn="readFiles"
     >
       <template v-if="wide" #actions>
         <button
@@ -179,6 +180,11 @@ const drop = usePageDrop((dropped) => {
 /** One arrow key: a step from where the divider stands, never under the narrowest chat. */
 function stepBy(direction: -1 | 1): void {
   layout.setChatWidth(Math.max(minPercent.value, chatPercent.value + direction * CHAT_WIDTH_STEP))
+}
+
+/** A file given to the chat becomes a file of the project: the list beside it is read again. */
+function readFiles(): void {
+  void props.files.load()
 }
 
 function dragTo(clientX: number): void {

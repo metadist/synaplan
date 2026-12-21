@@ -35,8 +35,10 @@ function pageWidth(width: number): void {
   )
 }
 
+const loadFiles = vi.fn(async () => undefined)
+
 function mountWorkspace() {
-  const files = { count: ref(14), dropWithoutFile: ref(false), upload: vi.fn() }
+  const files = { count: ref(14), dropWithoutFile: ref(false), upload: vi.fn(), load: loadFiles }
   return mount(ProjectWorkspace, {
     props: { project: PROJECT as never, files: files as never },
     global: {
@@ -44,6 +46,7 @@ function mountWorkspace() {
       stubs: {
         ProjectChatPane: {
           props: ['projectId'],
+          emits: ['turn'],
           template:
             '<section data-testid="section-project-chat" :data-project="projectId"><slot name="actions" /></section>',
         },
@@ -67,6 +70,7 @@ describe('ProjectWorkspace', () => {
     localStorage.clear()
     setActivePinia(createPinia())
     query = {}
+    loadFiles.mockClear()
     resize = null
     pageWidth(1200)
   })
@@ -213,5 +217,14 @@ describe('ProjectWorkspace', () => {
       project: { id: '22222222-2222-2222-2222-222222222222', name: 'Party' } as never,
     })
     expect(chat(wrapper).attributes('data-project')).toBe('22222222-2222-2222-2222-222222222222')
+  })
+
+  it('reads the files again after a turn of the chat', async () => {
+    const w = mountWorkspace()
+    await flushPromises()
+
+    w.findComponent('[data-testid="section-project-chat"]').vm.$emit('turn')
+
+    expect(loadFiles).toHaveBeenCalledTimes(1)
   })
 })

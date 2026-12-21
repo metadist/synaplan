@@ -63,6 +63,11 @@ import { useProjectChatsStore } from '@/stores/projectChats'
  */
 const props = defineProps<{ projectId: string }>()
 
+const emit = defineEmits<{
+  /** A message was sent or its answer is written: what the project shows may have changed. */
+  turn: []
+}>()
+
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -114,6 +119,7 @@ async function startNew(): Promise<void> {
 /** The project's chats are read again: a sent message moves its chat to the top. */
 function readChats(): void {
   void projectChats.refresh(props.projectId).catch(() => undefined)
+  emit('turn')
 }
 
 /** A first answer names the chat: once it is written, the title is read again. */

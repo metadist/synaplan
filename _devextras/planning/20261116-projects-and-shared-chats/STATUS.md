@@ -4960,6 +4960,19 @@ The flag migration that turns projects and mails as files on is #3778.
   file dropped on the project's side, the tab AI, 375 and 320 px (lands
   in the chat, no sideways scroll), dark. With the board off: the page
   of `main`, rename and the tab Chats as before.
+  A second walk covered what the first left out: a file dropped on the
+  chat (stays the chat's attachment, the answer reads it), `?tab=ai`, a
+  second project and the change between two, delete with Cancel, the
+  switch on `admins` (the admin sees the panes, a member the page of
+  `main`, another person's project stays unknown). **Two findings.**
+  1) A file given to the chat becomes a file of the project, and the
+  list beside the chat stayed as it was until a reload: the list is now
+  read again when a message is sent and when its answer is written.
+  2) "Delete chats too" on a project whose chat has messages answers 500
+  on `main` (`ProjectService::delete` flushes after the chats are
+  removed, while their messages are still managed): the chats are gone,
+  the project stays. Not from this change; fixed in a pull request of
+  its own.
   **Not in this part:** the Playwright side of G34 (visual snapshots,
   axe) and G37; the E2E stack has the board off, so the two panes are
   covered by Vitest only.
