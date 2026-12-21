@@ -60,7 +60,7 @@ final class ProjectBoardContextTest extends KernelTestCase
         $this->stored($project, $owner, ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Order the door', '2026-12-24 10:00');
 
         $overview = (string) $scope->forChat($this->newChat($owner, $project))?->overview;
-        self::assertStringContainsString('- task · open · "Order the door" · due 2026-12-24 10:00', $overview, 'G23: read from the board at the start of the turn');
+        self::assertStringContainsString('- task · open · "Order the door" · due Thu 2026-12-24 10:00', $overview, 'G23: read from the board at the start of the turn');
         self::assertStringEndsWith(ProjectBoardBlock::CLOSE."\n", $overview);
         self::assertStringContainsString('- task · open · "Order the door"', (string) $scope->forChat($first)?->overview, 'the chat that was open before knows it too');
     }
@@ -80,7 +80,7 @@ final class ProjectBoardContextTest extends KernelTestCase
 
         $block = $this->context()->block($project, (int) $owner->getId());
 
-        foreach (['- task · open · "Open task"', '- decision · decided · "Oak worktop"', '- cost · done · "Paid deposit"', '- date · open · "Measuring" · 2026-12-22 09:00'] as $shown) {
+        foreach (['- task · open · "Open task"', '- decision · decided · "Oak worktop"', '- cost · done · "Paid deposit"', '- date · open · "Measuring" · Tue 2026-12-22 09:00'] as $shown) {
             self::assertStringContainsString($shown, $block);
         }
         foreach (['Only a proposal', 'Dropped task', 'A note has its own budget', 'A proposed new title'] as $hidden) {

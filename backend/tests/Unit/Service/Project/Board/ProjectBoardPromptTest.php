@@ -15,6 +15,8 @@ final class ProjectBoardPromptTest extends TestCase
         $prompt = ProjectBoardPrompt::build('Kitchen', new \DateTimeImmutable('2026-12-20 23:30', new \DateTimeZone('UTC')), new \DateTimeZone('Europe/Berlin'), [], 'Hello', 'Hi');
 
         self::assertStringContainsString('Today: Monday, 2026-12-21, 00:30 (Europe/Berlin)', $prompt);
+        self::assertStringContainsString('The days after today: Tuesday 2026-12-22, Wednesday 2026-12-23, ', $prompt);
+        self::assertStringContainsString(', Monday 2027-01-04'."\n", $prompt);
         self::assertStringContainsString("<items>\n(none yet)\n</items>", $prompt);
     }
 
@@ -28,7 +30,7 @@ final class ProjectBoardPromptTest extends TestCase
 
         $prompt = ProjectBoardPrompt::build('Kitchen', new \DateTimeImmutable('2026-12-20'), new \DateTimeZone('Europe/Berlin'), [$date, $cost], 'Hello', 'Hi');
 
-        self::assertStringContainsString('#1 · date · open · "Measuring" · 2026-12-22 10:00', $prompt);
+        self::assertStringContainsString('#1 · date · open · "Measuring" · Tue 2026-12-22 10:00', $prompt);
         self::assertStringContainsString('#2 · cost · proposed, not confirmed · "Worktop" · 500.00 (estimate)', $prompt);
     }
 
@@ -56,6 +58,6 @@ final class ProjectBoardPromptTest extends TestCase
     {
         $prompt = ProjectBoardPrompt::build('Kitchen', new \DateTimeImmutable('2026-12-20'), new \DateTimeZone('UTC'), [], str_repeat('a', 20000), str_repeat('b', 20000));
 
-        self::assertLessThan(ProjectBoardPrompt::MESSAGE_CHARS + ProjectBoardPrompt::ANSWER_CHARS + 500, mb_strlen($prompt));
+        self::assertLessThan(ProjectBoardPrompt::MESSAGE_CHARS + ProjectBoardPrompt::ANSWER_CHARS + 900, mb_strlen($prompt));
     }
 }
