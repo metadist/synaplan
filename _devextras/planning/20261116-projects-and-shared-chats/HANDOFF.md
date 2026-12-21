@@ -8,8 +8,9 @@ finished (#3924) and PJ31 parts 1 and 2 were written; they are merged
 (#3939, #3940). On 2026-12-21 PJ31 part 3 was merged (#3958) and part 4
 was merged (#3960), with the prompt cache of project turns (#3972) and
 the side calls on the chat model (#3982). Open after it: G20 is not met,
-G14 is not measured on the chat model, and a stated request does not yet
-reopen a title turned down (`STATUS.md`, last entry).**
+G14 is not measured on the chat model. A title turned down comes back on
+the person's plain word and is known in other words too (#3986; not
+measured on the corpus, `STATUS.md`, last entry).**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -160,8 +161,10 @@ this file where they differ.
      (b) G14 is not measured on the chat model: the recorded 98.7 %
      belong to `openai/gpt-oss-120b` on Groq. A walk on the chat model
      (`app:eval:project-board --model=<id>`) would say.
-     (c) Decided by the owner, not built: a stated request ("put X on my
-     list") reopens a title the person turned down once.
+     (c) Built (#3986): a plain statement writes again what the person
+     turned down, and the model names the turned-down entry an add
+     means, in whatever words. Open: corpus turns with turned-down
+     items, so that this is measured (a corpus pull request of its own).
      (d) Decided by the owner: the 90 % bar of G14 does not hold for
      local models; the Ollama result (78 %) is accepted.
    - `project_plan` is built in PJ33, not here.

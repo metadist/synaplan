@@ -4892,4 +4892,35 @@ The flag migration that turns projects and mails as files on is #3778.
   hold for local models; the Ollama result of 78 % is accepted. (2) The
   side calls run on the chat model for now, see above. (3) A stated
   request reopens a title the person turned down: "put X on my list"
-  writes it again. Not built yet.
+  writes it again. Built, see the next entry.
+- **What was turned down: back on a plain word, known in other words**
+  (#3986, merged 2026-12-21). An item the person turned down is written
+  again when the statement reaches stage 1, the person's own plain words
+  in this turn's message. It is a new item; the dropped one keeps its
+  log. A hedge, the answer's suggestion, pasted text and a "no" pressed
+  while the model was asked leave it out. A decision and an estimated
+  cost never reach stage 1, so they do not come back this way. The rule
+  is wider than "a request": a plain statement without one ("I'll get
+  the spice rack on Saturday") writes it again too.
+  The owner then asked that the same thing is known in other words
+  ("Order spice rack" had been proposed again after "Order a spice rack"
+  was turned down). The extraction is shown the latest 40 dropped items
+  of the project the person may see (`T1`…) and names the one an add
+  means in a field `again`; the writer treats that add as turned down.
+  The same text is still found without the model.
+  **The list, its hint and the field are part of the call only when
+  something was turned down.** A first version put the hint into the
+  instruction of every call and cost accuracy on the corpus: three walks
+  each on `openai/gpt-oss-120b`, 98.7 % with the instruction of `main`,
+  96.0 % and 91.3 % with the hint in it, 96.7 % with a two-line hint.
+  Now an exchange with nothing turned down is asked byte for byte as
+  before, so the numbers of part 4 hold for it.
+  **Walked** on the running stack with the chat model (Claude Sonnet 5):
+  after "No" to "Order a spice rack", a hedge in other words and one in
+  German gave no line, "Order a knife block" was proposed, and "I'll get
+  a rack for the spices on Saturday" wrote the item; Undo took it back.
+  **Not measured:** how often the model names the right entry. The
+  corpus is frozen and has no turned-down items; turns for it are a
+  pull request of their own. Five walked turns on one model is all there
+  is. **Older limit, unchanged:** a title of 30 characters or more
+  inside quotation marks counts as pasted text and is only proposed.
