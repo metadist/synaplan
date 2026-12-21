@@ -9,14 +9,15 @@ use App\AI\StructuredOutput\Schema\ProjectBoardSchema;
 use App\AI\StructuredOutput\StructuredOutputConfig;
 use App\Entity\User;
 use App\Service\ModelConfigService;
+use App\Service\Project\ProjectSideModel;
 use App\Service\RateLimitService;
 use App\Service\Usage\LegacyUsageWriter;
 use Psr\Log\LoggerInterface;
 
 /**
- * The one way the board's extraction reaches a model: the person's small
- * model for side calls (the memory model, `00` §0 #109), paid from the
- * person's budget. No model, no room in the budget or a failed call: no
+ * The one way the board's extraction reaches a model: the model of a
+ * project's side calls ({@see ProjectSideModel}), paid from the person's
+ * budget. No model, no room in the budget or a failed call: no
  * answer, and the board stays as it is.
  */
 final readonly class ProjectBoardCall
@@ -29,7 +30,8 @@ final readonly class ProjectBoardCall
 
     public function __construct(
         private AiFacade $ai,
-        private ModelConfigService $models,
+        private ProjectSideModel $models,
+        private ModelConfigService $catalog,
         private RateLimitService $rates,
         private StructuredOutputConfig $structuredOutput,
         private LoggerInterface $logger,
@@ -44,7 +46,7 @@ final readonly class ProjectBoardCall
     /**
      * The same call with what it was charged.
      *
-     * @param int|null $modelId another model than the person's memory model, for the board eval only
+     * @param int|null $modelId another model than the one of a project's side calls, for the board eval only
      *
      * @return array{content: ?string, cost: float}|null
      */
@@ -54,9 +56,9 @@ final readonly class ProjectBoardCall
         if (!$this->rates->checkCostBudget($user)['allowed']) {
             return null;
         }
-        $config = null === $modelId ? $this->models->getMemoryModelConfig($userId) : [
-            'model' => $this->models->getModelName($modelId),
-            'provider' => $this->models->getProviderForModel($modelId),
+        $config = null === $modelId ? $this->models->for($userId) : [
+            'model' => $this->catalog->getModelName($modelId),
+            'provider' => $this->catalog->getProviderForModel($modelId),
             'model_id' => $modelId,
         ];
         if (null === $config['provider'] || null === $config['model']) {

@@ -49,8 +49,8 @@ final class ProjectBoardEvalCommand extends Command
     protected function configure(): void
     {
         $this
-            ->addOption('user', null, InputOption::VALUE_REQUIRED, 'Account whose memory model and budget are used')
-            ->addOption('model', null, InputOption::VALUE_REQUIRED, 'Model ID instead of the account\'s memory model')
+            ->addOption('user', null, InputOption::VALUE_REQUIRED, 'Account whose chat model and budget are used')
+            ->addOption('model', null, InputOption::VALUE_REQUIRED, 'Model ID instead of the account\'s chat model')
             ->addOption('project', null, InputOption::VALUE_REQUIRED, 'Only these projects of the corpus, by ID, comma-separated (the bar needs all)')
             ->addOption('runs', null, InputOption::VALUE_REQUIRED, 'How often the corpus is walked', (string) self::RUNS)
             ->addOption('record', null, InputOption::VALUE_OPTIONAL, 'Write the model\'s answers of every run for the CI test, to this path or to '.self::RECORDED, false)

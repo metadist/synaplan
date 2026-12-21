@@ -6,14 +6,14 @@ namespace App\Service\Project\Brief;
 
 use App\AI\Service\AiFacade;
 use App\Entity\User;
-use App\Service\ModelConfigService;
+use App\Service\Project\ProjectSideModel;
 use App\Service\RateLimitService;
 use App\Service\Usage\LegacyUsageWriter;
 use Psr\Log\LoggerInterface;
 
 /**
- * The one way the brief update reaches a model: the person's summary
- * model, paid from the person's budget and logged with the other
+ * The one way the brief update reaches a model: the model of a project's
+ * side calls ({@see ProjectSideModel}), paid from the person's budget and logged with the other
  * summaries of messages. No model, no room in the budget or
  * a failed call: no answer, and the brief stays as it is.
  */
@@ -27,7 +27,7 @@ final readonly class ProjectBriefCall
 
     public function __construct(
         private AiFacade $ai,
-        private ModelConfigService $models,
+        private ProjectSideModel $models,
         private RateLimitService $rates,
         private LoggerInterface $logger,
     ) {
@@ -39,7 +39,7 @@ final readonly class ProjectBriefCall
         if (!$this->rates->checkCostBudget($user)['allowed']) {
             return null;
         }
-        $config = $this->models->getSummaryModelConfig($userId);
+        $config = $this->models->for($userId);
         if (null === $config['provider'] || null === $config['model']) {
             return null;
         }
