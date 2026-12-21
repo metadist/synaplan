@@ -35,6 +35,7 @@ final readonly class ProjectBoardOp
     /**
      * @param int|null             $ref    the number of the item in the list the model was given; never a database id
      * @param array<string, mixed> $fields the body {@see \App\Service\Project\Item\ProjectItemInput} reads for this kind
+     * @param int|null             $again  on an add: the number of the entry in the list "Turned down" that the model says means the same thing
      */
     public function __construct(
         public string $op,
@@ -44,6 +45,7 @@ final readonly class ProjectBoardOp
         public string $from,
         public string $quote,
         public array $fields,
+        public ?int $again = null,
     ) {
     }
 }

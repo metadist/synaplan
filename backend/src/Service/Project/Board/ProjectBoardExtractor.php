@@ -65,13 +65,15 @@ final readonly class ProjectBoardExtractor
         }
 
         $listed = $this->listed($projectId, $userId);
-        $prompt = ProjectBoardPrompt::build($project->getName(), $this->clock->now(), $this->zone->of($project), $listed, $question->getText(), $answer->getText());
-        $reply = $this->call->ask($user, self::instruction(), $prompt);
+        // Read before the model is asked: a "no" pressed meanwhile is not in it and holds.
+        $turnedDown = \array_slice(array_reverse($this->items->listVisible($projectId, $userId, null, ProjectItem::STATE_DROPPED, false)), 0, ProjectBoardPrompt::TURNED_DOWN);
+        $prompt = ProjectBoardPrompt::build($project->getName(), $this->clock->now(), $this->zone->of($project), $listed, $question->getText(), $answer->getText(), $turnedDown);
+        $reply = $this->call->ask($user, self::instruction(), $prompt, [] !== $turnedDown);
         if (null === $reply) {
             return [];
         }
 
-        $changes = $this->writer->write($project, $userId, $question->getText(), (int) $question->getId(), $answerId, ProjectBoardReply::parse($reply), $listed);
+        $changes = $this->writer->write($project, $userId, $question->getText(), (int) $question->getId(), $answerId, ProjectBoardReply::parse($reply), $listed, $turnedDown);
         $this->notifier->wrote($project->getUuid(), $userId, $answerId, $changes);
 
         return $changes;

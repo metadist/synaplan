@@ -38,9 +38,12 @@ final readonly class ProjectBoardCall
     ) {
     }
 
-    public function ask(User $user, string $instruction, string $prompt): ?string
+    /**
+     * @param bool $again the exchange comes with the list of what the person turned down, so an item may name an entry of it
+     */
+    public function ask(User $user, string $instruction, string $prompt, bool $again = false): ?string
     {
-        return $this->priced($user, $instruction, $prompt)['content'] ?? null;
+        return $this->priced($user, $instruction, $prompt, null, $again)['content'] ?? null;
     }
 
     /**
@@ -50,7 +53,7 @@ final readonly class ProjectBoardCall
      *
      * @return array{content: ?string, cost: float}|null
      */
-    public function priced(User $user, string $instruction, string $prompt, ?int $modelId = null): ?array
+    public function priced(User $user, string $instruction, string $prompt, ?int $modelId = null, bool $again = false): ?array
     {
         $userId = (int) $user->getId();
         if (!$this->rates->checkCostBudget($user)['allowed']) {
@@ -73,7 +76,7 @@ final readonly class ProjectBoardCall
             'usage_action' => self::USAGE_ACTION,
         ];
         if ($this->structuredOutput->isEnabled($userId)) {
-            $options['structured_output'] = ProjectBoardSchema::build();
+            $options['structured_output'] = ProjectBoardSchema::build($again);
         }
 
         try {

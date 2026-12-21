@@ -12,13 +12,18 @@ use App\AI\StructuredOutput\StructuredOutputSchema;
  *
  * Every property is required and nullable: strict mode takes no omittable
  * key, and each kind of item uses only some of the fields.
+ *
+ * `again` is part of it only for an exchange that comes with the list of
+ * what the person turned down: every other exchange is asked as before.
  */
 final class ProjectBoardSchema
 {
     private const TEXT = ['type' => ['string', 'null']];
 
-    public static function build(): StructuredOutputSchema
+    public static function build(bool $again = false): StructuredOutputSchema
     {
+        $more = $again ? ['again' => ['type' => ['integer', 'null']]] : [];
+
         return new StructuredOutputSchema(
             name: 'project_board_extraction',
             schema: [
@@ -47,8 +52,9 @@ final class ProjectBoardSchema
                                 'waiting' => ['type' => ['boolean', 'null']],
                                 'amount' => ['type' => ['number', 'null']],
                                 'estimated' => ['type' => ['boolean', 'null']],
+                                ...$more,
                             ],
-                            'required' => ['op', 'kind', 'ref', 'said', 'from', 'quote', 'title', 'detail', 'due', 'start', 'end', 'repeat', 'contact', 'waiting', 'amount', 'estimated'],
+                            'required' => ['op', 'kind', 'ref', 'said', 'from', 'quote', 'title', 'detail', 'due', 'start', 'end', 'repeat', 'contact', 'waiting', 'amount', 'estimated', ...array_keys($more)],
                         ],
                     ],
                 ],
