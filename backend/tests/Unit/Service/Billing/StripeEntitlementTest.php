@@ -164,7 +164,6 @@ final class StripeEntitlementTest extends TestCase
         $user->setPaymentDetails(['subscription' => [
             'stripe_subscription_id' => 'sub_same',
             'payment_failed' => true,
-            'cancel_at' => 123,
         ]]);
 
         $this->entitlement->apply($user, $this->subscription(['id' => 'sub_same', 'status' => 'active']), $this->object(['status' => 'paid']));
@@ -172,7 +171,39 @@ final class StripeEntitlementTest extends TestCase
 
         $this->entitlement->apply($user, $this->subscription(['id' => 'sub_other', 'status' => 'active']), $this->object(['status' => 'paid']));
         $this->assertArrayNotHasKey('payment_failed', $user->getPaymentDetails()['subscription'], 'Another subscription: the block starts fresh');
-        $this->assertArrayNotHasKey('cancel_at', $user->getPaymentDetails()['subscription']);
+    }
+
+    /**
+     * A cancellation in the customer portal schedules the end as
+     * `cancel_at`. A subscription in classic billing mode gets
+     * `cancel_at_period_end` as well; one in flexible billing mode, which
+     * Stripe creates by default since API version 2025-09-30, does not.
+     *
+     * @return iterable<string, array{array<string, mixed>, ?int}>
+     */
+    public static function scheduledEnds(): iterable
+    {
+        yield 'cancelled in the portal, flexible billing mode' => [['cancel_at' => 1_800_528_646, 'cancel_at_period_end' => false], 1_800_528_646];
+        yield 'cancelled in the portal, classic billing mode' => [['cancel_at' => 1_800_528_646, 'cancel_at_period_end' => true], 1_800_528_646];
+        yield 'the cancellation was taken back' => [['cancel_at' => null, 'cancel_at_period_end' => false], null];
+        yield 'a subscription without the fields' => [[], null];
+    }
+
+    /**
+     * @param array<string, mixed> $fromStripe
+     */
+    #[DataProvider('scheduledEnds')]
+    public function testApplyRecordsWhenStripeWillEndTheSubscription(array $fromStripe, ?int $expected): void
+    {
+        $user = $this->user('PRO');
+        $user->setPaymentDetails(['subscription' => ['stripe_subscription_id' => 'sub_same', 'cancel_at' => 111]]);
+
+        $this->entitlement->apply($user, $this->subscription(['id' => 'sub_same', ...$fromStripe]), $this->object(['status' => 'paid']));
+
+        $record = $user->getPaymentDetails()['subscription'];
+        $this->assertSame($expected, $record['cancel_at'] ?? null);
+        $this->assertSame(null !== $expected, array_key_exists('cancel_at', $record), 'the key is there only while an end is scheduled');
+        $this->assertSame($fromStripe['cancel_at_period_end'] ?? false, $record['cancel_at_period_end']);
     }
 
     public function testTwoRenewalsMoveThePeriodStartAndKeepWhenTheSubscriptionFirstBegan(): void

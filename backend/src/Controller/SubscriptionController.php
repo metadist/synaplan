@@ -543,7 +543,7 @@ class SubscriptionController extends AbstractController
                 new OA\Property(
                     property: 'cancelAtPeriodEnd',
                     type: 'boolean',
-                    description: 'True when the subscription is set to cancel at the end of the current period.',
+                    description: 'True when the subscription ends with its current period: an app-store subscription with auto-renew off, or a Stripe subscription in classic billing mode. A Stripe subscription cancelled in the customer portal under flexible billing mode keeps this false and reports its end in cancelAt.',
                 ),
                 new OA\Property(property: 'status', type: 'string'),
                 // `nextBilling` and `cancelAt` come from Stripe webhook
@@ -564,7 +564,7 @@ class SubscriptionController extends AbstractController
                     type: 'integer',
                     format: 'int64',
                     nullable: true,
-                    description: 'Unix timestamp (seconds since epoch) when the cancellation takes effect, or null if not scheduled.',
+                    description: 'Unix timestamp (seconds since epoch) at which Stripe ends the subscription, or null when Stripe has no end scheduled. An app-store subscription never has it: see cancelAtPeriodEnd.',
                 ),
                 new OA\Property(property: 'stripeSubscriptionId', type: 'string', nullable: true),
                 new OA\Property(
@@ -714,12 +714,6 @@ class SubscriptionController extends AbstractController
             [$activeSubscription, $activeInvoice] = $settled;
             $this->entitlement->apply($user, $activeSubscription, $activeInvoice);
             $highestLevel = $user->getPaymentDetails()['subscription']['plan'] ?? 'NEW';
-            $paymentDetails = $user->getPaymentDetails();
-            $paymentDetails['subscription']['cancel_at_period_end'] = $activeSubscription->cancel_at_period_end ?? false;
-            if (null !== ($activeSubscription->cancel_at ?? null)) {
-                $paymentDetails['subscription']['cancel_at'] = $activeSubscription->cancel_at;
-            }
-            $user->setPaymentDetails($paymentDetails);
 
             $this->em->flush();
 

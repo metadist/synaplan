@@ -68,7 +68,6 @@
         "src/Controller/StaticUploadController.php::StaticUploadController::serve": 153,
         "src/Controller/StaticUploadController.php::StaticUploadController::serveFile": 73,
         "src/Controller/StreamAttachController.php::StreamAttachController::pump": 92,
-        "src/Controller/StripeWebhookController.php::StripeWebhookController::handleSubscriptionUpdated": 70,
         "src/Controller/StripeWebhookController.php::StripeWebhookController::handleWebhook": 98,
         "src/Controller/SubscriptionController.php::SubscriptionController::cancelSubscription": 55,
         "src/Controller/SubscriptionController.php::SubscriptionController::createCheckoutSession": 169,
