@@ -278,6 +278,11 @@
   "profile": {
     "title": "Réglages du profil",
     "subtitle": "Gérez vos informations personnelles et les réglages du compte",
+    "partnerPlan": {
+      "title": "Votre offre vient de {partner}",
+      "body": "{partner} définit votre offre et la paie. Elle ne peut pas être modifiée ici.",
+      "link": "Ouvrir votre compte {partner}"
+    },
     "personalInfo": {
       "title": "Informations personnelles",
       "firstName": "Prénom",

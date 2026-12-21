@@ -4,7 +4,8 @@ import type { LocationQuery, RouteLocationNormalized, RouteLocationRaw } from 'v
 import { SETTINGS_SECTION_ICONS } from '@/components/settings/settingsSectionIcons'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
-import { isNativeServerControlAvailable, isPurchaseAllowed } from '@/services/api/nativeServer'
+import { isNativeServerControlAvailable } from '@/services/api/nativeServer'
+import { canBuyPlan } from '@/composables/usePartnerPlan'
 
 export interface SettingsSectionLink {
   /** DOM id of the section on its page. */
@@ -49,9 +50,8 @@ export function settingsSectionLinks(
 
 export function useSettingsSections(profileLoadFailed: MaybeRef<boolean> = false) {
   const config = useConfigStore()
-  const purchaseAllowed = isPurchaseAllowed()
   const showApp = isNativeServerControlAvailable()
-  const showBilling = computed(() => config.billing.enabled && purchaseAllowed)
+  const showBilling = computed(() => config.billing.enabled && canBuyPlan())
 
   const sections = computed(() =>
     settingsSectionLinks(toValue(profileLoadFailed), showBilling.value, showApp)
@@ -129,7 +129,7 @@ export function settingsLocationFor(
   const allowed = new Set(
     settingsSectionLinks(
       false,
-      config.billing.enabled && isPurchaseAllowed(),
+      config.billing.enabled && canBuyPlan(),
       isNativeServerControlAvailable()
     ).map((item) => item.slug)
   )

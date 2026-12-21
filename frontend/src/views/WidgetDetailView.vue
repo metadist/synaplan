@@ -1308,7 +1308,7 @@ import {
 } from '@/utils/widgetBehaviorRules'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
-import { isPurchaseAllowed } from '@/services/api/nativeServer'
+import { canBuyPlan } from '@/composables/usePartnerPlan'
 
 type ResponseType = 'link' | 'api' | 'text' | 'list' | 'pdf' | 'custom'
 
@@ -1340,7 +1340,7 @@ const { confirm } = useDialog()
 const { t } = useI18n()
 
 // No purchase path on a custom server in the native app (store IAP only).
-const purchaseAllowed = isPurchaseAllowed()
+const purchaseAllowed = computed(() => canBuyPlan())
 
 const loading = ref(false)
 const saving = ref(false)

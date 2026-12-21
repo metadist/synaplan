@@ -33,8 +33,10 @@ final readonly class OidcProvider
         'name' => true, 'given_name' => true, 'family_name' => true, 'locale' => true,
     ];
 
+    /** `keycloak` for the main provider, `partner/<slug>` for a partner. */
+    public string $key;
+
     private function __construct(
-        public string $key,
         public ?string $slug,
         public string $name,
         public OidcClient $client,
@@ -44,7 +46,9 @@ final readonly class OidcProvider
         public string $groupsClaim,
         public string $source,
         public OidcManagerRole $manager = new OidcManagerRole(),
+        public OidcPartnerPlan $plan = new OidcPartnerPlan(),
     ) {
+        $this->key = null === $slug ? self::MAIN_KEY : self::PARTNER_PREFIX.$slug;
     }
 
     /**
@@ -66,7 +70,6 @@ final readonly class OidcProvider
         $audience = '' !== $bearerAudience ? $bearerAudience : ('' !== $clientId ? $clientId : null);
 
         return new self(
-            key: self::MAIN_KEY,
             slug: null,
             name: $name,
             client: new OidcClient($discoveryUrl, null, $clientId, $clientSecret, $audience, $scopes),
@@ -85,7 +88,8 @@ final readonly class OidcProvider
      *
      * `managerRole` names a role at the partner whose holders may see the
      * partner's own customers, and `managerClaim` says where the token
-     * carries its roles ({@see OidcManagerRole}).
+     * carries its roles ({@see OidcManagerRole}). `plan` says whether the
+     * partner pays for its people ({@see OidcPartnerPlan}).
      */
     public static function partner(
         string $slug,
@@ -103,9 +107,9 @@ final readonly class OidcProvider
         string $source = self::SOURCE_ENV,
         string $managerRole = '',
         string $managerClaim = '',
+        OidcPartnerPlan $plan = new OidcPartnerPlan(),
     ): self {
         return new self(
-            key: self::PARTNER_PREFIX.$slug,
             slug: $slug,
             name: $name,
             client: new OidcClient($issuer, $issuer, $clientId, $clientSecret, '' !== $audience ? $audience : $clientId, $scopes),
@@ -115,6 +119,7 @@ final readonly class OidcProvider
             groupsClaim: $groupsClaim,
             source: $source,
             manager: new OidcManagerRole($managerRole, $managerClaim),
+            plan: $plan,
         );
     }
 

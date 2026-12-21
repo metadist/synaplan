@@ -11,7 +11,7 @@ import { authReady } from '@/stores/auth'
 import { useGlobalErrorStore } from '@/stores/globalError'
 import { useGuestStore, GUEST_STORAGE_KEY } from '@/stores/guest'
 import { isNativeApp } from '@/services/api/nativeRuntime'
-import { isPurchaseAllowed } from '@/services/api/nativeServer'
+import { canBuyPlan } from '@/composables/usePartnerPlan'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 import { shouldShowOnboarding } from '@/composables/useOnboarding'
 import { resolveForcedPasswordChange, CHANGE_PASSWORD_ROUTE } from '@/router/forcedPasswordChange'
@@ -70,7 +70,7 @@ const guardSubscription = (
   const configStore = useConfigStore()
   // A custom server in the native app has no store purchase channel, so the
   // subscription pages (prices, checkout) must be unreachable there.
-  if (!configStore.billing.enabled || !isPurchaseAllowed()) {
+  if (!configStore.billing.enabled || !canBuyPlan()) {
     next(resolveDefaultRoute())
   } else {
     next()

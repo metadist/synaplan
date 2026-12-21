@@ -278,6 +278,11 @@
   "profile": {
     "title": "Profile settings",
     "subtitle": "Manage your personal information and account settings",
+    "partnerPlan": {
+      "title": "Your plan comes from {partner}",
+      "body": "{partner} sets your plan and pays for it. It cannot be changed here.",
+      "link": "Open your {partner} account"
+    },
     "personalInfo": {
       "title": "Personal information",
       "firstName": "First name",

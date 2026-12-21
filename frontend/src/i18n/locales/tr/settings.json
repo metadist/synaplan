@@ -41,6 +41,11 @@
   "profile": {
     "title": "Profil Ayarları",
     "subtitle": "Kişisel bilgilerinizi ve hesap ayarlarınızı yönetin",
+    "partnerPlan": {
+      "title": "Planınız {partner} tarafından sağlanıyor",
+      "body": "Planınızı {partner} belirler ve öder. Buradan değiştirilemez.",
+      "link": "{partner} hesabınızı açın"
+    },
     "personalInfo": {
       "title": "Kişisel Bilgiler",
       "firstName": "Ad",

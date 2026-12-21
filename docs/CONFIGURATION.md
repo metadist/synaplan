@@ -182,7 +182,7 @@ addresses to register and the troubleshooting are in
 
 | Variable | Default | Notes |
 |----------|---------|-------|
-| `OIDC_PARTNER_ISSUERS` | empty (no partners) | A JSON list of objects, one per partner: `slug`, `name`, `issuer` and `clientId` are required. A refused entry is skipped and logged as `OIDC partner entry refused`; the main provider and the other partners keep working. Read once per process, so a change needs a restart of the backend and the worker |
+| `OIDC_PARTNER_ISSUERS` | empty (no partners) | A JSON list of objects, one per partner: `slug`, `name`, `issuer` and `clientId` are required. `payer`, `level`, `accountUrl`, `levelClaim` and `accountUrlClaim` say that the partner pays for its people and which level they get ([Who pays](OIDC_PARTNERS.md#who-pays-for-a-partners-people)). A refused entry is skipped and logged as `OIDC partner entry refused`; the main provider and the other partners keep working. Read once per process, so a change needs a restart of the backend and the worker |
 | `OIDC_PARTNER_<SLUG>_CLIENT_SECRET` | *unset* | The client secret of one partner, the slug in capitals with `-` as `_` (`acme` reads `OIDC_PARTNER_ACME_CLIENT_SECRET`). No other variable can hold it, and an entry without its secret is refused |
 
 ```dotenv

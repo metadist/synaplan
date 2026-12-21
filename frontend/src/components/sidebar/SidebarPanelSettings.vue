@@ -55,7 +55,7 @@ import { ChartBarIcon, HandThumbUpIcon, LightBulbIcon, StarIcon } from '@heroico
 import SidebarNavLink from './SidebarNavLink.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
-import { isPurchaseAllowed } from '@/services/api/nativeServer'
+import { canBuyPlan } from '@/composables/usePartnerPlan'
 import { useSettingsSectionLinks } from '@/composables/useSettingsSections'
 import { usePartnerRoleLinks } from '@/composables/usePartnerNav'
 
@@ -65,14 +65,15 @@ const authStore = useAuthStore()
 const configStore = useConfigStore()
 const { preferenceLinks, deleteLink } = useSettingsSectionLinks()
 const partnerRoleLinks = usePartnerRoleLinks()
-const purchaseAllowed = isPurchaseAllowed()
+const purchaseAllowed = computed(() => canBuyPlan())
 
 const headingClass = 'px-2.5 pb-1.5 type-label txt-secondary'
 
 const memoriesEnabled = computed(() => authStore.user?.memoriesEnabled !== false)
 const memoryService = computed(() => configStore.features?.memoryService ?? false)
 const showSubscription = computed(
-  () => !authStore.isAdmin && configStore.billing.enabled && purchaseAllowed && authStore.isPro
+  () =>
+    !authStore.isAdmin && configStore.billing.enabled && purchaseAllowed.value && authStore.isPro
 )
 
 const accountLinks = computed(() => {

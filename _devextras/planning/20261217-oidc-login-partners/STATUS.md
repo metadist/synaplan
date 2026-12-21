@@ -5,8 +5,8 @@ Plan: [`00_master_plan.md`](./00_master_plan.md).
 Decided on 2026-12-18: D2, D3, D5, D6, D7, D9 and D10, as the plan proposes.
 The owner asked for a first partner sign-in by Sunday, 2026-12-20, tested
 with the local Keycloak (realm `synaplan` as the main provider) and a second
-realm in the same Keycloak as the partner. Open: D1, D4, D8 (steps OP5 to
-OP7).
+realm in the same Keycloak as the partner. D4 decided on 2026-12-21 (see
+OP5 below). Open: D1, D8 (steps OP6 and OP7).
 
 | Step | Class | State |
 | ---- | ----- | ----- |
@@ -15,7 +15,7 @@ OP7).
 | OP2 | backend-only | merged 2026-12-18 ([#3932](https://github.com/metadist/synaplan/pull/3932)) |
 | OP3 | store-required (`OAuthCallback.vue`, `useSocialAuth.ts`), ota-candidate | merged 2026-12-19 ([#3934](https://github.com/metadist/synaplan/pull/3934)) |
 | OP4 | no-app-impact | merged 2026-12-19 ([#3935](https://github.com/metadist/synaplan/pull/3935)); carries one OP3 review fix that came after the merge (a refresh answer without an access token) |
-| OP5 | backend-only, ota-candidate | not started — needs OP3, D4; with row 60's H10 also row 60's PH1 (`BPARTNERS`) |
+| OP5 | store-required (account menu, settings), ota-candidate | in review, branch `feat/partner-paid-plan` (2026-12-21) |
 | OP6 | backend-only, schema | not started — needs OP3, D1, D2, D8 (schema: ask first); with row 60's H10 also row 60's PH1 (`BPARTNERS`) |
 | OP7 | ota-candidate | not started — needs OP6 |
 | OP8 | no-app-impact, `synaplan-charts` | not started — after OP3 and OP6 |
@@ -192,3 +192,27 @@ well as case, the main provider's group sync and sign-in never reach a
 partner's group or identity across accents, and a later `email_verified`
 true confirms a partner account's stored address. The main provider's
 answers are pinned unchanged.
+
+2026-12-21: OP5 (who pays for a partner's people). The owner asked for it
+for the first partner that provisions by contract, so D4 is decided as the
+plan proposes, with these differences:
+
+- No marker beside the payment details. The partner's entry is the only
+  source: `payer` `partner` on an enabled partner makes its accounts
+  partner-paid, and taking it away ends that at once for the app and at the
+  next sign-in for the level grant.
+- `accountUrl` is optional. Two more fields, `levelClaim` and
+  `accountUrlClaim`, let the partner send the level and the account page per
+  person in the access token; the first sign-in is the provisioning call.
+- The top-up stays open for a partner-paid account (owner: "The payment
+  link for more tokens should be visible"). T10 of the plan changes with
+  it: the account cannot buy a plan (checkout and store verification answer
+  409 `MANAGED_BY_PARTNER`), but it can buy more usage.
+- The payer fields stay in `OIDC_PARTNER_ISSUERS`. Nothing was added to
+  `BPARTNERS`, so there is no schema change.
+
+Not in this step: an account that already holds a paid plan and later signs
+in through a paying partner keeps that plan beside the partner's grant (the
+highest level counts); the pay-first sign-up can still attach a paid plan to
+a partner's address; the profile page still names the sign-in method as
+"Keycloak/OIDC" beside the new partner note.

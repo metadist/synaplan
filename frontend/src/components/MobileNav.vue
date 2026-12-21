@@ -392,6 +392,7 @@
                   </button>
                 </template>
 
+                <PartnerAccountLink />
                 <!--
                   Preferences opens the phone settings list. Theme stays on the
                   device, so guests reach it too. /profile still counts as this row.
@@ -614,9 +615,10 @@ import { Icon } from '@iconify/vue'
 import { useSmartSearchStore } from '../stores/smartSearch'
 import {
   isNativeServerControlAvailable,
-  isPurchaseAllowed,
   openNativeServerOverlay,
 } from '../services/api/nativeServer'
+import { canBuyPlan } from '../composables/usePartnerPlan'
+import PartnerAccountLink from './PartnerAccountLink.vue'
 import { useAuthStore } from '../stores/auth'
 import { useChatsStore, isDefaultChatTitle, type Chat as StoreChat } from '../stores/chats'
 import { useConfigStore } from '../stores/config'
@@ -655,7 +657,7 @@ const configStore = useConfigStore()
 const chatsStore = useChatsStore()
 
 // No purchase path on a custom server in the native app (store IAP only).
-const purchaseAllowed = isPurchaseAllowed()
+const purchaseAllowed = computed(() => canBuyPlan())
 const sidebarStore = useSidebarStore()
 const dialog = useDialog()
 const { logout, isImpersonating } = useAuth()

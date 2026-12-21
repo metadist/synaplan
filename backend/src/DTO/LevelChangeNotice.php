@@ -17,7 +17,7 @@ use OpenApi\Attributes as OA;
     properties: [
         new OA\Property(property: 'kind', type: 'string', enum: ['kept', 'removed'], example: 'kept'),
         new OA\Property(property: 'level', type: 'string', enum: AccountLevel::CODES, example: 'BUSINESS'),
-        new OA\Property(property: 'source', type: 'string', nullable: true, enum: ['stripe', 'iap', 'code', 'admin', 'directory', 'bootstrap'], example: 'stripe'),
+        new OA\Property(property: 'source', type: 'string', nullable: true, enum: ['stripe', 'iap', 'code', 'admin', 'directory', 'partner', 'bootstrap'], example: 'stripe'),
         new OA\Property(property: 'removed', type: 'string', nullable: true, enum: AccountLevel::ABOVE_NEW, example: 'TEAM'),
     ]
 )]
