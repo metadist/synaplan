@@ -11,6 +11,7 @@ use App\Service\Message\Handler\ChatHandler;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\Runner\DocumentGenerationRunner;
+use App\Service\Multitask\Execution\Runner\ExtractTextRunner;
 use App\Service\Multitask\Execution\Runner\FileAnalysisRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
@@ -116,6 +117,19 @@ final class DocumentGenerationAfterFileAnalysisTest extends TestCase
     }
 
     /**
+     * The shape the planner picks most: text extraction, summary, document.
+     * The extraction read the upload, so the document is built from the
+     * summary alone.
+     */
+    public function testAnExtractionAndASummaryBeforeTheDocumentKeepTheUploadAway(): void
+    {
+        $seen = $this->afterStep('summarize', ['n1'], self::SUMMARY, [], 'extract_text');
+
+        self::assertStringContainsString(self::SUMMARY, $seen->getText());
+        self::assertCount(0, $seen->getFiles());
+    }
+
+    /**
      * A search between analysis and document hands on search results, not
      * the analysis: the upload is still the only source of the contract.
      */
@@ -128,12 +142,13 @@ final class DocumentGenerationAfterFileAnalysisTest extends TestCase
     }
 
     /**
-     * n1 file analysis, n2 the given step, n3 document that names only n2.
+     * n1 file analysis (or text extraction), n2 the given step, n3 document
+     * that names only n2.
      *
      * @param list<string>                $middleDependsOn
      * @param list<array<string, string>> $middleFiles
      */
-    private function afterStep(string $middle, array $middleDependsOn, string $middleText, array $middleFiles): Message
+    private function afterStep(string $middle, array $middleDependsOn, string $middleText, array $middleFiles, string $first = 'file_analysis'): Message
     {
         $seen = null;
         $handler = $this->createStub(ChatHandler::class);
@@ -147,12 +162,15 @@ final class DocumentGenerationAfterFileAnalysisTest extends TestCase
         $context->usePlan(TaskPlan::fromArray([
             'version' => 1, 'language' => 'de', 'reply_node' => 'n3',
             'tasks' => [
-                ['id' => 'n1', 'capability' => 'file_analysis', 'inputs' => ['files' => '$message.files']],
-                ['id' => 'n2', 'capability' => $middle, 'depends_on' => $middleDependsOn, 'inputs' => ['prompt' => 'Fasse zusammen.', 'query' => 'Wartungsvertrag']],
+                ['id' => 'n1', 'capability' => $first, 'inputs' => ['files' => '$message.files']],
+                ['id' => 'n2', 'capability' => $middle, 'depends_on' => $middleDependsOn, 'inputs' => ['prompt' => 'Fasse zusammen.', 'query' => 'Wartungsvertrag', 'text' => 'Vertrag']],
                 ['id' => 'n3', 'capability' => 'document_generation', 'depends_on' => ['n2'], 'inputs' => ['prompt' => 'Erstelle ein Word-Dokument mit der Zusammenfassung.']],
             ],
         ]));
-        $context->setResult('n1', NodeResult::ok(self::CONTRACT, [], [FileAnalysisRunner::META_READ_UPLOADS => true]));
+        // A file analysis is a model call; the extraction runs for real.
+        $context->setResult('n1', 'extract_text' === $first
+            ? (new ExtractTextRunner($this->inputFileText($uploads, [])))->run(new TaskNode('n1', Capability::ExtractText, [], ['files' => '$message.files']), $context)
+            : NodeResult::ok(self::CONTRACT, [], [FileAnalysisRunner::META_READ_UPLOADS => true]));
         $context->setResult('n2', NodeResult::ok($middleText, $middleFiles));
         $runner = new DocumentGenerationRunner($handler, new NullLogger(), $this->createStub(UnreadSourceGuard::class), $this->inputFileText($uploads, []));
 
