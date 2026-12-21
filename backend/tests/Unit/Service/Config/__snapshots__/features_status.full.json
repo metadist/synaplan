@@ -621,7 +621,9 @@
                 "bconfig": [
                     "PROJECTS.ENABLED",
                     "PROJECTS.BOARD_ENABLED",
-                    "PROJECTS.MAX_ITEMS"
+                    "PROJECTS.MAX_ITEMS",
+                    "PROJECTS.BOARD_ITEMS_IN_PROMPT",
+                    "PROJECTS.BOARD_PROMPT_MAX_TOKENS"
                 ],
                 "providers": [],
                 "plugs": []

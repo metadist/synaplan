@@ -54,6 +54,16 @@ final class ProjectsConfigBoardTest extends TestCase
         self::assertSame(ProjectsConfig::DEFAULT_MAX_ITEMS, $this->config(['MAX_ITEMS' => '-3'])->maxItems());
     }
 
+    public function testWhatAnAnswerIsToldOfTheBoardHasTwoLimits(): void
+    {
+        self::assertSame(40, $this->config([])->boardItemsInPrompt());
+        self::assertSame(2000, $this->config([])->boardPromptMaxTokens());
+        self::assertSame(12, $this->config(['BOARD_ITEMS_IN_PROMPT' => '12'])->boardItemsInPrompt());
+        self::assertSame(800, $this->config(['BOARD_PROMPT_MAX_TOKENS' => '800'])->boardPromptMaxTokens());
+        self::assertSame(40, $this->config(['BOARD_ITEMS_IN_PROMPT' => '0'])->boardItemsInPrompt());
+        self::assertSame(2000, $this->config(['BOARD_PROMPT_MAX_TOKENS' => 'many'])->boardPromptMaxTokens());
+    }
+
     /**
      * @param array<string, string> $stored
      */
