@@ -8,15 +8,15 @@ use App\AI\Service\AiFacade;
 use App\AI\StructuredOutput\Schema\ProjectBoardSchema;
 use App\AI\StructuredOutput\StructuredOutputConfig;
 use App\Entity\User;
-use App\Service\ModelConfigService;
+use App\Service\Project\ProjectSideModel;
 use App\Service\RateLimitService;
 use App\Service\Usage\LegacyUsageWriter;
 use Psr\Log\LoggerInterface;
 
 /**
- * The one way the board's extraction reaches a model: the person's small
- * model for side calls (the memory model, `00` §0 #109), paid from the
- * person's budget. No model, no room in the budget or a failed call: no
+ * The one way the board's extraction reaches a model: the model of a
+ * project's side calls ({@see ProjectSideModel}), paid from the person's
+ * budget. No model, no room in the budget or a failed call: no
  * answer, and the board stays as it is.
  */
 final readonly class ProjectBoardCall
@@ -29,7 +29,7 @@ final readonly class ProjectBoardCall
 
     public function __construct(
         private AiFacade $ai,
-        private ModelConfigService $models,
+        private ProjectSideModel $models,
         private RateLimitService $rates,
         private StructuredOutputConfig $structuredOutput,
         private LoggerInterface $logger,
@@ -42,7 +42,7 @@ final readonly class ProjectBoardCall
         if (!$this->rates->checkCostBudget($user)['allowed']) {
             return null;
         }
-        $config = $this->models->getMemoryModelConfig($userId);
+        $config = $this->models->for($userId);
         if (null === $config['provider'] || null === $config['model']) {
             return null;
         }

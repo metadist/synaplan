@@ -187,6 +187,7 @@ final class SeatModelTakersTest extends TestCase
         'Service/Multitask/Execution/Runner/ChatRunner.php#provider' => [1, 'ModelConfigService::resolveUsableModelId'],
         'Service/Multitask/TaskPlanner.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/Project/File/ProjectSortCall.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
+        'Service/Project/ProjectSideModel.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/Research/Eval/B0Adapter.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/Research/Run/ConfigResearchModelLookup.php#row' => [1, 'GroupPolicyService::isModelAllowed'],
         'Service/Research/Run/ResearchDirectAnswer.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
