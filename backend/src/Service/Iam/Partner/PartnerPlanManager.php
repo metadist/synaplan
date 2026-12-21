@@ -17,6 +17,8 @@ final readonly class PartnerPlanManager
         public string $name,
         public ?string $accountUrl,
         public bool $ownPlan = false,
+        /** The plan of its own came from an app store: the store keeps reporting it. */
+        public bool $storePlan = false,
     ) {
     }
 }

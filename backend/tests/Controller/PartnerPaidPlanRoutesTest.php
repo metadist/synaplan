@@ -6,6 +6,8 @@ namespace App\Tests\Controller;
 
 use App\Entity\User;
 use App\EventSubscriber\PartnerPlanSaleGuard;
+use App\Service\Iam\LevelGrantService;
+use App\Service\Iam\LevelGrantSource;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -85,6 +87,24 @@ final class PartnerPaidPlanRoutesTest extends WebTestCase
         $client->request('POST', '/api/v1/iap/verify', server: ['CONTENT_TYPE' => 'application/json'], content: '{"platform":"ios"}');
         $answer = json_decode((string) $client->getResponse()->getContent(), true);
         self::assertNotSame(PartnerPlanSaleGuard::CODE, is_array($answer) ? ($answer['code'] ?? null) : null);
+    }
+
+    public function testAStorePlanTheAccountAlreadyHoldsKeepsReportingButTheWebSellsNothing(): void
+    {
+        $client = $this->clientWithPartner(['payer' => 'partner', 'level' => 'EDU']);
+        $user = $this->account(['oidc_partner' => 'acme']);
+        static::getContainer()->get(LevelGrantService::class)->replace($user, LevelGrantSource::IAP, 'PRO', 'store-test-own-plan', null);
+        $this->authenticateClient($client, $user);
+
+        $client->request('GET', '/api/v1/config/runtime');
+        self::assertTrue(json_decode((string) $client->getResponse()->getContent(), true)['managedBy']['ownPlan']);
+
+        $client->request('POST', '/api/v1/iap/verify', server: ['CONTENT_TYPE' => 'application/json'], content: '{"platform":"ios"}');
+        $answer = json_decode((string) $client->getResponse()->getContent(), true);
+        self::assertNotSame(PartnerPlanSaleGuard::CODE, is_array($answer) ? ($answer['code'] ?? null) : null, 'A restore of the held store plan is no new sale.');
+
+        $client->request('POST', '/api/v1/subscription/checkout', server: ['CONTENT_TYPE' => 'application/json'], content: '{"planId":"PRO"}');
+        self::assertResponseStatusCodeSame(409);
     }
 
     public function testAnInstallWithoutPartnersAnswersNoManager(): void

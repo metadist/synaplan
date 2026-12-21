@@ -149,8 +149,15 @@
             </div>
           </div>
 
+          <!-- An account whose partner pays manages the plan it still holds, and is sold no other. -->
+          <PartnerPlanNote class="max-w-2xl mx-auto mb-8" />
+
           <!-- Plans Grid (native always shows them — purchase routes to IAP) -->
-          <div v-if="stripeConfigured || isNative" class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div
+            v-if="(stripeConfigured || isNative) && planSaleOpen"
+            class="grid grid-cols-1 md:grid-cols-3 gap-6"
+            data-testid="section-plans"
+          >
             <div
               v-for="plan in plans"
               :key="plan.id"
@@ -320,14 +327,17 @@ import { subscriptionApi, type SubscriptionStatus } from '@/services/api/subscri
 import { useConfigStore } from '@/stores/config'
 import { useAuth } from '@/composables/useAuth'
 import { useDialog } from '@/composables/useDialog'
-import { canOpenSubscription } from '@/composables/usePartnerPlan'
+import { canBuyPlan, canOpenSubscription } from '@/composables/usePartnerPlan'
 import { getNativePlatform } from '@/services/api/nativeRuntime'
 import { useSubscriptionPurchase } from '@/composables/useSubscriptionPurchase'
 import { hasHighestPlanForSale, RECOMMENDED_LEVEL } from '@/utils/accountLevels'
 import LevelBadge from '@/components/LevelBadge.vue'
 import MainLayout from '@/components/MainLayout.vue'
+import PartnerPlanNote from '@/components/settings/PartnerPlanNote.vue'
 
 const { t, te } = useI18n()
+/** False for an account whose partner pays: it keeps its own plan and is sold no other. */
+const planSaleOpen = computed(() => canBuyPlan())
 const { formatDateTime } = useDateFormat()
 const route = useRoute()
 const router = useRouter()

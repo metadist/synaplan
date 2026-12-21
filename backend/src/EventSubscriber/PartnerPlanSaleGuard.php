@@ -30,8 +30,10 @@ final readonly class PartnerPlanSaleGuard
 {
     public const CODE = 'MANAGED_BY_PARTNER';
 
+    public const STORE_ROUTE = 'iap_verify';
+
     /** Subscription checkout on the web, and the purchase an app store reports. */
-    public const PLAN_SALE_ROUTES = ['subscription_checkout', 'iap_verify'];
+    public const PLAN_SALE_ROUTES = ['subscription_checkout', self::STORE_ROUTE];
 
     public function __construct(
         private Security $security,
@@ -47,6 +49,12 @@ final readonly class PartnerPlanSaleGuard
         $user = $this->security->getUser();
         $manager = $user instanceof User ? $this->plans->managerOf($user) : null;
         if (null === $manager) {
+            return;
+        }
+
+        // A store plan the account already holds keeps reporting through the
+        // same route (restore, renewal): that is no new sale.
+        if ($manager->storePlan && self::STORE_ROUTE === $event->getRequest()->attributes->get('_route')) {
             return;
         }
 

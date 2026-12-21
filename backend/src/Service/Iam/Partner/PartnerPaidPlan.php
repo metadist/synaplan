@@ -79,13 +79,14 @@ final readonly class PartnerPaidPlan
             return null;
         }
         $own = $user->getUserDetails()[self::ACCOUNT_URL_KEY] ?? null;
+        $storePlan = null !== $this->grants->levelFrom($user, LevelGrantSource::IAP);
 
         return new PartnerPlanManager(
             (string) $slug,
             $partner->name,
             is_string($own) && '' !== $own ? $own : ('' !== $partner->plan->accountUrl ? $partner->plan->accountUrl : null),
-            null !== $this->grants->levelFrom($user, LevelGrantSource::STRIPE)
-                || null !== $this->grants->levelFrom($user, LevelGrantSource::IAP),
+            $storePlan || null !== $this->grants->levelFrom($user, LevelGrantSource::STRIPE),
+            $storePlan,
         );
     }
 }
