@@ -55,19 +55,47 @@ final class ProjectItemRepository extends ServiceEntityRepository
         }
 
         /** @var list<ProjectItem> $rows */
-        $rows = $query
-            ->addSelect('CASE WHEN i.sort IS NULL THEN 1 ELSE 0 END AS HIDDEN sortRank')
-            ->addSelect('COALESCE(i.startAt, i.endAt) AS HIDDEN timeKey')
-            ->addSelect('CASE WHEN COALESCE(i.startAt, i.endAt) IS NULL THEN 1 ELSE 0 END AS HIDDEN timeRank')
-            ->orderBy('sortRank', 'ASC')
-            ->addOrderBy('i.sort', 'ASC')
-            ->addOrderBy('timeRank', 'ASC')
-            ->addOrderBy('timeKey', 'ASC')
-            ->addOrderBy('i.id', 'ASC')
+        $rows = $this->inBoardOrder($query)->getQuery()->getResult();
+
+        return $rows;
+    }
+
+    /**
+     * What an answer in a project chat is told of the board: the open
+     * items in board order, then the done ones, the latest first. Both are
+     * cut in the database. Proposals, dropped items and notes are left out.
+     *
+     * @return list<ProjectItem>
+     */
+    public function confirmedForAnswer(int $projectId, int $viewerId, int $limit): array
+    {
+        /** @var list<ProjectItem> $open */
+        $open = $this->inBoardOrder($this->confirmed($projectId, $viewerId, [ProjectItem::STATE_OPEN]))
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+        if (\count($open) >= $limit) {
+            return $open;
+        }
+
+        /** @var list<ProjectItem> $done */
+        $done = $this->confirmed($projectId, $viewerId, [ProjectItem::STATE_DONE])
+            ->orderBy('i.updated', 'DESC')
+            ->addOrderBy('i.id', 'DESC')
+            ->setMaxResults($limit - \count($open))
             ->getQuery()
             ->getResult();
 
-        return $rows;
+        return [...$open, ...$done];
+    }
+
+    /** How many items {@see confirmedForAnswer()} would return without its limit. */
+    public function countConfirmedForAnswer(int $projectId, int $viewerId): int
+    {
+        return (int) $this->confirmed($projectId, $viewerId, [ProjectItem::STATE_OPEN, ProjectItem::STATE_DONE])
+            ->select('COUNT(i.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
     }
 
     public function findInProjectById(int $projectId, int $id): ?ProjectItem
@@ -180,6 +208,32 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->getResult();
 
         return $rows;
+    }
+
+    /**
+     * @param list<string> $states
+     */
+    private function confirmed(int $projectId, int $viewerId, array $states): QueryBuilder
+    {
+        return $this->visible($projectId, $viewerId)
+            ->andWhere('i.state IN (:states)')
+            ->andWhere('i.kind <> :note')
+            ->setParameter('states', $states)
+            ->setParameter('note', ProjectItem::KIND_NOTE);
+    }
+
+    /** The plan order first, then by time, then the oldest first. */
+    private function inBoardOrder(QueryBuilder $query): QueryBuilder
+    {
+        return $query
+            ->addSelect('CASE WHEN i.sort IS NULL THEN 1 ELSE 0 END AS HIDDEN sortRank')
+            ->addSelect('COALESCE(i.startAt, i.endAt) AS HIDDEN timeKey')
+            ->addSelect('CASE WHEN COALESCE(i.startAt, i.endAt) IS NULL THEN 1 ELSE 0 END AS HIDDEN timeRank')
+            ->orderBy('sortRank', 'ASC')
+            ->addOrderBy('i.sort', 'ASC')
+            ->addOrderBy('timeRank', 'ASC')
+            ->addOrderBy('timeKey', 'ASC')
+            ->addOrderBy('i.id', 'ASC');
     }
 
     private function visible(int $projectId, int $viewerId): QueryBuilder

@@ -26,10 +26,14 @@ final readonly class ProjectsConfig
     public const INSTRUCTIONS_MAX_CHARS = 'INSTRUCTIONS_MAX_CHARS';
     public const BOARD_ENABLED = 'BOARD_ENABLED';
     public const MAX_ITEMS = 'MAX_ITEMS';
+    public const BOARD_ITEMS_IN_PROMPT = 'BOARD_ITEMS_IN_PROMPT';
+    public const BOARD_PROMPT_MAX_TOKENS = 'BOARD_PROMPT_MAX_TOKENS';
 
     public const DEFAULT_MAX_SOURCES = 500;
     public const DEFAULT_INSTRUCTIONS_MAX_CHARS = 4000;
     public const DEFAULT_MAX_ITEMS = 1000;
+    public const DEFAULT_BOARD_ITEMS_IN_PROMPT = 40;
+    public const DEFAULT_BOARD_PROMPT_MAX_TOKENS = 2000;
 
     private const ON = ['1', 'true', 'on', 'yes'];
     private const OFF = ['0', 'false', 'off', 'no'];
@@ -101,6 +105,18 @@ final readonly class ProjectsConfig
     public function maxItems(): int
     {
         return $this->positiveInt(self::MAX_ITEMS, self::DEFAULT_MAX_ITEMS);
+    }
+
+    /** How many board items an answer in a project chat is told of (§0 #108). */
+    public function boardItemsInPrompt(): int
+    {
+        return $this->positiveInt(self::BOARD_ITEMS_IN_PROMPT, self::DEFAULT_BOARD_ITEMS_IN_PROMPT);
+    }
+
+    /** The most tokens those items take in the prompt of an answer (§0 #108, G20). */
+    public function boardPromptMaxTokens(): int
+    {
+        return $this->positiveInt(self::BOARD_PROMPT_MAX_TOKENS, self::DEFAULT_BOARD_PROMPT_MAX_TOKENS);
     }
 
     /**

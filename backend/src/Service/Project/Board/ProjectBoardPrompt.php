@@ -45,19 +45,7 @@ final class ProjectBoardPrompt
 
     private static function line(int $number, ProjectItem $item, \DateTimeZone $zone): string
     {
-        $parts = ['#'.$number, $item->getKind(), ProjectItem::STATE_PROPOSED === $item->getState() ? 'proposed, not confirmed' : $item->getState(), '"'.self::value($item->getTitle()).'"'];
-        $at = $item->getStartAt() ?? $item->getEndAt();
-        if (null !== $at) {
-            $parts[] = $item->isAllDay() ? $at->format('Y-m-d') : $at->setTimezone($zone)->format('Y-m-d H:i');
-        }
-        if (null !== $item->getAmount()) {
-            $parts[] = $item->getAmount().($item->isEstimated() ? ' (estimate)' : '');
-        }
-        if (null !== $item->getContact()) {
-            $parts[] = 'with '.self::value($item->getContact());
-        }
-
-        return implode(' · ', $parts);
+        return '#'.$number.' · '.ProjectBoardItemLine::of($item, $zone);
     }
 
     private static function cut(string $text, int $max): string
@@ -74,11 +62,5 @@ final class ProjectBoardPrompt
     private static function clean(string $text): string
     {
         return trim(strtr($text, ['<' => '‹', '>' => '›']));
-    }
-
-    /** One value of an item's line: one line, and it cannot end its own quotation marks. */
-    private static function value(string $text): string
-    {
-        return (string) preg_replace('/\s+/u', ' ', strtr(self::clean($text), ['"' => "'"]));
     }
 }

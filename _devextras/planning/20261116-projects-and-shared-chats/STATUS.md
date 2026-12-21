@@ -4708,3 +4708,50 @@ The flag migration that turns projects and mails as files on is #3778.
   nothing is looked up four times (once, then after 3, 8 and 20 s),
   because the board is read in the background and the event may not
   arrive.
+- **PJ31 part 3: every project chat knows the board** (behind the same
+  switch; parts 1 and 2 are merged as #3939 and #3940). At the start of
+  every turn of a project chat `ProjectChatScope` adds a third block to
+  the overview, after the file overview and the brief:
+  `ProjectBoardContext` reads the confirmed items the chat's person may
+  see and `ProjectBoardBlock` writes them between `<project_board>` and
+  `</project_board>`, under the introduction `tools:project_board` and
+  "Today" in the project's zone. Confirmed means open or done; proposed
+  and dropped items, notes (their budget is PJ22) and a waiting proposed
+  change stay out (`05` §3). Open items come first in board order, done
+  ones after them, newest first. Two settings bound the block (§0 #108,
+  G20): `PROJECTS.BOARD_ITEMS_IN_PROMPT` (40) and
+  `PROJECTS.BOARD_PROMPT_MAX_TOKENS` (2,000), both settable as
+  `CONFIG_PROJECTS_…`. An item that does not fit is counted in "N more on
+  the board, not shown here", and a shorter one after it is still shown.
+  One line per item, written by `ProjectBoardItemLine`, which the
+  extraction prompt of part 1 uses too: title and contact stand in
+  quotation marks, without control or direction characters and without
+  angle brackets, so a title can neither close the frame nor write a
+  field. An open decision reads "decided" and an open cost "recorded": in
+  the walk the model took "decision · open" for "not yet decided". With
+  the switch off the block costs no query. Nothing is cached: an item
+  written in one chat is in the next turn of every chat (G23).
+  The introduction tells the answer that it cannot write to the board and
+  must not promise an entry (§0 #114). The extraction prompt now treats
+  the person's own "put X on my list" or "remind me to …" as a stated
+  item; before, such a request wrote nothing and the answer still said it
+  would. A request in the answer or in pasted text stays nothing.
+  A second pass reviewed the diff (🔒): no leak across accounts, projects
+  or states; fixed from it: one long item hid the shorter ones behind it,
+  the contact was unquoted, joiners inside words (Persian, emoji) were
+  replaced by spaces, a task's time had no label ("due").
+  Walked on the stack as admin with a live model: with the switch on, a
+  new chat named a task and a cost written elsewhere and none of the
+  proposed, dropped, note or other-account markers; with it off, the same
+  question knew none of them; back on, the same chat knew them on the
+  next turn; a decision was reported as decided; "put X on my list" and
+  "remind me to call Ben on 28 December" each gave a line under the
+  answer with Undo. Known limits: the block is built once per loop unit
+  of a turn, like the overview and the brief (a handful of small queries
+  each); "Today" is the project's zone while the turn's time context is
+  the person's; the board is read as the project's owner, which is right
+  only while a chat's person is that owner (shared projects, PJ6x, must
+  pass the chat's person); in one of four walked turns the answer still
+  said "added to your list" before the line appeared — part 4 measures
+  how often an answer claims a write. On a running stack the worker must
+  be restarted after a prompt change, it keeps the catalog in memory.
