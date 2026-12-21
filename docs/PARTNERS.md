@@ -138,6 +138,11 @@ The rules, the same for every door:
 
 ## Managers
 
+A partner that pays for its people and sets their level does that in its
+sign-in entry ([Who pays](OIDC_PARTNERS.md#who-pays-for-a-partners-people));
+the guide to hand to such a partner is
+[Bringing your customers to Synaplan](PARTNER_ONBOARDING.md).
+
 A manager is one of the partner's own customers. There are two ways to name
 one from the environment:
 

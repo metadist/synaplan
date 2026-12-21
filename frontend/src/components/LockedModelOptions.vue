@@ -50,7 +50,7 @@ import { useI18n } from 'vue-i18n'
 import { withReleaseMonth } from '@/utils/modelRelease'
 import { LockClosedIcon } from '@heroicons/vue/24/outline'
 import ServiceIcon from '@/components/icons/ServiceIcon.vue'
-import { isPurchaseAllowed } from '@/services/api/nativeServer'
+import { canBuyPlan } from '@/composables/usePartnerPlan'
 import type { LockedChatModel } from '@/services/api/configApi'
 import { useConfigStore } from '@/stores/config'
 
@@ -76,7 +76,7 @@ const config = useConfigStore()
 
 // The rule of the limit dialog: no plans page on a custom server in the
 // native app, and none where billing is off.
-const canUpgrade = computed(() => isPurchaseAllowed() && config.billing.enabled)
+const canUpgrade = computed(() => canBuyPlan() && config.billing.enabled)
 
 // A row links only when the plans page of this client sells the plan it names
 // to this account: the app lists the store's plans, the web Stripe's.

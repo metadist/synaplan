@@ -1188,7 +1188,7 @@ import { chatBadgeIcon, generatedMediaKind as mediaKindOf } from '@/utils/chatMo
 import { replaceCitationMarkers } from '@/utils/citationLinks'
 import { markRedundantTaskPlanProse } from '@/utils/taskPlanDisplay'
 import { shouldHidePlaceholderReply } from '@/utils/placeholderReply'
-import { isPurchaseAllowed } from '@/services/api/nativeServer'
+import { canBuyPlan } from '@/composables/usePartnerPlan'
 import { chatErrorReasonKey } from '@/utils/chatErrorDisplay'
 import { extractArtifacts, type ChatArtifact } from '@/utils/chatArtifacts'
 import { isModuleConfigured } from '@/composables/useModuleFeature'
@@ -1240,7 +1240,7 @@ const reattachPreview = () => {
 const officeSiblingIds = computed(() => siblingIdsOf(props.files ?? []))
 
 // No purchase path on a custom server in the native app (store IAP only).
-const purchaseAllowed = isPurchaseAllowed()
+const purchaseAllowed = computed(() => canBuyPlan())
 const { error: showError } = useNotification()
 const { pendingUrl, warningOpen, openExternalLink, closeWarning } = useExternalLink()
 const { formatTime } = useDateFormat()

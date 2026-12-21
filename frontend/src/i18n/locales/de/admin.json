@@ -331,7 +331,8 @@
         "code": "einen Anmeldecode",
         "admin": "einen Administrator",
         "directory": "das Verzeichnis",
-        "bootstrap": "die Ersteinrichtung"
+        "bootstrap": "die Ersteinrichtung",
+        "partner": "einen Partner"
       },
       "loadFailed": "Benutzer konnten nicht geladen werden",
       "invalidResponse": "Der Server hat eine unerwartete Antwort gesendet"

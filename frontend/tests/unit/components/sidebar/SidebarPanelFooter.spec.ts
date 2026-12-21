@@ -30,7 +30,11 @@ vi.mock('@/services/api/nativeHaptics', () => ({ triggerHapticImpact: vi.fn() })
 const push = vi.fn()
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 
-const partnerRuntime: { features?: Record<string, boolean>; partnerRole?: unknown } = {}
+const partnerRuntime: {
+  features?: Record<string, boolean>
+  partnerRole?: unknown
+  managedBy?: unknown
+} = {}
 vi.mock('@/services/api/httpClient', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/api/httpClient')>()
   return { ...actual, getConfigSync: () => ({ ...actual.getConfigSync(), ...partnerRuntime }) }
@@ -72,6 +76,39 @@ describe('SidebarPanelFooter account menu', () => {
     vi.clearAllMocks()
     delete partnerRuntime.features
     delete partnerRuntime.partnerRole
+    delete partnerRuntime.managedBy
+  })
+
+  it('says nothing about a partner for an account that pays for itself', async () => {
+    await openMenu()
+
+    expect(menuLink('btn-sidebar-v2-profile').textContent?.trim()).toBe('Profile')
+    expect(document.querySelector('[data-testid="text-sidebar-v2-managed-by"]')).toBeNull()
+    expect(document.querySelector('[data-testid="btn-sidebar-v2-partner-account"]')).toBeNull()
+  })
+
+  it('names the partner under Profile and links back to the partner in a new tab', async () => {
+    partnerRuntime.managedBy = {
+      name: 'Alpha Schools',
+      accountUrl: 'https://portal.alpha.example/account',
+    }
+    await openMenu()
+
+    expect(menuLink('btn-sidebar-v2-profile').textContent).toContain('Account from Alpha Schools')
+
+    const back = menuLink('btn-sidebar-v2-partner-account')
+    expect(back.getAttribute('href')).toBe('https://portal.alpha.example/account')
+    expect(back.getAttribute('target')).toBe('_blank')
+    expect(back.getAttribute('rel')).toContain('noopener')
+    expect(back.textContent).toContain('Back to Alpha Schools')
+  })
+
+  it('names the partner without a link when the partner gave no account page', async () => {
+    partnerRuntime.managedBy = { name: 'Alpha Schools', accountUrl: null }
+    await openMenu('de')
+
+    expect(menuLink('btn-sidebar-v2-profile').textContent).toContain('Konto von Alpha Schools')
+    expect(document.querySelector('[data-testid="btn-sidebar-v2-partner-account"]')).toBeNull()
   })
 
   it('links the sovereign site to teams and the main site to IT, both in a new tab', async () => {

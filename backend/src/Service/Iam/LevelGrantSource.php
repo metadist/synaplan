@@ -15,6 +15,8 @@ final class LevelGrantSource
     public const CODE = 'code';
     public const ADMIN = 'admin';
     public const DIRECTORY = 'directory';
+    /** A sign-in partner that pays for its people gave the level. */
+    public const PARTNER = 'partner';
     public const BOOTSTRAP = 'bootstrap';
 
     /** @var list<string> */
@@ -24,6 +26,7 @@ final class LevelGrantSource
         self::CODE,
         self::ADMIN,
         self::DIRECTORY,
+        self::PARTNER,
         self::BOOTSTRAP,
     ];
 
@@ -39,8 +42,9 @@ final class LevelGrantSource
         self::IAP => 1,
         self::CODE => 2,
         self::DIRECTORY => 3,
-        self::BOOTSTRAP => 4,
-        self::ADMIN => 5,
+        self::PARTNER => 4,
+        self::BOOTSTRAP => 5,
+        self::ADMIN => 6,
     ];
 
     public static function known(string $source): bool

@@ -334,10 +334,10 @@ import {
 } from '@heroicons/vue/24/outline'
 import { adminEmbeddingApi, type EmbeddingCostEstimate } from '@/services/api/adminEmbeddingApi'
 import { useNotification } from '@/composables/useNotification'
-import { isPurchaseAllowed } from '@/services/api/nativeServer'
+import { canBuyPlan } from '@/composables/usePartnerPlan'
 
 // No purchase path on a custom server in the native app (store IAP only).
-const purchaseAllowed = isPurchaseAllowed()
+const purchaseAllowed = computed(() => canBuyPlan())
 
 const props = defineProps<{
   open: boolean

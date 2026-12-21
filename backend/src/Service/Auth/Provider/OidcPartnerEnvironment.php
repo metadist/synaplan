@@ -11,7 +11,8 @@ use Psr\Log\LoggerInterface;
  *
  * Each object names one partner: `slug`, `name`, `issuer` and `clientId`
  * are required; `secretEnv`, `scopes`, `audience`, `enabled`, `listed`,
- * `provisioning`, `groupsClaim`, `managerRole` and `managerClaim` are
+ * `provisioning`, `groupsClaim`, `managerRole`, `managerClaim`, `payer`,
+ * `level`, `accountUrl`, `levelClaim` and `accountUrlClaim` are
  * optional. The client secret is read
  * from `OIDC_PARTNER_<SLUG>_CLIENT_SECRET` (the slug in capitals, `-` as
  * `_`) and from no other variable.
@@ -31,7 +32,7 @@ final readonly class OidcPartnerEnvironment implements OidcPartnerSource
 
     public const DEFAULT_SCOPES = 'openid email profile offline_access';
 
-    private const FIELDS = ['slug', 'name', 'issuer', 'clientId', 'secretEnv', 'scopes', 'audience', 'enabled', 'listed', 'provisioning', 'groupsClaim', 'managerRole', 'managerClaim'];
+    private const FIELDS = ['slug', 'name', 'issuer', 'clientId', 'secretEnv', 'scopes', 'audience', 'enabled', 'listed', 'provisioning', 'groupsClaim', 'managerRole', 'managerClaim', 'payer', 'level', 'accountUrl', 'levelClaim', 'accountUrlClaim'];
 
     private const NAME_MAX = 80;
 
@@ -127,7 +128,7 @@ final readonly class OidcPartnerEnvironment implements OidcPartnerSource
             return 'name is required, at most '.self::NAME_MAX.' characters';
         }
         if (!is_string($entry['issuer'] ?? null) || !$this->isIssuer($entry['issuer'])) {
-            return 'dev' === $this->appEnv || 'test' === $this->appEnv
+            return $this->allowsHttp()
                 ? 'issuer must be an http or https URL without query or fragment'
                 : 'issuer must be an https URL without query or fragment';
         }
@@ -184,7 +185,55 @@ final readonly class OidcPartnerEnvironment implements OidcPartnerSource
             return 'managerClaim needs a managerRole';
         }
 
+        return $this->planRefusal($entry);
+    }
+
+    /**
+     * The fields of {@see OidcPartnerPlan}: who pays for the partner's people.
+     *
+     * @param array<mixed> $entry
+     */
+    private function planRefusal(array $entry): ?string
+    {
+        $payer = $entry['payer'] ?? OidcPartnerPlan::PAYER_ACCOUNT;
+        if (OidcPartnerPlan::PAYER_ACCOUNT !== $payer && OidcPartnerPlan::PAYER_PARTNER !== $payer) {
+            return 'payer must be "account" or "partner", or left out';
+        }
+        $partnerPays = OidcPartnerPlan::PAYER_PARTNER === $payer;
+        foreach (['level', 'accountUrl', 'levelClaim', 'accountUrlClaim'] as $field) {
+            if (!array_key_exists($field, $entry)) {
+                continue;
+            }
+            if (!$partnerPays) {
+                return $field.' needs payer "partner"';
+            }
+            if (!is_string($entry[$field]) || '' === trim($entry[$field])) {
+                return $field.' must be a non-empty string or left out';
+            }
+        }
+        if (!$partnerPays) {
+            return null;
+        }
+        if (!in_array($entry['level'] ?? null, OidcPartnerPlan::LEVELS, true)) {
+            return 'payer "partner" needs a level: '.implode(', ', OidcPartnerPlan::LEVELS);
+        }
+        if (isset($entry['accountUrl']) && !OidcPartnerPlan::isAccountUrl(trim($entry['accountUrl']), $this->allowsHttp())) {
+            return $this->allowsHttp()
+                ? 'accountUrl must be an http or https URL of at most '.OidcPartnerPlan::URL_MAX.' characters'
+                : 'accountUrl must be an https URL of at most '.OidcPartnerPlan::URL_MAX.' characters';
+        }
+        foreach (['levelClaim', 'accountUrlClaim'] as $field) {
+            if (isset($entry[$field]) && 1 !== preg_match('/^[A-Za-z0-9_.:\/-]{1,128}$/', trim($entry[$field]))) {
+                return $field.' must be the name of a claim of the access token';
+            }
+        }
+
         return null;
+    }
+
+    private function allowsHttp(): bool
+    {
+        return in_array($this->appEnv, ['dev', 'test'], true);
     }
 
     /**
@@ -209,6 +258,14 @@ final readonly class OidcPartnerEnvironment implements OidcPartnerSource
             source: OidcProvider::SOURCE_ENV,
             managerRole: (string) ($entry['managerRole'] ?? ''),
             managerClaim: trim((string) ($entry['managerClaim'] ?? '')),
+            plan: new OidcPartnerPlan(
+                partnerPays: OidcPartnerPlan::PAYER_PARTNER === ($entry['payer'] ?? null),
+                level: (string) ($entry['level'] ?? ''),
+                accountUrl: trim((string) ($entry['accountUrl'] ?? '')),
+                levelClaim: trim((string) ($entry['levelClaim'] ?? '')),
+                accountUrlClaim: trim((string) ($entry['accountUrlClaim'] ?? '')),
+                allowHttp: $this->allowsHttp(),
+            ),
         );
     }
 
@@ -220,7 +277,7 @@ final readonly class OidcPartnerEnvironment implements OidcPartnerSource
         }
         $scheme = strtolower($parts['scheme']);
 
-        return 'https' === $scheme || ('http' === $scheme && in_array($this->appEnv, ['dev', 'test'], true));
+        return 'https' === $scheme || ('http' === $scheme && $this->allowsHttp());
     }
 
     private static function withOpenid(string $scopes): string

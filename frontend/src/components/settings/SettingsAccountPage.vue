@@ -40,6 +40,7 @@
           :disabled="!profileLoaded"
           class="space-y-6 border-0 p-0 m-0 min-w-0 disabled:opacity-60"
         >
+          <PartnerPlanNote />
           <ProfilePersonalSection />
           <ProfileCompanySection />
         </fieldset>
@@ -90,6 +91,7 @@ import NativeAppVersions from '@/components/NativeAppVersions.vue'
 import SettingsAppearanceSection from '@/components/settings/SettingsAppearanceSection.vue'
 import SettingsChatSection from '@/components/settings/SettingsChatSection.vue'
 import SettingsDataSection from '@/components/settings/SettingsDataSection.vue'
+import PartnerPlanNote from '@/components/settings/PartnerPlanNote.vue'
 import ProfilePersonalSection from '@/components/settings/ProfilePersonalSection.vue'
 import ProfileCompanySection from '@/components/settings/ProfileCompanySection.vue'
 import ProfileBillingSection from '@/components/settings/ProfileBillingSection.vue'

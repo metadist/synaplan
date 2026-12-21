@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Model\AccountLevel;
 use App\Repository\SubscriptionRepository;
 use App\Service\Billing\BillingService;
+use App\Service\Iam\Partner\PartnerPaidPlan;
 
 /**
  * Decides whether an account may reload its budget at all, before anything
@@ -31,6 +32,7 @@ final readonly class ReloadAdmission
         private BillingService $billing,
         private SubscriptionRepository $plans,
         private ReloadSettings $settings,
+        private PartnerPaidPlan $partnerPlans,
     ) {
     }
 
@@ -44,7 +46,7 @@ final readonly class ReloadAdmission
         if (!$this->billing->isEnabled()) {
             throw ReloadRefused::billingOff();
         }
-        if (ReloadPayer::Other === ReloadPayer::of($user)) {
+        if ($this->billedElsewhere($user)) {
             throw ReloadRefused::payerNotStripe();
         }
     }
@@ -84,9 +86,23 @@ final readonly class ReloadAdmission
     {
         return AccountLevel::isSeat($user->getRateLimitLevel())
             && $this->billing->isEnabled()
-            && ReloadPayer::Other !== ReloadPayer::of($user)
+            && !$this->billedElsewhere($user)
             && $this->planHasABudget($user)
             && null !== $this->settings->of($user)->amountEur;
+    }
+
+    /**
+     * Whether an app store or a partner bills $user. A partner's customer
+     * who still runs a Stripe subscription of their own is billed by Stripe
+     * for it, and reloads as before. Everybody else of a paying partner buys
+     * more usage with the top-up.
+     */
+    private function billedElsewhere(User $user): bool
+    {
+        $payer = ReloadPayer::of($user);
+
+        return ReloadPayer::Other === $payer
+            || (ReloadPayer::Stripe !== $payer && null !== $this->partnerPlans->managerOf($user));
     }
 
     /** Whether the plan of $user has a monthly usage budget. A plan without one is unlimited. */

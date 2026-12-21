@@ -71,7 +71,7 @@ import { getStorageStats } from '@/services/filesService'
 import { useLevelName } from '@/composables/useLevelName'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
-import { isPurchaseAllowed } from '@/services/api/nativeServer'
+import { canBuyPlan } from '@/composables/usePartnerPlan'
 
 defineEmits<{
   upgrade: []
@@ -83,7 +83,7 @@ const { t, te } = useI18n()
 const { levelName } = useLevelName()
 
 // No purchase path on a custom server in the native app (store IAP only).
-const purchaseAllowed = isPurchaseAllowed()
+const purchaseAllowed = computed(() => canBuyPlan())
 
 type StorageStatsPayload = Awaited<ReturnType<typeof getStorageStats>>
 const stats = ref<StorageStatsPayload | null>(null)

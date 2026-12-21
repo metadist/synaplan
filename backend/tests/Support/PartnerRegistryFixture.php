@@ -17,6 +17,7 @@ use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\DirectoryGroupSync;
 use App\Service\Iam\Partner\PartnerCustomers;
 use App\Service\Iam\Partner\PartnerEnvironment;
+use App\Service\Iam\Partner\PartnerPaidPlan;
 use App\Service\Iam\Partner\PartnerRegistry;
 use App\Service\Iam\Partner\PartnerSignInDoor;
 use App\Service\ModelConfigService;
@@ -73,6 +74,7 @@ final readonly class PartnerRegistryFixture
             $signupPause ?? $this->container->get(SignupPauseSwitch::class),
             $logger ?? new NullLogger(),
             $door ?? $this->door,
+            $this->container->get(PartnerPaidPlan::class),
         );
     }
 

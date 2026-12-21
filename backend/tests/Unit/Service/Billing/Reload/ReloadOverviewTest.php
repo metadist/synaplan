@@ -10,6 +10,8 @@ use App\Model\AccountLevel;
 use App\Repository\BillingReloadRepository;
 use App\Repository\ConfigRepository;
 use App\Repository\SubscriptionRepository;
+use App\Service\Auth\Provider\OidcPartnerPlan;
+use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Billing\BillingMonth;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\BillingSettings;
@@ -19,6 +21,10 @@ use App\Service\Billing\Reload\ReloadLimits;
 use App\Service\Billing\Reload\ReloadOverview;
 use App\Service\Billing\Reload\ReloadSettings;
 use App\Service\Billing\StripePriceMap;
+use App\Service\Iam\Partner\PartnerPaidPlan;
+use App\Tests\Support\MemoryLevelGrants;
+use App\Tests\Support\OidcProvidersFixture;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
@@ -35,6 +41,8 @@ use Symfony\Component\Clock\MockClock;
  */
 final class ReloadOverviewTest extends TestCase
 {
+    use MemoryLevelGrants;
+
     /** 2026-12-11 12:00:00 UTC. */
     private const NOW = 1_796_990_400;
 
@@ -106,6 +114,27 @@ final class ReloadOverviewTest extends TestCase
         self::assertFalse($this->overview()->for($this->onLevel('EDU'))['replaces_topup'], 'the plan has no usage limit');
     }
 
+    public function testAPartnersCustomerKeepsTheTopUpUnlessTheyRunAStripeSubscriptionOfTheirOwn(): void
+    {
+        $customer = $this->onLevel('CORE')->setUserDetails(['oidc_partner' => 'acme']);
+        self::assertFalse($this->overview()->for($customer)['replaces_topup'], 'the partner pays for the plan: more usage is the top-up');
+
+        $own = $this->onLevel('CORE', ['subscription' => ['source' => 'stripe', 'status' => 'active', 'stripe_subscription_id' => 'sub_test_own']])
+            ->setUserDetails(['oidc_partner' => 'acme']);
+        self::assertTrue($this->overview()->for($own)['replaces_topup'], 'Stripe bills this person for a plan of their own');
+
+        $other = $this->onLevel('CORE')->setUserDetails(['oidc_partner' => 'beta']);
+        self::assertTrue($this->overview()->for($other)['replaces_topup'], 'a partner that does not pay changes nothing');
+    }
+
+    /** The partner `acme` pays for its people; nobody else does. */
+    private function partnerPlans(): PartnerPaidPlan
+    {
+        $acme = OidcProvider::partner('acme', 'ACME', 'https://login.acme.example/realms/main', 'synaplan', 'test-partner-acme-secret', plan: new OidcPartnerPlan(true, 'CORE'));
+
+        return new PartnerPaidPlan(OidcProvidersFixture::withPartners('', $acme), $this->levelGrants(), $this->createStub(EntityManagerInterface::class));
+    }
+
     private function overview(bool $gateOn = true, bool $billingOn = true): ReloadOverview
     {
         $config = $this->createStub(ConfigRepository::class);
@@ -130,7 +159,7 @@ final class ReloadOverviewTest extends TestCase
             $reloads,
             new BillingMonth(),
             new PremiumFeatureGate($billing, $gateOn),
-            new ReloadAdmission($billing, $plans, new ReloadSettings($limits)),
+            new ReloadAdmission($billing, $plans, new ReloadSettings($limits), $this->partnerPlans()),
             new MockClock(new \DateTimeImmutable('@'.self::NOW)),
         );
     }
