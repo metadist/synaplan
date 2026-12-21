@@ -163,6 +163,7 @@ parameters:
     env(RECAPTCHA_SECRET_KEY): ''
     env(TURNSTILE_SECRET_KEY): ''
     env(TURNSTILE_SITE_KEY): ''
+    env(TURNSTILE_HOSTNAMES): ''
     # Account-creation limits (SignupGuard, SubscriptionController, SignupAnomalyAlert).
     # New accounts per client IP per hour, installation-wide per 10 minutes,
     # checkouts per client IP per hour, paid grants to fresh accounts per hour
@@ -1333,6 +1334,14 @@ services:
     App\Service\Auth\TurnstileVerifier:
         arguments:
             $secretKey: '%env(TURNSTILE_SECRET_KEY)%'
+
+    # The host names a Turnstile token may come from: the app's own two
+    # addresses, plus TURNSTILE_HOSTNAMES (comma separated) for more.
+    App\Service\Auth\TurnstileHostnames:
+        arguments:
+            $frontendUrl: '%env(FRONTEND_URL)%'
+            $appUrl: '%env(APP_URL)%'
+            $extraHostnames: '%env(TURNSTILE_HOSTNAMES)%'
 
     App\Service\Auth\AuthRuntimeConfig:
         arguments:

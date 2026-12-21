@@ -572,6 +572,26 @@ policy allows only the app origins, and the edge proxy must not put
 `X-Frame-Options: SAMEORIGIN` on that one path. The callback refuses a new
 account whose flow did not pass it. Adding `?native=true` to the start URL
 does not skip that check — the flag only chooses where the answer is sent.
+
+A solved check is taken only for the form it was solved for, and only when
+it was solved on one of the installation's own host names. Cloudflare's
+answer names both: the form (`login`, `register`, `signup`, `code_signup`,
+`checkout_start`, `password_reset`) and the host name of the page. The own
+names are the hosts of `FRONTEND_URL` and `APP_URL`; the app solves its
+check on a page of the API host, which is why `APP_URL` counts. One widget
+usually covers more than the app (the marketing site, every subdomain of
+the same domain), and without this a check solved there would open the
+app's forms too. An installation that people reach under more names lists
+them in `TURNSTILE_HOSTNAMES`, comma separated; a lone `*` there stands for
+every name and switches the host name comparison off, for an installation
+whose names cannot be listed. An international name (`bücher.example`) may
+be written with its own letters or as `xn--bcher-kva.example`: both count as
+the second form, which is what a browser reports. A refused check is one
+warning line in the log, `Turnstile: token was solved on a host name that
+is not this installation`, with the name Cloudflare reported and the names
+that count. Cloudflare's published test secret
+(`1x0000000000000000000000000000000AA`) is not compared: its answer always
+names `example.com` and no form.
 An installed app that does not yet send the token cannot create a new social
 account while a human check is configured; signing in to an existing account
 still works. The iOS Sign in with Apple sheet is the one path without a

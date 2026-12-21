@@ -203,6 +203,7 @@ x-app-environment: &app-environment
   # the account-creation limits (always on; empty keeps the shipped defaults).
   TURNSTILE_SITE_KEY: "${TURNSTILE_SITE_KEY:-}"
   TURNSTILE_SECRET_KEY: "${TURNSTILE_SECRET_KEY:-}"
+  TURNSTILE_HOSTNAMES: "${TURNSTILE_HOSTNAMES:-}"
   SIGNUP_IP_LIMIT: "${SIGNUP_IP_LIMIT:-5}"
   SIGNUP_GLOBAL_LIMIT: "${SIGNUP_GLOBAL_LIMIT:-20}"
   CHECKOUT_IP_LIMIT: "${CHECKOUT_IP_LIMIT:-10}"

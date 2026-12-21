@@ -203,6 +203,7 @@ Accounts that existed before grants were introduced have no rows yet. `php bin/c
 | You rotated `TOKEN_SECRET` and sessions did not change | Session cookies are signed with `APP_SECRET`. `TOKEN_SECRET` is not read. Realtime tokens use `REALTIME_TOKEN_SECRET`. |
 | You set `CORS_ALLOW_ORIGIN` and other sites can still call the API | That variable is not read. The API allows any browser origin. The session cookie is HttpOnly; do not treat the unused variable as a lock. |
 | Both Turnstile and reCAPTCHA are set | Turnstile runs and reCAPTCHA is ignored. With Turnstile keys set, an unreachable Cloudflare refuses the attempt. |
+| Under one of its names the installation refuses every sign-in and sign-up with "Verification failed" | A Turnstile check counts only when it was solved on the host of `FRONTEND_URL` or `APP_URL`. Add the other name to `TURNSTILE_HOSTNAMES` (comma separated; `*` switches the comparison off). The log line `Turnstile: token was solved on a host name that is not this installation` names the host Cloudflare reported. |
 | You removed the OIDC admin role and the account is still Pro | The directory grant is gone. A Stripe grant that is still in place keeps Pro. The level is the highest grant that remains, not `NEW`. |
 | The only administrator is gone | The wizard does not come back. `php bin/console app:admin:reset-password --promote` creates or promotes a local administrator. |
 

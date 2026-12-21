@@ -190,6 +190,7 @@ final class ModuleOwnershipTest extends TestCase
             // working, the limits are always on.
             'TURNSTILE_SITE_KEY',
             'TURNSTILE_SECRET_KEY',
+            'TURNSTILE_HOSTNAMES',
             'SIGNUP_IP_LIMIT',
             'SIGNUP_GLOBAL_LIMIT',
             'CHECKOUT_IP_LIMIT',

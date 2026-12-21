@@ -90,6 +90,7 @@
         <env name="PASSWORD_RESET_ADDRESS_LIMIT" value="3" force="true" />
         <env name="TURNSTILE_SECRET_KEY" value="" force="true" />
         <env name="TURNSTILE_SITE_KEY" value="" force="true" />
+        <env name="TURNSTILE_HOSTNAMES" value="" force="true" />
         <env name="SIGNUP_PAUSED" value="" force="true" />
         <env name="REGISTRATION_ENABLED" value="" force="true" />
         <!-- Whisper / TTS (defaults for testing) -->
