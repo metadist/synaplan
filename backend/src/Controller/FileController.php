@@ -95,7 +95,7 @@ class FileController extends AbstractController
      * header, and the native shell has no cookie because it runs cross-origin
      * on `capacitor://localhost`. Clients attach this token to media URLs
      * instead of the session access token, so a URL that leaks cannot be used
-     * for anything but reading that user's own media, and only briefly.
+     * for anything but reading media that user may read, and only briefly.
      */
     #[Route('/media-token', name: 'media_token', methods: ['GET'])]
     #[OA\Get(
@@ -606,8 +606,8 @@ class FileController extends AbstractController
     public function downloadFile(int $id, Request $request, #[CurrentUser] ?User $user): Response
     {
         // An <img>/<video> pointing at this route carries a media token in the
-        // URL instead of a header; it grants nothing but reading this user's
-        // own files (see MediaAccessTokenService).
+        // URL instead of a header; it grants nothing but reading the files
+        // this user may read (see MediaAccessTokenService).
         $user ??= $this->mediaAccessTokenService->resolveUser($request);
 
         if (!$user) {
