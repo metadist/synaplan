@@ -1,25 +1,12 @@
 # HANDOFF — Projects and shared chats
 
 **Last updated 2026-12-21. Section 0 is the current state and wins over
-everything below it; inside it, "Update 2026-12-18" wins, then "Update
-2026-12-17", then "Update 2026-12-16", then "Update 2026-12-14", then
-"Update 2026-12-11", then "Update 2026-12-10". On 2026-12-18 PJ29 was
-finished (#3924) and PJ31 parts 1 and 2 were written; they are merged
-(#3939, #3940). On 2026-12-21 PJ31 part 3 was merged (#3958) and part 4
-was merged (#3960), with the prompt cache of project turns (#3972) and
-the side calls on the chat model (#3982). PJ32 is four pull requests
-(owner, 2026-12-21); part 1, the two panes behind the board switch, is
-merged (#3993, with the delete fix #3994): the page opens the chat
-written in last, the layout is kept in the browser, there is no main
-chat column. Part 2, the tabs Tasks and Calendar as lists, is written
-(`STATUS.md`, last entry; `useProjectItems.ts`, `ProjectBoardTab.vue`,
-`ProjectItemRow.vue`, `utils/projectBoardGroups.ts`). The E2E stack has
-the board on, so Playwright sees the two-pane page.
-Next: PJ32 part 3 (the "Add a task …" line), then part 4 (Overview and
-`GET /projects/{uuid}/board`, G37). Open after PJ31: G20 is not met,
-G14 is not measured on the chat model. A title turned down comes back on
-the person's plain word and is known in other words too (#3986; not
-measured on the corpus, `STATUS.md`, last entry).**
+everything below it; inside it, "Update 2026-12-21" wins, then "Update
+2026-12-18", then the older updates in the order of their dates. Start
+with "Update 2026-12-21": it says what is merged, what is next and what
+to watch. PJ31 is done (four parts). PJ32 is four pull requests; parts 1
+and 2 are merged (#3993, #3996). Next: PJ32 part 3 (the "Add a task …"
+line), then part 4 (Overview and `GET /projects/{uuid}/board`, G37).**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -50,6 +37,150 @@ zweiter Durchgang). Danach
 This section is newer than everything below and wins where they differ. It
 is in English because text that leaves the chat is English from now on
 (owner's rule); the older sections stay as they are.
+
+### Update 2026-12-21 — where the track stands, read this first
+
+Written for an agent without the chat. It wins over everything else in
+this file where they differ. `STATUS.md` has the detail of every step;
+its last entries are PJ32 parts 1 and 2.
+
+**Done and merged since the update of 2026-12-18**
+
+| What | Pull request |
+| --- | --- |
+| PJ31 part 1: corpus of 56 turns, extraction with the stage rule | #3939 |
+| PJ31 part 2: stored proposal (`BPROPOSAL`), undo, line under the answer | #3940 |
+| PJ31 part 3: open items in the context of every project chat | #3958 |
+| PJ31 part 4: `app:eval:project-board`, recorded walks in CI | #3960 |
+| A project turn reads the prompt cache again | #3972 |
+| Board extraction and brief update run on the person's chat model (`ProjectSideModel`) | #3982 |
+| A plain statement writes again what was turned down; same meaning in other words is known | #3986 |
+| PJ32 part 1: two panes on the project page, chat left, tabs right | #3993 |
+| A project is deleted together with chats that have messages | #3994 |
+| PJ32 part 2: tabs Tasks and Calendar as lists | #3996 |
+
+Everything is behind `PROJECTS_BOARD_ENABLED` (`0`, `1` or `admins`;
+`ProjectsConfig`). Off: the old project page, no board call. The E2E
+stack has it on (`backend/.env.test`), so Playwright sees the two-pane
+page and the board; the dev and walk stacks have it off until a
+`BCONFIG` row (`PROJECTS` / `BOARD_ENABLED`) or the variable turns it on.
+
+**What the project page is now** (board on)
+
+- `ProjectWorkspace.vue`: chat left (`ChatArea.vue`, started by
+  `useProjectChatBoot.ts`), tabs right: Tasks (with the count of open
+  tasks), Calendar, Files, AI. On a narrow page it is one column with
+  Chat as the first tab. `?tab=` and `?chat=` open a tab and a chat; a
+  clicked tab is not written to the address.
+- `useProjectItems.ts` is the one list both board tabs read
+  (`GET /projects/{uuid}/items`). It reads again when the board store's
+  `revision` moves (an answer wrote to the board, Undo, a yes or no
+  under an answer) and after a refused change.
+- `ProjectBoardTab.vue` (`kind="task"` or `"date"`) groups through
+  `utils/projectBoardGroups.ts`; `ProjectItemRow.vue` is one row: tick,
+  "Add" for a proposed item, Yes / No for a proposed change, the cross
+  with "Removed · Undo" (12 s).
+- `stores/projectBoard.ts` holds the changes per answer for the line
+  under it (`ProjectBoardLine.vue`); `change()` is what the tabs call,
+  `decide()` what the line calls. Both keep the other side current.
+
+**Next, in this order**
+
+1. **PJ32 part 3: the line "Add a task …"** on the Tasks tab (and its
+   twin for a date if the brief asks for it; read `06_release_plan.md`,
+   the page section). `POST /projects/{uuid}/items` exists
+   (`kind`, `title`, `dueAt` / `startAt`, `allDay`); the item comes back
+   `open` with source `manual`. Put the new item into
+   `useProjectItems` without a second read. Editing a title or a day is
+   not in the plan for this part: ask the owner before adding it.
+2. **PJ32 part 4: the Overview tab with cards** and
+   `GET /projects/{uuid}/board` (gate G37). The page then opens on the
+   Overview instead of Files. The written status at the top is PJ33,
+   not part 4.
+3. **PJ33** (written status and first plan, with `project_plan`, moved
+   there from PJ31), then PJ22, PJ42, PJ43, PJ34. **PJ55** turns the
+   board on.
+
+**Open, none of it blocks the next part** (do not ask the owner again
+unless it comes up)
+
+- **G20 (cost) is not met.** A follow-up project turn costs roughly
+  twice a turn outside a project, because both side calls run on the
+  chat model. The owner keeps that for now.
+- **G14 is not measured on the chat model.** The recorded 98.7 % belong
+  to `openai/gpt-oss-120b` on Groq. `app:eval:project-board
+  --model=<id>` would say; one walk is about 0.50 $.
+- **Knowing a turned-down item in other words** was walked on five
+  turns in the browser only. The corpus is frozen and has no such
+  turns; turns for it are a pull request of their own.
+- **G34 (visual snapshots) and G37** are not built.
+- **Board tabs:** a repeating date is listed once with its rhythm and
+  shows the day it started, not its next occurrence; a title or a day
+  cannot be edited; the dark theme was not looked at again after the
+  last three fixes of part 2; the toast does not pause on hover or
+  focus (shared component, a pull request of its own).
+
+**Owner decisions in force** (2026-12-18 to 2026-12-21)
+
+- PJ31 in four parts; `project_plan` in PJ33; corpus of 56 turns,
+  frozen; a hedged change is a stored proposal (Variant A).
+- The board switch takes `admins`, like Projects and the agentic loop.
+- The 90 % bar of G14 does not hold for local models.
+- Both side calls run on the person's default chat model, provisional.
+- A plain statement brings a turned-down item back. Sameness is the
+  model's call on meaning, never an exact match of the title: the owner
+  rejected a text comparison.
+- PJ32 in four parts. The page opens the chat written in last (no
+  `BMAINCHATID`). The layout is kept in the browser. The two-pane page
+  is behind the board switch.
+- "Undo" after a removal stays 12 seconds.
+- No fixed caps per run (films, images, calls); only the quota limits.
+
+**What to watch** (each of these cost a round of CI or a finding)
+
+- **Run what CI runs before a frontend push**, in the frontend
+  container: `npm run check:types` (`vue-tsc -b --noEmit`, reads
+  `tests/` too; plain `vue-tsc --noEmit` does not) and
+  `npx vitest run tests/unit/architecture` (size ratchet: 800 lines a
+  file, 100 a function; a Pinia store is one function). Read the output
+  for `error TS`, not an exit code behind a pipe.
+- **Grep the E2E specs** for every tab, text and test id a change
+  moves. The E2E stack has the board on; a spec written for the old
+  page fails there (`projects.spec.ts` went red on part 1).
+- **Walk the edge cases, not only the happy path**, before the pull
+  request: overdue, repeating, several days, a time, a long title, a
+  failed load, a refused change, keyboard only, German, phone width,
+  both themes, the board off. The second walk of part 2 found three
+  defects the first one missed (lost keyboard focus after a tick, a
+  stale row after a refused change, a 20 px tick box).
+- **Seeding by hand:** `BPROJECTITEMS.BSOURCEKIND` is `message`, `file`
+  or `manual`; another value makes the list answer 500. `BPROPOSAL` is
+  `{"fields":{…},"stage":2,"messageId":N}`. A calendar day travels as
+  `YYYY-MM-DD` and is read without a time zone (`boardTime`); a time is
+  UTC in the database.
+- **A changed item moves to another group**, so its row is mounted
+  again: keep focus through `ProjectBoardTab.keepingFocus`, and do not
+  rely on a row's local state surviving a change.
+- **`ChatArea.vue` shows the chats store's active chat.** The project
+  page selects its chat through the store; never mount two areas.
+- **What is written without a question is proven in code** against the
+  person's own message (`ProjectBoardEvidence`). Do not move that rule
+  into the prompt. A quoted title of 30 characters or more counts as
+  pasted text and is only proposed.
+- **A hint that is in every extraction call moves the corpus numbers.**
+  The first draft of #3986 dropped them from 98.7 % to 91.3 %; the
+  hint now travels only when there are turned-down items. Walk the
+  corpus after any change to the extraction prompt.
+- **When projects are shared**, the board block in the prompt must be
+  read as the chat's person, not the project's owner.
+- **Merges:** the owner merges, or tells the agent to merge one named
+  pull request with `gh pr merge --merge --admin`. That word covers
+  only the pull request it names. Check `gh pr view N --json state`
+  before pushing to a branch.
+- **The stack:** every run goes through `m4wt` (`up`, `tunnel`, `run`,
+  `e2e`, `stop`). After a frontend edit restart the `frontend` service
+  and wait about 40 seconds. Stop the stack and delete the `BCONFIG`
+  row and test items after a walk.
 
 ### Update 2026-12-18 — where the track stands, read this first
 
