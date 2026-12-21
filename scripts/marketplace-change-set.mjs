@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
 // The AWS Marketplace version contract: what a version of the listing is
-// called, and which change set offers one built AMI as that version.
+// called, which change set offers one built AMI as that version, and which
+// older versions are closed to new buyers once it is live.
 //
 // It lives here rather than inline in marketplace-versions.yml because it is
 // what has to stay consistent across runs, and because deciding whether a
@@ -26,6 +27,7 @@
 // that way with the first version and changing it now would only make the
 // version picker inconsistent for buyers.
 
+import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 
@@ -79,7 +81,14 @@ export const buildChangeSet = ({
   instanceType,
   releaseUrl,
 }) => {
-  const missing = Object.entries({ product, version, architecture, ami, role, instanceType })
+  const missing = Object.entries({
+    product,
+    version,
+    architecture,
+    ami,
+    role,
+    instanceType,
+  })
     .filter(([, value]) => !value)
     .map(([name]) => name)
   if (missing.length > 0) {
@@ -116,6 +125,19 @@ export const buildChangeSet = ({
   ]
 }
 
+// Matched by shape rather than compared for equality: only the release at the
+// front and the architecture at the back are load-bearing, and anything between
+// them is prose a title could carry without ceasing to be this release.
+//
+// The lookahead after the release is what keeps 4.4.3 apart from 4.4.30, from
+// 4.4.3.1 and from 4.4.3-rc1, and the anchor keeps it apart from 14.4.3. A word
+// boundary was not enough there: it also ends a release in front of a dot, so
+// 4.4 passed for 4.4.3.
+const titlePattern = (version, architecture) => {
+  const escaped = version.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`^${escaped}(?![\\w.+-]).*\\(${architecture}\\)$`)
+}
+
 // Which architectures of a release the listing has not been offered yet — in
 // practice at most `['x86_64']`, since that is the only entry in
 // `ARCHITECTURES`, but the plural stays: `known` already carries titles from
@@ -134,19 +156,101 @@ export const missingArchitectures = (version, known = []) => {
     throw new Error('known must be an array of version titles')
   }
 
-  // Matched by shape rather than compared for equality: only the release at the
-  // front and the architecture at the back are load-bearing, and anything
-  // between them is prose a title could carry without ceasing to be this
-  // release.
-  //
-  // The word boundary after the release is what keeps 4.4.3 apart from 4.4.30,
-  // and the anchor keeps it apart from 14.4.3.
-  const escaped = version.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
   return ARCHITECTURES.filter((architecture) => {
-    const offered = new RegExp(`^${escaped}\\b.*\\(${architecture}\\)$`)
+    const offered = titlePattern(version, architecture)
     return !known.some((title) => offered.test(title))
   })
+}
+
+// How many versions stay open to new buyers: the release the catalog pins, and
+// nothing older. One, because an AMI is as old as its build — every older
+// version keeps collecting operating system findings it can never fix, and AWS
+// restricts the whole product when old versions with open findings stay public.
+// A restricted version keeps working for everyone who already subscribed, so a
+// larger number here buys new buyers nothing but an image with known findings.
+export const PUBLIC_VERSIONS_KEPT = 1
+
+const PUBLIC = 'Public'
+
+const publicOptionIds = (entry) =>
+  (Array.isArray(entry?.DeliveryOptions) ? entry.DeliveryOptions : [])
+    .filter((option) => option?.Visibility === PUBLIC && typeof option.Id === 'string' && option.Id)
+    .map((option) => option.Id)
+
+// Which versions of the listing to close to new buyers, given the entity
+// document `describe-entity` returns and the release the catalog pins.
+//
+// `live` says whether that release is on the listing and public. While it is
+// not, nothing is restricted: the listing would otherwise lose versions with
+// nothing newer to offer in their place, and AWS refuses to restrict the last
+// public one anyway (ALL_DELIVERY_OPTIONS_RESTRICTED).
+//
+// Older means created before the pinned release was, by the listing's own
+// CreationDate — not by comparing version numbers, which a title edited in the
+// Management Portal need not carry. A version created after the pinned one is
+// left alone, so the newest version is never restricted, and neither is one
+// whose date cannot be read.
+//
+// Only delivery options that are `Public` are named. AWS rejects the whole
+// change set for one that is not (INVALID_DELIVERY_OPTION), and an option the
+// owner limited by hand is the owner's decision.
+export const versionsToRestrict = (entity, version, kept = PUBLIC_VERSIONS_KEPT) => {
+  if (!version) {
+    throw new Error('missing: version')
+  }
+  if (!Array.isArray(entity?.Versions)) {
+    throw new Error('the entity document has no Versions array')
+  }
+  if (!Number.isInteger(kept) || kept < 1) {
+    throw new Error('at least one version stays public')
+  }
+
+  const dated = entity.Versions.map((entry) => ({
+    title: String(entry?.VersionTitle ?? ''),
+    created: Date.parse(entry?.CreationDate ?? ''),
+    deliveryOptionIds: publicOptionIds(entry),
+  })).filter((entry) => entry.deliveryOptionIds.length > 0)
+
+  const patterns = ARCHITECTURES.map((architecture) => titlePattern(version, architecture))
+  const pinned = dated.filter(
+    (entry) => !Number.isNaN(entry.created) && patterns.some((pattern) => pattern.test(entry.title))
+  )
+  if (pinned.length === 0) {
+    return { live: false, versions: [] }
+  }
+
+  // The earliest, should a release ever be on the listing twice: everything
+  // from there on stays.
+  const since = Math.min(...pinned.map((entry) => entry.created))
+
+  const older = dated.filter((entry) => entry.created < since).sort((a, b) => a.created - b.created)
+
+  // The newest `kept - 1` of the older ones stay public beside the pinned one.
+  const versions = older
+    .slice(0, Math.max(0, older.length - (kept - 1)))
+    .map(({ title, deliveryOptionIds }) => ({ title, deliveryOptionIds }))
+
+  return { live: true, versions }
+}
+
+// One change for all of them. `RestrictDeliveryOptions` takes the delivery
+// option ids of any number of versions, and a single change keeps the rule of
+// one change set in flight per product.
+export const buildRestrictChangeSet = ({ product, deliveryOptionIds }) => {
+  if (!product) {
+    throw new Error('missing: product')
+  }
+  if (!Array.isArray(deliveryOptionIds) || deliveryOptionIds.length === 0) {
+    throw new Error('missing: deliveryOptionIds')
+  }
+
+  return [
+    {
+      ChangeType: 'RestrictDeliveryOptions',
+      Entity: { Identifier: product, Type: 'AmiProduct@1.0' },
+      DetailsDocument: { DeliveryOptionIds: [...new Set(deliveryOptionIds)] },
+    },
+  ]
 }
 
 const readOption = (arguments_, name) => {
@@ -163,8 +267,32 @@ export const runCli = (arguments_ = []) => {
     return `${missingArchitectures(readOption(options, '--version'), known).join(' ')}\n`
   }
 
+  if (command === 'restrict') {
+    // From a file, not an argument: the entity document of a listing with
+    // dozens of versions is larger than one argument may be.
+    const file = readOption(options, '--entity-file')
+    if (!file) {
+      throw new Error('missing: entity-file')
+    }
+    const { live, versions } = versionsToRestrict(
+      JSON.parse(readFileSync(file, 'utf8')),
+      readOption(options, '--version')
+    )
+    const deliveryOptionIds = versions.flatMap((entry) => entry.deliveryOptionIds)
+    const changeSet =
+      deliveryOptionIds.length > 0
+        ? buildRestrictChangeSet({
+            product: readOption(options, '--product'),
+            deliveryOptionIds,
+          })
+        : []
+    return `${JSON.stringify({ live, titles: versions.map((entry) => entry.title), changeSet })}\n`
+  }
+
   if (command !== 'change-set') {
-    throw new Error(`unknown command ${JSON.stringify(command ?? '')}, expected change-set or missing`)
+    throw new Error(
+      `unknown command ${JSON.stringify(command ?? '')}, expected change-set, missing or restrict`
+    )
   }
 
   const changeSet = buildChangeSet({
