@@ -100,13 +100,13 @@ final class ProjectsAccessTest extends TestCase
         self::assertFalse($access->allowsOwner(null));
     }
 
-    public function testPaidIsEveryoneWhereNoPlanIsSold(): void
+    public function testPaidIsEveryoneWhileStripeBillingIsNotSetUp(): void
     {
         $users = $this->createStub(UserRepository::class);
         $users->method('find')->willReturnCallback(fn (int $id): User => $this->user('NEW'));
-        $access = $this->access(ProjectsAudience::Paid, $users, plans: $this->plans(sold: false));
+        $access = $this->access(ProjectsAudience::Paid, $users, plans: $this->plans(billing: false));
 
-        self::assertTrue($access->allows($this->user('NEW')), 'an install without billing has no paid plans to tell apart');
+        self::assertTrue($access->allows($this->user('NEW')), 'without Stripe billing every paid feature is open');
         self::assertTrue($access->allowsOwner(3));
         self::assertFalse($access->allows(null), 'still nobody without an account');
     }
@@ -151,10 +151,10 @@ final class ProjectsAccessTest extends TestCase
         return (new User())->setUserLevel($level);
     }
 
-    /** Whether one account pays is decided for an install that sells plans, or for one that sells none. */
-    private function plans(bool $sold = true): PremiumFeatureGate
+    /** The gate of an install with Stripe billing set up, or of one without. */
+    private function plans(bool $billing = true): PremiumFeatureGate
     {
-        return new PremiumFeatureGate(new BillingService($sold ? 'sk_live_test' : '', new StripePriceMap($sold ? ['PRO' => 'price_1RealPro'] : [])));
+        return new PremiumFeatureGate(new BillingService($billing ? 'sk_live_test' : '', new StripePriceMap($billing ? ['PRO' => 'price_1RealPro'] : [])));
     }
 
     private function access(ProjectsAudience $audience, ?UserRepository $users = null, ProjectsAudience $board = ProjectsAudience::Off, ?PremiumFeatureGate $plans = null): ProjectsAccess

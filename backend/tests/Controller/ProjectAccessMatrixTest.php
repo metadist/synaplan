@@ -256,8 +256,8 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
     }
 
     /**
-     * The install sells plans, so "paid" tells a free account from one on a
-     * plan whatever the test environment holds.
+     * Stripe billing is set up here, so "paid" tells a free account from
+     * one on a plan whatever the test environment holds.
      *
      * @param '0'|'1'|'admins'|'paid' $flag the board follows: on unless projects are off
      */

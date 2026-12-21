@@ -127,12 +127,15 @@ unless it comes up)
 - The board switch takes `admins`, like Projects and the agentic loop.
 - Both projects switches take `paid` since 2026-12-21: accounts on a
   paid plan and administrators (`ProjectsAudience::Paid`, decided by
-  `PremiumFeatureGate`; everyone on an install that sells no plan). The
+  `PremiumFeatureGate`; everyone while Stripe billing is not set up). The
   owner asked for it to open projects to paying accounts on the hosted
   platform as a beta. **Projects** carries a "Beta" note in the sidebar
   (`ProjectsSidebarSection.vue`, `projects.beta`); it comes off when the
   owner says so. The sidebar section now waits for the list call, so an
-  account without projects never sees it.
+  account without projects never sees it. In `stores/projects.ts` a list
+  call that failed leaves `loaded` false (`loadOnce()` asks again), and
+  the list is read again when the signed-in account changes its level
+  (a purchase in the app).
 - The 90 % bar of G14 does not hold for local models.
 - Both side calls run on the person's default chat model, provisional.
 - A plain statement brings a turned-down item back. Sameness is the

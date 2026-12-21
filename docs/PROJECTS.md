@@ -95,7 +95,7 @@ Projects are on for everyone. An operator turns them off, on for paid plans, or 
 
 While the board is on for a person, every answer in one of their project chats is told the confirmed items of the project's board (open and done tasks, dates, decisions and costs), read at the start of the turn. A new chat therefore knows what another chat of the project wrote a moment ago. Proposals and notes are not part of it. `PROJECTS / BOARD_ITEMS_IN_PROMPT` (40) and `PROJECTS / BOARD_PROMPT_MAX_TOKENS` (2000) bound what it adds to a turn.
 
-`paid` means an account on a paid plan (EDU, CORE, PRO, Legacy Pro, Team or Business) and every administrator. An account that pays nothing gets what off gives. An account that leaves its plan keeps its projects and files; they come back when it is on a plan again, and its project chats are listed as plain chats in the meantime. An install that sells no plan has no paid plans to tell apart, so there `paid` is everyone.
+`paid` means an account on a paid plan (EDU, CORE, PRO, Legacy Pro, Team or Business) and every administrator. An account that pays nothing gets what off gives. An account that leaves its plan keeps its projects and files; they come back when it is on a plan again, and its project chats are listed as plain chats in the meantime. While Stripe billing is not set up (no `STRIPE_SECRET_KEY`, or no price in any `STRIPE_PRICE_*` slot), every paid feature is open and `paid` is everyone; that also holds for an install that sells only through the app stores.
 
 While projects are off, or off for one account, every project route answers `404 feature_not_configured`, the sidebar shows no **Projects**, and a chat that belongs to a project works as a plain chat, without the project's files and instructions.
 

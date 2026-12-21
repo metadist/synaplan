@@ -94,7 +94,7 @@ final class ProjectBoardDispatcherTest extends TestCase
         return new ProjectBoardDispatcher($this->access($board), $bus, new NullLogger());
     }
 
-    /** The chat's owner (3) is an admin, account 4 is on a paid plan, account 5 pays nothing. The install sells plans. */
+    /** The chat's owner (3) is an admin, account 4 is on a paid plan, account 5 pays nothing. Stripe billing is set up. */
     private function access(string $board): ProjectsAccess
     {
         $stored = ['ENABLED' => '1', 'BOARD_ENABLED' => $board];

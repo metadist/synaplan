@@ -17,8 +17,9 @@ enum ProjectsAudience
     case Admins;
 
     /**
-     * Accounts on a paid plan, and administrators. An install that sells no
-     * plan has no paid plans to tell apart, so there it is everyone
+     * Accounts on a paid plan, and administrators. While Stripe billing is
+     * not set up (no secret key, or no price in any slot) every paid
+     * feature is open, so there it is everyone
      * ({@see \App\Service\Billing\PremiumFeatureGate}).
      */
     case Paid;

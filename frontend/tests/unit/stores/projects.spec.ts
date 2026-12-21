@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
 
 vi.mock('@/services/api/projectsApi', () => ({ projectsApi: api }))
 
+import { useAuthStore } from '@/stores/auth'
 import { useProjectsStore } from '@/stores/projects'
 import { useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
@@ -27,6 +28,14 @@ const project = (id: string, updatedAt: string) => ({
   createdAt: updatedAt,
   updatedAt,
 })
+
+/** The 404 of the module gate: projects are off, or off for this account. */
+const noProjectsHere = () =>
+  new ApiError(404, 'x', undefined, {
+    error: 'feature_not_configured',
+    module: 'projects',
+    docs: '',
+  })
 
 describe('projects store', () => {
   beforeEach(() => {
@@ -79,6 +88,79 @@ describe('projects store', () => {
     await store.load()
     expect(store.available).toBe(true)
     expect(store.loadFailed).toBe(true)
+  })
+
+  it('a first call that failed has not answered, and the next one asks again', async () => {
+    api.list.mockRejectedValueOnce(new ApiError(500, 'boom'))
+    const store = useProjectsStore()
+    await store.loadOnce()
+    expect(store.loaded).toBe(false)
+
+    api.list.mockRejectedValueOnce(noProjectsHere())
+    await store.loadOnce()
+    expect(api.list).toHaveBeenCalledTimes(2)
+    expect(store.loaded).toBe(true)
+    expect(store.available).toBe(false)
+    expect(store.loadFailed).toBe(false)
+  })
+
+  it('a refresh that fails keeps the list the call before gave', async () => {
+    api.list.mockResolvedValueOnce({
+      projects: [project('a', '2026-11-01T10:00:00+00:00')],
+      board: false,
+    })
+    api.listChats.mockResolvedValue([])
+    const store = useProjectsStore()
+    await store.load()
+
+    api.list.mockRejectedValueOnce(new ApiError(500, 'boom'))
+    await store.load()
+    expect(store.loaded).toBe(true)
+    expect(store.loadFailed).toBe(true)
+    expect(store.projects.map((p) => p.id)).toEqual(['a'])
+  })
+
+  it('reads the list again when the account changes its plan, so projects open without a reload', async () => {
+    const auth = useAuthStore()
+    auth.user = { id: 7, email: 'person@example.com', level: 'NEW' }
+    api.list.mockRejectedValueOnce(noProjectsHere())
+    const store = useProjectsStore()
+    await store.loadOnce()
+    expect(store.available).toBe(false)
+
+    api.list.mockResolvedValueOnce({
+      projects: [project('a', '2026-11-01T10:00:00+00:00')],
+      board: true,
+    })
+    api.listChats.mockResolvedValue([])
+    auth.user = { ...auth.user, level: 'CORE' }
+    await vi.waitFor(() => expect(store.available).toBe(true))
+    expect(store.projects.map((p) => p.id)).toEqual(['a'])
+    expect(useProjectBoardSwitch().on).toBe(true)
+  })
+
+  it('leaves another account to the reset: a new sign-in asks once, through loadOnce', async () => {
+    const auth = useAuthStore()
+    auth.user = { id: 7, email: 'person@example.com', level: 'CORE' }
+    api.list.mockResolvedValue({ projects: [], board: false })
+    const store = useProjectsStore()
+    await store.loadOnce()
+
+    auth.user = { id: 8, email: 'other@example.com', level: 'NEW' }
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(api.list).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for nothing on a plan change while the list was never asked for', async () => {
+    const auth = useAuthStore()
+    auth.user = { id: 7, email: 'person@example.com', level: 'NEW' }
+    useProjectsStore()
+
+    auth.user = { ...auth.user, level: 'CORE' }
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(api.list).not.toHaveBeenCalled()
   })
 
   it('moving a chat refreshes its old and its new project', async () => {

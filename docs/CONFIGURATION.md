@@ -1633,8 +1633,10 @@ The projects switches keep their own names: `PROJECTS_ENABLED` and
 the feature on for accounts with the admin level only. `paid` turns it on
 for accounts on a paid plan (EDU, CORE, PRO, Legacy Pro, Team, Business)
 and for administrators; an account that pays nothing gets what `0` gives.
-An install that sells no plan has no paid plans to tell apart, so there
-`paid` is everyone. The board never reaches further than projects: with
+While Stripe billing is not set up (no `STRIPE_SECRET_KEY`, or no price in
+any `STRIPE_PRICE_*` slot), every paid feature is open and `paid` is
+everyone; that also holds for an install that sells only through the app
+stores. The board never reaches further than projects: with
 `PROJECTS_ENABLED=admins` the board is for admins at most, with
 `PROJECTS_ENABLED=paid` for paid plans at most. `CONFIG_PROJECTS_ENABLED`,
 `CONFIG_PROJECTS_BOARD_ENABLED` and `CONFIG_FILES_MAIL_ENABLED` do nothing.

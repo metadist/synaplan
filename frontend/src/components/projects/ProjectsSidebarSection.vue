@@ -140,10 +140,12 @@ async function createProject(): Promise<void> {
   }
 }
 
+// Also after the store was emptied for another account, which leaves
+// `loaded` false while the person stays signed in.
 watch(
-  signedIn,
-  (yes) => {
-    if (yes) void store.loadOnce()
+  [signedIn, () => store.loaded],
+  ([yes, loaded]) => {
+    if (yes && !loaded) void store.loadOnce()
   },
   { immediate: true }
 )
