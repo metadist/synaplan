@@ -73,6 +73,10 @@ final class ProjectBoardReply
         if (\is_string($ref) && 1 === preg_match('/^#?(\d{1,4})$/', trim($ref), $match)) {
             $ref = (int) $match[1];
         }
+        $again = $entry['again'] ?? null;
+        if (\is_string($again) && 1 === preg_match('/^[T#]?(\d{1,4})$/i', trim($again), $match)) {
+            $again = (int) $match[1];
+        }
         if (null !== $ref && (!\is_int($ref) || $ref < 1)) {
             return null;
         }
@@ -102,6 +106,9 @@ final class ProjectBoardReply
             $fields['contact'] = mb_substr(trim($fields['contact']), 0, ProjectItemInput::CONTACT_MAX);
         }
 
-        return new ProjectBoardOp($op, $kind, $ref, $said, $from, \is_string($entry['quote'] ?? null) ? $entry['quote'] : '', $fields);
+        // A number that names no entry says nothing: the title is still compared.
+        $again = ProjectBoardOp::ADD === $op && \is_int($again) && $again > 0 ? $again : null;
+
+        return new ProjectBoardOp($op, $kind, $ref, $said, $from, \is_string($entry['quote'] ?? null) ? $entry['quote'] : '', $fields, $again);
     }
 }

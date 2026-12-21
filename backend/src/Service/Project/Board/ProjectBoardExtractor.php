@@ -66,9 +66,9 @@ final readonly class ProjectBoardExtractor
 
         $listed = $this->listed($projectId, $userId);
         // Read before the model is asked: a "no" pressed meanwhile is not in it and holds.
-        $turnedDown = $this->items->droppedTitles($projectId);
-        $prompt = ProjectBoardPrompt::build($project->getName(), $this->clock->now(), $this->zone->of($project), $listed, $question->getText(), $answer->getText());
-        $reply = $this->call->ask($user, self::instruction(), $prompt);
+        $turnedDown = \array_slice(array_reverse($this->items->listVisible($projectId, $userId, null, ProjectItem::STATE_DROPPED, false)), 0, ProjectBoardPrompt::TURNED_DOWN);
+        $prompt = ProjectBoardPrompt::build($project->getName(), $this->clock->now(), $this->zone->of($project), $listed, $question->getText(), $answer->getText(), $turnedDown);
+        $reply = $this->call->ask($user, self::instruction(), $prompt, [] !== $turnedDown);
         if (null === $reply) {
             return [];
         }

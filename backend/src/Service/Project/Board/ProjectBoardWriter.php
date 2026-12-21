@@ -33,11 +33,14 @@ use Symfony\Component\Uid\Uuid;
  * changes none of its fields. An item is read again under a lock before
  * it is changed, so what the person did meanwhile is not overwritten.
  *
- * A title the person turned down is not added again, with one exception
- * (owner, 2026-12-21): the person says it plainly in their own message
- * (stage 1), and had turned it down before the model was asked. Then it
- * is written as a new item; the dropped one stays as it is. A "no"
- * pressed while the model was asked is the newer word and holds.
+ * What the person turned down is not added again, in whatever words it
+ * comes back: the model is shown those entries and says which one an add
+ * means ({@see ProjectBoardOp::$again}); a title that is the same text is
+ * found without it. One exception (owner, 2026-12-21): the person says it
+ * plainly in their own message (stage 1), and had turned it down before
+ * the model was asked. Then it is written as a new item; the dropped one
+ * stays as it is. A "no" pressed while the model was asked is the newer
+ * word and holds.
  */
 final readonly class ProjectBoardWriter
 {
@@ -63,14 +66,18 @@ final readonly class ProjectBoardWriter
     }
 
     /**
-     * @param list<ProjectBoardOp>        $ops
-     * @param list<ProjectItem>           $listed     the items the model was given, in the order it saw them (number 1 first)
-     * @param array<string, list<string>> $turnedDown the titles of the items that were dropped before the model was asked, by kind
+     * @param list<ProjectBoardOp> $ops
+     * @param list<ProjectItem>    $listed     the items the model was given, in the order it saw them (number 1 first)
+     * @param list<ProjectItem>    $turnedDown the dropped items the model was given, in the order it saw them (T1 first)
      *
      * @return list<array{action: string, stage: int, item: string, kind: string}>
      */
     public function write(Project $project, int $userId, string $message, int $questionId, int $answerId, array $ops, array $listed, array $turnedDown = []): array
     {
+        $before = [];
+        foreach ($turnedDown as $item) {
+            $before[$item->getKind()][self::plain($item->getTitle())] = true;
+        }
         $turn = new ProjectBoardTurn(
             (int) $project->getId(),
             $userId,
@@ -79,7 +86,8 @@ final readonly class ProjectBoardWriter
             $answerId,
             $this->zone->of($project),
             1 === \count(array_filter($listed, static fn (ProjectItem $item): bool => ProjectItem::STATE_PROPOSED === $item->getState())),
-            array_map(static fn (array $titles): array => array_fill_keys(array_map(self::plain(...), $titles), true), $turnedDown),
+            $before,
+            \count($turnedDown),
         );
         $room = $this->config->maxItems() - $this->items->countInProject($turn->projectId);
         $titles = [];
@@ -116,9 +124,12 @@ final readonly class ProjectBoardWriter
         $key = self::plain((string) $fields['title']);
         $stage = ProjectBoardStage::of($op, $turn->message);
         $written = ProjectBoardStage::WRITTEN === $stage;
+        $taken = $titles[$op->kind][$key] ?? null;
+        // Turned down while the model was asked: the newer word, it holds.
+        $meanwhile = false === $taken && !isset($turn->turnedDown[$op->kind][$key]);
+        $turnedDown = false === $taken || (null !== $op->again && $op->again <= $turn->turnedDownShown);
         // The same news told twice leaves one item (G23). What was turned down comes back only on the person's plain word.
-        $reopens = $written && isset($turn->turnedDown[$op->kind][$key]);
-        if ($room < 1 || (isset($titles[$op->kind][$key]) && ($titles[$op->kind][$key] || !$reopens))) {
+        if ($room < 1 || true === $taken || $meanwhile || ($turnedDown && !$written)) {
             return null;
         }
 

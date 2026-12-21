@@ -21,6 +21,8 @@ final readonly class ProjectBoardTurn
         public bool $onlyProposal,
         /** @var array<string, array<string, true>> the plain titles the person had turned down before the model was asked, by kind */
         public array $turnedDown = [],
+        /** How many entries the list "Turned down" held that the model was given. */
+        public int $turnedDownShown = 0,
     ) {
     }
 }

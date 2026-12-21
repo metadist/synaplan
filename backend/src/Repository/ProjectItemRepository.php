@@ -138,28 +138,6 @@ final class ProjectItemRepository extends ServiceEntityRepository
         return $titles;
     }
 
-    /**
-     * @return array<string, list<string>> the titles of a project's dropped items, by kind
-     */
-    public function droppedTitles(int $projectId): array
-    {
-        /** @var list<array{kind: string, title: string}> $rows */
-        $rows = $this->createQueryBuilder('i')
-            ->select('i.kind AS kind', 'i.title AS title')
-            ->where('i.projectId = :project')
-            ->andWhere('i.state = :dropped')
-            ->setParameter('project', $projectId)
-            ->setParameter('dropped', ProjectItem::STATE_DROPPED)
-            ->getQuery()
-            ->getArrayResult();
-        $titles = [];
-        foreach ($rows as $row) {
-            $titles[$row['kind']][] = $row['title'];
-        }
-
-        return $titles;
-    }
-
     public function countInProject(int $projectId): int
     {
         return (int) $this->createQueryBuilder('i')

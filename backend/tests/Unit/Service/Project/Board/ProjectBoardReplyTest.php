@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Project\Board;
 
+use App\AI\StructuredOutput\Schema\ProjectBoardSchema;
 use App\Service\Project\Board\ProjectBoardOp;
 use App\Service\Project\Board\ProjectBoardReply;
 use PHPUnit\Framework\TestCase;
@@ -85,6 +86,31 @@ final class ProjectBoardReplyTest extends TestCase
         self::assertSame([3, 4], [$ops[0]->ref, $ops[1]->ref]);
         self::assertSame(['startAt' => '2026-12-23T09:00'], $ops[0]->fields, 'only what changes');
         self::assertSame([], $ops[1]->fields);
+    }
+
+    public function testTheAnswerHasTheFieldForWhatWasTurnedDownOnlyWhenAsked(): void
+    {
+        $plain = ProjectBoardSchema::build()->schema['properties']['items']['items'];
+        $again = ProjectBoardSchema::build(true)->schema['properties']['items']['items'];
+
+        self::assertArrayNotHasKey('again', $plain['properties']);
+        self::assertNotContains('again', $plain['required']);
+        self::assertSame(['type' => ['integer', 'null']], $again['properties']['again']);
+        self::assertSame([...$plain['required'], 'again'], $again['required'], 'strict mode: every property is required');
+    }
+
+    public function testAnAddNamesTheEntryTurnedDownThatItMeans(): void
+    {
+        $ops = ProjectBoardReply::parse(self::reply([
+            self::entry(['again' => 2]),
+            self::entry(['again' => 'T3']),
+            self::entry(['again' => null]),
+            self::entry(['again' => 0]),
+            self::entry(['again' => '2; DROP TABLE']),
+            self::entry(['op' => 'done', 'ref' => 1, 'title' => null, 'again' => 2]),
+        ]));
+
+        self::assertSame([2, 3, null, null, null, null], array_map(static fn (ProjectBoardOp $op): ?int => $op->again, $ops), 'a number that names nothing leaves the entry in, without it');
     }
 
     public function testATitleLongerThanTheBoardTakesIsCut(): void
