@@ -8,6 +8,7 @@ use App\Service\Auth\LoginAttempt;
 use App\Service\Auth\LoginRateLimited;
 use App\Service\Auth\LoginThrottle;
 use App\Service\Http\ClientAddress;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -40,6 +41,7 @@ final readonly class LoginThrottleSubscriber
 
     public function __construct(
         private LoginThrottle $throttle,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -81,10 +83,17 @@ final readonly class LoginThrottleSubscriber
         $request->attributes->remove(self::ATTEMPT_ATTRIBUTE);
 
         $response = $event->getResponse();
-        $this->throttle->finish($attempt, match (true) {
-            Response::HTTP_UNAUTHORIZED === $response->getStatusCode() => false,
-            $response->isSuccessful() => true,
-            default => null,
-        });
+        try {
+            $this->throttle->finish($attempt, match (true) {
+                Response::HTTP_UNAUTHORIZED === $response->getStatusCode() => false,
+                $response->isSuccessful() => true,
+                default => null,
+            });
+        } catch (\Throwable $e) {
+            // The controller has answered; a counter that cannot be written
+            // must not replace that answer. The attempt's places free
+            // themselves.
+            $this->logger->error('Sign-in attempt could not be counted', ['error' => $e->getMessage()]);
+        }
     }
 }

@@ -6,7 +6,9 @@ namespace App\Service\Auth;
 
 use App\Repository\UserRepository;
 use App\Service\Http\AddressBucket;
+use Psr\Cache\CacheItemInterface;
 use Psr\Cache\CacheItemPoolInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\LockInterface;
@@ -39,10 +41,13 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 final readonly class LoginThrottle
 {
     /** A place taken by an attempt that never reported back is free again after this time. */
-    private const OPEN_ATTEMPT_TTL_SECONDS = 30;
-    /** The lock only guards reading and writing two counters, so it is free again at once. */
+    private const OPEN_ATTEMPT_SECONDS = 30;
+    /**
+     * The locks only guard reading and writing the counters, never a
+     * password check, so they are free again at once. The time is how long
+     * a lock of a worker that died stays taken.
+     */
     private const LOCK_TTL_SECONDS = 5.0;
-    private const LOCK_TRIES = 200;
     private const BUSY_RETRY_AFTER_SECONDS = 1;
     private const MAX_ADDRESS_LENGTH = 255;
 
@@ -55,28 +60,29 @@ final readonly class LoginThrottle
         #[Autowire(service: 'cache.rate_limiter')]
         private CacheItemPoolInterface $openAttempts,
         private UserRepository $users,
+        private ClockInterface $clock,
     ) {
     }
 
     /**
-     * Let one attempt through. Every attempt that began must be handed to
-     * {@see finish()}.
+     * Let one attempt through. Every attempt that began should be handed to
+     * {@see finish()}; one that never is gives its places back by itself.
      *
      * @throws LoginRateLimited when a window is full, or its last places are
      *                          taken by attempts that are still open
      */
     public function begin(string $email, ?string $clientIp): LoginAttempt
     {
-        $attempt = new LoginAttempt(AddressBucket::of($clientIp), $this->addressKey($email));
+        $attempt = new LoginAttempt(AddressBucket::of($clientIp), $this->addressKey($email), bin2hex(random_bytes(8)));
         $locks = $this->lock($attempt);
         try {
             $this->admit($this->ipLimiter, 'connection', $attempt->connectionKey);
             if (null !== $attempt->addressKey) {
                 $this->admit($this->addressLimiter, 'address', $attempt->addressKey);
             }
-            $this->changeOpen('connection', $attempt->connectionKey, 1);
+            $this->hold('connection', $attempt->connectionKey, $attempt->id);
             if (null !== $attempt->addressKey) {
-                $this->changeOpen('address', $attempt->addressKey, 1);
+                $this->hold('address', $attempt->addressKey, $attempt->id);
             }
         } finally {
             self::release($locks);
@@ -97,9 +103,9 @@ final readonly class LoginThrottle
     {
         $locks = $this->lock($attempt);
         try {
-            $this->changeOpen('connection', $attempt->connectionKey, -1);
+            $this->letGo('connection', $attempt->connectionKey, $attempt->id);
             if (null !== $attempt->addressKey) {
-                $this->changeOpen('address', $attempt->addressKey, -1);
+                $this->letGo('address', $attempt->addressKey, $attempt->id);
             }
             if (false === $passwordAccepted) {
                 $this->ipLimiter->create($attempt->connectionKey)->consume();
@@ -124,25 +130,50 @@ final readonly class LoginThrottle
         if ($free <= 0) {
             throw new LoginRateLimited(max(1, $state->getRetryAfter()->getTimestamp() - time()));
         }
-        if ($free - $this->open($kind, $key) <= 0) {
+        if ($free - count($this->open($this->openAttempts->getItem(self::openItem($kind, $key)))) <= 0) {
             throw new LoginRateLimited(self::BUSY_RETRY_AFTER_SECONDS);
         }
     }
 
-    private function open(string $kind, string $key): int
+    /**
+     * The attempts that hold a place: id => the time the place frees itself.
+     * Each attempt has its own time, so one that never reports back is gone
+     * after it however busy the window stays.
+     *
+     * @return array<string, float>
+     */
+    private function open(CacheItemInterface $item): array
     {
-        $count = $this->openAttempts->getItem(self::openItem($kind, $key))->get();
+        $now = (float) $this->clock->now()->format('U.u');
+        $open = [];
+        foreach (is_array($item->get()) ? $item->get() : [] as $id => $until) {
+            if (is_string($id) && is_float($until) && $until > $now) {
+                $open[$id] = $until;
+            }
+        }
 
-        return is_int($count) ? max(0, $count) : 0;
+        return $open;
     }
 
-    private function changeOpen(string $kind, string $key, int $by): void
+    private function hold(string $kind, string $key, string $id): void
     {
         $item = $this->openAttempts->getItem(self::openItem($kind, $key));
-        $count = $item->get();
-        $item->set(max(0, (is_int($count) ? $count : 0) + $by));
-        $item->expiresAfter(self::OPEN_ATTEMPT_TTL_SECONDS);
-        $this->openAttempts->save($item);
+        $open = $this->open($item);
+        $open[$id] = (float) $this->clock->now()->format('U.u') + self::OPEN_ATTEMPT_SECONDS;
+        $this->openAttempts->save($item->set($open)->expiresAfter(self::OPEN_ATTEMPT_SECONDS));
+    }
+
+    private function letGo(string $kind, string $key, string $id): void
+    {
+        $item = $this->openAttempts->getItem(self::openItem($kind, $key));
+        $open = $this->open($item);
+        unset($open[$id]);
+        if ([] === $open) {
+            $this->openAttempts->deleteItem(self::openItem($kind, $key));
+
+            return;
+        }
+        $this->openAttempts->save($item->set($open)->expiresAfter(self::OPEN_ATTEMPT_SECONDS));
     }
 
     private static function openItem(string $kind, string $key): string
@@ -152,12 +183,10 @@ final readonly class LoginThrottle
 
     /**
      * The locks of the attempt's two windows, always taken in the same
-     * order. They are held only while the counters are read and written,
-     * never during a password check.
+     * order, each waited for. They are held only while the counters are
+     * read and written, never during a password check.
      *
      * @return list<LockInterface>
-     *
-     * @throws LoginRateLimited when one stays taken
      */
     private function lock(LoginAttempt $attempt): array
     {
@@ -167,18 +196,16 @@ final readonly class LoginThrottle
         }
 
         $held = [];
-        foreach ($resources as $resource) {
-            $lock = $this->locks->createLock($resource, self::LOCK_TTL_SECONDS);
-            $acquired = false;
-            for ($try = 1; $try <= self::LOCK_TRIES && !$acquired; ++$try) {
-                $acquired = $lock->acquire();
+        try {
+            foreach ($resources as $resource) {
+                $lock = $this->locks->createLock($resource, self::LOCK_TTL_SECONDS);
+                $lock->acquire(true);
+                $held[] = $lock;
             }
-            if (!$acquired) {
-                self::release($held);
+        } catch (\Throwable $e) {
+            self::release($held);
 
-                throw new LoginRateLimited(self::BUSY_RETRY_AFTER_SECONDS);
-            }
-            $held[] = $lock;
+            throw $e;
         }
 
         return $held;

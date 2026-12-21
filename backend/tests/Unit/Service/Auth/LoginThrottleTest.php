@@ -6,10 +6,13 @@ namespace App\Tests\Unit\Service\Auth;
 
 use App\EventSubscriber\LoginThrottleSubscriber;
 use App\Repository\UserRepository;
+use App\Service\Auth\LoginAttempt;
 use App\Service\Auth\LoginRateLimited;
 use App\Service\Auth\LoginThrottle;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -19,6 +22,7 @@ use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 final class LoginThrottleTest extends TestCase
@@ -28,10 +32,12 @@ final class LoginThrottleTest extends TestCase
     private const IP = '203.0.113.7';
 
     private LockFactory $locks;
+    private MockClock $clock;
 
     protected function setUp(): void
     {
         $this->locks = new LockFactory(new InMemoryStore());
+        $this->clock = new MockClock();
     }
 
     public function testAFreshFormIsOpen(): void
@@ -146,6 +152,40 @@ final class LoginThrottleTest extends TestCase
         self::assertNull($this->refusal($throttle, 'ada@example.com', '198.51.100.51'));
     }
 
+    public function testAnAbandonedAttemptFreesItsPlaceAtItsOwnTimeWhileOthersKeepComing(): void
+    {
+        $throttle = $this->throttle();
+        for ($i = 1; $i < self::ADDRESS_LIMIT; ++$i) {
+            $this->wrongPassword($throttle, 'ada@example.com', '198.51.100.'.$i);
+        }
+
+        // The attempt on the last place never reports back.
+        $throttle->begin('ada@example.com', '198.51.100.50');
+        for ($second = 1; $second <= 29; ++$second) {
+            $this->clock->sleep(1);
+            self::assertSame(1, $this->refusal($throttle, 'ada@example.com', '198.51.100.51'), 'still held after '.$second.' s of other traffic');
+        }
+
+        $this->clock->sleep(2);
+        self::assertNull($this->refusal($throttle, 'ada@example.com', '198.51.100.51'));
+    }
+
+    public function testACounterThatCannotBeWrittenDoesNotReplaceTheAnswer(): void
+    {
+        $users = $this->createStub(UserRepository::class);
+        $users->method('mailCollationKey')->willReturn(null);
+        $failing = $this->createStub(RateLimiterFactoryInterface::class);
+        $failing->method('create')->willThrowException(new \RuntimeException('store is down'));
+        $listener = new LoginThrottleSubscriber(new LoginThrottle($failing, $failing, $this->locks, new ArrayAdapter(), $users, $this->clock), new NullLogger());
+
+        $request = $this->request('api_auth_login', ['email' => 'ada@example.com', 'password' => 'p']);
+        $request->attributes->set('_login_attempt', new LoginAttempt('203.0.113.7', null, 'a1'));
+        $event = $this->responseEvent($request, Response::HTTP_UNAUTHORIZED);
+        $listener->onResponse($event);
+
+        self::assertSame(Response::HTTP_UNAUTHORIZED, $event->getResponse()->getStatusCode());
+    }
+
     public function testAttemptsRunSideBySideWhileThereIsRoom(): void
     {
         $throttle = $this->throttle();
@@ -171,7 +211,7 @@ final class LoginThrottleTest extends TestCase
 
     public function testTheListenerCountsThe401OfAnAttemptItLetThroughAndThenRefuses(): void
     {
-        $listener = new LoginThrottleSubscriber($this->throttle());
+        $listener = new LoginThrottleSubscriber($this->throttle(), new NullLogger());
 
         for ($i = 1; $i <= self::ADDRESS_LIMIT; ++$i) {
             self::assertNull($this->answer($listener, Response::HTTP_UNAUTHORIZED));
@@ -186,7 +226,7 @@ final class LoginThrottleTest extends TestCase
 
     public function testA401FromBeforeTheControllerIsNotCounted(): void
     {
-        $listener = new LoginThrottleSubscriber($this->throttle());
+        $listener = new LoginThrottleSubscriber($this->throttle(), new NullLogger());
 
         // The firewall answered: onRequest never ran for these requests.
         for ($i = 1; $i <= self::IP_LIMIT + 1; ++$i) {
@@ -198,7 +238,7 @@ final class LoginThrottleTest extends TestCase
 
     public function testOtherAnswersAndOtherRoutesAreNotCounted(): void
     {
-        $listener = new LoginThrottleSubscriber($this->throttle());
+        $listener = new LoginThrottleSubscriber($this->throttle(), new NullLogger());
 
         for ($i = 1; $i <= self::IP_LIMIT + 1; ++$i) {
             self::assertNull($this->answer($listener, Response::HTTP_BAD_REQUEST));
@@ -209,7 +249,7 @@ final class LoginThrottleTest extends TestCase
 
     public function testAnAddressThatIsNotTextIsRefusedBeforeTheController(): void
     {
-        $listener = new LoginThrottleSubscriber($this->throttle());
+        $listener = new LoginThrottleSubscriber($this->throttle(), new NullLogger());
         $event = $this->requestEvent($this->request('api_auth_login', ['email' => ['ada@example.com', 'x'], 'password' => 'p']));
 
         $listener->onRequest($event);
@@ -219,7 +259,7 @@ final class LoginThrottleTest extends TestCase
 
     public function testASuccessfulSignInClearsTheAddressThroughTheListener(): void
     {
-        $listener = new LoginThrottleSubscriber($this->throttle());
+        $listener = new LoginThrottleSubscriber($this->throttle(), new NullLogger());
         for ($i = 1; $i < self::ADDRESS_LIMIT; ++$i) {
             self::assertNull($this->answer($listener, Response::HTTP_UNAUTHORIZED));
         }
@@ -245,6 +285,7 @@ final class LoginThrottleTest extends TestCase
             $this->locks,
             new ArrayAdapter(),
             $users,
+            $this->clock,
         );
     }
 
