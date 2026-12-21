@@ -1,7 +1,7 @@
 <template>
   <MainLayout data-testid="page-subscription">
     <div class="min-h-screen bg-chat px-3 py-4 sm:p-4 md:p-8 overflow-y-auto scroll-thin">
-      <div class="max-w-[100rem] mx-auto space-y-8">
+      <div class="@container max-w-[100rem] mx-auto space-y-8">
         <!-- Loading State -->
         <div v-if="loading" class="text-center py-12">
           <Icon icon="mdi:loading" class="w-8 h-8 animate-spin mx-auto txt-secondary" />
@@ -155,48 +155,49 @@
           <!-- Plans Grid (native always shows them — purchase routes to IAP) -->
           <div
             v-if="(stripeConfigured || isNative) && planSaleOpen"
-            class="grid grid-cols-1 md:grid-cols-3 gap-6"
+            class="grid grid-cols-1 @3xl:grid-cols-3 gap-6"
             data-testid="section-plans"
           >
             <div
               v-for="plan in plans"
               :key="plan.id"
-              class="surface-card rounded-xl p-8 flex flex-col transition-shadow"
+              class="surface-card rounded-xl p-6 @5xl:p-8 flex flex-col transition-shadow"
               :class="[
                 plan.id === RECOMMENDED_LEVEL && !isCurrentPlan(plan.id)
-                  ? 'border-2 border-[var(--brand)] relative hover:shadow-xl'
+                  ? 'border-2 border-[var(--brand)] hover:shadow-xl'
                   : '',
-                isCurrentPlan(plan.id) ? 'ring-2 ring-green-500 relative' : 'hover:shadow-xl',
+                isCurrentPlan(plan.id) ? 'ring-2 ring-[var(--status-success)]' : 'hover:shadow-xl',
                 isLowerPlan(plan.id) ? 'opacity-60' : '',
                 plan.id === preselectedPlan && !isCurrentPlan(plan.id)
-                  ? 'ring-2 ring-[var(--brand)] relative'
+                  ? 'ring-2 ring-[var(--brand)]'
                   : '',
               ]"
               :data-plan-id="plan.id"
               data-testid="card-plan"
             >
-              <!-- Current Plan Badge -->
-              <div
-                v-if="isCurrentPlan(plan.id)"
-                class="absolute -top-4 left-1/2 transform -translate-x-1/2 bg-green-500 text-white px-4 py-1 rounded-full text-sm font-semibold shadow-lg"
-              >
-                {{ $t('subscription.currentPlan') }}
-              </div>
-              <!-- Recommended Badge (only if not current and not lower) -->
-              <div
-                v-else-if="plan.id === RECOMMENDED_LEVEL && !isLowerPlan(plan.id)"
-                class="absolute -top-4 left-1/2 transform -translate-x-1/2 bg-gradient-to-r from-blue-600 to-purple-600 text-white px-4 py-1 rounded-full text-sm font-semibold shadow-lg"
-              >
-                {{ $t('subscription.recommended') }}
-              </div>
-
-              <!-- Plan Header -->
+              <!-- Plan Header. The badge sits in the card's own flow, so it never
+                   leaves the card or covers its border, whatever the width. -->
               <div class="mb-6">
-                <h3 class="text-2xl font-bold txt-primary mb-2">
-                  {{ planName(plan) }}
-                </h3>
-                <div class="flex items-baseline gap-1">
-                  <span class="text-4xl font-bold txt-primary">{{ displayPrice(plan) }}</span>
+                <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-2">
+                  <h3 class="text-2xl font-bold txt-primary">
+                    {{ planName(plan) }}
+                  </h3>
+                  <span v-if="isCurrentPlan(plan.id)" class="status-pill status-pill--success">
+                    {{ $t('subscription.currentPlan') }}
+                  </span>
+                  <!-- Recommended only if not current and not lower -->
+                  <span
+                    v-else-if="plan.id === RECOMMENDED_LEVEL && !isLowerPlan(plan.id)"
+                    class="status-pill status-pill--info"
+                  >
+                    {{ $t('subscription.recommended') }}
+                  </span>
+                </div>
+                <!-- Wraps the interval under the price when the card is narrow. -->
+                <div class="flex flex-wrap items-baseline gap-x-1">
+                  <span class="text-3xl @5xl:text-4xl font-bold txt-primary">{{
+                    displayPrice(plan)
+                  }}</span>
                   <span class="txt-secondary"
                     >/{{ $t(`subscription.per${capitalize(plan.interval)}`) }}</span
                   >
