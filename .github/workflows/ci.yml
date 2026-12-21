@@ -20,7 +20,8 @@ permissions:
 #             guards, lint, Semgrep, templates and tooling tests, no
 #             backend/frontend/image/E2E. Never on a push to main or a tag
 #   promote — plain release tag whose main CI already published ci-<sha>-*:
-#             retag those images, do not rebuild or retest the same tree
+#             publish those images under the tag with its version written in,
+#             do not rebuild or retest the same tree
 #
 # Superseded runs on the same PR just burn runner capacity, which is shared
 # across the organization (the plan allows 60 concurrent standard-runner jobs
@@ -2471,11 +2472,14 @@ jobs:
     # The amd64 tar produced by docker-build is the exact image E2E ran
     # against, so publishing that tar — rather than rebuilding — is what makes
     # the released image the tested one. Nothing is built here, which is why
-    # the job needs neither a checkout nor the frontend artifacts.
+    # the job needs neither the source tree nor the frontend artifacts.
     #
     # On a promote tag the tar is already in GHCR as ci-<sha>-amd64 from the
-    # main run; this job only inspects it. `always()` is required so a skipped
-    # docker-build on that path does not skip the inspect.
+    # main run. That image was built before the tag existed, so it carries the
+    # version of the release before it: this job publishes the same layers
+    # with the tag's version (scripts/relabel-image-version.sh) and nothing
+    # else changes. `always()` is required so a skipped docker-build on that
+    # path does not skip this job.
     needs: [change-scope, lint, mobile-tooling, compute-sidecar, watchdog-sidecar, backend, backend-static, frontend-build, frontend-checks, frontend-tests, docker-build, e2e, e2e-visual]
     if: >-
       always() &&
@@ -2528,23 +2532,41 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Only for scripts/relabel-image-version.sh.
+      - name: Checkout the release tooling
+        if: needs.change-scope.outputs.mode == 'promote'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: scripts/relabel-image-version.sh
+          sparse-checkout-cone-mode: false
+          # The script only reads the registry; no token belongs in .git/config.
+          persist-credentials: false
+
       - name: Reuse the already-tested amd64 image
         if: needs.change-scope.outputs.mode == 'promote'
         id: amd64-promote
         env:
           REGISTRY_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          APP_VERSION: ${{ needs.change-scope.outputs.app-version }}
         run: |
           set -euo pipefail
           temporary_tag="${REGISTRY_IMAGE}:ci-${GITHUB_SHA}-amd64"
-          digest="$(
+          tested_digest="$(
             docker buildx imagetools inspect "$temporary_tag" \
               --format '{{ .Manifest.Digest }}'
           )"
-          [ -n "$digest" ] || {
+          [ -n "$tested_digest" ] || {
             echo "::error::${temporary_tag} has no digest"
             exit 1
           }
-          echo "ref=${temporary_tag}@${digest}" >> "$GITHUB_OUTPUT"
+          # Same layers as the tested image, with this tag's version in place
+          # of the one main recorded. The script refuses any other result.
+          release_tag="${temporary_tag}-release"
+          digest="$(
+            scripts/relabel-image-version.sh \
+              "${temporary_tag}@${tested_digest}" linux/amd64 "$APP_VERSION" "$release_tag"
+          )"
+          echo "ref=${release_tag}@${digest}" >> "$GITHUB_OUTPUT"
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
       - name: Download tested amd64 image artifact
@@ -2641,21 +2663,39 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Only for scripts/relabel-image-version.sh.
+      - name: Checkout the release tooling
+        if: needs.change-scope.outputs.mode == 'promote'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: scripts/relabel-image-version.sh
+          sparse-checkout-cone-mode: false
+          # The script only reads the registry; no token belongs in .git/config.
+          persist-credentials: false
+
       - name: Reuse the already-built arm64 image
         if: needs.change-scope.outputs.mode == 'promote'
         id: arm64-promote
         env:
           REGISTRY_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          APP_VERSION: ${{ needs.change-scope.outputs.app-version }}
         run: |
           set -euo pipefail
-          digest="$(
-            docker buildx imagetools inspect "${REGISTRY_IMAGE}:ci-${GITHUB_SHA}-arm64" \
+          temporary_tag="${REGISTRY_IMAGE}:ci-${GITHUB_SHA}-arm64"
+          built_digest="$(
+            docker buildx imagetools inspect "$temporary_tag" \
               --format '{{ .Manifest.Digest }}'
           )"
-          [ -n "$digest" ] || {
-            echo "::error::${REGISTRY_IMAGE}:ci-${GITHUB_SHA}-arm64 has no digest"
+          [ -n "$built_digest" ] || {
+            echo "::error::${temporary_tag} has no digest"
             exit 1
           }
+          # Same layers as the image main built, with this tag's version (see
+          # docker-push-amd64).
+          digest="$(
+            scripts/relabel-image-version.sh \
+              "${temporary_tag}@${built_digest}" linux/arm64 "$APP_VERSION" "${temporary_tag}-release"
+          )"
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
       - name: Checkout
