@@ -78,6 +78,8 @@ final readonly class DagExecutor
      */
     public function execute(TaskPlan $plan, NodeContext $context, ?callable $progressCallback = null): array
     {
+        $context->usePlan($plan);
+
         // A media node another step needs is still a background job. The web
         // request returns while that job runs; ResumeDependentMediaPlan continues
         // the plan on the worker when the file exists. Incognito turns set
@@ -385,6 +387,7 @@ final readonly class DagExecutor
      */
     public function resume(TaskPlan $plan, NodeContext $context, string $nodeId, array $approvedArgs, ?callable $progressCallback = null): array
     {
+        $context->usePlan($plan);
         $node = null;
         foreach ($plan->nodes as $candidate) {
             if ($candidate->id === $nodeId) {

@@ -14,6 +14,7 @@ use App\Service\Multitask\Execution\Runner\DocumentGenerationRunner;
 use App\Service\Multitask\Execution\Runner\FileAnalysisRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
+use App\Service\Multitask\Plan\TaskPlan;
 use App\Tests\Support\StoredFileFixtures;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -91,6 +92,76 @@ final class DocumentGenerationAfterFileAnalysisTest extends TestCase
 
         self::assertCount(1, $seen->getFiles());
         self::assertStringContainsString('Stuttgart, den 15. Januar 2027', $seen->getAllFilesText());
+    }
+
+    /**
+     * The same request planned as analysis, answer, document, folder: the
+     * document step names only the answer, and the contract came back beside
+     * the summary.
+     */
+    public function testAnAnswerStepBetweenAnalysisAndDocumentKeepsTheUploadAway(): void
+    {
+        $seen = $this->afterStep('chat', ['n1'], self::SUMMARY, []);
+
+        self::assertStringContainsString(self::SUMMARY, $seen->getText());
+        self::assertCount(0, $seen->getFiles());
+        self::assertStringNotContainsString('Stuttgart, den 15. Januar 2027', $seen->getAllFilesText().$seen->getText());
+    }
+
+    public function testAnAnalysisTheDocumentDoesNotBuildOnLeavesTheUpload(): void
+    {
+        $seen = $this->afterStep('chat', [], self::SUMMARY, []);
+
+        self::assertCount(1, $seen->getFiles());
+    }
+
+    /**
+     * A search between analysis and document hands on search results, not
+     * the analysis: the upload is still the only source of the contract.
+     */
+    public function testAStepThatDoesNotPassTheAnalysisOnLeavesTheUpload(): void
+    {
+        $seen = $this->afterStep('web_search', ['n1'], 'Ergebnisse der Websuche zu Wartungsverträgen.', []);
+
+        self::assertCount(1, $seen->getFiles());
+        self::assertStringContainsString('Stuttgart, den 15. Januar 2027', $seen->getAllFilesText());
+    }
+
+    /**
+     * n1 file analysis, n2 the given step, n3 document that names only n2.
+     *
+     * @param list<string>                $middleDependsOn
+     * @param list<array<string, string>> $middleFiles
+     */
+    private function afterStep(string $middle, array $middleDependsOn, string $middleText, array $middleFiles): Message
+    {
+        $seen = null;
+        $handler = $this->createStub(ChatHandler::class);
+        $handler->method('handle')->willReturnCallback(function (Message $message) use (&$seen): array {
+            $seen = $message;
+
+            return ['metadata' => ['generated_file' => ['path' => '02/Kurzfassung.docx', 'filename' => 'Kurzfassung.docx']]];
+        });
+        $uploads = [$this->contract()];
+        $context = new NodeContext($this->owner(self::REQUEST, $uploads), [], self::OWNER, ['language' => 'de']);
+        $context->usePlan(TaskPlan::fromArray([
+            'version' => 1, 'language' => 'de', 'reply_node' => 'n3',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'file_analysis', 'inputs' => ['files' => '$message.files']],
+                ['id' => 'n2', 'capability' => $middle, 'depends_on' => $middleDependsOn, 'inputs' => ['prompt' => 'Fasse zusammen.', 'query' => 'Wartungsvertrag']],
+                ['id' => 'n3', 'capability' => 'document_generation', 'depends_on' => ['n2'], 'inputs' => ['prompt' => 'Erstelle ein Word-Dokument mit der Zusammenfassung.']],
+            ],
+        ]));
+        $context->setResult('n1', NodeResult::ok(self::CONTRACT, [], [FileAnalysisRunner::META_READ_UPLOADS => true]));
+        $context->setResult('n2', NodeResult::ok($middleText, $middleFiles));
+        $runner = new DocumentGenerationRunner($handler, new NullLogger(), $this->createStub(UnreadSourceGuard::class), $this->inputFileText($uploads, []));
+
+        $result = $runner->run(new TaskNode('n3', Capability::DocumentGeneration, ['n2'], ['prompt' => 'Erstelle ein Word-Dokument mit der Zusammenfassung.']), $context);
+
+        self::assertTrue($result->isSuccessful());
+        self::assertInstanceOf(Message::class, $seen);
+
+        return $seen;
     }
 
     /** @var array<string, mixed> the options the document handler got */
