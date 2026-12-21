@@ -53,8 +53,8 @@ interface BootContext {
   incognito: ReturnType<typeof useIncognitoStore>
 }
 
-function subscribeRealtime(ctx: BootContext): void {
-  const { auth } = ctx
+/** The realtime channels a chat needs: finished renders, approvals. */
+export function subscribeChatRealtime(auth: ReturnType<typeof useAuthStore>): void {
   // Push resolves a finished render at once; the banner poll stays the fallback.
   const mediaJobs = useMediaJobsStore()
   void mediaJobs.subscribe(auth.user?.id)
@@ -102,7 +102,7 @@ async function startAsGuest(ctx: BootContext): Promise<void> {
  * Memories and feedbacks load in the background: the Memories button waits
  * for them, and the feedbacks draw the message badges.
  */
-function loadBadgesInBackground(): void {
+export function loadBadgesInBackground(): void {
   useMemoriesStore()
     .fetchMemories()
     .catch((err) => console.warn('⚠️ Failed to load memories in background:', err))
@@ -211,7 +211,7 @@ export function useChatBoot(options: ChatBootOptions) {
   }
 
   async function start(): Promise<void> {
-    subscribeRealtime(ctx)
+    subscribeChatRealtime(ctx.auth)
     if (ctx.auth.isAuthenticated) await startSignedIn(ctx)
     else await startAsGuest(ctx)
   }

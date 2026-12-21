@@ -1500,7 +1500,19 @@
     "tabs": {
       "chats": "Chats",
       "files": "Dateien",
-      "ai": "KI"
+      "ai": "KI",
+      "chat": "Chat"
+    },
+    "panes": {
+      "chat": "Projekt-Chat",
+      "tabs": "Projekt",
+      "divider": "Breite des Chats",
+      "chatsOf": "Chats in diesem Projekt",
+      "chatFailed": "Der Chat konnte nicht geladen werden. Lade die Seite neu, um es noch einmal zu versuchen.",
+      "hideTabs": "Projekt ausblenden",
+      "showTabs": "Projekt einblenden",
+      "hideChat": "Chat ausblenden",
+      "showChat": "Chat einblenden"
     },
     "files": {
       "search": "In den Dateien suchen …",

@@ -7,7 +7,11 @@ everything below it; inside it, "Update 2026-12-18" wins, then "Update
 finished (#3924) and PJ31 parts 1 and 2 were written; they are merged
 (#3939, #3940). On 2026-12-21 PJ31 part 3 was merged (#3958) and part 4
 was merged (#3960), with the prompt cache of project turns (#3972) and
-the side calls on the chat model (#3982). Open after it: G20 is not met,
+the side calls on the chat model (#3982). PJ32 is four pull requests
+(owner, 2026-12-21); part 1, the two panes behind the board switch, is
+written (`STATUS.md`, last entry): the page opens the chat written in
+last, the layout is kept in the browser, there is no main chat column.
+Next: PJ32 part 2 (tabs Tasks and Calendar). Open after PJ31: G20 is not met,
 G14 is not measured on the chat model. A title turned down comes back on
 the person's plain word and is known in other words too (#3986; not
 measured on the corpus, `STATUS.md`, last entry).**
@@ -108,8 +112,9 @@ this file where they differ.
   from its window events and its start.
 - **It shows the chats store's active chat** (`chats.activeChatId`), not a
   chat passed in. Two areas on one screen would show the same chat. The
-  project page selects its main chat (§0 #93) through the store, or PJ32
-  adds a `chatId` prop first: decide this at the start of PJ32.
+  project page selects its chat through the store
+  (`useProjectChatBoot.ts`, PJ32 part 1): the chat written in last, or
+  the one the address names (`?chat=`).
 - Its start (`useChatBoot`) and the URL links stay in `ChatView.vue`. A
   project page needs its own start: load the project's chats, pick the
   main chat, then `resumeRun`.
@@ -170,6 +175,8 @@ this file where they differ.
    - `project_plan` is built in PJ33, not here.
 2. **PJ32**: the project page with `ChatArea.vue` beside the board
    (`mockups/project-page.html`, R2 tabs of `06_release_plan.md` §4).
+   Part 1 (two panes) is written; parts 2–4 follow: Tasks and Calendar
+   as lists, the quick-add line, the Overview with `GET /board`.
 3. Then PJ33, PJ22, PJ42, PJ43, PJ34, and PJ55 turns the board flag on.
 4. **Small fix, not done yet:** in incognito the files bar still shows the
    previous chat's files (`composables/useConversationFiles.ts` does not

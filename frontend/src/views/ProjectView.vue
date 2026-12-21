@@ -1,6 +1,13 @@
 <template>
   <MainLayout>
+    <ProjectWorkspace
+      v-if="project && board.on"
+      :project="project"
+      :files="files"
+      @dropped="takeDrop"
+    />
     <div
+      v-else
       class="relative flex h-full flex-col overflow-y-auto bg-chat px-3 py-4 sm:p-4 md:p-8 scroll-thin"
       data-testid="page-project"
       v-on="drop.handlers"
@@ -30,55 +37,7 @@
         </p>
 
         <template v-else-if="project">
-          <header class="mb-6 flex items-center justify-between gap-3">
-            <!-- Title and field share one box (height, padding, border, size), so the text does not move when renaming. -->
-            <div class="-ml-3 min-w-0 flex-1">
-              <input
-                v-if="renaming"
-                ref="nameInput"
-                v-model="nameDraft"
-                type="text"
-                maxlength="120"
-                class="h-11 w-full px-3 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-2xl font-semibold focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
-                :aria-label="$t('projects.nameLabel')"
-                data-testid="input-project-name"
-                @keydown.enter.prevent="saveName"
-                @keydown.esc="renaming = false"
-                @blur="saveName"
-              />
-              <h1
-                v-else
-                class="h-11 truncate border border-transparent px-3 text-2xl font-semibold leading-[2.625rem] txt-primary"
-                :title="$t('projects.rename')"
-                data-testid="text-project-name"
-                @dblclick="startRename"
-              >
-                {{ project.name }}
-              </h1>
-            </div>
-            <div class="flex flex-shrink-0 items-center gap-1">
-              <button
-                type="button"
-                class="icon-ghost inline-flex h-9 w-9 items-center justify-center rounded-lg"
-                :aria-label="$t('projects.rename')"
-                :title="$t('projects.rename')"
-                data-testid="btn-project-rename"
-                @click="startRename"
-              >
-                <PencilSquareIcon class="h-5 w-5" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                class="icon-ghost inline-flex h-9 w-9 items-center justify-center rounded-lg"
-                :aria-label="$t('projects.delete')"
-                :title="$t('projects.delete')"
-                data-testid="btn-project-delete"
-                @click="deleteProject"
-              >
-                <TrashIcon class="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
-          </header>
+          <ProjectHeader :project="project" />
 
           <TabNav v-model="tab" :tabs="tabs" :aria-label="project.name" testid="tabs-project" />
 
@@ -97,25 +56,26 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { openingProjectTab, type ProjectTabId } from '@/utils/projectLinks'
-import { PencilSquareIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import MainLayout from '@/components/MainLayout.vue'
 import TabNav, { type TabNavItem } from '@/components/TabNav.vue'
 import ProjectChatsTab from '@/components/projects/ProjectChatsTab.vue'
 import ProjectDropOverlay from '@/components/projects/ProjectDropOverlay.vue'
 import ProjectFilesTab from '@/components/projects/ProjectFilesTab.vue'
+import ProjectHeader from '@/components/projects/ProjectHeader.vue'
 import ProjectInstructionsTab from '@/components/projects/ProjectInstructionsTab.vue'
+import ProjectWorkspace from '@/components/projects/ProjectWorkspace.vue'
 import { useProjectsStore } from '@/stores/projects'
+import { useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { projectsApi } from '@/services/api/projectsApi'
 import { ApiError } from '@/services/api/httpClient'
 import { featureNotConfigured } from '@/services/api/featureNotConfigured'
-import { useProjectActions } from '@/composables/useProjectActions'
 import { useNotification } from '@/composables/useNotification'
-import { usePageDrop } from '@/composables/usePageDrop'
+import { usePageDrop, type PageDrop } from '@/composables/usePageDrop'
 import { useProjectFiles } from '@/composables/useProjectFiles'
 
 type TabId = ProjectTabId
@@ -124,15 +84,13 @@ const { t } = useI18n()
 const route = useRoute()
 const store = useProjectsStore()
 const chats = useProjectChatsStore()
-const actions = useProjectActions()
-const { error: showError, warning: showWarning } = useNotification()
+/** With the board on, the page is the chat beside the project's tabs. */
+const board = useProjectBoardSwitch()
+const { warning: showWarning } = useNotification()
 
 const tab = ref<TabId>('chats')
 const notFound = ref(false)
 const loadFailed = ref(false)
-const renaming = ref(false)
-const nameDraft = ref('')
-const nameInput = ref<HTMLInputElement | null>(null)
 
 const projectId = computed(() => String(route.params.id ?? ''))
 const project = computed(() => store.projectById(projectId.value))
@@ -154,13 +112,18 @@ const tabs = computed<TabNavItem[]>(() => [
   { id: 'ai', label: t('projects.tabs.ai'), testid: 'tab-project-ai' },
 ])
 
+/** What was dropped becomes files of the project; a folder or an empty drop is said. */
+function takeDrop(dropped: PageDrop): void {
+  if (dropped.folders > 0) showWarning(t('projects.files.dropFolder'))
+  else if (dropped.files.length === 0) files.dropWithoutFile.value = true
+  void files.upload(dropped.files)
+}
+
 /** Whatever is dropped anywhere on the page goes to the project's files. */
 const drop = usePageDrop(
   (dropped) => {
     tab.value = 'files'
-    if (dropped.folders > 0) showWarning(t('projects.files.dropFolder'))
-    else if (dropped.files.length === 0) files.dropWithoutFile.value = true
-    void files.upload(dropped.files)
+    takeDrop(dropped)
   },
   () => project.value !== undefined
 )
@@ -191,28 +154,4 @@ async function load(): Promise<void> {
 }
 
 watch(projectId, () => void load(), { immediate: true })
-
-async function startRename(): Promise<void> {
-  nameDraft.value = project.value?.name ?? ''
-  renaming.value = true
-  await nextTick()
-  nameInput.value?.focus()
-  nameInput.value?.select()
-}
-
-async function saveName(): Promise<void> {
-  if (!renaming.value) return
-  renaming.value = false
-  const name = nameDraft.value.trim()
-  if (!project.value || name === '' || name === project.value.name) return
-  try {
-    await store.update(project.value.id, { name })
-  } catch {
-    showError(t('projects.renameFailed'))
-  }
-}
-
-function deleteProject(): Promise<void> {
-  return project.value ? actions.deleteProject(project.value) : Promise.resolve()
-}
 </script>
