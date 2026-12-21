@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
+use App\Service\Http\AddressBucket;
 use App\Service\Http\ClientAddress;
 use App\Service\Message\ContentModerationService;
 use App\Service\Moderation\ContentNotReportableException;
@@ -70,7 +71,7 @@ final class SharedChatReportController extends AbstractController
     {
         $limiter = $user instanceof User
             ? $this->contentReportLimiter->create('user:'.$user->getId())
-            : $this->contentReportAnonLimiter->create('ip:'.(ClientAddress::resolve($request) ?? 'unknown'));
+            : $this->contentReportAnonLimiter->create('ip:'.AddressBucket::of(ClientAddress::resolve($request)));
         if (!$limiter->consume()->isAccepted()) {
             return $this->json(['error' => 'Too many reports. Please try again later.'], Response::HTTP_TOO_MANY_REQUESTS);
         }

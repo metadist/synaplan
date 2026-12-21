@@ -181,6 +181,10 @@ parameters:
     # "Forgot password" mails: per client IP and per address, per hour.
     env(PASSWORD_RESET_IP_LIMIT): '10'
     env(PASSWORD_RESET_ADDRESS_LIMIT): '3'
+    # Wrong passwords on the sign-in form: per connection and per account
+    # address, per 15 minutes.
+    env(LOGIN_IP_LIMIT): '20'
+    env(LOGIN_ADDRESS_LIMIT): '10'
     # Invitation codes without a password: per client IP and per address, per hour.
     env(CODE_SIGNUP_IP_LIMIT): '10'
     env(CODE_SIGNUP_ADDRESS_LIMIT): '5'
