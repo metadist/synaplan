@@ -81,7 +81,7 @@
         "src/Controller/WidgetController.php::WidgetController::create": 60,
         "src/Controller/WidgetController.php::WidgetController::setupChat": 58,
         "src/Controller/WidgetController.php::WidgetController::testApi": 89,
-        "src/Controller/WidgetController.php::WidgetController::update": 59,
+        "src/Controller/WidgetController.php::WidgetController::update": 53,
         "src/Controller/WidgetController.php::WidgetController::uploadIcon": 78,
         "src/Controller/WidgetExportController.php::WidgetExportController::export": 88,
         "src/Controller/WidgetLegacyController.php::WidgetLegacyController::legacyWidget": 167,
