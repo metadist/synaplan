@@ -99,6 +99,8 @@ final class OidcPartnerEnvironmentTest extends TestCase
         yield 'an http issuer' => [['issuer' => 'http://login.acme.example/realms/main'] + $acme, 'issuer must be an https URL'];
         yield 'an issuer with a query' => [['issuer' => 'https://login.acme.example/realms/main?x=1'] + $acme, 'issuer must be'];
         yield 'an issuer with a user' => [['issuer' => 'https://user@login.acme.example/realms/main'] + $acme, 'issuer must be'];
+        yield 'a discovery address as issuer' => [['issuer' => 'https://login.acme.example/realms/main/.well-known/openid-configuration'] + $acme, 'issuer must be the issuer itself, without /.well-known/openid-configuration'];
+        yield 'a discovery address with a slash' => [['issuer' => 'https://login.acme.example/realms/main/.well-known/openid-configuration/'] + $acme, 'issuer must be the issuer itself'];
         yield 'no client' => [['clientId' => ''] + $acme, 'clientId is required'];
         yield 'another secret variable' => [['secretEnv' => 'OIDC_CLIENT_SECRET'] + $acme, 'secretEnv must be OIDC_PARTNER_ACME_CLIENT_SECRET'];
         yield 'a flag as text' => [['enabled' => 'true'] + $acme, 'enabled must be true or false'];

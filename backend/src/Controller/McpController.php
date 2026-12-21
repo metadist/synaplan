@@ -11,6 +11,7 @@ use App\Mcp\McpAnonymousAccess;
 use App\Mcp\McpHubTools;
 use App\Mcp\McpServerFactory;
 use App\Repository\DesktopDeviceRepository;
+use App\Service\Auth\Provider\OidcClient;
 use App\Service\Http\ClientAddress;
 use GuzzleHttp\Psr7\ServerRequest;
 use Mcp\Server\Server;
@@ -290,16 +291,8 @@ class McpController extends AbstractController
 
     private function oidcIssuer(): ?string
     {
-        $url = trim($this->oidcDiscoveryUrl);
-        if ('' === $url) {
-            return null;
-        }
+        $issuer = OidcClient::issuerBase($this->oidcDiscoveryUrl);
 
-        $suffix = '/.well-known/openid-configuration';
-        if (str_ends_with($url, $suffix)) {
-            $url = substr($url, 0, -\strlen($suffix));
-        }
-
-        return rtrim($url, '/');
+        return '' === $issuer ? null : $issuer;
     }
 }

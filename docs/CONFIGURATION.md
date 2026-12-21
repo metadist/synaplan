@@ -137,11 +137,16 @@ SETUP_WIZARD_ENABLED=false
 REGISTRATION_ENABLED=false
 GUEST_CHAT_ENABLED=false
 
-OIDC_DISCOVERY_URL=https://idp.example.com/realms/main/.well-known/openid-configuration
+OIDC_DISCOVERY_URL=https://idp.example.com/realms/main
 OIDC_CLIENT_ID=synaplan
 OIDC_CLIENT_SECRET=…
 OIDC_AUTO_REDIRECT=true
 ```
+
+`OIDC_DISCOVERY_URL` is the issuer's address. Synaplan reads the discovery
+document at `<issuer>/.well-known/openid-configuration`. The full discovery
+address works as well: Synaplan removes the `/.well-known/openid-configuration`
+part instead of adding it a second time.
 
 The database then stays empty until the first person signs in, and that is a
 normal steady state rather than a pending setup: the API serves requests as
