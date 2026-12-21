@@ -98,6 +98,7 @@ use App\Service\File\TextChunker;
 use App\Service\File\ThumbnailService;
 use App\Service\File\UserUploadPathBuilder;
 use App\Service\File\VectorizationService;
+use App\Service\Http\LimitWindow;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\Iam\Policy\ModelAllowListGuard;
 use App\Service\Infrastructure\CircuitBreaker;
@@ -138,6 +139,7 @@ use App\Service\Vision\VisionModelResolver;
 use App\Service\Widget\Turn\StoredVisitorMessage;
 use App\Service\Widget\Turn\WidgetAnswerStore;
 use App\Service\Widget\Turn\WidgetTurnGate;
+use App\Service\Widget\WidgetConnectionLimit;
 use App\Service\Widget\WidgetDomainGuard;
 use App\Service\Widget\WidgetRealtimeBroadcaster;
 use App\Service\Widget\WidgetService;
@@ -166,6 +168,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
  * Isolated, offline execution harness for {@see \App\Tests\Characterization\AiPathCharacterizationTest}.
@@ -499,7 +502,7 @@ final class AiPathHarness
         $sessions->method('getOrCreateSession')->willReturn($session);
         $sessions->method('checkSessionLimit')->willReturn(['allowed' => true, 'remaining' => 10, 'retry_after' => 0, 'reason' => null]);
 
-        $turnGate = new WidgetTurnGate($widgetService, $this->createStub(WidgetDomainGuard::class), $sessionResolver, $sessions, $em, new WidgetVisitorIdentity('characterization', $em, new NullLogger()));
+        $turnGate = new WidgetTurnGate($widgetService, $this->createStub(WidgetDomainGuard::class), $sessionResolver, $sessions, $em, new WidgetVisitorIdentity('characterization', $em, new NullLogger()), new WidgetConnectionLimit(new LimitWindow($this->createStub(RateLimiterFactoryInterface::class), 0), new NullLogger()));
         $widgetTurn = $turnGate->admit('wdg_char_1', Request::create(
             '/api/v1/widget/wdg_char_1/message',
             'POST',

@@ -92,6 +92,12 @@ final class ModuleOwnershipTest extends TestCase
             // First-run setup is core: the token a deployment supplies for the wizard.
             'SETUP_TOKEN',
             'GUEST_MAX_SESSIONS_PER_IP',
+            // The public chats: the trial budget per connection, the ceiling
+            // for the installation, and the windows per connection.
+            'GUEST_IP_MESSAGE_LIMIT',
+            'GUEST_MESSAGE_GLOBAL_LIMIT',
+            'WIDGET_MESSAGE_IP_LIMIT',
+            'VERIFICATION_RESEND_IP_LIMIT',
             'DEFAULT_USER_PLUGINS',
             'MCP_ALLOWED_HOSTS',
             // Operator inbox and sender for incident mail (SignupAnomalyAlert);

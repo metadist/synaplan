@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Entity\Widget;
 use App\Entity\WidgetSession;
 use App\Service\Widget\InvalidWidgetSessionId;
+use App\Service\Widget\WidgetConnectionLimit;
 use App\Service\Widget\WidgetDomainGuard;
 use App\Service\Widget\WidgetRequestRefused;
 use App\Service\Widget\WidgetService;
@@ -21,10 +22,15 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * First stage of a widget turn: admits the visitor's message or refuses it
  * with the answer the widget shows. In order: the body, the widget and its
- * owner's limits, the embedding domain, the visitor's session, the session's
- * message limit (not for the owner's internal session) and the owner. The
- * session's first message records the visitor's country. The visitor's id
- * is kept only when the embedding site signed it.
+ * owner's limits, the embedding domain, the connection's window, the
+ * visitor's session, the session's message limit (not for the owner's
+ * internal session) and the owner. The session's first message records the
+ * visitor's country. The visitor's id is kept only when the embedding site
+ * signed it.
+ *
+ * The connection's window ({@see WidgetConnectionLimit}) comes before the
+ * session: the caller chooses the session id, so without it a script gets a
+ * fresh session, and a fresh session limit, for every message.
  */
 final readonly class WidgetTurnGate
 {
@@ -35,6 +41,7 @@ final readonly class WidgetTurnGate
         private WidgetSessionService $sessions,
         private EntityManagerInterface $em,
         private WidgetVisitorIdentity $visitorIdentity,
+        private WidgetConnectionLimit $connections,
     ) {
     }
 
@@ -63,6 +70,10 @@ final readonly class WidgetTurnGate
 
         $config = $widget->getConfig();
         $this->domains->check($config, $request, $widget->getOwnerId());
+        $refusal = $this->connections->refusal($widgetId, $request);
+        if (null !== $refusal) {
+            throw WidgetRequestRefused::json($refusal, Response::HTTP_TOO_MANY_REQUESTS);
+        }
 
         try {
             $session = $this->sessionResolver->resolve($request, $widget, (string) $data['sessionId']);

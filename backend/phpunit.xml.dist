@@ -78,6 +78,10 @@
         <env name="SIGNUP_GLOBAL_LIMIT" value="100000" force="true" />
         <env name="CHECKOUT_IP_LIMIT" value="100000" force="true" />
         <env name="PAID_SIGNUP_ALERT_LIMIT" value="100000" force="true" />
+        <!-- The public chat windows wide open too: the suites send every message from one address. -->
+        <env name="GUEST_MESSAGE_GLOBAL_LIMIT" value="100000" force="true" />
+        <env name="WIDGET_MESSAGE_IP_LIMIT" value="100000" force="true" />
+        <env name="VERIFICATION_RESEND_IP_LIMIT" value="100000" force="true" />
         <!-- Wrong-password windows wide open: the suites fail many sign-ins from one address. LoginThrottleTest builds its own limiters. -->
         <env name="LOGIN_IP_LIMIT" value="100000" force="true" />
         <env name="LOGIN_ADDRESS_LIMIT" value="100000" force="true" />

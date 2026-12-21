@@ -469,6 +469,7 @@ and Apple callbacks — goes through the same protection. Only *new* accounts ar
 | "Forgot password" requests per address per hour | `PASSWORD_RESET_ADDRESS_LIMIT` | 3 |
 | Wrong passwords per connection per 15 minutes | `LOGIN_IP_LIMIT` | 20 |
 | Wrong passwords per account address per 15 minutes | `LOGIN_ADDRESS_LIMIT` | 10 |
+| "Send the verification email again" per connection per hour | `VERIFICATION_RESEND_IP_LIMIT` | 20 (0 = off) |
 | **Pause sign-up** | Admin → System configuration → Sign-in & registration (or `SIGNUP_PAUSED=true`) | off |
 | Human check (sign-up, sign-in, "forgot password") | `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (Cloudflare Turnstile), else `RECAPTCHA_*` | none |
 | Alert inbox | `APP_ADMIN_EMAIL` (fallback `APP_SENDER_EMAIL`) | — |
@@ -481,6 +482,49 @@ Cloudflare edge in `SYMFONY_TRUSTED_PROXIES` handed the request to the
 application. A local proxy that forwards the header, or a Cloudflare range not
 listed in `SYMFONY_TRUSTED_PROXIES`, does not, so a visitor cannot pick a fresh
 allowance by sending it.
+
+### Public chats: guest trial and widgets
+
+Two chats answer people who have no account: the guest trial on the sign-in
+page and the chat widgets customers embed in their sites. Every answer costs
+model usage, so each has a limit a script cannot step around by starting
+again.
+
+| Control | Where | Default |
+| ------- | ----- | ------- |
+| Guest trial messages per connection in 24 hours | `GUEST_IP_MESSAGE_LIMIT` | 5 |
+| Guest trial messages for the installation per hour | `GUEST_MESSAGE_GLOBAL_LIMIT` | 1000 |
+| Guest sessions open at once per connection | `GUEST_MAX_SESSIONS_PER_IP` | 5 |
+| Widget messages per connection per minute | `WIDGET_MESSAGE_IP_LIMIT` | 120 |
+
+`0` switches a message limit off. A connection is an IPv4 address or the /64
+of an IPv6 address.
+
+**Guest trial.** A trial is five messages. The budget per connection counts
+over every session of that connection, so a new private window is not a new
+trial. Visitors behind one shared address (an office, a school, a mobile
+carrier) share that budget: when a campaign sends many such visitors, raise
+`GUEST_IP_MESSAGE_LIMIT`. The installation limit is the ceiling on what a
+flood from many addresses can cost. While it is full, every guest sees the end
+of the trial and the way to an account, nobody sees an error, and every
+refused turn is one warning in the log, `Guest message refused:
+installation-wide limit reached`, with the setting's name. The window slides,
+so the trial comes back by itself. A turn that is refused costs its session
+nothing.
+
+**Widgets.** A widget session has its own limits (messages per minute and in
+total, set on the widget). The caller chooses the session id, so those limits
+alone do not stop a script that takes a fresh session for every message. The
+window per connection does, over all widgets and sessions, on both routes a
+visitor's message can arrive by (the widget's own and the chat stream called
+with the widget headers). It is sized for
+many visitors behind one address, not for one person: at the default a
+connection may send two messages a second for a whole minute. A full window
+answers 429 with `reason: connection_limit_exceeded` and `retryAfter`, the
+same shape as the session's own limit, and the log says `Widget message
+refused: per-connection limit reached`.
+
+Both need the real client address, as the sign-up limits do (see above).
 
 ### Wrong passwords on the sign-in form
 

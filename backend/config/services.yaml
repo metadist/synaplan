@@ -185,6 +185,14 @@ parameters:
     # address, per 15 minutes.
     env(LOGIN_IP_LIMIT): '20'
     env(LOGIN_ADDRESS_LIMIT): '10'
+    # The public chats. Guest trial messages per connection in 24 hours and
+    # for the whole installation per hour; visitor messages to embedded
+    # widgets per connection per minute; "send the verification email again"
+    # per connection per hour. 0 switches one off.
+    env(GUEST_IP_MESSAGE_LIMIT): '5'
+    env(GUEST_MESSAGE_GLOBAL_LIMIT): '1000'
+    env(WIDGET_MESSAGE_IP_LIMIT): '120'
+    env(VERIFICATION_RESEND_IP_LIMIT): '20'
     # Invitation codes without a password: per client IP and per address, per hour.
     env(CODE_SIGNUP_IP_LIMIT): '10'
     env(CODE_SIGNUP_ADDRESS_LIMIT): '5'
@@ -1399,6 +1407,27 @@ services:
     App\Service\Chat\GuestSessionService:
         arguments:
             $maxSessionsPerIp: '%env(int:GUEST_MAX_SESSIONS_PER_IP)%'
+            $maxMessagesPerIp: '%env(int:GUEST_IP_MESSAGE_LIMIT)%'
+
+    # The windows of the public chats (config/packages/rate_limiter.yaml),
+    # each with the setting that sizes it. 0 switches a window off.
+    app.limit_window.guest_messages:
+        class: App\Service\Http\LimitWindow
+        arguments:
+            $limiter: '@limiter.guest_message_global'
+            $limit: '%env(int:GUEST_MESSAGE_GLOBAL_LIMIT)%'
+
+    app.limit_window.widget_messages:
+        class: App\Service\Http\LimitWindow
+        arguments:
+            $limiter: '@limiter.widget_message_ip'
+            $limit: '%env(int:WIDGET_MESSAGE_IP_LIMIT)%'
+
+    app.limit_window.verification_resend:
+        class: App\Service\Http\LimitWindow
+        arguments:
+            $limiter: '@limiter.verification_resend_ip'
+            $limit: '%env(int:VERIFICATION_RESEND_IP_LIMIT)%'
 
     # File Processing Services
     App\Service\File\TikaClient:

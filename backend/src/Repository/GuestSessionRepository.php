@@ -100,6 +100,19 @@ class GuestSessionRepository extends ServiceEntityRepository
         return 1 === $statement->executeStatement();
     }
 
+    /**
+     * Gives back a message {@see spendMessage()} counted, for a turn that was
+     * refused after it. One statement, so no count of another turn is lost.
+     */
+    public function returnMessage(int $id): void
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'UPDATE BGUEST_SESSIONS SET BMESSAGECOUNT = BMESSAGECOUNT - 1 WHERE BID = :id AND BMESSAGECOUNT > 0'
+        );
+        $statement->bindValue('id', $id, ParameterType::INTEGER);
+        $statement->executeStatement();
+    }
+
     public function deleteExpiredSessions(): int
     {
         return $this->createQueryBuilder('gs')
