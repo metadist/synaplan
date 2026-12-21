@@ -41,6 +41,7 @@ use App\Service\Project\ProjectOverviewBlock;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\PromptService;
 use App\Service\Prompt\TimeContextBuilder;
+use App\Service\Prompt\TurnContextBlock;
 use App\Service\RAG\VectorSearchService;
 use App\Service\RateLimitService;
 use App\Service\VectorSearch\QdrantClientInterface;
@@ -143,9 +144,48 @@ final class ProjectChatKeepsToTheProjectTest extends TestCase
         self::assertCount(2, $this->modelRequests);
         foreach ($this->modelRequests as $request) {
             $system = $this->systemPrompt($request);
-            self::assertSame(1, substr_count($system, $overview));
+            self::assertStringNotContainsString(ProjectOverviewBlock::OPEN."\n", $system, 'what the project holds changes between turns and stays out of the cached prefix');
+            self::assertSame(1, substr_count($system, ChatPromptBlocks::projectContextNote()));
             self::assertStringNotContainsString('Instructions from the owner', $system);
+            self::assertSame(1, substr_count($this->turnContext($request), trim($overview)), 'the model is told what the project is, with the message it answers');
         }
+    }
+
+    /**
+     * G20: the answer call of a project turn reads the conversation from
+     * the provider's cache only while the system prompt stays the same.
+     * The overview changes after nearly every turn (a chat title, the notes,
+     * an item on the board), so it must not be part of that prompt.
+     */
+    public function testTheSystemPromptOfAProjectChatIsTheSameWhenTheProjectChanged(): void
+    {
+        $handler = $this->handler(ProjectWallStub::closed());
+        $this->expectNoReadOfThePersonsOwnStores();
+        $before = ProjectOverviewBlock::render('Kitchen', null, 3, [], ['offer.pdf'], ['Which hob?']);
+        $after = ProjectOverviewBlock::render('Kitchen', null, 4, [], ['plan.jpg'], ['Which hob?', 'The worktop']);
+
+        foreach ([$before, $after] as $i => $overview) {
+            $handler->handleStream($this->prompt($i + 1, ''), [], ['topic' => 'CHAT', 'language' => 'en'], static function (): void {
+            }, null, ['project_name' => 'Kitchen', 'project_instructions' => 'Answer in metric units.', 'project_overview' => $overview]);
+        }
+
+        self::assertSame($this->systemPrompt($this->modelRequests[0]), $this->systemPrompt($this->modelRequests[1]));
+        self::assertStringContainsString('Files: 3', $this->turnContext($this->modelRequests[0]));
+        self::assertStringContainsString('Files: 4', $this->turnContext($this->modelRequests[1]));
+    }
+
+    public function testTheProjectBlocksStandBeforeEverythingLookedUp(): void
+    {
+        $overview = ProjectOverviewBlock::render('Kitchen', null, 3, [], [], []);
+        $handler = $this->handler(ProjectWallStub::closed());
+        $this->expectNoReadOfThePersonsOwnStores();
+
+        $handler->handle($this->prompt(1, ''), [], ['topic' => 'CHAT', 'language' => 'en'], null, ['project_name' => 'Kitchen', 'project_instructions' => null, 'project_overview' => $overview]);
+
+        $context = $this->turnContext($this->modelRequests[0]);
+        $sections = explode("\n\n", $context);
+        self::assertStringStartsWith(TurnContextBlock::OPEN, $context);
+        self::assertStringContainsString(ProjectOverviewBlock::OPEN, implode("\n\n", \array_slice($sections, 0, 4)), 'a source further down cannot pass for the project block');
     }
 
     public function testAProjectTurnWithInstructionsCarriesBothBlocks(): void
@@ -163,7 +203,8 @@ final class ProjectChatKeepsToTheProjectTest extends TestCase
         ]);
 
         $system = $this->systemPrompt($this->modelRequests[0]);
-        self::assertStringContainsString($instructions.$overview, $system, 'the instructions come first: they change less often');
+        self::assertStringContainsString($instructions.ChatPromptBlocks::projectContextNote(), $system, 'the instructions and the note stay in the system prompt: they change seldom');
+        self::assertStringContainsString(trim($overview), $this->turnContext($this->modelRequests[0]));
     }
 
     public function testAPlainChatCarriesNoProjectBlock(): void
@@ -186,6 +227,21 @@ final class ProjectChatKeepsToTheProjectTest extends TestCase
         $this->memories->expects(self::never())->method('searchRelevantMemories');
         $this->qdrant->expects(self::never())->method('searchDigests');
         $this->tail->expects(self::never())->method('findRecentOtherChatTail');
+    }
+
+    /**
+     * @param array<int, mixed> $request
+     */
+    private function turnContext(array $request): string
+    {
+        $last = $request[array_key_last($request)] ?? null;
+        $content = is_array($last) && 'user' === ($last['role'] ?? null) ? ($last['content'] ?? '') : '';
+        if (is_array($content)) {
+            $content = implode('', array_map(static fn (mixed $part): string => is_array($part) && is_string($part['text'] ?? null) ? $part['text'] : '', $content));
+        }
+        $close = is_string($content) ? strpos($content, TurnContextBlock::CLOSE) : false;
+
+        return false === $close ? '' : substr((string) $content, 0, $close);
     }
 
     /**
