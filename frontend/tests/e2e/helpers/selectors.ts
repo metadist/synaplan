@@ -660,6 +660,10 @@ export const selectors = {
     pageFrame: '[data-testid="artifact-frame"]',
     pageClose: '[data-testid="btn-artifact-close"]',
     newChat: '[data-testid="btn-project-new-chat"]',
+    /** The chat beside the project's tabs (board on) */
+    chatPane: '[data-testid="section-project-chat"]',
+    chatSwitch: '[data-testid="btn-project-chat-switch"]',
+    chatSwitchNew: '[data-testid="btn-project-chat-new"]',
     delete: '[data-testid="btn-project-delete"]',
     /** Composer: the project picker, its options and the link to the project page */
     chatPicker: '[data-testid="btn-chat-project"]',
