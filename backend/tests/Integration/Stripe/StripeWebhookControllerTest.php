@@ -384,6 +384,40 @@ class StripeWebhookControllerTest extends WebTestCase
     }
 
     /**
+     * "Cancel plan" in the customer portal, as Stripe reports it for a
+     * subscription in flexible billing mode: `cancel_at` carries the end
+     * and `cancel_at_period_end` stays false. SubscriptionView shows the
+     * end instead of the next billing date only when the record has it.
+     */
+    public function testACancellationInThePortalRecordsWhenTheSubscriptionEnds(): void
+    {
+        $subscriptionId = 'sub_portal_cancel_'.bin2hex(random_bytes(4));
+        $this->seedActiveSubscription($subscriptionId);
+        $cancelAt = time() + 30 * 86400;
+
+        $payload = $this->buildEventPayload('customer.subscription.updated', $this->subscriptionObject([
+            'id' => $subscriptionId,
+            'status' => 'active',
+            'cancel_at_period_end' => false,
+            'cancel_at' => $cancelAt,
+        ]));
+        $this->postWebhook($payload, StripeSignatureHelper::header($payload, self::WEBHOOK_SECRET));
+        $this->assertResponseIsSuccessful();
+
+        $this->assertSame($cancelAt, $this->storedPaymentDetails()['subscription']['cancel_at']);
+
+        // "Renew plan" in the portal takes the cancellation back.
+        $payload = $this->buildEventPayload('customer.subscription.updated', $this->subscriptionObject([
+            'id' => $subscriptionId,
+            'status' => 'active',
+        ]));
+        $this->postWebhook($payload, StripeSignatureHelper::header($payload, self::WEBHOOK_SECRET));
+        $this->assertResponseIsSuccessful();
+
+        $this->assertArrayNotHasKey('cancel_at', $this->storedPaymentDetails()['subscription']);
+    }
+
+    /**
      * The person switches the automatic reload off while a webhook runs
      * that loaded the account before. The webhook writes the key
      * `subscription` only, so the switch and the withdrawn consent stay as
