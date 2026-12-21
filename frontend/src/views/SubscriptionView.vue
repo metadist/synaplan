@@ -495,9 +495,11 @@ function getStatusText(status: string): string {
  * the design-v2 `.surface-card` rule sets its own box-shadow and border.
  */
 function cardOutline(planId: string): string {
-  if (isCurrentPlan(planId)) return 'outline outline-2 outline-[var(--status-success)]'
+  if (isCurrentPlan(planId)) return 'outline outline-2 outline-[var(--status-success-text)]'
   if (planId === preselectedPlan.value) return 'outline outline-2 outline-[var(--brand)]'
-  if (planId === RECOMMENDED_LEVEL) return 'outline outline-1 outline-[var(--brand)]'
+  if (planId === RECOMMENDED_LEVEL && !isLowerPlan(planId)) {
+    return 'outline outline-1 outline-[var(--brand)]'
+  }
   return ''
 }
 
