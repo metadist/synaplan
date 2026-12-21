@@ -212,6 +212,69 @@ describe('RunSteps', () => {
     )
   })
 
+  it('shows the bird at work below the steps, acting out the tool and filling with the plan', () => {
+    const { wrapper } = mountSteps(
+      {
+        trail: [search],
+        calling: ['web_fetch'],
+        plan: [
+          { text: 'Find the page', state: 'done' },
+          { text: 'Read it', state: 'in_progress' },
+          { text: 'Answer', state: 'pending' },
+        ],
+      },
+      true
+    )
+
+    const strip = wrapper.get('[data-testid="run-working"]')
+    expect(strip.attributes('data-scene')).toBe('read')
+    const progress = strip.get('[data-testid="run-working-progress"]')
+    expect(progress.attributes('role')).toBe('progressbar')
+    expect(progress.attributes('aria-valuenow')).toBe('1')
+    expect(progress.attributes('aria-valuemax')).toBe('3')
+    expect(progress.attributes('aria-valuetext')).toBe('1 of 3 done')
+    expect(progress.get('.rw-fill').attributes('style')).toContain('width: 50%')
+  })
+
+  it('lets the bird glide while the run keeps no plan, and think while it calls nothing', () => {
+    const { wrapper } = mountSteps({}, true)
+    const strip = wrapper.get('[data-testid="run-working"]')
+    expect(strip.attributes('data-scene')).toBe('think')
+    expect(strip.find('[data-testid="run-working-progress"]').exists()).toBe(false)
+    expect(strip.find('.rw-glide').exists()).toBe(true)
+  })
+
+  it('counts the time the run has worked', async () => {
+    vi.useFakeTimers({ now: STARTED + 42_000 })
+    try {
+      const { wrapper } = mountSteps({}, true)
+      expect(wrapper.get('[data-testid="text-run-clock"]').text()).toBe('0:42')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(wrapper.get('[data-testid="text-run-clock"]').text()).toBe('0:43')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('has no bird at work while the run waits for its person or once it ended', () => {
+    expect(
+      mountSteps({ status: 'waiting_for_you', waitReason: 'question' })
+        .wrapper.find('[data-testid="run-working"]')
+        .exists()
+    ).toBe(false)
+    expect(
+      mountSteps({ status: 'waiting_for_you', waitReason: 'media' })
+        .wrapper.get('[data-testid="run-working"]')
+        .attributes('data-scene')
+    ).toBe('media')
+    expect(mountSteps(done()).wrapper.find('[data-testid="run-working"]').exists()).toBe(false)
+  })
+
+  it('holds the bird still once Stop was asked for', () => {
+    const { wrapper } = mountSteps({ calling: ['web_search'], stopping: true }, true)
+    expect(wrapper.get('[data-testid="run-working"]').attributes('data-stopping')).toBe('')
+  })
+
   it('says it waits for the person', () => {
     const { wrapper } = mountSteps({ status: 'waiting_for_you' })
     expect(wrapper.get('[data-testid="text-run-summary"]').text()).toBe('Waiting for you')

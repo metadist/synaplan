@@ -31,20 +31,19 @@ export function useBrandLogo(isDark: Ref<boolean>) {
     return bundledAsset(isDark.value ? 'synaplan-light.svg' : 'synaplan-dark.svg')
   })
 
+  /** The hoster's own compact mark: their icon, else their wordmark; null while the bird stands. */
+  const customIconSrc = computed(() => config.branding.iconUrl || configuredWordmark.value || null)
+
   /**
    * Compact mark for the sidebar rail, favicon, and decorative watermarks.
    * Prefer the dedicated icon; otherwise reuse the wordmark so a logo-only
    * branding config still replaces the bird.
    */
-  const iconSrc = computed(() => {
-    if (config.branding.iconUrl) {
-      return config.branding.iconUrl
-    }
-    if (configuredWordmark.value) {
-      return configuredWordmark.value
-    }
-    return bundledAsset(isDark.value ? 'single_bird-light.svg' : 'single_bird-dark.svg')
-  })
+  const iconSrc = computed(
+    () =>
+      customIconSrc.value ??
+      bundledAsset(isDark.value ? 'single_bird-light.svg' : 'single_bird-dark.svg')
+  )
 
-  return { logoSrc, iconSrc }
+  return { logoSrc, iconSrc, customIconSrc }
 }

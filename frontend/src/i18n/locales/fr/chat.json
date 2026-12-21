@@ -113,6 +113,7 @@
       },
       "summarized": "Conversation résumée",
       "plan": "Plan",
+      "planDone": "{done} sur {total} terminés",
       "planState": {
         "pending": "À faire",
         "in_progress": "En cours",

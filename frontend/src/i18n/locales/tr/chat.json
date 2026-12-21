@@ -113,6 +113,7 @@
       },
       "summarized": "Sohbet özetlendi",
       "plan": "Plan",
+      "planDone": "{total} adımın {done} tanesi bitti",
       "planState": {
         "pending": "Yapılacak",
         "in_progress": "Sürüyor",
