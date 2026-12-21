@@ -540,7 +540,9 @@ the same domain), and without this a check solved there would open the
 app's forms too. An installation that people reach under more names lists
 them in `TURNSTILE_HOSTNAMES`, comma separated; a lone `*` there stands for
 every name and switches the host name comparison off, for an installation
-whose names cannot be listed. A refused check is one
+whose names cannot be listed. An international name (`bücher.example`) may
+be written with its own letters or as `xn--bcher-kva.example`: both count as
+the second form, which is what a browser reports. A refused check is one
 warning line in the log, `Turnstile: token was solved on a host name that
 is not this installation`, with the name Cloudflare reported and the names
 that count. Cloudflare's published test secret

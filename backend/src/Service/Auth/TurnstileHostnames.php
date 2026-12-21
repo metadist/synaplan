@@ -15,14 +15,20 @@ namespace App\Service\Auth;
  * in `TURNSTILE_HOSTNAMES` for an installation that answers under more. A
  * `*` in that setting stands for every name: the comparison is off, for an
  * installation whose names cannot be listed.
+ *
+ * Names are compared in their ASCII form. A browser reports an international
+ * name such as `bücher.example` as `xn--bcher-kva.example`, so a name written
+ * with its own letters in a setting counts as that form.
  */
 final readonly class TurnstileHostnames
 {
     public const SETTING = 'TURNSTILE_HOSTNAMES';
     public const ANY = '*';
 
-    /** Letters, digits, dots and hyphens: what a host name is made of. Anything else is no name. */
+    /** Letters, digits, dots and hyphens: what a host name in ASCII form is made of. Anything else is no name. */
     private const HOST_NAME = '/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/D';
+
+    private const ASCII_ONLY = '/^[\x00-\x7f]*$/D';
 
     /** @var list<string> */
     private array $names;
@@ -76,8 +82,18 @@ final readonly class TurnstileHostnames
         return 1 === preg_match(self::HOST_NAME, $name) ? $name : '';
     }
 
+    /**
+     * Lower case, no trailing dot, and the ASCII form of an international
+     * name. A name that has no ASCII form stays as it is and matches nothing.
+     */
     private static function normalize(string $name): string
     {
-        return rtrim(strtolower(trim($name)), '.');
+        $name = rtrim(strtolower(trim($name)), '.');
+        if ('' === $name || 1 === preg_match(self::ASCII_ONLY, $name)) {
+            return $name;
+        }
+        $ascii = idn_to_ascii($name, \IDNA_NONTRANSITIONAL_TO_ASCII, \INTL_IDNA_VARIANT_UTS46);
+
+        return false === $ascii ? $name : strtolower($ascii);
     }
 }

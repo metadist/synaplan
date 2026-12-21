@@ -55,6 +55,28 @@ final class TurnstileHostnamesTest extends TestCase
         $this->assertTrue($names->allows('web.example.com.'));
     }
 
+    public function testAnInternationalNameCountsInTheFormTheBrowserReports(): void
+    {
+        $hostnames = new TurnstileHostnames('https://bücher.example', 'https://api.bücher.example:8443/', 'Straße.example');
+
+        self::assertSame(['xn--bcher-kva.example', 'api.xn--bcher-kva.example', 'xn--strae-oqa.example'], $hostnames->all());
+        self::assertTrue($hostnames->allows('xn--bcher-kva.example'), 'What the browser and Cloudflare report');
+        self::assertTrue($hostnames->allows('bücher.example'));
+        self::assertTrue($hostnames->allows('BÜCHER.example.'));
+        self::assertTrue($hostnames->allows('xn--strae-oqa.example'));
+        self::assertFalse($hostnames->allows('bucher.example'), 'The look-alike without the umlaut is another name');
+        self::assertFalse($hostnames->allows('xn--bcher-kva.example.evil.test'));
+    }
+
+    public function testANameWithNoAsciiFormIsNoName(): void
+    {
+        $hostnames = new TurnstileHostnames('https://bü cher.example', '', "b\u{fc}\x00cher.example");
+
+        self::assertSame([], $hostnames->all());
+        self::assertFalse($hostnames->allows('bü cher.example'));
+        self::assertFalse($hostnames->allows("\xff\xfe.example"));
+    }
+
     public function testAStarInTheSettingSwitchesTheComparisonOff(): void
     {
         $names = new TurnstileHostnames('https://web.example.com', 'https://web.example.com', 'app.example.com, *');
