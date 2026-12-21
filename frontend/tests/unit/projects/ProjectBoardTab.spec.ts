@@ -15,9 +15,9 @@ function boardOf(items: BoardItem[], state: { loading?: boolean; failed?: boolea
     busy: ref(new Set<string>()),
     openTasks: computed(() => list.value.length),
     load: vi.fn(async () => undefined),
-    setDone: vi.fn(async () => undefined),
-    answer: vi.fn(async () => undefined),
-    remove: vi.fn(async () => undefined),
+    setDone: vi.fn<ProjectItems['setDone']>(async () => undefined),
+    answer: vi.fn<ProjectItems['answer']>(async () => undefined),
+    remove: vi.fn<ProjectItems['remove']>(async () => undefined),
   } satisfies ProjectItems
 }
 

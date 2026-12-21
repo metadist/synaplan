@@ -5040,5 +5040,8 @@ The flag migration that turns projects and mails as files on is #3778.
   failed in CI on the first head: the board store was 116 lines. Two
   helpers left it (`shownAsNow`, `inOneRequest`). Run that spec before
   a push that grows a store or a composable.
+  The type check failed in CI on a later head: `npm run check:types`
+  (`vue-tsc -b --noEmit`) also reads `tests/`; plain `vue-tsc --noEmit`
+  does not. Run `npm run check:types` before a push.
   **Not walked:** the dark theme after these three fixes; a repeating
   date shows the day it started, not its next occurrence.
