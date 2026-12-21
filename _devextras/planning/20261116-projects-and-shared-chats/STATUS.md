@@ -4775,8 +4775,8 @@ The flag migration that turns projects and mails as files on is #3778.
   come first: the owner's limit, to weigh in part 4. Not part 3, seen
   once on a cold stack: "New chat" on the project page, typed within two
   seconds, sent the message into the chat that was open before.
-- **PJ31 part 4: the extraction is measured** (branch
-  `feat/pj31-board-eval`, 2026-12-21). `app:eval:project-board --user
+- **PJ31 part 4: the extraction is measured** (merged as #3960,
+  2026-12-21). `app:eval:project-board --user
   [--model] [--project] [--runs] [--record] [--json]` walks the frozen
   corpus (56 turns, 50 gold changes a walk) through the real prompt, the
   model, the real writer and the real undo; nothing is kept (the write
@@ -4852,3 +4852,44 @@ The flag migration that turns projects and mails as files on is #3778.
   **Checks:** PHPStan clean, deptrac 0 violations, formatter 0 files,
   843 tests of the touched folders. `SeatModelTakersTest` has one new
   row with its reason (the eval may name a model).
+- **After part 4, 2026-12-21: the prompt cache, the model of the side
+  calls, and three owner decisions.**
+  **The prompt cache of a project turn (#3972, merged).** Overview,
+  status and board no longer stand in the system prompt. They stand
+  first in the turn context of the message that is answered, right after
+  the date and time and before everything looked up, so a page or a file
+  further down cannot pass a block of its own for the system's. The
+  system prompt of a project chat carries a fixed note instead
+  (`ChatPromptBlocks::projectContextNote()`) and stays the same from
+  turn to turn. Measured on Claude Sonnet 5, usage rows: the first turn
+  writes the cache (0.0412); the three turns after it read 13,500 to
+  14,035 cached tokens and cost 0.0081 to 0.0091 for the answer (before:
+  0.038 to 0.040, nothing cached). A whole follow-up turn cost 0.016 to
+  0.021 (before 0.052 to 0.054; outside a project 0.0125). A run with
+  several units still reads the project in the system prompt of its
+  later units, as before. Not walked: the mail and widget channels, a
+  run with several units.
+  **The side calls run on the chat model (#3982, merged; owner,
+  provisional).** The board's extraction ran on the memory model and the
+  update of the brief on the text analytics model. Both now ask
+  `ProjectSideModel`, which names the person's default chat model; a
+  model picked for a single chat does not count. The board eval can
+  still name a model (`--model`). Walked with memory and text analytics
+  set to another model than chat: both `MESSAGE_DIGEST` rows of the
+  project named the chat model. Cost of one turn with Claude Sonnet 5
+  as the chat model: extraction 0.0082 (before about 0.0008 on
+  `gpt-oss-120b`), brief update 0.0081.
+  **G20 is not met.** With both changes a follow-up project turn costs
+  roughly 0.024 to 0.029 against 0.0125 outside: the cache fix took the
+  answer down, the two side calls on the chat model are now the larger
+  part. The owner knows and keeps the chat model for now; a cheaper
+  purpose for the side calls is one line in `ProjectSideModel`.
+  **G14 on the chat model is not measured.** The recorded 98.7 % belong
+  to `openai/gpt-oss-120b` on Groq (#3984 labels the recording that
+  way). The extraction now runs on another model in a default
+  installation, so the number says nothing about what runs.
+  **Owner decisions, 2026-12-21.** (1) The bar of 90 % (G14) does not
+  hold for local models; the Ollama result of 78 % is accepted. (2) The
+  side calls run on the chat model for now, see above. (3) A stated
+  request reopens a title the person turned down: "put X on my list"
+  writes it again. Not built yet.

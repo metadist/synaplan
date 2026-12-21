@@ -6,9 +6,10 @@ everything below it; inside it, "Update 2026-12-18" wins, then "Update
 "Update 2026-12-11", then "Update 2026-12-10". On 2026-12-18 PJ29 was
 finished (#3924) and PJ31 parts 1 and 2 were written; they are merged
 (#3939, #3940). On 2026-12-21 PJ31 part 3 was merged (#3958) and part 4
-was written (branch `feat/pj31-board-eval`); open after it: G14 on an
-Ollama model is not met (78 %), and the prompt cache of project turns
-(G20).**
+was merged (#3960), with the prompt cache of project turns (#3972) and
+the side calls on the chat model (#3982). Open after it: G20 is not met,
+G14 is not measured on the chat model, and a stated request does not yet
+reopen a title turned down (`STATUS.md`, last entry).**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -139,7 +140,7 @@ this file where they differ.
      `PROJECTS.BOARD_PROMPT_MAX_TOKENS`). The extraction prompt now takes
      "put X on my list" as a stated item. When projects are shared, the
      block must be read as the chat's person, not the project's owner.
-   - **Part 4 is written** (branch `feat/pj31-board-eval`):
+   - **Part 4 is merged** (#3960):
      `app:eval:project-board` walks the frozen corpus through the real
      writer and undo; three recorded walks are replayed in CI
      (`tests/Eval/ProjectBoard/recorded.json`). Memory model: 98.7 %
@@ -147,17 +148,22 @@ this file where they differ.
      undo exact (numbers and how they were reached: `STATUS.md`). The
      extraction prompt and the board introduction changed; the answer no
      longer claims a write in the walked requests.
-   - **Open after part 4:** (a) G14 on an Ollama model is not met:
-     `gpt-oss:20b` on CPU reached 78 % (39 of 50, three timeouts, days
-     and pasted text missed, nothing unsafe; `STATUS.md`). The owner
-     decides whether the bar holds for local models or another model
-     is tried.
-     (b) G20 is not met: a project turn costs about four times a turn
-     outside, because the changing project blocks (status, overview,
-     board) sit before the cache marker of the system prompt; the fix is
-     its own pull request in the prompt assembly. (c) A title turned
-     down once is not added again even when the person asks for it:
-     decide whether a stated request reopens it.
+   - **After part 4, merged the same day:** the changing project blocks
+     moved out of the system prompt into the turn context, so a project
+     turn reads the prompt cache again (#3972); the board's extraction
+     and the brief update run on the person's default chat model, named
+     in one place, `ProjectSideModel` (#3982, the owner's provisional
+     choice).
+   - **Open after part 4:** (a) G20 is not met: a follow-up project
+     turn costs roughly twice a turn outside, now because both side
+     calls run on the chat model. The owner keeps that for now.
+     (b) G14 is not measured on the chat model: the recorded 98.7 %
+     belong to `openai/gpt-oss-120b` on Groq. A walk on the chat model
+     (`app:eval:project-board --model=<id>`) would say.
+     (c) Decided by the owner, not built: a stated request ("put X on my
+     list") reopens a title the person turned down once.
+     (d) Decided by the owner: the 90 % bar of G14 does not hold for
+     local models; the Ollama result (78 %) is accepted.
    - `project_plan` is built in PJ33, not here.
 2. **PJ32**: the project page with `ChatArea.vue` beside the board
    (`mockups/project-page.html`, R2 tabs of `06_release_plan.md` §4).
