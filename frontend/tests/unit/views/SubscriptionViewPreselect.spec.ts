@@ -113,7 +113,25 @@ describe('SubscriptionView — plan preselected by the paywall', () => {
     await flushPromises()
 
     expect(scrolledTo).toEqual(['PRO'])
-    expect(wrapper.find('[data-plan-id="PRO"]').classes()).toContain('ring-[var(--brand)]')
+    expect(wrapper.find('[data-plan-id="PRO"]').classes()).toContain('outline-[var(--brand)]')
+    wrapper.unmount()
+  })
+
+  it('outlines the picked tier more strongly than the recommended one', async () => {
+    mockGetPlans.mockResolvedValue({
+      plans: [plan('CORE'), plan('PRO'), plan('TEAM')],
+      stripeConfigured: true,
+    })
+    routeQuery = { plan: 'team' }
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const picked = wrapper.find('[data-plan-id="TEAM"]').classes()
+    const recommended = wrapper.find('[data-plan-id="CORE"]').classes()
+    expect(picked).toEqual(expect.arrayContaining(['outline-2', 'outline-[var(--brand)]']))
+    expect(recommended).toEqual(expect.arrayContaining(['outline-1', 'outline-[var(--brand)]']))
+    expect(wrapper.find('[data-plan-id="PRO"]').classes()).not.toContain('outline')
     wrapper.unmount()
   })
 
@@ -125,7 +143,7 @@ describe('SubscriptionView — plan preselected by the paywall', () => {
 
     expect(scrolledTo).toEqual([])
     for (const card of wrapper.findAll('[data-testid="card-plan"]')) {
-      expect(card.classes()).not.toContain('ring-[var(--brand)]')
+      expect(card.classes()).not.toContain('outline-[var(--brand)]')
     }
     wrapper.unmount()
   })
