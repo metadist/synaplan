@@ -306,6 +306,13 @@
     "unarchive": "Wiederherstellen",
     "archivedFilter": "Archiviert",
     "exportMarkdown": "Als Markdown exportieren",
+    "print": {
+      "action": "Drucken",
+      "loading": "Der ganze Chat wird zum Drucken geladen…",
+      "failed": "Der Chat konnte nicht vollständig geladen werden und wurde nicht gedruckt. Bitte versuche es erneut.",
+      "messages": "{count} Nachricht | {count} Nachrichten",
+      "partial": "Ältere Nachrichten fehlen. Mit „Drucken“ im Chat-Menü druckst du den ganzen Chat."
+    },
     "exportPdf": "Als PDF exportieren",
     "exportJson": "Als JSON exportieren",
     "tags": "Tags",

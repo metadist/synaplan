@@ -1,7 +1,7 @@
 <template>
   <template v-for="(group, groupIndex) in groups" :key="groupIndex">
     <div
-      class="flex items-center justify-center my-4"
+      class="flex items-center justify-center my-4 print:break-after-avoid"
       :class="{ 'max-md:hidden': liveRows }"
       data-testid="item-message-group"
     >

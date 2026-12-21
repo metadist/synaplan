@@ -311,6 +311,13 @@
     "unarchive": "Désarchiver",
     "archivedFilter": "Archivés",
     "exportMarkdown": "Exporter en Markdown",
+    "print": {
+      "action": "Imprimer",
+      "loading": "Chargement du chat complet pour l’impression…",
+      "failed": "Le chat n’a pas pu être chargé en entier, il n’a donc pas été imprimé. Veuillez réessayer.",
+      "messages": "{count} message | {count} messages",
+      "partial": "Les messages plus anciens ne sont pas inclus. Utilisez Imprimer dans le menu du chat pour imprimer le chat complet."
+    },
     "exportPdf": "Exporter en PDF",
     "exportJson": "Exporter en JSON",
     "tags": "Tags",

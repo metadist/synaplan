@@ -311,6 +311,13 @@
     "unarchive": "Unarchive",
     "archivedFilter": "Archived",
     "exportMarkdown": "Export as Markdown",
+    "print": {
+      "action": "Print",
+      "loading": "Loading the whole chat for printing…",
+      "failed": "The chat could not be loaded completely, so it was not printed. Please try again.",
+      "messages": "{count} message | {count} messages",
+      "partial": "Older messages are not included. Use Print in the chat menu to print the whole chat."
+    },
     "exportPdf": "Export as PDF",
     "exportJson": "Export as JSON",
     "tags": "Tags",

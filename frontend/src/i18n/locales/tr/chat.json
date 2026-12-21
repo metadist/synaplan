@@ -311,6 +311,13 @@
     "unarchive": "Arşivden çıkar",
     "archivedFilter": "Arşivlenenler",
     "exportMarkdown": "Markdown olarak dışa aktar",
+    "print": {
+      "action": "Yazdır",
+      "loading": "Sohbetin tamamı yazdırmak için yükleniyor…",
+      "failed": "Sohbet tamamen yüklenemediği için yazdırılmadı. Lütfen tekrar deneyin.",
+      "messages": "{count} mesaj | {count} mesaj",
+      "partial": "Eski mesajlar dahil değil. Sohbetin tamamını yazdırmak için sohbet menüsündeki Yazdır seçeneğini kullanın."
+    },
     "exportPdf": "PDF olarak dışa aktar",
     "exportJson": "JSON olarak dışa aktar",
     "tags": "Etiketler",
