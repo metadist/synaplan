@@ -83,7 +83,7 @@ final readonly class StreamTurnPreparer
             ...('' !== $options->reasoningEffort ? ['reasoning_effort' => $options->reasoningEffort] : []),
             'web_search' => $options->webSearch,
             'voice_reply' => $options->voiceReply,
-            'is_continuation' => (bool) $turn->input->continueMessageId,
+            TurnHistoryLoader::IS_CONTINUATION => (bool) $turn->input->continueMessageId,
             ...(null !== $options->again?->replaces ? [TurnHistoryLoader::AGAIN_OF => $options->again->replaces] : []),
             'perf_timer' => $state->perfTimer,
             // #881: the memory job is dispatched after the reply is stored;
@@ -202,11 +202,7 @@ final readonly class StreamTurnPreparer
         }
 
         $original = $this->em->getRepository(Message::class)->find((int) $continueMessageId);
-        if (!$original
-            || $original->getUserId() !== $turn->caller->user->getId()
-            || $original->getChatId() !== (int) $turn->chatId
-            || 'OUT' !== $original->getDirection()
-        ) {
+        if (!$original || !AnswerCutOff::mayBeContinuedBy($original, $turn->caller->user->getId(), (int) $turn->chatId)) {
             $sse->send('error', ['error' => 'Original message not found']);
 
             return false;

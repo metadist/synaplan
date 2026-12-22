@@ -133,7 +133,11 @@ final readonly class ConversationSummaryService
             return false;
         }
 
-        $fullHistory = array_values($this->messageRepository->findAllByChatId($userId, $chatId));
+        // Continuation requests are not in the hot path's window either.
+        $fullHistory = array_values(array_filter(
+            $this->messageRepository->findAllByChatId($userId, $chatId),
+            static fn (Message $m): bool => !$m->isContinuationRequest(),
+        ));
         if ([] === $fullHistory) {
             return false;
         }

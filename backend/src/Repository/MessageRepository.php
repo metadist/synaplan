@@ -149,6 +149,11 @@ class MessageRepository extends ServiceEntityRepository
      * may differ within a chat (e.g. WhatsApp anonymous flow), and all
      * are returned as long as the chat belongs to the given user.
      *
+     * The hidden request of a "Continue response" is no turn of the
+     * conversation. Counted here, it would be the newest row and push the
+     * answer being continued out of the caps, and the model would go on from
+     * a summary of that answer instead of its end.
+     *
      * @param int          $userId           Owner of the chat (verified via Chat.userId)
      * @param int          $chatId           Chat ID to get messages from
      * @param int          $maxMessages      Maximum number of messages (default: 30)
@@ -170,8 +175,10 @@ class MessageRepository extends ServiceEntityRepository
             ->join('m.chat', 'c')
             ->where('m.chatId = :chatId')
             ->andWhere('c.userId = :userId')
+            ->andWhere("m.direction != 'IN' OR m.topic != :continueTopic")
             ->setParameter('chatId', $chatId)
             ->setParameter('userId', $userId)
+            ->setParameter('continueTopic', Message::CONTINUE_TOPIC)
             ->orderBy('m.unixTimestamp', 'DESC')
             ->addOrderBy('m.id', 'DESC')
             ->setMaxResults($maxMessages);

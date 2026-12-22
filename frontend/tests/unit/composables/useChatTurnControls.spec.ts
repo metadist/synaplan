@@ -34,6 +34,7 @@ function plan(id: string, cards: Card[], extra: Partial<Message> = {}): Message 
 
 let canRewrite = true
 let session: StreamSession
+const followContinuedAnswer = vi.fn()
 
 function setup() {
   return useChatTurnControls({
@@ -41,6 +42,7 @@ function setup() {
     canRewrite: () => canRewrite,
     isGuest: () => false,
     noteStopped: vi.fn(),
+    followContinuedAnswer,
     render: vi.fn(),
     showError: vi.fn(),
     translate: (key) => key,
@@ -142,6 +144,7 @@ describe('continueResponse', () => {
       ],
     } as unknown as Message
     setup().continueResponse(message)
+    expect(followContinuedAnswer).toHaveBeenCalledTimes(1)
     expect(message.truncated).toBe(false)
     expect(message.isStreaming).toBe(true)
     expect(streamMessage).toHaveBeenCalledWith(
@@ -175,6 +178,29 @@ describe('continueResponse', () => {
     onUpdate({ status: 'complete' })
     expect(session.trackId).toBeUndefined()
     expect(session.continuesMessageId).toBeUndefined()
+  })
+
+  it('counts as the own turn of this tab, so its realtime event does not reload the chat', () => {
+    const chats = useChatsStore()
+    chats.activeChatId = 3
+    useAuthStore().user = { id: 9 } as never
+    const loadMessages = vi.spyOn(useHistoryStore(), 'loadMessages').mockResolvedValue(undefined)
+    vi.spyOn(chats, 'loadChats').mockResolvedValue(undefined)
+    const message = { id: 'm', role: 'assistant', backendMessageId: 44, parts: [] }
+    const start = () => {
+      setup().continueResponse(message as unknown as Message)
+      return (streamMessage.mock.lastCall as unknown[])[0] as {
+        onUpdate: (data: { status?: string }) => void
+      }
+    }
+
+    start().onUpdate({ status: 'complete' })
+    void chats.noteExternalActivity(3)
+    expect(loadMessages).not.toHaveBeenCalled()
+
+    start().onUpdate({ status: 'error' })
+    void chats.noteExternalActivity(3)
+    return vi.waitFor(() => expect(loadMessages).toHaveBeenCalledWith(3, 0, 50, true))
   })
 
   it('does nothing in a chat the person may only read', () => {

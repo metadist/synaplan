@@ -256,6 +256,20 @@ class MessageRepositoryTest extends KernelTestCase
         $this->assertSame([$prior->getId()], array_map(static fn (Message $m): ?int => $m->getId(), $history), 'a long answer after the message must not evict the turns before it');
     }
 
+    public function testFindChatHistoryKeepsALongAnswerThatIsContinuedAgain(): void
+    {
+        $this->createTestMessage('Write a long essay', 100);
+        $answer = $this->createCustomTestMessage(str_repeat('A', 9000), 200, 'OUT', 'complete');
+        foreach ([300, 400] as $at) {
+            $this->createCustomTestMessage('Continue your previous response.', $at, 'IN', 'hidden')->setTopic(Message::CONTINUE_TOPIC);
+        }
+        $this->em->flush();
+
+        $history = $this->repository->findChatHistory($this->testUser->getId(), $this->testChat->getId(), 30, 5000);
+
+        $this->assertSame([$answer->getId()], array_map(static fn (Message $m): ?int => $m->getId(), $history));
+    }
+
     public function testFindChatHistoryAlwaysReturnsAtLeastOneMessage(): void
     {
         // Create one huge message (exceeds char limit)

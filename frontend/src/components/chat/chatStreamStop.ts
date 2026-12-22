@@ -74,7 +74,7 @@ async function stopAndSettle(session: StreamSession, ctx: StopContext): Promise<
 
   const streamingMessage = ctx.history.messages.find((m) => m.isStreaming)
   if (streamingMessage && session.continuesMessageId !== undefined) {
-    keepStoppedContinuation(streamingMessage, ctx)
+    keepStoppedContinuation(streamingMessage, session.chatId, ctx)
     releaseStreamSession(session)
     return
   }
@@ -137,8 +137,13 @@ async function notifyBackendOfStop(
  * wrote in the stored answer, so nothing is saved here. The answer is still
  * cut off, so Continue is offered again.
  */
-function keepStoppedContinuation(message: Message, ctx: StopContext): void {
+function keepStoppedContinuation(
+  message: Message,
+  chatId: number | undefined,
+  ctx: StopContext
+): void {
   message.truncated = true
+  if (chatId) ctx.chats.clearLocalTurnFinished(chatId)
   ctx.history.finishStreamingMessage(message.id)
 }
 

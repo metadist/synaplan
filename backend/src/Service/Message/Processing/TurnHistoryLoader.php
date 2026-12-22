@@ -35,6 +35,9 @@ final readonly class TurnHistoryLoader
     /** Turn option: the id of the answer an "Again" replaces. */
     public const AGAIN_OF = 'again_of';
 
+    /** Turn option: this turn goes on with an answer that was cut off. */
+    public const IS_CONTINUATION = 'is_continuation';
+
     public function __construct(
         private MessageRepository $messageRepository,
         private ConversationSummaryService $conversationSummaryService,
@@ -60,7 +63,7 @@ final readonly class TurnHistoryLoader
 
         if ($message->getChatId()) {
             $againOf = $options[self::AGAIN_OF] ?? null;
-            $history = $this->activeChatHistory($message, \is_int($againOf) ? $againOf : null);
+            $history = $this->activeChatHistory($message, \is_int($againOf) ? $againOf : null, !empty($options[self::IS_CONTINUATION]));
             $this->logger->debug('Using chat history', ['chat_id' => $message->getChatId(), 'history_count' => count($history)]);
 
             return $history;
@@ -102,7 +105,9 @@ final readonly class TurnHistoryLoader
         );
         if ($rolling->applied) {
             $options['conversation_summary'] = $rolling->summary;
-            $history = $rolling->recentMessages;
+            $history = !empty($options[self::IS_CONTINUATION])
+                ? self::withItsQuestion($rolling->recentMessages, $history)
+                : $rolling->recentMessages;
         }
         $perfTimer?->stop('summary');
 
@@ -158,7 +163,7 @@ final readonly class TurnHistoryLoader
      *
      * @return list<Message>
      */
-    private function activeChatHistory(Message $message, ?int $againOf): array
+    private function activeChatHistory(Message $message, ?int $againOf, bool $continuation): array
     {
         $chatId = $message->getChatId();
         if (null === $chatId) {
@@ -168,7 +173,8 @@ final readonly class TurnHistoryLoader
             $message->getUserId(),
             $chatId,
             self::HISTORY_MAX_MESSAGES * 8,
-            self::HISTORY_MAX_CHARS * 8,
+            // The answer to continue may be longer than any cap; its question has to be found all the same.
+            $continuation ? \PHP_INT_MAX : self::HISTORY_MAX_CHARS * 8,
             $message->getId(),
         );
         $active = (new MessageVersionService())->activeForContext($fetched);
@@ -195,6 +201,29 @@ final readonly class TurnHistoryLoader
             $chars += $length;
         }
 
-        return array_reverse($newestFirst);
+        $kept = array_reverse($newestFirst);
+
+        return $continuation ? self::withItsQuestion($kept, $active) : $kept;
+    }
+
+    /**
+     * Providers drop an assistant turn that opens the conversation, so an
+     * answer that alone filled the window would not reach the model and could
+     * not be continued. Its question comes along, whatever the caps say.
+     *
+     * @param array<int, Message> $kept
+     * @param array<int, Message> $all  the rows $kept is the end of, oldest first
+     *
+     * @return list<Message>
+     */
+    private static function withItsQuestion(array $kept, array $all): array
+    {
+        $kept = array_values($kept);
+        $all = array_values($all);
+        for ($at = \count($all) - \count($kept) - 1; $at >= 0 && [] !== $kept && 'OUT' === $kept[0]->getDirection(); --$at) {
+            array_unshift($kept, $all[$at]);
+        }
+
+        return $kept;
     }
 }

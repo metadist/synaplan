@@ -21,6 +21,8 @@ export interface ChatTurnControlsOptions {
   isGuest: () => boolean
   /** An explicit Stop really ends the server-side run. */
   noteStopped: () => void
+  /** A continuation starts: the list stays where the reader is. */
+  followContinuedAnswer: () => void
   render: (content: string, messageId: string) => void
   showError: (text: string) => void
   translate: (key: string, params?: Record<string, unknown>) => string
@@ -105,8 +107,11 @@ function continueResponse(ctx: Ctx, message: Message): void {
   const userId = ctx.auth.user?.id
   if (!chatId || !userId) return
 
+  ctx.followContinuedAnswer()
   message.truncated = false
   message.isStreaming = true
+  // The realtime event of this turn must not reload the chat it is shown in.
+  ctx.chats.markLocalTurnFinished(chatId)
 
   const smoother = createSmoothStream({
     onRender: (text) => ctx.render(text, message.id),
@@ -126,6 +131,7 @@ function continueResponse(ctx: Ctx, message: Message): void {
   // to tell the backend, which would otherwise keep writing and billing.
   const onUpdate: typeof paint = (data) => {
     paint(data)
+    if (data.status === 'error') ctx.chats.clearLocalTurnFinished(chatId)
     if (
       (data.status === 'complete' || data.status === 'error') &&
       ctx.session.trackId === trackId

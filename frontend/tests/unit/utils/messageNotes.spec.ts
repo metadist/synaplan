@@ -78,6 +78,26 @@ describe('message notes', () => {
   })
 })
 
+describe('the cut-off mark in the message mapper', () => {
+  const row = (direction: string, truncated?: boolean) =>
+    mapApiMessageRow({ id: 9, direction, text: 'Half an', timestamp: 1765540000, truncated })
+
+  it('survives a reload on the answer only', () => {
+    expect(row('OUT', true).truncated).toBe(true)
+    expect(row('OUT', false).truncated).toBeUndefined()
+    expect(row('OUT').truncated).toBeUndefined()
+    expect(row('IN', true).truncated).toBeUndefined()
+  })
+
+  it('does not come back from a row read before the answer was finished', () => {
+    const local = message({ id: 'a1', role: 'assistant', backendMessageId: 9, truncated: false })
+
+    reconcileLocalMessage(local, row('OUT', true))
+
+    expect(local.truncated).toBe(false)
+  })
+})
+
 describe('the project-full mark in the message mapper', () => {
   it('reaches the message from a stored row of the person', () => {
     const mapped = mapApiMessageRow({

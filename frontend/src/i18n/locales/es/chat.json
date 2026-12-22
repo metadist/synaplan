@@ -333,6 +333,7 @@
     "showOpenChats": "Chats abiertos",
     "versionLinkFailed": "La nueva respuesta se muestra, pero no se guardó como otra versión de la anterior.",
     "versionSelectFailed": "No se pudo abrir esa versión. Inténtalo de nuevo.",
+    "continueFailed": "No se pudo continuar la respuesta. Inténtalo de nuevo.",
     "guestChatKept": "Tu chat de invitado ya está en tus chats.",
     "guestChatPending": "Tu chat de invitado todavía está respondiendo. Aparecerá en tus chats cuando termine.",
     "guestChatOpen": "Abrir chat"
@@ -1177,7 +1178,7 @@
         "audio": "El audio suele estar listo en pocos minutos."
       }
     },
-    "truncated": "Esta respuesta fue cortada porque el modelo alcanzó su límite de tokens.",
+    "truncated": "Esta respuesta se cortó porque alcanzó la longitud máxima del modelo.",
     "continueButton": "Continuar respuesta",
     "jsonViewer": {
       "title": "Resultado",

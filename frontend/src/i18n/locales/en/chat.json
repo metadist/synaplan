@@ -333,6 +333,7 @@
     "showOpenChats": "Open chats",
     "versionLinkFailed": "The new answer is shown, but it was not saved as another version of the previous one.",
     "versionSelectFailed": "That version could not be opened. Try again.",
+    "continueFailed": "The response could not be continued. Try again.",
     "guestChatKept": "Your guest chat is now in your chats.",
     "guestChatPending": "Your guest chat is still answering. It moves into your chats once it is done.",
     "guestChatOpen": "Open chat"
@@ -1172,7 +1173,7 @@
         "audio": "Audio usually finishes within a few minutes."
       }
     },
-    "truncated": "This response was cut short because the model reached its token limit.",
+    "truncated": "This response was cut short because it reached the model's length limit.",
     "continueButton": "Continue response",
     "jsonViewer": {
       "title": "Result",

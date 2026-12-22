@@ -7,7 +7,8 @@ import { createTimelineState } from '@/utils/processingTimeline'
 
 const mediaJobs = vi.hoisted(() => ({ cancel: vi.fn() }))
 vi.mock('@/stores/mediaJobs', () => ({ useMediaJobsStore: () => mediaJobs }))
-vi.mock('@/stores/history', () => ({ useHistoryStore: () => ({ messages: [] }) }))
+const history = vi.hoisted(() => ({ messages: [] as { id: string }[] }))
+vi.mock('@/stores/history', () => ({ useHistoryStore: () => history }))
 vi.mock('@/stores/usageTaximeter', () => ({ useUsageTaximeterStore: () => ({ active: false }) }))
 vi.mock('@/composables/useApprovalsFeature', () => ({ isApprovalsEnabled: () => true }))
 
@@ -76,6 +77,7 @@ function mountList(props: Record<string, unknown> = {}) {
 beforeEach(() => {
   mediaJobs.cancel.mockReset()
   runView.stepsOnlyIds = new Set()
+  history.messages = []
 })
 
 describe('ChatMessageList', () => {
@@ -129,11 +131,27 @@ describe('ChatMessageList', () => {
   it('offers Continue under a cut-off answer only while no turn runs', () => {
     const cut = message('local-2', 'assistant', { backendMessageId: 43, truncated: true })
     const groups = [{ label: 'Today', messages: [cut] }]
+    history.messages = [cut]
     const row = (busy: boolean) =>
       mountList({ groups, busy }).findAllComponents({ name: 'ChatMessage' })[0]
 
     expect(row(false).vm.$attrs.truncated).toBe(true)
     expect(row(true).vm.$attrs.truncated).toBe(false)
+  })
+
+  it('offers Continue under the last answer only, and never to a guest', () => {
+    const cut = message('local-2', 'assistant', { backendMessageId: 43, truncated: true })
+    const groups = [{ label: 'Today', messages: [cut] }]
+    const offered = (props: Record<string, unknown> = {}) =>
+      mountList({ groups, ...props }).findAllComponents({ name: 'ChatMessage' })[0].vm.$attrs
+        .truncated
+
+    history.messages = [cut, message('local-3', 'user')]
+    expect(offered()).toBe(false)
+
+    history.messages = [question, cut]
+    expect(offered()).toBe(true)
+    expect(offered({ isGuestMode: true })).toBe(false)
   })
 
   it('hides the rows outside the live call on a phone', () => {
