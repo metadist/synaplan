@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Message\FileAnalysis;
 
+use App\AI\Exception\ChatFailureClassifier;
+use App\AI\Exception\ProviderException;
 use App\AI\Service\AiFacade;
 use App\Entity\Message;
 use App\Service\Iam\Policy\GroupPolicyService;
@@ -14,9 +16,10 @@ use Psr\Log\LoggerInterface;
  * Answers about images with the vision model. Vision providers take one image
  * per request and do not stream, so a multi-image upload is analysed one
  * image at a time and the descriptions are combined into one reply (#978).
- * A failed image becomes its own failure line; only a batch where every
- * image failed raises. An empty prompt in a live thread is evidence for
- * the previous question, not a request to describe the picture.
+ * A failed image becomes its own failure line, and so does one the model
+ * wrote no answer for; only a batch where every image failed raises. An empty
+ * prompt in a live thread is evidence for the previous question, not a
+ * request to describe the picture.
  */
 final readonly class ImageAnalysis
 {
@@ -116,9 +119,13 @@ final readonly class ImageAnalysis
 
             try {
                 $analysis = $this->aiFacade->analyzeImage($image['path'], $prompt, $context->message->getUserId(), $model->options(self::MAX_TOKENS));
+                $content = (string) ($analysis['content'] ?? '');
+                if ('' === trim($content)) {
+                    throw $this->noAnswer($analysis);
+                }
                 $results[] = [
                     'name' => $image['name'],
-                    'content' => $analysis['content'] ?? '',
+                    'content' => $content,
                     'provider' => $analysis['provider'] ?? null,
                     'model' => $analysis['model'] ?? null,
                 ];
@@ -133,6 +140,21 @@ final readonly class ImageAnalysis
         }
 
         return $results;
+    }
+
+    /**
+     * The same two failures a text answer without visible text gets.
+     *
+     * @param array<string, mixed> $analysis
+     */
+    private function noAnswer(array $analysis): ProviderException
+    {
+        $provider = (string) ($analysis['provider'] ?? 'unknown');
+        $context = ['model' => $analysis['model'] ?? null];
+
+        return ($analysis['answer_cut'] ?? false)
+            ? new ProviderException('The model ran out of room before it finished the answer.', $provider, ['error_code' => ChatFailureClassifier::OUTPUT_LIMIT_CODE] + $context)
+            : new ProviderException('The AI model returned an empty response. Please try again or select a different model.', $provider, $context);
     }
 
     /**

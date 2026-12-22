@@ -16,8 +16,10 @@ use App\AI\Pipeline\AiCallRefusedException;
 use App\AI\Pipeline\AiCallSource;
 use App\AI\Pipeline\AiCapability;
 use App\AI\Pipeline\AiUsage;
+use App\AI\Stream\VisibleAnswer;
 use App\AI\Vision\VisionReply;
 use App\Service\Billing\SeatVisionCall;
+use App\Service\File\VisionReplyText;
 use App\Service\ModelConfigService;
 use App\Service\Usage\VisionUsageMeter;
 use Psr\Log\LoggerInterface;
@@ -28,6 +30,10 @@ use Psr\Log\LoggerInterface;
  *
  * Every call that answers is metered ({@see VisionUsageMeter}); the result
  * carries `facade_charged_cost` the same way {@see AiFacade::chat()} does.
+ *
+ * `content` is the answer without the reasoning a model wrote into it. It is
+ * empty when the model wrote nothing else; `answer_cut` then tells a reply
+ * that ended while the model was still reasoning from one with nothing to say.
  *
  * A provider further down the chain is called with the model it picks by
  * itself. For an account on a seat each candidate is
@@ -177,11 +183,13 @@ final readonly class AiVisionExecutor
         $reply = $reply instanceof VisionReply ? $reply : new VisionReply(\is_string($reply) ? $reply : '');
 
         $result = [
-            'content' => $reply->content,
+            'content' => VisionReplyText::clean($reply->content),
+            'answer_cut' => VisibleAnswer::reasoningSwallowedTheAnswer($reply->content),
             'provider' => $provider->getName(),
             'model' => $reportedModel,
             'usage' => $reply->usage,
         ];
+        // Metered on the whole reply: the provider bills the reasoning too.
         $recorded = $this->usageMeter?->record($userId, $provider->getName(), $reportedModel, $call->options->modelId, $prompt, $reply, $answered->timings->latencyMs());
         if (null !== $recorded) {
             $result['facade_metered'] = true;

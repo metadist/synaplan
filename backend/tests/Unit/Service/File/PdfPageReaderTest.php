@@ -417,6 +417,28 @@ final class PdfPageReaderTest extends TestCase
     }
 
     /**
+     * A model that spends its token limit on reasoning never got to the text
+     * of the page. That is a missing page, not an empty one.
+     */
+    public function testAPageWhoseAnswerWasCutOffDoesNotCountAsRead(): void
+    {
+        $rasterizer = $this->createStub(PdfRasterizer::class);
+        $rasterizer->method('pageCap')->willReturn(10);
+        $rasterizer->method('pagesToPng')->willReturn([2 => $this->png('p2'), 3 => $this->png('p3')]);
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('analyzeImage')->willReturnOnConsecutiveCalls(
+            ['content' => '', 'answer_cut' => true],
+            ['content' => 'Chart: churn by month', 'answer_cut' => false],
+        );
+
+        [$text, $meta] = $this->reader($rasterizer, [self::TEXT_PAGE, '', ''], $ai)->read($this->dir.'/doc.pdf', 1, []);
+
+        self::assertStringContainsString('Chart: churn by month', $text);
+        self::assertSame(3, $meta['pages_total']);
+        self::assertSame(2, $meta['pages_read']);
+    }
+
+    /**
      * @param list<string>|null $layer the text the PDF carries per page
      */
     private function reader(PdfRasterizer $rasterizer, ?array $layer, AiFacade $ai, ?MockClock $clock = null, ?int $pageCount = null): PdfPageReader
