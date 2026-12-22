@@ -1292,6 +1292,8 @@
     "sharingOff": "Teilen mit allen ist aus, deshalb wurde nichts geteilt.",
     "alwaysAllow": "Für diesen Agenten immer erlauben",
     "alwaysAllowConnection": "Auf dieser Verbindung immer erlauben",
+    "alwaysAllowSkill": "In Chats und Aufgaben immer erlauben",
+    "alwaysAllowSkillHint": "Diese Wahl kannst du auf der Seite Skills ändern.",
     "rejectReason": "Warum lehnst du das ab?",
     "rejectReasonPlaceholder": "Optionale Notiz",
     "expired": "Diese Anfrage ist abgelaufen",

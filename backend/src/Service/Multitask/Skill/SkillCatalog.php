@@ -106,12 +106,15 @@ final class SkillCatalog
         $lines = [];
         $allowed = $context['allowedCapabilities'] ?? null;
         $hidden = is_array($context['hiddenCapabilities'] ?? null) ? $context['hiddenCapabilities'] : [];
-        // A skill its owner switched off is not planned. The runner refuses it as well.
+        // A skill switched off for the account is not planned, and the planner
+        // is told so: the reply can then say why. The runner refuses it as well.
+        $switchedOff = [];
         foreach ($this->skillChoices?->all((int) $userId) ?? [] as $switchable => $choice) {
             if (PolicyOutcome::Block === $choice) {
-                $hidden[] = $switchable;
+                $switchedOff[] = $switchable;
             }
         }
+        $off = [];
         foreach (Capability::cases() as $capability) {
             if (is_array($allowed) && !in_array($capability->value, $allowed, true)) {
                 continue;
@@ -139,6 +142,13 @@ final class SkillCatalog
                 continue;
             }
 
+            // Named only here, after every other reason to leave it out: a
+            // skill this turn may not plan anyway gets no note.
+            if (in_array($capability->value, $switchedOff, true)) {
+                $off[] = $capability->value;
+                continue;
+            }
+
             $note = null !== $descriptor && null !== $descriptor->dynamicNote
                 ? ($descriptor->dynamicNote)($userId, $context)
                 : null;
@@ -154,6 +164,10 @@ final class SkillCatalog
             if ($hasNote) {
                 $lines[] = rtrim($note);
             }
+        }
+        if ([] !== $off) {
+            $lines[] = '';
+            $lines[] = SwitchedOffSkillsNote::render($off);
         }
 
         return implode("\n", $lines);

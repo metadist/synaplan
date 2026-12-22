@@ -1294,6 +1294,8 @@
     "sharingOff": "Le partage avec tout le monde est désactivé, donc rien n’a été partagé.",
     "alwaysAllow": "Toujours autoriser pour cet agent",
     "alwaysAllowConnection": "Toujours autoriser sur cette connexion",
+    "alwaysAllowSkill": "Toujours autoriser dans les chats et les tâches",
+    "alwaysAllowSkillHint": "Vous pouvez modifier ce choix sur la page Compétences.",
     "rejectReason": "Pourquoi refusez-vous ceci ?",
     "rejectReasonPlaceholder": "Note facultative",
     "expired": "Cette demande a expiré",

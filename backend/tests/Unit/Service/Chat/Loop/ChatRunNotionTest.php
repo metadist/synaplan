@@ -21,6 +21,7 @@ use App\Service\Tool\Execution\ToolInvocation;
 use App\Service\Tool\Execution\ToolInvoker;
 use App\Service\Tool\Execution\ToolOutcome;
 use App\Service\Tool\Execution\ToolOutcomeKind;
+use App\Service\Tool\ToolExecutionGate;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -145,6 +146,41 @@ final class ChatRunNotionTest extends TestCase
         self::assertNotNull($this->tool()->declaration($this->scope()), 'switched on, the tool is offered');
     }
 
+    /**
+     * "Save to Notion" off on the Skills page: the connection's own rule is
+     * never asked, nothing is saved, and a call approved before the switch
+     * says it did not run.
+     */
+    public function testSaveToNotionSwitchedOffSavesNothingAndClosesAnApprovedCard(): void
+    {
+        $refusal = 'I cannot do that. You switched this skill off. [Open Skills](/skills)';
+        $executionGate = $this->createMock(ToolExecutionGate::class);
+        $executionGate->expects(self::exactly(2))->method('switchedOffRefusal')->with(self::USER, 'skill:save_to_notion', self::anything())->willReturn($refusal);
+        $notion = $this->createMock(NotionGateway::class);
+        $notion->expects(self::never())->method('call');
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+        $approvals = $this->approved(self::TOOL, ['page' => NotionGateway::pageUrl(self::PAGE_ID), 'title' => 'Plan', 'content' => 'x']);
+        $tool = $this->tool(notion: $notion, invoker: $invoker, approvals: $approvals, executionGate: $executionGate);
+
+        $asked = $tool->run($this->scope(), $this->state(), ['page' => self::PAGE, 'title' => 'Plan', 'content' => 'x']);
+        $approved = $tool->run($this->scope(), $this->state(), ['page' => self::PAGE, 'title' => 'Plan', 'content' => 'x'], 91);
+
+        self::assertSame([true, $refusal], [$asked->failed, $asked->text]);
+        self::assertSame([true, $refusal], [$approved->failed, $approved->text]);
+        self::assertSame(Approval::STATUS_FAILED, $approvals->find(91)?->getStatus());
+    }
+
+    public function testSaveToNotionThatIsOnStillFollowsTheConnection(): void
+    {
+        $executionGate = $this->createStub(ToolExecutionGate::class);
+        $executionGate->method('switchedOffRefusal')->willReturn(null);
+
+        $result = $this->tool(invoker: $this->waiting(), executionGate: $executionGate)->run($this->scope(), $this->state(), ['page' => self::PAGE, 'title' => 'Plan', 'content' => 'x']);
+
+        self::assertSame(91, $result->approvalId);
+    }
+
     /** @return iterable<string, array{array<string, mixed>, string}> */
     public static function refused(): iterable
     {
@@ -168,7 +204,7 @@ final class ChatRunNotionTest extends TestCase
         self::assertSame($expected, $result->text);
     }
 
-    private function tool(?NotionGateway $notion = null, ?NotionFileUpload $upload = null, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null, bool $acts = true, bool $client = true): ChatRunNotion
+    private function tool(?NotionGateway $notion = null, ?NotionFileUpload $upload = null, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null, bool $acts = true, bool $client = true, ?ToolExecutionGate $executionGate = null): ChatRunNotion
     {
         if (null === $notion) {
             $notion = $this->createStub(NotionGateway::class);
@@ -183,7 +219,7 @@ final class ChatRunNotionTest extends TestCase
             $upload ?? $this->createStub(NotionFileUpload::class),
             $this->chatFiles(),
             $catalog,
-            $this->gate(self::TOOL, $invoker, $approvals),
+            $this->gate(self::TOOL, $invoker, $approvals, executionGate: $executionGate),
             new NullLogger(),
             self::routing($acts),
             self::client($client),

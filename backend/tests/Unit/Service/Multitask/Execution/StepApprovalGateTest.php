@@ -267,6 +267,32 @@ final class StepApprovalGateTest extends TestCase
         ));
     }
 
+    /**
+     * A skill that is off fails the step before every shortcut: a chat step,
+     * a mail to the owner of a task, and a step approved earlier. The step
+     * says so itself, so the reply carries the sentence.
+     */
+    public function testASkillThatIsOffFailsTheStepBeforeEveryShortcutAndSaysSoItself(): void
+    {
+        $sentence = 'I cannot do that. You switched this skill off. [Open Skills](/skills)';
+        $executionGate = $this->createMock(ToolExecutionGate::class);
+        $executionGate->method('switchedOffRefusal')->willReturn($sentence);
+        $executionGate->expects(self::never())->method('inspect');
+        $approved = $this->context(['saved_task' => true, 'saved_task_run_id' => 1]);
+        $approved->markApproved('n3');
+
+        $results = [
+            $this->gate($executionGate)->consult($this->context(), new TaskNode('n3', Capability::CalendarEvent), 'skill:calendar_event', []),
+            $this->gate($executionGate)->consult($this->context(['saved_task' => true, 'saved_task_run_id' => 1]), new TaskNode('n3', Capability::EmailMe), 'skill:email_me', [], deliversToOwner: true),
+            $this->gate($executionGate)->consult($approved, new TaskNode('n3', Capability::EmailMe), 'skill:email_me', []),
+        ];
+
+        foreach ($results as $result) {
+            self::assertSame($sentence, $result?->error);
+            self::assertTrue($result->isExplainedFailure());
+        }
+    }
+
     public function testFailsWhenTheToolIsNotRegistered(): void
     {
         $executionGate = $this->createMock(ToolExecutionGate::class);

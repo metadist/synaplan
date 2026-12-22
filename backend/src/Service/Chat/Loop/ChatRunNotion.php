@@ -13,6 +13,8 @@ use App\Service\Mcp\Notion\NotionActionException;
 use App\Service\Mcp\Notion\NotionFileUpload;
 use App\Service\Mcp\Notion\NotionGateway;
 use App\Service\Multitask\MultitaskRoutingConfig;
+use App\Service\Multitask\Plan\Capability;
+use App\Service\Tool\Source\SkillToolSource;
 use App\Service\Tool\ToolDescriptor;
 use Psr\Log\LoggerInterface;
 
@@ -21,6 +23,7 @@ use Psr\Log\LoggerInterface;
  * page the person names by link. It writes only with the person's own
  * Notion connection, and the connection's own rule for create-pages
  * decides (run, ask first, or blocked), as for every Notion tool (§0 #187).
+ * "Save to Notion" switched off on the Skills page refuses it before that.
  * Offered only while the MCP client is on (`MCP.CLIENT_ENABLED`) and the
  * person may act through connected tools (`MULTITASK.MCP_ACTION_ENABLED`),
  * as the planner's Notion step.
@@ -101,6 +104,10 @@ final readonly class ChatRunNotion
             $this->gate->gone($approvalId);
 
             return ChatToolResult::failed(self::NOT_AVAILABLE);
+        }
+        $off = $this->gate->switchedOff($scope, SkillToolSource::nameFor(Capability::SaveToNotion), $approvalId);
+        if (null !== $off) {
+            return $off;
         }
         $userId = (int) $scope->user->getId();
         $server = $this->notion->writable($userId);

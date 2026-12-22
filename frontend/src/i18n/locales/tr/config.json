@@ -1073,10 +1073,11 @@
         "off": "Kapalı"
       },
       "choiceHint": {
-        "ask": "Göndermeden veya kaydetmeden önce size sorar. Kendi başına çalışmasına izin verdiğiniz bir görev sormaz.",
+        "ask": "Göndermeden veya kaydetmeden önce size sorar. Kendi başına çalışmasına izin verdiğiniz bir görevde ve görev planıyla yanıt veren bir sohbette sormadan çalışır.",
         "always": "Sohbetlerde ve görevlerde sormadan çalışır.",
         "off": "Hiç çalışmaz. İstediğinizde Synaplan bunu size söyler."
       },
+      "alwaysInChats": "Sohbetlerde sormadan çalışır, çünkü daha önce bir onayda “Her zaman izin ver” seçtiniz. Görevlerde “Önce sor” geçerli olmaya devam eder. Sohbetlerin yeniden sorması için “Önce sor” seçin.",
       "lockedBy": {
         "administrator": "{choice}. Buna bir yönetici karar verdi.",
         "environment": "{choice}. Bu kurulumda herkes için böyle ayarlandı."
@@ -1134,10 +1135,10 @@
         "document_generation": "Bir Word, Excel veya PowerPoint dosyası yazar.",
         "document_export": "Sohbetteki bir ofis dosyasını PDF’e çevirir.",
         "document_combine": "Sohbetteki birkaç dosyayı tek PDF’te birleştirir.",
-        "calendar_event": "Bağlı takviminize bir kayıt ekler veya size bir davet dosyası verir.",
-        "email_me": "Bir sonucu e-postayla gönderir. Bir görev yalnızca kendi adresinize yazar ve bu hiç sormaz.",
+        "calendar_event": "Bağlı takviminize bir kayıt ekler veya size bir davet dosyası verir. Bu kapalıyken de bir sohbet size davet dosyası verebilir.",
+        "email_me": "Bir sonucu e-postayla gönderir. Bir görev yalnızca kendi adresinize yazar ve bu hiç sormaz. “Bana e-posta” seçili bir görev, bu kapalıyken de sonucunu size gönderebilir. Bunu görevde değiştirin.",
         "save_to_folder": "Dosyaları bağladığınız bir klasöre koyar.",
-        "save_to_notion": "Metni ve dosyaları yeni bir Notion sayfasına koyar.",
+        "save_to_notion": "Metni ve dosyaları yeni bir Notion sayfasına koyar. Sohbette önce sorulup sorulmayacağına Notion bağlantınızdaki izin karar verir.",
         "code_run": "Dosyalarınız üzerinde kapalı bir ortamda kısa bir betik çalıştırır.",
         "folder_fetch": "Bağlı bir klasördeki dosyaları sohbete getirir.",
         "research": "Birçok kaynağı okur ve bir rapor yazar."

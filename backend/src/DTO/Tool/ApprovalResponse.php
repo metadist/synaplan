@@ -34,6 +34,7 @@ use OpenApi\Attributes as OA;
         ),
         new OA\Property(property: 'canAlwaysAllow', type: 'boolean'),
         new OA\Property(property: 'canDecide', type: 'boolean', description: 'False for agent.publish (another administrator decides), and when an administrator is reading another person\'s approval.'),
+        new OA\Property(property: 'alwaysAllowScope', type: 'string', enum: ['skill'], nullable: true, description: 'Set to "skill" when "Always allow" on this approval becomes the person\'s own choice for the skill: it then runs without asking in chats and in tasks, and is changed on the Skills page. Absent for every other tool.', example: 'skill'),
         new OA\Property(
             property: 'connection',
             type: 'object',

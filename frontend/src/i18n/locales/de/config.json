@@ -1329,10 +1329,11 @@
         "off": "Aus"
       },
       "choiceHint": {
-        "ask": "Fragt dich, bevor er sendet oder speichert. Eine Aufgabe, die du selbstständig laufen lässt, fragt nicht.",
+        "ask": "Fragt dich, bevor er sendet oder speichert. Ohne Rückfrage läuft er in einer Aufgabe, die du selbstständig laufen lässt, und in einem Chat, der mit einem Aufgabenplan antwortet.",
         "always": "Läuft ohne Rückfrage, in Chats und in Aufgaben.",
         "off": "Läuft nie. Synaplan sagt es dir, wenn du danach fragst."
       },
+      "alwaysInChats": "Läuft in Chats ohne Rückfrage, weil du früher bei einer Freigabe „Immer erlauben“ gewählt hast. Für Aufgaben gilt weiter „Erst fragen“. Wähle „Erst fragen“, damit Chats wieder fragen.",
       "lockedBy": {
         "administrator": "{choice}. Ein Administrator hat das festgelegt.",
         "environment": "{choice}. Das gilt für alle auf dieser Instanz."
@@ -1390,10 +1391,10 @@
         "document_generation": "Schreibt eine Word-, Excel- oder PowerPoint-Datei.",
         "document_export": "Macht aus einer Office-Datei des Chats ein PDF.",
         "document_combine": "Fügt mehrere Dateien des Chats zu einem PDF zusammen.",
-        "calendar_event": "Trägt einen Termin in deinen verbundenen Kalender ein oder gibt dir eine Einladungsdatei.",
-        "email_me": "Schickt ein Ergebnis per E-Mail. Eine Aufgabe schreibt nur an deine eigene Adresse, und das fragt nie.",
+        "calendar_event": "Trägt einen Termin in deinen verbundenen Kalender ein oder gibt dir eine Einladungsdatei. Auch wenn das hier aus ist, kann dir ein Chat eine Einladungsdatei geben.",
+        "email_me": "Schickt ein Ergebnis per E-Mail. Eine Aufgabe schreibt nur an deine eigene Adresse, und das fragt nie. Eine Aufgabe mit „E-Mail an mich“ kann dir ihr Ergebnis auch dann schicken, wenn das hier aus ist. Ändere das an der Aufgabe.",
         "save_to_folder": "Legt Dateien in einem Ordner ab, den du verbunden hast.",
-        "save_to_notion": "Legt Text und Dateien auf einer neuen Notion-Seite ab.",
+        "save_to_notion": "Legt Text und Dateien auf einer neuen Notion-Seite ab. Im Chat entscheidet die Berechtigung an deiner Notion-Verbindung, ob vorher gefragt wird.",
         "code_run": "Führt ein kurzes Skript mit deinen Dateien in einer abgeschlossenen Umgebung aus.",
         "folder_fetch": "Holt Dateien aus einem verbundenen Ordner in den Chat.",
         "research": "Liest viele Quellen und schreibt einen Bericht."

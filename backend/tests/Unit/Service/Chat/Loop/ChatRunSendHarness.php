@@ -19,6 +19,7 @@ use App\Service\Tool\Execution\ToolOutcome;
 use App\Service\Tool\Execution\ToolOutcomeKind;
 use App\Service\Tool\SideEffect;
 use App\Service\Tool\ToolDescriptor;
+use App\Service\Tool\ToolExecutionGate;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolSource;
 use Symfony\Component\Clock\MockClock;
@@ -32,7 +33,7 @@ trait ChatRunSendHarness
     private const USER = 7;
     private const CHAT = 11;
 
-    private function gate(string $tool, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null, bool $registered = true): ChatRunSendGate
+    private function gate(string $tool, ?ToolInvoker $invoker = null, ?ApprovalRepository $approvals = null, bool $registered = true, ?ToolExecutionGate $executionGate = null): ChatRunSendGate
     {
         $registry = $this->createStub(ToolRegistry::class);
         $registry->method('get')->willReturn($registered ? new ToolDescriptor($tool, $tool, 'x', ['type' => 'object'], SideEffect::Write, ToolSource::Skill, self::USER) : null);
@@ -41,6 +42,8 @@ trait ChatRunSendHarness
             $registry,
             $invoker ?? $this->allowing(),
             new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-12-11 09:00:00')),
+            null,
+            $executionGate,
         );
     }
 

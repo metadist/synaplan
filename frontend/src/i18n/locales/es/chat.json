@@ -1235,6 +1235,8 @@
     "sharingOff": "Compartir con todos está desactivado, así que no se compartió nada.",
     "alwaysAllow": "Permitir siempre para este agente",
     "alwaysAllowConnection": "Permitir siempre en esta conexión",
+    "alwaysAllowSkill": "Permitir siempre en chats y tareas",
+    "alwaysAllowSkillHint": "Puedes cambiar esta elección en la página Habilidades.",
     "rejectReason": "¿Por qué lo rechazas?",
     "rejectReasonPlaceholder": "Nota opcional",
     "expired": "Esta solicitud caducó",

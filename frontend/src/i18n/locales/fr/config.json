@@ -1328,10 +1328,11 @@
         "off": "Désactivée"
       },
       "choiceHint": {
-        "ask": "Vous demande avant d’envoyer ou d’enregistrer. Une tâche que vous laissez s’exécuter seule ne demande pas.",
+        "ask": "Vous demande avant d’envoyer ou d’enregistrer. Elle s’exécute sans demander dans une tâche que vous laissez s’exécuter seule et dans un chat qui répond avec un plan de tâches.",
         "always": "S’exécute sans demander, dans les chats et dans les tâches.",
         "off": "Ne s’exécute jamais. Synaplan vous le dit quand vous la demandez."
       },
+      "alwaysInChats": "S’exécute sans demander dans les chats, car vous avez choisi « Toujours autoriser » lors d’une approbation précédente. Pour les tâches, « Demander d’abord » reste valable. Choisissez « Demander d’abord » pour que les chats redemandent.",
       "lockedBy": {
         "administrator": "{choice}. Un administrateur l’a décidé.",
         "environment": "{choice}. C’est fixé pour tout le monde sur cette instance."
@@ -1389,10 +1390,10 @@
         "document_generation": "Rédige un fichier Word, Excel ou PowerPoint.",
         "document_export": "Transforme un fichier bureautique du chat en PDF.",
         "document_combine": "Réunit plusieurs fichiers du chat en un PDF.",
-        "calendar_event": "Ajoute une entrée à votre agenda connecté, ou vous donne un fichier d’invitation.",
-        "email_me": "Envoie un résultat par e-mail. Une tâche n’écrit qu’à votre propre adresse, et cela ne demande jamais.",
+        "calendar_event": "Ajoute une entrée à votre agenda connecté, ou vous donne un fichier d’invitation. Même quand ceci est désactivé, un chat peut vous donner un fichier d’invitation.",
+        "email_me": "Envoie un résultat par e-mail. Une tâche n’écrit qu’à votre propre adresse, et cela ne demande jamais. Une tâche réglée sur « E-mail pour moi » peut encore vous envoyer son résultat quand ceci est désactivé. Changez-le sur la tâche.",
         "save_to_folder": "Dépose des fichiers dans un dossier que vous avez connecté.",
-        "save_to_notion": "Dépose du texte et des fichiers sur une nouvelle page Notion.",
+        "save_to_notion": "Dépose du texte et des fichiers sur une nouvelle page Notion. Dans un chat, l’autorisation de votre connexion Notion décide si elle demande d’abord.",
         "code_run": "Exécute un court script sur vos fichiers dans un environnement isolé.",
         "folder_fetch": "Apporte dans le chat des fichiers d’un dossier connecté.",
         "research": "Lit de nombreuses sources et rédige un rapport."

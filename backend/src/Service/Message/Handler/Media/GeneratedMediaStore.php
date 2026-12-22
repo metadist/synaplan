@@ -9,6 +9,9 @@ use App\Service\File\ThumbnailService;
 use App\Service\Media\ContentCredentialsMark;
 use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Message\ProgressCallback;
+use App\Service\Multitask\Plan\Capability;
+use App\Service\Tool\Source\SkillToolSource;
+use App\Service\Tool\ToolExecutionGate;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -32,6 +35,7 @@ final readonly class GeneratedMediaStore
         private string $uploadDir,
         private ?RequestedFolderDelivery $folderDelivery = null,
         private ?ContentCredentialsMark $credentials = null,
+        private ?ToolExecutionGate $executionGate = null,
     ) {
     }
 
@@ -140,7 +144,8 @@ final readonly class GeneratedMediaStore
      * When the user asked to file the result in Nextcloud and the multitask
      * plan did not already take that step, upload the just-generated file.
      * An incognito chat uploads nothing: its files go with the session
-     * ({@see UnsavedMediaNote} says so).
+     * ({@see UnsavedMediaNote} says so). "Save to a folder" switched off
+     * uploads nothing either, and the reply says so.
      *
      * @param array<string, mixed> $options
      */
@@ -153,6 +158,14 @@ final readonly class GeneratedMediaStore
         $text = (string) $message->getText();
         if (!$this->folderDelivery->userAskedToSaveToFolder($text)) {
             return null;
+        }
+        $off = $this->executionGate?->switchedOffRefusal(
+            $message->getUserId(),
+            SkillToolSource::nameFor(Capability::SaveToFolder),
+            $message->getLanguage() ?: 'en',
+        );
+        if (null !== $off) {
+            return $off;
         }
 
         $absolute = $this->uploadDir.'/'.ltrim($localPath, '/');
