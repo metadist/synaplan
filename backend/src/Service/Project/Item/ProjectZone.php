@@ -10,17 +10,24 @@ use App\Repository\UserRepository;
 
 /**
  * The time zone a project's times are read and said in: the project's own
- * zone, else the owner's profile zone, else UTC.
+ * zone, else the owner's profile zone, else the zone of the screen the
+ * person is at when the request names one, else UTC.
  */
 final readonly class ProjectZone
 {
     public const FALLBACK = 'UTC';
 
+    /** The message meta a chat turn keeps the zone of the person's screen under. */
+    public const TURN_META = 'client_timezone';
+
     public function __construct(private UserRepository $users)
     {
     }
 
-    public function of(Project $project): \DateTimeZone
+    /**
+     * @param string|null $screen the IANA zone of the person's screen; an unknown one is ignored
+     */
+    public function of(Project $project, ?string $screen = null): \DateTimeZone
     {
         $stored = $project->getTimezone();
         if (null !== $stored && self::isValid($stored)) {
@@ -29,7 +36,11 @@ final readonly class ProjectZone
         $owner = $this->users->find($project->getUserId());
         $profile = $owner instanceof User ? ($owner->getUserDetails()['timezone'] ?? null) : null;
 
-        return new \DateTimeZone(\is_string($profile) && self::isValid($profile) ? $profile : self::FALLBACK);
+        if (\is_string($profile) && self::isValid($profile)) {
+            return new \DateTimeZone($profile);
+        }
+
+        return new \DateTimeZone(null !== $screen && self::isValid($screen) ? $screen : self::FALLBACK);
     }
 
     public static function isValid(string $zone): bool

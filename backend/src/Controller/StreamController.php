@@ -57,7 +57,7 @@ class StreamController extends AbstractController
     #[OA\Post(
         path: '/api/v1/messages/stream',
         summary: 'Stream AI chat response (POST body)',
-        description: 'Same SSE stream as the GET variant, but all parameters travel in a JSON body so arbitrarily long messages never hit URL length limits. Accepts every parameter the GET variant documents (message, chatId, trackId, reasoning, reasoningEffort, webSearch, modelId, fileIds, voiceReply, isAgain, againOf, promptTopic, promptId, agentId, draft, ragGroupKey, quotedText, quotedMessageId, continueMessageId, disableMemories, disableKnowledge, guestSession, incognito, history) as JSON properties; body values override query parameters. This is the default transport used by the web chat.',
+        description: 'Same SSE stream as the GET variant, but all parameters travel in a JSON body so arbitrarily long messages never hit URL length limits. Accepts every parameter the GET variant documents (message, chatId, trackId, reasoning, reasoningEffort, webSearch, language, timezone, modelId, fileIds, voiceReply, isAgain, againOf, promptTopic, promptId, agentId, draft, ragGroupKey, quotedText, quotedMessageId, continueMessageId, disableMemories, disableKnowledge, guestSession, incognito, history) as JSON properties; body values override query parameters. This is the default transport used by the web chat.',
         security: [['Bearer' => []]],
         tags: ['Messages'],
         requestBody: new OA\RequestBody(
@@ -72,6 +72,7 @@ class StreamController extends AbstractController
                     new OA\Property(property: 'reasoningEffort', type: 'string', enum: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], example: 'medium', description: 'Chosen reasoning level when the model publishes one. Omitted means the model default. none and minimal turn reasoning off; low is a real level.'),
                     new OA\Property(property: 'webSearch', type: 'string', enum: ['0', '1'], example: '0'),
                     new OA\Property(property: 'language', type: 'string', enum: ['de', 'en', 'es', 'fr', 'tr'], example: 'de', description: 'Active UI locale from the client. Seeds BLANG on the inbound message so the sorter / Brave search / reply language prefer the interface language when the message language cannot be detected.'),
+                    new OA\Property(property: 'timezone', type: 'string', nullable: true, example: 'Europe/Berlin', description: 'IANA zone of the person\'s screen. In a project chat without a project or profile zone, times of day said in the turn are read in it for the board; an unknown one is ignored.'),
                     new OA\Property(property: 'modelId', type: 'string', example: '53'),
                     new OA\Property(property: 'fileIds', type: 'string', example: '1,2,3'),
                     new OA\Property(property: 'guestSession', type: 'string', example: 'gs_abc123'),
@@ -141,6 +142,13 @@ class StreamController extends AbstractController
         required: false,
         description: 'Active UI locale from the client (de/en/es/tr). Seeds inbound BLANG for sorting, Brave search_lang/ui_lang, and the reply language directive.',
         schema: new OA\Schema(type: 'string', enum: ['de', 'en', 'es', 'fr', 'tr'], example: 'de')
+    )]
+    #[OA\Parameter(
+        name: 'timezone',
+        in: 'query',
+        required: false,
+        description: 'IANA zone of the person\'s screen. In a project chat without a project or profile zone, times of day said in the turn are read in it for the board; an unknown one is ignored.',
+        schema: new OA\Schema(type: 'string', example: 'Europe/Berlin')
     )]
     #[OA\Parameter(
         name: 'modelId',

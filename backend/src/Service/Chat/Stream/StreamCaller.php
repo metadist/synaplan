@@ -24,6 +24,7 @@ final readonly class StreamCaller
      * @param string      $uiLanguage       the interface locale, the seed of the inbound message language
      * @param string|null $clientCountry    approximate country from the Cloudflare edge (CF-IPCountry)
      * @param string|null $widgetTaskPrompt the task prompt the widget is locked to
+     * @param string|null $clientTimezone   IANA zone of the person's screen, when the client sent a known one
      */
     public function __construct(
         public User $user,
@@ -33,6 +34,7 @@ final readonly class StreamCaller
         public ?GuestSession $guestSession = null,
         public ?string $widgetTaskPrompt = null,
         public bool $providerDiagnostics = false,
+        public ?string $clientTimezone = null,
     ) {
     }
 

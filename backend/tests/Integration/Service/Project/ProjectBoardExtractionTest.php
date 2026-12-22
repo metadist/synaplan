@@ -578,6 +578,62 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         self::assertSame('08:00', $all['Handover']->getStartAt()->format('H:i'), 'summer time: two hours before UTC');
     }
 
+    public function testATimeSaidInBerlinIsStoredAsBerlinTimeWithoutAProjectOrAccountZone(): void
+    {
+        $owner = $this->newUser('board-nozone');
+        $project = $this->newProject($owner, 'Flat');
+        $chat = $this->newChat($owner, $project);
+        self::assertNull($project->getTimezone());
+        self::assertArrayNotHasKey('timezone', $owner->getUserDetails());
+        $this->say($chat, 'IN', 'Notary on Friday at 10, and the handover is on 28 December.', 'Europe/Berlin');
+        $this->say($chat, 'OUT', 'Noted.');
+
+        $this->extract($chat, [
+            self::entry(['kind' => 'date', 'title' => 'Notary', 'start' => '2026-12-25T10:00', 'quote' => 'Notary on Friday at 10']),
+            self::entry(['kind' => 'date', 'title' => 'Handover', 'start' => '2026-12-28', 'quote' => 'the handover is on 28 December']),
+        ]);
+
+        $all = $this->byTitle($project, $owner);
+        self::assertSame('2026-12-28 00:00', $all['Handover']->getStartAt()?->format('Y-m-d H:i'), 'a calendar day stays that day');
+        self::assertTrue($all['Handover']->isAllDay());
+        self::assertStringContainsString('Today: Friday, 2026-12-18, 13:00 (Europe/Berlin)', $this->prompts[0], 'the model is told the days on the person\'s screen');
+        self::assertSame('2026-12-25 09:00', $all['Notary']->getStartAt()?->format('Y-m-d H:i'), '10:00 in Berlin is 09:00 UTC');
+    }
+
+    /**
+     * @param array{project: ?string, account: ?string, screen: ?string} $zones
+     */
+    #[DataProvider('zonesOfATurn')]
+    public function testTheProjectsZoneComesFirstThenTheAccountsThenTheScreens(array $zones, string $stored): void
+    {
+        $owner = $this->newUser('board-zones');
+        if (null !== $zones['account']) {
+            $owner->setUserDetails(['timezone' => $zones['account']] + $owner->getUserDetails());
+        }
+        $project = $this->newProject($owner, 'Flat');
+        $project->setTimezone($zones['project']);
+        $this->em->flush();
+        $chat = $this->newChat($owner, $project);
+        $this->say($chat, 'IN', 'Notary on Friday at 10.', $zones['screen']);
+        $this->say($chat, 'OUT', 'Noted.');
+
+        $this->extract($chat, [self::entry(['kind' => 'date', 'title' => 'Notary', 'start' => '2026-12-25T10:00', 'quote' => 'Notary on Friday at 10'])]);
+
+        self::assertSame($stored, $this->byTitle($project, $owner)['Notary']->getStartAt()?->format('Y-m-d H:i'));
+    }
+
+    /**
+     * @return iterable<string, array{array{project: ?string, account: ?string, screen: ?string}, string}>
+     */
+    public static function zonesOfATurn(): iterable
+    {
+        yield 'the project has a zone' => [['project' => 'America/New_York', 'account' => 'Asia/Tokyo', 'screen' => 'Europe/Berlin'], '2026-12-25 15:00'];
+        yield 'only the account has one' => [['project' => null, 'account' => 'Asia/Tokyo', 'screen' => 'Europe/Berlin'], '2026-12-25 01:00'];
+        yield 'only the screen has one' => [['project' => null, 'account' => null, 'screen' => 'Europe/Berlin'], '2026-12-25 09:00'];
+        yield 'the screen names no zone there is' => [['project' => null, 'account' => null, 'screen' => 'Mars/Olympus'], '2026-12-25 10:00'];
+        yield 'nothing names a zone' => [['project' => null, 'account' => null, 'screen' => null], '2026-12-25 10:00'];
+    }
+
     public function testAnAnswerIsReadOnceAndARetryWritesNothingTwice(): void
     {
         [$owner, $project, $chat] = $this->projectChat();
@@ -714,7 +770,7 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         return [$owner, $project, $this->newChat($owner, $project)];
     }
 
-    private function say(Chat $chat, string $direction, string $text): Message
+    private function say(Chat $chat, string $direction, string $text, ?string $screenZone = null): Message
     {
         // From 2026-12-18 12:00:00 UTC on, a second apart.
         static $at = 1_797_595_200;
@@ -730,6 +786,10 @@ final class ProjectBoardExtractionTest extends KernelTestCase
             ->setUnixTimestamp($at);
         $this->em->persist($message);
         $this->em->flush();
+        if (null !== $screenZone) {
+            $message->setMeta(ProjectZone::TURN_META, $screenZone);
+            $this->em->flush();
+        }
 
         return $message;
     }

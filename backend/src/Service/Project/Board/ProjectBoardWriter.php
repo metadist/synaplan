@@ -69,10 +69,11 @@ final readonly class ProjectBoardWriter
      * @param list<ProjectBoardOp> $ops
      * @param list<ProjectItem>    $listed     the items the model was given, in the order it saw them (number 1 first)
      * @param list<ProjectItem>    $turnedDown the dropped items the model was given, in the order it saw them (T1 first)
+     * @param \DateTimeZone|null   $zone       the zone the model was given the days in; the project's when left out
      *
      * @return list<array{action: string, stage: int, item: string, kind: string}>
      */
-    public function write(Project $project, int $userId, string $message, int $questionId, int $answerId, array $ops, array $listed, array $turnedDown = []): array
+    public function write(Project $project, int $userId, string $message, int $questionId, int $answerId, array $ops, array $listed, array $turnedDown = [], ?\DateTimeZone $zone = null): array
     {
         $before = [];
         foreach ($turnedDown as $item) {
@@ -84,7 +85,7 @@ final readonly class ProjectBoardWriter
             $message,
             $questionId,
             $answerId,
-            $this->zone->of($project),
+            $zone ?? $this->zone->of($project),
             1 === \count(array_filter($listed, static fn (ProjectItem $item): bool => ProjectItem::STATE_PROPOSED === $item->getState())),
             $before,
             \count($turnedDown),
