@@ -5,13 +5,13 @@ Findings: [`01_findings.md`](./01_findings.md).
 Steps: [`02_steps.md`](./02_steps.md).
 
 Written 2026-12-22. Decided the same day: the owner took D1–D13 as
-proposed. D14 and D15 are open. No product code yet. CA1 is next, on
-the owner's word.
+proposed. D14 and D15 are open. CA1 is merged. CA2 is next: it needs a
+person with a Grok Build sign-in and a provider key.
 
 | Step | Class | State | Notes |
 | ---- | ----- | ----- | ----- |
-| CA0 | docs | in review | this folder, row 61 |
-| CA1 | backend-only | next | the owner's pick; lists the variables for `synaplan-charts` |
+| CA0 | docs | merged 2026-12-22 | #4028: this folder, row 61 |
+| CA1 | ota-candidate | merged 2026-12-22 | #4064: one variable for each of the 18 settings. The class is `ota-candidate`, not `backend-only`, because the admin page shows a pinned setting as locked. `deploy/compose.yaml` forwards all 18 since the same day, on the owner's word. The chart learns the group in `synaplan-charts` #167 (open) |
 | CA2 | docs | not started | D2 is decided. Answers Q1–Q9 and corrects the findings |
 | CA3 | ota-candidate | not started | its decisions are in; needs CA2 |
 | CA4 | backend-only | not started | its decision is in; needs CA2 |
@@ -73,4 +73,14 @@ marked for CA2:
 
 ## Walks
 
-None yet.
+- 2026-12-22, J-CA-1 (CA1), dev stack, headless browser, both themes:
+  with `FEATURE_MESSAGES_GATEWAY_ENABLED` and
+  `CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MODE` set, the Coding clients page
+  locks both settings and names each variable, and the settings next to
+  them still save. Without the variables nothing is locked.
+- 2026-12-22, `deploy/compose.yaml`: `docker compose config` with three of
+  the variables in an env file hands all 18 names to the backend, the
+  worker and the scheduler, the unset ones empty. Not started as a stack
+  by hand; CI starts it from `deploy/selfhost.env.example`.
+
+No client has been run against Synaplan yet. That is CA2.
