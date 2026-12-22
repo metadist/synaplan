@@ -43,7 +43,7 @@ final class ProjectBoardController extends AbstractController
     #[OA\Get(
         path: '/api/v1/projects/{uuid}/board',
         summary: 'The written status of a project\'s board and how far its tasks are',
-        description: 'For the top of the Overview. `statusText` is written by a model after the board changed and holds markers the page renders: `[[item:{uuid}|words]]` for words that name an item, `[[since:YYYY-MM-DD]]` for a day something waits since, `[[on:YYYY-MM-DD]]` for a day and `[[on:YYYY-MM-DDTHH:MM:SSZ]]` for a moment. It is null until the first status is written and while nothing is open.',
+        description: 'For the top of the Overview. `statusText` is written by a model after the board changed and holds markers the page renders: `[[item:{uuid}|words]]` for words that name an item, `[[since:YYYY-MM-DD]]` for a day something waits since, `[[on:YYYY-MM-DD]]` for a day and `[[on:YYYY-MM-DDTHH:MM:SSZ]]` for a moment. It starts with `[[lang:xx]]`, the language it is written in: the page puts the time words into that language. It is null until the first status is written and while nothing is open.',
         tags: ['Projects'],
         parameters: [new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
@@ -51,7 +51,7 @@ final class ProjectBoardController extends AbstractController
                 required: ['success', 'statusText', 'statusAt', 'done', 'total'],
                 properties: [
                     new OA\Property(property: 'success', type: 'boolean', example: true),
-                    new OA\Property(property: 'statusText', type: 'string', nullable: true, example: 'The [[item:0b0f6f0e-6c1d-4a59-9d0f-3f1f5f0a7a11|notary date]] is next, [[on:2026-11-30T09:00:00Z]].'),
+                    new OA\Property(property: 'statusText', type: 'string', nullable: true, example: '[[lang:en]]The [[item:0b0f6f0e-6c1d-4a59-9d0f-3f1f5f0a7a11|notary date]] is next, [[on:2026-11-30T09:00:00Z]].'),
                     new OA\Property(property: 'statusAt', type: 'string', format: 'date-time', nullable: true, example: '2026-11-26T14:05:00+00:00', description: 'When the status was written'),
                     new OA\Property(property: 'done', type: 'integer', example: 4, description: 'Tasks that are done'),
                     new OA\Property(property: 'total', type: 'integer', example: 11, description: 'Tasks that are open or done'),

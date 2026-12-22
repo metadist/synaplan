@@ -1046,7 +1046,9 @@ owner.
   the status anew when a project is opened with a status of an earlier
   day. The model is not told the day; a line says "overdue" or "already
   over". Stored markers: `[[item:<uuid>|words]]`, `[[since:Y-m-d]]`,
-  `[[on:Y-m-d]]`, `[[on:Y-m-dTHH:MM:SSZ]]`. The computed line reads "As
+  `[[on:Y-m-d]]`, `[[on:Y-m-dTHH:MM:SSZ]]`. The text starts with
+  `[[lang:xx]]`, the language it is written in; the page puts the time
+  words into that language. The computed line reads "As
   of today, {time}. {done} of {total} tasks are done."
 - **No time words from the model.** The model returns dates as
   `[[since:2026-11-22]]` and `[[on:2026-11-30T10:00]]`; the client renders

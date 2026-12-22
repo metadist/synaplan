@@ -82,7 +82,7 @@ final class ProjectStatusTest extends KernelTestCase
         }
 
         $this->em->refresh($project);
-        self::assertStringStartsWith('Ten steps are open, [[item:', (string) $project->getStatusText());
+        self::assertStringStartsWith('[[lang:en]]Ten steps are open, [[item:', (string) $project->getStatusText());
         self::assertSame(self::NOW, $project->getStatusAt()?->format('Y-m-d H:i:s'));
         self::assertSame(1, $this->published, 'the open page is told once');
     }
@@ -129,9 +129,9 @@ final class ProjectStatusTest extends KernelTestCase
 
         $this->em->refresh($project);
         self::assertSame(
-            'The [[item:'.$notary->getUuid().'|notary]] is next, [[on:2026-12-28T09:00:00Z]]. [[item:'.$tiles->getUuid().'|The tiles]] wait [[since:2026-12-22]]; a ghost does not.',
+            '[[lang:en]]The [[item:'.$notary->getUuid().'|notary]] is next, [[on:2026-12-28T09:00:00Z]]. [[item:'.$tiles->getUuid().'|The tiles]] wait [[since:2026-12-22]]; a ghost does not.',
             $project->getStatusText(),
-            'numbers become uuids, the time a moment, and an item that is not in the list its plain words',
+            'the language leads; numbers become uuids, the time a moment, and an item that is not in the list its plain words',
         );
     }
 

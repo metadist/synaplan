@@ -77,7 +77,7 @@ final readonly class ProjectStatusWriter
         $answer = $this->call->askFor($user, ProjectStatusPrompt::instruction($user->getLocale()), $input['prompt'], ProjectStatusSchema::build());
         $text = null === $answer ? null : $this->read($answer, $input['uuids'], $zone);
         if (null !== $text) {
-            $this->store($project, $text);
+            $this->store($project, ProjectStatusText::inLanguage($text, $user->getLocale()));
         }
     }
 

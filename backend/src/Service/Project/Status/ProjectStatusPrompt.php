@@ -35,7 +35,7 @@ Rules:
 - Never write a day, a date, a time or a time word yourself, in digits or in words: the status is read on later days too. Write a marker in its place, and the reader sees the right words for the day they read it:
   - [[on:YYYY-MM-DD]], or [[on:YYYY-MM-DDTHH:MM]] when the line has a time: the day of a task or a date, copied from its line.
   - [[since:YYYY-MM-DD]]: how long something has been waiting, with the day the line gives after "waiting since".
-- A marker brings its own preposition. Write no "on", "at", "for", "by", "since", "until" or the like directly before it, in any language.
+- A marker is the whole expression of time, with the word your language puts before or after a day. Write no "on", "at", "for", "by", "since", "until" or the like directly before it and no word such as "tarihinde", "günü" or "itibaren" directly after it, in any language.
 - A decision is made: it is not something that is still open.
 - You are not told what day it is. A line that ends with "overdue" is a task that is late, and one that ends with "already over" is a date that has passed: say so, with the marker of its day.
 

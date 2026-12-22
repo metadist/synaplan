@@ -39,6 +39,16 @@ final class ProjectStatusText
     }
 
     /**
+     * The stored status, led by the language it is written in. The page
+     * puts the time words into that language, not into the reader's: a
+     * sentence in one language with the days in another reads as broken.
+     */
+    public static function inLanguage(string $text, string $locale): string
+    {
+        return 1 === preg_match('/^[a-z]{2}$/', $locale) ? '[[lang:'.$locale.']]'.$text : $text;
+    }
+
+    /**
      * @param array<int, string> $uuids the items the model was given: number => uuid
      * @param \DateTimeZone      $zone  the zone the model was given times in
      */

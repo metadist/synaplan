@@ -3,17 +3,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, type VNode } from 'vue'
+import { computed, h, ref, watch, type VNode } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBoardNow } from '@/composables/useBoardNow'
+import { loadNamespaces } from '@/i18n/loader'
+import { isSupportedLanguage } from '@/i18n/shared'
 import type { BoardItem } from '@/services/api/projectBoardApi'
-import { statusParts } from '@/utils/projectStatusText'
+import { statusLanguage, statusParts, type Translate } from '@/utils/projectStatusText'
 
 /**
  * The written status on top of a project's Overview. The text comes from
  * a model: it is shown as plain text, never as markup. Its time words are
- * counted when it is read, and words that name an open task or date lead
- * to it.
+ * counted when it is read, in the language the status is written in, and
+ * words that name an open task or date lead to it.
  */
 const props = defineProps<{
   /** The status as the server stores it, with its markers. */
@@ -30,7 +32,32 @@ const LINK =
 const { t, locale } = useI18n()
 const now = useBoardNow()
 
-const parts = computed(() => statusParts(props.text, props.items, now.value, locale.value, t))
+/** The language of the time words: the status's own, once its words are loaded. */
+const words = ref(locale.value)
+
+watch(
+  () => [statusLanguage(props.text), locale.value] as const,
+  async ([written, page]) => {
+    if (!written || written === page || !isSupportedLanguage(written)) {
+      words.value = page
+      return
+    }
+    try {
+      await loadNamespaces(written, ['chat'])
+      if (statusLanguage(props.text) === written) words.value = written
+    } catch {
+      words.value = page
+    }
+  },
+  { immediate: true }
+)
+
+const inWords: Translate = (key, named = {}, plural) =>
+  plural === undefined
+    ? t(key, named, { locale: words.value })
+    : t(key, named, { plural, locale: words.value })
+
+const parts = computed(() => statusParts(props.text, props.items, now.value, words.value, inWords))
 
 function tabOf(item: BoardItem): string {
   return item.kind === 'date' ? 'calendar' : 'tasks'
@@ -49,6 +76,7 @@ function StatusText(): VNode {
     'p',
     {
       class: 'mb-2 text-sm txt-primary',
+      lang: words.value,
       'aria-live': 'polite',
       'data-testid': 'text-project-status',
     },

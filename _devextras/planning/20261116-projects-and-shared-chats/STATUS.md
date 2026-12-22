@@ -5238,8 +5238,22 @@ The flag migration that turns projects and mails as files on is #3778.
     everything done clears the status; board off 404 and no Overview
     tab; a change from a second tab; dark theme contrast (text 20:1,
     links 10:1).
-  - **Known edges.** The status is in the language of whoever made the
-    last change, its time words in the language of the page: a member
-    with another language reads both until the next change. "Is
-    overdue" in a status stays until the next change; part 2 writes
-    it anew when the project is opened on a later day.
+  - **One language per status.** The stored text starts with
+    `[[lang:xx]]`, the account language of whoever made the last
+    change. The page puts the time words into that language, not into
+    its own (it loads the words of that language when it differs), and
+    marks the paragraph with `lang`. Before this a Spanish status on a
+    German page read "debía hacerse am Freitag, 18. Dezember". Walked
+    with a real model in Spanish, French and Turkish, each read on a
+    page in another language, in Chromium, Firefox and WebKit. The
+    line "As of …" stays in the language of the page.
+  - **Turkish.** The model hangs "tarihinde" or "tarihine kadar" on a
+    day. That reads with a date and not with "yarın", so the page
+    writes the date out when such a word follows the marker.
+  - **Known edges.** A reader with another language reads the status in
+    the language of whoever made the last change, until the next
+    change. "Is overdue" in a status stays until the next change;
+    part 2 writes it anew when the project is opened on a later day.
+  - **Seen in passing, not part of this change.** The quick-add line
+    lost the day of "Kaution zahlen gestern" in 2 of 18 tries: its
+    prompt lists today and the days after it, nothing before.

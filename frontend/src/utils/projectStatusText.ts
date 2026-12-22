@@ -7,11 +7,14 @@ export interface StatusPart {
   item?: BoardItem
 }
 
-type Translate = (key: string, named?: Record<string, unknown>, plural?: number) => string
+export type Translate = (key: string, named?: Record<string, unknown>, plural?: number) => string
 
 const MARKER = /\[\[(item|since|on):([^\]|]*)(?:\|([^\]]*))?\]\]/g
+const LANGUAGE = /^\[\[lang:([a-z]{2})\]\]/
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
 const DAY_MS = 24 * 60 * 60 * 1000
+/** Turkish hangs "tarihinde" on a date: that reads with a date, not with "tomorrow". */
+const DATE_NOUN = /^\s+tarih/iu
 
 function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
@@ -50,12 +53,13 @@ function sinceText(value: string, now: Date, t: Translate): string {
 }
 
 /** "tomorrow at 10:00": the day as a word when it is near, and the time when the marker has one. */
-function onText(value: string, now: Date, locale: string, t: Translate): string {
+function onText(value: string, now: Date, locale: string, t: Translate, dated: boolean): string {
   const timed = value.includes('T')
   const date = timed ? new Date(value) : dayOf(value)
   if (!date || Number.isNaN(date.getTime())) return ''
   const away = daysBetween(now, date)
-  const near = away === 0 ? 'today' : away === 1 ? 'tomorrow' : away === -1 ? 'yesterday' : null
+  const word = away === 0 ? 'today' : away === 1 ? 'tomorrow' : away === -1 ? 'yesterday' : null
+  const near = dated ? null : word
   const day = near
     ? t(`projects.status.${near}`)
     : t('projects.status.onDay', { day: longDay(date, locale, now) })
@@ -94,18 +98,28 @@ function withoutLead(before: string, kind: string, locale: string, t: Translate)
 }
 
 /**
+ * The language a status is written in: the server names it before the
+ * text. The time words are put into that language, whatever the language
+ * of the page, so a sentence does not change its language midway.
+ */
+export function statusLanguage(text: string): string | null {
+  return LANGUAGE.exec(text)?.[1] ?? null
+}
+
+/**
  * A project's written status for the page. The server stores it with
  * markers instead of time words; they are put into words here, at the
  * moment of reading. Words that name an item lead to it while it is an
  * open task or date of the list; otherwise they are plain words.
  */
 export function statusParts(
-  text: string,
+  stored: string,
   items: BoardItem[],
   now: Date,
   locale: string,
   t: Translate
 ): StatusPart[] {
+  const text = stored.replace(LANGUAGE, '')
   const parts: StatusPart[] = []
   let plain = ''
   let read = ''
@@ -136,7 +150,9 @@ export function statusParts(
     read = read.slice(0, read.length - (plain.length - kept.length))
     plain = kept
     const phrase = fitted(
-      kind === 'since' ? sinceText(value, now, t) : onText(value, now, locale, t),
+      kind === 'since'
+        ? sinceText(value, now, t)
+        : onText(value, now, locale, t, DATE_NOUN.test(text.slice(at))),
       read,
       locale
     )

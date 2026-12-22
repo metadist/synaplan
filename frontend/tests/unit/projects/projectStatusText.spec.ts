@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { statusAsOfText, statusParts } from '@/utils/projectStatusText'
+import { statusAsOfText, statusLanguage, statusParts } from '@/utils/projectStatusText'
 import { boardItem, englishI18n } from './fixtures'
 import { createI18n } from 'vue-i18n'
 import de from '@/i18n/locales/de/chat.json'
@@ -110,6 +110,20 @@ describe('the written status of a project, put into words', () => {
         .map((part) => part.text)
         .join('')
     ).toBe('Der Notar kommt am Montag, 28. Dezember, die Fliesen warten seit 4 Tagen.')
+  })
+
+  it('reads the language a status is written in and does not show it', () => {
+    expect(statusLanguage('[[lang:es]]El notario llega [[on:2026-12-28]].')).toBe('es')
+    expect(statusLanguage('The notary is next.')).toBeNull()
+    expect(statusLanguage('Next [[lang:es]].')).toBeNull()
+    expect(words('[[lang:es]]The notary is next.')).toBe('The notary is next.')
+  })
+
+  it('writes the date out where the sentence hangs a word for "date" on it', () => {
+    expect(words('Arama [[on:2026-12-23]] tarihine kadar yapılmalı.')).toBe(
+      'Arama on Wednesday, December 23 tarihine kadar yapılmalı.'
+    )
+    expect(words('Arama [[on:2026-12-23]] için planlandı.')).toBe('Arama tomorrow için planlandı.')
   })
 
   it('says when the status was written', () => {

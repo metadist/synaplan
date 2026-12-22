@@ -96,4 +96,15 @@ final class ProjectStatusTextTest extends TestCase
         );
         self::assertNull(ProjectStatusText::stored('[[link:1|Paying]] is late.', [1 => 'u-1'], new \DateTimeZone('UTC')));
     }
+
+    public function testTheStoredTextIsLedByItsLanguage(): void
+    {
+        self::assertSame('[[lang:tr]]Sırada noter var.', ProjectStatusText::inLanguage('Sırada noter var.', 'tr'));
+        self::assertSame('Next.', ProjectStatusText::inLanguage('Next.', 'x]]'), 'anything but a two-letter code leaves the text as it is');
+    }
+
+    public function testAnAnswerCannotBringALanguageOfItsOwn(): void
+    {
+        self::assertNull(ProjectStatusText::stored('[[lang:de]]Next.', [], new \DateTimeZone('UTC')));
+    }
 }
