@@ -30,6 +30,8 @@ const reasoning: StreamStatusHandler<ContinueTurn> = (payload, turn) => {
  */
 function addContinuationUsage(message: Message, payload: StreamUpdatePayload): void {
   const added = (payload.usage_extra ?? null) as Message['usageExtra']
+  // Nothing reported and nothing to move: the message stays as it is.
+  if (!payload.usage && !message.usage && !added?.length) return
   const extra = [
     ...(message.usageExtra ?? []),
     ...(message.usage ? [message.usage] : []),
