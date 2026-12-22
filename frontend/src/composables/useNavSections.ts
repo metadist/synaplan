@@ -221,6 +221,7 @@ export function useNavSections() {
       path === '/prompts' ||
       path === '/tasks' ||
       path === '/approvals' ||
+      path === '/skills' ||
       path.startsWith('/channels/tasks') ||
       path.startsWith('/channels/approvals')
     ) {

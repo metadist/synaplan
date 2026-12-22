@@ -312,7 +312,7 @@ const router = createRouter({
     // (_devextras/planning/20261009-ux-overhaul):
     //   /apps/*                          — everything the user connects
     //   /channels/widgets/*              — chat widgets (own editor)
-    //   /ai/*, /prompts, /tasks, /approvals — assistants and how they work
+    //   /ai/*, /prompts, /tasks, /approvals, /skills — assistants and how they work
     //   /files/*                         — library
     // Older URLs redirect below (see redirects.spec.ts).
     {
@@ -404,6 +404,12 @@ const router = createRouter({
       component: () => import('@/views/ConfigView.vue'),
       meta: { requiresAuth: true, titleKey: 'pageTitles.approvals', i18n: ['chat', 'config'] },
       beforeEnter: approvalsRouteGuard,
+    },
+    {
+      path: '/skills',
+      name: 'skills',
+      component: () => import('@/views/ConfigView.vue'),
+      meta: { requiresAuth: true, titleKey: 'pageTitles.skills', i18n: ['config'] },
     },
     {
       path: '/ai/models',

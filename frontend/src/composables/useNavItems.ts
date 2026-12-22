@@ -2,6 +2,7 @@ import { computed, readonly, ref, watch, type Component } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   AdjustmentsHorizontalIcon,
+  BoltIcon,
   BookOpenIcon,
   BuildingOffice2Icon,
   ChatBubbleBottomCenterTextIcon,
@@ -285,6 +286,13 @@ export function useNavItems() {
               },
             ]
           : []),
+        {
+          key: 'skills',
+          path: '/skills',
+          label: t('nav.skills'),
+          icon: BoltIcon,
+          ...grouped('automations', automations),
+        },
         {
           key: 'ai-models',
           path: '/ai/models',

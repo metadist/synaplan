@@ -123,6 +123,7 @@ describe('useNavSections', () => {
     expect(wrapper.vm.sectionKeyForPath('/tasks')).toBe('assistants')
     expect(wrapper.vm.sectionKeyForPath('/approvals')).toBe('assistants')
     expect(wrapper.vm.sectionKeyForPath('/prompts')).toBe('assistants')
+    expect(wrapper.vm.sectionKeyForPath('/skills')).toBe('assistants')
   })
 
   it('selects no rail section on profile pages and remembers the previous one', async () => {

@@ -25,6 +25,11 @@ use App\Service\Tool\ToolSource;
  * resolved `approve` may still loosen to `auto` by `allow_unattended` on an
  * unattended write-class step or by the owner's "always allow" list.
  * None of these can unblock.
+ *
+ * For a skill a person decides on ({@see SkillChoices}) their own choice
+ * replaces the instance default, unless that default blocks. "Always allow"
+ * runs it without asking in chats and in tasks, "off" refuses it everywhere,
+ * and "ask first" is loosened the same way as the instance default.
  */
 final readonly class ApprovalPolicy
 {
@@ -33,6 +38,7 @@ final readonly class ApprovalPolicy
         private GroupPolicyProviderInterface $groupPolicy,
         private AssistantPolicyProviderInterface $assistantPolicy,
         private ?ComputeConfig $computeConfig = null,
+        private ?SkillChoices $skillChoices = null,
     ) {
     }
 
@@ -107,7 +113,45 @@ final readonly class ApprovalPolicy
             return $this->computeBaseOutcome($context);
         }
 
-        return $this->toolsConfig->defaultOutcome($class, $actorId);
+        $default = $this->toolsConfig->defaultOutcome($class, $actorId);
+        if (PolicyOutcome::Block === $default) {
+            return $default;
+        }
+
+        return $this->ownSkillChoice($tool, $actorId) ?? $default;
+    }
+
+    /**
+     * Whether the person switched this skill off themselves. It holds in every
+     * path: with approvals off, and for a call approved earlier.
+     */
+    public function skillSwitchedOff(ToolDescriptor $tool, int $actorId): bool
+    {
+        return PolicyOutcome::Block === $this->ownSkillChoice($tool, $actorId);
+    }
+
+    /**
+     * The strictest outcome an administrator or a group sets for this skill,
+     * which the person's own choice cannot loosen. Auto when nothing holds it.
+     */
+    public function skillCeiling(ToolDescriptor $tool, int $actorId): PolicyOutcome
+    {
+        $default = $this->toolsConfig->defaultOutcome($tool->sideEffect, $actorId);
+
+        return $this->mostRestrictive([
+            PolicyOutcome::Block === $default ? $default : null,
+            $this->groupPolicy->outcomeFor($actorId, $tool, $tool->sideEffect),
+        ]);
+    }
+
+    private function ownSkillChoice(ToolDescriptor $tool, int $actorId): ?PolicyOutcome
+    {
+        $capability = SkillChoices::capabilityOf($tool);
+        if (null === $capability || null === $this->skillChoices) {
+            return null;
+        }
+
+        return $this->skillChoices->outcomeFor($actorId, $capability);
     }
 
     private function computeBaseOutcome(PolicyContext $context): PolicyOutcome

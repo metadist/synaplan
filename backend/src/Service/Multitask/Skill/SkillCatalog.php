@@ -10,6 +10,8 @@ use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Runtime\RuntimeProfile;
+use App\Service\Tool\Policy\PolicyOutcome;
+use App\Service\Tool\Policy\SkillChoices;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 /**
@@ -42,6 +44,7 @@ final class SkillCatalog
         #[AutowireIterator('app.multitask.runner')]
         iterable $runners = [],
         private readonly ?MultitaskRoutingConfig $routingConfig = null,
+        private readonly ?SkillChoices $skillChoices = null,
     ) {
         foreach ($runners as $runner) {
             foreach ($runner->describe() as $descriptor) {
@@ -67,6 +70,25 @@ final class SkillCatalog
     }
 
     /**
+     * The skills this account can use: registered, switched on for the
+     * account, and with their engine installed. In enum declaration order.
+     *
+     * @return list<SkillDescriptor>
+     */
+    public function availableFor(?int $userId): array
+    {
+        $available = [];
+        foreach (Capability::cases() as $capability) {
+            $descriptor = $this->byCapability[$capability->value] ?? null;
+            if (null !== $descriptor && $this->isEnabled($descriptor, $userId) && $descriptor->isAvailable()) {
+                $available[] = $descriptor;
+            }
+        }
+
+        return $available;
+    }
+
+    /**
      * Render the `[CAPABILITYLIST]` block: one `- "capability": summary` line
      * per capability, plus any per-user dynamic note a descriptor contributes.
      *
@@ -84,6 +106,12 @@ final class SkillCatalog
         $lines = [];
         $allowed = $context['allowedCapabilities'] ?? null;
         $hidden = is_array($context['hiddenCapabilities'] ?? null) ? $context['hiddenCapabilities'] : [];
+        // A skill its owner switched off is not planned. The runner refuses it as well.
+        foreach ($this->skillChoices?->all((int) $userId) ?? [] as $switchable => $choice) {
+            if (PolicyOutcome::Block === $choice) {
+                $hidden[] = $switchable;
+            }
+        }
         foreach (Capability::cases() as $capability) {
             if (is_array($allowed) && !in_array($capability->value, $allowed, true)) {
                 continue;

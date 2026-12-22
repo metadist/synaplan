@@ -8,6 +8,7 @@ approval:
     unsupported: 'Impossible d''exécuter %preview% après votre approbation pour le moment. Rien n''a été envoyé.'
   refusal:
     admin_off: 'Je ne peux pas faire cela. Un administrateur l''a désactivé.'
+    skill_off: 'Je ne peux pas faire cela. Cette compétence est désactivée dans vos réglages. [Ouvrir Compétences](/skills)'
     node_block: 'Je ne peux pas faire cela. Cette étape est configurée pour ne jamais exécuter cet outil.'
     connection_block: 'Je ne peux pas faire cela. L''outil « %tool% » est bloqué dans les autorisations de cette connexion.'
     approvals_off: 'Je ne peux pas faire cela. L''outil « %tool% » nécessite une approbation et les approbations sont désactivées sur cette instance.'

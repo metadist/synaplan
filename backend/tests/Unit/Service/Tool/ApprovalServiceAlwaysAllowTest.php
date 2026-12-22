@@ -29,12 +29,13 @@ final class ApprovalServiceAlwaysAllowTest extends TestCase
     {
         $run = 'chat_run:01JD6Q3Z8Y9X7W6V5T4S3R2Q1P';
 
-        yield 'a chat run, no key sent' => [$run, 'skill:save_to_folder', 'write', null, [ApprovalService::CHAT_RUN_KEY, 'skill:save_to_folder']];
+        yield 'a chat run, no key sent' => [$run, 'custom:crm', 'write', null, [ApprovalService::CHAT_RUN_KEY, 'custom:crm']];
+        yield 'a chat run, a skill its owner decides on: kept as their choice for the skill, not here' => [$run, 'skill:save_to_folder', 'write', null, null];
         yield 'a chat run, the client names another key' => [$run, 'custom:order', 'write', 'assistant-9', [ApprovalService::CHAT_RUN_KEY, 'custom:order']];
         yield 'a chat run, a tool that deletes' => [$run, 'custom:wipe', 'delete', null, null];
         yield 'a chat run, an MCP tool' => [$run, 'mcp:3:create_issue', 'write', null, null];
         yield 'a chat run, a public link, which asks every time' => [$run, 'skill:share_link', 'write', null, null];
-        yield 'a chat run, a mail, which one choice allows to anyone' => [$run, 'skill:email_me', 'write', null, [ApprovalService::CHAT_RUN_KEY, 'skill:email_me']];
+        yield 'a chat run, a mail: the same, kept as the choice for the skill' => [$run, 'skill:email_me', 'write', null, null];
         yield 'not a chat run, no key' => ['ext:inv_1', 'custom:order', 'write', null, null];
         yield 'not a chat run, its own key' => ['ext:inv_1', 'custom:order', 'write', 'assistant-9', ['assistant-9', 'custom:order']];
     }
