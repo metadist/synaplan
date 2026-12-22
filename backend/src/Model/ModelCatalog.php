@@ -637,7 +637,7 @@ class ModelCatalog
         // projects from 2.5 Flash-Lite (closed to new keys) to it as well, so
         // the cheap tier stays cheap. 3 Flash Preview goes to the 3.6 Flash
         // Google names. 3.1 Pro Preview has no named successor; Gemini 4
-        // Carbon is the reasoning model at the same input price.
+        // Carbon is the reasoning model of the current generation.
         226 => [
             'providerId' => 'gemini-2.5-flash-lite',
             'retiredOn' => '2026-11-27',
@@ -666,13 +666,13 @@ class ModelCatalog
             'providerId' => 'gemini-3.1-pro-preview',
             'retiredOn' => '2026-11-27',
             'successor' => 'google:gemini-4-carbon:chat',
-            'reason' => 'Superseded by the Gemini 4 generation; Google names no successor. Migrate to Gemini 4 Carbon, the reasoning model at the same input price.',
+            'reason' => 'Superseded by the Gemini 4 generation; Google names no successor. Migrate to Gemini 4 Carbon, its reasoning model.',
         ],
         186 => [
             'providerId' => 'gemini-3.1-pro-preview',
             'retiredOn' => '2026-11-27',
             'successor' => 'google:gemini-4-carbon:pic2text',
-            'reason' => 'Superseded by the Gemini 4 generation; Google names no successor. Migrate to Gemini 4 Carbon, the reasoning model at the same input price.',
+            'reason' => 'Superseded by the Gemini 4 generation; Google names no successor. Migrate to Gemini 4 Carbon, its reasoning model.',
         ],
         191 => [
             'providerId' => 'gemini-3.1-flash-lite',
@@ -4249,12 +4249,12 @@ class ModelCatalog
         ],
         // ----------------------------------------------------------------
         // Gemini 4 Carbon. Model card 2026-11-10, id gemini-4-carbon.
-        // Same introductory price as Argon (ai.google.dev/gemini-api/docs/pricing):
-        // through 2026-11-30 $2 input / $10 output per 1M, cached input $0.10.
-        // From 2026-12-01: $4 / $20, cache $0.20. One rate for the whole 1M
-        // window. The row authors the intro price; ScheduledPriceSteps
-        // switches it on the date. Paid tier only. The public id is the only
-        // one offered — permissive cyber variants are not catalogued.
+        // Standard price since 2026-12-01, read 2026-12-22
+        // (https://ai.google.dev/gemini-api/docs/pricing): $4 input / $20
+        // output per 1M, cached input $0.20, one rate for the whole 1M window.
+        // The intro price through 2026-11-30 was half of it. Paid tier only.
+        // The public id is the only one offered — permissive cyber variants
+        // are not catalogued.
         // ----------------------------------------------------------------
         [
             'id' => 433,
@@ -4264,18 +4264,18 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'gemini-4-carbon',
-            'priceIn' => 2.0,
+            'priceIn' => 4.0,
             'inUnit' => 'per1M',
-            'priceOut' => 10.0,
+            'priceOut' => 20.0,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
             'json' => [
-                'description' => 'Google Gemini 4 Carbon - flagship reasoning model for complex multi-step coding, scientific analysis, and long agent workflows. 1M token context, thinking levels low, medium (default), and high. Intro pricing $2 input / $10 output per 1M tokens through 2026-11-30, then $4 / $20. Cached input is 95% off ($0.10, then $0.20). Requires a paid Google AI API tier (no free tier); deeper reasoning uses more output tokens than Argon.',
+                'description' => 'Google Gemini 4 Carbon - flagship reasoning model for complex multi-step coding, scientific analysis, and long agent workflows. 1M token context, thinking levels low, medium (default), and high. $4 input / $20 output per 1M tokens; cached input is 95% off ($0.20). Requires a paid Google AI API tier (no free tier); deeper reasoning uses more output tokens than Argon.',
                 'max_tokens' => 65536,
                 'params' => ['model' => 'gemini-4-carbon'],
                 'features' => ['reasoning', 'vision', 'audio', 'tool_use'],
-                'cache_read_price_per_1M' => 0.10,
+                'cache_read_price_per_1M' => 0.20,
                 'meta' => ['family' => 'google', 'jurisdiction' => 'US', 'context_window' => '1048576', 'max_output' => '65536', 'reasoning_effort_default' => 'medium'],
             ],
         ],
@@ -4287,18 +4287,18 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'gemini-4-carbon',
-            'priceIn' => 2.0,
+            'priceIn' => 4.0,
             'inUnit' => 'per1M',
-            'priceOut' => 10.0,
+            'priceOut' => 20.0,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
             'json' => [
-                'description' => 'Google Gemini 4 Carbon for image, video, audio, PDF, and Office document understanding. Intro pricing $2 input / $10 output per 1M tokens through 2026-11-30, then $4 / $20 (cached input $0.10, then $0.20). Requires a paid Google AI API tier (no free tier).',
+                'description' => 'Google Gemini 4 Carbon for image, video, audio, PDF, and Office document understanding. $4 input / $20 output per 1M tokens (cached input $0.20). Requires a paid Google AI API tier (no free tier).',
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 'params' => ['model' => 'gemini-4-carbon'],
                 'features' => ['vision'],
-                'cache_read_price_per_1M' => 0.10,
+                'cache_read_price_per_1M' => 0.20,
                 'meta' => ['supports_images' => true, 'supports_video' => true],
             ],
         ],
