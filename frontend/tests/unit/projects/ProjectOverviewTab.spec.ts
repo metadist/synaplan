@@ -181,10 +181,62 @@ describe('the Overview tab of a project', () => {
     expect(more.attributes('aria-expanded')).toBe('true')
   })
 
-  it('keeps the keyboard on the page when the item it stood on leaves', async () => {
+  it('hands the keyboard to the neighbouring item of the card when an item leaves', async () => {
+    const tiles = boardItem({ id: id(1), kind: 'cost', title: 'Tiles', amount: '80.00' as never })
+    const movers = boardItem({
+      id: id(3),
+      kind: 'cost',
+      title: 'Movers',
+      amount: '300.00' as never,
+    })
+    const board = boardOf([tiles, movers, boardItem({ id: id(2) })])
+    board.remove.mockImplementation(async (item) => {
+      board.items.value = board.items.value.filter((other) => other.id !== item.id)
+    })
+    const w = overview(board)
+    const remove = w.get(`${row(1)} [data-testid="btn-project-item-remove"]`)
+    ;(remove.element as HTMLElement).focus()
+    await remove.trigger('click')
+    await flushPromises()
+    expect(w.find(row(1)).exists()).toBe(false)
+    expect(document.activeElement?.closest(row(3))).not.toBe(null)
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('btn-project-item-remove')
+  })
+
+  it('does not put the keyboard on the cross of a proposal that was accepted', async () => {
+    const proposal = boardItem({ id: id(1), kind: 'decision', title: 'Oak', state: 'proposed' })
+    const board = boardOf([proposal])
+    board.answer.mockImplementation(async (item) => {
+      board.items.value = board.items.value.map((other) =>
+        other.id === item.id ? { ...other, state: 'done' as const } : other
+      )
+    })
+    const w = overview(board)
+    const add = w.get(`${row(1)} [data-testid="btn-project-item-add"]`)
+    ;(add.element as HTMLElement).focus()
+    await add.trigger('click')
+    await flushPromises()
+    expect(w.get(card('decisions')).find(row(1)).exists()).toBe(true)
+    expect(document.activeElement).toBe(w.element)
+  })
+
+  it('never hands the keyboard to an item of another card', async () => {
     const cost = boardItem({ id: id(1), kind: 'cost', title: 'Tiles', amount: '80.00' as never })
-    const task = boardItem({ id: id(2) })
-    const board = boardOf([cost, task])
+    const board = boardOf([cost, boardItem({ id: id(2) })])
+    board.remove.mockImplementation(async (item) => {
+      board.items.value = board.items.value.filter((other) => other.id !== item.id)
+    })
+    const w = overview(board)
+    const remove = w.get(`${row(1)} [data-testid="btn-project-item-remove"]`)
+    ;(remove.element as HTMLElement).focus()
+    await remove.trigger('click')
+    await flushPromises()
+    expect(w.find(card('costs')).exists()).toBe(false)
+    expect(document.activeElement).toBe(w.element)
+  })
+
+  it('keeps the keyboard on the page when the last item leaves', async () => {
+    const board = boardOf([boardItem({ id: id(1) })])
     board.remove.mockImplementation(async (item) => {
       board.items.value = board.items.value.filter((other) => other.id !== item.id)
     })

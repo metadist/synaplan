@@ -142,7 +142,13 @@ function reveal(added: BoardItem[]): void {
 
 const section = ref<HTMLElement | null>(null)
 
-const keep = useBoardRowFocus(section, (root) => root.querySelector('[aria-pressed="true"]'))
+/** No item is left to stand on: the filter in use, else the line to add with. */
+const keep = useBoardRowFocus(
+  section,
+  (root) =>
+    root.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+    root.querySelector<HTMLElement>('[data-testid="input-project-quick"]')
+)
 
 /** A change of an item: the line above forgets what it last added, the keyboard stays. */
 function keepingFocus(item: BoardItem, change: () => Promise<void>): Promise<void> {

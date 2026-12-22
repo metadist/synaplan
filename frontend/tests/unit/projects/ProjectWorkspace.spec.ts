@@ -18,16 +18,18 @@ vi.mock('@/composables/useDialog', () => ({ useDialog: () => ({ confirm: vi.fn()
 const board = vi.hoisted(() => ({
   items: null as unknown as { value: unknown[] },
   loading: null as unknown as { value: boolean },
+  failed: null as unknown as { value: boolean },
 }))
 vi.mock('@/composables/useProjectItems', async () => {
   const { ref: make } = await import('vue')
   board.items = make<unknown[]>([])
   board.loading = make(false)
+  board.failed = make(false)
   return {
     useProjectItems: () => ({
       items: board.items,
       loading: board.loading,
-      failed: make(false),
+      failed: board.failed,
       busy: make(new Set()),
       openTasks: make(3),
       load: vi.fn(),
@@ -103,6 +105,7 @@ describe('ProjectWorkspace', () => {
     query = {}
     board.items.value = []
     board.loading.value = false
+    board.failed.value = false
     loadFiles.mockClear()
     resize = null
     pageWidth(1200)
@@ -144,6 +147,23 @@ describe('ProjectWorkspace', () => {
     board.loading.value = false
     await flushPromises()
     expect(wrapper.find('[data-testid="stub-files"]').exists()).toBe(true)
+  })
+
+  it('stays on the Overview when the board could not be read, also after trying again', async () => {
+    board.loading.value = true
+    const wrapper = mountWorkspace()
+    await flushPromises()
+    board.failed.value = true
+    board.loading.value = false
+    await flushPromises()
+    expect(wrapper.find('[data-testid="stub-overview"]').exists()).toBe(true)
+    // "Try again": the read runs once more and comes in empty.
+    board.loading.value = true
+    await flushPromises()
+    board.failed.value = false
+    board.loading.value = false
+    await flushPromises()
+    expect(wrapper.find('[data-testid="stub-overview"]').exists()).toBe(true)
   })
 
   it('leaves the tab a person chose when the board comes in empty', async () => {

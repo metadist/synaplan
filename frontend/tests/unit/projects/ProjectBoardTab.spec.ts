@@ -120,7 +120,7 @@ describe('the Tasks and Calendar tabs of a project', () => {
     w.unmount()
   })
 
-  it('moves the focus to the filter when the focused item is gone', async () => {
+  it('moves the focus to the next item when the focused one is gone', async () => {
     const board = boardOf(tasks)
     board.remove.mockImplementation(async (item: BoardItem) => {
       board.items.value = board.items.value.filter((other) => other.id !== item.id)
@@ -134,9 +134,29 @@ describe('the Tasks and Calendar tabs of a project', () => {
     ;(cross.element as HTMLElement).focus()
     await cross.trigger('click')
     await vi.waitFor(() =>
-      expect(document.activeElement?.getAttribute('data-testid')).toBe(
-        'btn-project-items-filter-all'
+      expect(document.activeElement?.closest('[data-testid="item-project-board-soon"]')).not.toBe(
+        null
       )
+    )
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('btn-project-item-remove')
+    w.unmount()
+  })
+
+  it('moves the focus to the line to add with when no item is left', async () => {
+    const board = boardOf(tasks.filter((task) => task.id === 'late'))
+    board.remove.mockImplementation(async (item: BoardItem) => {
+      board.items.value = board.items.value.filter((other) => other.id !== item.id)
+    })
+    const w = mount(ProjectBoardTab, {
+      props: { kind: 'task', board, quick: quickOf() },
+      global: { plugins: [englishI18n()] },
+      attachTo: document.body,
+    })
+    const cross = w.get(`${group('overdue')} [data-testid="btn-project-item-remove"]`)
+    ;(cross.element as HTMLElement).focus()
+    await cross.trigger('click')
+    await vi.waitFor(() =>
+      expect(document.activeElement?.getAttribute('data-testid')).toBe('input-project-quick')
     )
     w.unmount()
   })

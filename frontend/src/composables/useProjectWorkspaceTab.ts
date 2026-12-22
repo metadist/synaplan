@@ -7,12 +7,13 @@ import { overviewOf } from '@/utils/projectOverview'
 /**
  * The tab a project page shows. It opens on the tab its link asks for, else
  * on the Overview when the project has a plan and on Files when it has
- * none; in one column, in the chat. Once a person chose a tab, by a click,
- * a drop or a link, the page leaves it alone.
+ * none; in one column, in the chat. A board that could not be read stays on
+ * the Overview, which says so and offers to try again. Once a person chose a
+ * tab, by a click, a drop or a link, the page leaves it alone.
  */
 export function useProjectWorkspaceTab(
   projectId: Ref<string>,
-  board: Pick<ProjectItems, 'items' | 'loading'>,
+  board: Pick<ProjectItems, 'items' | 'loading' | 'failed'>,
   wide: Ref<boolean>
 ) {
   const route = useRoute()
@@ -20,10 +21,12 @@ export function useProjectWorkspaceTab(
   /**
    * Whether the board has something for the Overview. While its first read
    * is on the way the page counts on it, so a project with a plan does not
-   * show its files first.
+   * show its files first. A read that failed counts too: the files would
+   * hide that the plan is missing.
    */
   function boardFilled(): boolean {
-    return board.loading.value || !overviewOf(board.items.value, new Date()).empty
+    if (board.loading.value || board.failed.value) return true
+    return !overviewOf(board.items.value, new Date()).empty
   }
 
   function opening(twoPanes: boolean): WorkspaceTabId {
@@ -32,6 +35,8 @@ export function useProjectWorkspaceTab(
 
   const tab = ref<WorkspaceTabId>(opening(true))
   const chosen = ref(asksForWorkspaceTab(route.query.tab))
+  /** Whether the first read of this project's board has come in. */
+  let settled = !board.loading.value
 
   function pick(id: string): void {
     tab.value = id as WorkspaceTabId
@@ -47,14 +52,19 @@ export function useProjectWorkspaceTab(
   // Another project opens on its own tab.
   watch(projectId, () => {
     chosen.value = asksForWorkspaceTab(route.query.tab)
+    settled = false
     tab.value = opening(wide.value)
   })
 
-  // The first read of the board is in: a project without a plan opens on its files.
+  // The first read of the board is in: a project without a plan opens on its
+  // files. Only that read moves the page: a later one, as after "Try again",
+  // leaves the person where they are.
   watch(
     () => board.loading.value,
     (loading) => {
-      if (!loading && !chosen.value && tab.value === 'overview') tab.value = opening(wide.value)
+      if (loading || settled) return
+      settled = true
+      if (!chosen.value && tab.value === 'overview') tab.value = opening(wide.value)
     }
   )
 

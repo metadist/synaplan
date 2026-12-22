@@ -205,9 +205,14 @@ function listed(card: Card): BoardItem[] {
 }
 
 const section = ref<HTMLElement | null>(null)
-/** An item that left the page hands the keyboard to the first control, else to the tab itself. */
+/**
+ * An item that left hands the keyboard to its neighbour in the same card.
+ * The last one of a card hands it to the tab itself, where no key acts on
+ * another item.
+ */
 const keepingFocus = useBoardRowFocus(
   section,
-  (root) => root.querySelector<HTMLElement>('button, input') ?? root
+  (root) => root,
+  (row) => row.closest<HTMLElement>('[data-testid^="card-project-overview-"]')
 )
 </script>

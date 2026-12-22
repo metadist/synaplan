@@ -5119,6 +5119,27 @@ The flag migration that turns projects and mails as files on is #3778.
   five languages at 360 px; dark and light; a project without a
   currency; another account (404); the board off. One finding, fixed:
   two decisions of the same second had no steady order.
-  **Not walked:** Firefox and Safari. A failed first read without a
-  `?tab=` lands on Files, where the message is not seen until the
-  Overview is opened.
+  **Second walk (2026-12-22),** after the owner asked whether every
+  detail was tested. New on it: a real chat turn (a decision, a cost, a
+  task and a date said in one message reach the Overview without a
+  reload once the answer is posted; a turn that ends in a question of
+  the assistant is read only after that question is answered, as
+  before). Three findings, fixed:
+  - A failed first read without a `?tab=` landed on Files, where its
+    message was not seen. It stays on the Overview now, also after "Try
+    again" on an empty project: only the first read of a project picks
+    the tab.
+  - After an item left by the keyboard the focus went to the first
+    control of the tab, and on the Tasks tab it was lost when the last
+    item left. It goes to the same control of the row below, else above
+    (`useBoardRowFocus`); on the Overview only inside the same card, then
+    to the tab itself, so Enter pressed once more never removes an item
+    of another card. The Tasks tab falls back to its filter, else to the
+    line to add with.
+  - Accepting a proposal by the keyboard put the focus on the cross of
+    the accepted item. It never lands on the cross now.
+  **Checked again:** `check:types`, ESLint, Vitest (projects,
+  architecture: 253 passed), Playwright `projects.spec.ts` (6 passed).
+  **Not walked:** Firefox and Safari: the Firefox build of Playwright is
+  not installed on the host, and J-PJ-32 is not tagged `@crossbrowser`,
+  so CI does not run it in Firefox either.
