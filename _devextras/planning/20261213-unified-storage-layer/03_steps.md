@@ -7,7 +7,8 @@ path below falls under an existing class (`backend/**`, `frontend/src/**`,
 `docs/**`, `deploy/**`, `_devextras/**`). "§0 #n" is a row of the
 decision table in [`00_master_plan.md`](./00_master_plan.md); "F n" a
 finding in [`01_findings.md`](./01_findings.md); "§n" without a file is
-[`02_design.md`](./02_design.md).
+[`02_design.md`](./02_design.md); "`04` §n" is
+[`04_cloud_file_reads.md`](./04_cloud_file_reads.md).
 
 ## Phase 0 — know what is there
 
@@ -299,10 +300,12 @@ Move files
 ### SL15 — A file says where it is kept
 
 - **Commit:** `feat(files): a file says where it is kept`
-- **Class:** ota-candidate. **Depends:** SL10; SL16 for the linked state.
+- **Class:** ota-candidate. **Depends:** SL10; SL16.7 for the linked
+  state.
 - **User flow:** part of J-SL-2 and J-SL-5. The file details in Library
-  answer U7's "where did it come from" with one line: "Stored in
-  Synaplan" or "Linked from Nextcloud · Open in Nextcloud".
+  answer U7's "where did it come from" with one line (`04` §11.6):
+  "Stored in Synaplan", "From Nextcloud · a copy is kept in Synaplan" or
+  "Linked from Nextcloud · not kept in Synaplan · Open in Nextcloud".
   Administrators also see the location's name. No new control.
 - **Exit bullets:**
   1. J-SL-2 and J-SL-5 walked (U10).
@@ -312,34 +315,267 @@ Move files
      offline shows the sentence of §16 (U5, U8).
   5. Dark, V2 and 320 px (U9).
 
-## Phase 3 — linked files
+## Phase 3 — cloud files: one read, then no second copy
 
-### SL16 — Linked files are read from their source
+Design: [`04_cloud_file_reads.md`](./04_cloud_file_reads.md). SL16.1 to
+SL16.5 change how every cloud file is read, stored or linked, and need no
+step of phases 1 and 2 (§0 #36). SL16.6 and SL16.7 remove the second
+copy. The fix of F19 (a changed cloud file empties the Library list) is
+not a step of this plan: it is a defect of today with a pull request of
+its own, first.
+
+### SL16.1 — A file stays searchable while its new version is read
+
+- **Commit:** `fix(files): a file stays searchable while its new version is read`
+- **Class:** backend-only. **Depends:** §0 #26.
+- **Why:** F17, F18. A new version removes the old text and vectors
+  before it is read.
+- **What:**
+  - `VectorizationService` can prepare a file's chunks and vectors
+    without writing them: in memory, above a few thousand chunks in a
+    spool file.
+  - `VectorStorageInterface::replaceFile()` (§4) in
+    `MariaDBVectorStorage` (one transaction; above a measured size the
+    new rows first and the old ones after) and in `QdrantVectorStorage`
+    (write over the point ids, then delete the points beyond the new
+    count); `VectorStorageFacade` passes it on.
+  - A new class does the switch of `04` §6 under `CloudFileIndexGuard`.
+    `FileUploadService` is frozen by the size ratchet (F14), so the
+    logic moves out of it and the class shrinks.
+  - `overwriteFileEntity()`, `reVectorize()` and the two other places in
+    `FileUploadService` that delete a file's vectors before they write
+    new ones go through the switch. When the new version cannot be read,
+    its bytes are deleted, the file stays as it was and is marked
+    changed with the reason.
+  - `reVectorize()` of a file marked changed keeps the mark unless a new
+    version was read (F18).
+- **Tests:** SG12 and SG13 as PHPUnit tests on both vector backends (a
+  decorator that counts and can fail at a chosen window); the overwrite
+  tests of CORE-4; the routing snapshots untouched.
+- **Done when:** green; SG13's loop ran on the dev stack against MariaDB
+  and against Qdrant (STATUS, with the time of the switch for 2,000
+  chunks).
+
+### SL16.2 — Cloud files are read by the worker, one read per file
+
+- **Commit:** `feat(files): cloud files are read by the worker, one read per file`
+- **Class:** backend-only. **Depends:** SL16.1, §0 #27, #34 (Ask).
+- **Why:** F20, F23. The app waits for extraction and embedding, nothing
+  is retried, and a burst of changes reads every version.
+- **What:**
+  - The migration for `BSTORAGE_READS` and `BSTORAGE_COPIES` (`04` §14);
+    entities and repositories in the existing layers.
+  - `CloudFileReads` (§4) in `App\Service\Storage\Read\`: `request()`,
+    `land()`, `work()`; the stages of `04` §5.1; the short cuts 1, 2, 4,
+    5 and 6 (3 needs a source that can be asked: SL16.5); one row per
+    file; the lease that ends by itself.
+  - One message on the lane `async_extract` wakes the worker, and its
+    handler calls `work()`. The lane exists and every worker reads it,
+    so no worker changes. A change waits its settle time with a delayed
+    message.
+  - The upload of a cloud file lands the bytes and asks for a read,
+    behind `FEATURE_STORAGE_WORKER_READS` (group `STORAGE`, which joins
+    `ConfigEnvOverride::OVERRIDABLE_GROUPS` here or in SL11, whichever
+    lands first). The answer carries the state. An app that does not
+    report that it follows the state keeps today's inline answer (row
+    9, §0 #18).
+  - A "changed" event records the announced version in the file's row
+    of reads. A "deleted" event ends a running read and removes its
+    landing.
+  - For a stored cloud file the switch adopts the landing as the stored
+    object; the object of the version before is deleted after the row
+    update.
+  - `CloudFileState` reads the row: a read that waits or runs is
+    `adding` or `updating`. The apps' six states stay.
+  - `app:storage:reads`; one audit line per finished or failed read.
+- **Tests:** SG14 and SG16; a read stopped at each stage is repeated by
+  the next worker; row 9's contract fixtures unchanged; the new switch in
+  `AdminSwitchReachesMembersTest` (a probe or its reason).
+- **Done when:** with the switch on, row 9's local Nextcloud adds a
+  folder and changes a file, both read by the worker; the times against
+  `04` §13 are in STATUS; `docs/CONFIGURATION.md` has the variable.
+
+### SL16.3 — Reads wait, try again and pause when a source is away
+
+- **Commit:** `feat(files): reads wait, try again and pause when a source is away`
+- **Class:** backend-only. **Depends:** SL16.2, §0 #31, #34 (Ask), #35
+  (Ask).
+- **What:** `BSTORAGE_SOURCES` (`04` §14); the reasons and the times of
+  `04` §5.5; the pause after three unanswered reads and the probe; the
+  turn between accounts and the limit per source (`04` §5.3, §5.4);
+  `app:storage:tick` with its line in
+  `_docker/backend/lib/container-runtime.sh` and its case in
+  `_docker/backend/tests/test-container-runtime.sh`; the settings of
+  §0 #31 as `BCONFIG` rows of `STORAGE` with their rows in
+  `docs/CONFIGURATION.md`; `app:storage:sources`.
+- **Tests:** SG17; each variable wins over the stored value (SG11); a
+  lost wake-up message is caught by the tick within a minute.
+- **Done when:** the local Nextcloud is stopped for ten minutes while
+  files change, and every read gets through after it is back, without a
+  click (STATUS). The pull request body says that the chart learns the
+  `CONFIG_STORAGE_*` variables.
+
+### SL16.4 — The Library shows what happens to a cloud file
+
+- **Commit:** `feat(files): the Library shows what happens to a cloud file`
+- **Class:** ota-candidate. **Depends:** SL16.2; SL16.3 for "Waiting
+  for…".
+- **User flow:** the page half of J-SL-7, J-SL-8 and J-SL-10. Library,
+  one cloud file per row:
+
+```text
+Reading 200 files from Nextcloud: 37 are searchable, 2 need a look.
+
+  NAME                      STATE                       SIZE     CHANGED
+  Specs/spec.txt   Nextcloud   Searchable by AI          77 B     today 12:04     [ ⋯ ]
+  Specs/offer.pdf  Nextcloud   Updating…                 1.2 MB   today 14:02     [ ⋯ ]
+                               Synaplan answers from the version of 21 December, 14:02,
+                               until the new one is read.
+  Specs/plan.docx  Nextcloud   Changed in Nextcloud      340 KB   today 13:40     [ ⋯ ]
+  Specs/scan.pdf   Nextcloud   Couldn't be read          4.1 MB   yesterday       [ ⋯ ]
+
+  [ ⋯ ]  Open in Nextcloud · Download · Read again · Remove from Synaplan
+```
+
+- **What:** the list and the details carry a cloud file's state, what
+  the answers use and the next try (complete OpenAPI, Zod regenerated,
+  no hand-written interface); `FileVectorPill` learns Updating…, Changed
+  in {source} and Waiting for {source}; the line under the pill; Read
+  again and Open in {source} in `FileRowActions.vue` (U12); the line for
+  many files and the line for a source that is away (`04` §11.4); a
+  notifier beside the ones in `Realtime/Notifier/` that publishes
+  `file.state` on `user:{id}`, and the Library's subscription with the
+  5-second fallback (`04` §11.5); the sentences of `04` §11.3.
+- **Exit bullets** (`docs/UX_CONTRACT.md` §6):
+  1. J-SL-7's page half, J-SL-8 and J-SL-10 walked in the browser with
+     row 9's local Nextcloud (U10).
+  2. Findable in ten seconds: the state is on the row, the reason under
+     it, the actions in the row's menu. A state changes without a reload
+     and survives one (U2).
+  3. Consequence copy in five locales with the words of the master plan
+     §10: what "Read again" reads, what "Remove from Synaplan" leaves in
+     the cloud (U3).
+  4. Empty, error and flag states: no cloud file shows nothing new; a
+     state the page does not know shows the neutral pill and never an
+     empty list (F19); with the worker switch off the states of today
+     stay (U5, U8, U11).
+  5. Dark, V2 and 320 px; a row keeps its height when its state changes
+     (U9).
+- **Tests:** a Vitest spec per new pill state and for an unknown state;
+  the list schema accepts every state the backend can send (a test that
+  reads the backend's list of states).
+- **Done when:** the walks are in STATUS.
+
+### SL16.5 — Changes nobody announced are found
+
+- **Commit:** `feat(files): changes nobody announced are found`
+- **Class:** backend-only. **Depends:** SL16.3, §0 #31; row 9's answer
+  to §0 #18 for the cloud apps.
+- **Why:** F24, and the owner's question: a file can be deleted in the
+  cloud without Synaplan hearing of it.
+- **What:** `WebDavClient` gains the etag and the file id in a listing,
+  a conditional GET and a streamed GET; HTTPS only, the SSRF guard and
+  no redirects stay. The comparison of `04` §8.3: for WebDAV sources at
+  once; for a cloud app where it reports pickups by id, in listing mode.
+  The check when a file is opened (`04` §8.2) and short cut 3. Two "not
+  there" answers in a row count as deleted, one alone deletes nothing
+  (`04` §8.4). `app:storage:compare`; the result on the source's row.
+- **Tests:** SG18 against row 9's fixture app
+  (`_devextras/testing/cloud-apps/fixture-app/`) and the WebDAV of the
+  local Nextcloud.
+- **Done when:** a file changed, one deleted and one moved in the local
+  Nextcloud with its events switched off are found by the next
+  comparison (STATUS).
+
+### SL16.6 — Temporary copies with a keep time and a room
+
+- **Commit:** `feat(storage): temporary copies with a keep time and a room`
+- **Class:** backend-only. **Depends:** SL16.2, SL2, §0 #28–#30, #34
+  (Ask).
+- **What:** landings of linked files go to `linked-copies/` through
+  `FileStore` (`04` §7.1); the hold on a copy in use; the keep time; the
+  room, the copies used longest ago first, a read that waits instead of
+  going over (`04` §7.2); the sweep and the orphan sweep in the tick;
+  delete at once on "deleted", access ended, file removed, cloud
+  unlinked and erasure; `pre-backup.sh` leaves the prefix out, with its
+  test; `FileEraser` lists the prefix; `app:storage:copies`;
+  `app:storage:check` refuses a room under twice the largest file.
+  `BFILES.BSTORE` is brought forward by this migration when SL10 has not
+  landed (the same `ADD COLUMN IF NOT EXISTS`).
+- **Tests:** SG15 on two local stores.
+- **Done when:** green. No file is linked yet, so nothing changes for
+  people; the dev stack with a keep time of one minute shows a fixture
+  copy come and go (STATUS).
+
+### SL16.7 — Linked files are read from their source
 
 - **Commit:** `feat(storage): linked files are read from their source`
-- **Class:** backend-only. **Depends:** SL10, §0 #17, #18 (row 9), #19.
-- **What:** `SourceReader` and the readers of §10 (WebDAV folder
-  connection, linked cloud through a pickup by id, mail attachment); the
-  read-through cache; `retain_source=0` sets `BSTORE = 'source'` instead
-  of leaving a path to nothing; download, chat attachment, file work and
-  re-read work for linked files; the quota rule of §0 #19. Nothing in the
-  database records an old `retain_source=0` upload, so a command marks as
-  `source` the rows SL0's audit finds without bytes whose source has a
-  reader, and lists the rest.
-- **Tests:** each reader against a fixture (row 9's reference client
-  `_devextras/testing/cloud-apps/fixture-app/` for the pickup, the local
-  Nextcloud of row 9's environments for WebDAV); SG10; a shared folder
-  read by a second person goes through the owner.
-- **Done when:** J-SL-5 walked on the dev stack with the local Nextcloud
-  (`10_local_environments.md` of row 9).
+- **Class:** backend-only. **Depends:** SL16.6; SL3, SL5 and SL6 (every
+  reader of bytes behind the file store); §0 #17–#19, #25, #37, #38;
+  row 9's answer to §0 #18.
+- **What:**
+  - `SourceReader` and the readers of §10: a WebDAV folder connection, a
+    cloud app through a pickup by file ids, a mail attachment;
+    `canFetch()`.
+  - `STORAGE.CLOUD_FILES = link` and `retain_source=0` set `BSTORE =
+    'source'` when the source can be read again (`04` §10). Otherwise
+    the file is stored, or kept as text only (§0 #37).
+  - The read of a linked file keeps its landing as the temporary copy.
+  - `FileStore::open()`, `contents()`, `materialize()` and `respond()`
+    for a linked file (`04` §9): `POST /api/v1/files/{id}/open`, the
+    wait of a direct request, `503` with `Retry-After`, the same fetch
+    for everyone who asks.
+  - The quota rule of §0 #19.
+  - `app:storage:link-cloud-files` with a dry run (§0 #38). Nothing in
+    the database records an old `retain_source=0` upload, so the same
+    command marks as `source` the rows SL0's audit finds without bytes
+    whose source can be read again, as `none` the rest, and lists both.
+- **Route access:** the new route has a path variable and is called as
+  another account in a `RouteAccessProbe` test.
+- **Tests:** each reader against a fixture (row 9's fixture app for the
+  pickup, the local Nextcloud for WebDAV); SG10; SG14 for opens; a
+  shared folder read by a second person goes through the owner.
+- **Done when:** J-SL-5, J-SL-7 and J-SL-9 walked on the dev stack with
+  the local Nextcloud (`10_local_environments.md` of row 9), and the
+  account's storage use did not grow (STATUS).
+
+### SL16.8 — Cloud files on the storage page
+
+- **Commit:** `feat(admin): cloud files on the storage page`
+- **Class:** ota-candidate. **Depends:** SL16.3; SL16.6 for the block
+  "Temporary copies". Without SL14 this step opens Admin → Storage with
+  the tabs Cloud files and Vectors, and SL14 adds Files.
+- **User flow:** an administrator sees which sources answer, what waits
+  and what is held, and can try a source now or read the failed files
+  again. Wireframe: `04` §12. Pattern: `docs/UX_CONTRACT.md` §4.5.
+- **What:** `GET /api/v1/admin/storage/cloud-files` and its two actions
+  (admin only, complete OpenAPI, schemas regenerated); the tab; every
+  setting of `04` §12 as a field that is locked and names its variable
+  when pinned.
+- **Exit bullets:**
+  1. Walked in the browser: a source stopped, the line "Not answering
+     since…", Try now, the reads going through (U10).
+  2. Findable in ten seconds: Admin → Storage → Cloud files. The numbers
+     come from the ledgers, so they survive a reload and a closed
+     browser (U2).
+  3. Consequence copy in five locales: what "linked" keeps and does not
+     keep, when a temporary copy is deleted, what "Try now" does (U3).
+  4. Empty state (no cloud is linked: one sentence and a link to the
+     Apps page), error states (a source away, access gone), the page is
+     admin-only and always present (U5, U8, U11).
+  5. Dark, V2 and 320 px. Pinned fields are locked and name their
+     variable (U9).
+- **Done when:** the walk is in STATUS with the numbers it showed.
 
 ### SL17 — Storage locations, moving files and linked files in the docs
 
 - **Commit:** `docs: storage locations, moving files and linked files`
-- **Class:** no-app-impact. **Depends:** SL13, SL16.
-- **What:** `docs/STORAGE.md` (stores, variables, moves, linked files,
-  failure sentences); `docs/CONFIGURATION.md`; `deploy/README.md` backups
-  for object stores and the audit manifest; `docs/INSTALLATION.md`: an
+- **Class:** no-app-impact. **Depends:** SL13, SL16.7.
+- **What:** `docs/STORAGE.md` (stores, variables, moves, cloud files and
+  how they are read, linked files and their temporary copies, failure
+  sentences); `docs/CONFIGURATION.md`; `deploy/README.md` backups for
+  object stores, the audit manifest and the prefix that is in no backup;
+  `docs/INSTALLATION.md`: an
   object store instead of a `ReadWriteMany` volume on Kubernetes; the
   operations way to move a local directory (§9); `docs/README.md` index.
 - **Done when:** a reader can set up an S3 store and move to it from the
@@ -362,7 +598,7 @@ Move files
 ### SL19 — Keep only a link for cloud files
 
 - **Commit:** `feat(files): keep only a link for cloud files`
-- **Class:** ota-candidate. **Depends:** SL16, §0 #20, row 9's go.
+- **Class:** ota-candidate. **Depends:** SL16.7, §0 #20, row 9's go.
 - **User flow:** a new journey in row 9's set: in the cloud app's "Make
   searchable" dialog and in a Keep-searchable watch, a choice "Keep a copy
   in Synaplan" (default) or "Only keep it searchable"; in Synaplan, "Keep

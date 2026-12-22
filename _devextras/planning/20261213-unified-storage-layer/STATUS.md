@@ -22,7 +22,14 @@ the command next to them.
 | SL13 | not started | — | waits for §0 #6 (Ask), #9, #11–#13 |
 | SL14 | not started | — | |
 | SL15 | not started | — | |
-| SL16 | not started | — | waits for §0 #17, #18 (row 9), #19 |
+| SL16.1 | not started | — | waits for §0 #26; needs no other step |
+| SL16.2 | not started | — | waits for §0 #27, #34 (Ask) |
+| SL16.3 | not started | — | waits for §0 #31, #34 (Ask), #35 (Ask) |
+| SL16.4 | not started | — | |
+| SL16.5 | not started | — | the cloud apps' half waits for §0 #18 (row 9) |
+| SL16.6 | not started | — | waits for SL2 and §0 #28–#30, #34 (Ask) |
+| SL16.7 | not started | — | waits for SL3, SL5, SL6 and §0 #17–#19, #25, #37, #38 |
+| SL16.8 | not started | — | |
 | SL17 | not started | — | |
 | SL18 | not started | — | waits for §0 #21 |
 | SL19 | not started | — | waits for §0 #20 and row 9 |
@@ -61,3 +68,45 @@ Commands run from the repository root unless a path says otherwise.
 
 No code was changed and nothing was run against an installation. F8 and
 F10 are by reading; SL1 checks both on a `deploy/` install.
+
+## Revised for cloud files, 2026-12-22
+
+The owner asked for a cache and a solid process for reading a cloud file
+and reading it again. The answer is
+[`04_cloud_file_reads.md`](./04_cloud_file_reads.md); SL16 became
+SL16.1–SL16.8. Read on `main` @ `6c67d0cc3`, with `synaplan-nextcloud` @
+`29ecb04`, `synaplan-opencloud` @ `1d6d804` and
+`synaplan-owncloud-online` @ `6008f05`. Commands run from the repository
+root unless a path says otherwise.
+
+| What | Command or place | Result |
+| --- | --- | --- |
+| An overwrite removes the version before first (F17) | `backend/src/Service/File/FileUploadService.php`, `overwriteFileEntity()` from line 427 | `deleteFile($oldPath)` 441, `deleteByFile()` 443, `setFileText('')` 455, `setStale(false)` 462, state pending 463: all before the new version is read |
+| A re-vectorize removes the vectors first (F17, F18) | the same file, `reVectorize()` from line 723 | `deleteByFile()` 730; the stored text is embedded when it is not empty (748); `setStale(false)` 781 |
+| Who calls it | `rg -n -e '->reVectorize\(' backend/src` | 4: `FileController` 1752, `PromptController` 1610, `ProjectFileReader` 93, `CloudSourceEvents` 165 |
+| Vectors are written in windows | `rg -n "EMBED_BATCH_SIZE\|storeChunkBatch\|deleteByFile" backend/src/Service/File/VectorizationService.php` | windows of 8 chunks; a failure deletes by file (line 282) |
+| No call replaces a file's chunks | `backend/src/Service/RAG/VectorStorage/VectorStorageInterface.php`, `MariaDBVectorStorage.php`, `QdrantVectorStorage.php` | `storeChunk`, `storeChunkBatch`, `deleteByFile`. MariaDB deletes with `DELETE FROM BRAG WHERE BUID = :userId AND BMID = :fileId` and inserts a window in one transaction; Qdrant writes by point id |
+| `BRAG` columns | `rg -n "name: 'B[A-Z_]+'" backend/src/Entity/RagDocument.php` | `BID`, `BUID`, `BMID`, `BGROUPKEY`, `BTYPE`, `BSTART`, `BEND`, `BTEXT`, `BEMBED`, `BCREATED`: no chunk number and no version |
+| The stored text | `rg -n "BFILETEXT" backend/src/Entity/File.php`; `rg -n "truncat\|substr(\$extractedText" backend/src/Service/File/FileUploadService.php backend/src/Service/File/FileProcessor.php` | type `text`; no cut of the extracted text in these two classes (by reading) |
+| The upload reads inside the request (F20) | `sed -n 286,326p backend/src/Service/File/FileUploadService.php` | extract, then vectorize, before the answer; line 320 drops the bytes when `retainSource` is false |
+| `retain_source` defaults to keeping (F21) | `rg -n "retain_source\|retainSource" backend/src` | `UploadOptions::$retainSource = true`; `FileController` line 264 reads an absent field as true |
+| No app sends it (F21) | `rg -n "retain_source\|retainSource" . -g '!node_modules' -g '!vendor' -g '!dist'` in each of the three app repositories | no match in any |
+| What the Nextcloud app reads from the upload answer | `rg -n "vectorized\|chunks_created" lib` in `synaplan-nextcloud` | `lib/Controller/ApiController.php` 316–317 |
+| Source events (F23) | `backend/src/Service/File/CloudSourceEvents.php` | `changed` (102–122) sets `BSTALE` and the state `stale` and stores no version; `moved` renames; `deleted` (139–153) deletes the vectors under the lock; `restored` within `GRACE_SECONDS = 604800` calls `reVectorize()` |
+| The lock per file | `rg -n "cloud-file-index" backend/src` | `CloudFileIndexGuard` line 39, 30 seconds |
+| Pickups (F22) | `rg -n "HOUR_LIMIT\|TTL = \|MAX_FILES\|MAX_BYTES\|MAX_FILE_BYTES\|countSince" backend/src/Service/PlatformLink/PickupService.php`; `PickupScope::allows()` | 20 per person and hour, ticket 600 s, 50 files, 200 MiB, 100 MiB per file; selectors `folder_id`, `folder_path` and `pattern`, checked against the read scope; none by file id |
+| The apps' side of a pickup | `rg -il pickup . -g '!node_modules' -g '!vendor' -g '!dist'` in each app repository | `PickupJob.php` and `FolderRead.php` in `synaplan-nextcloud` and `synaplan-owncloud-online`; `pickup.go` in `synaplan-opencloud` |
+| WebDAV client (F24) | `sed -n 125,160p backend/src/Service/Dav/WebDavClient.php` | the listing asks for `displayname`, `getcontentlength` and `resourcetype` and returns name, path and size; `get()` returns a string |
+| The queue lane | `rg -n "async_extract" backend/config/packages/messenger.yaml docker-compose.yml docker-compose-minimal.yml _docker/backend/lib/container-runtime.sh` | the lane exists ("File Extraction"), no message is routed to it, and every worker start names it (`SYNAPLAN_WORKER_TRANSPORTS`) |
+| Recurring commands | `rg -n "run_scheduler_job" _docker/backend/lib/container-runtime.sh` | lines in this file: `app:cloud-deliveries:sweep` every 60 s, `app:cloud-watches:sweep` every 300 s, `app:cloud-files:reap` every 900 s |
+| The apps' file states | `backend/src/Service/File/CloudFileState.php` | `searchable`, `adding`, `updating`, `changed`, `failed`, `none` |
+| The Library's states (F19) | `rg -n "VECTOR_STATE_" backend/src/Entity/File.php`; `rg -n "fileVectorStateSchema\|\.parse(" frontend/src/services/filesService.ts` | the backend has 6 states with `stale`; the page's schema lists 5 without it (line 180) and `listFiles()` parses strictly (line 722) |
+| F19 reproduced | dev stack, the seeded demo account, its file `spec.txt` (source `nextcloud`): `UPDATE BFILES SET BSTALE=1, BVECTORSTATE='stale' WHERE BID=<id>`, which is what `changed()` writes; then `/files` in headless Chromium; the row was put back afterwards | before: the list shows the file as "Searchable by AI". After: `GET /api/v1/files` answers 200 with `vector_state: "stale"`, the console says "Failed to load files: ZodError", and the list shows no file |
+| The Library does not update by itself (F25) | `rg -n "setInterval\|subscribe(" frontend/src/views/FilesView.vue`; `frontend/src/components/FileSelectionModal.vue` 562–591; `rg -n 'user:\$\{' frontend/src` | no timer and no subscription in the Library; the chat's picker polls every 2,000 ms; `user:{id}` is used by `mediaJobs`, `approvals` and `chats` |
+| Contract v1 | `rg -n "CF5\.10" _devextras/planning/20261013-cloud-file-sharing/STATUS.md` | "planned": not frozen |
+| Names free | `git grep -n -E "SL16\.[0-9]\|J-SL-(7\|8\|9\|10)\|SG1[2-9]\|BSTORAGE_(READS\|COPIES\|SOURCES)\|linked-copies\|app:storage:tick" origin/main` before this change | no match |
+
+No product code was changed. F19 was run against the dev stack only; one
+row of the seeded demo account was changed and put back. F17, F18 and
+F20–F25 are by reading. The numbers of `04` §13 are targets: each step
+measures its own and logs it here.
