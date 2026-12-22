@@ -104,7 +104,7 @@ Provider billing-mechanics cheat-sheet (verified 2026-07-13):
 
 | Provider | K2.5 | K2.6 | K2.7 Code | Vision | Notes |
 | -------- | ---- | ---- | --------- | ------ | ----- |
-| **DeepInfra (PINNED)** | $0.45 / $2.25 | $0.75 / $3.50 | $0.74 / $3.50 | yes | cache-read $0.15, native FP4 |
+| **DeepInfra (PINNED)** | $0.45 / $2.25 | $0.75 / $3.50 | $0.74 / $3.50 | yes | cache-read $0.15 (authored on both K2.6 rows since 2026-12-22), native FP4 |
 | Together | $0.50 / $2.80 | $0.83 / — | $0.95 / $4.00 | yes | was "Down" on 07-04 |
 | Novita | $0.60 / $3.00 | $0.61 / — | $0.95 / $4.00 | yes | |
 | Fireworks | $0.60 / $3.00 | $0.70 / — | $0.95 / $4.00 | yes | fastest/most reliable |
@@ -409,7 +409,7 @@ Per-provider blocks in `ModelCatalog.php`. Status:
 
 | Provider | Status | Source |
 | -------- | ------ | ------ |
-| Kimi/HuggingFace | ✅ done — pinned DeepInfra (see above); K2.5 and K2.7 Code retired 2026-12-10; standard billing tier requested since 2026-12-10; K3 prices verified 2026-12-22 (cached-input rate added) | deepinfra.com · https://api.deepinfra.com/models/moonshotai/Kimi-K3 |
+| Kimi/HuggingFace | ✅ done — pinned DeepInfra (see above); K2.5 and K2.7 Code retired 2026-12-10; standard billing tier requested since 2026-12-10; K2.6 and K3 prices verified 2026-12-22 (cached-input rates added) | deepinfra.com · https://api.deepinfra.com/models/moonshotai/Kimi-K2.6 · https://api.deepinfra.com/models/moonshotai/Kimi-K3 |
 | **TheHive** | ✅ verified 2026-07-13 | https://thehive.ai/pricing |
 | Higgsfield | ⚠️ NOT publicly verifiable — see below | dashboard only |
 | **Mistral** | ✅ verified 2026-09-24 (cached-input rates added) | https://mistral.ai/pricing/api/ · https://docs.mistral.ai/inference/pricing |
@@ -695,6 +695,8 @@ Since the check is daily, the *absence* of a Discord post is itself a signal: th
 Two traps that already cost a broken run: the report file is written under `backend/` (the check step's `working-directory`), so any step reading it must set the same `working-directory` or use the explicit `backend/` prefix — otherwise `cat drift-report.txt` fails with `No such file or directory` and the step dies under `bash -e`. And the drift step sets `COLUMNS: 120` because Symfony's `Terminal` reads that variable while `SymfonyStyle` caps a block at its own `MAX_LINE_LENGTH` of 120: without it the report wraps at the CI default of 80 and the counter block breaks mid-sentence. 120 is the ceiling — the counter line is longer than that and will always occupy two lines, which is why the workflow extracts it as a block instead of grepping for one line.
 
 You can run the same check locally: `docker compose exec -T backend php bin/console app:sync-model-prices --dry-run --fail-on-drift; echo $?` (0 = no drift, 2 = drift).
+
+> Resolved drift (2026-12-22, #4047): same defect as the Kimi K3 entry below. **HuggingFace Kimi K2.6 `:deepinfra` (BIDs 202 / 203, cache read 0.375 → 0.15 per 1M; in/out unchanged at 0.75 / 3.50) — the rows authored no cached-input rate.** DeepInfra's [model API](https://api.deepinfra.com/models/moonshotai/Kimi-K2.6) (read 2026-12-22) lists `rate_per_input_token_cached` 0.2 on an input rate of $0.75, and the [HuggingFace router](https://router.huggingface.co/v1/models) lists `input_cache_read` 0.15 for the same pin. Direction: overcharge, 2.5× on cached input since 2026-12-14 (#3715). Rolled out by `Version20261222180000`, which also writes the rows an install seeded before 2026-07-13: `Version20260713190000` had pinned them without refreshing the fingerprint, so the seeder has skipped them since.
 
 > Resolved drift (2026-12-22, #4031): the daily check files the HuggingFace rows under "Unmatched" and never compares them. **HuggingFace Kimi K3 `:deepinfra` (BIDs 328 / 329, cache read 1.425 → 0.285 per 1M; in/out unchanged at 2.85 / 14.25) — the rows authored no cached-input rate.** DeepInfra's [model API](https://api.deepinfra.com/models/moonshotai/Kimi-K3) (read 2026-12-22) lists `rate_per_input_token_cached` 0.1 on an input rate of $2.85, and the [HuggingFace router](https://router.huggingface.co/v1/models) lists `input_cache_read` 0.285 for the same pin. Without a rate of its own a row bills cached input at half the input rate. Direction: overcharge, 5× on cached input since the adapter counts cached tokens (2026-12-14, #3715); before that, cached tokens were billed at the full input rate. Rolled out by `Version20261222140000`.
 

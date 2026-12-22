@@ -283,12 +283,22 @@ class CostCalculationServiceTest extends TestCase
     }
 
     /**
-     * DeepInfra bills cached Kimi K3 input at a tenth of the input rate. A row
-     * without its own cache rate would bill it at half.
+     * DeepInfra bills cached input at a tenth of the input rate for Kimi K3 and
+     * at a fifth for Kimi K2.6. A row without its own cache rate would bill it
+     * at half.
+     *
+     * @return iterable<string, array{string, string}>
      */
-    public function testKimiK3BillsCachedInputAtTheProviderRate(): void
+    public static function kimiCachedInput(): iterable
     {
-        $rows = ModelCatalog::find('huggingface:moonshotai/Kimi-K3-deepinfra:chat');
+        yield 'Kimi K3' => ['huggingface:moonshotai/Kimi-K3-deepinfra:chat', '0.285000'];
+        yield 'Kimi K2.6' => ['huggingface:moonshotai/Kimi-K2.6-deepinfra:chat', '0.150000'];
+    }
+
+    #[DataProvider('kimiCachedInput')]
+    public function testKimiBillsCachedInputAtTheProviderRate(string $key, string $expected): void
+    {
+        $rows = ModelCatalog::find($key);
         $this->assertCount(1, $rows);
         $model = $this->createModelMock(
             $rows[0]['service'],
@@ -307,7 +317,7 @@ class CostCalculationServiceTest extends TestCase
 
         $result = $this->service->calculateCost(1_000_000, 0, 1_000_000, 0, 1);
 
-        $this->assertSame('0.285000', $result->totalCost);
+        $this->assertSame($expected, $result->totalCost);
     }
 
     public function testGemini4CarbonBillsCacheAndThinkingOutput(): void
