@@ -16,6 +16,7 @@ use App\AI\Pipeline\Hook\RequestContextHook;
 use App\AI\Pipeline\Hook\UsageHook;
 use App\AI\Pipeline\UsageHookConfig;
 use App\AI\Pipeline\UsageHookMode;
+use App\AI\Provider\HuggingFaceProvider;
 use App\AI\Provider\OpenAIProvider;
 use App\AI\Service\AiFacade;
 use App\AI\Service\AiVisionExecutor;
@@ -76,6 +77,8 @@ use Psr\Log\AbstractLogger;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
  * Unit tests for {@see UsageHook}, {@see RateLimitHook}, {@see LegacyUsageWriter}
@@ -98,6 +101,9 @@ final class UsageHookTest extends TestCase
 
     /** @var list<int> BLATENCY of each BUSELOG row above, kept apart because it differs between runs */
     private array $latencies = [];
+
+    /** @var list<array{prompt: int, completion: int, cached: int, estimated: int}> token columns of each BUSELOG row above */
+    private array $tokenColumns = [];
 
     protected function tearDown(): void
     {
@@ -290,6 +296,35 @@ final class UsageHookTest extends TestCase
     }
 
     /**
+     * The picture is most of the prompt, and only the router counts it: an
+     * estimate from the prompt and answer text would be 10 tokens here.
+     */
+    public function testAHuggingFaceVisionRowCarriesTheTokensTheRouterReported(): void
+    {
+        $uploadDir = sys_get_temp_dir().'/hf-vision-row-'.bin2hex(random_bytes(4));
+        mkdir($uploadDir);
+        file_put_contents($uploadDir.'/photo.png', "\x89PNG\r\n\x1a\n");
+        $router = new MockHttpClient(static fn (): MockResponse => new MockResponse(json_encode([
+            'choices' => [['message' => ['content' => 'a cat on a sofa']]],
+            'usage' => ['prompt_tokens' => 2711, 'completion_tokens' => 1000, 'total_tokens' => 3711, 'prompt_tokens_details' => ['cached_tokens' => 512]],
+        ], \JSON_THROW_ON_ERROR)));
+
+        try {
+            [$rows, $result] = $this->runVisionCall(UsageHookMode::Legacy, new HuggingFaceProvider($router, new NullLogger(), self::SECRET, $uploadDir));
+        } finally {
+            unlink($uploadDir.'/photo.png');
+            rmdir($uploadDir);
+        }
+
+        self::assertSame('a cat on a sofa', $result['content']);
+        self::assertCount(1, $rows);
+        self::assertSame(AiAction::Vision->value, $rows[0]['action']);
+        self::assertSame('huggingface', $rows[0]['provider']);
+        self::assertSame(3711, $rows[0]['tokens']);
+        self::assertSame(['prompt' => 2711, 'completion' => 1000, 'cached' => 512, 'estimated' => 0], $this->tokenColumns[0]);
+    }
+
+    /**
      * The row of every chat and vision call carries the time its provider
      * took, whichever writer wrote it in this mode.
      */
@@ -308,11 +343,11 @@ final class UsageHookTest extends TestCase
     /**
      * @return array{0: list<array<string, mixed>>, 1: array<string, mixed>}
      */
-    private function runVisionCall(UsageHookMode $mode): array
+    private function runVisionCall(UsageHookMode $mode, ?MeteredVisionProviderInterface $provider = null): array
     {
         [$facade, $limits, , $user, $modelRepo, , $meter] = $this->buildSpine(new OpenAISdkRecorder([], [self::SECRET]), $mode);
 
-        $provider = new class implements MeteredVisionProviderInterface {
+        $provider ??= new class implements MeteredVisionProviderInterface {
             public function explainImageMetered(string $imageUrl, string $prompt = '', array $options = []): VisionReply
             {
                 return VisionReply::fromChatCompletion('a cat on a sofa', ['prompt_tokens' => 1000, 'completion_tokens' => 50, 'total_tokens' => 1050]);
@@ -377,7 +412,7 @@ final class UsageHookTest extends TestCase
         $registry->method('getVisionProvider')->willReturn($provider);
         $registry->method('getAvailableProviders')->willReturn([]);
         $modelConfig = $this->createStub(ModelConfigService::class);
-        $modelConfig->method('resolveVisionDefault')->willReturn(['provider' => 'openai', 'model' => 'gpt-4o', 'model_id' => null]);
+        $modelConfig->method('resolveVisionDefault')->willReturn(['provider' => $provider->getName(), 'model' => $provider->getDefaultModels()['vision'], 'model_id' => null]);
 
         $priceHistory = $this->createStub(ModelPriceHistoryRepository::class);
         $priceHistory->method('findPriceAtTimestamp')->willReturn(null);
@@ -550,6 +585,7 @@ final class UsageHookTest extends TestCase
         $this->buselog = [];
         $this->mismatches = [];
         $this->latencies = [];
+        $this->tokenColumns = [];
 
         $user = $this->createStub(User::class);
         $user->method('getId')->willReturn(self::USER_ID);
@@ -591,6 +627,12 @@ final class UsageHookTest extends TestCase
                 ksort($metadata);
 
                 $this->latencies[] = (int) ($params['latency'] ?? 0);
+                $this->tokenColumns[] = [
+                    'prompt' => (int) ($params['prompt_tokens'] ?? 0),
+                    'completion' => (int) ($params['completion_tokens'] ?? 0),
+                    'cached' => (int) ($params['cached_tokens'] ?? 0),
+                    'estimated' => (int) ($params['estimated'] ?? 0),
+                ];
                 $this->buselog[] = [
                     'action' => (string) ($params['action'] ?? ''),
                     'cost' => number_format((float) ($params['cost'] ?? 0), 6, '.', ''),
