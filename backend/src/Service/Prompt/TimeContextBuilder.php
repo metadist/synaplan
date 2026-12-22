@@ -46,6 +46,8 @@ final readonly class TimeContextBuilder
      */
     private const COUNTRY_SENTINELS = ['XX', 'T1'];
 
+    private const DAYS_AHEAD = 14;
+
     public function __construct(
         private ClockInterface $clock = new NativeClock(),
     ) {
@@ -83,9 +85,27 @@ final readonly class TimeContextBuilder
             $lines[] = "- The user's timezone is unknown, so this is the server clock and may differ from their local time. If the exact local time matters, ask the user to confirm their timezone.";
         }
 
-        $lines[] = 'Use this as "now" when resolving relative dates and times (e.g. "today", "tomorrow", "in 2 hours", "next Monday"). Do not restate this block unless the user asks about the current date or time.';
+        $lines[] = sprintf('- The days after today: %s.', self::daysAhead($local));
+        $lines[] = 'Use this as "now" when resolving relative dates and times (e.g. "today", "tomorrow", "in 2 hours", "next Monday"). '
+            .'Read the date of a weekday ("on Friday", "next Tuesday", "am Freitag") off the line of the days after today, never count it out yourself: it is the first such day on that line. '
+            .'Do not restate this block unless the user asks about the current date or time.';
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * The next two weeks with their weekdays. A model that counts a weekday
+     * out from today's date is now and then a day off ("Friday" named as the
+     * 26th when it is the 25th); one that reads it off a list is not.
+     */
+    private static function daysAhead(\DateTimeImmutable $local): string
+    {
+        $days = [];
+        for ($ahead = 1; $ahead <= self::DAYS_AHEAD; ++$ahead) {
+            $days[] = $local->modify('+'.$ahead.' days')->format('l Y-m-d');
+        }
+
+        return implode(', ', $days);
     }
 
     /**
