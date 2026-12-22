@@ -11,6 +11,7 @@ use App\Service\Project\Board\ProjectBoardUndo;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectService;
+use App\Service\Project\Status\ProjectStatusView;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -33,8 +34,44 @@ final class ProjectBoardController extends AbstractController
         private readonly ProjectService $projects,
         private readonly ProjectBoardChanges $changes,
         private readonly ProjectBoardUndo $undo,
+        private readonly ProjectStatusView $status,
         private readonly ProjectsAccess $access,
     ) {
+    }
+
+    #[Route('/board', name: 'board', methods: ['GET'])]
+    #[OA\Get(
+        path: '/api/v1/projects/{uuid}/board',
+        summary: 'The written status of a project\'s board and how far its tasks are',
+        description: 'For the top of the Overview. `statusText` is written by a model after the board changed and holds markers the page renders: `[[item:{uuid}|words]]` for words that name an item, `[[since:YYYY-MM-DD]]` for a day something waits since, `[[on:YYYY-MM-DD]]` for a day and `[[on:YYYY-MM-DDTHH:MM:SSZ]]` for a moment. It starts with `[[lang:xx]]`, the language it is written in: the page puts the time words into that language. It is null until the first status is written and while nothing is open.',
+        tags: ['Projects'],
+        parameters: [new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
+        responses: [
+            new OA\Response(response: 200, description: 'The status and the task counts', content: new OA\JsonContent(
+                required: ['success', 'statusText', 'statusAt', 'done', 'total'],
+                properties: [
+                    new OA\Property(property: 'success', type: 'boolean', example: true),
+                    new OA\Property(property: 'statusText', type: 'string', nullable: true, example: '[[lang:en]]The [[item:0b0f6f0e-6c1d-4a59-9d0f-3f1f5f0a7a11|notary date]] is next, [[on:2026-11-30T09:00:00Z]].'),
+                    new OA\Property(property: 'statusAt', type: 'string', format: 'date-time', nullable: true, example: '2026-11-26T14:05:00+00:00', description: 'When the status was written'),
+                    new OA\Property(property: 'done', type: 'integer', example: 4, description: 'Tasks that are done'),
+                    new OA\Property(property: 'total', type: 'integer', example: 11, description: 'Tasks that are open or done'),
+                ]
+            )),
+            new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 404, description: 'No such project, or the board is off (feature_not_configured)'),
+        ]
+    )]
+    public function board(string $uuid, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (null !== $denied = $this->deny($user)) {
+            return $denied;
+        }
+        \assert($user instanceof User);
+
+        return $this->respond(fn (): JsonResponse => $this->json([
+            'success' => true,
+            ...$this->status->of($this->projects->get($uuid, (int) $user->getId()), (int) $user->getId()),
+        ]));
     }
 
     #[Route('/changes', name: 'changes', methods: ['GET'])]

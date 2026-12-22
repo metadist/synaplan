@@ -1751,6 +1751,17 @@
       "paid": "Paid",
       "about": "about {amount}"
     },
+    "status": {
+      "sinceToday": "since today",
+      "sinceDays": "for one day | for {count} days",
+      "today": "today",
+      "tomorrow": "tomorrow",
+      "yesterday": "yesterday",
+      "onDay": "on {day}",
+      "atTime": "{day} at {time}",
+      "asOfToday": "As of today, {time}.",
+      "asOf": "As of {day}, {time}."
+    },
     "overview": {
       "empty": "Here you see how the project stands, as soon as it has a task or a date.",
       "progress": "{done} of {total} task is done. | {done} of {total} tasks are done.",

@@ -6,8 +6,10 @@ everything below it; inside it, "Update 2026-12-21" wins, then "Update
 with "Update 2026-12-21": it says what is merged, what is next and what
 to watch. PJ31 is done (four parts). PJ32 is four pull requests; parts 1
 to 3 are merged (#3993, #3996, #4008), part 4 (the Overview tab) is
-built. Next: PJ33 (written status and first plan; it now also owns
-`GET /projects/{uuid}/board` and G37).**
+built. PJ33 is three pull requests (owner, 2026-12-22): part 1, the
+written status with `GET /projects/{uuid}/board` and G37, is built on
+`feat/pj33-status`; part 2 is the refresh when a project is opened;
+part 3 is the first plan (`STATUS.md`, last entry).**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -103,9 +105,13 @@ page and the board; the dev and walk stacks have it off until a
    tabs; it shows all five cards. `GET /projects/{uuid}/board` and G37
    were not built: they move to PJ33, where the written status needs a
    call of its own.
-3. **PJ33** (written status and first plan, with `project_plan`, moved
-   there from PJ31, and `GET /projects/{uuid}/board` with G37, moved
-   there from PJ32), then PJ22, PJ42, PJ43, PJ34. **PJ55** turns the
+3. **PJ33** in three parts. Part 1 (built, `feat/pj33-status`): the
+   written status after a change, its markers, `GET
+   /projects/{uuid}/board` with G37. **Next: part 2**, the status is
+   written anew when a project is opened and its status is of an
+   earlier day (no morning refresh: owner, 2026-12-22). Then part 3,
+   the first plan with `project_plan` and `ask_user`. The unit runs on
+   `async_ai_high`. Then PJ22, PJ42, PJ43, PJ34. **PJ55** turns the
    board on.
 
 **Open, none of it blocks the next part** (do not ask the owner again
