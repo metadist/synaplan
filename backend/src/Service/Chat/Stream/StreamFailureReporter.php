@@ -80,6 +80,12 @@ final readonly class StreamFailureReporter
             'chat_id' => $state->chat?->getId(),
         ]);
 
+        if (null !== $state->continued) {
+            $sse->send('error', $this->errorEvent($turn, $state, $errorView, (string) ($result['provider'] ?? 'system')));
+
+            return;
+        }
+
         $sse->send('data', ['chunk' => $errorView->userText]);
 
         // The original classification keeps the client's model choice right.
@@ -160,17 +166,9 @@ final readonly class StreamFailureReporter
             'chat_id' => $state->chat?->getId(),
         ]);
 
-        $messageId = $this->saveErrorReply($turn, $state, $errorView, $fallbackProvider);
+        $messageId = null === $state->continued ? $this->saveErrorReply($turn, $state, $errorView, $fallbackProvider) : null;
 
-        $errorData = [
-            'error' => $errorView->userText,
-            'provider' => $intended['provider'] ?? $fallbackProvider,
-            'model' => $intended['name'] ?? 'unknown',
-            'model_id' => $intended['id'],
-            'topic' => Message::FAILED_TOPIC,
-            'trackId' => $turn->trackId,
-            ...$errorView->toSseFields(),
-        ];
+        $errorData = $this->errorEvent($turn, $state, $errorView, $fallbackProvider);
         if ($messageId) {
             $errorData['messageId'] = $messageId;
         }
@@ -329,6 +327,29 @@ final readonly class StreamFailureReporter
             $outgoing->setMeta('ai_chat_model_id', (string) $modelId);
         }
         $this->meta->persistChatErrorMeta($outgoing, $view);
+    }
+
+    /**
+     * The `error` event of a turn. It is all a failed "Continue response"
+     * leaves: the answer keeps its text and its cut-off mark, so Continue is
+     * offered again, where an error reply would become the last message of
+     * the chat and end that offer.
+     *
+     * @return array<string, mixed>
+     */
+    private function errorEvent(StreamTurnRequest $turn, StreamTurnState $state, ChatErrorView $view, string $fallbackProvider): array
+    {
+        $intended = $state->intendedChat;
+
+        return [
+            'error' => $view->userText,
+            'provider' => $intended['provider'] ?? $fallbackProvider,
+            'model' => $intended['name'] ?? 'unknown',
+            'model_id' => $intended['id'],
+            'topic' => Message::FAILED_TOPIC,
+            'trackId' => $turn->trackId,
+            ...$view->toSseFields(),
+        ];
     }
 
     private function markIncomingFailed(StreamTurnRequest $turn, StreamTurnState $state): void

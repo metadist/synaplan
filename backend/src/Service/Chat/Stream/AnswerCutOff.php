@@ -13,7 +13,7 @@ use App\Entity\MessageMeta;
  * and goes once a continuation reaches the end. A continuation that was
  * stopped or failed records nothing: the answer is as unfinished as before.
  */
-final readonly class AnswerCutOff
+final class AnswerCutOff
 {
     private const FINISH_REASON = 'length';
     private const MARK = '1';
@@ -42,6 +42,19 @@ final readonly class AnswerCutOff
         }
 
         return true;
+    }
+
+    /**
+     * Whether "Continue response" may write into this answer: it is the
+     * caller's own, in the chat the request names, and still marked as cut
+     * off. Without the mark a request would append to an answer that ended.
+     */
+    public static function mayBeContinuedBy(Message $answer, ?int $userId, int $chatId): bool
+    {
+        return null !== $userId
+            && $answer->getUserId() === $userId
+            && $answer->getChatId() === $chatId
+            && self::saidOn($answer);
     }
 
     public static function saidOn(Message $answer): bool

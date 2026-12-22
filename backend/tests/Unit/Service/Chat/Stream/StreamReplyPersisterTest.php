@@ -161,7 +161,7 @@ final class StreamReplyPersisterTest extends TestCase
         $relay->responseText = 'second';
         $this->em->expects(self::once())->method('flush');
 
-        $this->persister()->keepStoppedContinuation($state, $relay);
+        $this->persister()->keepUnfinishedContinuation($state, $relay);
 
         self::assertSame('First half, second', $answer->getText());
     }
@@ -172,7 +172,7 @@ final class StreamReplyPersisterTest extends TestCase
         $relay->responseText = 'second';
         $this->em->expects(self::never())->method('flush');
 
-        $this->persister()->keepStoppedContinuation($this->state(), $relay);
+        $this->persister()->keepUnfinishedContinuation($this->state(), $relay);
     }
 
     private function chat(): Chat

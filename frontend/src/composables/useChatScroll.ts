@@ -11,6 +11,13 @@ const STREAM_TOP_GAP = 12
 // are taken as programmatic (see pinAfterResize).
 const RESIZE_PIN_GRACE_MS = 200
 
+// The reader counts as being at the bottom within this distance of it.
+const AT_BOTTOM_PX = 50
+
+function isAtBottom(root: HTMLElement): boolean {
+  return Math.abs(root.scrollHeight - root.clientHeight - root.scrollTop) < AT_BOTTOM_PX
+}
+
 interface ScrollState {
   container: Ref<HTMLElement | null>
   autoScroll: Ref<boolean>
@@ -76,16 +83,15 @@ function followStreaming(state: ScrollState): void {
 // is NOT at the bottom) from real user scrolling. Only the latter may toggle
 // auto-follow off/on.
 function noteUserScroll(state: ScrollState, root: HTMLElement): void {
-  const { scrollTop, scrollHeight, clientHeight } = root
   const isProgrammatic =
-    Math.abs(scrollTop - state.expectedScrollTop) <= 1 ||
+    Math.abs(root.scrollTop - state.expectedScrollTop) <= 1 ||
     Date.now() - state.lastResizePinAt < RESIZE_PIN_GRACE_MS
   if (isProgrammatic) return
-  const isAtBottom = Math.abs(scrollHeight - clientHeight - scrollTop) < 50
-  state.autoScroll.value = isAtBottom
+  const atBottom = isAtBottom(root)
+  state.autoScroll.value = atBottom
   // Scrolling to the very bottom opts into bottom-following; scrolling up
   // (anywhere above the bottom) leaves pin mode for the next stream.
-  state.stickToBottom = isAtBottom
+  state.stickToBottom = atBottom
 }
 
 // Near the top, load the older messages and keep the reader where they were.
@@ -131,6 +137,24 @@ function pinAfterResize(state: ScrollState, streaming: boolean): void {
   }
   root.scrollTop = root.scrollHeight
   state.expectedScrollTop = root.scrollTop
+}
+
+/** Pins the list again whenever its area changes height, until the owner unmounts. */
+function pinOnResize(state: ScrollState, isStreaming: () => boolean): void {
+  const observer =
+    typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(() => pinAfterResize(state, isStreaming()))
+  // The container is conditional (provider setup replaces it), so follow the ref.
+  watch(
+    state.container,
+    (root, previous) => {
+      if (previous) observer?.unobserve(previous)
+      if (root) observer?.observe(root)
+    },
+    { immediate: true }
+  )
+  onUnmounted(() => observer?.disconnect())
 }
 
 /** The characters of the streaming answer: grows while it streams, 0 without one. */
@@ -192,25 +216,7 @@ export function useChatScroll(container: Ref<HTMLElement | null>) {
     await loadOlderAtTop(state, loadOlder)
   }
 
-  const observer =
-    typeof ResizeObserver === 'undefined'
-      ? null
-      : new ResizeObserver(() =>
-          pinAfterResize(
-            state,
-            historyStore.messages.some((m) => m.isStreaming)
-          )
-        )
-  // The container is conditional (provider setup replaces it), so follow the ref.
-  watch(
-    container,
-    (root, previous) => {
-      if (previous) observer?.unobserve(previous)
-      if (root) observer?.observe(root)
-    },
-    { immediate: true }
-  )
-  onUnmounted(() => observer?.disconnect())
+  pinOnResize(state, () => historyStore.messages.some((m) => m.isStreaming))
 
   // Two targeted watchers instead of one deep one, which fired on every
   // streaming chunk and memory update and made the container thrash: a new
@@ -234,6 +240,17 @@ export function useChatScroll(container: Ref<HTMLElement | null>) {
     startTurn: () => {
       state.autoScroll.value = true
       state.stickToBottom = false
+    },
+    /**
+     * A cut-off answer is continued: the new text arrives at its end, so its
+     * start is not pinned to the top again. A reader at the bottom follows
+     * the new text; a reader further up stays where they are.
+     */
+    followContinuedAnswer: () => {
+      const root = state.container.value
+      const atBottom = root !== null && isAtBottom(root)
+      state.autoScroll.value = atBottom
+      state.stickToBottom = atBottom
     },
     /** A jump to one message is about to scroll the list. */
     beforeFocusScroll: () => {

@@ -30,6 +30,8 @@ export interface ChatTurnEngineOptions {
   chatInput: () => ComposerHandle | null
   scrollToBottom: (instant?: boolean) => void
   followNewTurn: () => void
+  /** A continued answer is read on from where it was cut off. */
+  followContinuedAnswer: () => void
   gates: ChatGates
   memories: Pick<ReturnType<typeof useChatMemories>, 'suggest' | 'askDelete' | 'schedulePoll'>
   approvals: Pick<ReturnType<typeof useChatApprovals>, 'ingestRequired'>
@@ -154,6 +156,7 @@ export function useChatTurnEngine(o: ChatTurnEngineOptions) {
     canRewrite: o.canRewrite,
     isGuest: o.isGuest,
     noteStopped: () => run.noteStopped(),
+    followContinuedAnswer: o.followContinuedAnswer,
     render,
     showError: (text) => showErrorToast(text),
     translate,

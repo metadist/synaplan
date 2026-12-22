@@ -226,7 +226,8 @@ const { answerParts, stepsOnly, owns: runOwns } = useChatRunView()
 /**
  * Only the last answer can be continued: the model picks up the end of the
  * conversation, so an older answer would get text that belongs elsewhere.
- * A guest has no continuation.
+ * A guest has no continuation. An answer without a stored row (an incognito
+ * chat) keeps the notice and loses the button, in `ChatMessage`.
  */
 function canContinue(message: Message): boolean {
   return (

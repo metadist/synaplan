@@ -226,6 +226,7 @@ const turns = useChatTurnEngine({
   chatInput: () => chatInputRef.value,
   scrollToBottom,
   followNewTurn: scroll.startTurn,
+  followContinuedAnswer: scroll.followContinuedAnswer,
   gates,
   memories: answers.memories,
   approvals: answers.approvals,

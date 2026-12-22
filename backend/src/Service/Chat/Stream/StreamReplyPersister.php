@@ -82,12 +82,12 @@ final readonly class StreamReplyPersister
     }
 
     /**
-     * A Stop during "Continue response" keeps what the continuation wrote
-     * until the Stop arrived, in the answer it continues. No reply of its own
-     * is stored: the client does not save a stopped continuation, so the
-     * answer stays one message.
+     * A "Continue response" that was stopped or failed keeps what it wrote
+     * until then, in the answer it continues. No reply of its own is stored:
+     * the client does not save a stopped continuation, and an error reply
+     * would end the offer to continue, so the answer stays one message.
      */
-    public function keepStoppedContinuation(StreamTurnState $state, StreamChunkRelay $relay): void
+    public function keepUnfinishedContinuation(StreamTurnState $state, StreamChunkRelay $relay): void
     {
         if (null === $state->continued || '' === $relay->responseText) {
             return;

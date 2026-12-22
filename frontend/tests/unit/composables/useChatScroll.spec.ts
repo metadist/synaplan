@@ -108,6 +108,49 @@ describe('useChatScroll', () => {
     expect(box.top).toBe(600)
   })
 
+  /** A long answer that was cut off, with the reader at the bottom of the list. */
+  async function cutOffAnswer(api: ReturnType<typeof useScroll>, box: { height: number }) {
+    const answer = reactive({
+      id: 'a',
+      isStreaming: false,
+      parts: [{ type: 'text', content: 'The first part' }],
+    })
+    history.store!.messages.push(answer)
+    await nextTick()
+    await nextTick()
+
+    return async () => {
+      api.followContinuedAnswer()
+      answer.isStreaming = true
+      answer.parts[0].content += ' and the rest of it'
+      box.height += 400
+      await nextTick()
+      await nextTick()
+    }
+  }
+
+  it('follows the new text of a continued answer for a reader at the bottom', async () => {
+    const { el, box } = scrollArea(3000)
+    const api = useScroll(el)
+    const continueIt = await cutOffAnswer(api, box)
+    expect(box.top).toBe(2600)
+
+    await continueIt()
+
+    expect(box.top).toBe(3000)
+  })
+
+  it('leaves a reader further up where they are while a continued answer grows', async () => {
+    const { el, box } = scrollArea(3000)
+    const api = useScroll(el)
+    const continueIt = await cutOffAnswer(api, box)
+    await userScrollsTo(api, box, 1200)
+
+    await continueIt()
+
+    expect(box.top).toBe(1200)
+  })
+
   it('loads older messages at the top and keeps the reader on the same message', async () => {
     const { el, box } = scrollArea(1000)
     const api = useScroll(el)

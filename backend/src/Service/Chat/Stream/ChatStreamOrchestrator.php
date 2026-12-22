@@ -108,23 +108,25 @@ final readonly class ChatStreamOrchestrator
                 $this->relays->statuses($sse),
                 $processingOptions,
             );
-        } catch (StreamCancelledException $cancelled) {
-            $this->replies->keepStoppedContinuation($state, $relay);
+        } catch (\Exception $ended) {
+            // A Stop or a failure: what the continuation wrote stays in its answer.
+            $this->replies->keepUnfinishedContinuation($state, $relay);
 
-            throw $cancelled;
+            throw $ended;
         }
         $relay->finish();
 
         // A cancel reported as a result: the client already stored the
         // cancelled turn, and an error row on top showed two cards.
         if ($this->failures->isCancellation($result)) {
-            $this->replies->keepStoppedContinuation($state, $relay);
+            $this->replies->keepUnfinishedContinuation($state, $relay);
             $this->logCancelled($turn);
 
             return;
         }
 
         if (!$result['success']) {
+            $this->replies->keepUnfinishedContinuation($state, $relay);
             $this->failures->reportFailedResult($sse, $turn, $state, $result);
 
             return;

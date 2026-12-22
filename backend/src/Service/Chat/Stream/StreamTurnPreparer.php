@@ -202,11 +202,7 @@ final readonly class StreamTurnPreparer
         }
 
         $original = $this->em->getRepository(Message::class)->find((int) $continueMessageId);
-        if (!$original
-            || $original->getUserId() !== $turn->caller->user->getId()
-            || $original->getChatId() !== (int) $turn->chatId
-            || 'OUT' !== $original->getDirection()
-        ) {
+        if (!$original || !AnswerCutOff::mayBeContinuedBy($original, $turn->caller->user->getId(), (int) $turn->chatId)) {
             $sse->send('error', ['error' => 'Original message not found']);
 
             return false;

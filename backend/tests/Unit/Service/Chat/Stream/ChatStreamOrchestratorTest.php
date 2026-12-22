@@ -99,7 +99,21 @@ final class ChatStreamOrchestratorTest extends TestCase
         );
         $this->failures->method('isCancellation')->willReturn(true);
         $replies = $this->createMock(StreamReplyPersister::class);
-        $replies->expects(self::exactly(2))->method('keepStoppedContinuation');
+        $replies->expects(self::exactly(2))->method('keepUnfinishedContinuation');
+
+        $this->stream($this->turn(incognito: true), $replies);
+        $this->stream($this->turn(incognito: true), $replies);
+    }
+
+    public function testAFailedContinuationKeepsWhatItWrote(): void
+    {
+        $this->processor->method('processStream')->willReturnOnConsecutiveCalls(
+            self::throwException(new \RuntimeException('provider overloaded')),
+            ['success' => false, 'error' => 'AI provider failed for streaming'],
+        );
+        $this->failures->method('isCancellation')->willReturn(false);
+        $replies = $this->createMock(StreamReplyPersister::class);
+        $replies->expects(self::exactly(2))->method('keepUnfinishedContinuation');
 
         $this->stream($this->turn(incognito: true), $replies);
         $this->stream($this->turn(incognito: true), $replies);

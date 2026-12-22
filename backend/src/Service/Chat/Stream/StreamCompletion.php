@@ -61,8 +61,10 @@ final readonly class StreamCompletion
         // The answer is complete here; naming a new chat below is no wait for it.
         $waitedMs = $state->perfTimer->elapsedMs();
         // Before the slower steps below: another open tab reloads as soon as
-        // the text is saved. A row a run answers in is not the stream's to mark.
-        if (!isset($metadata[ChatLoopTurn::REPLY_ID]) && AnswerCutOff::record($reply->outgoing, $relay->finishReason)) {
+        // the text is saved. A row a run answers in is not the stream's to
+        // mark, and the event must not offer what a reload would take back.
+        $marksCutOff = !isset($metadata[ChatLoopTurn::REPLY_ID]);
+        if ($marksCutOff && AnswerCutOff::record($reply->outgoing, $relay->finishReason)) {
             $this->entityManager->flush();
         }
 
@@ -85,7 +87,7 @@ final readonly class StreamCompletion
         if (null !== $thinkingSeconds) {
             $event->set('thinking_seconds', $thinkingSeconds);
         }
-        if (AnswerCutOff::endedAtLimit($relay->finishReason)) {
+        if ($marksCutOff && AnswerCutOff::endedAtLimit($relay->finishReason)) {
             $event->set('truncated', true);
         }
         $this->addHandlerContext($event, $metadata, $reply);

@@ -447,25 +447,12 @@
             @retry="handleErrorRetry"
           />
 
-          <!-- Continue Button (truncated response). Hidden on a shared chat:
-               continuing writes into the owner's conversation. -->
-          <div
+          <!-- Hidden on a shared chat: continuing writes into the owner's conversation. -->
+          <AnswerCutOffNotice
             v-if="role === 'assistant' && truncated && !isStreaming && canRewrite !== false"
-            class="mt-3 pt-3 border-t border-light-border/30 dark:border-dark-border/20"
-          >
-            <p class="text-sm txt-muted mb-2">
-              {{ $t('message.truncated') }}
-            </p>
-            <button
-              type="button"
-              class="btn-primary inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium"
-              data-testid="btn-continue-response"
-              @click="emit('continue')"
-            >
-              <Icon icon="mdi:arrow-down-bold" class="w-4 h-4" />
-              {{ $t('message.continueButton') }}
-            </button>
-          </div>
+            :continuable="backendMessageId != null"
+            @continue="emit('continue')"
+          />
 
           <!-- Used Memories (AFTER content, before search results) -->
           <MessageMemories
@@ -1133,6 +1120,7 @@ import {
 import { Icon } from '@iconify/vue'
 import { useModelSelection, type ModelOption } from '@/composables/useModelSelection'
 import AgainModelMenu from '@/components/chat/AgainModelMenu.vue'
+import AnswerCutOffNotice from '@/components/chat/AnswerCutOffNotice.vue'
 import ToolBadge from '@/components/ToolBadge.vue'
 import { useAiConfigStore } from '@/stores/aiConfig'
 import type { AIModel } from '@/types/ai-models'

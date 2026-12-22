@@ -34,6 +34,7 @@ function plan(id: string, cards: Card[], extra: Partial<Message> = {}): Message 
 
 let canRewrite = true
 let session: StreamSession
+const followContinuedAnswer = vi.fn()
 
 function setup() {
   return useChatTurnControls({
@@ -41,6 +42,7 @@ function setup() {
     canRewrite: () => canRewrite,
     isGuest: () => false,
     noteStopped: vi.fn(),
+    followContinuedAnswer,
     render: vi.fn(),
     showError: vi.fn(),
     translate: (key) => key,
@@ -142,6 +144,7 @@ describe('continueResponse', () => {
       ],
     } as unknown as Message
     setup().continueResponse(message)
+    expect(followContinuedAnswer).toHaveBeenCalledTimes(1)
     expect(message.truncated).toBe(false)
     expect(message.isStreaming).toBe(true)
     expect(streamMessage).toHaveBeenCalledWith(

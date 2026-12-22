@@ -333,6 +333,7 @@
     "showOpenChats": "Açık sohbetler",
     "versionLinkFailed": "Yeni yanıt görünüyor, ancak önceki yanıtın başka bir sürümü olarak kaydedilmedi.",
     "versionSelectFailed": "Bu sürüm açılamadı. Tekrar deneyin.",
+    "continueFailed": "Yanıt sürdürülemedi. Tekrar deneyin.",
     "guestChatKept": "Misafir sohbetin artık sohbetlerinde.",
     "guestChatPending": "Misafir sohbetin hâlâ yanıt veriyor. Tamamlanınca sohbetlerinde görünecek.",
     "guestChatOpen": "Sohbeti aç"
@@ -1177,7 +1178,7 @@
         "audio": "Ses genelde birkaç dakika içinde hazır olur."
       }
     },
-    "truncated": "Bu yanıt, model token sınırına ulaştığı için kesildi.",
+    "truncated": "Bu yanıt, modelin en fazla uzunluğuna ulaştığı için kesildi.",
     "continueButton": "Yanıtı sürdür",
     "jsonViewer": {
       "title": "Sonuç",

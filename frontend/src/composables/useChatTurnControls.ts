@@ -21,6 +21,8 @@ export interface ChatTurnControlsOptions {
   isGuest: () => boolean
   /** An explicit Stop really ends the server-side run. */
   noteStopped: () => void
+  /** A continuation starts: the list stays where the reader is. */
+  followContinuedAnswer: () => void
   render: (content: string, messageId: string) => void
   showError: (text: string) => void
   translate: (key: string, params?: Record<string, unknown>) => string
@@ -105,6 +107,7 @@ function continueResponse(ctx: Ctx, message: Message): void {
   const userId = ctx.auth.user?.id
   if (!chatId || !userId) return
 
+  ctx.followContinuedAnswer()
   message.truncated = false
   message.isStreaming = true
   // The realtime event of this turn must not reload the chat it is shown in.

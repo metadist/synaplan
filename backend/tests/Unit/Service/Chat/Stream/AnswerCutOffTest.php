@@ -51,6 +51,29 @@ final class AnswerCutOffTest extends TestCase
         self::assertFalse($this->formatter()->formatManyForPublicShare([$answer])[0]['truncated']);
     }
 
+    public function testOnlyTheOwnerContinuesAndOnlyWhileTheAnswerIsCutOff(): void
+    {
+        $answer = $this->message('OUT')->setUserId(7)->setChatId(3);
+        self::assertFalse(AnswerCutOff::mayBeContinuedBy($answer, 7, 3), 'an answer that ended takes no more text');
+
+        AnswerCutOff::record($answer, 'length');
+        self::assertTrue(AnswerCutOff::mayBeContinuedBy($answer, 7, 3));
+        self::assertFalse(AnswerCutOff::mayBeContinuedBy($answer, 8, 3), 'another account');
+        self::assertFalse(AnswerCutOff::mayBeContinuedBy($answer, 7, 4), 'another chat');
+        self::assertFalse(AnswerCutOff::mayBeContinuedBy($answer, null, 3));
+
+        AnswerCutOff::record($answer, 'stop');
+        self::assertFalse(AnswerCutOff::mayBeContinuedBy($answer, 7, 3), 'the last part ended the offer');
+    }
+
+    public function testAQuestionIsNeverContinued(): void
+    {
+        $question = $this->message('IN')->setUserId(7)->setChatId(3);
+        $question->setMeta('truncated', '1');
+
+        self::assertFalse(AnswerCutOff::mayBeContinuedBy($question, 7, 3));
+    }
+
     public function testAQuestionIsNeverCutOff(): void
     {
         $question = $this->message('IN');
