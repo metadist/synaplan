@@ -4764,6 +4764,10 @@ class ModelCatalog
                 'max_tokens' => 16384,
                 'params' => ['model' => 'moonshotai/Kimi-K2.6:deepinfra'],
                 'features' => ['vision', 'reasoning', 'tool_use'],
+                // DeepInfra, read 2026-12-22 at
+                // https://api.deepinfra.com/models/moonshotai/Kimi-K2.6:
+                // cached input is 0.2x the input rate.
+                'cache_read_price_per_1M' => 0.15,
                 'meta' => ['context_window' => '262144', 'max_output' => '16384', 'routed_via' => 'huggingface'],
             ],
         ],
@@ -4786,6 +4790,7 @@ class ModelCatalog
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 'params' => ['model' => 'moonshotai/Kimi-K2.6:deepinfra'],
                 'features' => ['vision'],
+                'cache_read_price_per_1M' => 0.15,
                 'meta' => ['supports_images' => true, 'routed_via' => 'huggingface'],
             ],
         ],
