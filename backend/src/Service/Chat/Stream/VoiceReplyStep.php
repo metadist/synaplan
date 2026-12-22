@@ -13,6 +13,7 @@ use App\Service\Media\MediaCancellationStore;
 use App\Service\Media\TtsTextSanitizer;
 use App\Service\RateLimitService;
 use App\Service\Realtime\SseWriter;
+use App\Service\Usage\TurnUsageRows;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -221,13 +222,14 @@ final readonly class VoiceReplyStep
                 ],
             ]);
 
-            $event->addUsageExtra($this->usage->extraEntry(
+            $entry = $this->usage->extraEntry(
                 'TTS',
                 null !== $speech['provider'] ? (string) $speech['provider'] : null,
                 null !== $speech['model'] ? (string) $speech['model'] : null,
                 $recorded,
-            ));
-            $outgoing->setMeta('ai_usage_extra', (string) json_encode($event->usageExtra()));
+            );
+            $event->addUsageExtra($entry);
+            TurnUsageRows::append($outgoing, [$entry]);
             $this->em->flush();
 
             $this->logger->info('StreamController: Voice reply generated', [

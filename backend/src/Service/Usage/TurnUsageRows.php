@@ -40,20 +40,43 @@ final class TurnUsageRows
     }
 
     /**
+     * Add rows to the turn's own list, behind the ones it already holds: a
+     * continued answer keeps the rows of its earlier parts.
+     *
+     * @param list<array<string, mixed>> $rows
+     */
+    public static function append(Message $message, array $rows): void
+    {
+        if ([] !== $rows) {
+            $message->setMeta(self::KEY, (string) json_encode([...self::decode($message->getMeta(self::KEY), true), ...$rows]));
+        }
+    }
+
+    /**
+     * The rows whose owner starts with the given prefix, such as "part:".
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function ownedBy(Message $message, string $prefix): array
+    {
+        $rows = [];
+        foreach ($message->getMetadata() as $meta) {
+            if (str_starts_with($meta->getMetaKey(), self::OWNED.$prefix)) {
+                $rows = [...$rows, ...self::decode($meta->getMetaValue(), false)];
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
      * The turn's list and every owned row, in that order.
      *
      * @return list<array<string, mixed>>
      */
     public static function all(Message $message): array
     {
-        $rows = self::decode($message->getMeta(self::KEY), true);
-        foreach ($message->getMetadata() as $meta) {
-            if (str_starts_with($meta->getMetaKey(), self::OWNED)) {
-                $rows = [...$rows, ...self::decode($meta->getMetaValue(), false)];
-            }
-        }
-
-        return $rows;
+        return [...self::decode($message->getMeta(self::KEY), true), ...self::ownedBy($message, '')];
     }
 
     /**

@@ -7,6 +7,7 @@ import type { Message } from '@/stores/history'
 import type { UsageTotals } from '@/stores/usageTaximeter'
 import { appendReasoning, applyDocsToMessage } from '../messageUpdates'
 import type { ContinueTurn, StreamHandlers, StreamStatusHandler } from '../streamTurn'
+import type { StreamUpdatePayload } from '@/types/chatStream'
 
 const data: StreamStatusHandler<ContinueTurn> = (payload, turn) => {
   if (!payload.chunk) return
@@ -21,6 +22,40 @@ const reasoning: StreamStatusHandler<ContinueTurn> = (payload, turn) => {
   }
 }
 
+/**
+ * Store the usage the way the server does: the call of the earlier part joins
+ * the extra rows, the continuation's call takes its place. A continuation that
+ * reports no usage moves the earlier call all the same: the stored message
+ * lists it as a row, and kept in both places it would count twice.
+ */
+function addContinuationUsage(message: Message, payload: StreamUpdatePayload): void {
+  const added = (payload.usage_extra ?? null) as Message['usageExtra']
+  // Nothing reported and nothing to move: the message stays as it is.
+  if (!payload.usage && !message.usage && !added?.length) return
+  const extra = [
+    ...(message.usageExtra ?? []),
+    ...(message.usage ? [message.usage] : []),
+    ...(added ?? []),
+  ]
+  message.usage = (payload.usage ?? null) as Message['usage']
+  message.usageExtra = extra.length > 0 ? extra : null
+}
+
+/**
+ * `complete` carries the continuation's own usage. The stored message holds
+ * every part of the answer, so the footer and the session list follow it once
+ * it was read.
+ */
+async function reconcileContinuedAnswer(
+  turn: ContinueTurn,
+  backendMessageId: number
+): Promise<void> {
+  await turn.history.reconcileMessage(turn.message.id, backendMessageId)
+  if (turn.usage.active) {
+    turn.usage.seedFromHistory(turn.history.messages)
+  }
+}
+
 /** A continued answer is a billed turn; the stored message is the source of truth (#1070). */
 const complete: StreamStatusHandler<ContinueTurn> = (payload, turn) => {
   const message = turn.message
@@ -32,6 +67,7 @@ const complete: StreamStatusHandler<ContinueTurn> = (payload, turn) => {
   applyDocsToMessage(message, payload.docs)
   message.isStreaming = false
   turn.history.finishStreamingMessage(message.id)
+  addContinuationUsage(message, payload)
 
   if (turn.usage.active) {
     turn.usage.applyComplete(
@@ -42,7 +78,7 @@ const complete: StreamStatusHandler<ContinueTurn> = (payload, turn) => {
     turn.usage.refreshAfterSettlement()
   }
   if (message.backendMessageId) {
-    void turn.history.reconcileMessage(message.id, message.backendMessageId)
+    void reconcileContinuedAnswer(turn, message.backendMessageId)
   }
 }
 
