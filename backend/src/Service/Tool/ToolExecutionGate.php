@@ -13,6 +13,7 @@ use App\Service\Tool\Policy\ApprovalPolicy;
 use App\Service\Tool\Policy\McpToolMeta;
 use App\Service\Tool\Policy\PolicyContext;
 use App\Service\Tool\Policy\PolicyOutcome;
+use App\Service\Tool\Policy\SkillChoices;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -99,9 +100,10 @@ final readonly class ToolExecutionGate
         $nodeOverride = PolicyOutcome::tryFrom((string) $nodeApproval);
         $locale = $actor->getLocale();
 
-        // An MCP connection's Block holds in every path, also with approvals
-        // off and for a call a person approved earlier.
-        $standing = $this->mcpStandingRefusal($descriptor, $args, $userId, $alreadyApproved, $locale);
+        // An MCP connection's Block and a skill its owner switched off hold in
+        // every path, also with approvals off and for a call approved earlier.
+        $standing = $this->skillOffRefusal($descriptor, $userId, $locale)
+            ?? $this->mcpStandingRefusal($descriptor, $args, $userId, $alreadyApproved, $locale);
         if (null !== $standing) {
             return $this->refused($descriptor, $standing);
         }
@@ -163,6 +165,26 @@ final readonly class ToolExecutionGate
             'approval' => null,
             'refusal' => null,
         ];
+    }
+
+    /**
+     * The refusal for a skill its owner switched off, or null when it is on.
+     * For a caller that decides without {@see inspect}: a chat step runs a
+     * write skill without asking, and "off" has to hold there as well.
+     */
+    public function switchedOffRefusal(int $userId, string $toolName, string $locale): ?string
+    {
+        if (null === SkillChoices::capabilityOfName($toolName)) {
+            return null;
+        }
+        $descriptor = $this->registry->get($userId, $toolName);
+
+        return null === $descriptor ? null : $this->skillOffRefusal($descriptor, $userId, $locale);
+    }
+
+    private function skillOffRefusal(ToolDescriptor $descriptor, int $userId, string $locale): ?string
+    {
+        return $this->approvalPolicy->skillSwitchedOff($descriptor, $userId) ? $this->refusal('skill_off', $locale) : null;
     }
 
     /**

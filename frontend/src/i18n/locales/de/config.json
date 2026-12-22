@@ -1312,6 +1312,92 @@
         "defaults": "Standardmodelle",
         "topics": "Themen"
       }
+    },
+    "skills": {
+      "title": "Skills",
+      "subtitle": "Was Synaplan für dich tun kann und welche Skills ohne Rückfrage senden oder speichern dürfen.",
+      "loading": "Deine Skills werden geladen…",
+      "loadFailed": "Deine Skills konnten nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "saved": "{skill}: {choice}",
+      "saveFailed": "Das hat nicht geklappt. Nichts wurde geändert.",
+      "approvalsOff": "Die Rückfrage ist auf dieser Instanz ausgeschaltet. Ein Skill läuft oder ist aus.",
+      "choiceFor": "Einstellung für {skill}",
+      "choice": {
+        "ask": "Erst fragen",
+        "always": "Immer erlauben",
+        "off": "Aus"
+      },
+      "choiceHint": {
+        "ask": "Fragt dich, bevor er sendet oder speichert. Eine Aufgabe, die du selbstständig laufen lässt, fragt nicht.",
+        "always": "Läuft ohne Rückfrage, in Chats und in Aufgaben.",
+        "off": "Läuft nie. Synaplan sagt es dir, wenn du danach fragst."
+      },
+      "lockedBy": {
+        "administrator": "{choice}. Ein Administrator hat das festgelegt.",
+        "environment": "{choice}. Das gilt für alle auf dieser Instanz."
+      },
+      "deciding": {
+        "title": "Skills, die senden oder speichern",
+        "description": "Diese Skills ändern etwas außerhalb des Chats. Lege für jeden fest, ob er dich erst fragt."
+      },
+      "others": {
+        "title": "Skills, die lesen oder antworten",
+        "description": "Diese Skills lesen nur oder legen ihr Ergebnis in den Chat. Sie laufen ohne Rückfrage."
+      },
+      "desktop": {
+        "title": "Skills auf deinem eigenen Computer",
+        "description": "Synaplan Desktop führt Skills auf deinem Rechner aus, mit den Dateien, die dort bleiben. Die App ist Open Source. Baue sie aus dem Repository auf GitHub.",
+        "link": "Synaplan Desktop auf GitHub"
+      },
+      "name": {
+        "summarize": "Zusammenfassen",
+        "translate": "Übersetzen",
+        "rag_query": "In deinem Wissen suchen",
+        "web_search": "Im Web suchen",
+        "url_fetch": "Webseite lesen",
+        "mcp_fetch": "Aus verbundenen Apps lesen",
+        "mcp_action": "Daten in verbundenen Apps ändern",
+        "email_search": "Deine E-Mails durchsuchen",
+        "file_analysis": "Datei lesen",
+        "image_generation": "Bild erstellen",
+        "video_generation": "Video erstellen",
+        "text2sound": "Vorlesen",
+        "document_generation": "Dokument schreiben",
+        "document_export": "Als PDF exportieren",
+        "document_combine": "Zu einem PDF zusammenführen",
+        "calendar_event": "Kalendereintrag",
+        "email_me": "E-Mail senden",
+        "save_to_folder": "In einem Ordner speichern",
+        "save_to_notion": "In Notion speichern",
+        "code_run": "Dateien mit Code bearbeiten",
+        "folder_fetch": "Dateien aus einem Ordner lesen",
+        "research": "Recherche"
+      },
+      "description": {
+        "summarize": "Kürzt einen Text oder eine Datei auf das Wesentliche.",
+        "translate": "Übersetzt einen Text in eine andere Sprache.",
+        "rag_query": "Antwortet aus den Dateien deiner Bibliothek.",
+        "web_search": "Sucht aktuelle Informationen im Internet.",
+        "url_fetch": "Liest die Seite hinter einem Link, den du nennst.",
+        "mcp_fetch": "Liest Daten aus einer App, die du verbunden hast.",
+        "mcp_action": "Legt Daten in einer verbundenen App an oder ändert sie. Du entscheidest pro App, auf der Seite ihrer Verbindung.",
+        "email_search": "Durchsucht die Postfächer, die du verbunden hast.",
+        "file_analysis": "Liest Bilder, Scans und Dokumente, die du anhängst.",
+        "image_generation": "Erstellt oder verändert ein Bild.",
+        "video_generation": "Erstellt ein kurzes Video.",
+        "text2sound": "Macht aus Text Sprache.",
+        "document_generation": "Schreibt eine Word-, Excel- oder PowerPoint-Datei.",
+        "document_export": "Macht aus einer Office-Datei des Chats ein PDF.",
+        "document_combine": "Fügt mehrere Dateien des Chats zu einem PDF zusammen.",
+        "calendar_event": "Trägt einen Termin in deinen verbundenen Kalender ein oder gibt dir eine Einladungsdatei.",
+        "email_me": "Schickt ein Ergebnis per E-Mail. Eine Aufgabe schreibt nur an deine eigene Adresse, und das fragt nie.",
+        "save_to_folder": "Legt Dateien in einem Ordner ab, den du verbunden hast.",
+        "save_to_notion": "Legt Text und Dateien auf einer neuen Notion-Seite ab.",
+        "code_run": "Führt ein kurzes Skript mit deinen Dateien in einer abgeschlossenen Umgebung aus.",
+        "folder_fetch": "Holt Dateien aus einem verbundenen Ordner in den Chat.",
+        "research": "Liest viele Quellen und schreibt einen Bericht."
+      }
     }
   }
 }

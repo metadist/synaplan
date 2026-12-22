@@ -35,6 +35,16 @@ final readonly class StepApprovalGate
     public function consult(NodeContext $context, TaskNode $node, string $toolName, array $arguments, ?string $askRefusal = null, bool $deliversToOwner = false): ?NodeResult
     {
         $override = is_string($node->params['approval'] ?? null) ? $node->params['approval'] : null;
+        $userId = (int) ($context->userId ?? $context->message->getUserId());
+        $actor = $userId > 0 ? $this->users->find($userId) : null;
+        // A skill its owner switched off stays off: in a chat, in a task, for
+        // a mail to themselves and for a step approved before the switch.
+        if ($actor instanceof User) {
+            $switchedOff = $this->executionGate->switchedOffRefusal($userId, $toolName, $actor->getLocale());
+            if (null !== $switchedOff) {
+                return NodeResult::failed($switchedOff);
+            }
+        }
         if ($context->isApproved($node->id)) {
             return null;
         }
@@ -54,11 +64,6 @@ final readonly class StepApprovalGate
             $override = PolicyOutcome::Approve->value;
         }
 
-        $userId = (int) ($context->userId ?? $context->message->getUserId());
-        if ($userId <= 0) {
-            return NodeResult::failed('This account cannot run Saved Tasks');
-        }
-        $actor = $this->users->find($userId);
         if (!$actor instanceof User) {
             return NodeResult::failed('This account cannot run Saved Tasks');
         }

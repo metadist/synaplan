@@ -11,6 +11,7 @@ use App\Repository\UserRepository;
 use App\Service\Email\InternalEmailService;
 use App\Service\Email\MailerConfig;
 use App\Service\Iam\AuditLogWriter;
+use App\Service\Tool\Policy\SkillChoices;
 use App\Service\Tool\Source\ChatRunSendToolSource;
 
 final readonly class ApprovalService
@@ -91,7 +92,10 @@ final readonly class ApprovalService
         if (str_starts_with($approval->getRequestedBy(), self::CHAT_RUN_PREFIX)) {
             $assistantKey = self::CHAT_RUN_KEY;
         }
-        if ($alwaysAllow && $this->canAlwaysAllow($approval) && !str_starts_with($approval->getTool(), 'mcp:') && null !== $assistantKey && '' !== $assistantKey) {
+        // A skill its owner decides on keeps "always allow" as their own choice
+        // for the skill ({@see SkillSettings::alwaysAllow}), not in this list.
+        $ownChoice = null !== SkillChoices::capabilityOfName($approval->getTool());
+        if ($alwaysAllow && !$ownChoice && $this->canAlwaysAllow($approval) && !str_starts_with($approval->getTool(), 'mcp:') && null !== $assistantKey && '' !== $assistantKey) {
             $this->toolsConfig->addAlwaysAllow((int) $actor->getId(), $assistantKey, $approval->getTool());
         }
         $this->auditLogWriter->record(

@@ -17,6 +17,7 @@ use App\Service\Mcp\Permissions\McpApprovalAllowance;
 use App\Service\Mcp\Permissions\McpApprovalConnection;
 use App\Service\Tool\ApprovalNotFoundException;
 use App\Service\Tool\ApprovalService;
+use App\Service\Tool\Policy\SkillSettings;
 use App\Service\Tool\ToolsConfig;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
@@ -41,6 +42,7 @@ final class ApprovalController extends AbstractController
         private McpApprovalAllowance $mcpAllowance,
         private McpApprovalConnection $connections,
         private ChatRunRejectNote $rejectNote,
+        private SkillSettings $skillSettings,
     ) {
     }
 
@@ -141,6 +143,7 @@ final class ApprovalController extends AbstractController
         }
         if (true === ($payload['alwaysAllow'] ?? false)) {
             $this->mcpAllowance->grant($approval, $user);
+            $this->skillSettings->alwaysAllow($user, $approval->getTool());
         }
         $this->bus->dispatch(new ResumeApprovalCommand((int) $approval->getId()));
 

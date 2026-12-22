@@ -90,6 +90,7 @@ const navMessages = {
     prompts: 'Shortcuts',
     savedTasks: 'Tasks',
     approvals: 'Approvals',
+    skills: 'Skills',
     assistants: 'Agents',
     configAiModels: 'AI settings',
     plugins: 'Plugins',
@@ -219,6 +220,7 @@ describe('useNavItems rail', () => {
     expect(children.map((child) => child.key)).toEqual([
       'saved-prompts',
       'saved-tasks',
+      'skills',
       'ai-models',
       'apps',
       'chat-widget',
@@ -243,9 +245,10 @@ describe('useNavItems rail', () => {
     const childKeys = (manage?.children ?? []).map((child: { key: string }) => child.key)
     expect(childKeys).toContain('apps')
     expect(childKeys).not.toContain('saved-tasks')
+    expect(childKeys).toContain('skills')
     expect(
       new Set((manage?.children ?? []).map((child: { groupKey?: string }) => child.groupKey))
-    ).toEqual(new Set(['assistants', 'settings', 'apps']))
+    ).toEqual(new Set(['assistants', 'automations', 'settings', 'apps']))
   })
 
   it('shows Approvals under Automations at /approvals when the flag is on', () => {

@@ -1311,6 +1311,92 @@
         "defaults": "Modèles par défaut",
         "topics": "Thèmes"
       }
+    },
+    "skills": {
+      "title": "Compétences",
+      "subtitle": "Ce que Synaplan peut faire pour vous, et quelles compétences peuvent envoyer ou enregistrer sans vous demander d’abord.",
+      "loading": "Chargement de vos compétences…",
+      "loadFailed": "Vos compétences n’ont pas pu être chargées.",
+      "retry": "Réessayer",
+      "saved": "{skill} : {choice}",
+      "saveFailed": "Cela n’a pas fonctionné. Rien n’a changé.",
+      "approvalsOff": "La demande préalable est désactivée sur cette instance. Une compétence s’exécute ou est désactivée.",
+      "choiceFor": "Réglage de {skill}",
+      "choice": {
+        "ask": "Demander d’abord",
+        "always": "Toujours autoriser",
+        "off": "Désactivée"
+      },
+      "choiceHint": {
+        "ask": "Vous demande avant d’envoyer ou d’enregistrer. Une tâche que vous laissez s’exécuter seule ne demande pas.",
+        "always": "S’exécute sans demander, dans les chats et dans les tâches.",
+        "off": "Ne s’exécute jamais. Synaplan vous le dit quand vous la demandez."
+      },
+      "lockedBy": {
+        "administrator": "{choice}. Un administrateur l’a décidé.",
+        "environment": "{choice}. C’est fixé pour tout le monde sur cette instance."
+      },
+      "deciding": {
+        "title": "Compétences qui envoient ou enregistrent",
+        "description": "Ces compétences changent quelque chose en dehors du chat. Décidez pour chacune si elle vous demande d’abord."
+      },
+      "others": {
+        "title": "Compétences qui lisent ou répondent",
+        "description": "Ces compétences lisent seulement, ou déposent leur résultat dans le chat. Elles s’exécutent sans demander."
+      },
+      "desktop": {
+        "title": "Des compétences sur votre propre ordinateur",
+        "description": "Synaplan Desktop exécute des compétences sur votre machine, avec les fichiers qui y restent. L’application est open source. Compilez-la depuis le dépôt GitHub.",
+        "link": "Synaplan Desktop sur GitHub"
+      },
+      "name": {
+        "summarize": "Résumer",
+        "translate": "Traduire",
+        "rag_query": "Chercher dans vos connaissances",
+        "web_search": "Chercher sur le Web",
+        "url_fetch": "Lire une page web",
+        "mcp_fetch": "Lire dans les applications connectées",
+        "mcp_action": "Modifier des données dans les applications connectées",
+        "email_search": "Chercher dans vos e-mails",
+        "file_analysis": "Lire un fichier",
+        "image_generation": "Créer une image",
+        "video_generation": "Créer une vidéo",
+        "text2sound": "Lire à voix haute",
+        "document_generation": "Rédiger un document",
+        "document_export": "Exporter en PDF",
+        "document_combine": "Fusionner en un PDF",
+        "calendar_event": "Entrée d’agenda",
+        "email_me": "Envoyer un e-mail",
+        "save_to_folder": "Enregistrer dans un dossier",
+        "save_to_notion": "Enregistrer dans Notion",
+        "code_run": "Traiter des fichiers avec du code",
+        "folder_fetch": "Lire les fichiers d’un dossier",
+        "research": "Recherche"
+      },
+      "description": {
+        "summarize": "Réduit un texte ou un fichier à l’essentiel.",
+        "translate": "Traduit un texte dans une autre langue.",
+        "rag_query": "Répond à partir des fichiers de votre bibliothèque.",
+        "web_search": "Cherche des informations actuelles sur Internet.",
+        "url_fetch": "Lit la page du lien que vous indiquez.",
+        "mcp_fetch": "Lit des données dans une application que vous avez connectée.",
+        "mcp_action": "Crée ou modifie des données dans une application connectée. Vous décidez par application, sur la page de sa connexion.",
+        "email_search": "Cherche dans les boîtes mail que vous avez connectées.",
+        "file_analysis": "Lit les images, scans et documents que vous joignez.",
+        "image_generation": "Crée ou modifie une image.",
+        "video_generation": "Crée une courte vidéo.",
+        "text2sound": "Transforme un texte en voix.",
+        "document_generation": "Rédige un fichier Word, Excel ou PowerPoint.",
+        "document_export": "Transforme un fichier bureautique du chat en PDF.",
+        "document_combine": "Réunit plusieurs fichiers du chat en un PDF.",
+        "calendar_event": "Ajoute une entrée à votre agenda connecté, ou vous donne un fichier d’invitation.",
+        "email_me": "Envoie un résultat par e-mail. Une tâche n’écrit qu’à votre propre adresse, et cela ne demande jamais.",
+        "save_to_folder": "Dépose des fichiers dans un dossier que vous avez connecté.",
+        "save_to_notion": "Dépose du texte et des fichiers sur une nouvelle page Notion.",
+        "code_run": "Exécute un court script sur vos fichiers dans un environnement isolé.",
+        "folder_fetch": "Apporte dans le chat des fichiers d’un dossier connecté.",
+        "research": "Lit de nombreuses sources et rédige un rapport."
+      }
     }
   }
 }

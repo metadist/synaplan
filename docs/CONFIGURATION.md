@@ -1593,6 +1593,30 @@ installation. The outbound host `api.dub.co` is on the built-in egress list.
 
 ---
 
+## Skills that send or save (`TOOLS.SKILL_POLICY`)
+
+Each person decides on the **Skills** page (`/skills`, under Agents →
+Automations) what a skill may do when it sends or saves something outside
+the chat: a calendar entry, a mail, a file in a connected folder, a Notion
+page. The choice is kept on their own `BCONFIG` row `TOOLS.SKILL_POLICY`
+as a JSON map.
+
+| Choice on the page | Stored value | What it does |
+|---|---|---|
+| Ask first | `approve` | The skill waits for approval. A task set to run on its own does not ask. |
+| Always allow | `auto` | The skill runs without asking, in chats and in tasks. |
+| Off | `block` | The skill never runs and is not planned. |
+
+| Variable | Example | Description |
+|---|---|---|
+| `CONFIG_TOOLS_SKILL_POLICY` | `{"calendar_event":"auto","save_to_folder":"block"}` | Decides for every account. Keys are `calendar_event`, `email_me`, `save_to_folder`, `save_to_notion`. The page shows the choices as locked. A skill the map leaves out follows `TOOLS.POLICY.write`. |
+| `CONFIG_TOOLS_POLICY_WRITE` | `approve` | The default for a skill nobody decided on: `auto`, `approve`, or `block`. `block` wins over every person's own choice. |
+
+"Ask first" needs approvals (`TOOLS.APPROVALS_ENABLED`). While they are
+off, the page offers only "Always allow" and "Off".
+
+---
+
 ## Feature flags (`FEATURE_*`)
 
 Every feature from the September 2026 waves — people & sharing, agents,
