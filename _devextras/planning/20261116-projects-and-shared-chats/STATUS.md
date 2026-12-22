@@ -5075,5 +5075,12 @@ The flag migration that turns projects and mails as files on is #3778.
   Three findings, fixed: the red error text missed 4.5:1 on the page
   ground (now `--status-error-text`); "Added: …" stayed after the item
   was removed; the end of a date over several days was missing.
-  **Not walked:** a used-up budget and a full project with a real server
-  (both by tests, the page's texts with a faked answer).
+  **Second walk, 2026-12-22**, on the real server: a used-up budget, a
+  model that fails, a full project (two things into room for one write
+  nothing), another account (404), signed out (401), changing the project
+  while it adds, tick, remove, Undo, a server error, all five languages at
+  360 px. Two findings, fixed in the instruction: "call Tom and write the
+  report" stayed one item (parts with their own verb and object are now
+  split; 24 lines in five languages, three runs, all as expected, and 18
+  new lines), and an emoji at the start was dropped.
+  **Not walked:** Firefox and Safari.

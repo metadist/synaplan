@@ -23,14 +23,22 @@ Return one JSON object and nothing else:
 
 - The person wants this added. Never leave a part of the line out, and
   never add anything the line does not say.
-- One thing is one item. Several separate things in one line are one item
-  each ("buy milk and call Anna tomorrow" is two). Parts of one thing stay
-  together: a shopping list, one errand with two steps, a name with "and".
-  When in doubt, one item.
-- A day belongs to the thing it is said with. A day said once for the
-  whole line ("On Friday: call Anna, order the tiles") belongs to all.
+- One thing is one item, several things are several items. Look for the
+  verbs first, in some languages they stand at the end. A part with its own
+  verb and its own object is its own item, whatever joins the parts: a
+  comma, a semicolon or an "and". That they share a day or repeat the verb
+  does not make them one. Two items: "call Tom and write the report",
+  "Auto tanken und Blumen gießen", "morgen Flur wischen und Betten
+  beziehen" (both tomorrow), "order paint and order brushes".
+- One verb with several objects is one item: "buy bread and eggs", "Hemd
+  und Hose bügeln". So is a second step with the same object: "check the
+  invoice and send it to Tom". A name with "and" is one name.
+- A day belongs to the thing it is said with: in "buy milk and call Anna
+  tomorrow" only the call has a day. A day said first, for the whole line
+  ("On Friday: call Anna, order the tiles"), belongs to all.
 - title: the person's own words, in their language, without the day, the
-  time and the repetition. Do not translate, explain or improve it.
+  time and the repetition. Keep emoji. Do not translate, explain or
+  improve it.
 - contact: a person or a firm the item is with ("Anna", "Dr. Weiss"),
   otherwise null. The name stays in the title too.
 - Days are "YYYY-MM-DD", with a time of day "YYYY-MM-DDTHH:MM", in the
