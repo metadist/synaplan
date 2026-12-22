@@ -1765,7 +1765,18 @@ admins at most. `CONFIG_PROJECTS_ENABLED`,
 
 ## All Environment Variables
 
-See `backend/.env.example` for the complete list with descriptions.
+See `backend/.env.example` for the variables of an env file, with
+descriptions.
+
+[docs/environment-variables.md](https://github.com/metadist/synaplan-charts/blob/main/docs/environment-variables.md)
+in synaplan-charts lists every variable the application reads: those of the
+env file, the ones the image's start scripts read, every `FEATURE_*` switch
+and every `CONFIG_*` setting. Each has a line on what it does, and the value
+of the Helm chart that sets it. That list is generated from this repository:
+the env template, the settings page schema, the tables in `docs/`, and the
+names the code reads.
+The comment above a variable in `backend/.env.example` is the line that list
+shows, so write it for an operator.
 
 ---
 

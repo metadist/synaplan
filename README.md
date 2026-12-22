@@ -87,7 +87,7 @@ The first start downloads everything and takes 5–15 minutes. After that, Synap
 | **Docker GUI** | Portainer, Dockge, Synology: paste the compose file as a stack | [Docker GUI](docs/PLATFORM_REFERENCE.md#published-image-no-git-checkout) |
 | **Closed network** | No route to the internet, HTTPS on your LAN address | [Closed network](docs/PLATFORM_REFERENCE.md#closed-network) |
 | **Linux server** | The installer pins a release, generates secrets and runs a smoke test | [On a server](docs/PLATFORM_REFERENCE.md#on-a-server) |
-| **Kubernetes** | Free Helm charts, Apache-2.0 | [synaplan-charts](https://github.com/metadist/synaplan-charts) |
+| **Kubernetes** | Free Helm charts, Apache-2.0. Every setting comes from the values file | [synaplan-charts](https://github.com/metadist/synaplan-charts) · [all variables](https://github.com/metadist/synaplan-charts/blob/main/docs/environment-variables.md) |
 | **Coolify** | Paste the service file, then Deploy. Not in the Coolify catalog yet | [On Coolify](deploy/coolify/README.md) |
 | **One click** | [RepoCloud](https://repocloud.io/details/Synaplan/) · [Elestio](https://elest.io/open-source/synaplan) | – |
 | **Railway** | Optional one-click template for the published image | [Deploy on Railway](https://railway.com/deploy/synaplan) |
