@@ -276,6 +276,11 @@ final class ProjectItemControllerTest extends WebTestCase
 
         $this->client->request('GET', '/api/v1/projects/'.$this->project($this->user())->getUuid().'/board');
         self::assertSame(Response::HTTP_NOT_FOUND, $this->httpStatus(), 'the board of another person');
+
+        $this->client->request('POST', '/api/v1/projects/'.$project->getUuid().'/board/refresh');
+        self::assertSame([Response::HTTP_OK, ['success' => true, 'queued' => false]], [$this->httpStatus(), $this->json()], 'the changes of this minute still wait for their own status: nothing is asked for');
+        $this->client->request('POST', '/api/v1/projects/'.$this->project($this->user())->getUuid().'/board/refresh');
+        self::assertSame(Response::HTTP_NOT_FOUND, $this->httpStatus(), 'the board of another person');
     }
 
     public function testListFiltersAndWaitingOnOthers(): void

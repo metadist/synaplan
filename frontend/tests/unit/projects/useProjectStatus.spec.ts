@@ -13,6 +13,7 @@ function answer(statusText: string | null, statusAt: string | null = null): Boar
 
 describe('the written status of a project', () => {
   const board = vi.spyOn(projectBoardApi, 'board')
+  const refresh = vi.spyOn(projectBoardApi, 'refresh')
   let scope = effectScope()
 
   function status(project = ref('p1'), items = ref<BoardItem[]>([])) {
@@ -26,9 +27,10 @@ describe('the written status of a project', () => {
   }
 
   beforeEach(() => {
-    vi.useFakeTimers()
+    vi.useFakeTimers({ now: new Date(2026, 11, 22, 12, 0, 0) })
     setActivePinia(createPinia())
     board.mockReset()
+    refresh.mockReset().mockResolvedValue(false)
     scope = effectScope()
   })
 
@@ -141,6 +143,67 @@ describe('the written status of a project', () => {
     await flushPromises()
 
     expect(text.value).toBe('Garden.')
+  })
+
+  it('asks for a new status when the one it finds is of an earlier day, once', async () => {
+    board
+      .mockResolvedValueOnce(answer('Due tomorrow.', new Date(2026, 11, 21, 23, 50).toISOString()))
+      .mockResolvedValue(answer('Due today.', new Date(2026, 11, 22, 12, 0).toISOString()))
+    refresh.mockResolvedValue(true)
+    const { text } = status()
+    await flushPromises()
+
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('p1')
+    expect(text.value).toBe('Due tomorrow.')
+
+    // The page missed the server's word: it reads once more by itself.
+    await vi.advanceTimersByTimeAsync(45000)
+    expect(text.value).toBe('Due today.')
+    expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it('asks for none while the status is of today', async () => {
+    board.mockResolvedValue(answer('Due today.', new Date(2026, 11, 22, 0, 5).toISOString()))
+    status()
+    await flushPromises()
+
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('asks once per project and day, also when there is no status', async () => {
+    board.mockResolvedValue(answer(null))
+    const { project } = status()
+    await flushPromises()
+    noteUserChannelEvent({ type: 'project.status', data: { projectId: 'p1' } } as never)
+    await flushPromises()
+    expect(refresh.mock.calls).toEqual([['p1']])
+
+    project.value = 'p2'
+    await flushPromises()
+    expect(refresh.mock.calls).toEqual([['p1'], ['p2']])
+    expect(board).toHaveBeenCalledTimes(3)
+  })
+
+  it('asks again when the day turns with the page open', async () => {
+    board.mockResolvedValue(answer('Due tomorrow.', new Date(2026, 11, 22, 9, 0).toISOString()))
+    status()
+    await flushPromises()
+    expect(refresh).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(12 * 60 * 60 * 1000 + 60000)
+
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('p1')
+  })
+
+  it('keeps the status it has when asking fails', async () => {
+    board.mockResolvedValue(answer('Due tomorrow.', new Date(2026, 11, 20, 9, 0).toISOString()))
+    refresh.mockRejectedValue(new Error('offline'))
+    const { text } = status()
+    await flushPromises()
+
+    expect(text.value).toBe('Due tomorrow.')
+    vi.advanceTimersByTime(60000)
+    expect(board).toHaveBeenCalledOnce()
   })
 
   it('keeps what it has when the read fails, and stops asking when it is gone', async () => {

@@ -5,6 +5,7 @@ import {
   GetApiProjectsBoardChangesResponseSchema,
   GetApiProjectsItemsListResponseSchema,
   PatchApiProjectsItemsUpdateResponseSchema,
+  PostApiProjectsBoardRefreshResponseSchema,
   PostApiProjectsBoardUndoResponseSchema,
   PostApiProjectsItemsQuickResponseSchema,
   ProjectBoardAnswerChanges,
@@ -42,6 +43,19 @@ export const projectBoardApi = {
     return httpClient(path(projectId, '/board'), {
       schema: GetApiProjectsBoardBoardResponseSchema,
     })
+  },
+
+  /**
+   * Ask for the status to be written anew, for a project whose status is of
+   * an earlier day. Says whether one is under way: the server asks for none
+   * while there is nothing new to say.
+   */
+  async refresh(projectId: string): Promise<boolean> {
+    const data = await httpClient(path(projectId, '/board/refresh'), {
+      method: 'POST',
+      schema: PostApiProjectsBoardRefreshResponseSchema,
+    })
+    return data.queued
   },
 
   /** What the AI wrote on the board after these answers. */

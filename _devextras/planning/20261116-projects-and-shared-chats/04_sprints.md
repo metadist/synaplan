@@ -390,10 +390,11 @@ start while B is still open. Before PJ32 the mockup gets a second project,
 - **Changed by the owner, 2026-12-22:** three pull requests. Part 1
   (built, branch `feat/pj33-status`): the status after a change, the
   markers and their rendering, `GET /projects/{uuid}/board` with G37,
-  the status on top of Overview. Part 2: the status is written anew
-  when a project is opened and its status is of an earlier day; this
-  replaces the morning refresh, so a project nobody opens costs no
-  call. Part 3: `project_plan` and the questions. The unit runs on
+  the status on top of Overview. Part 2 (built, branch
+  `feat/pj33-status-on-open`): the status is written anew when a
+  project is opened and its status is of an earlier day (`POST
+  /projects/{uuid}/board/refresh`); this replaces the morning refresh,
+  so a project nobody opens costs no call. Part 3: `project_plan` and the questions. The unit runs on
   `async_ai_high`: `async_ai_low` does not exist. The model is the
   person's chat model, as for the other project side calls.
 

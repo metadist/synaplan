@@ -5257,3 +5257,42 @@ The flag migration that turns projects and mails as files on is #3778.
   - **Seen in passing, not part of this change.** The quick-add line
     lost the day of "Kaution zahlen gestern" in 2 of 18 tries: its
     prompt lists today and the days after it, nothing before.
+
+- **Quick-add: a day before today** (#4027, merged 2026-12-22). The
+  prompt of the typed line now lists the 14 days before today too, so
+  "Kaution zahlen gestern" keeps its day. The read from the chat is
+  unchanged.
+
+- **PJ33 part 2: the status when a project is opened** (branch
+  `feat/pj33-status-on-open`, 2026-12-22). A status is written after a
+  change, so a project nobody changed kept "is overdue" or "is next"
+  from the day it was last touched.
+  - **What happens.** The page reads the status. When it is of an
+    earlier day on the person's screen, or there is none, it calls
+    `POST /projects/{uuid}/board/refresh`, once per project and day,
+    also when the day turns with the page open. The server queues
+    `RefreshProjectStatusCommand` with `opened` on `async_ai_high`, at
+    once, and the page gets the new status over `project.status`.
+  - **What keeps the calls few** (`ProjectStatusRefresh`). Nothing is
+    queued while the status is younger than five minutes, while a
+    change of the last minute still has its own message under way,
+    when no shared task or date is open, or when it was asked for in
+    the last five minutes (a lock per project: two people who open a
+    project at the same moment pay for one call). The worker checks
+    the age of the status again before it calls the model.
+  - **Who pays.** The person who opened the project; the status is in
+    their language.
+  - **Fixed in passing.** A change of the project after a status event
+    read the status and the list a second time.
+  - **Walked** with a real model in Chromium, Firefox (German account)
+    and WebKit: first status, two days later with a task now overdue
+    and two tabs at once (one call, both tabs show the new text
+    without a reload), reload, the day turning with the page open,
+    nothing open, another account (404), signed out (401), board off
+    (404).
+  - **Known edges.** When the model's answer is unusable the old
+    status stays, and the next opening after five minutes asks again.
+    A status written in the five minutes before midnight is not
+    written again by a page that stays open over midnight; the next
+    opening does it. A reader with another language still reads the
+    status in the writer's language until a change or a later day.

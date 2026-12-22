@@ -11,6 +11,7 @@ use App\Service\Project\Board\ProjectBoardUndo;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectService;
+use App\Service\Project\Status\ProjectStatusRefresh;
 use App\Service\Project\Status\ProjectStatusView;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -35,6 +36,7 @@ final class ProjectBoardController extends AbstractController
         private readonly ProjectBoardChanges $changes,
         private readonly ProjectBoardUndo $undo,
         private readonly ProjectStatusView $status,
+        private readonly ProjectStatusRefresh $refresh,
         private readonly ProjectsAccess $access,
     ) {
     }
@@ -71,6 +73,38 @@ final class ProjectBoardController extends AbstractController
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
             ...$this->status->of($this->projects->get($uuid, (int) $user->getId()), (int) $user->getId()),
+        ]));
+    }
+
+    #[Route('/board/refresh', name: 'refresh', methods: ['POST'])]
+    #[OA\Post(
+        path: '/api/v1/projects/{uuid}/board/refresh',
+        summary: 'Ask for the status of a project\'s board to be written anew',
+        description: 'For a page that opens a project and finds its status of an earlier day, or none although something is open. The status is written in the background and announced on the user channel (`project.status`); the model call is counted to the signed-in person. Nothing is queued while the status is younger than five minutes, while a change of the last minute still waits for its own status, when no task or date is open, or when it was asked for within the last five minutes.',
+        tags: ['Projects'],
+        parameters: [new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
+        responses: [
+            new OA\Response(response: 200, description: 'Whether a new status is under way', content: new OA\JsonContent(
+                required: ['success', 'queued'],
+                properties: [
+                    new OA\Property(property: 'success', type: 'boolean', example: true),
+                    new OA\Property(property: 'queued', type: 'boolean', example: true, description: 'False when nothing was asked for'),
+                ]
+            )),
+            new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 404, description: 'No such project, or the board is off (feature_not_configured)'),
+        ]
+    )]
+    public function refresh(string $uuid, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (null !== $denied = $this->deny($user)) {
+            return $denied;
+        }
+        \assert($user instanceof User);
+
+        return $this->respond(fn (): JsonResponse => $this->json([
+            'success' => true,
+            'queued' => $this->refresh->ask($this->projects->get($uuid, (int) $user->getId()), (int) $user->getId()),
         ]));
     }
 

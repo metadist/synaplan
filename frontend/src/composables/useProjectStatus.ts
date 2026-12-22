@@ -1,4 +1,5 @@
 import { onScopeDispose, ref, watch, type Ref } from 'vue'
+import { useBoardNow } from '@/composables/useBoardNow'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import { projectBoardApi } from '@/services/api/projectBoardApi'
 import { useProjectStatusStore } from '@/stores/projectStatus'
@@ -22,6 +23,11 @@ export interface ProjectStatus {
  * list of items changed. A new status follows a change, which another tab
  * or another member may have made: the list is read again with it, so the
  * status never names an item the page does not show.
+ *
+ * A status is written after a change, so a project nobody changed keeps
+ * the words of the day it was last touched. When the page finds a status
+ * of an earlier day, or none, it asks the server for a new one, once per
+ * project and day; the server decides whether there is one to write.
  */
 export function useProjectStatus(
   projectId: Ref<string>,
@@ -33,6 +39,31 @@ export function useProjectStatus(
   let reads = 0
   let timer: ReturnType<typeof setTimeout> | null = null
   let rereading = false
+  const now = useBoardNow()
+  /** The project and day a new status was last asked for. */
+  let asked = ''
+
+  /** The day on the person's screen, as the status line counts its days. */
+  function day(date: Date): string {
+    return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
+  }
+
+  async function renew(): Promise<void> {
+    const today = day(now.value)
+    if (at.value && day(at.value) === today) return
+    const asking = `${projectId.value}|${today}`
+    if (asked === asking) return
+    asked = asking
+    try {
+      const queued = await projectBoardApi.refresh(projectId.value)
+      if (!queued || asked !== asking) return
+      // The server says so when it has written; this is for a page that missed it.
+      forget()
+      timer = setTimeout(() => void load(), ASK_AGAIN_MS)
+    } catch {
+      // The status is an extra: the one that is there stays.
+    }
+  }
 
   function forget(): void {
     if (timer) clearTimeout(timer)
@@ -47,6 +78,7 @@ export function useProjectStatus(
       if (read !== reads) return
       text.value = status.statusText
       at.value = status.statusAt ? new Date(status.statusAt) : null
+      void renew()
     } catch {
       // The status is an extra: the Overview stands without it.
     }
@@ -59,8 +91,11 @@ export function useProjectStatus(
     void load()
   })
   watch(
-    () => signal.written[projectId.value],
-    async () => {
+    () => [projectId.value, signal.written[projectId.value]] as const,
+    async ([project, count], [before, countBefore]) => {
+      // Another project was opened, or the status of another one was written:
+      // neither is a new status of this one.
+      if (project !== before || count === countBefore) return
       forget()
       void load()
       rereading = true
@@ -82,6 +117,11 @@ export function useProjectStatus(
     },
     // At the moment the list is set: it still says whether it is the first read.
     { flush: 'sync' }
+  )
+  // A page left open over midnight: the status it shows is now of an earlier day.
+  watch(
+    () => day(now.value),
+    () => void renew()
   )
   onScopeDispose(forget)
   void load()
