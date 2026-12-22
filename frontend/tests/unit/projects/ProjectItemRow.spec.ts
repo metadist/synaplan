@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ProjectItemRow from '@/components/projects/ProjectItemRow.vue'
 import type { BoardItem } from '@/services/api/projectBoardApi'
@@ -18,6 +18,10 @@ const TICK = '[data-testid="input-project-item-done"]'
 const DUE = '[data-testid="text-project-item-due"]'
 
 describe('a row of the project board', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('ticks an open task and names it for a screen reader', async () => {
     const w = row(boardItem())
     const tick = w.get(TICK)
@@ -134,6 +138,23 @@ describe('a row of the project board', () => {
     expect(row(boardItem(day)).text()).toContain('All day')
     expect(row(boardItem({ ...day, endAt: '2026-12-26' })).text()).toContain('until Sat, Dec 26')
     expect(row(boardItem({ ...day, rrule: 'FREQ=WEEKLY' })).text()).toContain('Every week')
+  })
+
+  it('shows a repeating date at its next time, not at its first', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 21, 14, 0))
+    const w = row(
+      boardItem({
+        kind: 'date',
+        allDay: false,
+        startAt: new Date(2026, 11, 2, 18, 0).toISOString(),
+        endAt: new Date(2026, 11, 2, 19, 0).toISOString(),
+        rrule: 'FREQ=WEEKLY',
+      })
+    )
+
+    expect(w.get('[data-testid="text-project-item-day"]').text()).toBe('Wed, Dec 23')
+    expect(w.text()).toContain('06:00 PM–07:00 PM · Every week')
   })
 
   it('marks a proposed date as one to confirm', () => {

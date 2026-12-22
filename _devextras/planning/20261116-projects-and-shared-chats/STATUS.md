@@ -5148,3 +5148,14 @@ The flag migration that turns projects and mails as files on is #3778.
   again, and phone width. No finding in either browser. Safari itself was
   not opened; WebKit is its engine. J-PJ-32 is not tagged
   `@crossbrowser`, so CI runs it in Chromium only.
+  **Next occurrence of a repeating date (2026-12-22, own pull request).**
+  Found on the third walk: a weekly date stood on the Overview and the
+  Calendar at its first day, weeks in the past. A repeating date now
+  stands at its next occurrence (`utils/projectBoardRepeat.ts`, the part
+  of RRULE the server stores: FREQ, INTERVAL, BYDAY, COUNT, UNTIL), a
+  running one included, on the clock of the browser. The Overview lists
+  single and repeating dates in one order by that time; the Calendar
+  keeps its "Repeating" group, sorted by it. A rule that has ended is
+  under Past at its last occurrence. Walked in Chromium, Firefox 162 and
+  WebKit 27.2: daily, weekly with hours, monthly, a series that starts
+  later, an ended series, a typed series, remove and Undo.

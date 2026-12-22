@@ -1,5 +1,5 @@
 import type { BoardItem } from '@/services/api/projectBoardApi'
-import { groupDates, groupTasks } from './projectBoardGroups'
+import { boardOccurrence, groupDates, groupTasks } from './projectBoardGroups'
 
 /** How many tasks and dates the overview names; the rest is on their tabs. */
 export const OVERVIEW_NEXT = 3
@@ -13,7 +13,7 @@ export interface ProjectOverview {
   overdue: Set<string>
   openTasks: number
   doneTasks: number
-  /** The dates that come first on the Calendar tab, single days before what repeats */
+  /** The dates that take place next, a repeating one by its next occurrence */
   nextDates: BoardItem[]
   costs: BoardItem[]
   /** The latest first */
@@ -48,13 +48,13 @@ export function overviewOf(items: BoardItem[], now: Date): ProjectOverview {
       .flatMap((group) => group.items.map((item) => item.id))
   )
 
-  const dateGroups = groupDates(settled, 'upcoming', now)
-  const once = dateGroups
-    .filter((group) => group.kind !== 'repeating')
+  const next = (item: BoardItem) => boardOccurrence(item, now)?.start.getTime() ?? 0
+  // One list by time: the groups keep what repeats apart, the overview does not.
+  const comingDates = groupDates(settled, 'upcoming', now)
     .flatMap((group) => group.items)
-  const repeating = dateGroups
-    .filter((group) => group.kind === 'repeating')
-    .flatMap((group) => group.items)
+    .map((item, index) => ({ item, index, at: next(item) }))
+    .sort((a, b) => a.at - b.at || a.index - b.index)
+    .map(({ item }) => item)
 
   return {
     toConfirm: shown.filter(waits).sort(oldestFirst),
@@ -62,7 +62,7 @@ export function overviewOf(items: BoardItem[], now: Date): ProjectOverview {
     overdue,
     openTasks: tasks.filter((item) => item.state === 'open').length,
     doneTasks: tasks.filter((item) => item.state === 'done').length,
-    nextDates: [...once, ...repeating].slice(0, OVERVIEW_NEXT),
+    nextDates: comingDates.slice(0, OVERVIEW_NEXT),
     costs: settled.filter((item) => item.kind === 'cost').sort(oldestFirst),
     decisions: settled
       .filter((item) => item.kind === 'decision')

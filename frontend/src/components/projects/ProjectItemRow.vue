@@ -130,7 +130,7 @@ import {
 } from '@heroicons/vue/24/outline'
 import type { BoardItem } from '@/services/api/projectBoardApi'
 import { boardClockText, boardDayText } from '@/utils/projectBoardDay'
-import { boardTime, repeatRhythm } from '@/utils/projectBoardGroups'
+import { boardOccurrence, boardTime, repeatRhythm } from '@/utils/projectBoardGroups'
 import { boardAmountText, proposedChangeText } from '@/utils/projectBoardText'
 
 /**
@@ -168,7 +168,9 @@ function sameDay(a: Date, b: Date): boolean {
   return a.toDateString() === b.toDateString()
 }
 
-const start = computed(() => boardTime(props.item.startAt))
+/** When the date takes place: a repeating one at its next occurrence. */
+const takes = computed(() => boardOccurrence(props.item, new Date()))
+const start = computed(() => takes.value?.start ?? null)
 const startDay = computed(() => (start.value ? day(start.value) : ''))
 
 /** A task's day, with its time of day when it has one. */
@@ -182,7 +184,7 @@ const dueText = computed(() => {
 function span(): string {
   const from = start.value
   if (!from) return ''
-  const to = boardTime(props.item.endAt)
+  const to = takes.value?.end ?? null
   if (to && !sameDay(from, to)) {
     const until = t('projects.items.until', { day: day(to) })
     return props.item.allDay ? until : `${clock(from)} ${until}, ${clock(to)}`

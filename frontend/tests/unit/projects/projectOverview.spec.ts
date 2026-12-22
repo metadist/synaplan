@@ -39,22 +39,22 @@ describe('what the Overview shows of a board', () => {
     expect([view.openTasks, view.doneTasks]).toEqual([4, 1])
   })
 
-  it('names the next dates, a single day before what repeats, and no past one', () => {
+  it('names the dates that take place next, a repeating one by its next time, and no past one', () => {
+    const date = (n: number, title: string, startAt: string, rrule: string | null = null) =>
+      boardItem({ id: id(n), kind: 'date', title, startAt, rrule })
     const view = overviewOf(
       [
-        boardItem({
-          id: id(1),
-          kind: 'date',
-          title: 'Yoga',
-          startAt: '2026-12-01',
-          rrule: 'FREQ=WEEKLY',
-        }),
-        boardItem({ id: id(2), kind: 'date', title: 'Notary', startAt: '2026-12-23' }),
-        boardItem({ id: id(3), kind: 'date', title: 'Gone', startAt: '2026-12-01' }),
+        date(1, 'Yoga', '2026-12-01', 'FREQ=WEEKLY'),
+        date(2, 'Notary', '2026-12-23'),
+        date(3, 'Gone', '2026-12-01'),
+        date(4, 'Course', '2026-11-05', 'FREQ=WEEKLY;COUNT=3'),
+        date(5, 'Rent', '2026-01-30', 'FREQ=MONTHLY'),
+        date(6, 'Handover', '2026-12-28'),
       ],
       NOW
     )
-    expect(titles(view.nextDates)).toEqual(['Notary', 'Yoga'])
+    // Yoga comes on Tuesday the 22nd, before the notary; the rent on the 30th is the fourth.
+    expect(titles(view.nextDates)).toEqual(['Yoga', 'Notary', 'Handover'])
   })
 
   it('keeps what waits for an answer under "to confirm" only, the oldest first', () => {
