@@ -102,10 +102,11 @@ Two related switches keep their previous defaults on purpose:
 | Feature | What it shows | `BCONFIG` key | Environment variable | Default |
 | ------- | ------------- | ------------- | -------------------- | ------- |
 | Sales partners | The pages that show the partner registry: who brought which account, and under which distributor ([Sales partners](PARTNERS.md)). The registry itself is written either way, so switching it on later loses no history | `IAM.PARTNERS_ENABLED` | `FEATURE_IAM_PARTNERS_ENABLED` | off |
+| Coding clients | `POST /v1/messages` for coding clients such as Claude Code, and the setup steps on the Coding clients page. Six more switches of the same group and its other settings are in [CONFIGURATION.md](CONFIGURATION.md#messages-gateway-messages_gateway) | `MESSAGES_GATEWAY.ENABLED` | `FEATURE_MESSAGES_GATEWAY_ENABLED` | off |
 
-`deploy/compose.yaml` does not forward this variable: the single-machine
-stack carries no partner settings. Set it in the Helm values or in
-`backend/.env`.
+`deploy/compose.yaml` forwards neither variable. The single-machine stack
+carries no partner settings, and a coding-client variable goes into a
+compose override. Set them in the Helm values or in `backend/.env`.
 
 ## Where each flag lives in the admin UI
 

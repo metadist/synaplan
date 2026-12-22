@@ -233,4 +233,78 @@ describe('MessagesGatewayAdminSettings', () => {
       '2 connected tool servers'
     )
   })
+
+  describe('settings the environment pins', () => {
+    const pinned = {
+      enabled: 'FEATURE_MESSAGES_GATEWAY_ENABLED',
+      web_search_mode: 'CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MODE',
+      upstream_url: 'CONFIG_MESSAGES_GATEWAY_UPSTREAM_URL',
+    }
+
+    const lockOf = (wrapper: ReturnType<typeof mountPanel>, testid: string) =>
+      wrapper.find(`[data-testid="${testid}"]`).element.closest('fieldset')
+
+    it('locks a pinned setting and names its variable', () => {
+      const wrapper = mountPanel(baseStatus({ pinned }))
+
+      expect(lockOf(wrapper, 'toggle-agents-enabled')?.disabled).toBe(true)
+      expect(wrapper.find('[data-testid="note-gateway-pinned-enabled"]').text()).toContain(
+        'FEATURE_MESSAGES_GATEWAY_ENABLED'
+      )
+      expect(lockOf(wrapper, 'select-agents-web-search')?.disabled).toBe(true)
+      expect(wrapper.find('[data-testid="note-gateway-pinned-web_search_mode"]').text()).toContain(
+        'CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MODE'
+      )
+    })
+
+    it('leaves the settings next to a pinned one editable', () => {
+      const wrapper = mountPanel(baseStatus({ pinned }))
+
+      expect(lockOf(wrapper, 'toggle-agents-operator-key')?.disabled).toBe(false)
+      expect(wrapper.find('[data-testid="note-gateway-pinned-allow_operator_key"]').exists()).toBe(
+        false
+      )
+    })
+
+    it('locks nothing when the status carries no pins', () => {
+      const wrapper = mountPanel()
+
+      expect(wrapper.findAll('fieldset').some((lock) => lock.element.disabled)).toBe(false)
+      expect(wrapper.find('[data-testid^="note-gateway-pinned-"]').exists()).toBe(false)
+    })
+
+    it('does not save a pinned switch', async () => {
+      const wrapper = mountPanel(baseStatus({ pinned }))
+
+      await wrapper.find('[data-testid="toggle-agents-enabled"] button').trigger('click')
+      await flushPromises()
+
+      expect(mockSaveFlags).not.toHaveBeenCalled()
+    })
+
+    it('does not write a display fallback back over a pinned mode', async () => {
+      mountPanel(baseStatus({ pinned, web_search_mode: 'synaplan', web_search_available: false }))
+      await flushPromises()
+
+      expect(mockSaveFlags).not.toHaveBeenCalled()
+    })
+
+    it('locks the pinned upstream address and leaves the alias map editable', () => {
+      const wrapper = mountPanel(baseStatus({ pinned }))
+
+      expect(
+        wrapper.find('[data-testid="input-agents-upstream"]').attributes('disabled')
+      ).toBeDefined()
+      expect(
+        wrapper.find('[data-testid="btn-agents-save-upstream"]').attributes('disabled')
+      ).toBeDefined()
+      expect(wrapper.find('[data-testid="note-gateway-pinned-upstream_url"]').text()).toContain(
+        'CONFIG_MESSAGES_GATEWAY_UPSTREAM_URL'
+      )
+      expect(
+        wrapper.find('[data-testid="input-agents-aliases"]').attributes('disabled')
+      ).toBeUndefined()
+      expect(wrapper.find('[data-testid="note-gateway-pinned-model_aliases"]').exists()).toBe(false)
+    })
+  })
 })

@@ -646,6 +646,7 @@
       "title": "Ağ geçidi ayarları",
       "subtitle": "Bu ayarlar, bu örneğe bağlı her aracı aracı için geçerlidir.",
       "disabledNotice": "Ağ geçidi şu anda kapalı. Ayarlar kaydedilir ve açtığınız anda geçerli olur.",
+      "pinned": "{variable} ortam değişkeni kilitlemiş. Bu kurulumun ortamında değiştirin ve sunucuyu yeniden başlatın.",
       "sections": {
         "access": {
           "title": "Erişim",

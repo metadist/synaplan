@@ -646,6 +646,7 @@
       "title": "Ajustes de la puerta de enlace",
       "subtitle": "Estos ajustes se aplican a todas las herramientas de agente conectadas a esta instancia.",
       "disabledNotice": "La puerta de enlace está desactivada. Los ajustes se guardan y se aplican en cuanto la active.",
+      "pinned": "Bloqueado por la variable de entorno {variable}. Cámbiela en el entorno de esta instalación y reinicie el servidor.",
       "sections": {
         "access": {
           "title": "Acceso",
