@@ -169,6 +169,32 @@ contracts. `prepare.sh` rejects placeholders and mutable tags;
 pin an actually published compatible version, never `latest` or an anticipated
 future tag.
 
+## Settings
+
+This stack is configured with lines in `deploy/.env`. After a change, run
+`docker compose --env-file deploy/.env -f deploy/compose.yaml up -d` again.
+
+`compose.yaml` passes a fixed list of variables on to the backend, the worker
+and the scheduler: the names under `x-app-environment`. A line in `deploy/.env`
+with any other name is ignored, and nothing tells you so. `selfhost.env.example`
+shows the lines most installs touch. The whole list, with what each variable
+does, is in
+[Settings of a Self-Hosted Install](../docs/CONFIGURATION_SELFHOST.md).
+
+A switch or setting that also has a field in the admin pages follows one rule:
+a value in `deploy/.env` wins and the field is shown as locked, and an empty
+line leaves the setting to the app.
+
+Two things people look for here:
+
+- **Coding clients** (Claude Code and others on `POST /v1/messages`) are off
+  by default. `FEATURE_MESSAGES_GATEWAY_ENABLED=true` switches them on:
+  [the steps](../docs/CONFIGURATION_SELFHOST.md#switch-coding-clients-on).
+- **Single sign-on, a trusted reverse proxy, and every other variable this
+  stack does not pass on** go through a second Compose file, so `compose.yaml`
+  stays untouched and an update does not undo the change:
+  [the recipe](../docs/CONFIGURATION_SELFHOST.md#a-variable-the-stack-does-not-read).
+
 ## Local AI profile
 
 Cloud AI is the default. To add Ollama, the embedding model, and Whisper:

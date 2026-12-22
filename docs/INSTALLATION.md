@@ -102,6 +102,16 @@ Cloud AI is the production default. Ollama and Whisper are not started, model
 downloads are disabled, and an AI provider key can be added after login under
 **Admin → AI Providers**.
 
+### Configure the Stack
+
+Everything else is a line in `deploy/.env` as well: who can sign up, the
+limits, feature switches, coding clients, billing. The stack passes on a fixed
+list of variables, and a name that is not on it is ignored without a message.
+[Settings of a Self-Hosted Install](CONFIGURATION_SELFHOST.md) has the whole
+list with what each variable does, the way to set a variable that is not on it
+(single sign-on, a trusted reverse proxy), and the steps to switch coding
+clients on.
+
 ### Create the First Administrator
 
 There are three ways to get the first administrator, and you only need one of

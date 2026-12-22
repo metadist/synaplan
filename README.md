@@ -86,7 +86,7 @@ The first start downloads everything and takes 5–15 minutes. After that, Synap
 | **Published image, no git** | One `compose.yaml`, then `docker compose up -d` | [Published image](docs/PLATFORM_REFERENCE.md#published-image-no-git-checkout) |
 | **Docker GUI** | Portainer, Dockge, Synology: paste the compose file as a stack | [Docker GUI](docs/PLATFORM_REFERENCE.md#published-image-no-git-checkout) |
 | **Closed network** | No route to the internet, HTTPS on your LAN address | [Closed network](docs/PLATFORM_REFERENCE.md#closed-network) |
-| **Linux server** | The installer pins a release, generates secrets and runs a smoke test | [On a server](docs/PLATFORM_REFERENCE.md#on-a-server) |
+| **Linux server** | The installer pins a release, generates secrets and runs a smoke test | [On a server](docs/PLATFORM_REFERENCE.md#on-a-server) · [all settings](docs/CONFIGURATION_SELFHOST.md) |
 | **Kubernetes** | Free Helm charts, Apache-2.0. Every setting comes from the values file | [synaplan-charts](https://github.com/metadist/synaplan-charts) · [all variables](https://github.com/metadist/synaplan-charts/blob/main/docs/environment-variables.md) |
 | **Coolify** | Paste the service file, then Deploy. Not in the Coolify catalog yet | [On Coolify](deploy/coolify/README.md) |
 | **One click** | [RepoCloud](https://repocloud.io/details/Synaplan/) · [Elestio](https://elest.io/open-source/synaplan) | – |
@@ -100,6 +100,8 @@ A Linux server in one line:
 curl -fsSL https://raw.githubusercontent.com/metadist/synaplan/main/install.sh | \
   bash -s -- --mode server --domain https://ai.example.com
 ```
+
+**Configure it from one file.** A server install keeps its settings in `deploy/.env`: who can sign up, the limits, provider keys, feature switches, and Claude Code and other coding clients on your own backend. [Every variable and what it does.](docs/CONFIGURATION_SELFHOST.md)
 
 **Own the stack.** On-prem, EU cloud, Kubernetes, or fully air-gapped. No training on your data, no forced telemetry, no feature paywall: self-hosted Synaplan is the same software as our cloud, under Apache-2.0. The Helm charts in [synaplan-charts](https://github.com/metadist/synaplan-charts) are free under that same license. They deploy this image, the Nextcloud and OpenCloud apps, optional speech-to-text, and Jitsi meeting notes.
 

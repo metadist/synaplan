@@ -27,6 +27,8 @@ Synaplan reads configuration from three places, and it matters which one you rea
 
 Provider keys are the common case and belong in the UI — see [AI Providers](#ai-providers) below. Environment variables remain supported for scripted and orchestrated deploys.
 
+Which variables arrive depends on the install. The Compose stack in `deploy/` passes on a fixed list and ignores every other name in `deploy/.env`: the list, and the way to add to it, are in [Settings of a Self-Hosted Install](CONFIGURATION_SELFHOST.md). On Kubernetes the chart's values file decides ([its list](https://github.com/metadist/synaplan-charts/blob/main/docs/environment-variables.md)). The development stack loads all of `backend/.env`.
+
 ![Admin → AI Providers: every provider listed with a connection badge, a free-tier hint and a single field to paste the key into](images/tour/provider-setup.webp)
 
 ## Quick Reference
@@ -1224,7 +1226,8 @@ env:
 
 The self-hosted stack (`deploy/compose.yaml`) forwards all 18 variables to
 the backend, the worker and the scheduler with an empty default, so a line
-in `deploy/.env` is enough:
+in `deploy/.env` is enough
+([the steps](CONFIGURATION_SELFHOST.md#switch-coding-clients-on)):
 
 ```dotenv
 FEATURE_MESSAGES_GATEWAY_ENABLED=true
