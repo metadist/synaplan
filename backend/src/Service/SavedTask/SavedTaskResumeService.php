@@ -114,13 +114,13 @@ final readonly class SavedTaskResumeService
         $context = $this->rehydrator->fromRun($run, $options);
 
         if (null !== $node && Capability::ToolCall === $node->capability) {
-            $bound = $this->recheckToolCall($node, $context, $approval, $task);
+            $bound = $this->recheckToolCall($node, $context, $approval, $task, $user);
             if (null !== $bound) {
                 return $this->failResume($run, $task, $approval, $bound);
             }
         } elseif (null !== $node && str_starts_with($approval->getTool(), 'skill:')) {
             if (SkillToolSource::nameFor($node->capability) !== $approval->getTool()) {
-                return $this->failResume($run, $task, $approval, 'This approval no longer matches the step.');
+                return $this->failResume($run, $task, $approval, $this->reply->refusal($user, 'approval_mismatch'));
             }
         }
 
@@ -158,7 +158,7 @@ final readonly class SavedTaskResumeService
         }
 
         if (!empty($assembled['all_failed'])) {
-            $failed = 'A step failed after approval';
+            $failed = $this->reply->refusal($user, 'failed_after_approval');
             $run->markFailed($failed, $run->getMessageId(), $run->getPlanSnapshot());
             $run->clearWaitingNode();
             $task->recordFailure();
@@ -196,17 +196,17 @@ final readonly class SavedTaskResumeService
     /**
      * Re-check the bound tool and arguments, and re-run policy without loosening.
      */
-    private function recheckToolCall(TaskNode $node, NodeContext $context, Approval $approval, SavedTask $task): ?string
+    private function recheckToolCall(TaskNode $node, NodeContext $context, Approval $approval, SavedTask $task, User $user): ?string
     {
         $toolName = is_string($node->params['tool'] ?? null) ? trim($node->params['tool']) : '';
         if ($toolName !== $approval->getTool()) {
-            return 'This approval no longer matches the step.';
+            return $this->reply->refusal($user, 'approval_mismatch');
         }
         $rawInputs = is_array($node->params['inputs'] ?? null) ? $node->params['inputs'] : $node->inputs;
         $args = $this->inputs->resolveAll($rawInputs, $context);
         // Stored approval arguments are redacted; compare like with like.
         if ($this->argsDiffer($this->redactor->redact($args), \App\Service\Tool\ApprovalService::executionArgs($approval))) {
-            return 'This approval no longer matches the step.';
+            return $this->reply->refusal($user, 'approval_mismatch');
         }
         $descriptor = $this->registry->get($task->getOwnerId(), $toolName);
         if (null === $descriptor) {
@@ -223,7 +223,7 @@ final readonly class SavedTaskResumeService
             $override,
         );
         if (PolicyOutcome::Block === $outcome) {
-            return 'I cannot do that. An administrator has turned this off.';
+            return $this->reply->refusal($user, 'admin_off');
         }
 
         return null;

@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Entity\SavedTask;
 use App\Entity\User;
 use App\Repository\ChatRepository;
+use App\Service\Tool\ToolExecutionGate;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -25,7 +26,17 @@ final readonly class SavedTaskResumeReply
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
         private SavedTaskResultMail $resultMail,
+        private ToolExecutionGate $executionGate,
     ) {
+    }
+
+    /**
+     * Why an approved step did not run, in the owner's account language. The
+     * run and the approval both keep this sentence and show it.
+     */
+    public function refusal(User $owner, string $key): string
+    {
+        return $this->executionGate->refusal($key, $owner->getLocale());
     }
 
     /**

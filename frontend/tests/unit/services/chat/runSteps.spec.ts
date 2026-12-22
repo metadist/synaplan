@@ -8,6 +8,7 @@ import {
   stepDuration,
   stepFrom,
   toolCounts,
+  toolResultText,
   toolSubject,
   toolVerbKey,
   type RunStep,
@@ -276,6 +277,38 @@ describe('the answer without what the run said between steps', () => {
       'PHP 8.6 is current.'
     )
     expect(answerWithoutSaid('PHP 8.6 is current.', said)).toBe('PHP 8.6 is current.')
+  })
+})
+
+describe('the result of a refused tool call', () => {
+  const refused = (result: string, failed = true): RunToolStep => ({
+    ...tool(1, 'create-pages'),
+    failed,
+    result,
+  })
+
+  it.each([['/skills'], ['/apps/notion?tab=permissions'], ['/apps/mcp?server=17&tab=permissions']])(
+    'takes the link to %s off the end',
+    (to) => {
+      expect(toolResultText(refused(`Das ist blockiert. [Berechtigung ändern](${to})`))).toEqual({
+        text: 'Das ist blockiert.',
+        link: { label: 'Berechtigung ändern', to },
+      })
+    }
+  )
+
+  it.each([
+    ['an address outside the app', 'Failed. [Fix it](https://example.com)'],
+    ['another host without a scheme', 'Failed. [Fix it](//example.com/skills)'],
+    ['another page of the app', 'Failed. [Fix it](/logout)'],
+    ['a link that is not the end', 'See [Skills](/skills) for more.'],
+  ])('leaves %s as the text the tool sent', (_, result) => {
+    expect(toolResultText(refused(result))).toEqual({ text: result, link: null })
+  })
+
+  it('leaves the result of a call that worked alone', () => {
+    const page = 'Read this. [Open Skills](/skills)'
+    expect(toolResultText(refused(page, false))).toEqual({ text: page, link: null })
   })
 })
 

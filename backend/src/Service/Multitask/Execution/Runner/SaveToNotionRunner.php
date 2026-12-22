@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution\Runner;
 
+use App\Entity\McpServerConfig;
+use App\Entity\User;
+use App\Repository\UserRepository;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpClientException;
 use App\Service\Mcp\Notion\NotionActionException;
@@ -20,6 +23,7 @@ use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Skill\SkillDescriptor;
 use App\Service\Tool\Policy\PolicyOutcome;
 use App\Service\Tool\Source\SkillToolSource;
+use App\Service\Tool\ToolExecutionGate;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -50,6 +54,8 @@ final readonly class SaveToNotionRunner implements TaskRunner
         private LoggerInterface $logger,
         private MultitaskRoutingConfig $routing,
         private McpClientConfig $clientConfig,
+        private ToolExecutionGate $executionGate,
+        private UserRepository $users,
         private ?StepApprovalGate $approvalGate = null,
     ) {
     }
@@ -95,12 +101,11 @@ final readonly class SaveToNotionRunner implements TaskRunner
             return NodeResult::failed('Notion is not connected — connect it under Apps → Notion. Nothing was saved to Notion');
         }
         $permission = $this->gateway->permission($server, self::CREATE_TOOL);
-        $change = sprintf('[Change permission](%s)', McpPermissionsPath::for((int) $server->getId(), $server->getUrl()));
         if (PolicyOutcome::Block === $permission) {
-            return NodeResult::failed(sprintf('Creating Notion pages is blocked in your Notion permissions. Nothing was saved to Notion. %s', $change));
+            return NodeResult::failed($this->blockedRefusal($userId, $server));
         }
         $askRefusal = PolicyOutcome::Approve === $permission
-            ? sprintf('Creating Notion pages is set to ask first, and a step in a chat reply cannot ask yet. Nothing was saved to Notion. %s', $change)
+            ? sprintf('Creating Notion pages is set to ask first, and a step in a chat reply cannot ask yet. Nothing was saved to Notion. [Change permission](%s)', McpPermissionsPath::for((int) $server->getId(), $server->getUrl()))
             : null;
         if (null !== $askRefusal && null === $this->approvalGate) {
             return NodeResult::failed($askRefusal);
@@ -158,6 +163,15 @@ final readonly class SaveToNotionRunner implements TaskRunner
         $context->streamChunk($message);
 
         return NodeResult::ok($message, [], ['notion_url' => $url, 'files_saved' => count($files)]);
+    }
+
+    private function blockedRefusal(int $userId, McpServerConfig $server): string
+    {
+        $owner = $this->users->find($userId);
+        $locale = $owner instanceof User ? $owner->getLocale() : 'en';
+
+        return $this->executionGate->refusal('notion_create_blocked', $locale)
+            .' '.$this->executionGate->permissionsLink((int) $server->getId(), $server->getUrl(), $locale);
     }
 
     /**

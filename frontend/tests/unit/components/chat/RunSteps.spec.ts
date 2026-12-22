@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import RunSteps from '@/components/chat/run/RunSteps.vue'
@@ -71,6 +71,7 @@ function mountSteps(over: Partial<RunCardState> = {}, streaming = false) {
     props: { messageId: 'local-1', storedMessageId: 42, chatId: null, streaming },
     global: {
       plugins: [pinia, createI18n({ legacy: false, locale: 'en', messages: { en: chat } })],
+      stubs: { RouterLink: RouterLinkStub },
     },
   })
   return { wrapper, runs, follow, unfollow }
@@ -190,6 +191,21 @@ describe('RunSteps', () => {
     expect(wrapper.get('[data-testid="run-tool-truncated"]').text()).toBe(
       'Shortened: only the start is shown.'
     )
+  })
+
+  it('shows the link of a refusal as a link, not as brackets and a path', async () => {
+    const result =
+      'I cannot do that. The tool "notion-fetch" is blocked in the permissions of this connection. [Change permission](/apps/notion?tab=permissions)'
+    const { wrapper } = mountSteps(done({ trail: [{ ...app, result }] }))
+    await wrapper.get('[data-testid="btn-run-steps"]').trigger('click')
+    await wrapper.get('[data-testid="btn-run-tool"]').trigger('click')
+
+    expect(wrapper.get('[data-testid="run-tool-result"]').text()).toBe(
+      'I cannot do that. The tool "notion-fetch" is blocked in the permissions of this connection.'
+    )
+    const link = wrapper.getComponent(RouterLinkStub)
+    expect(link.text()).toBe('Change permission')
+    expect(link.props('to')).toBe('/apps/notion?tab=permissions')
   })
 
   it('is open and says Working while the run works, without a Stop of its own', async () => {
