@@ -772,6 +772,7 @@ class ChatController extends AbstractController
                                 new OA\Property(property: 'lastSeq', type: 'integer', description: 'Sequence number of the newest buffered event.', example: 42),
                                 new OA\Property(property: 'partialText', type: 'string', description: 'Assistant text produced so far, for an instant repaint before the re-attach delivers the rest.', example: 'The answer so far'),
                                 new OA\Property(property: 'replyMessageId', type: 'integer', nullable: true, description: 'The answer this turn already stored while it still runs (a spoken reply is made after the text is saved). The re-attach paints that answer again, so the client drops the stored copy first.', example: 812),
+                                new OA\Property(property: 'continuesMessageId', type: 'integer', nullable: true, description: 'Set when the turn writes the rest of a cut-off answer ("Continue response"). `partialText` is then only that rest: the client paints the re-attached stream into the bubble of this message instead of a new one.', example: null),
                             ]
                         ),
                     ]

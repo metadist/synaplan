@@ -76,7 +76,7 @@ final readonly class MessageProcessor
                 $classification = $this->classifications->fixedPromptForStreamedTurn($message, $options, $status);
             } elseif ($isAgainRequest) {
                 $classification = $this->classifications->againForStreamedTurn($message, $options, $status);
-            } else {
+            } elseif (!TurnClassificationResolver::isUnsortedContinuation($options)) {
                 $sorting = $this->classifications->announceSorting($message, $status);
             }
 

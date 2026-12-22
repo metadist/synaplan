@@ -119,6 +119,39 @@ final class ChatStreamOrchestratorTest extends TestCase
         $this->stream($this->turn(incognito: true), $replies);
     }
 
+    /**
+     * A model that cannot stream answers through the buffered path, which
+     * stores each reply as a message of its own. The rest of a cut-off answer
+     * would stand beside that answer, so the turn is refused instead.
+     */
+    public function testAModelThatCannotStreamDoesNotWriteTheRestAsANewMessage(): void
+    {
+        $this->preparer = $this->createMock(StreamTurnPreparer::class);
+        $this->preparer->method('prepare')->willReturnCallback(static function (SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state): bool {
+            $state->incoming = new Message();
+            $state->continued = new Message();
+
+            return true;
+        });
+        $this->preparer->method('processingOptions')->willReturn([]);
+        $buffered = $this->createMock(NonStreamingTurn::class);
+        $buffered->expects(self::never())->method('run');
+        $this->processor->expects(self::never())->method('processStream');
+
+        $frames = $this->stream($this->turn(incognito: true), null, $buffered, streams: false);
+
+        self::assertSame('error', $frames[0]['status'] ?? null);
+        self::assertSame('This model cannot continue an answer', $frames[0]['error'] ?? null);
+    }
+
+    public function testAModelThatCannotStreamStillAnswersAnOrdinaryTurnBuffered(): void
+    {
+        $buffered = $this->createMock(NonStreamingTurn::class);
+        $buffered->expects(self::once())->method('run');
+
+        $this->stream($this->turn(incognito: true), null, $buffered, streams: false);
+    }
+
     public function testAPersonOverALimitOnlyGetsTheReport(): void
     {
         $this->preparer->expects(self::never())->method('prepare');
@@ -148,11 +181,11 @@ final class ChatStreamOrchestratorTest extends TestCase
     /**
      * @return list<array<string, mixed>> the SSE frames the turn wrote
      */
-    private function stream(StreamTurnRequest $turn, ?StreamReplyPersister $replies = null): array
+    private function stream(StreamTurnRequest $turn, ?StreamReplyPersister $replies = null, ?NonStreamingTurn $buffered = null, bool $streams = true): array
     {
         $routing = $this->createStub(StreamModelRouting::class);
         $routing->method('intendedChat')->willReturn(['id' => null, 'name' => null, 'provider' => null]);
-        $routing->method('supportsStreaming')->willReturn(true);
+        $routing->method('supportsStreaming')->willReturn($streams);
         $routing->method('withContinuedModel')->willReturnArgument(0);
 
         $orchestrator = new ChatStreamOrchestrator(
@@ -160,7 +193,7 @@ final class ChatStreamOrchestratorTest extends TestCase
             ChatRunServiceFactory::withoutRedis($this->createStub(MessageRepository::class)),
             $this->preparer,
             $routing,
-            $this->createStub(NonStreamingTurn::class),
+            $buffered ?? $this->createStub(NonStreamingTurn::class),
             new StreamRelayFactory($this->createStub(MediaCancellationStore::class)),
             $replies ?? $this->createStub(StreamReplyPersister::class),
             $this->createStub(StreamCompletion::class),

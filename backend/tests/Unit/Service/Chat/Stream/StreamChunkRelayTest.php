@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Chat\Stream;
 
+use App\Service\Chat\Stream\ContinuationSeam;
 use App\Service\Chat\Stream\StreamChunkRelay;
 use App\Service\Chat\Stream\StreamCompletion;
 use App\Service\Media\MediaCancellationStore;
@@ -107,6 +108,71 @@ final class StreamChunkRelayTest extends TestCase
         $relay->onChunk(['type' => 'content', 'content' => 'Answer']);
 
         self::assertSame(5, $relay->reasoningSeconds());
+    }
+
+    /**
+     * The rest of a cut-off answer joins it in the middle. A thinking block
+     * there would stand inside the answer, in front of the seam.
+     */
+    public function testTheRestOfACutOffAnswerKeepsNoThinking(): void
+    {
+        [$relay, $sent] = $this->continuing('The quick ');
+        $relay->onChunk(['type' => 'reasoning', 'content' => 'secret plan']);
+        $relay->onChunk(['type' => 'content', 'content' => 'brown ']);
+        $relay->onChunk(['type' => 'reasoning', 'content' => 'more plan']);
+        $relay->onChunk(['type' => 'content', 'content' => 'fox']);
+        $relay->finish();
+
+        self::assertSame(['data', 'data'], array_column($sent->getArrayCopy(), 0));
+        self::assertSame('brown fox', implode('', array_column($sent->getArrayCopy(), 1)));
+    }
+
+    public function testInlineThinkingOfTheRestIsLeftOutEvenWhenATagIsSplit(): void
+    {
+        [$relay, $sent] = $this->continuing('The quick ');
+        foreach (['<thi', 'nk>secret', ' plan</th', 'ink>brown ', '<think>again</think>', 'fox < 3'] as $chunk) {
+            $relay->onChunk($chunk);
+        }
+        $relay->finish();
+
+        self::assertSame('brown fox < 3', implode('', array_column($sent->getArrayCopy(), 1)));
+    }
+
+    public function testAHeldBracketThatNeverBecameATagIsAnswerText(): void
+    {
+        [$relay, $sent] = $this->continuing('The quick ');
+        $relay->onChunk('a <');
+        $relay->finish();
+
+        self::assertSame('a <', implode('', array_column($sent->getArrayCopy(), 1)));
+    }
+
+    /**
+     * The page takes the last word off when the first text of the rest
+     * arrives. A rest of only thinking sends nothing, so the answer on the
+     * page keeps that word, as the stored answer does.
+     */
+    public function testARestOfOnlyThinkingLeavesTheAnswerOnThePageAsItIs(): void
+    {
+        [$relay, $sent] = $this->continuing('The quick bro');
+        $relay->onChunk(['type' => 'reasoning', 'content' => 'thinking about it']);
+        $relay->finish();
+
+        self::assertSame([], $sent->getArrayCopy());
+    }
+
+    /**
+     * @return array{StreamChunkRelay, \ArrayObject<int, array{string, string|null}>} the relay and the events it sent
+     */
+    private function continuing(string $written): array
+    {
+        $sent = new \ArrayObject();
+        $sse = $this->createStub(SseWriter::class);
+        $sse->method('send')->willReturnCallback(static function (string $status, array $data) use ($sent): void {
+            $sent->append([$status, $data['chunk'] ?? null]);
+        });
+
+        return [new StreamChunkRelay($sse, $this->createStub(MediaCancellationStore::class), '', fn (): int => $this->now, new ContinuationSeam($written)), $sent];
     }
 
     public function testAContinuationKeepsTheDurationAlreadyStored(): void

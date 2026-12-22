@@ -2,6 +2,7 @@ reason:
   schema_mismatch: 'Yapay zeka modeli bu isteği beklenen biçimde tamamlayamadı. Lütfen başka bir modelle tekrar dene.'
   context_length_exceeded: 'Bu istek seçilen model için çok uzun. Lütfen kısalt veya daha geniş bağlam penceresi olan bir model dene.'
   request_too_large: 'Bu istek seçilen model için çok büyük. Lütfen kısalt veya başka bir model dene.'
+  output_limit_reached: 'Model, yanıtı bitirmeden çıktı sınırına ulaştı. Lütfen daha düşük bir düşünme düzeyiyle veya başka bir modelle tekrar dene.'
   rate_limited: 'Seçilen model şu anda meşgul. Lütfen biraz bekle veya başka bir model dene.'
   quota_exceeded: 'Seçilen yapay zeka hizmetinin kredisi kalmadı. Lütfen daha sonra tekrar dene veya destekle iletişime geç.'
   auth_failed: 'Seçilen yapay zeka hizmeti şu anda doğru şekilde ayarlı değil. Lütfen daha sonra tekrar dene veya destekle iletişime geç.'

@@ -2,6 +2,7 @@
 
 namespace App\Tests\Unit;
 
+use App\AI\Exception\ChatFailureClassifier;
 use App\AI\Exception\ProviderException;
 use App\AI\Provider\PromptCacheKey;
 use App\AI\Service\AiFacade;
@@ -1172,7 +1173,7 @@ class ChatHandlerTest extends TestCase
             );
             self::fail('A cut-off thinking block must not be stored as an answer');
         } catch (ProviderException $e) {
-            self::assertSame('max_tokens', $e->getContext()['error_code'] ?? null);
+            self::assertSame(ChatFailureClassifier::OUTPUT_LIMIT_CODE, $e->getContext()['error_code'] ?? null);
         }
     }
 

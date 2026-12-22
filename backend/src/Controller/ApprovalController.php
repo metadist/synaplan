@@ -85,7 +85,7 @@ final class ApprovalController extends AbstractController
             $row['canDecide'] = true;
             $approvals[] = $row;
         }
-        $approvals = array_map(fn (array $row): array => $this->connections->decorate($row, (int) $user->getId()), $approvals);
+        $approvals = array_map(fn (array $row): array => $this->forViewer($row, $user), $approvals);
 
         return $this->json([
             'success' => true,
@@ -141,13 +141,17 @@ final class ApprovalController extends AbstractController
         } catch (ApprovalNotFoundException) {
             return $this->json(['success' => false, 'error' => 'Not found'], Response::HTTP_NOT_FOUND);
         }
-        if (true === ($payload['alwaysAllow'] ?? false)) {
-            $this->mcpAllowance->grant($approval, $user);
-            $this->skillSettings->alwaysAllow($user, $approval->getTool());
+        try {
+            if (true === ($payload['alwaysAllow'] ?? false)) {
+                $this->mcpAllowance->grant($approval, $user);
+                $this->skillSettings->alwaysAllow($user, $approval->getTool());
+            }
+        } finally {
+            // The approval is stored as approved: its run resumes whatever happened to "always allow".
+            $this->bus->dispatch(new ResumeApprovalCommand((int) $approval->getId()));
         }
-        $this->bus->dispatch(new ResumeApprovalCommand((int) $approval->getId()));
 
-        return $this->json(['success' => true, 'approval' => $this->connections->decorate($this->approvals->toArray($approval), (int) $user->getId())]);
+        return $this->json(['success' => true, 'approval' => $this->forViewer($this->approvals->toArray($approval), $user)]);
     }
 
     #[Route('/{id}/reject', name: 'reject', methods: ['POST'], requirements: ['id' => '\d+'])]
@@ -197,7 +201,7 @@ final class ApprovalController extends AbstractController
             $this->bus->dispatch(new ResumeChatRunCommand((int) $approval->getId()));
         }
 
-        return $this->json(['success' => true, 'approval' => $this->connections->decorate($this->approvals->toArray($approval), (int) $user->getId())]);
+        return $this->json(['success' => true, 'approval' => $this->forViewer($this->approvals->toArray($approval), $user)]);
     }
 
     #[Route('/{id}', name: 'show', methods: ['GET'], requirements: ['id' => '\d+'])]
@@ -236,7 +240,7 @@ final class ApprovalController extends AbstractController
             return $this->json(['success' => false, 'error' => 'Not found'], Response::HTTP_NOT_FOUND);
         }
 
-        return $this->json(['success' => true, 'approval' => $this->connections->decorate($approval, (int) $user->getId())]);
+        return $this->json(['success' => true, 'approval' => $this->forViewer($approval, $user)]);
     }
 
     #[Route('/notify-setting', name: 'notify_get', methods: ['GET'])]
@@ -395,13 +399,33 @@ final class ApprovalController extends AbstractController
         return $this->json($this->alwaysAllowedOf($user));
     }
 
-    /** @return array{success: true, entries: list<array{scope: string, tool: string}>} */
+    /**
+     * An approval row as its viewer sees it: with the connection behind an
+     * MCP tool, and with what "Always allow" means for a skill.
+     *
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, mixed>
+     */
+    private function forViewer(array $row, User $viewer): array
+    {
+        return $this->skillSettings->decorate($this->connections->decorate($row, (int) $viewer->getId()), $viewer);
+    }
+
+    /**
+     * What still runs without asking. An entry for a skill the environment
+     * decides is left out: it does not count while the pin is set.
+     *
+     * @return array{success: true, entries: list<array{scope: string, tool: string}>}
+     */
     private function alwaysAllowedOf(?User $user): array
     {
         $entries = [];
         foreach ($this->toolsConfig->alwaysAllowed((int) $user?->getId()) as $scope => $tools) {
             foreach ($tools as $tool) {
-                $entries[] = ['scope' => $scope, 'tool' => $tool];
+                if ($this->skillSettings->earlierAlwaysAllowCounts($tool)) {
+                    $entries[] = ['scope' => $scope, 'tool' => $tool];
+                }
             }
         }
 

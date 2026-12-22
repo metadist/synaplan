@@ -37,12 +37,14 @@ final readonly class StepApprovalGate
         $override = is_string($node->params['approval'] ?? null) ? $node->params['approval'] : null;
         $userId = (int) ($context->userId ?? $context->message->getUserId());
         $actor = $userId > 0 ? $this->users->find($userId) : null;
-        // A skill its owner switched off stays off: in a chat, in a task, for
-        // a mail to themselves and for a step approved before the switch.
+        // A skill that is off stays off, whether its owner or an administrator
+        // switched it off: in a chat, in a task, for a mail to themselves and
+        // for a step approved before the switch. The step says so itself, so
+        // the reply carries the sentence and no second answer replaces it.
         if ($actor instanceof User) {
             $switchedOff = $this->executionGate->switchedOffRefusal($userId, $toolName, $actor->getLocale());
             if (null !== $switchedOff) {
-                return NodeResult::failed($switchedOff);
+                return NodeResult::explainedFailure($switchedOff);
             }
         }
         if ($context->isApproved($node->id)) {

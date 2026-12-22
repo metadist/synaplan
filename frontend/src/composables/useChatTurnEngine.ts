@@ -119,7 +119,10 @@ export function useChatTurnEngine(o: ChatTurnEngineOptions) {
     streamChatId: () => session.chatId,
     runChatId: o.runChatId,
     finishLocally: () => controls.finishLocally(),
-    attach: (attached) => stream('', { attach: attached }),
+    // The rest of a continued answer goes into that answer's bubble.
+    attach: async (attached) => {
+      if (!controls.resumeContinuation(attached)) await stream('', { attach: attached })
+    },
   })
   // Asking a turn again, editing its question, picking a version.
   const versionLinks = useVersionLinks()
@@ -156,9 +159,12 @@ export function useChatTurnEngine(o: ChatTurnEngineOptions) {
     canRewrite: o.canRewrite,
     isGuest: o.isGuest,
     noteStopped: () => run.noteStopped(),
+    noteRunStarted: (runId) => run.noteStarted(runId),
+    noteRunEnded: (data) => run.noteTerminal(data),
     followContinuedAnswer: o.followContinuedAnswer,
     render,
     showError: (text) => showErrorToast(text),
+    showLimit: o.gates.showLimitOrPaywall,
     translate,
     language: () => locale.value,
     agentId: () => o.pinned.outgoingAgentId(),

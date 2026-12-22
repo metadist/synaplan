@@ -90,6 +90,11 @@ final class ChatFailureClassifierTest extends TestCase
             new ProviderException('long', 'openai', ['error_code' => 'context_length_exceeded'], 400),
             ChatFailureReason::ContextLengthExceeded,
         ];
+        // The reply ended at the output limit: the request was not too long.
+        yield 'output limit code' => [
+            new ProviderException('cut', 'anthropic', ['error_code' => ChatFailureClassifier::OUTPUT_LIMIT_CODE], 0),
+            ChatFailureReason::OutputLimitReached,
+        ];
         yield 'content filter code' => [
             new ProviderException('blocked', 'openai', ['error_code' => 'content_filter'], 400),
             ChatFailureReason::ContentFiltered,

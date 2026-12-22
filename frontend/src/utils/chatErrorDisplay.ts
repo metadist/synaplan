@@ -9,6 +9,7 @@ export const CHAT_ERROR_REASONS = [
   'schema_mismatch',
   'context_length_exceeded',
   'request_too_large',
+  'output_limit_reached',
   'rate_limited',
   'quota_exceeded',
   'auth_failed',

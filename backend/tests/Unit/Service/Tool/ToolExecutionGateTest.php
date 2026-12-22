@@ -133,6 +133,43 @@ final class ToolExecutionGateTest extends TestCase
         self::assertSame('I cannot do that. An administrator has turned this off.', $blocked['refusal']);
     }
 
+    /**
+     * A skill that is off for the account is refused before the policy is
+     * asked whether to run it, also while approvals are off and for a call
+     * approved earlier. The refusal names who switched it off.
+     */
+    public function testASkillThatIsOffIsRefusedBeforeThePolicyDecidesAlsoWithApprovalsOff(): void
+    {
+        $config = $this->createStub(ToolsConfig::class);
+        $config->method('isApprovalsEnabled')->willReturn(false);
+        $registry = $this->createStub(ToolRegistry::class);
+        $registry->method('get')->willReturn(new ToolDescriptor('skill:calendar_event', 'calendar_event', '', [], SideEffect::Write, ToolSource::Skill, 0));
+        $policy = $this->createMock(ApprovalPolicy::class);
+        $policy->method('skillOffReason')->willReturn(ApprovalPolicy::REASON_ADMINISTRATOR);
+        $policy->expects(self::never())->method('decide');
+        $gate = new ToolExecutionGate($config, $registry, $policy, $this->createStub(ApprovalService::class), ApprovalsTranslator::create());
+
+        foreach ([false, true] as $alreadyApproved) {
+            $decision = $gate->inspect(7, 'skill:calendar_event', [], $this->createStub(User::class), PolicyContext::Interactive, 'chat', alreadyApproved: $alreadyApproved);
+
+            self::assertSame(PolicyOutcome::Block, $decision['outcome']);
+            self::assertSame('I cannot do that. An administrator has turned this off.', $decision['refusal']);
+        }
+    }
+
+    public function testTheOffCheckByNameDoesNotLoadTheRegistry(): void
+    {
+        $registry = $this->createMock(ToolRegistry::class);
+        $registry->expects(self::never())->method(self::anything());
+        $policy = $this->createStub(ApprovalPolicy::class);
+        $policy->method('skillOffReason')->willReturn(ApprovalPolicy::REASON_OWNER);
+        $gate = new ToolExecutionGate($this->createStub(ToolsConfig::class), $registry, $policy, $this->createStub(ApprovalService::class), ApprovalsTranslator::create());
+
+        self::assertStringContainsString('/skills', (string) $gate->switchedOffRefusal(7, 'skill:email_me', 'en'));
+        self::assertNull($gate->switchedOffRefusal(7, 'mcp:1:search', 'en'));
+        self::assertNull($gate->switchedOffRefusal(7, 'skill:share_link', 'en'));
+    }
+
     public function testApprovalsEnabledMirrorsToolsConfig(): void
     {
         $config = $this->createStub(ToolsConfig::class);

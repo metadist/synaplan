@@ -63,10 +63,10 @@ final readonly class ChatRunService
      * in that case the turn simply streams without resume support, exactly as
      * it did before this feature existed.
      */
-    public function begin(string $ownerKey, ?int $chatId, string $trackId, ?string $runId = null): ?ChatRunRecorder
+    public function begin(string $ownerKey, ?int $chatId, string $trackId, ?string $runId = null, ?int $continuesMessageId = null): ?ChatRunRecorder
     {
         $id = null !== $runId && '' !== $runId ? $runId : Uuid::v4()->toRfc4122();
-        $run = new ChatRun($id, $ownerKey, $chatId, $trackId);
+        $run = new ChatRun($id, $ownerKey, $chatId, $trackId, $continuesMessageId);
 
         if (!$this->buffer->save($run)) {
             $this->logger->warning('ChatRunService: could not open a resumable run, streaming without resume', [
@@ -151,7 +151,11 @@ final readonly class ChatRunService
      * runs (a spoken reply is made after the text). The re-attach replays that
      * answer, so a client leaves the stored copy out.
      *
-     * @return array{runId: string, trackId: string, lastSeq: int, partialText: string, replyMessageId: int|null}|null
+     * `continuesMessageId` is set when the run writes the rest of a cut-off
+     * answer: `partialText` is then only that rest, and it belongs into the
+     * bubble of that answer.
+     *
+     * @return array{runId: string, trackId: string, lastSeq: int, partialText: string, replyMessageId: int|null, continuesMessageId: int|null}|null
      */
     public function describeActiveForChat(int $chatId, string $ownerKey): ?array
     {
@@ -177,6 +181,9 @@ final readonly class ChatRunService
             'lastSeq' => $lastSeq,
             'partialText' => $partialText,
             'replyMessageId' => $this->storedReply($chatId, $run->getTrackId()),
+            // As the client asked for it: the turn checks it, a page only
+            // matches it against a message it has loaded.
+            'continuesMessageId' => $run->getContinuesMessageId(),
         ];
     }
 

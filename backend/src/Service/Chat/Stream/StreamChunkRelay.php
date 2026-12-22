@@ -51,6 +51,8 @@ final class StreamChunkRelay
     private bool $isBufferingJson = false;
     private bool $fileGenAnnounced = false;
     private bool $seamSent = false;
+    private bool $seamInsideThink = false;
+    private string $seamCarry = '';
     private ?string $fileGenFilename = null;
 
     /**
@@ -118,7 +120,11 @@ final class StreamChunkRelay
     {
         $this->stopReasoningClock();
         $this->closeReasoning();
-        $this->relayAnswer($this->seam?->flush() ?? '');
+        if (null !== $this->seam) {
+            // A held "<" that never became a tag is answer text.
+            $this->relayAnswer($this->seam->feed($this->seamInsideThink ? '' : $this->seamCarry).$this->seam->flush());
+            $this->seamCarry = '';
+        }
 
         $this->streamedVisibleText = $this->responseText;
         if ($this->isBufferingJson && '' !== trim($this->jsonBuffer)) {
@@ -154,6 +160,12 @@ final class StreamChunkRelay
             $this->relayAnswer('tool_call_delta' === $type ? (string) $content : $this->afterSeam((string) $content));
 
             return true;
+        }
+
+        if (null !== $this->seam) {
+            // The rest of a cut-off answer keeps no thinking: the block would
+            // stand in the middle of the answer, and before the seam.
+            return false;
         }
 
         if (!$this->hasReasoningStarted) {
@@ -206,9 +218,41 @@ final class StreamChunkRelay
             error_log('🧠 StreamController: <think> tag detected in chunk: '.substr((string) $chunk, 0, 100));
         }
 
-        $this->relayAnswer($this->afterSeam((string) $chunk));
+        $this->relayAnswer($this->afterSeam(null === $this->seam ? (string) $chunk : $this->withoutInlineThinking((string) $chunk)));
 
         return true;
+    }
+
+    /**
+     * The chunk without the `<think>` blocks a plain-text provider writes
+     * into it, also when a tag is split across chunks. Only a continuation
+     * drops them; see {@see relayTypedChunk()}.
+     */
+    private function withoutInlineThinking(string $chunk): string
+    {
+        $text = $this->seamCarry.$chunk;
+        $this->seamCarry = '';
+        $held = self::danglingTag($text);
+        if ('' !== $held) {
+            $text = substr($text, 0, -strlen($held));
+            $this->seamCarry = $held;
+        }
+
+        $kept = '';
+        while ('' !== $text) {
+            $tag = $this->seamInsideThink ? '</think>' : '<think>';
+            $at = strpos($text, $tag);
+            if (false === $at) {
+                return $this->seamInsideThink ? $kept : $kept.$text;
+            }
+            if (!$this->seamInsideThink) {
+                $kept .= substr($text, 0, $at);
+            }
+            $this->seamInsideThink = !$this->seamInsideThink;
+            $text = substr($text, $at + strlen($tag));
+        }
+
+        return $kept;
     }
 
     /** The chunk without what a continuation repeats of the answer it goes on with. */

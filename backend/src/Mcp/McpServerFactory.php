@@ -652,7 +652,8 @@ final class McpServerFactory
                 ['unixTimestamp' => 'DESC', 'id' => 'DESC'],
                 max(1, min(100, $limit)),
             );
-            $messages = array_reverse($messages);
+            // A hidden row is an internal request, not a message of the chat.
+            $messages = array_values(array_filter(array_reverse($messages), static fn (Message $m): bool => !$m->isHidden()));
 
             return [
                 'success' => true,

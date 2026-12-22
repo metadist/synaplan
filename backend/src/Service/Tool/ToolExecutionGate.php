@@ -45,7 +45,8 @@ final readonly class ToolExecutionGate
     /**
      * Whether {@see inspect} can hand back a pending approval at all. While the
      * approvals flag is off the gate answers Auto for everything but a node
-     * block, so a caller that MUST have a human in the loop has to refuse
+     * block, an MCP connection's block and a skill that is off for the
+     * account, so a caller that MUST have a human in the loop has to refuse
      * instead of calling inspect().
      */
     public function approvalsEnabled(int $userId): bool
@@ -100,8 +101,8 @@ final readonly class ToolExecutionGate
         $nodeOverride = PolicyOutcome::tryFrom((string) $nodeApproval);
         $locale = $actor->getLocale();
 
-        // An MCP connection's Block and a skill its owner switched off hold in
-        // every path, also with approvals off and for a call approved earlier.
+        // An MCP connection's Block and a skill that is off for the account hold
+        // in every path, also with approvals off and for a call approved earlier.
         $standing = $this->skillOffRefusal($descriptor, $userId, $locale)
             ?? $this->mcpStandingRefusal($descriptor, $args, $userId, $alreadyApproved, $locale);
         if (null !== $standing) {
@@ -168,23 +169,25 @@ final readonly class ToolExecutionGate
     }
 
     /**
-     * The refusal for a skill its owner switched off, or null when it is on.
-     * For a caller that decides without {@see inspect}: a chat step runs a
-     * write skill without asking, and "off" has to hold there as well.
+     * The refusal for a skill that is off for the account, or null when it is
+     * on: its owner switched it off, or an administrator, a group or the
+     * environment did. For a caller that decides without {@see inspect}: a
+     * chat step runs a write skill without asking, and "off" has to hold
+     * there as well. It decides from the tool's name and never loads the
+     * registry, so such a step does not wait for a connected MCP server.
      */
     public function switchedOffRefusal(int $userId, string $toolName, string $locale): ?string
     {
-        if (null === SkillChoices::capabilityOfName($toolName)) {
-            return null;
-        }
-        $descriptor = $this->registry->get($userId, $toolName);
+        $capability = SkillChoices::capabilityOfName($toolName);
 
-        return null === $descriptor ? null : $this->skillOffRefusal($descriptor, $userId, $locale);
+        return null === $capability ? null : $this->skillOffRefusal(SkillChoices::toolFor($capability), $userId, $locale);
     }
 
     private function skillOffRefusal(ToolDescriptor $descriptor, int $userId, string $locale): ?string
     {
-        return $this->approvalPolicy->skillSwitchedOff($descriptor, $userId) ? $this->refusal('skill_off', $locale) : null;
+        $reason = $this->approvalPolicy->skillOffReason($descriptor, $userId);
+
+        return null === $reason ? null : $this->refusal($reason, $locale);
     }
 
     /**

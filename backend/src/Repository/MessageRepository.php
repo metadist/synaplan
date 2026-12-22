@@ -311,6 +311,8 @@ class MessageRepository extends ServiceEntityRepository
             ->andWhere('c.userId = :userId')
             ->andWhere('m.id > :afterId')
             ->andWhere('m.id <= :upToId')
+            ->andWhere('m.status <> :hidden')
+            ->setParameter('hidden', Message::STATUS_HIDDEN)
             ->setParameter('chatId', $chatId)
             ->setParameter('userId', $userId)
             ->setParameter('afterId', $afterId)
@@ -401,7 +403,9 @@ class MessageRepository extends ServiceEntityRepository
         $qb = $this->createQueryBuilder('m')
             ->select('COUNT(m.id)')
             ->where('m.chatId = :chatId')
-            ->setParameter('chatId', $chatId);
+            ->andWhere('m.status <> :hidden')
+            ->setParameter('chatId', $chatId)
+            ->setParameter('hidden', Message::STATUS_HIDDEN);
 
         if (null !== $direction) {
             $qb->andWhere('m.direction = :direction')
@@ -602,6 +606,8 @@ class MessageRepository extends ServiceEntityRepository
             ->andWhere('m.id > :afterId')
             ->andWhere("(m.text != '' OR m.fileText != '')")
             ->andWhere('m.topic != :failedTopic')
+            ->andWhere('m.status <> :hidden')
+            ->setParameter('hidden', Message::STATUS_HIDDEN)
             ->andWhere(
                 'm.chatId IS NULL OR m.chatId NOT IN (
                     SELECT c.id FROM App\Entity\Chat c WHERE c.source IN (:excludedSources) OR c.projectId IS NOT NULL
