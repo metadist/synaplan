@@ -155,7 +155,7 @@ the "Ask first" classes of `AGENTS.md`.
 | 32 | **A source that stays away** | Its files stay searchable from what was read, and the Library says since when. Nothing is deleted for that reason. After 30 days the person and the administrator are told once. Alternative: such files leave the answers after N days | ☐ |
 | 33 | **A person unlinks a cloud** | The dialog asks: keep the files searchable (their text stays, the files are not kept) or remove them from Synaplan. Temporary copies go at once in both cases. Row 9 owns the dialog | ☐ row 9 |
 | 34 | **Schema for reads:** tables `BSTORAGE_READS`, `BSTORAGE_COPIES`, `BSTORAGE_SOURCES` (`04` §14); `BFILES.BSTORE` brought forward when SL10 has not landed | Raw, idempotent SQL; no backfill | ☐ Ask |
-| 35 | **A scheduler line:** `app:storage:tick` every minute in `_docker/backend/lib/container-runtime.sh` | Yes. It is the safety net of the reads, the sweep of temporary copies and the start of comparisons. The queue lane `async_extract` exists and every worker reads it, so the worker needs no change | ☐ Ask |
+| 35 | **A scheduler line:** `app:storage:tick` every minute in `_docker/backend/lib/container-runtime.sh` | Yes. It is the safety net of the reads, the sweep of temporary copies and the start of comparisons. The queue lane `async_extract` exists and the worker reads it by default (`SYNAPLAN_WORKER_TRANSPORTS`), so the worker needs no change. An install that names its own lanes (`worker.transports` in the chart) has to keep this one, and `app:storage:check` says so | ☐ Ask |
 | 36 | **Order of the cloud file steps** | F19's fix first, as its own pull request. Then SL16.1–SL16.5 now: they need no step of phases 1 and 2 and make today's stored cloud files better. SL16.6 and SL16.7 (no second copy) after the readers of bytes are behind the file store and row 9 answered #18 | ☐ |
 | 37 | **A file kept as text only.** `retain_source=0` from a source that cannot be read again drops the bytes, as today (F5) | It gets its own placement, `BSTORE = 'none'`, and one honest sentence instead of "File not found on disk" | ☐ |
 | 38 | **Existing stored cloud files** | Become links by a command with a dry run, per instance, after #25 is `link`: bytes are dropped only when the stored version is the source's current version; a file that differs is read first | ☐ |
@@ -278,8 +278,8 @@ environment runs them.
   six file states stay as they are.
 - **The lock per cloud file** (`cloud-file-index:{id}`) and the 7-day
   restore window. The switch takes that lock.
-- **The queue lane `async_extract`.** It exists, every worker reads it
-  and nothing uses it. Reads use it.
+- **The queue lane `async_extract`.** It exists, the worker reads it by
+  default and nothing uses it. Reads use it.
 - **Copies out.** `DestinationProvider` stays the way files are sent to a
   cloud, a mail or a link. A store is Synaplan's own place, not a
   destination.

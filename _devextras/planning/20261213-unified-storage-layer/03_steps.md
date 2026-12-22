@@ -370,9 +370,10 @@ its own, first.
     5 and 6 (3 needs a source that can be asked: SL16.5); one row per
     file; the lease that ends by itself.
   - One message on the lane `async_extract` wakes the worker, and its
-    handler calls `work()`. The lane exists and every worker reads it,
-    so no worker changes. A change waits its settle time with a delayed
-    message.
+    handler calls `work()`. The lane exists and the worker reads it by
+    default, so no worker changes; `app:storage:check` warns when an
+    install's own list of lanes lacks it. A change waits its settle time
+    with a delayed message.
   - The upload of a cloud file lands the bytes and asks for a read,
     behind `FEATURE_STORAGE_WORKER_READS` (group `STORAGE`, which joins
     `ConfigEnvOverride::OVERRIDABLE_GROUPS` here or in SL11, whichever

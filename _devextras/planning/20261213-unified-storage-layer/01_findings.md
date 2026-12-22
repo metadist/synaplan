@@ -246,10 +246,14 @@ bytes, extracts the text and embeds it before it answers
 (`FileUploadService`, the upload path; the Nextcloud app reads
 `vectorized` and `chunks_created` from the answer). No queue is involved:
 `messenger.yaml` has a lane `async_extract` for "file extraction" that
-every worker reads (`SYNAPLAN_WORKER_TRANSPORTS`) and no message is
+the worker reads by default (`SYNAPLAN_WORKER_TRANSPORTS`; the chart's
+`worker.transports` replaces the list when it is set) and no message is
 routed to.
 
-**A change.** The app sends a `changed` event. `CloudSourceEvents`
+**A change.** The app sends a `changed` event. The Nextcloud and
+ownCloud.online apps send it, and `moved`, `deleted` and `restored`,
+from listeners; the OpenCloud app compares the etags it kept and sends
+`changed` and `deleted` only (`sources.go`). `CloudSourceEvents`
 sets `BSTALE` and the vector state `stale`, keeps the vectors, and does
 not store the announced version. For a file that is kept up to date
 (`BKEEPSYNCED`) the answer lists it under `reupload`, and the app uploads

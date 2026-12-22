@@ -90,7 +90,7 @@ Details and evidence: `01` §9.
 - What works and stays: the events `changed`, `moved`, `deleted` and
   `restored`, the 7-day restore window, the lock per file
   (`cloud-file-index:{id}`), the apps' states and the queue lane
-  `async_extract`, which every worker reads and nothing uses.
+  `async_extract`, which the worker reads by default and nothing uses.
 
 ## 4. What Synaplan keeps of a linked file
 
@@ -153,7 +153,9 @@ lease runs out; the next one starts that stage again.
 - **The ledger is the truth, the queue only wakes the worker.** A message
   on `async_extract` says "work is due". The worker then takes the best
   due row itself. A lost message delays a read by at most a minute (the
-  tick, §5.5), and nothing is lost when Redis is emptied.
+  tick, §5.5), and nothing is lost when Redis is emptied. An install that
+  names its own queue lanes has to keep this one; `app:storage:check`
+  says so.
 - **Old stays until new is ready.** Nothing of the version before is
   touched before the switch.
 - **All or nothing.** After a read, the file's bytes (where they are
@@ -299,9 +301,15 @@ the next.
 
 ### 8.1 The cloud tells Synaplan (exists)
 
-The apps send `changed`, `moved`, `deleted` and `restored`. New: a
+The Nextcloud and ownCloud.online apps send `changed`, `moved`,
+`deleted` and `restored` from their listeners. The OpenCloud app finds
+changes by comparing etags and sends `changed` and `deleted`. New: a
 "changed" event records the announced version in the ledger (F23), a
 "deleted" event also removes the temporary copy and ends a running read.
+
+Events are the fast path and not the only one: an app that polls, a
+listener that missed a change or a request that never arrived are caught
+by §8.2 and §8.3.
 
 ### 8.2 Synaplan checks when someone opens a file
 
