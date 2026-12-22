@@ -111,6 +111,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { QuestionMarkCircleIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import type { BoardItem } from '@/services/api/projectBoardApi'
+import { boardClockText, boardDayText } from '@/utils/projectBoardDay'
 import { boardTime, repeatRhythm } from '@/utils/projectBoardGroups'
 import { proposedChangeText } from '@/utils/projectBoardText'
 
@@ -137,18 +138,8 @@ const isDate = computed(() => props.item.kind === 'date')
 const proposed = computed(() => props.item.state === 'proposed')
 const done = computed(() => props.item.state === 'done')
 
-function day(date: Date): string {
-  return new Intl.DateTimeFormat(locale.value, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
-  }).format(date)
-}
-
-function clock(date: Date): string {
-  return new Intl.DateTimeFormat(locale.value, { hour: '2-digit', minute: '2-digit' }).format(date)
-}
+const day = (date: Date): string => boardDayText(date, locale.value)
+const clock = (date: Date): string => boardClockText(date, locale.value)
 
 function sameDay(a: Date, b: Date): boolean {
   return a.toDateString() === b.toDateString()

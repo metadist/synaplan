@@ -1628,8 +1628,8 @@
         "date": "Aún no hay fechas"
       },
       "emptyHint": {
-        "task": "Di en el chat qué hay que hacer y aparecerá aquí.",
-        "date": "Menciona una cita en el chat y aparecerá aquí."
+        "task": "Escribe en la línea de arriba o en el chat qué hay que hacer y aparecerá aquí.",
+        "date": "Escribe una cita en la línea de arriba o en el chat y aparecerá aquí."
       },
       "nothing": "Nada en esta vista.",
       "filterLabel": "Cuáles mostrar",
@@ -1664,7 +1664,26 @@
       },
       "proposedDone": "Propuesta: marcar como hecha.",
       "proposedChange": "Cambio propuesto: {to}.",
-      "proposedPlain": "Hay un cambio propuesto."
+      "proposedPlain": "Hay un cambio propuesto.",
+      "quick": {
+        "placeholder": {
+          "task": "Añadir una tarea …",
+          "date": "Añadir una fecha …"
+        },
+        "label": {
+          "task": "Añadir una tarea",
+          "date": "Añadir una fecha"
+        },
+        "adding": "Añadiendo …",
+        "added": "Añadido: {items}",
+        "asTyped": "Añadido tal como lo escribiste: {items}",
+        "problem": {
+          "dayMissing": "Una fecha necesita un día. Añádelo, por ejemplo «viernes» o «12 de marzo».",
+          "notRead": "No se pudo leer la línea, así que no se añadió nada. Inténtalo de nuevo.",
+          "projectFull": "Este proyecto está lleno. Quita algo primero.",
+          "failed": "No se pudo añadir. Inténtalo de nuevo."
+        }
+      }
     },
     "composer": {
       "inProject": "En el proyecto: {name}",

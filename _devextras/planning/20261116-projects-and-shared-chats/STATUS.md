@@ -5045,3 +5045,35 @@ The flag migration that turns projects and mails as files on is #3778.
   does not. Run `npm run check:types` before a push.
   **Not walked:** the dark theme after these three fixes; a repeating
   date shows the day it started, not its next occurrence.
+- **PJ32 part 3: the lines "Add a task …" and "Add a date …"** (branch
+  `feat/pj32-quick-add`).
+  - **Owner decisions, 2026-12-22:** the model reads the line, and a task
+    is saved as typed when it cannot; several things in one line become
+    several items. This settles the contradiction between §0 #100 (goes
+    through the extraction) and the handoff (plain `POST /items`).
+  - **Server.** `POST /projects/{uuid}/items/quick` (`ProjectQuickAdd`):
+    one short call on the person's chat model (`ProjectBoardCall::askFor`)
+    with its own instruction, so the corpus numbers of the chat
+    extraction do not move. Room in the project is checked before the
+    call. All items of a line are written, or none. Codes on 422:
+    `day_missing`, `not_read`, `project_full`.
+  - **Page.** `ProjectQuickAdd.vue` on top of both tabs, also while a tab
+    is empty; `useProjectQuickAdd.ts` keeps one draft per project and
+    kind across tabs. The line under it says what was read ("Added:
+    Notary, Fri, Dec 25, 10:00 AM"). A filter that hides the new item
+    gives way. New items join the list without a second read, unless a
+    read was on its way.
+  **Checked:** PHPUnit for the touched code, PHPStan, `check:types`,
+  Vitest (projects, architecture), locale parity; Playwright
+  `projects.spec.ts` 6 passed (J-PJ-32 adds a task as typed and is
+  refused a date, with axe).
+  **Walked** on the stack with a real model: a day, a time, a weekly
+  date, several days, a past date, two things in one line, no day, 500
+  characters, markup and an instruction in the text (both stay text);
+  offline and retry; changing tabs while it adds; a browser in New York;
+  keyboard only; German; phone width; dark and light; the board off.
+  Three findings, fixed: the red error text missed 4.5:1 on the page
+  ground (now `--status-error-text`); "Added: …" stayed after the item
+  was removed; the end of a date over several days was missing.
+  **Not walked:** a used-up budget and a full project with a real server
+  (both by tests, the page's texts with a faked answer).

@@ -7,6 +7,7 @@ namespace App\Service\Project\Board;
 use App\AI\Service\AiFacade;
 use App\AI\StructuredOutput\Schema\ProjectBoardSchema;
 use App\AI\StructuredOutput\StructuredOutputConfig;
+use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\Entity\User;
 use App\Service\ModelConfigService;
 use App\Service\Project\ProjectSideModel;
@@ -46,6 +47,12 @@ final readonly class ProjectBoardCall
         return $this->priced($user, $instruction, $prompt, null, $again)['content'] ?? null;
     }
 
+    /** The same call for another question about the board, with the shape its answer takes. */
+    public function askFor(User $user, string $instruction, string $prompt, StructuredOutputSchema $schema): ?string
+    {
+        return $this->run($user, $instruction, $prompt, null, $schema)['content'] ?? null;
+    }
+
     /**
      * The same call with what it was charged.
      *
@@ -54,6 +61,14 @@ final readonly class ProjectBoardCall
      * @return array{content: ?string, cost: float}|null
      */
     public function priced(User $user, string $instruction, string $prompt, ?int $modelId = null, bool $again = false): ?array
+    {
+        return $this->run($user, $instruction, $prompt, $modelId, ProjectBoardSchema::build($again));
+    }
+
+    /**
+     * @return array{content: ?string, cost: float}|null
+     */
+    private function run(User $user, string $instruction, string $prompt, ?int $modelId, StructuredOutputSchema $schema): ?array
     {
         $userId = (int) $user->getId();
         if (!$this->rates->checkCostBudget($user)['allowed']) {
@@ -76,7 +91,7 @@ final readonly class ProjectBoardCall
             'usage_action' => self::USAGE_ACTION,
         ];
         if ($this->structuredOutput->isEnabled($userId)) {
-            $options['structured_output'] = ProjectBoardSchema::build($again);
+            $options['structured_output'] = $schema;
         }
 
         try {

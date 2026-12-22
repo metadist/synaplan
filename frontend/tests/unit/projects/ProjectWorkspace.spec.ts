@@ -23,6 +23,7 @@ vi.mock('@/composables/useProjectItems', () => ({
     busy: ref(new Set()),
     openTasks: ref(3),
     load: vi.fn(),
+    add: vi.fn(),
   }),
 }))
 

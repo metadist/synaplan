@@ -276,6 +276,22 @@ test.describe('@ci Projects', () => {
         })
       })
 
+      await test.step('Act: add a task with the keyboard, in the line above the list', async () => {
+        await page.locator(PROJECTS.quickInput).fill('Water the plants')
+        await page.keyboard.press('Enter')
+      })
+
+      await test.step('Assert: it is on the list and after a reload, and the line is empty', async () => {
+        await expect(item('Water the plants')).toHaveAttribute('data-state', 'open', {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await expect(page.locator(PROJECTS.quickStatus)).toContainText('Water the plants')
+        await expect(page.locator(PROJECTS.quickInput)).toHaveValue('')
+        await page.reload()
+        await page.locator(PROJECTS.tabTasks).filter({ visible: true }).first().click()
+        await expect(item('Water the plants')).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+      })
+
       await test.step('Assert: the Calendar tab lists the date under the next seven days', async () => {
         await page.locator(PROJECTS.tabCalendar).filter({ visible: true }).first().click()
         await expect(page.locator(PROJECTS.boardGroup('week'))).toContainText('Notary')
@@ -284,8 +300,21 @@ test.describe('@ci Projects', () => {
         await expect(item('Notary')).toHaveCount(0)
       })
 
-      await test.step('Assert: the tab is accessible and does not scroll sideways', async () => {
+      await test.step('Act: add a date without a day', async () => {
         await page.locator(PROJECTS.boardFilter('upcoming')).click()
+        await page.locator(PROJECTS.quickInput).fill('Handover of the keys')
+        await page.locator(PROJECTS.quickAdd).click()
+      })
+
+      await test.step('Assert: nothing is added, and what was typed stays', async () => {
+        await expect(page.locator(PROJECTS.quickProblem)).toBeVisible({
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await expect(page.locator(PROJECTS.quickInput)).toHaveValue('Handover of the keys')
+        await expect(item('Handover of the keys')).toHaveCount(0)
+      })
+
+      await test.step('Assert: the tab is accessible and does not scroll sideways', async () => {
         await axeIn(page, PROJECTS.page, 'project-calendar')
         await expectNoHorizontalOverflow(page, 'project-calendar')
       })

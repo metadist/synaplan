@@ -5,8 +5,8 @@ everything below it; inside it, "Update 2026-12-21" wins, then "Update
 2026-12-18", then the older updates in the order of their dates. Start
 with "Update 2026-12-21": it says what is merged, what is next and what
 to watch. PJ31 is done (four parts). PJ32 is four pull requests; parts 1
-and 2 are merged (#3993, #3996). Next: PJ32 part 3 (the "Add a task …"
-line), then part 4 (Overview and `GET /projects/{uuid}/board`, G37).**
+and 2 are merged (#3993, #3996), part 3 (the "Add a task …" line) is
+built. Next: part 4 (Overview and `GET /projects/{uuid}/board`, G37).**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -86,13 +86,11 @@ page and the board; the dev and walk stacks have it off until a
 
 **Next, in this order**
 
-1. **PJ32 part 3: the line "Add a task …"** on the Tasks tab (and its
-   twin for a date if the brief asks for it; read `06_release_plan.md`,
-   the page section). `POST /projects/{uuid}/items` exists
-   (`kind`, `title`, `dueAt` / `startAt`, `allDay`); the item comes back
-   `open` with source `manual`. Put the new item into
-   `useProjectItems` without a second read. Editing a title or a day is
-   not in the plan for this part: ask the owner before adding it.
+1. **PJ32 part 3: the lines "Add a task …" and "Add a date …"** is
+   built (branch `feat/pj32-quick-add`, 2026-12-22; `STATUS.md`, last
+   entry). The model reads the line, several things become several
+   items, a task that cannot be read is saved as typed. Editing a title
+   or a day is not in the plan: ask the owner before adding it.
 2. **PJ32 part 4: the Overview tab with cards** and
    `GET /projects/{uuid}/board` (gate G37). The page then opens on the
    Overview instead of Files. The written status at the top is PJ33,
@@ -120,7 +118,7 @@ unless it comes up)
   last three fixes of part 2; the toast does not pause on hover or
   focus (shared component, a pull request of its own).
 
-**Owner decisions in force** (2026-12-18 to 2026-12-21)
+**Owner decisions in force** (2026-12-18 to 2026-12-22)
 
 - PJ31 in four parts; `project_plan` in PJ33; corpus of 56 turns,
   frozen; a hedged change is a stored proposal (Variant A).
@@ -134,6 +132,9 @@ unless it comes up)
   `BMAINCHATID`). The layout is kept in the browser. The two-pane page
   is behind the board switch.
 - "Undo" after a removal stays 12 seconds.
+- A typed line on the board is read by the model, split into several
+  items when it names several things, and saved as typed when a task
+  cannot be read (2026-12-22).
 - No fixed caps per run (films, images, calls); only the quota limits.
 
 **What to watch** (each of these cost a round of CI or a finding)

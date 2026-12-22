@@ -1628,8 +1628,8 @@
         "date": "Henüz tarih yok"
       },
       "emptyHint": {
-        "task": "Yapılacakları sohbette söyleyin, burada görünür.",
-        "date": "Sohbette bir randevudan söz edin, burada görünür."
+        "task": "Yapılacakları yukarıdaki satıra veya sohbete yazın, burada görünür.",
+        "date": "Bir randevuyu yukarıdaki satıra veya sohbete yazın, burada görünür."
       },
       "nothing": "Bu görünümde bir şey yok.",
       "filterLabel": "Hangileri gösterilsin",
@@ -1664,7 +1664,26 @@
       },
       "proposedDone": "Öneri: tamamlandı olarak işaretle.",
       "proposedChange": "Önerilen değişiklik: {to}.",
-      "proposedPlain": "Bir değişiklik önerildi."
+      "proposedPlain": "Bir değişiklik önerildi.",
+      "quick": {
+        "placeholder": {
+          "task": "Görev ekle …",
+          "date": "Tarih ekle …"
+        },
+        "label": {
+          "task": "Görev ekle",
+          "date": "Tarih ekle"
+        },
+        "adding": "Ekleniyor …",
+        "added": "Eklendi: {items}",
+        "asTyped": "Yazdığınız gibi eklendi: {items}",
+        "problem": {
+          "dayMissing": "Bir tarih için gün gerekir. Bir gün ekleyin, örneğin “cuma” veya “12 Mart”.",
+          "notRead": "Satır okunamadı, bu yüzden hiçbir şey eklenmedi. Lütfen tekrar deneyin.",
+          "projectFull": "Bu proje dolu. Önce bir şey kaldırın.",
+          "failed": "Eklenemedi. Lütfen tekrar deneyin."
+        }
+      }
     },
     "composer": {
       "inProject": "Projede: {name}",

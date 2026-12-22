@@ -224,4 +224,30 @@ describe('the items of a project board', () => {
     expect(toast.push).not.toHaveBeenCalled()
     expect(items.items.value).toHaveLength(2)
   })
+
+  it('takes in what was just created without another read', async () => {
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+
+    items.add([boardItem({ id: 'new' })])
+    await flushPromises()
+
+    expect(items.items.value.map((item) => item.id)).toEqual(['a', 'b', 'new'])
+    expect(api.items).toHaveBeenCalledOnce()
+  })
+
+  it('reads again when something was created while the list was on its way', async () => {
+    let answerFirst: (list: BoardItem[]) => void = () => undefined
+    api.items.mockImplementationOnce(
+      () => new Promise<BoardItem[]>((resolve) => (answerFirst = resolve))
+    )
+    const items = mountItems(ref(KITCHEN))
+    api.items.mockResolvedValue([boardItem({ id: 'a' }), boardItem({ id: 'new' })])
+
+    items.add([boardItem({ id: 'new' })])
+    answerFirst([boardItem({ id: 'a' })])
+    await flushPromises()
+
+    expect(items.items.value.map((item) => item.id)).toEqual(['a', 'new'])
+  })
 })

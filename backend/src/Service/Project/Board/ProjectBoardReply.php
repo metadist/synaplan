@@ -15,9 +15,9 @@ use App\Service\Project\Item\ProjectItemInput;
  */
 final class ProjectBoardReply
 {
-    /** The model's field names and the item field each one fills, per kind. */
     private const SPACED_MOMENT = '/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/';
 
+    /** The model's field names and the item field each one fills, per kind. */
     private const FIELDS = [
         ProjectItem::KIND_TASK => ['title' => 'title', 'detail' => 'detail', 'due' => 'dueAt', 'contact' => 'contact', 'waiting' => 'waiting'],
         ProjectItem::KIND_DATE => ['title' => 'title', 'detail' => 'detail', 'start' => 'startAt', 'end' => 'endAt', 'repeat' => 'rrule', 'contact' => 'contact'],
@@ -35,18 +35,8 @@ final class ProjectBoardReply
      */
     public static function parse(string $answer): array
     {
-        $start = strpos($answer, '{');
-        $end = strrpos($answer, '}');
-        if (false === $start || false === $end || $end < $start) {
-            return [];
-        }
-        $data = json_decode(substr($answer, $start, $end - $start + 1), true, 16);
-        if (!\is_array($data) || !\is_array($data['items'] ?? null)) {
-            return [];
-        }
-
         $ops = [];
-        foreach ($data['items'] as $entry) {
+        foreach (self::entries($answer) ?? [] as $entry) {
             $op = \is_array($entry) ? self::op($entry) : null;
             if (null !== $op) {
                 $ops[] = $op;
@@ -54,6 +44,46 @@ final class ProjectBoardReply
         }
 
         return $ops;
+    }
+
+    /**
+     * What the model read out of a line typed on the Tasks or Calendar tab:
+     * the fields of each item. Null when the answer is not shaped as asked,
+     * one entry included: half a line must not pass for the whole.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public static function typed(string $answer, string $kind): ?array
+    {
+        $entries = self::entries($answer);
+        if (null === $entries) {
+            return null;
+        }
+        $items = [];
+        foreach ($entries as $entry) {
+            $fields = \is_array($entry) ? self::fields($entry, $kind) : [];
+            if (!\is_string($fields['title'] ?? null) || '' === $fields['title']) {
+                return null;
+            }
+            $items[] = $fields;
+        }
+
+        return $items;
+    }
+
+    /**
+     * @return array<array-key, mixed>|null
+     */
+    private static function entries(string $answer): ?array
+    {
+        $start = strpos($answer, '{');
+        $end = strrpos($answer, '}');
+        if (false === $start || false === $end || $end < $start) {
+            return null;
+        }
+        $data = json_decode(substr($answer, $start, $end - $start + 1), true, 16);
+
+        return \is_array($data) && \is_array($data['items'] ?? null) ? $data['items'] : null;
     }
 
     /**
@@ -85,6 +115,24 @@ final class ProjectBoardReply
             return null;
         }
 
+        $fields = self::fields($entry, $kind);
+        if (ProjectBoardOp::ADD === $op && !\is_string($fields['title'] ?? null)) {
+            return null;
+        }
+
+        // A number that names no entry says nothing: the title is still compared.
+        $again = ProjectBoardOp::ADD === $op && \is_int($again) && $again > 0 ? $again : null;
+
+        return new ProjectBoardOp($op, $kind, $ref, $said, $from, \is_string($entry['quote'] ?? null) ? $entry['quote'] : '', $fields, $again);
+    }
+
+    /**
+     * @param array<array-key, mixed> $entry
+     *
+     * @return array<string, mixed>
+     */
+    private static function fields(array $entry, string $kind): array
+    {
         $fields = [];
         foreach (self::FIELDS[$kind] as $name => $field) {
             $value = $entry[$name] ?? null;
@@ -92,9 +140,6 @@ final class ProjectBoardReply
                 // Some models write a time of day as "2027-03-19 09:00".
                 $fields[$field] = \is_string($value) ? (string) preg_replace(self::SPACED_MOMENT, '$1T$2', $value) : $value;
             }
-        }
-        if (ProjectBoardOp::ADD === $op && !\is_string($fields['title'] ?? null)) {
-            return null;
         }
         if (\is_string($fields['title'] ?? null)) {
             $fields['title'] = mb_substr(trim($fields['title']), 0, ProjectItemInput::TITLE_MAX);
@@ -106,9 +151,6 @@ final class ProjectBoardReply
             $fields['contact'] = mb_substr(trim($fields['contact']), 0, ProjectItemInput::CONTACT_MAX);
         }
 
-        // A number that names no entry says nothing: the title is still compared.
-        $again = ProjectBoardOp::ADD === $op && \is_int($again) && $again > 0 ? $again : null;
-
-        return new ProjectBoardOp($op, $kind, $ref, $said, $from, \is_string($entry['quote'] ?? null) ? $entry['quote'] : '', $fields, $again);
+        return $fields;
     }
 }

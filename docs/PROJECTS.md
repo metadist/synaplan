@@ -93,6 +93,8 @@ Projects are on for everyone. An operator turns them off, or on for administrato
 | `PROJECTS / BOARD_ENABLED` | `PROJECTS_BOARD_ENABLED` | The project board (tasks, dates, decisions, costs, notes), off by default. `1` on for everyone who has projects · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_ENABLED`. |
 | `FILES / MAIL_ENABLED` | `FEATURE_FILES_MAIL_ENABLED` | `1` (the default) lets projects take `.eml` and `.msg` files. Off, a mail is refused like any unknown file type. |
 
+The **Tasks** and **Calendar** tabs have a line on top to add an item by hand. The person's chat model reads the day, the time, the repetition and the person in it, and several things in one line become several items. A task that cannot be read, for example with the budget used up, is saved as typed. A date needs a day; without one nothing is saved and the text stays in the line.
+
 While the board is on for a person, every answer in one of their project chats is told the confirmed items of the project's board (open and done tasks, dates, decisions and costs), read at the start of the turn. A new chat therefore knows what another chat of the project wrote a moment ago. Proposals and notes are not part of it. `PROJECTS / BOARD_ITEMS_IN_PROMPT` (40) and `PROJECTS / BOARD_PROMPT_MAX_TOKENS` (2000) bound what it adds to a turn.
 
 While projects are off, every project route answers `404 feature_not_configured`, the sidebar shows no **Projects**, and a chat that belongs to a project works as a plain chat, without the project's files and instructions.

@@ -15,34 +15,25 @@ export interface ProjectItems {
   busy: Ref<Set<string>>
   openTasks: ComputedRef<number>
   load: () => Promise<void>
+  /** Items this page just created: they join the list without another read. */
+  add: (created: BoardItem[]) => void
   setDone: (item: BoardItem, done: boolean) => Promise<void>
   answer: (item: BoardItem, yes: boolean) => Promise<void>
   remove: (item: BoardItem) => Promise<void>
 }
 
-/**
- * The items of one project's board for its Tasks and Calendar tabs: read
- * once, read again when an answer in the chat changed the board, and
- * changed here by ticking, answering a proposal and removing.
- */
-export function useProjectItems(projectId: Ref<string>): ProjectItems {
-  const { t } = useI18n()
-  const notify = useNotification()
-  const board = useProjectBoardStore()
-
+/** The list of one project's items and its state; the last read asked for wins. */
+function useItemList(projectId: Ref<string>) {
   const items = ref<BoardItem[]>([])
   const loading = ref(false)
   const failed = ref(false)
-  const busy = ref(new Set<string>())
   let reads = 0
-
-  const openTasks = computed(
-    () => items.value.filter((item) => item.kind === 'task' && item.state === 'open').length
-  )
+  let reading = false
 
   async function load(): Promise<void> {
     const read = ++reads
     const project = projectId.value
+    reading = true
     loading.value = items.value.length === 0
     try {
       const list = await projectBoardApi.items(project)
@@ -54,7 +45,10 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
       if (read !== reads) return
       failed.value = items.value.length === 0
     } finally {
-      if (read === reads) loading.value = false
+      if (read === reads) {
+        loading.value = false
+        reading = false
+      }
     }
   }
 
@@ -62,6 +56,33 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
     const kept = items.value.filter((other) => other.id !== item.id)
     items.value = item.state === 'dropped' ? kept : [...kept, item]
   }
+
+  function add(created: BoardItem[]): void {
+    // A read on its way may not hold them yet, and a failed one left the list short.
+    const again = reading || failed.value
+    for (const item of created) put(item)
+    if (again) void load()
+  }
+
+  return { items, loading, failed, load, put, add }
+}
+
+/**
+ * The items of one project's board for its Tasks and Calendar tabs: read
+ * once, read again when an answer in the chat changed the board, and
+ * changed here by adding, ticking, answering a proposal and removing.
+ */
+export function useProjectItems(projectId: Ref<string>): ProjectItems {
+  const { t } = useI18n()
+  const notify = useNotification()
+  const board = useProjectBoardStore()
+
+  const { items, loading, failed, load, put, add } = useItemList(projectId)
+  const busy = ref(new Set<string>())
+
+  const openTasks = computed(
+    () => items.value.filter((item) => item.kind === 'task' && item.state === 'open').length
+  )
 
   /** One change of one item; null when it did not happen. */
   async function change(
@@ -119,5 +140,5 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
   })
   void load()
 
-  return { items, loading, failed, busy, openTasks, load, setDone, answer, remove }
+  return { items, loading, failed, busy, openTasks, load, add, setDone, answer, remove }
 }

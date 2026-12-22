@@ -46,7 +46,6 @@ final class ProjectBoardPrompt
      */
     public static function build(string $projectName, \DateTimeImmutable $now, \DateTimeZone $zone, array $listed, string $message, string $answer, array $turnedDown = []): string
     {
-        $local = $now->setTimezone($zone);
         $lines = [];
         foreach ($listed as $index => $item) {
             $lines[] = self::line($index + 1, $item, $zone);
@@ -57,12 +56,20 @@ final class ProjectBoardPrompt
         }
 
         return 'Project: "'.ProjectOverviewBlock::name($projectName)."\"\n"
-            .'Today: '.$local->format('l, Y-m-d').', '.$local->format('H:i').' ('.$zone->getName().")\n"
-            .'The days after today: '.self::days($local)."\n\n"
+            .self::today($now, $zone)."\n\n"
             ."Items on the board:\n<items>\n".([] === $lines ? '(none yet)' : implode("\n", $lines))."\n</items>\n\n"
             .([] === $no ? '' : "Turned down by the person (what they did not want on the board):\n<turned_down>\n".implode("\n", $no)."\n</turned_down>\n".self::AGAIN."\n\n")
             ."What the person wrote:\n<message>\n".self::cut($message, self::MESSAGE_CHARS)."\n</message>\n\n"
             ."What the assistant answered (context only):\n<answer>\n".self::cut($answer, self::ANSWER_CHARS)."\n</answer>";
+    }
+
+    /** What day it is in the project's own time, and the days after it. */
+    public static function today(\DateTimeImmutable $now, \DateTimeZone $zone): string
+    {
+        $local = $now->setTimezone($zone);
+
+        return 'Today: '.$local->format('l, Y-m-d').', '.$local->format('H:i').' ('.$zone->getName().")\n"
+            .'The days after today: '.self::days($local);
     }
 
     /**
@@ -85,7 +92,8 @@ final class ProjectBoardPrompt
         return '#'.$number.' · '.ProjectBoardItemLine::of($item, $zone);
     }
 
-    private static function cut(string $text, int $max): string
+    /** Text for inside a frame, at most this long; it cannot close the frame. */
+    public static function cut(string $text, int $max): string
     {
         $text = self::clean($text);
 

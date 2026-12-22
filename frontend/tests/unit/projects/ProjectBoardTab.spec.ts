@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { computed, ref } from 'vue'
 import ProjectBoardTab from '@/components/projects/ProjectBoardTab.vue'
 import type { ProjectItems } from '@/composables/useProjectItems'
+import type { ProjectQuickAdd } from '@/composables/useProjectQuickAdd'
 import type { BoardItem } from '@/services/api/projectBoardApi'
 import { boardItem, englishI18n } from './fixtures'
 
@@ -15,15 +16,36 @@ function boardOf(items: BoardItem[], state: { loading?: boolean; failed?: boolea
     busy: ref(new Set<string>()),
     openTasks: computed(() => list.value.length),
     load: vi.fn(async () => undefined),
+    add: vi.fn(),
     setDone: vi.fn<ProjectItems['setDone']>(async () => undefined),
     answer: vi.fn<ProjectItems['answer']>(async () => undefined),
     remove: vi.fn<ProjectItems['remove']>(async () => undefined),
   } satisfies ProjectItems
 }
 
-function tab(kind: 'task' | 'date', board: ProjectItems) {
+/** The line to add with; submitting it puts these items on the board. */
+function quickOf(board?: ReturnType<typeof boardOf>, created: BoardItem[] = []): ProjectQuickAdd {
+  const line = () => ({
+    text: 'typed',
+    adding: false,
+    problem: null,
+    added: [] as BoardItem[],
+    asTyped: false,
+  })
+  const lines = ref({ task: line(), date: line() })
+  return {
+    lines: computed(() => lines.value),
+    submit: vi.fn(async () => {
+      if (board) board.items.value = [...board.items.value, ...created]
+      return created
+    }),
+    forget: vi.fn(),
+  }
+}
+
+function tab(kind: 'task' | 'date', board: ProjectItems, quick = quickOf()) {
   return mount(ProjectBoardTab, {
-    props: { kind, board },
+    props: { kind, board, quick },
     global: { plugins: [englishI18n()] },
   })
 }
@@ -81,7 +103,7 @@ describe('the Tasks and Calendar tabs of a project', () => {
       )
     })
     const w = mount(ProjectBoardTab, {
-      props: { kind: 'task', board },
+      props: { kind: 'task', board, quick: quickOf() },
       global: { plugins: [englishI18n()] },
       attachTo: document.body,
     })
@@ -104,7 +126,7 @@ describe('the Tasks and Calendar tabs of a project', () => {
       board.items.value = board.items.value.filter((other) => other.id !== item.id)
     })
     const w = mount(ProjectBoardTab, {
-      props: { kind: 'task', board },
+      props: { kind: 'task', board, quick: quickOf() },
       global: { plugins: [englishI18n()] },
       attachTo: document.body,
     })
@@ -121,7 +143,8 @@ describe('the Tasks and Calendar tabs of a project', () => {
 
   it('passes a tick, an answer and a removal on with their item', async () => {
     const board = boardOf(tasks)
-    const w = tab('task', board)
+    const quick = quickOf()
+    const w = tab('task', board, quick)
     const late = w.get('[data-testid="item-project-board-late"]')
 
     await late.get('[data-testid="input-project-item-done"]').trigger('change')
@@ -129,6 +152,8 @@ describe('the Tasks and Calendar tabs of a project', () => {
 
     expect(board.setDone).toHaveBeenCalledExactlyOnceWith(tasks[0], true)
     expect(board.remove).toHaveBeenCalledExactlyOnceWith(tasks[0])
+    // "Added: …" would still name it.
+    expect(quick.forget).toHaveBeenCalledWith('task')
   })
 
   it('lists the dates that come and, on Past, the ones that are over', async () => {
@@ -155,7 +180,7 @@ describe('the Tasks and Calendar tabs of a project', () => {
     )
     expect(
       tab('date', boardOf([])).get('[data-testid="text-project-dates-empty"]').text()
-    ).toContain('Mention an appointment in the chat')
+    ).toContain('Write an appointment in the line above')
   })
 
   it('shows that it loads, and offers to try again when it failed', async () => {
@@ -166,5 +191,50 @@ describe('the Tasks and Calendar tabs of a project', () => {
     expect(w.get('[role="alert"]').text()).toBe('The list could not be loaded.')
     await w.get('[data-testid="btn-project-items-retry"]').trigger('click')
     expect(board.load).toHaveBeenCalledOnce()
+  })
+
+  it('offers the line to add with while the project is empty, and not when the list failed', () => {
+    const line = '[data-testid="input-project-quick"]'
+    expect(tab('task', boardOf([])).find(line).exists()).toBe(true)
+    expect(
+      tab('task', boardOf([], { loading: true }))
+        .find(line)
+        .exists()
+    ).toBe(true)
+    expect(
+      tab('task', boardOf([], { failed: true }))
+        .find(line)
+        .exists()
+    ).toBe(false)
+  })
+
+  it('leaves a view that would hide what was just added', async () => {
+    const board = boardOf(tasks)
+    const added = boardItem({ id: 'new', title: 'Buy milk' })
+    const w = tab('task', board, quickOf(board, [added]))
+    await w.get(filter('done')).trigger('click')
+
+    await w.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(w.get(filter('all')).attributes('aria-pressed')).toBe('true')
+    expect(w.text()).toContain('Buy milk')
+  })
+
+  it('keeps the view that shows it, and goes to Past for a date that is over', async () => {
+    const board = boardOf(tasks)
+    const w = tab('task', board, quickOf(board, [boardItem({ id: 'new', title: 'Buy milk' })]))
+    await w.get(filter('open')).trigger('click')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(w.get(filter('open')).attributes('aria-pressed')).toBe('true')
+
+    const dates = boardOf([tasks[3]])
+    const past = boardItem({ id: 'old', kind: 'date', title: 'Visit', startAt: '2026-11-03' })
+    const c = tab('date', dates, quickOf(dates, [past]))
+    await c.get('form').trigger('submit')
+    await flushPromises()
+    expect(c.get(filter('past')).attributes('aria-pressed')).toBe('true')
+    expect(c.text()).toContain('Visit')
   })
 })
