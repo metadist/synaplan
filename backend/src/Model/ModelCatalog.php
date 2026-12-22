@@ -4857,11 +4857,14 @@ class ModelCatalog
                 // Pinned to DeepInfra via HF router (:deepinfra suffix) for a
                 // deterministic billed price (see PRICING_MAINTENANCE.md).
                 // DeepInfra 2026-08-20: $2.85/$14.25 per 1M, cache-read $0.285;
-                // serves the native MXFP4 weights.
+                // serves the native MXFP4 weights. Read again 2026-12-22 at
+                // https://api.deepinfra.com/models/moonshotai/Kimi-K3: cached
+                // input is 0.1x the input rate.
                 'description' => 'Kimi K3 via HuggingFace - 2.8T parameter MoE (104B active) flagship with native vision, always-on thinking, and a 1M-token context window. Pinned to DeepInfra.',
                 'max_tokens' => 32768,
                 'params' => ['model' => 'moonshotai/Kimi-K3:deepinfra'],
                 'features' => ['vision', 'reasoning', 'tool_use'],
+                'cache_read_price_per_1M' => 0.285,
                 'meta' => ['context_window' => '1048576', 'max_output' => '32768', 'routed_via' => 'huggingface', 'forced_thinking' => true],
             ],
         ],
@@ -4884,6 +4887,7 @@ class ModelCatalog
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 'params' => ['model' => 'moonshotai/Kimi-K3:deepinfra'],
                 'features' => ['vision'],
+                'cache_read_price_per_1M' => 0.285,
                 'meta' => ['supports_images' => true, 'routed_via' => 'huggingface', 'forced_thinking' => true],
             ],
         ],
@@ -6302,8 +6306,7 @@ class ModelCatalog
                 'max_tokens' => 32768,
                 'params' => ['model' => 'grok-4.6'],
                 'features' => ['vision', 'reasoning', 'tool_use', 'code', 'multilingual'],
-                // Official docs price: $0.50/1M — unlike grok-4.5, this matches
-                // what LiteLLM reports, so no sync-drift caveat applies here.
+                // Official docs price: $0.50/1M, and LiteLLM reports the same.
                 'cache_read_price_per_1M' => 0.50,
                 // No reasoning_effort_default: xAI accepts that parameter for
                 // grok-4.3 only, so XaiProvider never sends it for this model.

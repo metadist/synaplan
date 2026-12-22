@@ -1753,6 +1753,7 @@ class ModelCatalogTest extends TestCase
             $this->assertSame('moonshotai/Kimi-K3:deepinfra', $variant['json']['params']['model'] ?? null);
             $this->assertEqualsWithDelta(2.85, (float) $variant['priceIn'], 1e-9);
             $this->assertEqualsWithDelta(14.25, (float) $variant['priceOut'], 1e-9);
+            $this->assertEqualsWithDelta(0.285, (float) ($variant['json']['cache_read_price_per_1M'] ?? 0.0), 1e-9);
             $this->assertTrue($variant['json']['meta']['forced_thinking'] ?? false, 'K3 always thinks — the provider relies on this flag');
         }
     }

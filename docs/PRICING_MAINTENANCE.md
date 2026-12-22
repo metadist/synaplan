@@ -48,9 +48,9 @@ For each provider block in `ModelCatalog.php`, work through all seven steps. Ste
 
 **Scope — which blocks to touch:**
 
-- **LiteLLM-synced (do NOT hand-edit numbers):** Anthropic, OpenAI, Google, Groq, plus the xAI **chat/vision** rows. Their prices come from `app:sync-model-prices`. To verify, run `docker compose exec -T backend php bin/console app:sync-model-prices --dry-run` and eyeball the diff against the official pages; only touch the catalog for something LiteLLM gets wrong (record why).
-- **Manual (the full 7-step playbook applies):** Kimi/HuggingFace, TheHive, Higgsfield, Mistral, Cloudflare Workers AI, and the xAI **Grok Imagine + voice** rows. These are the rows in the status table (§"NOT covered by LiteLLM sync").
-- **Skip:** Piper / Triton (free/local, `pricing_mode` effectively free).
+- **LiteLLM-synced (do NOT hand-edit numbers):** Anthropic, OpenAI, Google, Groq, Perplexity, Jina, Cohere, Voyage, plus the xAI **chat/vision** rows. Their prices come from `app:sync-model-prices`. To verify, run `docker compose exec -T backend php bin/console app:sync-model-prices --dry-run` and eyeball the diff against the official pages; only touch the catalog for something LiteLLM gets wrong (record why).
+- **Manual (the full 7-step playbook applies):** every provider in the status table (§"NOT covered by LiteLLM sync") that is not marked n/a there, including the xAI **Grok Imagine + voice** rows. A new provider gets a row in that table with its first catalog entry when the sync reports it as "Unmatched", or never reports it because its class declares `ProviderPricing::none()`.
+- **Skip:** Whisper / Piper / Triton (free/local, `pricing_mode` effectively free), and Ollama and the endpoints an operator runs or rents (OpenAICompatible, Compatible), which have no provider price page.
 
 **When to re-verify (don't just trust a ✅):** treat any status row whose "verified" date is **older than 30 days** as unverified and redo the 7 steps. A price you didn't check this run is *not* verified, regardless of the table.
 
@@ -119,7 +119,7 @@ Same DeepInfra pin. HF partners serving K3 on 08-20: DeepInfra, Together, Firewo
 
 | Provider | K3 | Notes |
 | -------- | -- | ----- |
-| **DeepInfra (PINNED)** | $2.85 / $14.25 | cache-read $0.285, native MXFP4 |
+| **DeepInfra (PINNED)** | $2.85 / $14.25 | cache-read $0.285 (authored on both rows since 2026-12-22), native MXFP4 |
 | Together / Fireworks / Novita | $3.00 / $15.00 | Moonshot first-party list price |
 
 ### Kimi K3.1 Pro (BIDs 402/403) — snapshot 2026-11-05
@@ -388,6 +388,10 @@ Retired via the registry, no migration. `ModelRetirementSeeder` stamps `BRETIRED
 - Jina (JSON catalog, `pricing.prompt` is USD per token — multiply by 1e6): https://api.jina.ai/v1/models · marketing page https://jina.ai/reranker/
 - TrustedTokens (JSON catalog, EUR per token; the rendered list is https://trustedtokens.eu/models): https://trustedtokens.eu/api/public/models · docs https://trustedtokens.eu/docs/
 - A2Agent (models page; `GET /v1/models` is key-gated and answers `401`; not in LiteLLM): https://a2agent.me/models · https://a2agent.me/pricing
+- Scaleway (EUR before tax): https://www.scaleway.com/en/pricing/model-as-a-service/
+- LLMTR (JSON catalog, `pricing.*` is USD per token — multiply by 1e6): https://llmtr.com/v1/models
+- TensorX (the JSON catalog `/v1/models` is key-gated and answers `401`): https://tensorx.ai/pricing
+- Hetzner (EUR excl. VAT): https://www.hetzner.com/ai/inference-api
 - xAI: https://docs.x.ai/developers/pricing · models https://docs.x.ai/developers/models
 - Cerebras: https://inference-docs.cerebras.ai/models/overview · caching https://inference-docs.cerebras.ai/capabilities/prompt-caching
 
@@ -405,7 +409,7 @@ Per-provider blocks in `ModelCatalog.php`. Status:
 
 | Provider | Status | Source |
 | -------- | ------ | ------ |
-| Kimi/HuggingFace | ✅ done — pinned DeepInfra (see above); K2.5 and K2.7 Code retired 2026-12-10; standard billing tier requested since 2026-12-10 | deepinfra.com |
+| Kimi/HuggingFace | ✅ done — pinned DeepInfra (see above); K2.5 and K2.7 Code retired 2026-12-10; standard billing tier requested since 2026-12-10; K3 prices verified 2026-12-22 (cached-input rate added) | deepinfra.com · https://api.deepinfra.com/models/moonshotai/Kimi-K3 |
 | **TheHive** | ✅ verified 2026-07-13 | https://thehive.ai/pricing |
 | Higgsfield | ⚠️ NOT publicly verifiable — see below | dashboard only |
 | **Mistral** | ✅ verified 2026-09-24 (cached-input rates added) | https://mistral.ai/pricing/api/ · https://docs.mistral.ai/inference/pricing |
@@ -415,7 +419,14 @@ Per-provider blocks in `ModelCatalog.php`. Status:
 | **Meta** | ✅ verified 2026-10-13 (Spark, Wonder, Image, Voice Transcribe) | https://dev.meta.ai/docs/pricing-rate-limits |
 | **Cerebras** | ✅ verified 2026-10-03 (pay-as-you-go; matches LiteLLM) | https://inference-docs.cerebras.ai/models/overview |
 | **xAI Grok Imagine + voice** | ✅ verified 2026-09-24 (chat rows are synced; grok-4.7 cache + long-context corrected) | https://docs.x.ai/docs/models · https://docs.x.ai/developers/pricing |
-| Piper / Triton | n/a — free/local | — |
+| **Scaleway** | ✅ verified 2026-12-22 (EUR list converted to USD at 1.1165), except BIDs 428 / 429: the page no longer lists `deepseek-v4.1-flash-1017`, only `deepseek-v4.1-flash-1214` at the same price | https://www.scaleway.com/en/pricing/model-as-a-service/ |
+| **LLMTR** | ✅ verified 2026-12-22 (BIDs 441, 442, 443, 445; BID 444 is retired) | https://llmtr.com/v1/models |
+| **TensorX** | ✅ verified 2026-12-22 (the page rounds the cached rate of GLM 5.3 to $0.44; the row keeps $0.4375 from the JSON catalog) | https://tensorx.ai/pricing |
+| **Hetzner** | ✅ verified 2026-12-22 (EUR list converted to USD at 1.1165) | https://www.hetzner.com/ai/inference-api |
+| OpenRouter | n/a — billed at the charged amount, see below | — |
+| OpenAICompatible / Compatible | n/a — the operator's own endpoint, no price authored | — |
+| Ollama | n/a — runs on the operator's own hardware; BIDs 79, 172 and 221 author a flat price that no provider page backs | — |
+| Whisper / Piper / Triton | n/a — free/local | — |
 
 ### OpenRouter (billed at the charged amount since 2026-12-10)
 
@@ -476,7 +487,7 @@ The **> 200k long-context tier doubles the whole request**, so it lives in `Mode
 
 **Known deviations and limits — read before "fixing" a number:**
 
-- **LiteLLM reports a $0.50/1M cache-read price for `xai/grok-4.5`; the official xAI docs say $0.30.** We follow the official value. The sync only rewrites `cache_read_price_per_1M` when the input/output price itself drifts, so our value stays put — do not "correct" it toward LiteLLM. (`grok-4.6` is different: there the official cache-read price really is $0.50, so catalog and LiteLLM agree.)
+- **The cache-read price differs per model:** $0.30/1M on `grok-4.5`, $0.50/1M on `grok-4.6`. LiteLLM reports the same two values (read 2026-12-22; it used to say $0.50 for `grok-4.5`).
 - **Cached tokens ARE doubled in the long-context tier** (fixed 2026-09-04). `CONTEXT_PRICING` used to override only `price_in`/`price_out`, so above 200k prompt tokens cache reads stayed at the base rate ($0.30 on `grok-4.5` instead of xAI's $0.60) — a small undercharge. The `cache_price_in_above` key now carries the tiered rate.
 - **No pic2pic / image editing and no video editing or extension.** xAI bills input media separately ($0.002 per input image, $0.01 per input video second) and the `per_image` cost path pins `inputQuantity` to 0, so those inputs could not be attributed. `XaiProvider::generateImage()` therefore never forwards input images to xAI, and `createVariations()` throws. As long as only `text2pic` and `text2vid` are offered, billing is exact.
 - **Read the Imagine table in the rendered page, never the "View as Markdown" export.** The markdown/plain-text view flattens the multi-row Imagine table and keeps only the FIRST resolution row, so `grok-imagine-video` looks like a flat `$0.050 / sec` and the 720p rate silently disappears. The `.../models/grok-imagine-video` page shows the same collapsed number. Trusting that export once already produced a 40% undercharge on the default 720p render. The rendered [pricing page](https://docs.x.ai/developers/pricing) is the only reliable source for media rows. LiteLLM, for the record, carries the tiers correctly (`output_cost_per_second_480p` / `_720p` / `_1080p` match our `resolution_prices` exactly); the 2026-09-10 drift alarm on both video rows was the check comparing our headline (the 720p default) with LiteLLM's base rate (the cheapest tier) — see the drift log.
@@ -685,6 +696,8 @@ Two traps that already cost a broken run: the report file is written under `back
 
 You can run the same check locally: `docker compose exec -T backend php bin/console app:sync-model-prices --dry-run --fail-on-drift; echo $?` (0 = no drift, 2 = drift).
 
+> Resolved drift (2026-12-22, #4031): the daily check files the HuggingFace rows under "Unmatched" and never compares them. **HuggingFace Kimi K3 `:deepinfra` (BIDs 328 / 329, cache read 1.425 → 0.285 per 1M; in/out unchanged at 2.85 / 14.25) — the rows authored no cached-input rate.** DeepInfra's [model API](https://api.deepinfra.com/models/moonshotai/Kimi-K3) (read 2026-12-22) lists `rate_per_input_token_cached` 0.1 on an input rate of $2.85, and the [HuggingFace router](https://router.huggingface.co/v1/models) lists `input_cache_read` 0.285 for the same pin. Without a rate of its own a row bills cached input at half the input rate. Direction: overcharge, 5× on cached input since the adapter counts cached tokens (2026-12-14, #3715); before that, cached tokens were billed at the full input rate. Rolled out by `Version20261222140000`.
+
 > Resolved drift (2026-12-10, manual verification): the daily check cannot see this one, because the catalog and LiteLLM both hold the right standard price; the bill did not. **HuggingFace Kimi K2.6 `:deepinfra` (BIDs 202 / 203) — part of the calls were billed at DeepInfra's priority rate.** Without `service_tier` in the request, 45 of 122 successful one-token calls came back `"service_tier": "priority"` and were billed **$1.125 / $5.25** per 1M instead of the catalog's **$0.75 / $3.50** (`usage.cost_details`; DeepInfra `rate_per_service_tier_priority: 1.5`, [priority tier](https://deepinfra.com/blog/priority-service-tier)). Direction: **we paid more than we billed** — a priority call cost 1.5× the catalog price and was resold at 1.1× (the markup was 10 % then). Since when is not known; the router serves priority endpoints in default routing ([OpenRouter service tiers](https://openrouter.ai/docs/guides/features/service-tiers)). K2.6 is the HuggingFace default for chat, tools, analyze, sort, plan, summarize and pic2text, the vision fallback, and the successor of BIDs 125, 128, 200, 201, 242 and 243. Fixed in the request, not in the price: `HuggingFaceProvider` sends `service_tier: "default"`. No catalog price changed and there is no migration. Details in §"Billing tier: every chat request asks for the standard tier".
 
 > Dated price step (2026-12-10, manual verification): the daily check files both Gemini 3.8 TTS rows under "Pricing-mode mismatch" and never compares them, and it cannot see a dated price. **Google Gemini 3.8 Flash TTS (BID 451, $0.000015 → $0.00003 per character) and Gemini 3.8 Flash-Lite TTS (BID 452, $0.00001 → $0.00002 per character) from 2027-01-01.** Google's [pricing page](https://aistudio.google.com/docs/pricing) (read 2026-12-10) lists `gemini-3.8-flash-tts` at $9.00 per 1M audio tokens "through December 31, 2026" and $18.00 "starting January 1, 2027", `gemini-3.8-flash-lite-tts` at $6.00 and $12.00, and text input for both at $0.50 and $1.00. Both parts double, so the per-character rate doubles. `ScheduledPriceSteps` now takes per-character entries and switches both rows at 00:00 UTC, so no deploy is needed on the date. No catalog price changed and there is no migration; the seeder writes the new rate after the date. Without the step, every TTS request from 2027-01-01 would have been billed at the 2026 rate, half of Google's new price, until a manual change shipped. The time-boxed reminder this replaces named BIDs 449 / 450, which are Claude Haiku 5.5 (vision) and Nano Banana 2.1.
@@ -721,7 +734,6 @@ You can run the same check locally: `docker compose exec -T backend php bin/cons
 
 ## Time-boxed / reminders
 
-- **GPT-5.6 Sol — re-verify on/after 2026-11-22 (#1561).** OpenAI's 2026-08-21 cut to $4/$20 (long-context $8/$30, cached $0.40) is labelled promotional "at least through 2026-11-21"; OpenAI has published no rate for after that, and third-party trackers flag a possible lapse back to $5/$30. On or after 2026-11-22, re-check the [official pricing page](https://openai.com/api/pricing/): if it reverted, roll the old rate back into `ModelCatalog.php` (rows 251/252 + `CONTEXT_PRICING`) + a data migration; if the promo was extended/made permanent, just refresh this note. The daily drift check is blind to a time-boxed revert (it only diffs against LiteLLM), so this reminder is the only guard.
 - **Gemini 4 Carbon (2026-12-01), Gemini 3.6 / 3.8 Flash and Gemini 3.8 TTS (2027-01-01) — switch by themselves.** All are entries in `ScheduledPriceSteps` (see "Dated price steps"), including the two TTS rows billed per character (`gemini-3.8-flash-tts` BID 451, `gemini-3.8-flash-lite-tts` BID 452). After each date, fold the step into the catalog rows and delete the entry.
 - _(cancelled)_ — the Claude Sonnet 5 "revert to $3/$15 after 2026-08-31" reminder was **cancelled** on 2026-08-12 (Anthropic made the $2/$10 rate permanent; see the drift-log note below). Do not reintroduce it.
 

@@ -282,6 +282,34 @@ class CostCalculationServiceTest extends TestCase
         $this->assertSame('0.010000', $result->totalCost);
     }
 
+    /**
+     * DeepInfra bills cached Kimi K3 input at a tenth of the input rate. A row
+     * without its own cache rate would bill it at half.
+     */
+    public function testKimiK3BillsCachedInputAtTheProviderRate(): void
+    {
+        $rows = ModelCatalog::find('huggingface:moonshotai/Kimi-K3-deepinfra:chat');
+        $this->assertCount(1, $rows);
+        $model = $this->createModelMock(
+            $rows[0]['service'],
+            $rows[0]['priceIn'],
+            $rows[0]['priceOut'],
+            $rows[0]['inUnit'],
+            $rows[0]['outUnit'],
+            $rows[0]['json'],
+            $rows[0]['providerId'],
+        );
+
+        // @phpstan-ignore-next-line
+        $this->modelRepository->method('find')->willReturn($model);
+        // @phpstan-ignore-next-line
+        $this->priceHistoryRepository->method('findPriceAtTimestamp')->willReturn(null);
+
+        $result = $this->service->calculateCost(1_000_000, 0, 1_000_000, 0, 1);
+
+        $this->assertSame('0.285000', $result->totalCost);
+    }
+
     public function testGemini4IntroPriceBillsCacheAndOutput(): void
     {
         $model = $this->createModelMock('Google', 2.0, 10.0, 'per1M', 'per1M', [
