@@ -14,6 +14,7 @@ use App\Service\Message\MessageForwardingService;
 use App\Service\Message\Processing\TurnHistoryLoader;
 use App\Service\Project\File\ProjectChatFullNotice;
 use App\Service\Project\File\ProjectFileIntake;
+use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Realtime\SseWriter;
@@ -276,6 +277,14 @@ final readonly class StreamTurnPreparer
             }
         }
 
+        // A project chat reads times for the board after the answer, in a
+        // job that has no request: the zone of the screen stays with the message.
+        $zone = $turn->caller->clientTimezone;
+        if (null !== $zone && !$turn->incognito && null !== $state->chat?->getProjectId() && !$turn->caller->isWidget() && !$turn->caller->isGuest()) {
+            $incoming->setMeta(ProjectZone::TURN_META, $zone);
+            $this->em->flush();
+        }
+
         $agent = $turn->options->agent;
         $this->meta->stampAgentId($incoming, $agent?->agentId, $agent?->versionId);
         if (null !== $agent && !$turn->incognito) {
@@ -468,7 +477,7 @@ final readonly class StreamTurnPreparer
         if ($turn->caller->isWidget() || $turn->caller->isGuest()) {
             return $processingOptions;
         }
-        $project = $this->projects->forChat($state->chat);
+        $project = $this->projects->forChat($state->chat, $turn->caller->clientTimezone);
         if (null === $project) {
             return $processingOptions;
         }

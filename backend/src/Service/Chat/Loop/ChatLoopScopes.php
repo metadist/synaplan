@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\Chat\Incognito\IncognitoSessions;
+use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatScope;
 
 /**
@@ -54,6 +55,6 @@ final readonly class ChatLoopScopes
             return null;
         }
 
-        return new ChatRunScope($user, $chat, $this->projects->forChat($chat));
+        return new ChatRunScope($user, $chat, $this->projects->forChat($chat, $message->getMeta(ProjectZone::TURN_META)));
     }
 }

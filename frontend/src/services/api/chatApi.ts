@@ -23,6 +23,7 @@ export {
 import type { StreamUpdatePayload } from '@/types/chatStream'
 import type { ChatFileUploadResult } from './chatFileUploadResult'
 import { openStreamPost } from './streamPost'
+import { browserTimezone } from '@/utils/zonedDay'
 
 /**
  * Map a recorder MIME type to an audio file extension the backend accepts and
@@ -706,6 +707,8 @@ export const chatApi = {
     if (opts.reasoningEffort) paramsObj.reasoningEffort = opts.reasoningEffort
     if (opts.webSearch) paramsObj.webSearch = '1'
     if (opts.language) paramsObj.language = opts.language
+    // A project chat reads "Friday at 10" for its board on this screen's clock.
+    if (!opts.incognito) paramsObj.timezone = browserTimezone()
     if (opts.modelId) paramsObj.modelId = opts.modelId.toString()
     if (opts.voiceReply) paramsObj.voiceReply = '1'
     if (opts.isAgain) paramsObj.isAgain = '1'

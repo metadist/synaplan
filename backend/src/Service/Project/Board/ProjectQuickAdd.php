@@ -44,7 +44,8 @@ final readonly class ProjectQuickAdd
             throw ProjectException::invalid('kind must be one of: '.implode(', ', self::KINDS));
         }
         $line = $this->line($text);
-        $zone = $this->zoneOf($project, $timezone);
+        // The same order as a chat turn: the line's list shows the time in the zone of the screen.
+        $zone = $this->zone->of($project, \is_string($timezone) ? $timezone : null);
         // Before the model is asked: a full project costs nothing.
         if (!$this->items->hasRoom($project, 1)) {
             return ProjectQuickAddResult::projectFull();
@@ -76,17 +77,6 @@ final readonly class ProjectQuickAdd
         return ProjectItem::KIND_DATE === $kind
             ? ProjectQuickAddResult::notRead()
             : ProjectQuickAddResult::added($this->items->createAll($project, $userId, [self::asTyped($line)]), true);
-    }
-
-    /**
-     * The project's own zone; without one the zone of the screen the line
-     * was typed on, because its list shows the time in that zone.
-     */
-    private function zoneOf(Project $project, mixed $timezone): \DateTimeZone
-    {
-        return null === $project->getTimezone() && \is_string($timezone) && ProjectZone::isValid($timezone)
-            ? new \DateTimeZone($timezone)
-            : $this->zone->of($project);
     }
 
     private function line(mixed $text): string

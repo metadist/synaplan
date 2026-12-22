@@ -203,7 +203,7 @@ final class StreamHandoffTest extends TestCase
         $id = new \ReflectionProperty(User::class, 'id');
         $id->setValue($user, 7);
         $turn = new StreamTurnRequest(
-            caller: new StreamCaller($user, 'de', 'DE'),
+            caller: new StreamCaller($user, 'de', 'DE', clientTimezone: 'Europe/Berlin'),
             chatId: '12',
             trackId: 99,
             input: new StreamUserInput('Hello', [3], null, null),
@@ -218,6 +218,7 @@ final class StreamHandoffTest extends TestCase
         self::assertSame('Hello', $restored->input->message);
         self::assertSame([3], $restored->input->fileIds);
         self::assertSame('de', $restored->caller->uiLanguage);
+        self::assertSame('Europe/Berlin', $restored->caller->clientTimezone);
         self::assertTrue($restored->options->reasoning);
         self::assertSame('53', $restored->options->modelId);
         self::assertSame('12', $restored->chatId);
