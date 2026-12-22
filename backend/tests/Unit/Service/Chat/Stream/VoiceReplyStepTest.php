@@ -17,6 +17,8 @@ use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Media\MediaCancellationStore;
 use App\Service\RateLimitService;
 use App\Service\Realtime\SseWriter;
+use App\Service\Usage\RecordedUsage;
+use App\Service\Usage\TurnUsageRows;
 use App\Service\Usage\UsageStatsService;
 use App\Service\Usage\UsageTaximeterConfig;
 use Doctrine\ORM\EntityManagerInterface;
@@ -174,6 +176,19 @@ final class VoiceReplyStepTest extends TestCase
 
         self::assertTrue($this->sseHas($events, 'voice_reply_failed', 'provider_error'));
         self::assertFalse($this->sseHasStatus($events, 'audio'));
+    }
+
+    public function testTheSpokenPartOfAContinuedAnswerKeepsTheRowsOfTheEarlierPart(): void
+    {
+        $message = $this->createPersistedMessage();
+        $message->setMeta(TurnUsageRows::KEY, (string) json_encode([['kind' => 'SORT', 'cost' => '0.001000']]));
+        $this->rateLimitService->method('checkLimit')->willReturn(['allowed' => true]);
+        $this->rateLimitService->method('recordUsage')->willReturn(new RecordedUsage('0.004000', '0.004000', 0, 0, 0));
+        $this->aiFacade->method('synthesize')->willReturn(['relativePath' => 'tts.mp3', 'provider' => 'openai', 'model' => 'tts-1', 'text_length' => 12]);
+
+        $this->invokeProcessVoiceReply($message, $this->createUser(7), 'Hello world.');
+
+        self::assertSame(['SORT', 'TTS'], array_column(TurnUsageRows::all($message), 'kind'));
     }
 
     public function testUsageRecordingFailureAfterDeliveryDoesNotReportVoiceFailure(): void

@@ -13,6 +13,7 @@ use App\Service\File\UnreadSourceGuard;
 use App\Service\Media\MediaJobRebinder;
 use App\Service\Message\ChatModelId;
 use App\Service\Realtime\SseWriter;
+use App\Service\Usage\ContinuedAnswerUsage;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -60,6 +61,7 @@ final readonly class StreamReplyPersister
         $handedOver = $this->handedOver($turn, $state, $metadata);
         if ($state->continued) {
             $state->continued->setText($state->continued->getText().$relay->responseText);
+            ContinuedAnswerUsage::setAside($state->continued);
             $this->em->flush();
             $outgoing = $state->continued;
             $text = $relay->responseText;

@@ -24,6 +24,7 @@ use App\Service\Infrastructure\PerfTimer;
 use App\Service\Media\MediaCancellationStore;
 use App\Service\Media\MediaJobRebinder;
 use App\Service\Realtime\SseWriter;
+use App\Service\Usage\TurnUsageRows;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -150,6 +151,20 @@ final class StreamReplyPersisterTest extends TestCase
         self::assertSame('First half, second half.', $answer->getText());
         self::assertSame('hidden', $incoming->getStatus());
         self::assertTrue($incoming->isContinuationRequest());
+    }
+
+    public function testAContinuationKeepsTheUsageOfThePartItContinues(): void
+    {
+        $answer = (new Message())->setUserId(7)->setDirection('OUT')->setText('First half, ')->setStatus('complete');
+        $answer->setMeta('ai_chat_provider', 'openai')->setMeta('ai_chat_model', 'gpt-5')
+            ->setMeta('ai_chat_usage', '{"total_tokens":3000}')->setMeta('ai_chat_cost', '0.030000');
+
+        $this->persist('second half.', 'general', ['provider' => 'groq', 'model' => 'small', 'usage' => ['total_tokens' => 2000]], continued: $answer);
+
+        $rows = TurnUsageRows::all($answer);
+        self::assertSame([['openai:gpt-5', 3000, '0.030000']], array_map(static fn (array $row): array => [$row['modelKey'], $row['totalTokens'], $row['cost']], $rows));
+        self::assertSame('{"total_tokens":2000}', $answer->getMeta('ai_chat_usage'));
+        self::assertSame('', $answer->getMeta('ai_chat_cost'), 'the recorder writes the cost of the new part');
     }
 
     public function testAStoppedContinuationKeepsWhatItWroteInItsAnswer(): void

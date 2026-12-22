@@ -10,6 +10,7 @@ use App\Service\Message\Processing\FreshInfoRetry;
 use App\Service\RateLimitService;
 use App\Service\Usage\FacadeMeteredChat;
 use App\Service\Usage\RecordedUsage;
+use App\Service\Usage\TurnUsageRows;
 use App\Service\Usage\UsageStatsService;
 use App\Service\Usage\UsageTaximeterConfig;
 use Doctrine\ORM\EntityManagerInterface;
@@ -283,9 +284,7 @@ final readonly class StreamUsageRecorder
      */
     private function persistExtra(Message $outgoing, ?array $chat, array $extra): void
     {
-        if ([] !== $extra) {
-            $outgoing->setMeta('ai_usage_extra', (string) json_encode($extra));
-        }
+        TurnUsageRows::append($outgoing, $extra);
         if (null !== $chat || [] !== $extra) {
             $this->em->flush();
         }
