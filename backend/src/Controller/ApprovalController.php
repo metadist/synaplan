@@ -28,11 +28,15 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
+use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
 
 #[Route('/api/v1/approvals', name: 'api_approvals_')]
 #[OA\Tag(name: 'Approvals')]
 final class ApprovalController extends AbstractController
 {
+    /** A request without headers carries an empty JSON object; the serializer must not turn it into a list. */
+    private const KEEP_EMPTY_MAPS = [AbstractObjectNormalizer::PRESERVE_EMPTY_OBJECTS => true];
+
     public function __construct(
         private ApprovalService $approvals,
         private ToolsConfig $toolsConfig,
@@ -91,7 +95,7 @@ final class ApprovalController extends AbstractController
             'success' => true,
             'pendingCount' => $this->approvals->pendingCount($user) + $this->reviews->countForReviewer($user),
             'approvals' => $approvals,
-        ]);
+        ], context: self::KEEP_EMPTY_MAPS);
     }
 
     #[Route('/{id}/approve', name: 'approve', methods: ['POST'], requirements: ['id' => '\d+'])]
@@ -151,7 +155,7 @@ final class ApprovalController extends AbstractController
             $this->bus->dispatch(new ResumeApprovalCommand((int) $approval->getId()));
         }
 
-        return $this->json(['success' => true, 'approval' => $this->forViewer($this->approvals->toArray($approval), $user)]);
+        return $this->approvalJson($this->forViewer($this->approvals->toArray($approval), $user));
     }
 
     #[Route('/{id}/reject', name: 'reject', methods: ['POST'], requirements: ['id' => '\d+'])]
@@ -201,7 +205,7 @@ final class ApprovalController extends AbstractController
             $this->bus->dispatch(new ResumeChatRunCommand((int) $approval->getId()));
         }
 
-        return $this->json(['success' => true, 'approval' => $this->forViewer($this->approvals->toArray($approval), $user)]);
+        return $this->approvalJson($this->forViewer($this->approvals->toArray($approval), $user));
     }
 
     #[Route('/{id}', name: 'show', methods: ['GET'], requirements: ['id' => '\d+'])]
@@ -240,7 +244,7 @@ final class ApprovalController extends AbstractController
             return $this->json(['success' => false, 'error' => 'Not found'], Response::HTTP_NOT_FOUND);
         }
 
-        return $this->json(['success' => true, 'approval' => $this->forViewer($approval, $user)]);
+        return $this->approvalJson($this->forViewer($approval, $user));
     }
 
     #[Route('/notify-setting', name: 'notify_get', methods: ['GET'])]
@@ -450,7 +454,13 @@ final class ApprovalController extends AbstractController
         $row = $this->approvals->toArray($approval);
         $row['canDecide'] = false;
 
-        return $this->json(['success' => true, 'approval' => $row]);
+        return $this->approvalJson($row);
+    }
+
+    /** @param array<string, mixed> $row */
+    private function approvalJson(array $row): JsonResponse
+    {
+        return $this->json(['success' => true, 'approval' => $row], context: self::KEEP_EMPTY_MAPS);
     }
 
     private function guard(?User $user): ?JsonResponse
