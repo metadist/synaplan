@@ -224,7 +224,7 @@ const proposal = computed(() => {
   if (fields.state === 'done') return t('projects.items.proposedDone')
   const { title, ...rest } = fields
   const shown = title === props.item.title ? rest : fields
-  const to = proposedChangeText(shown, day)
+  const to = proposedChangeText(shown, day, clock)
   return to ? t('projects.items.proposedChange', { to }) : t('projects.items.proposedPlain')
 })
 

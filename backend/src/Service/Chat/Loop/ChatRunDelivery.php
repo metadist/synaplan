@@ -60,7 +60,7 @@ final readonly class ChatRunDelivery
             }
             $this->post($state, $chat);
             $this->projectBrief->afterAnswer($chat);
-            $this->projectBoard->afterAnswer($chat);
+            $this->projectBoard->afterAnswer($chat, ChatRunQuestions::answeredIn($state->messages));
             $this->memory->afterAnswer($state, self::text($state));
         });
     }

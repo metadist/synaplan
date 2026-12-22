@@ -1,11 +1,14 @@
 /**
  * A proposed change to a board item in a few words: the new day, amount
- * or title. Fields it has no words for are left out; an empty string
- * means the caller asks without naming the change.
+ * or title. A day with a time of day names the time too, so a change of
+ * the hour alone does not read like no change. Fields it has no words for
+ * are left out; an empty string means the caller asks without naming the
+ * change.
  */
 export function proposedChangeText(
   fields: Record<string, unknown>,
-  day: (date: Date) => string
+  day: (date: Date) => string,
+  clock: (date: Date) => string
 ): string {
   const parts: string[] = []
   for (const key of ['title', 'dueAt', 'startAt', 'endAt', 'amount']) {
@@ -17,8 +20,10 @@ export function proposedChangeText(
     }
     if (typeof value !== 'string') continue
     // A calendar day stays that day in every zone.
-    const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value)
-    if (!Number.isNaN(date.getTime())) parts.push(day(date))
+    const allDay = /^\d{4}-\d{2}-\d{2}$/.test(value)
+    const date = new Date(allDay ? `${value}T12:00:00` : value)
+    if (Number.isNaN(date.getTime())) continue
+    parts.push(allDay ? day(date) : `${day(date)}, ${clock(date)}`)
   }
   return parts.join(', ')
 }

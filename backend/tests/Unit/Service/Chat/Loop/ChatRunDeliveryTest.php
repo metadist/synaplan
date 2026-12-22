@@ -12,6 +12,7 @@ use App\Repository\MessageRepository;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunMemory;
+use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Project\Brief\ProjectBriefDispatcher;
@@ -115,6 +116,28 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertSame(['The answer.'], $this->memorySteps, 'and the memory step once, with what was posted');
     }
 
+    public function testTheBoardReadsTheAnswerWithWhatThePersonAnsweredOnTheCard(): void
+    {
+        $questions = ChatRunQuestions::parse(['questions' => [['id' => 'time', 'text' => 'What time on Friday?', 'options' => ['9:00', '10:00']]]]);
+        self::assertNotNull($questions);
+        $answers = ChatRunQuestions::accept($questions, [['id' => 'time', 'option' => 1]]);
+        self::assertNotNull($answers);
+        $state = $this->finished();
+        $state->messages[] = ['role' => 'tool', 'tool_call_id' => 'c1', 'name' => ChatRunQuestions::NAME, 'content' => ChatRunQuestions::result($questions, $answers)];
+        $board = $this->createMock(ProjectBoardDispatcher::class);
+        $board->expects(self::once())->method('afterAnswer')->with(self::isInstanceOf(Chat::class), '- time (What time on Friday?): 10:00');
+
+        self::assertTrue($this->delivery($this->row(self::CHAT_ID, self::OWNER), $board)->deliver($state));
+    }
+
+    public function testAnAnswerWithoutACardHandsTheBoardNothingMore(): void
+    {
+        $board = $this->createMock(ProjectBoardDispatcher::class);
+        $board->expects(self::once())->method('afterAnswer')->with(self::isInstanceOf(Chat::class), '');
+
+        self::assertTrue($this->delivery($this->row(self::CHAT_ID, self::OWNER), $board)->deliver($this->finished()));
+    }
+
     public function testARunThatHasNotEndedRunsNoMemoryStep(): void
     {
         $state = new ChatRunState(self::RUN_ID, self::OWNER, self::CHAT_ID, null, 'anthropic', 'm', 'en', '', [], 1);
@@ -141,7 +164,7 @@ final class ChatRunDeliveryTest extends TestCase
         return $row;
     }
 
-    private function delivery(Message $row): ChatRunDelivery
+    private function delivery(Message $row, ?ProjectBoardDispatcher $board = null): ChatRunDelivery
     {
         $chat = (new Chat())->setUserId(self::OWNER);
         (new \ReflectionProperty(Chat::class, 'id'))->setValue($chat, self::CHAT_ID);
@@ -164,6 +187,6 @@ final class ChatRunDeliveryTest extends TestCase
             $this->memorySteps[] = $answer;
         });
 
-        return new ChatRunDelivery(new MemoryRunKeys($clock), $chats, $messages, $this->createStub(MessageMetaRepository::class), $em, $clock, $brief, $memory, $this->createStub(ProjectBoardDispatcher::class));
+        return new ChatRunDelivery(new MemoryRunKeys($clock), $chats, $messages, $this->createStub(MessageMetaRepository::class), $em, $clock, $brief, $memory, $board ?? $this->createStub(ProjectBoardDispatcher::class));
     }
 }

@@ -21,6 +21,7 @@ use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\Loop\ChatRunUnitHandler;
+use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunUnit;
@@ -52,6 +53,9 @@ abstract class ChatLoopCase extends TestCase
     protected ChatRunStep $step;
     protected ChatRunUnitHandler $handler;
     protected ChatRunDelivery $delivery;
+
+    /** Set before {@see model()} when a test watches what the board is told. */
+    protected ?ProjectBoardDispatcher $projectBoard = null;
 
     /** The model's price a new run carries; null is a model without one. */
     protected ?ChatRunRates $rates = null;
@@ -114,7 +118,7 @@ abstract class ChatLoopCase extends TestCase
 
     private function build(ChatRunModel $model): void
     {
-        $this->step = new ChatRunStep($this->world, $model, $this->budget, $this->tools, $this->events, new ChatRunLoopLimits());
+        $this->step = new ChatRunStep($this->world, $model, $this->budget, $this->tools, $this->events, new ChatRunLoopLimits(), $this->projectBoard);
         $records = $this->createStub(ChatRunRecords::class);
         $records->method('sync')->willReturnCallback(function (ChatRunState $state): void {
             $this->synced[] = $state->status->value;

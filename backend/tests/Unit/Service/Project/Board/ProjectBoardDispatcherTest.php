@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Project\Board;
 use App\Entity\Chat;
 use App\Entity\User;
 use App\Message\ExtractProjectItemsCommand;
+use App\Message\ExtractProjectItemsWhileAskingCommand;
 use App\Repository\ConfigRepository;
 use App\Repository\UserRepository;
 use App\Service\Project\Board\ProjectBoardDispatcher;
@@ -31,6 +32,42 @@ final class ProjectBoardDispatcherTest extends TestCase
         $this->dispatcher('1')->afterAnswer($this->chat(7));
 
         self::assertEquals([new ExtractProjectItemsCommand(11, 3)], $this->queued);
+    }
+
+    public function testWhatThePersonAnsweredOnACardTravelsWithTheJobAndIsCut(): void
+    {
+        $this->dispatcher('1')->afterAnswer($this->chat(7), '- time (What time on Friday?): 10:00');
+        $this->dispatcher('1')->afterAnswer($this->chat(7), str_repeat('ä', 5000));
+
+        self::assertEquals(new ExtractProjectItemsCommand(11, 3, '- time (What time on Friday?): 10:00'), $this->queued[0]);
+        self::assertInstanceOf(ExtractProjectItemsCommand::class, $this->queued[1]);
+        self::assertSame(2000, mb_strlen($this->queued[1]->answered));
+    }
+
+    public function testARunThatAsksBackQueuesTheReadingOfWhatThePersonSaid(): void
+    {
+        $this->dispatcher('1')->whileAsking(11, 3, 'run-1', 'What time on Friday?');
+
+        self::assertEquals([new ExtractProjectItemsWhileAskingCommand(11, 3, 'run-1', 'What time on Friday?')], $this->queued);
+    }
+
+    public function testARunThatAsksBackQueuesNothingWithTheBoardOffForAnotherLevelOrWithoutAChat(): void
+    {
+        $this->dispatcher('0')->whileAsking(11, 3, 'run-1', 'What time on Friday?');
+        $this->dispatcher('admins')->whileAsking(11, 4, 'run-1', 'What time on Friday?');
+        $this->dispatcher('1')->whileAsking(0, 3, 'run-1', 'What time on Friday?');
+
+        self::assertSame([], $this->queued);
+    }
+
+    public function testAQueueThatFailsNeverReachesTheRunThatAsks(): void
+    {
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willThrowException(new \RuntimeException('redis is down'));
+
+        (new ProjectBoardDispatcher($this->access('1'), $bus, new NullLogger()))->whileAsking(11, 3, 'run-1', 'What time on Friday?');
+
+        $this->addToAssertionCount(1);
     }
 
     public function testWithTheBoardOffNothingIsQueued(): void

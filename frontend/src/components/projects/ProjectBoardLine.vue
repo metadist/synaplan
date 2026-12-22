@@ -77,6 +77,7 @@ import { useChatsStore } from '@/stores/chats'
 import { useProjectBoardStore, useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { useProjectsStore } from '@/stores/projects'
+import { boardClockText } from '@/utils/projectBoardDay'
 import { proposedChangeText } from '@/utils/projectBoardText'
 
 /**
@@ -175,7 +176,11 @@ function question(change: BoardChange): string {
   const format = new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' })
   const { title: newTitle, ...rest } = fields
   const shown = newTitle === title ? rest : fields
-  const to = proposedChangeText(shown, (day) => format.format(day))
+  const to = proposedChangeText(
+    shown,
+    (day) => format.format(day),
+    (time) => boardClockText(time, locale.value)
+  )
   return to
     ? t('projects.board.changeQuestion', { title, to })
     : t('projects.board.changeQuestionPlain', { title })

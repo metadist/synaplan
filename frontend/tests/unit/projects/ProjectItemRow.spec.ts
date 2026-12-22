@@ -77,6 +77,12 @@ describe('a row of the project board', () => {
     await reject.trigger('click')
 
     expect(w.emitted('answer')).toEqual([[true], [false]])
+
+    expect(
+      row(boardItem({ proposedChange: { dueAt: '2026-12-22T10:00:00' } }))
+        .get('[data-testid="text-project-item-proposal"]')
+        .text()
+    ).toContain('Proposed change: Tue, Dec 22, 10:00 AM.')
     expect(w.emitted('remove')).toBeUndefined()
   })
 
