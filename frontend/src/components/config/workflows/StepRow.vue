@@ -36,6 +36,14 @@
       </div>
     </div>
 
+    <p
+      v-if="notionBlocked"
+      class="alert-warning alert-warning-text text-sm"
+      data-testid="text-step-notion-blocked"
+    >
+      {{ notionBlocked }}
+    </p>
+
     <StepInputsForm
       :step="step"
       :earlier-steps="earlierSteps"
@@ -67,7 +75,8 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StepInputsForm from './StepInputsForm.vue'
-import type { AuthoredStep } from './stepTypes'
+import type { NotionStepState } from './notionStep'
+import { NOTION_STEP_KIND, type AuthoredStep } from './stepTypes'
 import type { RegistryTool } from '@/services/api/toolsApi'
 
 const props = defineProps<{
@@ -76,6 +85,7 @@ const props = defineProps<{
   total: number
   earlierSteps: AuthoredStep[]
   tools: RegistryTool[]
+  notion?: NotionStepState
 }>()
 
 const emit = defineEmits<{
@@ -94,6 +104,15 @@ const title = computed(() => {
   }
   const key = `workflows.kinds.${props.step.capability}`
   return te(key) ? t(key) : props.step.capability
+})
+
+/** Why a run of this "Save to Notion" step would refuse it, or empty. */
+const notionBlocked = computed(() => {
+  const state = props.notion ?? 'unknown'
+  if (props.step.capability !== NOTION_STEP_KIND || state === 'ready' || state === 'unknown') {
+    return ''
+  }
+  return t(`workflows.notionBlocked.${state}`)
 })
 
 const onAskBefore = (checked: boolean) => {

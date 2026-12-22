@@ -871,7 +871,12 @@
     "useTemplateNeedsSetupItems": "Copia creada y dejada apagada. Aún falta: {items}.",
     "notionPage": "Página de Notion",
     "notionPageHint": "Pega el enlace de la página. Cada ejecución añade una página nueva debajo.",
-    "notionTitle": "Título de la página (opcional)"
+    "notionTitle": "Título de la página (opcional)",
+    "notionBlocked": {
+      "off": "Este paso no se ejecutará: Notion está desactivado para esta cuenta. Un administrador puede activarlo.",
+      "act_off": "Este paso no se ejecutará: actuar con herramientas conectadas está desactivado para esta cuenta. Un administrador puede activarlo.",
+      "not_connected": "Este paso no se ejecutará: no hay una conexión activa con Notion. Configúrala en Apps → Notion."
+    }
   },
   "tours": {
     "common": {

@@ -12,7 +12,7 @@ export const BUILTIN_STEP_KINDS = [
 
 export type BuiltinStepKind = (typeof BUILTIN_STEP_KINDS)[number]
 
-/** Offered only while the person's own Notion is connected. */
+/** Offered only while a run of the step could save (see `notionStep.ts`). */
 export const NOTION_STEP_KIND = 'save_to_notion'
 
 export type InputSpec = Record<string, unknown>

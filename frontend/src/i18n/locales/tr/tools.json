@@ -871,7 +871,12 @@
     "useTemplateNeedsSetupItems": "Kopya oluşturuldu ve kapalı bırakıldı. Hâlâ gerekli: {items}.",
     "notionPage": "Notion sayfası",
     "notionPageHint": "Sayfanın bağlantısını yapıştır. Her çalıştırma altına yeni bir sayfa ekler.",
-    "notionTitle": "Sayfa başlığı (isteğe bağlı)"
+    "notionTitle": "Sayfa başlığı (isteğe bağlı)",
+    "notionBlocked": {
+      "off": "Bu adım çalışmayacak: Notion bu hesap için kapalı. Bir yönetici açabilir.",
+      "act_off": "Bu adım çalışmayacak: Bağlı araçlarla işlem yapma bu hesap için kapalı. Bir yönetici açabilir.",
+      "not_connected": "Bu adım çalışmayacak: Etkin bir Notion bağlantısı yok. Uygulamalar → Notion altından kur."
+    }
   },
   "tours": {
     "common": {

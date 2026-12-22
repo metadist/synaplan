@@ -13,7 +13,7 @@ const mountPicker = (notion: boolean) =>
   })
 
 describe('StepPicker Notion step', () => {
-  it('offers "Save to Notion" only while Notion is connected', () => {
+  it('offers "Save to Notion" only while the step could run', () => {
     expect(mountPicker(false).find('[data-testid="btn-step-kind-save_to_notion"]').exists()).toBe(
       false
     )

@@ -48,6 +48,7 @@ test.describe('@ci Notion app', () => {
       status: 'not_connected' as 'not_connected' | 'connected',
       server_id: null as number | null,
       sharing: noSharing,
+      save_step: 'not_connected',
     }
 
     await page.route('**/api/v1/apps/notion**', async (route) => {
@@ -94,6 +95,7 @@ test.describe('@ci Notion app', () => {
       status: 'connected',
       server_id: 9,
       sharing: noSharing,
+      save_step: 'ready',
     }
     await mockLists(page)
     await page.reload()
@@ -147,6 +149,7 @@ test.describe('@ci Notion app', () => {
       status: 'connected',
       server_id: 9,
       sharing: noSharing,
+      save_step: 'ready',
     }
     const watch = {
       id: 5,
@@ -220,6 +223,7 @@ test.describe('@ci Notion app', () => {
       status: 'not_connected',
       server_id: null as number | null,
       sharing: { shared_by: 'Ada', shared_server_id: 9, can_share: false, shared_on: false },
+      save_step: 'not_connected',
     }
     await page.route('**/api/v1/apps/notion**', (route) => {
       if (new URL(route.request().url()).pathname !== '/api/v1/apps/notion') {
