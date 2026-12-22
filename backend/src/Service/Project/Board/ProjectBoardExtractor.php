@@ -67,7 +67,7 @@ final readonly class ProjectBoardExtractor
         $listed = $this->listed($projectId, $userId);
         // Read before the model is asked: a "no" pressed meanwhile is not in it and holds.
         $turnedDown = \array_slice(array_reverse($this->items->listVisible($projectId, $userId, null, ProjectItem::STATE_DROPPED, false)), 0, ProjectBoardPrompt::TURNED_DOWN);
-        // A project and an account without a zone: the times are the ones on the person's screen.
+        // A project without a zone of its own: the times are the ones on the person's screen.
         $zone = $this->zone->of($project, $question->getMeta(ProjectZone::TURN_META));
         $prompt = ProjectBoardPrompt::build($project->getName(), $this->clock->now(), $zone, $listed, $question->getText(), $answer->getText(), $turnedDown);
         $reply = $this->call->ask($user, self::instruction(), $prompt, [] !== $turnedDown);

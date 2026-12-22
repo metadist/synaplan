@@ -481,7 +481,7 @@ final readonly class StreamTurnPreparer
         if ($turn->caller->isWidget() || $turn->caller->isGuest()) {
             return $processingOptions;
         }
-        $project = $this->projects->forChat($state->chat);
+        $project = $this->projects->forChat($state->chat, $turn->caller->clientTimezone);
         if (null === $project) {
             return $processingOptions;
         }

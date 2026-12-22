@@ -39,8 +39,10 @@ final readonly class ProjectBoardContext
     /**
      * The block for a turn of `$viewerId` in `$project`; empty when the
      * board is off for that person or holds nothing confirmed.
+     *
+     * @param string|null $screen the zone of the screen the turn came from, so the answer names the time the board stores
      */
-    public function block(Project $project, int $viewerId): string
+    public function block(Project $project, int $viewerId, ?string $screen = null): string
     {
         if (!$this->access->allowsBoardOwner($viewerId)) {
             return '';
@@ -53,7 +55,7 @@ final readonly class ProjectBoardContext
         }
         $total = \count($items) < $limit ? \count($items) : $this->items->countConfirmedForAnswer($projectId, $viewerId);
 
-        return ProjectBoardBlock::render(self::intro(), $this->clock->now(), $this->zone->of($project), $items, $total, $this->config->boardPromptMaxTokens(), $this->estimator);
+        return ProjectBoardBlock::render(self::intro(), $this->clock->now(), $this->zone->of($project, $screen), $items, $total, $this->config->boardPromptMaxTokens(), $this->estimator);
     }
 
     public static function intro(): string

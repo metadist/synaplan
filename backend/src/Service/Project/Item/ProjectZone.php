@@ -10,8 +10,11 @@ use App\Repository\UserRepository;
 
 /**
  * The time zone a project's times are read and said in: the project's own
- * zone, else the owner's profile zone, else the zone of the screen the
- * person is at when the request names one, else UTC.
+ * zone, else the zone of the screen the person is at when the request names
+ * one, else the owner's profile zone, else UTC. The board shows a time in
+ * the zone of the screen, so a time typed there is the time shown there;
+ * the profile zone is for a turn without a screen (API, mail, a messenger).
+ * The chat and the typed line both resolve it here.
  */
 final readonly class ProjectZone
 {
@@ -33,14 +36,13 @@ final readonly class ProjectZone
         if (null !== $stored && self::isValid($stored)) {
             return new \DateTimeZone($stored);
         }
+        if (null !== $screen && self::isValid($screen)) {
+            return new \DateTimeZone($screen);
+        }
         $owner = $this->users->find($project->getUserId());
         $profile = $owner instanceof User ? ($owner->getUserDetails()['timezone'] ?? null) : null;
 
-        if (\is_string($profile) && self::isValid($profile)) {
-            return new \DateTimeZone($profile);
-        }
-
-        return new \DateTimeZone(null !== $screen && self::isValid($screen) ? $screen : self::FALLBACK);
+        return new \DateTimeZone(\is_string($profile) && self::isValid($profile) ? $profile : self::FALLBACK);
     }
 
     public static function isValid(string $zone): bool

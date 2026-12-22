@@ -8,6 +8,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\ChatRepository;
 use App\Repository\ConfigRepository;
+use App\Repository\MessageMetaRepository;
 use App\Repository\UserRepository;
 use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatLoopConfig;
@@ -80,7 +81,7 @@ final class IncognitoSavedContextTest extends TestCase
         $this->sessions->keepAlive(self::USER_ID, $this->session);
         $users = $this->createStub(UserRepository::class);
         $users->method('find')->willReturn($this->user);
-        $world = new ResolvingChatRunWorld($users, $this->createStub(ChatRepository::class), $this->createStub(ProjectChatScope::class), new ChatLoopConfig($this->createStub(ConfigRepository::class), '1'), $this->sessions);
+        $world = new ResolvingChatRunWorld($users, $this->createStub(ChatRepository::class), $this->createStub(ProjectChatScope::class), new ChatLoopConfig($this->createStub(ConfigRepository::class), '1'), $this->sessions, $this->createStub(MessageMetaRepository::class));
         $state = new ChatRunState('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', self::USER_ID, 0, null, null, null, 'en', '', [], 1);
         $state->incognito = $this->session;
         $state->savedContext = $on;

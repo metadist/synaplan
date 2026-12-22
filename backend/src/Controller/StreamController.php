@@ -72,7 +72,7 @@ class StreamController extends AbstractController
                     new OA\Property(property: 'reasoningEffort', type: 'string', enum: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], example: 'medium', description: 'Chosen reasoning level when the model publishes one. Omitted means the model default. none and minimal turn reasoning off; low is a real level.'),
                     new OA\Property(property: 'webSearch', type: 'string', enum: ['0', '1'], example: '0'),
                     new OA\Property(property: 'language', type: 'string', enum: ['de', 'en', 'es', 'fr', 'tr'], example: 'de', description: 'Active UI locale from the client. Seeds BLANG on the inbound message so the sorter / Brave search / reply language prefer the interface language when the message language cannot be detected.'),
-                    new OA\Property(property: 'timezone', type: 'string', nullable: true, example: 'Europe/Berlin', description: 'IANA zone of the person\'s screen. In a project chat without a project or profile zone, times of day said in the turn are read in it for the board; an unknown one is ignored.'),
+                    new OA\Property(property: 'timezone', type: 'string', nullable: true, example: 'Europe/Berlin', description: 'IANA zone of the person\'s screen. In a project chat of a project without a zone of its own, times of day said in the turn are read in it for the board, before the profile zone; an unknown one is ignored.'),
                     new OA\Property(property: 'modelId', type: 'string', example: '53'),
                     new OA\Property(property: 'fileIds', type: 'string', example: '1,2,3'),
                     new OA\Property(property: 'guestSession', type: 'string', example: 'gs_abc123'),
@@ -147,7 +147,7 @@ class StreamController extends AbstractController
         name: 'timezone',
         in: 'query',
         required: false,
-        description: 'IANA zone of the person\'s screen. In a project chat without a project or profile zone, times of day said in the turn are read in it for the board; an unknown one is ignored.',
+        description: 'IANA zone of the person\'s screen. In a project chat of a project without a zone of its own, times of day said in the turn are read in it for the board, before the profile zone; an unknown one is ignored.',
         schema: new OA\Schema(type: 'string', example: 'Europe/Berlin')
     )]
     #[OA\Parameter(

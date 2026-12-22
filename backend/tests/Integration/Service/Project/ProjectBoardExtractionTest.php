@@ -26,6 +26,7 @@ use App\Service\Project\Board\ProjectBoardExtractor;
 use App\Service\Project\Board\ProjectBoardStage;
 use App\Service\Project\Board\ProjectBoardUndo;
 use App\Service\Project\Board\ProjectBoardWriter;
+use App\Service\Project\Board\ProjectQuickAdd;
 use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatScope;
@@ -604,7 +605,7 @@ final class ProjectBoardExtractionTest extends KernelTestCase
      * @param array{project: ?string, account: ?string, screen: ?string} $zones
      */
     #[DataProvider('zonesOfATurn')]
-    public function testTheProjectsZoneComesFirstThenTheAccountsThenTheScreens(array $zones, string $stored): void
+    public function testTheChatAndTheTypedLineReadATimeInTheSameZone(array $zones, string $stored): void
     {
         $owner = $this->newUser('board-zones');
         if (null !== $zones['account']) {
@@ -620,6 +621,9 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         $this->extract($chat, [self::entry(['kind' => 'date', 'title' => 'Notary', 'start' => '2026-12-25T10:00', 'quote' => 'Notary on Friday at 10'])]);
 
         self::assertSame($stored, $this->byTitle($project, $owner)['Notary']->getStartAt()?->format('Y-m-d H:i'));
+
+        $typed = $this->quickAdd([['title' => 'Notary, typed', 'start' => '2026-12-25T10:00']])->add($project, $owner, 'date', 'Notary on Friday at 10', $zones['screen']);
+        self::assertSame($stored, $typed->items[0]->getStartAt()?->format('Y-m-d H:i'), 'the line of the Tasks tab reads the same words as the chat');
     }
 
     /**
@@ -628,8 +632,10 @@ final class ProjectBoardExtractionTest extends KernelTestCase
     public static function zonesOfATurn(): iterable
     {
         yield 'the project has a zone' => [['project' => 'America/New_York', 'account' => 'Asia/Tokyo', 'screen' => 'Europe/Berlin'], '2026-12-25 15:00'];
-        yield 'only the account has one' => [['project' => null, 'account' => 'Asia/Tokyo', 'screen' => 'Europe/Berlin'], '2026-12-25 01:00'];
+        yield 'the screen is elsewhere than the account' => [['project' => null, 'account' => 'Europe/Berlin', 'screen' => 'America/New_York'], '2026-12-25 15:00'];
+        yield 'a turn without a screen has the account' => [['project' => null, 'account' => 'Asia/Tokyo', 'screen' => null], '2026-12-25 01:00'];
         yield 'only the screen has one' => [['project' => null, 'account' => null, 'screen' => 'Europe/Berlin'], '2026-12-25 09:00'];
+        yield 'the screen names no zone there is, the account does' => [['project' => null, 'account' => 'Asia/Tokyo', 'screen' => 'Mars/Olympus'], '2026-12-25 01:00'];
         yield 'the screen names no zone there is' => [['project' => null, 'account' => null, 'screen' => 'Mars/Olympus'], '2026-12-25 10:00'];
         yield 'nothing names a zone' => [['project' => null, 'account' => null, 'screen' => null], '2026-12-25 10:00'];
     }
@@ -754,6 +760,27 @@ final class ProjectBoardExtractionTest extends KernelTestCase
             new ProjectBoardWriter($this->items, new \App\Service\Project\Item\ProjectItemInput(), new \App\Service\Project\Item\ProjectItemChanger($this->items), $zone, $config, $this->em),
             new MockClock($this->now),
             new ProjectItemNotifier(new NullPublisher(), new NullLogger()),
+        );
+    }
+
+    /**
+     * The typed line of the Tasks tab, reading `$reply` from the model.
+     *
+     * @param list<array<string, mixed>> $reply
+     */
+    private function quickAdd(array $reply): ProjectQuickAdd
+    {
+        $call = $this->createStub(ProjectBoardCall::class);
+        $call->method('askFor')->willReturn((string) json_encode(['items' => $reply]));
+        $rows = $this->createStub(ConfigRepository::class);
+        $rows->method('getValue')->willReturn(null);
+        $zone = static::getContainer()->get(ProjectZone::class);
+
+        return new ProjectQuickAdd(
+            new ProjectItemService($this->items, new \App\Service\Project\Item\ProjectItemInput(), new \App\Service\Project\Item\ProjectItemChanger($this->items), $zone, new ProjectsConfig($rows), $this->em),
+            $call,
+            $zone,
+            new MockClock($this->now),
         );
     }
 

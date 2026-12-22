@@ -90,6 +90,23 @@ final class ProjectBoardContextTest extends KernelTestCase
         self::assertLessThan(strpos($block, 'Open task'), strpos($block, 'Measuring'), 'a dated item comes before an undated one');
     }
 
+    public function testWithoutAZoneOfTheProjectTheTimesAreSaidInTheZoneOfTheScreen(): void
+    {
+        [$owner, $project] = $this->project('board-context-screen');
+        $project->setTimezone(null);
+        $owner->setUserDetails(['timezone' => 'Europe/Berlin'] + $owner->getUserDetails());
+        $this->stored($project, $owner, ProjectItem::KIND_DATE, ProjectItem::STATE_OPEN, 'Notary', '2026-12-25 16:00');
+        $context = $this->context();
+
+        self::assertStringContainsString('"Notary" · Fri 2026-12-25 10:00', $context->block($project, (int) $owner->getId(), 'America/New_York'), 'the time the person sees on the Calendar tab');
+        self::assertStringContainsString('"Notary" · Fri 2026-12-25 16:00', $context->block($project, (int) $owner->getId()), 'a turn without a screen has the profile zone');
+        self::assertStringContainsString('"Notary" · Fri 2026-12-25 16:00', $context->block($project, (int) $owner->getId(), 'Mars/Olympus'));
+
+        $project->setTimezone('Europe/Berlin');
+        $this->em->flush();
+        self::assertStringContainsString('"Notary" · Fri 2026-12-25 16:00', $context->block($project, (int) $owner->getId(), 'America/New_York'), 'the zone of the project comes first');
+    }
+
     public function testItShowsNothingOfAnotherProjectAnotherAccountOrAPrivateItemOfSomeoneElse(): void
     {
         [$owner, $project] = $this->project();
