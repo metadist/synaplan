@@ -98,6 +98,7 @@ const knowledgeOptions = computed(() => [
 
     <div class="divide-y divide-light-border/20 dark:divide-dark-border/10">
       <GatewaySettingRow
+        setting="mcp_tools_enabled"
         :label="$t('messagesGateway.settings.mcpTools.label')"
         :description="$t('messagesGateway.settings.mcpTools.description')"
         :note="mcpNote"
@@ -111,6 +112,7 @@ const knowledgeOptions = computed(() => [
       </GatewaySettingRow>
 
       <GatewaySettingRow
+        setting="mcp_tools_with_client_tools"
         :label="$t('messagesGateway.settings.mcpWithClientTools.label')"
         :description="$t('messagesGateway.settings.mcpWithClientTools.description')"
         :note="mcpDependentNote"
@@ -126,6 +128,7 @@ const knowledgeOptions = computed(() => [
       </GatewaySettingRow>
 
       <GatewaySettingRow
+        setting="mcp_max_iterations"
         :label="$t('messagesGateway.settings.toolRounds.label')"
         :description="$t('messagesGateway.settings.toolRounds.description')"
         :note="mcpDependentNote"
@@ -142,6 +145,7 @@ const knowledgeOptions = computed(() => [
       </GatewaySettingRow>
 
       <GatewaySettingRow
+        setting="web_search_mode"
         :label="$t('messagesGateway.webSearchLabel')"
         :description="$t('messagesGateway.webSearchHint')"
         :note="webSearchNote"
@@ -155,6 +159,7 @@ const knowledgeOptions = computed(() => [
       </GatewaySettingRow>
 
       <GatewaySettingRow
+        setting="web_search_max_rounds"
         :label="$t('messagesGateway.settings.webSearchRounds.label')"
         :description="$t('messagesGateway.settings.webSearchRounds.description')"
       >
@@ -168,6 +173,7 @@ const knowledgeOptions = computed(() => [
       </GatewaySettingRow>
 
       <GatewaySettingRow
+        setting="web_fetch_mode"
         :label="$t('messagesGateway.webFetchLabel')"
         :description="$t('messagesGateway.webFetchHint')"
       >
@@ -180,6 +186,7 @@ const knowledgeOptions = computed(() => [
       </GatewaySettingRow>
 
       <GatewaySettingRow
+        setting="web_fetch_max_per_turn"
         :label="$t('messagesGateway.settings.webFetchPages.label')"
         :description="$t('messagesGateway.settings.webFetchPages.description')"
         :note="webFetchPagesNote"
@@ -196,6 +203,7 @@ const knowledgeOptions = computed(() => [
       </GatewaySettingRow>
 
       <GatewaySettingRow
+        setting="knowledge_tools"
         :label="$t('messagesGateway.knowledgeToolsLabel')"
         :description="$t('messagesGateway.knowledgeToolsHint')"
       >

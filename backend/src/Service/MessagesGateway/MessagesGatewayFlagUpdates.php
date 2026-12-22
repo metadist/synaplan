@@ -11,23 +11,22 @@ namespace App\Service\MessagesGateway;
 final class MessagesGatewayFlagUpdates
 {
     /**
-     * @param array<mixed> $decoded
+     * @param array<mixed>          $decoded
+     * @param array<string, string> $pinned  setting in lower case → the environment variable that pins it
      *
      * @return array<string, bool|int|string> keyed by BCONFIG setting name
      *
-     * @throws \InvalidArgumentException when a submitted value is out of range
+     * @throws \InvalidArgumentException when a submitted value is out of range, or the environment pins a submitted setting
      */
-    public static function collect(array $decoded, bool $webSearchAvailable, bool $visionAvailable): array
+    public static function collect(array $decoded, bool $webSearchAvailable, bool $visionAvailable, array $pinned = []): array
     {
-        $booleans = [
-            MessagesGatewayConfig::KEY_ENABLED,
-            MessagesGatewayConfig::KEY_ALLOW_OPERATOR_KEY,
-            MessagesGatewayConfig::KEY_MCP_TOOLS_ENABLED,
-            MessagesGatewayConfig::KEY_MCP_TOOLS_WITH_CLIENT_TOOLS,
-            MessagesGatewayConfig::KEY_CONTEXT_INJECTION_ENABLED,
-            MessagesGatewayConfig::KEY_BUDGET_NOTICE_ENABLED,
-            MessagesGatewayConfig::KEY_SESSION_SUMMARY_ENABLED,
-        ];
+        foreach ($pinned as $setting => $variable) {
+            if (null !== self::submittedValue($decoded, strtoupper($setting))) {
+                throw new \InvalidArgumentException(sprintf(MessagesGatewayPins::REFUSAL, $setting, $variable));
+            }
+        }
+
+        $booleans = MessagesGatewayConfig::SWITCHES;
 
         $enums = [
             MessagesGatewayConfig::KEY_WEB_SEARCH_MODE => MessagesGatewayConfig::WEB_SEARCH_MODES,

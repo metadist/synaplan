@@ -4,9 +4,9 @@
  *
  * Unlike every other setting on this page, these two are free text: they are
  * submitted on demand rather than on change, so a half-typed URL is never
- * persisted.
+ * persisted. Each one is locked while the deployment's environment pins it.
  */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNotification } from '@/composables/useNotification'
 import {
@@ -14,6 +14,7 @@ import {
   saveMessagesGatewayUpstream,
   type MessagesGatewayStatus,
 } from '@/services/api/messagesGatewayApi'
+import GatewayPinnedNote from './GatewayPinnedNote.vue'
 import GatewaySettingSection from './GatewaySettingSection.vue'
 
 const props = defineProps<{
@@ -31,6 +32,9 @@ const upstreamUrl = ref('')
 const aliasesJson = ref('{}')
 const savingUpstream = ref(false)
 const savingAliases = ref(false)
+
+const upstreamPinnedBy = computed(() => props.status.pinned?.upstream_url)
+const aliasesPinnedBy = computed(() => props.status.pinned?.model_aliases)
 
 watch(
   () => props.status,
@@ -84,19 +88,25 @@ async function onSaveAliases() {
           id="agents-upstream"
           v-model="upstreamUrl"
           type="url"
-          class="flex-1 min-w-[16rem] px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm font-mono"
+          :disabled="Boolean(upstreamPinnedBy)"
+          class="flex-1 min-w-[16rem] px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm font-mono disabled:opacity-60 disabled:cursor-not-allowed"
           data-testid="input-agents-upstream"
         />
         <button
           type="button"
           class="btn-primary px-4 py-2 rounded-xl text-sm font-medium disabled:opacity-50"
-          :disabled="savingUpstream"
+          :disabled="savingUpstream || Boolean(upstreamPinnedBy)"
           data-testid="btn-agents-save-upstream"
           @click="onSaveUpstream"
         >
           {{ $t('messagesGateway.saveUpstream') }}
         </button>
       </div>
+      <GatewayPinnedNote
+        v-if="upstreamPinnedBy"
+        setting="upstream_url"
+        :variable="upstreamPinnedBy"
+      />
     </div>
 
     <div class="mt-5">
@@ -108,13 +118,19 @@ async function onSaveAliases() {
         id="agents-aliases"
         v-model="aliasesJson"
         rows="4"
-        class="w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-xs font-mono"
+        :disabled="Boolean(aliasesPinnedBy)"
+        class="w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-xs font-mono disabled:opacity-60 disabled:cursor-not-allowed"
         data-testid="input-agents-aliases"
+      />
+      <GatewayPinnedNote
+        v-if="aliasesPinnedBy"
+        setting="model_aliases"
+        :variable="aliasesPinnedBy"
       />
       <button
         type="button"
         class="btn-primary mt-2 px-4 py-2 rounded-xl text-sm font-medium disabled:opacity-50"
-        :disabled="savingAliases"
+        :disabled="savingAliases || Boolean(aliasesPinnedBy)"
         data-testid="btn-agents-save-aliases"
         @click="onSaveAliases"
       >

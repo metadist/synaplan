@@ -718,6 +718,7 @@
       "title": "Réglages de la passerelle",
       "subtitle": "Ces réglages s’appliquent à chaque outil d’agent connecté à cette instance.",
       "disabledNotice": "La passerelle est actuellement désactivée. Les réglages sont enregistrés et prennent effet dès que vous l’activez.",
+      "pinned": "Verrouillé par la variable d’environnement {variable}. Modifiez-la dans l’environnement de cette installation, puis redémarrez le serveur.",
       "sections": {
         "access": {
           "title": "Accès",
