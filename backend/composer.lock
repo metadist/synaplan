@@ -3489,16 +3489,16 @@
         },
         {
             "name": "google/protobuf",
-            "version": "v5.37.0",
+            "version": "v5.37.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/protocolbuffers/protobuf-php.git",
-                "reference": "c90b1e95d97591073661bdd7f0562fdc255a7ceb"
+                "reference": "6f62922d4227b0f6628e803c6c92fa852a46f0d9"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/protocolbuffers/protobuf-php/zipball/c90b1e95d97591073661bdd7f0562fdc255a7ceb",
-                "reference": "c90b1e95d97591073661bdd7f0562fdc255a7ceb",
+                "url": "https://api.github.com/repos/protocolbuffers/protobuf-php/zipball/6f62922d4227b0f6628e803c6c92fa852a46f0d9",
+                "reference": "6f62922d4227b0f6628e803c6c92fa852a46f0d9",
                 "shasum": ""
             },
             "require": {
@@ -3527,10 +3527,10 @@
                 "proto"
             ],
             "support": {
-                "source": "https://github.com/protocolbuffers/protobuf-php/tree/v5.37.0"
+                "source": "https://github.com/protocolbuffers/protobuf-php/tree/v5.37.1"
             },
-            "time": "2026-12-09T15:19:27+00:00",
-            "published-time": "2026-12-09T15:19:35+00:00"
+            "time": "2026-12-18T18:07:40+00:00",
+            "published-time": "2026-12-18T18:07:48+00:00"
         },
         {
             "name": "google/recaptcha",
@@ -7362,16 +7362,16 @@
         },
         {
             "name": "predis/predis",
-            "version": "v3.8.1",
+            "version": "v3.8.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/predis/predis.git",
-                "reference": "3eb6e58b2719ce9d0fe1b91e426b992f4756d339"
+                "reference": "8ff5e849413ea5891fe64582dcb070467adfb748"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/predis/predis/zipball/3eb6e58b2719ce9d0fe1b91e426b992f4756d339",
-                "reference": "3eb6e58b2719ce9d0fe1b91e426b992f4756d339",
+                "url": "https://api.github.com/repos/predis/predis/zipball/8ff5e849413ea5891fe64582dcb070467adfb748",
+                "reference": "8ff5e849413ea5891fe64582dcb070467adfb748",
                 "shasum": ""
             },
             "require": {
@@ -7413,7 +7413,7 @@
             ],
             "support": {
                 "issues": "https://github.com/predis/predis/issues",
-                "source": "https://github.com/predis/predis/tree/v3.8.1"
+                "source": "https://github.com/predis/predis/tree/v3.8.2"
             },
             "funding": [
                 {
@@ -7421,8 +7421,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-14T01:38:08+00:00",
-            "published-time": "2026-12-14T01:38:48+00:00"
+            "time": "2026-12-18T20:46:59+00:00",
+            "published-time": "2026-12-18T20:52:01+00:00"
         },
         {
             "name": "psr/cache",
