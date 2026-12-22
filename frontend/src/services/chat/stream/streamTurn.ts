@@ -90,6 +90,8 @@ export interface StreamUsage {
   ): void
   loadSummary(): Promise<unknown>
   refreshAfterSettlement(): void
+  /** Rebuild the "Models used" list from the messages on the page. */
+  seedFromHistory(messages: Message[]): void
 }
 
 export interface StreamTurn {
