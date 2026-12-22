@@ -127,7 +127,14 @@ final readonly class SavedTaskResumeService
         $context->grantApproval($nodeId, $approvalId);
         $assembled = $this->dagExecutor->resume($plan, $context, $nodeId, $approval->getArgs() ?? []);
 
-        return $this->settle($run, $task, $user, $approval, $plan, $assembled, $runId, $nodeId);
+        $this->settle($run, $task, $user, $approval, $plan, $assembled, $runId, $nodeId);
+        // Last, when everything is saved: a chat that cannot be written must
+        // not leave the run waiting. A run that paused again has not ended.
+        if (SavedTaskRun::STATUS_WAITING_APPROVAL !== $run->getStatus()) {
+            $this->reply->postAfterApproval($task, $run, $assembled);
+        }
+
+        return $run;
     }
 
     /**
@@ -142,7 +149,7 @@ final readonly class SavedTaskResumeService
         array $assembled,
         int $runId,
         string $nodeId,
-    ): SavedTaskRun {
+    ): void {
         $messageId = $run->getMessageId();
         $statuses = $assembled['node_statuses'];
         if (null !== $messageId) {
@@ -154,7 +161,7 @@ final readonly class SavedTaskResumeService
             $run->markWaitingApproval($waiting, $run->getMessageId(), $run->getPlanSnapshot());
             $this->runs->save($run);
 
-            return $run;
+            return;
         }
 
         if (!empty($assembled['all_failed'])) {
@@ -167,7 +174,7 @@ final readonly class SavedTaskResumeService
             $approval->markFailed($failed);
             $this->approvals->save($approval);
 
-            return $run;
+            return;
         }
 
         $mailError = $this->reply->mail($task, $user, $assembled);
@@ -189,8 +196,6 @@ final readonly class SavedTaskResumeService
             'node_id' => $nodeId,
             'approval_id' => $approval->getId(),
         ]);
-
-        return $run;
     }
 
     /**
