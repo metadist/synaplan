@@ -875,7 +875,7 @@ regenerated in the same PR.
 | `PATCH` · `DELETE /projects/{uuid}/items/{itemUuid}` | PJ30 | |
 | `POST /projects/{uuid}/items/{itemUuid}/accept` · `…/ignore` | PJ43 | a proposal becomes `open` · `dropped` |
 | `POST /projects/{uuid}/undo` | PJ31 | `{messageId}`, `{runId}` or `{itemUuid}`; restores from `BPROJECTITEMLOG` |
-| `POST /projects/{uuid}/items/quick` | PJ32 | `{kind: "task" \| "date", text}`; the text goes through the extraction and lands `open`, source `manual` |
+| `POST /projects/{uuid}/items/quick` | PJ32 | `{kind: "task" \| "date", text, timezone?}` → `{items[], asTyped}`; the person's model reads the line (day, time, repetition, person), several things become several items, all `open`, source `manual`, or none. 422 with `code` `day_missing`, `not_read` or `project_full` |
 | `POST /projects/{uuid}/items/{itemUuid}/share` | PJ20 | a private item becomes `project` (§0 #99) |
 | `GET` · `PUT /projects/{uuid}/layout` | PJ32 | `{chatWidthPercent, hidden: "none" \| "board" \| "chat"}`, per person |
 | `POST /projects/{uuid}/mails` | PJ38 | `{itemUuid, purpose}` → a draft with variants |
@@ -1005,8 +1005,14 @@ owner.
   wrote (`BPROJECTITEMLOG.BMESSAGEID`), as long as none of it was changed
   since; otherwise it restores what was not changed and says so.
 - **Quick-add** (§0 #100). One line on top of Tasks and Dates; the text
-  goes through the same extraction (no answer, the line is the message)
-  and lands `open` with `BSOURCEKIND = manual`.
+  is read by the person's model with an instruction of its own (the chat
+  extraction and its corpus stay as they are) and lands `open` with
+  `BSOURCEKIND = manual`. Several things in one line become several items
+  (owner, 2026-12-22). Every title must be made of the line's own words
+  (`ProjectBoardEvidence`). A task that cannot be read (no model, no
+  budget, an unusable answer) is added as typed; a date without a day, or
+  one that cannot be read, writes nothing and the text stays in the line.
+  The project's zone counts, without one the zone of the browser.
 - **Dates.** A time without a zone is in the project's zone
   (`BPROJECTS.BTIMEZONE`). The line says the zone and the repetition back
   ("Mon 30 Nov, 10:00 (Berlin)", "every Monday").

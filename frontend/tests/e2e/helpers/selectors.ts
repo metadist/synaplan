@@ -672,6 +672,11 @@ export const selectors = {
     boardFilter: (key: string) => `[data-testid="btn-project-items-filter-${key}"]`,
     boardItemDone: '[data-testid="input-project-item-done"]',
     boardItemRemove: '[data-testid="btn-project-item-remove"]',
+    /** The line on top of both tabs that adds a task or a date */
+    quickInput: '[data-testid="input-project-quick"]',
+    quickAdd: '[data-testid="btn-project-quick-add"]',
+    quickStatus: '[data-testid="text-project-quick-status"]',
+    quickProblem: '[data-testid="text-project-quick-problem"]',
     delete: '[data-testid="btn-project-delete"]',
     /** Composer: the project picker, its options and the link to the project page */
     chatPicker: '[data-testid="btn-chat-project"]',

@@ -1,5 +1,7 @@
 <template>
   <section ref="section" :data-testid="`section-project-${kind}s`">
+    <ProjectQuickAdd v-if="!board.failed.value" :kind="kind" :quick="quick" @added="reveal" />
+
     <p v-if="board.loading.value" class="text-sm txt-secondary" role="status">
       {{ $t('projects.items.loading') }}
     </p>
@@ -85,7 +87,9 @@ import { useI18n } from 'vue-i18n'
 import { CalendarDaysIcon, ClipboardDocumentCheckIcon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ProjectItemRow from './ProjectItemRow.vue'
+import ProjectQuickAdd from './ProjectQuickAdd.vue'
 import type { ProjectItems } from '@/composables/useProjectItems'
+import type { ProjectQuickAdd as QuickAdd } from '@/composables/useProjectQuickAdd'
 import type { BoardItem } from '@/services/api/projectBoardApi'
 import {
   groupDates,
@@ -97,9 +101,9 @@ import {
 
 /**
  * The Tasks or the Calendar tab of a project: its tasks or dates as a list
- * in groups by day, with a choice of which ones to show.
+ * in groups by day, with a line to add one and a choice of which ones to show.
  */
-const props = defineProps<{ kind: 'task' | 'date'; board: ProjectItems }>()
+const props = defineProps<{ kind: 'task' | 'date'; board: ProjectItems; quick: QuickAdd }>()
 
 const { t, locale } = useI18n()
 
@@ -121,11 +125,19 @@ const mine = computed(() =>
   props.board.items.value.filter((item) => item.kind === props.kind && item.state !== 'dropped')
 )
 
-const groups = computed<BoardGroup[]>(() =>
-  props.kind === 'task'
-    ? groupTasks(mine.value, filter.value as TaskFilter, now.value)
-    : groupDates(mine.value, filter.value as DateFilter, now.value)
-)
+function grouped(items: BoardItem[], by: TaskFilter | DateFilter): BoardGroup[] {
+  return props.kind === 'task'
+    ? groupTasks(items, by as TaskFilter, now.value)
+    : groupDates(items, by as DateFilter, now.value)
+}
+
+const groups = computed(() => grouped(mine.value, filter.value))
+
+/** What was just added is on screen: a filter that hides it gives way. */
+function reveal(added: BoardItem[]): void {
+  const shows = (by: TaskFilter | DateFilter) => grouped(added, by).length > 0
+  if (!shows(filter.value)) filter.value = filters.value.find(shows) ?? filter.value
+}
 
 const section = ref<HTMLElement | null>(null)
 
@@ -136,6 +148,7 @@ const section = ref<HTMLElement | null>(null)
  */
 async function keepingFocus(item: BoardItem, change: () => Promise<void>): Promise<void> {
   const control = document.activeElement?.getAttribute('data-testid')
+  props.quick.forget(props.kind)
   await change()
   await nextTick()
   const root = section.value

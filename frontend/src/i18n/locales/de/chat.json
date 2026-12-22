@@ -1685,8 +1685,8 @@
         "date": "Noch keine Termine"
       },
       "emptyHint": {
-        "task": "Sag im Chat, was zu tun ist, dann steht es hier.",
-        "date": "Nenne im Chat einen Termin, dann steht er hier."
+        "task": "Schreib oben in die Zeile oder im Chat, was zu tun ist, dann steht es hier.",
+        "date": "Schreib oben in die Zeile oder im Chat einen Termin, dann steht er hier."
       },
       "nothing": "Nichts in dieser Ansicht.",
       "filterLabel": "Welche angezeigt werden",
@@ -1721,7 +1721,26 @@
       },
       "proposedDone": "Vorschlag: als erledigt markieren.",
       "proposedChange": "Vorgeschlagene Änderung: {to}.",
-      "proposedPlain": "Eine Änderung ist vorgeschlagen."
+      "proposedPlain": "Eine Änderung ist vorgeschlagen.",
+      "quick": {
+        "placeholder": {
+          "task": "Aufgabe hinzufügen …",
+          "date": "Termin hinzufügen …"
+        },
+        "label": {
+          "task": "Aufgabe hinzufügen",
+          "date": "Termin hinzufügen"
+        },
+        "adding": "Wird hinzugefügt …",
+        "added": "Hinzugefügt: {items}",
+        "asTyped": "So hinzugefügt, wie du es geschrieben hast: {items}",
+        "problem": {
+          "dayMissing": "Ein Termin braucht einen Tag. Ergänze ihn, zum Beispiel „Freitag“ oder „12. März“.",
+          "notRead": "Die Zeile konnte nicht gelesen werden, darum wurde nichts hinzugefügt. Bitte versuche es noch einmal.",
+          "projectFull": "Dieses Projekt ist voll. Entferne zuerst etwas.",
+          "failed": "Das konnte nicht hinzugefügt werden. Bitte versuche es noch einmal."
+        }
+      }
     },
     "composer": {
       "inProject": "Im Projekt: {name}",

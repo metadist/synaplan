@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\Project;
 use App\Entity\User;
 use App\Module\Chat\ProjectsModule;
+use App\Service\Project\Board\ProjectQuickAdd;
 use App\Service\Project\Item\ProjectItemPresenter;
 use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\ProjectException;
@@ -35,6 +36,7 @@ final class ProjectItemController extends AbstractController
     public function __construct(
         private readonly ProjectService $projects,
         private readonly ProjectItemService $items,
+        private readonly ProjectQuickAdd $quickAdd,
         private readonly ProjectItemPresenter $presenter,
         private readonly ProjectsAccess $access,
     ) {
@@ -114,6 +116,64 @@ final class ProjectItemController extends AbstractController
             'success' => true,
             'item' => $this->presenter->item($this->items->create($this->owned($uuid, $user), (int) $user->getId(), $body)),
         ], Response::HTTP_CREATED));
+    }
+
+    #[Route('/quick', name: 'quick', methods: ['POST'])]
+    #[OA\Post(
+        path: '/api/v1/projects/{uuid}/items/quick',
+        summary: 'Add what a person typed in one line to the Tasks or the Calendar tab',
+        description: 'The person\'s model reads the line: the day, the time, the repetition and the person in it, and several things in one line become several items. All of them are written at once (state open, source manual), or none. A task whose line could not be read is added as typed (`asTyped`). A date needs a day: without one nothing is written.',
+        tags: ['Projects'],
+        parameters: [new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(
+            required: ['kind', 'text'],
+            properties: [
+                new OA\Property(property: 'kind', type: 'string', enum: ['task', 'date'], example: 'task'),
+                new OA\Property(property: 'text', type: 'string', maxLength: 500, example: 'Call Anna on Friday'),
+                new OA\Property(property: 'timezone', type: 'string', nullable: true, example: 'Europe/Berlin', description: 'IANA zone of the person\'s screen, for a project without a zone of its own; an unknown one is ignored'),
+            ]
+        )),
+        responses: [
+            new OA\Response(response: 201, description: 'The items the line became', content: new OA\JsonContent(
+                required: ['success', 'items', 'asTyped'],
+                properties: [
+                    new OA\Property(property: 'success', type: 'boolean', example: true),
+                    new OA\Property(property: 'items', type: 'array', minItems: 1, items: new OA\Items(ref: '#/components/schemas/ProjectBoardItem')),
+                    new OA\Property(property: 'asTyped', type: 'boolean', example: false, description: 'The line could not be read; the task holds the text as typed'),
+                ]
+            )),
+            new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 404, description: 'No such project, or the board is off (feature_not_configured)'),
+            new OA\Response(response: 422, description: 'Nothing was written: the text is empty or too long, the project is full, or a date could not be added', content: new OA\JsonContent(
+                required: ['error'],
+                properties: [
+                    new OA\Property(property: 'error', type: 'string', example: 'The line names no day'),
+                    new OA\Property(property: 'code', type: 'string', enum: ['day_missing', 'not_read', 'project_full'], example: 'day_missing', description: '`day_missing`: a date without a day. `not_read`: the line could not be read now, for example with the budget used up. `project_full`: the project holds the most items it can.'),
+                ]
+            )),
+        ]
+    )]
+    public function quick(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (null !== $denied = $this->deny($user)) {
+            return $denied;
+        }
+        \assert($user instanceof User);
+        $body = $this->body($request);
+
+        return $this->respond(function () use ($uuid, $user, $body): JsonResponse {
+            $project = $this->owned($uuid, $user);
+            $added = $this->quickAdd->add($project, $user, $body['kind'] ?? null, $body['text'] ?? null, $body['timezone'] ?? null);
+            if (null !== $added->refused) {
+                return $this->json(['error' => $added->reason(), 'code' => $added->refused], ProjectException::INVALID);
+            }
+
+            return $this->json([
+                'success' => true,
+                'items' => $this->presenter->items((int) $project->getId(), $added->items),
+                'asTyped' => $added->asTyped,
+            ], Response::HTTP_CREATED);
+        });
     }
 
     #[Route('/{itemId}', name: 'get', methods: ['GET'], requirements: ['itemId' => self::ITEM_ID])]

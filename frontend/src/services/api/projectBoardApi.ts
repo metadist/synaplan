@@ -5,6 +5,7 @@ import {
   GetApiProjectsItemsListResponseSchema,
   PatchApiProjectsItemsUpdateResponseSchema,
   PostApiProjectsBoardUndoResponseSchema,
+  PostApiProjectsItemsQuickResponseSchema,
   ProjectBoardAnswerChanges,
   ProjectBoardItem,
 } from '@/generated/api-schemas'
@@ -22,6 +23,12 @@ export interface BoardUndoResult {
 /** What a person does with an item: answer a proposal, finish it, open it again, remove it. */
 export type BoardItemChange =
   { state: 'open' | 'done' | 'dropped' } | { proposedChange: 'accept' | 'reject' }
+
+/** What a typed line became: its items, and whether it had to be taken as typed. */
+export interface QuickAddResult {
+  items: BoardItem[]
+  asTyped: boolean
+}
 
 function path(projectId: string, rest: string): string {
   return `/api/v1/projects/${encodeURIComponent(projectId)}${rest}`
@@ -50,6 +57,20 @@ export const projectBoardApi = {
       schema: GetApiProjectsItemsListResponseSchema,
     })
     return data.items
+  },
+
+  /** Add what was typed in one line; the server reads the day, the time and the person in it. */
+  async quick(
+    projectId: string,
+    kind: 'task' | 'date',
+    text: string,
+    timezone: string
+  ): Promise<QuickAddResult> {
+    return httpClient(path(projectId, '/items/quick'), {
+      method: 'POST',
+      body: JSON.stringify({ kind, text, timezone }),
+      schema: PostApiProjectsItemsQuickResponseSchema,
+    })
   },
 
   async decide(projectId: string, itemId: string, decision: BoardItemChange): Promise<BoardItem> {

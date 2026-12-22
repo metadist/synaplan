@@ -80,8 +80,13 @@
         <TabNav v-model="tab" :tabs="tabs" :aria-label="project.name" testid="tabs-project" />
 
         <div v-show="!chatTab" class="mt-4">
-          <ProjectBoardTab v-if="tab === 'tasks'" kind="task" :board="board" />
-          <ProjectBoardTab v-else-if="tab === 'calendar'" kind="date" :board="board" />
+          <ProjectBoardTab v-if="tab === 'tasks'" kind="task" :board="board" :quick="quick" />
+          <ProjectBoardTab
+            v-else-if="tab === 'calendar'"
+            kind="date"
+            :board="board"
+            :quick="quick"
+          />
           <ProjectFilesTab v-if="tab === 'files'" :project="project" :files="files" />
           <!-- Stays mounted so an unsaved draft survives a tab switch. -->
           <ProjectInstructionsTab v-show="tab === 'ai'" :project="project" />
@@ -107,6 +112,7 @@ import ProjectPaneDivider from './ProjectPaneDivider.vue'
 import { usePageDrop, type PageDrop } from '@/composables/usePageDrop'
 import type { ProjectFiles } from '@/composables/useProjectFiles'
 import { useProjectItems } from '@/composables/useProjectItems'
+import { useProjectQuickAdd } from '@/composables/useProjectQuickAdd'
 import {
   CHAT_WIDTH_MAX,
   CHAT_WIDTH_MIN,
@@ -134,7 +140,10 @@ const { t } = useI18n()
 const route = useRoute()
 const layout = useProjectLayout()
 /** The board's items, for the Tasks and Calendar tabs and the count on the tab. */
-const board = useProjectItems(toRef(() => props.project.id))
+const projectId = toRef(() => props.project.id)
+const board = useProjectItems(projectId)
+/** The lines to add a task or a date: what is typed there survives a change of the tab. */
+const quick = useProjectQuickAdd(projectId, board.add)
 
 const root = ref<HTMLElement | null>(null)
 const wide = ref(true)

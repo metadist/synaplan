@@ -1687,8 +1687,8 @@
         "date": "No dates yet"
       },
       "emptyHint": {
-        "task": "Say in the chat what needs doing, and it appears here.",
-        "date": "Mention an appointment in the chat, and it appears here."
+        "task": "Say what needs doing in the line above or in the chat, and it appears here.",
+        "date": "Write an appointment in the line above or mention it in the chat, and it appears here."
       },
       "nothing": "Nothing in this view.",
       "filterLabel": "Which ones to show",
@@ -1723,7 +1723,26 @@
       },
       "proposedDone": "Proposed: mark as done.",
       "proposedChange": "Proposed change: {to}.",
-      "proposedPlain": "A change is proposed."
+      "proposedPlain": "A change is proposed.",
+      "quick": {
+        "placeholder": {
+          "task": "Add a task …",
+          "date": "Add a date …"
+        },
+        "label": {
+          "task": "Add a task",
+          "date": "Add a date"
+        },
+        "adding": "Adding …",
+        "added": "Added: {items}",
+        "asTyped": "Added as typed: {items}",
+        "problem": {
+          "dayMissing": "A date needs a day. Add one, for example “Friday” or “12 March”.",
+          "notRead": "The line could not be read, so nothing was added. Please try again.",
+          "projectFull": "This project is full. Remove something first.",
+          "failed": "Could not add. Please try again."
+        }
+      }
     },
     "composer": {
       "inProject": "In project: {name}",

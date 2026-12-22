@@ -1687,8 +1687,8 @@
         "date": "Pas encore de dates"
       },
       "emptyHint": {
-        "task": "Dites dans le chat ce qu’il faut faire, et cela apparaît ici.",
-        "date": "Mentionnez un rendez-vous dans le chat, et il apparaît ici."
+        "task": "Écrivez ce qu’il faut faire dans la ligne ci-dessus ou dans le chat, et cela apparaît ici.",
+        "date": "Écrivez un rendez-vous dans la ligne ci-dessus ou dans le chat, et il apparaît ici."
       },
       "nothing": "Rien dans cette vue.",
       "filterLabel": "Lesquelles afficher",
@@ -1723,7 +1723,26 @@
       },
       "proposedDone": "Proposition : marquer comme terminée.",
       "proposedChange": "Modification proposée : {to}.",
-      "proposedPlain": "Une modification est proposée."
+      "proposedPlain": "Une modification est proposée.",
+      "quick": {
+        "placeholder": {
+          "task": "Ajouter une tâche …",
+          "date": "Ajouter une date …"
+        },
+        "label": {
+          "task": "Ajouter une tâche",
+          "date": "Ajouter une date"
+        },
+        "adding": "Ajout en cours …",
+        "added": "Ajouté : {items}",
+        "asTyped": "Ajouté tel quel : {items}",
+        "problem": {
+          "dayMissing": "Une date a besoin d’un jour. Ajoutez-le, par exemple « vendredi » ou « 12 mars ».",
+          "notRead": "La ligne n’a pas pu être lue, rien n’a donc été ajouté. Réessayez.",
+          "projectFull": "Ce projet est plein. Retirez d’abord quelque chose.",
+          "failed": "L’ajout a échoué. Réessayez."
+        }
+      }
     },
     "composer": {
       "inProject": "Dans le projet : {name}",
