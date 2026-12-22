@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" width="1200" height="440" role="img" aria-label="Your documents flow into Synaplan, which answers with a local or a cloud model, shows the cost, waits for approval, and replies on the website, WhatsApp, Telegram, email, Outlook and the API.">
+  <defs>
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1200" y2="0">
+      <stop offset="0" stop-color="#0003C7"/><stop offset="0.5" stop-color="#00C2FF"/><stop offset="1" stop-color="#0003C7"/>
+    </linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0A1A6B"/><stop offset="1" stop-color="#003FC7"/>
+    </linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="12" flood-color="#0B1220" flood-opacity="0.16"/></filter>
+  </defs>
+  <style>
+    text { font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+    .t { font-size: 19px; font-weight: 600; fill: #0B1220; }
+    .s { font-size: 14px; fill: #5B6475; }
+    .h { font-size: 13px; font-weight: 700; letter-spacing: 1.6px; fill: #5B6475; }
+    .w { fill: #FFFFFF; }
+    .wire { fill: none; stroke: #C9D3EA; stroke-width: 2; }
+    .flow { fill: none; stroke: url(#g); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 10 22; animation: run 1.6s linear infinite; }
+    .pulse { transform-box: fill-box; transform-origin: center; animation: pulse 3.2s ease-in-out infinite; }
+    .chip { animation: lit 7.2s ease-in-out infinite; }
+    @keyframes run { to { stroke-dashoffset: -64; } }
+    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.025); } }
+    @keyframes lit { 0%,12%,100% { stroke: #C9D3EA; stroke-width: 1.5; } 4%,8% { stroke: #00A6F0; stroke-width: 3; } }
+    @media (prefers-reduced-motion: reduce) { .flow, .pulse, .chip { animation: none; } }
+  </style>
+  <rect x="14" y="10" width="1172" height="412" rx="26" fill="#FFFFFF" filter="url(#sh)"/>
+  <text x="66" y="62" class="h">YOUR KNOWLEDGE</text>
+  <text x="600" y="62" class="h" text-anchor="middle">YOUR MODELS</text>
+  <text x="1134" y="62" class="h" text-anchor="end">YOUR CHANNELS</text>
+
+  <path class="wire" d="M316 130 C 400 130, 400 232, 470 232"/><path class="flow" style="animation-delay:-0.0s" d="M316 130 C 400 130, 400 232, 470 232"/>
+  <rect x="66" y="92" width="250" height="76" rx="16" fill="#F4F7FD" stroke="#C9D3EA" stroke-width="1.5"/><text x="88" y="125" class="t">Contracts</text><text x="88" y="148" class="s">PDF, Word, mail</text>
+  <path class="wire" d="M316 228 C 400 228, 400 232, 470 232"/><path class="flow" style="animation-delay:-0.5s" d="M316 228 C 400 228, 400 232, 470 232"/>
+  <rect x="66" y="190" width="250" height="76" rx="16" fill="#F4F7FD" stroke="#C9D3EA" stroke-width="1.5"/><text x="88" y="223" class="t">Handbook</text><text x="88" y="246" class="s">policies, help articles</text>
+  <path class="wire" d="M316 326 C 400 326, 400 232, 470 232"/><path class="flow" style="animation-delay:-1.0s" d="M316 326 C 400 326, 400 232, 470 232"/>
+  <rect x="66" y="288" width="250" height="76" rx="16" fill="#F4F7FD" stroke="#C9D3EA" stroke-width="1.5"/><text x="88" y="321" class="t">Cloud folders</text><text x="88" y="344" class="s">Nextcloud · OpenCloud</text>
+  <path class="wire" d="M730 232 C 800 232, 800 107, 884 107"/><path class="flow" style="animation-delay:-0.0s" d="M730 232 C 800 232, 800 107, 884 107"/>
+  <rect class="chip" style="animation-delay:0.0s" x="884" y="88" width="250" height="38" rx="19" fill="#F4F7FD" stroke="#C9D3EA" stroke-width="1.5"/><text x="1009" y="113" class="t" style="font-size:17px" text-anchor="middle">Website widget</text>
+  <path class="wire" d="M730 232 C 800 232, 800 156, 884 156"/><path class="flow" style="animation-delay:-0.27s" d="M730 232 C 800 232, 800 156, 884 156"/>
+  <rect class="chip" style="animation-delay:1.2s" x="884" y="137" width="250" height="38" rx="19" fill="#F4F7FD" stroke="#C9D3EA" stroke-width="1.5"/><text x="1009" y="162" class="t" style="font-size:17px" text-anchor="middle">WhatsApp</text>
+  <path class="wire" d="M730 232 C 800 232, 800 205, 884 205"/><path class="flow" style="animation-delay:-0.54s" d="M730 232 C 800 232, 800 205, 884 205"/>
+  <rect class="chip" style="animation-delay:2.4s" x="884" y="186" width="250" height="38" rx="19" fill="#F4F7FD" stroke="#C9D3EA" stroke-width="1.5"/><text x="1009" y="211" class="t" style="font-size:17px" text-anchor="middle">Telegram</text>
+  <path class="wire" d="M730 232 C 800 232, 800 254, 884 254"/><path class="flow" style="animation-delay:-0.81s" d="M730 232 C 800 232, 800 254, 884 254"/>
+  <rect class="chip" style="animation-delay:3.5999999999999996s" x="884" y="235" width="250" height="38" rx="19" fill="#F4F7FD" stroke="#C9D3EA" stroke-width="1.5"/><text x="1009" y="260" class="t" style="font-size:17px" text-anchor="middle">Email</text>
+  <path class="wire" d="M730 232 C 800 232, 800 303, 884 303"/><path class="flow" style="animation-delay:-1.08s" d="M730 232 C 800 232, 800 303, 884 303"/>
+  <rect class="chip" style="animation-delay:4.8s" x="884" y="284" width="250" height="38" rx="19" fill="#F4F7FD" stroke="#C9D3EA" stroke-width="1.5"/><text x="1009" y="309" class="t" style="font-size:17px" text-anchor="middle">Outlook</text>
+  <path class="wire" d="M730 232 C 800 232, 800 352, 884 352"/><path class="flow" style="animation-delay:-1.35s" d="M730 232 C 800 232, 800 352, 884 352"/>
+  <rect class="chip" style="animation-delay:6.0s" x="884" y="333" width="250" height="38" rx="19" fill="#F4F7FD" stroke="#C9D3EA" stroke-width="1.5"/><text x="1009" y="358" class="t" style="font-size:17px" text-anchor="middle">API &amp; MCP</text>
+  <g class="pulse">
+    <rect x="470" y="120" width="260" height="224" rx="28" fill="url(#core)"/>
+    <text x="600" y="166" class="w" text-anchor="middle" style="font-size:26px;font-weight:700">Synaplan</text>
+    <rect x="496" y="188" width="208" height="1.5" fill="#00C2FF" opacity="0.7"/>
+    <text x="600" y="220" class="w" text-anchor="middle" style="font-size:15.5px">Local model or cloud model</text>
+    <text x="600" y="250" class="w" text-anchor="middle" style="font-size:15.5px">The source on the answer</text>
+    <text x="600" y="280" class="w" text-anchor="middle" style="font-size:15.5px">The cost on the answer</text>
+    <text x="600" y="310" class="w" text-anchor="middle" style="font-size:15.5px">A person approves what goes out</text>
+  </g>
+</svg>
