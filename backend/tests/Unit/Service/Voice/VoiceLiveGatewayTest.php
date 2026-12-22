@@ -212,8 +212,7 @@ final class VoiceLiveGatewayTest extends TestCase
             'success' => true,
             'response' => [
                 'content' => 'It is four.',
-                'usage' => ['prompt_tokens' => 3, 'completion_tokens' => 4],
-                'metadata' => ['model_id' => 5, 'provider' => 'groq', 'model' => 'llama'],
+                'metadata' => ['model_id' => 5, 'provider' => 'groq', 'model' => 'llama', 'usage' => ['prompt_tokens' => 3, 'completion_tokens' => 4]],
             ],
         ]);
 
@@ -262,8 +261,7 @@ final class VoiceLiveGatewayTest extends TestCase
                 'success' => true,
                 'response' => [
                     'content' => 'The shops in the old town close at six. On Sunday they stay closed.',
-                    'usage' => [],
-                    'metadata' => ['model_id' => 5],
+                    'metadata' => ['model_id' => 5, 'usage' => []],
                 ],
             ];
         });
@@ -303,7 +301,7 @@ final class VoiceLiveGatewayTest extends TestCase
         $processor = $this->createStub(MessageProcessor::class);
         $processor->method('process')->willReturn([
             'success' => true,
-            'response' => ['content' => 'It is four.', 'usage' => [], 'metadata' => ['model_id' => 5]],
+            'response' => ['content' => 'It is four.', 'metadata' => ['model_id' => 5, 'usage' => []]],
         ]);
         $usage = $this->createStub(VoiceLiveUsageService::class);
         $usage->method('isIncognito')->willReturn(false);
@@ -336,7 +334,7 @@ final class VoiceLiveGatewayTest extends TestCase
             self::callback(static fn (Message $message): bool => $message === $stored && [$file] === $message->getFiles()->toArray()),
         )->willReturn([
             'success' => true,
-            'response' => ['content' => 'It is an invoice.', 'usage' => [], 'metadata' => ['model_id' => 5]],
+            'response' => ['content' => 'It is an invoice.', 'metadata' => ['model_id' => 5, 'usage' => []]],
         ]);
         $usage = $this->createStub(VoiceLiveUsageService::class);
         $usage->method('isIncognito')->willReturn(false);
@@ -378,7 +376,7 @@ final class VoiceLiveGatewayTest extends TestCase
         $processor = $this->createStub(MessageProcessor::class);
         $processor->method('process')->willReturn([
             'success' => true,
-            'response' => ['content' => 'It is four.', 'usage' => [], 'metadata' => ['model_id' => 5]],
+            'response' => ['content' => 'It is four.', 'metadata' => ['model_id' => 5, 'usage' => []]],
         ]);
         $usage = $this->createStub(VoiceLiveUsageService::class);
         $usage->method('isIncognito')->willReturn(true);
@@ -415,8 +413,7 @@ final class VoiceLiveGatewayTest extends TestCase
             'success' => true,
             'response' => [
                 'content' => 'It is four.',
-                'usage' => ['prompt_tokens' => 11, 'completion_tokens' => 7],
-                'metadata' => ['provider' => 'Anthropic', 'model' => 'Claude Sonnet', 'model_id' => 5],
+                'metadata' => ['provider' => 'Anthropic', 'model' => 'Claude Sonnet', 'model_id' => 5, 'usage' => ['prompt_tokens' => 11, 'completion_tokens' => 7]],
             ],
             'classification' => [
                 'topic' => 'general',
@@ -474,7 +471,6 @@ final class VoiceLiveGatewayTest extends TestCase
             'success' => true,
             'response' => [
                 'content' => '__IMAGE_GENERATED__',
-                'usage' => [],
                 'metadata' => ['model_id' => 8, 'file' => ['path' => '/api/v1/files/uploads/4/fox.png', 'type' => 'image']],
             ],
         ]);
@@ -515,7 +511,7 @@ final class VoiceLiveGatewayTest extends TestCase
         $processor = $this->createStub(MessageProcessor::class);
         $processor->method('process')->willReturn([
             'success' => true,
-            'response' => ['content' => 'It is four.', 'usage' => [], 'metadata' => ['model_id' => 5]],
+            'response' => ['content' => 'It is four.', 'metadata' => ['model_id' => 5, 'usage' => []]],
         ]);
         $usage = $this->createStub(VoiceLiveUsageService::class);
         $usage->method('isIncognito')->willReturn(true);
