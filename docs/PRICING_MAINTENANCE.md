@@ -734,7 +734,7 @@ You can run the same check locally: `docker compose exec -T backend php bin/cons
 
 ## Time-boxed / reminders
 
-- **Gemini 4 Carbon (2026-12-01), Gemini 3.6 / 3.8 Flash and Gemini 3.8 TTS (2027-01-01) — switch by themselves.** All are entries in `ScheduledPriceSteps` (see "Dated price steps"), including the two TTS rows billed per character (`gemini-3.8-flash-tts` BID 451, `gemini-3.8-flash-lite-tts` BID 452). After each date, fold the step into the catalog rows and delete the entry.
+- **Gemini 3.6 / 3.8 Flash and Gemini 3.8 TTS (2027-01-01) — switch by themselves.** All are entries in `ScheduledPriceSteps` (see "Dated price steps"), including the two TTS rows billed per character (`gemini-3.8-flash-tts` BID 451, `gemini-3.8-flash-lite-tts` BID 452). After the date, fold the step into the catalog rows, delete the entry and ship the migration that "Dated price steps" describes.
 - _(cancelled)_ — the Claude Sonnet 5 "revert to $3/$15 after 2026-08-31" reminder was **cancelled** on 2026-08-12 (Anthropic made the $2/$10 rate permanent; see the drift-log note below). Do not reintroduce it.
 
 ## Anthropic catalog generations (snapshot 2026-09-24; Sonnet 5.5 cache read verified 2026-10-08; Opus 5.6 and Sonnet 5.6 added 2026-12-22)
@@ -809,12 +809,11 @@ A provider sometimes publishes both sides of a price change in advance ("$2.00 t
 
 | Model | Until | Before in/out (cache) | From | After in/out (cache) |
 | ----- | ----- | --------------------- | ---- | -------------------- |
-| `gemini-4-carbon` | 2026-11-30 | 2.00 / 10 (0.10) | 2026-12-01 | 4.00 / 20 (0.20) |
 | `gemini-3.8-flash`, `gemini-3.6-flash` | 2026-12-31 | 0.75 / 3.75 (0.075) | 2027-01-01 | 1.50 / 7.50 (0.15) |
 | `gemini-3.8-flash-tts` (BID 451) | 2026-12-31 | $0.000015 per character | 2027-01-01 | $0.00003 per character |
 | `gemini-3.8-flash-lite-tts` (BID 452) | 2026-12-31 | $0.00001 per character | 2027-01-01 | $0.00002 per character |
 
-Read from Google's [pricing page](https://aistudio.google.com/docs/pricing) on 2026-11-30, the TTS rows on 2026-12-10. Gemini 4 Neon and Hydrogen have no dated price. The Gemini 4 Argon step was folded into its retired rows ($4 / $20, cache $0.20) on 2026-12-03.
+Read from Google's [pricing page](https://aistudio.google.com/docs/pricing) on 2026-11-30, the TTS rows on 2026-12-10. Gemini 4 Neon and Hydrogen have no dated price. The Gemini 4 Argon step was folded into its retired rows ($4 / $20, cache $0.20) on 2026-12-03, the Gemini 4 Carbon step into BIDs 433 / 434 at the same price on 2026-12-22 (#4038; read from Google's pricing page that day).
 
 - **Billing** switches at the date by the request's own time. `CostCalculationService` asks the registry for every request it bills from a stored price (per token, and per character for the TTS rows), so no deploy is needed, and a usage row billed off the stored price records the step's date as `scheduled_step` in its price snapshot. The chat-run budget check (`ChatRunRates`) estimates with the same price in force.
 - **`BMODELS`** follows on the next `app:seed` (every container start): `ModelCatalog::all()` hands out the price in force, so the seeder writes it like any other catalog price change, and a fresh install starts on it. Until that seed the admin list still shows the earlier price while billing already uses the later one.
@@ -822,7 +821,7 @@ Read from Google's [pricing page](https://aistudio.google.com/docs/pricing) on 2
 - **The step starts at 00:00 UTC.** Google does not publish the hour. UTC is the earliest reading, so a request is never billed below what Google charges for it.
 - **Two units.** Each entry names its `unit`: `per1M` for a per-token row, `perChar` for a TTS row billed by the characters it speaks. A stored price in any other unit is left alone. A per-character row repeats its price as `json.mode_prices.input_cost_per_character`; that value follows the step together with `priceIn` while it is the row's own.
 
-To add a step, add one entry and run `make -C backend test`: `ScheduledPriceStepsTest` fails when an entry's earlier price is not what the live catalog rows author. After the date has passed everywhere, move the later price into the catalog rows and delete the entry. The daily drift check compares the price in force, so it can report the per-token rows for a few days around the date while LiteLLM catches up. It never compares the TTS rows; they stay under "Pricing-mode mismatch".
+To add a step, add one entry and run `make -C backend test`: `ScheduledPriceStepsTest` fails when an entry's earlier price is not what the live catalog rows author. After the date has passed everywhere, move the later price into the catalog rows and delete the entry. The registry also corrects an earlier price that is still stored where the seeder does not write: a row an administrator edited in another field, and an open price-history interval. Without the entry both would be billed at the earlier price, so the same pull request ships a migration that moves them (template: `Version20261222160000`). The daily drift check compares the price in force, so it can report the per-token rows for a few days around the date while LiteLLM catches up. It never compares the TTS rows; they stay under "Pricing-mode mismatch".
 
 ### Google catalog refresh (2026-11-27)
 

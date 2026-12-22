@@ -310,33 +310,10 @@ class CostCalculationServiceTest extends TestCase
         $this->assertSame('0.285000', $result->totalCost);
     }
 
-    public function testGemini4IntroPriceBillsCacheAndOutput(): void
+    public function testGemini4CarbonBillsCacheAndThinkingOutput(): void
     {
-        $model = $this->createModelMock('Google', 2.0, 10.0, 'per1M', 'per1M', [
-            'cache_read_price_per_1M' => 0.10,
-        ], 'gemini-4-carbon');
-
-        // @phpstan-ignore-next-line
-        $this->modelRepository->method('find')->willReturn($model);
-        // @phpstan-ignore-next-line
-        $this->priceHistoryRepository->method('findPriceAtTimestamp')->willReturn(null);
-
-        // 1_000_000 prompt, 200_000 cached, 100_000 output (answer + thinking).
-        // Regular input: 800_000 * $2 / 1M = 1.60
-        // Cached input:  200_000 * $0.10 / 1M = 0.02
-        // Output:        100_000 * $10 / 1M = 1.00
-        $result = $this->service->calculateCost(1_000_000, 100_000, 200_000, 0, 1, self::utcTimestamp('2026-11-30 23:59:59'));
-
-        $this->assertSame('2.620000', $result->totalCost);
-        $this->assertSame('1.620000', $result->inputCost);
-        $this->assertSame('1.000000', $result->outputCost);
-        $this->assertSame('0.380000', $result->cacheSavings);
-    }
-
-    public function testGemini4CarbonIntroPriceBillsCacheAndThinkingOutput(): void
-    {
-        $model = $this->createModelMock('Google', 2.0, 10.0, 'per1M', 'per1M', [
-            'cache_read_price_per_1M' => 0.10,
+        $model = $this->createModelMock('Google', 4.0, 20.0, 'per1M', 'per1M', [
+            'cache_read_price_per_1M' => 0.20,
         ], 'gemini-4-carbon');
 
         // @phpstan-ignore-next-line
@@ -345,81 +322,81 @@ class CostCalculationServiceTest extends TestCase
         $this->priceHistoryRepository->method('findPriceAtTimestamp')->willReturn(null);
 
         // 500_000 prompt, 100_000 cached, 250_000 output (answer + deeper thinking).
-        // Regular input: 400_000 * $2 / 1M = 0.80
-        // Cached input:  100_000 * $0.10 / 1M = 0.01
-        // Output:        250_000 * $10 / 1M = 2.50
-        $result = $this->service->calculateCost(500_000, 250_000, 100_000, 0, 1, self::utcTimestamp('2026-11-30 23:59:59'));
+        // Regular input: 400_000 * $4 / 1M = 1.60
+        // Cached input:  100_000 * $0.20 / 1M = 0.02
+        // Output:        250_000 * $20 / 1M = 5.00
+        $result = $this->service->calculateCost(500_000, 250_000, 100_000, 0, 1);
 
-        $this->assertSame('3.310000', $result->totalCost);
-        $this->assertSame('0.810000', $result->inputCost);
-        $this->assertSame('2.500000', $result->outputCost);
-        $this->assertSame('0.190000', $result->cacheSavings);
+        $this->assertSame('6.620000', $result->totalCost);
+        $this->assertSame('1.620000', $result->inputCost);
+        $this->assertSame('5.000000', $result->outputCost);
+        $this->assertSame('0.380000', $result->cacheSavings);
     }
 
-    public function testGemini4IntroPriceEndsOnTheAnnouncedDateEvenWhileTheRowStillHoldsIt(): void
+    public function testAnIntroPriceEndsOnTheAnnouncedDateEvenWhileTheRowStillHoldsIt(): void
     {
-        $model = $this->createModelMock('Google', 2.0, 10.0, 'per1M', 'per1M', [
-            'cache_read_price_per_1M' => 0.10,
-        ], 'gemini-4-carbon');
+        $model = $this->createModelMock('Google', 0.75, 3.75, 'per1M', 'per1M', [
+            'cache_read_price_per_1M' => 0.075,
+        ], 'gemini-3.8-flash');
 
         // @phpstan-ignore-next-line
         $this->modelRepository->method('find')->willReturn($model);
         // @phpstan-ignore-next-line
         $this->priceHistoryRepository->method('findPriceAtTimestamp')->willReturn(null);
 
-        // Regular input: 800_000 * $4 / 1M = 3.20
-        // Cached input:  200_000 * $0.20 / 1M = 0.04
-        // Output:        100_000 * $20 / 1M = 2.00
-        $result = $this->service->calculateCost(1_000_000, 100_000, 200_000, 0, 1, self::utcTimestamp('2026-12-01 00:00:00'));
+        // Regular input: 800_000 * $1.50 / 1M = 1.20
+        // Cached input:  200_000 * $0.15 / 1M = 0.03
+        // Output:        100_000 * $7.50 / 1M = 0.75
+        $result = $this->service->calculateCost(1_000_000, 100_000, 200_000, 0, 1, self::utcTimestamp('2027-01-01 00:00:00'));
 
-        $this->assertSame('5.240000', $result->totalCost);
-        $this->assertSame('3.240000', $result->inputCost);
-        $this->assertSame('2.000000', $result->outputCost);
-        $this->assertSame('4.00000000', $result->priceSnapshot['price_in']);
-        $this->assertSame('20.00000000', $result->priceSnapshot['price_out']);
-        $this->assertSame('0.20000000', $result->priceSnapshot['cache_price_in']);
-        $this->assertSame('2026-12-01', $result->priceSnapshot['scheduled_step']);
+        $this->assertSame('1.980000', $result->totalCost);
+        $this->assertSame('1.230000', $result->inputCost);
+        $this->assertSame('0.750000', $result->outputCost);
+        $this->assertSame('1.50000000', $result->priceSnapshot['price_in']);
+        $this->assertSame('7.50000000', $result->priceSnapshot['price_out']);
+        $this->assertSame('0.15000000', $result->priceSnapshot['cache_price_in']);
+        $this->assertSame('2027-01-01', $result->priceSnapshot['scheduled_step']);
     }
 
-    public function testGemini4RowAlreadyOnTheRegularPriceStillBillsTheIntroPriceBeforeTheDate(): void
+    public function testARowAlreadyOnTheRegularPriceStillBillsTheIntroPriceBeforeTheDate(): void
     {
-        $model = $this->createModelMock('Google', 4.0, 20.0, 'per1M', 'per1M', [
-            'cache_read_price_per_1M' => 0.20,
-        ], 'gemini-4-carbon');
+        $model = $this->createModelMock('Google', 1.50, 7.50, 'per1M', 'per1M', [
+            'cache_read_price_per_1M' => 0.15,
+        ], 'gemini-3.8-flash');
 
         // @phpstan-ignore-next-line
         $this->modelRepository->method('find')->willReturn($model);
         // @phpstan-ignore-next-line
         $this->priceHistoryRepository->method('findPriceAtTimestamp')->willReturn(null);
 
-        $result = $this->service->calculateCost(1_000_000, 100_000, 200_000, 0, 1, self::utcTimestamp('2026-11-30 12:00:00'));
+        $result = $this->service->calculateCost(1_000_000, 100_000, 200_000, 0, 1, self::utcTimestamp('2026-12-31 12:00:00'));
 
-        $this->assertSame('2.620000', $result->totalCost);
-        $this->assertSame('2026-12-01', $result->priceSnapshot['scheduled_step']);
+        $this->assertSame('0.990000', $result->totalCost);
+        $this->assertSame('2027-01-01', $result->priceSnapshot['scheduled_step']);
     }
 
-    public function testGemini4RowOnTheRegularPriceAfterTheDateIsBilledAsStored(): void
+    public function testARowOnTheRegularPriceAfterTheDateIsBilledAsStored(): void
     {
-        $model = $this->createModelMock('Google', 4.0, 20.0, 'per1M', 'per1M', [
-            'cache_read_price_per_1M' => 0.20,
-        ], 'gemini-4-carbon');
+        $model = $this->createModelMock('Google', 1.50, 7.50, 'per1M', 'per1M', [
+            'cache_read_price_per_1M' => 0.15,
+        ], 'gemini-3.8-flash');
 
         // @phpstan-ignore-next-line
         $this->modelRepository->method('find')->willReturn($model);
         // @phpstan-ignore-next-line
         $this->priceHistoryRepository->method('findPriceAtTimestamp')->willReturn(null);
 
-        $result = $this->service->calculateCost(1_000_000, 100_000, 200_000, 0, 1, self::utcTimestamp('2026-12-05 12:00:00'));
+        $result = $this->service->calculateCost(1_000_000, 100_000, 200_000, 0, 1, self::utcTimestamp('2027-01-05 12:00:00'));
 
-        $this->assertSame('5.240000', $result->totalCost);
+        $this->assertSame('1.980000', $result->totalCost);
         $this->assertArrayNotHasKey('scheduled_step', $result->priceSnapshot);
     }
 
-    public function testOperatorPriceOnAGemini4RowIsNotMovedByTheScheduledStep(): void
+    public function testAnOperatorPriceIsNotMovedByTheScheduledStep(): void
     {
         $model = $this->createModelMock('Google', 3.0, 12.0, 'per1M', 'per1M', [
             'cache_read_price_per_1M' => 0.30,
-        ], 'gemini-4-carbon');
+        ], 'gemini-3.8-flash');
 
         // @phpstan-ignore-next-line
         $this->modelRepository->method('find')->willReturn($model);
@@ -427,7 +404,7 @@ class CostCalculationServiceTest extends TestCase
         $this->priceHistoryRepository->method('findPriceAtTimestamp')->willReturn(null);
 
         // 1_000_000 * $3 / 1M + 100_000 * $12 / 1M = 3.00 + 1.20
-        $result = $this->service->calculateCost(1_000_000, 100_000, 0, 0, 1, self::utcTimestamp('2026-12-05 12:00:00'));
+        $result = $this->service->calculateCost(1_000_000, 100_000, 0, 0, 1, self::utcTimestamp('2027-01-05 12:00:00'));
 
         $this->assertSame('4.200000', $result->totalCost);
         $this->assertArrayNotHasKey('scheduled_step', $result->priceSnapshot);

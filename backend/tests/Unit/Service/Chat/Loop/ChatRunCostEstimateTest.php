@@ -119,25 +119,25 @@ final class ChatRunCostEstimateTest extends TestCase
 
     public function testTheRatesFollowADatedPriceStepLikeBilling(): void
     {
-        // The row still holds Gemini 4 Carbon's intro price ($2 / $10), as it
-        // does until the first seed after 2026-12-01.
-        $carbon = (new Model())->setService('Google')->setProviderId('gemini-4-carbon')
-            ->setPriceIn(2.0)->setInUnit('per1M')->setPriceOut(10.0)->setOutUnit('per1M');
+        // The row still holds Gemini 3.8 Flash's intro price ($0.75 / $3.75),
+        // as it does until the first seed after 2027-01-01.
+        $flash = (new Model())->setService('Google')->setProviderId('gemini-3.8-flash')
+            ->setPriceIn(0.75)->setInUnit('per1M')->setPriceOut(3.75)->setOutUnit('per1M');
 
         try {
-            Clock::set(new MockClock(new \DateTimeImmutable('2026-11-30 23:59:59', new \DateTimeZone('UTC'))));
-            $before = ChatRunRates::of($carbon, 0.0);
-            Clock::set(new MockClock(new \DateTimeImmutable('2026-12-01 00:00:00', new \DateTimeZone('UTC'))));
-            $after = ChatRunRates::of($carbon, 0.0);
+            Clock::set(new MockClock(new \DateTimeImmutable('2026-12-31 23:59:59', new \DateTimeZone('UTC'))));
+            $before = ChatRunRates::of($flash, 0.0);
+            Clock::set(new MockClock(new \DateTimeImmutable('2027-01-01 00:00:00', new \DateTimeZone('UTC'))));
+            $after = ChatRunRates::of($flash, 0.0);
         } finally {
             Clock::set(new NativeClock());
         }
 
         self::assertNotNull($before);
         self::assertNotNull($after);
-        // 4,096 answer tokens at $10 and at $20 per 1M.
-        self::assertSame(40_960, $before->answerMicro);
-        self::assertSame(81_920, $after->answerMicro);
+        // 4,096 answer tokens at $3.75 and at $7.50 per 1M.
+        self::assertSame(15_360, $before->answerMicro);
+        self::assertSame(30_720, $after->answerMicro);
         self::assertEqualsWithDelta(2 * $before->inMicroPerChar, $after->inMicroPerChar, 1e-9);
     }
 

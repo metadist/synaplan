@@ -35,7 +35,9 @@ namespace App\Model;
  * for it.
  *
  * Once a step is in force everywhere, fold it into the catalog row (make the
- * later price the row's price) and delete the entry.
+ * later price the row's price), delete the entry, and ship a migration that
+ * moves the earlier price where it is still stored: see "Dated price steps" in
+ * docs/PRICING_MAINTENANCE.md.
  */
 final class ScheduledPriceSteps
 {
@@ -72,14 +74,6 @@ final class ScheduledPriceSteps
      * }>
      */
     private const STEPS = [
-        'google:gemini-4-carbon' => [
-            'effectiveFrom' => '2026-12-01',
-            'unit' => 'per1M',
-            'before' => ['priceIn' => 2.0, 'priceOut' => 10.0, 'cacheRead' => 0.10],
-            'after' => ['priceIn' => 4.0, 'priceOut' => 20.0, 'cacheRead' => 0.20],
-            'source' => self::GOOGLE_PRICING_URL,
-            'verifiedOn' => '2026-11-30',
-        ],
         'google:gemini-3.8-flash' => [
             'effectiveFrom' => '2027-01-01',
             'unit' => 'per1M',
