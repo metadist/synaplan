@@ -4,17 +4,17 @@
 
 **Own the flow.**
 
-Build agents on your own documents and put them wherever work happens: the web, WhatsApp, email, Outlook, and the files you keep in OpenCloud, Nextcloud, and ownCloud.online. Mix local models with the best cloud AI, see what every answer costs, and decide what the AI is allowed to do – open source, on your server or ours.
+Ask your own documents, and get the answer wherever work happens: the web, WhatsApp, Telegram, email, Outlook, and your files in OpenCloud, Nextcloud, and ownCloud.online. Local models and cloud AI side by side, the cost on every answer, and a person approves before a mail or a ticket goes out. Open source, on your server or ours.
 
 <p align="center">
-  <img src="docs/images/synaplan-product.gif" alt="Synaplan in about 30 seconds: a chat answer and its cost, ready-made agents, models with a cost on each one, then the tools it connects, from WhatsApp, email and Outlook to Nextcloud, Dropbox and more" width="100%">
+  <img src="docs/images/synaplan-product.gif" alt="Synaplan in 24 seconds: a question about an uploaded contract, the answer with the file and the clause it came from, its model, tokens and cost, then ready-made agents, a model for each job, and the apps it connects" width="100%">
 </p>
 
-<p align="center"><sub>A chat answer and its cost, agents, the model for each job, then the tools it connects: WhatsApp, email, Outlook, Nextcloud, Dropbox, and more.</sub></p>
+<p align="center"><sub>A question about a contract, the answer with its clause and its cost, ready-made agents, the model for each job, then the apps it connects.</sub></p>
 
 <p align="center"><a href="https://www.youtube.com/watch?v=WjO9mE43uec">▶ Watch the full demo on YouTube</a></p>
 
-[**Run it**](#quickstart) &nbsp;·&nbsp; [**Try it hosted**](https://web.synaplan.com/) &nbsp;·&nbsp; [**Docs**](https://docs.synaplan.com/) &nbsp;·&nbsp; [**Discord**](https://discord.com/invite/kQB3eDjWfF)
+[**Run it**](#quickstart) &nbsp;·&nbsp; [**Try the chat, no account**](https://www.synaplan.com/try-chat) &nbsp;·&nbsp; [**Docs**](https://docs.synaplan.com/) &nbsp;·&nbsp; [**Discord**](https://discord.com/invite/kQB3eDjWfF)
 
 [![Latest release](https://img.shields.io/github/v/release/metadist/synaplan)](https://github.com/metadist/synaplan/releases)
 [![GitHub stars](https://img.shields.io/github/stars/metadist/synaplan?style=flat&logo=github)](https://github.com/metadist/synaplan/stargazers)
@@ -22,7 +22,7 @@ Build agents on your own documents and put them wherever work happens: the web, 
 [![metadist/synaplan MCP server](https://glama.ai/mcp/servers/metadist/synaplan/badges/score.svg)](https://glama.ai/mcp/servers/metadist/synaplan)
 [![Synaplan MCP connector](https://glama.ai/mcp/connectors/io.github.metadist/synaplan/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.metadist/synaplan)
 
-<sub>Self-hosting is free. The hosted version opens with a paid plan or an invitation code – ask us at <a href="mailto:team@synaplan.com">team@synaplan.com</a>.</sub>
+<sub>Self-hosting is free, and the <a href="https://www.synaplan.com/try-chat">chat on our site</a> needs no account. The <a href="https://web.synaplan.com/">hosted workspace</a> opens with a paid plan or an invitation code – ask us at <a href="mailto:team@synaplan.com">team@synaplan.com</a>.</sub>
 
 </div>
 
@@ -30,9 +30,31 @@ Build agents on your own documents and put them wherever work happens: the web, 
 
 ## Own the flow
 
-The same assistant answers on your website, in WhatsApp, by email, in Outlook, and on the files in OpenCloud, Nextcloud, and ownCloud.online. Sensitive work can stay on Ollama. Everything else can go to OpenAI, Anthropic, Google, Mistral or a sovereign EU provider. Every answer shows its model and its price. A planner spends the expensive model only where it matters, and a mail or a ticket goes out only after a person approves it.
+The same assistant answers on your website, in WhatsApp and Telegram, by email, in Outlook, and on the files in OpenCloud, Nextcloud, and ownCloud.online. Sensitive work can stay on Ollama. Everything else can go to OpenAI, Anthropic, Google, Mistral or a sovereign EU provider. Every answer shows its model and its price. A planner spends the expensive model only where it matters, and a mail or a ticket goes out only after a person approves it.
 
 It runs in production at a yoga studio ([Megaherz Yoga](https://megaherz-yoga.com)), a care service (SANI Pflegedienst), a public-sector cloud (National Secure Cloud) and an ecommerce solution for custom-made kitchen panels.
+
+## What people do with it
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <a href="docs/images/readme/chat.webp"><img src="docs/images/readme/chat.webp" alt="A chat answer about an uploaded contract, with a panel that shows the model, the tokens and the cost" width="100%"></a><br>
+      <b>Ask the contract, the handbook, the price list.</b><br>
+      The answer names the file and the passage it came from. One click shows the model, the tokens, the cost, and what was sent.
+    </td>
+    <td width="33%" valign="top">
+      <a href="docs/images/readme/agents.webp"><img src="docs/images/readme/agents.webp" alt="The gallery of ready-made agents: a morning briefing, a contract summary, answers from your own documents, a handbook and an IT helpdesk" width="100%"></a><br>
+      <b>Start from a ready-made agent.</b><br>
+      A morning briefing from your mailbox, a contract summary, a helpdesk that answers from your articles. Each one says what it creates and what it needs.
+    </td>
+    <td width="33%" valign="top">
+      <a href="docs/images/readme/apps.webp"><img src="docs/images/readme/apps.webp" alt="The Apps page: chat widgets, email, Outlook, cloud folders, Nextcloud and ownCloud" width="100%"></a><br>
+      <b>Answer where the question arrives.</b><br>
+      A widget on your site, WhatsApp, Telegram, a mailbox, Outlook. The files stay in Nextcloud, OpenCloud, or Dropbox.
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -49,6 +71,8 @@ make up
 Open **<http://localhost:5173>**, log in as `admin@synaplan.com` / `admin123` and say hello. Your first message starts the **Synaplan Demo – no API key needed** (40 messages a day for 14 days, [how it works](https://docs.synaplan.com/demo)). When you're ready, add [your own key](https://docs.synaplan.com/own-ai-keys) (free: [Groq](https://console.groq.com)) or run [local models with Ollama](https://docs.synaplan.com/modules/local-ai).
 
 The first start downloads everything and takes 5–15 minutes. After that, Synaplan starts in seconds.
+
+**It runs?** A [⭐ on GitHub](https://github.com/metadist/synaplan/stargazers) is how the next team finds Synaplan, and [Show and tell](https://github.com/metadist/synaplan/discussions/categories/show-and-tell) is where we read what you built.
 
 > [!IMPORTANT]
 > These logins are for trying Synaplan on your own machine. On a server, use the [installer](#install-it-your-way) – it creates its own admin password.
@@ -120,7 +144,7 @@ Synaplan writes live subtitles for [Jitsi](docs/OPENDESK_MEETING_NOTES.md) and [
 
 An agent, a chat, or a saved task can ask for a short program: a chart, a cleaned spreadsheet, a change to files the person already picked. PHP hands that run to the [compute sidecar](docs/COMPUTE.md). The sidecar is the process that starts one container and removes it when the run ends.
 
-The model picks a runtime by key, `python` or `node`. Each key is a pinned image. The request is that key, a program from the image's allow-list (`python`, `node`, or `sh`), and an argument list. A script is a file inside the sandbox. The container then runs with a read-only root filesystem, no network on a default install, every Linux capability dropped, and a non-root user. It sees copies of the chosen files, writes results to an output directory, and can keep one folder per person between runs (**Files → Workspace**). Time, memory, and the process limit apply while the container runs. Output size is checked after it stops. Result files come back on the chat card when the run succeeded.
+The container has a read-only root filesystem, no network on a default install, no Linux capabilities, and a non-root user. It works on copies of the chosen files, and result files come back on the chat card. Runtimes, limits, and the workspace folder are in [COMPUTE.md](docs/COMPUTE.md).
 
 An agent uses this when its tools include `code_run`.
 
@@ -164,4 +188,12 @@ Changing the code? Start with [adding an AI provider](docs/PROVIDERS.md) or [fol
   <a href="https://osb-alliance.de/" target="_blank" rel="noopener noreferrer"><img src="docs/images/osba-member.png" alt="OSBA member" width="180" height="90"></a>
 </p>
 
-<p align="center"><b>If Synaplan helps you Own the flow, a ⭐ helps the next team find it.</b></p>
+## Tell us how it went
+
+Synaplan is found through the people who use it. Each of these takes a minute:
+
+- **Star the repo.** [⭐ metadist/synaplan](https://github.com/metadist/synaplan/stargazers) is how the next team finds it.
+- **Show your setup.** Post it in [Show and tell](https://github.com/metadist/synaplan/discussions/categories/show-and-tell): what you connected, which models, what it answers.
+- **Rate the app.** On the [App Store](https://apps.apple.com/app/id6784278288?ct=github-readme) or [Google Play](https://play.google.com/store/apps/details?id=com.synaplan.app&referrer=utm_source%3Dgithub-readme).
+- **Something missing or broken?** An [idea](https://github.com/metadist/synaplan/discussions/categories/ideas) or an [issue](https://github.com/metadist/synaplan/issues) helps us more than a silent uninstall.
+- **Follow the releases.** **Watch → Custom → Releases** at the top of this page, or join [Discord](https://discord.com/invite/kQB3eDjWfF).
