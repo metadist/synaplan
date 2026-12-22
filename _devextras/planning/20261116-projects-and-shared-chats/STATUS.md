@@ -5290,6 +5290,18 @@ The flag migration that turns projects and mails as files on is #3778.
     without a reload), reload, the day turning with the page open,
     nothing open, another account (404), signed out (401), board off
     (404).
+  - **Walked further the same day.** Safari 27.3 on the Mac (rewritten
+    without a reload; the day turning with the page open asks once). An
+    English status of two days ago opened by a Spanish, a French and a
+    Turkish account: each is written anew in that language, Spanish at
+    phone width. A project with open tasks and no status gets one. A
+    500 or no connection on asking keeps the status and shows no error.
+    With the worker stopped the page keeps the old status and reads
+    once more; when the worker is back the waiting message writes the
+    status and the open page shows it.
+  - **Seen in passing, not part of this change.** On a Tuesday the
+    typed line reads "Dentist next Tuesday" as the Tuesday two weeks
+    on (5 of 5); "on Tuesday" and "nächsten Dienstag" are right.
   - **Known edges.** When the model's answer is unusable the old
     status stays, and the next opening after five minutes asks again.
     A status written in the five minutes before midnight is not
