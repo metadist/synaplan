@@ -63,6 +63,18 @@ describe('stream update handler', () => {
     expect(turn.history.reconcileMessage).toHaveBeenCalledWith('assistant-1', 501)
   })
 
+  it('offers Continue after every cut-off and drops it once the answer is complete', () => {
+    const message = assistantMessage({ backendMessageId: 501, truncated: true })
+    const continued = (truncated?: boolean) => {
+      createContinueStreamHandler(fakeContinueTurn(message))({ status: 'complete', truncated })
+      return message.truncated
+    }
+
+    expect(continued(true)).toBe(true)
+    expect(continued(true)).toBe(true)
+    expect(continued()).toBe(false)
+  })
+
   it('keeps a failed continuation cut off and says so', () => {
     const message = assistantMessage({ truncated: false })
     const turn = fakeContinueTurn(message)

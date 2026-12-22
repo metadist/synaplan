@@ -458,7 +458,7 @@
             </p>
             <button
               type="button"
-              class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-xl transition-colors bg-[var(--color-accent)] text-white hover:opacity-90 dark:bg-[var(--color-accent)] dark:text-white dark:hover:opacity-90"
+              class="btn-primary inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium"
               data-testid="btn-continue-response"
               @click="emit('continue')"
             >

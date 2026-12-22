@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Stream;
 
+use App\Service\Chat\Loop\ChatLoopTurn;
 use App\Service\Chat\ProviderTranscriptCapture;
 use App\Service\Chat\Run\ChatRun;
 use App\Service\Chat\Run\ChatRunRecorder;
@@ -59,6 +60,11 @@ final readonly class StreamCompletion
         $metadata = $result['response']['metadata'] ?? [];
         // The answer is complete here; naming a new chat below is no wait for it.
         $waitedMs = $state->perfTimer->elapsedMs();
+        // Before the slower steps below: another open tab reloads as soon as
+        // the text is saved. A row a run answers in is not the stream's to mark.
+        if (!isset($metadata[ChatLoopTurn::REPLY_ID]) && AnswerCutOff::record($reply->outgoing, $relay->finishReason)) {
+            $this->entityManager->flush();
+        }
 
         $this->finisher->afterReply($turn, $state->chat, $metadata, $reply->text);
         $chatTitle = $this->finisher->titleChat($turn, $state->chat);
@@ -79,7 +85,7 @@ final readonly class StreamCompletion
         if (null !== $thinkingSeconds) {
             $event->set('thinking_seconds', $thinkingSeconds);
         }
-        if ('length' === $relay->finishReason) {
+        if (AnswerCutOff::endedAtLimit($relay->finishReason)) {
             $event->set('truncated', true);
         }
         $this->addHandlerContext($event, $metadata, $reply);

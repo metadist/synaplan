@@ -2,8 +2,8 @@ import { isVoiceReplyFailedReason, type VoiceReplyFailedReason } from '@/utils/v
 
 /**
  * The short sentences a message shows under itself: a spoken answer that
- * could not be made, a reading that stopped, and a project that had no room
- * for the file of this message.
+ * could not be made, a reading that stopped, a project that had no room for
+ * the file of this message, and an answer the output limit cut off.
  */
 export interface MessageNotes {
   /**
@@ -21,12 +21,15 @@ export interface MessageNotes {
    * attachment of the chat. The server marks one message per chat.
    */
   projectFull?: boolean
+  /** The answer stopped at the output limit of the model and can be continued. */
+  truncated?: boolean
 }
 
 /** The notes as a stored row carries them. */
 export interface ApiMessageNotes {
   voiceReplyFailed?: string | null
   projectFull?: boolean | null
+  truncated?: boolean | null
 }
 
 /** The notes of a persisted row. A failed voice reply belongs to the answer only. */
@@ -35,10 +38,15 @@ export function noteFields(role: string, row: ApiMessageNotes): MessageNotes {
   return {
     voiceReplyFailed: failed ? (row.voiceReplyFailed as VoiceReplyFailedReason) : undefined,
     projectFull: row.projectFull === true ? true : undefined,
+    truncated: role === 'assistant' && row.truncated === true ? true : undefined,
   }
 }
 
-/** Carry the notes of the persisted message onto the local one; a note the stream set stays. */
+/**
+ * Carry the notes of the persisted message onto the local one; a note the
+ * stream set stays. `truncated` stays with the stream: the row may have been
+ * read before a continuation that has finished since.
+ */
 export function adoptNotes(local: MessageNotes, persisted: MessageNotes): void {
   if (persisted.voiceReplyFailed) local.voiceReplyFailed = persisted.voiceReplyFailed
   if (persisted.projectFull) local.projectFull = true

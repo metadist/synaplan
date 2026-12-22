@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Repository\MessageRepository;
 use App\Repository\SearchResultRepository;
 use App\Service\Auth\ProviderDiagnosticsAccess;
+use App\Service\Chat\Stream\AnswerCutOff;
 use App\Service\Chat\Stream\StreamMessageMeta;
 use App\Service\Chat\StuckChatReaper;
 use App\Service\File\DataUrlFixer;
@@ -75,7 +76,7 @@ final readonly class MessageApiFormatter
         ));
 
         return array_map(
-            static fn (array $row): array => ['projectFull' => false] + $row,
+            static fn (array $row): array => ['projectFull' => false, 'truncated' => false] + $row,
             $this->formatMany($finished),
         );
     }
@@ -381,13 +382,14 @@ final readonly class MessageApiFormatter
     /**
      * The sentences a message shows under itself.
      *
-     * @return array{voiceReplyFailed: ?string, projectFull: bool}
+     * @return array{voiceReplyFailed: ?string, projectFull: bool, truncated: bool}
      */
     private function notes(Message $m): array
     {
         return [
             'voiceReplyFailed' => $this->voiceReplyFailedReason($m),
             'projectFull' => ProjectChatFullNotice::saidOn($m),
+            'truncated' => AnswerCutOff::saidOn($m),
         ];
     }
 

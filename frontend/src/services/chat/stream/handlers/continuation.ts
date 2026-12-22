@@ -26,9 +26,7 @@ const complete: StreamStatusHandler<ContinueTurn> = (payload, turn) => {
   const message = turn.message
   turn.smoother.flush()
   turn.renderContent(turn.text.content)
-  if (payload.truncated) {
-    message.truncated = true
-  }
+  message.truncated = payload.truncated === true
   applyDocsToMessage(message, payload.docs)
   message.isStreaming = false
   turn.history.finishStreamingMessage(message.id)

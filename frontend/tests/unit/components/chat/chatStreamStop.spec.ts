@@ -143,6 +143,7 @@ describe('stopStreamingTurn', () => {
     expect(api.httpClient).not.toHaveBeenCalled()
     expect(message.isStreaming).toBe(false)
     expect(message.truncated).toBe(true)
+    expect(ctx.chats.clearLocalTurnFinished).toHaveBeenCalledWith(42)
     expect(ctx.history.messages).toContain(message)
     expect(ctx.chats.bumpChatActivity).not.toHaveBeenCalled()
     expect(session.continuesMessageId).toBeUndefined()

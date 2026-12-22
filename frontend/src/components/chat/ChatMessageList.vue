@@ -72,7 +72,7 @@
         :status="message.status"
         :error-type="message.errorType"
         :error-data="message.errorData"
-        :truncated="message.truncated && !busy"
+        :truncated="canContinue(message)"
         :task-plan="message.taskPlan"
         :schedule-source="userTextBefore(historyStore.messages, message.id)"
         :media-job="message.mediaJob"
@@ -171,7 +171,7 @@ import type { TimelineState, TimelineStep } from '@/utils/processingTimeline'
  * approvals and "Keep going". The page that shows the list handles what the
  * messages ask for.
  */
-defineProps<{
+const props = defineProps<{
   groups: MessageGroup[]
   /** The rows a phone shows during a live call; null when no call runs. */
   liveRows: ReadonlySet<string> | null
@@ -222,4 +222,18 @@ const historyStore = useHistoryStore()
 const mediaJobsStore = useMediaJobsStore()
 const usageTaximeterStore = useUsageTaximeterStore()
 const { answerParts, stepsOnly, owns: runOwns } = useChatRunView()
+
+/**
+ * Only the last answer can be continued: the model picks up the end of the
+ * conversation, so an older answer would get text that belongs elsewhere.
+ * A guest has no continuation.
+ */
+function canContinue(message: Message): boolean {
+  return (
+    message.truncated === true &&
+    !props.busy &&
+    !props.isGuestMode &&
+    historyStore.messages.at(-1)?.id === message.id
+  )
+}
 </script>

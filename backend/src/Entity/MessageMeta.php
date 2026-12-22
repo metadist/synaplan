@@ -17,6 +17,9 @@ class MessageMeta
     /** Set once per chat, on the message whose file found the chat's project full. */
     public const KEY_PROJECT_FULL = 'project_full';
 
+    /** Set on an answer that stopped at the model's output limit, until a continuation finishes it. */
+    public const KEY_TRUNCATED = 'truncated';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]

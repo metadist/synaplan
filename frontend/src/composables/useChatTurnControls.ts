@@ -107,6 +107,8 @@ function continueResponse(ctx: Ctx, message: Message): void {
 
   message.truncated = false
   message.isStreaming = true
+  // The realtime event of this turn must not reload the chat it is shown in.
+  ctx.chats.markLocalTurnFinished(chatId)
 
   const smoother = createSmoothStream({
     onRender: (text) => ctx.render(text, message.id),
@@ -126,6 +128,7 @@ function continueResponse(ctx: Ctx, message: Message): void {
   // to tell the backend, which would otherwise keep writing and billing.
   const onUpdate: typeof paint = (data) => {
     paint(data)
+    if (data.status === 'error') ctx.chats.clearLocalTurnFinished(chatId)
     if (
       (data.status === 'complete' || data.status === 'error') &&
       ctx.session.trackId === trackId

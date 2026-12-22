@@ -177,6 +177,29 @@ describe('continueResponse', () => {
     expect(session.continuesMessageId).toBeUndefined()
   })
 
+  it('counts as the own turn of this tab, so its realtime event does not reload the chat', () => {
+    const chats = useChatsStore()
+    chats.activeChatId = 3
+    useAuthStore().user = { id: 9 } as never
+    const loadMessages = vi.spyOn(useHistoryStore(), 'loadMessages').mockResolvedValue(undefined)
+    vi.spyOn(chats, 'loadChats').mockResolvedValue(undefined)
+    const message = { id: 'm', role: 'assistant', backendMessageId: 44, parts: [] }
+    const start = () => {
+      setup().continueResponse(message as unknown as Message)
+      return (streamMessage.mock.lastCall as unknown[])[0] as {
+        onUpdate: (data: { status?: string }) => void
+      }
+    }
+
+    start().onUpdate({ status: 'complete' })
+    void chats.noteExternalActivity(3)
+    expect(loadMessages).not.toHaveBeenCalled()
+
+    start().onUpdate({ status: 'error' })
+    void chats.noteExternalActivity(3)
+    return vi.waitFor(() => expect(loadMessages).toHaveBeenCalledWith(3, 0, 50, true))
+  })
+
   it('does nothing in a chat the person may only read', () => {
     canRewrite = false
     useChatsStore().activeChatId = 3
