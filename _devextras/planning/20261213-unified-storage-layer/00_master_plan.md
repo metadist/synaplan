@@ -1,11 +1,14 @@
 # Unified storage layer: keep, link and move files in one way
 
 **Status:** 2026-12-13, revised 2026-12-22 for cloud files
-([`04_cloud_file_reads.md`](./04_cloud_file_reads.md)). Plan only. §0 is
+([`04_cloud_file_reads.md`](./04_cloud_file_reads.md)) and for
+connecting and browsing a person's storage
+([`05_connect_and_browse.md`](./05_connect_and_browse.md)). Plan only. §0 is
 open. Nothing is built.
 **Owner:** product owner.
-**Roadmap:** row 57. Steps `SL0`–`SL19` (SL16 in eight parts,
-`SL16.1`–`SL16.8`), journeys `J-SL-1`–`J-SL-10`, gates `SG1`–`SG19`.
+**Roadmap:** row 57. Steps `SL0`–`SL20` (SL16 in eight parts,
+`SL16.1`–`SL16.8`; SL20 in six, `SL20.1`–`SL20.6`), journeys
+`J-SL-1`–`J-SL-16`, gates `SG1`–`SG25`.
 **Binding:** root [`AGENTS.md`](../../../AGENTS.md) ("Configured from the
 environment", "Do not silence a red check", "Ask first"),
 [`docs/UX_CONTRACT.md`](../../../docs/UX_CONTRACT.md), and row 9
@@ -15,7 +18,8 @@ scope, files that remember their cloud, contract v1) bind every step that
 reads from a linked cloud.
 **Code map taken on:** `main` @ `9df0c351b` (2026-12-13) and
 `metadist/synaplan-charts` @ `c195f09eb` (2026-12-10); the cloud file
-reads on `main` @ `6c67d0cc3` (2026-12-22).
+reads on `main` @ `6c67d0cc3` (2026-12-22); connections, the Library
+and Preferences on `main` @ `5a439778f` (2026-12-22).
 
 ## Goal
 
@@ -49,7 +53,16 @@ connected Nextcloud or OpenCloud can stay there without a second copy:
    And Synaplan has to notice when the file changes or is deleted in the
    cloud.
 
-**The concept in four sentences.** Every byte Synaplan keeps goes
+Asked on 2026-12-22 by the owner, the same day:
+
+7. Each person can connect their own storage on a page of its own,
+   reachable from the preferences and from the Library's folders:
+   "Connect your storage".
+8. Synaplan lists the files of the cloud and adds chosen ones straight
+   into a knowledge folder. The UX is tricky and needs detailed
+   descriptions and well designed flows.
+
+**The concept in five sentences.** Every byte Synaplan keeps goes
 through one file store and lives in a storage location the administrator
 declares: a local directory, an S3-compatible bucket or, later, a WebDAV
 folder. A file keeps its key and its id for life, so moving it to another
@@ -60,20 +73,27 @@ switches the file to its new text and vectors in one step, so answers
 never have a gap and a failed read changes nothing. Such a file can be
 kept as a link only: its text and vectors stay in Synaplan, the temporary
 copy is deleted a day after its last use, and Synaplan follows the file
-in its cloud.
+in its cloud. A person connects their own storage on one page, browses
+it in one dialog from the Library, and what they choose there is read by
+that same process.
 
 ## Start here
 
 1. [`01_findings.md`](./01_findings.md) — where the bytes are, how a file
    is referenced, every way in and out, who touches the directory, how
-   a cloud file is read again, the findings F1–F25.
+   a cloud file is read again, how a storage is connected, the findings
+   F1–F33.
 2. [`02_design.md`](./02_design.md) — words, interfaces, schema, writing,
    reading, moves, linked files, capabilities, configuration, security.
 3. [`04_cloud_file_reads.md`](./04_cloud_file_reads.md) — how a cloud
    file is read and read again: one process, the switch, temporary
    copies, following the source, what people and administrators see.
-4. [`03_steps.md`](./03_steps.md) — one card per step.
-5. [`STATUS.md`](./STATUS.md) — the step log and the commands behind every
+4. [`05_connect_and_browse.md`](./05_connect_and_browse.md) — how a
+   person connects a storage, browses it and adds files: the storage
+   page, the storage browser, the check before a large add, keeping a
+   folder up to date. Every screen is drawn there.
+5. [`03_steps.md`](./03_steps.md) — one card per step.
+6. [`STATUS.md`](./STATUS.md) — the step log and the commands behind every
    number.
 
 ## Rules for implementation
@@ -100,14 +120,22 @@ in its cloud.
 - **A temporary copy has an end.** It is deleted after its keep time and
   at once when the source says the file is gone. It is in no backup, no
   quota and no URL (SG15).
-- **Listing never calls a source.** The Library, search and pickers are
-  built from the database.
+- **Listing never calls a source.** The Library, search and the pickers
+  of Synaplan's own files are built from the database. The one
+  exception is the storage browser, which asks the cloud for the one
+  folder a person is looking at (`05` §6).
+- **Nothing is read that was not chosen.** A storage is listed only
+  while its owner browses it and only with their read permission. What
+  is not added is forgotten (SG20).
+- **One dialog for every cloud.** A new kind of storage is a browser
+  and a reader with capabilities, never a second dialog (U12).
 - **No half-working link.** A file is linked only when its source can be
   read again by id.
 - **Environment first.** Every store and setting can be set from the
   environment; secrets come only from there and never reach `BCONFIG`, a
   log, a fixture or an answer.
-- **Ask first** for the schema (SL10, SL13, SL16.2, SL16.3, SL16.6), the
+- **Ask first** for the schema (SL10, SL13, SL16.2, SL16.3, SL16.6,
+  SL20.3), the
   S3 client (SL12), the MinIO job in CI (SL12), the scheduler line
   (SL16.3) and the rule in `AGENTS.md` (SL9).
 - **Row 9 has the right of way** on the cloud apps' protocols. A change
@@ -159,6 +187,21 @@ the "Ask first" classes of `AGENTS.md`.
 | 36 | **Order of the cloud file steps** | F19's fix first, as its own pull request. Then SL16.1–SL16.5 now: they need no step of phases 1 and 2 and make today's stored cloud files better. SL16.6 and SL16.7 (no second copy) after the readers of bytes are behind the file store and row 9 answered #18 | ☐ |
 | 37 | **A file kept as text only.** `retain_source=0` from a source that cannot be read again drops the bytes, as today (F5) | It gets its own placement, `BSTORE = 'none'`, and one honest sentence instead of "File not found on disk" | ☐ |
 | 38 | **Existing stored cloud files** | Become links by a command with a dry run, per instance, after #25 is `link`: bytes are dropped only when the stored version is the source's current version; a file that differs is read first | ☐ |
+| 39 | **Where a person connects a storage** | One page, Preferences → Storage (`/settings/storage`). The Library's button and the Apps pages lead to it; the Apps pages show the same connections with the same row (`05` §5). Alternative: keep it under Apps only and link there from the Library | ☐ |
+| 40 | **The words.** "Connect your storage" and "Add from your storage" in the Library, "Storage" as the section in Preferences. The Library's card "Storage quota" keeps meaning the space in Synaplan, and the two never share a sentence (`05` §2) | Yes. Alternative: "cloud" in place of "storage" in people's copy, which leaves "storage" to the quota | ☐ |
+| 41 | **Reading is asked for.** A connection gets a read permission of its own ("read the files you choose"). A connection that exists is asked once, on the storage page or at the first "Add from your storage", and is never widened silently (F28) | Yes | ☐ |
+| 42 | **Which storages, in which order** | WebDAV first (Nextcloud, OpenCloud, ownCloud, any WebDAV server), then Dropbox. OneDrive, SharePoint and Google Drive come with row 40's phase A (KC2, KC6a) on the same browser. A linked cloud app is listed on the page and browsed later, through a pickup | ☐ |
+| 43 | **Dropbox may read.** The sign-in also asks for `files.metadata.read` and `files.content.read`; the operator enables both in the Dropbox app, each person signs in again, and the Apps page's sentence "Synaplan does not browse your other files" changes to what is true (`05` §10) | Yes, with SL20.6 | ☐ |
+| 44 | **A file from a connection names it.** New source values `webdav` and `dropbox`; the connection in `BSOURCEINSTANCE`; the id or path and the version as cloud files keep them today. No new column on `BFILES` | Yes | ☐ |
+| 45 | **Schema for adds:** the table `BSTORAGE_ADDS` and `BSTORAGE_READS.BADDID` (`05` §13) | Raw, idempotent SQL; no backfill | ☐ Ask |
+| 46 | **Keep up to date on a connection** is row 9's Keep-searchable watch with a connection in place of a linked app (CF6.1), on `BCLOUDWATCHES.BCONNECTIONID` and within the 20 watches a person has. It is built here, on the comparison of SL16.5, once | Yes. Row 9's STATUS gets the dated line | ☐ row 9 |
+| 47 | **Limits of an add** | 2,000 files in one add and in one kept folder, 10 levels of subfolders, a check first for any folder or more than 50 files, 120 listings per person and minute. Each is a `CONFIG_STORAGE_*` setting (`05` §11) | ☐ |
+| 48 | **No mirror of the folder tree.** One add goes into one Synaplan folder; a file's name carries its path inside the chosen folder | Yes. Alternative: one Synaplan folder per cloud subfolder | ☐ |
+| 49 | **The default of "Keep up to date"** | On when a folder is chosen, off when only files are. Always said with its interval ("checked every hour") | ☐ |
+| 50 | **The switch** `STORAGE.BROWSE` (`FEATURE_STORAGE_BROWSE`), off until SL20.4's walk, with a member probe | Yes. Off hides the page, the button, the dialog and the routes | ☐ |
+| 51 | **A failed first test saves nothing** (F33), and the WebDAV address is built on the server | Yes, with SL20.2 | ☐ |
+| 52 | **The Library's strip** that links to the cloud apps on GitHub goes when the button "Add from your storage" is there (F30). The apps stay on the Apps page | Yes | ☐ |
+| 53 | **Order.** SL20.1 and SL20.2 can start now. SL20.3 and SL20.4 follow SL16.1, SL16.2 and SL16.4; SL20.5 follows SL16.5. Until SL16.7 an added file is a stored copy | Yes. Alternative: a first version on today's upload path, which would be a third way in and is thrown away afterwards | ☐ |
 
 ## 1. What is true today
 
@@ -189,6 +232,10 @@ Details, numbers and file references: [`01_findings.md`](./01_findings.md).
 - No checksums and no audit. Plugin links in the tree block the self-host
   backup (by reading); meeting transcripts are kept in a directory that no
   compose file mounts.
+- A person can connect a WebDAV folder, a Dropbox or a Microsoft 365
+  account, as a place to save results. Nothing lists a connected
+  storage, no sign-in may read files, and the way to connect is under
+  Apps, far from the Library (F26–F33).
 - Vector storage already has the shape files lack: interface, facade,
   provider from the environment, a copy per file, an admin page.
 
@@ -216,6 +263,9 @@ Details, numbers and file references: [`01_findings.md`](./01_findings.md).
   a cloud file, stored or linked, is read by one process:
   added · changed · asked ─► fetch ─► read ─► embed ─► switch text and vectors in one step
   the cloud tells Synaplan · Synaplan checks on open · Synaplan compares everything on a schedule
+
+  a person's own storage:
+  Preferences → Storage ─► connect ─► storage browser (one folder, live) ─► check ─► add ─► the read above
 ```
 
 What changes, in words:
@@ -240,7 +290,13 @@ What changes, in words:
    keeps the version before until the new one is complete, tries again
    when a source is away, and tells the Library what it is doing
    ([`04_cloud_file_reads.md`](./04_cloud_file_reads.md)).
-7. **Capabilities, not product names.** Each location and each source says
+7. **A person's storage is connected in one place and browsed in one
+   dialog.** Preferences → Storage lists what is connected and what is
+   kept up to date. "Add from your storage" in the Library lists one
+   folder at a time, checks a large choice first and hands every file
+   to the read process
+   ([`05_connect_and_browse.md`](./05_connect_and_browse.md)).
+8. **Capabilities, not product names.** Each location and each source says
    what it can do (read, write, range, version, checksum, signed URLs). A
    feature asks for a capability, so a new cloud gets every feature its
    capabilities allow, without a decision per product.
@@ -262,6 +318,12 @@ step that touches them lands, and logged in `STATUS.md`.
 | J-SL-8 | She edits one of the files in Nextcloud and saves five times in a minute, asking the same question before, during and after | The file says Updating…. The answer during the read cites the version before; a minute after the last save it cites the new one. No answer is without the file, and the file was read once, not five times |
 | J-SL-9 | She deletes a file in Nextcloud, then restores it from the Nextcloud trash the next day | Within a minute the file is gone from the Library and from answers, and its temporary copy is deleted. After the restore it is searchable again |
 | J-SL-10 | Nextcloud is offline for an hour while 50 of her files changed | One line: "cloud.example.com is not answering. Your files stay searchable as they are. Synaplan tries again at 14:20." No toast per file. When it answers again the 50 files are read without anyone doing anything, and the line goes |
+| J-SL-11 | A person with no storage opens the Library, presses **Connect your storage**, connects her Nextcloud with an app password and leaves "read the files you choose" ticked | The storage page shows one tile per kind she can connect, the form tests before it saves, and she is back in the Library with the storage browser open on her Nextcloud. Preferences → Storage shows the same connection; so does Apps |
+| J-SL-12 | In the browser she opens Projects › Specs, ticks three files and presses **Add 3 files** into the Synaplan folder Specs | The dialog closes; three rows say "Reading…" and turn "Searchable by AI" without a reload; a question cites one of them. Opening the browser again shows the three with their state where the checkbox was |
+| J-SL-13 | She ticks the folder Final with 431 files in subfolders and presses **Check and add** | The check counts as it goes and can be stopped. The summary names 431 files and 1.8 GB, 38 already in Synaplan, 12 that cannot be read with the reason, and the time it takes. After **Add** one line counts up, she closes the tab, and the add goes on |
+| J-SL-14 | She leaves "Keep up to date" on for Final. In Nextcloud she adds a file, changes one and deletes one | Within the hour, or at once with **Check now**: the new file is in Specs, the changed one says "Updating…" and answers from the new version afterwards, the deleted one is gone from the Library and the answers. The storage page lists the kept folder with its last check |
+| J-SL-15 | A person whose connection was made to save results presses **Add from your storage** | One confirm asks for the read permission in two sentences. Nothing of her storage is listed before she says yes. Cancel changes nothing |
+| J-SL-16 | Her app password is revoked in Nextcloud, then she opens the browser; later she disconnects the storage and chooses "Keep them searchable" | "Synaplan can no longer sign in to this Nextcloud." with **Sign in again**; her files stay searchable meanwhile, and after signing in the browser is where it was. After the disconnect the kept folder has ended, the files answer as before, and nothing was deleted in Nextcloud |
 
 J-SL-3 and J-SL-4 are also walked from the command line
 (`app:storage:move`), the way an install configured only from the
@@ -291,13 +353,15 @@ environment runs them.
 | --- | --- | --- |
 | 9 | Cloud file sharing | Owns the apps' protocols and contract v1. Reading a cloud file again needs a pickup by file ids, a limit of its own, two capabilities and the file's address in the cloud (§0 #18, `04` §16), best added before CF5.10 freezes v1, and built in the three apps. Its watches keep storing copies until the instance links (§0 #25) |
 | 22 | Architecture update | Makes web and worker processes interchangeable but leaves the uploads volume shared. An object store as the default location lifts the chart's `ReadWriteMany` volume (AU34 in `synaplan-charts`). SL5 touches the providers its S3 turns into units |
-| 40 | Permission-aware connectors | Its sources (OneDrive, SharePoint, Google Drive, Confluence) become source readers; "Open in OneDrive" is a linked file |
+| 40 | Permission-aware connectors | Its sources (OneDrive, SharePoint, Google Drive, Confluence) become source readers; "Open in OneDrive" is a linked file. Its personal sources (KC2, KC6a) use the storage page and the storage browser of `05` and bring only their sign-in and their reader |
+| 9 (CF6.1) | Cloud file sharing, the WebDAV feeder | "Keep up to date" on a connection is that feeder: the same watch row and limits, built once in SL20.5 on the comparison of SL16.5 (§0 #46). Browsing a linked cloud app needs folders and ids in a pickup's listing, asked together with §0 #18 |
+| 10 | Backend integrations | Owns the connection row, the vault and the Apps catalog. This plan adds a read permission and a second place that shows the same connections |
 | 13 | Collabora | WOPI reads and saves go through the file store (SL6). The WOPI lock and the file lock are different things |
 | 46 | Projects and shared chats | Project files are file rows; the loop's file tools read through the file store. Read its `HANDOFF.md` before SL4–SL6 |
 | 43, 18 | Hosted plugins, out-of-process plugins | Plugin installs leave the upload directory (SL8) |
 | 49 | Meeting notes | Transcripts become stored objects (SL7) |
 | 5 | Secure Compute | The sandbox gets its inputs pushed and never needed a shared volume; a local copy is enough |
-| 54 | Public API hardening | `/api/v1/files/*` keeps its shape; the new routes are admin only |
+| 54 | Public API hardening | `/api/v1/files/*` keeps its shape; the new routes are admin only, apart from `/api/v1/storage/*` of `05` §8, which are a person's own and probed for isolation |
 
 ## 5. Steps
 
@@ -337,10 +401,17 @@ Cards are in [`03_steps.md`](./03_steps.md).
 | **Phase 4 — optional** | | | |
 | SL18 | `feat(storage): a WebDAV folder as a storage location` | backend-only | SL13, §0 #21 |
 | SL19 | `feat(files): keep only a link for cloud files` | ota-candidate | SL16.7, §0 #20 |
+| **Phase 5 — a person connects and browses their own storage** | | | |
+| SL20.1 | `feat(storage): list the folders and files of a connected storage` | backend-only | §0 #41, #50 |
+| SL20.2 | `feat(settings): a storage page to connect your own storage` | ota-candidate | SL20.1, §0 #39–#41, #51 |
+| SL20.3 | `feat(files): add files from a connected storage` | backend-only | SL20.1, SL16.2, §0 #44, #45, #47, #48 |
+| SL20.4 | `feat(files): browse your storage and add files from the Library` | ota-candidate | SL20.2, SL20.3, SL16.4, §0 #52 |
+| SL20.5 | `feat(files): a folder of a connected storage is kept up to date` | ota-candidate | SL20.4, SL16.3, SL16.5, §0 #46, #49 |
+| SL20.6 | `feat(storage): browse and add files from Dropbox` | ota-candidate | SL20.4, §0 #43 |
 
 A commit title that starts with `feat` bumps the minor version
-(`AGENTS.md`). SL0, SL10–SL15, SL16.2–SL16.8, SL18 and SL19 do; SL16.1
-and the refactors of phase 1 bump the patch.
+(`AGENTS.md`). SL0, SL10–SL15, SL16.2–SL16.8, SL18, SL19 and
+SL20.1–SL20.6 do; SL16.1 and the refactors of phase 1 bump the patch.
 
 **Phase 3 does not wait for phases 1 and 2** (§0 #36). SL16.1–SL16.5
 change how every cloud file is read, stored or linked, and touch no
@@ -349,6 +420,12 @@ the file store of SL2. SL16.7, the step that stops keeping a second copy,
 needs every reader of bytes behind the file store (SL3, SL5, SL6) and row
 9's answer to §0 #18. Phase 2 (a second location, moves) is independent
 of phase 3.
+
+**Phase 5 is numbered last and is not built last** (§0 #53). SL20.1 and
+SL20.2 need no other step. SL20.3 and SL20.4 need the worker reads and
+the Library's states (SL16.1, SL16.2, SL16.4), SL20.5 the comparison
+(SL16.5). None of them waits for phases 1 and 2 or for linking: until
+SL16.7 an added file is a stored copy.
 
 ## 6. Gates
 
@@ -373,6 +450,12 @@ of phase 3.
 | SG17 | A source that is away is one line | The source's fixture stops answering while 5,000 files wait, then answers again | reads wait; the source is paused after 3 failures; at most 1 request per probe interval reaches it; every file stays searchable; the Library shows one line; after the return all are read without a click, inside the per-source limit |
 | SG18 | Nothing is missed | The fixture drops a "changed", a "deleted" and a "moved" event | the next comparison finds all three; a single "not found" deletes nothing |
 | SG19 | Fast | The targets of `04` §13, measured on the dev stack and against CI's fixture | each met, or a finding in STATUS |
+| SG20 | Nothing is read that was not chosen | A connection without the read permission; a browse, a check and an add counted at the storage's fixture; the database and the logs searched afterwards for names that were listed and not added | no request without the permission; a browse fetches no file; a check fetches no file; no such name is stored or logged |
+| SG21 | Nobody else's storage | Every `/api/v1/storage/*` route with a path variable called as another account and as an administrator (`RouteAccessProbe`); a path with `..`, an absolute path and an encoded one | 404 each; no request leaves for a path outside the connection's root |
+| SG22 | An add survives | 431 files added, then: the tab closed, the worker killed during the check and during the add, Redis emptied, the same selection added twice, the add stopped halfway | every file is added exactly once; the counts of the add agree with the Library; a stopped add leaves what was searchable and nothing half |
+| SG23 | The check tells the truth | Fixture folders: 6,300 files, 12 levels, unreadable types, files over the size limit, files already added from this storage, not enough space, the storage going away during the check | the summary's numbers equal the fixture's; **Add** is off exactly in the cases of `05` §6.3; nothing was added before the confirm |
+| SG24 | A kept folder follows | In the fixture: a file added, changed, renamed, deleted; the folder renamed; 2,100 files in it; the storage away for a day | each change is in the Library after one comparison; a renamed folder deletes nothing; above the limit nothing is dropped; a day away deletes nothing |
+| SG25 | One dialog, usable | The storage browser walked with the keyboard only and with a screen reader, at 320 px, in dark and V2, for WebDAV and for Dropbox; an axe run on each state of `05` §6 | every action reachable; no state without a sentence and a way out; the same component for both kinds |
 
 ## 7. Risks
 
@@ -394,6 +477,12 @@ of phase 3.
 | Many reads overload a customer's cloud | 2 fetches at once per source, up to 50 files per pickup, a pause after 3 failures, one probe per interval (SG17) |
 | A missed event leaves a deleted file in the answers | Three layers: events, the check on open, the full comparison. A miss lasts at most one comparison interval (SG18) |
 | Every change costs embedding again | The settle time, three "unchanged" short cuts before a model is asked, and unchanged chunks keep their vectors (SG16) |
+| A person adds a folder that is far too large | The check first, the limit per add, small files first, **Stop adding**, and the plan's reading limit makes the add wait, not fail (SG23) |
+| Browsing feels slow because every folder is a request to someone's cloud | One folder per request, the first 200 entries, 60 seconds of memory per folder, grey rows while it loads, 8 seconds to answer or an honest sentence. SL20.1 measures against row 9's Nextcloud |
+| A connection made to save results is used to read | The read permission is asked once and checked in one place; SG20 |
+| Two words "storage" confuse people | §0 #40: the quota card and the connection never share a sentence; the translator review of SL20.2 reads both screens side by side |
+| A storage without stable ids loses a renamed file's history | It is read again as a new file and the old one leaves after the restore window; the storage page says so (`05` §9) |
+| The same Nextcloud is linked by its app and by an app password | Both are listed on the storage page. A file is recognised per way in; the same file added both ways is two rows. `05` leaves it so in v1 and SL20.3 logs how often it happens |
 | Galera and long migrations | Raw idempotent SQL; the object scan of SL10 runs as a batched command, not in the migration |
 
 ## 8. Non-goals
@@ -410,6 +499,11 @@ of phase 3.
 - No change to the vector backends.
 - No files in the database.
 - No location chosen by a person in v1.
+- No mirror of a cloud's folder tree, no writing into a person's
+  storage from the browser, and no list of a storage kept in Synaplan
+  (`05` §14).
+- No connection shared with a group, and none made by an administrator
+  for someone else.
 - No Azure Blob or Google Cloud Storage adapter in v1; their S3
   interfaces (where they have one) work through `s3`.
 
@@ -425,6 +519,8 @@ of phase 3.
 - Reads for files that are not cloud files (a Library upload read by the
   worker in the same process).
 - A person's own cloud as the place for what Synaplan makes for them.
+- Browsing a linked cloud app from Synaplan, search across a WebDAV
+  storage, adding from the chat, a connection for a group (`05` §12).
 - Deduplication by checksum.
 - Bucket lifecycle rules and object lock for retention.
 
@@ -450,12 +546,25 @@ the first pull request that shows them.
 | Start a read | Read again | Neu einlesen | Leer de nuevo | Relire | Yeniden oku |
 | A fetch runs | Getting the file from {source}… | Datei wird aus {source} geholt… | Obteniendo el archivo de {source}… | Récupération du fichier depuis {source}… | Dosya {source} kaynağından alınıyor… |
 | Temporary copy (admin) | Temporary copy | Temporäre Kopie | Copia temporal | Copie temporaire | Geçici kopya |
+| The way in, nothing connected | Connect your storage | Speicher verbinden | Conectar tu almacenamiento | Connecter votre stockage | Depolamanı bağla |
+| The way in, connected | Add from your storage | Aus deinem Speicher hinzufügen | Añadir desde tu almacenamiento | Ajouter depuis votre stockage | Depolamandan ekle |
+| The section in Preferences | Storage | Speicher | Almacenamiento | Stockage | Depolama |
+| Read permission | read the files you choose | die Dateien lesen, die du auswählst | leer los archivos que elijas | lire les fichiers que vous choisissez | seçtiğin dosyaları okuma |
+| Follow a folder or file | Keep up to date | Aktuell halten | Mantener al día | Garder à jour | Güncel tut |
+| Its honest interval | checked every hour | stündlich geprüft | se comprueba cada hora | vérifié toutes les heures | saatte bir kontrol edilir |
+| The summary before a large add | Check and add | Prüfen und hinzufügen | Comprobar y añadir | Vérifier et ajouter | Kontrol et ve ekle |
+| Already there | Already in Synaplan | Schon in Synaplan | Ya está en Synaplan | Déjà dans Synaplan | Zaten Synaplan'da |
+| Not readable | Cannot be read | Kann nicht gelesen werden | No se puede leer | Ne peut pas être lu | Okunamıyor |
+| End a connection | Disconnect | Trennen | Desconectar | Déconnecter | Bağlantıyı kes |
+| The sign-in is no longer valid | Sign in again | Erneut anmelden | Iniciar sesión de nuevo | Se reconnecter | Yeniden oturum aç |
 
 The states "Reading…", "Searchable by AI", "Couldn't be read" and "Not
 searchable" keep the words the Library has today.
 
 **Banned in people's copy:** bucket, object, key, store, S3, checksum,
-placement, vector, chunk, path, cache, embedding, queue, ledger, sync.
+placement, vector, chunk, path, cache, embedding, queue, ledger, sync,
+WebDAV (outside the tile "Other storage" and its form), connector,
+scope, import, index.
 The admin page may say "S3-compatible", "bucket" and "checksum" under
 **Advanced**, and "temporary copy" on its Cloud files tab.
 
@@ -465,3 +574,4 @@ The admin page may say "S3-compatible", "bucket" and "checksum" under
 | --- | --- |
 | 2026-12-13 | Plan written after a read of the storage, vector, import and serving code on `main` (`9df0c351b`) and of the Helm chart (`c195f09eb`). §0 open. |
 | 2026-12-22 | Revised for cloud files after the owner asked for a cache and a solid process for reading and reading again ([`04_cloud_file_reads.md`](./04_cloud_file_reads.md)). Read on `main` @ `6c67d0cc3`: F17–F25. New: one read process with a ledger, the switch that keeps the version before until the new one is ready, temporary copies in the default store with a keep time and a room (they replace the read-through cache per node for linked files), three ways of following the source, the Library's states and sentences, an admin tab. SL16 became SL16.1–SL16.8, of which the first five need no other step of this plan. §0 #17, #18 and #20 revised, #25–#38 new; J-SL-5 revised, J-SL-7–J-SL-10 new; SG10 revised, SG12–SG19 new. F19 (a changed cloud file empties the Library list) was reproduced on the dev stack and is fixed outside this plan. |
+| 2026-12-22 | Added how a person connects and browses their own storage, after the owner asked for a config page reachable from the preferences and the Library and for listing a cloud's files and adding them to knowledge folders ([`05_connect_and_browse.md`](./05_connect_and_browse.md)). Read on `main` @ `5a439778f`, the Library and Apps opened on the dev stack: F26–F33. New: Preferences → Storage, a read permission per connection, the storage browser with a check before a large add, adds as a ledger in front of the read process, "Keep up to date" as row 9's watch on a connection. §0 #39–#53, J-SL-11–J-SL-16, SG20–SG25, steps SL20.1–SL20.6. |

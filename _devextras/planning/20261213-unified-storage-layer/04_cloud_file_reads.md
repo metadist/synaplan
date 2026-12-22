@@ -7,6 +7,10 @@ turns step SL16 into eight steps. The facts are in
 variables and routes here are drafts; each card in
 [`03_steps.md`](./03_steps.md) settles its own.
 
+How a person chooses the files in the first place, from a storage they
+connected themselves, is in
+[`05_connect_and_browse.md`](./05_connect_and_browse.md).
+
 ## 1. What was asked, and the answer
 
 Asked by the owner on 2026-12-22: a file that lives in a connected

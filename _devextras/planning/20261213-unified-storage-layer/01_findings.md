@@ -4,7 +4,8 @@ Read on `main` @ `9df0c351b` (2026-12-13) and `metadist/synaplan-charts`
 @ `c195f09eb` (2026-12-10). §9 and F17–F25 were read on `main` @
 `6c67d0cc3` (2026-12-22), with the three cloud apps at
 `synaplan-nextcloud` @ `29ecb04`, `synaplan-opencloud` @ `1d6d804` and
-`synaplan-owncloud-online` @ `6008f05`. Every number comes from a command
+`synaplan-owncloud-online` @ `6008f05`. §10 and F26–F33 were read on
+`main` @ `5a439778f` (2026-12-22). Every number comes from a command
 in [`STATUS.md`](./STATUS.md). "By reading" means the code was read, not
 run.
 
@@ -210,6 +211,14 @@ Plugin installs and their assets are found through
 | F23 | P2 | A "changed" event marks the file and does not record the version it announces. Nothing can tell later which version is wanted. | §9; `CloudSourceEvents::changed()` |
 | F24 | P3 | The WebDAV client cannot follow a file: its listing asks for name, size and type only (no etag, no file id), and `get()` reads a file into one string. Adds to F13. | §9; `WebDavClient::list()`, `get()` |
 | F25 | P3 | The Library does not update by itself: no poll and no realtime subscription, so a state changes only on a reload. Of a cloud file it shows the source badge and the pill, with no word for "changed" or "kept up to date". The chat's file picker polls every 2 seconds; the realtime channel `user:{id}` carries chats, media jobs and approvals and nothing about files. | §9; `FilesView.vue`, `FileVectorPill.vue`, `FileSelectionModal.vue`, `stores/mediaJobs.ts`, `stores/approvals.ts` |
+| F26 | P1 | A person cannot look into a connected storage from Synaplan. No route answers the content of a connection and the frontend has no such call. The only listing is the chat's `fetch_from_folder`, one folder into a run. | §10; `rg -n "->list\(" backend/src` |
+| F27 | P1 | The WebDAV listing cannot carry a browser: it leaves folders out, returns name, path and size only, has no pages, and reads an answer it cannot parse as an empty folder. Adds to F24. | §10; `WebDavClient::list()`, `parseListing()` |
+| F28 | P1 | No connection was made to read files. Dropbox asks for `account_info.read` and `files.content.write`, Microsoft 365 for mail and calendar, and the Apps page says "Synaplan does not browse your other files." A WebDAV app password can read everything, and its page describes it as a place to save results. | §10; `DropboxOAuthConfig::SCOPES`, `MicrosoftOAuthConfig::SCOPES`, `tools.json` |
+| F29 | P2 | A file from a connection has no source of its own: `File::SOURCES` has no `webdav` and no `dropbox`. A working copy of `fetch_from_folder` takes the channel's word or `api`, keeps no version and is deleted after a day. | §10; `File::SOURCES`, `FolderFetchRunner::storeWorkingCopy()` |
+| F30 | P2 | The way to connect is far from the files. Preferences has no storage section, connections are under Apps → "Cloud folders & calendar", and the Library's only hint is a strip at the bottom whose buttons open the cloud apps on GitHub. | §10; the dev stack, 2026-12-22 |
+| F31 | P2 | Everything that makes a file searchable starts from an upload request: `FileUploadService::uploadBatch()` takes uploaded files. Adding from a storage needs the worker reads of `04`, not a third path. | §10; `FileUploadService` |
+| F32 | P3 | Following a connection is prepared and unused: `BCLOUDWATCHES.BCONNECTIONID` exists, no code reads it, and `app:cloud-watches:sweep` does nothing for WebDAV. Row 9 planned the scan as CF6.1. | §10; `Entity/CloudWatch.php`, row 9 `06_sprints.md` |
+| F33 | P3 | A WebDAV connection whose first test fails is kept: the form creates, tests, and returns on a failure without removing the row. The WebDAV address is put together in the browser. | §10; `DavConnectionForm.vue`, `createAndTest()` |
 
 ## 8. What is fine — do not "fix" it
 
@@ -289,3 +298,55 @@ including `stale`. `fileVectorStateSchema` in `filesService.ts` lists
 `none`, `pending`, `vectorized`, `failed` and `not_applicable`, and
 `listFiles()` parses the answer strictly. With one changed cloud file the
 parse throws ("Failed to load files: ZodError") and the list is empty.
+
+## 10. How a person connects a storage, and what Synaplan can list
+
+Added on 2026-12-22 for [`05_connect_and_browse.md`](./05_connect_and_browse.md).
+
+**Connections.** A connection is a row in `BCONNECTIONS` that belongs to
+one person (`BOWNERID`), with a type (`webdav`, `caldav`, `dropbox`,
+`m365` and others), a status, a JSON of scopes (`BSCOPES`) and a JSON of
+settings. Its secret is in the credential vault, not in the row. The
+routes are `GET`, `POST`, `PATCH` and `DELETE` under
+`/api/v1/connections` and `POST …/{id}/test`. No route limits how many a
+person has. A WebDAV connection keeps `base_url`, `username`, the folder
+for results (default "Synaplan") and what to do on a name conflict.
+
+**Where a person finds them.** `/channels/connections` redirects to the
+Apps pages. Apps → "Cloud folders & calendar" (`/apps/webdav`) has the
+WebDAV form: Nextcloud or ownCloud, OpenCloud, or another WebDAV address;
+server, username, app password, the folder for results and, for
+Nextcloud, a calendar. The form creates the connection and then tests
+it; a failed test shows an error and leaves the connection in the list.
+Dropbox and Microsoft 365 have their own Apps pages with a sign-in; an
+administrator enables the provider once (`DROPBOX.*`, `M365.*`), then
+each person connects their own account. Preferences (`/settings`) has
+the sections Profile, Language & appearance, Chat & AI, Data & privacy,
+Billing, Security, App, Legal and Delete account.
+
+**What can be listed.** `WebDavClient::list()` sends a PROPFIND with
+depth 1 for `displayname`, `getcontentlength` and `resourcetype`, skips
+every collection and returns name, path and size. `get()` returns the
+file as one string. The client allows HTTPS only, uses the SSRF guard
+with pinned DNS, follows no redirect and waits 20 seconds.
+`DropboxClient` can ask for the account and upload a file.
+`GraphClient` reads and sends mail and creates calendar entries.
+
+**The one reader that exists.** The chat tool `fetch_from_folder`
+(`FolderFetchRunner`) lists or fetches one folder, without subfolders,
+from a WebDAV connection or through a pickup from a linked cloud, within
+the pickup's limits (50 files, 200 MiB, 100 MiB per file). What it
+fetches are working copies: hidden from the Library, deleted after 24
+hours, without a version.
+
+**What the Library offers.** An upload bar with "Select files", "New
+folder" and the target folder; folders as cards; a list of all files; a
+strip "Synaplan integrates with leading file-sharing solutions" with a
+button per cloud app. A Synaplan folder is a `group_key`: it can be
+created, shared, used in a chat and deleted, and it exists on the server
+from its first file on. The sources the Library can name are in
+`fileSources.ts`, which mirrors `File::SOURCES`.
+
+**Following.** Row 9's watches belong to a linked cloud app
+(`BIDENTITYID`). The column for a connection is there and unused. A
+person may have 20 watches (`WatchLimits::DEFAULT_PER_PERSON`).

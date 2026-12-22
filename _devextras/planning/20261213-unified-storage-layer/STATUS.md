@@ -33,6 +33,12 @@ the command next to them.
 | SL17 | not started | — | |
 | SL18 | not started | — | waits for §0 #21 |
 | SL19 | not started | — | waits for §0 #20 and row 9 |
+| SL20.1 | not started | — | waits for §0 #41, #50; needs no other step |
+| SL20.2 | not started | — | waits for §0 #39–#41, #51 |
+| SL20.3 | not started | — | waits for SL16.2 and §0 #44, #45 (Ask), #47, #48 |
+| SL20.4 | not started | — | waits for SL16.4 and §0 #52 |
+| SL20.5 | not started | — | waits for SL16.5 and §0 #46 (row 9), #49 |
+| SL20.6 | not started | — | waits for §0 #43; the operator's Dropbox app needs two permissions |
 
 ## Plan written, 2026-12-13
 
@@ -111,3 +117,36 @@ No product code was changed. F19 was run against the dev stack only; one
 row of the seeded demo account was changed and put back. F17, F18 and
 F20–F25 are by reading. The numbers of `04` §13 are targets: each step
 measures its own and logs it here.
+
+## Added: connect and browse a person's storage, 2026-12-22
+
+The owner asked for a page where each person connects their own storage,
+reachable from the preferences and from the Library, and for listing a
+cloud's files and adding them to knowledge folders. The answer is
+[`05_connect_and_browse.md`](./05_connect_and_browse.md) with the steps
+SL20.1–SL20.6. Read on `main` @ `5a439778f`. Commands run from the
+repository root.
+
+| What | Command or place | Result |
+| --- | --- | --- |
+| Nothing lists a connection for a person (F26) | `rg -n -e '->list\(' backend/src -g '*.php'`; `rg -n "Route\(" backend/src/Controller/ConnectionController.php` | one caller of the WebDAV listing, `FolderFetchRunner` line 346; the connection routes are list, create, update, delete and test |
+| The listing (F27) | `sed -n 132,190p backend/src/Service/Dav/WebDavClient.php` | PROPFIND depth 1 for `displayname`, `getcontentlength`, `resourcetype`; a collection is skipped (`$props['collection']`); an answer that does not load as XML returns `[]` |
+| What a sign-in may do (F28) | `rg -n "SCOPES = " backend/src/Service/Dropbox/DropboxOAuthConfig.php backend/src/Service/Microsoft/MicrosoftOAuthConfig.php`; `rg -n "public function" backend/src/Service/Dropbox/DropboxClient.php backend/src/Service/Microsoft/GraphClient.php` | Dropbox: `account_info.read`, `files.content.write`, calls `currentAccount` and `upload`. Microsoft: mail, calendar and profile, no file call |
+| What the Apps page promises (F28) | `rg -n "does not browse" frontend/src/i18n/locales/en/tools.json` | "Synaplan does not browse your other files." in the Dropbox text |
+| Source values (F29) | `sed -n 37,56p backend/src/Entity/File.php` | 17 values, none for a WebDAV or Dropbox connection |
+| Where connecting is (F30) | the dev stack as `demo@synaplan.com` in headless Chromium: `/files`, `/channels/connections`, `/settings`, `/apps`, `/apps/webdav` | `/channels/connections` lands on `/apps/connected`; Preferences has no storage section; `/apps/webdav` is "Cloud folders & calendar" with "Tasks can save results there"; the Library has "Select files", "New folder", folder cards and a strip with a Nextcloud and an OpenCloud button |
+| The demo account's connection | the same walk, `/apps/webdav` | "nextcloud folder (ada)", Connected |
+| Uploads are the only way to a searchable file (F31) | `rg -n "public function upload" backend/src/Service/File/FileUploadService.php` | `uploadBatch(array $uploadedFiles, …)` |
+| A watch can name a connection (F32) | `sed -n 58,66p backend/src/Entity/CloudWatch.php`; `rg -n -i "connectionId" backend/src/Entity/CloudWatch.php backend/src/Service/CloudWatch backend/src/Command/SweepCloudWatchesCommand.php` | the column `BCONNECTIONID` and its property on line 65; no accessor and no other match |
+| Row 9's plan for it | `rg -n "CF6.1" _devextras/planning/20261013-cloud-file-sharing/06_sprints.md` | "WebDAV feeder (`04` §D): scheduled scan … same watch model"; CF6.x is "optional, after P3" in its STATUS |
+| Watches per person | `rg -n "DEFAULT_PER" backend/src/Service/CloudWatch/WatchLimits.php` | 20 per person, 1,000 per instance |
+| A failed first test keeps the connection (F33) | `sed -n 95,108p frontend/src/components/config/DavConnectionForm.vue` | create, then test; on a failure an error is shown and the function returns |
+| The address is built in the browser (F33) | `sed -n 28,38p` of the same file | `/remote.php/dav/files/{user}` for Nextcloud, `/remote.php/webdav` for OpenCloud |
+| The size limit of one file | `rg -n "MAX_FILE_SIZE" backend/src/Service/File/FileStorageService.php` | 128 MB for an upload; a pickup takes 100 MiB per file |
+| Row 40's personal sources | `rg -n "KC2\|KC6a" _devextras/planning/20261102-permission-aware-connectors/00_master_plan.md` | KC2 OneDrive and SharePoint with a folder picker, KC6a Google Drive |
+| Names free | `git grep -n -E "SL20\|J-SL-1[1-6]\|SG2[0-5]\|BSTORAGE_ADDS\|api/v1/storage\|STORAGE_BROWSE" origin/main` before this change | no match |
+
+No product code was changed and no data was written: the dev stack was
+only opened and read. F26–F29 and F31–F33 are by reading; F30 was seen
+on the dev stack. The screens of `05` are drawings; SL20.2 and SL20.4
+walk them before they are built (U1).
