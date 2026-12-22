@@ -32,13 +32,15 @@ enum BillingSetting: string
     /**
      * The plans the models of the frontier services started on when the
      * plan of a model replaced its price class (December 2026): what each
-     * seat reached then. A model that is not named is for PRO only.
+     * seat reached then. A later version at the same price joins the plan of
+     * the version before it. A model that is not named is for PRO only.
      */
     private const STARTING_PLAN_MODELS = [
         'anthropic:claude-haiku-4-5-20251001' => 'CORE',
         'anthropic:claude-haiku-5-5' => 'EDU',
         'anthropic:claude-sonnet-5' => 'CORE',
         'anthropic:claude-sonnet-5-5' => 'CORE',
+        'anthropic:claude-sonnet-5-6' => 'CORE',
         'google:gemini-2.5-flash' => 'CORE',
         'google:gemini-2.5-flash-lite' => 'EDU',
         'google:gemini-2.5-pro' => 'CORE',

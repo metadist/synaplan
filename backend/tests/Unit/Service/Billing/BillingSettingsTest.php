@@ -186,6 +186,26 @@ final class BillingSettingsTest extends TestCase
         self::assertTrue($policy->allows(self::accountOn('EDU'), self::modelRow('any-model', 'chat', self::OPEN_SERVICE)));
     }
 
+    /** A new version at the same price must not take a model away from the seats of the version before it. */
+    public function testTheDefaultMapKeepsClaude56OnThePlansOfClaude55(): void
+    {
+        $policy = $this->seatModelPolicy(stored: [
+            BillingSetting::FRONTIER_SERVICES->value => 'anthropic',
+            BillingSetting::PLAN_MODELS->value => (string) BillingSetting::PLAN_MODELS->default(),
+        ]);
+
+        foreach (['claude-sonnet-5-5', 'claude-sonnet-5-6'] as $sonnet) {
+            $row = self::modelRow($sonnet, 'chat', 'Anthropic');
+            self::assertFalse($policy->allows(self::accountOn('EDU'), $row), $sonnet);
+            self::assertTrue($policy->allows(self::accountOn('CORE'), $row), $sonnet);
+        }
+        foreach (['claude-opus-5-5', 'claude-opus-5-6'] as $opus) {
+            $row = self::modelRow($opus, 'chat', 'Anthropic');
+            self::assertFalse($policy->allows(self::accountOn('CORE'), $row), $opus);
+            self::assertTrue($policy->allows(self::accountOn('PRO'), $row), $opus);
+        }
+    }
+
     /** @return iterable<string, array{BillingSetting}> */
     public static function mapSettings(): iterable
     {

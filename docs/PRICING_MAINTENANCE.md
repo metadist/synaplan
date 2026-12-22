@@ -725,7 +725,7 @@ You can run the same check locally: `docker compose exec -T backend php bin/cons
 - **Gemini 4 Carbon (2026-12-01), Gemini 3.6 / 3.8 Flash and Gemini 3.8 TTS (2027-01-01) — switch by themselves.** All are entries in `ScheduledPriceSteps` (see "Dated price steps"), including the two TTS rows billed per character (`gemini-3.8-flash-tts` BID 451, `gemini-3.8-flash-lite-tts` BID 452). After each date, fold the step into the catalog rows and delete the entry.
 - _(cancelled)_ — the Claude Sonnet 5 "revert to $3/$15 after 2026-08-31" reminder was **cancelled** on 2026-08-12 (Anthropic made the $2/$10 rate permanent; see the drift-log note below). Do not reintroduce it.
 
-## Anthropic catalog generations (snapshot 2026-09-24; Sonnet 5.5 cache read verified 2026-10-08)
+## Anthropic catalog generations (snapshot 2026-09-24; Sonnet 5.5 cache read verified 2026-10-08; Opus 5.6 and Sonnet 5.6 added 2026-12-22)
 
 Source: https://platform.claude.com/docs/en/about-claude/models/overview · pricing https://platform.claude.com/docs/en/about-claude/pricing
 
@@ -733,12 +733,16 @@ Source: https://platform.claude.com/docs/en/about-claude/models/overview · pric
 | ----- | -------------------- | ------------------- | ----------------- |
 | Claude Fable 5.1 | 338 / 339 | $10 / $50 | $0.25 (0.025x base — override, see below) |
 | Claude Fable 5 | 240 / 241 | $10 / $50 | $1.00 (0.1x base — Anthropic-wide default) |
+| Claude Opus 5.6 | 479 / 480 | $4 / $20 | $0.20 (0.05x base — override, see below) |
 | Claude Opus 5.5 | 373 / 374 | $4 / $20 | $0.20 (0.05x base — override, see below) |
 | Claude Opus 5 | 257 / 258 | $5 / $25 | $0.50 (0.1x base — Anthropic-wide default) |
+| Claude Sonnet 5.6 | 481 / 482 | $2 / $10 | $0.10 (0.05x base — override, see below) |
 | Claude Sonnet 5.5 | 379 / 380 | $2 / $10 | $0.10 (0.05x base — override, see below) |
 | Claude Sonnet 5 | 249 / 250 (+ 222 MEM) | $2 / $10 (permanent — see 2026-08-12 note) | $0.20 (0.1x base — Anthropic-wide default) |
 | Claude Opus 4.8 | 238 / 239 | $5 / $25 | $0.50 (0.1x base — Anthropic-wide default) |
 | Claude Haiku 5.5 | 448 / 449 | $0.10 / $0.50 (above 100K input: $0.50 / $2.50) | $0.01 (0.1x base — Anthropic-wide default; $0.05 above 100K) |
+
+Claude Opus 5.6 and Claude Sonnet 5.6 (released 2026-12-21, read 2026-12-22 on the model pages for [Opus 5.6](https://platform.claude.com/docs/en/models/opus-5-6/overview) and [Sonnet 5.6](https://platform.claude.com/docs/en/models/sonnet-5-6/overview)) keep the prices of the 5.5 models, cache reads at 0.05x base input included, so all four rows carry an explicit `cache_read_price_per_1M` (0.20 / 0.10). Cache writes are the usual 1.25x and 2x ($5 / $8 and $2.50 / $4). No long-context tier. Both always think: `thinking.type` `disabled` and `between_tools` are a 400, so reasoning off sends effort `low`, and an image call gets room for thinking in `max_tokens`. Effort takes `low` to `max` and defaults to `medium`. Both reject forced `tool_choice` and sampling parameters. Opus 5.6 needs 30-day data retention; a zero-retention workspace gets a 400.
 
 Claude Opus 5.5 (released 2026-09-22) sits between Opus 5 and Sonnet 5 on price ($4/$20). Cache reads are 0.05x base input ($0.20/1M), not the Anthropic-wide 0.1x — the catalog rows (BIDs 373/374) carry an explicit `cache_read_price_per_1M: 0.20` override. Adaptive thinking is always on (cannot be disabled); default effort is `medium`. Like Claude Fable 5.1, it rejects forced `tool_choice` (`{"type": "any"}` / `{"type": "tool", ...}`) with a 400 — see `AnthropicProvider` / `StructuredOutputCapability`.
 
@@ -754,9 +758,9 @@ Anthropic bills prompt-cache **writes** at two different multipliers of the base
 | ---------------- | ---------- | ------------------------------------- |
 | 5-minute cache write (default) | 1.25x | `CACHE_WRITE_MULTIPLIER_ANTHROPIC` |
 | 1-hour cache write (opt-in, `cache_control: {"type": "ephemeral", "ttl": "1h"}`, needs the client `anthropic-beta: extended-cache-ttl-2025-04-11` header) | 2.0x | `CACHE_WRITE_MULTIPLIER_ANTHROPIC_1H` |
-| Cache read (hit) | 0.1x base (0.025x on Claude Fable 5.1 / Claude Mythos 5.1; 0.05x on Claude Opus 5.5 and Claude Sonnet 5.5, see above) | `CACHE_READ_DISCOUNT_ANTHROPIC` |
+| Cache read (hit) | 0.1x base (0.025x on Claude Fable 5.1 / Claude Mythos 5.1; 0.05x on Claude Opus 5.6 / 5.5 and Claude Sonnet 5.6 / 5.5, see above) | `CACHE_READ_DISCOUNT_ANTHROPIC` |
 
-Both multipliers are **provider-wide constants**, not per-model catalog fields — Anthropic's pricing page confirms every current model (Fable 5.1, Fable 5, Opus 5.5, Opus 5, Opus 4.8, Sonnet 5.5, Sonnet 5, Haiku 5.5) uses the same 1.25x / 2.0x cache-write split; only cache-*read* pricing varies per model.
+Both multipliers are **provider-wide constants**, not per-model catalog fields — Anthropic's pricing page confirms every current model (Fable 5.1, Fable 5, Opus 5.6, Opus 5.5, Opus 5, Opus 4.8, Sonnet 5.6, Sonnet 5.5, Sonnet 5, Haiku 5.5) uses the same 1.25x / 2.0x cache-write split; only cache-*read* pricing varies per model.
 
 Before this fix, `CostCalculationService` applied the 1.25x multiplier to **every** cache-creation token regardless of TTL, under-billing any 1-hour-TTL write by 37.5% (2.0x actual vs. 1.25x charged). Anthropic's `usage` response breaks the aggregate `cache_creation_input_tokens` down by TTL in a nested `cache_creation: {ephemeral_5m_input_tokens, ephemeral_1h_input_tokens}` object; `MessagesUsage::extractCacheCreation1hTokens()` is the single parsing helper shared by every Anthropic usage-parsing call site (`AnthropicProvider` chat + stream, `AnthropicPassthroughTranslator` complete + both stream paths, `GatewayToolLoop`'s tool-loop stream collector), so the 1h slice flows through to `CostCalculationService::calculateCost()`'s new `$cacheCreation1hTokens` parameter and gets billed at 2.0x while the remainder stays at 1.25x. No `BUSELOG` schema change was needed — only the token *aggregate* is persisted (`BCACHE_CREATION_TOKENS`), and the row's `BCOST` now reflects the correctly blended multiplier.
 

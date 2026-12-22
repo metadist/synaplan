@@ -1241,6 +1241,48 @@ class ModelCatalogTest extends TestCase
     }
 
     /**
+     * Claude Opus 5.6 and Sonnet 5.6 — released 2026-12-21 at the 5.5 prices.
+     * Cache reads are 0.05x base input, not the Anthropic-wide 0.1x, so every
+     * row carries the override. The API default effort is medium on both.
+     */
+    #[DataProvider('claude56Rows')]
+    public function testClaude56ModelsAreAvailableWithExpectedApiIds(string $providerId, int $chatBid, int $visionBid, float $priceIn, float $priceOut, float $cacheRead, bool $keepsPrompts): void
+    {
+        $rows = ModelCatalog::find('anthropic:'.$providerId);
+
+        $this->assertSame(['chat', 'pic2text'], array_column($rows, 'tag'));
+        $this->assertSame($chatBid, ModelCatalog::findBidByKey('anthropic:'.$providerId.':chat'));
+        $this->assertSame($visionBid, ModelCatalog::findBidByKey('anthropic:'.$providerId.':pic2text'));
+
+        foreach ($rows as $row) {
+            $this->assertSame('Anthropic', $row['service']);
+            $this->assertSame($providerId, $row['json']['params']['model'] ?? null);
+            $this->assertSame(1, $row['selectable']);
+            $this->assertSame(1, $row['active']);
+            $this->assertEqualsWithDelta($priceIn, (float) $row['priceIn'], 1e-9);
+            $this->assertEqualsWithDelta($priceOut, (float) $row['priceOut'], 1e-9);
+            $this->assertSame(['per1M', 'per1M'], [$row['inUnit'], $row['outUnit']]);
+            $this->assertEqualsWithDelta($cacheRead, (float) ($row['json']['cache_read_price_per_1M'] ?? 0.0), 1e-9);
+            $this->assertArrayNotHasKey('cache_write_multiplier', $row['json']);
+            $this->assertSame($keepsPrompts, str_contains((string) $row['json']['description'], 'keeps prompts for 30 days'));
+        }
+
+        $this->assertSame('medium', $rows[0]['json']['meta']['reasoning_effort_default'] ?? null);
+        $this->assertSame('1000000', $rows[0]['json']['meta']['context_window'] ?? null);
+        $this->assertSame(128000, $rows[0]['json']['max_tokens'] ?? null);
+        $this->assertNull(ModelCatalog::contextPricing($providerId));
+    }
+
+    /**
+     * @return iterable<string, array{string, int, int, float, float, float, bool}>
+     */
+    public static function claude56Rows(): iterable
+    {
+        yield 'opus 5.6' => ['claude-opus-5-6', 479, 480, 4.0, 20.0, 0.20, true];
+        yield 'sonnet 5.6' => ['claude-sonnet-5-6', 481, 482, 2.0, 10.0, 0.10, false];
+    }
+
+    /**
      * Sonnet 5 also backs the MEM-tagged memory-extraction row (BID 222), so the
      * bare `service:providerId` key resolves to three variants — capability
      * bindings must therefore always use the tag-qualified key.
