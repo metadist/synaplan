@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Message\Chat;
 
+use App\AI\Exception\ChatFailureClassifier;
 use App\AI\Exception\ProviderException;
 use App\AI\Service\AiFacade;
 use App\AI\Stream\StreamChunk;
@@ -368,7 +369,7 @@ final readonly class ChatReplyGenerator
                 'finish_reason' => $finishReason,
             ]);
 
-            throw new ProviderException('The model ran out of room before it finished the answer.', $provider, ['error_code' => 'max_tokens', 'model' => $model]);
+            throw new ProviderException('The model ran out of room before it finished the answer.', $provider, ['error_code' => ChatFailureClassifier::OUTPUT_LIMIT_CODE, 'model' => $model]);
         }
 
         $this->logger->warning('ChatHandler: Provider returned no visible streaming content', [

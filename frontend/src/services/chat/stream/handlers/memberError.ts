@@ -4,7 +4,6 @@
  * notice, and every other error stores the backend's classified sentence on
  * the answer. Only that sentence is shown; transport strings never are.
  */
-import type { LimitCheckResult } from '@/composables/useLimitCheck'
 import { useChatRunsStore } from '@/stores/chatRuns'
 import type { Message } from '@/stores/history'
 import type { StreamUpdatePayload } from '@/types/chatStream'
@@ -14,20 +13,19 @@ import {
 } from '@/utils/chatErrorDisplay'
 import { isCancellationError, isRecoverableStreamError } from '@/utils/streamError'
 import { hasAnswerContent } from '../../stoppedAnswer'
+import {
+  budgetNotice,
+  isBudgetExceeded,
+  isRateLimited,
+  limitTypeOf,
+  rateLimitNotice,
+} from './limitNotice'
 import { applyAssistantChatModelFooter, applyRouting } from '../messageUpdates'
 import type { MemberTurn, StreamStatusHandler } from '../streamTurn'
 
 const CHAT_GONE_TOAST_MS = 5000
 /** A page that unloads is gone well within this time; one that stays shows the failure then. */
 const UNLOAD_GRACE_MS = 3000
-
-function limitTypeOf(data: StreamUpdatePayload): LimitCheckResult['limitType'] {
-  return data.limit_type === 'hourly' ||
-    data.limit_type === 'monthly' ||
-    data.limit_type === 'lifetime'
-    ? data.limit_type
-    : 'lifetime'
-}
 
 function hasAnswerText(message: Message | undefined): boolean {
   return !!message?.parts.some(
@@ -122,35 +120,14 @@ function endAsRateLimited(data: StreamUpdatePayload, turn: MemberTurn): void {
       userLevel,
     })
   }
-  turn.outcome.showLimit({
-    allowed: false,
-    limitType: limitTypeOf(data),
-    actionType: data.action_type || 'MESSAGES',
-    used: data.used || 0,
-    limit: data.limit || 0,
-    remaining: data.remaining || 0,
-    resetTime: data.reset_at || null,
-    userLevel,
-    phoneVerified: data.phone_verified || false,
-  })
+  turn.outcome.showLimit(rateLimitNotice(data, userLevel))
   endTurn(turn)
 }
 
 /** The monthly cost budget is spent: the modal offers a one-time top-up. */
 function endAsBudgetExceeded(data: StreamUpdatePayload, turn: MemberTurn): void {
   turn.history.removeMessage(turn.messageId)
-  turn.outcome.showLimit({
-    allowed: false,
-    limitType: 'monthly',
-    actionType: data.action_type || 'MESSAGES',
-    used: Number(data.used) || 0,
-    limit: Number(data.limit) || 0,
-    remaining: Number(data.remaining) || 0,
-    resetTime: null,
-    userLevel: data.user_level || turn.outcome.userLevel(),
-    phoneVerified: data.phone_verified || false,
-    topupAvailable: data.topup_available === true,
-  })
+  turn.outcome.showLimit(budgetNotice(data, data.user_level || turn.outcome.userLevel()))
   endTurn(turn)
 }
 
@@ -273,13 +250,8 @@ function endAfterStart(
 
   const raw = rawError.toLowerCase()
   if (raw.includes('chat not found') || raw.includes('access denied')) return endAsChatGone(turn)
-  if (raw.includes('rate limit')) return endAsRateLimited(data, turn)
-  if (
-    data.code === 'COST_BUDGET_EXCEEDED' ||
-    (data.limit_type === 'monthly' && data.topup_available === true)
-  ) {
-    return endAsBudgetExceeded(data, turn)
-  }
+  if (isRateLimited(data)) return endAsRateLimited(data, turn)
+  if (isBudgetExceeded(data)) return endAsBudgetExceeded(data, turn)
   if (isCancellationError(data)) return endAsCancelled(turn)
   endAsFailure(data, errorText, turn)
 }

@@ -7,6 +7,7 @@ type ActiveRun = {
   trackId: string
   partialText?: string
   replyMessageId?: number | null
+  continuesMessageId?: number | null
 }
 
 const chats = reactive({
@@ -122,6 +123,25 @@ describe('useActiveRunAttachment', () => {
     expect(chats.stopDetachedRunWatch).toHaveBeenCalledWith(7)
     expect(history.messages.map((row) => row.id)).toEqual(['a'])
     expect(options.attach).toHaveBeenCalledWith({ runId: 'run-2', partialText: 'Hi', trackId: 42 })
+  })
+
+  it('says which answer a reported continuation writes into', async () => {
+    history.messages = [{ id: 'a', backendMessageId: 11 }]
+    history.activeRun = {
+      runId: 'run-3',
+      trackId: '42',
+      partialText: 'rest',
+      continuesMessageId: 11,
+    }
+    const { run, options } = setup()
+    await run.resumeIfAny()
+    expect(history.messages.map((row) => row.id)).toEqual(['a'])
+    expect(options.attach).toHaveBeenCalledWith({
+      runId: 'run-3',
+      partialText: 'rest',
+      trackId: 42,
+      continuesMessageId: 11,
+    })
   })
 
   it('does not attach twice to the same run, nor while streaming', async () => {

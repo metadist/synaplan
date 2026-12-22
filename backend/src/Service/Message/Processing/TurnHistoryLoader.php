@@ -38,6 +38,9 @@ final readonly class TurnHistoryLoader
     /** Turn option: this turn goes on with an answer that was cut off. */
     public const IS_CONTINUATION = 'is_continuation';
 
+    /** The topic of the answer a continuation goes on with. */
+    public const CONTINUED_TOPIC = 'continued_topic';
+
     public function __construct(
         private MessageRepository $messageRepository,
         private ConversationSummaryService $conversationSummaryService,

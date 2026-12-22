@@ -345,7 +345,7 @@ class MessageController extends AbstractController
         $qb = $this->em->createQueryBuilder();
         $qb->select('m')
             ->from(Message::class, 'm')
-            ->where('m.userId = :userId')
+            ->where(sprintf("m.userId = :userId AND m.status <> '%s'", Message::STATUS_HIDDEN)) // hidden rows are internal
             ->setParameter('userId', $user->getId())
             ->orderBy('m.unixTimestamp', 'DESC')
             ->addOrderBy('m.id', 'DESC')

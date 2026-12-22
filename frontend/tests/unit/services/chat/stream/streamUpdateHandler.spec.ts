@@ -83,5 +83,66 @@ describe('stream update handler', () => {
 
     expect(message.truncated).toBe(true)
     expect(turn.showError).toHaveBeenCalledWith('chat.continueFailed')
+    expect(turn.showLimit).not.toHaveBeenCalled()
+  })
+
+  it('opens the limit dialog when a limit refused the rest, and keeps the answer', () => {
+    const message = assistantMessage({ truncated: false })
+    const turn = fakeContinueTurn(message)
+
+    createContinueStreamHandler(turn)({
+      status: 'error',
+      error: 'Rate limit exceeded',
+      limit_type: 'hourly',
+      action_type: 'MESSAGES',
+      used: 20,
+      limit: 20,
+      remaining: 0,
+      reset_at: 1700000000,
+    })
+
+    expect(turn.showLimit).toHaveBeenCalledWith(
+      expect.objectContaining({ allowed: false, limitType: 'hourly', used: 20, limit: 20 })
+    )
+    expect(turn.showError).not.toHaveBeenCalled()
+    expect(message.truncated).toBe(true)
+    expect(turn.history.removeMessage).not.toHaveBeenCalled()
+  })
+
+  it('offers the top-up when the monthly budget refused the rest', () => {
+    const turn = fakeContinueTurn(assistantMessage())
+
+    createContinueStreamHandler(turn)({
+      status: 'error',
+      error: 'Budget used up',
+      code: 'COST_BUDGET_EXCEEDED',
+      topup_available: true,
+    })
+
+    expect(turn.showLimit).toHaveBeenCalledWith(
+      expect.objectContaining({ limitType: 'monthly', topupAvailable: true, userLevel: 'PRO' })
+    )
+  })
+
+  it('shows the sentence the server classified instead of the general one', () => {
+    const turn = fakeContinueTurn(assistantMessage())
+
+    createContinueStreamHandler(turn)({
+      status: 'error',
+      error: 'The model is overloaded right now.',
+      errorReason: 'upstream_unavailable',
+    })
+
+    expect(turn.showError).toHaveBeenCalledWith('The model is overloaded right now.')
+  })
+
+  it('says nothing about a dropped connection: the turn goes on', () => {
+    const message = assistantMessage({ truncated: false })
+    const turn = fakeContinueTurn(message)
+
+    createContinueStreamHandler(turn)({ status: 'error', error: 'Connection interrupted' })
+
+    expect(turn.showError).not.toHaveBeenCalled()
+    expect(message.isStreaming).toBe(false)
   })
 })

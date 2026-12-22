@@ -37,6 +37,8 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class ChatStreamOrchestrator
 {
+    private const CANNOT_CONTINUE_BUFFERED = 'This model cannot continue an answer';
+
     public function __construct(
         private MessageProcessor $messageProcessor,
         private ChatRunService $chatRunService,
@@ -94,6 +96,15 @@ final readonly class ChatStreamOrchestrator
         $processingOptions = $this->routing->withContinuedModel($this->preparer->processingOptions($turn, $state), $state->continued);
         $modelId = $this->routing->expectedModelId($turn, $processingOptions, $state->intendedChat);
         if (!$this->routing->supportsStreaming($modelId)) {
+            if (null !== $state->continued) {
+                // The buffered path stores every reply as a message of its
+                // own and knows no seam: the rest would stand beside the
+                // answer it belongs to. The answer stays cut off instead.
+                $sse->send('error', ['error' => self::CANNOT_CONTINUE_BUFFERED, 'trackId' => $turn->trackId]);
+
+                return;
+            }
+
             $this->nonStreaming->run($sse, $turn, $state, $processingOptions, $modelId);
 
             return;
@@ -153,6 +164,7 @@ final readonly class ChatStreamOrchestrator
             is_numeric($turn->chatId) ? (int) $turn->chatId : null,
             (string) $turn->trackId,
             $turn->assignedRunId,
+            ctype_digit((string) $turn->input->continueMessageId) ? (int) $turn->input->continueMessageId : null,
         );
         $sse->attachRun($run);
         if (null !== $run) {

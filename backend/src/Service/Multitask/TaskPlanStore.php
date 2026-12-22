@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask;
 
+use App\Entity\Message;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskPlan;
 use Doctrine\DBAL\Connection;
@@ -246,13 +247,14 @@ final readonly class TaskPlanStore
         try {
             $statement = $this->connection->prepare(
                 'SELECT t.BRESULTREF FROM BMESSAGE_TASKS t
-                 WHERE t.BMESSAGEID = (SELECT MAX(m.BID) FROM BMESSAGES m WHERE m.BCHATID = :chat AND m.BID < :message AND m.BDIRECT = :in)
+                 WHERE t.BMESSAGEID = (SELECT MAX(m.BID) FROM BMESSAGES m WHERE m.BCHATID = :chat AND m.BID < :message AND m.BDIRECT = :in AND m.BSTATUS <> :hidden)
                    AND t.BCAPABILITY = :fetch AND t.BSTATUS = :done
                  ORDER BY t.BID ASC',
             );
             $statement->bindValue('chat', $chatId);
             $statement->bindValue('message', $messageId);
             $statement->bindValue('in', 'IN');
+            $statement->bindValue('hidden', Message::STATUS_HIDDEN);
             $statement->bindValue('fetch', Capability::McpFetch->value);
             $statement->bindValue('done', 'done');
             $refs = $statement->executeQuery()->fetchFirstColumn();
@@ -308,11 +310,12 @@ final readonly class TaskPlanStore
         try {
             $statement = $this->connection->prepare(
                 'SELECT DISTINCT t.BCAPABILITY FROM BMESSAGE_TASKS t
-                 WHERE t.BMESSAGEID = (SELECT MAX(m.BID) FROM BMESSAGES m WHERE m.BCHATID = :chat AND m.BID < :message AND m.BDIRECT = :in)',
+                 WHERE t.BMESSAGEID = (SELECT MAX(m.BID) FROM BMESSAGES m WHERE m.BCHATID = :chat AND m.BID < :message AND m.BDIRECT = :in AND m.BSTATUS <> :hidden)',
             );
             $statement->bindValue('chat', $chatId);
             $statement->bindValue('message', $messageId);
             $statement->bindValue('in', 'IN');
+            $statement->bindValue('hidden', Message::STATUS_HIDDEN);
 
             return array_map(strval(...), $statement->executeQuery()->fetchFirstColumn());
         } catch (\Throwable $e) {

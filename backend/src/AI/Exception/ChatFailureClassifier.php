@@ -50,6 +50,12 @@ final readonly class ChatFailureClassifier
     ];
 
     /**
+     * Set by our own code when a reply ended at the output limit without a
+     * readable answer. No provider sends it.
+     */
+    public const OUTPUT_LIMIT_CODE = 'output_limit_reached';
+
+    /**
      * Provider error codes that mean the named model is gone or unknown.
      *
      * @var list<string>
@@ -210,6 +216,9 @@ final readonly class ChatFailureClassifier
 
         if (in_array($normalized, self::SCHEMA_CODES, true)) {
             return ChatFailureReason::SchemaMismatch;
+        }
+        if (self::OUTPUT_LIMIT_CODE === $normalized) {
+            return ChatFailureReason::OutputLimitReached;
         }
         if (in_array($normalized, self::CONTEXT_LENGTH_CODES, true)) {
             return ChatFailureReason::ContextLengthExceeded;
