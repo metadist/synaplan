@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { openingProjectTab, openingWorkspaceTab, projectFilesLink } from '@/utils/projectLinks'
+import {
+  asksForWorkspaceTab,
+  openingProjectTab,
+  openingWorkspaceTab,
+  projectFilesLink,
+} from '@/utils/projectLinks'
 
 describe('project links', () => {
   it('points at the Files tab of a project', () => {
@@ -37,6 +42,22 @@ describe('project links', () => {
     expect(openingWorkspaceTab('tasks', true)).toBe('tasks')
     expect(openingWorkspaceTab('calendar', false)).toBe('calendar')
     expect(openingWorkspaceTab('files', false)).toBe('files')
+  })
+
+  it('opens the page in two panes on the Overview once the board has something', () => {
+    expect(openingWorkspaceTab(undefined, true, true)).toBe('overview')
+    expect(openingWorkspaceTab(undefined, true, false)).toBe('files')
+    expect(openingWorkspaceTab(undefined, false, true)).toBe('chat')
+    expect(openingWorkspaceTab('files', true, true)).toBe('files')
+    expect(openingWorkspaceTab('overview', true, false)).toBe('overview')
+  })
+
+  it('knows a link that asks for a tab beside the chat', () => {
+    expect(asksForWorkspaceTab('overview')).toBe(true)
+    expect(asksForWorkspaceTab('ai')).toBe(true)
+    expect(asksForWorkspaceTab('chat')).toBe(false)
+    expect(asksForWorkspaceTab(undefined)).toBe(false)
+    expect(asksForWorkspaceTab(['files'])).toBe(false)
   })
 
   it('has no chat tab to ask for: the chat is a pane', () => {

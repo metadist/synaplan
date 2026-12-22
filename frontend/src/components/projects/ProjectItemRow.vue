@@ -16,6 +16,12 @@
       class="mt-0.5 h-5 w-5 flex-shrink-0 txt-secondary"
       aria-hidden="true"
     />
+    <component
+      :is="isCost ? BanknotesIcon : CheckBadgeIcon"
+      v-else-if="!isTask"
+      class="mt-0.5 h-5 w-5 flex-shrink-0 txt-secondary"
+      aria-hidden="true"
+    />
     <!-- The label is the touch target: the box alone is 20 pixels. -->
     <label v-else class="-m-2 flex flex-shrink-0 cursor-pointer p-2">
       <input
@@ -32,7 +38,7 @@
     <div class="min-w-0 flex-1">
       <p
         class="break-words text-sm"
-        :class="done ? 'txt-secondary line-through' : 'txt-primary'"
+        :class="isTask && done ? 'txt-secondary line-through' : 'txt-primary'"
         data-testid="text-project-item-title"
       >
         {{ item.title }}
@@ -81,6 +87,13 @@
     </div>
 
     <div class="flex flex-shrink-0 items-center gap-x-1">
+      <p
+        v-if="amountText"
+        class="whitespace-nowrap pr-1 text-sm font-medium tabular-nums txt-primary"
+        data-testid="text-project-item-amount"
+      >
+        {{ amountText }}
+      </p>
       <button
         v-if="proposed"
         type="button"
@@ -109,16 +122,22 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { QuestionMarkCircleIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import {
+  BanknotesIcon,
+  CheckBadgeIcon,
+  QuestionMarkCircleIcon,
+  XMarkIcon,
+} from '@heroicons/vue/24/outline'
 import type { BoardItem } from '@/services/api/projectBoardApi'
 import { boardClockText, boardDayText } from '@/utils/projectBoardDay'
 import { boardTime, repeatRhythm } from '@/utils/projectBoardGroups'
-import { proposedChangeText } from '@/utils/projectBoardText'
+import { boardAmountText, proposedChangeText } from '@/utils/projectBoardText'
 
 /**
- * One task or date of a project's board. A task is ticked; a date shows its
- * day. An item the AI proposed waits here for "Add", and a change it
- * proposed to an item for a yes or no.
+ * One item of a project's board. A task is ticked; a date shows its day; a
+ * cost shows its amount; a decision the day it was made. An item the AI
+ * proposed waits here for "Add", and a change it proposed to an item for a
+ * yes or no.
  */
 const props = defineProps<{
   item: BoardItem
@@ -126,6 +145,8 @@ const props = defineProps<{
   busy?: boolean
   /** An open task whose day is over. */
   late?: boolean
+  /** The ISO 4217 code of the project's costs. */
+  currency?: string | null
 }>()
 const emit = defineEmits<{ done: [done: boolean]; answer: [yes: boolean]; remove: [] }>()
 
@@ -135,6 +156,8 @@ const LINK =
 const { t, locale } = useI18n()
 
 const isDate = computed(() => props.item.kind === 'date')
+const isTask = computed(() => props.item.kind === 'task')
+const isCost = computed(() => props.item.kind === 'cost')
 const proposed = computed(() => props.item.state === 'proposed')
 const done = computed(() => props.item.state === 'done')
 
@@ -168,6 +191,13 @@ function span(): string {
   return to && to.getTime() !== from.getTime() ? `${clock(from)}–${clock(to)}` : clock(from)
 }
 
+/** A cost's amount; "about" in front of an estimate. */
+const amountText = computed(() => {
+  if (!isCost.value) return ''
+  const amount = boardAmountText(props.item.amount, props.currency, locale.value)
+  return amount && props.item.estimated ? t('projects.items.about', { amount }) : amount
+})
+
 const facts = computed(() => {
   const item = props.item
   const rhythm = repeatRhythm(item.rrule)
@@ -177,6 +207,8 @@ const facts = computed(() => {
     item.waitingSince ? t('projects.items.waiting') : '',
     item.contact ?? '',
     isDate.value && proposed.value ? t('projects.items.toConfirm') : '',
+    isCost.value && done.value ? t('projects.items.paid') : '',
+    props.item.kind === 'decision' ? day(new Date(props.item.createdAt)) : '',
   ].filter((fact) => fact !== '')
 })
 

@@ -1512,7 +1512,8 @@
       "ai": "KI",
       "chat": "Chat",
       "tasks": "Aufgaben",
-      "calendar": "Kalender"
+      "calendar": "Kalender",
+      "overview": "Übersicht"
     },
     "panes": {
       "chat": "Projekt-Chat",
@@ -1741,7 +1742,20 @@
           "projectFull": "Dieses Projekt ist voll. Entferne zuerst etwas.",
           "failed": "Das konnte nicht hinzugefügt werden. Bitte versuche es noch einmal."
         }
-      }
+      },
+      "paid": "Bezahlt",
+      "about": "ca. {amount}"
+    },
+    "overview": {
+      "empty": "Hier siehst du, wie es um das Projekt steht, sobald es eine Aufgabe oder einen Termin gibt.",
+      "progress": "{done} von {total} Aufgabe ist erledigt. | {done} von {total} Aufgaben sind erledigt.",
+      "nextTasks": "Nächste Aufgaben",
+      "nextDates": "Nächste Termine",
+      "costs": "Kosten",
+      "decisions": "Entscheidungen",
+      "allTasks": "Alle {count}",
+      "showAll": "Alle {count} anzeigen",
+      "showLess": "Weniger anzeigen"
     },
     "composer": {
       "inProject": "Im Projekt: {name}",

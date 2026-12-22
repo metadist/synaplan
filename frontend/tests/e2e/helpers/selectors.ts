@@ -665,6 +665,11 @@ export const selectors = {
     chatSwitch: '[data-testid="btn-project-chat-switch"]',
     chatSwitchNew: '[data-testid="btn-project-chat-new"]',
     /** Tasks and Calendar tabs (board on): one `li` per item; `data-state` is its state */
+    tabOverview: '[data-testid="tab-project-overview"]',
+    overviewCard: (key: 'confirm' | 'tasks' | 'dates' | 'costs' | 'decisions') =>
+      `[data-testid="card-project-overview-${key}"]`,
+    overviewProgress: '[data-testid="text-project-overview-progress"]',
+    overviewAllTasks: '[data-testid="btn-project-overview-tasks-all"]',
     tabTasks: '[data-testid="tab-project-tasks"]',
     tabCalendar: '[data-testid="tab-project-calendar"]',
     boardItem: '[data-testid^="item-project-board-"]',

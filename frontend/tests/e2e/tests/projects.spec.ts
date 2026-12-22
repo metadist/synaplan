@@ -237,11 +237,19 @@ test.describe('@ci Projects', () => {
       }
       const item = (title: string) => page.locator(PROJECTS.boardItem).filter({ hasText: title })
 
-      await test.step('Assert: the Tasks tab counts the open tasks and sorts them by day', async () => {
+      await test.step('Assert: with a plan the page opens on the Overview, which names what is next', async () => {
         await page.reload()
+        const next = page.locator(PROJECTS.overviewCard('tasks')).filter({ visible: true })
+        await expect(next).toContainText('Call the bank', { timeout: TIMEOUTS.STANDARD })
+        await expect(page.locator(PROJECTS.overviewCard('dates'))).toContainText('Notary')
+        await expect(page.locator(PROJECTS.overviewProgress)).toContainText('0')
+        await expect(page.locator(PROJECTS.overviewCard('costs'))).toHaveCount(0)
+      })
+
+      await test.step('Assert: the Tasks tab counts the open tasks and sorts them by day', async () => {
         const tab = page.locator(PROJECTS.tabTasks).filter({ visible: true }).first()
         await expect(tab).toContainText('2', { timeout: TIMEOUTS.STANDARD })
-        await tab.click()
+        await page.locator(PROJECTS.overviewAllTasks).click()
         await expect(page.locator(PROJECTS.boardGroup('overdue'))).toContainText('Call the bank')
         await expect(page.locator(PROJECTS.boardGroup('noDate'))).toContainText('Buy a rake')
         await expect(item('Notary')).toHaveCount(0)

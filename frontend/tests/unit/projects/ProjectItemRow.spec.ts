@@ -4,7 +4,10 @@ import ProjectItemRow from '@/components/projects/ProjectItemRow.vue'
 import type { BoardItem } from '@/services/api/projectBoardApi'
 import { boardItem, englishI18n } from './fixtures'
 
-function row(item: BoardItem, props: { busy?: boolean; late?: boolean } = {}) {
+function row(
+  item: BoardItem,
+  props: { busy?: boolean; late?: boolean; currency?: string | null } = {}
+) {
   return mount(ProjectItemRow, {
     props: { item, ...props },
     global: { plugins: [englishI18n()] },
@@ -137,6 +140,20 @@ describe('a row of the project board', () => {
     const w = row(boardItem({ kind: 'date', startAt: '2026-12-24', state: 'proposed' }))
     expect(w.text()).toContain('To confirm')
     expect(w.find('[data-testid="btn-project-item-add"]').exists()).toBe(true)
+  })
+
+  it('shows a cost with its amount and a decision with its day, neither to tick', () => {
+    const cost = row(boardItem({ kind: 'cost', title: 'Tiles', amount: '80.00' as never }), {
+      currency: 'EUR',
+    })
+    expect(cost.get('[data-testid="text-project-item-amount"]').text()).toBe('€80.00')
+    expect(cost.find(TICK).exists()).toBe(false)
+    expect(cost.text()).not.toContain('Paid')
+
+    const decision = row(boardItem({ kind: 'decision', state: 'done', title: 'Oak' }))
+    expect(decision.find(TICK).exists()).toBe(false)
+    expect(decision.find('[data-testid="text-project-item-amount"]').exists()).toBe(false)
+    expect(decision.text()).toContain('Dec 1')
   })
 
   it('takes no click while the item waits for the server', () => {

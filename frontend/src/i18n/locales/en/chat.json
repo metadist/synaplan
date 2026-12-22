@@ -1514,7 +1514,8 @@
       "ai": "AI",
       "chat": "Chat",
       "tasks": "Tasks",
-      "calendar": "Calendar"
+      "calendar": "Calendar",
+      "overview": "Overview"
     },
     "panes": {
       "chat": "Project chat",
@@ -1743,7 +1744,20 @@
           "projectFull": "This project is full. Remove something first.",
           "failed": "Could not add. Please try again."
         }
-      }
+      },
+      "paid": "Paid",
+      "about": "about {amount}"
+    },
+    "overview": {
+      "empty": "Here you see how the project stands, as soon as it has a task or a date.",
+      "progress": "{done} of {total} task is done. | {done} of {total} tasks are done.",
+      "nextTasks": "Next tasks",
+      "nextDates": "Next dates",
+      "costs": "Costs",
+      "decisions": "Decisions",
+      "allTasks": "All {count}",
+      "showAll": "Show all {count}",
+      "showLess": "Show fewer"
     },
     "composer": {
       "inProject": "In project: {name}",

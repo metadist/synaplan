@@ -1,0 +1,251 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { computed, ref } from 'vue'
+import ProjectOverviewTab from '@/components/projects/ProjectOverviewTab.vue'
+import type { ProjectItems } from '@/composables/useProjectItems'
+import type { BoardItem } from '@/services/api/projectBoardApi'
+import { boardItem, englishI18n } from './fixtures'
+
+function boardOf(items: BoardItem[], state: { loading?: boolean; failed?: boolean } = {}) {
+  const list = ref(items)
+  return {
+    items: list,
+    loading: ref(state.loading ?? false),
+    failed: ref(state.failed ?? false),
+    busy: ref(new Set<string>()),
+    openTasks: computed(() => list.value.length),
+    load: vi.fn(async () => undefined),
+    add: vi.fn(),
+    setDone: vi.fn<ProjectItems['setDone']>(async () => undefined),
+    answer: vi.fn<ProjectItems['answer']>(async () => undefined),
+    remove: vi.fn<ProjectItems['remove']>(async () => undefined),
+  } satisfies ProjectItems
+}
+
+function overview(board: ProjectItems, currency: string | null = 'EUR') {
+  return mount(ProjectOverviewTab, {
+    props: { board, currency },
+    global: { plugins: [englishI18n()] },
+    attachTo: document.body,
+  })
+}
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const card = (key: string) => `[data-testid="card-project-overview-${key}"]`
+const row = (n: number) => `[data-testid="item-project-board-${id(n)}"]`
+
+describe('the Overview tab of a project', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 21, 14, 0))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    document.body.innerHTML = ''
+  })
+
+  it('says it is loading, and offers to try again when the list did not come', async () => {
+    expect(overview(boardOf([], { loading: true })).text()).toContain('Loading')
+    const board = boardOf([], { failed: true })
+    const w = overview(board)
+    expect(w.get('[role="alert"]').text()).not.toBe('')
+    await w.get('[data-testid="btn-project-items-retry"]').trigger('click')
+    expect(board.load).toHaveBeenCalled()
+  })
+
+  it('says what will be here on an empty board, and leads to the line that adds a task', async () => {
+    const w = overview(boardOf([]))
+    expect(w.get('[data-testid="text-project-overview-empty"]').text()).toContain(
+      'as soon as it has a task or a date'
+    )
+    expect(w.find('[data-testid^="card-project-overview-"]').exists()).toBe(false)
+    await w.get('[data-testid="btn-project-overview-add"]').trigger('click')
+    expect(w.emitted('open')).toEqual([['tasks', 'line']])
+  })
+
+  it('shows only the cards that have something in them', () => {
+    const w = overview(boardOf([boardItem({ id: id(1) })]))
+    expect(w.find(card('tasks')).exists()).toBe(true)
+    for (const key of ['confirm', 'dates', 'costs', 'decisions']) {
+      expect(w.find(card(key)).exists()).toBe(false)
+    }
+    expect(w.get('[data-testid="text-project-overview-progress"]').text()).toBe(
+      '0 of 1 task is done.'
+    )
+  })
+
+  it('counts the tasks that are done, and has no such line without a task', () => {
+    const done = boardItem({ id: id(2), state: 'done' })
+    const w = overview(boardOf([boardItem({ id: id(1) }), done, boardItem({ id: id(3) })]))
+    expect(w.get('[data-testid="text-project-overview-progress"]').text()).toBe(
+      '1 of 3 tasks are done.'
+    )
+    const dates = overview(boardOf([boardItem({ kind: 'date', startAt: '2026-12-24' })]))
+    expect(dates.find('[data-testid="text-project-overview-progress"]').exists()).toBe(false)
+  })
+
+  it('names three of the open tasks and leads to all of them', async () => {
+    const tasks = [1, 2, 3, 4].map((n) => boardItem({ id: id(n), title: `Task ${n}` }))
+    const w = overview(boardOf(tasks))
+    expect(w.get(card('tasks')).findAll('li')).toHaveLength(3)
+    const all = w.get('[data-testid="btn-project-overview-tasks-all"]')
+    expect(all.text()).toBe('All 4')
+    await all.trigger('click')
+    expect(w.emitted('open')).toEqual([['tasks', 'tab']])
+  })
+
+  it('leads from the next dates to the calendar', async () => {
+    const w = overview(boardOf([boardItem({ id: id(1), kind: 'date', startAt: '2026-12-24' })]))
+    await w.get('[data-testid="btn-project-overview-dates-all"]').trigger('click')
+    expect(w.emitted('open')).toEqual([['calendar', 'tab']])
+  })
+
+  it('ticks a task, answers a proposal and removes a cost through the board', async () => {
+    const task = boardItem({ id: id(1) })
+    const proposed = boardItem({ id: id(2), title: 'Proposed', state: 'proposed' })
+    const cost = boardItem({ id: id(3), kind: 'cost', title: 'Tiles', amount: '80.00' as never })
+    const board = boardOf([task, proposed, cost])
+    const w = overview(board)
+
+    await w.get(`${row(1)} [data-testid="input-project-item-done"]`).setValue(true)
+    expect(board.setDone).toHaveBeenCalledWith(task, true)
+    await w.get(`${card('confirm')} [data-testid="btn-project-item-add"]`).trigger('click')
+    expect(board.answer).toHaveBeenCalledWith(proposed, true)
+    await w.get(`${row(3)} [data-testid="btn-project-item-remove"]`).trigger('click')
+    expect(board.remove).toHaveBeenCalledWith(cost)
+    await flushPromises()
+  })
+
+  it('shows a cost with its amount, an estimate as "about", a paid one as paid', () => {
+    const w = overview(
+      boardOf([
+        boardItem({
+          id: id(1),
+          kind: 'cost',
+          title: 'Deposit',
+          amount: '500.00' as never,
+          state: 'done',
+        }),
+        boardItem({
+          id: id(2),
+          kind: 'cost',
+          title: 'Tiles',
+          amount: '1200.00' as never,
+          estimated: true,
+        }),
+      ])
+    )
+    expect(w.get(card('costs')).get('h3').text()).toBe('Costs · 2')
+    expect(w.get(`${row(1)} [data-testid="text-project-item-amount"]`).text()).toBe('€500.00')
+    expect(w.get(row(1)).text()).toContain('Paid')
+    expect(w.get(`${row(2)} [data-testid="text-project-item-amount"]`).text()).toBe(
+      'about €1,200.00'
+    )
+    expect(w.get(row(2)).find('[data-testid="input-project-item-done"]').exists()).toBe(false)
+  })
+
+  it('shows a decision with its reason and nothing to tick', () => {
+    const w = overview(
+      boardOf([
+        boardItem({
+          id: id(1),
+          kind: 'decision',
+          state: 'done',
+          title: 'Steinwerk',
+          detail: 'Cheapest offer',
+        }),
+      ])
+    )
+    const decision = w.get(`${card('decisions')} ${row(1)}`)
+    expect(decision.text()).toContain('Steinwerk')
+    expect(decision.text()).toContain('Cheapest offer')
+    expect(decision.find('[data-testid="input-project-item-done"]').exists()).toBe(false)
+    expect(decision.get('[data-testid="text-project-item-title"]').classes()).not.toContain(
+      'line-through'
+    )
+  })
+
+  it('starts a long list short and opens the rest on request', async () => {
+    const costs = [1, 2, 3, 4, 5, 6, 7].map((n) =>
+      boardItem({ id: id(n), kind: 'cost', title: `Cost ${n}`, amount: '1.00' as never })
+    )
+    const w = overview(boardOf(costs))
+    expect(w.get(card('costs')).findAll('li')).toHaveLength(5)
+    const more = w.get('[data-testid="btn-project-overview-costs-more"]')
+    expect(more.text()).toBe('Show all 7')
+    expect(more.attributes('aria-expanded')).toBe('false')
+    await more.trigger('click')
+    expect(w.get(card('costs')).findAll('li')).toHaveLength(7)
+    expect(more.text()).toBe('Show fewer')
+    expect(more.attributes('aria-expanded')).toBe('true')
+  })
+
+  it('hands the keyboard to the neighbouring item of the card when an item leaves', async () => {
+    const tiles = boardItem({ id: id(1), kind: 'cost', title: 'Tiles', amount: '80.00' as never })
+    const movers = boardItem({
+      id: id(3),
+      kind: 'cost',
+      title: 'Movers',
+      amount: '300.00' as never,
+    })
+    const board = boardOf([tiles, movers, boardItem({ id: id(2) })])
+    board.remove.mockImplementation(async (item) => {
+      board.items.value = board.items.value.filter((other) => other.id !== item.id)
+    })
+    const w = overview(board)
+    const remove = w.get(`${row(1)} [data-testid="btn-project-item-remove"]`)
+    ;(remove.element as HTMLElement).focus()
+    await remove.trigger('click')
+    await flushPromises()
+    expect(w.find(row(1)).exists()).toBe(false)
+    expect(document.activeElement?.closest(row(3))).not.toBe(null)
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('btn-project-item-remove')
+  })
+
+  it('does not put the keyboard on the cross of a proposal that was accepted', async () => {
+    const proposal = boardItem({ id: id(1), kind: 'decision', title: 'Oak', state: 'proposed' })
+    const board = boardOf([proposal])
+    board.answer.mockImplementation(async (item) => {
+      board.items.value = board.items.value.map((other) =>
+        other.id === item.id ? { ...other, state: 'done' as const } : other
+      )
+    })
+    const w = overview(board)
+    const add = w.get(`${row(1)} [data-testid="btn-project-item-add"]`)
+    ;(add.element as HTMLElement).focus()
+    await add.trigger('click')
+    await flushPromises()
+    expect(w.get(card('decisions')).find(row(1)).exists()).toBe(true)
+    expect(document.activeElement).toBe(w.element)
+  })
+
+  it('never hands the keyboard to an item of another card', async () => {
+    const cost = boardItem({ id: id(1), kind: 'cost', title: 'Tiles', amount: '80.00' as never })
+    const board = boardOf([cost, boardItem({ id: id(2) })])
+    board.remove.mockImplementation(async (item) => {
+      board.items.value = board.items.value.filter((other) => other.id !== item.id)
+    })
+    const w = overview(board)
+    const remove = w.get(`${row(1)} [data-testid="btn-project-item-remove"]`)
+    ;(remove.element as HTMLElement).focus()
+    await remove.trigger('click')
+    await flushPromises()
+    expect(w.find(card('costs')).exists()).toBe(false)
+    expect(document.activeElement).toBe(w.element)
+  })
+
+  it('keeps the keyboard on the page when the last item leaves', async () => {
+    const board = boardOf([boardItem({ id: id(1) })])
+    board.remove.mockImplementation(async (item) => {
+      board.items.value = board.items.value.filter((other) => other.id !== item.id)
+    })
+    const w = overview(board)
+    const remove = w.get(`${row(1)} [data-testid="btn-project-item-remove"]`)
+    ;(remove.element as HTMLElement).focus()
+    await remove.trigger('click')
+    await flushPromises()
+    expect(w.find(row(1)).exists()).toBe(false)
+    expect(w.element.contains(document.activeElement)).toBe(true)
+  })
+})

@@ -366,7 +366,10 @@ start while B is still open. Before PJ32 the mockup gets a second project,
   title. The tabs are always there and a new project opens on Files. On a
   phone the chat is the first tab. Needs PJ54 (the mockup, walked). Gates
   G34 and G37. Tasks get the pills All · Open · Done; the calendar is a
-  list.
+  list. **Changed 2026-12-22 (owner):** the Overview reads the list of
+  `GET …/items` in the browser; `GET /projects/{uuid}/board` and G37
+  move to PJ33. A project opens on Overview once it has a task, date,
+  cost or decision, and on Files before that.
 
 ### PJ33 — a written status and a first plan
 

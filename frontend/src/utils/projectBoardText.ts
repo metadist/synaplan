@@ -22,3 +22,23 @@ export function proposedChangeText(
   }
   return parts.join(', ')
 }
+
+/** A cost in the project's currency; without a known currency, the plain number. */
+export function boardAmountText(
+  amount: string | number | null,
+  currency: string | null | undefined,
+  locale: string
+): string {
+  if (amount === null || amount === '') return ''
+  const value = Number(amount)
+  if (!Number.isFinite(value)) return ''
+  const plain = { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+  if (currency) {
+    try {
+      return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(value)
+    } catch {
+      // Not a code this browser knows: the number alone is still right.
+    }
+  }
+  return new Intl.NumberFormat(locale, plain).format(value)
+}

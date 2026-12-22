@@ -870,7 +870,7 @@ regenerated in the same PR.
 | `GET /push/config` | PJ24 | `{enabled, relayUrl, keyId, publicKey}` |
 | `POST /push/devices` · `DELETE /push/devices/{id}` | PJ24 | `{relayDeviceId, platform, appId, keyId}` |
 
-| `GET /projects/{uuid}/board` | PJ32 | `{statusText, statusAt, done, total, cards: {...}}`, one call for the overview |
+| `GET /projects/{uuid}/board` | PJ33 | `{statusText, statusAt, done, total, cards: {...}}`, one call for the overview. Not built in PJ32: the Overview reads `GET …/items`, which the page loads anyway (owner, 2026-12-22) |
 | `GET` · `POST /projects/{uuid}/items` | PJ30 | filter `kind`, `state`, `from`, `to` · `{kind, title, …}` |
 | `PATCH` · `DELETE /projects/{uuid}/items/{itemUuid}` | PJ30 | |
 | `POST /projects/{uuid}/items/{itemUuid}/accept` · `…/ignore` | PJ43 | a proposal becomes `open` · `dropped` |

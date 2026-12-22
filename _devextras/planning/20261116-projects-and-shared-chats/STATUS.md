@@ -5084,3 +5084,67 @@ The flag migration that turns projects and mails as files on is #3778.
   split; 24 lines in five languages, three runs, all as expected, and 18
   new lines), and an emoji at the start was dropped.
   **Not walked:** Firefox and Safari.
+- **PJ32 part 4: the Overview tab** (branch `feat/pj32-overview`,
+  2026-12-22). **Owner decisions that day:** the Overview is computed in
+  the browser from the list the page already loads (one source for
+  Overview, Tasks and Calendar); `GET /projects/{uuid}/board` and G37
+  move to PJ33; all five cards are shown.
+  - **Page.** `ProjectOverviewTab.vue` with `utils/projectOverview.ts`:
+    "2 of 7 tasks are done.", then the cards To confirm (proposed items
+    and proposed changes, oldest first), Next tasks (the first three
+    open ones in the order of the Tasks tab, with "All n"), Next dates
+    (the first three upcoming, single days before what repeats, with
+    "Calendar"), Costs and Decisions (five, then "Show all n"). A card
+    without content is not there. An empty board says what will be here
+    and leads to the line that adds a task. Notes are not shown: they
+    belong to the memory.
+  - **Rows.** `ProjectItemRow.vue` now also draws a cost (amount in the
+    project's currency, "about" for an estimate, "Paid") and a decision
+    (reason, day). Keeping the keyboard through a change moved to
+    `useBoardRowFocus.ts`, used by both board tabs and the Overview.
+  - **Opening tab.** `useProjectWorkspaceTab.ts`: the tab of the link,
+    else Overview when the board has a task, date, cost or decision,
+    else Files; in one column the chat. While the first read runs the
+    page waits on Overview. A tab the person chose is left alone.
+  **Checked:** `check:types`, ESLint, Vitest (projects, architecture,
+  i18n: 361 passed), Playwright `projects.spec.ts` (J-PJ-32 opens on the
+  Overview and goes on to Tasks).
+  **Walked** on the stack: an empty project (Files, the empty Overview,
+  its button, `?tab=overview`); a project with 8 tasks, 5 dates, 8
+  costs, 2 decisions, a note, two proposals and a proposed change;
+  order and counts of every card; "All n" and "Calendar"; tick, Add,
+  Yes, reject, remove and Undo for a cost and a decision; "Show all";
+  reload; `?tab=files` and an unknown tab; changing between projects; a
+  failed read and Retry; keyboard only; a phone (opens in the chat);
+  five languages at 360 px; dark and light; a project without a
+  currency; another account (404); the board off. One finding, fixed:
+  two decisions of the same second had no steady order.
+  **Second walk (2026-12-22),** after the owner asked whether every
+  detail was tested. New on it: a real chat turn (a decision, a cost, a
+  task and a date said in one message reach the Overview without a
+  reload once the answer is posted; a turn that ends in a question of
+  the assistant is read only after that question is answered, as
+  before). Three findings, fixed:
+  - A failed first read without a `?tab=` landed on Files, where its
+    message was not seen. It stays on the Overview now, also after "Try
+    again" on an empty project: only the first read of a project picks
+    the tab.
+  - After an item left by the keyboard the focus went to the first
+    control of the tab, and on the Tasks tab it was lost when the last
+    item left. It goes to the same control of the row below, else above
+    (`useBoardRowFocus`); on the Overview only inside the same card, then
+    to the tab itself, so Enter pressed once more never removes an item
+    of another card. The Tasks tab falls back to its filter, else to the
+    line to add with.
+  - Accepting a proposal by the keyboard put the focus on the cross of
+    the accepted item. It never lands on the cross now.
+  **Checked again:** `check:types`, ESLint, Vitest (projects,
+  architecture: 253 passed), Playwright `projects.spec.ts` (6 passed).
+  **Third walk (2026-12-22), Firefox 162 and WebKit 27.2** (Playwright
+  builds, by hand, on the running stack): an empty and a filled project,
+  the five cards with their order and amounts, tick and accept by
+  keyboard, remove and Undo, the typed line for a task and for a date
+  (also without a day), reload, `?tab=`, a failed first read with Try
+  again, and phone width. No finding in either browser. Safari itself was
+  not opened; WebKit is its engine. J-PJ-32 is not tagged
+  `@crossbrowser`, so CI runs it in Chromium only.

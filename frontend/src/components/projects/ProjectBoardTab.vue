@@ -82,12 +82,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CalendarDaysIcon, ClipboardDocumentCheckIcon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ProjectItemRow from './ProjectItemRow.vue'
 import ProjectQuickAdd from './ProjectQuickAdd.vue'
+import { useBoardRowFocus } from '@/composables/useBoardRowFocus'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { ProjectQuickAdd as QuickAdd } from '@/composables/useProjectQuickAdd'
 import type { BoardItem } from '@/services/api/projectBoardApi'
@@ -141,27 +142,18 @@ function reveal(added: BoardItem[]): void {
 
 const section = ref<HTMLElement | null>(null)
 
-/**
- * A changed item moves to another group, or leaves the list, and takes the
- * focus with it: it goes back to the same control of the item, or to the
- * filter when the item is gone, unless the person moved on meanwhile.
- */
-async function keepingFocus(item: BoardItem, change: () => Promise<void>): Promise<void> {
-  const control = document.activeElement?.getAttribute('data-testid')
+/** No item is left to stand on: the filter in use, else the line to add with. */
+const keep = useBoardRowFocus(
+  section,
+  (root) =>
+    root.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+    root.querySelector<HTMLElement>('[data-testid="input-project-quick"]')
+)
+
+/** A change of an item: the line above forgets what it last added, the keyboard stays. */
+function keepingFocus(item: BoardItem, change: () => Promise<void>): Promise<void> {
   props.quick.forget(props.kind)
-  await change()
-  await nextTick()
-  const root = section.value
-  const at = document.activeElement
-  if (!root || (at && at !== document.body && !root.contains(at))) return
-  if (at instanceof HTMLElement && root.contains(at) && !at.matches(':disabled')) return
-  const row = root.querySelector<HTMLElement>(`[data-testid="item-project-board-${item.id}"]`)
-  const same = control ? row?.querySelector<HTMLElement>(`[data-testid="${control}"]`) : null
-  const next =
-    same ??
-    row?.querySelector<HTMLElement>('input, button') ??
-    root.querySelector<HTMLElement>('[aria-pressed="true"]')
-  next?.focus()
+  return keep(item, change)
 }
 
 function heading(group: BoardGroup): string {
