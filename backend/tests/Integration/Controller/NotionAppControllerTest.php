@@ -129,10 +129,12 @@ class NotionAppControllerTest extends WebTestCase
     public function testStatusWritingAndConnect(): void
     {
         $this->setOauthFlag('1');
+        $this->setAct('1');
 
         $empty = $this->request('GET', '/api/v1/apps/notion');
         self::assertSame('not_connected', $empty['status']);
         self::assertNull($empty['server_id']);
+        self::assertSame('not_connected', $empty['save_step']);
 
         $noAccount = $this->request('GET', '/api/v1/apps/notion/account');
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
@@ -163,9 +165,15 @@ class NotionAppControllerTest extends WebTestCase
 
         $connected = $this->request('GET', '/api/v1/apps/notion');
         self::assertSame('connected', $connected['status']);
+        self::assertSame('ready', $connected['save_step']);
         self::assertArrayNotHasKey('allow_write', $connected);
         self::assertArrayNotHasKey('write_auto', $connected);
         self::assertSame(['shared_by' => null, 'shared_server_id' => null, 'can_share' => false, 'shared_on' => false], $connected['sharing']);
+
+        $this->setAct('0');
+        $actOff = $this->request('GET', '/api/v1/apps/notion');
+        self::assertSame('connected', $actOff['status']);
+        self::assertSame('act_off', $actOff['save_step']);
 
         $sharing = $this->request('PATCH', '/api/v1/apps/notion/sharing', ['shared' => true]);
         self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
@@ -210,6 +218,21 @@ class NotionAppControllerTest extends WebTestCase
 
         $this->request('PATCH', '/api/v1/apps/notion/watches/999999', ['enabled' => false]);
         self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+    }
+
+    /** "Act through connected tools" as an own row of the test user. */
+    private function setAct(string $value): void
+    {
+        $em = $this->client->getContainer()->get('doctrine')->getManager();
+        $row = ['ownerId' => $this->user->getId(), 'group' => 'MULTITASK', 'setting' => 'MCP_ACTION_ENABLED'];
+        $act = $em->getRepository(Config::class)->findOneBy($row);
+        if (!$act instanceof Config) {
+            $act = (new Config())->setOwnerId($row['ownerId'])->setGroup($row['group'])->setSetting($row['setting']);
+            $em->persist($act);
+        }
+        $act->setValue($value);
+        $em->flush();
+        $this->createdConfigIds[] = (int) $act->getId();
     }
 
     private function setOauthFlag(string $value): void

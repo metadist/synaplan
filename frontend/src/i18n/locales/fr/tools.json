@@ -943,7 +943,12 @@
     "useTemplateNeedsSetupItems": "Copie créée et laissée désactivée. Encore nécessaire : {items}.",
     "notionPage": "Page Notion",
     "notionPageHint": "Collez le lien de la page. Chaque exécution ajoute une nouvelle page en dessous.",
-    "notionTitle": "Titre de la page (facultatif)"
+    "notionTitle": "Titre de la page (facultatif)",
+    "notionBlocked": {
+      "off": "Cette étape ne s’exécutera pas : Notion est désactivé pour ce compte. Un administrateur peut l’activer.",
+      "act_off": "Cette étape ne s’exécutera pas : agir via les outils connectés est désactivé pour ce compte. Un administrateur peut l’activer.",
+      "not_connected": "Cette étape ne s’exécutera pas : il n’y a pas de connexion Notion active. Configurez-la sous Apps → Notion."
+    }
   },
   "tours": {
     "common": {

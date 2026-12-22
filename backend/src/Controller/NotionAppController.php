@@ -9,6 +9,7 @@ use App\Service\Mcp\McpOAuthException;
 use App\Service\Mcp\Notion\NotionAppUnavailableException;
 use App\Service\Mcp\Notion\NotionConnectionMissingException;
 use App\Service\Mcp\Notion\NotionConnectionService;
+use App\Service\Mcp\Notion\NotionSaveStep;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -26,6 +27,7 @@ final class NotionAppController extends AbstractController
 {
     public function __construct(
         private readonly NotionConnectionService $notion,
+        private readonly NotionSaveStep $saveStep,
     ) {
     }
 
@@ -41,7 +43,7 @@ final class NotionAppController extends AbstractController
                 response: 200,
                 description: 'Current Notion connection',
                 content: new OA\JsonContent(
-                    required: ['success', 'status', 'server_id', 'sharing'],
+                    required: ['success', 'status', 'server_id', 'sharing', 'save_step'],
                     properties: [
                         new OA\Property(property: 'success', type: 'boolean', example: true),
                         new OA\Property(property: 'status', type: 'string', enum: ['not_connected', 'connected', 'reauth_required'], example: 'connected'),
@@ -58,6 +60,7 @@ final class NotionAppController extends AbstractController
                             ],
                             type: 'object'
                         ),
+                        new OA\Property(property: 'save_step', type: 'string', enum: [NotionSaveStep::READY, NotionSaveStep::ACT_OFF, NotionSaveStep::NOT_CONNECTED], example: 'ready', description: 'Whether the step editor may offer a "Save to Notion" step to this account: act_off while acting through connected tools is turned off, not_connected without an own, enabled connection. The permission of the connection and the Skills page are not part of it.'),
                     ]
                 )
             ),
@@ -72,7 +75,7 @@ final class NotionAppController extends AbstractController
         }
 
         try {
-            return $this->json($this->notion->status($user->getId(), $user->isAdmin()));
+            return $this->json($this->withSaveStep($this->notion->status($user->getId(), $user->isAdmin()), $user));
         } catch (NotionAppUnavailableException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_NOT_FOUND);
         }
@@ -176,7 +179,7 @@ final class NotionAppController extends AbstractController
                 response: 200,
                 description: 'Sharing saved; same body as GET /api/v1/apps/notion',
                 content: new OA\JsonContent(
-                    required: ['success', 'status', 'server_id', 'sharing'],
+                    required: ['success', 'status', 'server_id', 'sharing', 'save_step'],
                     properties: [
                         new OA\Property(property: 'success', type: 'boolean', example: true),
                         new OA\Property(property: 'status', type: 'string', enum: ['not_connected', 'connected', 'reauth_required']),
@@ -193,6 +196,7 @@ final class NotionAppController extends AbstractController
                             ],
                             type: 'object'
                         ),
+                        new OA\Property(property: 'save_step', type: 'string', enum: [NotionSaveStep::READY, NotionSaveStep::ACT_OFF, NotionSaveStep::NOT_CONNECTED], example: 'ready', description: 'Whether the step editor may offer a "Save to Notion" step to this account: act_off while acting through connected tools is turned off, not_connected without an own, enabled connection. The permission of the connection and the Skills page are not part of it.'),
                     ]
                 )
             ),
@@ -212,7 +216,7 @@ final class NotionAppController extends AbstractController
         }
 
         try {
-            return $this->json($this->notion->setShared($user, $payload['shared']));
+            return $this->json($this->withSaveStep($this->notion->setShared($user, $payload['shared']), $user));
         } catch (NotionAppUnavailableException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_NOT_FOUND);
         } catch (NotionConnectionMissingException $e) {
@@ -256,5 +260,15 @@ final class NotionAppController extends AbstractController
         } catch (NotionConnectionMissingException $e) {
             return $this->json(['success' => false, 'error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         }
+    }
+
+    /**
+     * @param array<string, mixed> $status
+     *
+     * @return array<string, mixed>
+     */
+    private function withSaveStep(array $status, User $user): array
+    {
+        return [...$status, 'save_step' => $this->saveStep->state((int) $user->getId())];
     }
 }

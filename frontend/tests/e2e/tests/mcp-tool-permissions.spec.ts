@@ -96,6 +96,7 @@ async function mockPermissionsApi(
         status: 'connected',
         server_id: SERVER_ID,
         sharing: { shared_by: null, shared_server_id: null, can_share: false, shared_on: false },
+        save_step: 'ready',
       })
     )
   })

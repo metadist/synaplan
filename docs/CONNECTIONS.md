@@ -362,6 +362,11 @@ you made; tools you had left untouched on such a server now ask.
   refuses the step in a chat reply, which cannot ask yet. "Save to Notion"
   set to Off on the **Skills** page refuses the save everywhere, whatever
   the connection allows.
+- The step editor of a saved task offers **Save to Notion** only while the
+  account has an active Notion connection and may act through connected tools
+  (`MULTITASK.MCP_ACTION_ENABLED`). A task that already holds the step keeps
+  it, and the editor says which of the two is missing. A Block permission and
+  the **Skills** page are not checked there; the run names them.
 - A person using a connection shared by an organisation can read its tools but
   cannot change them.
 - Connections that existed before this feature let the AI write without
