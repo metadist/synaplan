@@ -31,7 +31,16 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class StreamTurnPreparer
 {
-    private const CONTINUATION_REQUEST = 'Continue your previous response.';
+    /**
+     * What a continuation asks the model, in place of a question: the end of
+     * the answer and the request to go on from there, which is how the model's
+     * maker says to resume an interrupted response. Asked only to "continue",
+     * a model replied about the answer; asked to repeat its last words first,
+     * it refused.
+     */
+    private const CONTINUATION_REQUEST = 'Your previous response was cut off at the output limit%s. '
+        .'Continue from where you left off: write only the text that comes next, starting at the exact point where it stopped. '
+        .'Add no introduction, no apology and no comment, and do not repeat what is already written.';
 
     public function __construct(
         private EntityManagerInterface $em,
@@ -208,8 +217,11 @@ final readonly class StreamTurnPreparer
             return false;
         }
 
+        $seam = new ContinuationSeam($original->getText());
+        $end = $seam->end();
         $state->continued = $original;
-        $state->messageText = self::CONTINUATION_REQUEST;
+        $state->seam = $seam;
+        $state->messageText = sprintf(self::CONTINUATION_REQUEST, '' === $end ? '' : ' and ended with `'.$end.'`');
 
         return true;
     }

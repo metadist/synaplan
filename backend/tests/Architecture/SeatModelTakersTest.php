@@ -141,7 +141,7 @@ final class SeatModelTakersTest extends TestCase
         'Service/Chat/Run/ChatTurnJob.php#named' => [4, self::TURN_ASKS],
         'Service/Chat/Stream/StreamFailureReporter.php#provider' => [1, self::REPORTS],
         'Service/Chat/Stream/StreamMessageMeta.php#named' => [1, self::REPORTS],
-        'Service/Chat/Stream/StreamModelRouting.php#named' => [2, 'Names the model a turn is announced with; ChatModelSelector picks the model that answers, and asks.'],
+        'Service/Chat/Stream/StreamModelRouting.php#named' => [5, 'Names the model a turn is announced with, and hands a continuation the model of the answer it continues; ChatModelSelector picks the model that answers, and asks.'],
         'Service/Chat/Stream/StreamModelRouting.php#provider' => [1, 'Names the model a turn is announced with; ChatModelSelector picks the model that answers, and asks.'],
         'Service/Chat/Stream/VoiceReplyStep.php#named' => [1, self::REPORTS],
         'Service/Context/ContextCondenser.php#provider' => [1, 'ModelConfigService::getDefaultModel'],

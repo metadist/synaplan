@@ -160,6 +160,22 @@ describe('continueResponse', () => {
     expect(continuationText(message)).toBe('<think>hmm</think>\nHello')
   })
 
+  it('keeps a code block in the answer the rest is painted after', () => {
+    const message = {
+      id: 'm',
+      role: 'assistant',
+      parts: [
+        { type: 'text', content: 'Here it is:' },
+        { type: 'code', content: 'echo 1', language: 'bash' },
+        { type: 'text', content: 'Then run' },
+      ],
+    }
+
+    expect(continuationText(message as unknown as Message)).toBe(
+      'Here it is:\n\n```bash\necho 1\n```\n\nThen run'
+    )
+  })
+
   it('gives Stop the continuation until it ends', () => {
     useChatsStore().activeChatId = 3
     useAuthStore().user = { id: 9 } as never
