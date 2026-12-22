@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\Approval;
+use App\Entity\SavedTaskRun;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -85,6 +86,30 @@ class ApprovalRepository extends ServiceEntityRepository
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
+    }
+
+    /**
+     * Approvals rejected since $since whose Saved Task run still waits: the
+     * owner answered while the run was working on its other steps, before it
+     * was saved as waiting.
+     *
+     * @return list<Approval>
+     */
+    public function findRejectedWithWaitingRun(int $since, int $limit = 100): array
+    {
+        /** @var list<Approval> $rows */
+        $rows = $this->createQueryBuilder('a')
+            ->where('a.status = :rejected')
+            ->andWhere('a.decidedAt >= :since')
+            ->andWhere('EXISTS (SELECT r.id FROM '.SavedTaskRun::class." r WHERE r.status = :waiting AND a.requestedBy LIKE CONCAT('task_run:', r.id, ':%'))")
+            ->setParameter('rejected', Approval::STATUS_REJECTED)
+            ->setParameter('since', $since)
+            ->setParameter('waiting', SavedTaskRun::STATUS_WAITING_APPROVAL)
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
     }
 
     /**

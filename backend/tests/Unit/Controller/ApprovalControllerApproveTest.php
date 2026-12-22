@@ -17,6 +17,7 @@ use App\Service\Tool\ApprovalNotFoundException;
 use App\Service\Tool\ApprovalService;
 use App\Service\Tool\Policy\SkillSettings;
 use App\Service\Tool\ToolsConfig;
+use App\Service\Tool\UnapprovedTaskRun;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpFoundation\Request;
@@ -121,6 +122,7 @@ final class ApprovalControllerApproveTest extends TestCase
             $connections,
             $this->createStub(ChatRunRejectNote::class),
             $skills,
+            $this->createStub(UnapprovedTaskRun::class),
         );
         // AbstractController::json() needs the serializer service.
         $container = new Container();
