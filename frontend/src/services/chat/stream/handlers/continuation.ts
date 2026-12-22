@@ -24,10 +24,12 @@ const reasoning: StreamStatusHandler<ContinueTurn> = (payload, turn) => {
 
 /**
  * Store the usage the way the server does: the call of the earlier part joins
- * the extra rows, the continuation's call takes its place.
+ * the extra rows, the continuation's call takes its place. A continuation that
+ * reports no usage leaves the message as it is.
  */
 function addContinuationUsage(message: Message, payload: StreamUpdatePayload): void {
   const added = (payload.usage_extra ?? null) as Message['usageExtra']
+  if (!payload.usage && !added?.length) return
   const extra = [
     ...(message.usageExtra ?? []),
     ...(message.usage ? [message.usage] : []),

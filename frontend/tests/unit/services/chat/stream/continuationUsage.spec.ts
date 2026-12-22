@@ -73,6 +73,15 @@ describe('cost of a continued answer', () => {
     expect(answering?.tokens).toBe(5_000)
   })
 
+  it('keeps the usage of the earlier part when the continuation reports none', () => {
+    const { turn, message } = continuedTurn(null)
+
+    continuationHandlers.complete({ status: 'complete', messageId: 501 }, turn)
+
+    expect(message.usage).toEqual(firstPart)
+    expect(message.usageExtra).toEqual([sorting])
+  })
+
   it('leaves the list alone while the display is off', async () => {
     gate.enabled = false
     const { taximeter, turn } = continuedTurn(null)
