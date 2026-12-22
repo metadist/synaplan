@@ -6,6 +6,9 @@ approval:
     failed_generic: '%preview% çalıştırılamadı. Hiçbir şey gönderilmedi.'
     rejected: 'Tamam, çalıştırmadım. Hiçbir şey gönderilmedi.'
     unsupported: '%preview% onayınızdan sonra henüz çalıştırılamıyor. Hiçbir şey gönderilmedi.'
+  task_run:
+    rejected: 'Adım reddedildi. Hiçbir şey gönderilmedi.'
+    expired: 'Kimse zamanında onaylamadı'
   refusal:
     admin_off: 'Bunu yapamam. Bir yönetici bunu kapattı.'
     skill_off: 'Bunu yapamam. Bu beceriyi kapattınız. [Becerileri aç](/skills)'

@@ -101,6 +101,24 @@ class SavedTaskRunRepository extends ServiceEntityRepository
         );
     }
 
+    /**
+     * Compare-and-set: a second click, or a sweep next to the request, finds
+     * the waiting run already ended, so it is ended (and counted) once.
+     */
+    public function failIfWaiting(int $id): bool
+    {
+        $affected = $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE BSAVEDTASK_RUNS SET BSTATUS = :failed WHERE BID = :id AND BSTATUS = :waiting',
+            [
+                'failed' => SavedTaskRun::STATUS_FAILED,
+                'id' => $id,
+                'waiting' => SavedTaskRun::STATUS_WAITING_APPROVAL,
+            ]
+        );
+
+        return $affected > 0;
+    }
+
     public function deleteForTask(int $savedTaskId): void
     {
         $this->createQueryBuilder('r')
