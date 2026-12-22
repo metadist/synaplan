@@ -63,6 +63,14 @@ they start with `frontend/`, `docs/` or `_devextras/`. Code facts are from
 The recommendation is the row's text. A step starts when the rows it
 names are ticked.
 
+**Decided on 2026-12-22.** The owner took D1–D13 as proposed, in a
+questionnaire of ten questions after this plan was written. D10 is the
+go for a table of its own; its columns come with CA6's pull request.
+D14 and D15 were not ticked and stay open. Nothing changes for D14
+until it is decided: the two betas are dropped today. CA7 does not
+rename the title until D15 is ticked. The owner picked CA1 as the next
+step.
+
 | # | Decision | Needed by |
 | - | -------- | --------- |
 | D1 | **Synaplan is the backend for coding agents. It is not one.** No agent of our own, no agent framework inside the server, and no OpenHands inside Synaplan, in this plan. What was found about running one is kept in findings §7 | every step |

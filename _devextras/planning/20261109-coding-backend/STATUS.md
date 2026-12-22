@@ -37,8 +37,9 @@ None yet.
 
 [Row 61](../20261222-coding-agents/00_master_plan.md) plans the coding
 clients as a whole: four first-class clients, a policy file, a session
-log. Its D5 proposes that this row waits behind its steps CA1–CA5, and
-that three small parts move there: the client's name from the
+log. Its D5, which the owner took on 2026-12-22, says that this row
+waits behind its steps CA1–CA5, and that three small parts move there:
+the client's name from the
 `User-Agent` (D8 here), the window on `GET /v1/models` (part of D5 here),
 and the setup blocks of CB3, for Claude Code, Grok Build, Kilo Code and
 OpenCode. The two modes, the one-model mode, the statistics and the group
