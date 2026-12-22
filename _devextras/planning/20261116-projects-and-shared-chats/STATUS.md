@@ -5173,5 +5173,11 @@ The flag migration that turns projects and mails as files on is #3778.
   yesterday's date goes to Past, yesterday's task is overdue, on all
   three tabs; a page not seen until the next morning; focus on a row that
   moves. Real Safari (iPadOS 27.3 simulator): Overview, Calendar, Past,
-  remove and Undo, no finding. Safari on the Mac was not driven: its
-  "Allow remote automation" setting is off.
+  remove and Undo, no finding. **Safari 27.3 on macOS** (driven through
+  its WebDriver, dark theme): the three tabs, Past, remove and Undo, and
+  the day change with the clock of the page moved so that the next full
+  minute is midnight, on all three tabs, plus a page seen again a day
+  later and the focus on a row that moves. No finding. One click on the
+  Tasks tab right after Undo did not switch the tab in the first run; it
+  did in eleven repeats and in the second full run, so it is put down to
+  the walk and not to the page.
