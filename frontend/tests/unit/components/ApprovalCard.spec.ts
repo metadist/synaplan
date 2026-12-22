@@ -94,6 +94,29 @@ describe('ApprovalCard', () => {
     )
   })
 
+  it('says always allow on a skill holds in chats and tasks, and where to change it', () => {
+    const wrapper = mountCard(
+      approval({ tool: 'skill:save_to_folder', alwaysAllowScope: 'skill', connection: null })
+    )
+    expect(wrapper.get('[data-testid="approval-always-allow"]').text()).toBe(
+      'Always allow in chats and tasks'
+    )
+    expect(wrapper.get('[data-testid="approval-always-allow-hint"]').text()).toBe(
+      'You can change this choice on the Skills page.'
+    )
+  })
+
+  it('shows no line about the Skills page when the card offers no always allow', () => {
+    const kept = mountCard(
+      approval({ tool: 'skill:save_to_folder', alwaysAllowScope: 'skill', canAlwaysAllow: false })
+    )
+    expect(kept.find('[data-testid="approval-always-allow"]').exists()).toBe(false)
+    expect(kept.find('[data-testid="approval-always-allow-hint"]').exists()).toBe(false)
+
+    const other = mountCard(approval({ tool: 'email.send' }))
+    expect(other.find('[data-testid="approval-always-allow-hint"]').exists()).toBe(false)
+  })
+
   it('uses the singular expiry branch for one hour', () => {
     const wrapper = mountCard(approval({ expiresAt: Math.floor(Date.now() / 1000) + 3600 + 30 }))
     expect(wrapper.get('[data-testid="approval-expires"]').text()).toBe('Expires in 1 hour')

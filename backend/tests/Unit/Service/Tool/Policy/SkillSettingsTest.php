@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Tool\Policy;
 
 use App\Entity\Config;
+use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
+use App\Repository\UserRepository;
+use App\Service\Multitask\Execution\NodeContext;
+use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\StepApprovalGate;
 use App\Service\Multitask\Plan\Capability;
+use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Skill\SkillCatalog;
+use App\Service\Multitask\Skill\SwitchedOffSkillsNote;
 use App\Service\Tool\ApprovalService;
 use App\Service\Tool\Policy\ApprovalPolicy;
 use App\Service\Tool\Policy\AssistantPolicyProviderInterface;
@@ -26,9 +32,12 @@ use App\Service\Tool\ToolExecutionGate;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
+use App\Service\Tool\ToolSourceInterface;
 use App\Tests\Support\ApprovalsTranslator;
 use App\Tests\Support\SkillCatalogFactory;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
  * A person decides for each skill that sends or saves: ask first, always
@@ -39,15 +48,20 @@ final class SkillSettingsTest extends TestCase
 {
     private const USER = 7;
 
+    private const ADMINISTRATOR_OFF = 'I cannot do that. An administrator has turned this off.';
+
     /** @var array<int, array<string, string>> owner => setting => value */
     private array $rows = [];
 
     private ?string $pinned = null;
 
+    private ?\Throwable $failingWrite = null;
+
     protected function setUp(): void
     {
         $this->rows = [0 => [ToolsConfig::KEY_APPROVALS_ENABLED => '1']];
         $this->pinned = null;
+        $this->failingWrite = null;
     }
 
     public function testASkillAsksUntilItsOwnerDecides(): void
@@ -88,21 +102,30 @@ final class SkillSettingsTest extends TestCase
     public function testOffFailsTheStepOfAChatPlanAndAMailToTheOwner(): void
     {
         $this->settings()->choose($this->user(), 'email_me', 'off');
-        $users = $this->createStub(\App\Repository\UserRepository::class);
-        $users->method('find')->willReturn($this->user());
-        $message = $this->createStub(\App\Entity\Message::class);
-        $message->method('getUserId')->willReturn(self::USER);
 
-        $result = (new StepApprovalGate($this->gate(), $users))->consult(
-            new \App\Service\Multitask\Execution\NodeContext($message, [], self::USER, [], []),
-            new \App\Service\Multitask\Plan\TaskNode('n1', Capability::EmailMe),
-            'skill:email_me',
-            [],
-            deliversToOwner: true,
-        );
+        foreach ([$this->step('email_me', deliversToOwner: true), $this->step('email_me', approved: true)] as $result) {
+            self::assertNotNull($result);
+            self::assertStringContainsString('switched this skill off', (string) $result->error);
+            self::assertTrue($result->isExplainedFailure(), 'the reply carries the sentence, and no second answer replaces it');
+        }
+        self::assertNull($this->step('calendar_event'), 'a skill that is on runs');
+    }
 
-        self::assertNotNull($result);
-        self::assertStringContainsString('switched this skill off', (string) $result->error);
+    public function testTheOffCheckOfAStepNeverAsksTheRegistry(): void
+    {
+        $source = $this->createMock(ToolSourceInterface::class);
+        $source->expects(self::never())->method('describe');
+        $registry = new ToolRegistry([$source]);
+        $this->settings()->choose($this->user(), 'save_to_folder', 'off');
+
+        self::assertStringContainsString('switched this skill off', (string) $this->gate(registry: $registry)->switchedOffRefusal(self::USER, 'skill:save_to_folder', 'en'));
+        self::assertNull($this->gate(registry: $registry)->switchedOffRefusal(self::USER, 'skill:calendar_event', 'en'));
+        self::assertNull($this->gate(registry: $registry)->switchedOffRefusal(self::USER, 'custom:crm', 'en'));
+        self::assertNotNull($this->step('save_to_folder', registry: $registry));
+        // A chat step, a mail to the owner and an approved step of a skill that is on: none loads the tools.
+        self::assertNull($this->step('calendar_event', registry: $registry));
+        self::assertNull($this->step('email_me', deliversToOwner: true, registry: $registry));
+        self::assertNull($this->step('calendar_event', ['saved_task' => true], approved: true, registry: $registry));
     }
 
     public function testASkillSwitchedOffIsNotPlanned(): void
@@ -112,28 +135,177 @@ final class SkillSettingsTest extends TestCase
 
         $this->settings()->choose($this->user(), 'calendar_event', 'off');
 
-        self::assertStringNotContainsString('"calendar_event"', $catalog->renderCapabilityList(self::USER));
+        $list = $catalog->renderCapabilityList(self::USER);
+        self::assertStringNotContainsString('"calendar_event"', $list);
         self::assertStringContainsString('"calendar_event"', $catalog->renderCapabilityList(8), 'another account still has it');
+        // The planner is told, so the reply can say why nothing was entered.
+        self::assertStringContainsString('NOT available: `calendar_event` (calendar entry).', $list);
+        self::assertStringContainsString('[Skills](/skills)', $list);
+        self::assertStringNotContainsString('Switched off', $catalog->renderCapabilityList(8));
+    }
+
+    public function testTheNoteNamesEverySkillThatIsOffAndOnlyWhatTheTurnMayPlan(): void
+    {
+        $catalog = new SkillCatalog(SkillCatalogFactory::runners(), null, $this->choices());
+        self::assertStringNotContainsString('Switched off', $catalog->renderCapabilityList(self::USER));
+
+        $this->settings()->choose($this->user(), 'email_me', 'off');
+        $this->settings()->choose($this->user(), 'calendar_event', 'off');
+
+        self::assertStringContainsString('NOT available: `calendar_event` (calendar entry), `email_me` (send mail).', $catalog->renderCapabilityList(self::USER));
+        self::assertStringContainsString('NOT available: `email_me` (send mail).', $catalog->renderCapabilityList(self::USER, ['hiddenCapabilities' => ['calendar_event']]));
+        self::assertStringNotContainsString('Switched off', $catalog->renderCapabilityList(self::USER, ['allowedCapabilities' => ['chat', 'summarize']]));
+    }
+
+    public function testEverySkillAPersonDecidesOnHasANameForThePlanner(): void
+    {
+        foreach (Capability::cases() as $capability) {
+            if (SkillChoices::isSwitchable($capability->value)) {
+                self::assertNotNull(SwitchedOffSkillsNote::labelFor($capability->value), $capability->value);
+            }
+        }
+        self::assertStringNotContainsString('"', SwitchedOffSkillsNote::render(['calendar_event']), 'a quoted name is how the list offers a capability');
+    }
+
+    public function testAnEarlierAlwaysAllowIsShownForChatsAndDoesNotReachTasks(): void
+    {
+        $this->rows[self::USER][ToolsConfig::KEY_USER_OVERRIDES] = '{"chat_run":["skill:email_me"]}';
+
+        $mail = $this->row('email_me');
+        self::assertSame(['ask', ['ask', 'always', 'off'], true], [$mail['choice'], $mail['choices'], $mail['alwaysInChats']]);
+        self::assertFalse($this->row('calendar_event')['alwaysInChats']);
+        self::assertSame(PolicyOutcome::Auto, $this->decide('email_me', PolicyContext::Interactive, 'chat_run'));
+        self::assertSame(PolicyOutcome::Approve, $this->decide('email_me', PolicyContext::Unattended));
+        self::assertArrayNotHasKey(SkillChoices::CONFIG_KEY, $this->rows[self::USER], 'reading the page stores nothing');
+    }
+
+    public function testAnEarlierAlwaysAllowIsNotShownWhereItChangesNothing(): void
+    {
+        $this->rows[self::USER][ToolsConfig::KEY_USER_OVERRIDES] = '{"agent-1":["skill:email_me"],"chat_run":["skill:calendar_event","skill:save_to_folder"]}';
+        $this->rows[self::USER][SkillChoices::CONFIG_KEY] = '{"calendar_event":"auto"}';
+
+        self::assertFalse($this->row('email_me')['alwaysInChats'], 'kept for an agent, which no chat reads');
+        self::assertFalse($this->row('calendar_event')['alwaysInChats'], 'the choice is "always" already');
+        self::assertFalse($this->row('summarize')['alwaysInChats']);
+        self::assertTrue($this->row('save_to_folder')['alwaysInChats']);
+        $this->rows[0][ToolsConfig::KEY_APPROVALS_ENABLED] = '0';
+        self::assertFalse($this->row('save_to_folder')['alwaysInChats'], 'nothing asks while approvals are off');
     }
 
     public function testAskFirstTakesBackAnEarlierAlwaysAllow(): void
     {
         $this->rows[self::USER][ToolsConfig::KEY_USER_OVERRIDES] = '{"chat_run":["skill:calendar_event","custom:crm"]}';
         self::assertSame(PolicyOutcome::Auto, $this->decide('calendar_event', PolicyContext::Interactive, 'chat_run'));
+        self::assertTrue($this->row('calendar_event')['alwaysInChats']);
 
         $this->settings()->choose($this->user(), 'calendar_event', 'ask');
 
         self::assertSame(PolicyOutcome::Approve, $this->decide('calendar_event', PolicyContext::Interactive, 'chat_run'));
         self::assertSame(['chat_run' => ['custom:crm']], $this->config()->alwaysAllowed(self::USER));
+        self::assertFalse($this->row('calendar_event')['alwaysInChats']);
+    }
+
+    public function testAPinnedAskIsNotLoosenedByAnEarlierAlwaysAllow(): void
+    {
+        $this->rows[self::USER][ToolsConfig::KEY_USER_OVERRIDES] = '{"chat_run":["skill:email_me","skill:calendar_event","custom:crm"]}';
+        $this->pinned = '{"email_me":"approve"}';
+
+        self::assertSame(PolicyOutcome::Approve, $this->decide('email_me', PolicyContext::Interactive, 'chat_run'));
+        self::assertSame(PolicyOutcome::Approve, $this->decide('calendar_event', PolicyContext::Interactive, 'chat_run'), 'a skill the map leaves out follows the instance default');
+        $mail = $this->row('email_me');
+        self::assertSame(['ask', [], 'environment', false], [$mail['choice'], $mail['choices'], $mail['lockedBy'], $mail['alwaysInChats']]);
+        $custom = new ToolDescriptor('custom:crm', 'CRM', '', [], SideEffect::Write, ToolSource::Custom, 0);
+        self::assertSame(PolicyOutcome::Auto, $this->policy()->decide($custom, self::USER, PolicyContext::Interactive, assistantKey: 'chat_run'), 'other tools keep their entry');
+        // The entries stay stored and count again when the pin is lifted, but they are not listed as running unasked.
+        self::assertSame(['chat_run' => ['skill:email_me', 'skill:calendar_event', 'custom:crm']], $this->config()->alwaysAllowed(self::USER));
+        self::assertSame([false, false, true], array_map($this->settings()->earlierAlwaysAllowCounts(...), ['skill:email_me', 'skill:calendar_event', 'custom:crm']));
+        $this->pinned = null;
+        self::assertSame([true, true, true], array_map($this->settings()->earlierAlwaysAllowCounts(...), ['skill:email_me', 'skill:calendar_event', 'custom:crm']));
+        self::assertSame(PolicyOutcome::Auto, $this->decide('email_me', PolicyContext::Interactive, 'chat_run'));
+    }
+
+    public function testAPinnedAskStillLetsATaskRunOnItsOwn(): void
+    {
+        $this->pinned = '{"email_me":"approve"}';
+
+        self::assertSame(PolicyOutcome::Auto, $this->policy()->decide($this->tool('email_me'), self::USER, PolicyContext::Unattended, null, true));
+        self::assertSame(PolicyOutcome::Approve, $this->policy()->decide($this->tool('email_me'), self::USER, PolicyContext::Unattended));
     }
 
     public function testAlwaysAllowOnAnApprovalBecomesTheChoiceForTheSkill(): void
     {
-        $this->settings()->alwaysAllow($this->user(), 'skill:save_to_notion');
-        $this->settings()->alwaysAllow($this->user(), 'custom:crm');
-        $this->settings()->alwaysAllow($this->user(), 'skill:share_link');
+        self::assertTrue($this->settings()->alwaysAllow($this->user(), 'skill:save_to_notion'));
+        self::assertFalse($this->settings()->alwaysAllow($this->user(), 'custom:crm'));
+        self::assertFalse($this->settings()->alwaysAllow($this->user(), 'skill:share_link'));
 
         self::assertSame(['save_to_notion' => PolicyOutcome::Auto], $this->choices()->all(self::USER));
+    }
+
+    public function testAlwaysAllowOnAnApprovalNeverSwitchesASkillBackOn(): void
+    {
+        $this->settings()->choose($this->user(), 'calendar_event', 'off');
+
+        self::assertFalse($this->settings()->alwaysAllow($this->user(), 'skill:calendar_event'));
+        self::assertSame(['calendar_event' => PolicyOutcome::Block], $this->choices()->all(self::USER));
+    }
+
+    public function testAlwaysAllowOnAnApprovalKeepsNothingUnderAPin(): void
+    {
+        $this->pinned = '{"calendar_event":"approve"}';
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('error');
+
+        self::assertFalse($this->settings(logger: $logger)->alwaysAllow($this->user(), 'skill:calendar_event'));
+    }
+
+    public function testAFailingSaveOfAlwaysAllowIsLoggedAndDoesNotStopTheApprovedRun(): void
+    {
+        $this->failingWrite = new \RuntimeException('database gone');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error');
+
+        self::assertFalse($this->settings(logger: $logger)->alwaysAllow($this->user(), 'skill:calendar_event'));
+    }
+
+    public function testAFailingSaveOnTheSkillsPageIsStillAnError(): void
+    {
+        $this->failingWrite = new \RuntimeException('database gone');
+
+        $this->expectExceptionMessage('database gone');
+        $this->settings()->choose($this->user(), 'calendar_event', 'always');
+    }
+
+    public function testAnApprovalOfASkillSaysWhereAlwaysAllowHolds(): void
+    {
+        $row = ['tool' => 'skill:calendar_event', 'canAlwaysAllow' => true];
+
+        self::assertSame($row + ['alwaysAllowScope' => 'skill'], $this->settings()->decorate($row, $this->user()));
+        // Decided already: nothing to offer, but the row still says what it was.
+        self::assertSame(
+            ['tool' => 'skill:calendar_event', 'canAlwaysAllow' => false, 'alwaysAllowScope' => 'skill'],
+            $this->settings()->decorate(['tool' => 'skill:calendar_event', 'canAlwaysAllow' => false], $this->user()),
+        );
+        foreach (['custom:crm', 'mcp:3:create_issue', 'skill:share_link', 'skill:mcp_action'] as $other) {
+            self::assertSame(['tool' => $other, 'canAlwaysAllow' => true], $this->settings()->decorate(['tool' => $other, 'canAlwaysAllow' => true], $this->user()));
+        }
+    }
+
+    public function testAnApprovalOffersAlwaysAllowOnlyWhileItWouldChangeSomething(): void
+    {
+        $row = ['tool' => 'skill:calendar_event', 'canAlwaysAllow' => true];
+        $group = $this->createStub(GroupPolicyProviderInterface::class);
+        $group->method('outcomeFor')->willReturn(PolicyOutcome::Approve);
+        self::assertFalse($this->settings($group)->decorate($row, $this->user())['canAlwaysAllow'], 'a group asks: the choice is not the person\'s');
+
+        $this->settings()->choose($this->user(), 'calendar_event', 'off');
+        self::assertFalse($this->settings()->decorate($row, $this->user())['canAlwaysAllow'], 'a card that outlived the switch does not switch it back on');
+
+        $this->settings()->choose($this->user(), 'calendar_event', 'always');
+        self::assertFalse($this->settings()->decorate($row, $this->user())['canAlwaysAllow'], 'it is "always" already');
+
+        $this->rows[self::USER] = [];
+        $this->pinned = '{"calendar_event":"approve"}';
+        self::assertFalse($this->settings()->decorate($row, $this->user())['canAlwaysAllow'], 'the environment decides');
     }
 
     public function testAnAdministratorsBlockIsNotLoosened(): void
@@ -146,6 +318,92 @@ final class SkillSettingsTest extends TestCase
         self::assertSame(PolicyOutcome::Block, $this->decide('calendar_event', PolicyContext::Interactive));
         $this->expectException(\InvalidArgumentException::class);
         $this->settings()->choose($this->user(), 'calendar_event', 'always');
+    }
+
+    public function testAnAdministratorsBlockRefusesItWithApprovalsOffAndForAnApprovedCall(): void
+    {
+        $this->rows[self::USER][SkillChoices::CONFIG_KEY] = '{"calendar_event":"auto"}';
+        $this->rows[0][ToolsConfig::KEY_POLICY_WRITE] = 'block';
+        $this->rows[0][ToolsConfig::KEY_APPROVALS_ENABLED] = '0';
+
+        foreach ([false, true] as $alreadyApproved) {
+            $decision = $this->gate()->inspect(self::USER, 'skill:calendar_event', [], $this->user(), PolicyContext::Interactive, 'chat_run:1', alreadyApproved: $alreadyApproved);
+            self::assertSame([PolicyOutcome::Block, self::ADMINISTRATOR_OFF], [$decision['outcome'], $decision['refusal']]);
+        }
+    }
+
+    public function testAnAdministratorsBlockFailsAChatPlanStepAMailToTheOwnerAndAnApprovedStep(): void
+    {
+        $this->rows[0][ToolsConfig::KEY_POLICY_WRITE] = 'block';
+
+        $results = [
+            $this->step('save_to_folder'),
+            $this->step('email_me', ['saved_task' => true, 'saved_task_run_id' => 9], deliversToOwner: true),
+            $this->step('calendar_event', ['saved_task' => true, 'saved_task_run_id' => 9], approved: true),
+        ];
+        foreach ($results as $result) {
+            self::assertSame(self::ADMINISTRATOR_OFF, $result?->error);
+        }
+    }
+
+    public function testAGroupThatBlocksSwitchesTheSkillOffInEveryPath(): void
+    {
+        $group = $this->createStub(GroupPolicyProviderInterface::class);
+        $group->method('outcomeFor')->willReturn(PolicyOutcome::Block);
+        $this->rows[0][ToolsConfig::KEY_APPROVALS_ENABLED] = '0';
+
+        $calendar = array_column($this->settings($group)->overview($this->user())['skills'], null, 'skill')['calendar_event'];
+        self::assertSame(['off', [], 'administrator'], [$calendar['choice'], $calendar['choices'], $calendar['lockedBy']]);
+        self::assertSame(self::ADMINISTRATOR_OFF, $this->gate($group)->inspect(self::USER, 'skill:calendar_event', [], $this->user(), PolicyContext::Interactive, 'chat_run:1')['refusal']);
+        self::assertSame(self::ADMINISTRATOR_OFF, $this->step('calendar_event', group: $group)?->error);
+    }
+
+    public function testABlockThatIsNotThePersonsOwnIsNotCalledTheirs(): void
+    {
+        $this->settings()->choose($this->user(), 'calendar_event', 'off');
+        $this->rows[0][ToolsConfig::KEY_POLICY_WRITE] = 'block';
+        self::assertSame(self::ADMINISTRATOR_OFF, $this->gate()->switchedOffRefusal(self::USER, 'skill:calendar_event', 'en'), 'the administrator is named before the owner');
+
+        $this->rows = [0 => [ToolsConfig::KEY_APPROVALS_ENABLED => '1']];
+        $this->pinned = '{"calendar_event":"block"}';
+        self::assertSame(self::ADMINISTRATOR_OFF, $this->gate()->switchedOffRefusal(self::USER, 'skill:calendar_event', 'en'), 'the page shows a pinned row as locked');
+    }
+
+    public function testOtherToolsKeepTheRuleOfTheApprovalsFlag(): void
+    {
+        $this->rows[0][ToolsConfig::KEY_POLICY_WRITE] = 'block';
+        $this->rows[0][ToolsConfig::KEY_APPROVALS_ENABLED] = '0';
+
+        self::assertSame(PolicyOutcome::Auto, $this->gate()->inspect(self::USER, 'skill:mcp_action', [], $this->user(), PolicyContext::Interactive, 'chat_run:1')['outcome']);
+        self::assertNull($this->gate()->switchedOffRefusal(self::USER, 'skill:mcp_action', 'en'));
+        self::assertNull($this->gate()->switchedOffRefusal(self::USER, 'custom:crm', 'en'));
+    }
+
+    public function testThePageShowsWhatTheGateDoesInEveryCombination(): void
+    {
+        $shown = ['off' => PolicyOutcome::Block, 'ask' => PolicyOutcome::Approve, 'always' => PolicyOutcome::Auto];
+        foreach (['1', '0'] as $approvals) {
+            foreach (['auto', 'approve', 'block'] as $default) {
+                foreach ([null, PolicyOutcome::Approve, PolicyOutcome::Block] as $groupSays) {
+                    foreach ([null, 'auto', 'approve', 'block'] as $own) {
+                        $this->rows = [0 => [ToolsConfig::KEY_APPROVALS_ENABLED => $approvals, ToolsConfig::KEY_POLICY_WRITE => $default]];
+                        if (null !== $own) {
+                            $this->rows[self::USER][SkillChoices::CONFIG_KEY] = json_encode(['save_to_folder' => $own], \JSON_THROW_ON_ERROR);
+                        }
+                        $group = $this->createStub(GroupPolicyProviderInterface::class);
+                        $group->method('outcomeFor')->willReturn($groupSays);
+                        $case = sprintf('approvals %s, default %s, group %s, own %s', $approvals, $default, $groupSays->value ?? 'none', $own ?? 'none');
+
+                        $choice = array_column($this->settings($group)->overview($this->user())['skills'], null, 'skill')['save_to_folder']['choice'];
+                        $decision = $this->gate($group)->inspect(self::USER, 'skill:save_to_folder', [], $this->user(), PolicyContext::Interactive, 'chat_run:1');
+
+                        self::assertSame($shown[$choice], $decision['outcome'], $case);
+                        // A chat that runs as a plan cannot ask, so only "off" is compared there.
+                        self::assertSame('off' === $choice, null !== $this->step('save_to_folder', group: $group), $case);
+                    }
+                }
+            }
+        }
     }
 
     public function testAGroupThatAsksLeavesNoAlwaysAllow(): void
@@ -204,7 +462,7 @@ final class SkillSettingsTest extends TestCase
     }
 
     /**
-     * @return array{skill: string, choice: string|null, choices: list<string>, lockedBy: string|null}
+     * @return array{skill: string, choice: string|null, choices: list<string>, lockedBy: string|null, alwaysInChats: bool}
      */
     private function row(string $capability): array
     {
@@ -226,17 +484,51 @@ final class SkillSettingsTest extends TestCase
         return new ToolDescriptor(SkillToolSource::nameFor(Capability::from($capability)), $capability, '', [], SideEffect::Write, ToolSource::Skill, 0);
     }
 
-    private function settings(?GroupPolicyProviderInterface $group = null): SkillSettings
+    private function settings(?GroupPolicyProviderInterface $group = null, ?LoggerInterface $logger = null): SkillSettings
     {
-        return new SkillSettings(SkillCatalogFactory::real(), $this->choices(), $this->policy($group), $this->config());
+        return new SkillSettings(SkillCatalogFactory::real(), $this->choices(), $this->policy($group), $this->config(), $logger ?? new NullLogger());
     }
 
-    private function gate(): ToolExecutionGate
+    private function gate(?GroupPolicyProviderInterface $group = null, ?ToolRegistry $registry = null): ToolExecutionGate
     {
-        $registry = $this->createStub(ToolRegistry::class);
-        $registry->method('get')->willReturnCallback(fn (int $userId, string $name): ?ToolDescriptor => str_starts_with($name, 'skill:') ? $this->tool(substr($name, 6)) : null);
+        if (null === $registry) {
+            $registry = $this->createStub(ToolRegistry::class);
+            $registry->method('get')->willReturnCallback(fn (int $userId, string $name): ?ToolDescriptor => str_starts_with($name, 'skill:') ? $this->tool(substr($name, 6)) : null);
+        }
 
-        return new ToolExecutionGate($this->config(), $registry, $this->policy(), $this->createStub(ApprovalService::class), ApprovalsTranslator::create());
+        return new ToolExecutionGate($this->config(), $registry, $this->policy($group), $this->createStub(ApprovalService::class), ApprovalsTranslator::create());
+    }
+
+    /**
+     * The gate of one step of a plan: a chat step, or a step of a Saved Task
+     * when the options say so.
+     *
+     * @param array<string, mixed> $options
+     */
+    private function step(
+        string $capability,
+        array $options = [],
+        bool $approved = false,
+        bool $deliversToOwner = false,
+        ?GroupPolicyProviderInterface $group = null,
+        ?ToolRegistry $registry = null,
+    ): ?NodeResult {
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn($this->user());
+        $message = $this->createStub(Message::class);
+        $message->method('getUserId')->willReturn(self::USER);
+        $context = new NodeContext($message, [], self::USER, [], $options);
+        if ($approved) {
+            $context->markApproved('n1');
+        }
+
+        return (new StepApprovalGate($this->gate($group, $registry), $users))->consult(
+            $context,
+            new TaskNode('n1', Capability::from($capability)),
+            SkillToolSource::nameFor(Capability::from($capability)),
+            [],
+            deliversToOwner: $deliversToOwner,
+        );
     }
 
     private function policy(?GroupPolicyProviderInterface $group = null): ApprovalPolicy
@@ -279,6 +571,9 @@ final class SkillSettingsTest extends TestCase
                 : ($this->rows[$owner][$setting] ?? null),
         );
         $repository->method('setValue')->willReturnCallback(function (int $owner, string $group, string $setting, string $value): Config {
+            if (null !== $this->failingWrite) {
+                throw $this->failingWrite;
+            }
             $this->rows[$owner][$setting] = $value;
 
             return new Config();

@@ -6,6 +6,7 @@ namespace App\Service\Tool\Policy;
 
 use App\Repository\ConfigRepository;
 use App\Service\Multitask\Plan\Capability;
+use App\Service\Tool\SideEffect;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
@@ -60,6 +61,26 @@ final readonly class SkillChoices
         $capability = substr($toolName, strlen(self::SKILL_PREFIX));
 
         return self::isSwitchable($capability) ? $capability : null;
+    }
+
+    /**
+     * The registry tool of a skill a person decides on, built from its name
+     * alone. The policy reads only its name, its source and its class, so a
+     * check that needs no more does not load the registry, which asks every
+     * connected MCP server for its tools.
+     */
+    public static function toolFor(string $capability): ToolDescriptor
+    {
+        return new ToolDescriptor(
+            self::SKILL_PREFIX.$capability,
+            $capability,
+            '',
+            [],
+            SideEffect::Write,
+            ToolSource::Skill,
+            0,
+            meta: ['capability' => $capability],
+        );
     }
 
     /** Whether the environment decides for every account. */

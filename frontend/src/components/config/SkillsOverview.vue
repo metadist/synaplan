@@ -31,6 +31,26 @@ function descriptionOf(skill: Skill): string {
   return te(key) ? t(key) : ''
 }
 
+/**
+ * The choice a row shows as the one that holds. None while an "Always allow"
+ * from an earlier approval still runs the skill in chats: the stored "ask" is
+ * not what happens there, and picking a choice is what settles it.
+ */
+function shownChoice(skill: Skill): SkillChoice | null {
+  return skill.alwaysInChats ? null : skill.choice
+}
+
+function stateOf(skill: Skill): string {
+  if (skill.lockedBy) {
+    return t(`config.skills.lockedBy.${skill.lockedBy}`, {
+      choice: t(`config.skills.choice.${skill.choice}`),
+    })
+  }
+  return skill.alwaysInChats
+    ? t('config.skills.alwaysInChats')
+    : t(`config.skills.choiceHint.${skill.choice}`)
+}
+
 function apply(overview: Awaited<ReturnType<typeof skillsApi.list>>): void {
   skills.value = overview.skills
   approvalsEnabled.value = overview.approvalsEnabled
@@ -49,7 +69,7 @@ async function load(): Promise<void> {
 }
 
 async function choose(skill: Skill, choice: SkillChoice): Promise<void> {
-  if (skill.choice === choice || saving.value !== null) return
+  if (shownChoice(skill) === choice || saving.value !== null) return
   saving.value = skill.skill
   try {
     apply(await skillsApi.choose(skill.skill, choice))
@@ -123,13 +143,7 @@ onMounted(load)
                 class="txt-secondary text-sm break-words"
                 :data-testid="`skill-state-${skill.skill}`"
               >
-                {{
-                  skill.lockedBy
-                    ? $t(`config.skills.lockedBy.${skill.lockedBy}`, {
-                        choice: $t(`config.skills.choice.${skill.choice}`),
-                      })
-                    : $t(`config.skills.choiceHint.${skill.choice}`)
-                }}
+                {{ stateOf(skill) }}
               </p>
             </div>
             <div
@@ -143,8 +157,8 @@ onMounted(load)
                 :key="choice"
                 type="button"
                 class="px-4 py-2.5 text-sm font-medium"
-                :class="skill.choice === choice ? 'btn-primary' : 'btn-secondary'"
-                :aria-pressed="skill.choice === choice"
+                :class="shownChoice(skill) === choice ? 'btn-primary' : 'btn-secondary'"
+                :aria-pressed="shownChoice(skill) === choice"
                 :disabled="saving !== null"
                 :data-testid="`btn-skill-${skill.skill}-${choice}`"
                 @click="choose(skill, choice)"

@@ -1606,9 +1606,9 @@ as a JSON map.
 
 | Choice on the page | Stored value | What it does |
 |---|---|---|
-| Ask first | `approve` | The skill waits for approval. A task set to run on its own does not ask. |
-| Always allow | `auto` | The skill runs without asking, in chats and in tasks. |
-| Off | `block` | The skill never runs and is not planned. |
+| Ask first | `approve` | The skill waits for approval in a chat and in a task. It runs without asking in a task set to run on its own, and in a chat that answers with a task plan, because a plan step cannot ask yet. |
+| Always allow | `auto` | The skill runs without asking, in chats and in tasks. A task step set to "ask before" still asks, and so does a Notion connection set to ask. |
+| Off | `block` | The skill never runs: not in a chat, not in a chat that answers with a task plan, not in a task, and not for a step approved before the switch. The answer says that the skill is off. |
 
 | Variable | Example | Description |
 |---|---|---|
@@ -1617,6 +1617,45 @@ as a JSON map.
 
 "Ask first" needs approvals (`TOOLS.APPROVALS_ENABLED`). While they are
 off, the page offers only "Always allow" and "Off".
+
+**Who can switch a skill off.** Three settings do, and each holds on every
+path, also while approvals are off: the person's own "Off", a `block` in
+`CONFIG_TOOLS_SKILL_POLICY`, and an administrator's block (`TOOLS.POLICY.write`
+set to `block`, or a group policy that blocks writes). The page shows the
+last two as locked. Under an administrator's block a task's own mail step is
+refused too.
+
+**What "Always allow" on an approval does.** On the approval of one of these
+four skills, the button reads "Always allow in chats and tasks" and sets the
+skill to "Always allow" on the Skills page. The card offers it only while the
+skill is on "Ask first" and the choice is the person's to make, so it never
+switches a skill back on that is off.
+
+**"Always allow" given before the Skills page existed.** Such a choice is
+kept in the person's "Always allowed" list (`TOOLS.USER_OVERRIDES`) and still
+lets the skill run unasked in their chats, not in tasks. The Skills page then
+marks no choice as active and says so. Picking "Ask first" or "Off" removes
+the entry. While `CONFIG_TOOLS_SKILL_POLICY` is set, these entries do not
+count for any of the four skills, and Settings does not list them. They count
+again when the variable is removed.
+
+What each key covers:
+
+- `email_me` is the mail a person asks for in a chat and the mail step of a
+  plan or a task. `block` refuses that step. It does not stop the mail the
+  task runner sends itself when the task stores `delivery: email`, and it
+  does not stop system mails such as the pause notice. The task card shows
+  both kinds of task as "Email to me".
+- `calendar_event` is the entry in a connected calendar. With `block`, a chat
+  can still hand over an invite file (`.ics`), which stays in the chat. A
+  chat that answers with a task plan refuses the file as well.
+- `save_to_folder` is the upload to a connected folder. That includes a
+  generated picture or video the message asks to put into a folder: `block`
+  stops that upload, and under "Ask first" it happens without asking.
+- `save_to_notion` is a new Notion page. `block` holds everywhere. In a chat,
+  whether the save asks first follows the permission of the tool on the
+  Notion connection (see [CONNECTIONS.md](CONNECTIONS.md)), not this map. In
+  a task both apply, and the stricter one wins.
 
 ---
 

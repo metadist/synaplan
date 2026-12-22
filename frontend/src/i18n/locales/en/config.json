@@ -1328,10 +1328,11 @@
         "off": "Off"
       },
       "choiceHint": {
-        "ask": "Asks you before it sends or saves. A task you set to run on its own does not ask.",
+        "ask": "Asks you before it sends or saves. It runs without asking in a task you set to run on its own and in a chat that answers with a task plan.",
         "always": "Runs without asking, in chats and in tasks.",
         "off": "Never runs. Synaplan tells you so when you ask for it."
       },
+      "alwaysInChats": "Runs without asking in chats, because you chose “Always allow” on an approval earlier. Tasks still follow “Ask first”. Pick “Ask first” to make chats ask again.",
       "lockedBy": {
         "administrator": "{choice}. An administrator decided this.",
         "environment": "{choice}. This is set for everyone on this instance."
@@ -1389,10 +1390,10 @@
         "document_generation": "Writes a Word, Excel or PowerPoint file.",
         "document_export": "Turns an office file of the chat into a PDF.",
         "document_combine": "Joins several files of the chat into one PDF.",
-        "calendar_event": "Adds an entry to your connected calendar, or gives you an invite file.",
-        "email_me": "Mails a result. A task mails only your own address, and that never asks.",
+        "calendar_event": "Adds an entry to your connected calendar, or gives you an invite file. When this is off, a chat can still give you an invite file.",
+        "email_me": "Mails a result. A task mails only your own address, and that never asks. A task set to “Email to me” may still mail you its result when this is off. Change that on the task.",
         "save_to_folder": "Puts files into a folder you connected.",
-        "save_to_notion": "Puts text and files on a new Notion page.",
+        "save_to_notion": "Puts text and files on a new Notion page. In a chat, the permission on your Notion connection decides whether it asks first.",
         "code_run": "Runs a short script on your files in a sealed environment.",
         "folder_fetch": "Brings files from a connected folder into the chat.",
         "research": "Reads many sources and writes a report."

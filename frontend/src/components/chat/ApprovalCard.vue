@@ -67,13 +67,16 @@ const showAlwaysAllow = computed(
     props.approval.sideEffect !== 'destructive'
 )
 
+// A skill its owner decides on: always allow becomes their choice on the Skills
+// page, for chats and tasks alike, so the button and the line under it say so.
+const keepsSkillChoice = computed(() => props.approval.alwaysAllowScope === 'skill')
+
 // For an MCP tool, always allow sets the tool to Auto on its connection, for
 // every chat and agent, not just this one.
-const alwaysAllowLabel = computed(() =>
-  props.approval.tool.startsWith('mcp:')
-    ? 'approvals.alwaysAllowConnection'
-    : 'approvals.alwaysAllow'
-)
+const alwaysAllowLabel = computed(() => {
+  if (keepsSkillChoice.value) return 'approvals.alwaysAllowSkill'
+  return isMcpTool.value ? 'approvals.alwaysAllowConnection' : 'approvals.alwaysAllow'
+})
 
 // A connection's destructive tool set to Approve asks here; the person decides
 // on the card. Other destructive tools are never approved from a card.
@@ -195,5 +198,12 @@ const onReject = async () => {
         {{ $t('approvals.openContext') }}
       </button>
     </div>
+    <p
+      v-if="showAlwaysAllow && keepsSkillChoice"
+      class="text-xs txt-secondary"
+      data-testid="approval-always-allow-hint"
+    >
+      {{ $t('approvals.alwaysAllowSkillHint') }}
+    </p>
   </section>
 </template>

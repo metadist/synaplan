@@ -1073,10 +1073,11 @@
         "off": "Desactivada"
       },
       "choiceHint": {
-        "ask": "Te pregunta antes de enviar o guardar. Una tarea que dejas ejecutarse sola no pregunta.",
+        "ask": "Te pregunta antes de enviar o guardar. Se ejecuta sin preguntar en una tarea que dejas ejecutarse sola y en un chat que responde con un plan de tareas.",
         "always": "Se ejecuta sin preguntar, en los chats y en las tareas.",
         "off": "No se ejecuta nunca. Synaplan te lo dice cuando la pides."
       },
+      "alwaysInChats": "Se ejecuta sin preguntar en los chats, porque antes elegiste «Permitir siempre» en una aprobación. En las tareas sigue valiendo «Preguntar antes». Elige «Preguntar antes» para que los chats vuelvan a preguntar.",
       "lockedBy": {
         "administrator": "{choice}. Lo ha decidido un administrador.",
         "environment": "{choice}. Está fijado para todos en esta instancia."
@@ -1134,10 +1135,10 @@
         "document_generation": "Escribe un archivo de Word, Excel o PowerPoint.",
         "document_export": "Convierte un archivo de oficina del chat en PDF.",
         "document_combine": "Une varios archivos del chat en un PDF.",
-        "calendar_event": "Añade una entrada a tu calendario conectado o te da un archivo de invitación.",
-        "email_me": "Envía un resultado por correo. Una tarea escribe solo a tu propia dirección, y eso nunca pregunta.",
+        "calendar_event": "Añade una entrada a tu calendario conectado o te da un archivo de invitación. Aunque esto esté desactivado, un chat puede darte un archivo de invitación.",
+        "email_me": "Envía un resultado por correo. Una tarea escribe solo a tu propia dirección, y eso nunca pregunta. Una tarea con «Correo para mí» puede seguir enviándote su resultado aunque esto esté desactivado. Cámbialo en la tarea.",
         "save_to_folder": "Deja archivos en una carpeta que has conectado.",
-        "save_to_notion": "Deja texto y archivos en una página nueva de Notion.",
+        "save_to_notion": "Deja texto y archivos en una página nueva de Notion. En un chat, el permiso de tu conexión de Notion decide si pregunta antes.",
         "code_run": "Ejecuta un script corto con tus archivos en un entorno aislado.",
         "folder_fetch": "Trae archivos de una carpeta conectada al chat.",
         "research": "Lee muchas fuentes y escribe un informe."

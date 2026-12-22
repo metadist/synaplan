@@ -18,20 +18,33 @@ vi.mock('@/composables/useNotification', () => ({
   useNotification: () => ({ success: mockSuccess, error: mockError }),
 }))
 
-const overview = (calendar: SkillOverview['skills'][number]['choice'] = 'ask'): SkillOverview => ({
+const overview = (
+  calendar: SkillOverview['skills'][number]['choice'] = 'ask',
+  alwaysInChats = false
+): SkillOverview => ({
   success: true,
   approvalsEnabled: true,
   skills: [
-    { skill: 'web_search', choice: null, choices: [], lockedBy: null },
+    { skill: 'web_search', choice: null, choices: [], lockedBy: null, alwaysInChats: false },
     {
       skill: 'calendar_event',
       choice: calendar,
       choices: ['ask', 'always', 'off'],
       lockedBy: null,
+      alwaysInChats,
     },
-    { skill: 'save_to_folder', choice: 'off', choices: [], lockedBy: 'administrator' },
+    {
+      skill: 'save_to_folder',
+      choice: 'off',
+      choices: [],
+      lockedBy: 'administrator',
+      alwaysInChats: false,
+    },
   ],
 })
+
+const pressed = (wrapper: Awaited<ReturnType<typeof mountPage>>, choice: string) =>
+  wrapper.get(`[data-testid="btn-skill-calendar_event-${choice}"]`).attributes('aria-pressed')
 
 const mountPage = async () => {
   const wrapper = mount(SkillsOverview, { global: { stubs: { Icon: true } } })
@@ -86,6 +99,41 @@ describe('SkillsOverview', () => {
     await wrapper.get('[data-testid="btn-skill-calendar_event-ask"]').trigger('click')
 
     expect(mockChoose).not.toHaveBeenCalled()
+  })
+
+  it('says what asking first does not cover', async () => {
+    const wrapper = await mountPage()
+
+    expect(wrapper.get('[data-testid="skill-state-calendar_event"]').text()).toBe(
+      'Asks you before it sends or saves. It runs without asking in a task you set to run on its own and in a chat that answers with a task plan.'
+    )
+  })
+
+  it('shows no choice as the one that holds while an earlier always allow still runs the skill in chats', async () => {
+    mockList.mockResolvedValue(overview('ask', true))
+    const wrapper = await mountPage()
+
+    expect(wrapper.get('[data-testid="skill-state-calendar_event"]').text()).toBe(
+      'Runs without asking in chats, because you chose “Always allow” on an approval earlier. Tasks still follow “Ask first”. Pick “Ask first” to make chats ask again.'
+    )
+    expect(pressed(wrapper, 'ask')).toBe('false')
+    expect(pressed(wrapper, 'always')).toBe('false')
+    expect(pressed(wrapper, 'off')).toBe('false')
+  })
+
+  it('saves ask first there, which takes the earlier always allow back', async () => {
+    mockList.mockResolvedValue(overview('ask', true))
+    mockChoose.mockResolvedValue(overview('ask'))
+    const wrapper = await mountPage()
+
+    await wrapper.get('[data-testid="btn-skill-calendar_event-ask"]').trigger('click')
+    await flushPromises()
+
+    expect(mockChoose).toHaveBeenCalledWith('calendar_event', 'ask')
+    expect(pressed(wrapper, 'ask')).toBe('true')
+    expect(wrapper.get('[data-testid="skill-state-calendar_event"]').text()).toContain(
+      'Asks you before it sends or saves.'
+    )
   })
 
   it('keeps the choice and says so when saving fails', async () => {

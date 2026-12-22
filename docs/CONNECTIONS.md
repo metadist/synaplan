@@ -359,7 +359,9 @@ you made; tools you had left untouched on such a server now ask.
 - A **Save to Notion** step follows the permission of Notion's `create-pages`
   tool: Block refuses it before any file is uploaded, Approve makes a saved
   task wait for approval (even when the step allows unattended runs) and
-  refuses the step in a chat reply, which cannot ask yet.
+  refuses the step in a chat reply, which cannot ask yet. "Save to Notion"
+  set to Off on the **Skills** page refuses the save everywhere, whatever
+  the connection allows.
 - A person using a connection shared by an organisation can read its tools but
   cannot change them.
 - Connections that existed before this feature let the AI write without
