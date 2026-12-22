@@ -77,10 +77,22 @@
           </template>
         </ProjectHeader>
 
-        <TabNav v-model="tab" :tabs="tabs" :aria-label="project.name" testid="tabs-project" />
+        <TabNav
+          :model-value="tab"
+          :tabs="tabs"
+          :aria-label="project.name"
+          testid="tabs-project"
+          @update:model-value="pick"
+        />
 
         <div v-show="!chatTab" class="mt-4">
-          <ProjectBoardTab v-if="tab === 'tasks'" kind="task" :board="board" :quick="quick" />
+          <ProjectOverviewTab
+            v-if="tab === 'overview'"
+            :board="board"
+            :currency="project.currency"
+            @open="openFrom"
+          />
+          <ProjectBoardTab v-else-if="tab === 'tasks'" kind="task" :board="board" :quick="quick" />
           <ProjectBoardTab
             v-else-if="tab === 'calendar'"
             kind="date"
@@ -97,9 +109,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
 import { ChevronDoubleLeftIcon, ChevronDoubleRightIcon } from '@heroicons/vue/24/outline'
 import TabNav, { type TabNavItem } from '@/components/TabNav.vue'
 import ProjectBoardTab from './ProjectBoardTab.vue'
@@ -108,18 +119,19 @@ import ProjectDropOverlay from './ProjectDropOverlay.vue'
 import ProjectFilesTab from './ProjectFilesTab.vue'
 import ProjectHeader from './ProjectHeader.vue'
 import ProjectInstructionsTab from './ProjectInstructionsTab.vue'
+import ProjectOverviewTab from './ProjectOverviewTab.vue'
 import ProjectPaneDivider from './ProjectPaneDivider.vue'
 import { usePageDrop, type PageDrop } from '@/composables/usePageDrop'
 import type { ProjectFiles } from '@/composables/useProjectFiles'
 import { useProjectItems } from '@/composables/useProjectItems'
 import { useProjectQuickAdd } from '@/composables/useProjectQuickAdd'
+import { useProjectWorkspaceTab } from '@/composables/useProjectWorkspaceTab'
 import {
   CHAT_WIDTH_MAX,
   CHAT_WIDTH_MIN,
   CHAT_WIDTH_STEP,
   useProjectLayout,
 } from '@/composables/useProjectLayout'
-import { openingWorkspaceTab, type WorkspaceTabId } from '@/utils/projectLinks'
 import type { ProjectItem } from '@/services/api/projectsApi'
 
 /**
@@ -137,7 +149,6 @@ const PANES_MIN_WIDTH = 800
 const CHAT_MIN_WIDTH = 420
 
 const { t } = useI18n()
-const route = useRoute()
 const layout = useProjectLayout()
 /** The board's items, for the Tasks and Calendar tabs and the count on the tab. */
 const projectId = toRef(() => props.project.id)
@@ -148,7 +159,7 @@ const quick = useProjectQuickAdd(projectId, board.add)
 const root = ref<HTMLElement | null>(null)
 const wide = ref(true)
 const pageWidth = ref(0)
-const tab = ref<WorkspaceTabId>(openingWorkspaceTab(route.query.tab, true))
+const { tab, pick, fitted } = useProjectWorkspaceTab(projectId, board, wide)
 
 /** The narrowest chat, as a share of this page: its smallest share, or its smallest width. */
 const minPercent = computed(() => {
@@ -177,6 +188,7 @@ const tabs = computed<TabNavItem[]>(() => [
   ...(wide.value
     ? []
     : [{ id: 'chat', label: t('projects.tabs.chat'), testid: 'tab-project-chat' }]),
+  { id: 'overview', label: t('projects.tabs.overview'), testid: 'tab-project-overview' },
   {
     id: 'tasks',
     label: t('projects.tabs.tasks'),
@@ -195,9 +207,19 @@ const tabs = computed<TabNavItem[]>(() => [
 
 /** Whatever is dropped on the project's side goes to its files; the chat keeps its own drop. */
 const drop = usePageDrop((dropped) => {
-  tab.value = 'files'
+  pick('files')
   emit('dropped', dropped)
 })
+
+/** From a card of the Overview to a tab: the keyboard goes along, to the tab or to its line. */
+async function openFrom(id: 'tasks' | 'calendar', focus: 'tab' | 'line'): Promise<void> {
+  pick(id)
+  await nextTick()
+  const target =
+    focus === 'line' ? '[data-testid="input-project-quick"]' : `[data-testid="tab-project-${id}"]`
+  const found = [...(root.value?.querySelectorAll<HTMLElement>(target) ?? [])]
+  ;(found.find((el) => el.offsetParent !== null) ?? found[0])?.focus()
+}
 
 /** One arrow key: a step from where the divider stands, never under the narrowest chat. */
 function stepBy(direction: -1 | 1): void {
@@ -219,8 +241,7 @@ function dragTo(clientX: number): void {
 function fit(width: number, first: boolean): void {
   pageWidth.value = width
   wide.value = width >= PANES_MIN_WIDTH
-  if (wide.value && tab.value === 'chat') tab.value = openingWorkspaceTab(route.query.tab, true)
-  else if (first) tab.value = openingWorkspaceTab(route.query.tab, wide.value)
+  fitted(first)
 }
 
 let observer: ResizeObserver | null = null
@@ -236,12 +257,4 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => observer?.disconnect())
-
-// Another project opens on its own tab.
-watch(
-  () => props.project.id,
-  () => {
-    tab.value = openingWorkspaceTab(route.query.tab, wide.value)
-  }
-)
 </script>

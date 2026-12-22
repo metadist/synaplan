@@ -3,7 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, ref } from 'vue'
 import ProjectWorkspace from '@/components/projects/ProjectWorkspace.vue'
-import { englishI18n } from './fixtures'
+import { boardItem, englishI18n } from './fixtures'
 
 let query: Record<string, unknown> = {}
 
@@ -15,17 +15,26 @@ vi.mock('@/composables/useNotification', () => ({
   useNotification: () => ({ error: vi.fn(), warning: vi.fn(), success: vi.fn() }),
 }))
 vi.mock('@/composables/useDialog', () => ({ useDialog: () => ({ confirm: vi.fn() }) }))
-vi.mock('@/composables/useProjectItems', () => ({
-  useProjectItems: () => ({
-    items: ref([]),
-    loading: ref(false),
-    failed: ref(false),
-    busy: ref(new Set()),
-    openTasks: ref(3),
-    load: vi.fn(),
-    add: vi.fn(),
-  }),
+const board = vi.hoisted(() => ({
+  items: null as unknown as { value: unknown[] },
+  loading: null as unknown as { value: boolean },
 }))
+vi.mock('@/composables/useProjectItems', async () => {
+  const { ref: make } = await import('vue')
+  board.items = make<unknown[]>([])
+  board.loading = make(false)
+  return {
+    useProjectItems: () => ({
+      items: board.items,
+      loading: board.loading,
+      failed: make(false),
+      busy: make(new Set()),
+      openTasks: make(3),
+      load: vi.fn(),
+      add: vi.fn(),
+    }),
+  }
+})
 
 const PROJECT = { id: '11111111-1111-1111-1111-111111111111', name: 'New kitchen' }
 
@@ -67,6 +76,11 @@ function mountWorkspace() {
           props: ['kind'],
           template: '<div data-testid="stub-board" :data-kind="kind" />',
         },
+        ProjectOverviewTab: {
+          emits: ['open'],
+          template:
+            '<div data-testid="stub-overview"><button data-testid="stub-overview-add" @click="$emit(\'open\', \'tasks\', \'line\')" /></div>',
+        },
         ProjectFilesTab: { template: '<div data-testid="stub-files" />' },
         ProjectInstructionsTab: { template: '<div data-testid="stub-ai" />' },
         ProjectDropOverlay: true,
@@ -87,6 +101,8 @@ describe('ProjectWorkspace', () => {
     localStorage.clear()
     setActivePinia(createPinia())
     query = {}
+    board.items.value = []
+    board.loading.value = false
     loadFiles.mockClear()
     resize = null
     pageWidth(1200)
@@ -108,6 +124,52 @@ describe('ProjectWorkspace', () => {
     expect(wrapper.find('[data-testid="stub-files"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="tab-project-chat"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="tab-project-chats"]').exists()).toBe(false)
+  })
+
+  it('opens on the Overview once the project has a task or a date', async () => {
+    board.items.value = [boardItem()]
+    const wrapper = mountWorkspace()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="stub-overview"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="stub-files"]').exists()).toBe(false)
+    const strip = wrapper.findAll('[role="tab"]').map((tab) => tab.attributes('data-testid'))
+    expect(strip[0]).toBe('tab-project-overview')
+  })
+
+  it('waits on the Overview for the board, and shows the files when it is empty', async () => {
+    board.loading.value = true
+    const wrapper = mountWorkspace()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="stub-overview"]').exists()).toBe(true)
+    board.loading.value = false
+    await flushPromises()
+    expect(wrapper.find('[data-testid="stub-files"]').exists()).toBe(true)
+  })
+
+  it('leaves the tab a person chose when the board comes in empty', async () => {
+    board.loading.value = true
+    const wrapper = mountWorkspace()
+    await flushPromises()
+    await wrapper.get('[data-testid="tab-project-overview"]').trigger('click')
+    board.loading.value = false
+    await flushPromises()
+    expect(wrapper.find('[data-testid="stub-overview"]').exists()).toBe(true)
+  })
+
+  it('stays on the Overview a link asked for, also on an empty board', async () => {
+    query = { tab: 'overview' }
+    const wrapper = mountWorkspace()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="stub-overview"]').exists()).toBe(true)
+  })
+
+  it('goes from the Overview to the Tasks tab', async () => {
+    board.items.value = [boardItem()]
+    const wrapper = mountWorkspace()
+    await flushPromises()
+    await wrapper.get('[data-testid="stub-overview-add"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="stub-board"]').attributes('data-kind')).toBe('task')
   })
 
   it('opens on the tab its link asked for', async () => {
@@ -193,6 +255,7 @@ describe('ProjectWorkspace', () => {
     const strip = wrapper.findAll('[role="tab"]').map((tab) => tab.attributes('data-testid'))
     expect(strip).toEqual([
       'tab-project-chat',
+      'tab-project-overview',
       'tab-project-tasks',
       'tab-project-calendar',
       'tab-project-files',

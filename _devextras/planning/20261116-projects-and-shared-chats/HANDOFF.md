@@ -1,12 +1,13 @@
 # HANDOFF — Projects and shared chats
 
-**Last updated 2026-12-21. Section 0 is the current state and wins over
+**Last updated 2026-12-22. Section 0 is the current state and wins over
 everything below it; inside it, "Update 2026-12-21" wins, then "Update
 2026-12-18", then the older updates in the order of their dates. Start
 with "Update 2026-12-21": it says what is merged, what is next and what
 to watch. PJ31 is done (four parts). PJ32 is four pull requests; parts 1
-and 2 are merged (#3993, #3996), part 3 (the "Add a task …" line) is
-built. Next: part 4 (Overview and `GET /projects/{uuid}/board`, G37).**
+to 3 are merged (#3993, #3996, #4008), part 4 (the Overview tab) is
+built. Next: PJ33 (written status and first plan; it now also owns
+`GET /projects/{uuid}/board` and G37).**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -58,6 +59,7 @@ its last entries are PJ32 parts 1 and 2.
 | PJ32 part 1: two panes on the project page, chat left, tabs right | #3993 |
 | A project is deleted together with chats that have messages | #3994 |
 | PJ32 part 2: tabs Tasks and Calendar as lists | #3996 |
+| PJ32 part 3: the lines "Add a task …" and "Add a date …" | #4008 |
 
 Everything is behind `PROJECTS_BOARD_ENABLED` (`0`, `1` or `admins`;
 `ProjectsConfig`). Off: the old project page, no board call. The E2E
@@ -68,8 +70,10 @@ page and the board; the dev and walk stacks have it off until a
 **What the project page is now** (board on)
 
 - `ProjectWorkspace.vue`: chat left (`ChatArea.vue`, started by
-  `useProjectChatBoot.ts`), tabs right: Tasks (with the count of open
-  tasks), Calendar, Files, AI. On a narrow page it is one column with
+  `useProjectChatBoot.ts`), tabs right: Overview, Tasks (with the count of
+  open tasks), Calendar, Files, AI. A project with a task, date, cost
+  or decision opens on Overview, one without on Files
+  (`useProjectWorkspaceTab.ts`); a tab the person chose stays. On a narrow page it is one column with
   Chat as the first tab. `?tab=` and `?chat=` open a tab and a chat; a
   clicked tab is not written to the address.
 - `useProjectItems.ts` is the one list both board tabs read
@@ -80,23 +84,28 @@ page and the board; the dev and walk stacks have it off until a
   `utils/projectBoardGroups.ts`; `ProjectItemRow.vue` is one row: tick,
   "Add" for a proposed item, Yes / No for a proposed change, the cross
   with "Removed · Undo" (12 s).
+- `ProjectOverviewTab.vue` shows what `utils/projectOverview.ts` reads
+  from that same list: the count of done tasks and the cards To
+  confirm, Next tasks, Next dates, Costs, Decisions, each only with
+  content. It has no call of its own.
 - `stores/projectBoard.ts` holds the changes per answer for the line
   under it (`ProjectBoardLine.vue`); `change()` is what the tabs call,
   `decide()` what the line calls. Both keep the other side current.
 
 **Next, in this order**
 
-1. **PJ32 part 3: the lines "Add a task …" and "Add a date …"** is
-   built (branch `feat/pj32-quick-add`, 2026-12-22; `STATUS.md`, last
-   entry). The model reads the line, several things become several
-   items, a task that cannot be read is saved as typed. Editing a title
-   or a day is not in the plan: ask the owner before adding it.
-2. **PJ32 part 4: the Overview tab with cards** and
-   `GET /projects/{uuid}/board` (gate G37). The page then opens on the
-   Overview instead of Files. The written status at the top is PJ33,
-   not part 4.
+1. **PJ32 part 3** is merged (#4008). Editing a title or a day is not
+   in the plan: ask the owner before adding it.
+2. **PJ32 part 4: the Overview tab with cards** is built (branch
+   `feat/pj32-overview`, 2026-12-22; `STATUS.md`, last entry). Owner
+   decisions of 2026-12-22: the Overview reads the list the page
+   already loads, so it never differs from the Tasks and Calendar
+   tabs; it shows all five cards. `GET /projects/{uuid}/board` and G37
+   were not built: they move to PJ33, where the written status needs a
+   call of its own.
 3. **PJ33** (written status and first plan, with `project_plan`, moved
-   there from PJ31), then PJ22, PJ42, PJ43, PJ34. **PJ55** turns the
+   there from PJ31, and `GET /projects/{uuid}/board` with G37, moved
+   there from PJ32), then PJ22, PJ42, PJ43, PJ34. **PJ55** turns the
    board on.
 
 **Open, none of it blocks the next part** (do not ask the owner again

@@ -1454,7 +1454,8 @@
       "ai": "IA",
       "chat": "Chat",
       "tasks": "Tareas",
-      "calendar": "Calendario"
+      "calendar": "Calendario",
+      "overview": "Resumen"
     },
     "panes": {
       "chat": "Chat del proyecto",
@@ -1683,7 +1684,20 @@
           "projectFull": "Este proyecto está lleno. Quita algo primero.",
           "failed": "No se pudo añadir. Inténtalo de nuevo."
         }
-      }
+      },
+      "paid": "Pagado",
+      "about": "aprox. {amount}"
+    },
+    "overview": {
+      "empty": "Aquí ves cómo va el proyecto en cuanto tenga una tarea o una fecha.",
+      "progress": "{done} de {total} tarea está hecha. | {done} de {total} tareas están hechas.",
+      "nextTasks": "Próximas tareas",
+      "nextDates": "Próximas fechas",
+      "costs": "Costes",
+      "decisions": "Decisiones",
+      "allTasks": "Todas ({count})",
+      "showAll": "Mostrar las {count}",
+      "showLess": "Mostrar menos"
     },
     "composer": {
       "inProject": "En el proyecto: {name}",

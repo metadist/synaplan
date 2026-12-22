@@ -1454,7 +1454,8 @@
       "ai": "Yapay zekâ",
       "chat": "Sohbet",
       "tasks": "Görevler",
-      "calendar": "Takvim"
+      "calendar": "Takvim",
+      "overview": "Genel bakış"
     },
     "panes": {
       "chat": "Proje sohbeti",
@@ -1683,7 +1684,20 @@
           "projectFull": "Bu proje dolu. Önce bir şey kaldırın.",
           "failed": "Eklenemedi. Lütfen tekrar deneyin."
         }
-      }
+      },
+      "paid": "Ödendi",
+      "about": "yaklaşık {amount}"
+    },
+    "overview": {
+      "empty": "Projede bir görev veya tarih olduğunda durumunu burada görürsünüz.",
+      "progress": "{total} görevden {done} tanesi tamamlandı.",
+      "nextTasks": "Sıradaki görevler",
+      "nextDates": "Sıradaki tarihler",
+      "costs": "Maliyetler",
+      "decisions": "Kararlar",
+      "allTasks": "Tümü ({count})",
+      "showAll": "Tümünü göster ({count})",
+      "showLess": "Daha az göster"
     },
     "composer": {
       "inProject": "Projede: {name}",
