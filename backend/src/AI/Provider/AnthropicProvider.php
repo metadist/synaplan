@@ -64,8 +64,8 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
     public const BASE_URL = 'https://api.anthropic.com/v1';
     private const DEFAULT_MAX_TOKENS = 4096;
     private const VISION_MAX_TOKENS = 1000;
-    /** Thinking counts toward `max_tokens`, so a model that always thinks gets room for both. */
-    private const VISION_THINKING_MAX_TOKENS = 8192;
+    /** Thinking counts toward `max_tokens`, so a model that always thinks gets this much on top of the answer. */
+    private const VISION_THINKING_ROOM = 7192;
 
     private const THINKING_MODELS = [
         'claude-3-5-sonnet',
@@ -792,7 +792,7 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
             $alwaysThinks = $this->thinkingCannotBeDisabled($model);
             $requestBody = [
                 'model' => $model,
-                'max_tokens' => $options['max_tokens'] ?? ($alwaysThinks ? self::VISION_THINKING_MAX_TOKENS : self::VISION_MAX_TOKENS),
+                'max_tokens' => self::visionMaxTokens($options['max_tokens'] ?? null, $alwaysThinks),
                 'messages' => [[
                     'role' => 'user',
                     'content' => [
@@ -1200,6 +1200,18 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
         }
 
         return false;
+    }
+
+    /**
+     * A caller's limit is meant for the description. A model that always
+     * thinks spends from the same limit first, and a short one (150 for a
+     * search hint) could be gone before a word was written.
+     */
+    private static function visionMaxTokens(mixed $requested, bool $alwaysThinks): int
+    {
+        $answer = is_numeric($requested) && (int) $requested > 0 ? (int) $requested : self::VISION_MAX_TOKENS;
+
+        return $alwaysThinks ? $answer + self::VISION_THINKING_ROOM : $answer;
     }
 
     private function thinkingCannotBeDisabled(string $model): bool

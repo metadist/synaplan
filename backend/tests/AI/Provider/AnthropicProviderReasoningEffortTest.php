@@ -380,11 +380,19 @@ final class AnthropicProviderReasoningEffortTest extends TestCase
         self::assertArrayNotHasKey('thinking', $captured['body']);
     }
 
-    public function testVisionKeepsTheCallersOwnLimitOnClaude56(): void
+    #[DataProvider('claude56Models')]
+    public function testVisionKeepsRoomForThinkingOnTopOfTheCallersLimitOnClaude56(string $model): void
     {
-        $captured = $this->captureVision('claude-opus-5-6', ['max_tokens' => 300]);
+        // 150 is what the search hint asks for; thinking alone can use that up.
+        $captured = $this->captureVision($model, ['max_tokens' => 150]);
 
-        self::assertSame(300, $captured['body']['max_tokens'] ?? null);
+        self::assertSame(7342, $captured['body']['max_tokens'] ?? null);
+    }
+
+    public function testVisionKeepsTheCallersOwnLimitWhereThinkingIsOff(): void
+    {
+        self::assertSame(150, $this->captureVision('claude-sonnet-5', ['max_tokens' => 150])['body']['max_tokens'] ?? null);
+        self::assertSame(150, $this->captureVision('claude-haiku-5-5', ['max_tokens' => 150])['body']['max_tokens'] ?? null);
     }
 
     public function testReasoningOffLeavesOtherModelsUntouched(): void
