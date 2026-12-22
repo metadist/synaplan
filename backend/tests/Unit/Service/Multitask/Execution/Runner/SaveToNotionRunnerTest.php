@@ -19,14 +19,18 @@ use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Tool\Policy\PolicyOutcome;
+use App\Tests\Support\ToolGateDoubles;
 use Doctrine\Common\Collections\ArrayCollection;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 #[AllowMockObjectsWithoutExpectations]
 final class SaveToNotionRunnerTest extends TestCase
 {
+    use ToolGateDoubles;
+
     private const PAGE = 'https://www.notion.so/Reports-39797ad60eb3806db59eef7653838664';
 
     public function testCreatesAChildPageWithTheEarlierStepsText(): void
@@ -73,7 +77,17 @@ final class SaveToNotionRunnerTest extends TestCase
         self::assertStringContainsString('Notion is not connected', (string) $result->error);
     }
 
-    public function testRefusesBeforeUploadingWhenCreatingPagesIsBlocked(): void
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function blockedPageRefusals(): iterable
+    {
+        yield 'English' => ['en', 'Creating Notion pages is blocked in your Notion permissions. Nothing was saved to Notion. [Change permission](/apps/notion?tab=permissions)'];
+        yield 'German' => ['de', 'Das Anlegen von Notion-Seiten ist in deinen Notion-Berechtigungen blockiert. In Notion wurde nichts gespeichert. [Berechtigung ändern](/apps/notion?tab=permissions)'];
+    }
+
+    #[DataProvider('blockedPageRefusals')]
+    public function testRefusesBeforeUploadingWhenCreatingPagesIsBlocked(string $locale, string $refusal): void
     {
         $gateway = $this->createMock(NotionGateway::class);
         $gateway->method('writable')->willReturn($this->writableServer());
@@ -82,11 +96,10 @@ final class SaveToNotionRunnerTest extends TestCase
         $ctx = $this->context();
         $ctx->setResult('n1', NodeResult::ok('Body'));
 
-        $result = $this->runner($gateway)->run($this->node(['page' => self::PAGE]), $ctx);
+        $result = $this->runner($gateway, locale: $locale)->run($this->node(['page' => self::PAGE]), $ctx);
 
         self::assertFalse($result->isSuccessful());
-        self::assertStringContainsString('blocked in your Notion permissions', (string) $result->error);
-        self::assertStringContainsString('(/apps/notion?tab=permissions)', (string) $result->error);
+        self::assertSame($refusal, $result->error);
     }
 
     public function testHandsTheAskToTheApprovalGateWhenCreatingPagesAsksFirst(): void
@@ -179,7 +192,7 @@ final class SaveToNotionRunnerTest extends TestCase
         return (new McpServerConfig())->setUrl('https://mcp.notion.com/mcp');
     }
 
-    private function runner(NotionGateway $gateway, ?StepApprovalGate $gate = null): SaveToNotionRunner
+    private function runner(NotionGateway $gateway, ?StepApprovalGate $gate = null, string $locale = 'en'): SaveToNotionRunner
     {
         return new SaveToNotionRunner(
             $gateway,
@@ -188,6 +201,8 @@ final class SaveToNotionRunnerTest extends TestCase
             new NullLogger(),
             $this->actingAllowed(),
             $this->clientOn(),
+            $this->openToolGate(),
+            $this->accountsSpeaking($locale),
             $gate,
         );
     }

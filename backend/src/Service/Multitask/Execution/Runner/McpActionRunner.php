@@ -19,7 +19,6 @@ use App\Service\Mcp\McpToolRegistry;
 use App\Service\Mcp\Notion\NotionFetchArguments;
 use App\Service\Mcp\Notion\NotionPageWrite;
 use App\Service\Mcp\Notion\NotionToolHints;
-use App\Service\Mcp\Permissions\McpPermissionsPath;
 use App\Service\Mcp\Permissions\McpToolPermissions;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
@@ -87,8 +86,8 @@ final readonly class McpActionRunner implements TaskRunner
         private PromptService $promptService,
         private LoggerInterface $logger,
         private AtlassianToolArguments $atlassianArguments,
-        private ?ToolExecutionGate $executionGate = null,
-        private ?UserRepository $users = null,
+        private ToolExecutionGate $executionGate,
+        private UserRepository $users,
     ) {
         $this->toolInvoker = new ToolInvokerSlot();
         $this->permissions = new McpToolPermissions();
@@ -156,7 +155,7 @@ final readonly class McpActionRunner implements TaskRunner
             return NodeResult::failed(sprintf("the tool '%s' does not exist on this connection", $tool));
         }
         if ($this->isBlocked($server, $catalogTool)) {
-            return NodeResult::failed(sprintf("the tool '%s' is blocked in the permissions of this connection. [Change permission](%s)", $tool, McpPermissionsPath::for($serverId, $server->getUrl())), $this->callMetadata($serverId, $server->getName(), $tool));
+            return NodeResult::failed($this->blockedRefusal((int) $userId, $server, $serverId, $tool), $this->callMetadata($serverId, $server->getName(), $tool));
         }
 
         $sourceText = (string) $context->message->getText();
@@ -180,6 +179,15 @@ final readonly class McpActionRunner implements TaskRunner
         return $this->callConnected($context, $node, $userId, $server, $serverId, $tool, $arguments);
     }
 
+    private function blockedRefusal(int $userId, McpServerConfig $server, int $serverId, string $tool): string
+    {
+        $owner = $this->users->find($userId);
+        $locale = $owner instanceof User ? $owner->getLocale() : 'en';
+
+        return $this->executionGate->refusal('step_tool_blocked', $locale, ['%tool%' => $tool])
+            .' '.$this->executionGate->permissionsLink($serverId, $server->getUrl(), $locale);
+    }
+
     /**
      * @param array<string, mixed> $arguments
      */
@@ -187,7 +195,7 @@ final readonly class McpActionRunner implements TaskRunner
     {
         $gateUserId = $context->userId;
         $approved = $context->isApproved($node->id);
-        $actor = null !== $gateUserId ? $this->users?->find($gateUserId) : null;
+        $actor = null !== $gateUserId ? $this->users->find($gateUserId) : null;
         $runId = is_numeric($context->options['saved_task_run_id'] ?? null) ? (int) $context->options['saved_task_run_id'] : 0;
         $unattended = true === ($context->options['saved_task'] ?? false);
         $requestedBy = $runId > 0

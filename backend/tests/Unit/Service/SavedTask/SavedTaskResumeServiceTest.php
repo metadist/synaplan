@@ -29,8 +29,10 @@ use App\Service\SavedTask\SavedTaskResultMail;
 use App\Service\SavedTask\SavedTaskResumeReply;
 use App\Service\SavedTask\SavedTaskResumeService;
 use App\Service\Tool\Policy\ApprovalPolicy;
+use App\Service\Tool\Policy\PolicyOutcome;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
+use App\Tests\Support\ToolGateDoubles;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -41,6 +43,8 @@ use Psr\Log\NullLogger;
  */
 final class SavedTaskResumeServiceTest extends TestCase
 {
+    use ToolGateDoubles;
+
     private const RESULT = 'The weekly report.';
 
     /**
@@ -144,12 +148,97 @@ final class SavedTaskResumeServiceTest extends TestCase
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
             new SavedTaskResultMail($mail, new NullLogger()),
+            $this->openToolGate(),
         );
 
         $this->resumeService($run, $task, $approval, $reply, $owner)->resume(8, 'n2', 1);
 
         self::assertSame($status, $run->getStatus());
         self::assertSame($error, $run->getError());
+    }
+
+    /**
+     * What the owner approved, the step it was for, what the policy says now
+     * and the sentence the run and the approval keep.
+     *
+     * @return iterable<string, array{string, string, array<string, mixed>, PolicyOutcome, string, string}>
+     */
+    public static function refusedResumes(): iterable
+    {
+        $mismatch = ['This approval no longer matches the step.', 'Diese Freigabe passt nicht mehr zu dem Schritt.'];
+
+        yield 'another skill' => ['skill:email_me', 'save_to_folder', [], PolicyOutcome::Auto, ...$mismatch];
+        yield 'another tool' => ['custom:crm', 'tool_call', ['tool' => 'custom:erp'], PolicyOutcome::Auto, ...$mismatch];
+        yield 'other arguments' => ['custom:crm', 'tool_call', ['tool' => 'custom:crm', 'inputs' => ['id' => 2]], PolicyOutcome::Auto, ...$mismatch];
+        yield 'blocked since' => ['custom:crm', 'tool_call', ['tool' => 'custom:crm'], PolicyOutcome::Block, 'I cannot do that. An administrator has turned this off.', 'Das kann ich nicht tun. Ein Administrator hat das ausgeschaltet.'];
+        yield 'every step failed' => ['custom:crm', 'tool_call', ['tool' => 'custom:crm'], PolicyOutcome::Auto, 'A step failed after approval', 'Ein Schritt ist nach der Freigabe fehlgeschlagen'];
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     */
+    #[DataProvider('refusedResumes')]
+    public function testAStepThatDoesNotRunAfterItsApprovalSaysWhyInTheAccountLanguage(string $approvedTool, string $capability, array $params, PolicyOutcome $policy, string $english, string $german): void
+    {
+        foreach (['en' => $english, 'de' => $german] as $locale => $sentence) {
+            $plan = TaskPlan::fromArray(['version' => 1, 'language' => 'en', 'reply_node' => 'n2', 'tasks' => [
+                ['id' => 'n1', 'capability' => 'chat', 'depends_on' => [], 'inputs' => [], 'params' => []],
+                ['id' => 'n2', 'capability' => $capability, 'depends_on' => ['n1'], 'inputs' => [], 'params' => $params],
+            ]]);
+            [$run, $task] = self::waitingRun();
+            $approval = self::approval(ownerId: 9, requestedBy: 'task_run:8:n2', approved: true, tool: $approvedTool);
+
+            $this->refusingService($run, $task, $approval, $plan, $policy, $locale)->resume(8, 'n2', 1);
+
+            self::assertSame(SavedTaskRun::STATUS_FAILED, $run->getStatus());
+            self::assertSame($sentence, $run->getError());
+            self::assertSame($sentence, $approval->getResultRef());
+        }
+    }
+
+    private function refusingService(SavedTaskRun $run, SavedTask $task, Approval $approval, TaskPlan $plan, PolicyOutcome $policy, string $locale): SavedTaskResumeService
+    {
+        $runs = $this->createStub(SavedTaskRunRepository::class);
+        $runs->method('find')->willReturn($run);
+        $tasks = $this->createStub(SavedTaskRepository::class);
+        $tasks->method('find')->willReturn($task);
+        $approvals = $this->createStub(ApprovalRepository::class);
+        $approvals->method('find')->willReturn($approval);
+        $planFactory = $this->createStub(SavedTaskPlanFactory::class);
+        $planFactory->method('forRun')->willReturn($plan);
+        $rehydrator = $this->createStub(NodeContextRehydrator::class);
+        $rehydrator->method('fromRun')->willReturn(new NodeContext($this->createStub(Message::class), [], 9, [], []));
+        $executor = $this->createStub(DagExecutor::class);
+        $executor->method('resume')->willReturn(['content' => '', 'node_statuses' => ['n2' => 'failed'], 'all_failed' => true]);
+        $rateLimits = $this->createStub(RateLimitService::class);
+        $rateLimits->method('checkLimit')->willReturn(['allowed' => true]);
+        $registry = $this->createStub(ToolRegistry::class);
+        $registry->method('get')->willReturn($this->createStub(ToolDescriptor::class));
+        $approvalPolicy = $this->createStub(ApprovalPolicy::class);
+        $approvalPolicy->method('decide')->willReturn($policy);
+
+        return new SavedTaskResumeService(
+            $runs,
+            $tasks,
+            $this->accountsSpeaking($locale, 9),
+            $approvals,
+            $planFactory,
+            $rehydrator,
+            $executor,
+            $this->createStub(TaskPlanStore::class),
+            $rateLimits,
+            $registry,
+            new NullLogger(),
+            $approvalPolicy,
+            new StepInputResolver(),
+            new SavedTaskResumeReply(
+                $this->createStub(ChatRepository::class),
+                $this->createStub(EntityManagerInterface::class),
+                new NullLogger(),
+                $this->createStub(SavedTaskResultMail::class),
+                $this->openToolGate(),
+            ),
+        );
     }
 
     /**
@@ -233,9 +322,9 @@ final class SavedTaskResumeServiceTest extends TestCase
         );
     }
 
-    private static function approval(int $ownerId, string $requestedBy, bool $approved): Approval
+    private static function approval(int $ownerId, string $requestedBy, bool $approved, string $tool = 'custom:crm'): Approval
     {
-        $approval = new Approval($ownerId, $requestedBy, 'custom:crm', 'write', time() + 3600);
+        $approval = new Approval($ownerId, $requestedBy, $tool, 'write', time() + 3600);
         if ($approved) {
             $approval->markApproved($ownerId);
         }

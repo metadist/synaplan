@@ -32,6 +32,7 @@ use App\Service\Prompt\TimeContextBuilder;
 use App\Service\RateLimitService;
 use App\Service\Security\EncryptionService;
 use App\Service\Security\SsrfGuard;
+use App\Tests\Support\ToolGateDoubles;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
@@ -42,6 +43,8 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 
 final class NotionPageWriteTest extends TestCase
 {
+    use ToolGateDoubles;
+
     private const PAGE_ID = '39797ad6-0eb3-806d-b59e-ef7653838664';
 
     public function testTitlesFromTheChatQuestion(): void
@@ -329,6 +332,8 @@ final class NotionPageWriteTest extends TestCase
             $this->promptService(),
             new NullLogger(),
             new \App\Service\Mcp\AtlassianToolArguments($client, new NullLogger()),
+            $this->openToolGate(),
+            $this->accountsSpeaking('en', 1),
         );
     }
 
