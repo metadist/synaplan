@@ -128,6 +128,7 @@ import {
   QuestionMarkCircleIcon,
   XMarkIcon,
 } from '@heroicons/vue/24/outline'
+import { useBoardNow } from '@/composables/useBoardNow'
 import type { BoardItem } from '@/services/api/projectBoardApi'
 import { boardClockText, boardDayText } from '@/utils/projectBoardDay'
 import { boardOccurrence, boardTime, repeatRhythm } from '@/utils/projectBoardGroups'
@@ -161,7 +162,9 @@ const isCost = computed(() => props.item.kind === 'cost')
 const proposed = computed(() => props.item.state === 'proposed')
 const done = computed(() => props.item.state === 'done')
 
-const day = (date: Date): string => boardDayText(date, locale.value)
+const now = useBoardNow()
+
+const day = (date: Date): string => boardDayText(date, locale.value, now.value)
 const clock = (date: Date): string => boardClockText(date, locale.value)
 
 function sameDay(a: Date, b: Date): boolean {
@@ -169,7 +172,7 @@ function sameDay(a: Date, b: Date): boolean {
 }
 
 /** When the date takes place: a repeating one at its next occurrence. */
-const takes = computed(() => boardOccurrence(props.item, new Date()))
+const takes = computed(() => boardOccurrence(props.item, now.value))
 const start = computed(() => takes.value?.start ?? null)
 const startDay = computed(() => (start.value ? day(start.value) : ''))
 
