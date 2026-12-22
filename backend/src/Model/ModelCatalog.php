@@ -3226,6 +3226,112 @@ class ModelCatalog
             ],
         ],
         [
+            // Snapshot 2026-12-22 (https://platform.claude.com/docs/en/models/opus-5-6/overview).
+            // Claude Opus 5.6 — released 2026-12-21, same $4/$20 rate as Opus
+            // 5.5. Cache reads are 0.05x base input ($0.20/1M), NOT the
+            // Anthropic-wide 0.1x — overridden below. Adaptive thinking cannot
+            // be turned off, effort is low..max and defaults to medium. Rejects
+            // sampling parameters and forced tool_choice, and needs 30-day data
+            // retention (400 under zero retention).
+            'id' => 479,
+            'service' => 'Anthropic',
+            'name' => 'Claude Opus 5.6',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'claude-opus-5-6',
+            'priceIn' => 4,
+            'inUnit' => 'per1M',
+            'priceOut' => 20,
+            'outUnit' => 'per1M',
+            'quality' => 10,
+            'rating' => 1,
+            'json' => [
+                'description' => 'Claude Opus 5.6 - Anthropic\'s model for long-running agentic coding and knowledge work. Adaptive thinking (always on). 1M context, 128K max output. Anthropic keeps prompts for 30 days. A workspace that stores nothing cannot use this model.',
+                'max_tokens' => 128000,
+                'params' => ['model' => 'claude-opus-5-6'],
+                'features' => ['vision', 'reasoning', 'tool_use'],
+                'meta' => ['family' => 'anthropic', 'jurisdiction' => 'US', 'context_window' => '1000000', 'max_output' => '128000', 'knowledge_cutoff' => '2026-10-31', 'reasoning_effort_default' => 'medium'],
+                'cache_read_price_per_1M' => 0.20,
+            ],
+        ],
+        [
+            'id' => 480,
+            'service' => 'Anthropic',
+            'name' => 'Claude Opus 5.6 (Vision)',
+            'tag' => 'pic2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'claude-opus-5-6',
+            'priceIn' => 4,
+            'inUnit' => 'per1M',
+            'priceOut' => 20,
+            'outUnit' => 'per1M',
+            'quality' => 10,
+            'rating' => 1,
+            'json' => [
+                'description' => 'Claude Opus 5.6 for image analysis and vision tasks. Anthropic keeps prompts for 30 days. A workspace that stores nothing cannot use this model.',
+                'prompt' => 'Describe the image in detail. Extract any text you see.',
+                'params' => ['model' => 'claude-opus-5-6'],
+                'features' => ['vision'],
+                'meta' => ['supports_images' => true],
+                'cache_read_price_per_1M' => 0.20,
+            ],
+        ],
+        [
+            // Snapshot 2026-12-22 (https://platform.claude.com/docs/en/models/sonnet-5-6/overview).
+            // Claude Sonnet 5.6 — released 2026-12-21, same $2/$10 rate as
+            // Sonnet 5.5. Cache reads are 0.05x base input ($0.10/1M), NOT the
+            // Anthropic-wide 0.1x — overridden below. Adaptive thinking cannot
+            // be turned off: unlike Sonnet 5.5, `between_tools` is a 400.
+            // Effort is low..max and defaults to medium. Rejects sampling
+            // parameters and forced tool_choice.
+            'id' => 481,
+            'service' => 'Anthropic',
+            'name' => 'Claude Sonnet 5.6',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'claude-sonnet-5-6',
+            'priceIn' => 2,
+            'inUnit' => 'per1M',
+            'priceOut' => 10,
+            'outUnit' => 'per1M',
+            'quality' => 10,
+            'rating' => 1,
+            'json' => [
+                'description' => 'Claude Sonnet 5.6 - fast Sonnet for well-scoped coding, data analysis, and content. Adaptive thinking (always on). 1M context, 128K max output.',
+                'max_tokens' => 128000,
+                'params' => ['model' => 'claude-sonnet-5-6'],
+                'features' => ['vision', 'reasoning', 'tool_use'],
+                'meta' => ['family' => 'anthropic', 'jurisdiction' => 'US', 'context_window' => '1000000', 'max_output' => '128000', 'knowledge_cutoff' => '2026-10-31', 'reasoning_effort_default' => 'medium'],
+                'cache_read_price_per_1M' => 0.10,
+            ],
+        ],
+        [
+            'id' => 482,
+            'service' => 'Anthropic',
+            'name' => 'Claude Sonnet 5.6 (Vision)',
+            'tag' => 'pic2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'claude-sonnet-5-6',
+            'priceIn' => 2,
+            'inUnit' => 'per1M',
+            'priceOut' => 10,
+            'outUnit' => 'per1M',
+            'quality' => 10,
+            'rating' => 1,
+            'json' => [
+                'description' => 'Claude Sonnet 5.6 for image analysis and vision tasks.',
+                'prompt' => 'Describe the image in detail. Extract any text you see.',
+                'params' => ['model' => 'claude-sonnet-5-6'],
+                'features' => ['vision'],
+                'meta' => ['supports_images' => true],
+                'cache_read_price_per_1M' => 0.10,
+            ],
+        ],
+        [
             // Snapshot 2026-05-27 (https://platform.claude.com/docs/en/about-claude/models/overview).
             'id' => 235,
             'service' => 'Anthropic',

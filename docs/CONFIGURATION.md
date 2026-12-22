@@ -1324,8 +1324,11 @@ The default of `PLAN_MODELS` is what each seat reached when plans replaced
 the price classes in December 2026: EDU the models that were basic
 (`openai:gpt-6-luna`, `anthropic:claude-haiku-5-5`, `google:gemini-3.8-flash`,
 and `google:gemini-2.5-flash-lite`, which a person can no longer pick),
-CORE the ones that were regular, PRO the rest. The full list is
-`BillingSetting::STARTING_PLAN_MODELS` in the backend.
+CORE the ones that were regular, PRO the rest. A later version at the same
+price joins the plan of the version before it (Claude Sonnet 5.6 is CORE
+like Sonnet 5.5). The full list is `BillingSetting::STARTING_PLAN_MODELS` in
+the backend. An instance that sets its own `PLAN_MODELS` names a new model
+there itself; until then it is for PRO only.
 
 Image, video, speech, embedding, memory and reranking models have no plan:
 the usage budget limits them, not this rule. A model without a plan is

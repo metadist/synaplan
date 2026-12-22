@@ -83,6 +83,14 @@ final class ReasoningLevelCatalogTest extends TestCase
         );
         self::assertSame(
             ['low', 'medium', 'high', 'xhigh', 'max'],
+            ReasoningLevelCatalog::levels('Anthropic', 'claude-opus-5-6', ['reasoning']),
+        );
+        self::assertSame(
+            ['low', 'medium', 'high', 'xhigh', 'max'],
+            ReasoningLevelCatalog::levels('Anthropic', 'claude-sonnet-5-6', ['reasoning']),
+        );
+        self::assertSame(
+            ['low', 'medium', 'high', 'xhigh', 'max'],
             ReasoningLevelCatalog::levels('Anthropic', 'claude-haiku-5-5', ['reasoning']),
         );
         self::assertNull(ReasoningLevelCatalog::levels('Anthropic', 'claude-haiku-4-5', ['reasoning']));

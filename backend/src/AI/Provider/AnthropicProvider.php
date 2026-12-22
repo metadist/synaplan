@@ -46,8 +46,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * declared tools are dropped
  * ({@see ToolCallingCapability::conflictsWithStructuredOutput()}).
  *
- * Note on Claude Fable 5.2 / Fable 5.1 / Mythos 5.1 / Opus 5.5 / Claude
- * Sonnet 5.5: those models reject forced tool_choice ({"type": "any"} or
+ * Note on Claude Fable 5.2 / Fable 5.1 / Mythos 5.1 / Opus 5.6 / Opus 5.5 /
+ * Sonnet 5.6 / Sonnet 5.5: those models reject forced tool_choice ({"type": "any"} or
  * {"type": "tool", "name": ...}) with a 400 invalid_request_error — only
  * "auto" (default) and "none" are accepted. That rules out the
  * structured-output dialect for them, so
@@ -63,6 +63,9 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
     public const API_VERSION = '2023-06-01';
     public const BASE_URL = 'https://api.anthropic.com/v1';
     private const DEFAULT_MAX_TOKENS = 4096;
+    private const VISION_MAX_TOKENS = 1000;
+    /** Thinking counts toward `max_tokens`, so a model that always thinks gets room for both. */
+    private const VISION_THINKING_MAX_TOKENS = 8192;
 
     private const THINKING_MODELS = [
         'claude-3-5-sonnet',
@@ -81,7 +84,9 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
         'claude-sonnet-4-6',
         'claude-opus-5',
         'claude-opus-5-5',
+        'claude-opus-5-6',
         'claude-sonnet-5',
+        'claude-sonnet-5-6',
         'claude-haiku-5-5',
         'claude-haiku-4-5',
         'claude-fable-5-2',
@@ -92,10 +97,11 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
     /**
      * Reject `thinking.type: disabled` and still think if the field is omitted.
      * Reasoning off sends effort `low`. Opus 5 and Fable 5.1 stay off this list
-     * until that 400 is confirmed. Sonnet 5.5 uses {@see self::BETWEEN_TOOLS_MODELS}.
+     * until that 400 is confirmed. Sonnet 5.5 uses {@see self::BETWEEN_TOOLS_MODELS};
+     * Sonnet 5.6 rejects `between_tools` too, so it belongs here.
      */
     private const ALWAYS_ON_THINKING_MODELS = [
-        'claude-opus-5-5', 'claude-fable-5-2',
+        'claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-fable-5-2',
     ];
 
     /**
@@ -133,6 +139,8 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
      * The descriptor offers the same levels in the UI.
      */
     public const EXTENDED_EFFORT_MODELS = [
+        'claude-opus-5-6',
+        'claude-sonnet-5-6',
         'claude-sonnet-5-5',
         'claude-fable-5-2',
         'claude-haiku-5-5',
@@ -148,8 +156,10 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
     private const OMITTED_THINKING_DISPLAY_MODELS = [
         'claude-opus-4-8',
         'claude-opus-4-7',
+        'claude-opus-5-6',
         'claude-opus-5-5',
         'claude-opus-5',
+        'claude-sonnet-5-6',
         'claude-sonnet-5',
         'claude-haiku-5-5',
         'claude-fable-5-2',
@@ -171,7 +181,9 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
         'claude-sonnet-4-6',
         'claude-opus-5',
         'claude-opus-5-5',
+        'claude-opus-5-6',
         'claude-sonnet-5',
+        'claude-sonnet-5-6',
         'claude-haiku-5-5',
         'claude-fable-5-2',
         'claude-fable-5-1',
@@ -190,7 +202,9 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
         'claude-opus-4-8',
         'claude-opus-5',
         'claude-opus-5-5',
+        'claude-opus-5-6',
         'claude-sonnet-5',
+        'claude-sonnet-5-6',
         'claude-haiku-5-5',
         'claude-fable-5-2',
         'claude-fable-5-1',
@@ -775,9 +789,10 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
                 'prompt_length' => strlen($prompt),
             ]);
 
+            $alwaysThinks = $this->thinkingCannotBeDisabled($model);
             $requestBody = [
                 'model' => $model,
-                'max_tokens' => $options['max_tokens'] ?? 1000,
+                'max_tokens' => $options['max_tokens'] ?? ($alwaysThinks ? self::VISION_THINKING_MAX_TOKENS : self::VISION_MAX_TOKENS),
                 'messages' => [[
                     'role' => 'user',
                     'content' => [
@@ -797,6 +812,8 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
             // the small vision `max_tokens` before any description is written.
             if ($this->matchesPrefix($model, self::DISABLED_WHEN_OFF_MODELS)) {
                 $requestBody['thinking'] = ['type' => 'disabled'];
+            } elseif ($alwaysThinks) {
+                $requestBody['output_config'] = ['effort' => 'low'];
             }
 
             $response = $this->httpClient->request('POST', self::BASE_URL.'/messages', [
@@ -1013,7 +1030,7 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
      *
      * Absent when the caller did not pick a level, so reasoning-on stays
      * adaptive with no forced effort. xhigh and max clamp to high — Claude
-     * rejects those names — except on Sonnet 5.5 and Fable 5.2.
+     * rejects those names — except on {@see self::EXTENDED_EFFORT_MODELS}.
      * Medium and high turn thinking on when the model supports it. Low stays
      * a real (cheapest) level and does not force it.
      *

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\AI\Provider;
 
 use App\AI\Provider\AnthropicProvider;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -199,6 +200,8 @@ final class AnthropicProviderReasoningEffortTest extends TestCase
         $captured = $this->captureVision('claude-sonnet-5');
 
         self::assertArrayNotHasKey('thinking', $captured['body']);
+        self::assertArrayNotHasKey('output_config', $captured['body']);
+        self::assertSame(1000, $captured['body']['max_tokens'] ?? null);
     }
 
     public function testChosenLowEffortOnHaiku55KeepsThinkingOffWhenReasoningIsOff(): void
@@ -321,6 +324,69 @@ final class AnthropicProviderReasoningEffortTest extends TestCase
         self::assertArrayNotHasKey('thinking', $captured['body']);
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function claude56Models(): iterable
+    {
+        yield 'opus 5.6' => ['claude-opus-5-6'];
+        yield 'opus 5.6 dated alias' => ['claude-opus-5-6-20261221'];
+        yield 'sonnet 5.6' => ['claude-sonnet-5-6'];
+        yield 'sonnet 5.6 dated alias' => ['claude-sonnet-5-6-20261221'];
+    }
+
+    /**
+     * `disabled` and `between_tools` are both a 400 on these models, so
+     * Sonnet 5.6 must not inherit the Sonnet 5.5 path.
+     */
+    #[DataProvider('claude56Models')]
+    public function testReasoningOffSendsLowEffortForClaude56(string $model): void
+    {
+        $captured = $this->captureChat($model, ['temperature' => 0.2]);
+
+        self::assertArrayNotHasKey('temperature', $captured['body']);
+        self::assertSame(['effort' => 'low'], $captured['body']['output_config'] ?? null);
+        self::assertSame(
+            ['type' => 'adaptive', 'display' => 'updates'],
+            $captured['body']['thinking'] ?? null,
+        );
+        self::assertSame('thinking-display-updates-2026-08-18', $captured['headers']['anthropic-beta'] ?? null);
+    }
+
+    #[DataProvider('claude56Models')]
+    public function testClaude56SendsEveryEffortLevelAsChosen(string $model): void
+    {
+        foreach (['low', 'medium', 'high', 'xhigh', 'max'] as $level) {
+            foreach ([true, false] as $reasoning) {
+                $captured = $this->captureChat($model, ['reasoning' => $reasoning, 'reasoning_effort' => $level, 'temperature' => 0.2]);
+
+                self::assertSame($level, $captured['body']['output_config']['effort'] ?? null);
+                self::assertSame(
+                    ['type' => 'adaptive', 'display' => $reasoning ? 'summarized' : 'updates'],
+                    $captured['body']['thinking'] ?? null,
+                );
+                self::assertArrayNotHasKey('temperature', $captured['body']);
+            }
+        }
+    }
+
+    #[DataProvider('claude56Models')]
+    public function testVisionLeavesRoomForThinkingOnClaude56(string $model): void
+    {
+        $captured = $this->captureVision($model);
+
+        self::assertSame(['effort' => 'low'], $captured['body']['output_config'] ?? null);
+        self::assertSame(8192, $captured['body']['max_tokens'] ?? null);
+        self::assertArrayNotHasKey('thinking', $captured['body']);
+    }
+
+    public function testVisionKeepsTheCallersOwnLimitOnClaude56(): void
+    {
+        $captured = $this->captureVision('claude-opus-5-6', ['max_tokens' => 300]);
+
+        self::assertSame(300, $captured['body']['max_tokens'] ?? null);
+    }
+
     public function testReasoningOffLeavesOtherModelsUntouched(): void
     {
         $captured = $this->captureChat('claude-sonnet-4-6', []);
@@ -337,9 +403,11 @@ final class AnthropicProviderReasoningEffortTest extends TestCase
     }
 
     /**
+     * @param array<string, mixed> $options
+     *
      * @return array{body: array<string, mixed>, headers: array<string, mixed>}
      */
-    private function captureVision(string $model): array
+    private function captureVision(string $model, array $options = []): array
     {
         $uploadDir = sys_get_temp_dir().'/anthropic-vision-'.bin2hex(random_bytes(4));
         mkdir($uploadDir);
@@ -357,7 +425,7 @@ final class AnthropicProviderReasoningEffortTest extends TestCase
 
         try {
             (new AnthropicProvider($client, new NullLogger(), 'test-key', uploadDir: $uploadDir))
-                ->analyzeImage('pixel.png', 'Describe it.', ['model' => $model]);
+                ->analyzeImage('pixel.png', 'Describe it.', ['model' => $model, ...$options]);
         } finally {
             unlink($uploadDir.'/pixel.png');
             rmdir($uploadDir);

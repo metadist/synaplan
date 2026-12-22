@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service;
 use App\DTO\CostResult;
 use App\Entity\Model;
 use App\Entity\ModelPriceHistory;
+use App\Model\ModelCatalog;
 use App\Repository\ModelPriceHistoryRepository;
 use App\Repository\ModelRepository;
 use App\Service\Usage\CostCalculationService;
@@ -861,6 +862,51 @@ class CostCalculationServiceTest extends TestCase
         $this->assertSame('0.812004', $result->totalCost);
         $this->assertSame('4.00000000', $result->priceSnapshot['price_in']);
         $this->assertSame('12.00000000', $result->priceSnapshot['price_out']);
+    }
+
+    /**
+     * The rows as the catalog ships them, one million tokens of each kind, so
+     * every published rate shows up as its own figure. Without the authored
+     * cache-read price a hit would cost twice as much (0.1x instead of 0.05x).
+     */
+    #[DataProvider('claude56Costs')]
+    public function testClaude56BillsEveryPublishedRate(string $providerId, string $input, string $total, string $savings): void
+    {
+        foreach (ModelCatalog::find('anthropic:'.$providerId) as $row) {
+            $repository = $this->createStub(ModelRepository::class);
+            $repository->method('find')->willReturn($this->createModelMock(
+                $row['service'],
+                (float) $row['priceIn'],
+                (float) $row['priceOut'],
+                $row['inUnit'],
+                $row['outUnit'],
+                $row['json'],
+                $row['providerId'],
+            ));
+            $history = $this->createStub(ModelPriceHistoryRepository::class);
+            $history->method('findPriceAtTimestamp')->willReturn(null);
+
+            // 4M prompt tokens: 1M plain, 1M cache read, 1M written for
+            // 5 minutes, 1M written for an hour. 1M output.
+            $result = (new CostCalculationService($repository, $history, new NullLogger()))
+                ->calculateCost(4_000_000, 1_000_000, 1_000_000, 2_000_000, $row['id'], cacheCreation1hTokens: 1_000_000);
+
+            $this->assertSame($input, $result->inputCost);
+            $this->assertSame($total, $result->totalCost);
+            $this->assertSame($savings, $result->cacheSavings);
+            $this->assertSame(4_000_000, $result->billedInputTokens);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, string}>
+     */
+    public static function claude56Costs(): iterable
+    {
+        // 4 + 0.20 + 5 + 8 in, 20 out.
+        yield 'opus 5.6' => ['claude-opus-5-6', '17.200000', '37.200000', '3.800000'];
+        // 2 + 0.10 + 2.50 + 4 in, 10 out.
+        yield 'sonnet 5.6' => ['claude-sonnet-5-6', '8.600000', '18.600000', '1.900000'];
     }
 
     public function testGrokBillsCachedPromptTokensAtTheCatalogCacheRate(): void

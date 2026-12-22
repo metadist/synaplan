@@ -40,8 +40,10 @@ final class ModelReleaseMonths
         'anthropic:claude-opus-4-8' => '2026-05', // https://www.anthropic.com/news/claude-opus-4-8
         'anthropic:claude-opus-5' => '2026-07', // https://techcrunch.com/2026/07/24/anthropic-launches-opus-5
         'anthropic:claude-opus-5-5' => '2026-09', // https://www.anthropic.com/news/claude-opus-5-5
+        'anthropic:claude-opus-5-6' => '2026-12', // https://platform.claude.com/docs/en/models/opus-5-6/overview
         'anthropic:claude-sonnet-5' => '2026-06', // https://techcrunch.com/2026/06/30/anthropic-launches-claude-sonnet-5-as-a-cheaper-way-to-run-agents
         'anthropic:claude-sonnet-5-5' => '2026-09', // https://thenewstack.io/claude-sonnet-55-launch
+        'anthropic:claude-sonnet-5-6' => '2026-12', // https://platform.claude.com/docs/en/models/sonnet-5-6/overview
         'cerebras:gpt-oss-120b' => '2025-08', // https://openai.com/index/introducing-gpt-oss
         'cerebras:qwen-3.8-27b' => '2026-08', // https://www.alibabacloud.com/blog/alibaba-unveils-qwen3-8-27b_603463
         'cloudflare:@cf/baai/bge-m3' => '2024-01', // https://huggingface.co/BAAI/bge-m3
