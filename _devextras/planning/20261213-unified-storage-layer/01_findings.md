@@ -1,8 +1,12 @@
 # Findings — how Synaplan keeps files today
 
 Read on `main` @ `9df0c351b` (2026-12-13) and `metadist/synaplan-charts`
-@ `c195f09eb` (2026-12-10). Every number comes from a command in
-[`STATUS.md`](./STATUS.md). "By reading" means the code was read, not run.
+@ `c195f09eb` (2026-12-10). §9 and F17–F25 were read on `main` @
+`6c67d0cc3` (2026-12-22), with the three cloud apps at
+`synaplan-nextcloud` @ `29ecb04`, `synaplan-opencloud` @ `1d6d804` and
+`synaplan-owncloud-online` @ `6008f05`. Every number comes from a command
+in [`STATUS.md`](./STATUS.md). "By reading" means the code was read, not
+run.
 
 ## 1. Where the bytes are
 
@@ -197,6 +201,15 @@ Plugin installs and their assets are found through
 | F14 | P3 | Several file classes are frozen by the size ratchet: `FileController` 1,887 lines and 25 constructor parameters, `FileProcessor` 1,618 and 17, `FileUploadService` 1,009 and 12, `StaticUploadController::serve()` 153 lines. A migration must swap `string $uploadDir` for the store, not add a parameter. | `backend/tests/Architecture/sizeRatchetBaseline.json` |
 | F15 | P3 | Settings must be set from the environment, and a value stored encrypted cannot be pinned through `CONFIG_*`. Storage credentials therefore come from the environment. | `AGENTS.md` "Configured from the environment"; `ConfigEnvOverride` |
 | F16 | P3 | Backups cover a local directory only. An object store needs its own backup and a manifest Synaplan can check. | `deploy/scripts/pre-backup.sh`, `post-restore.sh` |
+| F17 | P1 | A new version deletes the old one before it is read. An overwrite removes the stored file, the vectors and the text first; a re-vectorize removes the vectors first; the new vectors are then written window by window. Meanwhile the file is in no answer, and when the read fails it has no text and no vectors left. | §9; `FileUploadService::overwriteFileEntity()`, `reVectorize()`, `VectorizationService::vectorizeAndStore()` |
+| F18 | P2 | A re-vectorize of a file whose source changed embeds the stored text of the version before and clears the "changed" mark. The new version was never read, and nothing says so any more. | §9; `FileUploadService::reVectorize()` |
+| F19 | P1 | A cloud file that changed at its source empties the Library list of its owner. The list answers `vector_state: "stale"`, the page's schema does not know that value, the parse throws and no file is shown. Reproduced on the dev stack. A defect of today; it gets its own fix. | §9; `CloudSourceEvents::changed()`, `FileListService`, `frontend/src/services/filesService.ts`; STATUS |
+| F20 | P2 | A cloud file is read inside the upload request: extraction and embedding run while the app waits. Nothing is retried, nothing remembers a read that failed, and a burst of changes reads every version. | §9; `FileUploadService` (the upload path), `messenger.yaml` |
+| F21 | P2 | Nobody asks for "do not keep the file". `retain_source` defaults to keeping, and none of the three cloud apps sends it. Whether a cloud file is linked has to be decided in Synaplan. | §9; `FileController::uploadFiles()`, `UploadOptions`; STATUS |
+| F22 | P1 | Synaplan cannot ask a cloud app for one file. A pickup selects by folder and pattern, inside the person's read scope, at most 20 times an hour per person, with up to 50 files and 200 MB. A file made searchable on its own, outside a folder the person lets Synaplan read, cannot be fetched again. | §9; `PickupService`, `PickupScope` |
+| F23 | P2 | A "changed" event marks the file and does not record the version it announces. Nothing can tell later which version is wanted. | §9; `CloudSourceEvents::changed()` |
+| F24 | P3 | The WebDAV client cannot follow a file: its listing asks for name, size and type only (no etag, no file id), and `get()` reads a file into one string. Adds to F13. | §9; `WebDavClient::list()`, `get()` |
+| F25 | P3 | The Library does not update by itself: no poll and no realtime subscription, so a state changes only on a reload. Of a cloud file it shows the source badge and the pill, with no word for "changed" or "kept up to date". The chat's file picker polls every 2 seconds; the realtime channel `user:{id}` carries chats, media jobs and approvals and nothing about files. | §9; `FilesView.vue`, `FileVectorPill.vue`, `FileSelectionModal.vue`, `stores/mediaJobs.ts`, `stores/approvals.ts` |
 
 ## 8. What is fine — do not "fix" it
 
@@ -212,3 +225,67 @@ Plugin installs and their assets are found through
 - **Row 9's protocols.** Pickups, copies, watches and source events stay
   the way the apps talk to Synaplan. This plan reads through them.
 - **The vector layer.** MariaDB `VECTOR` and Qdrant stay as they are.
+- **The source events and the restore window.** `changed`, `moved`,
+  `deleted` and `restored`, the 7 days in which a deleted file can come
+  back, and the lock per file that keeps a delete and a write apart
+  (`CloudFileIndexGuard`). The read process uses them as they are.
+- **The apps' file states.** `searchable`, `adding`, `updating`,
+  `changed`, `failed`, `none` (`CloudFileState`). The Library should
+  speak them too.
+- **The stored text.** `BFILETEXT` holds a file's whole text, so new
+  vectors for a new embedding model need no bytes.
+
+## 9. How a cloud file is read and read again
+
+Added on 2026-12-22 for [`04_cloud_file_reads.md`](./04_cloud_file_reads.md).
+
+**The first read.** A cloud app uploads the file to
+`POST /api/v1/files/upload` with `source`, `source_id`, `source_etag`
+and optionally `overwrite` and `keep_synced`. The request stores the
+bytes, extracts the text and embeds it before it answers
+(`FileUploadService`, the upload path; the Nextcloud app reads
+`vectorized` and `chunks_created` from the answer). No queue is involved:
+`messenger.yaml` has a lane `async_extract` for "file extraction" that
+the worker reads by default (`SYNAPLAN_WORKER_TRANSPORTS`; the chart's
+`worker.transports` replaces the list when it is set) and no message is
+routed to.
+
+**A change.** The app sends a `changed` event. The Nextcloud and
+ownCloud.online apps send it, and `moved`, `deleted` and `restored`,
+from listeners; the OpenCloud app compares the etags it kept and sends
+`changed` and `deleted` only (`sources.go`). `CloudSourceEvents`
+sets `BSTALE` and the vector state `stale`, keeps the vectors, and does
+not store the announced version. For a file that is kept up to date
+(`BKEEPSYNCED`) the answer lists it under `reupload`, and the app uploads
+the new version with `overwrite`. `overwriteFileEntity()` then, in this
+order: deletes the stored file of the version before, deletes its
+vectors, stores the new path, empties `BFILETEXT`, clears the mark and
+sets the state to pending. Only after that is the new version read. A
+failure at this point leaves a file without text and vectors.
+
+**A re-vectorize** (`reVectorize()`, called by the Library action, the
+prompt editor, project files and the `restored` event) deletes the
+vectors first, embeds `BFILETEXT` when it is not empty, and clears the
+"changed" mark on success. The new vectors are written in windows of 8
+chunks (`VectorizationService::EMBED_BATCH_SIZE`); a failure deletes
+what was written.
+
+**A delete.** `deleted` sets `BSOURCEDELETEDAT`, deletes the vectors at
+once under the lock `cloud-file-index:{id}` and hides the file (the
+Doctrine filter `source_deleted`). `restored` within 604,800 seconds
+embeds the stored text again. `app:cloud-files:reap` removes the rest
+after the window (every 15 minutes on the scheduler).
+
+**Asking the cloud.** Synaplan can ask a cloud app for files only through
+a pickup: it notifies the app, the app claims a ticket (600 seconds),
+lists, and uploads what Synaplan accepts. The selector is a folder
+(`folder_id` or `folder_path`) with a pattern; `PickupScope` allows it
+only inside the person's read scope; `PickupService::HOUR_LIMIT` is 20
+per person, `MAX_FILES` 50, `MAX_BYTES` 200 MiB, `MAX_FILE_BYTES`
+100 MiB. There is no selector for one file by its id.
+
+**What the Library shows.** The list returns `vector_state` as stored,
+including `stale`. `fileVectorStateSchema` in `filesService.ts` lists
+`none`, `pending`, `vectorized`, `failed` and `not_applicable`, and
+`listFiles()` parses the answer strictly. With one changed cloud file the
+parse throws ("Failed to load files: ZodError") and the list is empty.
