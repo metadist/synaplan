@@ -209,13 +209,19 @@ async function refreshOpenChat(chatId: number | null): Promise<void> {
     await refreshGuestChat(chatId)
     return
   }
-  const [{ useChatsStore }, { useHistoryStore }] = await Promise.all([
+  const [{ useChatsStore }, { useHistoryStore }, { useUsageTaximeterStore }] = await Promise.all([
     import('@/stores/chats'),
     import('@/stores/history'),
+    import('@/stores/usageTaximeter'),
   ])
   const history = useHistoryStore()
   if (useChatsStore().activeChatId !== chatId || history.hasLiveStream()) return
   await history.loadMessages(chatId, 0, Math.max(50, history.messages.length), true)
+  // The run was billed after its stream had closed: no `complete` event brings its cost.
+  const taximeter = useUsageTaximeterStore()
+  if (!taximeter.active) return
+  taximeter.seedFromHistory(history.messages)
+  void taximeter.loadSummary()
 }
 
 /** The guest's one chat, read again through the guest's session. */
