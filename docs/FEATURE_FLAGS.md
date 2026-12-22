@@ -172,9 +172,10 @@ switch it off for a group. See [HUB.md](HUB.md).
   `DocumentToolsConfig`, `BundleConfig`, `MultitaskRoutingConfig`,
   `SavedTaskConfig`, `ModuleGateConfig`, `MailFilesConfig`) checks it before
   the BCONFIG layers.
-- The admin schema (`SystemConfigService::featureSections()`) keys every
-  Features-tab field by that same variable name; a unit test asserts the two
-  never drift.
+- The admin schema (`App\Service\Admin\SystemConfig\Tab\FeaturesTab`) keys
+  every Features-tab field by that same variable name;
+  `SystemConfigServiceTest::testFeatureTabKeysAreTheirOwnEnvironmentVariable`
+  asserts the two never drift.
 - Seeders under `backend/src/Seed/` insert the global row as `'1'` when it is
   missing and never overwrite an operator's value. A new flag therefore needs
   three things: a seeder row, a `FEATURE_*` field on the Features tab, and —
