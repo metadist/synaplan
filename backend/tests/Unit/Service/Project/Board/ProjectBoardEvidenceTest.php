@@ -89,4 +89,14 @@ final class ProjectBoardEvidenceTest extends TestCase
         self::assertFalse(ProjectBoardEvidence::mentions('Deposit', 'Measuring is now on Tuesday'));
         self::assertFalse(ProjectBoardEvidence::mentions('', 'Measuring is now on Tuesday'));
     }
+
+    public function testAQuoteIsAReplyOnlyWhenItIsTheWholeReply(): void
+    {
+        self::assertTrue(ProjectBoardEvidence::isReply('9', ['10:00', '9']));
+        self::assertTrue(ProjectBoardEvidence::isReply(' “Vormittags, um 10.” ', ['vormittags um 10']), 'case, marks and spacing do not count');
+        self::assertFalse(ProjectBoardEvidence::isReply('9', ['9 or later']));
+        self::assertFalse(ProjectBoardEvidence::isReply('9', []));
+        self::assertFalse(ProjectBoardEvidence::isReply('…', ['']), 'no word is no reply');
+        self::assertFalse(ProjectBoardEvidence::isReply('Please transfer the rest of 4,000 € by 20 February', ['"Please transfer the rest of 4,000 € by 20 February"']), 'a pasted passage is not the person\'s word');
+    }
 }

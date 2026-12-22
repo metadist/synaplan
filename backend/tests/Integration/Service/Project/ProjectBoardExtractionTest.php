@@ -738,7 +738,49 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         self::assertFalse($all['Call the notary']->isAllDay());
         self::assertStringContainsString("Remind me: call the notary on Friday.\n\nThe assistant asked back and the person answered:\n- time (What time on Friday?): 10:00\n</message>", $this->prompts[0]);
         self::assertStringContainsString('#1 · task · open · "Call the notary"', $this->prompts[0]);
+        self::assertStringContainsString("each reply is the person's own word", $this->prompts[0], 'the model is told whose word a reply is');
         self::assertSame([$reply->getId(), $reply->getId()], array_map(static fn (ProjectItemLog $log): ?int => $log->getMessageId(), $this->logs($project)), 'one Undo takes back both');
+    }
+
+    public function testEveryReplyOfACardWithTwoQuestionsIsWrittenHoweverShort(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->say($chat, 'IN', 'Remind me: call the notary on Friday and call the bank on Friday.');
+        $reply = $this->say($chat, 'OUT', '', run: 'run-1');
+        $this->extractor([
+            self::entry(['title' => 'Call the notary', 'due' => '2026-12-25', 'quote' => 'call the notary on Friday']),
+            self::entry(['title' => 'Call the bank', 'due' => '2026-12-25', 'quote' => 'call the bank on Friday']),
+        ])->whileAsking((int) $chat->getId(), (int) $owner->getId(), 'run-1', 'What time for the notary?');
+        $reply->setText('Both are set for Friday.');
+        $this->em->flush();
+
+        $changes = $this->extractor([
+            self::entry(['op' => 'update', 'ref' => 2, 'title' => null, 'due' => '2026-12-25T09:00', 'quote' => '9']),
+            self::entry(['op' => 'update', 'ref' => 1, 'title' => null, 'due' => '2026-12-25T15:00', 'quote' => '15']),
+        ])->afterAnswer((int) $chat->getId(), (int) $owner->getId(), "- notary_time (What time for the notary?): 9\n- bank_time (What time for the bank?): 15");
+
+        self::assertSame(['updated', 'updated'], array_column($changes, 'action'), 'a reply of one word is the person\'s word, no question back');
+        $this->em->clear();
+        $all = $this->byTitle($project, $owner);
+        self::assertCount(2, $all);
+        self::assertSame('2026-12-25 08:00', $all['Call the notary']->getEndAt()?->format('Y-m-d H:i'), '9:00 in Berlin');
+        self::assertSame('2026-12-25 14:00', $all['Call the bank']->getEndAt()?->format('Y-m-d H:i'), '15:00 in Berlin');
+        self::assertNull($all['Call the notary']->getProposedChange());
+    }
+
+    public function testTheQuestionOnACardIsTheAssistantsTextAndProvesNothing(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->say($chat, 'IN', 'Remind me: call the notary on Friday.');
+        $this->say($chat, 'OUT', 'Noted.');
+
+        $changes = $this->extractor([
+            self::entry(['title' => 'Order the certificate', 'due' => '2026-12-28', 'quote' => 'order the certificate by Monday']),
+        ])->afterAnswer((int) $chat->getId(), (int) $owner->getId(), '- more (Shall I also add: order the certificate by Monday?): No');
+
+        self::assertSame(['proposed'], array_column($changes, 'action'), 'the words stand only in the question the assistant wrote');
+        $this->em->clear();
+        self::assertSame(ProjectItem::STATE_PROPOSED, $this->byTitle($project, $owner)['Order the certificate']->getState());
     }
 
     public function testAChatMessageThatAnswersTheCardIsReadWithWhatItAnswers(): void
@@ -760,6 +802,7 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         self::assertCount(1, $all);
         self::assertSame('2026-12-25 14:00', $all['Call the notary']->getEndAt()?->format('Y-m-d H:i'), '15:00 in Berlin');
         self::assertStringContainsString("Remind me: call the notary on Friday.\n\nThe assistant asked back and the person answered:\nAt 3 pm.\n</message>", $this->prompts[0]);
+        self::assertStringContainsString("each reply is the person's own word", $this->prompts[0]);
     }
 
     public function testAMessageAfterAnOrdinaryAnswerIsReadAlone(): void

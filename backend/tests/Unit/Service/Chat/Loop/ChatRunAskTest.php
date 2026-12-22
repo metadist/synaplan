@@ -140,6 +140,15 @@ final class ChatRunAskTest extends ChatLoopCase
         self::assertSame('', ChatRunQuestions::answeredIn([]));
     }
 
+    public function testTheRepliesAloneAreReadWithoutTheQuestions(): void
+    {
+        $answered = "- time (What time on Friday?): 9\n- place (Where (office or home): which one?): At home (the office is closed): yes\n- empty (Anything else?): ";
+
+        self::assertSame(['9', 'yes'], ChatRunQuestions::repliesIn($answered), 'what stands after the last mark of a line; never a word of the question');
+        self::assertSame([], ChatRunQuestions::repliesIn(''));
+        self::assertSame([], ChatRunQuestions::repliesIn('At 3 pm.'));
+    }
+
     public function testTheAnswersResumeTheRunAndTheModelReadsThem(): void
     {
         $model = $this->model(new ScriptedChatRunModel(

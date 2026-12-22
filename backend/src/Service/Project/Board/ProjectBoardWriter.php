@@ -70,10 +70,11 @@ final readonly class ProjectBoardWriter
      * @param list<ProjectItem>    $listed     the items the model was given, in the order it saw them (number 1 first)
      * @param list<ProjectItem>    $turnedDown the dropped items the model was given, in the order it saw them (T1 first)
      * @param \DateTimeZone|null   $zone       the zone the model was given the days in; the project's when left out
+     * @param list<string>         $replies    what the person replied when the assistant asked them back, as it stands in the message
      *
      * @return list<array{action: string, stage: int, item: string, kind: string}>
      */
-    public function write(Project $project, int $userId, string $message, int $questionId, int $answerId, array $ops, array $listed, array $turnedDown = [], ?\DateTimeZone $zone = null): array
+    public function write(Project $project, int $userId, string $message, int $questionId, int $answerId, array $ops, array $listed, array $turnedDown = [], ?\DateTimeZone $zone = null, array $replies = []): array
     {
         $before = [];
         foreach ($turnedDown as $item) {
@@ -89,6 +90,7 @@ final readonly class ProjectBoardWriter
             1 === \count(array_filter($listed, static fn (ProjectItem $item): bool => ProjectItem::STATE_PROPOSED === $item->getState())),
             $before,
             \count($turnedDown),
+            $replies,
         );
         $room = $this->config->maxItems() - $this->items->countInProject($turn->projectId);
         $titles = [];
@@ -123,7 +125,7 @@ final readonly class ProjectBoardWriter
         $fields = $this->input->read($op->fields, $op->kind, $turn->zone, true);
         $titles[$op->kind] ??= $this->taken($turn->projectId, $op->kind);
         $key = self::plain((string) $fields['title']);
-        $stage = ProjectBoardStage::of($op, $turn->message);
+        $stage = ProjectBoardStage::of($op, $turn->message, null, false, $turn->replies);
         $written = ProjectBoardStage::WRITTEN === $stage;
         $taken = $titles[$op->kind][$key] ?? null;
         // Turned down while the model was asked: the newer word, it holds.
@@ -175,7 +177,7 @@ final readonly class ProjectBoardWriter
         }
 
         $proposal = ProjectItem::STATE_PROPOSED === $item->getState();
-        $stage = ProjectBoardStage::of($op, $turn->message, $item, $turn->onlyProposal);
+        $stage = ProjectBoardStage::of($op, $turn->message, $item, $turn->onlyProposal, $turn->replies);
         $result = ['stage' => $stage, 'item' => $item->getUuid(), 'kind' => $item->getKind()];
         if (ProjectBoardStage::WRITTEN !== $stage) {
             // Already a proposal: nothing new to offer. Otherwise the person decides.

@@ -17,6 +17,9 @@ final class ChatRunQuestions
     /** Stands for an answer the person left to the run. */
     private const LEFT = 'left to you. Decide what fits best and say what you chose.';
 
+    /** Stands between a question and its reply in a line of the result. */
+    private const REPLY_MARK = '): ';
+
     public const NAME = 'ask_user';
 
     public const MAX_QUESTIONS = 4;
@@ -247,7 +250,7 @@ final class ChatRunQuestions
     {
         $lines = [self::RESULT_HEAD];
         foreach (self::pairs($questions, $answers) as $pair) {
-            $lines[] = '- '.$pair['id'].' ('.$pair['question'].'): '.($pair['answer'] ?? self::LEFT);
+            $lines[] = '- '.$pair['id'].' ('.$pair['question'].self::REPLY_MARK.($pair['answer'] ?? self::LEFT);
         }
 
         return implode("\n", $lines);
@@ -276,5 +279,26 @@ final class ChatRunQuestions
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * The replies alone, without the questions: the words that are the
+     * person's own in the lines of {@see answeredIn()}. A question is the
+     * assistant's text, so a reader that checks what the person said must
+     * not count it.
+     *
+     * @return list<string>
+     */
+    public static function repliesIn(string $answered): array
+    {
+        $replies = [];
+        foreach (explode("\n", $answered) as $line) {
+            $at = strrpos($line, self::REPLY_MARK);
+            if (false !== $at && '' !== trim(substr($line, $at + \strlen(self::REPLY_MARK)))) {
+                $replies[] = trim(substr($line, $at + \strlen(self::REPLY_MARK)));
+            }
+        }
+
+        return $replies;
     }
 }

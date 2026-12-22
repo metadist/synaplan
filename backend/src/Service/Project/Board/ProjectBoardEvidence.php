@@ -56,6 +56,26 @@ final class ProjectBoardEvidence
     }
 
     /**
+     * Whether the quote is one whole reply of the person to a question the
+     * assistant asked them back. Such a reply is theirs however short it
+     * is: "9" to "At what time?".
+     *
+     * @param list<string> $replies
+     */
+    public static function isReply(string $quote, array $replies): bool
+    {
+        $words = self::words($quote);
+        foreach ($replies as $reply) {
+            // A reply that is a pasted passage is somebody else's text, like in a message.
+            if ([] !== $words && $words === self::words(self::own($reply))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Whether a title is made of the text's words: every number of the
      * title stands in the text, and so does at least half of its other
      * words that carry meaning.

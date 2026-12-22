@@ -12,6 +12,7 @@ use App\Prompt\PromptCatalog;
 use App\Realtime\Notifier\ProjectItemNotifier;
 use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
+use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectsAccess;
@@ -79,11 +80,15 @@ final readonly class ProjectBoardExtractor
         }
         // A message that answers a card is read with what it answers, or "at 3" names nothing.
         $said = null === $before ? $question->getText() : $before->getText().self::ANSWERED.$question->getText();
+        $replies = null === $before ? [] : [$question->getText()];
         if ($asked) {
             $said .= (null === $before ? self::ANSWERED : "\n").$answered;
+            $replies = [...$replies, ...ChatRunQuestions::repliesIn($answered)];
         }
+        // The questions on the cards are the assistant's words: the model reads them, the proof does not.
+        $own = implode("\n", [...(null === $before ? [$question->getText()] : [$before->getText()]), ...$replies]);
 
-        return $this->read($project, $user, $question, $said, (int) $answer->getId(), $answer->getText());
+        return $this->read($project, $user, $question, $said, (int) $answer->getId(), $answer->getText(), $own, $replies);
     }
 
     /**
@@ -111,16 +116,18 @@ final readonly class ProjectBoardExtractor
             return [];
         }
 
-        return $this->read($project, $exchange['user'], $question, $question->getText(), $logId, self::ASKED_BACK.$asked);
+        return $this->read($project, $exchange['user'], $question, $question->getText(), $logId, self::ASKED_BACK.$asked, $question->getText());
     }
 
     /**
-     * @param string $said  what the person said: their message, and what they answered when asked back
-     * @param int    $logId the message the changes are logged under
+     * @param string       $said    what the model reads: the person's message, and the questions asked back with their replies
+     * @param int          $logId   the message the changes are logged under
+     * @param string       $own     the person's own words of it, which a statement is checked against
+     * @param list<string> $replies what the person replied when asked back
      *
      * @return list<array{action: string, stage: int, item: string, kind: string}>
      */
-    private function read(Project $project, User $user, Message $question, string $said, int $logId, string $answer): array
+    private function read(Project $project, User $user, Message $question, string $said, int $logId, string $answer, string $own, array $replies = []): array
     {
         $projectId = (int) $project->getId();
         $userId = (int) $user->getId();
@@ -130,13 +137,13 @@ final readonly class ProjectBoardExtractor
         $turnedDown = \array_slice(array_reverse($this->items->listVisible($projectId, $userId, null, ProjectItem::STATE_DROPPED, false)), 0, ProjectBoardPrompt::TURNED_DOWN);
         // A project without a zone of its own: the times are the ones on the person's screen.
         $zone = $this->zone->of($project, $question->getMeta(ProjectZone::TURN_META));
-        $prompt = ProjectBoardPrompt::build($project->getName(), $this->clock->now(), $zone, $listed, $said, $answer, $turnedDown);
+        $prompt = ProjectBoardPrompt::build($project->getName(), $this->clock->now(), $zone, $listed, $said, $answer, $turnedDown, [] !== $replies);
         $reply = $this->call->ask($user, self::instruction(), $prompt, [] !== $turnedDown);
         if (null === $reply) {
             return [];
         }
 
-        $changes = $this->writer->write($project, $userId, $said, (int) $question->getId(), $logId, ProjectBoardReply::parse($reply), $listed, $turnedDown, $zone);
+        $changes = $this->writer->write($project, $userId, $own, (int) $question->getId(), $logId, ProjectBoardReply::parse($reply), $listed, $turnedDown, $zone, $replies);
         $this->notifier->wrote($project->getUuid(), $userId, $logId, $changes);
 
         return $changes;
