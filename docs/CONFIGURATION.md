@@ -1222,9 +1222,26 @@ env:
   CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MODE: "off"
 ```
 
-The self-hosted stack (`deploy/compose.yaml`) does not forward these
-variables. Add the ones a deployment needs in a compose override. The local
-dev stack reads them from `backend/.env`.
+The self-hosted stack (`deploy/compose.yaml`) forwards all 18 variables to
+the backend, the worker and the scheduler with an empty default, so a line
+in `deploy/.env` is enough:
+
+```dotenv
+FEATURE_MESSAGES_GATEWAY_ENABLED=true
+FEATURE_MESSAGES_GATEWAY_ALLOW_OPERATOR_KEY=true
+CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MODE=off
+CONFIG_MESSAGES_GATEWAY_MODEL_ALIASES={"claude-sonnet-4-6":"claude-sonnet-4-5-20250929"}
+```
+
+Write the JSON of `CONFIG_MESSAGES_GATEWAY_MODEL_ALIASES` on one line and do
+not wrap it in double quotes: Docker Compose refuses to read an env file in
+which a double-quoted value holds double quotes of its own.
+
+The install templates with a compose file of their own (`deploy/quickstart/`,
+Coolify, Umbrel, CasaOS) do not forward these variables. There the settings
+are managed on the Coding clients page, or a deployment adds the variables
+it needs to that compose file. The local dev stack reads them from
+`backend/.env`.
 
 ## AI plugs (`PLUGS`)
 
