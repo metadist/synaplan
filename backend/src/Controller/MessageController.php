@@ -345,15 +345,15 @@ class MessageController extends AbstractController
         $qb = $this->em->createQueryBuilder();
         $qb->select('m')
             ->from(Message::class, 'm')
-            ->where(sprintf("m.userId = :userId AND m.status <> '%s'", Message::STATUS_HIDDEN)) // hidden rows are internal
+            ->where('m.userId = :userId AND m.status <> :hidden') // hidden rows are internal
             ->setParameter('userId', $user->getId())
+            ->setParameter('hidden', Message::STATUS_HIDDEN)
             ->orderBy('m.unixTimestamp', 'DESC')
             ->addOrderBy('m.id', 'DESC')
             ->setMaxResults($limit);
 
         if ($trackId) {
-            $qb->andWhere('m.trackingId = :trackId')
-                ->setParameter('trackId', $trackId);
+            $qb->andWhere('m.trackingId = :trackId')->setParameter('trackId', $trackId);
         }
 
         $messages = $qb->getQuery()->getResult();
