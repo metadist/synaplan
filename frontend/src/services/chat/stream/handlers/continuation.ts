@@ -9,8 +9,27 @@ import { appendReasoning, applyDocsToMessage } from '../messageUpdates'
 import type { ContinueTurn, StreamHandlers, StreamStatusHandler } from '../streamTurn'
 import type { StreamUpdatePayload } from '@/types/chatStream'
 
+/**
+ * The answer as the rest joins it: without the last word the server took off,
+ * and ending in the white space the stored answer has there. The page may show
+ * the answer without that space, so it is put back.
+ */
+function answerAtSeam(shown: string, seam: NonNullable<StreamUpdatePayload['seam']>): string {
+  const end = shown.trimEnd()
+  const kept =
+    seam.dropped !== '' && end.endsWith(seam.dropped)
+      ? end.slice(0, -seam.dropped.length).trimEnd()
+      : end
+  return kept + seam.space
+}
+
 const data: StreamStatusHandler<ContinueTurn> = (payload, turn) => {
   if (!payload.chunk) return
+  if (payload.seam) {
+    turn.text.content = answerAtSeam(turn.text.content, payload.seam) + payload.chunk
+    turn.smoother.replace(turn.text.content)
+    return
+  }
   turn.text.content += payload.chunk
   turn.smoother.push(turn.text.content)
 }

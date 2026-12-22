@@ -49,14 +49,20 @@ function stopContext(ctx: Ctx): StopContext {
   }
 }
 
-/** The answer so far, as the backend expects it for a continuation. */
+const FENCE = '```'
+
+/** The answer so far, as the bubble shows it: the rest is painted after it. */
 export function continuationText(message: Message): string {
   let text = ''
   for (const p of message.parts) {
     if (p.type === 'thinking' && p.content) {
       text += `<think>${p.content}</think>\n`
-    } else if ((p.type === 'text' || p.type === 'json') && p.content) {
+    } else if (p.type === 'text' && p.content) {
       text += p.content
+    } else if ((p.type === 'code' || p.type === 'json') && p.content) {
+      // A block is shown as a part of its own. Left out here, it left the
+      // bubble as soon as the rest was painted.
+      text += `\n\n${FENCE}${p.language ?? ''}\n${p.content}\n${FENCE}\n\n`
     }
   }
   return text
@@ -113,13 +119,17 @@ function continueResponse(ctx: Ctx, message: Message): void {
   // The realtime event of this turn must not reload the chat it is shown in.
   ctx.chats.markLocalTurnFinished(chatId)
 
+  // The smoother starts from the answer on screen. Started from nothing, it
+  // painted the whole answer again from its first characters.
+  const shown = continuationText(message)
   const smoother = createSmoothStream({
     onRender: (text) => ctx.render(text, message.id),
+    initialShown: shown,
   })
   const trackId = Date.now()
   const paint = createContinueStreamHandler({
     message,
-    text: { content: continuationText(message), thinkOpen: false },
+    text: { content: shown, thinkOpen: false },
     smoother,
     history: ctx.history,
     usage: ctx.usage,

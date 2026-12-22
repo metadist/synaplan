@@ -138,6 +138,12 @@ export interface StreamUpdatePayload {
   status?: string
   chunk?: string
   /**
+   * On the first `data` of a continued answer: the last word the answer gives
+   * up, because it may be unfinished and the rest writes it again, and the
+   * white space the answer ends in without it.
+   */
+  seam?: { dropped: string; space: string }
+  /**
    * Id of the resumable run backing this turn, sent once as `run_started`.
    * Lets the client re-attach to the still-generating turn after a reload or
    * a trip to another view (`chatApi.attachStream`).

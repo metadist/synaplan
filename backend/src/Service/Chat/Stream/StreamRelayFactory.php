@@ -19,9 +19,12 @@ final readonly class StreamRelayFactory
     ) {
     }
 
-    public function chunks(SseWriter $sse, StreamTurnRequest $turn): StreamChunkRelay
+    /**
+     * @param ContinuationSeam|null $seam set when the turn goes on with a cut-off answer
+     */
+    public function chunks(SseWriter $sse, StreamTurnRequest $turn, ?ContinuationSeam $seam = null): StreamChunkRelay
     {
-        return new StreamChunkRelay($sse, $this->cancellationStore, (string) $turn->trackId);
+        return new StreamChunkRelay($sse, $this->cancellationStore, (string) $turn->trackId, seam: $seam);
     }
 
     public function statuses(SseWriter $sse): StreamStatusRelay

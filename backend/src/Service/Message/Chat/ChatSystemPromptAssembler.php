@@ -44,7 +44,12 @@ final readonly class ChatSystemPromptAssembler
         .'Answer in at most three short spoken sentences. No markdown, lists, tables, links, or emoji. '
         .'Reply in the language of the question.';
 
-    private const CONTINUATION_RULE = "\n\n**CONTINUATION: Your previous response was cut off by the token limit. Continue EXACTLY where you left off. Do NOT repeat, summarize, or re-introduce anything you already said. Start immediately from the point where the text was cut off.**";
+    /**
+     * The request of a continuation says how to go on
+     * ({@see \App\Service\Chat\Stream\StreamTurnPreparer}); this keeps the
+     * rest of the prompt from being read as a reason to answer differently.
+     */
+    private const CONTINUATION_RULE = "\n\n**CONTINUATION: Your previous response was cut off at the output limit, possibly in the middle of a sentence or a word. The message you are answering asks for the rest of it. Write that rest exactly as the message says, in the same language, style and format as the response so far. Do NOT summarize, do NOT start over, and do NOT mention that you are continuing.**";
 
     private const VOICE_MODE_RULE = "\n\n**VOICE MODE: Your response will be spoken aloud as audio. Keep your answer concise and conversational — maximum 4-5 sentences. Avoid markdown formatting, code blocks, bullet lists, and tables. Write in natural, flowing prose suitable for speech.**";
 

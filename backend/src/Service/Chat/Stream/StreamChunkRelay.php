@@ -50,16 +50,19 @@ final class StreamChunkRelay
     private string $jsonBuffer = '';
     private bool $isBufferingJson = false;
     private bool $fileGenAnnounced = false;
+    private bool $seamSent = false;
     private ?string $fileGenFilename = null;
 
     /**
-     * @param \Closure(): int|null $clock monotonic nanoseconds; tests pass their own
+     * @param \Closure(): int|null  $clock monotonic nanoseconds; tests pass their own
+     * @param ContinuationSeam|null $seam  set when the turn goes on with a cut-off answer
      */
     public function __construct(
         private readonly SseWriter $sse,
         private readonly MediaCancellationStore $cancellationStore,
         private readonly string $trackId,
         ?\Closure $clock = null,
+        private readonly ?ContinuationSeam $seam = null,
     ) {
         $this->clock = $clock;
     }
@@ -115,6 +118,7 @@ final class StreamChunkRelay
     {
         $this->stopReasoningClock();
         $this->closeReasoning();
+        $this->relayAnswer($this->seam?->flush() ?? '');
 
         $this->streamedVisibleText = $this->responseText;
         if ($this->isBufferingJson && '' !== trim($this->jsonBuffer)) {
@@ -147,10 +151,7 @@ final class StreamChunkRelay
                 $this->noteAnswer();
             }
             $this->closeReasoning();
-            $this->responseText .= $content;
-            if (!empty($content)) {
-                $this->sse->send('data', ['chunk' => $content]);
-            }
+            $this->relayAnswer('tool_call_delta' === $type ? (string) $content : $this->afterSeam((string) $content));
 
             return true;
         }
@@ -201,18 +202,36 @@ final class StreamChunkRelay
             return false;
         }
 
-        $this->responseText .= $chunk;
-
         if (false !== strpos((string) $chunk, '<think>') || false !== strpos((string) $chunk, '</think>')) {
             error_log('🧠 StreamController: <think> tag detected in chunk: '.substr((string) $chunk, 0, 100));
         }
 
-        // A standalone "0" is a real character, not an empty chunk.
-        if ('' !== $chunk) {
-            $this->sse->send('data', ['chunk' => $chunk]);
-        }
+        $this->relayAnswer($this->afterSeam((string) $chunk));
 
         return true;
+    }
+
+    /** The chunk without what a continuation repeats of the answer it goes on with. */
+    private function afterSeam(string $text): string
+    {
+        return null === $this->seam ? $text : $this->seam->feed($text);
+    }
+
+    private function relayAnswer(string $text): void
+    {
+        $this->responseText .= $text;
+        // A standalone "0" is a real character, not an empty chunk.
+        if ('' === $text) {
+            return;
+        }
+
+        $event = ['chunk' => $text];
+        if (null !== $this->seam && !$this->seamSent) {
+            // The first text of the rest says how it joins the answer on the page.
+            $event['seam'] = ['dropped' => $this->seam->dropped, 'space' => $this->seam->space];
+            $this->seamSent = true;
+        }
+        $this->sse->send('data', $event);
     }
 
     private function bufferJson(string $chunk): void

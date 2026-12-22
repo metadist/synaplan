@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Stream;
 
+use App\Entity\Message;
 use App\Entity\User;
 use App\Service\ModelConfigService;
 use App\Service\Prompt\PromptService;
@@ -51,6 +52,32 @@ final readonly class StreamModelRouting
     }
 
     /**
+     * "Continue response" names no model: the button belongs to the answer,
+     * not to the model picker. The rest is written by the model that wrote
+     * the start, so a cheap answer is not finished at the price of the
+     * default model, and the answer keeps one model. The id is carried like
+     * one the picker sent: ChatModelSelector asks whether the account still
+     * reaches it, and follows a retired model to its successor.
+     *
+     * @param array<string, mixed> $processingOptions
+     *
+     * @return array<string, mixed>
+     */
+    public function withContinuedModel(array $processingOptions, ?Message $continued): array
+    {
+        if (null === $continued || isset($processingOptions['override_model_id']) || isset($processingOptions['model_id'])) {
+            return $processingOptions;
+        }
+
+        $modelId = (int) $continued->getMeta('ai_chat_model_id');
+        if ($modelId > 0) {
+            $processingOptions['override_model_id'] = $modelId;
+        }
+
+        return $processingOptions;
+    }
+
+    /**
      * The model the turn will run on, as far as it can be known up front.
      *
      * @param array<string, mixed>                              $processingOptions
@@ -58,8 +85,8 @@ final readonly class StreamModelRouting
      */
     public function expectedModelId(StreamTurnRequest $turn, array $processingOptions, array $intendedChat): ?int
     {
-        $explicitModelId = $turn->options->modelId ? (int) $turn->options->modelId : null;
-        if (null !== $explicitModelId && $explicitModelId > 0) {
+        $explicitModelId = (int) ($turn->options->modelId ?: ($processingOptions['override_model_id'] ?? 0));
+        if ($explicitModelId > 0) {
             return $explicitModelId;
         }
 

@@ -91,7 +91,7 @@ final readonly class ChatStreamOrchestrator
             return;
         }
 
-        $processingOptions = $this->preparer->processingOptions($turn, $state);
+        $processingOptions = $this->routing->withContinuedModel($this->preparer->processingOptions($turn, $state), $state->continued);
         $modelId = $this->routing->expectedModelId($turn, $processingOptions, $state->intendedChat);
         if (!$this->routing->supportsStreaming($modelId)) {
             $this->nonStreaming->run($sse, $turn, $state, $processingOptions, $modelId);
@@ -100,7 +100,8 @@ final readonly class ChatStreamOrchestrator
         }
 
         $processingOptions[ChatLoopGate::OPTION] = true;
-        $relay = $this->relays->chunks($sse, $turn);
+        $relay = $this->relays->chunks($sse, $turn, $state->seam);
+        $this->replies->beginContinuation($state);
         try {
             $result = $this->messageProcessor->processStream(
                 $state->incoming(),

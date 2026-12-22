@@ -10,6 +10,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Service\Chat\Loop\ChatLoopTurn;
+use App\Service\Chat\Stream\ContinuationSeam;
 use App\Service\Chat\Stream\StreamCaller;
 use App\Service\Chat\Stream\StreamChunkRelay;
 use App\Service\Chat\Stream\StreamGeneratedFiles;
@@ -179,6 +180,36 @@ final class StreamReplyPersisterTest extends TestCase
         $this->persister()->keepUnfinishedContinuation($state, $relay);
 
         self::assertSame('First half, second', $answer->getText());
+    }
+
+    public function testTheModelGoesOnFromTheLastWholeWordAndTheRestJoinsThere(): void
+    {
+        $answer = (new Message())->setUserId(7)->setDirection('OUT')->setText('blades and arrow')->setStatus('complete');
+        $state = $this->state();
+        $state->continued = $answer;
+        $state->seam = new ContinuationSeam('blades and arrow');
+        $relay = new StreamChunkRelay(new SseWriter(captureMode: true), $this->createStub(MediaCancellationStore::class), '4242');
+
+        $this->persister()->beginContinuation($state);
+        self::assertSame('blades and ', $answer->getText());
+
+        $relay->responseText = 'arrowheads';
+        $this->persister()->keepUnfinishedContinuation($state, $relay);
+        self::assertSame('blades and arrowheads', $answer->getText());
+    }
+
+    public function testAContinuationThatWroteNothingGivesTheAnswerItsLastWordBack(): void
+    {
+        $answer = (new Message())->setUserId(7)->setDirection('OUT')->setText('blades and arrow')->setStatus('complete');
+        $state = $this->state();
+        $state->continued = $answer;
+        $state->seam = new ContinuationSeam('blades and arrow');
+        $relay = new StreamChunkRelay(new SseWriter(captureMode: true), $this->createStub(MediaCancellationStore::class), '4242');
+
+        $this->persister()->beginContinuation($state);
+        $this->persister()->keepUnfinishedContinuation($state, $relay);
+
+        self::assertSame('blades and arrow', $answer->getText());
     }
 
     public function testAStoppedTurnThatContinuesNothingStoresNothing(): void

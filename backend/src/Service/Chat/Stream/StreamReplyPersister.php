@@ -60,7 +60,7 @@ final readonly class StreamReplyPersister
         $generatedFile = null;
         $handedOver = $this->handedOver($turn, $state, $metadata);
         if ($state->continued) {
-            $state->continued->setText($state->continued->getText().$relay->responseText);
+            $this->joinContinuation($state, $relay->responseText);
             ContinuedAnswerUsage::setAside($state->continued);
             $this->em->flush();
             $outgoing = $state->continued;
@@ -91,12 +91,36 @@ final readonly class StreamReplyPersister
      */
     public function keepUnfinishedContinuation(StreamTurnState $state, StreamChunkRelay $relay): void
     {
-        if (null === $state->continued || '' === $relay->responseText) {
+        if (null === $state->continued) {
             return;
         }
 
-        $state->continued->setText($state->continued->getText().$relay->responseText);
+        $this->joinContinuation($state, $relay->responseText);
         $this->em->flush();
+    }
+
+    /**
+     * The model goes on from the last whole word of the answer, so the answer
+     * is shown to it without a last word that may be unfinished
+     * ({@see ContinuationSeam}).
+     */
+    public function beginContinuation(StreamTurnState $state): void
+    {
+        if (null !== $state->continued && null !== $state->seam) {
+            $state->continued->setText($state->seam->kept);
+        }
+    }
+
+    /** The rest joins what stayed. With no rest the answer gets its last word back. */
+    private function joinContinuation(StreamTurnState $state, string $rest): void
+    {
+        $continued = $state->continued;
+        if (null === $continued) {
+            return;
+        }
+
+        $kept = $state->seam->kept ?? $continued->getText();
+        $continued->setText($kept.('' === $rest ? ($state->seam->dropped ?? '') : $rest));
     }
 
     /**

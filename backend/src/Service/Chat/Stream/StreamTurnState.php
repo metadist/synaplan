@@ -26,6 +26,9 @@ final class StreamTurnState
     /** The cut-off answer a continuation appends to. */
     public ?Message $continued = null;
 
+    /** How the rest joins that answer. */
+    public ?ContinuationSeam $seam = null;
+
     /**
      * The questions a run of this chat waited on when this message came in: the message answers them.
      *

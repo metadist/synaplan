@@ -153,6 +153,7 @@ final class ChatStreamOrchestratorTest extends TestCase
         $routing = $this->createStub(StreamModelRouting::class);
         $routing->method('intendedChat')->willReturn(['id' => null, 'name' => null, 'provider' => null]);
         $routing->method('supportsStreaming')->willReturn(true);
+        $routing->method('withContinuedModel')->willReturnArgument(0);
 
         $orchestrator = new ChatStreamOrchestrator(
             $this->processor,
