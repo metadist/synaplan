@@ -171,6 +171,7 @@ final class SavedTaskResumeServiceTest extends TestCase
         yield 'another tool' => ['custom:crm', 'tool_call', ['tool' => 'custom:erp'], PolicyOutcome::Auto, ...$mismatch];
         yield 'other arguments' => ['custom:crm', 'tool_call', ['tool' => 'custom:crm', 'inputs' => ['id' => 2]], PolicyOutcome::Auto, ...$mismatch];
         yield 'blocked since' => ['custom:crm', 'tool_call', ['tool' => 'custom:crm'], PolicyOutcome::Block, 'I cannot do that. An administrator has turned this off.', 'Das kann ich nicht tun. Ein Administrator hat das ausgeschaltet.'];
+        yield 'step set to block since' => ['custom:crm', 'tool_call', ['tool' => 'custom:crm', 'approval' => 'block'], PolicyOutcome::Block, 'I cannot do that. This step is set to never run this tool.', 'Das kann ich nicht tun. Dieser Schritt ist so eingestellt, dass er dieses Tool nie ausführt.'];
         yield 'every step failed' => ['custom:crm', 'tool_call', ['tool' => 'custom:crm'], PolicyOutcome::Auto, 'A step failed after approval', 'Ein Schritt ist nach der Freigabe fehlgeschlagen'];
     }
 

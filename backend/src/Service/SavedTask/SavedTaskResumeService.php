@@ -223,7 +223,7 @@ final readonly class SavedTaskResumeService
             $override,
         );
         if (PolicyOutcome::Block === $outcome) {
-            return $this->reply->refusal($user, 'admin_off');
+            return $this->reply->refusal($user, PolicyOutcome::Block === $override ? 'node_block' : 'admin_off');
         }
 
         return null;
