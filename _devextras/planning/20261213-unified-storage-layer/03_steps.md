@@ -8,7 +8,8 @@ path below falls under an existing class (`backend/**`, `frontend/src/**`,
 decision table in [`00_master_plan.md`](./00_master_plan.md); "F n" a
 finding in [`01_findings.md`](./01_findings.md); "§n" without a file is
 [`02_design.md`](./02_design.md); "`04` §n" is
-[`04_cloud_file_reads.md`](./04_cloud_file_reads.md).
+[`04_cloud_file_reads.md`](./04_cloud_file_reads.md); "`05` §n" is
+[`05_connect_and_browse.md`](./05_connect_and_browse.md).
 
 ## Phase 0 — know what is there
 
@@ -573,8 +574,8 @@ Reading 200 files from Nextcloud: 37 are searchable, 2 need a look.
 - **Commit:** `docs: storage locations, moving files and linked files`
 - **Class:** no-app-impact. **Depends:** SL13, SL16.7.
 - **What:** `docs/STORAGE.md` (stores, variables, moves, cloud files and
-  how they are read, linked files and their temporary copies, failure
-  sentences); `docs/CONFIGURATION.md`; `deploy/README.md` backups for
+  how they are read, linked files and their temporary copies, a person's
+  connected storage and what Synaplan reads of it, failure sentences); `docs/CONFIGURATION.md`; `deploy/README.md` backups for
   object stores, the audit manifest and the prefix that is in no backup;
   `docs/INSTALLATION.md`: an
   object store instead of a `ReadWriteMany` volume on Kubernetes; the
@@ -605,3 +606,192 @@ Reading 200 files from Nextcloud: 37 are searchable, 2 need a look.
   in Synaplan" (default) or "Only keep it searchable"; in Synaplan, "Keep
   a copy" and "Only keep a link" on a cloud file. Exit bullets as SL15,
   plus row 9's parity rule for the three apps.
+
+## Phase 5 — a person connects and browses their own storage
+
+The design and every screen are in
+[`05_connect_and_browse.md`](./05_connect_and_browse.md). The phase is
+numbered last and is not built last: SL20.1 and SL20.2 need no other
+step, SL20.3 and SL20.4 follow SL16.1, SL16.2 and SL16.4, and SL20.5
+follows SL16.5 (§0 #53). Everything is behind `FEATURE_STORAGE_BROWSE`
+until SL20.4's walk. The walks use row 9's local Nextcloud and the
+seeded demo account's connection "nextcloud folder (ada)".
+
+### SL20.1 — List the folders and files of a connected storage
+
+- **Commit:** `feat(storage): list the folders and files of a connected storage`
+- **Class:** backend-only. **Depends:** §0 #41, #50.
+- **Why:** F26, F27.
+- **What:** `WebDavClient::list()` returns folders and files with etag,
+  change date, content type and the server's file id, cuts an answer at
+  2,000 entries and says so, and throws on an answer it cannot parse.
+  SL16.5 needs the same listing: the step that lands second reuses it.
+  `StorageBrowser` with the WebDAV browser and the capabilities of `05`
+  §9. The read permission in `BCONNECTIONS.BSCOPES`, checked in one
+  place. The routes `GET /api/v1/storage`,
+  `GET /api/v1/storage/{connection}/entries` and
+  `POST`/`DELETE …/read-permission`, with complete OpenAPI and the Zod
+  schemas regenerated. Each entry says whether Synaplan can read it, or
+  why not, and carries the Library file and its state when it was added
+  (always empty until SL20.3). The switch `STORAGE.BROWSE` with
+  `FEATURE_STORAGE_BROWSE` and `STORAGE.BROWSE_PER_MINUTE`, both in
+  `docs/CONFIGURATION.md`; a member probe in
+  `AdminSwitchReachesMembersTest`. The listing kept for 60 seconds per
+  person and folder.
+- **Tests:** the listing against recorded answers of Nextcloud,
+  OpenCloud and ownCloud (folders, names with spaces and umlauts, an
+  empty folder, 2,001 entries, broken XML); a path that leaves the root;
+  `RouteAccessProbe` for both routes with a path variable; the variable
+  wins over the stored switch; no request without the read permission.
+- **Done when:** the root and a subfolder of the demo account's
+  Nextcloud are listed through the route, with the time of the first
+  and the second call (STATUS).
+
+### SL20.2 — A storage page to connect your own storage
+
+- **Commit:** `feat(settings): a storage page to connect your own storage`
+- **Class:** ota-candidate. **Depends:** SL20.1, §0 #39–#41, #51.
+- **User flow:** J-SL-11's first half and J-SL-15, on the screens of `05`
+  §5.1–§5.6.
+- **What:** the section "Storage" in Preferences (`/settings/storage`)
+  with the tiles, the list and the status of each storage; the form of
+  `DavConnectionForm.vue` in a dialog with the three "Synaplan may"
+  boxes; `RegistryConnectionRow.vue` reused for the row (U12), with the
+  counts and **Add files** (off until SL20.4). The connect route tests
+  before it saves and builds the WebDAV address on the server (F33); the
+  Apps form uses the same route. The confirm for a connection made
+  before (§5.5). The disconnect dialog of `05` §5.6 with both choices.
+  The line "Manage what Synaplan reads: Storage" on the Apps pages. A
+  linked cloud app as a row that says where adding starts.
+- **Exit bullets** (`docs/UX_CONTRACT.md` §6):
+  1. J-SL-11's first half and J-SL-15 walked in the browser (U10).
+  2. Findable in ten seconds from Preferences and from Apps; a
+     connection made on one page is on the other without a reload (U2).
+  3. Consequence copy in five locales with the words of the master plan
+     §10: what each "Synaplan may" box allows, what each choice of the
+     disconnect dialog keeps and removes (U3).
+  4. Empty, error and flag states: the tiles with one sentence; a failed
+     test under the field it belongs to, and nothing saved; with the
+     switch off no section, no line on Apps, 404 on the routes (U5, U8,
+     U11).
+  5. Dark, V2 and 320 px; the form's fields carry the house classes
+     (U9).
+- **Tests:** Vitest for the page's states (none, connected, sign in
+  again, not answering, no read permission); a PHPUnit test that a
+  failed test leaves no row; the erasure test covers the read
+  permission.
+- **Done when:** the walks are in STATUS.
+
+### SL20.3 — Add files from a connected storage
+
+- **Commit:** `feat(files): add files from a connected storage`
+- **Class:** backend-only. **Depends:** SL20.1, SL16.2 (and with it
+  SL16.1), §0 #44, #45 (Ask), #47, #48.
+- **Why:** F29, F31.
+- **What:** the source values `webdav` and `dropbox` in `File::SOURCES`,
+  `UploadOptions`, `fileSources.ts` and the badge, with
+  `tests/file-sources-in-sync.test.mjs` green. The migration for
+  `BSTORAGE_ADDS` and `BSTORAGE_READS.BADDID` (`05` §13). The WebDAV
+  reader of `02` §4 (`canFetch()`, `fetch()` to a stream, `version()`).
+  The check on the worker: it walks the chosen folders within the limits
+  of `05` §11 and the per-source limit of `04` §5.4, and counts found,
+  already there, not readable, bytes, and what the plan allows. The add:
+  one file row per file and `CloudFileReads::request()` with the trigger
+  `added`. Stop, and the undo of the first seconds. The routes of `05` §8
+  for checks and adds, with `RouteAccessProbe`. The entry of SL20.1 now
+  carries the Library file and its state. The four limits in
+  `docs/CONFIGURATION.md`.
+- **Tests:** SG20, SG21, SG22 and SG23 against a WebDAV fixture with
+  6,300 files in 12 levels; the same selection added twice adds nothing;
+  an add with the storage away waits and resumes (SL16.3's behaviour,
+  asserted here once it exists); the size ratchet is untouched (new
+  classes under `App\Service\Storage\Connected\`).
+- **Done when:** a folder of the local Nextcloud is checked and added
+  from the command line (`app:storage:add --check`), its files are
+  searchable, and the rate of the reads is in STATUS.
+
+### SL20.4 — Browse your storage and add files from the Library
+
+- **Commit:** `feat(files): browse your storage and add files from the Library`
+- **Class:** ota-candidate. **Depends:** SL20.2, SL20.3, SL16.4, §0 #52.
+- **User flow:** J-SL-11's second half, J-SL-12, J-SL-13 and J-SL-16's
+  first half, on the screens of `05` §6.1–§6.6.
+- **What:** `StorageBrowser.vue` (the dialog) with its list, tray and
+  check as components of their own, each under 300 lines; the button in
+  the upload bar and in an empty folder; the strip that links to GitHub
+  removed; the folder picker of the upload bar reused for "Add to"; the
+  states and row actions of SL16.4 reused for files that are already in
+  Synaplan (U12); the progress line with **Stop adding**; the sentences
+  of `05` §6.3 and §6.5 in five locales; the keyboard grid.
+- **Exit bullets** (`docs/UX_CONTRACT.md` §6):
+  1. J-SL-11 to J-SL-13 and J-SL-16's first half walked in the browser,
+     once with the mouse and once with the keyboard only (U10).
+  2. Findable in ten seconds: the button is beside "Select files"; a
+     closed dialog leaves the progress line; a reload keeps it; the
+     storage page's counts lead back to the files (U2).
+  3. Consequence copy in five locales: what "Keep up to date" does and
+     how often, what stays in the cloud, what counts against the space
+     in Synaplan, what **Stop adding** keeps (U3).
+  4. Empty, error and flag states: every row of `05` §6.3 and §6.5 with
+     its sentence and its way out; with the switch off no button and no
+     dialog (U5, U8, U11).
+  5. Dark, V2 and 320 px as a full-screen sheet; SG25.
+- **Tests:** Vitest for the list (folder, file, added, changed, not
+  readable), the tray across folders, the check's cases and the button's
+  two names; one Playwright spec for J-SL-12 against the fixture storage
+  of the CI stack.
+- **Done when:** the walks are in STATUS, the owner has walked J-SL-13,
+  and `FEATURE_STORAGE_BROWSE` is on for `web.synaplan.com` by the
+  owner's word.
+
+### SL20.5 — A folder of a connected storage is kept up to date
+
+- **Commit:** `feat(files): a folder of a connected storage is kept up to date`
+- **Class:** ota-candidate. **Depends:** SL20.4, SL16.3, SL16.5, §0 #46,
+  #49; a dated line in row 9's STATUS for CF6.1.
+- **Why:** F32.
+- **User flow:** J-SL-14 and J-SL-16's second half, on `05` §5.4 and §7.
+- **What:** a watch on a connection (`BCLOUDWATCHES.BCONNECTIONID`, the
+  accessor, the limits that exist); the comparison of SL16.5 run per
+  kept folder: new files become an add of their own, changed files a
+  read, missing ones are deleted with `04` §8.4's care; `BKEEPSYNCED` for
+  single files; "Kept up to date" on the storage page with **Check
+  now** and **Stop**; the line on the Synaplan folder's card; the
+  folder that is no longer there; the delete confirmation of a Synaplan
+  folder that is kept up to date.
+- **Exit bullets** (`docs/UX_CONTRACT.md` §6):
+  1. J-SL-14 and J-SL-16's second half walked in the browser (U10).
+  2. Findable in ten seconds: the kept folder is on the storage page and
+     on the Synaplan folder's card (U2).
+  3. Consequence copy in five locales: what following adds, reads again
+     and removes; what stopping leaves (U3).
+  4. Empty, error and flag states: no kept folder shows no section; a
+     storage that is away is `04`'s one line; a folder over the limit
+     says so and drops nothing (U5, U8, U11).
+  5. Dark, V2 and 320 px (U9).
+- **Tests:** SG24; a watch of another account answers 404; the erasure
+  test covers the watch.
+- **Done when:** the walk is in STATUS with the times between a change
+  in Nextcloud and the Library.
+
+### SL20.6 — Browse and add files from Dropbox
+
+- **Commit:** `feat(storage): browse and add files from Dropbox`
+- **Class:** ota-candidate. **Depends:** SL20.4, §0 #43.
+- **Why:** F28; the proof that a second kind is a browser and a reader
+  and no new dialog.
+- **What:** the scopes `files.metadata.read` and `files.content.read`;
+  `DropboxClient` learns to list a folder in pages, to search, to name a
+  file's `rev` and to download to a stream; the Dropbox browser and
+  reader; the confirm card of `05` §5.3; "Sign in again" for a
+  connection that cannot read; the Apps page's sentences in five
+  locales; `docs/CONFIGURATION.md` and the setup guide name the two
+  permissions the operator enables in the Dropbox app.
+- **Exit bullets:** as SL20.4, walked with a Dropbox test account; the
+  storage browser's component is unchanged apart from the search field
+  (SG25).
+- **Tests:** the client against recorded answers (pages, a cursor that
+  expired, a file that moved); SG20 for Dropbox.
+- **Done when:** J-SL-12 is walked with Dropbox (STATUS). The body of
+  the pull request says what a chart install has to do: nothing new in
+  the chart, two permissions in the operator's Dropbox app.

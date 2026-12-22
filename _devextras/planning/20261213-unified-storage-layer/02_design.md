@@ -10,6 +10,11 @@ files and what people see are in
 [`04_cloud_file_reads.md`](./04_cloud_file_reads.md) (added 2026-12-22).
 Where this file and that one meet, that one has the detail.
 
+How a person connects their own storage, browses it and adds files is
+in [`05_connect_and_browse.md`](./05_connect_and_browse.md) (added
+2026-12-22). There a person's storage is what this file calls a source,
+never a store.
+
 ## 1. Words
 
 | Word | Meaning |
