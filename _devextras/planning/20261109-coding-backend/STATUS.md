@@ -32,3 +32,23 @@ in CB2, before that code is committed.
 ## Walks
 
 None yet.
+
+## 2026-12-22: row 61
+
+[Row 61](../20261222-coding-agents/00_master_plan.md) plans the coding
+clients as a whole: four first-class clients, a policy file, a session
+log. Its D5 proposes that this row waits behind its steps CA1–CA5, and
+that three small parts move there: the client's name from the
+`User-Agent` (D8 here), the window on `GET /v1/models` (part of D5 here),
+and the setup blocks of CB3, for Claude Code, Grok Build, Kilo Code and
+OpenCode. The two modes, the one-model mode, the statistics and the group
+default stay here.
+
+What changed in the clients since 2026-11-09 is in row 61's
+[`01_findings.md`](../20261222-coding-agents/01_findings.md) §9:
+
+- Q1 of `03_review.md` §3 (which model variables Claude Code reads) and
+  Q2 for OpenCode (its `User-Agent`) are answered by row 61's walk, CA2.
+- `CLAUDE_CODE_MAX_CONTEXT_TOKENS` now declares a window to Claude Code,
+  so D7's sentence for the Claude Code block has to change before CB3 is
+  written.
