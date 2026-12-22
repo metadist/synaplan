@@ -5148,3 +5148,36 @@ The flag migration that turns projects and mails as files on is #3778.
   again, and phone width. No finding in either browser. Safari itself was
   not opened; WebKit is its engine. J-PJ-32 is not tagged
   `@crossbrowser`, so CI runs it in Chromium only.
+  **Next occurrence of a repeating date (2026-12-22, own pull request).**
+  Found on the third walk: a weekly date stood on the Overview and the
+  Calendar at its first day, weeks in the past. A repeating date now
+  stands at its next occurrence (`utils/projectBoardRepeat.ts`, the part
+  of RRULE the server stores: FREQ, INTERVAL, BYDAY, COUNT, UNTIL), a
+  running one included, on the clock of the browser. The Overview lists
+  single and repeating dates in one order by that time; the Calendar
+  keeps its "Repeating" group, sorted by it. A rule that has ended is
+  under Past at its last occurrence. Walked in Chromium, Firefox 162 and
+  WebKit 27.2: daily, weekly with hours, monthly, a series that starts
+  later, an ended series, a typed series, remove and Undo.
+  **A page left open over midnight (2026-12-22, same pull request).**
+  Asked for by the owner and found broken: the tabs read the clock only
+  when the list changed, so an open page kept yesterday (a daily series
+  at the old day, no new "overdue", yesterday's date still upcoming).
+  Not new with the next occurrence; the Tasks tab had it since PJ32. One
+  clock for the board now (`useBoardNow`): it moves on with each full
+  minute and when the page is seen again (a page in the background runs
+  no timer on time). A row that moves to another group at that moment
+  keeps the keyboard. Walked with the clock of the browser set to 23:57
+  in Chromium, Firefox 162 and WebKit 27.2: a task due 23:59 turns
+  overdue, at midnight the daily and the weekly series move on,
+  yesterday's date goes to Past, yesterday's task is overdue, on all
+  three tabs; a page not seen until the next morning; focus on a row that
+  moves. Real Safari (iPadOS 27.3 simulator): Overview, Calendar, Past,
+  remove and Undo, no finding. **Safari 27.3 on macOS** (driven through
+  its WebDriver, dark theme): the three tabs, Past, remove and Undo, and
+  the day change with the clock of the page moved so that the next full
+  minute is midnight, on all three tabs, plus a page seen again a day
+  later and the focus on a row that moves. No finding. One click on the
+  Tasks tab right after Undo did not switch the tab in the first run; it
+  did in eleven repeats and in the second full run, so it is put down to
+  the walk and not to the page.

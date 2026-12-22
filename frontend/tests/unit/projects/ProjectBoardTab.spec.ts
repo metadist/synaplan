@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import ProjectBoardTab from '@/components/projects/ProjectBoardTab.vue'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { ProjectQuickAdd } from '@/composables/useProjectQuickAdd'
@@ -256,5 +256,70 @@ describe('the Tasks and Calendar tabs of a project', () => {
     await flushPromises()
     expect(c.get(filter('past')).attributes('aria-pressed')).toBe('true')
     expect(c.text()).toContain('Visit')
+  })
+})
+
+describe('a board tab left open over midnight', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 21, 23, 59, 30))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  const day = (id: string) =>
+    `[data-testid="item-project-board-${id}"] [data-testid="text-project-item-day"]`
+
+  it('moves a repeating date to the new day and yesterday to Past', async () => {
+    const w = tab(
+      'date',
+      boardOf([
+        boardItem({
+          id: 'standup',
+          kind: 'date',
+          title: 'Standup',
+          startAt: '2026-11-02',
+          rrule: 'FREQ=DAILY',
+        }),
+        boardItem({ id: 'viewing', kind: 'date', title: 'Viewing', startAt: '2026-12-21' }),
+      ])
+    )
+    expect(w.get(day('standup')).text()).toBe('Mon, Dec 21')
+    expect(w.text()).toContain('Viewing')
+
+    vi.advanceTimersByTime(60_000)
+    await nextTick()
+
+    expect(w.get(day('standup')).text()).toBe('Tue, Dec 22')
+    expect(w.text()).not.toContain('Viewing')
+    await w.get(filter('past')).trigger('click')
+    expect(w.text()).toContain('Viewing')
+    w.unmount()
+  })
+
+  it('marks a task of yesterday as overdue and keeps the keyboard on it', async () => {
+    const w = mount(ProjectBoardTab, {
+      props: {
+        kind: 'task',
+        board: boardOf([
+          boardItem({ id: 'rent', title: 'Pay rent', dueAt: '2026-12-21', allDay: true }),
+        ]),
+        quick: quickOf(),
+      },
+      global: { plugins: [englishI18n()] },
+      attachTo: document.body,
+    })
+    expect(w.find(group('overdue')).exists()).toBe(false)
+    const box = '[data-testid="item-project-board-rent"] [data-testid="input-project-item-done"]'
+    w.get<HTMLInputElement>(box).element.focus()
+
+    vi.advanceTimersByTime(60_000)
+    await nextTick()
+    await nextTick()
+
+    expect(w.get(group('overdue')).text()).toContain('Pay rent')
+    const at = document.activeElement
+    expect(at?.getAttribute('data-testid')).toBe('input-project-item-done')
+    expect(at?.closest('[data-testid="item-project-board-rent"]')).not.toBeNull()
+    w.unmount()
   })
 })

@@ -103,6 +103,7 @@ import { useI18n } from 'vue-i18n'
 import { PlusIcon, Squares2X2Icon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ProjectItemRow from './ProjectItemRow.vue'
+import { readBoardNow, useBoardNow } from '@/composables/useBoardNow'
 import { useBoardRowFocus } from '@/composables/useBoardRowFocus'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { BoardItem } from '@/services/api/projectBoardApi'
@@ -144,13 +145,8 @@ const LINK =
 const { t } = useI18n()
 
 /** Read with the list, so "overdue" and "next" hold for what is shown. */
-const now = ref(new Date())
-watch(
-  () => props.board.items.value,
-  () => {
-    now.value = new Date()
-  }
-)
+const now = useBoardNow()
+watch(() => props.board.items.value, readBoardNow)
 
 const view = computed(() => overviewOf(props.board.items.value, now.value))
 const totalTasks = computed(() => view.value.openTasks + view.value.doneTasks)

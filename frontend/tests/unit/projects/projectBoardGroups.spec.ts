@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { boardTime, groupDates, groupTasks, repeatRhythm } from '@/utils/projectBoardGroups'
+import {
+  boardOccurrence,
+  boardTime,
+  groupDates,
+  groupTasks,
+  repeatRhythm,
+} from '@/utils/projectBoardGroups'
 import { boardItem } from './fixtures'
 
 /** Monday 21 December 2026, 14:00 local time. */
@@ -100,25 +106,40 @@ describe('dates in groups', () => {
     date('november', { startAt: '2026-11-03' }),
     date('running', { startAt: '2026-12-19', endAt: '2026-12-22' }),
     date('weekly', { startAt: '2026-11-02', rrule: 'FREQ=WEEKLY;BYDAY=MO' }),
+    date('daily', { startAt: '2026-10-01', rrule: 'FREQ=DAILY' }),
+    date('monthly', { startAt: '2026-10-28', rrule: 'FREQ=MONTHLY' }),
+    date('ended', { startAt: '2026-11-04', rrule: 'FREQ=WEEKLY;COUNT=2' }),
     date('late-december', { startAt: '2026-12-30' }),
     date('gone', { startAt: '2026-12-25', state: 'dropped' }),
     task('a-task', { dueAt: '2026-12-22' }),
   ]
 
-  it('lists what comes: what repeats, the next seven days, then month by month', () => {
+  it('lists what comes: what repeats by its next time, the next seven days, then month by month', () => {
     expect(shape(groupDates(items, 'upcoming', NOW))).toEqual([
-      ['repeating', ['weekly']],
+      ['repeating', ['weekly', 'daily', 'monthly']],
       ['week', ['running', 'thursday']],
       ['2026-12', ['late-december']],
       ['2027-01', ['january']],
     ])
   })
 
-  it('lists what is over month by month, the latest first', () => {
+  it('lists what is over month by month, the latest first, a rule that has ended at its last time', () => {
     expect(shape(groupDates(items, 'past', NOW))).toEqual([
       ['2026-12', ['yesterday']],
-      ['2026-11', ['november']],
+      ['2026-11', ['ended', 'november']],
     ])
+  })
+
+  it('says when a date takes place: a repeating one the next time', () => {
+    const at = (id: string) =>
+      boardOccurrence(
+        items.find((item) => item.id === id)!,
+        NOW
+      )
+    expect(at('monthly')?.start).toEqual(new Date(2026, 11, 28))
+    expect(at('ended')).toMatchObject({ start: new Date(2026, 10, 11), over: true })
+    expect(at('january')?.start).toEqual(new Date(2027, 0, 15))
+    expect(boardOccurrence(date('open-end'), NOW)).toBeNull()
   })
 
   it('gives a month group its month', () => {

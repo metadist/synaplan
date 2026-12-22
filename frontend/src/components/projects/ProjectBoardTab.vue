@@ -88,6 +88,7 @@ import { CalendarDaysIcon, ClipboardDocumentCheckIcon } from '@heroicons/vue/24/
 import EmptyState from '@/components/common/EmptyState.vue'
 import ProjectItemRow from './ProjectItemRow.vue'
 import ProjectQuickAdd from './ProjectQuickAdd.vue'
+import { readBoardNow, useBoardNow } from '@/composables/useBoardNow'
 import { useBoardRowFocus } from '@/composables/useBoardRowFocus'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { ProjectQuickAdd as QuickAdd } from '@/composables/useProjectQuickAdd'
@@ -114,13 +115,8 @@ const filters = computed<readonly (TaskFilter | DateFilter)[]>(() =>
 const filter = ref<TaskFilter | DateFilter>(props.kind === 'task' ? 'all' : 'upcoming')
 
 /** Read with the list, so "overdue" and "next 7 days" hold for what is shown. */
-const now = ref(new Date())
-watch(
-  () => props.board.items.value,
-  () => {
-    now.value = new Date()
-  }
-)
+const now = useBoardNow()
+watch(() => props.board.items.value, readBoardNow)
 
 const mine = computed(() =>
   props.board.items.value.filter((item) => item.kind === props.kind && item.state !== 'dropped')

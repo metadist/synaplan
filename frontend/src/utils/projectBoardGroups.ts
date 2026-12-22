@@ -1,4 +1,5 @@
 import type { BoardItem } from '@/services/api/projectBoardApi'
+import { occurrenceOf, type Occurrence } from './projectBoardRepeat'
 
 export type TaskFilter = 'all' | 'open' | 'done'
 export type DateFilter = 'upcoming' | 'past'
@@ -84,6 +85,15 @@ export function groupTasks(items: BoardItem[], filter: TaskFilter, now: Date): B
   return filled([...groups, { key: 'done', kind: 'done', items: done }])
 }
 
+/**
+ * When a date of the board takes place, seen from `now`: a single date at
+ * its start, a repeating one at its next occurrence. Null without a start.
+ */
+export function boardOccurrence(item: BoardItem, now: Date): Occurrence | null {
+  const start = boardTime(item.startAt)
+  return start ? occurrenceOf(start, boardTime(item.endAt), item.rrule, now) : null
+}
+
 function monthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
 }
@@ -107,36 +117,37 @@ function byMonth(items: BoardItem[], start: (item: BoardItem) => Date): BoardGro
 
 /**
  * The dates of a board as the Calendar tab lists them. Upcoming: what
- * repeats, the next seven days, then month by month. Past: month by month,
- * the latest first. A date that still runs today is upcoming.
+ * repeats, by its next occurrence, the next seven days, then month by
+ * month. Past: month by month, the latest first. A date that still runs
+ * today is upcoming; a repeating one is past once its rule has ended, and
+ * stands at its last occurrence.
  */
 export function groupDates(items: BoardItem[], filter: DateFilter, now: Date): BoardGroup[] {
-  const today = startOfDay(now)
-  const weekEnd = addDays(today, WEEK_DAYS)
-  const start = (item: BoardItem) => boardTime(item.startAt)
-  const dates = items.filter(
-    (item) => item.kind === 'date' && item.state !== 'dropped' && start(item) !== null
-  )
-  const startOf = (item: BoardItem) => start(item) as Date
-  const over = (item: BoardItem): boolean => {
-    if (item.rrule) return false
-    return startOfDay(boardTime(item.endAt) ?? startOf(item)) < today
+  const weekEnd = addDays(startOfDay(now), WEEK_DAYS)
+  const takes = new Map<string, Occurrence>()
+  for (const item of items) {
+    const at = item.kind === 'date' && item.state !== 'dropped' ? boardOccurrence(item, now) : null
+    if (at) takes.set(item.id, at)
   }
+  const dates = items.filter((item) => takes.has(item.id))
+  const start = (item: BoardItem) => (takes.get(item.id) as Occurrence).start
+  const over = (item: BoardItem) => (takes.get(item.id) as Occurrence).over
 
   if (filter === 'past') {
-    const past = dates.filter(over).sort((a, b) => byTime(start)(b, a))
-    return byMonth(past, startOf)
+    return byMonth(
+      dates.filter(over).sort((a, b) => byTime(start)(b, a)),
+      start
+    )
   }
 
   const coming = dates.filter((item) => !over(item)).sort(byTime(start))
-  const repeating = coming.filter((item) => item.rrule)
   const once = coming.filter((item) => !item.rrule)
   return filled([
-    { key: 'repeating', kind: 'repeating', items: repeating },
-    { key: 'week', kind: 'week', items: once.filter((item) => startOf(item) < weekEnd) },
+    { key: 'repeating', kind: 'repeating', items: coming.filter((item) => item.rrule) },
+    { key: 'week', kind: 'week', items: once.filter((item) => start(item) < weekEnd) },
     ...byMonth(
-      once.filter((item) => startOf(item) >= weekEnd),
-      startOf
+      once.filter((item) => start(item) >= weekEnd),
+      start
     ),
   ])
 }
