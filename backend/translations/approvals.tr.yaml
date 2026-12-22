@@ -19,3 +19,6 @@ approval:
     no_account: 'Bu hesap kayıtlı görevleri çalıştıramaz'
     step_tool_blocked: '"%tool%" aracı bu bağlantının izinlerinde engellendi.'
     notion_create_blocked: 'Notion sayfası oluşturma, Notion izinlerinde engellendi. Notion''a hiçbir şey kaydedilmedi.'
+    notion_client_off: 'Bağlı araçlar bu hesap için kapalı. Notion''a hiçbir şey kaydedilmedi'
+    notion_act_off: 'Bağlı araçlarla işlem yapma bu hesap için kapalı. Notion''a hiçbir şey kaydedilmedi'
+    notion_asks_first: 'Notion sayfası oluşturma önce soracak şekilde ayarlı ve sohbet yanıtındaki bir adım henüz soramaz. Notion''a hiçbir şey kaydedilmedi.'

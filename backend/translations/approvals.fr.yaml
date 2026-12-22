@@ -19,3 +19,6 @@ approval:
     no_account: 'Ce compte ne peut pas exécuter de tâches enregistrées'
     step_tool_blocked: 'L''outil « %tool% » est bloqué dans les autorisations de cette connexion.'
     notion_create_blocked: 'La création de pages Notion est bloquée dans vos autorisations Notion. Rien n''a été enregistré dans Notion.'
+    notion_client_off: 'Les outils connectés sont désactivés pour ce compte. Rien n''a été enregistré dans Notion'
+    notion_act_off: 'Agir via les outils connectés est désactivé pour ce compte. Rien n''a été enregistré dans Notion'
+    notion_asks_first: 'La création de pages Notion est réglée pour demander d''abord, et une étape d''une réponse du chat ne peut pas encore demander. Rien n''a été enregistré dans Notion.'

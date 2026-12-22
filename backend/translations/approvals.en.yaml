@@ -19,3 +19,6 @@ approval:
     no_account: 'This account cannot run Saved Tasks'
     step_tool_blocked: 'the tool ''%tool%'' is blocked in the permissions of this connection.'
     notion_create_blocked: 'Creating Notion pages is blocked in your Notion permissions. Nothing was saved to Notion.'
+    notion_client_off: 'Connected tools are turned off for this account. Nothing was saved to Notion'
+    notion_act_off: 'Acting through connected tools is turned off for this account. Nothing was saved to Notion'
+    notion_asks_first: 'Creating Notion pages is set to ask first, and a step in a chat reply cannot ask yet. Nothing was saved to Notion.'

@@ -19,3 +19,6 @@ approval:
     no_account: 'Esta cuenta no puede ejecutar tareas guardadas'
     step_tool_blocked: 'La herramienta "%tool%" está bloqueada en los permisos de esta conexión.'
     notion_create_blocked: 'La creación de páginas de Notion está bloqueada en tus permisos de Notion. No se guardó nada en Notion.'
+    notion_client_off: 'Las herramientas conectadas están desactivadas para esta cuenta. No se guardó nada en Notion'
+    notion_act_off: 'Actuar con herramientas conectadas está desactivado para esta cuenta. No se guardó nada en Notion'
+    notion_asks_first: 'La creación de páginas de Notion está configurada para preguntar antes, y un paso de una respuesta del chat todavía no puede preguntar. No se guardó nada en Notion.'
