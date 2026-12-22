@@ -5140,6 +5140,11 @@ The flag migration that turns projects and mails as files on is #3778.
     the accepted item. It never lands on the cross now.
   **Checked again:** `check:types`, ESLint, Vitest (projects,
   architecture: 253 passed), Playwright `projects.spec.ts` (6 passed).
-  **Not walked:** Firefox and Safari: the Firefox build of Playwright is
-  not installed on the host, and J-PJ-32 is not tagged `@crossbrowser`,
-  so CI does not run it in Firefox either.
+  **Third walk (2026-12-22), Firefox 162 and WebKit 27.2** (Playwright
+  builds, by hand, on the running stack): an empty and a filled project,
+  the five cards with their order and amounts, tick and accept by
+  keyboard, remove and Undo, the typed line for a task and for a date
+  (also without a day), reload, `?tab=`, a failed first read with Try
+  again, and phone width. No finding in either browser. Safari itself was
+  not opened; WebKit is its engine. J-PJ-32 is not tagged
+  `@crossbrowser`, so CI runs it in Chromium only.
