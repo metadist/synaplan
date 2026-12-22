@@ -53,6 +53,25 @@ final class ProjectItemLogRepository extends ServiceEntityRepository
         return $rows;
     }
 
+    /**
+     * The id of the newest row of a project that is one of these actions, null when it has none.
+     *
+     * @param list<string> $actions
+     */
+    public function latestIdOf(int $projectId, array $actions): ?int
+    {
+        $id = $this->createQueryBuilder('l')
+            ->select('MAX(l.id)')
+            ->where('l.projectId = :project')
+            ->andWhere('l.action IN (:actions)')
+            ->setParameter('project', $projectId)
+            ->setParameter('actions', $actions)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return null === $id ? null : (int) $id;
+    }
+
     public function latestOfItem(int $itemId): ?ProjectItemLog
     {
         return $this->findOneBy(['itemId' => $itemId], ['id' => 'DESC']);

@@ -20,6 +20,10 @@ const board = vi.hoisted(() => ({
   loading: null as unknown as { value: boolean },
   failed: null as unknown as { value: boolean },
 }))
+vi.mock('@/composables/useProjectStatus', async () => {
+  const { ref: make } = await import('vue')
+  return { useProjectStatus: () => ({ text: make(null), at: make(null) }) }
+})
 vi.mock('@/composables/useProjectItems', async () => {
   const { ref: make } = await import('vue')
   board.items = make<unknown[]>([])
@@ -66,9 +70,10 @@ const ChatPaneStub = defineComponent({
     '<section data-testid="section-project-chat" :data-project="projectId"><slot name="actions" /></section>',
 })
 
-function mountWorkspace() {
+function mountWorkspace(options: { attachTo?: HTMLElement } = {}) {
   const files = { count: ref(14), dropWithoutFile: ref(false), upload: vi.fn(), load: loadFiles }
   return mount(ProjectWorkspace, {
+    ...options,
     props: { project: PROJECT as never, files: files as never },
     global: {
       plugins: [englishI18n()],
@@ -76,12 +81,13 @@ function mountWorkspace() {
         ProjectChatPane: ChatPaneStub,
         ProjectBoardTab: {
           props: ['kind'],
-          template: '<div data-testid="stub-board" :data-kind="kind" />',
+          template:
+            '<div data-testid="stub-board" :data-kind="kind"><div data-testid="item-project-board-i1"><input data-testid="stub-row-box" /></div></div>',
         },
         ProjectOverviewTab: {
           emits: ['open'],
           template:
-            '<div data-testid="stub-overview"><button data-testid="stub-overview-add" @click="$emit(\'open\', \'tasks\', \'line\')" /></div>',
+            "<div data-testid=\"stub-overview\"><button data-testid=\"stub-overview-add\" @click=\"$emit('open', 'tasks', 'line')\" /><button data-testid=\"stub-overview-item\" @click=\"$emit('open', 'calendar', 'item', 'i1')\" /><button data-testid=\"stub-overview-gone\" @click=\"$emit('open', 'tasks', 'item', 'i2')\" /></div>",
         },
         ProjectFilesTab: { template: '<div data-testid="stub-files" />' },
         ProjectInstructionsTab: { template: '<div data-testid="stub-ai" />' },
@@ -190,6 +196,24 @@ describe('ProjectWorkspace', () => {
     await wrapper.get('[data-testid="stub-overview-add"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="stub-board"]').attributes('data-kind')).toBe('task')
+  })
+
+  it('goes from the status to the item it names, and to the tab when the item is not listed', async () => {
+    board.items.value = [boardItem()]
+    const wrapper = mountWorkspace({ attachTo: document.body })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="stub-overview-item"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="stub-board"]').attributes('data-kind')).toBe('date')
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('stub-row-box')
+
+    await wrapper.get('[data-testid="tab-project-overview"]').trigger('click')
+    await wrapper.get('[data-testid="stub-overview-gone"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="stub-board"]').attributes('data-kind')).toBe('task')
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('tab-project-tasks')
+    wrapper.unmount()
   })
 
   it('opens on the tab its link asked for', async () => {

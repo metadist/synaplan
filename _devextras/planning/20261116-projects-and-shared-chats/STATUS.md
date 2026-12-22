@@ -5181,3 +5181,65 @@ The flag migration that turns projects and mails as files on is #3778.
   Tasks tab right after Undo did not switch the tab in the first run; it
   did in eleven repeats and in the second full run, so it is put down to
   the walk and not to the page.
+- **PJ33 part 1: the written status** (branch `feat/pj33-status`,
+  2026-12-22). **Owner decisions that day:** PJ33 is three pull
+  requests (1 the written status with `GET /projects/{uuid}/board`,
+  2 the refresh when a project is opened, 3 the first plan with
+  `project_plan` and `ask_user`); the columns `BSTATUSTEXT` and
+  `BSTATUSAT` are added to `BPROJECTS`; the status is written after a
+  change and, from part 2, when a project is opened with a status of an
+  earlier day, **not every morning** (§0 #95 is changed by this: no
+  call for a project nobody looks at); the unit runs on the existing
+  `async_ai_high`, no new worker.
+  - **Server.** A row of `BPROJECT_ITEM_LOG` (created, updated, done,
+    dropped, restored, accepted, undone; not a proposal) queues
+    `RefreshProjectStatusCommand` with a delay of 30 seconds. Only the
+    message of the latest row writes, so ten changes make one call, on
+    the chat model of whoever made the last change and in that person's
+    language. Input: the open tasks and dates everyone sees and the
+    last three decisions, each as one numbered line; no notes, nothing
+    private, nothing proposed. The model is **not told the day**: a
+    line ends with "overdue" or "already over" instead, so it cannot
+    write "yesterday". Nothing open clears the status without a call.
+    An answer that cannot be used keeps the old status.
+  - **Markers.** Stored: `[[item:<uuid>|words]]`,
+    `[[since:Y-m-d]]`, `[[on:Y-m-d]]`, `[[on:Y-m-dTHH:MM:SSZ]]` (UTC).
+    The server turns the number of a line into the uuid, an item the
+    model made up into its plain words, a time in the project's zone
+    into UTC, and a bare day the model copied ("Mon 2026-12-21") into
+    its marker. It accepts the kind of a line in place of the word
+    "item" (`[[task:1|…]]`): the model wrote that in about one answer
+    of five, and the status was lost each time. A title cannot bring a
+    marker of its own: double brackets in a title reach the model as
+    single ones.
+  - **`GET /projects/{uuid}/board`** answers `{statusText, statusAt,
+    done, total}` in two queries whatever the size of the project
+    (G37: 1,000 items). No `cards`: the cards stay computed in the
+    browser from the list (owner, 2026-12-22).
+  - **Page.** `ProjectStatusLine.vue` shows the text as plain text
+    (never as markup). Words that name an open task or date are a link
+    to its row; time words are counted when the page shows them, in
+    the language of the page ("since today", "for 4 days", "tomorrow",
+    "on Monday, December 28 at 10:00 AM"), and a word of time the model
+    wrote before a marker is dropped. Below it: "As of today, 12:34
+    PM." and the count of tasks. The page reads the status when the
+    project opens, when the server says it wrote one (`project.status`
+    on the user channel), and 45 seconds after a change of its own
+    list if that event was missed. With a new status the page reads
+    its list again, so a change made in another tab or by another
+    member shows up and is linked.
+  - **Walked** with a real model in Chromium, Firefox and WebKit, in
+    English and German: no status on an empty project; the status
+    comes about 33 seconds after the last change without a reload;
+    links by click and by keyboard lead into the row; a ticked task
+    loses its link at once and a new status follows; a title that
+    tries to take over is only named; phone width; the page two days
+    later counts the days anew; another account 404, signed out 401;
+    everything done clears the status; board off 404 and no Overview
+    tab; a change from a second tab; dark theme contrast (text 20:1,
+    links 10:1).
+  - **Known edges.** The status is in the language of whoever made the
+    last change, its time words in the language of the page: a member
+    with another language reads both until the next change. "Is
+    overdue" in a status stays until the next change; part 2 writes
+    it anew when the project is opened on a later day.

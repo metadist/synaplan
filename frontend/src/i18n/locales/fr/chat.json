@@ -1751,6 +1751,17 @@
       "paid": "Payé",
       "about": "env. {amount}"
     },
+    "status": {
+      "sinceToday": "depuis aujourd'hui",
+      "sinceDays": "depuis un jour | depuis {count} jours",
+      "today": "aujourd'hui",
+      "tomorrow": "demain",
+      "yesterday": "hier",
+      "onDay": "le {day}",
+      "atTime": "{day} à {time}",
+      "asOfToday": "État d'aujourd'hui, {time}.",
+      "asOf": "État du {day}, {time}."
+    },
     "overview": {
       "empty": "Vous voyez ici où en est le projet dès qu’il a une tâche ou une date.",
       "progress": "{done} tâche sur {total} est terminée. | {done} tâches sur {total} sont terminées.",

@@ -22,9 +22,17 @@ function boardOf(items: BoardItem[], state: { loading?: boolean; failed?: boolea
   } satisfies ProjectItems
 }
 
-function overview(board: ProjectItems, currency: string | null = 'EUR') {
+function overview(
+  board: ProjectItems,
+  currency: string | null = 'EUR',
+  status?: { text: string | null; at: Date | null }
+) {
   return mount(ProjectOverviewTab, {
-    props: { board, currency },
+    props: {
+      board,
+      currency,
+      status: status && { text: ref(status.text), at: ref(status.at) },
+    },
     global: { plugins: [englishI18n()] },
     attachTo: document.body,
   })
@@ -52,6 +60,57 @@ describe('the Overview tab of a project', () => {
     expect(w.get('[role="alert"]').text()).not.toBe('')
     await w.get('[data-testid="btn-project-items-retry"]').trigger('click')
     expect(board.load).toHaveBeenCalled()
+  })
+
+  it('puts the written status on top, with its time and links to the items it names', async () => {
+    const board = boardOf([
+      boardItem({ id: id(1), title: 'Order the tiles' }),
+      boardItem({ id: id(2), kind: 'date', title: 'Notary', startAt: '2026-12-28T09:00:00Z' }),
+    ])
+    const w = overview(board, 'EUR', {
+      text: `[[item:${id(1)}|The tiles]] wait [[since:2026-12-17]], the [[item:${id(2)}|notary]] comes <b>[[on:2026-12-22]]</b>.`,
+      at: new Date(2026, 11, 21, 9, 5),
+    })
+
+    const status = w.get('[data-testid="text-project-status"]')
+    expect(status.text()).toBe('The tiles wait for 4 days, the notary comes <b>tomorrow</b>.')
+    expect(status.find('b').exists()).toBe(false)
+    expect(w.get('[data-testid="text-project-overview-progress"]').text()).toBe(
+      'As of today, 09:05 AM. 0 of 1 task is done.'
+    )
+
+    const links = w.findAll('[data-testid="link-project-status-item"]')
+    expect(links.map((link) => [link.text(), link.attributes('href')])).toEqual([
+      ['The tiles', '?tab=tasks'],
+      ['notary', '?tab=calendar'],
+    ])
+    await links[0].trigger('click')
+    await links[1].trigger('click')
+    await links[1].trigger('click', { metaKey: true })
+    expect(w.emitted('open')).toEqual([
+      ['tasks', 'item', id(1)],
+      ['calendar', 'item', id(2)],
+    ])
+
+    // The words are counted anew when the day turns on the open page.
+    vi.setSystemTime(new Date(2026, 11, 22, 0, 0, 1))
+    vi.advanceTimersByTime(61000)
+    await flushPromises()
+    expect(w.get('[data-testid="text-project-status"]').text()).toContain(
+      'wait for 5 days, the notary comes <b>today</b>'
+    )
+    expect(w.get('[data-testid="text-project-overview-progress"]').text()).toBe(
+      'As of Mon, Dec 21, 09:05 AM. 0 of 1 task is done.'
+    )
+  })
+
+  it('shows no status line without a status', () => {
+    const w = overview(boardOf([boardItem()]), 'EUR', { text: null, at: new Date() })
+
+    expect(w.find('[data-testid="text-project-status"]').exists()).toBe(false)
+    expect(w.get('[data-testid="text-project-overview-progress"]').text()).toBe(
+      '0 of 1 task is done.'
+    )
   })
 
   it('says what will be here on an empty board, and leads to the line that adds a task', async () => {

@@ -1749,6 +1749,17 @@
       "paid": "Bezahlt",
       "about": "ca. {amount}"
     },
+    "status": {
+      "sinceToday": "seit heute",
+      "sinceDays": "seit einem Tag | seit {count} Tagen",
+      "today": "heute",
+      "tomorrow": "morgen",
+      "yesterday": "gestern",
+      "onDay": "am {day}",
+      "atTime": "{day} um {time} Uhr",
+      "asOfToday": "Stand heute, {time} Uhr.",
+      "asOf": "Stand {day}, {time} Uhr."
+    },
     "overview": {
       "empty": "Hier siehst du, wie es um das Projekt steht, sobald es eine Aufgabe oder einen Termin gibt.",
       "progress": "{done} von {total} Aufgabe ist erledigt. | {done} von {total} Aufgaben sind erledigt.",

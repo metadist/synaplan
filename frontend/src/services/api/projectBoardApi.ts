@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { httpClient } from './httpClient'
 import {
+  GetApiProjectsBoardBoardResponseSchema,
   GetApiProjectsBoardChangesResponseSchema,
   GetApiProjectsItemsListResponseSchema,
   PatchApiProjectsItemsUpdateResponseSchema,
@@ -13,6 +14,7 @@ import {
 export type BoardItem = z.infer<typeof ProjectBoardItem>
 export type BoardAnswerChanges = z.infer<typeof ProjectBoardAnswerChanges>
 export type BoardChange = BoardAnswerChanges['changes'][number]
+export type BoardStatus = z.infer<typeof GetApiProjectsBoardBoardResponseSchema>
 
 export interface BoardUndoResult {
   restored: number
@@ -35,6 +37,13 @@ function path(projectId: string, rest: string): string {
 }
 
 export const projectBoardApi = {
+  /** The top of the Overview: the written status and how far the tasks are. */
+  async board(projectId: string): Promise<BoardStatus> {
+    return httpClient(path(projectId, '/board'), {
+      schema: GetApiProjectsBoardBoardResponseSchema,
+    })
+  },
+
   /** What the AI wrote on the board after these answers. */
   async changes(projectId: string, messageIds: number[]): Promise<BoardAnswerChanges[]> {
     const data = await httpClient(path(projectId, `/changes?messageIds=${messageIds.join(',')}`), {

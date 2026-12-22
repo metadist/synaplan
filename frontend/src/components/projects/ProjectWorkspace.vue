@@ -90,6 +90,7 @@
             v-if="tab === 'overview'"
             :board="board"
             :currency="project.currency"
+            :status="status"
             @open="openFrom"
           />
           <ProjectBoardTab v-else-if="tab === 'tasks'" kind="task" :board="board" :quick="quick" />
@@ -125,6 +126,7 @@ import { usePageDrop, type PageDrop } from '@/composables/usePageDrop'
 import type { ProjectFiles } from '@/composables/useProjectFiles'
 import { useProjectItems } from '@/composables/useProjectItems'
 import { useProjectQuickAdd } from '@/composables/useProjectQuickAdd'
+import { useProjectStatus } from '@/composables/useProjectStatus'
 import { useProjectWorkspaceTab } from '@/composables/useProjectWorkspaceTab'
 import {
   CHAT_WIDTH_MAX,
@@ -153,6 +155,8 @@ const layout = useProjectLayout()
 /** The board's items, for the Tasks and Calendar tabs and the count on the tab. */
 const projectId = toRef(() => props.project.id)
 const board = useProjectItems(projectId)
+/** The written status on top of the Overview; it outlives a change of the tab. */
+const status = useProjectStatus(projectId, board)
 /** The lines to add a task or a date: what is typed there survives a change of the tab. */
 const quick = useProjectQuickAdd(projectId, board.add)
 
@@ -211,14 +215,25 @@ const drop = usePageDrop((dropped) => {
   emit('dropped', dropped)
 })
 
-/** From a card of the Overview to a tab: the keyboard goes along, to the tab or to its line. */
-async function openFrom(id: 'tasks' | 'calendar', focus: 'tab' | 'line'): Promise<void> {
+/** From the Overview to a tab: the keyboard goes along, to the tab, to its line or to one item. */
+async function openFrom(
+  id: 'tasks' | 'calendar',
+  focus: 'tab' | 'line' | 'item',
+  itemId?: string
+): Promise<void> {
   pick(id)
   await nextTick()
+  const first = (target: string): HTMLElement | undefined => {
+    const found = [...(root.value?.querySelectorAll<HTMLElement>(target) ?? [])]
+    return found.find((el) => el.offsetParent !== null) ?? found[0]
+  }
+  // An item that is not in the tab's list leaves the keyboard on the tab.
+  const row = focus === 'item' ? `[data-testid="item-project-board-${itemId}"]` : null
+  const inRow = row ? first(`${row} input, ${row} button`) : undefined
+  inRow?.scrollIntoView?.({ block: 'nearest' })
   const target =
     focus === 'line' ? '[data-testid="input-project-quick"]' : `[data-testid="tab-project-${id}"]`
-  const found = [...(root.value?.querySelectorAll<HTMLElement>(target) ?? [])]
-  ;(found.find((el) => el.offsetParent !== null) ?? found[0])?.focus()
+  ;(inRow ?? first(target))?.focus()
 }
 
 /** One arrow key: a step from where the divider stands, never under the narrowest chat. */

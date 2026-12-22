@@ -52,6 +52,12 @@ final class ProjectBoardItemLine
         return implode(self::SEPARATOR, $parts);
     }
 
+    /** A text a person typed, as one harmless line a model reads. */
+    public static function text(string $text): string
+    {
+        return self::value($text);
+    }
+
     private static function value(string $text): string
     {
         $text = mb_scrub($text, 'UTF-8');

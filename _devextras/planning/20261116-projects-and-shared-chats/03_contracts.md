@@ -870,7 +870,7 @@ regenerated in the same PR.
 | `GET /push/config` | PJ24 | `{enabled, relayUrl, keyId, publicKey}` |
 | `POST /push/devices` · `DELETE /push/devices/{id}` | PJ24 | `{relayDeviceId, platform, appId, keyId}` |
 
-| `GET /projects/{uuid}/board` | PJ33 | `{statusText, statusAt, done, total, cards: {...}}`, one call for the overview. Not built in PJ32: the Overview reads `GET …/items`, which the page loads anyway (owner, 2026-12-22) |
+| `GET /projects/{uuid}/board` | PJ33 | `{statusText, statusAt, done, total}`: the written status and the count of tasks the caller sees, in two queries (G37). Built in PJ33 part 1. No `cards`: the Overview computes them from `GET …/items`, which the page loads anyway (owner, 2026-12-22) |
 | `GET` · `POST /projects/{uuid}/items` | PJ30 | filter `kind`, `state`, `from`, `to` · `{kind, title, …}` |
 | `PATCH` · `DELETE /projects/{uuid}/items/{itemUuid}` | PJ30 | |
 | `POST /projects/{uuid}/items/{itemUuid}/accept` · `…/ignore` | PJ43 | a proposal becomes `open` · `dropped` |
@@ -1040,6 +1040,14 @@ owner.
   list, a contact's name where it helps. Stored in `BSTATUSTEXT`. The line
   "As of today, {time}. {done} of {total} steps done." is computed, not
   written by the model.
+- **As built, 2026-12-22 (PJ33 part 1; owner decisions of that day).**
+  The unit runs on `async_ai_high` and uses the chat model of the person
+  who made the last change. There is no morning refresh: part 2 writes
+  the status anew when a project is opened with a status of an earlier
+  day. The model is not told the day; a line says "overdue" or "already
+  over". Stored markers: `[[item:<uuid>|words]]`, `[[since:Y-m-d]]`,
+  `[[on:Y-m-d]]`, `[[on:Y-m-dTHH:MM:SSZ]]`. The computed line reads "As
+  of today, {time}. {done} of {total} tasks are done."
 - **No time words from the model.** The model returns dates as
   `[[since:2026-11-22]]` and `[[on:2026-11-30T10:00]]`; the client renders
   "for four days" and "on Monday at 10" at the moment it shows the text, so

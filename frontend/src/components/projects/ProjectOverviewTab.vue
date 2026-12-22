@@ -35,14 +35,18 @@
     />
 
     <template v-else>
+      <ProjectStatusLine
+        v-if="status?.text.value"
+        :text="status.text.value"
+        :items="board.items.value"
+        @open="(item) => emit('open', item.kind === 'date' ? 'calendar' : 'tasks', 'item', item.id)"
+      />
       <p
-        v-if="totalTasks > 0"
+        v-if="progress"
         class="mb-4 text-sm txt-secondary"
         data-testid="text-project-overview-progress"
       >
-        {{
-          $t('projects.overview.progress', { done: view.doneTasks, total: totalTasks }, totalTasks)
-        }}
+        {{ progress }}
       </p>
 
       <div
@@ -103,14 +107,17 @@ import { useI18n } from 'vue-i18n'
 import { PlusIcon, Squares2X2Icon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ProjectItemRow from './ProjectItemRow.vue'
+import ProjectStatusLine from './ProjectStatusLine.vue'
 import { readBoardNow, useBoardNow } from '@/composables/useBoardNow'
 import { useBoardRowFocus } from '@/composables/useBoardRowFocus'
 import type { ProjectItems } from '@/composables/useProjectItems'
+import type { ProjectStatus } from '@/composables/useProjectStatus'
 import type { BoardItem } from '@/services/api/projectBoardApi'
 import { overviewOf } from '@/utils/projectOverview'
+import { statusAsOfText } from '@/utils/projectStatusText'
 
 /**
- * The Overview tab of a project: how far its tasks are, what waits for a
+ * The Overview tab of a project: its written status, how far its tasks are, what waits for a
  * yes, the next tasks and dates, and its costs and decisions. It reads the
  * list the Tasks and Calendar tabs read, so the three never differ. A card
  * is there only when it has something in it.
@@ -119,10 +126,12 @@ const props = defineProps<{
   board: ProjectItems
   /** The ISO 4217 code of the project's costs. */
   currency?: string | null
+  /** The written status of the board, once there is one. */
+  status?: ProjectStatus
 }>()
 const emit = defineEmits<{
-  /** Go to a tab: to the tab itself, or to its line to add something. */
-  open: [tab: 'tasks' | 'calendar', focus: 'tab' | 'line']
+  /** Go to a tab: to the tab itself, to its line to add something, or to one item in it. */
+  open: [tab: 'tasks' | 'calendar', focus: 'tab' | 'line' | 'item', itemId?: string]
 }>()
 
 type CardKey = 'confirm' | 'tasks' | 'dates' | 'costs' | 'decisions'
@@ -142,7 +151,7 @@ const LIST_SHORT = 5
 const LINK =
   '-my-1 rounded px-1 py-1 text-sm font-medium hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 /** Read with the list, so "overdue" and "next" hold for what is shown. */
 const now = useBoardNow()
@@ -150,6 +159,18 @@ watch(() => props.board.items.value, readBoardNow)
 
 const view = computed(() => overviewOf(props.board.items.value, now.value))
 const totalTasks = computed(() => view.value.openTasks + view.value.doneTasks)
+
+/** When the status above was written, and how many tasks are done. */
+const progress = computed(() => {
+  const at = props.status?.text.value ? props.status.at.value : null
+  const total = totalTasks.value
+  return [
+    at ? statusAsOfText(at, now.value, locale.value, t) : '',
+    total > 0 ? t('projects.overview.progress', { done: view.value.doneTasks, total }, total) : '',
+  ]
+    .filter((part) => part !== '')
+    .join(' ')
+})
 
 const cards = computed<Card[]>(() => {
   const all: Card[] = [

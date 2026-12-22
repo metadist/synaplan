@@ -211,6 +211,82 @@ final class ProjectItemRepository extends ServiceEntityRepository
     }
 
     /**
+     * What the written status is about: the open tasks and dates everyone
+     * in the project sees, in board order, cut in the database. An item
+     * only its author sees is never part of a text all members read.
+     *
+     * @return list<ProjectItem>
+     */
+    public function openForStatus(int $projectId, int $limit): array
+    {
+        /** @var list<ProjectItem> $rows */
+        $rows = $this->inBoardOrder($this->shared($projectId, [ProjectItem::KIND_TASK, ProjectItem::KIND_DATE]))
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
+    }
+
+    /**
+     * The newest decisions everyone in the project sees.
+     *
+     * @return list<ProjectItem>
+     */
+    public function latestDecisions(int $projectId, int $limit): array
+    {
+        /** @var list<ProjectItem> $rows */
+        $rows = $this->shared($projectId, [ProjectItem::KIND_DECISION])
+            ->orderBy('i.created', 'DESC')
+            ->addOrderBy('i.id', 'DESC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
+    }
+
+    /**
+     * How many of the tasks a person sees are done, in one query whatever
+     * the size of the project.
+     *
+     * @return array{done: int, total: int}
+     */
+    public function taskCounts(int $projectId, int $viewerId): array
+    {
+        /** @var list<array{state: string, n: int|string}> $rows */
+        $rows = $this->visible($projectId, $viewerId)
+            ->select('i.state AS state', 'COUNT(i.id) AS n')
+            ->andWhere('i.kind = :task')
+            ->andWhere('i.state IN (:states)')
+            ->setParameter('task', ProjectItem::KIND_TASK)
+            ->setParameter('states', [ProjectItem::STATE_OPEN, ProjectItem::STATE_DONE])
+            ->groupBy('i.state')
+            ->getQuery()
+            ->getArrayResult();
+        $counts = array_column($rows, 'n', 'state');
+        $done = (int) ($counts[ProjectItem::STATE_DONE] ?? 0);
+
+        return ['done' => $done, 'total' => $done + (int) ($counts[ProjectItem::STATE_OPEN] ?? 0)];
+    }
+
+    /**
+     * @param list<string> $kinds
+     */
+    private function shared(int $projectId, array $kinds): QueryBuilder
+    {
+        return $this->createQueryBuilder('i')
+            ->where('i.projectId = :project')
+            ->andWhere('i.visibility = :shared')
+            ->andWhere('i.state = :open')
+            ->andWhere('i.kind IN (:kinds)')
+            ->setParameter('project', $projectId)
+            ->setParameter('shared', ProjectItem::VISIBILITY_PROJECT)
+            ->setParameter('open', ProjectItem::STATE_OPEN)
+            ->setParameter('kinds', $kinds);
+    }
+
+    /**
      * @param list<string> $states
      */
     private function confirmed(int $projectId, int $viewerId, array $states): QueryBuilder

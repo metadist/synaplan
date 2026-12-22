@@ -68,6 +68,13 @@ class Project
     #[ORM\Column(name: 'BCURRENCY', type: 'string', length: 3, nullable: true, options: ['fixed' => true])]
     private ?string $currency = null;
 
+    /** What a model wrote about where the board stands; holds markers the page turns into links and time words. */
+    #[ORM\Column(name: 'BSTATUSTEXT', type: 'text', length: 65535, nullable: true)]
+    private ?string $statusText = null;
+
+    #[ORM\Column(name: 'BSTATUSAT', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeInterface $statusAt = null;
+
     #[ORM\Column(name: 'BCREATED', type: 'datetime_immutable')]
     private \DateTimeInterface $created;
 
@@ -166,6 +173,23 @@ class Project
     {
         $this->currency = $currency;
         $this->touch();
+    }
+
+    public function getStatusText(): ?string
+    {
+        return $this->statusText;
+    }
+
+    public function getStatusAt(): ?\DateTimeInterface
+    {
+        return $this->statusAt;
+    }
+
+    /** The status is written about the project, not a change of it: `updated` stays. */
+    public function writeStatus(?string $text, \DateTimeImmutable $at): void
+    {
+        $this->statusText = $text;
+        $this->statusAt = $at;
     }
 
     public function getGroupKey(): string

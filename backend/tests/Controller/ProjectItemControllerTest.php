@@ -248,6 +248,36 @@ final class ProjectItemControllerTest extends WebTestCase
         self::assertSame(Response::HTTP_NOT_FOUND, $this->httpStatus());
     }
 
+    public function testTheBoardSaysTheStatusAndCountsTheTasksTheCallerSees(): void
+    {
+        $owner = $this->signIn();
+        $project = $this->project($owner);
+        $this->create($project, ['kind' => 'task', 'title' => 'Open']);
+        $done = $this->create($project, ['kind' => 'task', 'title' => 'Done']);
+        $this->send('PATCH', $project, '/'.$done['id'], ['state' => 'done']);
+        $dropped = $this->create($project, ['kind' => 'task', 'title' => 'Dropped']);
+        $this->send('PATCH', $project, '/'.$dropped['id'], ['state' => 'dropped']);
+        $this->create($project, ['kind' => 'date', 'title' => 'Notary', 'startAt' => '2026-11-30T10:00']);
+        $this->stored($project, $owner, ProjectItem::KIND_TASK, ProjectItem::STATE_PROPOSED);
+        $this->stored($project, $this->user(), ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN)->setVisibility(ProjectItem::VISIBILITY_PRIVATE);
+        $this->em->flush();
+
+        $this->client->request('GET', '/api/v1/projects/'.$project->getUuid().'/board');
+        self::assertSame(Response::HTTP_OK, $this->httpStatus());
+        self::assertSame(['success' => true, 'statusText' => null, 'statusAt' => null, 'done' => 1, 'total' => 2], $this->json());
+
+        // The requests above started the kernel again: the project is read afresh before it is changed.
+        $project = $this->em->getRepository(Project::class)->find($project->getId());
+        self::assertInstanceOf(Project::class, $project);
+        $project->writeStatus('The [[item:'.$done['id'].'|notary]] is next.', new \DateTimeImmutable('2026-11-26 14:05:00', new \DateTimeZone('UTC')));
+        $this->em->flush();
+        $this->client->request('GET', '/api/v1/projects/'.$project->getUuid().'/board');
+        self::assertSame(['The [[item:'.$done['id'].'|notary]] is next.', '2026-11-26T14:05:00+00:00'], [$this->json()['statusText'], $this->json()['statusAt']]);
+
+        $this->client->request('GET', '/api/v1/projects/'.$this->project($this->user())->getUuid().'/board');
+        self::assertSame(Response::HTTP_NOT_FOUND, $this->httpStatus(), 'the board of another person');
+    }
+
     public function testListFiltersAndWaitingOnOthers(): void
     {
         $project = $this->project($this->signIn());

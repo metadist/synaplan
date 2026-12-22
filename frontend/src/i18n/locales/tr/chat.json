@@ -1692,6 +1692,17 @@
       "paid": "Ödendi",
       "about": "yaklaşık {amount}"
     },
+    "status": {
+      "sinceToday": "bugünden beri",
+      "sinceDays": "{count} gündür",
+      "today": "bugün",
+      "tomorrow": "yarın",
+      "yesterday": "dün",
+      "onDay": "{day}",
+      "atTime": "{day} saat {time}",
+      "asOfToday": "Bugün {time} itibarıyla.",
+      "asOf": "{day} {time} itibarıyla."
+    },
     "overview": {
       "empty": "Projede bir görev veya tarih olduğunda durumunu burada görürsünüz.",
       "progress": "{total} görevden {done} tanesi tamamlandı.",

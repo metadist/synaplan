@@ -1,6 +1,7 @@
 import type { RealtimeEnvelope } from '@/services/realtime/types'
 import { useChatsStore } from '@/stores/chats'
 import { useProjectBoardStore } from '@/stores/projectBoard'
+import { useProjectStatusStore } from '@/stores/projectStatus'
 
 /**
  * What the per-user channel carries besides media job updates: each event
@@ -22,5 +23,9 @@ export function noteUserChannelEvent(envelope: RealtimeEnvelope): void {
     if ('string' === typeof data.projectId && 'number' === typeof data.messageId) {
       useProjectBoardStore().changed(data.projectId, data.messageId)
     }
+  } else if ('project.status' === envelope.type) {
+    // The status of a board was written anew: its Overview reads it.
+    const data = envelope.data as { projectId?: string }
+    if ('string' === typeof data.projectId) useProjectStatusStore().wrote(data.projectId)
   }
 }
