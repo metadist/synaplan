@@ -73,6 +73,19 @@ final class ProjectQuickAddTest extends KernelTestCase
         self::assertNull($logs[0]->getMessageId(), 'written by hand, no answer wrote it');
     }
 
+    public function testADayBeforeTodayIsShownToTheModelAndKept(): void
+    {
+        [$owner, $project] = $this->kitchen();
+
+        $added = $this->quickAdd([['title' => 'Kaution zahlen', 'due' => '2026-12-21']])
+            ->add($project, $owner, 'task', 'Kaution zahlen gestern');
+
+        self::assertFalse($added->asTyped);
+        self::assertSame('2026-12-21', $added->items[0]->getEndAt()?->format('Y-m-d'));
+        self::assertStringContainsString("\nThe days before today: Monday 2026-12-21 (yesterday), Sunday 2026-12-20, ", $this->prompt);
+        self::assertStringContainsString('Friday 2026-12-18', $this->prompt);
+    }
+
     public function testSeveralThingsInOneLineBecomeSeveralTasks(): void
     {
         [$owner, $project] = $this->kitchen();
