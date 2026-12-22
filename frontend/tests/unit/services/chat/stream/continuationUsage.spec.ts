@@ -73,14 +73,23 @@ describe('cost of a continued answer', () => {
     expect(answering?.tokens).toBe(5_000)
   })
 
-  it('keeps the usage of the earlier part when the continuation reports none', () => {
-    const { turn, message } = continuedTurn(null)
+  it.each([
+    ['the stored message was read', { usage: null, usageExtra: [sorting, firstPart] }],
+    ['the stored message could not be read', null],
+  ])(
+    'counts the earlier part once when the continuation reports no usage and %s',
+    async (_case, stored) => {
+      const { turn, message } = continuedTurn(stored)
 
-    continuationHandlers.complete({ status: 'complete', messageId: 501 }, turn)
+      continuationHandlers.complete({ status: 'complete', messageId: 501 }, turn)
+      await vi.waitFor(() => expect(turn.history.reconcileMessage).toHaveBeenCalled())
+      await new Promise((resolve) => setTimeout(resolve, 0))
 
-    expect(message.usage).toEqual(firstPart)
-    expect(message.usageExtra).toEqual([sorting])
-  })
+      expect(message.usage).toBeNull()
+      expect(message.usageExtra).toEqual([sorting, firstPart])
+      expect(aggregateTurnUsage(message.usage, message.usageExtra)?.cost).toBeCloseTo(0.031, 6)
+    }
+  )
 
   it('leaves the list alone while the display is off', async () => {
     gate.enabled = false
