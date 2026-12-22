@@ -7,6 +7,7 @@ namespace App\Service\Message\Effort;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Service\Message\Processing\TurnHistoryLoader;
 use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Project\ProjectFilesFirst;
 use App\Service\RateLimitService;
@@ -154,7 +155,7 @@ final readonly class AutoResearchGate
         if (null === $message->getId() || null === $message->getChatId() || 'WEB' !== $message->getMessageType()) {
             return false;
         }
-        if (!empty($options['incognito']) || !empty($options['is_widget_mode']) || !empty($options['is_again'])) {
+        if (!empty($options['incognito']) || !empty($options['is_widget_mode']) || !empty($options['is_again']) || !empty($options[TurnHistoryLoader::IS_CONTINUATION])) {
             return false;
         }
         if (!empty($options['fixed_task_prompt']) || !empty($options['saved_task_id']) || !empty($classification['saved_task_id'])) {

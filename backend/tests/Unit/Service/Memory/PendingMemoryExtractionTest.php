@@ -39,6 +39,17 @@ final class PendingMemoryExtractionTest extends TestCase
         self::assertNull($this->extraction()->build($this->message(null), 'Answer', [], [], false, false));
     }
 
+    /** "Continue response" is an internal request: it says nothing about the person. */
+    public function testTheRequestForTheRestOfAnAnswerGetsNoJob(): void
+    {
+        $request = $this->createStub(Message::class);
+        $request->method('getId')->willReturn(1002);
+        $request->method('getUserId')->willReturn(7);
+        $request->method('isContinuationRequest')->willReturn(true);
+
+        self::assertNull($this->extraction()->build($request, 'the rest', [], [], false, false));
+    }
+
     public function testTheChatTurnOfAMessageThatWasNeverStoredDispatchesNothing(): void
     {
         $bus = $this->createMock(MessageBusInterface::class);

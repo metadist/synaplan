@@ -6,6 +6,8 @@ import {
   stopStreamingTurn,
   type StopContext,
 } from '@/components/chat/chatStreamStop'
+import type { RunAttach } from '@/composables/useActiveRunAttachment'
+import type { LimitCheckResult } from '@/composables/useLimitCheck'
 import { releaseStreamSession, type StreamSession } from '@/composables/useStreamSession'
 import { useAuthStore } from '@/stores/auth'
 import { useChatsStore } from '@/stores/chats'
@@ -13,6 +15,8 @@ import { useGuestStore } from '@/stores/guest'
 import { useHistoryStore, type Message } from '@/stores/history'
 import { useIncognitoStore } from '@/stores/incognito'
 import { useUsageTaximeterStore } from '@/stores/usageTaximeter'
+import type { StreamUpdatePayload } from '@/types/chatStream'
+import { isRecoverableStreamError } from '@/utils/streamError'
 
 export interface ChatTurnControlsOptions {
   session: StreamSession
@@ -21,10 +25,15 @@ export interface ChatTurnControlsOptions {
   isGuest: () => boolean
   /** An explicit Stop really ends the server-side run. */
   noteStopped: () => void
+  /** The server opened a resumable run for a continued answer. */
+  noteRunStarted: (runId: unknown) => void
+  /** A continued answer ended on the wire. */
+  noteRunEnded: (data: StreamUpdatePayload) => void
   /** A continuation starts: the list stays where the reader is. */
   followContinuedAnswer: () => void
   render: (content: string, messageId: string) => void
   showError: (text: string) => void
+  showLimit: (notice: LimitCheckResult) => void
   translate: (key: string, params?: Record<string, unknown>) => string
   language: () => string
   agentId: () => number | undefined
@@ -101,19 +110,19 @@ async function cancelTask(ctx: Ctx, nodeId: string): Promise<void> {
   if (!remaining || remaining.length === 0) endTurnLocally(ctx.session, stopContext(ctx))
 }
 
-/**
- * "Continue" under a cut-off answer: stream the rest into the same bubble.
- * A reader of a shared chat may not write into it, and a turn that is still
- * running keeps the session: a second stream would take over its Stop.
- */
-function continueResponse(ctx: Ctx, message: Message): void {
-  if (!ctx.canRewrite() || !message.backendMessageId) return
-  if (ctx.history.messages.some((m) => m.isStreaming)) return
-  const chatId = ctx.chats.activeChatId
-  const userId = ctx.auth.user?.id
-  if (!chatId || !userId) return
+type ContinuationUpdate = (data: StreamUpdatePayload) => void
 
-  ctx.followContinuedAnswer()
+/**
+ * Paint the rest of a cut-off answer into its bubble. `open` starts the
+ * stream: a new continuation, or the replay of one that is already running.
+ */
+function followContinuation(
+  ctx: Ctx,
+  message: Message,
+  turn: { chatId: number; trackId: number },
+  open: (onUpdate: ContinuationUpdate) => () => void
+): void {
+  const { chatId, trackId } = turn
   message.truncated = false
   message.isStreaming = true
   // The realtime event of this turn must not reload the chat it is shown in.
@@ -126,7 +135,6 @@ function continueResponse(ctx: Ctx, message: Message): void {
     onRender: (text) => ctx.render(text, message.id),
     initialShown: shown,
   })
-  const trackId = Date.now()
   const paint = createContinueStreamHandler({
     message,
     text: { content: shown, thinkOpen: false },
@@ -135,30 +143,23 @@ function continueResponse(ctx: Ctx, message: Message): void {
     usage: ctx.usage,
     renderContent: (content) => ctx.render(content, message.id),
     showError: (text) => ctx.showError(text),
+    showLimit: (notice) => ctx.showLimit(notice),
+    userLevel: () => ctx.auth.user?.level || 'NEW',
     t: ctx.translate,
   })
   // The session belongs to this turn until it ends: Stop needs its track id
   // to tell the backend, which would otherwise keep writing and billing.
-  const onUpdate: typeof paint = (data) => {
+  const onUpdate: ContinuationUpdate = (data) => {
     paint(data)
+    if (data.status === 'run_started') ctx.noteRunStarted(data.runId)
+    if (data.status !== 'complete' && data.status !== 'error') return
+    ctx.noteRunEnded(data)
     if (data.status === 'error') ctx.chats.clearLocalTurnFinished(chatId)
-    if (
-      (data.status === 'complete' || data.status === 'error') &&
-      ctx.session.trackId === trackId
-    ) {
-      releaseStreamSession(ctx.session)
-    }
+    if (ctx.session.trackId === trackId) releaseStreamSession(ctx.session)
+    // A dropped connection leaves the turn running: the stored chat says how far it got.
+    if (isRecoverableStreamError(data)) void ctx.history.recoverInterruptedTurn(chatId)
   }
-  const stopStreaming = chatApi.streamMessage({
-    userId,
-    message: '',
-    chatId,
-    trackId,
-    language: ctx.language(),
-    continueMessageId: message.backendMessageId,
-    agentId: ctx.agentId(),
-    onUpdate,
-  })
+  const stopStreaming = open(onUpdate)
 
   ctx.session.trackId = trackId
   ctx.session.chatId = chatId
@@ -168,6 +169,63 @@ function continueResponse(ctx: Ctx, message: Message): void {
     smoother.cancel()
     stopStreaming()
   }
+}
+
+/**
+ * "Continue" under a cut-off answer: stream the rest into the same bubble.
+ * A reader of a shared chat may not write into it, and a turn that is still
+ * running keeps the session: a second stream would take over its Stop.
+ */
+function continueResponse(ctx: Ctx, message: Message): void {
+  const continues = message.backendMessageId
+  if (!ctx.canRewrite() || !continues) return
+  if (ctx.history.messages.some((m) => m.isStreaming)) return
+  const chatId = ctx.chats.activeChatId
+  const userId = ctx.auth.user?.id
+  if (!chatId || !userId) return
+
+  ctx.followContinuedAnswer()
+  const trackId = Date.now()
+  followContinuation(ctx, message, { chatId, trackId }, (onUpdate) =>
+    chatApi.streamMessage({
+      userId,
+      message: '',
+      chatId,
+      trackId,
+      language: ctx.language(),
+      continueMessageId: continues,
+      agentId: ctx.agentId(),
+      onUpdate,
+    })
+  )
+}
+
+/**
+ * A continuation that still runs after a reload, or that another tab started:
+ * its replay goes into the bubble of the answer it continues. Painted as a
+ * turn of its own, the rest stood in a second bubble until the run ended.
+ * False when the answer is not on the page; the caller then streams as before.
+ */
+function resumeContinuation(ctx: Ctx, run: RunAttach): boolean {
+  const chatId = ctx.chats.activeChatId
+  const message = ctx.history.messages.find(
+    (m) => m.backendMessageId != null && m.backendMessageId === run.continuesMessageId
+  )
+  if (!chatId || !message) return false
+
+  // The joined answer is stored just before the run ends. A replay on top of
+  // it would write the rest a second time.
+  const rest = run.partialText.trim()
+  if (rest !== '' && continuationText(message).trimEnd().endsWith(rest)) {
+    ctx.noteRunEnded({ status: 'complete' })
+    return true
+  }
+  // The turn's real track id: an invented one would leave Stop unable to flag it.
+  const trackId = run.trackId ?? Date.now()
+  followContinuation(ctx, message, { chatId, trackId }, (onUpdate) =>
+    chatApi.attachStream({ runId: run.runId, onUpdate })
+  )
+  return true
 }
 
 /**
@@ -199,6 +257,7 @@ export function useChatTurnControls(options: ChatTurnControlsOptions) {
     stop,
     cancelTask: (nodeId: string) => cancelTask(ctx, nodeId),
     continueResponse: (message: Message) => continueResponse(ctx, message),
+    resumeContinuation: (run: RunAttach) => resumeContinuation(ctx, run),
     /** End the turn here without the "cancelled by user" notice. */
     finishLocally: () => endTurnLocally(ctx.session, stopContext(ctx)),
   }

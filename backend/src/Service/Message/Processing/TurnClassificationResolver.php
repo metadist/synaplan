@@ -26,6 +26,11 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class TurnClassificationResolver
 {
+    public const CONTINUATION_SOURCE = 'continuation';
+
+    /** Topics that make a file: their rest is written as plain text. */
+    private const NOT_CONTINUED_AS = ['mediamaker', 'officemaker', Message::CONTINUE_TOPIC, Message::FAILED_TOPIC];
+
     private const AGAIN_STATUS = 'Using previously selected model (skipped classification)';
 
     public function __construct(
@@ -90,6 +95,10 @@ final readonly class TurnClassificationResolver
      */
     public function classify(Message $message, array $history, array $options): array
     {
+        if (self::isUnsortedContinuation($options)) {
+            return $this->continued($message, $options);
+        }
+
         $classifyOptions = [];
         if (!empty($options['agentId'])) {
             $classifyOptions['agentId'] = (int) $options['agentId'];
@@ -240,6 +249,43 @@ final readonly class TurnClassificationResolver
         $this->logger->info('MessageProcessor: Forcing image description mode');
 
         return ['topic' => 'general', 'language' => self::language($message, $options, 'en'), 'source' => 'forced_image_description', 'intent' => 'chat'];
+    }
+
+    /**
+     * Whether the turn goes on with a cut-off answer and needs no sorting:
+     * what it is about was decided when the answer began. A pinned agent
+     * keeps its own route, which costs no model call.
+     *
+     * @param array<string, mixed> $options
+     */
+    public static function isUnsortedContinuation(array $options): bool
+    {
+        return !empty($options[TurnHistoryLoader::IS_CONTINUATION]) && empty($options['agentId']);
+    }
+
+    /**
+     * The rest of a cut-off answer: the topic of that answer, in its
+     * language, as a plain chat turn. The request sentence is internal and
+     * English, so neither is read from it.
+     *
+     * @param array<string, mixed> $options
+     *
+     * @return array<string, mixed>
+     */
+    public function continued(Message $message, array $options): array
+    {
+        $topic = $options[TurnHistoryLoader::CONTINUED_TOPIC] ?? null;
+        $chatTopic = is_string($topic) && '' !== $topic && !in_array($topic, self::NOT_CONTINUED_AS, true) && !str_starts_with($topic, 'tools:');
+        $own = $message->getLanguage();
+
+        return [
+            'topic' => $chatTopic ? $topic : 'general',
+            'language' => '' !== $own && Message::UNKNOWN_LANGUAGE !== $own ? $own : 'en',
+            'source' => self::CONTINUATION_SOURCE,
+            'intent' => 'chat',
+            'web_search' => false,
+            'multi_step' => false,
+        ];
     }
 
     /**

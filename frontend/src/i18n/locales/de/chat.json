@@ -719,6 +719,7 @@
       "schema_mismatch": "Das KI-Modell konnte diese Anfrage nicht im erwarteten Format abschließen. Versuche es mit einem anderen Modell.",
       "context_length_exceeded": "Diese Anfrage ist für das gewählte Modell zu lang. Kürze sie oder wähle ein Modell mit einem größeren Kontextfenster.",
       "request_too_large": "Diese Anfrage ist für das gewählte Modell zu groß. Kürze sie oder wähle ein anderes Modell.",
+      "output_limit_reached": "Das Modell hat sein Ausgabelimit erreicht, bevor die Antwort fertig war. Versuche es mit einer niedrigeren Denkstufe oder einem anderen Modell.",
       "rate_limited": "Das gewählte Modell ist gerade ausgelastet. Warte einen Moment oder versuche ein anderes Modell.",
       "quota_exceeded": "Für den gewählten KI-Dienst ist gerade kein Guthaben mehr da. Versuche es später oder wende dich an den Support.",
       "auth_failed": "Der gewählte KI-Dienst ist gerade nicht korrekt eingerichtet. Versuche es später oder wende dich an den Support.",

@@ -88,12 +88,16 @@ final readonly class StreamTurnPreparer
     public function processingOptions(StreamTurnRequest $turn, StreamTurnState $state): array
     {
         $options = $turn->options;
+        $continues = (bool) $turn->input->continueMessageId;
         $processingOptions = [
-            'reasoning' => $options->reasoning,
-            ...('' !== $options->reasoningEffort ? ['reasoning_effort' => $options->reasoningEffort] : []),
+            // The rest of a cut-off answer is written without thinking: a
+            // thinking block would land in the middle of the answer.
+            'reasoning' => $options->reasoning && !$continues,
+            ...('' !== $options->reasoningEffort && !$continues ? ['reasoning_effort' => $options->reasoningEffort] : []),
             'web_search' => $options->webSearch,
             'voice_reply' => $options->voiceReply,
-            TurnHistoryLoader::IS_CONTINUATION => (bool) $turn->input->continueMessageId,
+            TurnHistoryLoader::IS_CONTINUATION => $continues,
+            ...(null !== $state->continued ? [TurnHistoryLoader::CONTINUED_TOPIC => $state->continued->getTopic()] : []),
             ...(null !== $options->again?->replaces ? [TurnHistoryLoader::AGAIN_OF => $options->again->replaces] : []),
             'perf_timer' => $state->perfTimer,
             // #881: the memory job is dispatched after the reply is stored;

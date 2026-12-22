@@ -5,10 +5,11 @@ import type { StreamSession } from '@/composables/useStreamSession'
 
 const cancelTask = vi.fn(async () => {})
 const streamMessage = vi.fn(() => vi.fn())
+const attachStream = vi.fn(() => vi.fn())
 const endTurnLocally = vi.fn()
 const stopStreamingTurn = vi.fn(async () => {})
 
-vi.mock('@/services/api', () => ({ chatApi: { cancelTask, streamMessage } }))
+vi.mock('@/services/api', () => ({ chatApi: { cancelTask, streamMessage, attachStream } }))
 vi.mock('@/components/chat/chatStreamStop', () => ({ endTurnLocally, stopStreamingTurn }))
 vi.mock('@/services/chat/stream/streamUpdateHandler', () => ({
   createContinueStreamHandler: () => vi.fn(),
@@ -35,6 +36,8 @@ function plan(id: string, cards: Card[], extra: Partial<Message> = {}): Message 
 let canRewrite = true
 let session: StreamSession
 const followContinuedAnswer = vi.fn()
+const noteRunStarted = vi.fn()
+const noteRunEnded = vi.fn()
 
 function setup() {
   return useChatTurnControls({
@@ -42,9 +45,12 @@ function setup() {
     canRewrite: () => canRewrite,
     isGuest: () => false,
     noteStopped: vi.fn(),
+    noteRunStarted,
+    noteRunEnded,
     followContinuedAnswer,
     render: vi.fn(),
     showError: vi.fn(),
+    showLimit: vi.fn(),
     translate: (key) => key,
     language: () => 'en',
     agentId: () => 5,
@@ -248,5 +254,88 @@ describe('continueResponse', () => {
     useAuthStore().user = { id: 9 } as never
     setup().continueResponse({ id: 'm', parts: [] } as unknown as Message)
     expect(streamMessage).not.toHaveBeenCalled()
+  })
+})
+
+describe('resumeContinuation', () => {
+  type Update = (data: { status?: string; error?: string; runId?: string }) => void
+  const cutOff = (text = 'Hello wor') =>
+    ({
+      id: 'm',
+      role: 'assistant',
+      backendMessageId: 44,
+      truncated: true,
+      parts: [{ type: 'text', content: text }],
+    }) as unknown as Message
+  const reported = { runId: 'run-9', partialText: 'world', trackId: 42, continuesMessageId: 44 }
+  const attached = () => (attachStream.mock.lastCall as unknown[])[0] as { onUpdate: Update }
+
+  beforeEach(() => {
+    useChatsStore().activeChatId = 3
+    session = { abortController: null, stopStreaming: null } as unknown as StreamSession
+  })
+
+  it('replays a running continuation into the answer it continues', () => {
+    const message = cutOff()
+    useHistoryStore().messages = [message]
+
+    expect(setup().resumeContinuation(reported)).toBe(true)
+
+    expect(attachStream).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run-9' }))
+    expect(streamMessage).not.toHaveBeenCalled()
+    expect(message.isStreaming).toBe(true)
+    expect(message.truncated).toBe(false)
+    expect(useHistoryStore().messages).toHaveLength(1)
+    // Stop reaches the running turn: its real track id and the answer it writes into.
+    expect(session.trackId).toBe(42)
+    expect(session.continuesMessageId).toBe(44)
+    // The reader did not ask for it here, so the list does not jump to it.
+    expect(followContinuedAnswer).not.toHaveBeenCalled()
+  })
+
+  it('leaves a run to the ordinary stream when its answer is not on the page', () => {
+    useHistoryStore().messages = [cutOff()]
+
+    expect(setup().resumeContinuation({ ...reported, continuesMessageId: 45 })).toBe(false)
+    expect(setup().resumeContinuation({ ...reported, continuesMessageId: undefined })).toBe(false)
+    expect(attachStream).not.toHaveBeenCalled()
+  })
+
+  it('does not write the rest a second time onto an answer that already holds it', () => {
+    const message = cutOff('Hello world')
+    useHistoryStore().messages = [message]
+
+    expect(setup().resumeContinuation(reported)).toBe(true)
+
+    expect(attachStream).not.toHaveBeenCalled()
+    expect(message.isStreaming).toBeUndefined()
+    expect(noteRunEnded).toHaveBeenCalledWith({ status: 'complete' })
+  })
+
+  it('tells the run tracker when the run starts and ends, and frees Stop', () => {
+    useHistoryStore().messages = [cutOff()]
+    setup().resumeContinuation(reported)
+
+    attached().onUpdate({ status: 'run_started', runId: 'run-9' })
+    expect(noteRunStarted).toHaveBeenCalledWith('run-9')
+    expect(noteRunEnded).not.toHaveBeenCalled()
+
+    attached().onUpdate({ status: 'complete' })
+    expect(noteRunEnded).toHaveBeenCalledWith({ status: 'complete' })
+    expect(session.trackId).toBeUndefined()
+  })
+
+  it('reads the stored chat again after a dropped connection: the turn goes on', () => {
+    const recover = vi.spyOn(useHistoryStore(), 'recoverInterruptedTurn').mockResolvedValue()
+    useHistoryStore().messages = [cutOff()]
+    setup().resumeContinuation(reported)
+
+    attached().onUpdate({ status: 'error', error: 'Connection interrupted' })
+    expect(recover).toHaveBeenCalledWith(3)
+
+    recover.mockClear()
+    setup().resumeContinuation(reported)
+    attached().onUpdate({ status: 'error', error: 'provider failed' })
+    expect(recover).not.toHaveBeenCalled()
   })
 })

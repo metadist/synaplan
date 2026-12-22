@@ -186,6 +186,9 @@ export interface ContinueTurn {
   readonly usage: StreamUsage
   renderContent(content: string): void
   showError(message: string): void
+  /** A limit refused the rest: the answer stays, the limit dialog says why. */
+  showLimit(notice: LimitCheckResult): void
+  userLevel(): string
   t(key: string, params?: Record<string, unknown>): string
 }
 

@@ -37,6 +37,19 @@ final class ChatRunTest extends TestCase
         self::assertSame($run->getUpdated(), $restored->getUpdated());
     }
 
+    public function testARunThatContinuesAnAnswerSaysWhichOne(): void
+    {
+        $run = new ChatRun('run-3', 'user:42', 7, 'track-abc', 812);
+
+        self::assertSame(812, ChatRun::fromArray(json_decode((string) json_encode($run->toArray()), true))->getContinuesMessageId());
+    }
+
+    public function testARunStoredBeforeContinuationsWereRecordedContinuesNothing(): void
+    {
+        self::assertNull(ChatRun::fromArray(['runId' => 'run-4', 'ownerKey' => 'user:42', 'chatId' => 7, 'trackId' => 't'])->getContinuesMessageId());
+        self::assertNull((new ChatRun('run-5', 'user:42', 7, 't'))->getContinuesMessageId());
+    }
+
     public function testAnIncognitoStyleRunWithoutChatStaysChatless(): void
     {
         $run = ChatRun::fromArray(['runId' => 'run-2', 'ownerKey' => 'guest:s', 'chatId' => null, 'trackId' => 't']);

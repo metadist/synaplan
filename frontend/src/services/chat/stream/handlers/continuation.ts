@@ -8,6 +8,8 @@ import type { UsageTotals } from '@/stores/usageTaximeter'
 import { appendReasoning, applyDocsToMessage } from '../messageUpdates'
 import type { ContinueTurn, StreamHandlers, StreamStatusHandler } from '../streamTurn'
 import type { StreamUpdatePayload } from '@/types/chatStream'
+import { isRecoverableStreamError } from '@/utils/streamError'
+import { limitNoticeOf } from './limitNotice'
 
 /**
  * The answer as the rest joins it: without the last word the server took off,
@@ -104,13 +106,26 @@ const projectFull: StreamStatusHandler<ContinueTurn> = (_payload, turn) => {
   turn.message.projectFull = true
 }
 
-const error: StreamStatusHandler<ContinueTurn> = (_payload, turn) => {
+/**
+ * The answer keeps its text and its Continue button whatever stopped the rest.
+ * A dropped connection is not a failure: the turn goes on, and the view reads
+ * the stored chat again. A limit opens the dialog a new message would open.
+ * A failure the server classified shows the server's sentence.
+ */
+const error: StreamStatusHandler<ContinueTurn> = (payload, turn) => {
   turn.smoother.flush()
   turn.smoother.cancel()
   turn.message.truncated = true
   turn.message.isStreaming = false
   turn.history.finishStreamingMessage(turn.message.id)
-  turn.showError(turn.t('chat.continueFailed'))
+  if (isRecoverableStreamError(payload)) return
+
+  const notice = limitNoticeOf(payload, payload.user_level || turn.userLevel())
+  if (notice) return turn.showLimit(notice)
+
+  const classified = typeof payload.errorReason === 'string' && payload.errorReason.trim() !== ''
+  const sentence = typeof payload.error === 'string' ? payload.error.trim() : ''
+  turn.showError(classified && sentence !== '' ? sentence : turn.t('chat.continueFailed'))
 }
 
 export const continuationHandlers: StreamHandlers<ContinueTurn> = {

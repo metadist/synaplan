@@ -143,6 +143,8 @@ export function fakeContinueTurn(message: Message): ContinueTurn {
     },
     renderContent: vi.fn(),
     showError: vi.fn(),
+    showLimit: vi.fn(),
+    userLevel: () => 'PRO',
     t: (key) => key,
   }
 }

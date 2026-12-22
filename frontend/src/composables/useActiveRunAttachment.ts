@@ -12,7 +12,15 @@ export interface RunAttach {
   runId: string
   partialText: string
   trackId?: number
+  /** The cut-off answer the run writes the rest of; its stream belongs into that bubble. */
+  continuesMessageId?: number
 }
+
+/**
+ * A reported run that writes the rest of a cut-off answer names that answer;
+ * `partialText` is then only the rest.
+ */
+export type ReportedRun = ApiActiveRun & { continuesMessageId?: number | null }
 
 export interface ActiveRunAttachmentOptions {
   isGuest: () => boolean
@@ -138,7 +146,7 @@ export function useActiveRunAttachment(options: ActiveRunAttachmentOptions) {
 }
 
 /** What the stream needs to follow a reported run. */
-function attachFor(run: ApiActiveRun): RunAttach {
+function attachFor(run: ReportedRun): RunAttach {
   // The turn's real track id: an invented one would leave Stop unable to flag
   // the running turn.
   const trackId = Number.parseInt(run.trackId, 10)
@@ -146,6 +154,7 @@ function attachFor(run: ApiActiveRun): RunAttach {
     runId: run.runId,
     partialText: run.partialText,
     trackId: Number.isFinite(trackId) ? trackId : undefined,
+    continuesMessageId: run.continuesMessageId ?? undefined,
   }
 }
 

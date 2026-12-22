@@ -50,7 +50,7 @@ final class TaskPlanStoreTest extends TestCase
             $this->store->previousConnectionReads(31, 512),
             'a card label names no connection for certain: two can share a name',
         );
-        self::assertSame(['chat' => 31, 'message' => 512, 'in' => 'IN', 'fetch' => 'mcp_fetch', 'done' => 'done'], $bound);
+        self::assertSame(['chat' => 31, 'message' => 512, 'in' => 'IN', 'hidden' => 'hidden', 'fetch' => 'mcp_fetch', 'done' => 'done'], $bound);
     }
 
     public function testWhetherThePreviousTurnUsedAConnectionOrAFolder(): void

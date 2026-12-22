@@ -8,6 +8,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Memory\ChatMemoryContextLoader;
+use App\Service\Message\Processing\TurnHistoryLoader;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Prompt\PromptService;
 use App\Service\RAG\ChatKnowledgeContextLoader;
@@ -152,21 +153,22 @@ final readonly class ChatTurnContextLoader
         // dominates per-search latency (50-250 ms each) — paying it 4× was
         // the biggest pre-LLM time sink before this change. Lazy, so a turn
         // without text or with memories off never pays for it.
-        $resolveSharedVector = $this->memory->queryVectorResolver($message, $perfTimer);
+        $asked = self::askedBy($message, $thread, $options);
+        $resolveSharedVector = $this->memory->queryVectorResolver($asked, $perfTimer);
 
         [$ragGroupKey, $ragLimit, $ragMinScore] = $this->knowledge->settings($profile, $classification, $options);
         $agentScopes = $this->knowledge->assistantScopes($profile, $message->getUserId());
         $isRagQuery = Capability::RagQuery->value === ($classification['intent'] ?? '');
         $searchKnowledge = $this->knowledge->shouldSearch(
             $agentScopes,
-            (string) $message->getText(),
+            (string) $asked->getText(),
             $classification,
             $options,
             $isRagQuery,
             $message->getUserId(),
         );
         $knowledge = $this->knowledge->loadForStream(
-            $message,
+            $asked,
             $topic,
             $ragGroupKey,
             $ragLimit,
@@ -196,7 +198,29 @@ final readonly class ChatTurnContextLoader
 
         $user = $this->em->getRepository(User::class)->find($message->getUserId());
 
-        return $this->withPersonalContext($turn, $user, $progressCallback, $resolveSharedVector, true);
+        return $this->withPersonalContext($turn, $user, $progressCallback, $resolveSharedVector, true, $asked);
+    }
+
+    /**
+     * The message the searches of this turn ask with. The rest of a cut-off
+     * answer is asked for by an internal sentence, which finds nothing the
+     * answer is about: its searches ask with the question of that answer.
+     *
+     * @param array<int, array{role: string, content: string}|Message> $thread
+     * @param array<string, mixed>                                     $options
+     */
+    private static function askedBy(Message $message, array $thread, array $options): Message
+    {
+        if (empty($options[TurnHistoryLoader::IS_CONTINUATION])) {
+            return $message;
+        }
+        foreach (array_reverse($thread) as $entry) {
+            if ($entry instanceof Message && 'IN' === $entry->getDirection() && !$entry->isContinuationRequest() && '' !== trim($entry->getText())) {
+                return $entry;
+            }
+        }
+
+        return $message;
     }
 
     /**
@@ -237,13 +261,15 @@ final readonly class ChatTurnContextLoader
         ?callable $progressCallback,
         \Closure $resolveSharedVector,
         bool $promptIncludesFileText,
+        ?Message $asked = null,
     ): ChatTurn {
         $message = $turn->message;
+        $asked ??= $message;
         $perfTimer = $turn->perfTimer;
-        $resolveMemoryVector = $this->memory->memoryVectorResolver($message, $resolveSharedVector, $perfTimer);
+        $resolveMemoryVector = $this->memory->memoryVectorResolver($asked, $resolveSharedVector, $perfTimer);
 
-        $memories = $this->memory->loadMemories($message, $user, $turn->options, $turn->classification, $progressCallback, $resolveMemoryVector, $perfTimer);
-        $feedback = $this->memory->loadFeedback($message, $user, $turn->options, $turn->classification, $progressCallback, $resolveMemoryVector, $perfTimer);
+        $memories = $this->memory->loadMemories($asked, $user, $turn->options, $turn->classification, $progressCallback, $resolveMemoryVector, $perfTimer);
+        $feedback = $this->memory->loadFeedback($asked, $user, $turn->options, $turn->classification, $progressCallback, $resolveMemoryVector, $perfTimer);
         $digests = $this->memory->loadDigests($message, $turn->thread, $user, $turn->options, $turn->classification, $progressCallback, $resolveMemoryVector, $perfTimer, promptIncludesFileText: $promptIncludesFileText);
 
         return $turn->withPersonalContext(new ChatPersonalContext($user, $memories, $feedback, $digests));

@@ -44,11 +44,12 @@ final readonly class ReportSnapshot
      */
     public function ofChat(Chat $chat, ?Message $reported): string
     {
-        $recent = array_reverse($this->messages->findBy(
+        // A hidden row is an internal request, not something a person wrote.
+        $recent = array_values(array_filter(array_reverse($this->messages->findBy(
             ['chatId' => $chat->getId()],
             ['unixTimestamp' => 'DESC', 'id' => 'DESC'],
             self::CONTEXT_MESSAGES,
-        ));
+        )), static fn (Message $m): bool => !$m->isHidden()));
         $parts = ['Chat: '.($chat->getTitle() ?? '(untitled)')];
         if (null !== $reported) {
             $parts[] = "Reported message:\n".self::line($reported);

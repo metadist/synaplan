@@ -76,6 +76,11 @@ final readonly class TurnWebSearch
         if (true === $this->loop?->forTurn($message, $options, $classification)) {
             return ['classification' => $classification, 'searchResults' => null, 'searchOnRequest' => false];
         }
+        // The rest of a cut-off answer: its request sentence is internal, and
+        // it quotes the answer, so neither asks for a search or names a page.
+        if (!empty($options[TurnHistoryLoader::IS_CONTINUATION])) {
+            return ['classification' => $classification, 'searchResults' => null, 'searchOnRequest' => false];
+        }
         $topic = $classification['topic'] ?? 'general';
         $promptMetadata = $this->applyRuntimeToolFlags($promptMetadata, $classification['runtime_profile'] ?? $options['runtime_profile'] ?? null);
         $promptToolInternet = PromptToolFlag::read($promptMetadata, 'tool_internet');
