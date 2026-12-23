@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution;
 
+use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 
 /**
@@ -22,11 +23,18 @@ use App\Service\Multitask\Plan\TaskNode;
  * those as a clearly labelled block the runner appends to the user message.
  * A correctly wired plan yields nothing — the data is already in the prompt —
  * so well-formed plans are untouched.
+ *
+ * A step that made a file says only that it did ("Document created …"). An
+ * answer that depends on it also gets the text the file was made from, or it
+ * tells the person that nothing was attached (extraction → document → answer).
  */
 final class UpstreamHandover
 {
     /** Per-step cap, mirrors the data-node output caps (url_fetch / mcp_fetch). */
     private const MAX_CHARS_PER_STEP = 12000;
+
+    /** Steps whose text is only a status line about the file they made. */
+    private const FILE_MAKERS = [Capability::DocumentGeneration, Capability::DocumentExport, Capability::DocumentCombine];
 
     /**
      * Upstream text the prompt does not contain yet, in `depends_on` order,
@@ -67,6 +75,19 @@ final class UpstreamHandover
             $missing[self::label($dep, $result)] = $text;
         }
 
+        foreach (self::sourcesOfMadeFiles($node, $context) as $source => $result) {
+            $text = trim((string) $result->text);
+            if (str_contains($resolvedText, $text)) {
+                continue;
+            }
+            foreach ($missing as $already) {
+                if (str_contains($already, $text)) {
+                    continue 2;
+                }
+            }
+            $missing[self::label($source, $result)] = $text;
+        }
+
         foreach ($node->inputs as $key => $raw) {
             if ('text' === $key || 'prompt' === $key || !self::rawReferencesANode($raw)) {
                 continue;
@@ -86,6 +107,54 @@ final class UpstreamHandover
         }
 
         return $missing;
+    }
+
+    /**
+     * The text steps a file this node depends on was made from, through
+     * further file steps. A step that made files itself (a folder read) is
+     * left out: its text is a status line, too. A document step that made no
+     * file (it refused) hands on only its own sentence.
+     *
+     * @return array<string, NodeResult> step id => result
+     */
+    private static function sourcesOfMadeFiles(TaskNode $node, NodeContext $context): array
+    {
+        $seen = array_fill_keys([$node->id, ...$node->dependsOn], true);
+        $queue = [];
+        foreach ($node->dependsOn as $dep) {
+            if (self::madeAFile($dep, $context)) {
+                $queue[] = $dep;
+            }
+        }
+
+        $sources = [];
+        while ([] !== $queue) {
+            foreach ($context->planNode(array_shift($queue))->dependsOn ?? [] as $source) {
+                if (isset($seen[$source])) {
+                    continue;
+                }
+                $seen[$source] = true;
+                if (self::madeAFile($source, $context)) {
+                    $queue[] = $source;
+                    continue;
+                }
+                $result = $context->getResult($source);
+                if (null !== $result && $result->isSuccessful() && [] === $result->files && '' !== trim((string) $result->text)) {
+                    $sources[$source] = $result;
+                }
+            }
+        }
+
+        return $sources;
+    }
+
+    private static function madeAFile(string $nodeId, NodeContext $context): bool
+    {
+        $step = $context->planNode($nodeId);
+        $result = $context->getResult($nodeId);
+
+        return null !== $step && null !== $result && $result->isSuccessful() && [] !== $result->files
+            && in_array($step->capability, self::FILE_MAKERS, true);
     }
 
     /**

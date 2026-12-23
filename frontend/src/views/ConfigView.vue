@@ -17,6 +17,10 @@
           <ApprovalsInbox />
         </div>
 
+        <div v-else-if="currentPage === 'skills'" data-testid="section-skills">
+          <SkillsOverview />
+        </div>
+
         <div
           v-else-if="currentPage === 'api-documentation'"
           data-testid="section-api-documentation"
@@ -36,6 +40,7 @@ import AIModelsConfiguration from '@/components/config/AIModelsConfiguration.vue
 import ApiDocumentation from '@/components/config/ApiDocumentation.vue'
 import SavedTasksOverview from '@/components/config/SavedTasksOverview.vue'
 import ApprovalsInbox from '@/components/config/ApprovalsInbox.vue'
+import SkillsOverview from '@/components/config/SkillsOverview.vue'
 
 const route = useRoute()
 
@@ -45,6 +50,7 @@ const currentPage = computed(() => {
   if (path.startsWith('/apps/api/docs')) return 'api-documentation'
   if (path === '/tasks') return 'saved-tasks'
   if (path === '/approvals') return 'approvals'
+  if (path === '/skills') return 'skills'
   return 'ai-models'
 })
 </script>

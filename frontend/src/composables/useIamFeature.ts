@@ -24,3 +24,8 @@ export function isIamImpersonationDisabled(): boolean {
 export function isIamPoliciesEnabled(): boolean {
   return getConfigSync().features?.iamPolicies === true
 }
+
+/** The partner registry (IAM.PARTNERS_ENABLED): Sales partners, My partners, My customers. */
+export function isIamPartnersEnabled(): boolean {
+  return getConfigSync().features?.iamPartners === true
+}

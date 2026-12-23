@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\AI\StructuredOutput\Schema;
 
 use App\AI\StructuredOutput\Schema\SortClassificationSchema;
+use App\Prompt\PromptCatalog;
 use PHPUnit\Framework\TestCase;
 
 final class SortClassificationSchemaTest extends TestCase
@@ -104,5 +105,91 @@ final class SortClassificationSchemaTest extends TestCase
         $this->assertArrayNotHasKey('enum', $schema->schema['properties']['BTOPIC']);
         $this->assertArrayNotHasKey('enum', $schema->schema['properties']['BLANG']);
         $this->assertSame('string', $schema->schema['properties']['BTOPIC']['type']);
+    }
+
+    /**
+     * Every value the sorter prompt's "Answer format" offers must be one the
+     * schema accepts. A provider that enforces the schema token by token
+     * leaves the model nothing to write for a value the prompt asks for but
+     * the schema forbids: GLM on Hetzner filled BWEBSEARCH with whitespace up
+     * to the token cap when the prompt said `0 | 1` and the schema said
+     * boolean, and the sorter fell back to "general" after ~20 s.
+     */
+    public function testEveryValueThePromptOffersIsOneTheSchemaAccepts(): void
+    {
+        $properties = SortClassificationSchema::build(['general'], ['en'])->schema['properties'];
+        $offered = self::answerFormatValues();
+
+        foreach (['BWEBSEARCH', 'BREADPAGES', 'BMULTI', 'BEFFORT', 'BEFFORT_WHY', 'BMEDIA', 'BINPUTMODE', 'BRESOLUTION'] as $field) {
+            $this->assertArrayHasKey($field, $offered, "The sorter prompt's answer format no longer lists {$field}");
+        }
+
+        foreach ($offered as $field => $values) {
+            $this->assertArrayHasKey($field, $properties, "The sorter prompt offers {$field}, the schema has no such field");
+            foreach ($values as $value) {
+                $this->assertTrue(
+                    self::accepts($properties[$field], $value),
+                    sprintf('The sorter prompt offers %s for %s, the schema does not accept it', json_encode($value), $field),
+                );
+            }
+        }
+    }
+
+    /**
+     * The literal values each `* "FIELD": a | b` line of the sorter prompt
+     * offers. Placeholder lists (`[KEYLIST]`) and bare type names
+     * (`integer`) offer no literal and are skipped.
+     *
+     * @return array<string, list<mixed>>
+     */
+    private static function answerFormatValues(): array
+    {
+        $prompt = null;
+        foreach (PromptCatalog::all() as $definition) {
+            if ('tools:sort' === $definition['topic']) {
+                $prompt = $definition['prompt'];
+            }
+        }
+        self::assertIsString($prompt, 'PromptCatalog has no tools:sort prompt');
+
+        preg_match_all('/^\* "(B[A-Z_]+)": (.+)$/m', $prompt, $matches, \PREG_SET_ORDER);
+        $offered = [];
+        foreach ($matches as [, $field, $spec]) {
+            $spec = trim((string) preg_replace('/\s*\(.*\)$/', '', $spec));
+            if (str_starts_with($spec, '[') || 'integer' === $spec) {
+                continue;
+            }
+            $offered[$field] = array_map(
+                static fn (string $literal): mixed => json_decode($literal, false, 512, \JSON_THROW_ON_ERROR),
+                explode(' | ', $spec),
+            );
+        }
+
+        return $offered;
+    }
+
+    /**
+     * @param array<string, mixed> $property
+     */
+    private static function accepts(array $property, mixed $value): bool
+    {
+        if (isset($property['enum']) && !in_array($value, $property['enum'], true)) {
+            return false;
+        }
+
+        foreach ((array) $property['type'] as $type) {
+            $matches = match ($type) {
+                'boolean' => is_bool($value),
+                'integer' => is_int($value),
+                'string' => is_string($value),
+                'null' => null === $value,
+                default => false,
+            };
+            if ($matches) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

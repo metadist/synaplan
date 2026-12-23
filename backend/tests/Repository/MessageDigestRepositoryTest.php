@@ -14,6 +14,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 /**
  * The upsert must only ever rewrite the row for the same (user, message).
  * A primary-key collision with another user's row is retried under a new id.
+ * Nothing is stored for a message that is gone.
  */
 class MessageDigestRepositoryTest extends KernelTestCase
 {
@@ -52,10 +53,10 @@ class MessageDigestRepositoryTest extends KernelTestCase
 
     /**
      * A digest of a failed turn never reaches a prompt, whether it is found
-     * by message id or by digest id. A digest whose message row is gone is
-     * still confirmed, as before.
+     * by message id or by digest id. Neither does a digest whose message row
+     * is gone: its chat was deleted.
      */
-    public function testADigestOfAFailedTurnIsNotConfirmed(): void
+    public function testDigestsOfAFailedTurnOrADeletedMessageAreNotConfirmed(): void
     {
         $answered = $this->message('weisst Du, wer ich bin?', 'general');
         $failed = $this->message('du kennst meinen namen', Message::FAILED_TOPIC);
@@ -73,13 +74,63 @@ class MessageDigestRepositoryTest extends KernelTestCase
             [$answeredDigest, $failedDigest, $orphanDigest],
         );
 
-        self::assertEqualsCanonicalizing([$answered, $orphan], $matches['message_ids']);
-        self::assertEqualsCanonicalizing([$answeredDigest, $orphanDigest], $matches['digest_ids']);
+        self::assertSame([$answered], $matches['message_ids']);
+        self::assertSame([$answeredDigest], $matches['digest_ids']);
+    }
+
+    public function testADigestOfADeletedMessageIsNotStored(): void
+    {
+        $messageId = $this->message('Merke dir: Ich arbeite bei der Firma Acme.', 'general');
+        $this->em->getConnection()->executeStatement('DELETE FROM BMESSAGES WHERE BID = ?', [$messageId]);
+
+        $returned = $this->repository->upsert(
+            $this->digest($this->userA, $messageId, 'Arbeit bei Firma Acme'),
+            static function (): int {
+                throw new \RuntimeException('id generator must not run for a deleted message');
+            },
+        );
+
+        self::assertNull($returned);
+        self::assertSame(0, $this->countFor($this->userA, $messageId));
+    }
+
+    /**
+     * The chat is deleted while the row is written, after the delete
+     * deactivated its digests: the row removes itself.
+     */
+    public function testADigestWhoseMessageIsDeletedWhileItIsWrittenIsRemoved(): void
+    {
+        $messageId = $this->message('Merke dir: Ich arbeite bei der Firma Acme.', 'general');
+        $connection = $this->em->getConnection();
+        $id = random_int(8_800_000_000_000, 8_900_000_000_000);
+
+        $returned = $this->repository->upsert(
+            $this->digest($this->userA, $messageId, 'Arbeit bei Firma Acme'),
+            static function () use ($connection, $messageId, $id): int {
+                $connection->executeStatement('DELETE FROM BMESSAGES WHERE BID = ?', [$messageId]);
+
+                return $id;
+            },
+        );
+
+        self::assertNull($returned);
+        self::assertSame(0, $this->countFor($this->userA, $messageId));
+    }
+
+    public function testADigestOfAnotherUsersMessageIsNotStored(): void
+    {
+        $messageId = $this->message('Merke dir: Ich arbeite bei der Firma Acme.', 'general');
+
+        self::assertNull($this->repository->upsert(
+            $this->digest($this->userB, $messageId, 'Arbeit bei Firma Acme'),
+            static fn (): int => random_int(8_800_000_000_000, 8_900_000_000_000),
+        ));
+        self::assertSame(0, $this->countFor($this->userB, $messageId));
     }
 
     public function testExistingUserMessageRowIsUpdatedAndItsIdReturned(): void
     {
-        $messageId = random_int(800_000_000, 890_000_000);
+        $messageId = $this->message('ich arbeite bei Acme', 'general');
         $existingId = random_int(8_000_000_000_000, 8_100_000_000_000);
         $this->insertRow($existingId, $this->userA, $messageId, 'old title');
 
@@ -98,7 +149,7 @@ class MessageDigestRepositoryTest extends KernelTestCase
     public function testPrimaryKeyCollisionDoesNotModifyTheOtherRowAndRetries(): void
     {
         $victimMessage = random_int(800_000_000, 890_000_000);
-        $attackerMessage = $victimMessage + 1;
+        $attackerMessage = $this->message('attacker message', 'general', $this->userB);
         $collidingId = random_int(8_200_000_000_000, 8_300_000_000_000);
         $freshId = $collidingId + 1;
         $this->insertRow($collidingId, $this->userA, $victimMessage, 'victim title');
@@ -125,7 +176,7 @@ class MessageDigestRepositoryTest extends KernelTestCase
     public function testPrimaryKeyCollisionGivesUpAfterFiveAttempts(): void
     {
         $victimMessage = random_int(800_000_000, 890_000_000);
-        $attackerMessage = $victimMessage + 3;
+        $attackerMessage = $this->message('attacker message', 'general', $this->userB);
         $collidingId = random_int(8_400_000_000_000, 8_500_000_000_000);
         $this->insertRow($collidingId, $this->userA, $victimMessage, 'victim title');
 
@@ -151,10 +202,10 @@ class MessageDigestRepositoryTest extends KernelTestCase
         self::assertSame(0, $this->countFor($this->userB, $attackerMessage));
     }
 
-    private function message(string $text, string $topic): int
+    private function message(string $text, string $topic, ?int $userId = null): int
     {
         $message = (new Message())
-            ->setUserId($this->userA)
+            ->setUserId($userId ?? $this->userA)
             ->setTrackingId(1_700_000_000)
             ->setUnixTimestamp(1_700_000_000)
             ->setDateTime('20231114221320')

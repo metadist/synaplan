@@ -73,7 +73,9 @@
     "working": "Arbeitet mit Ihrer Datei…",
     "done": "Ergebnisdateien",
     "failed": "Konnte nicht fertigstellen",
-    "quota": "Sie haben das Dateiarbeits-Kontingent dieser Woche aufgebraucht. Versuchen Sie es später erneut oder fragen Sie eine Administratorin oder einen Administrator. Es wurde nichts Neues gespeichert.",
+    "quota": "Sie haben Ihr Dateiarbeits-Kontingent aufgebraucht. Fragen Sie eine Administratorin oder einen Administrator nach mehr. Es wurde nichts Neues gespeichert.",
+    "dailyTime": "Sie haben die Dateiarbeits-Zeit für heute aufgebraucht. Versuchen Sie es morgen erneut oder fragen Sie eine Administratorin oder einen Administrator. Es wurde nichts Neues gespeichert.",
+    "busy": "Gerade laufen zu viele Dateiarbeiten gleichzeitig. Warten Sie, bis eine fertig ist, und versuchen Sie es dann erneut. Es wurde nichts Neues gespeichert.",
     "rerun": "Mit Änderungen erneut ausführen",
     "rerunNotes": "Hinweise für den nächsten Versuch",
     "rerunHelp": "Die KI versucht es mit Ihren Anmerkungen erneut",
@@ -639,6 +641,7 @@
       "title": "Gateway-Einstellungen",
       "subtitle": "Diese Einstellungen gelten für jedes Agenten-Tool, das mit dieser Instanz verbunden ist.",
       "disabledNotice": "Das Gateway ist derzeit aus. Die Einstellungen werden gespeichert und greifen, sobald Sie es einschalten.",
+      "pinned": "Gesperrt durch die Umgebungsvariable {variable}. Ändern Sie sie in der Umgebung dieser Installation und starten Sie das Backend neu.",
       "sections": {
         "access": {
           "title": "Zugang",
@@ -864,7 +867,12 @@
     "useTemplateNeedsSetupItems": "Kopie erstellt und ausgeschaltet. Noch nötig: {items}.",
     "notionPage": "Notion-Seite",
     "notionPageHint": "Füge den Link der Seite ein. Jeder Lauf legt darunter eine neue Seite an.",
-    "notionTitle": "Seitentitel (optional)"
+    "notionTitle": "Seitentitel (optional)",
+    "notionBlocked": {
+      "off": "Dieser Schritt läuft nicht: Notion ist für dieses Konto ausgeschaltet. Ein Administrator kann es einschalten.",
+      "act_off": "Dieser Schritt läuft nicht: Das Handeln über verbundene Werkzeuge ist für dieses Konto ausgeschaltet. Ein Administrator kann es einschalten.",
+      "not_connected": "Dieser Schritt läuft nicht: Es gibt keine aktive Notion-Verbindung. Richte sie unter Apps → Notion ein."
+    }
   },
   "tours": {
     "common": {

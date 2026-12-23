@@ -204,6 +204,18 @@ function applyFinishedAnswerForMember(
 }
 
 /**
+ * `complete` carries the first model call only. What the turn's run spent
+ * after it is a row of the stored message, so the session list is rebuilt
+ * once that message was read; adding the row up here would count it twice.
+ */
+async function reconcileStoredAnswer(turn: MemberTurn, backendMessageId: number): Promise<void> {
+  await turn.history.reconcileMessage(turn.messageId, backendMessageId)
+  if (turn.usage.active) {
+    turn.usage.seedFromHistory(turn.history.messages)
+  }
+}
+
+/**
  * Incognito persisted nothing: no title, no sidebar bump, no reconcile, no
  * memory poll. Otherwise the stored message is the source of truth (#1070)
  * and the worker's memory extraction is polled for.
@@ -223,7 +235,7 @@ function settleStoredTurn(data: StreamUpdatePayload, turn: MemberTurn): void {
     turn.outcome.restoreUnpersistedEdit()
   }
   if (data.messageId && !turn.incognito) {
-    void turn.history.reconcileMessage(turn.messageId, data.messageId)
+    void reconcileStoredAnswer(turn, data.messageId)
     turn.outcome.scheduleMemoryPoll(data.messageId)
   }
 }

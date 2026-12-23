@@ -17,7 +17,7 @@ final class SorterInputTest extends TestCase
         $data = (new SorterInput())->for($this->message([]));
 
         self::assertSame(
-            ['BDATETIME' => '20260607120000', 'BFILEPATH' => '', 'BTOPIC' => '', 'BLANG' => 'en', 'BTEXT' => 'Make a chart', 'BFILETEXT' => '', 'BFILE' => 0, 'BWEBSEARCH' => 0],
+            ['BDATETIME' => '20260607120000', 'BFILEPATH' => '', 'BTOPIC' => '', 'BLANG' => 'en', 'BTEXT' => 'Make a chart', 'BFILETEXT' => '', 'BFILE' => 0, 'BWEBSEARCH' => false],
             $data,
         );
     }

@@ -6,6 +6,7 @@ namespace App\Service\Chat\Loop;
 
 use App\Entity\User;
 use App\Service\Media\MediaJob;
+use App\Service\Media\MediaJobCanceller;
 use App\Service\Media\MediaJobConfig;
 use App\Service\Media\MediaJobService;
 use App\Service\RateLimitService;
@@ -28,6 +29,7 @@ final readonly class ChatRunMediaRoom
         private MediaJobService $jobs,
         private MediaJobConfig $config,
         private RateLimitService $limits,
+        private MediaJobCanceller $canceller,
     ) {
     }
 
@@ -49,12 +51,16 @@ final readonly class ChatRunMediaRoom
         return $this->jobs->findForUser($jobKey, $userId);
     }
 
-    /** Stops a job that has not ended. A job that already ended stays as it is. */
+    /**
+     * Stops a job that has not ended: a film's render at its provider too,
+     * so it is not rendered on and not charged. A job that already ended
+     * stays as it is.
+     */
     public function cancel(int $userId, string $jobKey): void
     {
         $job = $this->job($userId, $jobKey);
-        if (null !== $job && !$job->isTerminal()) {
-            $this->jobs->markCancelled($job);
+        if (null !== $job) {
+            $this->canceller->cancel($job);
         }
     }
 

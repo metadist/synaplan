@@ -136,7 +136,6 @@ export interface Message extends MessageEffort, MessageNotes {
   timestamp: Date
   isSuperseded?: boolean
   isStreaming?: boolean
-  truncated?: boolean
   provider?: string
   modelLabel?: string
   topic?: string // Topic from message classification (e.g., 'general', 'mediamaker')

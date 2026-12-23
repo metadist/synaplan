@@ -5,7 +5,6 @@ import {
   BookOpenIcon,
   BuildingOffice2Icon,
   ChatBubbleBottomCenterTextIcon,
-  CheckBadgeIcon,
   ClockIcon,
   Cog6ToothIcon,
   CpuChipIcon,
@@ -28,9 +27,11 @@ import { idsReportedAsDown, servicesNeedingAttention } from '../utils/serviceRea
 import { pluginLabel } from '../utils/pluginLabel'
 import { isApprovalsEnabled } from './useApprovalsFeature'
 import { isAgentsEnabled } from './useAgentsFeature'
+import { automationNavChildren } from './navAutomationChildren'
 import { capacityNavEntries } from './useCapacityNav'
 import { adminUserNavEntries } from './useAdminUserNav'
 import { meetingNotesNavEntries } from './useMeetingNotesNav'
+import { salesPartnerNavEntries } from './usePartnerNav'
 
 export interface NavChild {
   /** Stable identifier used for data-testid — never derived from the route path */
@@ -234,11 +235,8 @@ export function useNavItems() {
         requiresAuth: true,
         gateFeature: 'files',
       })
-    }
 
-    if (canSeeManage(signedIn.value)) {
       const assistants = t('nav.groupAssistants')
-      const automations = t('nav.groupAutomations')
       const apps = t('nav.groupApps')
 
       const grouped = (groupKey: string, group: string) => ({ groupKey, group })
@@ -262,30 +260,12 @@ export function useNavItems() {
           icon: BookOpenIcon,
           ...grouped('assistants', assistants),
         },
-        ...(isSavedTasksEnabled()
-          ? [
-              {
-                key: 'saved-tasks',
-                path: '/tasks',
-                label: t('nav.savedTasks'),
-                icon: ClockIcon,
-                ...grouped('automations', automations),
-              },
-            ]
-          : []),
-        ...(isApprovalsEnabled()
-          ? [
-              {
-                key: 'approvals',
-                path: '/approvals',
-                label: t('nav.approvals'),
-                icon: CheckBadgeIcon,
-                badge:
-                  approvalsStore.pendingCount > 0 ? String(approvalsStore.pendingCount) : undefined,
-                ...grouped('automations', automations),
-              },
-            ]
-          : []),
+        ...automationNavChildren({
+          t,
+          savedTasks: isSavedTasksEnabled(),
+          approvals: isApprovalsEnabled(),
+          pendingApprovals: approvalsStore.pendingCount,
+        }),
         {
           key: 'ai-models',
           path: '/ai/models',
@@ -358,6 +338,7 @@ export function useNavItems() {
           badge: badge(disabledFeaturesCount.value + servicesDownCount.value),
         },
         ...adminUserNavEntries({ people: t('nav.adminPeople'), usage: t('nav.adminUsage') }),
+        ...salesPartnerNavEntries(t('nav.adminSalesPartners')),
         ...(partnersListed.value
           ? [
               {

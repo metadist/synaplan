@@ -13,6 +13,7 @@ use App\Service\File\UnreadSourceGuard;
 use App\Service\Media\MediaJobRebinder;
 use App\Service\Message\ChatModelId;
 use App\Service\Realtime\SseWriter;
+use App\Service\Usage\ContinuedAnswerUsage;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -59,7 +60,8 @@ final readonly class StreamReplyPersister
         $generatedFile = null;
         $handedOver = $this->handedOver($turn, $state, $metadata);
         if ($state->continued) {
-            $state->continued->setText($state->continued->getText().$relay->responseText);
+            $this->joinContinuation($state, $relay->responseText);
+            ContinuedAnswerUsage::setAside($state->continued);
             $this->em->flush();
             $outgoing = $state->continued;
             $text = $relay->responseText;
@@ -76,14 +78,49 @@ final readonly class StreamReplyPersister
         $searchResults = $this->recordSearch($turn, $state, $outgoing, $result, $metadata);
         $ragSources = $this->meta->persistRagSources($outgoing, $metadata);
 
-        $incoming = $state->incoming();
-        if (!$state->continued) {
-            $incoming->setTopic($classification['topic']);
-            $incoming->setLanguage($classification['language']);
-        }
-        $incoming->setStatus('complete');
+        $state->closeRequest($classification);
 
         return new StreamReply($outgoing, $text, $generatedFile, $ragSources, $searchResults);
+    }
+
+    /**
+     * A "Continue response" that was stopped or failed keeps what it wrote
+     * until then, in the answer it continues. No reply of its own is stored:
+     * the client does not save a stopped continuation, and an error reply
+     * would end the offer to continue, so the answer stays one message.
+     */
+    public function keepUnfinishedContinuation(StreamTurnState $state, StreamChunkRelay $relay): void
+    {
+        if (null === $state->continued) {
+            return;
+        }
+
+        $this->joinContinuation($state, $relay->responseText);
+        $this->em->flush();
+    }
+
+    /**
+     * The model goes on from the last whole word of the answer, so the answer
+     * is shown to it without a last word that may be unfinished
+     * ({@see ContinuationSeam}).
+     */
+    public function beginContinuation(StreamTurnState $state): void
+    {
+        if (null !== $state->continued && null !== $state->seam) {
+            $state->continued->setText($state->seam->kept);
+        }
+    }
+
+    /** The rest joins what stayed. With no rest the answer gets its last word back. */
+    private function joinContinuation(StreamTurnState $state, string $rest): void
+    {
+        $continued = $state->continued;
+        if (null === $continued) {
+            return;
+        }
+
+        $kept = $state->seam->kept ?? $continued->getText();
+        $continued->setText($kept.('' === $rest ? ($state->seam->dropped ?? '') : $rest));
     }
 
     /**

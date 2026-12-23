@@ -344,7 +344,9 @@
     "working": "Working with your file…",
     "done": "Result files",
     "failed": "Could not finish",
-    "quota": "You have used this week's file-work limit. Try again later, or ask an administrator. Nothing new was saved.",
+    "quota": "You have reached your file-work limit. Ask an administrator for more. Nothing new was saved.",
+    "dailyTime": "You have used today's file-work time. Try again tomorrow, or ask an administrator. Nothing new was saved.",
+    "busy": "Too many file-work runs are going at once. Wait for one to finish, then try again. Nothing new was saved.",
     "rerun": "Re-run with changes",
     "rerunNotes": "Notes for the next attempt",
     "rerunHelp": "The AI will try again with your notes",
@@ -716,6 +718,7 @@
       "title": "Gateway settings",
       "subtitle": "These settings apply to every agent tool connected to this instance.",
       "disabledNotice": "The gateway is off right now. Settings are saved and take effect as soon as you turn it on.",
+      "pinned": "Locked by the environment variable {variable}. Change it in your deployment's environment, then restart the backend.",
       "sections": {
         "access": {
           "title": "Access",
@@ -941,7 +944,12 @@
     "useTemplateNeedsSetupItems": "Copy created and left off. Still needed: {items}.",
     "notionPage": "Notion page",
     "notionPageHint": "Paste the link of the page. Each run adds a new page under it.",
-    "notionTitle": "Page title (optional)"
+    "notionTitle": "Page title (optional)",
+    "notionBlocked": {
+      "off": "This step will not run: Notion is turned off for this account. An administrator can turn it on.",
+      "act_off": "This step will not run: acting through connected tools is turned off for this account. An administrator can turn it on.",
+      "not_connected": "This step will not run: there is no active Notion connection. Set it up under Apps → Notion."
+    }
   },
   "tours": {
     "common": {

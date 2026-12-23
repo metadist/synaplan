@@ -78,6 +78,8 @@ final readonly class DagExecutor
      */
     public function execute(TaskPlan $plan, NodeContext $context, ?callable $progressCallback = null): array
     {
+        $context->usePlan($plan);
+
         // A media node another step needs is still a background job. The web
         // request returns while that job runs; ResumeDependentMediaPlan continues
         // the plan on the worker when the file exists. Incognito turns set
@@ -223,9 +225,19 @@ final readonly class DagExecutor
     /**
      * Run a node synchronously in the current process (text/other; and the media
      * fallback in sequential mode). Sets the result and emits files + state.
+     * An incognito chat does not run a step the loop leaves out of its runs
+     * ({@see IncognitoPlanSteps}).
      */
     private function runNodeInline(TaskPlan $plan, NodeContext $context, TaskNode $node, ?callable $progressCallback): void
     {
+        $refused = IncognitoPlanSteps::refusal($node->capability, $context);
+        if (null !== $refused) {
+            $context->setResult($node->id, $refused);
+            $this->emitNodeOutcome($progressCallback, $node, $refused, $context);
+
+            return;
+        }
+
         $runner = $this->registry->get($node->capability);
         if (null === $runner) {
             $result = NodeResult::failed("no runner for capability '{$node->capability->value}'");
@@ -375,6 +387,7 @@ final readonly class DagExecutor
      */
     public function resume(TaskPlan $plan, NodeContext $context, string $nodeId, array $approvedArgs, ?callable $progressCallback = null): array
     {
+        $context->usePlan($plan);
         $node = null;
         foreach ($plan->nodes as $candidate) {
             if ($candidate->id === $nodeId) {

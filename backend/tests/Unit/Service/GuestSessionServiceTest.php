@@ -11,10 +11,13 @@ use App\Repository\UserRepository;
 use App\Service\Chat\GuestChatConfig;
 use App\Service\Chat\GuestSessionService;
 use App\Service\Http\ClientAddress;
+use App\Service\Http\LimitWindow;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 class GuestSessionServiceTest extends TestCase
 {
@@ -47,6 +50,8 @@ class GuestSessionServiceTest extends TestCase
         ?LoggerInterface $logger = null,
         ?int $maxSessionsPerIp = null,
         bool $guestChatEnabled = true,
+        ?int $maxMessagesPerIp = null,
+        ?LimitWindow $installationCeiling = null,
     ): GuestSessionService {
         $guestChatConfig = $this->createStub(GuestChatConfig::class);
         $guestChatConfig->method('isEnabled')->willReturn($guestChatEnabled);
@@ -59,9 +64,9 @@ class GuestSessionServiceTest extends TestCase
             $guestChatConfig,
         ];
 
-        if (null !== $maxSessionsPerIp) {
-            $args[] = $maxSessionsPerIp;
-        }
+        $args[] = $maxSessionsPerIp ?? GuestSessionService::MAX_SESSIONS_PER_IP;
+        $args[] = $maxMessagesPerIp ?? GuestSessionService::MAX_MESSAGES_PER_IP;
+        $args[] = $installationCeiling;
 
         return new GuestSessionService(...$args);
     }
@@ -587,6 +592,209 @@ class GuestSessionServiceTest extends TestCase
         $service->attachChat($session, 42);
 
         $this->assertSame(42, $session->getChatId());
+    }
+
+    public function testSpendMessageCountsInTheDatabaseAndTiesTheChat(): void
+    {
+        $session = $this->storedSession(9);
+
+        $sessionRepo = $this->createMock(GuestSessionRepository::class);
+        $sessionRepo->expects(self::once())->method('spendMessage')->with(9)->willReturn(true);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::once())->method('refresh')->with($session);
+        $em->expects(self::once())->method('flush');
+
+        self::assertTrue($this->createService($em, $sessionRepo)->spendMessage($session, 42));
+        self::assertSame(42, $session->getChatId());
+    }
+
+    public function testSpendMessageRefusesWhenNoMessageIsLeft(): void
+    {
+        $session = $this->storedSession(9);
+
+        $sessionRepo = $this->createMock(GuestSessionRepository::class);
+        $sessionRepo->expects(self::once())->method('spendMessage')->with(9)->willReturn(false);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::never())->method('refresh');
+        $em->expects(self::never())->method('flush');
+
+        self::assertFalse($this->createService($em, $sessionRepo)->spendMessage($session, 42));
+        self::assertNull($session->getChatId());
+    }
+
+    public function testAnIpv6GuestIsCountedByTheNetworkNotByTheFullAddress(): void
+    {
+        $counted = [];
+        $sessionRepo = $this->createStub(GuestSessionRepository::class);
+        $sessionRepo->method('countActiveSessionsByIp')->willReturnCallback(static function (string $ip) use (&$counted): int {
+            $counted[] = $ip;
+
+            return 0;
+        });
+        $sessionRepo->method('sumActiveMessageCountByIp')->willReturn(0);
+        $service = $this->createService(sessionRepo: $sessionRepo);
+
+        $first = $service->createSession('uuid-1', Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '2001:db8:12:34:aaaa:bbbb:cccc:1']));
+        $second = $service->createSession('uuid-2', Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '2001:db8:12:34::2']));
+        $other = $service->createSession('uuid-3', Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '2001:db8:12:35::2']));
+
+        $this->assertSame('20010db800120034/64', $first->getIpAddress());
+        $this->assertSame($first->getIpAddress(), $second->getIpAddress(), 'One subscriber holds a whole /64: a new address in it is no new guest');
+        $this->assertNotSame($first->getIpAddress(), $other->getIpAddress());
+        $this->assertSame([$first->getIpAddress(), $first->getIpAddress(), $other->getIpAddress()], $counted, 'The sessions and the budget are counted under the same key that is stored');
+        $this->assertLessThanOrEqual(45, strlen((string) $first->getIpAddress()), 'Fits the column');
+    }
+
+    public function testTheBudgetPerConnectionFollowsItsSetting(): void
+    {
+        $sessionRepo = $this->createStub(GuestSessionRepository::class);
+        $sessionRepo->method('countActiveSessionsByIp')->willReturn(1);
+        $sessionRepo->method('sumActiveMessageCountByIp')->willReturn(7);
+        $request = Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '203.0.113.42']);
+
+        $shipped = $this->createService(sessionRepo: $sessionRepo)->createSession('uuid-1', $request);
+        $raised = $this->createService(sessionRepo: $sessionRepo, maxMessagesPerIp: 10)->createSession('uuid-2', $request);
+
+        $this->assertSame(0, $shipped->getMaxMessages(), 'Seven messages from this connection already: the shipped budget of five is used up');
+        $this->assertSame(3, $raised->getMaxMessages(), 'A budget of ten leaves three');
+        $this->assertSame(3, $this->createService(sessionRepo: $sessionRepo, maxMessagesPerIp: 10)->getRemainingMessages($raised));
+    }
+
+    public function testABudgetOfZeroPerConnectionLeavesEachSessionItsOwn(): void
+    {
+        $sessionRepo = $this->createStub(GuestSessionRepository::class);
+        $sessionRepo->method('countActiveSessionsByIp')->willReturn(1);
+        $sessionRepo->method('sumActiveMessageCountByIp')->willReturn(40);
+        $service = $this->createService(sessionRepo: $sessionRepo, maxMessagesPerIp: 0);
+
+        $session = $service->createSession('uuid-1', Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '203.0.113.42']));
+
+        $this->assertSame(GuestSessionService::DEFAULT_MAX_MESSAGES, $session->getMaxMessages());
+        $this->assertSame(GuestSessionService::DEFAULT_MAX_MESSAGES, $service->getRemainingMessages($session));
+    }
+
+    public function testEverySpentMessageCountsForTheWholeInstallation(): void
+    {
+        $ceiling = self::ceiling(2);
+        $sessionRepo = $this->createStub(GuestSessionRepository::class);
+        $sessionRepo->method('spendMessage')->willReturn(true);
+        $service = $this->createService(sessionRepo: $sessionRepo, installationCeiling: $ceiling);
+
+        self::assertTrue($service->spendMessage($this->storedSession(1)));
+        self::assertFalse($ceiling->isFull('all'));
+        self::assertTrue($service->spendMessage($this->storedSession(2)), 'Another guest, another connection: the same window');
+        self::assertTrue($ceiling->isFull('all'));
+    }
+
+    public function testWhileTheInstallationIsFullNoGuestHasAMessageLeft(): void
+    {
+        $ceiling = self::ceiling(1);
+        $ceiling->take('all');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('warning');
+        $service = $this->createService(logger: $logger, installationCeiling: $ceiling);
+        $fresh = $this->storedSession(3);
+
+        self::assertSame(0, $service->getRemainingMessages($fresh), 'A guest who has not written yet sees the end of the trial');
+        self::assertTrue($service->isLimitReached($fresh), 'Reading the state writes nothing to the log');
+    }
+
+    public function testATurnRefusedForTheInstallationIsInTheLogWithTheSettingsName(): void
+    {
+        $ceiling = self::ceiling(1);
+        $ceiling->take('all');
+        $sessionRepo = $this->createMock(GuestSessionRepository::class);
+        $sessionRepo->expects(self::never())->method('spendMessage');
+        $sessionRepo->expects(self::never())->method('returnMessage');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::exactly(2))->method('warning')->with(self::stringContains('installation-wide limit'), ['setting' => 'GUEST_MESSAGE_GLOBAL_LIMIT']);
+        $service = $this->createService(sessionRepo: $sessionRepo, logger: $logger, installationCeiling: $ceiling);
+        $fresh = $this->storedSession(3);
+
+        self::assertFalse($service->checkLimit($fresh), 'Where the stream and "Keep going" admit a turn');
+        self::assertFalse($service->spendMessage($fresh), 'Nothing is spent from the session while the installation is full');
+        self::assertSame(0, $fresh->getMessageCount());
+    }
+
+    public function testATurnThatLosesTheLastPlaceGetsItsMessageBack(): void
+    {
+        // Another turn takes the last place between the look and the count.
+        $ceiling = $this->createStub(LimitWindow::class);
+        $ceiling->method('isFull')->willReturn(false);
+        $ceiling->method('take')->willReturn(1800);
+        $sessionRepo = $this->createMock(GuestSessionRepository::class);
+        $sessionRepo->expects(self::once())->method('spendMessage')->with(3)->willReturn(true);
+        $sessionRepo->expects(self::once())->method('returnMessage')->with(3);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(self::stringContains('installation-wide limit'), ['setting' => 'GUEST_MESSAGE_GLOBAL_LIMIT']);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::never())->method('refresh');
+        $service = $this->createService(em: $em, sessionRepo: $sessionRepo, logger: $logger, installationCeiling: $ceiling);
+
+        self::assertFalse($service->spendMessage($this->storedSession(3)), 'The window decides: the turn does not start');
+    }
+
+    public function testASessionWithNothingLeftTakesNoPlaceOfTheInstallation(): void
+    {
+        $ceiling = self::ceiling(1);
+        $sessionRepo = $this->createMock(GuestSessionRepository::class);
+        $sessionRepo->method('spendMessage')->willReturn(false);
+        $sessionRepo->expects(self::never())->method('returnMessage');
+        $service = $this->createService(sessionRepo: $sessionRepo, installationCeiling: $ceiling);
+
+        for ($i = 0; $i < 5; ++$i) {
+            self::assertFalse($service->spendMessage($this->storedSession(3)));
+        }
+
+        self::assertFalse($ceiling->isFull('all'), 'Asking with an empty session fills nothing');
+    }
+
+    public function testTheLastPlaceGoesToOneTurnOnly(): void
+    {
+        $ceiling = self::ceiling(1);
+        $sessionRepo = $this->createStub(GuestSessionRepository::class);
+        $sessionRepo->method('spendMessage')->willReturn(true);
+        $service = $this->createService(sessionRepo: $sessionRepo, installationCeiling: $ceiling);
+
+        self::assertTrue($service->spendMessage($this->storedSession(1)));
+        self::assertFalse($service->spendMessage($this->storedSession(2)));
+    }
+
+    public function testTheOlderCountingPathCountsForTheInstallationToo(): void
+    {
+        $ceiling = self::ceiling(1);
+        $service = $this->createService(installationCeiling: $ceiling);
+
+        $service->incrementCount(new GuestSession());
+
+        self::assertTrue($ceiling->isFull('all'));
+    }
+
+    public function testWithoutACeilingNothingChanges(): void
+    {
+        $sessionRepo = $this->createStub(GuestSessionRepository::class);
+        $sessionRepo->method('spendMessage')->willReturn(true);
+        $service = $this->createService(sessionRepo: $sessionRepo, installationCeiling: self::ceiling(0));
+
+        for ($i = 1; $i <= 30; ++$i) {
+            self::assertTrue($service->spendMessage($this->storedSession($i)));
+        }
+        self::assertSame(GuestSessionService::DEFAULT_MAX_MESSAGES, $service->getRemainingMessages(new GuestSession()));
+    }
+
+    private static function ceiling(int $size): LimitWindow
+    {
+        $limiter = new RateLimiterFactory(['id' => 'guest_message_global', 'policy' => 'sliding_window', 'limit' => max(1, $size), 'interval' => '1 hour'], new InMemoryStorage());
+
+        return new LimitWindow($limiter, $size);
+    }
+
+    private function storedSession(int $id): GuestSession
+    {
+        $session = new GuestSession();
+        (new \ReflectionProperty($session, 'id'))->setValue($session, $id);
+
+        return $session;
     }
 
     public function testCustomMaxSessionsPerIpIsRespected(): void

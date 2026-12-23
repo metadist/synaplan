@@ -37,6 +37,12 @@ final readonly class FileAnalysisRunner implements TaskRunner
 {
     private const MAX_LEGACY_FILES = 20;
 
+    /**
+     * Result metadata: this step read the files the person uploaded with the
+     * turn, and its answer is what they asked to get from them.
+     */
+    public const META_READ_UPLOADS = 'read_turn_uploads';
+
     public function __construct(
         private FileAnalysisHandler $handler,
         private LoggerInterface $logger,
@@ -121,6 +127,11 @@ final readonly class FileAnalysisRunner implements TaskRunner
         $content = is_string($result['content'] ?? null) ? $result['content'] : '';
         if ('' === trim($content)) {
             return NodeResult::failed('file_analysis produced no answer'.(isset($metadata['error']) && is_string($metadata['error']) ? ': '.$metadata['error'] : ''));
+        }
+
+        $uploads = $context->message;
+        if (!$uploads->getFiles()->isEmpty() || $uploads->getFile() > 0) {
+            $metadata[self::META_READ_UPLOADS] = true;
         }
 
         return NodeResult::ok($content, [], $metadata);

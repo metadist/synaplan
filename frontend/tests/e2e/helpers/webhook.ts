@@ -164,8 +164,12 @@ interface SubscriptionUpdatedOptions {
   userId: string
   priceId?: string
   status?: string
-  cancelAtPeriodEnd?: boolean
-  /** Unix seconds; only meaningful when cancelAtPeriodEnd is true */
+  /**
+   * Unix seconds at which Stripe will end the subscription: "Cancel plan" in
+   * the customer portal. The event has the shape of a subscription in
+   * flexible billing mode, which Stripe creates by default since API version
+   * 2025-09-30: `cancel_at` is set and `cancel_at_period_end` stays false.
+   */
   cancelAt?: number
   eventId?: string
 }
@@ -175,9 +179,6 @@ export async function sendSubscriptionUpdatedWebhook(
   opts: SubscriptionUpdatedOptions
 ): Promise<WebhookResult> {
   const now = Math.floor(Date.now() / 1000)
-  const cancelAtPeriodEnd = opts.cancelAtPeriodEnd ?? false
-  const cancelAt = cancelAtPeriodEnd ? (opts.cancelAt ?? now + 30 * 24 * 3600) : null
-
   return sendStripeWebhook({
     request,
     eventType: 'customer.subscription.updated',
@@ -199,8 +200,8 @@ export async function sendSubscriptionUpdatedWebhook(
           },
         ],
       },
-      cancel_at_period_end: cancelAtPeriodEnd,
-      cancel_at: cancelAt,
+      cancel_at_period_end: false,
+      cancel_at: opts.cancelAt ?? null,
       metadata: { user_id: opts.userId },
     },
   })

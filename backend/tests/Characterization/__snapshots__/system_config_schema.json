@@ -1039,6 +1039,17 @@
                 "tab": "features",
                 "type": "boolean"
             },
+            "FEATURE_IAM_PARTNERS_ENABLED": {
+                "dbGroup": "IAM",
+                "dbKey": "PARTNERS_ENABLED",
+                "default": "false",
+                "description": "Sales partners: show Sales partners under Admin, let a distributor see the numbers of its partners, and let a partner's managers see the partner's own customers. Off: none of these pages or their routes exist. Accounts that sign in through a partner are linked to it either way.",
+                "section": "people",
+                "sensitive": false,
+                "source": "database",
+                "tab": "features",
+                "type": "boolean"
+            },
             "FEATURE_IAM_SHARING_ENABLED": {
                 "dbGroup": "IAM",
                 "dbKey": "SHARING_ENABLED",
@@ -1347,6 +1358,17 @@
                 "source": "database",
                 "tab": "sharing",
                 "type": "select"
+            },
+            "IAM_PARTNERS_ACTIVE_DAYS": {
+                "dbGroup": "IAM",
+                "dbKey": "PARTNERS_ACTIVE_DAYS",
+                "default": "30",
+                "description": "Sales partners: for how many days after its last activity a customer counts as active in a partner's numbers. 1 to 365. Default 30.",
+                "section": "audit",
+                "sensitive": false,
+                "source": "database",
+                "tab": "sharing",
+                "type": "number"
             },
             "IOS_APP_URL": {
                 "dbGroup": "MOBILE",
@@ -2704,7 +2726,8 @@
                             "FEATURE_IAM_SHARING_ENABLED",
                             "FEATURE_IAM_USER_SEARCH_ENABLED",
                             "FEATURE_IAM_GROUP_POLICIES_ENABLED",
-                            "FEATURE_IAM_DIRECTORY_SYNC_ENABLED"
+                            "FEATURE_IAM_DIRECTORY_SYNC_ENABLED",
+                            "FEATURE_IAM_PARTNERS_ENABLED"
                         ],
                         "id": "people",
                         "label": "Users & sharing"
@@ -2796,7 +2819,8 @@
                     {
                         "fields": [
                             "IAM_ADMIN_IMPERSONATION",
-                            "IAM_AUDIT_RETENTION_DAYS"
+                            "IAM_AUDIT_RETENTION_DAYS",
+                            "IAM_PARTNERS_ACTIVE_DAYS"
                         ],
                         "id": "audit",
                         "label": "Users & audit"
@@ -3496,6 +3520,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_IAM_PARTNERS_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
             "FEATURE_IAM_SHARING_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -3667,6 +3697,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "disabled"
+            },
+            "IAM_PARTNERS_ACTIVE_DAYS": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "30"
             },
             "IOS_APP_URL": {
                 "isMasked": false,
@@ -4772,6 +4808,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_IAM_PARTNERS_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
             "FEATURE_IAM_SHARING_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -5033,6 +5075,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "any_owner"
+            },
+            "IAM_PARTNERS_ACTIVE_DAYS": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "30"
             },
             "IOS_APP_URL": {
                 "isMasked": false,
@@ -6608,6 +6656,17 @@
                 "tab": "features",
                 "type": "boolean"
             },
+            "FEATURE_IAM_PARTNERS_ENABLED": {
+                "dbGroup": "IAM",
+                "dbKey": "PARTNERS_ENABLED",
+                "default": "false",
+                "description": "Sales partners: show Sales partners under Admin, let a distributor see the numbers of its partners, and let a partner's managers see the partner's own customers. Off: none of these pages or their routes exist. Accounts that sign in through a partner are linked to it either way.",
+                "section": "people",
+                "sensitive": false,
+                "source": "database",
+                "tab": "features",
+                "type": "boolean"
+            },
             "FEATURE_IAM_SHARING_ENABLED": {
                 "dbGroup": "IAM",
                 "dbKey": "SHARING_ENABLED",
@@ -7070,6 +7129,17 @@
                 "source": "database",
                 "tab": "sharing",
                 "type": "select"
+            },
+            "IAM_PARTNERS_ACTIVE_DAYS": {
+                "dbGroup": "IAM",
+                "dbKey": "PARTNERS_ACTIVE_DAYS",
+                "default": "30",
+                "description": "Sales partners: for how many days after its last activity a customer counts as active in a partner's numbers. 1 to 365. Default 30.",
+                "section": "audit",
+                "sensitive": false,
+                "source": "database",
+                "tab": "sharing",
+                "type": "number"
             },
             "IOS_APP_URL": {
                 "dbGroup": "MOBILE",
@@ -8427,7 +8497,8 @@
                             "FEATURE_IAM_SHARING_ENABLED",
                             "FEATURE_IAM_USER_SEARCH_ENABLED",
                             "FEATURE_IAM_GROUP_POLICIES_ENABLED",
-                            "FEATURE_IAM_DIRECTORY_SYNC_ENABLED"
+                            "FEATURE_IAM_DIRECTORY_SYNC_ENABLED",
+                            "FEATURE_IAM_PARTNERS_ENABLED"
                         ],
                         "id": "people",
                         "label": "Users & sharing"
@@ -8539,7 +8610,8 @@
                     {
                         "fields": [
                             "IAM_ADMIN_IMPERSONATION",
-                            "IAM_AUDIT_RETENTION_DAYS"
+                            "IAM_AUDIT_RETENTION_DAYS",
+                            "IAM_PARTNERS_ACTIVE_DAYS"
                         ],
                         "id": "audit",
                         "label": "Users & audit"
@@ -9239,6 +9311,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_IAM_PARTNERS_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
             "FEATURE_IAM_SHARING_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -9494,6 +9572,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "disabled"
+            },
+            "IAM_PARTNERS_ACTIVE_DAYS": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "30"
             },
             "IOS_APP_URL": {
                 "isMasked": false,
@@ -10593,6 +10677,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_IAM_PARTNERS_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
             "FEATURE_IAM_SHARING_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -10764,6 +10854,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "disabled"
+            },
+            "IAM_PARTNERS_ACTIVE_DAYS": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "30"
             },
             "IOS_APP_URL": {
                 "isMasked": false,
@@ -11881,6 +11977,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_IAM_PARTNERS_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
             "FEATURE_IAM_SHARING_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -12052,6 +12154,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "any_owner"
+            },
+            "IAM_PARTNERS_ACTIVE_DAYS": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "30"
             },
             "IOS_APP_URL": {
                 "isMasked": false,
@@ -13151,6 +13259,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_IAM_PARTNERS_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
             "FEATURE_IAM_SHARING_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -13406,6 +13520,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "disabled"
+            },
+            "IAM_PARTNERS_ACTIVE_DAYS": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "30"
             },
             "IOS_APP_URL": {
                 "isMasked": false,
@@ -14505,6 +14625,12 @@
                 "locked": false,
                 "value": "true"
             },
+            "FEATURE_IAM_PARTNERS_ENABLED": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "false"
+            },
             "FEATURE_IAM_SHARING_ENABLED": {
                 "isMasked": false,
                 "isSet": false,
@@ -14760,6 +14886,12 @@
                 "isSet": false,
                 "locked": false,
                 "value": "disabled"
+            },
+            "IAM_PARTNERS_ACTIVE_DAYS": {
+                "isMasked": false,
+                "isSet": false,
+                "locked": false,
+                "value": "30"
             },
             "IOS_APP_URL": {
                 "isMasked": false,

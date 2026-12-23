@@ -5,6 +5,16 @@ The facts it builds on are [`01_findings.md`](./01_findings.md). Class
 names, variables and SQL here are drafts; each step card in
 [`03_steps.md`](./03_steps.md) settles its own.
 
+How a cloud file is read and read again, the temporary copies of linked
+files and what people see are in
+[`04_cloud_file_reads.md`](./04_cloud_file_reads.md) (added 2026-12-22).
+Where this file and that one meet, that one has the detail.
+
+How a person connects their own storage, browses it and adds files is
+in [`05_connect_and_browse.md`](./05_connect_and_browse.md) (added
+2026-12-22). There a person's storage is what this file calls a source,
+never a store.
+
 ## 1. Words
 
 | Word | Meaning |
@@ -15,7 +25,12 @@ names, variables and SQL here are drafts; each step card in
 | Source | A place where a person's file lives that Synaplan did not write and never moves or deletes: a linked Nextcloud, OpenCloud or ownCloud.online, a WebDAV folder connection, the mail a mail attachment came from; later Dropbox and row 40's OneDrive, SharePoint and Google Drive |
 | Placement | Where the bytes of one object are now: a store slug, or `source` |
 | Stored file | A file whose bytes are in a store. Every file today |
-| Linked file | A file whose bytes are only at its source. Synaplan keeps its text, vectors, thumbnail and the reference |
+| Linked file | A file whose bytes are only at its source. Synaplan keeps its text, vectors, thumbnail and the reference, and holds the bytes only as a temporary copy while they are needed |
+| Cloud file | A file that came from a source and remembers it, stored or linked |
+| Read | Fetch one version of a cloud file, extract its text, make its vectors, switch (`04` §5) |
+| Switch | The one step that replaces a file's text and vectors (`04` §6) |
+| Temporary copy | The bytes of one version of a linked file in the default store, deleted after their keep time (`04` §7) |
+| Node cache | A node's own cache of objects it read from a remote store (§8). Speed only |
 | Move | Changing the placement of objects from one store to another without changing a key or an id |
 
 ## 2. Principles
@@ -40,6 +55,13 @@ names, variables and SQL here are drafts; each step card in
    environment, and secrets come only from there.
 8. **Say what did not happen** (U8). Every failure names the place that
    failed and what was kept.
+9. **Old stays until new is ready.** A file's text and vectors change in
+   one step, after its new version is read completely.
+10. **The ledger is the truth.** What is being read, what is held as a
+    temporary copy and which source is away are rows in the database. A
+    queue message only wakes a worker.
+11. **A temporary copy has an end**, and it is never the address of
+    anything.
 
 ## 3. Layers
 
@@ -66,7 +88,8 @@ names, variables and SQL here are drafts; each step card in
                                  └── later: Dropbox, row 40's sources
                                           │
                                           ▼
-                                 read-through cache (var/storage-cache, per node)
+                                 temporary copy (default store, linked-copies/…,
+                                 a row in BSTORAGE_COPIES, kept 24 h after its last use)
 ```
 
 The code lives in `App\Service\Storage\` (Application layer). Value
@@ -139,16 +162,57 @@ interface SourceReader
 {
     public function supports(File $file): bool;
 
-    /** The bytes into the read-through cache, or a pending read with its sentence. */
-    public function read(File $file, int $maxBytes): SourceRead;
+    /** Whether this source can be read again by id: the condition for a link. */
+    public function canFetch(File $file): bool;
 
-    /** The source's version (etag, revision) for staleness. */
+    /**
+     * The wanted version into a landing. Answers at once when the source
+     * streams, or as "asked" when a cloud app will push the bytes.
+     */
+    public function fetch(File $file, ?string $knownVersion, int $maxBytes): SourceFetch;
+
+    /** The source's version now, or null when it cannot be asked directly. */
     public function version(File $file): ?string;
+}
+```
+
+```php
+interface VectorStorageInterface
+{
+    // … today's methods …
+
+    /**
+     * A search finds the file with the chunks of the version before, of
+     * the new version, or for a moment of both. Never without chunks.
+     *
+     * @param iterable<VectorChunk> $chunks
+     */
+    public function replaceFile(int $userId, int $fileId, iterable $chunks): int;
+}
+```
+
+```php
+final readonly class CloudFileReads
+{
+    /** One row per file: a second request raises the priority and names the newer version. */
+    public function request(File $file, ReadTrigger $trigger, ?string $wantedVersion = null): void;
+
+    /** Bytes that came with a request become the landing of that version. */
+    public function land(File $file, string $version, $body): void;
+
+    /** The worker's turn: the best due row, through fetch, read, embed and switch. */
+    public function work(): bool;
 }
 ```
 
 `ObjectStore` has the same verbs for objects without a file row, keyed
 by `BSTORAGE_OBJECTS.BKEY`. `LocalCopy` has `path()` and `release()`.
+
+For a linked file, `FileStore::open()`, `contents()`, `materialize()`
+and `respond()` use the temporary copy of the current version when it is
+ready, and otherwise ask `CloudFileReads` for a fetch with the priority
+"a person waits" (`04` §9). A caller that cannot wait gets a typed
+"not here yet" with the sentence.
 
 ## 5. Data model
 
@@ -220,8 +284,11 @@ CREATE TABLE IF NOT EXISTS BSTORAGE_MOVE_ITEMS (
 ```
 
 - `BSTORE` defaults to `local`, so every existing row is right without a
-  backfill. `source` is a reserved value: the bytes are only at the
-  source (§10).
+  backfill. Two values are reserved: `source`, the bytes are only at the
+  source (§10), and `none`, the file is kept as text only (§0 #37).
+- The tables of the cloud file reads, `BSTORAGE_READS`,
+  `BSTORAGE_COPIES` and `BSTORAGE_SOURCES`, are drafted in `04` §14
+  (§0 #34).
 - `BSHA256` is filled on every new write, by `app:storage:audit
   --checksums` and by a move.
 - `idx_file_path` serves the key lookup of the path routes (F11).
@@ -237,6 +304,13 @@ CREATE TABLE IF NOT EXISTS BSTORAGE_MOVE_ITEMS (
 - Thumbnails and export caches go to their file's store.
 - Temporary bytes (materialized copies, uploads in flight, compute
   scratch) never go to a store: `var/storage-tmp`.
+- The temporary copy of a linked file is the one exception with a rule
+  of its own: it goes to the default store under `linked-copies/`, so
+  web and worker processes on different nodes see the same copy, and it
+  is deleted after its keep time (`04` §7).
+- The landing of a new version of a stored cloud file goes to the
+  default store under a new key of today's scheme, and becomes the
+  file's stored object at the switch.
 - Rules by group (data residency), by kind and by age are later
   ([`00_master_plan.md`](./00_master_plan.md) §9).
 
@@ -256,10 +330,13 @@ CREATE TABLE IF NOT EXISTS BSTORAGE_MOVE_ITEMS (
 - **`rewrite()`** writes new bytes under the same key in the same store,
   under the file lock, and updates size and checksum. Document revisions,
   WOPI saves and C2PA marks use it.
-- **Overwrite in place (CORE-4)** keeps its shape: new bytes under a new
-  key in the default store, the old object deleted after the row update,
-  the same id, new vectors from the new text. It is the only path that
-  writes vectors, because the content changed.
+- **Overwrite in place (CORE-4)** keeps its shape and changes its
+  order: new bytes under a new key in the default store, the new text
+  and vectors made from them, then the switch (`04` §6), and only after
+  the row update the old object deleted. The same id. It is the only
+  path that writes vectors, because the content changed. When the new
+  version cannot be read, the new bytes are deleted and the file stays
+  as it was (§0 #26).
 - **HEIC to JPEG** stays in memory before `put()`.
 - **Providers** return bytes or a temporary file; the media pipeline calls
   `put()` (SL5).
@@ -276,10 +353,18 @@ CREATE TABLE IF NOT EXISTS BSTORAGE_MOVE_ITEMS (
     `var/storage-tmp/{random}.{extension}` (the extension is kept, because
     some tools pick a decoder by it), deleted on `release()` and swept
     after an hour by the scheduler.
-- A read-through cache serves objects read more than once in a turn
-  (vision, extraction, file work): `var/storage-cache`, keyed by store,
-  key and checksum or source version, at most `STORAGE_CACHE_MAX_MB` per
-  node, least recently used out first. A local store does not use it.
+- A node cache serves objects of a remote store that are read more than
+  once in a turn (vision, extraction, file work): `var/storage-cache`,
+  keyed by store, key and checksum, at most `STORAGE_CACHE_MAX_MB` per
+  node, least recently used out first, nothing older than the keep time
+  of a temporary copy. A local store does not use it.
+- The node cache is not where a linked file's bytes are held. Those are
+  a temporary copy in the default store with a row of its own (`04` §7);
+  a node may cache that object like any other, and drops it when the
+  copy is deleted.
+- A linked file is opened from its temporary copy, or fetched once for
+  everyone who asks (`04` §9). The text preview and every list need no
+  bytes.
 - `respond()`:
   - local: `BinaryFileResponse` exactly as today: Range, `setAutoEtag()`,
     the cache headers, `nosniff`, `Referrer-Policy`. The NFS checks move
@@ -355,36 +440,50 @@ the copy, restart, run the audit) needs no code and is documented in SL17.
 
 ## 10. Linked files
 
+The process that reads a linked file, its temporary copy and what people
+see are in [`04_cloud_file_reads.md`](./04_cloud_file_reads.md). This
+section keeps what belongs to the storage layer.
+
 **What Synaplan keeps:** the row, `BFILETEXT`, the vectors, the thumbnail
 (in the default store), the source locator (`BSOURCE`,
 `BSOURCEINSTANCE`, `BSOURCEID`, `BSOURCEETAG`), `BSTORE = 'source'`, and
 `BFILEPATH` as the key the bytes would have. A path route for that key
-therefore reads from the source.
+is therefore answered from the temporary copy or from the source. The
+bytes themselves are held only as a temporary copy (`04` §4, §7).
+
+**Which files are linked:** `04` §10. A file is linked only when its
+source can be read again by id (`SourceReader::canFetch()`).
 
 **Readers by source:**
 
 | `BSOURCE` | Reader | Notes |
 | --- | --- | --- |
-| `nextcloud`, `opencloud`, `owncloud` with a platform instance | a pickup by remote id, as the file's owner | Needs an id selector in row 9's pickup: additive to contract v1, decided in row 9 (§0 #18). Inline up to 25 s; longer waits work like `folder_fetch`. The bytes land in the read-through cache, not in a new file row |
-| a file read from a WebDAV folder connection | GET with the connection's credential | Today such a file is a hidden working copy whose `BSOURCE` is the connection's channel or `api` and whose `BSOURCEID` is the remote path (`FolderFetchRunner::storeWorkingCopy()`). The connection id must be recorded too: `BSOURCEINSTANCE` as `connection:{id}`, or a new source value `webdav` (settled in SL16) |
+| `nextcloud`, `opencloud`, `owncloud` with a platform instance | a pickup by file ids, as the file's owner | Needs an id selector in row 9's pickup: additive to contract v1, decided in row 9 (§0 #18, `04` §16). Up to 50 files per pickup. The app pushes the bytes, so the fetch answers "asked" and the read goes on when they land. The bytes land as a temporary copy, not in a new file row. In listing mode the same pickup compares versions without moving bytes |
+| a file read from a WebDAV folder connection | GET with the connection's credential, streamed, with `If-None-Match` | Today such a file is a hidden working copy whose `BSOURCE` is the connection's channel or `api` and whose `BSOURCEID` is the remote path (`FolderFetchRunner::storeWorkingCopy()`). The connection id must be recorded too: `BSOURCEINSTANCE` as `connection:{id}`, or a new source value `webdav` (settled in SL16.7). `WebDavClient` gains the etag and the file id in a listing, a conditional and a streamed GET (F24, SL16.5) |
 | `mail_attachment` | read again from the mail file named by `BSOURCEID` | |
 | every other source | none | Such files are always stored. Dropbox (today a destination only) and row 40's sources get a reader when they get a way in |
 
-- **Version.** Before a cached copy is used, the reader compares the
-  source's version with the cache entry. A newer version is fetched, the
-  file is marked stale (CORE-4), and a Keep-synced file is read again, as
-  today.
+- **Version.** A temporary copy is served when the source confirmed its
+  version within the last 5 minutes, or cannot be asked directly. A
+  source that can be asked gets one cheap question first; a newer
+  version is fetched and starts a read (`04` §8.2).
 - **Permissions.** The read runs as the file's owner, through the owner's
   identity or connection and within the cloud's read scope (row 9 #30).
   A person a folder is shared with reads through the owner, as they read
   the owner's copy today; the read is logged with both ids.
 - **Failure.** Source unreachable or access gone: one sentence naming the
-  source, "Its text is still searchable", nothing written.
+  source and what is still true, nothing written (`04` §11.3). A read
+  waits and tries again; a source that stays away is paused (`04` §5.5).
 - **Deleting** a linked file in Synaplan never deletes it at the source.
 - **Quota:** §0 #19.
-- **Switching** between "keep a copy" and "link only" per file is SL19:
+- **Changing** between "keep a copy" and "link only" per file is SL19:
   one fetch and `put()` under the file's key, or a delete of the stored
-  bytes after the source's version is checked.
+  bytes after the source's version is checked. For a whole instance it
+  is the command of §0 #38.
+- **Text only.** A file whose bytes were dropped on request and whose
+  source cannot be read again has `BSTORE = 'none'`. It has no bytes
+  anywhere, and every request for them answers with one sentence
+  (§0 #37).
 
 ## 11. Capabilities instead of per-cloud decisions
 
@@ -395,7 +494,8 @@ capability, never for a product name.
 | --- | --- | --- | --- | --- | --- |
 | write | yes | yes | yes | no | no |
 | read | yes | yes | yes | yes, through a pickup | yes |
-| range | yes | yes | most servers | no, cache | most servers |
+| read again by id | — | — | — | when the app reports pickups by id | yes |
+| range | yes | yes | most servers | from the temporary copy | most servers |
 | version | mtime | ETag | ETag | etag from the app | ETag |
 | server checksum | no | SHA-256 on most endpoints | some (Nextcloud) | no | no |
 | list | yes | yes | yes | through a pickup | yes |
@@ -409,10 +509,10 @@ a revision as version, its own content hash and temporary links.
 | Feature | Needs |
 | --- | --- |
 | Show and download | read |
-| Seek in audio and video | range, or the read-through cache |
+| Seek in audio and video | range, or the temporary copy |
 | New files go here | write |
 | Move files here or away | write and delete on the target, read on the origin |
-| Link instead of copy | a source reader with read and version |
+| Link instead of copy | a source reader with "read again by id" and version |
 | Follow changes (stale, Keep synced) | version |
 | Check integrity | stat, and a checksum where there is one |
 | Fast media | signed URL |
@@ -442,8 +542,15 @@ in which each variable wins.
 | `CONFIG_STORAGE_READ_ONLY` | empty | Slugs that take no new bytes (`STORAGE.READ_ONLY`) |
 | `CONFIG_STORAGE_MOVE_GRACE_DAYS` | `7` | §0 #11 |
 | `CONFIG_STORAGE_MOVE_CONCURRENCY` | `4` | Items copied at once per move |
-| `STORAGE_CACHE_MAX_MB` | `2048` | The read-through cache per node |
+| `STORAGE_CACHE_MAX_MB` | `2048` | The node cache of a remote store, per node |
 | `STORAGE_TMP_DIR` | `%kernel.project_dir%/var/storage-tmp` | Materialized copies |
+| `CONFIG_STORAGE_CLOUD_FILES` | `copy` | New cloud files are copied or linked (§0 #25) |
+| `FEATURE_STORAGE_WORKER_READS` | off, then on | Cloud files are read by the worker (§0 #27) |
+| `CONFIG_STORAGE_COPY_KEEP_HOURS`, `_COPY_MAX_GB` | `24`, `10` | Keep time and room of temporary copies (§0 #28, #29) |
+| `CONFIG_STORAGE_READ_SETTLE_SECONDS`, `_READ_PER_SOURCE` | `60`, `2` | The settle time of a change and the fetches at once per source (§0 #31) |
+| `CONFIG_STORAGE_FRESH_SECONDS`, `_OPEN_WAIT_SECONDS` | `300`, `15` | How long a confirmed version counts as current; how long a direct request waits for a fetch |
+| `CONFIG_STORAGE_FULL_CHECK_HOURS`, `_POLL_MINUTES` | `24`, `60` | Comparison of a cloud app and of a source without events |
+| `CONFIG_STORAGE_SOURCE_AWAY_DAYS` | `30` | When people are told that a source stays away (§0 #32) |
 
 - `STORAGE` joins `ConfigEnvOverride::OVERRIDABLE_GROUPS`; the admin page
   shows a pinned field as locked and names the variable.
@@ -457,10 +564,15 @@ in which each variable wins.
 
 - `FileStore::delete()` removes the bytes, the thumbnail and the export
   caches from the file's store. For a linked file it removes the
-  thumbnail and cache entries only.
+  thumbnail and every temporary copy, and ends a running read. It never
+  touches the source.
 - Erasure (`FileEraser`) deletes per row and per object in the store each
   one names, then lists the account's prefix in every store and deletes
   what is left. That replaces the `glob()` walk and also catches orphans.
+  It lists the account's shard under `linked-copies/` too and removes
+  the account's rows in the three read tables.
+- A "deleted" event from a source removes the vectors and the temporary
+  copy at once under the file's lock (`04` §8.4).
 - The reapers (ephemeral, source-deleted, stuck files) call `delete()`.
 - Move items of deleted rows end skipped, and their copies on the target
   are deleted.
@@ -469,6 +581,11 @@ in which each variable wins.
 
 - **Local stores:** as today. `pre-backup.sh` archives each local store's
   root, read from `STORAGE_*`. After SL8 the tree holds no symlinks.
+- **Temporary copies are in no backup.** `pre-backup.sh` leaves out
+  `linked-copies/`. For an object store the docs name the prefix to
+  exclude from replication and offer a lifecycle rule on it as a second
+  net. A restore therefore starts without temporary copies, and the
+  sweep removes their rows.
 - **Object stores:** the bucket's own versioning or replication, set up by
   the operator and documented in SL17. `app:storage:audit --manifest`
   writes the key, size and checksum of every placed object next to the
@@ -495,18 +612,29 @@ in which each variable wins.
   C16).
 - Temporary and cache directories are per node, mode `0700`, swept, with
   random names.
+- A temporary copy is reached only through its file: the access check of
+  the file's own route runs first, and no route takes a key under
+  `linked-copies/`. Its name carries random bytes. It is deleted at once
+  when the source says the file is gone or the access ended.
+- A fetch for one person never serves another: the copy belongs to the
+  file row, and a file shared in Synaplan is read through its owner, as
+  today.
 - ffmpeg keeps `-protocol_whitelist file`.
 - Logs name store slugs and keys, never credentials.
 
 ## 16. Failure sentences (U8)
 
-Drafts in English; the step that shows them ships all five locales.
+Drafts in English; the step that shows them ships all five locales. The
+sentences of the cloud file reads are complete in `04` §11.3.
 
 | Where | People see | Administrators also see |
 | --- | --- | --- |
 | A store does not answer | "Synaplan could not open this file right now. Nothing was changed." | "The storage location Archive did not answer." |
-| Linked file, source offline | "Synaplan could not reach cloud.example.com, so the file could not be opened. Its text is still searchable." | — |
-| Linked file, access gone | "Synaplan may no longer read this file in Nextcloud. Its text is still searchable, and you can remove it from Synaplan." | — |
+| Linked file, source offline, no temporary copy | "Synaplan could not reach cloud.example.com, so the file could not be opened. Its text is still searchable." | "cloud.example.com has not answered since 13:52. 214 reads wait." |
+| Linked file, source offline, a temporary copy is there | "Synaplan could not reach cloud.example.com. This is the copy from today, 12:04." | the same |
+| Linked file, access gone | "Synaplan may no longer read this file in Nextcloud. It still answers from the version of 21 December. Connect Nextcloud again, or remove the file from Synaplan." | — |
+| A new version could not be read | "Synaplan could not read the new version of offer.pdf because it is password-protected. It still answers from the version of 21 December." | the reason code |
+| A file kept as text only | "Synaplan kept only the text of this file, as asked when it was added, so there is nothing to download." | — |
 | A move item failed | — | "offer.pdf was not moved: Archive did not confirm the copy. It stays on Local disk." |
 | A store test failed | — | "Synaplan could not write a test file to Archive: access was denied. Check the access key." |
 
@@ -521,3 +649,7 @@ Drafts in English; the step that shows them ships all five locales.
 - **Moves** are bounded by the concurrency and bandwidth settings. SL1
   estimates the time per GB.
 - **Path lookups** get an index (F11).
+- **Cloud file reads** have targets of their own (`04` §13): the upload
+  request, the time until a file is searchable, the switch without a
+  gap, opening with and without a temporary copy, and what a source that
+  is away costs.

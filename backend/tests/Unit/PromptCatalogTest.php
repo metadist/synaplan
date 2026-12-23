@@ -63,8 +63,8 @@ final class PromptCatalogTest extends TestCase
 
     /**
      * Attachment questions split in two: "upload a photo and ask 'what is
-     * that?'" is answered FROM the file (BWEBSEARCH=0), while "how much does
-     * this cost?" needs live info ABOUT the file's subject (BWEBSEARCH=1 —
+     * that?'" is answered FROM the file (BWEBSEARCH=false), while "how much does
+     * this cost?" needs live info ABOUT the file's subject (BWEBSEARCH=true —
      * the pipeline builds the search phrase from the file content, see
      * AttachmentSearchContextResolver). Pin both sides of the rule and the
      * concrete examples smaller models pattern-match on.
@@ -84,9 +84,9 @@ final class PromptCatalogTest extends TestCase
 
         $this->assertStringContainsString('Questions answerable from an attached file alone', $prompt);
         $this->assertStringContainsString('Attachment + live information = search', $prompt);
-        $this->assertStringContainsString('"What is that?" → general, BWEBSEARCH: 0', $prompt);
-        $this->assertStringContainsString('"Was ist das?" → general, BWEBSEARCH: 0', $prompt);
-        $this->assertStringContainsString('"How much does this cost?" → general, BWEBSEARCH: 1, BREADPAGES: 2', $prompt);
+        $this->assertStringContainsString('"What is that?" → general, BWEBSEARCH: false', $prompt);
+        $this->assertStringContainsString('"Was ist das?" → general, BWEBSEARCH: false', $prompt);
+        $this->assertStringContainsString('"How much does this cost?" → general, BWEBSEARCH: true, BREADPAGES: 2', $prompt);
         $this->assertStringContainsString('BREADPAGES', $prompt);
         $this->assertStringContainsString('welche Sektoren/Unternehmen', $prompt);
     }
@@ -95,7 +95,7 @@ final class PromptCatalogTest extends TestCase
      * "Teach me the Persian numbers with a children's song" was voted
      * mediamaker/audio and the legacy TTS path read the request back as an
      * MP3. Songs, poems and lessons are CONTENT: they route to `general`,
-     * and only an explicit "read it to me" adds a spoken step (BMULTI 1).
+     * and only an explicit "read it to me" adds a spoken step (BMULTI true).
      * Pin the rule and the worked examples the sorter pattern-matches on,
      * and make sure the old contradictory example (poem+MP3 → mediamaker)
      * cannot creep back in.
@@ -105,9 +105,9 @@ final class PromptCatalogTest extends TestCase
         $prompt = $this->catalogPrompt('tools:sort');
 
         $this->assertStringContainsString('spoken output never wins over the text it', $prompt);
-        $this->assertStringContainsString('"Bring mir mit einem Kinderlied die persischen Zahlen 0 bis 10 bei" → BTOPIC: "general", BMULTI: 0', $prompt);
-        $this->assertStringContainsString('"Make a song about my cat" → BTOPIC: "general", BMULTI: 0', $prompt);
-        $this->assertStringContainsString('"Write a poem and read it to me as MP3" → BTOPIC: "general", BMULTI: 1', $prompt);
+        $this->assertStringContainsString('"Bring mir mit einem Kinderlied die persischen Zahlen 0 bis 10 bei" → BTOPIC: "general", BMULTI: false', $prompt);
+        $this->assertStringContainsString('"Make a song about my cat" → BTOPIC: "general", BMULTI: false', $prompt);
+        $this->assertStringContainsString('"Write a poem and read it to me as MP3" → BTOPIC: "general", BMULTI: true', $prompt);
         $this->assertStringNotContainsString('"Write a poem and read it to me as MP3" → BTOPIC: "mediamaker"', $prompt);
         $this->assertStringContainsString('"audio" means READING OUT text that is already there', $prompt);
         $this->assertStringContainsString('"Sing me a song about the sea" → NOT mediamaker', $prompt);

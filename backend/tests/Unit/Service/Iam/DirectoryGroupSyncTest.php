@@ -10,9 +10,11 @@ use App\Entity\User;
 use App\Repository\GroupMemberRepository;
 use App\Repository\GroupRepository;
 use App\Service\Auth\OidcClaimResolver;
+use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\DirectoryGroupSync;
 use App\Service\Iam\IamConfig;
+use App\Tests\Support\OidcProvidersFixture;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -38,8 +40,7 @@ final class DirectoryGroupSyncTest extends TestCase
             $this->members,
             $this->audit,
             new NullLogger(),
-            'synaplan',
-            'https://idp.example/realms/synaplan/.well-known/openid-configuration',
+            OidcProvidersFixture::main('https://idp.example/realms/synaplan/.well-known/openid-configuration', 'synaplan'),
         );
     }
 
@@ -166,6 +167,162 @@ final class DirectoryGroupSyncTest extends TestCase
         self::assertCount(1, $saved, 'only the well-formed claim creates a group');
         self::assertSame('sales', $saved[0]->getExternalId());
         self::assertLessThanOrEqual(Group::NAME_MAX_LENGTH, mb_strlen($saved[0]->getName()));
+    }
+
+    public function testAPartnersGroupsComeFromItsClaimUnderItsIssuer(): void
+    {
+        $this->iamConfig->method('isDirectorySyncEnabled')->willReturn(true);
+        $this->iamConfig->expects(self::never())->method('directoryGroupsClaim');
+        $this->iamConfig->method('directoryGroupNames')->willReturn([]);
+        $this->groups->expects(self::once())
+            ->method('findOneByExternal')
+            ->with('oidc:https://login.acme.example/realms/main', 'sales')
+            ->willReturn(null);
+        $this->groups->method('findOneBySlug')->willReturn(null);
+        $this->members->method('findDirectoryByUserId')->willReturn([]);
+        $this->members->method('findMembership')->willReturn(null);
+
+        $this->sync->syncPartner($this->userWithId(4), [
+            'sub' => 's1',
+            'iss' => 'https://login.acme.example/realms/main',
+            'groups' => ['sales'],
+            'team' => ['ignored'],
+        ], OidcProvider::partner('acme', 'ACME', 'https://login.acme.example/realms/main', 'synaplan', 'test-partner-secret', groupsClaim: 'groups'));
+    }
+
+    public function testAPartnerWithoutAGroupsClaimBringsNoGroupsAndTakesBackEarlierOnes(): void
+    {
+        $this->iamConfig->method('isDirectorySyncEnabled')->willReturn(true);
+        $this->iamConfig->method('directoryGroupNames')->willReturn([]);
+        $this->groups->expects(self::never())->method('findOneByExternal');
+        $earlier = new GroupMember(12, 4);
+        $earlier->setSource(GroupMember::SOURCE_DIRECTORY);
+        $this->members->expects(self::once())->method('findDirectoryByUserId')->with(4)->willReturn([$earlier]);
+        $this->members->expects(self::once())->method('remove')->with($earlier);
+        $this->members->expects(self::never())->method('save');
+
+        // The partner had a groups claim before; it was cleared since.
+        $this->sync->syncPartner($this->userWithId(4), [
+            'sub' => 's1',
+            'groups' => ['sales'],
+        ], OidcProvider::partner('acme', 'ACME', 'https://login.acme.example/realms/main', 'synaplan', 'test-partner-secret'));
+    }
+
+    public function testAPartnerClaimMatchesAGroupOnlyByteForByte(): void
+    {
+        $this->iamConfig->method('isDirectorySyncEnabled')->willReturn(true);
+        $this->iamConfig->method('directoryGroupNames')->willReturn([]);
+        $admins = new Group();
+        $admins->setName('Admins');
+        $admins->setKind(Group::KIND_DIRECTORY);
+        $admins->setExternalSource('oidc:https://login.acme.example/realms/main');
+        $admins->setExternalId('Admins');
+        (new \ReflectionProperty(Group::class, 'id'))->setValue($admins, 31);
+        // The database key ignores case, so the lookup finds `Admins` for `admins`.
+        $this->groups->method('findOneByExternal')->willReturn($admins);
+        $this->members->method('findDirectoryByUserId')->willReturn([]);
+        $this->members->expects(self::never())->method('save');
+        $this->groups->expects(self::never())->method('save');
+
+        $this->sync->syncPartner($this->userWithId(4), [
+            'sub' => 's1',
+            'groups' => ['admins'],
+        ], OidcProvider::partner('acme', 'ACME', 'https://login.acme.example/realms/main', 'synaplan', 'test-partner-secret', groupsClaim: 'groups'));
+    }
+
+    public function testAPartnerNeverJoinsAGroupOfAnIssuerThatDiffersOnlyInAccents(): void
+    {
+        $this->iamConfig->method('isDirectorySyncEnabled')->willReturn(true);
+        $this->iamConfig->method('directoryGroupNames')->willReturn([]);
+        $other = new Group();
+        $other->setName('sales');
+        $other->setKind(Group::KIND_DIRECTORY);
+        $other->setExternalSource('oidc:https://login.example/realms/café');
+        $other->setExternalId('sales');
+        (new \ReflectionProperty(Group::class, 'id'))->setValue($other, 33);
+        // The key ignores accents too, so the lookup for `…/cafe` finds `…/café`.
+        $this->groups->method('findOneByExternal')->willReturn($other);
+        $this->members->method('findDirectoryByUserId')->willReturn([]);
+        $this->members->expects(self::never())->method('save');
+
+        $this->sync->syncPartner($this->userWithId(4), [
+            'sub' => 's1',
+            'groups' => ['sales'],
+        ], OidcProvider::partner('cafe', 'Cafe', 'https://login.example/realms/cafe', 'synaplan', 'test-partner-secret', groupsClaim: 'groups'));
+    }
+
+    public function testTheMainProviderStillReusesAGroupWhoseIdChangedCase(): void
+    {
+        $this->iamConfig->method('isDirectorySyncEnabled')->willReturn(true);
+        $this->iamConfig->method('directoryGroupsClaim')->willReturn('groups');
+        $this->iamConfig->method('directoryGroupNames')->willReturn([]);
+        $sales = new Group();
+        $sales->setName('Sales');
+        $sales->setKind(Group::KIND_DIRECTORY);
+        $sales->setExternalSource('oidc:https://idp.example/realms/synaplan');
+        $sales->setExternalId('Sales');
+        (new \ReflectionProperty(Group::class, 'id'))->setValue($sales, 32);
+        $this->groups->method('findOneByExternal')->willReturn($sales);
+        $this->members->method('findDirectoryByUserId')->willReturn([]);
+        $this->members->method('findMembership')->willReturn(null);
+        $this->members->expects(self::once())->method('save')->with(self::callback(
+            static fn (GroupMember $member): bool => 32 === $member->getGroupId(),
+        ));
+
+        $this->sync->sync($this->userWithId(4), [
+            'sub' => 's1',
+            'iss' => 'https://idp.example/realms/synaplan',
+            'groups' => ['sales'],
+        ]);
+    }
+
+    public function testTheMainProviderNeverJoinsAGroupOfAnIssuerThatDiffersInAccents(): void
+    {
+        $this->iamConfig->method('isDirectorySyncEnabled')->willReturn(true);
+        $this->iamConfig->method('directoryGroupsClaim')->willReturn('groups');
+        $this->iamConfig->method('directoryGroupNames')->willReturn([]);
+        $partnerGroup = new Group();
+        $partnerGroup->setName('sales');
+        $partnerGroup->setKind(Group::KIND_DIRECTORY);
+        $partnerGroup->setExternalSource('oidc:https://idp.example/realms/synaplán');
+        $partnerGroup->setExternalId('sales');
+        (new \ReflectionProperty(Group::class, 'id'))->setValue($partnerGroup, 34);
+        // A partner's group under `…/synaplán`; the key finds it for `…/synaplan`.
+        $this->groups->method('findOneByExternal')->willReturn($partnerGroup);
+        $this->members->method('findDirectoryByUserId')->willReturn([]);
+        $this->members->expects(self::never())->method('save');
+        $this->groups->expects(self::never())->method('save');
+
+        $this->sync->sync($this->userWithId(4), [
+            'sub' => 's1',
+            'iss' => 'https://idp.example/realms/synaplan',
+            'groups' => ['sales'],
+        ]);
+    }
+
+    public function testTheMainProviderStillReusesAGroupWhoseIssuerChangedCase(): void
+    {
+        $this->iamConfig->method('isDirectorySyncEnabled')->willReturn(true);
+        $this->iamConfig->method('directoryGroupsClaim')->willReturn('groups');
+        $this->iamConfig->method('directoryGroupNames')->willReturn([]);
+        $sales = new Group();
+        $sales->setName('sales');
+        $sales->setKind(Group::KIND_DIRECTORY);
+        $sales->setExternalSource('oidc:https://IdP.example/realms/synaplan');
+        $sales->setExternalId('sales');
+        (new \ReflectionProperty(Group::class, 'id'))->setValue($sales, 35);
+        $this->groups->method('findOneByExternal')->willReturn($sales);
+        $this->members->method('findDirectoryByUserId')->willReturn([]);
+        $this->members->method('findMembership')->willReturn(null);
+        $this->members->expects(self::once())->method('save')->with(self::callback(
+            static fn (GroupMember $member): bool => 35 === $member->getGroupId(),
+        ));
+
+        $this->sync->sync($this->userWithId(4), [
+            'sub' => 's1',
+            'iss' => 'https://idp.example/realms/synaplan',
+            'groups' => ['sales'],
+        ]);
     }
 
     private function userWithId(int $id): User

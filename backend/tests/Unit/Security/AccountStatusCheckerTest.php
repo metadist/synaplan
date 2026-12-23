@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Security;
 
 use App\Entity\User;
+use App\Security\AccountAccess;
 use App\Security\AccountStatusChecker;
+use App\Service\Auth\Provider\OidcProvider;
+use App\Service\Auth\Provider\PartnerAccountGate;
+use App\Tests\Support\OidcProvidersFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Security\Core\Exception\CustomUserMessageAccountStatusException;
@@ -43,7 +47,7 @@ final class AccountStatusCheckerTest extends TestCase
     public function testTheCheckerLetsExactlyTheSignInStatesThrough(string $status, bool $isActive, bool $canSignIn): void
     {
         $user = (new User())->setAccountStatus($status);
-        $checker = new AccountStatusChecker();
+        $checker = new AccountStatusChecker(new PartnerAccountGate(OidcProvidersFixture::none()));
 
         if (!$canSignIn) {
             $this->expectException(CustomUserMessageAccountStatusException::class);
@@ -57,5 +61,36 @@ final class AccountStatusCheckerTest extends TestCase
     public function testADefaultUserIsActive(): void
     {
         self::assertTrue((new User())->isActive());
+    }
+
+    /**
+     * @return iterable<string, array{string|null, bool}>
+     */
+    public static function partnerAccounts(): iterable
+    {
+        yield 'not a partner account' => [null, true];
+        yield 'partner on' => ['acme', true];
+        yield 'partner off' => ['quiet', false];
+        yield 'partner unknown' => ['gone', false];
+    }
+
+    #[DataProvider('partnerAccounts')]
+    public function testAPartnersAccountPassesOnlyWhileThePartnerIsOn(?string $partner, bool $passes): void
+    {
+        $user = (new User())->setUserDetails(null === $partner ? [] : ['oidc_partner' => $partner]);
+        $checker = new AccountStatusChecker(new PartnerAccountGate(OidcProvidersFixture::withPartners(
+            'https://login.example.test/realms/synaplan',
+            OidcProvider::partner('acme', 'ACME', 'https://login.acme.example/realms/main', 'synaplan', 'test-partner-secret'),
+            OidcProvider::partner('quiet', 'Quiet', 'https://login.quiet.example/realms/main', 'synaplan', 'test-partner-secret', enabled: false),
+        )));
+
+        if (!$passes) {
+            $this->expectException(CustomUserMessageAccountStatusException::class);
+            $this->expectExceptionMessage(AccountAccess::PARTNER_UNAVAILABLE_MESSAGE);
+        }
+        $checker->checkPreAuth($user);
+        if ($passes) {
+            $this->addToAssertionCount(1);
+        }
     }
 }

@@ -37,6 +37,44 @@ final class MessagesGatewayControllerStatusTest extends TestCase
     #[DataProvider('appUrls')]
     public function testStatusBaseUrlHintIsTheAppOrigin(string $appUrl, string $expected): void
     {
+        $body = $this->statusBody($this->createStub(MessagesGatewayConfig::class), false, $appUrl);
+
+        self::assertIsArray($body['setup']);
+        self::assertSame($expected, $body['setup']['base_url_hint']);
+    }
+
+    /** The page locks a pinned setting and names the variable, so the status answer carries both. */
+    public function testAnAdministratorSeesWhichSettingsTheEnvironmentPins(): void
+    {
+        $pinned = ['enabled' => 'FEATURE_MESSAGES_GATEWAY_ENABLED', 'upstream_url' => 'CONFIG_MESSAGES_GATEWAY_UPSTREAM_URL'];
+        $config = $this->createStub(MessagesGatewayConfig::class);
+        $config->method('pinnedSettings')->willReturn($pinned);
+
+        self::assertSame($pinned, $this->statusBody($config, true)['pinned']);
+        self::assertSame([], $this->statusBody($config, false)['pinned']);
+    }
+
+    /** An empty map must stay a JSON object: the page reads it as a record. */
+    public function testWithNothingPinnedTheMapIsAnEmptyObject(): void
+    {
+        $raw = $this->statusResponse($this->createStub(MessagesGatewayConfig::class), true);
+
+        self::assertStringContainsString('"pinned":{}', $raw);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function statusBody(MessagesGatewayConfig $config, bool $admin, string $appUrl = ''): array
+    {
+        /** @var array<string, mixed> $body */
+        $body = json_decode($this->statusResponse($config, $admin, $appUrl), true, 512, \JSON_THROW_ON_ERROR);
+
+        return $body;
+    }
+
+    private function statusResponse(MessagesGatewayConfig $config, bool $admin, string $appUrl = ''): string
+    {
         $rateLimit = $this->createStub(RateLimitService::class);
         $rateLimit->method('checkCostBudget')->willReturn([
             'percent' => 0,
@@ -50,7 +88,7 @@ final class MessagesGatewayControllerStatusTest extends TestCase
         $keys->method('resolve')->willReturn(null);
 
         $controller = new MessagesGatewayController(
-            $this->createStub(MessagesGatewayConfig::class),
+            $config,
             $keys,
             $this->createStub(ProviderKeyStore::class),
             $this->createStub(ConfigRepository::class),
@@ -68,7 +106,7 @@ final class MessagesGatewayControllerStatusTest extends TestCase
         );
 
         $checker = $this->createStub(AuthorizationCheckerInterface::class);
-        $checker->method('isGranted')->willReturn(false);
+        $checker->method('isGranted')->willReturn($admin);
         $container = new Container();
         $container->set('security.authorization_checker', $checker);
         $controller->setContainer($container);
@@ -76,11 +114,7 @@ final class MessagesGatewayControllerStatusTest extends TestCase
         $user = $this->createStub(User::class);
         $user->method('getId')->willReturn(7);
 
-        $response = $controller->status($user);
-        /** @var array<string, mixed> $body */
-        $body = json_decode((string) $response->getContent(), true, 512, \JSON_THROW_ON_ERROR);
-        self::assertIsArray($body['setup']);
-        self::assertSame($expected, $body['setup']['base_url_hint']);
+        return (string) $controller->status($user)->getContent();
     }
 
     /**

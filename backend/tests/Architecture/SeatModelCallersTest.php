@@ -248,6 +248,17 @@ final class SeatModelCallersTest extends TestCase
         self::assertSame(self::READ_THE_ALLOW_LIST, $readers);
     }
 
+    public function testOnlyThePickerAsksWhatTheSeatLeavesOut(): void
+    {
+        $callers = [];
+        foreach ($this->sources() as $file => $code) {
+            if (1 === preg_match('/->seatLockedRows\(/', $code)) {
+                $callers[] = $file;
+            }
+        }
+        self::assertSame(['Service/Model/ModelListingService.php'], $callers, 'seatLockedRows() names the models a higher plan would open, for the picker to show locked. It decides nothing: ask isModelAllowed() or filterModelsByAllowList() for that.');
+    }
+
     public function testTheOneCallOfTheSeatDefaultIsInTheModelConfigService(): void
     {
         $callers = [];

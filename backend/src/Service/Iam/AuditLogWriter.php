@@ -38,4 +38,23 @@ final readonly class AuditLogWriter
 
         $this->auditLogEntryRepository->save($entry);
     }
+
+    /**
+     * The same row, written at once in the caller's database transaction
+     * instead of with the next flush. For a change that is itself one
+     * statement: the two commit together, and a failure of either leaves
+     * the entity manager of the request as it was.
+     *
+     * @param array<string, mixed>|null $subject
+     */
+    public function append(
+        int $actorId,
+        string $action,
+        string $resourceKind = '',
+        string $resourceId = '',
+        ?array $subject = null,
+        string $ip = '',
+    ): void {
+        $this->auditLogEntryRepository->append($actorId, $action, $resourceKind, $resourceId, [] === $subject ? null : $subject, $ip);
+    }
 }

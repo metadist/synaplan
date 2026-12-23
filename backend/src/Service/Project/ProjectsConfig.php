@@ -13,8 +13,10 @@ use App\Service\Config\PositiveIntSetting;
  * as a plain chat (no pinned folder, no instructions).
  *
  * `PROJECTS.ENABLED` and `PROJECTS_ENABLED` have a third value, `admins`:
- * on for accounts with the admin level, off for everyone else. Whether one
- * person has projects is {@see ProjectsAccess}.
+ * on for accounts with the admin level, off for everyone else. The board's
+ * switch (`PROJECTS.BOARD_ENABLED`, `PROJECTS_BOARD_ENABLED`) has the same
+ * three values. Whether one person has projects, or the board, is
+ * {@see ProjectsAccess}.
  */
 final readonly class ProjectsConfig
 {
@@ -24,10 +26,14 @@ final readonly class ProjectsConfig
     public const INSTRUCTIONS_MAX_CHARS = 'INSTRUCTIONS_MAX_CHARS';
     public const BOARD_ENABLED = 'BOARD_ENABLED';
     public const MAX_ITEMS = 'MAX_ITEMS';
+    public const BOARD_ITEMS_IN_PROMPT = 'BOARD_ITEMS_IN_PROMPT';
+    public const BOARD_PROMPT_MAX_TOKENS = 'BOARD_PROMPT_MAX_TOKENS';
 
     public const DEFAULT_MAX_SOURCES = 500;
     public const DEFAULT_INSTRUCTIONS_MAX_CHARS = 4000;
     public const DEFAULT_MAX_ITEMS = 1000;
+    public const DEFAULT_BOARD_ITEMS_IN_PROMPT = 40;
+    public const DEFAULT_BOARD_PROMPT_MAX_TOKENS = 2000;
 
     private const ON = ['1', 'true', 'on', 'yes'];
     private const OFF = ['0', 'false', 'off', 'no'];
@@ -71,21 +77,46 @@ final readonly class ProjectsConfig
     }
 
     /**
-     * The project board (items, `PROJECTS.BOARD_ENABLED`). It needs projects:
-     * with projects off the board is off too. PROJECTS_BOARD_ENABLED pins it.
+     * Who has the project board (items, `PROJECTS.BOARD_ENABLED`). It needs
+     * projects and never reaches further than they do: with projects off
+     * the board is off, and with projects for admins the board is for
+     * admins at most. PROJECTS_BOARD_ENABLED pins it when it names a
+     * position.
      */
+    public function boardAudience(): ProjectsAudience
+    {
+        $projects = $this->audience();
+        if (ProjectsAudience::Off === $projects) {
+            return ProjectsAudience::Off;
+        }
+        $board = $this->read($this->boardEnvValue)
+            ?? $this->read((string) $this->configRepository->getValue(0, self::GROUP, self::BOARD_ENABLED))
+            ?? ProjectsAudience::Off;
+
+        return ProjectsAudience::Everyone === $board ? $projects : $board;
+    }
+
+    /** Whether the board exists on this install, for someone. */
     public function isBoardEnabled(): bool
     {
-        if (!$this->isEnabled()) {
-            return false;
-        }
-
-        return $this->pinned($this->boardEnvValue) ?? $this->storedOn(self::BOARD_ENABLED);
+        return ProjectsAudience::Off !== $this->boardAudience();
     }
 
     public function maxItems(): int
     {
         return $this->positiveInt(self::MAX_ITEMS, self::DEFAULT_MAX_ITEMS);
+    }
+
+    /** How many board items an answer in a project chat is told of (§0 #108). */
+    public function boardItemsInPrompt(): int
+    {
+        return $this->positiveInt(self::BOARD_ITEMS_IN_PROMPT, self::DEFAULT_BOARD_ITEMS_IN_PROMPT);
+    }
+
+    /** The most tokens those items take in the prompt of an answer (§0 #108, G20). */
+    public function boardPromptMaxTokens(): int
+    {
+        return $this->positiveInt(self::BOARD_PROMPT_MAX_TOKENS, self::DEFAULT_BOARD_PROMPT_MAX_TOKENS);
     }
 
     /**
@@ -113,23 +144,6 @@ final readonly class ProjectsConfig
         }
 
         return \in_array($value, self::OFF, true) ? ProjectsAudience::Off : null;
-    }
-
-    private function pinned(string $envValue): ?bool
-    {
-        $env = strtolower(trim($envValue));
-        if (\in_array($env, self::ON, true)) {
-            return true;
-        }
-
-        return \in_array($env, self::OFF, true) ? false : null;
-    }
-
-    private function storedOn(string $setting): bool
-    {
-        $stored = $this->configRepository->getValue(0, self::GROUP, $setting);
-
-        return null !== $stored && \in_array(strtolower(trim($stored)), self::ON, true);
     }
 
     private function positiveInt(string $setting, int $default): int

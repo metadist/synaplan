@@ -93,12 +93,14 @@ test.describe('@ci @subscription Subscription Lifecycle', () => {
         await activateProViaUi(page, request, bundle, { customerId, subscriptionId })
       })
 
-      await test.step('Act: send subscription.updated with cancel_at_period_end=true', async () => {
+      // What the customer portal sends for "Cancel plan" on a subscription in
+      // flexible billing mode, the kind Checkout creates: `cancel_at` alone,
+      // with `cancel_at_period_end` still false.
+      await test.step('Act: send subscription.updated with cancel_at set', async () => {
         const result = await sendSubscriptionUpdatedWebhook(request, {
           customerId,
           subscriptionId,
           userId: userId!,
-          cancelAtPeriodEnd: true,
           cancelAt,
           status: 'active',
         })

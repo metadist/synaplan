@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { configApi, ModelsResponse } from '@/services/api/configApi'
+import { configApi, ModelsResponse, type LockedChatModel } from '@/services/api/configApi'
+import { isSessionTerminating } from '@/services/sessionTeardown'
+import { createModelListRequests, onSignedInAccountChange } from '@/stores/aiConfigRequests'
 import type { AIModel, Capability } from '@/types/ai-models'
 
 // Local state can have nulls (no model selected for a capability)
@@ -8,52 +10,33 @@ export type DefaultModels = Partial<Record<Capability, number | null>>
 
 export const useAiConfigStore = defineStore('aiConfig', () => {
   const models = ref<ModelsResponse['models']>({})
+  /** Chat models a higher plan would open, for the picker to show locked. */
+  const lockedChat = ref<LockedChatModel[]>([])
   const defaults = ref<DefaultModels>({})
   const loading = ref(false)
 
-  // Booting the chat asks for the catalog twice in the same tick: ChatView
-  // loads it directly, and the model-mix store's ensureLoaded() checks for a
-  // populated catalog, still finds it empty and asks again. The backend
-  // serialises the two identical requests, so the second one answered seconds
-  // late and held back everything ChatView awaits behind it — the chat list,
-  // the first chat and with it the composer. Racing callers now share the one
-  // request that is already in flight.
-  let modelsRequest: Promise<void> | null = null
+  // Racing callers share one request; reset() drops the answers of the account before.
+  const requests = createModelListRequests(loading)
 
-  const loadModels = async (): Promise<void> => {
-    if (modelsRequest) {
-      return modelsRequest
-    }
-    loading.value = true
-    modelsRequest = (async () => {
-      try {
-        const response = await configApi.getModels()
-        if (response.success) {
-          models.value = response.models
-        }
-      } catch (error) {
-        console.error('Failed to load models:', error)
-      } finally {
-        loading.value = false
-        modelsRequest = null
-      }
-    })()
-    return modelsRequest
-  }
+  const loadModels = (): Promise<void> =>
+    requests.shared(
+      () => configApi.getModels(),
+      (response) => {
+        if (!response.success) return
+        models.value = response.models
+        lockedChat.value = response.lockedChat ?? []
+      },
+      'Failed to load models:'
+    )
 
-  const loadDefaults = async () => {
-    loading.value = true
-    try {
-      const response = await configApi.getDefaultModels()
-      if (response.success) {
-        defaults.value = response.defaults
-      }
-    } catch (error) {
-      console.error('Failed to load default models:', error)
-    } finally {
-      loading.value = false
-    }
-  }
+  const loadDefaults = (): Promise<void> =>
+    requests.run(
+      () => configApi.getDefaultModels(),
+      (response) => {
+        if (response.success) defaults.value = response.defaults
+      },
+      'Failed to load default models:'
+    )
 
   const saveDefaults = async (newDefaults: DefaultModels) => {
     loading.value = true
@@ -78,6 +61,28 @@ export const useAiConfigStore = defineStore('aiConfig', () => {
     }
   }
 
+  /** Forget the lists of the account before; an answer it asked for is not written. */
+  const reset = () => {
+    requests.invalidate()
+    models.value = {}
+    lockedChat.value = []
+    defaults.value = {}
+  }
+
+  // After a sign-in, an impersonation, a sign-in in another tab or a purchase
+  // that changes the level the page may stay open: lists that were in use are
+  // asked for again for the account as it is now. That holds across a moment
+  // without an account too, such as a sign-out and a sign-in in another tab or
+  // a refresh of the account that failed once; not after a sign-out in this
+  // tab, which leaves the chat, and the chat asks for the lists itself.
+  let inUseBeforeSignOut = false
+  onSignedInAccountChange((next) => {
+    const inUse = inUseBeforeSignOut || Object.keys(models.value).length > 0 || requests.pending()
+    reset()
+    inUseBeforeSignOut = next === null && inUse && !isSessionTerminating()
+    if (next !== null && inUse) void Promise.all([loadModels(), loadDefaults()])
+  })
+
   const getCurrentModel = (capability: Capability): AIModel | null => {
     const modelId = defaults.value[capability]
     const capabilityModels = models.value[capability]
@@ -88,11 +93,13 @@ export const useAiConfigStore = defineStore('aiConfig', () => {
 
   return {
     models,
+    lockedChat,
     defaults,
     loading,
     loadModels,
     loadDefaults,
     saveDefaults,
     getCurrentModel,
+    reset,
   }
 })

@@ -25,6 +25,13 @@ const history = vi.hoisted(() => ({
 vi.mock('@/stores/history', () => ({ useHistoryStore: () => history }))
 vi.mock('@/stores/chats', () => ({ useChatsStore: () => ({ activeChatId: 7 }) }))
 
+const taximeter = vi.hoisted(() => ({
+  active: false,
+  seedFromHistory: vi.fn(),
+  loadSummary: vi.fn(async () => undefined),
+}))
+vi.mock('@/stores/usageTaximeter', () => ({ useUsageTaximeterStore: () => taximeter }))
+
 const RUN = '01M9CQHZ8TTZT4GDPKQEQMQR78'
 
 function view(over: Partial<ChatRunView> = {}): ChatRunView {
@@ -39,6 +46,7 @@ function view(over: Partial<ChatRunView> = {}): ChatRunView {
     startedAt: 1_800_000_000,
     finishedAt: null,
     continuable: false,
+    stopping: false,
     questions: null,
     ...over,
   }
@@ -52,6 +60,9 @@ beforeEach(() => {
   vi.useRealTimers()
   for (const mock of Object.values(api)) mock.mockReset()
   history.loadMessages.mockClear()
+  taximeter.active = false
+  taximeter.seedFromHistory.mockClear()
+  taximeter.loadSummary.mockClear()
   setActivePinia(createPinia())
 })
 
@@ -174,6 +185,33 @@ describe('chat runs store', () => {
     expect(api.fetchChatRunEvents).toHaveBeenCalledTimes(2)
   })
 
+  it.each([true, false])(
+    'brings the cost of a run that ended after its stream (display on: %s)',
+    async (active) => {
+      vi.useFakeTimers()
+      signIn()
+      taximeter.active = active
+      api.fetchChatRuns.mockResolvedValue([view()])
+      api.fetchChatRunEvents.mockResolvedValue({
+        id: RUN,
+        status: 'completed',
+        after: 0,
+        events: [],
+      })
+      api.fetchChatRun.mockResolvedValue(view({ status: 'completed', finishedAt: 1_800_000_090 }))
+      const runs = useChatRunsStore()
+      await runs.openChat(7)
+
+      runs.follow(RUN)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(history.loadMessages).toHaveBeenCalledWith(7, 0, 50, true)
+      expect(taximeter.seedFromHistory).toHaveBeenCalledTimes(active ? 1 : 0)
+      expect(taximeter.loadSummary).toHaveBeenCalledTimes(active ? 1 : 0)
+      if (active) expect(taximeter.seedFromHistory).toHaveBeenCalledWith(history.messages)
+    }
+  )
+
   it('stops reading a run nobody shows any more', async () => {
     vi.useFakeTimers()
     signIn()
@@ -243,6 +281,22 @@ describe('chat runs store', () => {
     runs.cards[RUN].stopping = false
     api.stopChatRun.mockRejectedValueOnce(new Error('offline'))
     await expect(runs.stop(RUN)).rejects.toThrow('offline')
+    expect(runs.cards[RUN].stopping).toBe(false)
+  })
+
+  it('asks once while the stop is on its way, and keeps a stop the page did not ask for', async () => {
+    signIn()
+    api.fetchChatRuns.mockResolvedValue([view({ stopping: true })])
+    const runs = useChatRunsStore()
+    await runs.openChat(7)
+    // A page loaded while the run stops shows it stopping.
+    expect(runs.cards[RUN].stopping).toBe(true)
+
+    await runs.stop(RUN)
+    expect(api.stopChatRun).not.toHaveBeenCalled()
+
+    api.fetchChatRun.mockResolvedValue(view({ status: 'stopped', finishedAt: 1_800_000_014 }))
+    await runs.settle(RUN)
     expect(runs.cards[RUN].stopping).toBe(false)
   })
 

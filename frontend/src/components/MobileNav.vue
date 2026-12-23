@@ -313,6 +313,8 @@
                     <UserGroupIcon class="w-5 h-5" />
                     <span>{{ $t('nav.myGroups') }}</span>
                   </button>
+                  <MobileNavRoleLink link-key="my-partners" @open="handleNavigate" />
+                  <MobileNavRoleLink link-key="my-customers" @open="handleNavigate" />
                   <button
                     v-if="isMemoryServiceAvailable"
                     class="v2-drawer-account"
@@ -360,7 +362,7 @@
                     v-if="
                       !authStore.isAdmin &&
                       configStore.billing.enabled &&
-                      purchaseAllowed &&
+                      subscriptionOpen &&
                       authStore.isPro
                     "
                     class="v2-drawer-account"
@@ -390,6 +392,7 @@
                   </button>
                 </template>
 
+                <PartnerAccountLink />
                 <!--
                   Preferences opens the phone settings list. Theme stays on the
                   device, so guests reach it too. /profile still counts as this row.
@@ -612,9 +615,10 @@ import { Icon } from '@iconify/vue'
 import { useSmartSearchStore } from '../stores/smartSearch'
 import {
   isNativeServerControlAvailable,
-  isPurchaseAllowed,
   openNativeServerOverlay,
 } from '../services/api/nativeServer'
+import { canBuyPlan, canOpenSubscription } from '../composables/usePartnerPlan'
+import PartnerAccountLink from './PartnerAccountLink.vue'
 import { useAuthStore } from '../stores/auth'
 import { useChatsStore, isDefaultChatTitle, type Chat as StoreChat } from '../stores/chats'
 import { useConfigStore } from '../stores/config'
@@ -642,6 +646,7 @@ import GuestHintPopover from './guest/GuestHintPopover.vue'
 import SchedulerStaleHint from './SchedulerStaleHint.vue'
 import ChatShareModal from './ChatShareModal.vue'
 import ShareDialog from './iam/ShareDialog.vue'
+import MobileNavRoleLink from './sidebar/MobileNavRoleLink.vue'
 
 const { t } = useI18n()
 const { formatRelativeTime } = useDateFormat()
@@ -652,7 +657,8 @@ const configStore = useConfigStore()
 const chatsStore = useChatsStore()
 
 // No purchase path on a custom server in the native app (store IAP only).
-const purchaseAllowed = isPurchaseAllowed()
+const purchaseAllowed = computed(() => canBuyPlan())
+const subscriptionOpen = computed(() => canOpenSubscription())
 const sidebarStore = useSidebarStore()
 const dialog = useDialog()
 const { logout, isImpersonating } = useAuth()
@@ -721,6 +727,8 @@ const accountActive = computed(() =>
     '/statistics',
     '/feedbacks',
     '/subscription',
+    '/distributor',
+    '/partner/customers',
   ].some(isPathActive)
 )
 

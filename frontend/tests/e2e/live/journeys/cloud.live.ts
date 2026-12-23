@@ -14,14 +14,16 @@ import * as dav from '../support/dav'
 import {
   BROWSER_ZONE,
   calendarEvents,
+  fileText,
   pdfWithText,
+  plainDigits,
   plantedNumber,
   plantedWord,
   tomorrowAt,
 } from '../support/documents'
 import { OWN_PREFIX, type CloudTarget, type LiveEnv } from '../support/env'
 import { LiveStop, must } from '../support/results'
-import { ask, newChat, plainDigits } from '../support/talk'
+import { ask, newChat } from '../support/talk'
 import { selectors } from '../../helpers/selectors'
 
 /** Where the suite plants what the installation reads. */
@@ -56,8 +58,9 @@ function filesOf(cloud: CloudTarget): dav.DavAccess {
 
 /**
  * Connect the cloud in the installation and test the connection. The suite
- * asks the cloud itself first: a cloud that is down or refuses the suite's
- * app password blocks the check, it does not fail the installation.
+ * asks the cloud itself first: a cloud that is down blocks the check, one
+ * that refuses the suite's app password skips it (a person renews it on the
+ * runner's box); neither fails the installation.
  */
 async function connect(
   app: AppApi,
@@ -70,7 +73,7 @@ async function connect(
   const state = await dav.probe(access)
   if (state === 'down') throw new LiveStop('blocked', 'target_down', `${cloud.key} does not answer`)
   if (state === 'refused') {
-    throw new LiveStop('blocked', 'reauth_required', `${cloud.key} refuses the app password`)
+    throw new LiveStop('skipped', 'access_expired', `${cloud.key} refuses the app password`)
   }
 
   const connection = await app.createConnection({
@@ -149,10 +152,12 @@ for (const target of TARGETS) {
       const projectNumber = plantedNumber()
       const document = `qa-live-${live.runId}-bericht.pdf`
       let files: dav.DavAccess | null = null
-      let answered = false
-      let readFailure: unknown = null
 
-      const read = check(`${target.id}-03`, { model: true }, async () => {
+      // A red -03 ends the test, and the results file shows -04 as
+      // `blocked: prerequisite_failed`. A summary without the number can only
+      // be stored without it: -04 would turn red for the fault -03 already
+      // shows, and a repeat would pay for a model call that proves nothing.
+      await check(`${target.id}-03`, { model: true }, async () => {
         const cloud = configured(live, target.key)
         files = filesOf(cloud)
         await connect(app, own, live, cloud, 'folder', files)
@@ -169,7 +174,6 @@ for (const target of TARGETS) {
           `${live.marker}: Öffne das Dokument ${document} aus dem Ordner ${FIXTURES} meiner ${target.name} und fasse es zusammen. Nenne die Projektnummer.`,
           240_000
         )
-        answered = true
         await expect(bubble.locator(selectors.multitask.folderReadCard('read'))).toBeVisible()
         const answer = await app.answer(chatId, 1)
         must(
@@ -178,19 +182,18 @@ for (const target of TARGETS) {
           'the number that stands only in the document is missing'
         )
       })
-      // Storing a file is a check of its own: it runs whenever the chat has an
-      // answer to store, also one that failed the check above.
-      await read.catch((error: unknown) => {
-        if (!answered) throw error
-        readFailure = error
-      })
-
       await check(`${target.id}-04`, { model: true }, async () => {
         const cloudFiles = files
         if (!cloudFiles) throw new LiveStop('blocked', 'prerequisite_failed', 'no answer to store')
         const out = outFolder(live)
         const before = new Set((await dav.list(cloudFiles, out)).map((entry) => entry.name))
-        await ask(page, `Lege diese Zusammenfassung als Datei in meine ${target.name}.`, 240_000)
+        // The format is named, so the app has no free choice: a PDF, which the
+        // suite cannot read, is then a wrong result rather than another taste.
+        await ask(
+          page,
+          `Lege diese Zusammenfassung als Word-Datei in meine ${target.name}.`,
+          240_000
+        )
 
         // The run's folder is removed with the connection, and what is in it.
         const stored = await eventually(
@@ -201,13 +204,19 @@ for (const target of TARGETS) {
           DELIVERED_WITHIN_MS
         )
         must(stored.length > 0, 'file_missing', 'no new file in the folder of the connection')
-        must(
-          stored.every((entry) => entry.size > 0),
-          'wrong_content',
-          'the stored file is empty'
-        )
+        // The summary is what was asked for, not any file: the number stands
+        // only in the planted document, so a file without it (an apology, an
+        // empty document) is the wrong one.
+        for (const entry of stored) {
+          const text = fileText(entry.name, await dav.read(cloudFiles, `${out}/${entry.name}`))
+          must(text !== null, 'wrong_content', `the suite cannot read the stored ${entry.name}`)
+          must(
+            plainDigits(text).includes(projectNumber),
+            'wrong_content',
+            'the stored file lacks the number that stands only in the document'
+          )
+        }
       })
-      if (readFailure !== null) throw readFailure
     })
   })
 }

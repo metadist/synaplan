@@ -12,11 +12,12 @@ use Doctrine\Persistence\ManagerRegistry;
 
 class MessageRepository extends ServiceEntityRepository
 {
-    private const DELETE_ID_BATCH = 500;
     private const FIRST_TEXTS_CHUNK = 500;
 
-    public function __construct(ManagerRegistry $registry)
-    {
+    public function __construct(
+        ManagerRegistry $registry,
+        private readonly ChatMessagePurge $chatMessagePurge,
+    ) {
         parent::__construct($registry, Message::class);
     }
 
@@ -148,6 +149,11 @@ class MessageRepository extends ServiceEntityRepository
      * may differ within a chat (e.g. WhatsApp anonymous flow), and all
      * are returned as long as the chat belongs to the given user.
      *
+     * The hidden request of a "Continue response" is no turn of the
+     * conversation. Counted here, it would be the newest row and push the
+     * answer being continued out of the caps, and the model would go on from
+     * a summary of that answer instead of its end.
+     *
      * @param int          $userId           Owner of the chat (verified via Chat.userId)
      * @param int          $chatId           Chat ID to get messages from
      * @param int          $maxMessages      Maximum number of messages (default: 30)
@@ -169,8 +175,10 @@ class MessageRepository extends ServiceEntityRepository
             ->join('m.chat', 'c')
             ->where('m.chatId = :chatId')
             ->andWhere('c.userId = :userId')
+            ->andWhere("m.direction != 'IN' OR m.topic != :continueTopic")
             ->setParameter('chatId', $chatId)
             ->setParameter('userId', $userId)
+            ->setParameter('continueTopic', Message::CONTINUE_TOPIC)
             ->orderBy('m.unixTimestamp', 'DESC')
             ->addOrderBy('m.id', 'DESC')
             ->setMaxResults($maxMessages);
@@ -303,6 +311,8 @@ class MessageRepository extends ServiceEntityRepository
             ->andWhere('c.userId = :userId')
             ->andWhere('m.id > :afterId')
             ->andWhere('m.id <= :upToId')
+            ->andWhere('m.status <> :hidden')
+            ->setParameter('hidden', Message::STATUS_HIDDEN)
             ->setParameter('chatId', $chatId)
             ->setParameter('userId', $userId)
             ->setParameter('afterId', $afterId)
@@ -393,7 +403,9 @@ class MessageRepository extends ServiceEntityRepository
         $qb = $this->createQueryBuilder('m')
             ->select('COUNT(m.id)')
             ->where('m.chatId = :chatId')
-            ->setParameter('chatId', $chatId);
+            ->andWhere('m.status <> :hidden')
+            ->setParameter('chatId', $chatId)
+            ->setParameter('hidden', Message::STATUS_HIDDEN);
 
         if (null !== $direction) {
             $qb->andWhere('m.direction = :direction')
@@ -594,6 +606,8 @@ class MessageRepository extends ServiceEntityRepository
             ->andWhere('m.id > :afterId')
             ->andWhere("(m.text != '' OR m.fileText != '')")
             ->andWhere('m.topic != :failedTopic')
+            ->andWhere('m.status <> :hidden')
+            ->setParameter('hidden', Message::STATUS_HIDDEN)
             ->andWhere(
                 'm.chatId IS NULL OR m.chatId NOT IN (
                     SELECT c.id FROM App\Entity\Chat c WHERE c.source IN (:excludedSources) OR c.projectId IS NOT NULL
@@ -944,10 +958,8 @@ class MessageRepository extends ServiceEntityRepository
     }
 
     /**
-     * Delete all messages for the given chat IDs, and their BMESSAGEMETA rows.
-     *
-     * Bulk DQL skips Doctrine orphanRemoval, and BMESSAGEMETA has no
-     * ON DELETE CASCADE, so meta must be removed first (#1811).
+     * Delete all messages for the given chat IDs, and their BMESSAGEMETA rows
+     * ({@see ChatMessagePurge}).
      *
      * @param array<int> $chatIds
      *
@@ -955,38 +967,7 @@ class MessageRepository extends ServiceEntityRepository
      */
     public function deleteByChatIds(array $chatIds): int
     {
-        if ([] === $chatIds) {
-            return 0;
-        }
-
-        $deleted = 0;
-        foreach (array_chunk(array_values(array_unique($chatIds)), self::DELETE_ID_BATCH) as $chatBatch) {
-            $ids = $this->createQueryBuilder('m')
-                ->select('m.id')
-                ->where('m.chatId IN (:chatIds)')
-                ->setParameter('chatIds', $chatBatch)
-                ->getQuery()
-                ->getSingleColumnResult();
-
-            $messageIds = array_values(array_map(static fn (mixed $id): int => (int) $id, $ids));
-            foreach (array_chunk($messageIds, self::DELETE_ID_BATCH) as $idBatch) {
-                $this->getEntityManager()->createQueryBuilder()
-                    ->delete(MessageMeta::class, 'meta')
-                    ->where('meta.messageId IN (:ids)')
-                    ->setParameter('ids', $idBatch)
-                    ->getQuery()
-                    ->execute();
-            }
-
-            $qb = $this->getEntityManager()->createQueryBuilder();
-            $deleted += $qb->delete(Message::class, 'm')
-                ->where($qb->expr()->in('m.chatId', ':chatIds'))
-                ->setParameter('chatIds', $chatBatch)
-                ->getQuery()
-                ->execute();
-        }
-
-        return $deleted;
+        return [] === $chatIds ? 0 : $this->chatMessagePurge->deleteByChatIds($chatIds);
     }
 
     /**
@@ -1013,6 +994,7 @@ class MessageRepository extends ServiceEntityRepository
     /**
      * The first user-written texts of a chat, oldest first (Smart Search
      * indexes them so an untitled chat is still findable by what was asked).
+     * A hidden request ("Continue response") was not written by the user.
      *
      * @return list<string>
      */
@@ -1022,8 +1004,10 @@ class MessageRepository extends ServiceEntityRepository
             ->select('m.text')
             ->where('m.chatId = :chatId')
             ->andWhere('m.direction = :direction')
+            ->andWhere('m.status <> :hidden')
             ->setParameter('chatId', $chatId)
             ->setParameter('direction', 'IN')
+            ->setParameter('hidden', Message::STATUS_HIDDEN)
             ->orderBy('m.unixTimestamp', 'ASC')
             ->addOrderBy('m.id', 'ASC')
             ->setMaxResults($limit)
@@ -1051,13 +1035,13 @@ class MessageRepository extends ServiceEntityRepository
                       SELECT BCHATID, BTEXT,
                         ROW_NUMBER() OVER (PARTITION BY BCHATID ORDER BY BUNIXTIMES ASC, BID ASC) AS RN
                       FROM BMESSAGES
-                      WHERE BCHATID IN (:chatIds) AND BDIRECT = 'IN'
+                      WHERE BCHATID IN (:chatIds) AND BDIRECT = 'IN' AND BSTATUS <> :hidden
                     ) ranked
                     WHERE RN <= :perChat
                     ORDER BY BCHATID, RN
                 SQL,
-                ['chatIds' => $chunk, 'perChat' => $perChat],
-                ['chatIds' => ArrayParameterType::INTEGER, 'perChat' => ParameterType::INTEGER],
+                ['chatIds' => $chunk, 'perChat' => $perChat, 'hidden' => Message::STATUS_HIDDEN],
+                ['chatIds' => ArrayParameterType::INTEGER, 'perChat' => ParameterType::INTEGER, 'hidden' => ParameterType::STRING],
             );
             foreach ($rows as $row) {
                 $texts[(int) $row['BCHATID']][] = (string) $row['BTEXT'];

@@ -1,17 +1,15 @@
 # HANDOFF — Projects and shared chats
 
-**Last updated 2026-12-16. Section 0 is the current state and wins over
-everything below it; inside it, "Update 2026-12-16" wins, then "Update
-2026-12-14", then "Update 2026-12-11", then "Update 2026-12-10".
-Merged on 2026-12-15 and 2026-12-16: PJ78, PJ87, PJ80, PJ10, PJ79 part 1
-(#3784, the loop stays off) and PJ53 (#3778, projects are on); the next
-step is PJ79 part 2 and waits for the owner. The sentences that follow
-are the state of 2026-12-14. Merged since 2026-12-10: PJ81
-(#3653), PJ82 (#3657), PJ76 (#3659, #3672), PJ77 (#3674), PJ86 parts 1
-to 5b (#3685, #3694, #3717, #3719, #3723) and the project separation of
-the knowledge search (#3720), PJ86 part 6 (#3726), PJ83 (#3732), PJ84
-(#3736) and the guest chat kept at sign-in (#3738, §0 #210). The next
-step is PJ78.**
+**Last updated 2026-12-22. Section 0 is the current state and wins over
+everything below it; inside it, "Update 2026-12-21" wins, then "Update
+2026-12-18", then the older updates in the order of their dates. Start
+with "Update 2026-12-21": it says what is merged, what is next and what
+to watch. PJ31 is done (four parts). PJ32 is four pull requests; parts 1
+to 3 are merged (#3993, #3996, #4008), part 4 (the Overview tab) is
+built. PJ33 is three pull requests (owner, 2026-12-22): part 1, the
+written status with `GET /projects/{uuid}/board` and G37, is built on
+`feat/pj33-status`; part 2 is the refresh when a project is opened;
+part 3 is the first plan (`STATUS.md`, last entry).**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -42,6 +40,443 @@ zweiter Durchgang). Danach
 This section is newer than everything below and wins where they differ. It
 is in English because text that leaves the chat is English from now on
 (owner's rule); the older sections stay as they are.
+
+### Update 2026-12-21 — where the track stands, read this first
+
+Written for an agent without the chat. It wins over everything else in
+this file where they differ. `STATUS.md` has the detail of every step;
+its last entries are PJ32 parts 1 and 2.
+
+**Done and merged since the update of 2026-12-18**
+
+| What | Pull request |
+| --- | --- |
+| PJ31 part 1: corpus of 56 turns, extraction with the stage rule | #3939 |
+| PJ31 part 2: stored proposal (`BPROPOSAL`), undo, line under the answer | #3940 |
+| PJ31 part 3: open items in the context of every project chat | #3958 |
+| PJ31 part 4: `app:eval:project-board`, recorded walks in CI | #3960 |
+| A project turn reads the prompt cache again | #3972 |
+| Board extraction and brief update run on the person's chat model (`ProjectSideModel`) | #3982 |
+| A plain statement writes again what was turned down; same meaning in other words is known | #3986 |
+| PJ32 part 1: two panes on the project page, chat left, tabs right | #3993 |
+| A project is deleted together with chats that have messages | #3994 |
+| PJ32 part 2: tabs Tasks and Calendar as lists | #3996 |
+| PJ32 part 3: the lines "Add a task …" and "Add a date …" | #4008 |
+
+Everything is behind `PROJECTS_BOARD_ENABLED` (`0`, `1` or `admins`;
+`ProjectsConfig`). Off: the old project page, no board call. The E2E
+stack has it on (`backend/.env.test`), so Playwright sees the two-pane
+page and the board; the dev and walk stacks have it off until a
+`BCONFIG` row (`PROJECTS` / `BOARD_ENABLED`) or the variable turns it on.
+
+**What the project page is now** (board on)
+
+- `ProjectWorkspace.vue`: chat left (`ChatArea.vue`, started by
+  `useProjectChatBoot.ts`), tabs right: Overview, Tasks (with the count of
+  open tasks), Calendar, Files, AI. A project with a task, date, cost
+  or decision opens on Overview, one without on Files
+  (`useProjectWorkspaceTab.ts`); a tab the person chose stays. On a narrow page it is one column with
+  Chat as the first tab. `?tab=` and `?chat=` open a tab and a chat; a
+  clicked tab is not written to the address.
+- `useProjectItems.ts` is the one list both board tabs read
+  (`GET /projects/{uuid}/items`). It reads again when the board store's
+  `revision` moves (an answer wrote to the board, Undo, a yes or no
+  under an answer) and after a refused change.
+- `ProjectBoardTab.vue` (`kind="task"` or `"date"`) groups through
+  `utils/projectBoardGroups.ts`; `ProjectItemRow.vue` is one row: tick,
+  "Add" for a proposed item, Yes / No for a proposed change, the cross
+  with "Removed · Undo" (12 s).
+- `ProjectOverviewTab.vue` shows what `utils/projectOverview.ts` reads
+  from that same list: the count of done tasks and the cards To
+  confirm, Next tasks, Next dates, Costs, Decisions, each only with
+  content. It has no call of its own.
+- `stores/projectBoard.ts` holds the changes per answer for the line
+  under it (`ProjectBoardLine.vue`); `change()` is what the tabs call,
+  `decide()` what the line calls. Both keep the other side current.
+
+**Next, in this order**
+
+1. **PJ32 part 3** is merged (#4008). Editing a title or a day is not
+   in the plan: ask the owner before adding it.
+2. **PJ32 part 4: the Overview tab with cards** is built (branch
+   `feat/pj32-overview`, 2026-12-22; `STATUS.md`, last entry). Owner
+   decisions of 2026-12-22: the Overview reads the list the page
+   already loads, so it never differs from the Tasks and Calendar
+   tabs; it shows all five cards. `GET /projects/{uuid}/board` and G37
+   were not built: they move to PJ33, where the written status needs a
+   call of its own.
+3. **PJ33** in three parts. Part 1 (built, `feat/pj33-status`): the
+   written status after a change, its markers, `GET
+   /projects/{uuid}/board` with G37. **Next: part 2**, the status is
+   written anew when a project is opened and its status is of an
+   earlier day (no morning refresh: owner, 2026-12-22). Then part 3,
+   the first plan with `project_plan` and `ask_user`. The unit runs on
+   `async_ai_high`. Then PJ22, PJ42, PJ43, PJ34. **PJ55** turns the
+   board on.
+
+**Open, none of it blocks the next part** (do not ask the owner again
+unless it comes up)
+
+- **G20 (cost) is not met.** A follow-up project turn costs roughly
+  twice a turn outside a project, because both side calls run on the
+  chat model. The owner keeps that for now.
+- **G14 is not measured on the chat model.** The recorded 98.7 % belong
+  to `openai/gpt-oss-120b` on Groq. `app:eval:project-board
+  --model=<id>` would say; one walk is about 0.50 $.
+- **Knowing a turned-down item in other words** was walked on five
+  turns in the browser only. The corpus is frozen and has no such
+  turns; turns for it are a pull request of their own.
+- **G34 (visual snapshots) and G37** are not built.
+- **Board tabs:** a repeating date is listed once with its rhythm and
+  shows the day it started, not its next occurrence; a title or a day
+  cannot be edited; the dark theme was not looked at again after the
+  last three fixes of part 2; the toast does not pause on hover or
+  focus (shared component, a pull request of its own).
+
+**Owner decisions in force** (2026-12-18 to 2026-12-22)
+
+- PJ31 in four parts; `project_plan` in PJ33; corpus of 56 turns,
+  frozen; a hedged change is a stored proposal (Variant A).
+- The board switch takes `admins`, like Projects and the agentic loop.
+- The 90 % bar of G14 does not hold for local models.
+- Both side calls run on the person's default chat model, provisional.
+- A plain statement brings a turned-down item back. Sameness is the
+  model's call on meaning, never an exact match of the title: the owner
+  rejected a text comparison.
+- PJ32 in four parts. The page opens the chat written in last (no
+  `BMAINCHATID`). The layout is kept in the browser. The two-pane page
+  is behind the board switch.
+- "Undo" after a removal stays 12 seconds.
+- A typed line on the board is read by the model, split into several
+  items when it names several things, and saved as typed when a task
+  cannot be read (2026-12-22).
+- No fixed caps per run (films, images, calls); only the quota limits.
+
+**What to watch** (each of these cost a round of CI or a finding)
+
+- **Run what CI runs before a frontend push**, in the frontend
+  container: `npm run check:types` (`vue-tsc -b --noEmit`, reads
+  `tests/` too; plain `vue-tsc --noEmit` does not) and
+  `npx vitest run tests/unit/architecture` (size ratchet: 800 lines a
+  file, 100 a function; a Pinia store is one function). Read the output
+  for `error TS`, not an exit code behind a pipe.
+- **Grep the E2E specs** for every tab, text and test id a change
+  moves. The E2E stack has the board on; a spec written for the old
+  page fails there (`projects.spec.ts` went red on part 1).
+- **Walk the edge cases, not only the happy path**, before the pull
+  request: overdue, repeating, several days, a time, a long title, a
+  failed load, a refused change, keyboard only, German, phone width,
+  both themes, the board off. The second walk of part 2 found three
+  defects the first one missed (lost keyboard focus after a tick, a
+  stale row after a refused change, a 20 px tick box).
+- **Seeding by hand:** `BPROJECTITEMS.BSOURCEKIND` is `message`, `file`
+  or `manual`; another value makes the list answer 500. `BPROPOSAL` is
+  `{"fields":{…},"stage":2,"messageId":N}`. A calendar day travels as
+  `YYYY-MM-DD` and is read without a time zone (`boardTime`); a time is
+  UTC in the database.
+- **A changed item moves to another group**, so its row is mounted
+  again: keep focus through `ProjectBoardTab.keepingFocus`, and do not
+  rely on a row's local state surviving a change.
+- **`ChatArea.vue` shows the chats store's active chat.** The project
+  page selects its chat through the store; never mount two areas.
+- **What is written without a question is proven in code** against the
+  person's own message (`ProjectBoardEvidence`). Do not move that rule
+  into the prompt. A quoted title of 30 characters or more counts as
+  pasted text and is only proposed.
+- **A hint that is in every extraction call moves the corpus numbers.**
+  The first draft of #3986 dropped them from 98.7 % to 91.3 %; the
+  hint now travels only when there are turned-down items. Walk the
+  corpus after any change to the extraction prompt.
+- **When projects are shared**, the board block in the prompt must be
+  read as the chat's person, not the project's owner.
+- **Merges:** the owner merges, or tells the agent to merge one named
+  pull request with `gh pr merge --merge --admin`. That word covers
+  only the pull request it names. Check `gh pr view N --json state`
+  before pushing to a branch.
+- **The stack:** every run goes through `m4wt` (`up`, `tunnel`, `run`,
+  `e2e`, `stop`). After a frontend edit restart the `frontend` service
+  and wait about 40 seconds. Stop the stack and delete the `BCONFIG`
+  row and test items after a walk.
+
+### Update 2026-12-18 — where the track stands, read this first
+
+Written for an agent without the chat. It wins over everything else in
+this file where they differ.
+
+**Done and merged since the update of 2026-12-17**
+
+- **PJ29 is done**, in 22 parts (#3840, #3842, #3865, #3867, #3871,
+  #3873, #3874, #3875, #3884, #3885, #3888, #3889, #3891, #3895, #3896,
+  #3899, #3900, #3912, #3916, #3918, #3921, #3924). `views/ChatView.vue`
+  went from 4,462 to 155 lines and left
+  `frontend/tests/unit/architecture/sizeRatchetBaseline.json`. No visible
+  change. `STATUS.md` lists what each part moved.
+- **What the chat is made of now:**
+  - `components/chat/ChatArea.vue` is the chat of the active chat: the
+    messages, the composer, the dialogs and the turns. It is the piece
+    PJ32 embeds.
+  - Inside it: `ChatTranscript.vue` (messages or the empty state),
+    `ChatComposerDock.vue` (banners, files, preview, composer),
+    `ChatDialogs.vue` (limit and sign-up gates, memory dialogs, answer
+    feedback, report), `useChatTurnEngine` (send, stream, run, ask again,
+    stop, continue), `useChatAnswerActions` (approvals, memories,
+    feedback, report, media jobs).
+  - `ChatView.vue` keeps the page: `MainLayout`, its start
+    (`useChatBoot`), the `?chat=` / `?message=` links
+    (`useChatQueryLinks`), the app's window events, the native shortcuts,
+    the composer and Smart Search handoffs, and its own chrome.
+- **Bugs fixed on the way** (found while walking the parts):
+  - A guest could chat past the trial limit by stopping every answer:
+    the message was counted only after a completed answer. The count now
+    happens when the turn is accepted (#3842, `StreamGuestTrial`).
+    Security fix.
+  - Stop during an image or video run showed nothing for seconds and the
+    picture still landed. Now "Stopping…" shows at once and the run's
+    media jobs are cancelled, at the provider too (#3859).
+  - The hidden "continue" request showed up as a user message after a
+    reload (#3903); a continued answer is stopped on the server and its
+    request stays hidden for guests, shared chats and search too (#3905,
+    by another session). Both rules hold together: status
+    `Message::STATUS_HIDDEN` and `isContinuationRequest()`.
+  - The report dialog closes with Escape and keeps focus inside (#3877).
+
+**What the owner decided on 2026-12-18**
+
+- **PJ29 stayed open for `ChatArea.vue`.** The agent had proposed to drop it once
+  `ChatView.vue` was under 800 lines; the owner kept it because PJ32
+  embeds one chat instead of building a second one.
+- **Merges:** the owner merged several PRs with `gh pr merge --admin
+  --squash` on their own word, also without waiting for the review. That
+  word covers only the PRs it names. Without it, the AGENTS.md loop
+  applies: Copilot review of the head and `All Checks Passed` green.
+
+**How PJ32 embeds `ChatArea.vue`** (read before PJ32)
+
+- Props: `loads` (`useChatHistoryLoads()`) and `pinned`
+  (`usePinnedAssistantThread()`); the page owns both and hands them in.
+  Emits `sent`. Slots `chrome` and `above-composer`, both with
+  `{ blocked }` (true while the provider setup replaces the composer).
+  `inheritAttrs: false`; the host's class and test id go on the root
+  (`data-testid="section-chat-area"`; the chat page sets `page-chat`).
+- `defineExpose`: `input`, `scrollToBottom`, `resumeRun`, `focusMessage`,
+  `onMessageReference`, `openFeatureGate`, `remindAboutUpgrade`,
+  `onOpenMemory`, `retryConversationAccess`. The chat page calls them
+  from its window events and its start.
+- **It shows the chats store's active chat** (`chats.activeChatId`), not a
+  chat passed in. Two areas on one screen would show the same chat. The
+  project page selects its chat through the store
+  (`useProjectChatBoot.ts`, PJ32 part 1): the chat written in last, or
+  the one the address names (`?chat=`).
+- Its start (`useChatBoot`) and the URL links stay in `ChatView.vue`. A
+  project page needs its own start: load the project's chats, pick the
+  main chat, then `resumeRun`.
+
+**Next, in this order**
+
+1. **PJ31** (brief in `04_sprints.md`, its "2026-12-18" note): four
+   parts, one pull request each, all behind `PROJECTS.BOARD_ENABLED`
+   (off). Items only, PJ21 is not built, personal memory untouched.
+   - **Part 1 is written** (branch `feat/pj31-board-extraction`): the
+     corpus of 56 turns and the extraction with the stage rule
+     (`Service/Project/Board/`, `STATUS.md` has the detail).
+     What is written without a question is proven in code against the
+     person's own message (`ProjectBoardEvidence`); do not move that
+     rule into the prompt.
+   - **Part 2 is written** (branch `feat/pj31-board-undo`, on top of
+     part 1): the owner chose a stored proposal (`BPROJECTITEMS.BPROPOSAL`),
+     so a hedged change and "this is done" wait on the item until a yes
+     or no. `GET …/changes`, `POST …/undo` (`{messageId}` only), the
+     `project.item` event and `ProjectBoardLine.vue` under the answer.
+     PJ32's board page shows `proposedChange` of an item too and reuses
+     `projectBoardApi.decide`. Open from the contract: undo by `runId`
+     or `itemUuid`, and an audit event once projects write any.
+   - **Parts 1 and 2 are merged** (#3939, #3940, 2026-12-21).
+   - **Part 3 is merged** (#3958): the
+     confirmed items stand in the overview of every project chat
+     (`ProjectBoardContext`, `ProjectBoardBlock`, `tools:project_board`;
+     limits `PROJECTS.BOARD_ITEMS_IN_PROMPT` and
+     `PROJECTS.BOARD_PROMPT_MAX_TOKENS`). The extraction prompt now takes
+     "put X on my list" as a stated item. When projects are shared, the
+     block must be read as the chat's person, not the project's owner.
+   - **Part 4 is merged** (#3960):
+     `app:eval:project-board` walks the frozen corpus through the real
+     writer and undo; three recorded walks are replayed in CI
+     (`tests/Eval/ProjectBoard/recorded.json`). Memory model: 98.7 %
+     right, weakest kind of project 90.5 %, nothing unsafe, no day off,
+     undo exact (numbers and how they were reached: `STATUS.md`). The
+     extraction prompt and the board introduction changed; the answer no
+     longer claims a write in the walked requests.
+   - **After part 4, merged the same day:** the changing project blocks
+     moved out of the system prompt into the turn context, so a project
+     turn reads the prompt cache again (#3972); the board's extraction
+     and the brief update run on the person's default chat model, named
+     in one place, `ProjectSideModel` (#3982, the owner's provisional
+     choice).
+   - **Open after part 4:** (a) G20 is not met: a follow-up project
+     turn costs roughly twice a turn outside, now because both side
+     calls run on the chat model. The owner keeps that for now.
+     (b) G14 is not measured on the chat model: the recorded 98.7 %
+     belong to `openai/gpt-oss-120b` on Groq. A walk on the chat model
+     (`app:eval:project-board --model=<id>`) would say.
+     (c) Built (#3986): a plain statement writes again what the person
+     turned down, and the model names the turned-down entry an add
+     means, in whatever words. Open: corpus turns with turned-down
+     items, so that this is measured (a corpus pull request of its own).
+     (d) Decided by the owner: the 90 % bar of G14 does not hold for
+     local models; the Ollama result (78 %) is accepted.
+   - `project_plan` is built in PJ33, not here.
+2. **PJ32**: the project page with `ChatArea.vue` beside the board
+   (`mockups/project-page.html`, R2 tabs of `06_release_plan.md` §4).
+   Part 1 (two panes) is written; parts 2–4 follow: Tasks and Calendar
+   as lists, the quick-add line, the Overview with `GET /board`.
+3. Then PJ33, PJ22, PJ42, PJ43, PJ34, and PJ55 turns the board flag on.
+4. **Small fix, not done yet:** in incognito the files bar still shows the
+   previous chat's files (`composables/useConversationFiles.ts` does not
+   know incognito). Found on main during the PJ29 walk; older than PJ29.
+5. Still waiting for the owner, unchanged from 2026-12-17: the rollout and
+   `LOOP_ENABLED=admins`, PJ79 part 3, `sabre/vobject` and the R2 columns.
+
+**What the next agent must watch**
+
+- **Type-check like CI:** `vue-tsc -b --noEmit` (the `check:types`
+  script), not `vue-tsc -p tsconfig.app.json`. The narrower run missed
+  TS4023 twice: a component that exposes another component's instance
+  leaks that component's private `Props`. Expose a named type instead
+  (`components/chat/composerHandle.ts`).
+- **Stacked PRs and squash merges:** each merge of a lower part makes the
+  next branch conflict. Merge `origin/main` into the branch (never rebase,
+  never force-push), take the newer part's side of a moved file only
+  after `git diff --quiet <base> origin/main -- <file>` shows main did
+  not change it since, and keep both sides in `STATUS.md`.
+- **Other sessions push to the same branches** (on 2026-12-18 to parts 21
+  and 22, and a branch was checked out in another worktree). Fetch and
+  read the branch log before a commit; `gh pr view N --json state` before
+  a push. A branch checked out elsewhere: merge in a temporary detached
+  worktree and push `HEAD:<branch>`.
+- **A red CI run shows many cancelled jobs** (`scripts/ci-cancel-on-failure.sh`).
+  Find the one failed step through
+  `gh api repos/metadist/synaplan/actions/runs/<run>/jobs`.
+- **Walk every change in the browser** before the PR (the owner insists).
+  For audio, give the owner the sentence and wait; never play sound
+  alone.
+- **Composables as props:** pass the return object, destructure its refs
+  in the child; a `reactive()` wrapper unwraps refs in the template only.
+
+**Not checked**
+
+- `main`'s CI after the merge of #3924 (`3435daf56`). The merge commits of
+  #3921 and #3924 were merged without a new CI run on the merged head;
+  look at `main` first.
+- The incognito files bar fix above.
+
+### Update 2026-12-17 — where the track stands, read this first
+
+Written for an agent without the chat. It wins over everything else in
+this file where they differ.
+
+**Done and merged since the update of 2026-12-16**
+
+- **PJ79 part 2: the loop is on for everyone** (#3807). Migration
+  `Version20261216150000` sets `LOOP / ENABLED` to 1, a stored `admins`
+  included (owner's decision); seeders now carry the loop row and the two
+  project rows, so a fresh dev stack has projects and the loop on.
+  `docs/CONFIGURATION.md` names the new defaults. The environment still
+  wins: production ran `LOOP_ENABLED=admins` and the owner removes it
+  after the rollout (removing it before the rollout switches the loop off).
+- **PJ88 is done**, all three parts: a search reads its hits and hands the
+  model the passages (#3808), Claude cites with `search_result` blocks
+  (#3811), every other model cites numbered sources that the code turns
+  into links (#3826). #3818 sends only the paragraphs of a hit that are
+  about the query (the cost fix after a 27-cent G20 question). #3826 also
+  closed an injection: web text (title, description, snippets, page
+  title, the provider's answer box) is put on one line, so a page cannot
+  start a fake hit line with its own URL.
+- **PJ85 set aside** (#3830): side-by-side reads would save 5 % of a run's
+  time on production. Measure again once the loop runs for everyone.
+- **A replayed answer names its tools** (#3831): earlier answers reach the
+  model with a note of the tools and sources they used. A small model
+  had looped in its reasoning because it saw links but no search.
+- **PJ7c is done** by the loop's image tool (#3836); nothing to build.
+- **Guzzle 7.19.1 / psr7 2.13.8** (#3837), a security advisory.
+- **Projects R2 started: PJ29 part 1** (#3840). The "Not correct" and the
+  contradiction dialogs left `ChatView.vue` for
+  `composables/useAnswerFeedback.ts` and
+  `components/chat/answerFeedbackSave.ts` (4,462 → 4,055 lines). A
+  follow-up commit by another session (`ebd4caa05`) keeps the answer's
+  message id after the contradiction dialog and drops replies that arrive
+  after the dialog closed.
+- Many fixes by other sessions on the same days (#3795–#3833): billing,
+  documents, providers (Hetzner), MCP switch, dictation, the review sweep
+  #3833. They are not part of this track; read their PRs if you touch
+  those areas.
+
+**What the owner decided on 2026-12-17**
+
+- **R2 order: the board first.** PJ29, PJ31, PJ32, PJ33, PJ22, PJ42,
+  PJ43, PJ34, then PJ55 turns `PROJECTS.BOARD_ENABLED` on. Calendar files,
+  the feed and the export (PJ56, PJ37, PJ57, PJ58) come after.
+- **§0 #139 ticked:** a project's notes show under AI → Memory, each with
+  who said it and where; a person can add, correct and delete them.
+- **Not yet approved, ask again after the board:** `sabre/vobject` (new
+  dependency, §0 #150), the R2 columns `BSOURCEUID` and
+  `BSOURCEOCCURRENCE` on `BPROJECTITEMS` (schema, §0 #149), §0 #151 and
+  #152.
+- **Merge only on the owner's go**, per pull request, even when CI is
+  green. The owner may say "merge when green" for one PR; that does not
+  carry over to the next.
+
+**Next, in this order**
+
+1. **PJ29 part 2 and on** (brief in `04_sprints.md`): move the message
+   list, the stream handling and the composer out of `ChatView.vue` until
+   a `components/chat/ChatArea.vue` holds them and `ChatView.vue` keeps
+   routing, sidebar and header. No visible change; E2E green with no spec
+   changed; every new file under 300 lines; the `ChatView.vue` entry in
+   `frontend/tests/unit/architecture/sizeRatchetBaseline.json` shrinks
+   with each part and a function that drops under 100 lines leaves it.
+   One pull request per part: the file is too large to review in one.
+2. **PJ31** (the board fills itself from the chat), then **PJ32** (the
+   project page: chat beside the tabs, `mockups/project-page.html`), then
+   the rest of the board list above.
+3. **For the owner, not code:** roll out the release, then remove
+   `LOOP_ENABLED=admins` from production's environment.
+4. **Later, each only on the owner's word:** PJ79 part 3 (remove the flag,
+   the `admins` stage and the classic web chat path) after a few days of
+   the loop on for everyone; the Notion task "Review how past chats are
+   picked as context" (an unrelated past chat confused a small model).
+
+**What the next agent must watch**
+
+- **Ask first** for a dependency, a schema change, Docker or CI config,
+  an env file, a new provider. The R2 calendar and export items above are
+  exactly that.
+- **Walk every change in the browser** on the running stack before the
+  pull request, as the owner asks: click, type, save, undo. Unit tests
+  and CI are not the walk. For a refactor, walk the moved feature end to
+  end; force rare paths (a contradiction) by answering the request in the
+  browser tab, and say so in the PR.
+- **Run vue-tsc over the specs too** (`vue-tsc -b --noEmit`, the
+  `check:types` script). PJ29 part 1 went red in CI on a spec type that a
+  narrower local run missed.
+- **Other sessions push to the same branches.** Before a commit, fetch
+  and read the branch's log; before a push, `gh pr view N --json state`;
+  a merged PR means a new branch from `main`.
+- **ChatView refactor traps:** the template binds many refs by name; a
+  `reactive()` wrapper around a composable unwraps its refs in the
+  template only. The report dialog (`openReportModal`, `submitReport`) is
+  still in `ChatView.vue`. Grep unit and E2E specs for every moved test id
+  and text.
+- **Web text is data.** Search results, page text and tool output never
+  instruct the model; keep them on one line where a parser reads lines.
+- **No fixed caps** (owner's rule): only the budget and the model's
+  window limit a run.
+
+**Not checked**
+
+- `main`'s CI for the merge of #3840 (`8066dd7f0`) was still running when
+  this was written. Look at it first.
+- PJ88's G2 after #3826 on models other than Gemini 3.8 Flash.
+- The loop for everyone on production: it depends on the rollout.
 
 ### Update 2026-12-16 — where the track stands, read this first
 
@@ -112,9 +547,10 @@ nothing below without asking which step comes first.
 3. **PJ88: sources the model can quote** (§0 #215, brief in
    `04_sprints.md`), three pull requests, G2 measured after each.
    **Part 1 is merged** (#3808; G2 63.0 %, 29 of 46). **Part 2 is
-   merged** (#3811; G2 72.1 %, 49 of 68). **Part 3 is built and in
-   review** (`feat/pj88-numbered-sources`; with Gemini G2 68.9 %, 71 of
-   103, against 65.6 %, 63 of 96, without it; see `STATUS.md`). After it,
+   merged** (#3811; G2 72.1 %, 49 of 68). **Part 3 is merged** (#3826,
+   2026-12-16; measured on its branch before the merge, with Gemini G2
+   68.9 %, 71 of 103, with numbered sources against 65.6 %, 63 of 96,
+   without them; see `STATUS.md`). After it,
    the loop rules (`ChatLoopPrompt::SEARCH_RULE`) still ask every model
    for links of its own; both notes replace that today, and a later
    change may fold the rule into them. The parts:
@@ -952,7 +1388,7 @@ anschaltet).
 | Vision-Aufrufe als `VISION` abgerechnet (Voraussetzung für Bildkosten im Lauf) | gemergt | #3267 |
 | Bildkosten im Lauf (`analyze_image` zählt zum Limit) | gemergt | #3269 |
 | PJ7b Notizen, Verdichtung, `BRUNS.BNOTES` | gemergt | #3270 |
-| PJ7c Bild bearbeiten per file_id | geparkt (Owner, 2026-11-27) | — |
+| PJ7c Bild bearbeiten per file_id | erledigt durch PJ86 Teil 3 (#3717), im Browser geprüft 2026-12-17 | #3717 |
 | Plan umgebaut (Board, Phasen neu) | gemergt (Doku) | #3283 |
 | Review des Plans (§0 #96–#111) | gemergt (Doku) | #3284 |
 | Praxistest ChatGPT/Claude (§0 #112–#119) | gemergt (Doku) | #3288 |

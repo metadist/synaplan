@@ -300,7 +300,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
                 self::assertTrue($capability->supportsStrict($descriptor->name, strtoupper($model)), "{$descriptor->name} {$model} strict, any case");
             }
         }
-        self::assertSameSet(['claude-fable-5-2', 'claude-mythos-5-2', 'claude-fable-5-1', 'claude-mythos-5-1', 'claude-opus-5-5', 'claude-sonnet-5-5'], $unavailable);
+        self::assertSameSet(['claude-fable-5-2', 'claude-mythos-5-2', 'claude-fable-5-1', 'claude-mythos-5-1', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5'], $unavailable);
         self::assertSameSet(['groq:openai/gpt-oss-120b', 'groq:openai/gpt-oss-20b', 'hetzner:aleph-alpha/bienenelfe-1', 'hetzner:qwen/qwen4-35b-a3b', 'hetzner:zai-org/glm-5.3-flash'], $strict);
         self::assertFalse($capability->supportsStrict('hetzner', 'zai-org/GLM-5.3'), 'GLM 5.3 once filled a strict answer with whitespace');
         self::assertTrue($capability->supports('anthropic', 'claude-sonnet-5', false), 'other Claude generations keep the forced tool call');
@@ -435,6 +435,8 @@ final class ProviderCatalogParityTest extends KernelTestCase
         ['anthropic', 'claude-opus-4-7', ['low', 'medium', 'high']],
         ['anthropic', 'claude-opus-4-8', ['low', 'medium', 'high']],
         ['anthropic', 'claude-sonnet-4-6', ['low', 'medium', 'high']],
+        ['anthropic', 'claude-opus-5-6', ['low', 'medium', 'high', 'xhigh', 'max']],
+        ['anthropic', 'claude-sonnet-5-6', ['low', 'medium', 'high', 'xhigh', 'max']],
         ['anthropic', 'claude-opus-5-5', ['low', 'medium', 'high']],
         ['anthropic', 'claude-opus-5', ['low', 'medium', 'high']],
         ['anthropic', 'claude-sonnet-5', ['low', 'medium', 'high']],
@@ -450,7 +452,14 @@ final class ProviderCatalogParityTest extends KernelTestCase
         ['cerebras', 'qwen-3.8-27b', ['none', 'low', 'medium', 'high']],
         ['cerebras', 'gpt-oss-120b', ['low', 'medium', 'high']],
         ['groq', 'openai/gpt-oss-120b', null],
-        ['mistral', 'mistral-large-4', null],
+        ['mistral', 'mistral-large-4', ['low', 'medium', 'high']],
+        ['mistral', 'mistral-large-4-0', ['low', 'medium', 'high']],
+        ['mistral', 'mistral-large-latest', ['low', 'medium', 'high']],
+        ['mistral', 'mistral-large-2512', null],
+        ['mistral', 'mistral-5-flash', ['low', 'high', 'max']],
+        ['mistral', 'mistral-5-nano', ['low', 'high', 'max']],
+        ['mistral', 'mistral-5-0-flash', ['low', 'high', 'max']],
+        ['mistral', 'mistral-5-large', null],
     ];
 
     /** T16 — the model-list probe covers every keyed provider whose endpoint says something */

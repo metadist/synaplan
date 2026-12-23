@@ -345,15 +345,15 @@ class MessageController extends AbstractController
         $qb = $this->em->createQueryBuilder();
         $qb->select('m')
             ->from(Message::class, 'm')
-            ->where('m.userId = :userId')
+            ->where('m.userId = :userId AND m.status <> :hidden') // hidden rows are internal
             ->setParameter('userId', $user->getId())
+            ->setParameter('hidden', Message::STATUS_HIDDEN)
             ->orderBy('m.unixTimestamp', 'DESC')
             ->addOrderBy('m.id', 'DESC')
             ->setMaxResults($limit);
 
         if ($trackId) {
-            $qb->andWhere('m.trackingId = :trackId')
-                ->setParameter('trackId', $trackId);
+            $qb->andWhere('m.trackingId = :trackId')->setParameter('trackId', $trackId);
         }
 
         $messages = $qb->getQuery()->getResult();
@@ -425,6 +425,7 @@ class MessageController extends AbstractController
                                 new OA\Property(property: 'errorDebug', type: 'string', nullable: true, description: 'Raw provider diagnostics. Sent only to an administrator, including one impersonating this account. Never sent to the account itself.'),
                                 new OA\Property(property: 'voiceReplyFailed', type: 'string', nullable: true, description: 'Voice-reply failure reason when TTS was requested but no audio was stored (provider_error, empty_text, rate_limited)'),
                                 new OA\Property(property: 'projectFull', type: 'boolean', example: false, description: 'True on the one message of a chat whose file found the chat\'s project full: the file stays an attachment of the chat and is not in the project'),
+                                new OA\Property(property: 'truncated', type: 'boolean', example: false, description: 'True on an answer that stopped at the output limit of the model and can be continued'),
                                 new OA\Property(property: 'language', type: 'string', nullable: true), new OA\Property(property: 'thinking_seconds', type: 'integer', nullable: true, description: 'Seconds from the first reasoning chunk to the first answer token. Null when none was stored.'),
                                 new OA\Property(property: 'createdAt', type: 'string', nullable: true),
                                 new OA\Property(

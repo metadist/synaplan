@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Multitask\Execution;
 
 use App\Entity\User;
+use App\Model\AccountLanguage;
 use App\Repository\UserRepository;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Tool\Exception\ToolNotRegisteredException;
@@ -35,6 +36,22 @@ final readonly class StepApprovalGate
     public function consult(NodeContext $context, TaskNode $node, string $toolName, array $arguments, ?string $askRefusal = null, bool $deliversToOwner = false): ?NodeResult
     {
         $override = is_string($node->params['approval'] ?? null) ? $node->params['approval'] : null;
+        $userId = (int) ($context->userId ?? $context->message->getUserId());
+        $actor = $userId > 0 ? $this->users->find($userId) : null;
+        // Without an account there is no account language: the run's own one.
+        $locale = $actor instanceof User
+            ? $actor->getLocale()
+            : AccountLanguage::normalize($context->classification['language'] ?? null) ?? 'en';
+        // A skill that is off stays off, whether its owner or an administrator
+        // switched it off: in a chat, in a task, for a mail to themselves and
+        // for a step approved before the switch. The step says so itself, so
+        // the reply carries the sentence and no second answer replaces it.
+        if ($actor instanceof User) {
+            $switchedOff = $this->executionGate->switchedOffRefusal($userId, $toolName, $locale);
+            if (null !== $switchedOff) {
+                return NodeResult::explainedFailure($switchedOff);
+            }
+        }
         if ($context->isApproved($node->id)) {
             return null;
         }
@@ -44,7 +61,7 @@ final readonly class StepApprovalGate
         // step still wins, and an explicit "ask before" still asks.
         if ($deliversToOwner) {
             if (PolicyOutcome::Block === PolicyOutcome::tryFrom((string) $override)) {
-                return NodeResult::failed(ToolExecutionGate::NODE_BLOCK_REFUSAL);
+                return NodeResult::failed($this->executionGate->refusal('node_block', $locale));
             }
             if (!$connectionAsks && PolicyOutcome::Approve !== PolicyOutcome::tryFrom((string) $override)) {
                 return null;
@@ -54,13 +71,8 @@ final readonly class StepApprovalGate
             $override = PolicyOutcome::Approve->value;
         }
 
-        $userId = (int) ($context->userId ?? $context->message->getUserId());
-        if ($userId <= 0) {
-            return NodeResult::failed('This account cannot run Saved Tasks');
-        }
-        $actor = $this->users->find($userId);
         if (!$actor instanceof User) {
-            return NodeResult::failed('This account cannot run Saved Tasks');
+            return NodeResult::failed($this->executionGate->refusal('no_account', $locale));
         }
 
         $runId = is_numeric($context->options['saved_task_run_id'] ?? null) ? (int) $context->options['saved_task_run_id'] : 0;
@@ -71,7 +83,7 @@ final readonly class StepApprovalGate
         // that resume path exists (issue #1883).
         if (!$unattended) {
             if (PolicyOutcome::Block === PolicyOutcome::tryFrom((string) $override)) {
-                return NodeResult::failed(ToolExecutionGate::NODE_BLOCK_REFUSAL);
+                return NodeResult::failed($this->executionGate->refusal('node_block', $locale));
             }
 
             return $connectionAsks ? NodeResult::failed($askRefusal) : null;

@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\GuestSession;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -80,6 +81,36 @@ class GuestSessionRepository extends ServiceEntityRepository
         }
 
         return (int) $qb->getQuery()->getSingleScalarResult();
+    }
+
+    /**
+     * Counts one more message of the session, unless it has none left. The
+     * check and the count are one statement, so turns that start at the same
+     * time cannot spend past the limit, and none of their counts is lost.
+     *
+     * @return bool false when no message was left
+     */
+    public function spendMessage(int $id): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'UPDATE BGUEST_SESSIONS SET BMESSAGECOUNT = BMESSAGECOUNT + 1 WHERE BID = :id AND BMESSAGECOUNT < BMAXMESSAGES'
+        );
+        $statement->bindValue('id', $id, ParameterType::INTEGER);
+
+        return 1 === $statement->executeStatement();
+    }
+
+    /**
+     * Gives back a message {@see spendMessage()} counted, for a turn that was
+     * refused after it. One statement, so no count of another turn is lost.
+     */
+    public function returnMessage(int $id): void
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'UPDATE BGUEST_SESSIONS SET BMESSAGECOUNT = BMESSAGECOUNT - 1 WHERE BID = :id AND BMESSAGECOUNT > 0'
+        );
+        $statement->bindValue('id', $id, ParameterType::INTEGER);
+        $statement->executeStatement();
     }
 
     public function deleteExpiredSessions(): int

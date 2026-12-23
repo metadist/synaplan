@@ -351,6 +351,16 @@ final readonly class PickupService
     }
 
     /**
+     * The folders this cloud account watches that its app lets Synaplan read.
+     *
+     * @return list<string>
+     */
+    public function watchedFolders(int $identityId): array
+    {
+        return PickupScope::watchedFolders($this->em->getRepository(CloudWatch::class)->forIdentity($identityId));
+    }
+
+    /**
      * The run stopped waiting. A pickup still open fails, and its ticket goes,
      * so a late claim or upload is refused instead of landing in no run. False
      * when a result landed first; the caller then reads that result.

@@ -9,6 +9,7 @@ use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Service\File\FileHelper;
 use App\Service\File\GeneratedDocumentStore;
+use App\Service\File\StoredDocumentName;
 use App\Service\File\UserUploadPathBuilder;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -35,8 +36,9 @@ final readonly class DocumentCombineService
 
     /**
      * @param list<int> $fileIds
+     * @param bool      $ephemeral true in an incognito chat: the PDF stays out of the Files list and the reaper deletes it
      */
-    public function combineToPdf(User $user, array $fileIds, ?string $filename = null): File
+    public function combineToPdf(User $user, array $fileIds, ?string $filename = null, bool $ephemeral = false): File
     {
         $ids = array_values(array_unique(array_map(static fn (mixed $id): int => (int) $id, $fileIds)));
         if (count($ids) < 2) {
@@ -83,7 +85,7 @@ final readonly class DocumentCombineService
             $pdfPaths[] = $pdf;
         }
 
-        $outputName = $this->sanitizeFilename($filename, $ordered);
+        $outputName = StoredDocumentName::build(self::resolvedDisplayName($filename, $ordered), 'pdf');
         $relative = $this->userUploadPathBuilder->buildUserBaseRelativePath($user->getId())
             .'/'.date('Y').'/'.date('m').'/'.$outputName;
         $absolute = $this->uploadDir.'/'.$relative;
@@ -112,6 +114,7 @@ final readonly class DocumentCombineService
         $file->setStatus('generated');
         $file->setSource('generated');
         $file->setOriginKind('document');
+        $file->setEphemeral($ephemeral);
 
         $this->em->persist($file);
         $this->em->flush();
@@ -186,16 +189,5 @@ final readonly class DocumentCombineService
         }
 
         return $base.'.pdf';
-    }
-
-    /**
-     * @param list<File> $sources
-     */
-    private function sanitizeFilename(?string $filename, array $sources = []): string
-    {
-        $base = pathinfo(self::resolvedDisplayName($filename, $sources), PATHINFO_FILENAME);
-        $sanitized = preg_replace('/[^a-zA-Z0-9._-]/', '_', $base) ?? 'combined';
-
-        return $sanitized.'_'.time().'.pdf';
     }
 }

@@ -9,8 +9,8 @@
     },
     "counts": {
         "fileLines": 46,
-        "constructorParams": 63,
-        "methodLines": 114
+        "constructorParams": 61,
+        "methodLines": 112
     },
     "fileLines": {
         "src/AI/Messages/MessagesGateway.php": 1025,
@@ -72,7 +72,6 @@
         "src/Controller/ChatController.php::ChatController": 17,
         "src/Controller/FileController.php::FileController": 25,
         "src/Controller/GuestChatController.php::GuestChatController": 12,
-        "src/Controller/KeycloakAuthController.php::KeycloakAuthController": 16,
         "src/Controller/MessageController.php::MessageController": 14,
         "src/Controller/MessagesGatewayController.php::MessagesGatewayController": 15,
         "src/Controller/OpenAICompatibleController.php::OpenAICompatibleController": 11,
@@ -86,7 +85,6 @@
         "src/MessageHandler/ResumeApprovalCommandHandler.php::ResumeApprovalCommandHandler": 11,
         "src/Service/Agent/AgentCascadeCleanup.php::AgentCascadeCleanup": 11,
         "src/Service/Agent/AgentService.php::AgentService": 11,
-        "src/Service/Auth/OidcTokenService.php::OidcTokenService": 12,
         "src/Service/Chat/ChatDeletionService.php::ChatDeletionService": 12,
         "src/Service/Chat/ConnectedAppProbe.php::ConnectedAppProbe": 20,
         "src/Service/Config/FeatureStatusReporter.php::FeatureStatusReporter": 11,
@@ -100,7 +98,7 @@
         "src/Service/Message/MessageSorter.php::MessageSorter": 18,
         "src/Service/Multitask/Execution/Runner/CodeRunRunner.php::CodeRunRunner": 13,
         "src/Service/Multitask/TaskPlanner.php::TaskPlanner": 17,
-        "src/Service/OidcUserService.php::OidcUserService": 12,
+        "src/Service/OidcUserService.php::OidcUserService": 11,
         "src/Service/Plugin/PluginAgentInstaller.php::PluginAgentInstaller": 12,
         "src/Service/RAG/VectorStorage/DTO/SearchResult.php::SearchResult": 12,
         "src/Service/RAG/VectorStorage/DTO/VectorChunk.php::VectorChunk": 14,
@@ -129,7 +127,6 @@
         "src/AI/Provider/GroqProvider.php::GroqProvider::chatStream": 110,
         "src/AI/Provider/OllamaProvider.php::OllamaProvider::chatStream": 201,
         "src/AI/Provider/TestProvider.php::TestProvider::generateContent": 106,
-        "src/AI/Provider/TheHiveProvider.php::TheHiveProvider::generateImage": 103,
         "src/AI/Provider/TritonProvider.php::TritonProvider::chatStream": 167,
         "src/Command/MigrateLegacyPointIdsCommand.php::MigrateLegacyPointIdsCommand::execute": 104,
         "src/Command/PerfChatStreamCommand.php::PerfChatStreamCommand::execute": 128,
@@ -138,9 +135,7 @@
         "src/Command/SyncModelPricesCommand.php::SyncModelPricesCommand::execute": 360,
         "src/Command/SyncModelPricesCommand.php::SyncModelPricesCommand::extractPricing": 124,
         "src/Controller/AuthController.php::AuthController::refresh": 102,
-        "src/Controller/AuthController.php::AuthController::refreshOidcTokens": 105,
         "src/Controller/FileServeController.php::FileServeController::serve": 146,
-        "src/Controller/KeycloakAuthController.php::KeycloakAuthController::callback": 178,
         "src/Controller/MessageController.php::MessageController::sendMessage": 245,
         "src/Controller/MessageController.php::MessageController::uploadFileForChat": 225,
         "src/Controller/MessagesApiController.php::MessagesApiController::streamResponse": 182,

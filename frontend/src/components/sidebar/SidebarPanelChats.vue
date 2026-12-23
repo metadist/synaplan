@@ -81,6 +81,7 @@
           @delete="deleteChat"
           @archive="archiveChat"
           @export="exportChat"
+          @print="printChat"
           @pin="toggleChatPin"
         />
       </div>
@@ -120,6 +121,7 @@
           @delete="deleteChat"
           @archive="archiveChat"
           @export="exportChat"
+          @print="printChat"
           @pin="toggleChatPin"
           @move="openMoveDialog"
         />
@@ -169,6 +171,7 @@
           @delete="deleteChat"
           @archive="archiveChat"
           @export="exportChat"
+          @print="printChat"
           @pin="toggleChatPin"
           @move="openMoveDialog"
         >
@@ -228,6 +231,7 @@ import { chatsPanelRefresh } from '@/composables/useNavSections'
 import { useMidnightNow } from '@/composables/useMidnightNow'
 import { useI18n } from 'vue-i18n'
 import { useChatHistory, type HistoryChat } from '@/composables/useChatHistory'
+import { requestChatPrint } from '@/composables/useChatPrint'
 import { useChatArchiveStore } from '@/stores/chatArchive'
 import { isIamGroupsEnabled } from '@/composables/useIamFeature'
 import { useAuthStore } from '@/stores/auth'
@@ -256,6 +260,12 @@ const {
   incomingStore,
 } = useChatHistory()
 const archiveStore = useChatArchiveStore()
+
+/** Opens the chat; the chat page loads all of it and prints it. */
+function printChat(chatId: number): void {
+  selectChat(chatId)
+  requestChatPrint(chatId)
+}
 
 const CHATS_EXPANDED_KEY = 'sidebar-chats-expanded'
 const PINNED_EXPANDED_KEY = 'sidebar-pinned-expanded'

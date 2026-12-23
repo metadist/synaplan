@@ -6,10 +6,10 @@
     "bannerTitle": "Gizli sohbet",
     "bannerText": "Bu konuşma kaydedilmez. Yeni hiçbir şey hatırlanmaz.",
     "useSaved": "Kayıtlı anıları ve bilgiyi kullan",
-    "useSavedOn": "Yanıtlar daha önce kaydettiklerini kullanabilir.",
-    "useSavedOff": "Yanıtlar kayıtlı anılarını ve bilgini kullanmaz.",
-    "lockedOn": "Yanıtlar kayıtlı anılarını ve bilgini kullanabilir.",
-    "lockedOff": "Yanıtlar kayıtlı anılarını ve bilgini kullanmıyor.",
+    "useSavedOn": "Yanıtlar daha önce kaydettiklerini kullanabilir ve bağlı posta kutunda arama yapabilir.",
+    "useSavedOff": "Yanıtlar kayıtlı anılarını, bilgini ve posta kutunu kullanmaz.",
+    "lockedOn": "Yanıtlar kayıtlı anılarını ve bilgini kullanabilir, bağlı posta kutunda da arama yapabilir.",
+    "lockedOff": "Yanıtlar kayıtlı anılarını, bilgini ve posta kutunu kullanmıyor.",
     "emptyTitle": "Gizli sohbet",
     "emptyHint": "Bu oturumdaki mesajlar ve dosyalar kaydedilmez ve oturumu bitirdiğinde kaybolur.",
     "endConfirmTitle": "Gizli sohbet bitirilsin mi?",
@@ -96,6 +96,7 @@
       "needsYou": "Seni bekliyor",
       "makingMedia": "Görsel, video veya ses oluşturuluyor",
       "stopFailed": "Çalışma durdurulamadı. Tekrar dene.",
+      "stopping": "Durduruluyor…",
       "keepGoing": "Devam et",
       "keepGoingFailed": "Cevap sürdürülemedi. Tekrar deneyin.",
       "keepGoingGone": "Bu cevap artık sürdürülemez. Bunun yerine yeni bir mesaj gönderin.",
@@ -112,6 +113,7 @@
       },
       "summarized": "Sohbet özetlendi",
       "plan": "Plan",
+      "planDone": "{total} adımın {done} tanesi bitti",
       "planState": {
         "pending": "Yapılacak",
         "in_progress": "Sürüyor",
@@ -309,6 +311,13 @@
     "unarchive": "Arşivden çıkar",
     "archivedFilter": "Arşivlenenler",
     "exportMarkdown": "Markdown olarak dışa aktar",
+    "print": {
+      "action": "Yazdır",
+      "loading": "Sohbetin tamamı yazdırmak için yükleniyor…",
+      "failed": "Sohbet tamamen yüklenemediği için yazdırılmadı. Lütfen tekrar deneyin.",
+      "messages": "{count} mesaj | {count} mesaj",
+      "partial": "Eski mesajlar dahil değil. Sohbetin tamamını yazdırmak için sohbet menüsündeki Yazdır seçeneğini kullanın."
+    },
     "exportPdf": "PDF olarak dışa aktar",
     "exportJson": "JSON olarak dışa aktar",
     "tags": "Etiketler",
@@ -323,6 +332,8 @@
     "unarchivedDone": "Kenar çubuğuna geri döndü.",
     "showOpenChats": "Açık sohbetler",
     "versionLinkFailed": "Yeni yanıt görünüyor, ancak önceki yanıtın başka bir sürümü olarak kaydedilmedi.",
+    "versionSelectFailed": "Bu sürüm açılamadı. Tekrar deneyin.",
+    "continueFailed": "Yanıt sürdürülemedi. Tekrar deneyin.",
     "guestChatKept": "Misafir sohbetin artık sohbetlerinde.",
     "guestChatPending": "Misafir sohbetin hâlâ yanıt veriyor. Tamamlanınca sohbetlerinde görünecek.",
     "guestChatOpen": "Sohbeti aç"
@@ -598,7 +609,11 @@
       "filterPlaceholder": "Modelleri filtrele…",
       "clearFilter": "Filtreyi temizle",
       "noMatch": "“{query}” ile eşleşen model yok.",
-      "assistants": "Ajanlar"
+      "assistants": "Ajanlar",
+      "lockedHeading": "Daha yüksek bir planda",
+      "seePlans": "Planları gör",
+      "lockedOption": "{model}: {plan} planına dahil. Planları gör",
+      "lockedInfo": "{model}: {plan} planına dahil"
     },
     "defaultModelOffer": {
       "body": "{name} son bir saatte {count} kez ulaşılamadı.",
@@ -685,6 +700,11 @@
     "busyServer": "Sunucu mesajınızı şu anda kabul edemedi. Hiçbir şey gönderilmedi. Birazdan tekrar deneyin.",
     "reconnectingFailed": "Synaplan bağlantısı koptu. Yanıt yazılmaya devam ediyor ve hazır olunca burada görünür.",
     "title": "Yanıt tamamlanamadı",
+    "mediaTitle": {
+      "image": "Görsel oluşturulmadı",
+      "video": "Video oluşturulmadı",
+      "audio": "Ses oluşturulmadı"
+    },
     "retry": "Başka bir modelle tekrar dene",
     "retryWith": "{model} ile tekrar dene",
     "retrySame": "Tekrar dene",
@@ -697,11 +717,13 @@
       "schema_mismatch": "Yapay zeka modeli bu isteği beklenen biçimde tamamlayamadı. Lütfen başka bir modelle dene.",
       "context_length_exceeded": "Bu istek seçilen model için çok uzun. Lütfen kısalt veya daha geniş bağlamı olan bir model dene.",
       "request_too_large": "Bu istek seçilen model için çok büyük. Lütfen kısalt veya başka bir model dene.",
+      "output_limit_reached": "Model, yanıtı bitirmeden çıktı sınırına ulaştı. Daha düşük bir düşünme düzeyiyle veya başka bir modelle tekrar dene.",
       "rate_limited": "Seçilen model şu anda meşgul. Lütfen biraz bekle veya başka bir model dene.",
       "quota_exceeded": "Seçilen yapay zeka hizmetinin kredisi kalmadı. Lütfen daha sonra dene veya destekle iletişime geç.",
       "auth_failed": "Seçilen yapay zeka hizmeti şu anda doğru ayarlı değil. Lütfen daha sonra dene veya destekle iletişime geç.",
       "model_unavailable": "Seçilen model şu anda kullanılamıyor. Lütfen başka bir model dene.",
       "content_filtered": "Yapay zeka hizmeti bu isteği reddetti. Lütfen yeniden ifade et veya başka bir model dene.",
+      "no_media": "Görsel, video veya ses modeli hiçbir şey oluşturmadan bitti. Lütfen başka bir model dene.",
       "timeout": "Seçilen model yanıt vermek için çok uzun sürdü. Lütfen tekrar dene veya başka bir modele geç.",
       "upstream_unavailable": "Seçilen yapay zeka hizmeti geçici olarak kullanılamıyor. Lütfen tekrar dene veya başka bir modele geç.",
       "unknown": "Yanıtlanırken bir sorun oluştu. Kalıcı bir yanıt kaydedilmedi.",
@@ -860,6 +882,7 @@
     "stop": "Durdur",
     "rendering": "Oluşturuluyor…",
     "searchSummary": "Web arandı · {count} kaynak",
+    "mailSearchSummary": "Posta kutunuz arandı · {count} e-posta",
     "searchedInstead": "“{original}” için sonuç yok. Bunun yerine “{matched}” arandı.",
     "searchedNothing": "Aranan: {queries} — hiçbir şey bulunamadı.",
     "searchingAgain": "Yeniden aranıyor…",
@@ -1156,7 +1179,7 @@
         "audio": "Ses genelde birkaç dakika içinde hazır olur."
       }
     },
-    "truncated": "Bu yanıt, model token sınırına ulaştığı için kesildi.",
+    "truncated": "Bu yanıt, modelin en fazla uzunluğuna ulaştığı için kesildi.",
     "continueButton": "Yanıtı sürdür",
     "jsonViewer": {
       "title": "Sonuç",
@@ -1213,6 +1236,8 @@
     "sharingOff": "Herkesle paylaşma kapalı, bu yüzden hiçbir şey paylaşılmadı.",
     "alwaysAllow": "Bu ajan için her zaman izin ver",
     "alwaysAllowConnection": "Bu bağlantıda her zaman izin ver",
+    "alwaysAllowSkill": "Sohbetlerde ve görevlerde her zaman izin ver",
+    "alwaysAllowSkillHint": "Bu seçimi Beceriler sayfasından değiştirebilirsiniz.",
     "rejectReason": "Bunu neden reddediyorsun?",
     "rejectReasonPlaceholder": "İsteğe bağlı not",
     "expired": "Bu istek süresi doldu",
@@ -1430,7 +1455,22 @@
     "tabs": {
       "chats": "Sohbetler",
       "files": "Dosyalar",
-      "ai": "Yapay zekâ"
+      "ai": "Yapay zekâ",
+      "chat": "Sohbet",
+      "tasks": "Görevler",
+      "calendar": "Takvim",
+      "overview": "Genel bakış"
+    },
+    "panes": {
+      "chat": "Proje sohbeti",
+      "tabs": "Proje",
+      "divider": "Sohbetin genişliği",
+      "chatsOf": "Bu projedeki sohbetler",
+      "chatFailed": "Sohbet yüklenemedi. Yeniden denemek için sayfayı yenileyin.",
+      "hideTabs": "Projeyi gizle",
+      "showTabs": "Projeyi göster",
+      "hideChat": "Sohbeti gizle",
+      "showChat": "Sohbeti göster"
     },
     "files": {
       "search": "Dosyalarda ara…",
@@ -1568,6 +1608,111 @@
       "placeholder": "Kısa yanıt ver ve dosyayı belirt.",
       "saved": "Kaydedildi",
       "saveFailed": "Talimatlar kaydedilemedi."
+    },
+    "board": {
+      "added": "Projeye eklendi: {items}",
+      "updated": "Projede değiştirildi: {items}",
+      "undo": "Geri al",
+      "undone": "Geri alındı. Proje eskisi gibi.",
+      "undoKept": "{count} öğe sonradan değiştirildi ve olduğu gibi kalıyor. | {count} öğe sonradan değiştirildi ve olduğu gibi kalıyor.",
+      "addQuestion": "“{title}” projeye eklensin mi?",
+      "doneQuestion": "“{title}” tamamlandı olarak işaretlensin mi?",
+      "changeQuestion": "“{title}” şuna değiştirilsin mi: {to}?",
+      "changeQuestionPlain": "“{title}” önerildiği gibi değiştirilsin mi?",
+      "add": "Ekle",
+      "yes": "Evet",
+      "no": "Hayır",
+      "failed": "Olmadı. Lütfen tekrar dene."
+    },
+    "items": {
+      "loading": "Yükleniyor …",
+      "loadFailed": "Liste yüklenemedi.",
+      "retry": "Tekrar dene",
+      "empty": {
+        "task": "Henüz görev yok",
+        "date": "Henüz tarih yok"
+      },
+      "emptyHint": {
+        "task": "Yapılacakları yukarıdaki satıra veya sohbete yazın, burada görünür.",
+        "date": "Bir randevuyu yukarıdaki satıra veya sohbete yazın, burada görünür."
+      },
+      "nothing": "Bu görünümde bir şey yok.",
+      "filterLabel": "Hangileri gösterilsin",
+      "filter": {
+        "all": "Tümü",
+        "open": "Açık",
+        "done": "Tamamlandı",
+        "upcoming": "Yaklaşan",
+        "past": "Geçmiş"
+      },
+      "group": {
+        "overdue": "Gecikmiş",
+        "week": "Önümüzdeki 7 gün",
+        "later": "Daha sonra",
+        "noDate": "Günü yok",
+        "done": "Tamamlandı",
+        "repeating": "Yinelenen"
+      },
+      "markDone": "“{title}” tamamlandı",
+      "remove": "“{title}” ögesini kaldır",
+      "reject": "“{title}” eklenmesin",
+      "removed": "“{title}” kaldırıldı.",
+      "toConfirm": "Onay bekliyor",
+      "waiting": "Başkalarını bekliyor",
+      "allDay": "Tüm gün",
+      "until": "{day} tarihine kadar",
+      "rhythm": {
+        "daily": "Her gün",
+        "weekly": "Her hafta",
+        "monthly": "Her ay",
+        "yearly": "Her yıl"
+      },
+      "proposedDone": "Öneri: tamamlandı olarak işaretle.",
+      "proposedChange": "Önerilen değişiklik: {to}.",
+      "proposedPlain": "Bir değişiklik önerildi.",
+      "quick": {
+        "placeholder": {
+          "task": "Görev ekle …",
+          "date": "Tarih ekle …"
+        },
+        "label": {
+          "task": "Görev ekle",
+          "date": "Tarih ekle"
+        },
+        "adding": "Ekleniyor …",
+        "added": "Eklendi: {items}",
+        "asTyped": "Yazdığınız gibi eklendi: {items}",
+        "problem": {
+          "dayMissing": "Bir tarih için gün gerekir. Bir gün ekleyin, örneğin “cuma” veya “12 Mart”.",
+          "notRead": "Satır okunamadı, bu yüzden hiçbir şey eklenmedi. Lütfen tekrar deneyin.",
+          "projectFull": "Bu proje dolu. Önce bir şey kaldırın.",
+          "failed": "Eklenemedi. Lütfen tekrar deneyin."
+        }
+      },
+      "paid": "Ödendi",
+      "about": "yaklaşık {amount}"
+    },
+    "status": {
+      "sinceToday": "bugünden beri",
+      "sinceDays": "{count} gündür",
+      "today": "bugün",
+      "tomorrow": "yarın",
+      "yesterday": "dün",
+      "onDay": "{day}",
+      "atTime": "{day} saat {time}",
+      "asOfToday": "Bugün {time} itibarıyla.",
+      "asOf": "{day} {time} itibarıyla."
+    },
+    "overview": {
+      "empty": "Projede bir görev veya tarih olduğunda durumunu burada görürsünüz.",
+      "progress": "{total} görevden {done} tanesi tamamlandı.",
+      "nextTasks": "Sıradaki görevler",
+      "nextDates": "Sıradaki tarihler",
+      "costs": "Maliyetler",
+      "decisions": "Kararlar",
+      "allTasks": "Tümü ({count})",
+      "showAll": "Tümünü göster ({count})",
+      "showLess": "Daha az göster"
     },
     "composer": {
       "inProject": "Projede: {name}",

@@ -4,6 +4,7 @@ namespace App\Service\Email;
 
 use App\Entity\Chat;
 use App\Entity\User;
+use App\Model\AccountOrigin;
 use App\Repository\ChatRepository;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -92,6 +93,7 @@ final readonly class EmailChatService
         $anonymousUser->setPw(null); // No password for anonymous users
         $anonymousUser->setType('MAIL'); // EMAIL-based anonymous user
         $anonymousUser->setProviderId('email'); // Identify as email-based
+        $anonymousUser->setOrigin(AccountOrigin::Channel, 'email');
         $anonymousUser->setUserLevel('ANONYMOUS'); // Anonymous users get ANONYMOUS rate limits
         $anonymousUser->setCreated(date('Y-m-d\TH:i:s'));
 
@@ -187,6 +189,7 @@ final readonly class EmailChatService
         $anonymousUser->setPw(null); // No password for anonymous users
         $anonymousUser->setType('WHATSAPP'); // WhatsApp-based anonymous user
         $anonymousUser->setProviderId('whatsapp'); // Identify as WhatsApp-based
+        $anonymousUser->setOrigin(AccountOrigin::Channel, 'whatsapp');
         $anonymousUser->setUserLevel('ANONYMOUS'); // Anonymous users get ANONYMOUS rate limits
         $anonymousUser->setCreated(date('Y-m-d\TH:i:s'));
 

@@ -257,6 +257,16 @@
             {{ $t('chat.exportMarkdown') }}
           </button>
           <button
+            v-if="exportAllowed"
+            type="button"
+            class="dropdown-item"
+            data-testid="btn-chat-v2-print"
+            @click="onPrint"
+          >
+            <PrinterIcon class="w-4 h-4" />
+            {{ $t('chat.print.action') }}
+          </button>
+          <button
             type="button"
             class="dropdown-item dropdown-item--danger"
             data-testid="btn-chat-v2-delete"
@@ -274,7 +284,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { EllipsisHorizontalIcon, FolderIcon } from '@heroicons/vue/24/outline'
+import { EllipsisHorizontalIcon, FolderIcon, PrinterIcon } from '@heroicons/vue/24/outline'
 import { Icon } from '@iconify/vue'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 import { canExportChats, canShareChats } from '@/composables/useChatWelcome'
@@ -342,6 +352,7 @@ const emit = defineEmits<{
   pin: [chatId: number]
   archive: [chatId: number]
   export: [chatId: number]
+  print: [chatId: number]
   move: [chatId: number]
 }>()
 
@@ -656,6 +667,11 @@ const onArchive = () => {
 const onExport = () => {
   const id = takeMenuId()
   if (id !== null) emit('export', id)
+}
+
+const onPrint = () => {
+  const id = takeMenuId()
+  if (id !== null) emit('print', id)
 }
 
 onUnmounted(() => {

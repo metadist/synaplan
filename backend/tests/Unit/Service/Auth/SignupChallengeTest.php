@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Auth;
 
 use App\Service\Auth\RecaptchaService;
 use App\Service\Auth\SignupChallenge;
+use App\Service\Auth\TurnstileHostnames;
 use App\Service\Auth\TurnstileVerifier;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -37,6 +38,15 @@ final class SignupChallengeTest extends TestCase
         $this->assertFalse($challenge->verify(null, 'register', '1.2.3.4'), 'A missing token fails closed');
     }
 
+    public function testTurnstileIsToldWhichFormTheTokenIsFor(): void
+    {
+        $solvedForSignIn = json_encode(['success' => true, 'action' => 'login', 'hostname' => 'web.example.com'], JSON_THROW_ON_ERROR);
+        $challenge = fn (): SignupChallenge => new SignupChallenge($this->turnstile('0xSECRET', new MockResponse($solvedForSignIn)), $this->recaptcha(false));
+
+        $this->assertTrue($challenge()->verify('tok', 'login', '1.2.3.4'));
+        $this->assertFalse($challenge()->verify('tok', 'register', '1.2.3.4'), 'A token solved for sign-in must not create an account');
+    }
+
     public function testRecaptchaIsTheFallbackProvider(): void
     {
         $challenge = new SignupChallenge($this->turnstile(''), $this->recaptcha(true));
@@ -47,7 +57,9 @@ final class SignupChallengeTest extends TestCase
 
     private function turnstile(string $secret, ?MockResponse $response = null): TurnstileVerifier
     {
-        return new TurnstileVerifier(new MockHttpClient($response ?? new MockResponse('{}')), new NullLogger(), $secret);
+        $names = new TurnstileHostnames('https://web.example.com', 'https://web.example.com', '');
+
+        return new TurnstileVerifier(new MockHttpClient($response ?? new MockResponse('{}')), new NullLogger(), $names, $secret);
     }
 
     private function recaptcha(bool $enabled): RecaptchaService

@@ -14,6 +14,7 @@ use App\Service\Billing\Reload\ReloadCharger;
 use App\Service\Billing\Reload\ReloadCredit;
 use App\Service\Billing\Reload\ReloadLimits;
 use App\Service\Billing\Reload\ReloadSettings;
+use App\Service\Iam\Partner\PartnerPaidPlan;
 use App\Tests\Support\BillingSettingsDoubles;
 use App\Tests\Support\ReloadScene;
 use Psr\Clock\ClockInterface;
@@ -140,7 +141,7 @@ final class ReloadTaxTest extends KernelTestCase
         $clock = $container->get(ClockInterface::class);
 
         return new ReloadCharger(
-            new ReloadAdmission($container->get(BillingService::class), $container->get(SubscriptionRepository::class), new ReloadSettings($limits)),
+            new ReloadAdmission($container->get(BillingService::class), $container->get(SubscriptionRepository::class), new ReloadSettings($limits), $container->get(PartnerPaidPlan::class)),
             $this->reloads(),
             $container->get(UserRepository::class),
             $this->gateway,

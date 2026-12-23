@@ -16,6 +16,8 @@ use Psr\Log\LoggerInterface;
  * Resolution order for per-user flags: per-user row → global (ownerId=0) →
  * code default. {@see self::KEY_UPSTREAM_URL} is global-only (admin-set) with
  * an env fallback for the local smoke harness.
+ *
+ * The environment wins over every row ({@see MessagesGatewayPins}).
  */
 final readonly class MessagesGatewayConfig
 {
@@ -42,6 +44,32 @@ final readonly class MessagesGatewayConfig
     public const KEY_UPSTREAM_URL = 'UPSTREAM_URL';
 
     public const DEFAULT_UPSTREAM_URL = 'https://api.anthropic.com';
+
+    /** The on/off settings. `FEATURE_MESSAGES_GATEWAY_<SETTING>` pins one. */
+    public const SWITCHES = [
+        self::KEY_ENABLED,
+        self::KEY_ALLOW_OPERATOR_KEY,
+        self::KEY_MCP_TOOLS_ENABLED,
+        self::KEY_MCP_TOOLS_WITH_CLIENT_TOOLS,
+        self::KEY_CONTEXT_INJECTION_ENABLED,
+        self::KEY_BUDGET_NOTICE_ENABLED,
+        self::KEY_SESSION_SUMMARY_ENABLED,
+    ];
+
+    /** Every other setting. `CONFIG_MESSAGES_GATEWAY_<SETTING>` pins one. */
+    public const VALUES = [
+        self::KEY_UPSTREAM_URL,
+        self::KEY_MODEL_ALIASES,
+        self::KEY_MCP_MAX_ITERATIONS,
+        self::KEY_WEB_SEARCH_MODE,
+        self::KEY_WEB_SEARCH_MAX_ROUNDS,
+        self::KEY_WEB_FETCH_MODE,
+        self::KEY_WEB_FETCH_MAX_PER_TURN,
+        self::KEY_KNOWLEDGE_TOOLS,
+        self::KEY_VISION_MODE,
+        self::KEY_VISION_IMAGE_DETAIL,
+        self::KEY_VISION_MAX_IMAGES,
+    ];
 
     /** Synaplan runs the search whenever a search provider is configured, otherwise {@see self::WEB_SEARCH_PASSTHROUGH}. */
     public const WEB_SEARCH_AUTO = 'auto';
@@ -152,6 +180,7 @@ final readonly class MessagesGatewayConfig
         private LoggerInterface $logger,
         ?string $envUpstreamUrl = null,
         private ?McpClientConfig $mcpClient = null,
+        private ?MessagesGatewayPins $pins = null,
     ) {
         // Symfony's default:: env processor yields null when the var is unset.
         $this->envUpstreamUrl = $envUpstreamUrl ?? '';
@@ -359,43 +388,42 @@ final readonly class MessagesGatewayConfig
      */
     public function modelAliases(): array
     {
-        $raw = $this->configRepository->getValue(0, self::CONFIG_GROUP, self::KEY_MODEL_ALIASES);
+        $pinned = $this->pins?->aliases();
+        if (null !== $pinned) {
+            return $pinned;
+        }
+
+        $raw = $this->storedGlobal(self::KEY_MODEL_ALIASES);
         if (null === $raw || '' === $raw) {
             return [];
         }
 
-        try {
-            $decoded = json_decode($raw, true, 512, \JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            $this->logger->warning('MessagesGateway: MODEL_ALIASES is not valid JSON', [
+        $aliases = MessagesGatewayPins::decodeAliases($raw);
+        if (null === $aliases) {
+            $this->logger->warning('MessagesGateway: MODEL_ALIASES is not a JSON object', [
                 'raw' => $raw,
             ]);
 
             return [];
         }
 
-        if (!\is_array($decoded)) {
-            return [];
-        }
-
-        $out = [];
-        foreach ($decoded as $from => $to) {
-            if (\is_string($from) && '' !== $from && \is_string($to) && '' !== $to) {
-                $out[$from] = $to;
-            }
-        }
-
-        return $out;
+        return $aliases;
     }
 
     /**
      * Effective upstream base URL (no trailing slash).
      *
-     * Resolution: global BCONFIG → env MESSAGES_GATEWAY_UPSTREAM_URL → default.
+     * Resolution: CONFIG_MESSAGES_GATEWAY_UPSTREAM_URL → global BCONFIG →
+     * env MESSAGES_GATEWAY_UPSTREAM_URL → default.
      */
     public function upstreamUrl(): string
     {
-        $db = $this->configRepository->getValue(0, self::CONFIG_GROUP, self::KEY_UPSTREAM_URL);
+        $pinned = $this->pins?->upstreamUrl();
+        if (null !== $pinned) {
+            return $pinned;
+        }
+
+        $db = $this->storedGlobal(self::KEY_UPSTREAM_URL);
         if (null !== $db && '' !== trim($db)) {
             return rtrim(trim($db), '/');
         }
@@ -412,10 +440,15 @@ final readonly class MessagesGatewayConfig
      * Persist a new global upstream URL after validation. Admin-only caller
      * responsibility — this method does not check roles.
      *
-     * @throws \InvalidArgumentException when the URL fails validation
+     * @throws \InvalidArgumentException when the URL fails validation or the environment pins the setting
      */
     public function setUpstreamUrl(string $url, int $actingUserId): void
     {
+        $refusal = $this->pinnedRefusal(self::KEY_UPSTREAM_URL);
+        if (null !== $refusal) {
+            throw new \InvalidArgumentException($refusal);
+        }
+
         $normalized = $this->validateUpstreamUrl($url);
         $previous = $this->upstreamUrl();
 
@@ -426,6 +459,20 @@ final readonly class MessagesGatewayConfig
             'previous' => $previous,
             'new' => $normalized,
         ]);
+    }
+
+    /**
+     * @return array<string, string> setting in lower case → the environment variable that pins it
+     */
+    public function pinnedSettings(): array
+    {
+        return $this->pins?->all() ?? [];
+    }
+
+    /** Why a write to this setting is refused, or null when the stored value decides. */
+    public function pinnedRefusal(string $setting): ?string
+    {
+        return $this->pins?->refusal($setting);
     }
 
     /**
@@ -489,8 +536,21 @@ final readonly class MessagesGatewayConfig
         );
     }
 
+    /** The installation's row, read past a variable that cannot be used. */
+    private function storedGlobal(string $setting): ?string
+    {
+        return null !== $this->pins
+            ? $this->pins->storedGlobal($setting)
+            : $this->configRepository->getValue(0, self::CONFIG_GROUP, $setting);
+    }
+
     private function resolveBool(string $setting, ?int $userId, bool $default): bool
     {
+        $pinned = $this->pins?->forcedSwitch($setting);
+        if (null !== $pinned) {
+            return $pinned;
+        }
+
         $raw = $this->resolveString($setting, $userId, null);
         if (null === $raw) {
             return $default;

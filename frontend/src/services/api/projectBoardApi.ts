@@ -1,0 +1,93 @@
+import { z } from 'zod'
+import { httpClient } from './httpClient'
+import {
+  GetApiProjectsBoardBoardResponseSchema,
+  GetApiProjectsBoardChangesResponseSchema,
+  GetApiProjectsItemsListResponseSchema,
+  PatchApiProjectsItemsUpdateResponseSchema,
+  PostApiProjectsBoardUndoResponseSchema,
+  PostApiProjectsItemsQuickResponseSchema,
+  ProjectBoardAnswerChanges,
+  ProjectBoardItem,
+} from '@/generated/api-schemas'
+
+export type BoardItem = z.infer<typeof ProjectBoardItem>
+export type BoardAnswerChanges = z.infer<typeof ProjectBoardAnswerChanges>
+export type BoardChange = BoardAnswerChanges['changes'][number]
+export type BoardStatus = z.infer<typeof GetApiProjectsBoardBoardResponseSchema>
+
+export interface BoardUndoResult {
+  restored: number
+  kept: number
+  answers: BoardAnswerChanges[]
+}
+
+/** What a person does with an item: answer a proposal, finish it, open it again, remove it. */
+export type BoardItemChange =
+  { state: 'open' | 'done' | 'dropped' } | { proposedChange: 'accept' | 'reject' }
+
+/** What a typed line became: its items, and whether it had to be taken as typed. */
+export interface QuickAddResult {
+  items: BoardItem[]
+  asTyped: boolean
+}
+
+function path(projectId: string, rest: string): string {
+  return `/api/v1/projects/${encodeURIComponent(projectId)}${rest}`
+}
+
+export const projectBoardApi = {
+  /** The top of the Overview: the written status and how far the tasks are. */
+  async board(projectId: string): Promise<BoardStatus> {
+    return httpClient(path(projectId, '/board'), {
+      schema: GetApiProjectsBoardBoardResponseSchema,
+    })
+  },
+
+  /** What the AI wrote on the board after these answers. */
+  async changes(projectId: string, messageIds: number[]): Promise<BoardAnswerChanges[]> {
+    const data = await httpClient(path(projectId, `/changes?messageIds=${messageIds.join(',')}`), {
+      schema: GetApiProjectsBoardChangesResponseSchema,
+    })
+    return data.answers
+  },
+
+  async undo(projectId: string, messageId: number): Promise<BoardUndoResult> {
+    return httpClient(path(projectId, '/undo'), {
+      method: 'POST',
+      body: JSON.stringify({ messageId }),
+      schema: PostApiProjectsBoardUndoResponseSchema,
+    })
+  },
+
+  /** Every item of the board the person may see, without the dropped ones. */
+  async items(projectId: string): Promise<BoardItem[]> {
+    const data = await httpClient(path(projectId, '/items'), {
+      schema: GetApiProjectsItemsListResponseSchema,
+    })
+    return data.items
+  },
+
+  /** Add what was typed in one line; the server reads the day, the time and the person in it. */
+  async quick(
+    projectId: string,
+    kind: 'task' | 'date',
+    text: string,
+    timezone: string
+  ): Promise<QuickAddResult> {
+    return httpClient(path(projectId, '/items/quick'), {
+      method: 'POST',
+      body: JSON.stringify({ kind, text, timezone }),
+      schema: PostApiProjectsItemsQuickResponseSchema,
+    })
+  },
+
+  async decide(projectId: string, itemId: string, decision: BoardItemChange): Promise<BoardItem> {
+    const data = await httpClient(path(projectId, `/items/${encodeURIComponent(itemId)}`), {
+      method: 'PATCH',
+      body: JSON.stringify(decision),
+      schema: PatchApiProjectsItemsUpdateResponseSchema,
+    })
+    return data.item
+  },
+}

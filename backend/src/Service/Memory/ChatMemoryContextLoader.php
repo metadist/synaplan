@@ -14,6 +14,7 @@ use App\Service\Feedback\FeedbackConstants;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Knowledge\KnowledgeContextFormatter;
 use App\Service\Message\Chat\ConversationHistoryRenderer;
+use App\Service\Message\Processing\TurnHistoryLoader;
 use App\Service\Message\ProgressCallback;
 use App\Service\ModelConfigService;
 use App\Service\Project\ProjectMemoryWall;
@@ -406,6 +407,12 @@ final readonly class ChatMemoryContextLoader
         $disabledByUser = !($user?->isMemoriesEnabled() ?? true);
 
         if ($disabledByRequest || $disabledByUser || !$this->digestConfig->isEnabled()) {
+            return ['context' => '', 'digests' => []];
+        }
+        if (!empty($options[TurnHistoryLoader::IS_CONTINUATION])) {
+            // The request is the fixed sentence that goes on with one answer.
+            // A search by it finds nothing about the answer, and the tail of
+            // another chat reads as the text to go on with.
             return ['context' => '', 'digests' => []];
         }
 

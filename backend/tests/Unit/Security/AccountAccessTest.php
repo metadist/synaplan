@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Security;
 
-use App\Controller\KeycloakAuthController;
 use App\Entity\ApiKey;
 use App\Entity\Token;
 use App\Entity\User;
@@ -30,10 +29,11 @@ use App\Service\Auth\AuthCookieFactory;
 use App\Service\Auth\ImpersonationService;
 use App\Service\Auth\NativeAuthHandoffService;
 use App\Service\Auth\OAuthLoginResponder;
-use App\Service\Auth\OidcAuthorizeParams;
 use App\Service\Auth\OidcLoginState;
-use App\Service\Auth\OidcScopeResolver;
+use App\Service\Auth\OidcPartnerAccounts;
+use App\Service\Auth\OidcSignInAccounts;
 use App\Service\Auth\OidcTokenService;
+use App\Service\Auth\Provider\PartnerAccountGate;
 use App\Service\Auth\TokenService;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
@@ -50,6 +50,8 @@ use App\Service\PlatformLink\PlatformBearerAttribution;
 use App\Service\PlatformLink\RedirectUriPolicy;
 use App\Service\RateLimitService;
 use App\Service\Widget\WidgetService;
+use App\Tests\Support\OidcFlowFixture;
+use App\Tests\Support\OidcProvidersFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -140,7 +142,7 @@ final class AccountAccessTest extends TestCase
     public function testFirewallUserCheckerAndPendingPaymentSubscriberEnforceSignInAndRouteGates(string $status): void
     {
         $user = self::user($status);
-        $checker = new AccountStatusChecker();
+        $checker = new AccountStatusChecker(new PartnerAccountGate(OidcProvidersFixture::none()));
         $canSignIn = User::ACCOUNT_STATUS_ACTIVE === $status || User::ACCOUNT_STATUS_PENDING_PAYMENT === $status;
 
         if (!$canSignIn) {
@@ -190,8 +192,8 @@ final class AccountAccessTest extends TestCase
         $tokenRepo = $this->createStub(TokenRepository::class);
         $refresh = (new Token())->setUser($user)->setType(TokenService::TYPE_REFRESH)->setToken('rt-1')->setExpires(time() + 3600);
         $tokenRepo->method('createToken')->willReturn($refresh);
-        $tokens = new TokenService($tokenRepo, $this->createStub(UserRepository::class), new NullLogger(), new AuthCookieFactory('test', 'https://app.example.com'), $this->createStub(AccountActivityRecorder::class), 'secret');
-        $impersonation = new ImpersonationService($tokens, $this->createStub(UserRepository::class), new NullLogger(), new AuthCookieFactory('test', 'https://app.example.com'), $this->createStub(AuditLogWriter::class), $this->createStub(IamConfig::class));
+        $tokens = new TokenService($tokenRepo, $this->createStub(UserRepository::class), new NullLogger(), new AuthCookieFactory('test', 'https://app.example.com'), $this->createStub(AccountActivityRecorder::class), new PartnerAccountGate(OidcProvidersFixture::none()), 'secret');
+        $impersonation = new ImpersonationService($tokens, $this->createStub(UserRepository::class), new NullLogger(), new AuthCookieFactory('test', 'https://app.example.com'), $this->createStub(AuditLogWriter::class), $this->createStub(IamConfig::class), new PartnerAccountGate(OidcProvidersFixture::none()));
         $handoff = $this->createStub(NativeAuthHandoffService::class);
         $handoff->method('generate')->willReturn('handoff-1');
         $responder = new OAuthLoginResponder($tokens, $impersonation, $handoff, 'https://app.example.com', 'com.synaplan.app');
@@ -228,23 +230,19 @@ final class AccountAccessTest extends TestCase
             'language' => null,
         ]);
 
-        $keycloak = new KeycloakAuthController(
+        $flow = new OidcFlowFixture(
             $httpClient,
-            $tokens,
-            $oidcTokens,
-            $oidcUsers,
+            OidcProvidersFixture::main('https://idp.example', 'client-id', 'client-secret', '', 'openid email profile'),
             $stateService,
+        );
+        $keycloak = $flow->keycloakController(
+            $flow->signIn(
+                $oidcTokens,
+                new OidcSignInAccounts($oidcUsers, $this->createStub(OidcPartnerAccounts::class)),
+                $responder,
+                $flow->session($oidcTokens, $tokens, $impersonation),
+            ),
             $responder,
-            $impersonation,
-            new NullLogger(),
-            'client-id',
-            'client-secret',
-            'https://idp.example',
-            'openid email profile',
-            'https://api.example.com',
-            'https://app.example.com',
-            new OidcScopeResolver(),
-            $this->createStub(OidcAuthorizeParams::class),
         );
 
         $kcResponse = $keycloak->callback(Request::create('/api/v1/auth/keycloak/callback', 'GET', ['code' => 'auth-code', 'state' => 'state-1']));
@@ -284,8 +282,8 @@ final class AccountAccessTest extends TestCase
         // Impersonation start: active and pending_payment allowed; suspended and banned refused with AccessDeniedException.
         $admin = self::user(User::ACCOUNT_STATUS_ACTIVE, id: 1, level: 'ADMIN');
         $tokenRepo = $this->createStub(TokenRepository::class);
-        $tokens = new TokenService($tokenRepo, $this->createStub(UserRepository::class), new NullLogger(), new AuthCookieFactory('test', 'https://app.example.com'), $this->createStub(AccountActivityRecorder::class), 'secret');
-        $impersonation = new ImpersonationService($tokens, $this->createStub(UserRepository::class), new NullLogger(), new AuthCookieFactory('test', 'https://app.example.com'), $this->createStub(AuditLogWriter::class), $this->createStub(IamConfig::class));
+        $tokens = new TokenService($tokenRepo, $this->createStub(UserRepository::class), new NullLogger(), new AuthCookieFactory('test', 'https://app.example.com'), $this->createStub(AccountActivityRecorder::class), new PartnerAccountGate(OidcProvidersFixture::none()), 'secret');
+        $impersonation = new ImpersonationService($tokens, $this->createStub(UserRepository::class), new NullLogger(), new AuthCookieFactory('test', 'https://app.example.com'), $this->createStub(AuditLogWriter::class), $this->createStub(IamConfig::class), new PartnerAccountGate(OidcProvidersFixture::none()));
         $impRequest = Request::create('/api/v1/admin/impersonate/7', 'POST', cookies: [TokenService::REFRESH_COOKIE => 'admin-rt']);
 
         if ($canSignIn) {

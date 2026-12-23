@@ -27,7 +27,18 @@ vi.mock('@/composables/useAuth', () => ({
 }))
 vi.mock('@/services/api/nativeServer', () => ({ isPurchaseAllowed: () => false }))
 vi.mock('@/services/api/nativeHaptics', () => ({ triggerHapticImpact: vi.fn() }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+const push = vi.fn()
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+
+const partnerRuntime: {
+  features?: Record<string, boolean>
+  partnerRole?: unknown
+  managedBy?: unknown
+} = {}
+vi.mock('@/services/api/httpClient', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/services/api/httpClient')>()
+  return { ...actual, getConfigSync: () => ({ ...actual.getConfigSync(), ...partnerRuntime }) }
+})
 
 const i18nFor = (locale: 'en' | 'de') =>
   createI18n({
@@ -63,6 +74,41 @@ const menuLink = (testid: string): HTMLElement => {
 describe('SidebarPanelFooter account menu', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    delete partnerRuntime.features
+    delete partnerRuntime.partnerRole
+    delete partnerRuntime.managedBy
+  })
+
+  it('says nothing about a partner for an account that pays for itself', async () => {
+    await openMenu()
+
+    expect(menuLink('btn-sidebar-v2-profile').textContent?.trim()).toBe('Profile')
+    expect(document.querySelector('[data-testid="text-sidebar-v2-managed-by"]')).toBeNull()
+    expect(document.querySelector('[data-testid="btn-sidebar-v2-partner-account"]')).toBeNull()
+  })
+
+  it('names the partner under Profile and links back to the partner in a new tab', async () => {
+    partnerRuntime.managedBy = {
+      name: 'Alpha Schools',
+      accountUrl: 'https://portal.alpha.example/account',
+    }
+    await openMenu()
+
+    expect(menuLink('btn-sidebar-v2-profile').textContent).toContain('Account from Alpha Schools')
+
+    const back = menuLink('btn-sidebar-v2-partner-account')
+    expect(back.getAttribute('href')).toBe('https://portal.alpha.example/account')
+    expect(back.getAttribute('target')).toBe('_blank')
+    expect(back.getAttribute('rel')).toContain('noopener')
+    expect(back.textContent).toContain('Back to Alpha Schools')
+  })
+
+  it('names the partner without a link when the partner gave no account page', async () => {
+    partnerRuntime.managedBy = { name: 'Alpha Schools', accountUrl: null }
+    await openMenu('de')
+
+    expect(menuLink('btn-sidebar-v2-profile').textContent).toContain('Konto von Alpha Schools')
+    expect(document.querySelector('[data-testid="btn-sidebar-v2-partner-account"]')).toBeNull()
   })
 
   it('links the sovereign site to teams and the main site to IT, both in a new tab', async () => {
@@ -102,5 +148,37 @@ describe('SidebarPanelFooter account menu', () => {
     expect(eu.querySelector('.account-menu-well--teams')).not.toBeNull()
     expect(eu.textContent).not.toContain('…')
     expect(eu.className).not.toMatch(/truncate/)
+  })
+
+  it('has no partner entry for an account without a partner role', async () => {
+    await openMenu()
+
+    expect(document.querySelector('[data-testid="btn-sidebar-v2-my-partners"]')).toBeNull()
+    expect(document.querySelector('[data-testid="btn-sidebar-v2-my-customers"]')).toBeNull()
+  })
+
+  it('opens My partners for a distributor and My customers for a manager', async () => {
+    partnerRuntime.features = { iamPartners: true }
+    partnerRuntime.partnerRole = {
+      distributor: true,
+      manager: { slug: 'alpha', name: 'Alpha Schools' },
+    }
+    await openMenu()
+
+    const partners = menuLink('btn-sidebar-v2-my-partners')
+    expect(partners.textContent).toContain('My partners')
+    expect(menuLink('btn-sidebar-v2-my-customers').textContent).toContain('My customers')
+
+    partners.click()
+    expect(push).toHaveBeenCalledWith('/distributor')
+  })
+
+  it('shows a distributor only My partners', async () => {
+    partnerRuntime.features = { iamPartners: true }
+    partnerRuntime.partnerRole = { distributor: true, manager: null }
+    await openMenu()
+
+    expect(menuLink('btn-sidebar-v2-my-partners').textContent).toContain('My partners')
+    expect(document.querySelector('[data-testid="btn-sidebar-v2-my-customers"]')).toBeNull()
   })
 })

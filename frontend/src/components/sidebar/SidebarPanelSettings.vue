@@ -55,22 +55,25 @@ import { ChartBarIcon, HandThumbUpIcon, LightBulbIcon, StarIcon } from '@heroico
 import SidebarNavLink from './SidebarNavLink.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
-import { isPurchaseAllowed } from '@/services/api/nativeServer'
+import { canOpenSubscription } from '@/composables/usePartnerPlan'
 import { useSettingsSectionLinks } from '@/composables/useSettingsSections'
+import { usePartnerRoleLinks } from '@/composables/usePartnerNav'
 
 const route = useRoute()
 const { t } = useI18n()
 const authStore = useAuthStore()
 const configStore = useConfigStore()
 const { preferenceLinks, deleteLink } = useSettingsSectionLinks()
-const purchaseAllowed = isPurchaseAllowed()
+const partnerRoleLinks = usePartnerRoleLinks()
+const purchaseAllowed = computed(() => canOpenSubscription())
 
 const headingClass = 'px-2.5 pb-1.5 type-label txt-secondary'
 
 const memoriesEnabled = computed(() => authStore.user?.memoriesEnabled !== false)
 const memoryService = computed(() => configStore.features?.memoryService ?? false)
 const showSubscription = computed(
-  () => !authStore.isAdmin && configStore.billing.enabled && purchaseAllowed && authStore.isPro
+  () =>
+    !authStore.isAdmin && configStore.billing.enabled && purchaseAllowed.value && authStore.isPro
 )
 
 const accountLinks = computed(() => {
@@ -82,6 +85,11 @@ const accountLinks = computed(() => {
     to: string
     locked?: boolean
   }> = []
+  // A distributor's partners and a manager's customers come first: for those
+  // accounts they are the reason to open this menu.
+  for (const link of partnerRoleLinks.value) {
+    links.push({ id: link.key, label: link.label, icon: link.icon, path: link.path, to: link.path })
+  }
   if (memoryService.value) {
     const locked = !memoriesEnabled.value
     links.push({

@@ -46,6 +46,8 @@ final class PresetModelFamilyTest extends TestCase
             'anthropic:claude-sonnet-5:chat' => ['anthropic', 'US'],
             'anthropic:claude-sonnet-5-5:chat' => ['anthropic', 'US'],
             'anthropic:claude-opus-5-5:chat' => ['anthropic', 'US'],
+            'anthropic:claude-opus-5-6:chat' => ['anthropic', 'US'],
+            'anthropic:claude-sonnet-5-6:chat' => ['anthropic', 'US'],
             'xai:grok-4.7:chat' => ['xai', 'US'],
             'ollama:gpt-oss-120b:chat' => ['openai', 'local'],
             'ollama:gpt-oss-20b:chat' => ['openai', 'local'],

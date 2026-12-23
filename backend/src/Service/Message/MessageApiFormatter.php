@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Repository\MessageRepository;
 use App\Repository\SearchResultRepository;
 use App\Service\Auth\ProviderDiagnosticsAccess;
+use App\Service\Chat\Stream\AnswerCutOff;
 use App\Service\Chat\Stream\StreamMessageMeta;
 use App\Service\Chat\StuckChatReaper;
 use App\Service\File\DataUrlFixer;
@@ -47,7 +48,9 @@ final readonly class MessageApiFormatter
     {
         $rows = [];
         foreach ($messages as $message) {
-            $rows[] = $this->format($message);
+            if (!$message->isContinuationRequest()) {
+                $rows[] = $this->format($message);
+            }
         }
 
         return MessageTurnView::present($rows);
@@ -68,11 +71,12 @@ final readonly class MessageApiFormatter
     {
         $finished = array_values(array_filter(
             $messages,
-            static fn (Message $message): bool => 'OUT' !== $message->getDirection() || !self::isUnfinished($message),
+            static fn (Message $message): bool => !$message->isHidden()
+                && ('OUT' !== $message->getDirection() || !self::isUnfinished($message)),
         ));
 
         return array_map(
-            static fn (array $row): array => ['projectFull' => false] + $row,
+            static fn (array $row): array => ['projectFull' => false, 'truncated' => false] + $row,
             $this->formatMany($finished),
         );
     }
@@ -103,8 +107,9 @@ final readonly class MessageApiFormatter
     }
 
     /**
-     * The messages a reader sees, as entities: without superseded versions,
-     * edited-away questions and inactive branches. Same rule as
+     * The messages a reader sees, as entities: without hidden requests (the
+     * one behind "Continue response"), superseded versions, edited-away
+     * questions and inactive branches. Same rule as
      * {@see self::formatMany()}, for callers that need the text only.
      *
      * @param list<Message> $messages
@@ -115,7 +120,7 @@ final readonly class MessageApiFormatter
     {
         return array_values(array_filter(
             $messages,
-            static fn (Message $m): bool => MessageTurnView::isVisible([
+            static fn (Message $m): bool => !$m->isHidden() && !$m->isContinuationRequest() && MessageTurnView::isVisible([
                 'versionSelected' => self::versionSelected($m),
                 'editSelected' => self::editSelected($m),
                 'branchInactive' => self::branchInactive($m),
@@ -377,13 +382,14 @@ final readonly class MessageApiFormatter
     /**
      * The sentences a message shows under itself.
      *
-     * @return array{voiceReplyFailed: ?string, projectFull: bool}
+     * @return array{voiceReplyFailed: ?string, projectFull: bool, truncated: bool}
      */
     private function notes(Message $m): array
     {
         return [
             'voiceReplyFailed' => $this->voiceReplyFailedReason($m),
             'projectFull' => ProjectChatFullNotice::saidOn($m),
+            'truncated' => AnswerCutOff::saidOn($m),
         ];
     }
 

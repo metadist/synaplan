@@ -1,0 +1,185 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import ProjectItemRow from '@/components/projects/ProjectItemRow.vue'
+import type { BoardItem } from '@/services/api/projectBoardApi'
+import { boardItem, englishI18n } from './fixtures'
+
+function row(
+  item: BoardItem,
+  props: { busy?: boolean; late?: boolean; currency?: string | null } = {}
+) {
+  return mount(ProjectItemRow, {
+    props: { item, ...props },
+    global: { plugins: [englishI18n()] },
+  })
+}
+
+const TICK = '[data-testid="input-project-item-done"]'
+const DUE = '[data-testid="text-project-item-due"]'
+
+describe('a row of the project board', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('ticks an open task and names it for a screen reader', async () => {
+    const w = row(boardItem())
+    const tick = w.get(TICK)
+
+    expect((tick.element as HTMLInputElement).checked).toBe(false)
+    expect(tick.attributes('aria-label')).toBe('“Buy a rake” is done')
+    await tick.trigger('change')
+
+    expect(w.emitted('done')).toEqual([[true]])
+  })
+
+  it('shows a finished task ticked and struck through, and opens it again', async () => {
+    const w = row(boardItem({ state: 'done' }))
+
+    expect((w.get(TICK).element as HTMLInputElement).checked).toBe(true)
+    expect(w.get('[data-testid="text-project-item-title"]').classes()).toContain('line-through')
+    await w.get(TICK).trigger('change')
+
+    expect(w.emitted('done')).toEqual([[false]])
+  })
+
+  it('shows the day of a task, and its time of day when it has one', () => {
+    expect(
+      row(boardItem({ dueAt: '2026-12-24' }))
+        .get(DUE)
+        .text()
+    ).toBe('Thu, Dec 24')
+    const timed = new Date(2026, 11, 24, 9, 30).toISOString()
+    expect(
+      row(boardItem({ dueAt: timed, allDay: false }))
+        .get(DUE)
+        .text()
+    ).toBe('Thu, Dec 24, 09:30 AM')
+  })
+
+  it('marks the day of an overdue task', () => {
+    const w = row(boardItem({ dueAt: '2026-12-01' }), { late: true })
+    expect(w.get(DUE).classes()).toContain('text-red-600')
+  })
+
+  it('says who a task waits on and whom to ask', () => {
+    const w = row(boardItem({ waitingSince: '2026-12-01T09:00:00+00:00', contact: 'Mr Vogt' }))
+    expect(w.text()).toContain('Waiting on others · Mr Vogt')
+  })
+
+  it('offers Add for a task the AI proposed, and no tick', async () => {
+    const w = row(boardItem({ state: 'proposed' }))
+
+    expect(w.find(TICK).exists()).toBe(false)
+    await w.get('[data-testid="btn-project-item-add"]').trigger('click')
+    const reject = w.get('[data-testid="btn-project-item-remove"]')
+    expect(reject.attributes('aria-label')).toBe('Do not add “Buy a rake”')
+    await reject.trigger('click')
+
+    expect(w.emitted('answer')).toEqual([[true], [false]])
+    expect(w.emitted('remove')).toBeUndefined()
+  })
+
+  it('removes an item that is on the board', async () => {
+    const w = row(boardItem())
+    const remove = w.get('[data-testid="btn-project-item-remove"]')
+
+    expect(remove.attributes('aria-label')).toBe('Remove “Buy a rake”')
+    await remove.trigger('click')
+
+    expect(w.emitted('remove')).toHaveLength(1)
+  })
+
+  it('asks about a change the AI proposed to the item', async () => {
+    const w = row(boardItem({ proposedChange: { dueAt: '2026-12-22' } }))
+
+    expect(w.get('[data-testid="text-project-item-proposal"]').text()).toContain(
+      'Proposed change: Tue, Dec 22.'
+    )
+    await w.get('[data-testid="btn-project-item-yes"]').trigger('click')
+    await w.get('[data-testid="btn-project-item-no"]').trigger('click')
+
+    expect(w.emitted('answer')).toEqual([[true], [false]])
+  })
+
+  it('words a proposed "done" and a change it has no words for', () => {
+    const proposal = '[data-testid="text-project-item-proposal"]'
+    expect(
+      row(boardItem({ proposedChange: { state: 'done' } }))
+        .get(proposal)
+        .text()
+    ).toContain('Proposed: mark as done.')
+    expect(
+      row(boardItem({ proposedChange: { contact: 'x' } }))
+        .get(proposal)
+        .text()
+    ).toContain('A change is proposed.')
+  })
+
+  it('shows a date with its day and its time, and nothing to tick', () => {
+    const w = row(
+      boardItem({
+        kind: 'date',
+        title: 'Notary',
+        allDay: false,
+        startAt: new Date(2026, 11, 24, 10, 0).toISOString(),
+        endAt: new Date(2026, 11, 24, 11, 0).toISOString(),
+        contact: 'Dr. Weiss',
+      })
+    )
+
+    expect(w.find(TICK).exists()).toBe(false)
+    expect(w.get('[data-testid="text-project-item-day"]').text()).toBe('Thu, Dec 24')
+    expect(w.text()).toContain('10:00 AM–11:00 AM · Dr. Weiss')
+  })
+
+  it('says when a date takes the whole day, runs over days or repeats', () => {
+    const day = { kind: 'date' as const, startAt: '2026-12-24' }
+    expect(row(boardItem(day)).text()).toContain('All day')
+    expect(row(boardItem({ ...day, endAt: '2026-12-26' })).text()).toContain('until Sat, Dec 26')
+    expect(row(boardItem({ ...day, rrule: 'FREQ=WEEKLY' })).text()).toContain('Every week')
+  })
+
+  it('shows a repeating date at its next time, not at its first', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 21, 14, 0))
+    const w = row(
+      boardItem({
+        kind: 'date',
+        allDay: false,
+        startAt: new Date(2026, 11, 2, 18, 0).toISOString(),
+        endAt: new Date(2026, 11, 2, 19, 0).toISOString(),
+        rrule: 'FREQ=WEEKLY',
+      })
+    )
+
+    expect(w.get('[data-testid="text-project-item-day"]').text()).toBe('Wed, Dec 23')
+    expect(w.text()).toContain('06:00 PM–07:00 PM · Every week')
+  })
+
+  it('marks a proposed date as one to confirm', () => {
+    const w = row(boardItem({ kind: 'date', startAt: '2026-12-24', state: 'proposed' }))
+    expect(w.text()).toContain('To confirm')
+    expect(w.find('[data-testid="btn-project-item-add"]').exists()).toBe(true)
+  })
+
+  it('shows a cost with its amount and a decision with its day, neither to tick', () => {
+    const cost = row(boardItem({ kind: 'cost', title: 'Tiles', amount: '80.00' as never }), {
+      currency: 'EUR',
+    })
+    expect(cost.get('[data-testid="text-project-item-amount"]').text()).toBe('€80.00')
+    expect(cost.find(TICK).exists()).toBe(false)
+    expect(cost.text()).not.toContain('Paid')
+
+    const decision = row(boardItem({ kind: 'decision', state: 'done', title: 'Oak' }))
+    expect(decision.find(TICK).exists()).toBe(false)
+    expect(decision.find('[data-testid="text-project-item-amount"]').exists()).toBe(false)
+    expect(decision.text()).toContain('Dec 1')
+  })
+
+  it('takes no click while the item waits for the server', () => {
+    const w = row(boardItem(), { busy: true })
+    expect(w.get(TICK).attributes('disabled')).toBeDefined()
+    expect(w.get('[data-testid="btn-project-item-remove"]').attributes('disabled')).toBeDefined()
+  })
+})

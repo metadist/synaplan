@@ -204,7 +204,8 @@ final class CodeRunRunnerTest extends TestCase
         $workspace->method('getWorkspaceId')->willReturn('01ARZ3NDEKTSV4RRFFQ69G5FAV');
         $workspaces = $this->createMock(ComputeWorkspaceService::class);
         $workspaces->expects($this->once())->method('ensure')->willReturn($workspace);
-        $workspaces->method('forUser')->willReturn($workspace);
+        // A run that used the folder refreshes it (usage, and renewal of an expiring one).
+        $workspaces->expects($this->once())->method('forUser')->willReturn($workspace);
 
         $capturedOn = null;
         $clientOn = $this->createMock(ComputeClient::class);
@@ -235,6 +236,73 @@ final class CodeRunRunnerTest extends TestCase
 
         $this->assertInstanceOf(ComputeRunRequest::class, $capturedOn);
         $this->assertSame(['kind' => 'user', 'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAV'], $capturedOn->workspace);
+    }
+
+    public function testAnIncognitoChatRunsWithoutTheLastingFolder(): void
+    {
+        $captured = null;
+        $client = $this->createMock(ComputeClient::class);
+        $client->expects($this->once())
+            ->method('submitRun')
+            ->willReturnCallback(static function (ComputeRunRequest $request) use (&$captured): string {
+                $captured = $request;
+
+                return '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+            });
+        $client->method('status')->willReturn(new ComputeRunStatus(
+            runId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            status: 'succeeded',
+            usage: ['wallMs' => 10, 'cpuSec' => 0.1, 'maxMemoryMb' => 32, 'bytesIn' => 1, 'bytesOut' => 1],
+            truncated: ['stdout' => false, 'stderr' => false],
+            exitCode: 0,
+            durationMs: 10,
+        ));
+        $client->method('collectLogs')->willReturn(['stdout' => '', 'stderr' => '']);
+        $workspaces = $this->createMock(ComputeWorkspaceService::class);
+        $workspaces->expects($this->never())->method('ensure');
+        // A run without the folder neither renews nor drops it.
+        $workspaces->expects($this->never())->method('forUser');
+
+        $this->runner($client, $this->createStub(FileRepository::class), null, true, $workspaces)->run(
+            new TaskNode('n1', Capability::CodeRun, params: [
+                'script' => 'print(1)',
+                'useWorkspace' => true,
+            ]),
+            $this->context(['incognito' => true]),
+        );
+
+        $this->assertInstanceOf(ComputeRunRequest::class, $captured);
+        $this->assertSame(['kind' => 'run'], $captured->workspace);
+    }
+
+    public function testTheFilesOfAnIncognitoRunStayEphemeral(): void
+    {
+        $artefacts = $this->createMock(ComputeArtefactStore::class);
+        $artefacts->method('ingest')->willReturn([$this->madeFile()]);
+        $artefacts->expects($this->once())
+            ->method('keepEphemeral')
+            ->with([['file_id' => 42, 'name' => 'chart.png', 'mime' => 'image/png', 'size' => 4]]);
+
+        $result = $this->runner($this->succeedingClient(), $this->createStub(FileRepository::class), $artefacts)->run(
+            new TaskNode('n1', Capability::CodeRun, params: ['script' => 'print(1)']),
+            $this->context(['incognito' => true]),
+        );
+
+        $this->assertTrue($result->isSuccessful());
+    }
+
+    public function testTheFilesOfANormalRunStay(): void
+    {
+        $artefacts = $this->createMock(ComputeArtefactStore::class);
+        $artefacts->method('ingest')->willReturn([$this->madeFile()]);
+        $artefacts->expects($this->never())->method('keepEphemeral');
+
+        $result = $this->runner($this->succeedingClient(), $this->createStub(FileRepository::class), $artefacts)->run(
+            new TaskNode('n1', Capability::CodeRun, params: ['script' => 'print(1)']),
+            $this->context(),
+        );
+
+        $this->assertTrue($result->isSuccessful());
     }
 
     public function testEgressWithoutApprovalsFailsClosed(): void
@@ -354,7 +422,7 @@ final class CodeRunRunnerTest extends TestCase
 
             $this->assertFalse($result->isSuccessful());
             $this->assertStringStartsWith($starts, (string) $result->error, $code);
-            $this->assertStringNotContainsString("week's file-work limit", (string) $result->error, $code);
+            $this->assertStringNotContainsString('file-work limit', (string) $result->error, $code);
         }
     }
 
@@ -772,11 +840,42 @@ final class CodeRunRunnerTest extends TestCase
         );
     }
 
-    private function context(): NodeContext
+    private function succeedingClient(): ComputeClient
+    {
+        $client = $this->createStub(ComputeClient::class);
+        $client->method('submitRun')->willReturn('01ARZ3NDEKTSV4RRFFQ69G5FAV');
+        $client->method('status')->willReturn(new ComputeRunStatus(
+            runId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            status: 'succeeded',
+            usage: ['wallMs' => 10, 'cpuSec' => 0.1, 'maxMemoryMb' => 32, 'bytesIn' => 1, 'bytesOut' => 1],
+            truncated: ['stdout' => false, 'stderr' => false],
+            exitCode: 0,
+            durationMs: 10,
+        ));
+        $client->method('collectLogs')->willReturn(['stdout' => '', 'stderr' => '']);
+
+        return $client;
+    }
+
+    private function madeFile(): File
+    {
+        $file = $this->createStub(File::class);
+        $file->method('getId')->willReturn(42);
+        $file->method('getFileName')->willReturn('chart.png');
+        $file->method('getFileMime')->willReturn('image/png');
+        $file->method('getFileSize')->willReturn(4);
+
+        return $file;
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function context(array $options = []): NodeContext
     {
         $message = $this->createStub(Message::class);
         $message->method('getId')->willReturn(11);
 
-        return new NodeContext($message, [], 7, []);
+        return new NodeContext($message, [], 7, [], $options);
     }
 }

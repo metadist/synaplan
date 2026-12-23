@@ -98,7 +98,8 @@ my OpenCloud”*. Name the connection by its channel name, its product or its ow
 name; the question right after it needs no name. Without a folder in the
 question, Synaplan looks in the folder set in the connection. It does not look
 in subfolders. Dropbox only takes files. A cloud linked through its app has its
-own setting for what Synaplan may read. With *Also folders I allow*, Synaplan
+own setting for what Synaplan may read. With *Only what I watch*, Synaplan knows
+the folders you watch by name. With *Also folders I allow*, Synaplan
 looks in the folder you allowed; when you allowed several, it names them and asks
 for one. With *All my files*, name a folder in the question.
 
@@ -358,7 +359,14 @@ you made; tools you had left untouched on such a server now ask.
 - A **Save to Notion** step follows the permission of Notion's `create-pages`
   tool: Block refuses it before any file is uploaded, Approve makes a saved
   task wait for approval (even when the step allows unattended runs) and
-  refuses the step in a chat reply, which cannot ask yet.
+  refuses the step in a chat reply, which cannot ask yet. "Save to Notion"
+  set to Off on the **Skills** page refuses the save everywhere, whatever
+  the connection allows.
+- The step editor of a saved task offers **Save to Notion** only while the
+  account has an active Notion connection and may act through connected tools
+  (`MULTITASK.MCP_ACTION_ENABLED`). A task that already holds the step keeps
+  it, and the editor says which of the two is missing. A Block permission and
+  the **Skills** page are not checked there; the run names them.
 - A person using a connection shared by an organisation can read its tools but
   cannot change them.
 - Connections that existed before this feature let the AI write without

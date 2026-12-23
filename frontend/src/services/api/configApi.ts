@@ -7,9 +7,22 @@ import type { AIModel, Capability, ProviderAvailability } from '@/types/ai-model
 import { httpClient } from './httpClient'
 import { z } from 'zod'
 
+/**
+ * The models answer as the app reads it. A server older than the locked
+ * models in the picker sends no `lockedChat`; it reads as an empty list.
+ */
+const ModelsListSchema = GetApiConfigModelsListResponseSchema.extend({
+  lockedChat: GetApiConfigModelsListResponseSchema.shape.lockedChat.default([]),
+})
+
+/** A chat model the plan of the account does not include, with the lowest plan on sale that does. */
+export type LockedChatModel = z.infer<typeof ModelsListSchema>['lockedChat'][number]
+
 export interface ModelsResponse {
   success: boolean
   models: Partial<Record<Capability, AIModel[]>>
+  /** Chat models a plan on sale would add, shown locked in the picker. */
+  lockedChat?: LockedChatModel[]
   /** Provider-level availability of this installation (key/URL configured). */
   providers: ProviderAvailability[]
   /** Capabilities a group allow-list limits for this member. */
@@ -54,7 +67,7 @@ export const getModels = async (): Promise<ModelsResponse> => {
   // Runtime validation keeps priceKnown; the app still uses ModelsResponse
   // because the other capability lists are not spelled out on the schema.
   const data = await httpClient('/api/v1/config/models', {
-    schema: GetApiConfigModelsListResponseSchema,
+    schema: ModelsListSchema,
   })
   return data as ModelsResponse
 }

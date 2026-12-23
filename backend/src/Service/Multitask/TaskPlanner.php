@@ -26,6 +26,7 @@ use App\Service\File\FileTypeResolver;
 use App\Service\File\Office\OfficePdfRoutingDecorator;
 use App\Service\Message\SpokenInput;
 use App\Service\ModelConfigService;
+use App\Service\Multitask\Execution\IncognitoPlanSteps;
 use App\Service\Multitask\Plan\AttachedDocumentPlan;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\ImageFileWorkArbitration;
@@ -177,6 +178,7 @@ final readonly class TaskPlanner
         $decoded = (new ImageFileWorkArbitration())->adjust($decoded, $message, $allowed);
         $decoded = (new AttachedDocumentPlan())->adjust($decoded, $message);
         $decoded = (new RawReadReply())->adjust($decoded, (string) $message->getText(), $allowed, $adjustTopic);
+        $decoded = IncognitoPlanSteps::withoutQuestions($decoded, $options);
         $errors = $this->validator->validate($decoded, $allowed);
         if ([] !== $errors) {
             $this->logger->info('TaskPlanner: plan failed validation, falling back', [
@@ -547,13 +549,13 @@ final readonly class TaskPlanner
             $profile = $classification['runtime_profile'] ?? null;
         }
         if (!$profile instanceof RuntimeProfile) {
-            return null;
+            return IncognitoPlanSteps::plannable(null, $options);
         }
 
-        return AssistantPlanLimits::withoutDisabledTools(
+        return IncognitoPlanSteps::plannable(AssistantPlanLimits::withoutDisabledTools(
             AssistantSkillGate::filterCapabilities(SkillPolicy::allowedCapabilities($profile), $profile),
             $profile,
-        );
+        ), $options);
     }
 
     /**

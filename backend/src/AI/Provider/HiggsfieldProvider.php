@@ -200,7 +200,7 @@ final class HiggsfieldProvider implements ImageGenerationProviderInterface, Vide
             'prompt' => $prompt,
         ];
 
-        $aspectRatio = $this->aspectRatioFromOptions($options);
+        $aspectRatio = ImageShape::ratio($options, ImageShape::HIGGSFIELD_RATIOS, $this->aspectRatioFromOptions($options), false);
         if (null !== $aspectRatio) {
             $body['aspect_ratio'] = $aspectRatio;
         }

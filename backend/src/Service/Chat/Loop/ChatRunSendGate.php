@@ -14,6 +14,7 @@ use App\Service\Tool\Policy\ApprovalPolicy;
 use App\Service\Tool\Policy\PolicyContext;
 use App\Service\Tool\Policy\PolicyOutcome;
 use App\Service\Tool\ToolDescriptor;
+use App\Service\Tool\ToolExecutionGate;
 use App\Service\Tool\ToolRegistry;
 
 /**
@@ -33,7 +34,25 @@ final readonly class ChatRunSendGate
         private ToolInvoker $invoker,
         private ChatRunApprovals $approvals,
         private ?ApprovalPolicy $policy = null,
+        private ?ToolExecutionGate $executionGate = null,
     ) {
+    }
+
+    /**
+     * The refusal for a skill that is off for the person, or null when it is
+     * on. For a send that is decided as another tool: a Notion save is
+     * decided as the connection's own tool, and "off" on the Skills page has
+     * to hold for it as well. An approved call that meets it did not run.
+     */
+    public function switchedOff(ChatRunScope $scope, string $skill, ?int $approvalId = null): ?ChatToolResult
+    {
+        $refusal = $this->executionGate?->switchedOffRefusal((int) $scope->user->getId(), $skill, $scope->user->getLocale());
+        if (null === $refusal) {
+            return null;
+        }
+        $this->gone($approvalId);
+
+        return ChatToolResult::failed($refusal);
     }
 
     public function descriptor(int $userId, string $tool): ?ToolDescriptor

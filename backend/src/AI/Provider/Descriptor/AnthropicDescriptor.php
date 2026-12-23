@@ -44,16 +44,18 @@ final class AnthropicDescriptor implements DescribesProviderInterface
         'claude-mythos-5-2',
         'claude-fable-5-1',
         'claude-mythos-5-1',
+        'claude-opus-5-6',
         'claude-opus-5-5',
+        'claude-sonnet-5-6',
         'claude-sonnet-5-5',
     ];
 
     public static function descriptor(): ProviderDescriptor
     {
-        // Adaptive models take output_config.effort low|medium|high. Sonnet 5.5,
-        // Fable 5.2 and Haiku 5.5 also take xhigh and max; that rule is checked
-        // first because `claude-sonnet-5` and `claude-fable-5` are prefixes of
-        // them. Budget models keep the toggle.
+        // Adaptive models take output_config.effort low|medium|high. The extended
+        // models also take xhigh and max; that rule is checked first because
+        // `claude-opus-5`, `claude-sonnet-5` and `claude-fable-5` are prefixes of
+        // some of them. Budget models keep the toggle.
         $reasoning = new ReasoningLadder([
             new ReasoningLevelRule(ReasoningMatch::Prefix, AnthropicProvider::EXTENDED_EFFORT_MODELS, ['low', 'medium', 'high', 'xhigh', 'max']),
             new ReasoningLevelRule(ReasoningMatch::Prefix, AnthropicProvider::ADAPTIVE_THINKING_MODELS, ['low', 'medium', 'high']),

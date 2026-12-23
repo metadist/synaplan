@@ -45,7 +45,7 @@ connected B2 storage server). Three layers now make the handover structural:
 
 | Layer | Where | What it catches |
 | ----- | ----- | --------------- |
-| Sorter hint | `ConnectedSystemsHint` → appended to the `tools:sort` prompt | The BMULTI vote decides whether the planner runs at all. Without knowing the user's connections, "is my Backblaze bucket reachable?" was voted single-step and MCP never ran. The hint names the enabled MCP servers (and cached tool names); no connection ⇒ prompt unchanged. |
+| Sorter hint | `ConnectedSystemsHint` → appended to the `tools:sort` prompt | The BMULTI vote decides whether the planner runs at all. Without knowing the user's connections, "is my Backblaze bucket reachable?" was voted single-step and MCP never ran. The hint names the enabled MCP servers (and cached tool names); no connection ⇒ prompt unchanged. A connected mailbox (IMAP account or Microsoft 365, `MULTITASK.EMAIL_SEARCH_ENABLED` on) adds a second block without any mailbox name, so "what did my tax advisor write me last week?" is voted multi-step and `email_search` runs instead of a chat answer that has no mail. |
 | Plan repair | `TaskPlanNormalizer` (before validation) | A node that reads `$nX.text` but omits `nX` from `depends_on` could be scheduled before its data node. Missing edges are inferred from the references (logged as `TaskPlanner: inferred missing depends_on edges`). |
 | Reference tolerance | `NodeContext` | `$n1.output`, `$n1.result`, `$n1.content`, `${n1.text}` … resolve to the node text instead of leaking as literal placeholders. |
 | Runner safety net | `UpstreamHandover` in `ChatRunner` | Whatever is still missing — `inputs.text = "$message.text"`, data parked under `inputs.context` — is appended to the user message as a labelled "Data returned by the previous steps" block. A correctly spliced plan already contains the text verbatim, so nothing is added; when it fires, `ChatRunner: plan did not hand over upstream step output` is logged with the node ids. |
@@ -55,6 +55,19 @@ start time the person named, it takes its entries from the steps it depends
 on (a `file_analysis`, an `email_search`, a `url_fetch`), however the planner
 wired them, and falls back to the text of the turn's files. See
 [Calendar entries from a file or an earlier step](CONNECTIONS.md#calendar-entries-from-a-file-or-an-earlier-step).
+
+`chat` and `rag_query` steps also read the earlier turns of the chat
+(`StepConversation`), by the single chat's replay rules. The planner sees
+each earlier answer cut to 200 characters, so it cannot copy a summary into
+a step; a follow-up such as "put this summary into my Dropbox" needs the step
+to read it itself. `summarize` and `translate` work on the text they are
+given only. A `document_generation` step gets the text of the steps it
+depends on when the plan did not splice it in. When one of them is a
+`file_analysis` that read the turn's uploads, the uploads are not attached a
+second time, so the file is written from the answer and not copied from the
+source (`DocumentStepSource`). Uploaded pictures are still offered to embed,
+without the text read from them. An office file the step can edit stays
+attached, unless the person asked for a summary or a translation.
 
 Debugging a turn: `BMESSAGEMETA.task_plan_definition` holds the executed plan
 (exact `inputs`/`depends_on`), the usage ledger shows whether a `PLANNING`
@@ -159,7 +172,7 @@ A runner whose step can run with another model implements
 | `mcp_action` | `McpActionRunner` | WRITE actions (create/update — e.g. Confluence pages, Jira tickets) on connected MCP servers, per the tool permissions of the connection (`BMCPSERVERS.BTOOLPOLICY`: Auto / Approve / Block); a Block tool is never offered, a destructive tool asks | `MCP.CLIENT_ENABLED` + `MULTITASK.MCP_ACTION_ENABLED` + per-topic `tool_mcp` + per-tool permission | **on** (seeded); writes Auto, destructive Approve |
 | `email_search` | `EmailSearchRunner` | Live read-only search over the user's IMAP accounts (`InboundEmailHandler`) **and** Microsoft 365 connections (`GraphMailboxSearcher`, delegated `Mail.Read`) | `MULTITASK.EMAIL_SEARCH_ENABLED` | **on** (seeded) |
 | `research` | `ResearchRunner` | A quick or standard research for a saved task. The step pauses, the research runs on its own worker, and the report text, with its sources listed at the end, is the step result. It does not ask questions. A failed, stopped or deleted research fails the step and later steps skip. Offered to the planner only inside a saved task. | `MULTITASK.RESEARCH_ENABLED` plus `RESEARCH.ENABLED` | **off** |
-| `rag_query` | `ChatRunner` | User knowledge base (Qdrant) | – | on |
+| `rag_query` | `ChatRunner` | User knowledge base (Qdrant). A plan with only this step on a chat turn goes to the normal chat instead: it searches the same knowledge and also uses the user's memories (`PlanEligibility`). | – | on |
 | `tool_call` | `ToolCallRunner` | A registered custom or MCP tool from an authored Saved Task. Hidden from the planner. | `WORKFLOWS.BUILDER_ENABLED` | **on** (seeded; `FEATURE_WORKFLOWS_BUILDER_ENABLED`) |
 | `outbound_webhook` | `OutboundWebhookRunner` | HMAC-signed HTTPS POST of a step result. Hidden from the planner. | `WORKFLOWS.BUILDER_ENABLED` | **on** (seeded; `FEATURE_WORKFLOWS_BUILDER_ENABLED`) |
 | `condition` | `ConditionRunner` | Gate: on false the node stops and later steps skip; the run completes. Hidden from the planner. | `WORKFLOWS.BUILDER_ENABLED` | **on** (seeded; `FEATURE_WORKFLOWS_BUILDER_ENABLED`) |
@@ -229,6 +242,19 @@ Microsoft 365 connection).
   `summarize`/`chat` node consumes. Read-only; nothing is persisted.
 - Hits from all sources are merged newest-first and capped at 10; a failing
   source degrades only itself (per-source error, the rest still answer).
+- `params.since` is the first day to search. A day the user named goes as
+  `YYYY-MM-DD` and stays fixed. A period relative to now ("yesterday",
+  "last week", "this month", "the last 3 days") goes as a period word:
+  `today`, `yesterday`, `this_week`, `last_week`, `this_month`,
+  `last_month`, `this_year`, `last_year`, `last_N_days`, `last_N_weeks`,
+  `last_N_months`. `MailSearchSince` turns it into
+  a day when the step runs, on the user's clock (profile timezone, then
+  country, then server; weeks start on Monday). A Saved Task stores the
+  executed step, so a weekly "what did X write me last week?" reads the
+  week before each run, not the week before the first one. A day with a
+  time keeps its day. An unknown value drops the date filter and is logged.
+  It is a lower bound only: "last week" also
+  returns this week's mail, and the answering step reads the dates.
 
 **Release defaults for the `general` topic** (`PromptCatalog`, bootstrap-only
 — written once when the prompt row is first created, never resurrected over

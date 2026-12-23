@@ -96,13 +96,13 @@ final readonly class MediaGenerationRunner implements TaskRunner
 
         // Stop button: pass the turn + node identity so the handler can probe the
         // shared cancellation store and abort the provider poll on demand.
-        //
+        // incognito: the plan's file stays ephemeral and goes to no folder.
         // record_media_usage (issue #1146): a multitask media node is billed by
         // the provider but the DAG path never recorded that cost in BUSELOG —
         // a budget bypass. Have the handler record IMAGES/VIDEOS/AUDIOS itself
         // (on success AND on cancel) so multitask media spend counts against the
         // user's budget like single-chat media does.
-        $handlerOptions = ['disable_memories' => true, 'record_media_usage' => true];
+        $handlerOptions = ['disable_memories' => true, 'record_media_usage' => true, 'incognito' => !empty($context->options['incognito'])];
         if (in_array(Capability::SaveToFolder->value, $context->planCapabilities, true)) {
             $handlerOptions['skip_folder_delivery'] = true;
         }

@@ -10,7 +10,9 @@ use App\Entity\WidgetSession;
 use App\Service\Auth\ProviderDiagnosticsAccess;
 use App\Service\Chat\GuestChatConfig;
 use App\Service\Chat\GuestSessionService;
+use App\Service\Project\Item\ProjectZone;
 use App\Service\Widget\InvalidWidgetSessionId;
+use App\Service\Widget\WidgetConnectionLimit;
 use App\Service\Widget\WidgetService;
 use App\Service\Widget\WidgetSessionService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -44,6 +46,7 @@ final readonly class StreamCallerResolver
         private Security $security,
         private ProviderDiagnosticsAccess $diagnostics,
         private LoggerInterface $logger,
+        private WidgetConnectionLimit $widgetConnections,
     ) {
     }
 
@@ -77,6 +80,7 @@ final readonly class StreamCallerResolver
             guestSession: $guestSession,
             widgetTaskPrompt: $widgetTaskPrompt,
             providerDiagnostics: $this->diagnostics->viewerMaySee(),
+            clientTimezone: self::timezone($params->get('timezone')),
         );
     }
 
@@ -92,6 +96,13 @@ final readonly class StreamCallerResolver
 
         if (!$this->widgetService->isWidgetActive($widget)) {
             throw StreamRequestRejected::json(['error' => 'Widget is not active', 'reason' => 'owner_limits_exceeded'], Response::HTTP_SERVICE_UNAVAILABLE);
+        }
+
+        // The same window as the widget's own message route, and before the
+        // session: the caller chooses the session id.
+        $refusal = $this->widgetConnections->refusal($widgetId, $request);
+        if (null !== $refusal) {
+            throw StreamRequestRejected::json($refusal, Response::HTTP_TOO_MANY_REQUESTS);
         }
 
         // Only the widget owner may mark a session as a test, so nobody can
@@ -189,6 +200,17 @@ final readonly class StreamCallerResolver
         }
 
         return 'en';
+    }
+
+    /**
+     * The zone of the person's screen as the client names it; anything
+     * that is not a listed IANA zone is dropped.
+     */
+    private static function timezone(mixed $requested): ?string
+    {
+        $zone = \is_string($requested) ? trim($requested) : '';
+
+        return '' !== $zone && ProjectZone::isValid($zone) ? $zone : null;
     }
 
     /**

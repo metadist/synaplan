@@ -64,7 +64,7 @@ final class Version20261115140000Test extends KernelTestCase
             $json = $this->decodeJson($row);
             self::assertEqualsWithDelta(0.07, (float) $json['cache_read_price_per_1M'], 1e-9);
 
-            $catalogRow = $this->catalogRow($bid);
+            $catalogRow = $this->authoredMistralRow($bid);
             self::assertSame(ModelCatalog::fingerprint($catalogRow), $json['__catalog_fingerprint'] ?? null);
             unset($json['__catalog_fingerprint']);
             self::assertSame($catalogRow['json'], $json);
@@ -195,7 +195,7 @@ final class Version20261115140000Test extends KernelTestCase
 
     private function givenPreviousMistralRow(int $bid): void
     {
-        $previous = $this->catalogRow($bid);
+        $previous = $this->authoredMistralRow($bid);
         $previous['priceIn'] = 0.68;
         $previous['priceOut'] = 2.09;
         $previous['json']['cache_read_price_per_1M'] = 0.068;
@@ -269,6 +269,26 @@ final class Version20261115140000Test extends KernelTestCase
                 $query->getTypes()
             );
         }
+    }
+
+    /**
+     * The Large 4 row as this migration authored it. Later catalog edits (such
+     * as a reasoning default) reach the row through the seeder, so the live
+     * catalog is not what the migration wrote.
+     *
+     * @return array<string, mixed>
+     */
+    private function authoredMistralRow(int $bid): array
+    {
+        $migration = $this->loadMigration();
+        $rows = (new \ReflectionMethod($migration, 'correctedRows'))->invoke($migration);
+        self::assertIsArray($rows);
+        foreach ($rows as $row) {
+            if (is_array($row) && $bid === $row['id']) {
+                return $row;
+            }
+        }
+        self::fail('BID '.$bid.' is not authored by Version20261115140000');
     }
 
     private function loadMigration(): AbstractMigration

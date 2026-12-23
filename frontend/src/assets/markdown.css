@@ -334,7 +334,8 @@
 
 /* Once rendered in place (SVG injected into the <pre>), drop the code-block
  * chrome so the diagram is not boxed like source code. Mermaid measures labels
- * in the body font, so the <pre> monospace font and white-space would clip them. */
+ * in the font family set in its config, so the <pre> monospace font and
+ * white-space would clip them. */
 .markdown-content .mermaid-block.mermaid-rendered {
   padding: 0;
   background-color: transparent;

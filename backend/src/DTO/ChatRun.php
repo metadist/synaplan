@@ -12,7 +12,7 @@ use OpenApi\Attributes as OA;
  */
 #[OA\Schema(
     schema: 'ChatRun',
-    required: ['id', 'chatId', 'messageId', 'status', 'waitReason', 'reason', 'steps', 'startedAt', 'finishedAt', 'questions', 'continuable'],
+    required: ['id', 'chatId', 'messageId', 'status', 'waitReason', 'reason', 'steps', 'startedAt', 'finishedAt', 'questions', 'continuable', 'stopping'],
     properties: [
         new OA\Property(property: 'id', type: 'string', example: '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P'),
         new OA\Property(property: 'chatId', type: 'integer', nullable: true, example: 42),
@@ -42,6 +42,7 @@ use OpenApi\Attributes as OA;
             )
         ),
         new OA\Property(property: 'continuable', type: 'boolean', example: false, description: 'Whether "Keep going" can still be asked of this run: it was stopped, was interrupted or gave up, and its checkpoint is still kept'),
+        new OA\Property(property: 'stopping', type: 'boolean', example: false, description: 'Whether Stop was asked for and the run has not ended yet'),
     ],
     type: 'object'
 )]

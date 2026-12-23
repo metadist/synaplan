@@ -169,7 +169,7 @@ final readonly class ChatLoopTurn
                 (int) $scope->user->getId(),
                 $scope->chatId(),
                 $message->getId(),
-                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), $model->model?->getContextWindowTokens(), $remembers && !$scope->isAccountFree(), $scope->incognito, self::maxOutput($call->aiOptions)),
+                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), $model->model?->getContextWindowTokens(), $remembers && !$scope->isAccountFree(), self::incognito($scope), self::maxOutput($call->aiOptions)),
                 $scope->isIncognito() ? '' : mb_substr($message->getText(), 0, 500),
                 self::idempotencyKey($message, $turn, $scope),
                 new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null), tokens: FacadeChatRunModel::tokens($reply->metadata['usage'] ?? null)),
@@ -213,6 +213,12 @@ final readonly class ChatLoopTurn
         return [self::REPLY_ID => $row->getId(), ChatRunDelivery::META => $start->runId];
     }
 
+    /** An incognito run belongs to the tab's session and keeps the turn's "Use saved memories and knowledge". */
+    private static function incognito(ChatRunScope $scope): ?ChatRunIncognito
+    {
+        return null === $scope->incognito ? null : new ChatRunIncognito($scope->incognito, $scope->savedContext);
+    }
+
     /** One run per turn, also when the turn is retried: an incognito message has no ID, so its stream's track names it. */
     private static function idempotencyKey(Message $message, ChatTurn $turn, ChatRunScope $scope): ?string
     {
@@ -226,8 +232,9 @@ final readonly class ChatLoopTurn
 
     /**
      * The chat's system prompt as every unit starts from it: the project's
-     * instructions and overview are left out, because a unit adds them only
-     * while the chat is still in the project, as they are then.
+     * instructions are left out, because a unit adds them only while the
+     * chat is still in the project, as they are then. The overview is not
+     * in the system prompt: it leaves the turn context in {@see transcript()}.
      *
      * @param array<string, mixed> $options
      */
@@ -241,19 +248,15 @@ final readonly class ChatLoopTurn
             $system = str_replace(ChatPromptBlocks::projectInstructions(\is_string($options['project_name'] ?? null) ? $options['project_name'] : '', $instructions), '', $system);
         }
 
-        $overview = $options['project_overview'] ?? null;
-        if (\is_string($overview) && '' !== $overview) {
-            $system = str_replace($overview, '', $system);
-        }
-
         return $system;
     }
 
     /**
      * The thread and the current turn as the run starts from them. In a
-     * project chat the sources found in its folder leave the turn context:
-     * a unit searches the folder itself, and only while the chat is still
-     * in the project.
+     * project chat the sources found in its folder and the project's
+     * overview leave the turn context: a unit searches the folder itself
+     * and reads the overview as it is then, and only while the chat is
+     * still in the project.
      *
      * @param list<array<string, mixed>> $transcript
      * @param array<string, mixed>       $options
@@ -262,21 +265,23 @@ final readonly class ChatLoopTurn
      */
     private function transcript(array $transcript, ChatTurn $turn, array $options): array
     {
-        $section = $turn->knowledgeSection();
         $last = array_key_last($transcript);
-        if (!\is_string($options['rag_group_key'] ?? null) || '' === $section || null === $last) {
+        if (!\is_string($options['rag_group_key'] ?? null) || null === $last) {
             return $transcript;
         }
-        $content = $transcript[$last]['content'] ?? null;
-        if (\is_string($content)) {
-            $transcript[$last]['content'] = TurnContextBlock::withoutSection($content, $section);
-        } elseif (\is_array($content)) {
-            foreach ($content as $i => $part) {
-                if (\is_array($part) && 'text' === ($part['type'] ?? null) && \is_string($part['text'] ?? null)) {
-                    $content[$i]['text'] = TurnContextBlock::withoutSection($part['text'], $section);
+        $overview = $options['project_overview'] ?? null;
+        foreach ([$turn->knowledgeSection(), \is_string($overview) ? $overview : ''] as $section) {
+            $content = $transcript[$last]['content'] ?? null;
+            if (\is_string($content)) {
+                $transcript[$last]['content'] = TurnContextBlock::withoutSection($content, $section);
+            } elseif (\is_array($content)) {
+                foreach ($content as $i => $part) {
+                    if (\is_array($part) && 'text' === ($part['type'] ?? null) && \is_string($part['text'] ?? null)) {
+                        $content[$i]['text'] = TurnContextBlock::withoutSection($part['text'], $section);
+                    }
                 }
+                $transcript[$last]['content'] = $content;
             }
-            $transcript[$last]['content'] = $content;
         }
 
         return $transcript;

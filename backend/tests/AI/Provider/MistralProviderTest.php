@@ -7,6 +7,7 @@ namespace App\Tests\AI\Provider;
 use App\AI\Exception\ProviderException;
 use App\AI\Provider\MistralProvider;
 use App\AI\StructuredOutput\StructuredOutputSchema;
+use App\Model\ModelCatalog;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -151,17 +152,121 @@ class MistralProviderTest extends TestCase
         $this->assertArrayNotHasKey('response_format', $request);
     }
 
-    public function testReasoningEffortIsSentOnlyWhenLarge4ThinkingIsOff(): void
+    /**
+     * Large 4 always thinks and answers `none`, `minimal` and `max` with
+     * HTTP 400, so Thinking off sends its cheapest level, `low`. Large 3's
+     * pinned id rejects the parameter and never gets it.
+     */
+    public function testLarge4SendsOnlyALevelItLists(): void
     {
         $off = $this->buildChatOptions([], ['model' => 'mistral-large-4', 'reasoning' => false], false);
         $on = $this->buildChatOptions([], ['model' => 'mistral-large-4', 'reasoning' => true], false);
         $alias = $this->buildChatOptions([], ['model' => 'mistral-large-latest', 'reasoning' => false], false);
+        $pinned = $this->buildChatOptions([], ['model' => 'mistral-large-4-0', 'reasoning' => false], false);
+        $medium = $this->buildChatOptions([], ['model' => 'mistral-large-4', 'reasoning_effort' => 'medium'], false);
+        $max = $this->buildChatOptions([], ['model' => 'mistral-large-4', 'reasoning_effort' => 'max'], false);
+        $none = $this->buildChatOptions([], ['model' => 'mistral-large-4', 'reasoning_effort' => 'none'], false);
+        $rowDefault = $this->buildChatOptions([], ['model' => 'mistral-large-4', 'reasoning' => true, 'modelConfig' => ModelCatalog::find('mistral:mistral-large-4:chat')[0]['json']], false);
         $large3 = $this->buildChatOptions([], ['model' => 'mistral-large-2512', 'reasoning' => false], false);
 
-        $this->assertSame('none', $off['reasoning_effort']);
+        $this->assertSame('low', $off['reasoning_effort']);
         $this->assertArrayNotHasKey('reasoning_effort', $on);
-        $this->assertSame('none', $alias['reasoning_effort']);
+        $this->assertSame('low', $alias['reasoning_effort']);
+        $this->assertSame('low', $pinned['reasoning_effort']);
+        $this->assertSame('medium', $medium['reasoning_effort']);
+        $this->assertSame('high', $max['reasoning_effort']);
+        $this->assertSame('low', $none['reasoning_effort']);
+        // Thinking on without a level keeps Mistral's own default, `high`.
+        $this->assertSame('high', $rowDefault['reasoning_effort']);
         $this->assertArrayNotHasKey('reasoning_effort', $large3);
+    }
+
+    /**
+     * Mistral 5 always thinks and answers `none` and `medium` with HTTP 400,
+     * so it only ever gets low, high or max.
+     */
+    public function testMistral5SendsOnlyALevelItLists(): void
+    {
+        $off = $this->buildChatOptions([], ['model' => 'mistral-5-flash', 'reasoning' => false], false);
+        $on = $this->buildChatOptions([], ['model' => 'mistral-5-flash', 'reasoning' => true], false);
+        $medium = $this->buildChatOptions([], ['model' => 'mistral-5-nano', 'reasoning_effort' => 'medium'], false);
+        $none = $this->buildChatOptions([], ['model' => 'mistral-5-nano', 'reasoning_effort' => 'none'], false);
+        $max = $this->buildChatOptions([], ['model' => 'mistral-5-0-nano', 'reasoning_effort' => 'max'], false);
+        $rowDefault = $this->buildChatOptions([], ['model' => 'mistral-5-flash', 'modelConfig' => ['reasoning_effort_default' => 'high']], false);
+
+        $this->assertSame('low', $off['reasoning_effort']);
+        $this->assertArrayNotHasKey('reasoning_effort', $on);
+        $this->assertSame('low', $medium['reasoning_effort']);
+        $this->assertSame('low', $none['reasoning_effort']);
+        $this->assertSame('max', $max['reasoning_effort']);
+        $this->assertSame('high', $rowDefault['reasoning_effort']);
+    }
+
+    /**
+     * Mistral 5 answers HTTP 400 to a temperature other than 1.0 and to any
+     * penalty ("controlled by reasoning_effort for this model").
+     */
+    public function testMistral5LeavesOutTheSamplingItsLevelControls(): void
+    {
+        $sampling = ['temperature' => 0.3, 'stop' => ['END'], 'seed' => 7, 'presence_penalty' => 0.5, 'frequency_penalty' => 0.5];
+        $flash = $this->buildChatOptions([], ['model' => 'mistral-5-flash'] + $sampling, false);
+        $large = $this->buildChatOptions([], ['model' => 'mistral-large-4'] + $sampling, false);
+
+        $this->assertArrayNotHasKey('temperature', $flash);
+        $this->assertArrayNotHasKey('presence_penalty', $flash);
+        $this->assertArrayNotHasKey('frequency_penalty', $flash);
+        $this->assertSame(['END'], $flash['stop']);
+        $this->assertSame(7, $flash['random_seed']);
+        $this->assertSame(0.3, $large['temperature']);
+        $this->assertSame(0.5, $large['presence_penalty']);
+        $this->assertSame(0.5, $large['frequency_penalty']);
+    }
+
+    /**
+     * The ladder names Flash and Nano one by one. Another Mistral 5 model
+     * keeps the plain request until its own levels are read.
+     */
+    public function testAnotherMistral5ModelDoesNotInheritTheFlashLadder(): void
+    {
+        $body = $this->buildChatOptions([], ['model' => 'mistral-5-large', 'temperature' => 0.3, 'reasoning_effort' => 'max'], false);
+
+        $this->assertSame(0.3, $body['temperature']);
+        $this->assertArrayNotHasKey('reasoning_effort', $body);
+    }
+
+    public function testVisionCallOnAThinkingModelSendsItsLowestLevelInsteadOfNone(): void
+    {
+        $image = $this->tempDir.'/pixel.png';
+        file_put_contents($image, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', true));
+        $bodies = [];
+        $client = new MockHttpClient(static function (string $method, string $url, array $options) use (&$bodies): MockResponse {
+            $bodies[] = json_decode((string) $options['body'], true, 512, \JSON_THROW_ON_ERROR);
+
+            return new MockResponse(json_encode([
+                'choices' => [[
+                    'finish_reason' => 'stop',
+                    'message' => ['role' => 'assistant', 'content' => [
+                        ['type' => 'thinking', 'thinking' => [['type' => 'text', 'text' => 'look']]],
+                        ['type' => 'text', 'text' => 'a pixel'],
+                    ]],
+                ]],
+                'usage' => ['prompt_tokens' => 5, 'completion_tokens' => 3, 'total_tokens' => 8],
+            ], \JSON_THROW_ON_ERROR), ['response_headers' => ['content-type' => 'application/json']]);
+        });
+
+        $provider = $this->makeProvider(httpClient: $client);
+        $flash = $provider->explainImageMetered('pixel.png', '', ['model' => 'mistral-5-flash']);
+        $provider->explainImageMetered('pixel.png', '', ['model' => 'mistral-large-4']);
+        $provider->explainImageMetered('pixel.png', '', ['model' => 'mistral-medium-latest']);
+
+        $this->assertSame('a pixel', $flash->content);
+        $this->assertSame('low', $bodies[0]['reasoning_effort'] ?? null);
+        $this->assertSame('low', $bodies[1]['reasoning_effort'] ?? null);
+        $this->assertArrayNotHasKey('reasoning_effort', $bodies[2]);
+        // Always thinking: an image call without a limit leaves room for the trace.
+        $this->assertSame(8192, $bodies[0]['max_tokens'] ?? null);
+        $this->assertSame(8192, $bodies[1]['max_tokens'] ?? null);
+        $this->assertSame(2048, $bodies[2]['max_tokens'] ?? null);
     }
 
     public function testChatPassesStringContentThrough(): void

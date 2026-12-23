@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Message\SendLoginLinkMessage;
 use App\Repository\UserRepository;
 use App\Repository\VerificationTokenRepository;
+use App\Service\Http\AddressBucket;
 use App\Service\Iam\UserLifecycleService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -48,7 +49,7 @@ final readonly class EmailLinkSignIn
     public function request(string $email, ?string $clientIp): void
     {
         $email = mb_strtolower(trim($email));
-        $this->limit($this->ipLimiter, null !== $clientIp && '' !== $clientIp ? $clientIp : 'unknown');
+        $this->limit($this->ipLimiter, AddressBucket::of($clientIp));
         $this->limit($this->addressLimiter, hash('sha256', $email));
 
         if ('' !== $email && false !== filter_var($email, \FILTER_VALIDATE_EMAIL)) {

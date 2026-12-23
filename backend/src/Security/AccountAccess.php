@@ -19,8 +19,12 @@ final class AccountAccess
     public const SUSPENDED = 'ACCOUNT_SUSPENDED';
     public const PENDING = 'ACCOUNT_PENDING_PAYMENT';
 
+    /** The sign-in partner that manages the account is unknown or turned off. */
+    public const PARTNER_UNAVAILABLE = 'ACCOUNT_PARTNER_UNAVAILABLE';
+
     public const SUSPENDED_MESSAGE = 'This account has been suspended. Please contact support.';
     public const PENDING_MESSAGE = 'This account is waiting for payment. Finish checkout to use Synaplan.';
+    public const PARTNER_UNAVAILABLE_MESSAGE = 'The sign-in partner of this account is not available. Please contact your provider.';
 
     /**
      * Null when the account may use the door. Otherwise the error code.
@@ -63,6 +67,10 @@ final class AccountAccess
 
     public static function message(string $code): string
     {
-        return self::PENDING === $code ? self::PENDING_MESSAGE : self::SUSPENDED_MESSAGE;
+        return match ($code) {
+            self::PENDING => self::PENDING_MESSAGE,
+            self::PARTNER_UNAVAILABLE => self::PARTNER_UNAVAILABLE_MESSAGE,
+            default => self::SUSPENDED_MESSAGE,
+        };
     }
 }

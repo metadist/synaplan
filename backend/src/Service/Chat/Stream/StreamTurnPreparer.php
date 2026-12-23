@@ -14,9 +14,11 @@ use App\Service\Message\MessageForwardingService;
 use App\Service\Message\Processing\TurnHistoryLoader;
 use App\Service\Project\File\ProjectChatFullNotice;
 use App\Service\Project\File\ProjectFileIntake;
+use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Realtime\SseWriter;
+use App\Service\Widget\WidgetKnowledgeFolder;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -30,7 +32,16 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class StreamTurnPreparer
 {
-    private const CONTINUATION_REQUEST = 'Continue your previous response.';
+    /**
+     * What a continuation asks the model, in place of a question: the end of
+     * the answer and the request to go on from there, which is how the model's
+     * maker says to resume an interrupted response. Asked only to "continue",
+     * a model replied about the answer; asked to repeat its last words first,
+     * it refused.
+     */
+    private const CONTINUATION_REQUEST = 'Your previous response was cut off at the output limit%s. '
+        .'Continue from where you left off: write only the text that comes next, starting at the exact point where it stopped. '
+        .'Add no introduction, no apology and no comment, and do not repeat what is already written.';
 
     public function __construct(
         private EntityManagerInterface $em,
@@ -41,6 +52,7 @@ final readonly class StreamTurnPreparer
         private StreamAttachmentGate $attachments,
         private ProjectFileIntake $projectFiles,
         private ChatRunMessageAnswer $messageAnswers,
+        private StreamGuestTrial $guestTrial,
     ) {
     }
 
@@ -66,7 +78,8 @@ final readonly class StreamTurnPreparer
             $this->messageForwardingService->forwardUserPromptIfNeeded($state->chat, $state->messageText);
         }
 
-        return $this->attachFiles($sse, $turn, $state);
+        // The turn is accepted: a guest pays for it now, however it ends.
+        return $this->attachFiles($sse, $turn, $state) && $this->guestTrial->spend($sse, $turn, $state);
     }
 
     /**
@@ -75,12 +88,16 @@ final readonly class StreamTurnPreparer
     public function processingOptions(StreamTurnRequest $turn, StreamTurnState $state): array
     {
         $options = $turn->options;
+        $continues = (bool) $turn->input->continueMessageId;
         $processingOptions = [
-            'reasoning' => $options->reasoning,
-            ...('' !== $options->reasoningEffort ? ['reasoning_effort' => $options->reasoningEffort] : []),
+            // The rest of a cut-off answer is written without thinking: a
+            // thinking block would land in the middle of the answer.
+            'reasoning' => $options->reasoning && !$continues,
+            ...('' !== $options->reasoningEffort && !$continues ? ['reasoning_effort' => $options->reasoningEffort] : []),
             'web_search' => $options->webSearch,
             'voice_reply' => $options->voiceReply,
-            'is_continuation' => (bool) $turn->input->continueMessageId,
+            TurnHistoryLoader::IS_CONTINUATION => $continues,
+            ...(null !== $state->continued ? [TurnHistoryLoader::CONTINUED_TOPIC => $state->continued->getTopic()] : []),
             ...(null !== $options->again?->replaces ? [TurnHistoryLoader::AGAIN_OF => $options->again->replaces] : []),
             'perf_timer' => $state->perfTimer,
             // #881: the memory job is dispatched after the reply is stored;
@@ -199,18 +216,17 @@ final readonly class StreamTurnPreparer
         }
 
         $original = $this->em->getRepository(Message::class)->find((int) $continueMessageId);
-        if (!$original
-            || $original->getUserId() !== $turn->caller->user->getId()
-            || $original->getChatId() !== (int) $turn->chatId
-            || 'OUT' !== $original->getDirection()
-        ) {
+        if (!$original || !AnswerCutOff::mayBeContinuedBy($original, $turn->caller->user->getId(), (int) $turn->chatId)) {
             $sse->send('error', ['error' => 'Original message not found']);
 
             return false;
         }
 
+        $seam = new ContinuationSeam($original->getText());
+        $end = $seam->end();
         $state->continued = $original;
-        $state->messageText = self::CONTINUATION_REQUEST;
+        $state->seam = $seam;
+        $state->messageText = sprintf(self::CONTINUATION_REQUEST, '' === $end ? '' : ' and ended with `'.$end.'`');
 
         return true;
     }
@@ -250,11 +266,11 @@ final readonly class StreamTurnPreparer
         $incoming->setDateTime(date('YmdHis'));
         $incoming->setMessageType('WEB');
         $incoming->setFile(0);
-        $incoming->setTopic($continued ? 'CONTINUE' : 'CHAT');
+        $incoming->setTopic($continued ? Message::CONTINUE_TOPIC : 'CHAT');
         $incoming->setLanguage($state->continued ? $state->continued->getLanguage() : $turn->caller->uiLanguage);
         $incoming->setText($state->messageText);
         $incoming->setDirection('IN');
-        $incoming->setStatus($continued ? 'hidden' : 'processing');
+        $incoming->setStatus($continued ? Message::STATUS_HIDDEN : 'processing');
         $state->incoming = $incoming;
 
         // Incognito keeps the message transient: no id, and every setMeta()
@@ -275,6 +291,14 @@ final readonly class StreamTurnPreparer
             if (!$turn->incognito) {
                 $this->em->flush();
             }
+        }
+
+        // A project chat reads times for the board after the answer, in a
+        // job that has no request: the zone of the screen stays with the message.
+        $zone = $turn->caller->clientTimezone;
+        if (null !== $zone && !$turn->incognito && null !== $state->chat?->getProjectId() && !$turn->caller->isWidget() && !$turn->caller->isGuest()) {
+            $incoming->setMeta(ProjectZone::TURN_META, $zone);
+            $this->em->flush();
         }
 
         $agent = $turn->options->agent;
@@ -423,21 +447,27 @@ final readonly class StreamTurnPreparer
             ]);
         }
 
-        return $this->withRagGroupKey($processingOptions, $isWidget, $options->ragGroupKey);
+        return $this->withRagGroupKey($processingOptions, $turn->caller, $options->ragGroupKey);
     }
 
     /**
      * The knowledge-base folder picked in the composer. A widget never
-     * honours a caller-supplied key: it is locked to its own configuration,
-     * so an embedding page cannot widen or redirect retrieval.
+     * honours a caller-supplied key: it searches its own folder, as on the
+     * widget's message route, so an embedding page cannot widen or redirect
+     * retrieval.
      *
      * @param array<string, mixed> $processingOptions
      *
      * @return array<string, mixed>
      */
-    private function withRagGroupKey(array $processingOptions, bool $isWidgetMode, ?string $ragGroupKey): array
+    private function withRagGroupKey(array $processingOptions, StreamCaller $caller, ?string $ragGroupKey): array
     {
-        if ($isWidgetMode || empty($ragGroupKey)) {
+        if (null !== $caller->widgetSession) {
+            $processingOptions['rag_group_key'] = WidgetKnowledgeFolder::key($caller->widgetSession->getWidgetId());
+
+            return $processingOptions;
+        }
+        if (empty($ragGroupKey)) {
             return $processingOptions;
         }
 
@@ -463,7 +493,7 @@ final readonly class StreamTurnPreparer
         if ($turn->caller->isWidget() || $turn->caller->isGuest()) {
             return $processingOptions;
         }
-        $project = $this->projects->forChat($state->chat);
+        $project = $this->projects->forChat($state->chat, $turn->caller->clientTimezone);
         if (null === $project) {
             return $processingOptions;
         }

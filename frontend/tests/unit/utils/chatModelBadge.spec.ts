@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ChatBadgeMediaHint } from '@/utils/chatModelBadge'
-import { chatBadgeIcon, chatBadgeLabel } from '@/utils/chatModelBadge'
+import { chatBadgeIcon, chatBadgeLabel, generatedMediaKind } from '@/utils/chatModelBadge'
 
 const hint = (h: ChatBadgeMediaHint): ChatBadgeMediaHint => h
 
@@ -57,6 +57,23 @@ describe('chatModelBadge', () => {
     it('uses the analyze icon for file-analysis responses regardless of media hint', () => {
       expect(chatBadgeIcon('audio', true, true)).toBe('mdi:file-search')
       expect(chatBadgeIcon('image', false, true)).toBe('mdi:file-search')
+    })
+  })
+
+  describe('generatedMediaKind', () => {
+    it('keeps image and video turns on their own kind of model', () => {
+      expect(generatedMediaKind('image', false)).toBe('image')
+      expect(generatedMediaKind('video', true)).toBe('video')
+    })
+
+    it('treats generated audio as media but a voice reply as a chat turn', () => {
+      expect(generatedMediaKind('audio', false)).toBe('audio')
+      expect(generatedMediaKind('audio', true)).toBeNull()
+    })
+
+    it('leaves vision answers and plain chat on chat models', () => {
+      expect(generatedMediaKind(hint('vision'), false)).toBeNull()
+      expect(generatedMediaKind(null, false)).toBeNull()
     })
   })
 })

@@ -13,8 +13,11 @@ use App\Repository\UserRepository;
 use App\Repository\VerificationTokenRepository;
 use App\Service\Email\InternalEmailService;
 use App\Service\Email\MailerConfig;
+use App\Service\Http\AddressBucket;
+use App\Service\Http\LimitWindow;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Sends another verification email, or says clearly that none went out.
@@ -23,6 +26,11 @@ use Psr\Log\LoggerInterface;
  * address we deliberately answer with the generic "if registered" text).
  * An unconfigured transport and a failed send leave the allowance untouched,
  * so configuring mail later still lets the person request the message.
+ *
+ * Each address has its cool-down and its allowance. One connection also has
+ * a window over all addresses (`VERIFICATION_RESEND_IP_LIMIT` per hour), so
+ * one caller cannot walk a list of addresses; a refused request leaves every
+ * address's allowance as it was.
  */
 final readonly class VerificationResendService
 {
@@ -34,6 +42,8 @@ final readonly class VerificationResendService
         private InternalEmailService $mail,
         private MailerConfig $mailerConfig,
         private LoggerInterface $logger,
+        #[Autowire(service: 'app.limit_window.verification_resend')]
+        private LimitWindow $connectionWindow,
     ) {
     }
 
@@ -50,6 +60,19 @@ final readonly class VerificationResendService
         $attempt = $this->attempts->findByEmail($email);
         if (null !== $attempt && !$attempt->canResend($cooldownMinutes, $maxAttempts)) {
             return $this->rateLimited($attempt, $email, $ip, $cooldownMinutes, $maxAttempts);
+        }
+
+        $waitSeconds = $this->connectionWindow->take(AddressBucket::of($ip));
+        if (null !== $waitSeconds) {
+            $this->logger->warning('Verification resend refused: per-connection limit reached', ['ip' => $ip, 'setting' => 'VERIFICATION_RESEND_IP_LIMIT']);
+
+            // The address still has its allowance: the answer is "wait", not "used up".
+            return new VerificationResendResult(
+                VerificationResendStatus::RateLimited,
+                remainingAttempts: max(1, $attempt?->getRemainingAttempts($maxAttempts) ?? $maxAttempts),
+                waitSeconds: $waitSeconds,
+                nextAvailableAt: (new \DateTimeImmutable())->modify(sprintf('+%d seconds', $waitSeconds))->format('c'),
+            );
         }
 
         $user = $this->users->findOneBy(['mail' => $email]);

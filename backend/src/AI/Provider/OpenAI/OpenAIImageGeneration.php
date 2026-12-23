@@ -3,7 +3,9 @@
 namespace App\AI\Provider\OpenAI;
 
 use App\AI\Exception\ProviderException;
+use App\Model\ImageFrame;
 use App\Model\ImageTokenUsage;
+use OpenAI\Exceptions\ErrorException;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -15,6 +17,26 @@ use Psr\Log\LoggerInterface;
  */
 final class OpenAIImageGeneration
 {
+    /** OpenAI error codes that mean its moderation refused the request. */
+    private const MODERATION_CODES = ['moderation_blocked', 'content_policy_violation'];
+
+    private const DEFAULT_SIZE = '1024x1024';
+    /** The sizes every gpt-image model takes. */
+    private const GPT_IMAGE_SIZES = ['1024x1024', '1024x1536', '1536x1024'];
+    private const DALLE_3_SIZES = ['1024x1024', '1024x1792', '1792x1024'];
+
+    /**
+     * Free WIDTHxHEIGHT sizes of gpt-image-2 and later (Images API reference,
+     * `size`): both edges a multiple of 16 and at most 3840, a shape between
+     * 1:3 and 3:1, 655,360 to 8,294,400 pixels in total.
+     */
+    private const FREE_SIZE_MODELS = '/^gpt-image-(?:[2-9]|\d{2,})(?:[.-]|$)/D';
+    private const FREE_SIZE_MULTIPLE = 16;
+    private const FREE_SIZE_MAX_EDGE = 3840;
+    private const FREE_SIZE_MAX_RATIO = 3.0;
+    private const FREE_SIZE_MIN_PIXELS = 655_360;
+    private const FREE_SIZE_MAX_PIXELS = 8_294_400;
+
     public function __construct(
         private readonly OpenAIApiClient $api,
         private readonly LoggerInterface $logger,
@@ -43,7 +65,7 @@ final class OpenAIImageGeneration
                 'model' => $model,
                 'prompt' => $prompt,
                 'n' => $options['n'] ?? 1,
-                'size' => $options['size'] ?? '1024x1024',
+                'size' => $this->dalleSize($model, $options),
             ];
 
             // DALL-E 3 specific options
@@ -75,7 +97,12 @@ final class OpenAIImageGeneration
             // and the model, so the chat shows the generic generation error.
             throw $e;
         } catch (\Exception $e) {
-            // Check for content policy violations
+            // A moderation refusal is the request, not an outage: same
+            // outcome as on the gpt-image path, so the circuit stays closed.
+            $code = $e instanceof ErrorException ? $e->getErrorCode() : null;
+            if (is_string($code) && in_array($code, self::MODERATION_CODES, true)) {
+                throw ProviderException::requestBlocked('openai', (string) ($options['model'] ?? 'dall-e-3'), $code);
+            }
             if (false !== stripos($e->getMessage(), 'content_policy')
                 || false !== stripos($e->getMessage(), 'safety')) {
                 throw new ProviderException('Content policy violation: The prompt was rejected by OpenAI safety system', 'openai', ['prompt' => substr($prompt, 0, 100)]);
@@ -101,7 +128,7 @@ final class OpenAIImageGeneration
                 'model' => $model,
                 'prompt' => $prompt,
                 'n' => $options['n'] ?? 1,
-                'size' => $options['size'] ?? '1024x1024',
+                'size' => $this->gptImageSize($model, $options),
             ];
 
             $quality = $this->gptImageQuality($model, $options['quality'] ?? null);
@@ -125,7 +152,7 @@ final class OpenAIImageGeneration
                     'http_code' => $httpCode,
                     'response' => substr((string) $responseBody, 0, 500),
                 ]);
-                throw new \Exception('HTTP '.$httpCode.': '.$responseBody);
+                throw $this->httpError($httpCode, (string) $responseBody, (string) $model);
             }
 
             $response = json_decode((string) $responseBody, true);
@@ -161,6 +188,66 @@ final class OpenAIImageGeneration
             throw $e;
         } catch (\Exception $e) {
             throw new ProviderException('OpenAI '.$model.' error: '.$e->getMessage(), 'openai');
+        }
+    }
+
+    /**
+     * The `size` a gpt-image model accepts for the requested one: "auto"
+     * stays "auto", a size the model takes is sent as it is, any other is
+     * moved to the nearest one the model takes. A caller's string is never
+     * forwarded unchecked.
+     *
+     * @param array<mixed> $options
+     */
+    private function gptImageSize(string $model, array $options): string
+    {
+        $size = $options['size'] ?? self::DEFAULT_SIZE;
+        if (ImageFrame::AUTO === $size || \in_array($size, self::GPT_IMAGE_SIZES, true)) {
+            return $size;
+        }
+        $frame = $this->frameOf($options);
+        if (null === $frame) {
+            return self::DEFAULT_SIZE;
+        }
+
+        return 1 === preg_match(self::FREE_SIZE_MODELS, $model)
+            ? $frame->fitted(self::FREE_SIZE_MULTIPLE, self::FREE_SIZE_MAX_EDGE, self::FREE_SIZE_MAX_RATIO, self::FREE_SIZE_MIN_PIXELS, self::FREE_SIZE_MAX_PIXELS)
+            : $frame->nearestSize(self::GPT_IMAGE_SIZES);
+    }
+
+    /**
+     * DALL-E has no "auto". DALL-E 3 takes three sizes; an older model keeps
+     * the size it was sent when that is a WIDTHxHEIGHT. Anything else is the
+     * default size.
+     *
+     * @param array<mixed> $options
+     */
+    private function dalleSize(string $model, array $options): string
+    {
+        $frame = $this->frameOf($options);
+        if (null === $frame || $frame->auto) {
+            return self::DEFAULT_SIZE;
+        }
+
+        return 'dall-e-3' === $model ? $frame->nearestSize(self::DALLE_3_SIZES) : $frame->size();
+    }
+
+    /**
+     * The frame of the options. A bare WIDTHxHEIGHT without the ratio a
+     * caller's frame carries still counts as one here: this API takes sizes.
+     *
+     * @param array<mixed> $options
+     */
+    private function frameOf(array $options): ?ImageFrame
+    {
+        $frame = ImageFrame::fromOptions($options);
+        if (null !== $frame) {
+            return $frame;
+        }
+        try {
+            return ImageFrame::ofSize($options['size'] ?? null);
+        } catch (\InvalidArgumentException) {
+            return null;
         }
     }
 
@@ -248,7 +335,7 @@ final class OpenAIImageGeneration
                     'http_code' => $httpCode,
                     'response' => substr((string) $responseBody, 0, 500),
                 ]);
-                throw new \Exception('HTTP '.$httpCode.': '.$responseBody);
+                throw $this->httpError($httpCode, (string) $responseBody, (string) $model);
             }
 
             $response = json_decode((string) $responseBody, true);
@@ -263,8 +350,8 @@ final class OpenAIImageGeneration
                         'url' => 'data:image/png;base64,'.$output['result'],
                         'b64_json' => $output['result'],
                         'revised_prompt' => $output['revised_prompt'] ?? $prompt,
-                        // What the model rendered, e.g. 1536x1024: the edit
-                        // request leaves the size to the model.
+                        // What the model rendered, e.g. 1536x1024: an edit
+                        // without an asked shape leaves the size to the model.
                         'size' => is_string($output['size'] ?? null) ? $output['size'] : null,
                     ];
                 }
@@ -284,6 +371,21 @@ final class OpenAIImageGeneration
         } catch (\Exception $e) {
             throw new ProviderException('OpenAI Responses API pic2pic error: '.$e->getMessage(), 'openai');
         }
+    }
+
+    /**
+     * A refused request is the provider's moderation answering, not a
+     * failure of the service: OpenAI says so with a structured error code.
+     */
+    private function httpError(int $httpCode, string $responseBody, string $model): \Exception
+    {
+        $decoded = json_decode($responseBody, true);
+        $code = is_array($decoded) && is_array($decoded['error'] ?? null) ? ($decoded['error']['code'] ?? null) : null;
+        if (is_string($code) && in_array($code, self::MODERATION_CODES, true)) {
+            return ProviderException::requestBlocked('openai', $model, $code);
+        }
+
+        return new \Exception('HTTP '.$httpCode.': '.$responseBody);
     }
 
     /**
@@ -335,12 +437,13 @@ final class OpenAIImageGeneration
      * Responses API body for an edit of attached images. Pure: the caller
      * reads and encodes the images.
      *
-     * No `size` is sent, so the model keeps the orientation of the photo.
+     * `size` is sent only for a shape the caller asked for; without one the
+     * model keeps the orientation of the photo.
      * No `input_fidelity` either: gpt-image-2 and later always edit at high
      * input fidelity and must not get the key.
      *
      * @param list<string>         $imageDataUrls `data:` URLs of the attached images
-     * @param array<string, mixed> $options       quality
+     * @param array<string, mixed> $options       quality, size, aspect_ratio
      *
      * @return array{model: string, input: list<array<string, mixed>>, tools: list<array<string, mixed>>}
      */
@@ -358,6 +461,10 @@ final class OpenAIImageGeneration
         $quality = $this->gptImageQuality($model, $options['quality'] ?? null);
         if (null !== $quality) {
             $tool['quality'] = $quality;
+        }
+        $frame = ImageFrame::fromOptions($options);
+        if (null !== $frame && !$frame->auto) {
+            $tool['size'] = $this->gptImageSize($model, $options);
         }
 
         return [

@@ -17,6 +17,7 @@ use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
 use App\Tests\Support\ApprovalsTranslator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ToolExecutionGateTest extends TestCase
@@ -70,6 +71,27 @@ final class ToolExecutionGateTest extends TestCase
         self::assertSame($approval, $decision['approval']);
     }
 
+    public function testACallThatWouldAskIsRefusedWhenTheCallerCannotAskAndNoApprovalIsStored(): void
+    {
+        $approvals = $this->createMock(ApprovalService::class);
+        $approvals->expects(self::never())->method('request');
+        $actor = $this->createStub(User::class);
+
+        $policyAsks = $this->gate(PolicyOutcome::Approve, $approvals)
+            ->inspect(7, 'code_run', ['code' => 'print(1)'], $actor, PolicyContext::Interactive, 'chat:11', mayAsk: false);
+        $egressAsks = $this->gate(PolicyOutcome::Auto, $approvals)
+            ->inspect(7, 'code_run', ['code' => 'print(1)'], $actor, PolicyContext::Interactive, 'chat:11', requireApproval: true, mayAsk: false);
+        $runs = $this->gate(PolicyOutcome::Auto, $approvals)
+            ->inspect(7, 'code_run', ['code' => 'print(1)'], $actor, PolicyContext::Interactive, 'chat:11', mayAsk: false);
+
+        foreach ([$policyAsks, $egressAsks] as $refused) {
+            self::assertSame(PolicyOutcome::Block, $refused['outcome']);
+            self::assertNull($refused['approval']);
+            self::assertSame('I cannot do that. This step needs your approval first, and a step in a task plan cannot ask for it. Nothing ran.', $refused['refusal']);
+        }
+        self::assertSame(PolicyOutcome::Auto, $runs['outcome'], 'a call that does not ask still runs');
+    }
+
     public function testABlockNeverOpensAnApproval(): void
     {
         $approvals = $this->createMock(ApprovalService::class);
@@ -79,6 +101,44 @@ final class ToolExecutionGateTest extends TestCase
             ->inspect(7, 'mcp:1:search', [], $this->createStub(User::class), PolicyContext::Interactive, 'chat:11');
 
         self::assertSame(PolicyOutcome::Block, $decision['outcome']);
+    }
+
+    /**
+     * The step's own setting is the person's, so the refusal names the step
+     * and not an administrator, whether approvals are on or off.
+     */
+    #[DataProvider('ownBlockRefusals')]
+    public function testAStepSetToBlockIsRefusedForItsOwnSetting(bool $approvalsOn, string $locale, string $refusal): void
+    {
+        $approvals = $this->createMock(ApprovalService::class);
+        $approvals->expects(self::never())->method('request');
+        $actor = $this->createStub(User::class);
+        $actor->method('getLocale')->willReturn($locale);
+
+        $decision = $this->gate(PolicyOutcome::Block, $approvals, $approvalsOn)
+            ->inspect(7, 'code_run', [], $actor, PolicyContext::Unattended, 'task_run:1:n1', nodeApproval: 'block');
+
+        self::assertSame(PolicyOutcome::Block, $decision['outcome']);
+        self::assertSame($refusal, $decision['refusal']);
+    }
+
+    /**
+     * @return iterable<string, array{bool, string, string}>
+     */
+    public static function ownBlockRefusals(): iterable
+    {
+        foreach (['approvals on' => true, 'approvals off' => false] as $name => $approvalsOn) {
+            yield $name.', English' => [$approvalsOn, 'en', 'I cannot do that. This step is set to never run this tool.'];
+            yield $name.', German' => [$approvalsOn, 'de', 'Das kann ich nicht tun. Dieser Schritt ist so eingestellt, dass er dieses Tool nie ausführt.'];
+        }
+    }
+
+    public function testABlockTheStepDidNotSetNamesTheAdministrator(): void
+    {
+        $decision = $this->gate(PolicyOutcome::Block, $this->createStub(ApprovalService::class))
+            ->inspect(7, 'code_run', [], $this->createStub(User::class), PolicyContext::Unattended, 'task_run:1:n1', nodeApproval: 'approve');
+
+        self::assertSame('I cannot do that. An administrator has turned this off.', $decision['refusal']);
     }
 
     public function testTheToolIsLookedUpWithinTheCallersRegistryContext(): void
@@ -112,6 +172,43 @@ final class ToolExecutionGateTest extends TestCase
         self::assertSame('I cannot do that. An administrator has turned this off.', $blocked['refusal']);
     }
 
+    /**
+     * A skill that is off for the account is refused before the policy is
+     * asked whether to run it, also while approvals are off and for a call
+     * approved earlier. The refusal names who switched it off.
+     */
+    public function testASkillThatIsOffIsRefusedBeforeThePolicyDecidesAlsoWithApprovalsOff(): void
+    {
+        $config = $this->createStub(ToolsConfig::class);
+        $config->method('isApprovalsEnabled')->willReturn(false);
+        $registry = $this->createStub(ToolRegistry::class);
+        $registry->method('get')->willReturn(new ToolDescriptor('skill:calendar_event', 'calendar_event', '', [], SideEffect::Write, ToolSource::Skill, 0));
+        $policy = $this->createMock(ApprovalPolicy::class);
+        $policy->method('skillOffReason')->willReturn(ApprovalPolicy::REASON_ADMINISTRATOR);
+        $policy->expects(self::never())->method('decide');
+        $gate = new ToolExecutionGate($config, $registry, $policy, $this->createStub(ApprovalService::class), ApprovalsTranslator::create());
+
+        foreach ([false, true] as $alreadyApproved) {
+            $decision = $gate->inspect(7, 'skill:calendar_event', [], $this->createStub(User::class), PolicyContext::Interactive, 'chat', alreadyApproved: $alreadyApproved);
+
+            self::assertSame(PolicyOutcome::Block, $decision['outcome']);
+            self::assertSame('I cannot do that. An administrator has turned this off.', $decision['refusal']);
+        }
+    }
+
+    public function testTheOffCheckByNameDoesNotLoadTheRegistry(): void
+    {
+        $registry = $this->createMock(ToolRegistry::class);
+        $registry->expects(self::never())->method(self::anything());
+        $policy = $this->createStub(ApprovalPolicy::class);
+        $policy->method('skillOffReason')->willReturn(ApprovalPolicy::REASON_OWNER);
+        $gate = new ToolExecutionGate($this->createStub(ToolsConfig::class), $registry, $policy, $this->createStub(ApprovalService::class), ApprovalsTranslator::create());
+
+        self::assertStringContainsString('/skills', (string) $gate->switchedOffRefusal(7, 'skill:email_me', 'en'));
+        self::assertNull($gate->switchedOffRefusal(7, 'mcp:1:search', 'en'));
+        self::assertNull($gate->switchedOffRefusal(7, 'skill:share_link', 'en'));
+    }
+
     public function testApprovalsEnabledMirrorsToolsConfig(): void
     {
         $config = $this->createStub(ToolsConfig::class);
@@ -127,10 +224,10 @@ final class ToolExecutionGateTest extends TestCase
         self::assertFalse($gate->approvalsEnabled(7));
     }
 
-    private function gate(PolicyOutcome $policySays, ApprovalService $approvals): ToolExecutionGate
+    private function gate(PolicyOutcome $policySays, ApprovalService $approvals, bool $approvalsOn = true): ToolExecutionGate
     {
         $config = $this->createStub(ToolsConfig::class);
-        $config->method('isApprovalsEnabled')->willReturn(true);
+        $config->method('isApprovalsEnabled')->willReturn($approvalsOn);
 
         $registry = $this->createStub(ToolRegistry::class);
         $registry->method('get')->willReturn(

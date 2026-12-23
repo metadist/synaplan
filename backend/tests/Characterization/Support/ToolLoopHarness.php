@@ -1060,6 +1060,8 @@ final class ToolLoopHarness
                 ?array $resolvedRequest = null,
                 bool $alreadyApproved = false,
                 ?string $forcedRefusal = null,
+                array $registryContext = [],
+                bool $mayAsk = true,
             ) use ($real): array {
                 try {
                     $decision = $real->inspect(
@@ -1077,6 +1079,8 @@ final class ToolLoopHarness
                         $resolvedRequest,
                         $alreadyApproved,
                         $forcedRefusal,
+                        $registryContext,
+                        $mayAsk,
                     );
                 } catch (ToolNotRegisteredException $e) {
                     $this->gateDecisions[] = ['tool' => $toolName, 'outcome' => 'not_registered', 'approval' => null];
@@ -1240,7 +1244,11 @@ final class ToolLoopHarness
 
         $catalogAdapter = new McpToolCatalogAdapter($this->double(McpToolRegistry::class));
         $logger = new NullLogger();
-        $registry = new ToolRegistry([new FixedToolSource($this->descriptors())]);
+        // The document tools come from a source of their own, as in
+        // production: the document loop asks that source alone.
+        $documents = array_values(array_filter($this->descriptors(), static fn (ToolDescriptor $tool): bool => ToolSource::Document === $tool->source));
+        $others = array_values(array_filter($this->descriptors(), static fn (ToolDescriptor $tool): bool => ToolSource::Document !== $tool->source));
+        $registry = new ToolRegistry([new FixedToolSource($documents, ToolSource::Document), new FixedToolSource($others)]);
 
         $facade = $this->double(AiFacade::class);
         $facade->method('chat')->willReturnCallback(function (array|string $messages, ?int $userId = null, array $options = []): array {

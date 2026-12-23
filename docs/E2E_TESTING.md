@@ -434,6 +434,7 @@ for (let i = 0; i < optionCount; i++) {
 * E2E tests only for critical user flows. Prefer component/unit tests for UI details.
 * Fewer stable smoke tests > many fragile ones.
 * **Tests must be independent** — never rely on execution order or state from a previous test.
+* **A journey does not stub the app's own `/api`.** A spec that answers `**/api/v1/…` itself with `page.route()` shows how the page renders that answer. It stays green when the backend route breaks, so it does not count as the journey of the feature. Stub an own route only for a state the test stack cannot produce or must not hold for the specs beside it (an error answer, an installation-wide switch as one browser sees it), and say why in a comment at the stub or in the header of the spec, as `account-doors.spec.ts` does. How one answer is rendered is cheaper to check in a Vitest component test.
 * The CI test stack has no `centrifugo` (realtime push) and no `collabora` (office conversion). A spec must not depend on either; check that something arrived via reload or navigation.
 * Use `test.describe.configure({ mode: 'serial' })` only when tests share expensive setup (e.g. login + data creation) and document why.
 

@@ -2,7 +2,9 @@
 
 namespace App\Service;
 
+use App\Entity\ExternalIdentity;
 use App\Entity\User;
+use App\Model\AccountOrigin;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\UserRepository;
 use App\Security\AccountAccess;
@@ -10,6 +12,7 @@ use App\Service\Auth\OidcAccessDenialReason;
 use App\Service\Auth\OidcAccessDeniedException;
 use App\Service\Auth\OidcAccessPolicy;
 use App\Service\Auth\OidcClaimResolver;
+use App\Service\Auth\Provider\OidcProviders;
 use App\Service\Iam\DirectoryGroupSync;
 use App\Service\Iam\LevelGrantService;
 use App\Service\Iam\LevelGrantSource;
@@ -45,11 +48,10 @@ class OidcUserService
         private OidcAccessPolicy $accessPolicy,
         string $oidcAdminRoles,
         string $oidcRoleClaims,
-        string $oidcClientId,
-        private string $oidcDiscoveryUrl = '',
+        private OidcProviders $providers,
     ) {
         $this->adminRoleNames = array_map('strtolower', array_map('trim', explode(',', $oidcAdminRoles)));
-        $this->roleClaimPaths = $this->claimResolver->paths($oidcRoleClaims, $oidcClientId);
+        $this->roleClaimPaths = $this->claimResolver->paths($oidcRoleClaims, $this->providers->main()?->client->id ?? '');
     }
 
     /**
@@ -70,7 +72,8 @@ class OidcUserService
      * @param string|null          $signupLanguage UI language for a brand-new account (de, en, es, fr, tr)
      *
      * @throws OidcAccessDeniedException when no account exists and OIDC provisioning is turned off,
-     *                                   or an unknown subject names an account by an unverified mail address
+     *                                   an unknown subject names an account by an unverified mail address,
+     *                                   or the subject is linked to an account a sign-in partner manages
      */
     public function findOrCreateFromClaims(array $claims, ?string $refreshToken = null, ?string $signupLanguage = null): User
     {
@@ -87,11 +90,13 @@ class OidcUserService
 
         if ($user) {
             // Strict isolation for enterprise users: if an email is already registered
-            // via Google/GitHub/Local, we DO NOT merge it with a Keycloak login.
-            if ('keycloak' !== $user->getProviderId()) {
+            // via Google/GitHub/Local, or belongs to an account a sign-in partner
+            // manages, we DO NOT merge it with a login of the main provider.
+            if ('keycloak' !== $user->getProviderId() || null !== $user->getOidcPartner()) {
                 $this->logger->warning('OIDC login attempt for email registered to different provider', [
                     'email' => $email,
                     'existing_provider' => $user->getProviderId(),
+                    'existing_partner' => $user->getOidcPartner(),
                 ]);
                 throw new CustomUserMessageAuthenticationException('Authentication failed.');
             }
@@ -112,6 +117,7 @@ class OidcUserService
             $user->setMail($email ?? $username.'@keycloak.local');
             $user->setType('WEB');
             $user->setProviderId('keycloak');
+            $user->setOrigin(AccountOrigin::Oidc, $this->issuer($claims));
             $user->setEmailVerified(true);
             $user->setCreated(date('Y-m-d H:i:s'));
             $user->setUserDetails([]);
@@ -137,8 +143,9 @@ class OidcUserService
             // would keep it in memory and lose it.
             $this->syncRoles($user, $claims);
         }
-        $lastSeen = $this->lastSeenForClaims($user, $claims);
-        $this->upsertExternalIdentity($user, $claims);
+        $linked = $this->linkedIdentity($user, $claims);
+        $lastSeen = $linked?->getLastSeen() ?? 0;
+        $this->upsertExternalIdentity($user, $claims, $linked);
         if ($this->directoryGroupSync->shouldRun($user, $refreshToken, $lastSeen)) {
             // Group reconciliation is best-effort: a malformed claim or a
             // transient write failure must not turn a valid login into an error.
@@ -216,9 +223,16 @@ class OidcUserService
     /**
      * Resolve by the configured issuer first so a colliding `sub` from another
      * IdP cannot log into the wrong local account. Legacy JSON `oidc_sub` is
-     * the fallback for rows written before BEXTERNALIDENTITIES existed.
+     * the fallback for rows written before BEXTERNALIDENTITIES existed. An
+     * account a sign-in partner manages is never found here: only its
+     * partner's issuer reaches it. A subject linked to such an account
+     * refuses the sign-in, so no account is made for it and its link stays
+     * with the partner. The identity key ignores case and accents, so that
+     * link can be another issuer's.
      *
      * @param array<string, mixed> $claims
+     *
+     * @throws OidcAccessDeniedException when the subject is linked to an account a sign-in partner manages
      */
     private function findBySub(array $claims): ?User
     {
@@ -234,13 +248,19 @@ class OidcUserService
         );
         if (null !== $identity) {
             $user = $this->userRepository->find($identity->getUserId());
+            if ($user instanceof User && null !== $user->getOidcPartner()) {
+                $this->logger->warning('OIDC sign-in refused: the subject is linked to an account a sign-in partner manages', [
+                    'user_id' => $user->getId(),
+                ]);
+                throw new OidcAccessDeniedException(OidcAccessDenialReason::SubjectCollision);
+            }
             if ($user instanceof User) {
                 return $user;
             }
         }
 
         $user = $this->userRepository->findByLegacyOidcSub($sub);
-        if (!$user instanceof User) {
+        if (!$user instanceof User || null !== $user->getOidcPartner()) {
             return null;
         }
         $stored = $user->getUserDetails()['oidc_sub'] ?? null;
@@ -249,9 +269,13 @@ class OidcUserService
     }
 
     /**
+     * Links the subject to the account. A link that belongs to an account a
+     * sign-in partner manages is never moved: the identity key ignores case
+     * and accents, so it can be another issuer's.
+     *
      * @param array<string, mixed> $claims
      */
-    private function upsertExternalIdentity(User $user, array $claims): void
+    private function upsertExternalIdentity(User $user, array $claims, ?ExternalIdentity $linked): void
     {
         $userId = $user->getId();
         $sub = $claims['sub'] ?? null;
@@ -259,35 +283,47 @@ class OidcUserService
             return;
         }
 
-        $this->externalIdentityRepository->upsert(
-            (int) $userId,
-            $this->oidcSource($claims),
-            $sub,
-        );
+        $source = $this->oidcSource($claims);
+        if (null !== $linked && $linked->getUserId() !== (int) $userId
+            && null !== $this->userRepository->find($linked->getUserId())?->getOidcPartner()) {
+            $this->logger->warning('OIDC identity link kept: it belongs to an account a sign-in partner manages', [
+                'user_id' => $userId,
+            ]);
+
+            return;
+        }
+
+        $this->externalIdentityRepository->upsert((int) $userId, $source, $sub);
     }
 
     /**
+     * The identity the subject is linked to now, before this sign-in writes it.
+     *
      * @param array<string, mixed> $claims
      */
-    private function lastSeenForClaims(User $user, array $claims): int
+    private function linkedIdentity(User $user, array $claims): ?ExternalIdentity
     {
         $sub = $claims['sub'] ?? null;
-        $userId = $user->getId();
-        if (null === $userId || !is_string($sub) || '' === $sub) {
-            return 0;
+        if (null === $user->getId() || !is_string($sub) || '' === $sub) {
+            return null;
         }
-        $identity = $this->externalIdentityRepository->findOneByTriple(
-            $this->oidcSource($claims),
-            '',
-            $sub,
-        );
 
-        return $identity?->getLastSeen() ?? 0;
+        return $this->externalIdentityRepository->findOneByTriple($this->oidcSource($claims), '', $sub);
     }
 
     private function oidcSource(array $claims): string
     {
-        return 'oidc:'.$this->claimResolver->issuer($claims, $this->oidcDiscoveryUrl);
+        return 'oidc:'.$this->issuer($claims);
+    }
+
+    /**
+     * The token's issuer, else the main provider's discovery address.
+     *
+     * @param array<string, mixed> $claims
+     */
+    private function issuer(array $claims): string
+    {
+        return $this->claimResolver->issuer($claims, $this->providers->main()?->client->discoveryUrl ?? '');
     }
 
     /**

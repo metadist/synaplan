@@ -7,6 +7,7 @@ namespace App\Service\Auth;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Security\AccountAccess;
+use App\Service\Auth\Provider\PartnerAccountGate;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\IamConfig;
 use Psr\Log\LoggerInterface;
@@ -75,6 +76,7 @@ final readonly class ImpersonationService
         private AuthCookieFactory $authCookieFactory,
         private AuditLogWriter $auditLogWriter,
         private IamConfig $iamConfig,
+        private PartnerAccountGate $partners,
     ) {
     }
 
@@ -256,8 +258,10 @@ final readonly class ImpersonationService
             return null;
         }
 
+        // maySignIn() also asks the partner gate: a target whose partner went
+        // off gets no token, and the caller ends the impersonation.
         $target = $this->userRepository->find($payload['user_id']);
-        if (!$target instanceof User || !$target->canSignIn()) {
+        if (!$target instanceof User || !$this->tokenService->maySignIn($target)) {
             return null;
         }
 
@@ -424,6 +428,12 @@ final readonly class ImpersonationService
         if (null !== $closed) {
             throw new AccessDeniedException(AccountAccess::message($closed));
         }
+
+        // The firewall refuses every request of such an account, the request
+        // that ends the impersonation included.
+        if (!$this->partners->admits($target)) {
+            throw new AccessDeniedException(AccountAccess::PARTNER_UNAVAILABLE_MESSAGE);
+        }
     }
 
     /**
@@ -463,7 +473,9 @@ final readonly class ImpersonationService
         $tokenEntity = $this->tokenService->validateRefreshToken($stashRefresh);
         $admin = $tokenEntity?->getUser();
 
-        if (!$admin instanceof User || !$admin->isAdmin() || !$admin->isActive()) {
+        // An administrator whose sign-in partner went off has no session of
+        // their own any more, so none is refreshed, recovered or restored.
+        if (!$admin instanceof User || !$admin->isAdmin() || !$admin->isActive() || !$this->partners->admits($admin)) {
             return null;
         }
 

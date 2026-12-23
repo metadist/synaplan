@@ -104,7 +104,8 @@ final readonly class UrlFetchRunner implements TaskRunner
             }
         }
 
-        $compare = $this->wantsCompare($node, $context);
+        // An incognito chat keeps no snapshot and reads none it kept before.
+        $compare = empty($context->options['incognito']) && $this->wantsCompare($node, $context);
 
         // Reuse step 2.7's fetch when it already ran for this turn and this
         // node has no narrower URL selection than the message itself.

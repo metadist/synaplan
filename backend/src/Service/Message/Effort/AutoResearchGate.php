@@ -7,6 +7,8 @@ namespace App\Service\Message\Effort;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Service\Message\Processing\TurnHistoryLoader;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Project\ProjectFilesFirst;
 use App\Service\RateLimitService;
 use App\Service\Research\Run\ResearchBudgetConfig;
@@ -41,6 +43,7 @@ final readonly class AutoResearchGate
         private ResearchSearch $search,
         private UserRepository $users,
         private RateLimitService $rateLimits,
+        private MultitaskRoutingConfig $routing,
         private LoggerInterface $logger,
         private ?ResearchBudgetStore $budgets = null,
     ) {
@@ -54,6 +57,14 @@ final readonly class AutoResearchGate
     public function decide(Message $message, array $classification, array $options, array $history = []): GateDecision
     {
         if (!self::ordinaryChatTurn($message, $classification, $options)) {
+            return GateDecision::none();
+        }
+        // A turn the sorter voted multi-step needs more than one reply: a
+        // file, a saved copy, a mail, a second answer. A research run answers
+        // with a report only, so it would replace the plan, and what the
+        // person asked to receive would never arrive. Without multi-task
+        // routing no plan runs, and the research run is still the better answer.
+        if (true === ($classification['multi_step'] ?? null) && $this->routing->isRoutingEnabled($message->getUserId())) {
             return GateDecision::none();
         }
         if (!$this->config->autoEnabled()) {
@@ -144,7 +155,7 @@ final readonly class AutoResearchGate
         if (null === $message->getId() || null === $message->getChatId() || 'WEB' !== $message->getMessageType()) {
             return false;
         }
-        if (!empty($options['incognito']) || !empty($options['is_widget_mode']) || !empty($options['is_again'])) {
+        if (!empty($options['incognito']) || !empty($options['is_widget_mode']) || !empty($options['is_again']) || !empty($options[TurnHistoryLoader::IS_CONTINUATION])) {
             return false;
         }
         if (!empty($options['fixed_task_prompt']) || !empty($options['saved_task_id']) || !empty($classification['saved_task_id'])) {

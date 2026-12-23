@@ -80,26 +80,64 @@ final readonly class ProjectItemService
      */
     public function create(Project $project, int $userId, array $body): ProjectItem
     {
-        $kind = $body['kind'] ?? null;
-        unset($body['kind']);
-        $fields = $this->input->read($body, \is_string($kind) ? $kind : '', $this->zone->of($project), true);
+        return $this->createAll($project, $userId, [$body])[0];
+    }
+
+    /**
+     * Several things added by hand in one go: all of them, or none.
+     *
+     * @param non-empty-list<array<string, mixed>> $bodies
+     * @param \DateTimeZone|null                   $zone   of times without a zone, the project's when not given
+     *
+     * @return non-empty-list<ProjectItem>
+     */
+    public function createAll(Project $project, int $userId, array $bodies, ?\DateTimeZone $zone = null): array
+    {
+        $zone ??= $this->zone->of($project);
+        $read = array_map(function (array $body) use ($zone): array {
+            $kind = $body['kind'] ?? null;
+            unset($body['kind']);
+
+            return [$kind, $this->input->read($body, \is_string($kind) ? $kind : '', $zone, true)];
+        }, $bodies);
+        $this->assertRoom($project, \count($bodies));
+        $items = array_map(fn (array $entry): ProjectItem => $this->build($project, $userId, $entry[0], $entry[1]), $read);
+
         $projectId = (int) $project->getId();
-        if ($this->items->countInProject($projectId) >= $this->config->maxItems()) {
+        $this->em->wrapInTransaction(function () use ($items, $projectId, $userId): void {
+            foreach ($items as $item) {
+                $this->em->persist($item);
+                $this->em->flush();
+                $this->em->persist(new ProjectItemLog($projectId, (int) $item->getId(), ProjectItemLog::ACTION_CREATED, null, $userId));
+            }
+            $this->em->flush();
+        });
+
+        return $items;
+    }
+
+    public function hasRoom(Project $project, int $more): bool
+    {
+        return $this->items->countInProject((int) $project->getId()) + $more <= $this->config->maxItems();
+    }
+
+    /** Refuses when the project cannot take this many more items. */
+    public function assertRoom(Project $project, int $more): void
+    {
+        if (!$this->hasRoom($project, $more)) {
             throw ProjectException::invalid('This project holds the most items it can ('.$this->config->maxItems().')');
         }
-        \assert(\is_string($kind) && \is_string($fields['title']));
+    }
 
-        $item = new ProjectItem(Uuid::v4()->toRfc4122(), $projectId, $kind, ProjectItem::STATE_OPEN, $fields['title'], ProjectItem::SOURCE_MANUAL, $userId);
+    /**
+     * @param array<string, mixed> $fields as returned by ProjectItemInput::read()
+     */
+    private function build(Project $project, int $userId, string $kind, array $fields): ProjectItem
+    {
+        $item = new ProjectItem(Uuid::v4()->toRfc4122(), (int) $project->getId(), $kind, ProjectItem::STATE_OPEN, (string) $fields['title'], ProjectItem::SOURCE_MANUAL, $userId);
         $fields['parentId'] = $this->parent($project, $kind, $fields['parentId'] ?? null, $userId);
         $this->changer->apply($item, $fields);
         $this->changer->checkTimes($item);
-
-        $this->em->wrapInTransaction(function () use ($item, $projectId, $userId): void {
-            $this->em->persist($item);
-            $this->em->flush();
-            $this->em->persist(new ProjectItemLog($projectId, (int) $item->getId(), ProjectItemLog::ACTION_CREATED, null, $userId));
-            $this->em->flush();
-        });
 
         return $item;
     }
@@ -108,6 +146,8 @@ final readonly class ProjectItemService
      * Changes only the fields the body sends. A state change writes its own
      * action (done, dropped, restored, accepted, rejected); anything else is
      * `updated`. Moving a date moves the tasks that belong to it.
+     * `proposedChange` (accept or reject), sent alone, decides the change
+     * that waits on the item.
      *
      * @param array<string, mixed> $body
      */
@@ -117,8 +157,10 @@ final readonly class ProjectItemService
             throw ProjectException::invalid('the kind of an item cannot be changed');
         }
         $item = $this->get($project, $uuid, $userId);
-        $zone = $this->zone->of($project);
-        $fields = $this->input->read($body, $item->getKind(), $zone, false);
+        if (\array_key_exists('proposedChange', $body)) {
+            return $this->decide($project, $item, $userId, $body);
+        }
+        $fields = $this->input->read($body, $item->getKind(), $this->zone->of($project), false);
         if ([] === $fields) {
             return $item;
         }
@@ -126,25 +168,71 @@ final readonly class ProjectItemService
         if (\array_key_exists('parentId', $fields)) {
             $fields['parentId'] = $this->parent($project, $item->getKind(), $fields['parentId'], $userId);
         }
+        $this->write($project, $item, $fields, $userId, $action, null);
+
+        return $item;
+    }
+
+    /**
+     * Yes applies the proposed change under the rules of any other change
+     * and logs it as `accepted`; no only takes the proposal away.
+     *
+     * @param array<string, mixed> $body
+     */
+    private function decide(Project $project, ProjectItem $item, int $userId, array $body): ProjectItem
+    {
+        $answer = $body['proposedChange'];
+        if (1 !== \count($body) || !\in_array($answer, ['accept', 'reject'], true)) {
+            throw ProjectException::invalid('proposedChange is accept or reject, sent without other fields');
+        }
+        $change = $item->getProposedChange();
+        if (null === $change) {
+            throw ProjectException::invalid('nothing is proposed for this item');
+        }
+        if ('reject' === $answer) {
+            $before = ProjectItemSnapshot::of($item);
+            $item->setProposedChange(null);
+            $this->em->persist(new ProjectItemLog((int) $project->getId(), (int) $item->getId(), ProjectItemLog::ACTION_REJECTED, $before, $userId, $change['stage']));
+            $this->em->flush();
+
+            return $item;
+        }
+        $fields = $this->input->read($change['fields'], $item->getKind(), $this->zone->of($project), false);
+        $this->action($item, $fields['state'] ?? null);
+        // What the AI proposes never moves an item under another one.
+        unset($fields['parentId']);
+        $this->write($project, $item, $fields, $userId, ProjectItemLog::ACTION_ACCEPTED, $change['stage']);
+
+        return $item;
+    }
+
+    /**
+     * @param array<string, mixed> $fields as returned by ProjectItemInput::read()
+     */
+    private function write(Project $project, ProjectItem $item, array $fields, int $userId, string $action, ?int $stage): void
+    {
+        $zone = $this->zone->of($project);
         $this->changer->assertAllDayKeepsTimes($item, $fields);
 
         $before = ProjectItemSnapshot::of($item);
         $oldStart = $item->getStartAt();
         $this->changer->apply($item, $fields);
         $this->changer->checkTimes($item);
+        // Decided, or the item was closed or reopened by hand: the proposal no longer fits it.
+        if (ProjectItemLog::ACTION_ACCEPTED === $action || \array_key_exists('state', $fields)) {
+            $item->setProposedChange(null);
+        }
         $projectId = (int) $project->getId();
 
-        $this->em->wrapInTransaction(function () use ($item, $projectId, $userId, $action, $before, $oldStart, $zone): void {
-            $this->em->persist(new ProjectItemLog($projectId, (int) $item->getId(), $action, $before, $userId));
+        $this->em->wrapInTransaction(function () use ($item, $projectId, $userId, $action, $stage, $before, $oldStart, $zone): void {
+            $this->em->persist(new ProjectItemLog($projectId, (int) $item->getId(), $action, $before, $userId, $stage));
             if (ProjectItem::KIND_DATE === $item->getKind()) {
                 foreach ($this->changer->moveChildren($item, $oldStart, $zone) as $child => $childBefore) {
-                    $this->em->persist(new ProjectItemLog($projectId, $child, ProjectItemLog::ACTION_UPDATED, $childBefore, $userId));
+                    $this->em->persist(new ProjectItemLog($projectId, $child, ProjectItemLog::ACTION_UPDATED, $childBefore, $userId, $stage));
                 }
             }
             $this->em->flush();
         });
-
-        return $item;
     }
 
     private function action(ProjectItem $item, ?string $state): string

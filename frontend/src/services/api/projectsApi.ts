@@ -53,9 +53,10 @@ function path(projectId: string, rest = ''): string {
 }
 
 export const projectsApi = {
-  async list(): Promise<ProjectItem[]> {
+  /** The account's projects, and whether the project board is on for it. */
+  async list(): Promise<{ projects: ProjectItem[]; board: boolean }> {
     const data = await httpClient(BASE, { schema: GetApiProjectsListResponseSchema })
-    return data.projects
+    return { projects: data.projects, board: data.board }
   },
 
   async create(name: string, description?: string): Promise<ProjectItem> {

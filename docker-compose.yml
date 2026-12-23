@@ -65,7 +65,7 @@ services:
   # which then finishes in seconds because the stack is already healthy.
   # ----------------------------------------------------------------------------
   startup-notes:
-    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     container_name: synaplan-startup-notes
     command:
       - sh
@@ -1016,7 +1016,7 @@ services:
   # Authentication uses short-lived JWTs issued by the PHP backend.
   # ----------------------------------------------------------------------------
   centrifugo:
-    image: centrifugo/centrifugo:v6.10.5@sha256:686da307a34345209a751c78824ac0c1efe61024161f356677e6387398be1d5e
+    image: centrifugo/centrifugo:v6.10.6@sha256:dd6be8f36884d40c4e71196881b53afd0c10022133facb0d81acff585c4bc0fc
     container_name: synaplan-centrifugo
     command: ["centrifugo", "-c", "/centrifugo/config.json"]
     volumes:
@@ -1057,7 +1057,7 @@ services:
   # app roles derive OLLAMA_BASE_URL from the same profile (see backend above).
   ollama:
     profiles: [local-ai]
-    image: ollama/ollama:latest@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+    image: ollama/ollama:latest@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
     container_name: synaplan-ollama
     depends_on:
       backend:
@@ -1182,7 +1182,7 @@ services:
   # then set FREEAPI_BASE_URL=http://freeapi-fake:8787 and FEATURE_FREEAPI_ENABLED=true.
   # Canned answers, in-memory state; see _devextras/freeapi-fake/README.md.
   freeapi-fake:
-    image: node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3
+    image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
     container_name: synaplan-freeapi-fake
     profiles: [freeapi-fake]
     restart: unless-stopped
@@ -1208,7 +1208,7 @@ services:
 
   # Whisper Models Download (runs once)
   whisper-models:
-    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     container_name: synaplan-whisper-models
     depends_on:
       backend:
@@ -1236,7 +1236,7 @@ services:
 
   # phpMyAdmin (optional - for DB management)
   phpmyadmin:
-    image: phpmyadmin:latest@sha256:fdc649bd0f1aeef696807e6fe26fb727ccb82aea8505cf2740719b0132ab4fcd
+    image: phpmyadmin:latest@sha256:71ef851deb993e6afa458affe78990e7326cd5fdd5fae2d283121a0d5d26fc65
     container_name: synaplan-phpmyadmin
     environment:
       PMA_HOST: db
@@ -1259,7 +1259,7 @@ services:
   # and point TELEGRAM_API_BASE_URL at http://telegram-stub:3998 on backend and worker.
   telegram-stub:
     profiles: [telegram-stub]
-    image: node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3
+    image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
     container_name: synaplan-telegram-stub
     user: node
     working_dir: /app
@@ -1291,7 +1291,7 @@ services:
 
   # Generates a self-signed TLS certificate for Keycloak HTTPS (runs once)
   keycloak_certs:
-    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     container_name: synaplan-keycloak-certs
     depends_on:
       backend:
@@ -1306,7 +1306,7 @@ services:
 
   # Keycloak OIDC Identity Provider (optional - activated with --profile oidc)
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+    image: quay.io/keycloak/keycloak:26.8@sha256:787cf57bff6f1b363a17e15bb87e08b9807159c67c22dc643cf794b740157504
     container_name: synaplan-keycloak
     depends_on:
       keycloak_certs:
@@ -1346,7 +1346,7 @@ services:
       - synaplan-network
 
   keycloak_setup:
-    image: quay.io/keycloak/keycloak:26.8@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+    image: quay.io/keycloak/keycloak:26.8@sha256:787cf57bff6f1b363a17e15bb87e08b9807159c67c22dc643cf794b740157504
     container_name: synaplan-keycloak-setup
     depends_on:
       keycloak:
@@ -1361,6 +1361,8 @@ services:
       # The OpenCloud of the opencloud profile, when its port is not the default.
       KC_OC_ORIGIN: https://host.docker.internal:${SYNAPLAN_OPENCLOUD_PORT:-9200}
       KC_OC_CALLBACK: https://host.docker.internal:${SYNAPLAN_OPENCLOUD_PORT:-9200}/oidc-callback.html
+      # The sign-in partner realms' issuers (alpha, beta, gamma), on Keycloak's HTTP port.
+      KC_PARTNER_FRONTEND_URL: http://host.docker.internal:${SYNAPLAN_KEYCLOAK_HTTP_PORT:-8080}
     volumes:
       - ./_docker/keycloak/setup.sh:/setup/setup.sh:ro
     profiles: [oidc]
@@ -1377,7 +1379,7 @@ services:
   # (opencloud-eu/opencloud#3211) is in no release yet.
   # Docs: docs/DEVELOPMENT.md ("OpenCloud and its MCP server")
   opencloud:
-    image: ${SYNAPLAN_OPENCLOUD_IMAGE:-opencloudeu/opencloud-rolling:daily@sha256:52a11c9b0939bf17e750e32fb9c5cfe91f92d38137ea8da93e613360f950f574}
+    image: ${SYNAPLAN_OPENCLOUD_IMAGE:-opencloudeu/opencloud-rolling:daily@sha256:ea23dfbedc4c57dc2561a5919cc888cb05f88f92ee19041cc5bb61803d1994a2}
     # The tag moves: without this an image pulled long ago stays in use, and
     # an old one does not have the search route.
     pull_policy: always
@@ -1501,7 +1503,7 @@ services:
   # machine can load it. aliasgroup1 is the WOPI host Collabora may call.
   # Docs: docs/DEVELOPMENT.md ("Office conversion")
   collabora:
-    image: collabora/code:26.04.6.2.1@sha256:a2f5d4e88addd46033d8440f7a13b82f7e6fe444bf8c6b5a3eadc789f0b5342b
+    image: collabora/code:26.04.7.1.1@sha256:4bd55e0ce1d019bd491c661136c69eac51d8e2d0b273ce3d3da33f54f2fc798d
     container_name: synaplan-collabora
     depends_on:
       backend:

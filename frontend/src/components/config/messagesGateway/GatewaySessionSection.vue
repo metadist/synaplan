@@ -22,6 +22,7 @@ const emit = defineEmits<{
   >
     <div class="divide-y divide-light-border/20 dark:divide-dark-border/10">
       <GatewaySettingRow
+        setting="context_injection_enabled"
         :label="$t('messagesGateway.settings.contextInjection.label')"
         :description="$t('messagesGateway.settings.contextInjection.description')"
       >
@@ -34,6 +35,7 @@ const emit = defineEmits<{
       </GatewaySettingRow>
 
       <GatewaySettingRow
+        setting="budget_notice_enabled"
         :label="$t('messagesGateway.settings.budgetNotice.label')"
         :description="$t('messagesGateway.settings.budgetNotice.description')"
       >
@@ -46,6 +48,7 @@ const emit = defineEmits<{
       </GatewaySettingRow>
 
       <GatewaySettingRow
+        setting="session_summary_enabled"
         :label="$t('messagesGateway.settings.sessionSummary.label')"
         :description="$t('messagesGateway.settings.sessionSummary.description')"
       >

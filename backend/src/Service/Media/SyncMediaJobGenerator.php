@@ -189,8 +189,7 @@ final readonly class SyncMediaJobGenerator
 
     private function saveImageBytes(string $bytes, int $userId, string $provider): ?string
     {
-        $sanitized = FileHelper::sanitizeProviderName($provider);
-        $filename = sprintf('media_%d_%s_%d.png', $userId, $sanitized, time());
+        $filename = StoredMediaName::build($userId, $provider, 'png');
         $relativePath = $this->userUploadPathBuilder->buildUserBaseRelativePath($userId)
             .'/'.date('Y').'/'.date('m').'/'.$filename;
         $absolutePath = $this->uploadDir.'/'.$relativePath;

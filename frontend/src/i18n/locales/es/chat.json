@@ -6,10 +6,10 @@
     "bannerTitle": "Chat de incógnito",
     "bannerText": "Esta conversación no se guarda. No se memoriza nada nuevo.",
     "useSaved": "Usar recuerdos y conocimientos guardados",
-    "useSavedOn": "Las respuestas pueden usar lo que ya guardaste.",
-    "useSavedOff": "Las respuestas no usarán tus recuerdos ni conocimientos guardados.",
-    "lockedOn": "Las respuestas pueden usar tus recuerdos y conocimientos guardados.",
-    "lockedOff": "Las respuestas no están usando tus recuerdos ni conocimientos guardados.",
+    "useSavedOn": "Las respuestas pueden usar lo que ya guardaste y buscar en tu buzón conectado.",
+    "useSavedOff": "Las respuestas no usarán tus recuerdos, tus conocimientos guardados ni tu buzón.",
+    "lockedOn": "Las respuestas pueden usar tus recuerdos y conocimientos guardados y buscar en tu buzón conectado.",
+    "lockedOff": "Las respuestas no están usando tus recuerdos, tus conocimientos guardados ni tu buzón.",
     "emptyTitle": "Chat de incógnito",
     "emptyHint": "Los mensajes y archivos de esta sesión no se guardan y desaparecen cuando la finalizas.",
     "endConfirmTitle": "¿Finalizar el chat de incógnito?",
@@ -96,6 +96,7 @@
       "needsYou": "Te está esperando",
       "makingMedia": "Creando imágenes, vídeos o audio",
       "stopFailed": "No se pudo detener la ejecución. Inténtalo de nuevo.",
+      "stopping": "Deteniendo…",
       "keepGoing": "Continuar",
       "keepGoingFailed": "No se pudo continuar la respuesta. Inténtalo de nuevo.",
       "keepGoingGone": "Esta respuesta ya no se puede continuar. Envía un mensaje nuevo.",
@@ -112,6 +113,7 @@
       },
       "summarized": "Conversación resumida",
       "plan": "Plan",
+      "planDone": "{done} de {total} hechos",
       "planState": {
         "pending": "Pendiente",
         "in_progress": "En curso",
@@ -309,6 +311,13 @@
     "unarchive": "Desarchivar",
     "archivedFilter": "Archivados",
     "exportMarkdown": "Exportar como Markdown",
+    "print": {
+      "action": "Imprimir",
+      "loading": "Cargando todo el chat para imprimirlo…",
+      "failed": "No se pudo cargar el chat completo, así que no se imprimió. Inténtalo de nuevo.",
+      "messages": "{count} mensaje | {count} mensajes",
+      "partial": "Faltan los mensajes más antiguos. Usa Imprimir en el menú del chat para imprimir el chat completo."
+    },
     "exportPdf": "Exportar como PDF",
     "exportJson": "Exportar como JSON",
     "tags": "Etiquetas",
@@ -323,6 +332,8 @@
     "unarchivedDone": "De vuelta en la barra lateral.",
     "showOpenChats": "Chats abiertos",
     "versionLinkFailed": "La nueva respuesta se muestra, pero no se guardó como otra versión de la anterior.",
+    "versionSelectFailed": "No se pudo abrir esa versión. Inténtalo de nuevo.",
+    "continueFailed": "No se pudo continuar la respuesta. Inténtalo de nuevo.",
     "guestChatKept": "Tu chat de invitado ya está en tus chats.",
     "guestChatPending": "Tu chat de invitado todavía está respondiendo. Aparecerá en tus chats cuando termine.",
     "guestChatOpen": "Abrir chat"
@@ -598,7 +609,11 @@
       "filterPlaceholder": "Filtrar modelos…",
       "clearFilter": "Borrar filtro",
       "noMatch": "Ningún modelo coincide con «{query}».",
-      "assistants": "Agentes"
+      "assistants": "Agentes",
+      "lockedHeading": "En un plan superior",
+      "seePlans": "Ver planes",
+      "lockedOption": "{model}: incluido en el plan {plan}. Ver planes",
+      "lockedInfo": "{model}: incluido en el plan {plan}"
     },
     "defaultModelOffer": {
       "body": "{name} no ha estado disponible {count} veces en la última hora.",
@@ -685,6 +700,11 @@
     "busyServer": "El servidor no pudo aceptar tu mensaje ahora mismo. No se envió nada. Inténtalo de nuevo en un momento.",
     "reconnectingFailed": "Se perdió la conexión con Synaplan. Tu respuesta se sigue escribiendo y aparece aquí cuando esté lista.",
     "title": "La respuesta no se completó",
+    "mediaTitle": {
+      "image": "No se creó ninguna imagen",
+      "video": "No se creó ningún vídeo",
+      "audio": "No se creó ningún audio"
+    },
     "retry": "Intentarlo de nuevo con otro modelo",
     "retryWith": "Intentarlo de nuevo con {model}",
     "retrySame": "Intentarlo de nuevo",
@@ -697,11 +717,13 @@
       "schema_mismatch": "El modelo de IA no pudo completar esta solicitud en el formato esperado. Prueba con otro modelo.",
       "context_length_exceeded": "Esta solicitud es demasiado larga para el modelo seleccionado. Acórtala o prueba un modelo con más contexto.",
       "request_too_large": "Esta solicitud es demasiado grande para el modelo seleccionado. Acórtala o prueba otro modelo.",
+      "output_limit_reached": "El modelo alcanzó su límite de salida antes de terminar la respuesta. Inténtalo con un nivel de razonamiento más bajo o con otro modelo.",
       "rate_limited": "El modelo seleccionado está ocupado ahora mismo. Espera un momento o prueba otro modelo.",
       "quota_exceeded": "El servicio de IA seleccionado no tiene crédito restante. Inténtalo más tarde o contacta con soporte.",
       "auth_failed": "El servicio de IA seleccionado no está configurado correctamente ahora mismo. Inténtalo más tarde o contacta con soporte.",
       "model_unavailable": "El modelo seleccionado no está disponible ahora mismo. Prueba otro modelo.",
       "content_filtered": "El servicio de IA rechazó esta solicitud. Reformúlala o prueba otro modelo.",
+      "no_media": "El modelo de imagen, vídeo o audio terminó sin crear nada. Prueba con otro modelo.",
       "timeout": "El modelo seleccionado tardó demasiado en responder. Inténtalo de nuevo o cambia de modelo.",
       "upstream_unavailable": "El servicio de IA seleccionado no está disponible temporalmente. Inténtalo de nuevo o cambia de modelo.",
       "unknown": "Algo salió mal al responder. No se guardó una respuesta final.",
@@ -860,6 +882,7 @@
     "stop": "Detener",
     "rendering": "Renderizando…",
     "searchSummary": "Búsqueda web · {count} fuente | Búsqueda web · {count} fuentes",
+    "mailSearchSummary": "Búsqueda en tu buzón · {count} correo | Búsqueda en tu buzón · {count} correos",
     "searchedInstead": "Nada para «{original}». Se buscó «{matched}» en su lugar.",
     "searchedNothing": "Buscado: {queries} — no se encontró nada.",
     "searchingAgain": "Buscando de nuevo…",
@@ -1156,7 +1179,7 @@
         "audio": "El audio suele estar listo en pocos minutos."
       }
     },
-    "truncated": "Esta respuesta fue cortada porque el modelo alcanzó su límite de tokens.",
+    "truncated": "Esta respuesta se cortó porque alcanzó la longitud máxima del modelo.",
     "continueButton": "Continuar respuesta",
     "jsonViewer": {
       "title": "Resultado",
@@ -1213,6 +1236,8 @@
     "sharingOff": "Compartir con todos está desactivado, así que no se compartió nada.",
     "alwaysAllow": "Permitir siempre para este agente",
     "alwaysAllowConnection": "Permitir siempre en esta conexión",
+    "alwaysAllowSkill": "Permitir siempre en chats y tareas",
+    "alwaysAllowSkillHint": "Puedes cambiar esta elección en la página Habilidades.",
     "rejectReason": "¿Por qué lo rechazas?",
     "rejectReasonPlaceholder": "Nota opcional",
     "expired": "Esta solicitud caducó",
@@ -1430,7 +1455,22 @@
     "tabs": {
       "chats": "Chats",
       "files": "Archivos",
-      "ai": "IA"
+      "ai": "IA",
+      "chat": "Chat",
+      "tasks": "Tareas",
+      "calendar": "Calendario",
+      "overview": "Resumen"
+    },
+    "panes": {
+      "chat": "Chat del proyecto",
+      "tabs": "Proyecto",
+      "divider": "Ancho del chat",
+      "chatsOf": "Chats de este proyecto",
+      "chatFailed": "No se pudo cargar el chat. Recarga la página para intentarlo de nuevo.",
+      "hideTabs": "Ocultar el proyecto",
+      "showTabs": "Mostrar el proyecto",
+      "hideChat": "Ocultar el chat",
+      "showChat": "Mostrar el chat"
     },
     "files": {
       "search": "Buscar en los archivos…",
@@ -1568,6 +1608,111 @@
       "placeholder": "Responde con brevedad y cita el archivo.",
       "saved": "Guardado",
       "saveFailed": "No se pudieron guardar las instrucciones."
+    },
+    "board": {
+      "added": "Añadido al proyecto: {items}",
+      "updated": "Cambiado en el proyecto: {items}",
+      "undo": "Deshacer",
+      "undone": "Deshecho. El proyecto está como antes.",
+      "undoKept": "{count} elemento se cambió después y se queda como está. | {count} elementos se cambiaron después y se quedan como están.",
+      "addQuestion": "¿Añadir «{title}» al proyecto?",
+      "doneQuestion": "¿Marcar «{title}» como hecho?",
+      "changeQuestion": "¿Cambiar «{title}» a {to}?",
+      "changeQuestionPlain": "¿Cambiar «{title}» como se propone?",
+      "add": "Añadir",
+      "yes": "Sí",
+      "no": "No",
+      "failed": "No ha funcionado. Inténtalo de nuevo."
+    },
+    "items": {
+      "loading": "Cargando …",
+      "loadFailed": "No se pudo cargar la lista.",
+      "retry": "Reintentar",
+      "empty": {
+        "task": "Aún no hay tareas",
+        "date": "Aún no hay fechas"
+      },
+      "emptyHint": {
+        "task": "Escribe en la línea de arriba o en el chat qué hay que hacer y aparecerá aquí.",
+        "date": "Escribe una cita en la línea de arriba o en el chat y aparecerá aquí."
+      },
+      "nothing": "Nada en esta vista.",
+      "filterLabel": "Cuáles mostrar",
+      "filter": {
+        "all": "Todas",
+        "open": "Abiertas",
+        "done": "Hechas",
+        "upcoming": "Próximas",
+        "past": "Pasadas"
+      },
+      "group": {
+        "overdue": "Atrasadas",
+        "week": "Próximos 7 días",
+        "later": "Más adelante",
+        "noDate": "Sin día",
+        "done": "Hechas",
+        "repeating": "Periódicas"
+      },
+      "markDone": "«{title}» está hecha",
+      "remove": "Quitar «{title}»",
+      "reject": "No añadir «{title}»",
+      "removed": "«{title}» quitado.",
+      "toConfirm": "Por confirmar",
+      "waiting": "Esperando a otros",
+      "allDay": "Todo el día",
+      "until": "hasta {day}",
+      "rhythm": {
+        "daily": "Cada día",
+        "weekly": "Cada semana",
+        "monthly": "Cada mes",
+        "yearly": "Cada año"
+      },
+      "proposedDone": "Propuesta: marcar como hecha.",
+      "proposedChange": "Cambio propuesto: {to}.",
+      "proposedPlain": "Hay un cambio propuesto.",
+      "quick": {
+        "placeholder": {
+          "task": "Añadir una tarea …",
+          "date": "Añadir una fecha …"
+        },
+        "label": {
+          "task": "Añadir una tarea",
+          "date": "Añadir una fecha"
+        },
+        "adding": "Añadiendo …",
+        "added": "Añadido: {items}",
+        "asTyped": "Añadido tal como lo escribiste: {items}",
+        "problem": {
+          "dayMissing": "Una fecha necesita un día. Añádelo, por ejemplo «viernes» o «12 de marzo».",
+          "notRead": "No se pudo leer la línea, así que no se añadió nada. Inténtalo de nuevo.",
+          "projectFull": "Este proyecto está lleno. Quita algo primero.",
+          "failed": "No se pudo añadir. Inténtalo de nuevo."
+        }
+      },
+      "paid": "Pagado",
+      "about": "aprox. {amount}"
+    },
+    "status": {
+      "sinceToday": "desde hoy",
+      "sinceDays": "desde hace un día | desde hace {count} días",
+      "today": "hoy",
+      "tomorrow": "mañana",
+      "yesterday": "ayer",
+      "onDay": "el {day}",
+      "atTime": "{day} a las {time}",
+      "asOfToday": "Estado de hoy a las {time}.",
+      "asOf": "Estado del {day} a las {time}."
+    },
+    "overview": {
+      "empty": "Aquí ves cómo va el proyecto en cuanto tenga una tarea o una fecha.",
+      "progress": "{done} de {total} tarea está hecha. | {done} de {total} tareas están hechas.",
+      "nextTasks": "Próximas tareas",
+      "nextDates": "Próximas fechas",
+      "costs": "Costes",
+      "decisions": "Decisiones",
+      "allTasks": "Todas ({count})",
+      "showAll": "Mostrar las {count}",
+      "showLess": "Mostrar menos"
     },
     "composer": {
       "inProject": "En el proyecto: {name}",

@@ -10,8 +10,10 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\ChatFileRepository;
+use App\Service\Chat\Loop\ChatRunMedia;
 use App\Service\Chat\Loop\ChatRunMediaRoom;
 use App\Service\Chat\Loop\ChatRunMediaStart;
+use App\Service\Chat\Loop\ChatRunMediaWait;
 use App\Service\Chat\Loop\ChatRunReplyFiles;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
@@ -27,6 +29,7 @@ use App\Service\Message\Handler\Media\MediaRefusal;
 use App\Service\Message\Handler\Media\MediaRequestGuard;
 use App\Service\Message\Handler\Media\MediaTurnBudget;
 use App\Service\Message\Handler\Media\MediaTurnRequest;
+use App\Service\ModelConfigService;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -78,6 +81,40 @@ final class ChatRunMediaStartTest extends TestCase
         self::assertSame(6, $this->classified[0]['duration']);
         self::assertSame('9:16', $this->started[0]->options['aspect_ratio']);
         self::assertSame(['/uploads/7/still.png'], $this->started[0]->references->attachedImagePaths);
+    }
+
+    public function testThePictureToolOffersExactlyTheFormatsAStartTakes(): void
+    {
+        $models = $this->createStub(ModelConfigService::class);
+        $models->method('getDefaultModel')->willReturn(7);
+        $media = new ChatRunMedia($this->start(), $this->createStub(ChatRunMediaWait::class), $models);
+
+        $tools = array_column(array_column($media->declarations($this->scope()), 'function'), 'parameters', 'name');
+
+        self::assertSame(ChatRunMediaStart::IMAGE_ASPECTS, $tools[ChatRunMedia::IMAGE]['properties']['aspect_ratio']['enum']);
+        self::assertSame(['prompt'], $tools[ChatRunMedia::IMAGE]['required'], 'a format is only sent when the person asked for one');
+        self::assertSame(['16:9', '9:16', '1:1'], $tools[ChatRunMedia::VIDEO]['properties']['aspect_ratio']['enum']);
+    }
+
+    public function testAPictureTakesTheFormatThePersonAskedFor(): void
+    {
+        $start = $this->start();
+        foreach (['3:4', '16:9', '21:9', 'tall', ['3:4'], null] as $format) {
+            $start->start($this->scope(), $this->state(), MediaJob::TYPE_IMAGE, ['prompt' => 'a fox', 'aspect_ratio' => $format]);
+        }
+
+        // A format the tool does not offer is no format: the model's own stays.
+        self::assertSame(
+            ['3:4', '16:9', null, null, null, null],
+            array_map(static fn ($started): ?string => $started->options['aspect_ratio'] ?? null, $this->started),
+        );
+    }
+
+    public function testAFilmDoesNotTakeAPictureFormat(): void
+    {
+        $this->start()->start($this->scope(), $this->state(), MediaJob::TYPE_VIDEO, ['prompt' => 'a boat', 'aspect_ratio' => '3:4']);
+
+        self::assertArrayNotHasKey('aspect_ratio', $this->started[0]->options);
     }
 
     public function testAPictureStartsFromEveryPictureItNames(): void

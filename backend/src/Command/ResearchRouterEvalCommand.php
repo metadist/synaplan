@@ -129,7 +129,7 @@ final class ResearchRouterEvalCommand extends Command
             'BTEXT' => $item['text'],
             'BFILETEXT' => '',
             'BFILE' => 0,
-            'BWEBSEARCH' => 0,
+            'BWEBSEARCH' => false,
         ];
     }
 

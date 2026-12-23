@@ -44,7 +44,12 @@ final readonly class ChatSystemPromptAssembler
         .'Answer in at most three short spoken sentences. No markdown, lists, tables, links, or emoji. '
         .'Reply in the language of the question.';
 
-    private const CONTINUATION_RULE = "\n\n**CONTINUATION: Your previous response was cut off by the token limit. Continue EXACTLY where you left off. Do NOT repeat, summarize, or re-introduce anything you already said. Start immediately from the point where the text was cut off.**";
+    /**
+     * The request of a continuation says how to go on
+     * ({@see \App\Service\Chat\Stream\StreamTurnPreparer}); this keeps the
+     * rest of the prompt from being read as a reason to answer differently.
+     */
+    private const CONTINUATION_RULE = "\n\n**CONTINUATION: Your previous response was cut off at the output limit, possibly in the middle of a sentence or a word. The message you are answering asks for the rest of it. Write that rest exactly as the message says, in the same language, style and format as the response so far. Do NOT summarize, do NOT start over, and do NOT mention that you are continuing.**";
 
     private const VOICE_MODE_RULE = "\n\n**VOICE MODE: Your response will be spoken aloud as audio. Keep your answer concise and conversational — maximum 4-5 sentences. Avoid markdown formatting, code blocks, bullet lists, and tables. Write in natural, flowing prose suitable for speech.**";
 
@@ -142,9 +147,9 @@ final readonly class ChatSystemPromptAssembler
 
     /**
      * The sections every channel starts with, in this order: the assistant
-     * or topic prompt, platform hints, the project's instructions and what
-     * the project holds, how the
-     * person's memory changes and the conversation summary.
+     * or topic prompt, platform hints, the project's instructions and the
+     * note that the project's blocks are attached, how the person's memory
+     * changes and the conversation summary.
      *
      * The summary condenses the older turns of a long thread, so the topic
      * and the person's position survive while the verbatim thread stays
@@ -166,9 +171,9 @@ final readonly class ChatSystemPromptAssembler
             $prompt .= ChatPromptBlocks::projectInstructions(is_string($options['project_name'] ?? null) ? $options['project_name'] : '', $projectInstructions);
         }
 
-        $projectOverview = $options['project_overview'] ?? null;
-        if (is_string($projectOverview)) {
-            $prompt .= $projectOverview;
+        // What the project holds changes between turns, so it rides in the turn context ({@see lookedUp()}).
+        if (is_string($options['project_overview'] ?? null)) {
+            $prompt .= ChatPromptBlocks::projectContextNote();
         }
 
         $prompt .= ChatPromptBlocks::answeredQuestions($this->askedBefore($options));
@@ -211,8 +216,9 @@ final readonly class ChatSystemPromptAssembler
     }
 
     /**
-     * What every channel looks up for the message: the local time, then the
-     * knowledge base, memories, feedback and digests found for the question.
+     * What every channel looks up for the message: the local time, what the
+     * chat's project holds, then the knowledge base, memories, feedback and
+     * digests found for the question.
      *
      * @param array<string, mixed> $options
      *
@@ -221,6 +227,11 @@ final readonly class ChatSystemPromptAssembler
     private function lookedUp(ChatTurn $turn, array $options): array
     {
         $sections = [$this->sections->timeContext($turn->personal->user, $options)];
+
+        $projectOverview = $options['project_overview'] ?? null;
+        if (is_string($projectOverview)) {
+            $sections[] = $projectOverview;
+        }
 
         $knowledge = $turn->knowledgeSection();
         if ('' !== $knowledge) {

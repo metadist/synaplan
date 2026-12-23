@@ -18,10 +18,23 @@ use App\Service\Tool\Policy\PolicyOutcome;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolExecutionGate;
 use App\Service\Tool\ToolSource;
+use App\Tests\Support\ToolGateDoubles;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class StepApprovalGateTest extends TestCase
 {
+    use ToolGateDoubles;
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function nodeBlockRefusals(): iterable
+    {
+        yield 'English' => ['en', ToolExecutionGate::NODE_BLOCK_REFUSAL];
+        yield 'German' => ['de', 'Das kann ich nicht tun. Dieser Schritt ist so eingestellt, dass er dieses Tool nie ausführt.'];
+    }
+
     public function testPausesWhenPolicyRequiresApproval(): void
     {
         $approval = $this->createMock(Approval::class);
@@ -80,12 +93,10 @@ final class StepApprovalGateTest extends TestCase
         ));
     }
 
-    public function testMailToTheOwnerStillHonoursAnExplicitBlock(): void
+    #[DataProvider('nodeBlockRefusals')]
+    public function testMailToTheOwnerStillHonoursAnExplicitBlock(string $locale, string $refusal): void
     {
-        $executionGate = $this->createMock(ToolExecutionGate::class);
-        $executionGate->expects(self::never())->method('inspect');
-
-        $result = $this->gate($executionGate)->consult(
+        $result = $this->gate($this->gateThatIsNotAsked(), $locale)->consult(
             $this->context(['saved_task' => true, 'saved_task_run_id' => 9]),
             new TaskNode('n3', Capability::EmailMe, [], [], ['approval' => 'block']),
             'skill:email_me',
@@ -95,7 +106,26 @@ final class StepApprovalGateTest extends TestCase
 
         self::assertNotNull($result);
         self::assertFalse($result->isSuccessful());
-        self::assertSame(ToolExecutionGate::NODE_BLOCK_REFUSAL, $result->error);
+        self::assertSame($refusal, $result->error);
+    }
+
+    /**
+     * No account means no account language: the run's own one is the closest.
+     */
+    public function testAStepWithoutAnAccountIsRefusedInTheRunsLanguage(): void
+    {
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn(null);
+        $gate = new StepApprovalGate($this->gateThatIsNotAsked(), $users);
+        $refusal = fn (array $classification): ?string => $gate->consult(
+            new NodeContext($this->createStub(Message::class), [], 7, $classification, ['saved_task' => true]),
+            new TaskNode('n3', Capability::EmailMe),
+            'skill:email_me',
+            [],
+        )?->error;
+
+        self::assertSame('Dieses Konto kann keine gespeicherten Aufgaben ausführen', $refusal(['language' => 'de']));
+        self::assertSame('This account cannot run Saved Tasks', $refusal([]));
     }
 
     public function testResumeWithOnlyRunIdStaysUnattended(): void
@@ -161,12 +191,10 @@ final class StepApprovalGateTest extends TestCase
         ));
     }
 
-    public function testInteractiveChatHonorsANodeLevelBlock(): void
+    #[DataProvider('nodeBlockRefusals')]
+    public function testInteractiveChatHonorsANodeLevelBlock(string $locale, string $refusal): void
     {
-        $executionGate = $this->createMock(ToolExecutionGate::class);
-        $executionGate->expects(self::never())->method('inspect');
-
-        $result = $this->gate($executionGate)->consult(
+        $result = $this->gate($this->gateThatIsNotAsked(), $locale)->consult(
             $this->context(),
             new TaskNode('n3', Capability::EmailMe, [], [], ['approval' => 'block']),
             'skill:email_me',
@@ -175,7 +203,7 @@ final class StepApprovalGateTest extends TestCase
 
         self::assertNotNull($result);
         self::assertFalse($result->isSuccessful());
-        self::assertSame(ToolExecutionGate::NODE_BLOCK_REFUSAL, $result->error);
+        self::assertSame($refusal, $result->error);
     }
 
     public function testFailsWhenPolicyBlocks(): void
@@ -267,6 +295,32 @@ final class StepApprovalGateTest extends TestCase
         ));
     }
 
+    /**
+     * A skill that is off fails the step before every shortcut: a chat step,
+     * a mail to the owner of a task, and a step approved earlier. The step
+     * says so itself, so the reply carries the sentence.
+     */
+    public function testASkillThatIsOffFailsTheStepBeforeEveryShortcutAndSaysSoItself(): void
+    {
+        $sentence = 'I cannot do that. You switched this skill off. [Open Skills](/skills)';
+        $executionGate = $this->createMock(ToolExecutionGate::class);
+        $executionGate->method('switchedOffRefusal')->willReturn($sentence);
+        $executionGate->expects(self::never())->method('inspect');
+        $approved = $this->context(['saved_task' => true, 'saved_task_run_id' => 1]);
+        $approved->markApproved('n3');
+
+        $results = [
+            $this->gate($executionGate)->consult($this->context(), new TaskNode('n3', Capability::CalendarEvent), 'skill:calendar_event', []),
+            $this->gate($executionGate)->consult($this->context(['saved_task' => true, 'saved_task_run_id' => 1]), new TaskNode('n3', Capability::EmailMe), 'skill:email_me', [], deliversToOwner: true),
+            $this->gate($executionGate)->consult($approved, new TaskNode('n3', Capability::EmailMe), 'skill:email_me', []),
+        ];
+
+        foreach ($results as $result) {
+            self::assertSame($sentence, $result?->error);
+            self::assertTrue($result->isExplainedFailure());
+        }
+    }
+
     public function testFailsWhenTheToolIsNotRegistered(): void
     {
         $executionGate = $this->createMock(ToolExecutionGate::class);
@@ -296,12 +350,20 @@ final class StepApprovalGateTest extends TestCase
         return new NodeContext($message, [], 7, [], $options);
     }
 
-    private function gate(ToolExecutionGate $executionGate): StepApprovalGate
+    private function gate(ToolExecutionGate $executionGate, string $locale = 'en'): StepApprovalGate
     {
-        $users = $this->createMock(UserRepository::class);
-        $users->method('find')->willReturn($this->createStub(User::class));
+        return new StepApprovalGate($executionGate, $this->accountsSpeaking($locale));
+    }
 
-        return new StepApprovalGate($executionGate, $users);
+    /** The step refuses by itself: the policy is never consulted, the sentence is the catalog's. */
+    private function gateThatIsNotAsked(): ToolExecutionGate
+    {
+        $catalog = $this->openToolGate();
+        $executionGate = $this->createMock(ToolExecutionGate::class);
+        $executionGate->expects(self::never())->method('inspect');
+        $executionGate->method('refusal')->willReturnCallback($catalog->refusal(...));
+
+        return $executionGate;
     }
 
     private function descriptor(): ToolDescriptor

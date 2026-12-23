@@ -344,7 +344,9 @@
     "working": "Travail en cours sur votre fichier…",
     "done": "Fichiers résultants",
     "failed": "Impossible de terminer",
-    "quota": "Vous avez utilisé la limite de travail sur fichiers de cette semaine. Réessayez plus tard ou demandez à un administrateur. Rien de nouveau n’a été enregistré.",
+    "quota": "Vous avez atteint votre limite de travail sur fichiers. Demandez-en davantage à un administrateur. Rien de nouveau n’a été enregistré.",
+    "dailyTime": "Vous avez épuisé le temps de travail sur fichiers d’aujourd’hui. Réessayez demain ou demandez à un administrateur. Rien de nouveau n’a été enregistré.",
+    "busy": "Trop de travaux sur fichiers sont en cours en même temps. Attendez qu’un se termine, puis réessayez. Rien de nouveau n’a été enregistré.",
     "rerun": "Relancer avec des modifications",
     "rerunNotes": "Notes pour la prochaine tentative",
     "rerunHelp": "L’IA réessaiera avec vos notes",
@@ -716,6 +718,7 @@
       "title": "Réglages de la passerelle",
       "subtitle": "Ces réglages s’appliquent à chaque outil d’agent connecté à cette instance.",
       "disabledNotice": "La passerelle est actuellement désactivée. Les réglages sont enregistrés et prennent effet dès que vous l’activez.",
+      "pinned": "Verrouillé par la variable d’environnement {variable}. Modifiez-la dans l’environnement de cette installation, puis redémarrez le serveur.",
       "sections": {
         "access": {
           "title": "Accès",
@@ -941,7 +944,12 @@
     "useTemplateNeedsSetupItems": "Copie créée et laissée désactivée. Encore nécessaire : {items}.",
     "notionPage": "Page Notion",
     "notionPageHint": "Collez le lien de la page. Chaque exécution ajoute une nouvelle page en dessous.",
-    "notionTitle": "Titre de la page (facultatif)"
+    "notionTitle": "Titre de la page (facultatif)",
+    "notionBlocked": {
+      "off": "Cette étape ne s’exécutera pas : Notion est désactivé pour ce compte. Un administrateur peut l’activer.",
+      "act_off": "Cette étape ne s’exécutera pas : agir via les outils connectés est désactivé pour ce compte. Un administrateur peut l’activer.",
+      "not_connected": "Cette étape ne s’exécutera pas : il n’y a pas de connexion Notion active. Configurez-la sous Apps → Notion."
+    }
   },
   "tours": {
     "common": {

@@ -127,6 +127,7 @@ const JOB_LABEL_KEYS: Record<string, string> = {
   'app:media:reap-jobs': 'settings.features.scheduler.jobs.mediaReap',
   'app:chat:reap-stuck': 'settings.features.scheduler.jobs.chatReap',
   'app:desktop:reap-jobs': 'settings.features.scheduler.jobs.desktopReap',
+  'app:compute:reap-runs': 'settings.features.scheduler.jobs.computeReap',
   'app:process-mail-handlers': 'settings.features.scheduler.jobs.mailHandlers',
   'app:process-emails': 'settings.features.scheduler.jobs.processEmails',
   'app:cloud-deliveries:sweep': 'settings.features.scheduler.jobs.cloudCopies',
@@ -139,6 +140,7 @@ const JOB_LABEL_KEYS: Record<string, string> = {
   'app:digest:run': 'settings.features.scheduler.jobs.digest',
   'app:selfaware:sync-docs': 'settings.features.scheduler.jobs.syncDocs',
   'app:approvals:digest': 'settings.features.scheduler.jobs.approvalsDigest',
+  'app:compute:expire-workspaces': 'settings.features.scheduler.jobs.computeWorkspaceExpiry',
   'app:sync-model-prices': 'settings.features.scheduler.jobs.syncPrices',
   'app:model:health-check': 'settings.features.scheduler.jobs.modelHealth',
 }

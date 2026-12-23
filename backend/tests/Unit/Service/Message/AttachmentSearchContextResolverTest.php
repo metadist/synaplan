@@ -4,12 +4,26 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Message;
 
+use App\AI\Credential\HiggsfieldCredentialResolver;
+use App\AI\Health\ModelHealthRecorder;
+use App\AI\Interface\VisionProviderInterface;
+use App\AI\Pipeline\AiCallPipeline;
 use App\AI\Service\AiFacade;
+use App\AI\Service\ProviderRegistry;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Service\Email\InternalEmailService;
+use App\Service\File\UserUploadPathBuilder;
+use App\Service\Infrastructure\CircuitBreaker;
 use App\Service\Message\AttachmentSearchContextResolver;
+use App\Service\ModelConfigService;
+use App\Service\Notification\DiscordNotificationService;
+use App\Service\Usage\TranscriptionUsageRecorder;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\NullLogger;
+use Symfony\Contracts\Cache\CacheInterface;
 
 /**
  * The resolver supplies the missing referent for attachment-referring search
@@ -174,6 +188,58 @@ final class AttachmentSearchContextResolverTest extends TestCase
             'Eiffel Tower in Paris at dusk',
             $this->resolver($aiFacade)->resolve($message, 7),
         );
+    }
+
+    /**
+     * Through the real facade: the resolver takes `content` as the subject,
+     * and a model that reasons in its reply must not put that into the search.
+     */
+    #[DataProvider('visionReplies')]
+    public function testTheSubjectNeverHoldsTheReasoningOfTheVisionModel(string $reply, ?string $subject): void
+    {
+        $provider = $this->createStub(VisionProviderInterface::class);
+        $provider->method('getName')->willReturn('groq');
+        $provider->method('explainImage')->willReturn($reply);
+        $registry = $this->createStub(ProviderRegistry::class);
+        $registry->method('getVisionProvider')->willReturn($provider);
+        $registry->method('getAvailableProviders')->willReturn(['groq']);
+        $modelConfig = $this->createStub(ModelConfigService::class);
+        $modelConfig->method('resolveVisionDefault')->willReturn(['provider' => 'groq', 'model' => 'qwen/qwen3.6-27b', 'model_id' => 7]);
+        $aiFacade = new AiFacade(
+            $registry,
+            $modelConfig,
+            $this->createStub(CircuitBreaker::class),
+            new NullLogger(),
+            $this->createStub(UserUploadPathBuilder::class),
+            $this->createStub(DiscordNotificationService::class),
+            $this->createStub(InternalEmailService::class),
+            $this->createStub(CacheInterface::class),
+            $this->createStub(CacheItemPoolInterface::class),
+            $this->createStub(HiggsfieldCredentialResolver::class),
+            $this->createStub(TranscriptionUsageRecorder::class),
+            $this->createStub(ModelHealthRecorder::class),
+            '/tmp',
+        );
+        $aiFacade->setPipeline(new AiCallPipeline());
+
+        $file = (new File())
+            ->setFileName('photo.png')
+            ->setFilePath('1/photo.png')
+            ->setFileType('png')
+            ->setFileText('');
+        $message = (new Message())->setText('What is this?');
+        $message->addFile($file);
+
+        self::assertSame($subject, $this->resolver($aiFacade)->resolve($message, 1));
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function visionReplies(): iterable
+    {
+        yield 'reasoning, then the subject' => ['<think>An iron tower. Paris?</think>Eiffel Tower', 'Eiffel Tower'];
+        yield 'cut at the token limit while reasoning' => ['<think>An iron tower. It could be', null];
     }
 
     private function resolver(AiFacade $aiFacade): AttachmentSearchContextResolver

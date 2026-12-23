@@ -44,6 +44,8 @@ final readonly class ChatRunMediaStart
 
     private const TOPICS = [MediaJob::TYPE_IMAGE => 'tools:pic', MediaJob::TYPE_VIDEO => 'tools:vid', MediaJob::TYPE_AUDIO => 'tools:tts'];
     private const ASPECTS = ['16:9', '9:16', '1:1'];
+    /** The picture formats the tool offers; the image model renders the nearest one it supports. */
+    public const IMAGE_ASPECTS = ['1:1', '3:4', '4:3', '2:3', '3:2', '9:16', '16:9'];
     private const WORDS = [MediaJob::TYPE_IMAGE => 'a picture', MediaJob::TYPE_VIDEO => 'a film', MediaJob::TYPE_AUDIO => 'speech'];
     private const TAKES = [MediaJob::TYPE_IMAGE => 'usually under a minute', MediaJob::TYPE_VIDEO => 'usually a few minutes', MediaJob::TYPE_AUDIO => 'usually under a minute'];
 
@@ -93,7 +95,12 @@ final readonly class ChatRunMediaStart
             $classification['duration'] = $args['seconds'];
         }
         $options = [MediaJob::OPT_CHAT_RUN => ['run' => $state->runId, 'message' => $shownOn, 'incognito' => null !== $state->incognito]];
-        if (MediaJob::TYPE_VIDEO === $kind && \in_array($args['aspect_ratio'] ?? null, self::ASPECTS, true)) {
+        $aspects = match ($kind) {
+            MediaJob::TYPE_VIDEO => self::ASPECTS,
+            MediaJob::TYPE_IMAGE => self::IMAGE_ASPECTS,
+            default => [],
+        };
+        if (\in_array($args['aspect_ratio'] ?? null, $aspects, true)) {
             $options['aspect_ratio'] = $args['aspect_ratio'];
         }
         $references = new MediaReferences($sources, [], null);

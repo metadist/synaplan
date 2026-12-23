@@ -130,8 +130,57 @@
               <span class="account-menu-well account-menu-well--profile" aria-hidden="true">
                 <UserCircleIcon class="w-4 h-4" />
               </span>
-              <span>{{ $t('nav.profile') }}</span>
+              <span class="min-w-0 flex-1">
+                <span class="block">{{ $t('nav.profile') }}</span>
+                <span
+                  v-if="manager"
+                  class="block text-xs txt-secondary leading-snug truncate"
+                  data-testid="text-sidebar-v2-managed-by"
+                >
+                  {{ $t('nav.managedBy', { partner: manager.name }) }}
+                </span>
+              </span>
             </button>
+            <button
+              v-for="link in partnerRoleLinks"
+              :key="link.key"
+              type="button"
+              role="menuitem"
+              class="dropdown-item"
+              :data-testid="`btn-sidebar-v2-${link.key}`"
+              @click="go(link.path)"
+            >
+              <span class="account-menu-well account-menu-well--profile" aria-hidden="true">
+                <component :is="link.icon" class="w-4 h-4" />
+              </span>
+              <span>{{ link.label }}</span>
+            </button>
+            <a
+              v-if="manager?.accountUrl"
+              class="dropdown-item"
+              :href="manager.accountUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              role="menuitem"
+              data-testid="btn-sidebar-v2-partner-account"
+              @click="userMenuOpen = false"
+            >
+              <span class="account-menu-well account-menu-well--profile" aria-hidden="true">
+                <ArrowUturnLeftIcon class="w-4 h-4" />
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block font-medium leading-snug truncate">{{
+                  $t('nav.partnerAccount', { partner: manager.name })
+                }}</span>
+                <span class="block text-xs txt-secondary leading-snug">{{
+                  $t('nav.partnerAccountHint')
+                }}</span>
+              </span>
+              <ArrowTopRightOnSquareIcon
+                class="w-3.5 h-3.5 shrink-0 txt-secondary"
+                aria-hidden="true"
+              />
+            </a>
             <p class="px-3 pt-2 pb-1 type-label txt-secondary">
               {{ $t('nav.websites') }}
             </p>
@@ -208,6 +257,7 @@ import { useRouter } from 'vue-router'
 import {
   ArrowRightOnRectangleIcon,
   ArrowTopRightOnSquareIcon,
+  ArrowUturnLeftIcon,
   BuildingOffice2Icon,
   ChevronUpIcon,
   CommandLineIcon,
@@ -223,7 +273,8 @@ import { isSelfSignupOpen } from '@/utils/selfSignup'
 import { useSmartSearchStore } from '@/stores/smartSearch'
 import { useAuth } from '@/composables/useAuth'
 import { paletteShortcutLabel } from '@/composables/search/shortcut'
-import { isPurchaseAllowed } from '@/services/api/nativeServer'
+import { usePartnerRoleLinks } from '@/composables/usePartnerNav'
+import { canBuyPlan, planManager } from '@/composables/usePartnerPlan'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 
 defineProps<{
@@ -237,9 +288,13 @@ const authStore = useAuthStore()
 const configStore = useConfigStore()
 const smartSearchStore = useSmartSearchStore()
 const { logout, isImpersonating } = useAuth()
+/** My partners (distributor) and My customers (a partner's manager). */
+const partnerRoleLinks = usePartnerRoleLinks()
 
 const isGuestMode = computed(() => !authStore.isAuthenticated)
-const purchaseAllowed = isPurchaseAllowed()
+/** The partner that pays for this account, if one does. */
+const manager = computed(() => (isGuestMode.value ? null : planManager()))
+const purchaseAllowed = computed(() => canBuyPlan())
 const searchShortcut = computed(() => paletteShortcutLabel(t('search.palette.modifier')))
 const searchHint = computed(() => t('search.palette.openHint', { shortcut: searchShortcut.value }))
 
@@ -248,7 +303,7 @@ const showUpgrade = computed(
     !isGuestMode.value &&
     !authStore.isAdmin &&
     configStore.billing.enabled &&
-    purchaseAllowed &&
+    purchaseAllowed.value &&
     !authStore.isPro
 )
 const initials = computed(() => (authStore.user?.email || 'G').charAt(0).toUpperCase())

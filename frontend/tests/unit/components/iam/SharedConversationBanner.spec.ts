@@ -86,4 +86,12 @@ describe('SharedConversationBanner', () => {
     await button.trigger('click')
     expect(wrapper.emitted('continue')).toHaveLength(1)
   })
+
+  it('disables Continue as my copy while the copy is being made', () => {
+    const button = mountBanner({ canContinue: true, access: 'use', busy: true }).get(
+      '[data-testid="btn-continue-as-copy"]'
+    )
+    expect(button.attributes('disabled')).toBeDefined()
+    expect(button.attributes('aria-busy')).toBe('true')
+  })
 })

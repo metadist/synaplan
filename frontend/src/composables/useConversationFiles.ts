@@ -6,6 +6,7 @@ import { chatGoneStatus } from '@/utils/chatAccessError'
 import { useAuthStore } from '@/stores/auth'
 import { useChatsStore } from '@/stores/chats'
 import { useHistoryStore } from '@/stores/history'
+import { useIncognitoStore } from '@/stores/incognito'
 
 export type { ConversationFileRow }
 
@@ -133,6 +134,37 @@ function dismissConversationFile(
   }
 }
 
+/** One row per file on the loaded messages, first appearance wins. */
+function historyFileRows(messages: HistoryMessageLike[]): ConversationFileRow[] {
+  const seen = new Set<number>()
+  const rows: ConversationFileRow[] = []
+
+  for (const message of messages) {
+    for (const file of message.files ?? []) {
+      const id = attachmentId(file)
+      if (id === null || seen.has(id)) {
+        continue
+      }
+      seen.add(id)
+      const fileType = attachmentType(file)
+      const mime = attachmentMime(file)
+      rows.push({
+        id,
+        reference: `file:${id}`,
+        name: attachmentName(file),
+        category: categoryFromType(fileType),
+        origin: message.role === 'assistant' ? 'generated' : 'uploaded',
+        fileType,
+        messageId: historyMessageId(message),
+        hasText: false,
+        ...(mime ? { mime } : {}),
+      })
+    }
+  }
+
+  return rows
+}
+
 /**
  * Files this chat can still use: the server catalog plus anything already
  * sitting on loaded messages (a just-uploaded PDF is visible before the
@@ -142,37 +174,12 @@ export function useConversationFiles() {
   const chatsStore = useChatsStore()
   const historyStore = useHistoryStore()
   const authStore = useAuthStore()
+  const incognito = useIncognitoStore()
   const fromApi = ref<ConversationFileRow[]>([])
 
-  const fromMessages = computed((): ConversationFileRow[] => {
-    const seen = new Set<number>()
-    const rows: ConversationFileRow[] = []
-
-    for (const message of historyStore.messages as HistoryMessageLike[]) {
-      for (const file of message.files ?? []) {
-        const id = attachmentId(file)
-        if (id === null || seen.has(id)) {
-          continue
-        }
-        seen.add(id)
-        const fileType = attachmentType(file)
-        const mime = attachmentMime(file)
-        rows.push({
-          id,
-          reference: `file:${id}`,
-          name: attachmentName(file),
-          category: categoryFromType(fileType),
-          origin: message.role === 'assistant' ? 'generated' : 'uploaded',
-          fileType,
-          messageId: historyMessageId(message),
-          hasText: false,
-          ...(mime ? { mime } : {}),
-        })
-      }
-    }
-
-    return rows
-  })
+  const fromMessages = computed(() =>
+    historyFileRows(historyStore.messages as HistoryMessageLike[])
+  )
 
   const hiddenIds = ref<number[]>([])
   const files = computed(() =>
@@ -181,20 +188,35 @@ export function useConversationFiles() {
     )
   )
 
+  // Every refresh gets a number; only the answer of the latest one counts.
+  // An older answer, an answer after incognito started, or one after a switch
+  // to another chat is dropped, success and failure alike.
+  let latestRequest = 0
+
   const refresh = async () => {
+    const request = ++latestRequest
     const chatId = chatsStore.activeChatId
-    if (!chatId || !authStore.isAuthenticated) {
+    // An incognito transcript is not the active chat: its files are only the
+    // ones on its own messages, never the catalog of the chat left behind.
+    if (!chatId || !authStore.isAuthenticated || incognito.active) {
       fromApi.value = []
       return
     }
 
+    const isCurrent = () =>
+      request === latestRequest && !incognito.active && chatsStore.activeChatId === chatId
+
     try {
       const response = await conversationFilesApi.getConversationFiles(chatId)
+      if (!isCurrent()) return
       fromApi.value = response.files
     } catch (error) {
+      // Releasing the chat would discard the history store's messages, which
+      // during incognito are the incognito transcript, not this chat.
+      if (!isCurrent()) return
       fromApi.value = []
       const gone = chatGoneStatus(error)
-      if (gone && chatsStore.activeChatId === chatId) {
+      if (gone) {
         void chatsStore.releaseUnavailableChat(chatId, gone)
       }
     }
@@ -204,7 +226,7 @@ export function useConversationFiles() {
     dismissConversationFile(historyStore.messages as HistoryMessageLike[], hiddenIds, fileId)
 
   watch(
-    () => chatsStore.activeChatId,
+    [() => chatsStore.activeChatId, () => incognito.active],
     () => {
       hiddenIds.value = []
       void refresh()

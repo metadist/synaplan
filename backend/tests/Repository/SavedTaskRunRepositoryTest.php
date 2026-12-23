@@ -64,6 +64,58 @@ final class SavedTaskRunRepositoryTest extends KernelTestCase
         $connection->executeStatement('DELETE FROM BAPPROVALS WHERE BID = :id', ['id' => $id]);
     }
 
+    public function testFailIfWaitingWinsOnlyOnce(): void
+    {
+        self::bootKernel();
+        $repo = static::getContainer()->get(SavedTaskRunRepository::class);
+        $taskId = random_int(900_000_000, 999_999_999);
+        $running = $this->runningRun($repo, $taskId);
+        $waiting = $this->waitingRun($repo, $taskId);
+
+        self::assertFalse($repo->failIfWaiting($running), 'a run that works is not ended');
+        self::assertTrue($repo->failIfWaiting($waiting));
+        self::assertFalse($repo->failIfWaiting($waiting), 'the second request must not count it again');
+    }
+
+    public function testOnlyRecentRejectionsOfRunsThatStillWaitAreFound(): void
+    {
+        self::bootKernel();
+        $repo = static::getContainer()->get(SavedTaskRunRepository::class);
+        $approvals = static::getContainer()->get(ApprovalRepository::class);
+        $taskId = random_int(900_000_000, 999_999_999);
+        $waiting = $this->waitingRun($repo, $taskId);
+        $running = $this->runningRun($repo, $taskId);
+
+        $found = $this->approval($approvals, "task_run:$waiting:n1", rejected: true);
+        $this->approval($approvals, "task_run:$waiting:n2", rejected: false);
+        $this->approval($approvals, "task_run:{$waiting}0:n1", rejected: true);
+        $this->approval($approvals, "task_run:$running:n1", rejected: true);
+        $this->approval($approvals, "chat:$waiting", rejected: true);
+
+        $ids = static fn (int $since): array => array_map(static fn (Approval $a): int => (int) $a->getId(), $approvals->findRejectedWithWaitingRun($since));
+        self::assertSame([$found], $ids(time() - 60));
+        self::assertSame([], $ids(time() + 60), 'an older rejection stays history');
+    }
+
+    private function approval(ApprovalRepository $approvals, string $requestedBy, bool $rejected): int
+    {
+        $approval = new Approval(random_int(900_000_000, 999_999_999), $requestedBy, 'mcp:1:create', 'write', time() + 3600);
+        if ($rejected) {
+            $approval->markRejected(1);
+        }
+        $approvals->save($approval);
+
+        return (int) $approval->getId();
+    }
+
+    private function waitingRun(SavedTaskRunRepository $repo, int $taskId): int
+    {
+        $run = (new SavedTaskRun($taskId, 'schedule'))->markWaitingApproval('n1');
+        $repo->save($run);
+
+        return (int) $run->getId();
+    }
+
     private function runningRun(SavedTaskRunRepository $repo, int $taskId): int
     {
         $run = new SavedTaskRun($taskId, 'schedule');

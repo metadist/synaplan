@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Entity\User;
 use App\Model\AccountActivityChannel;
+use App\Model\AccountOrigin;
 use App\Model\AdminUserSort;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\Exception\RetryableException;
@@ -13,6 +14,9 @@ use Doctrine\Persistence\ManagerRegistry;
 
 class UserRepository extends ServiceEntityRepository
 {
+    /** The collation of `BUSER.BMAIL`. */
+    private const MAIL_COLLATION = 'utf8mb4_unicode_ci';
+
     /** An account's activity time is stored at most once in this many seconds. */
     public const LAST_ACTIVE_MIN_INTERVAL_SECONDS = 60;
 
@@ -72,16 +76,20 @@ class UserRepository extends ServiceEntityRepository
 
     /**
      * One page of Admin → People → Users: every account, or the accounts
-     * whose email contains $search, in the order $sort names.
+     * whose email contains $search and, with $origin, that came through
+     * that kind of door, in the order $sort names.
      *
      * @return array{users: list<User>, total: int}
      */
-    public function findAdminPage(string $search, AdminUserSort $sort, int $offset, int $limit): array
+    public function findAdminPage(string $search, AdminUserSort $sort, int $offset, int $limit, ?AccountOrigin $origin = null): array
     {
         $qb = $this->createQueryBuilder('u');
         if ('' !== $search) {
             $qb->andWhere("u.mail LIKE :search ESCAPE '!'")
                 ->setParameter('search', '%'.$this->escapeLike($search).'%');
+        }
+        if (null !== $origin) {
+            $qb->andWhere('u.origin = :origin')->setParameter('origin', $origin->value);
         }
         $total = (int) (clone $qb)->select('COUNT(u.id)')->getQuery()->getSingleScalarResult();
 
@@ -148,6 +156,31 @@ class UserRepository extends ServiceEntityRepository
     public function findByEmail(string $email): ?User
     {
         return $this->findOneBy(['mail' => $email]);
+    }
+
+    /**
+     * One key for every spelling of an address that the sign-in lookup
+     * treats as the same account.
+     *
+     * `BUSER.BMAIL` compares with {@see self::MAIL_COLLATION}, which ignores
+     * case and accents, so `ada@…` and `Áda@…` find one account. The key is
+     * the database's own sort weight for the address under that collation;
+     * it needs no row, so it is the same for an address with and without an
+     * account. Null when the database cannot answer.
+     */
+    public function mailCollationKey(string $email): ?string
+    {
+        try {
+            $statement = $this->getEntityManager()->getConnection()->prepare(
+                'SELECT HEX(WEIGHT_STRING(CAST(:mail AS CHAR(255)) COLLATE '.self::MAIL_COLLATION.'))'
+            );
+            $statement->bindValue('mail', $email);
+            $key = $statement->executeQuery()->fetchOne();
+        } catch (\Doctrine\DBAL\Exception) {
+            return null;
+        }
+
+        return is_string($key) && '' !== $key ? $key : null;
     }
 
     /**
@@ -379,6 +412,40 @@ class UserRepository extends ServiceEntityRepository
     public function findByLegacyOidcSub(string $sub): ?User
     {
         return $this->findByTopLevelDetail('oidc_sub', $sub);
+    }
+
+    /**
+     * The accounts whose last sign-in through the install's own OIDC provider
+     * stored this address (`oidc_email`) or user name (`oidc_username`),
+     * compared without case. At most two are read: one is the account, two
+     * mean the name does not say whose it is. Only a stored text counts: a
+     * sign-in without a user name stores JSON null, which reads as the text
+     * "null" once unquoted and would take one of the two places.
+     *
+     * @return list<User>
+     */
+    public function findByOidcSignInName(string $key, string $name): array
+    {
+        $sql = match ($key) {
+            'oidc_email' => "SELECT BID FROM BUSER WHERE JSON_TYPE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_email')) = 'STRING' AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_email'))) = :value ORDER BY BID ASC LIMIT 2",
+            'oidc_username' => "SELECT BID FROM BUSER WHERE JSON_TYPE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_username')) = 'STRING' AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(BUSERDETAILS, '$.oidc_username'))) = :value ORDER BY BID ASC LIMIT 2",
+            default => null,
+        };
+        if (null === $sql || '' === $name) {
+            return [];
+        }
+
+        $statement = $this->getEntityManager()->getConnection()->prepare($sql);
+        $statement->bindValue('value', mb_strtolower($name));
+        $ids = array_map(intval(...), $statement->executeQuery()->fetchFirstColumn());
+
+        if ([] === $ids) {
+            return [];
+        }
+        /** @var list<User> $accounts */
+        $accounts = $this->findBy(['id' => $ids], ['id' => 'ASC']);
+
+        return $accounts;
     }
 
     /**

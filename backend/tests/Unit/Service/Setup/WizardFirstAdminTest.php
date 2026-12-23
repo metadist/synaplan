@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Setup;
 
 use App\Entity\User;
+use App\Model\AccountOrigin;
 use App\Repository\ConfigRepository;
 use App\Repository\UserRepository;
 use App\Service\Iam\UserLifecycleService;
@@ -28,6 +29,7 @@ final class WizardFirstAdminTest extends TestCase
         $lifecycle = $this->createMock(UserLifecycleService::class);
         $lifecycle->expects($this->once())
             ->method('createUser')
+            ->with('admin@example.com', 'SecurePass123!', 'local', 'WEB', 'ADMIN', true, [], AccountOrigin::Setup, FirstAdminCreator::VIA_WIZARD)
             ->willReturn($created);
 
         $plugins = $this->createMock(DefaultUserPluginProvisioner::class);

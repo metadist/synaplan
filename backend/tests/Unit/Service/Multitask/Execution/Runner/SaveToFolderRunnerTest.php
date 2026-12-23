@@ -136,6 +136,24 @@ final class SaveToFolderRunnerTest extends TestCase
         self::assertTrue($descriptors[0]->requiresDynamicNote);
     }
 
+    public function testAnIncognitoChatSavesNothingToAFolder(): void
+    {
+        $delivery = $this->createMock(RequestedFolderDelivery::class);
+        $delivery->expects(self::never())->method('send');
+        $gate = $this->createMock(StepApprovalGate::class);
+        $gate->expects(self::never())->method('consult');
+
+        $result = $this->runner($delivery, $gate)->run($this->node(), $this->context(['incognito' => true]));
+
+        self::assertFalse($result->isSuccessful());
+        self::assertTrue($result->isExplainedFailure(), 'The sentence reaches the reply; the plan is not run again by the chat.');
+        self::assertSame('In deinem Ordner wurde nichts gespeichert: Ein Inkognito-Chat legt nichts in deinen Ordnern ab. Dafür brauchst du einen normalen Chat.', $result->error);
+        self::assertSame(
+            ['Nothing was saved to your folder: an incognito chat puts nothing in your folders. Use a normal chat for that.', SaveToFolderRunner::inIncognito('en')],
+            [SaveToFolderRunner::inIncognito('it'), SaveToFolderRunner::inIncognito(null)],
+        );
+    }
+
     private function runner(RequestedFolderDelivery $delivery, ?StepApprovalGate $gate = null, ?string $sapi = null): SaveToFolderRunner
     {
         return new SaveToFolderRunner(

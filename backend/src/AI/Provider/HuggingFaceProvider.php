@@ -10,14 +10,16 @@ use App\AI\Exception\ProviderException;
 use App\AI\Interface\ChatProviderInterface;
 use App\AI\Interface\EmbeddingProviderInterface;
 use App\AI\Interface\ImageGenerationProviderInterface;
+use App\AI\Interface\MeteredVisionProviderInterface;
 use App\AI\Interface\ToolCallingChatProviderInterface;
 use App\AI\Interface\VideoGenerationProviderInterface;
-use App\AI\Interface\VisionProviderInterface;
 use App\AI\Provider\Concerns\ChatCompletionsToolSupport;
 use App\AI\Provider\Concerns\PutsTimeLimitBack;
 use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\AI\StructuredOutput\StructuredOutputTranslator;
+use App\AI\Vision\ExplainsImageFromMeteredCall;
+use App\AI\Vision\VisionReply;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -38,9 +40,10 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  *
  * @see https://huggingface.co/docs/inference-providers/index
  */
-class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProviderInterface, EmbeddingProviderInterface, ImageGenerationProviderInterface, VideoGenerationProviderInterface, VisionProviderInterface
+class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProviderInterface, EmbeddingProviderInterface, ImageGenerationProviderInterface, VideoGenerationProviderInterface, MeteredVisionProviderInterface
 {
     use ChatCompletionsToolSupport;
+    use ExplainsImageFromMeteredCall;
     use PutsTimeLimitBack;
 
     private const PROVIDER_NAME = 'huggingface';
@@ -295,7 +298,7 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
 
     // ==================== VISION (multimodal chat) ====================
 
-    public function explainImage(string $imageUrl, string $prompt = '', array $options = []): string
+    public function explainImageMetered(string $imageUrl, string $prompt = '', array $options = []): VisionReply
     {
         $options['model'] ??= self::DEFAULT_VISION_MODEL;
         $this->assertApiKey();
@@ -316,9 +319,7 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
                 'max_tokens' => $options['max_tokens'] ?? self::DEFAULT_VISION_MAX_TOKENS,
             ], false);
 
-            $data = $this->postChatCompletion($body);
-
-            return $data['choices'][0]['message']['content'] ?? '';
+            return $this->visionReply($this->postChatCompletion($body));
         } catch (ProviderException $e) {
             throw $e;
         } catch (\Exception $e) {
@@ -365,12 +366,13 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
                 false,
             );
 
-            $data = $this->postChatCompletion($body);
+            $reply = $this->visionReply($this->postChatCompletion($body));
 
             return [
-                'comparison' => $data['choices'][0]['message']['content'] ?? '',
+                'comparison' => $reply->content,
                 'image1' => basename($imageUrl1),
                 'image2' => basename($imageUrl2),
+                'usage' => $reply->usage,
             ];
         } catch (ProviderException $e) {
             throw $e;
@@ -862,6 +864,19 @@ class HuggingFaceProvider implements ChatProviderInterface, ToolCallingChatProvi
     }
 
     // ==================== VISION HELPERS ====================
+
+    /**
+     * The answer of a vision call with the tokens the router reported for it.
+     *
+     * @param array<string, mixed> $data decoded chat-completions response
+     */
+    private function visionReply(array $data): VisionReply
+    {
+        return VisionReply::fromChatCompletion(
+            $data['choices'][0]['message']['content'] ?? '',
+            $this->parseUsage($data['usage'] ?? []),
+        );
+    }
 
     /**
      * Build a single multimodal `user` message containing a text part and one or more images.

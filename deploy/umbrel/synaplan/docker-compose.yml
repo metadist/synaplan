@@ -24,7 +24,7 @@ x-app-environment: &app-environment
   # (together with the image pin below and umbrel-app.yml) to the version whose
   # image was just published. Do not edit by hand —
   # scripts/set-release-version.mjs owns these three lines.
-  APP_VERSION: "6.3.0"
+  APP_VERSION: "6.4.1"
 
   # umbrelOS serves apps over plain HTTP on the device's .local domain. Synaplan
   # derives the auth cookies' Secure flag from this scheme, so the session
@@ -91,7 +91,7 @@ x-app-environment: &app-environment
 # then hands over to Caddy/FrankenPHP, which binds port 80 inside the container.
 # Tag and digest are maintained by CI together with APP_VERSION above —
 # scripts/set-release-version.mjs owns this line.
-x-app-image: &app-image ghcr.io/metadist/synaplan:6.3.0@sha256:1c768e4f6048a9763c9748a4de5a63fd520bec1f23cf953e76fc456e5a300a92
+x-app-image: &app-image ghcr.io/metadist/synaplan:6.4.1@sha256:8156811048ed9dc9b77033e0365bac6efe00a0efc737760bb6fca5fc681edc68
 
 # Uploaded and generated files. The web role writes them, the worker reads them
 # back while processing a job, so all three app roles share the directory.
@@ -211,7 +211,7 @@ services:
     restart: on-failure
 
   centrifugo:
-    image: centrifugo/centrifugo:v6.10.5@sha256:686da307a34345209a751c78824ac0c1efe61024161f356677e6387398be1d5e
+    image: centrifugo/centrifugo:v6.10.6@sha256:dd6be8f36884d40c4e71196881b53afd0c10022133facb0d81acff585c4bc0fc
     command: ["centrifugo", "-c", "/centrifugo/config.json"]
     user: "1000:1000"
     environment:

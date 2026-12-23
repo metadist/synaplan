@@ -7,8 +7,10 @@ namespace App\Service\Chat\Loop;
 use App\Entity\Chat;
 use App\Entity\User;
 use App\Repository\ChatRepository;
+use App\Repository\MessageMetaRepository;
 use App\Repository\UserRepository;
 use App\Service\Chat\Incognito\IncognitoSessions;
+use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatScope;
 
 /**
@@ -24,6 +26,7 @@ final readonly class ResolvingChatRunWorld implements ChatRunWorld
         private ProjectChatScope $projects,
         private ChatLoopConfig $config,
         private IncognitoSessions $incognito,
+        private MessageMetaRepository $meta,
     ) {
     }
 
@@ -40,7 +43,7 @@ final readonly class ResolvingChatRunWorld implements ChatRunWorld
             // An incognito run lives as long as the tab's session: a session
             // that ran out or was left ends the run at its next unit.
             return $this->incognito->owns($state->userId, $state->incognito)
-                ? ChatRunScope::incognito($user, $state->incognito, $this->incognito->files($state->incognito))
+                ? ChatRunScope::incognito($user, $state->incognito, $this->incognito->files($state->incognito), $state->savedContext)
                 : ChatRunEnd::ChatGone;
         }
         $chat = $this->chats->find($state->chatId);
@@ -48,6 +51,17 @@ final readonly class ResolvingChatRunWorld implements ChatRunWorld
             return ChatRunEnd::ChatGone;
         }
 
-        return new ChatRunScope($user, $chat, $this->projects->forChat($chat));
+        return new ChatRunScope($user, $chat, $this->projects->forChat($chat, $this->screenZone($state)));
+    }
+
+    /**
+     * The zone of the screen the run's turn was sent from: the board is said
+     * in it at every unit, as it was at the first.
+     */
+    private function screenZone(ChatRunState $state): ?string
+    {
+        return null === $state->incomingMessageId
+            ? null
+            : $this->meta->findByMessageAndKey($state->incomingMessageId, ProjectZone::TURN_META)?->getMetaValue();
     }
 }

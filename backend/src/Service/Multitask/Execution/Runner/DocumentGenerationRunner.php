@@ -54,6 +54,9 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
     /** A document illustrated by a whole gallery is not what the planner means. */
     private const MAX_UPSTREAM_IMAGES = 4;
 
+    /** Names no format the detectors read: "Word file" is none of their phrases. */
+    public const NO_QUESTION = 'Nobody can answer a question from this step of a plan, so do not ask which format to use: take the format the request names, or write a Word file if it names none.';
+
     public function __construct(
         private ChatHandler $handler,
         private LoggerInterface $logger,
@@ -101,6 +104,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
         if ('' === trim($prompt)) {
             return NodeResult::failed('no prompt for document_generation');
         }
+        $prompt .= DocumentStepSource::earlierText($node, $context, $prompt);
 
         [$prompt, $documentBody] = $this->promptFor($prompt, $context);
 
@@ -135,11 +139,13 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
      */
     private function fromModel(TaskNode $node, NodeContext $context, string $prompt, string $documentBody, string $language, array $inputs, ?int $modelId): NodeResult
     {
-        $synthetic = $this->syntheticMessage($context, $prompt, $language);
+        $uploadsRead = DocumentStepSource::uploadsRead($node, $context);
+        $synthetic = $this->syntheticMessage($context, $prompt, $language, $uploadsRead);
         $unread = $this->attachStepFiles($synthetic, $node, $context, $inputs);
         if ([] !== $unread && '' === trim($synthetic->getAllFilesText())) {
             return NodeResult::failed('Synaplan found no text in '.InputFileText::listNames($unread).'. No document was made.');
         }
+        $this->withoutAQuestion($synthetic);
 
         // Force the officemaker topic so ChatHandler loads the file-generation
         // prompt (the one that emits {"BFILEPATH":...,"BFILETEXT":...}) and the
@@ -156,6 +162,8 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
         $options = [
             'disable_memories' => true,
             'document_body' => $documentBody,
+            // The document of an incognito chat stays as ephemeral as the session.
+            'incognito' => !empty($context->options['incognito']),
             // A heartbeat makes the handler read the answer as a stream, so
             // a long document never sits silent past the provider's idle
             // limit. Each beat asks whether the person pressed Stop: nothing
@@ -166,7 +174,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
                 $this->stop?->check($context);
             },
         ];
-        $upstreamImages = $this->upstreamImagePaths($node, $context, $inputs);
+        $upstreamImages = $this->upstreamImagePaths($node, $context, $inputs, $uploadsRead ? DocumentStepSource::pictures($context->message) : []);
         if ([] !== $upstreamImages) {
             // Hand the pictures produced by an upstream node to the officemaker
             // prompt, so a document can embed the image the same turn generated
@@ -285,13 +293,14 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
      * planner wired explicitly (`inputs.images` / `inputs.image`) plus every
      * image any node it depends on produced.
      *
-     * @param array<string, mixed> $inputs already-resolved node inputs
+     * @param array<string, mixed>       $inputs   already-resolved node inputs
+     * @param list<array<string, mixed>> $pictures uploaded pictures that are no longer attached
      *
      * @return list<string>
      */
-    private function upstreamImagePaths(TaskNode $node, NodeContext $context, array $inputs): array
+    private function upstreamImagePaths(TaskNode $node, NodeContext $context, array $inputs, array $pictures = []): array
     {
-        $descriptors = [];
+        $descriptors = $pictures;
         foreach (['images', 'image'] as $key) {
             $value = $inputs[$key] ?? null;
             if (is_array($value)) {
@@ -368,6 +377,24 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
     }
 
     /**
+     * Asked for a file without a format the step can read ("als Datei") and
+     * with nothing attached, the document model asks which format to use. A
+     * question from a step of a plan reaches nobody: the step fails without a
+     * file, and so does every other model tried after it. The step therefore
+     * tells the model not to ask. The sentence names no format the detectors
+     * read, so a wish they do not know ("als PDF", "als txt") still decides.
+     */
+    private function withoutAQuestion(Message $synthetic): void
+    {
+        if (!$synthetic->getFiles()->isEmpty() || '' !== $synthetic->getFilePath()
+            || null !== FileGenerationEnvelope::requestedFormat((string) $synthetic->getText())) {
+            return;
+        }
+
+        $synthetic->setText($synthetic->getText()."\n\n".self::NO_QUESTION);
+    }
+
+    /**
      * Keep the officemaker envelope contract, and still hand the assistant's
      * template to the model that writes the file body.
      */
@@ -382,19 +409,29 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
         return $prompt."\n\nFollow these assistant instructions for the file content. Still answer with the file envelope only.\n".$instructions;
     }
 
-    private function syntheticMessage(NodeContext $context, string $prompt, string $language): Message
+    /**
+     * @param bool $uploadsRead an earlier step already read the uploads
+     *                          ({@see DocumentStepSource::keepsUpload()})
+     */
+    private function syntheticMessage(NodeContext $context, string $prompt, string $language, bool $uploadsRead): Message
     {
+        $source = $context->message;
+        $request = (string) $source->getText();
         $m = new Message();
-        $m->setUserId((int) $context->message->getUserId());
+        $m->setUserId((int) $source->getUserId());
         $m->setText($prompt);
         $m->setLanguage($language);
         $m->setDirection('IN');
-        $m->setFile($context->message->getFile());
-        $m->setFilePath($context->message->getFilePath());
-        $m->setFileType($context->message->getFileType());
-        $m->setFileText($context->message->getFileText());
-        foreach ($context->message->getFiles() as $file) {
-            $m->addFile($file);
+        if (!$uploadsRead || DocumentStepSource::keepsUpload($source->getFileType(), '', $source->getFilePath(), $request)) {
+            $m->setFile($source->getFile());
+            $m->setFilePath($source->getFilePath());
+            $m->setFileType($source->getFileType());
+            $m->setFileText($source->getFileText());
+        }
+        foreach ($source->getFiles() as $file) {
+            if (!$uploadsRead || DocumentStepSource::keepsUpload($file->getFileType() ?: '', $file->getFileName(), '', $request)) {
+                $m->addFile($file);
+            }
         }
 
         // ChatHandler builds the output filename from the message id and needs a

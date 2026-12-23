@@ -75,8 +75,10 @@ test.describe('@ci Projects', () => {
     })
 
     await test.step('Act: start a chat in the project', async () => {
-      await page.locator(PROJECTS.tabChats).filter({ visible: true }).first().click()
-      await page.locator(PROJECTS.newChat).click()
+      // The chat sits beside the tabs; its other chats are behind its title.
+      await page.locator(PROJECTS.chatSwitch).click()
+      await page.locator(PROJECTS.chatSwitchNew).click()
+      await expect(page.locator(PROJECTS.chatPane)).toBeVisible()
     })
 
     await test.step('Assert: the composer names the project', async () => {
@@ -208,6 +210,124 @@ test.describe('@ci Projects', () => {
       await request.delete(`${getApiUrl()}/api/v1/projects/${projectId}?chats=delete`, { headers })
     }
   }
+
+  /** A calendar day this many days from today, as the board stores it. */
+  const dayFromNow = (days: number): string => {
+    const day = new Date()
+    day.setDate(day.getDate() + days)
+    const two = (part: number) => String(part).padStart(2, '0')
+    return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`
+  }
+
+  test('J-PJ-32: tasks and dates are listed by day, ticked, removed and put back', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    await withProject(page, request, credentials, async (projectId) => {
+      const headers = await getAuthHeaders(request, credentials)
+      const items = `${getApiUrl()}/api/v1/projects/${projectId}/items`
+      test.skip(!(await request.get(items, { headers })).ok(), 'the board is off on this stack')
+      for (const data of [
+        { kind: 'task', title: 'Call the bank', dueAt: dayFromNow(-2), allDay: true },
+        { kind: 'task', title: 'Buy a rake' },
+        { kind: 'date', title: 'Notary', startAt: dayFromNow(2), allDay: true },
+      ]) {
+        expect((await request.post(items, { headers, data })).ok()).toBeTruthy()
+      }
+      const item = (title: string) => page.locator(PROJECTS.boardItem).filter({ hasText: title })
+
+      await test.step('Assert: with a plan the page opens on the Overview, which names what is next', async () => {
+        await page.reload()
+        const next = page.locator(PROJECTS.overviewCard('tasks')).filter({ visible: true })
+        await expect(next).toContainText('Call the bank', { timeout: TIMEOUTS.STANDARD })
+        await expect(page.locator(PROJECTS.overviewCard('dates'))).toContainText('Notary')
+        await expect(page.locator(PROJECTS.overviewProgress)).toContainText('0')
+        await expect(page.locator(PROJECTS.overviewCard('costs'))).toHaveCount(0)
+      })
+
+      await test.step('Assert: the Tasks tab counts the open tasks and sorts them by day', async () => {
+        const tab = page.locator(PROJECTS.tabTasks).filter({ visible: true }).first()
+        await expect(tab).toContainText('2', { timeout: TIMEOUTS.STANDARD })
+        await page.locator(PROJECTS.overviewAllTasks).click()
+        await expect(page.locator(PROJECTS.boardGroup('overdue'))).toContainText('Call the bank')
+        await expect(page.locator(PROJECTS.boardGroup('noDate'))).toContainText('Buy a rake')
+        await expect(item('Notary')).toHaveCount(0)
+      })
+
+      await test.step('Act: tick the overdue task', async () => {
+        await item('Call the bank').locator(PROJECTS.boardItemDone).check()
+      })
+
+      await test.step('Assert: it is done, on the tab and after a reload', async () => {
+        await expect(page.locator(PROJECTS.boardGroup('done'))).toContainText('Call the bank')
+        await expect(page.locator(PROJECTS.boardGroup('overdue'))).toHaveCount(0)
+        await page.reload()
+        await page.locator(PROJECTS.tabTasks).filter({ visible: true }).first().click()
+        await expect(item('Call the bank')).toHaveAttribute('data-state', 'done', {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await page.locator(PROJECTS.boardFilter('open')).click()
+        await expect(item('Call the bank')).toHaveCount(0)
+        await expect(item('Buy a rake')).toBeVisible()
+      })
+
+      await test.step('Act: remove the other task, then undo', async () => {
+        await item('Buy a rake').locator(PROJECTS.boardItemRemove).click()
+        await expect(item('Buy a rake')).toHaveCount(0)
+        await page.locator(selectors.notification.action).click()
+      })
+
+      await test.step('Assert: the task is back and open', async () => {
+        await expect(item('Buy a rake')).toHaveAttribute('data-state', 'open', {
+          timeout: TIMEOUTS.STANDARD,
+        })
+      })
+
+      await test.step('Act: add a task with the keyboard, in the line above the list', async () => {
+        await page.locator(PROJECTS.quickInput).fill('Water the plants')
+        await page.keyboard.press('Enter')
+      })
+
+      await test.step('Assert: it is on the list and after a reload, and the line is empty', async () => {
+        await expect(item('Water the plants')).toHaveAttribute('data-state', 'open', {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await expect(page.locator(PROJECTS.quickStatus)).toContainText('Water the plants')
+        await expect(page.locator(PROJECTS.quickInput)).toHaveValue('')
+        await page.reload()
+        await page.locator(PROJECTS.tabTasks).filter({ visible: true }).first().click()
+        await expect(item('Water the plants')).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+      })
+
+      await test.step('Assert: the Calendar tab lists the date under the next seven days', async () => {
+        await page.locator(PROJECTS.tabCalendar).filter({ visible: true }).first().click()
+        await expect(page.locator(PROJECTS.boardGroup('week'))).toContainText('Notary')
+        await expect(item('Buy a rake')).toHaveCount(0)
+        await page.locator(PROJECTS.boardFilter('past')).click()
+        await expect(item('Notary')).toHaveCount(0)
+      })
+
+      await test.step('Act: add a date without a day', async () => {
+        await page.locator(PROJECTS.boardFilter('upcoming')).click()
+        await page.locator(PROJECTS.quickInput).fill('Handover of the keys')
+        await page.locator(PROJECTS.quickAdd).click()
+      })
+
+      await test.step('Assert: nothing is added, and what was typed stays', async () => {
+        await expect(page.locator(PROJECTS.quickProblem)).toBeVisible({
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await expect(page.locator(PROJECTS.quickInput)).toHaveValue('Handover of the keys')
+        await expect(item('Handover of the keys')).toHaveCount(0)
+      })
+
+      await test.step('Assert: the tab is accessible and does not scroll sideways', async () => {
+        await axeIn(page, PROJECTS.page, 'project-calendar')
+        await expectNoHorizontalOverflow(page, 'project-calendar')
+      })
+    })
+  })
 
   const textFile = (name: string, text: string) => ({
     name,

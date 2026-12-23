@@ -7,6 +7,7 @@ namespace App\Tests\Controller;
 use App\Entity\User;
 use App\Entity\VerificationToken;
 use App\Service\Auth\PasswordResetRequest;
+use App\Service\Auth\TurnstileHostnames;
 use App\Service\Auth\TurnstileVerifier;
 use App\Service\Iam\UserDeletionService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -110,7 +111,7 @@ final class PasswordResetControllerTest extends WebTestCase
     {
         $this->user($email = $this->address());
         $siteverify = new MockHttpClient(new MockResponse('{"success":false,"error-codes":["invalid-input-response"]}'));
-        static::getContainer()->set(TurnstileVerifier::class, new TurnstileVerifier($siteverify, new NullLogger(), 'test-secret'));
+        $this->humanCheckAnswers($siteverify);
 
         $this->post(['email' => $email, 'challengeToken' => 'forged']);
 
@@ -122,13 +123,55 @@ final class PasswordResetControllerTest extends WebTestCase
     public function testAMissingHumanCheckTokenIsRefusedWhenAProviderIsConfigured(): void
     {
         $this->user($email = $this->address());
-        static::getContainer()->set(TurnstileVerifier::class, new TurnstileVerifier(new MockHttpClient(), new NullLogger(), 'test-secret'));
+        $this->humanCheckAnswers(new MockHttpClient());
 
         $this->post(['email' => $email]);
 
         self::assertResponseStatusCodeSame(400);
         self::assertSame('SIGNUP_CHALLENGE_FAILED', $this->json()['code']);
         self::assertEmailCount(0);
+    }
+
+    public function testAHumanCheckSolvedForThisFormSendsTheMail(): void
+    {
+        $this->user($email = $this->address());
+        $this->humanCheckAnswers(new MockHttpClient(new MockResponse('{"success":true,"action":"password_reset","hostname":"app.example.test"}')));
+
+        $this->post(['email' => $email, 'challengeToken' => 'solved-here']);
+
+        self::assertResponseIsSuccessful();
+        self::assertEmailCount(1);
+    }
+
+    public function testAHumanCheckSolvedForAnotherFormSendsNothing(): void
+    {
+        $this->user($email = $this->address());
+        $this->humanCheckAnswers(new MockHttpClient(new MockResponse('{"success":true,"action":"login","hostname":"app.example.test"}')));
+
+        $this->post(['email' => $email, 'challengeToken' => 'solved-for-sign-in']);
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame('SIGNUP_CHALLENGE_FAILED', $this->json()['code']);
+        self::assertEmailCount(0);
+    }
+
+    public function testAHumanCheckSolvedOnAnotherSiteSendsNothing(): void
+    {
+        $this->user($email = $this->address());
+        $this->humanCheckAnswers(new MockHttpClient(new MockResponse('{"success":true,"action":"password_reset","hostname":"www.example.test"}')));
+
+        $this->post(['email' => $email, 'challengeToken' => 'solved-elsewhere']);
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame('SIGNUP_CHALLENGE_FAILED', $this->json()['code']);
+        self::assertEmailCount(0);
+    }
+
+    /** Turnstile is configured, this installation lives at app.example.test, and Cloudflare answers through $siteverify. */
+    private function humanCheckAnswers(MockHttpClient $siteverify): void
+    {
+        $names = new TurnstileHostnames('https://app.example.test', 'https://app.example.test', '');
+        static::getContainer()->set(TurnstileVerifier::class, new TurnstileVerifier($siteverify, new NullLogger(), $names, 'test-secret'));
     }
 
     private function user(string $email): User

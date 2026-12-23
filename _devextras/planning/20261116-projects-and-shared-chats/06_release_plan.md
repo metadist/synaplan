@@ -261,7 +261,7 @@ export with PJ58)
 | Step | Commit title | Class | Needs | Gate |
 | ---- | ------------ | ----- | ----- | ---- |
 | PJ29 | `refactor(chat): a chat area that a page can embed` | ota-candidate | — | G34 |
-| PJ31 🔒 | `feat(projects): the board fills itself from the chat` | backend-only | PJ30 | G14–G17, G20, G23 |
+| PJ31 🔒 | `feat(projects): the board fills itself from the chat` (four parts, owner 2026-12-18; part 2 has the line under the answer, `project_plan` moves to PJ33) | ota-candidate | PJ30 | G14–G17, G20, G23 |
 | PJ32 | `feat(projects): project page with chat and tabs side by side` | ota-candidate | PJ29, #137 | G34, G37 |
 | PJ33 | `feat(projects): a written status and a first plan` | ota-candidate | PJ31, PJ32 | — |
 | PJ22 | `feat(projects): the notes of a project under AI` | ota-candidate | PJ31, PJ32, #139 | G23 |

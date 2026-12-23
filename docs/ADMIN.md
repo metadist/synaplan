@@ -220,10 +220,10 @@ Jobs run in five lanes, so a slow job never holds up the others:
 
 | Lane | When | Jobs |
 |------|------|------|
-| Every minute | each tick | unconfirmed copy clean-up, media reaper, stuck chats, desktop jobs, inbound mail handlers |
+| Every minute | each tick | unconfirmed copy clean-up, media reaper, stuck chats, desktop jobs, file-work runs, inbound mail handlers |
 | Saved Tasks | each tick | `app:saved-tasks:tick` |
 | Hourly | once an hour | expired temporary files, expired approvals, new-model discovery, Synaplan Demo maintenance, unpaid sign-ups older than 7 days |
-| Daily | once a day at `SYNAPLAN_SCHEDULER_DAILY_AT` (UTC, default `03:30`) | update check, model availability, message digest, documentation sync, approval digest |
+| Daily | once a day at `SYNAPLAN_SCHEDULER_DAILY_AT` (UTC, default `03:30`) | update check, model availability, message digest, documentation sync, approval digest, idle file-work workspaces |
 | Model health | every 15 minutes | `app:model:health-check` |
 
 Every job has a time limit except Saved Tasks, whose runs must not be cut off
@@ -456,8 +456,8 @@ Always run behind a reverse proxy (nginx, Caddy, Traefik) with TLS termination. 
 ### Account creation: limits, human check, kill switch
 
 Every path that creates an account — the email form and the Google, GitHub
-and Apple callbacks — goes through the same protection. Existing accounts are
-never throttled; only *new* accounts are.
+and Apple callbacks — goes through the same protection. Only *new* accounts are throttled here; for existing accounts see
+[Wrong passwords on the sign-in form](#wrong-passwords-on-the-sign-in-form).
 
 | Control | Where | Default |
 | ------- | ----- | ------- |
@@ -467,6 +467,9 @@ never throttled; only *new* accounts are.
 | Paid tiers for day-old accounts per hour before an alert | `PAID_SIGNUP_ALERT_LIMIT` | 10 |
 | "Forgot password" requests per client IP per hour | `PASSWORD_RESET_IP_LIMIT` | 10 |
 | "Forgot password" requests per address per hour | `PASSWORD_RESET_ADDRESS_LIMIT` | 3 |
+| Wrong passwords per connection per 15 minutes | `LOGIN_IP_LIMIT` | 20 |
+| Wrong passwords per account address per 15 minutes | `LOGIN_ADDRESS_LIMIT` | 10 |
+| "Send the verification email again" per connection per hour | `VERIFICATION_RESEND_IP_LIMIT` | 20 (0 = off) |
 | **Pause sign-up** | Admin → System configuration → Sign-in & registration (or `SIGNUP_PAUSED=true`) | off |
 | Human check (sign-up, sign-in, "forgot password") | `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (Cloudflare Turnstile), else `RECAPTCHA_*` | none |
 | Alert inbox | `APP_ADMIN_EMAIL` (fallback `APP_SENDER_EMAIL`) | — |
@@ -479,6 +482,72 @@ Cloudflare edge in `SYMFONY_TRUSTED_PROXIES` handed the request to the
 application. A local proxy that forwards the header, or a Cloudflare range not
 listed in `SYMFONY_TRUSTED_PROXIES`, does not, so a visitor cannot pick a fresh
 allowance by sending it.
+
+### Public chats: guest trial and widgets
+
+Two chats answer people who have no account: the guest trial on the sign-in
+page and the chat widgets customers embed in their sites. Every answer costs
+model usage, so each has a limit a script cannot step around by starting
+again.
+
+| Control | Where | Default |
+| ------- | ----- | ------- |
+| Guest trial messages per connection in 24 hours | `GUEST_IP_MESSAGE_LIMIT` | 5 |
+| Guest trial messages for the installation per hour | `GUEST_MESSAGE_GLOBAL_LIMIT` | 1000 |
+| Guest sessions open at once per connection | `GUEST_MAX_SESSIONS_PER_IP` | 5 |
+| Widget messages per connection per minute | `WIDGET_MESSAGE_IP_LIMIT` | 120 |
+
+`0` switches a message limit off. A connection is an IPv4 address or the /64
+of an IPv6 address.
+
+**Guest trial.** A trial is five messages. The budget per connection counts
+over every session of that connection, so a new private window is not a new
+trial. Visitors behind one shared address (an office, a school, a mobile
+carrier) share that budget: when a campaign sends many such visitors, raise
+`GUEST_IP_MESSAGE_LIMIT`. The installation limit is the ceiling on what a
+flood from many addresses can cost. While it is full, every guest sees the end
+of the trial and the way to an account, nobody sees an error, and every
+refused turn is one warning in the log, `Guest message refused:
+installation-wide limit reached`, with the setting's name. The window slides,
+so the trial comes back by itself. A turn that is refused costs its session
+nothing.
+
+**Widgets.** A widget session has its own limits (messages per minute and in
+total, set on the widget). The caller chooses the session id, so those limits
+alone do not stop a script that takes a fresh session for every message. The
+window per connection does, over all widgets and sessions, on both routes a
+visitor's message can arrive by (the widget's own and the chat stream called
+with the widget headers). It is sized for
+many visitors behind one address, not for one person: at the default a
+connection may send two messages a second for a whole minute. A full window
+answers 429 with `reason: connection_limit_exceeded` and `retryAfter`, the
+same shape as the session's own limit, and the log says `Widget message
+refused: per-connection limit reached`.
+
+Both need the real client address, as the sign-up limits do (see above).
+
+### Wrong passwords on the sign-in form
+
+The password form counts wrong passwords in two windows of 15 minutes. One
+is per connection, so one machine cannot walk a list of accounts. One is per
+account address, from any connection, so many machines cannot share the work
+on one account. A sign-in that works is never counted, and a correct password
+clears the window of its address.
+
+While a window is full the form answers 429 with `LOGIN_RATE_LIMITED` and a
+`Retry-After` header, before the password is looked at. The answer is the
+same for an address with and without an account. The person sees "Too many
+sign-in attempts. Please wait a few minutes and try again."
+
+Someone who knows a person's address can fill that person's window on
+purpose and keep the password form closed for them. Sign-in with Google,
+GitHub, Apple, a one-time link or the company's own sign-in is not behind
+this window. Raise `LOGIN_ADDRESS_LIMIT` when that matters more to you than
+slow guessing; the human check stays in front either way.
+
+For every per-connection limit on this page an IPv4 address counts as
+itself and an IPv6 address counts as its /64, because one subscriber or one
+server holds a whole /64.
 
 The pause switch is the emergency brake during a flood of fake accounts: it
 takes effect at once on all nodes (shared Redis + BCONFIG), refuses every new
@@ -503,6 +572,26 @@ policy allows only the app origins, and the edge proxy must not put
 `X-Frame-Options: SAMEORIGIN` on that one path. The callback refuses a new
 account whose flow did not pass it. Adding `?native=true` to the start URL
 does not skip that check — the flag only chooses where the answer is sent.
+
+A solved check is taken only for the form it was solved for, and only when
+it was solved on one of the installation's own host names. Cloudflare's
+answer names both: the form (`login`, `register`, `signup`, `code_signup`,
+`checkout_start`, `password_reset`) and the host name of the page. The own
+names are the hosts of `FRONTEND_URL` and `APP_URL`; the app solves its
+check on a page of the API host, which is why `APP_URL` counts. One widget
+usually covers more than the app (the marketing site, every subdomain of
+the same domain), and without this a check solved there would open the
+app's forms too. An installation that people reach under more names lists
+them in `TURNSTILE_HOSTNAMES`, comma separated; a lone `*` there stands for
+every name and switches the host name comparison off, for an installation
+whose names cannot be listed. An international name (`bücher.example`) may
+be written with its own letters or as `xn--bcher-kva.example`: both count as
+the second form, which is what a browser reports. A refused check is one
+warning line in the log, `Turnstile: token was solved on a host name that
+is not this installation`, with the name Cloudflare reported and the names
+that count. Cloudflare's published test secret
+(`1x0000000000000000000000000000000AA`) is not compared: its answer always
+names `example.com` and no form.
 An installed app that does not yet send the token cannot create a new social
 account while a human check is configured; signing in to an existing account
 still works. The iOS Sign in with Apple sheet is the one path without a
@@ -724,9 +813,44 @@ default), the most recently active first, or the inactive accounts first
 `GET /api/v1/admin/users?sort=newest|lastActive|inactive` and returns
 `lastActive` (Unix time, `null` for never) and `lastActiveVia`.
 
+### Origin
+
+**Origin** on the user list says how each account was created: sign-up,
+by an administrator, the setup, the install's OIDC provider, a partner's
+sign-in, an integration's provisioning, a channel (guest chat, mail,
+WhatsApp), or the system. Under the pill the row names the door (Google,
+the issuer, Nextcloud, the administrator's id) and the sign-in provider. The filter next
+to the sort menu lists one origin; the API takes it as
+`GET /api/v1/admin/users?origin=` and returns `origin` and `originRef`. See
+[Where an account came from](IDENTITY.md#where-an-account-came-from).
+
 **Linked sign-in** (shown while groups are on) lists the external identities
 linked to an account, such as company login. It stays empty for an account
 that signs in with email and password.
+
+### Accounts the sign-in manages
+
+An account that signs in with single sign-on (OIDC, provider `keycloak`)
+gets its name, email, admin role and directory groups from the identity
+provider, and its next sign-in may overwrite a change made here. Before
+such a change (the level, removing the admin grant, marking it verified,
+resending the verification mail, deleting it, or a status set under
+**Content reports**), the dialog shows that warning and a box to tick:
+**I understand. Change it anyway.** Confirm stays disabled until the box is
+ticked, and it asks every time. Deleting such an account here does not
+remove it at the identity provider, and its next sign-in may create a new,
+empty account. Viewing as the user changes nothing on the account and asks
+nothing more.
+
+The API keeps the same rule. A change to such an account by a signed-in
+administrator answers `409` with `"code": "MANAGED_ACCOUNT"` and changes
+nothing, unless the request carries the header
+`X-Synaplan-Confirm-Managed: <id of that account>`. A request with an API
+key is a script: it keeps the answer it had before and needs no header.
+Every change that goes through to such an account writes the audit row
+`admin.managed_account_change`, with the change and `via` (`confirmed` or
+`api_key`). A local account needs no header, and its answers are as before.
+The user list returns `managed` for each account.
 
 ## Sharing
 
@@ -768,6 +892,9 @@ Sharing needs both `IAM.GROUPS_ENABLED` and `IAM.SHARING_ENABLED` set to `1`
 - A copy made with "continue as copy" keeps the conversation text, but the
   owner's files are readable and searchable only while the share exists.
   Revoking the share closes them again on the next request.
+- A shared conversation shows its media: the recipient plays its generated
+  images, videos and audio and opens its attachments while the share exists.
+  Revoking the share closes them again on the next request.
 - The public link token of a conversation is only returned to its owner; a
   group share never exposes it.
 - `IAM.DIRECTORY_SYNC_ENABLED` (seeded `1`) puts users into groups from the
@@ -793,7 +920,8 @@ token-exchange check: `_devextras/testing/iam/opencloud-regression.md`.
 ### Audit
 
 Users → **Audit** lists who shared what, group changes, login-group updates,
-impersonation, and when an admin opened another user's resource list. Rows
+impersonation, changes to accounts the sign-in manages, and when an admin
+opened another user's resource list. Rows
 never include content. `app:iam:reap-audit` deletes rows older than
 `IAM.AUDIT_RETENTION_DAYS` (default 365; `0` keeps them forever).
 

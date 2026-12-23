@@ -660,6 +660,28 @@ export const selectors = {
     pageFrame: '[data-testid="artifact-frame"]',
     pageClose: '[data-testid="btn-artifact-close"]',
     newChat: '[data-testid="btn-project-new-chat"]',
+    /** The chat beside the project's tabs (board on) */
+    chatPane: '[data-testid="section-project-chat"]',
+    chatSwitch: '[data-testid="btn-project-chat-switch"]',
+    chatSwitchNew: '[data-testid="btn-project-chat-new"]',
+    /** Tasks and Calendar tabs (board on): one `li` per item; `data-state` is its state */
+    tabOverview: '[data-testid="tab-project-overview"]',
+    overviewCard: (key: 'confirm' | 'tasks' | 'dates' | 'costs' | 'decisions') =>
+      `[data-testid="card-project-overview-${key}"]`,
+    overviewProgress: '[data-testid="text-project-overview-progress"]',
+    overviewAllTasks: '[data-testid="btn-project-overview-tasks-all"]',
+    tabTasks: '[data-testid="tab-project-tasks"]',
+    tabCalendar: '[data-testid="tab-project-calendar"]',
+    boardItem: '[data-testid^="item-project-board-"]',
+    boardGroup: (key: string) => `[data-testid="group-project-items-${key}"]`,
+    boardFilter: (key: string) => `[data-testid="btn-project-items-filter-${key}"]`,
+    boardItemDone: '[data-testid="input-project-item-done"]',
+    boardItemRemove: '[data-testid="btn-project-item-remove"]',
+    /** The line on top of both tabs that adds a task or a date */
+    quickInput: '[data-testid="input-project-quick"]',
+    quickAdd: '[data-testid="btn-project-quick-add"]',
+    quickStatus: '[data-testid="text-project-quick-status"]',
+    quickProblem: '[data-testid="text-project-quick-problem"]',
     delete: '[data-testid="btn-project-delete"]',
     /** Composer: the project picker, its options and the link to the project page */
     chatPicker: '[data-testid="btn-chat-project"]',
@@ -873,8 +895,13 @@ export const selectors = {
     restore: '[data-testid="btn-signup-code-restore"]',
   },
   dialog: {
+    panel: '[data-testid="modal-dialog"]',
     confirmBtn: '[data-testid="btn-dialog-confirm"]',
     cancelBtn: '[data-testid="btn-dialog-cancel"]',
+    /** The warning above the box to tick (useDialog `notice`) */
+    notice: '[data-testid="dialog-notice"]',
+    /** The box that holds confirm back (useDialog `acknowledge`) */
+    acknowledge: '[data-testid="checkbox-dialog-acknowledge"]',
     /** Text input rendered by useDialog().prompt() */
     promptInput: '[data-testid="input-dialog-prompt"]',
     /** The panel while it or a control in it has focus. */
@@ -963,6 +990,19 @@ export const selectors = {
     tabUsers: '[data-testid="tab-users"]',
     sectionUsers: '[data-testid="section-users"]',
     userSearch: '[data-testid="input-user-search"]',
+    /** "Add user" form of People → Users */
+    addUser: '[data-testid="btn-add-user"]',
+    addUserEmail: '[data-testid="input-add-user-email"]',
+    addUserPassword: '[data-testid="input-add-user-password"]',
+    addUserSubmit: '[data-testid="btn-submit-add-user"]',
+    /** Origin pill of a user row; `data-origin` holds the kind */
+    userOrigin: '[data-testid="user-origin"]',
+    /** The door under the origin pill: a sign-up method, the issuer, the integration */
+    userOriginDoor: '[data-testid="user-origin-door"]',
+    /** The sign-in provider under the origin pill */
+    userOriginSignIn: '[data-testid="user-origin-sign-in"]',
+    /** Origin filter above the users table */
+    userOriginFilter: '[data-testid="select-user-origin"]',
     impersonateUser: (userId: number) => `[data-testid="btn-impersonate-user-${userId}"]`,
     /** Per-user level <select> — one row per user; also used as a stable row marker */
     userLevelSelect: (userId: number) => `[data-testid="select-user-level-${userId}"]`,

@@ -212,13 +212,16 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $this->model(new ScriptedChatRunModel());
         $atStart = ProjectOverviewBlock::render('Kitchen', null, 3, [], ['offer.pdf'], []);
         $project = new ProjectTurnContext('grp_p1', 'Kitchen', null, $atStart);
-        $messages = [['role' => 'system', 'content' => 'You help.'.$atStart], ['role' => 'user', 'content' => 'What is this project?']];
+        $messages = [['role' => 'system', 'content' => 'You help.'], ['role' => 'user', 'content' => TurnContextBlock::prependTo('What is this project?', TurnContextBlock::render(['Now: Monday', $atStart]))]];
 
         $call = $this->turn('1', $project)->prepare($this->chatTurn(), $this->choice(), $messages, [], $this->options(['rag_group_key' => 'grp_p1', 'project_name' => 'Kitchen', 'project_instructions' => null, 'project_overview' => $atStart]));
 
         self::assertNotNull($call);
         self::assertSame('You help.', $call->basePrompt, 'the overview of the first call is not frozen into the run');
-        self::assertStringContainsString('Name: "Kitchen"', (string) $call->messages[0]['content'], 'the request itself knows the project without instructions');
+        self::assertStringContainsString('Name: "Kitchen"', (string) $call->messages[1]['content'], 'the request itself knows the project without instructions');
+        self::assertStringNotContainsString(ProjectOverviewBlock::OPEN, (string) $call->transcript[0]['content'], 'the overview of the first call is not frozen into the run either');
+        self::assertStringContainsString('Now: Monday', (string) $call->transcript[0]['content']);
+        self::assertStringContainsString('What is this project?', (string) $call->transcript[0]['content']);
 
         $state = new ChatRunState('run-1', self::USER_ID, self::CHAT_ID, null, 'anthropic', 'm', 'en', (string) $call->basePrompt, [], 1);
         $later = ProjectOverviewBlock::render('Kitchen', null, 4, [], ['plan.jpg'], []);
@@ -303,6 +306,29 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $state = $this->stored((string) $meta[ChatRunDelivery::META]);
         self::assertSame(ChatRunStatus::Waiting, $state->status);
         self::assertSame($remembers, $state->remembers, 'the memory step runs once the run has answered, as the turn decided');
+    }
+
+    /**
+     * @param array<string, mixed> $switch what the tab sends for "Use saved memories and knowledge"
+     */
+    #[TestWith([[], true])]
+    #[TestWith([['disable_memories' => true, 'disable_knowledge' => true], false])]
+    public function testAnIncognitoRunKeepsTheTurnsUseSavedSwitch(array $switch, bool $on): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $turn = $this->turn();
+        $chatTurn = $this->incognitoTurn();
+        $session = str_repeat('c', 64);
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options(['incognito' => true, ChatLoopGate::INCOGNITO_SESSION => $session, ...$switch]));
+        self::assertNotNull($call);
+        self::assertSame($on, $call->scope->readsSaved(), 'the first call reads what the person saved only while the switch is on');
+
+        $meta = $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('', 'custom:order', ['item' => 'hob']), $this->stream(...), $this->progress(...));
+
+        $state = $this->stored((string) $meta[ChatRunDelivery::META]);
+        self::assertSame($session, $state->incognito);
+        self::assertSame($on, $state->savedContext, 'every later unit reads the switch from the run');
+        self::assertSame([], $this->persisted, 'an incognito run writes no row');
     }
 
     public function testAWriteInTheFirstAnswerWaitsForItsOwnerAndTheStreamStops(): void
@@ -491,6 +517,19 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         (new \ReflectionProperty(Message::class, 'id'))->setValue($message, 5);
 
         return new ChatTurn($message, [], ['topic' => 'general', 'language' => 'de'], ['track_id' => self::TRACK_ID], null, null, new PerfTimer(), $knowledge, new ChatPersonalContext($this->user));
+    }
+
+    /** A turn of an incognito tab: no chat, and the message has no row. */
+    private function incognitoTurn(): ChatTurn
+    {
+        $message = (new Message())
+            ->setUserId(self::USER_ID)
+            ->setTrackingId((int) self::TRACK_ID)
+            ->setProviderIndex('WEB')
+            ->setText('What is in my invoice mail?')
+            ->setDirection('IN');
+
+        return new ChatTurn($message, [], ['topic' => 'general', 'language' => 'de'], ['track_id' => self::TRACK_ID], null, null, new PerfTimer(), new ChatKnowledge(), new ChatPersonalContext($this->user));
     }
 
     private function choice(?Model $model = null): ChatModelChoice

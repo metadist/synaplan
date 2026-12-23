@@ -10,6 +10,8 @@ use App\Service\Multitask\Execution\TaskRunner;
 use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Runtime\RuntimeProfile;
+use App\Service\Tool\Policy\PolicyOutcome;
+use App\Service\Tool\Policy\SkillChoices;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 /**
@@ -42,6 +44,7 @@ final class SkillCatalog
         #[AutowireIterator('app.multitask.runner')]
         iterable $runners = [],
         private readonly ?MultitaskRoutingConfig $routingConfig = null,
+        private readonly ?SkillChoices $skillChoices = null,
     ) {
         foreach ($runners as $runner) {
             foreach ($runner->describe() as $descriptor) {
@@ -67,6 +70,25 @@ final class SkillCatalog
     }
 
     /**
+     * The skills this account can use: registered, switched on for the
+     * account, and with their engine installed. In enum declaration order.
+     *
+     * @return list<SkillDescriptor>
+     */
+    public function availableFor(?int $userId): array
+    {
+        $available = [];
+        foreach (Capability::cases() as $capability) {
+            $descriptor = $this->byCapability[$capability->value] ?? null;
+            if (null !== $descriptor && $this->isEnabled($descriptor, $userId) && $descriptor->isAvailable()) {
+                $available[] = $descriptor;
+            }
+        }
+
+        return $available;
+    }
+
+    /**
      * Render the `[CAPABILITYLIST]` block: one `- "capability": summary` line
      * per capability, plus any per-user dynamic note a descriptor contributes.
      *
@@ -84,6 +106,15 @@ final class SkillCatalog
         $lines = [];
         $allowed = $context['allowedCapabilities'] ?? null;
         $hidden = is_array($context['hiddenCapabilities'] ?? null) ? $context['hiddenCapabilities'] : [];
+        // A skill switched off for the account is not planned, and the planner
+        // is told so: the reply can then say why. The runner refuses it as well.
+        $switchedOff = [];
+        foreach ($this->skillChoices?->all((int) $userId) ?? [] as $switchable => $choice) {
+            if (PolicyOutcome::Block === $choice) {
+                $switchedOff[] = $switchable;
+            }
+        }
+        $off = [];
         foreach (Capability::cases() as $capability) {
             if (is_array($allowed) && !in_array($capability->value, $allowed, true)) {
                 continue;
@@ -111,6 +142,13 @@ final class SkillCatalog
                 continue;
             }
 
+            // Named only here, after every other reason to leave it out: a
+            // skill this turn may not plan anyway gets no note.
+            if (in_array($capability->value, $switchedOff, true)) {
+                $off[] = $capability->value;
+                continue;
+            }
+
             $note = null !== $descriptor && null !== $descriptor->dynamicNote
                 ? ($descriptor->dynamicNote)($userId, $context)
                 : null;
@@ -126,6 +164,10 @@ final class SkillCatalog
             if ($hasNote) {
                 $lines[] = rtrim($note);
             }
+        }
+        if ([] !== $off) {
+            $lines[] = '';
+            $lines[] = SwitchedOffSkillsNote::render($off);
         }
 
         return implode("\n", $lines);

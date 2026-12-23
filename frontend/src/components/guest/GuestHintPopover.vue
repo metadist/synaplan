@@ -100,8 +100,11 @@ const featureIcons: Record<string, string> = {
   general: 'mdi:lock-open-outline',
 }
 
+// The key can come from the URL, so only the map's own keys count, never `constructor` and the like.
 const resolvedFeatureKey = computed(() =>
-  props.featureKey in featureIcons ? props.featureKey : 'general'
+  Object.prototype.hasOwnProperty.call(featureIcons, props.featureKey)
+    ? props.featureKey
+    : 'general'
 )
 
 const featureIcon = computed(() => featureIcons[resolvedFeatureKey.value] ?? featureIcons.general)

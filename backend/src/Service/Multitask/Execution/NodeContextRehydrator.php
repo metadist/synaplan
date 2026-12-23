@@ -7,6 +7,8 @@ namespace App\Service\Multitask\Execution;
 use App\Entity\Message;
 use App\Entity\SavedTaskRun;
 use App\Repository\MessageRepository;
+use App\Service\Multitask\Execution\Runner\FileAnalysisRunner;
+use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\TaskPlanStore;
 
 /**
@@ -77,7 +79,7 @@ final readonly class NodeContextRehydrator
                         'type' => is_string($row['type'] ?? null) && '' !== $row['type'] ? $row['type'] : 'file',
                     ];
                 }
-                $context->setResult($nodeId, NodeResult::ok($text, $files));
+                $context->setResult($nodeId, NodeResult::ok($text, $files, $this->doneMetadata($row['capability'], (string) $text, $message)));
                 continue;
             }
             if ('running' === $status) {
@@ -103,5 +105,46 @@ final readonly class NodeContextRehydrator
         }
 
         return $context;
+    }
+
+    /**
+     * A file analysis or a text extraction that read the turn's uploads says
+     * so again, or a document step resumed after an approval attaches them a
+     * second time. An extraction counts only when the text of every upload is
+     * in its stored output, as {@see Runner\ExtractTextRunner} decides.
+     *
+     * @return array<string, mixed>
+     */
+    private function doneMetadata(string $capability, string $text, Message $message): array
+    {
+        $readUploads = match ($capability) {
+            Capability::FileAnalysis->value => !$message->getFiles()->isEmpty() || $message->getFile() > 0,
+            Capability::ExtractText->value => $this->holdsEveryUpload($text, $message),
+            default => false,
+        };
+
+        return $readUploads ? [FileAnalysisRunner::META_READ_UPLOADS => true] : [];
+    }
+
+    private function holdsEveryUpload(string $text, Message $message): bool
+    {
+        $uploads = [];
+        foreach ($message->getFiles() as $file) {
+            $uploads[] = $file->getFileText();
+        }
+        if ([] === $uploads && $message->getFile() > 0) {
+            $uploads[] = (string) $message->getFileText();
+        }
+        if ([] === $uploads) {
+            return false;
+        }
+        foreach ($uploads as $uploadText) {
+            $uploadText = trim($uploadText);
+            if ('' === $uploadText || !str_contains($text, $uploadText)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

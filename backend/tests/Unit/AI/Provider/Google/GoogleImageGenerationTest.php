@@ -72,4 +72,44 @@ final class GoogleImageGenerationTest extends TestCase
             self::assertStringContainsString('It is a cat.', $e->getMessage());
         }
     }
+
+    /**
+     * @return iterable<string, array{array<string, string>, ?string}>
+     */
+    public static function geminiShapes(): iterable
+    {
+        yield 'nothing asked' => [[], null];
+        yield 'a default size without a ratio is no request' => [['size' => '1024x1024'], null];
+        yield 'auto leaves it to the model' => [['size' => 'auto'], null];
+        yield 'a ratio it takes' => [['size' => '880x1184', 'aspect_ratio' => '3:4'], '3:4'];
+        yield 'a size becomes the nearest ratio' => [['size' => '2528x3264', 'aspect_ratio' => '79:102'], '3:4'];
+        yield 'a ratio it does not take' => [['size' => '1216x864', 'aspect_ratio' => '7:5'], '4:3'];
+        yield 'a ratio alone' => [['aspect_ratio' => '16:9'], '16:9'];
+        yield 'not a ratio' => [['aspect_ratio' => 'wide'], null];
+    }
+
+    /**
+     * @param array<string, string> $options
+     */
+    #[DataProvider('geminiShapes')]
+    public function testGeminiGetsARatioItTakesOrNone(array $options, ?string $expected): void
+    {
+        $images = new GoogleImageGeneration($this->api([self::json(['candidates' => [['content' => ['parts' => [['inlineData' => ['mimeType' => 'image/png', 'data' => self::PIXEL]]]], 'finishReason' => 'STOP']]])]), new NullLogger());
+
+        $images->generateImage('A red bicycle', $options);
+
+        self::assertSame($expected, $this->requests()[0]['body']['generationConfig']['imageConfig']['aspectRatio'] ?? null);
+    }
+
+    public function testImagenGetsOneOfItsRatiosAndASquareByDefault(): void
+    {
+        $answer = ['predictions' => [['bytesBase64Encoded' => self::PIXEL]]];
+        $images = new GoogleImageGeneration($this->api([self::json($answer), self::json($answer)], 'synaplan', self::VERTEX_TOKEN), new NullLogger());
+
+        $images->generateImage('A lighthouse', ['model' => 'imagen-4.0-generate-001']);
+        $images->generateImage('A lighthouse', ['model' => 'imagen-4.0-generate-001', 'size' => '1024x1536', 'aspect_ratio' => '2:3']);
+
+        self::assertSame('1:1', $this->requests()[0]['body']['parameters']['aspectRatio']);
+        self::assertSame('3:4', $this->requests()[1]['body']['parameters']['aspectRatio']);
+    }
 }

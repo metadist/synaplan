@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { useNavSections } from '@/composables/useNavSections'
+import { isAccountPanelPath, useNavSections } from '@/composables/useNavSections'
 import { useAuthStore, type User } from '@/stores/auth'
 import { useChatsStore } from '@/stores/chats'
 
@@ -73,6 +73,17 @@ describe('useNavSections', () => {
     expect(wrapper.vm.sectionKeyForPath('/profile')).toBeNull()
   })
 
+  it('files the partner pages: the registry under Admin, the role pages under the account', () => {
+    const wrapper = mountSections({ email: 'admin@test.com', level: 'ADMIN' })
+
+    expect(wrapper.vm.sectionKeyForPath('/admin/sales-partners')).toBe('operate')
+    expect(wrapper.vm.sectionKeyForPath('/distributor')).toBeNull()
+    expect(wrapper.vm.sectionKeyForPath('/partner/customers')).toBeNull()
+    expect(isAccountPanelPath('/distributor')).toBe(true)
+    expect(isAccountPanelPath('/partner/customers')).toBe(true)
+    expect(isAccountPanelPath('/admin/sales-partners')).toBe(false)
+  })
+
   it('opens an Admin page from the Admin icon even after the meeting-notes plugin page', async () => {
     localStorage.clear()
     localStorage.setItem('synaplan.nav.lastOperate', '/plugins/synascriber')
@@ -112,6 +123,7 @@ describe('useNavSections', () => {
     expect(wrapper.vm.sectionKeyForPath('/tasks')).toBe('assistants')
     expect(wrapper.vm.sectionKeyForPath('/approvals')).toBe('assistants')
     expect(wrapper.vm.sectionKeyForPath('/prompts')).toBe('assistants')
+    expect(wrapper.vm.sectionKeyForPath('/skills')).toBe('assistants')
   })
 
   it('selects no rail section on profile pages and remembers the previous one', async () => {

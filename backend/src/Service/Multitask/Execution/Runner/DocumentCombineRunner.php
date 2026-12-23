@@ -129,6 +129,8 @@ final readonly class DocumentCombineRunner implements TaskRunner
                 $user,
                 array_map(static fn (File $file): int => (int) $file->getId(), $sources),
                 $filename,
+                // The PDF of an incognito chat stays as ephemeral as the session.
+                !empty($context->options['incognito']),
             );
         } catch (DocumentCombineException $e) {
             return NodeResult::failed('document_combine: '.$e->getMessage());

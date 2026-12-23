@@ -2,13 +2,17 @@
 
 namespace App\Controller;
 
+use App\Attribute\OpenApi\Iam\ConfirmManagedHeader;
+use App\Attribute\OpenApi\Iam\ManagedAccountConflict;
 use App\DTO\LevelChangeNotice;
 use App\DTO\LevelGrantView;
 use App\Entity\Prompt;
 use App\Entity\User;
 use App\Model\AccountActivityChannel;
 use App\Model\AccountLevel;
+use App\Model\AccountOrigin;
 use App\Model\AdminUserSort;
+use App\Model\ManagedAccountAction;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\PromptRepository;
 use App\Repository\UseLogRepository;
@@ -16,6 +20,7 @@ use App\Repository\UserRepository;
 use App\Service\Admin\AdminPeopleAccountService;
 use App\Service\Iam\GroupService;
 use App\Service\Iam\IamConfig;
+use App\Service\Iam\ManagedAccountGuard;
 use App\Service\Iam\UserDeletionService;
 use App\Service\Usage\UsageStatsService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -87,6 +92,13 @@ class AdminController extends AbstractController
         required: false,
         schema: new OA\Schema(type: 'string', enum: AdminUserSort::VALUES, default: 'newest')
     )]
+    #[OA\Parameter(
+        name: 'origin',
+        in: 'query',
+        description: 'Only accounts that came through this kind of door. An unknown value lists every account.',
+        required: false,
+        schema: new OA\Schema(type: 'string', enum: AccountOrigin::VALUES)
+    )]
     #[OA\Response(
         response: 200,
         description: 'List of users',
@@ -98,13 +110,16 @@ class AdminController extends AbstractController
                     type: 'array',
                     items: new OA\Items(
                         type: 'object',
-                        required: ['id', 'level', 'type', 'providerId', 'emailVerified', 'created', 'isAdmin', 'locale', 'lastActive', 'lastActiveVia'],
+                        required: ['id', 'level', 'type', 'providerId', 'managed', 'origin', 'originRef', 'emailVerified', 'created', 'isAdmin', 'locale', 'lastActive', 'lastActiveVia'],
                         properties: [
                             new OA\Property(property: 'id', type: 'integer', example: 1),
                             new OA\Property(property: 'email', type: 'string', description: 'Email address or phone number (if no email available)', example: 'user@example.com', nullable: true),
                             new OA\Property(property: 'level', type: 'string', enum: AccountLevel::WITH_ANONYMOUS, example: 'PRO'),
                             new OA\Property(property: 'type', type: 'string', example: 'email'),
                             new OA\Property(property: 'providerId', type: 'string', example: 'email'),
+                            new OA\Property(property: 'managed', description: 'Its sign-in manages the account (single sign-on); a change asks to confirm first', type: 'boolean', example: false),
+                            new OA\Property(property: 'origin', type: 'string', enum: AccountOrigin::VALUES, description: 'How the account was created. Set once by the door that created it.', example: 'signup'),
+                            new OA\Property(property: 'originRef', type: 'string', description: 'Which door of that kind: a sign-up method, an issuer, an integration, or the id of the administrator. `backfill` marks an estimate for an account from before origins were recorded.', example: 'google', nullable: true),
                             new OA\Property(property: 'emailVerified', type: 'boolean', example: true),
                             new OA\Property(property: 'created', type: 'string', format: 'date-time', example: '2024-01-15T10:30:00+00:00'),
                             new OA\Property(property: 'isAdmin', type: 'boolean', example: false),
@@ -161,6 +176,7 @@ class AdminController extends AbstractController
             AdminUserSort::fromQuery($request->query->get('sort')),
             ($page - 1) * $limit,
             $limit,
+            AccountOrigin::tryFrom((string) $request->query->get('origin', '')),
         );
 
         $iamEnabled = $this->iamConfig->isGroupsEnabled((int) $user->getId());
@@ -294,13 +310,15 @@ class AdminController extends AbstractController
             ]
         )
     )]
+    #[ConfirmManagedHeader]
     #[OA\Response(response: 400, description: 'Invalid level')]
     #[OA\Response(response: 403, description: 'Not authorized or cannot change own level')]
     #[OA\Response(response: 404, description: 'User not found')]
-    #[OA\Response(response: 409, description: 'Cannot demote the last administrator')]
+    #[ManagedAccountConflict('Cannot demote the last administrator')]
     public function updateUserLevel(
         int $id,
         Request $request,
+        ManagedAccountGuard $managedAccounts,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
         if (!$user || !$user->isAdmin()) {
@@ -311,6 +329,7 @@ class AdminController extends AbstractController
         if (!$targetUser) {
             return $this->json(['error' => 'User not found'], Response::HTTP_NOT_FOUND);
         }
+        $managedAccounts->assertConfirmed($user, $targetUser, $request, ManagedAccountAction::Level);
 
         $data = json_decode($request->getContent(), true);
         $newLevel = is_array($data) ? (string) ($data['level'] ?? '') : '';
@@ -328,7 +347,6 @@ class AdminController extends AbstractController
         if ('forbidden' === $result['outcome']) {
             return $this->json(['error' => 'Cannot change your own level'], Response::HTTP_FORBIDDEN);
         }
-
         $this->logger->info('Admin updated user level', [
             'admin_id' => $user->getId(),
             'target_user_id' => $id,
@@ -452,7 +470,9 @@ class AdminController extends AbstractController
     )]
     #[OA\Response(response: 403, description: 'Admin access required', content: new OA\JsonContent(properties: [new OA\Property(property: 'error', type: 'string')]))]
     #[OA\Response(response: 404, description: 'User not found', content: new OA\JsonContent(properties: [new OA\Property(property: 'error', type: 'string')]))]
-    public function verifyUser(int $id, Request $request, #[CurrentUser] ?User $user): JsonResponse
+    #[ConfirmManagedHeader]
+    #[ManagedAccountConflict]
+    public function verifyUser(int $id, Request $request, ManagedAccountGuard $managedAccounts, #[CurrentUser] ?User $user): JsonResponse
     {
         if (!$user || !$user->isAdmin()) {
             return $this->json(['error' => 'Admin access required'], Response::HTTP_FORBIDDEN);
@@ -461,6 +481,7 @@ class AdminController extends AbstractController
         if (!$target instanceof User) {
             return $this->json(['error' => 'User not found'], Response::HTTP_NOT_FOUND);
         }
+        $managedAccounts->assertConfirmed($user, $target, $request, ManagedAccountAction::MarkVerified);
         $this->peopleAccounts->markVerified($user, $target, (string) $request->getClientIp());
 
         return $this->json(['success' => true, 'user' => $this->peopleUserPayload($target)]);
@@ -475,10 +496,11 @@ class AdminController extends AbstractController
     )]
     #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Email sent', content: new OA\JsonContent(required: ['success'], properties: [new OA\Property(property: 'success', type: 'boolean', example: true)]))]
-    #[OA\Response(response: 409, description: 'Mail is not configured', content: new OA\JsonContent(properties: [new OA\Property(property: 'error', type: 'string')]))]
+    #[ManagedAccountConflict('Mail is not configured')]
     #[OA\Response(response: 403, description: 'Admin access required', content: new OA\JsonContent(properties: [new OA\Property(property: 'error', type: 'string')]))]
     #[OA\Response(response: 404, description: 'User not found', content: new OA\JsonContent(properties: [new OA\Property(property: 'error', type: 'string')]))]
-    public function resendUserVerification(int $id, Request $request, #[CurrentUser] ?User $user): JsonResponse
+    #[ConfirmManagedHeader]
+    public function resendUserVerification(int $id, Request $request, ManagedAccountGuard $managedAccounts, #[CurrentUser] ?User $user): JsonResponse
     {
         if (!$user || !$user->isAdmin()) {
             return $this->json(['error' => 'Admin access required'], Response::HTTP_FORBIDDEN);
@@ -487,6 +509,7 @@ class AdminController extends AbstractController
         if (!$target instanceof User) {
             return $this->json(['error' => 'User not found'], Response::HTTP_NOT_FOUND);
         }
+        $managedAccounts->assertConfirmed($user, $target, $request, ManagedAccountAction::ResendVerification);
         $result = $this->peopleAccounts->resendVerification($user, $target, (string) $request->getClientIp());
         if ('unconfigured' === $result) {
             return $this->json([
@@ -526,11 +549,15 @@ class AdminController extends AbstractController
         required: true,
         schema: new OA\Schema(type: 'integer')
     )]
+    #[ConfirmManagedHeader]
     #[OA\Response(response: 200, description: 'User deleted')]
     #[OA\Response(response: 403, description: 'Not authorized or cannot delete self')]
     #[OA\Response(response: 404, description: 'User not found')]
+    #[ManagedAccountConflict('With an API key, the account is still used elsewhere (account_in_use)')]
     public function deleteUser(
         int $id,
+        Request $request,
+        ManagedAccountGuard $managedAccounts,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
         if (!$user || !$user->isAdmin()) {
@@ -545,6 +572,7 @@ class AdminController extends AbstractController
         if (!$targetUser) {
             return $this->json(['error' => 'User not found'], Response::HTTP_NOT_FOUND);
         }
+        $managedAccounts->assertConfirmed($user, $targetUser, $request, ManagedAccountAction::Delete);
 
         $this->logger->info('Admin initiated user deletion', [
             'admin_id' => $user->getId(),

@@ -870,12 +870,12 @@ regenerated in the same PR.
 | `GET /push/config` | PJ24 | `{enabled, relayUrl, keyId, publicKey}` |
 | `POST /push/devices` · `DELETE /push/devices/{id}` | PJ24 | `{relayDeviceId, platform, appId, keyId}` |
 
-| `GET /projects/{uuid}/board` | PJ32 | `{statusText, statusAt, done, total, cards: {...}}`, one call for the overview |
+| `GET /projects/{uuid}/board` | PJ33 | `{statusText, statusAt, done, total}`: the written status and the count of tasks the caller sees, in two queries (G37). Built in PJ33 part 1. No `cards`: the Overview computes them from `GET …/items`, which the page loads anyway (owner, 2026-12-22) |
 | `GET` · `POST /projects/{uuid}/items` | PJ30 | filter `kind`, `state`, `from`, `to` · `{kind, title, …}` |
 | `PATCH` · `DELETE /projects/{uuid}/items/{itemUuid}` | PJ30 | |
 | `POST /projects/{uuid}/items/{itemUuid}/accept` · `…/ignore` | PJ43 | a proposal becomes `open` · `dropped` |
 | `POST /projects/{uuid}/undo` | PJ31 | `{messageId}`, `{runId}` or `{itemUuid}`; restores from `BPROJECTITEMLOG` |
-| `POST /projects/{uuid}/items/quick` | PJ32 | `{kind: "task" \| "date", text}`; the text goes through the extraction and lands `open`, source `manual` |
+| `POST /projects/{uuid}/items/quick` | PJ32 | `{kind: "task" \| "date", text, timezone?}` → `{items[], asTyped}`; the person's model reads the line (day, time, repetition, person), several things become several items, all `open`, source `manual`, or none. 422 with `code` `day_missing`, `not_read` or `project_full` |
 | `POST /projects/{uuid}/items/{itemUuid}/share` | PJ20 | a private item becomes `project` (§0 #99) |
 | `GET` · `PUT /projects/{uuid}/layout` | PJ32 | `{chatWidthPercent, hidden: "none" \| "board" \| "chat"}`, per person |
 | `POST /projects/{uuid}/mails` | PJ38 | `{itemUuid, purpose}` → a draft with variants |
@@ -1005,8 +1005,14 @@ owner.
   wrote (`BPROJECTITEMLOG.BMESSAGEID`), as long as none of it was changed
   since; otherwise it restores what was not changed and says so.
 - **Quick-add** (§0 #100). One line on top of Tasks and Dates; the text
-  goes through the same extraction (no answer, the line is the message)
-  and lands `open` with `BSOURCEKIND = manual`.
+  is read by the person's model with an instruction of its own (the chat
+  extraction and its corpus stay as they are) and lands `open` with
+  `BSOURCEKIND = manual`. Several things in one line become several items
+  (owner, 2026-12-22). Every title must be made of the line's own words
+  (`ProjectBoardEvidence`). A task that cannot be read (no model, no
+  budget, an unusable answer) is added as typed; a date without a day, or
+  one that cannot be read, writes nothing and the text stays in the line.
+  The project's zone counts, without one the zone of the browser.
 - **Dates.** A time without a zone is in the project's zone
   (`BPROJECTS.BTIMEZONE`). The line says the zone and the repetition back
   ("Mon 30 Nov, 10:00 (Berlin)", "every Monday").
@@ -1034,6 +1040,16 @@ owner.
   list, a contact's name where it helps. Stored in `BSTATUSTEXT`. The line
   "As of today, {time}. {done} of {total} steps done." is computed, not
   written by the model.
+- **As built, 2026-12-22 (PJ33 part 1; owner decisions of that day).**
+  The unit runs on `async_ai_high` and uses the chat model of the person
+  who made the last change. There is no morning refresh: part 2 writes
+  the status anew when a project is opened with a status of an earlier
+  day. The model is not told the day; a line says "overdue" or "already
+  over". Stored markers: `[[item:<uuid>|words]]`, `[[since:Y-m-d]]`,
+  `[[on:Y-m-d]]`, `[[on:Y-m-dTHH:MM:SSZ]]`. The text starts with
+  `[[lang:xx]]`, the language it is written in; the page puts the time
+  words into that language. The computed line reads "As
+  of today, {time}. {done} of {total} tasks are done."
 - **No time words from the model.** The model returns dates as
   `[[since:2026-11-22]]` and `[[on:2026-11-30T10:00]]`; the client renders
   "for four days" and "on Monday at 10" at the moment it shows the text, so

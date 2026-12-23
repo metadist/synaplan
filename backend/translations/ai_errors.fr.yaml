@@ -2,6 +2,7 @@ reason:
   schema_mismatch: 'Le modèle d’IA n’a pas pu terminer cette demande au format attendu. Réessaie avec un autre modèle.'
   context_length_exceeded: 'Cette demande est trop longue pour le modèle sélectionné. Raccourcis-la ou choisis un modèle avec une plus grande fenêtre de contexte.'
   request_too_large: 'Cette demande est trop volumineuse pour le modèle sélectionné. Raccourcis-la ou choisis un autre modèle.'
+  output_limit_reached: 'Le modèle a atteint sa limite de sortie avant de terminer la réponse. Réessaie avec un niveau de réflexion plus bas ou un autre modèle.'
   rate_limited: 'Le modèle sélectionné est occupé pour le moment. Attends un instant ou essaie un autre modèle.'
   quota_exceeded: 'Le service d’IA sélectionné n’a plus de crédit. Réessaie plus tard ou contacte le support.'
   auth_failed: 'Le service d’IA sélectionné n’est pas correctement configuré pour le moment. Réessaie plus tard ou contacte le support.'

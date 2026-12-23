@@ -7,6 +7,7 @@ namespace App\Service\Chat;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Service\Message\MessageVersionService;
+use App\Service\Usage\ContinuedAnswerUsage;
 
 /**
  * One chat as Markdown, JSON, or a plain-text PDF.
@@ -26,7 +27,7 @@ final class ChatTranscriptExporter
             $role = 'IN' === $message->getDirection() ? 'You' : 'Assistant';
             $when = $message->getDateTime();
             $model = trim((string) $message->getMeta('ai_chat_model'));
-            $cost = trim((string) $message->getMeta('ai_chat_cost'));
+            $cost = trim((string) ContinuedAnswerUsage::chatCost($message));
             $heading = '## '.$role;
             if ('' !== $when) {
                 $heading .= ' · '.$when;
@@ -62,7 +63,7 @@ final class ChatTranscriptExporter
                 'text' => $message->getText(),
                 'timestamp' => $message->getUnixTimestamp(),
                 'model' => $message->getMeta('ai_chat_model'),
-                'cost' => $message->getMeta('ai_chat_cost'),
+                'cost' => ContinuedAnswerUsage::chatCost($message),
                 'active' => $this->include($message),
                 'versionGroup' => $message->getMeta(MessageVersionService::VERSION_GROUP),
                 'editGroup' => $message->getMeta(MessageVersionService::EDIT_GROUP),
@@ -87,6 +88,9 @@ final class ChatTranscriptExporter
 
     private function include(Message $message): bool
     {
+        if ($message->isHidden()) {
+            return false;
+        }
         if ('0' === $message->getMeta(MessageVersionService::VERSION_SELECTED)) {
             return false;
         }

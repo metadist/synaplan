@@ -65,6 +65,7 @@ function view(over: Partial<ChatRunView> = {}): ChatRunView {
     startedAt: 1_800_000_000,
     finishedAt: null,
     continuable: false,
+    stopping: false,
     questions: null,
     ...over,
   }

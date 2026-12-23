@@ -185,6 +185,9 @@ failing every hour:
 
 Nothing else has to be switched on, and nothing has to be switched over later.
 
+Once a release is live on the listing, the same workflow restricts every older
+version; see [Restricting older versions](#restricting-older-versions).
+
 ### Why x86_64 only
 
 An AWS Marketplace AMI product is tied to the CPU architecture of the versions
@@ -250,12 +253,83 @@ something in the image, and the same image fails again; an hourly retry would
 only repeat a rejection somebody has already read. Build a new AMI, or dispatch
 the workflow once the reason is gone.
 
+**Reading a rejection.** The run that reports a failed change set prints its
+`ErrorDetailList`. For a finding in the image the code is `SCAN_ERROR` and the
+message is a link to a short JSON report that names the finding and the exact
+file:
+
+```bash
+aws marketplace-catalog describe-change-set --catalog AWSMarketplace \
+  --region us-east-1 --change-set-id <id> \
+  --query 'ChangeSet[].ErrorDetailList' --output json
+```
+
+A path under `/var/lib/docker/overlay2/<layer>/diff/` is a file inside one of
+the pre-pulled container images, and the rest of the path is its place in that
+image. AWS scans every layer, so deleting the file in a later build step does
+not clear the finding: it has to stay out of the build.
+
+That is how 6.2.0 to 6.4.0 were rejected. The backend image shipped
+`backend/tests/`, and the scan reported a mail fixture with an executable
+attached as malware. The root `.dockerignore` now keeps test code and test data
+out of the image, and `tests/image-ships-no-test-code.test.mjs` holds it there.
+
+The scan does not end at publication. AWS scans published versions again and
+writes to the seller account when a version has an open finding; the findings
+themselves are shown only in the Marketplace Management Portal, under **Server
+Products** → **Review products** → **Versions**. An image is as old as its
+build, so the answer to a finding in an old version is a current release on the
+listing and the old version restricted.
+
 `SmokeTested` is the tag [`aws-ami.yml`](../.github/workflows/aws-ami.yml) writes
 onto the x86_64 image once it booted and served. It is required, not preferred:
 the AMI build may be dispatched from any branch, so a deployment fix can be
 verified from its pull request, and that mark is what keeps such a trial build
 out of a public listing. Nothing in the build offers a version itself — one
 place submits, so a re-run cannot offer the same version twice.
+
+### Restricting older versions
+
+An AMI is as old as its build. A version that was clean when AWS scanned it
+collects operating system findings afterwards, and it can never be fixed, only
+replaced. AWS Marketplace counts those findings against the product: it asks
+for the older versions to be restricted, and restricts the whole product for
+new buyers when they stay public.
+
+So the workflow closes them itself. In each run, after the offer step, it reads
+the listing and restricts every version that was created before the release the
+catalog pins, with one `RestrictDeliveryOptions` change that names all their
+delivery options. Restricting hides a version from new buyers. Whoever already
+subscribed keeps using it, and AWS expects support for it for another 90 days.
+
+The decision is `versionsToRestrict` in
+[`scripts/marketplace-change-set.mjs`](../scripts/marketplace-change-set.mjs),
+under test:
+
+- **Nothing is restricted while the pinned release is not public on the
+  listing.** A release AWS is still ingesting, or one it rejected, leaves every
+  older version as it is.
+- **The pinned release and anything created after it stay public**, so the
+  newest version is never restricted. Age is the listing's `CreationDate`, not
+  the number in the title.
+- **Only delivery options that are `Public` are named.** AWS rejects the whole
+  change set for one that is not, and a version somebody limited by hand stays
+  as they left it.
+- **One version stays public**: `PUBLIC_VERSIONS_KEPT` in the script, with its
+  reason. Raise it there to keep more recent versions open to new buyers.
+
+It runs only when no change set is in flight and the run did not just submit a
+version, because AWS works on one change set per product at a time. A release
+therefore goes live in one run and the older versions are restricted in a later
+one, and no new version can be offered while the restriction is being applied.
+
+The run summary lists every version it restricted, and the Discord message
+gives their number and range. A restriction AWS rejects is reported like a
+rejected version. Unlike a rejected version it is tried again the next hour,
+because the versions are still public and nothing about them is settled.
+
+A version that is made public again by hand is restricted again by the next
+run, unless `PUBLIC_VERSIONS_KEPT` covers it.
 
 ### The listing's instance types
 

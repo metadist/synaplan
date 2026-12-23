@@ -55,6 +55,7 @@ final class ChatRun
         private readonly string $ownerKey,
         private readonly ?int $chatId,
         private readonly string $trackId,
+        private readonly ?int $continuesMessageId = null,
     ) {
         $now = time();
         $this->created = $now;
@@ -165,6 +166,15 @@ final class ChatRun
     }
 
     /**
+     * The cut-off answer this run writes the rest of, or null when the run
+     * writes an answer of its own. A page that attaches paints into that answer.
+     */
+    public function getContinuesMessageId(): ?int
+    {
+        return $this->continuesMessageId;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function toArray(): array
@@ -178,6 +188,7 @@ final class ChatRun
             'lastSeq' => $this->lastSeq,
             'messageId' => $this->messageId,
             'truncated' => $this->truncated,
+            'continuesMessageId' => $this->continuesMessageId,
             'created' => $this->created,
             'updated' => $this->updated,
         ];
@@ -189,12 +200,14 @@ final class ChatRun
     public static function fromArray(array $data): self
     {
         $chatId = $data['chatId'] ?? null;
+        $continues = $data['continuesMessageId'] ?? null;
 
         $run = new self(
             (string) ($data['runId'] ?? ''),
             (string) ($data['ownerKey'] ?? ''),
             is_numeric($chatId) ? (int) $chatId : null,
             (string) ($data['trackId'] ?? ''),
+            is_numeric($continues) ? (int) $continues : null,
         );
 
         $run->status = (string) ($data['status'] ?? self::STATUS_RUNNING);

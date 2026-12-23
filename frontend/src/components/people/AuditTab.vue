@@ -101,6 +101,7 @@ import { useI18n } from 'vue-i18n'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { iamApi, type IamAuditEntry } from '@/services/api/iamApi'
 import { gatewayAuditDetail } from '@/utils/auditGatewayChanges'
+import { managedAccountAuditSentence } from '@/utils/auditManagedAccount'
 import { toolCallSentence, type ToolCallSentence } from '@/utils/auditToolCall'
 import { isApprovalsEnabled } from '@/composables/useApprovalsFeature'
 import { useNotification } from '@/composables/useNotification'
@@ -136,6 +137,7 @@ const ACTION_KEYS: Record<string, string> = {
   'platform_instance.revoked': 'people.audit.action.platform_instance_revoked',
   'admin.user_level_change': 'people.audit.action.admin_user_level_change',
   'admin.level_grant_removed': 'people.audit.action.admin_level_grant_removed',
+  'admin.managed_account_change': 'people.audit.action.admin_managed_account_change',
   'messages_gateway.flags': 'people.audit.action.messages_gateway_flags',
   'messages_gateway.upstream': 'people.audit.action.messages_gateway_upstream',
   'messages_gateway.aliases': 'people.audit.action.messages_gateway_aliases',
@@ -143,6 +145,12 @@ const ACTION_KEYS: Record<string, string> = {
   'egress.allow_removed': 'people.audit.action.egress_allow_removed',
   'tool.executed': 'people.audit.action.tool_executed',
   'hub.tool_called': 'people.audit.action.hub_tool_called',
+  'partner.create': 'people.audit.action.partner_create',
+  'partner.update': 'people.audit.action.partner_update',
+  'partner.delete': 'people.audit.action.partner_delete',
+  'partner.link': 'people.audit.action.partner_link',
+  'partner.move': 'people.audit.action.partner_move',
+  'partner.unlink': 'people.audit.action.partner_unlink',
 }
 
 const selectedAction = ref<string | undefined>(undefined)
@@ -173,6 +181,8 @@ function formatWhen(created: number): string {
 
 function rowSentence(entry: IamAuditEntry): string {
   const who = entry.actorName?.trim() || t('people.audit.someone')
+  const managed = managedAccountAuditSentence(entry.action, entry.subject, who, translate)
+  if (managed) return managed
   const resource = entry.resourceName?.trim() || t('people.audit.anItem')
   const subject = subjectLabel(entry)
   let sentence: string
@@ -198,10 +208,12 @@ function rowSentence(entry: IamAuditEntry): string {
       resource,
     })
   }
-  const detail = gatewayAuditDetail(entry.action, entry.subject, (key, values) =>
-    values ? t(key, values) : t(key)
-  )
+  const detail = gatewayAuditDetail(entry.action, entry.subject, translate)
   return detail ? `${sentence} ${detail}` : sentence
+}
+
+function translate(key: string, values?: Record<string, string>): string {
+  return values ? t(key, values) : t(key)
 }
 
 function subjectLabel(entry: IamAuditEntry): string {

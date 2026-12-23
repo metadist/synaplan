@@ -163,6 +163,7 @@ parameters:
     env(RECAPTCHA_SECRET_KEY): ''
     env(TURNSTILE_SECRET_KEY): ''
     env(TURNSTILE_SITE_KEY): ''
+    env(TURNSTILE_HOSTNAMES): ''
     # Account-creation limits (SignupGuard, SubscriptionController, SignupAnomalyAlert).
     # New accounts per client IP per hour, installation-wide per 10 minutes,
     # checkouts per client IP per hour, paid grants to fresh accounts per hour
@@ -181,6 +182,18 @@ parameters:
     # "Forgot password" mails: per client IP and per address, per hour.
     env(PASSWORD_RESET_IP_LIMIT): '10'
     env(PASSWORD_RESET_ADDRESS_LIMIT): '3'
+    # Wrong passwords on the sign-in form: per connection and per account
+    # address, per 15 minutes.
+    env(LOGIN_IP_LIMIT): '20'
+    env(LOGIN_ADDRESS_LIMIT): '10'
+    # The public chats. Guest trial messages per connection in 24 hours and
+    # for the whole installation per hour; visitor messages to embedded
+    # widgets per connection per minute; "send the verification email again"
+    # per connection per hour. 0 switches one off.
+    env(GUEST_IP_MESSAGE_LIMIT): '5'
+    env(GUEST_MESSAGE_GLOBAL_LIMIT): '1000'
+    env(WIDGET_MESSAGE_IP_LIMIT): '120'
+    env(VERIFICATION_RESEND_IP_LIMIT): '20'
     # Invitation codes without a password: per client IP and per address, per hour.
     env(CODE_SIGNUP_IP_LIMIT): '10'
     env(CODE_SIGNUP_ADDRESS_LIMIT): '5'
@@ -407,6 +420,7 @@ services:
             - '../src/Service/Research/Run/Source/FixtureResearchPageSource.php'
             # Answers for host names that exist only in tests.
             - '../src/Service/Security/FixtureHostResolver.php'
+            - '../src/Service/Security/FixtureAddressHttpClient.php'
             # The payment provider of the test environment for a budget reload.
             - '../src/Service/Billing/Reload/FakeReloadChargeGateway.php'
 
@@ -998,11 +1012,17 @@ services:
         arguments:
             $frontendUrl: '%env(FRONTEND_URL)%'
 
-    # Outbound MCP traffic checks the resolved address on every connection,
-    # so a host name that later resolves into a private range is refused.
-    mcp.http_client:
+    # Outbound MCP traffic resolves a host name once: the address SsrfGuard
+    # accepted is the address the request connects to. Behind it the client
+    # still checks the address of every connection, redirects included.
+    mcp.no_private_network_client:
         class: Symfony\Component\HttpClient\NoPrivateNetworkHttpClient
         arguments: ['@http_client']
+
+    mcp.http_client:
+        class: App\Service\Security\PinnedPublicHttpClient
+        arguments:
+            $inner: '@mcp.no_private_network_client'
 
     mcp.oauth_client:
         class: App\Service\OAuth\OAuthClient
@@ -1138,12 +1158,32 @@ services:
             $issuer: '%env(APP_URL)%'
 
     # OIDC Token Service for Keycloak integration
-    App\Service\Auth\OidcTokenService:
+    # The OIDC providers this install signs people in with. The main provider
+    # comes from the OIDC_* variables, unchanged; sign-in partners come from
+    # the services tagged app.oidc_partner_source, in priority order.
+    App\Service\Auth\Provider\OidcProviders:
         arguments:
-            $oidcClientId: '%env(OIDC_CLIENT_ID)%'
-            $oidcClientSecret: '%env(OIDC_CLIENT_SECRET)%'
-            $oidcDiscoveryUrl: '%env(OIDC_DISCOVERY_URL)%'
-            $oidcBearerAudience: '%env(OIDC_BEARER_AUDIENCE)%'
+            $mainDiscoveryUrl: '%env(string:default::OIDC_DISCOVERY_URL)%'
+            $mainClientId: '%env(string:default::OIDC_CLIENT_ID)%'
+            $mainClientSecret: '%env(string:default::OIDC_CLIENT_SECRET)%'
+            $mainBearerAudience: '%env(string:default::OIDC_BEARER_AUDIENCE)%'
+            $mainScopes: '%env(string:OIDC_SCOPES)%'
+            $partnerSources: !tagged_iterator app.oidc_partner_source
+
+    # Sign-in partners from the environment (docs/CONFIGURATION.md). Each
+    # partner's secret is read from OIDC_PARTNER_<SLUG>_CLIENT_SECRET.
+    App\Service\Auth\Provider\OidcPartnerEnvironment:
+        arguments:
+            $issuers: '%env(string:default::OIDC_PARTNER_ISSUERS)%'
+            $appEnv: '%kernel.environment%'
+
+    # Partners from the PARTNERS variable (a JSON list): who sells this
+    # install, under which distributor, and who manages a partner.
+    App\Service\Iam\Partner\PartnerEnvironment:
+        arguments:
+            $partners: '%env(string:default::PARTNERS)%'
+
+    App\Service\Auth\OidcTokenService:
         calls:
             - [setClouds, ['@App\Service\PlatformLink\PlatformBearerAttribution']]
 
@@ -1156,22 +1196,23 @@ services:
         arguments:
             $oidcAdminRoles: '%env(string:OIDC_ADMIN_ROLES)%'
             $oidcRoleClaims: '%env(string:OIDC_ROLE_CLAIMS)%'
-            $oidcClientId: '%env(OIDC_CLIENT_ID)%'
-            $oidcDiscoveryUrl: '%env(string:default::OIDC_DISCOVERY_URL)%'
-
-    App\Service\Iam\DirectoryGroupSync:
-        arguments:
-            $oidcClientId: '%env(OIDC_CLIENT_ID)%'
-            $oidcDiscoveryUrl: '%env(string:default::OIDC_DISCOVERY_URL)%'
 
     # Keycloak OIDC OAuth Controller
     App\Controller\KeycloakAuthController:
         arguments:
-            $oidcClientId: '%env(OIDC_CLIENT_ID)%'
-            $oidcClientSecret: '%env(OIDC_CLIENT_SECRET)%'
-            $oidcDiscoveryUrl: '%env(OIDC_DISCOVERY_URL)%'
-            $oidcScopes: '%env(string:OIDC_SCOPES)%'
+            $frontendUrl: '%env(FRONTEND_URL)%'
+
+    # The OIDC sign-in flow, shared by the main provider and the partners.
+    App\Service\Auth\OidcAuthorizeRedirect:
+        arguments:
             $appUrl: '%env(APP_URL)%'
+
+    App\Service\Auth\OidcSignIn:
+        arguments:
+            $appUrl: '%env(APP_URL)%'
+
+    App\Service\Auth\OidcBrowserSession:
+        arguments:
             $frontendUrl: '%env(FRONTEND_URL)%'
 
     # Billing Service (checks if Stripe is configured)
@@ -1294,6 +1335,14 @@ services:
         arguments:
             $secretKey: '%env(TURNSTILE_SECRET_KEY)%'
 
+    # The host names a Turnstile token may come from: the app's own two
+    # addresses, plus TURNSTILE_HOSTNAMES (comma separated) for more.
+    App\Service\Auth\TurnstileHostnames:
+        arguments:
+            $frontendUrl: '%env(FRONTEND_URL)%'
+            $appUrl: '%env(APP_URL)%'
+            $extraHostnames: '%env(TURNSTILE_HOSTNAMES)%'
+
     App\Service\Auth\AuthRuntimeConfig:
         arguments:
             $turnstileSiteKey: '%env(TURNSTILE_SITE_KEY)%'
@@ -1308,8 +1357,6 @@ services:
         arguments:
             $googleClientId: '%env(string:default::GOOGLE_CLIENT_ID)%'
             $githubClientId: '%env(string:default::GITHUB_CLIENT_ID)%'
-            $oidcClientId: '%env(string:default::OIDC_CLIENT_ID)%'
-            $oidcDiscoveryUrl: '%env(string:default::OIDC_DISCOVERY_URL)%'
             $oidcAutoRedirect: '%env(string:default::OIDC_AUTO_REDIRECT)%'
             $appleClientId: '%env(string:default::APPLE_CLIENT_ID)%'
             $oidcProviderLabel: '%env(string:OIDC_PROVIDER_LABEL)%'
@@ -1369,6 +1416,27 @@ services:
     App\Service\Chat\GuestSessionService:
         arguments:
             $maxSessionsPerIp: '%env(int:GUEST_MAX_SESSIONS_PER_IP)%'
+            $maxMessagesPerIp: '%env(int:GUEST_IP_MESSAGE_LIMIT)%'
+
+    # The windows of the public chats (config/packages/rate_limiter.yaml),
+    # each with the setting that sizes it. 0 switches a window off.
+    app.limit_window.guest_messages:
+        class: App\Service\Http\LimitWindow
+        arguments:
+            $limiter: '@limiter.guest_message_global'
+            $limit: '%env(int:GUEST_MESSAGE_GLOBAL_LIMIT)%'
+
+    app.limit_window.widget_messages:
+        class: App\Service\Http\LimitWindow
+        arguments:
+            $limiter: '@limiter.widget_message_ip'
+            $limit: '%env(int:WIDGET_MESSAGE_IP_LIMIT)%'
+
+    app.limit_window.verification_resend:
+        class: App\Service\Http\LimitWindow
+        arguments:
+            $limiter: '@limiter.verification_resend_ip'
+            $limit: '%env(int:VERIFICATION_RESEND_IP_LIMIT)%'
 
     # File Processing Services
     App\Service\File\TikaClient:
@@ -1925,6 +1993,16 @@ when@test:
         App\Service\Security\FixtureHostResolver: ~
         App\Service\Security\HostResolver:
             alias: App\Service\Security\FixtureHostResolver
+
+        # The resolver above invents a public address for such a name. A
+        # request pinned to it would open a connection to the live web and
+        # wait for the timeout, so it fails at once instead. Innermost, so
+        # the egress filter still decides first.
+        App\Service\Security\FixtureAddressHttpClient:
+            decorates: http_client
+            decoration_priority: 64
+            arguments:
+                $inner: '@.inner'
 
         # No test and no end-to-end run charges a card: a budget reload
         # talks to a fake that answers from memory.

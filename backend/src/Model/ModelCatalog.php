@@ -637,7 +637,7 @@ class ModelCatalog
         // projects from 2.5 Flash-Lite (closed to new keys) to it as well, so
         // the cheap tier stays cheap. 3 Flash Preview goes to the 3.6 Flash
         // Google names. 3.1 Pro Preview has no named successor; Gemini 4
-        // Carbon is the reasoning model at the same input price.
+        // Carbon is the reasoning model of the current generation.
         226 => [
             'providerId' => 'gemini-2.5-flash-lite',
             'retiredOn' => '2026-11-27',
@@ -666,13 +666,13 @@ class ModelCatalog
             'providerId' => 'gemini-3.1-pro-preview',
             'retiredOn' => '2026-11-27',
             'successor' => 'google:gemini-4-carbon:chat',
-            'reason' => 'Superseded by the Gemini 4 generation; Google names no successor. Migrate to Gemini 4 Carbon, the reasoning model at the same input price.',
+            'reason' => 'Superseded by the Gemini 4 generation; Google names no successor. Migrate to Gemini 4 Carbon, its reasoning model.',
         ],
         186 => [
             'providerId' => 'gemini-3.1-pro-preview',
             'retiredOn' => '2026-11-27',
             'successor' => 'google:gemini-4-carbon:pic2text',
-            'reason' => 'Superseded by the Gemini 4 generation; Google names no successor. Migrate to Gemini 4 Carbon, the reasoning model at the same input price.',
+            'reason' => 'Superseded by the Gemini 4 generation; Google names no successor. Migrate to Gemini 4 Carbon, its reasoning model.',
         ],
         191 => [
             'providerId' => 'gemini-3.1-flash-lite',
@@ -3226,6 +3226,112 @@ class ModelCatalog
             ],
         ],
         [
+            // Snapshot 2026-12-22 (https://platform.claude.com/docs/en/models/opus-5-6/overview).
+            // Claude Opus 5.6 — released 2026-12-21, same $4/$20 rate as Opus
+            // 5.5. Cache reads are 0.05x base input ($0.20/1M), NOT the
+            // Anthropic-wide 0.1x — overridden below. Adaptive thinking cannot
+            // be turned off, effort is low..max and defaults to medium. Rejects
+            // sampling parameters and forced tool_choice, and needs 30-day data
+            // retention (400 under zero retention).
+            'id' => 479,
+            'service' => 'Anthropic',
+            'name' => 'Claude Opus 5.6',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'claude-opus-5-6',
+            'priceIn' => 4,
+            'inUnit' => 'per1M',
+            'priceOut' => 20,
+            'outUnit' => 'per1M',
+            'quality' => 10,
+            'rating' => 1,
+            'json' => [
+                'description' => 'Claude Opus 5.6 - Anthropic\'s model for long-running agentic coding and knowledge work. Adaptive thinking (always on). 1M context, 128K max output. Anthropic keeps prompts for 30 days. A workspace that stores nothing cannot use this model.',
+                'max_tokens' => 128000,
+                'params' => ['model' => 'claude-opus-5-6'],
+                'features' => ['vision', 'reasoning', 'tool_use'],
+                'meta' => ['family' => 'anthropic', 'jurisdiction' => 'US', 'context_window' => '1000000', 'max_output' => '128000', 'knowledge_cutoff' => '2026-10-31', 'reasoning_effort_default' => 'medium'],
+                'cache_read_price_per_1M' => 0.20,
+            ],
+        ],
+        [
+            'id' => 480,
+            'service' => 'Anthropic',
+            'name' => 'Claude Opus 5.6 (Vision)',
+            'tag' => 'pic2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'claude-opus-5-6',
+            'priceIn' => 4,
+            'inUnit' => 'per1M',
+            'priceOut' => 20,
+            'outUnit' => 'per1M',
+            'quality' => 10,
+            'rating' => 1,
+            'json' => [
+                'description' => 'Claude Opus 5.6 for image analysis and vision tasks. Anthropic keeps prompts for 30 days. A workspace that stores nothing cannot use this model.',
+                'prompt' => 'Describe the image in detail. Extract any text you see.',
+                'params' => ['model' => 'claude-opus-5-6'],
+                'features' => ['vision'],
+                'meta' => ['supports_images' => true],
+                'cache_read_price_per_1M' => 0.20,
+            ],
+        ],
+        [
+            // Snapshot 2026-12-22 (https://platform.claude.com/docs/en/models/sonnet-5-6/overview).
+            // Claude Sonnet 5.6 — released 2026-12-21, same $2/$10 rate as
+            // Sonnet 5.5. Cache reads are 0.05x base input ($0.10/1M), NOT the
+            // Anthropic-wide 0.1x — overridden below. Adaptive thinking cannot
+            // be turned off: unlike Sonnet 5.5, `between_tools` is a 400.
+            // Effort is low..max and defaults to medium. Rejects sampling
+            // parameters and forced tool_choice.
+            'id' => 481,
+            'service' => 'Anthropic',
+            'name' => 'Claude Sonnet 5.6',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'claude-sonnet-5-6',
+            'priceIn' => 2,
+            'inUnit' => 'per1M',
+            'priceOut' => 10,
+            'outUnit' => 'per1M',
+            'quality' => 10,
+            'rating' => 1,
+            'json' => [
+                'description' => 'Claude Sonnet 5.6 - fast Sonnet for well-scoped coding, data analysis, and content. Adaptive thinking (always on). 1M context, 128K max output.',
+                'max_tokens' => 128000,
+                'params' => ['model' => 'claude-sonnet-5-6'],
+                'features' => ['vision', 'reasoning', 'tool_use'],
+                'meta' => ['family' => 'anthropic', 'jurisdiction' => 'US', 'context_window' => '1000000', 'max_output' => '128000', 'knowledge_cutoff' => '2026-10-31', 'reasoning_effort_default' => 'medium'],
+                'cache_read_price_per_1M' => 0.10,
+            ],
+        ],
+        [
+            'id' => 482,
+            'service' => 'Anthropic',
+            'name' => 'Claude Sonnet 5.6 (Vision)',
+            'tag' => 'pic2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'claude-sonnet-5-6',
+            'priceIn' => 2,
+            'inUnit' => 'per1M',
+            'priceOut' => 10,
+            'outUnit' => 'per1M',
+            'quality' => 10,
+            'rating' => 1,
+            'json' => [
+                'description' => 'Claude Sonnet 5.6 for image analysis and vision tasks.',
+                'prompt' => 'Describe the image in detail. Extract any text you see.',
+                'params' => ['model' => 'claude-sonnet-5-6'],
+                'features' => ['vision'],
+                'meta' => ['supports_images' => true],
+                'cache_read_price_per_1M' => 0.10,
+            ],
+        ],
+        [
             // Snapshot 2026-05-27 (https://platform.claude.com/docs/en/about-claude/models/overview).
             'id' => 235,
             'service' => 'Anthropic',
@@ -4143,12 +4249,12 @@ class ModelCatalog
         ],
         // ----------------------------------------------------------------
         // Gemini 4 Carbon. Model card 2026-11-10, id gemini-4-carbon.
-        // Same introductory price as Argon (ai.google.dev/gemini-api/docs/pricing):
-        // through 2026-11-30 $2 input / $10 output per 1M, cached input $0.10.
-        // From 2026-12-01: $4 / $20, cache $0.20. One rate for the whole 1M
-        // window. The row authors the intro price; ScheduledPriceSteps
-        // switches it on the date. Paid tier only. The public id is the only
-        // one offered — permissive cyber variants are not catalogued.
+        // Standard price since 2026-12-01, read 2026-12-22
+        // (https://ai.google.dev/gemini-api/docs/pricing): $4 input / $20
+        // output per 1M, cached input $0.20, one rate for the whole 1M window.
+        // The intro price through 2026-11-30 was half of it. Paid tier only.
+        // The public id is the only one offered — permissive cyber variants
+        // are not catalogued.
         // ----------------------------------------------------------------
         [
             'id' => 433,
@@ -4158,18 +4264,18 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'gemini-4-carbon',
-            'priceIn' => 2.0,
+            'priceIn' => 4.0,
             'inUnit' => 'per1M',
-            'priceOut' => 10.0,
+            'priceOut' => 20.0,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
             'json' => [
-                'description' => 'Google Gemini 4 Carbon - flagship reasoning model for complex multi-step coding, scientific analysis, and long agent workflows. 1M token context, thinking levels low, medium (default), and high. Intro pricing $2 input / $10 output per 1M tokens through 2026-11-30, then $4 / $20. Cached input is 95% off ($0.10, then $0.20). Requires a paid Google AI API tier (no free tier); deeper reasoning uses more output tokens than Argon.',
+                'description' => 'Google Gemini 4 Carbon - flagship reasoning model for complex multi-step coding, scientific analysis, and long agent workflows. 1M token context, thinking levels low, medium (default), and high. $4 input / $20 output per 1M tokens; cached input is 95% off ($0.20). Requires a paid Google AI API tier (no free tier); deeper reasoning uses more output tokens than Argon.',
                 'max_tokens' => 65536,
                 'params' => ['model' => 'gemini-4-carbon'],
                 'features' => ['reasoning', 'vision', 'audio', 'tool_use'],
-                'cache_read_price_per_1M' => 0.10,
+                'cache_read_price_per_1M' => 0.20,
                 'meta' => ['family' => 'google', 'jurisdiction' => 'US', 'context_window' => '1048576', 'max_output' => '65536', 'reasoning_effort_default' => 'medium'],
             ],
         ],
@@ -4181,18 +4287,18 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'gemini-4-carbon',
-            'priceIn' => 2.0,
+            'priceIn' => 4.0,
             'inUnit' => 'per1M',
-            'priceOut' => 10.0,
+            'priceOut' => 20.0,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
             'json' => [
-                'description' => 'Google Gemini 4 Carbon for image, video, audio, PDF, and Office document understanding. Intro pricing $2 input / $10 output per 1M tokens through 2026-11-30, then $4 / $20 (cached input $0.10, then $0.20). Requires a paid Google AI API tier (no free tier).',
+                'description' => 'Google Gemini 4 Carbon for image, video, audio, PDF, and Office document understanding. $4 input / $20 output per 1M tokens (cached input $0.20). Requires a paid Google AI API tier (no free tier).',
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 'params' => ['model' => 'gemini-4-carbon'],
                 'features' => ['vision'],
-                'cache_read_price_per_1M' => 0.10,
+                'cache_read_price_per_1M' => 0.20,
                 'meta' => ['supports_images' => true, 'supports_video' => true],
             ],
         ],
@@ -4658,6 +4764,10 @@ class ModelCatalog
                 'max_tokens' => 16384,
                 'params' => ['model' => 'moonshotai/Kimi-K2.6:deepinfra'],
                 'features' => ['vision', 'reasoning', 'tool_use'],
+                // DeepInfra, read 2026-12-22 at
+                // https://api.deepinfra.com/models/moonshotai/Kimi-K2.6:
+                // cached input is 0.2x the input rate.
+                'cache_read_price_per_1M' => 0.15,
                 'meta' => ['context_window' => '262144', 'max_output' => '16384', 'routed_via' => 'huggingface'],
             ],
         ],
@@ -4680,6 +4790,7 @@ class ModelCatalog
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 'params' => ['model' => 'moonshotai/Kimi-K2.6:deepinfra'],
                 'features' => ['vision'],
+                'cache_read_price_per_1M' => 0.15,
                 'meta' => ['supports_images' => true, 'routed_via' => 'huggingface'],
             ],
         ],
@@ -4751,11 +4862,14 @@ class ModelCatalog
                 // Pinned to DeepInfra via HF router (:deepinfra suffix) for a
                 // deterministic billed price (see PRICING_MAINTENANCE.md).
                 // DeepInfra 2026-08-20: $2.85/$14.25 per 1M, cache-read $0.285;
-                // serves the native MXFP4 weights.
+                // serves the native MXFP4 weights. Read again 2026-12-22 at
+                // https://api.deepinfra.com/models/moonshotai/Kimi-K3: cached
+                // input is 0.1x the input rate.
                 'description' => 'Kimi K3 via HuggingFace - 2.8T parameter MoE (104B active) flagship with native vision, always-on thinking, and a 1M-token context window. Pinned to DeepInfra.',
                 'max_tokens' => 32768,
                 'params' => ['model' => 'moonshotai/Kimi-K3:deepinfra'],
                 'features' => ['vision', 'reasoning', 'tool_use'],
+                'cache_read_price_per_1M' => 0.285,
                 'meta' => ['context_window' => '1048576', 'max_output' => '32768', 'routed_via' => 'huggingface', 'forced_thinking' => true],
             ],
         ],
@@ -4778,6 +4892,7 @@ class ModelCatalog
                 'prompt' => 'Describe the image in detail. Extract any text you see.',
                 'params' => ['model' => 'moonshotai/Kimi-K3:deepinfra'],
                 'features' => ['vision'],
+                'cache_read_price_per_1M' => 0.285,
                 'meta' => ['supports_images' => true, 'routed_via' => 'huggingface', 'forced_thinking' => true],
             ],
         ],
@@ -5346,6 +5461,10 @@ class ModelCatalog
             // The October launch discount is no longer what either page publishes.
             // Context is the live /v1/models max_context_length. The model card
             // says "1M"; the API enforces 524288.
+            // Reasoning takes low|medium|high (MistralReasoning). Without a level
+            // Mistral runs `high`, its recommended default, so the chat starts
+            // there too instead of on the cheapest level:
+            // https://docs.mistral.ai/inference/conversations/reasoning
             'id' => 387,
             'service' => 'Mistral',
             'name' => 'Mistral Large 4',
@@ -5364,7 +5483,7 @@ class ModelCatalog
                 'max_tokens' => 131072,
                 'params' => ['model' => 'mistral-large-4'],
                 'cache_read_price_per_1M' => 0.07,
-                'meta' => ['family' => 'mistral', 'jurisdiction' => 'EU', 'context_window' => '524288', 'max_output' => '131072'],
+                'meta' => ['family' => 'mistral', 'jurisdiction' => 'EU', 'context_window' => '524288', 'max_output' => '131072', 'reasoning_effort_default' => 'high'],
                 'features' => ['vision', 'reasoning', 'tool_use'],
             ],
         ],
@@ -5464,6 +5583,116 @@ class ModelCatalog
                 // Cached input, Standard tier —
                 // https://docs.mistral.ai/inference/pricing (2026-09-24).
                 'cache_read_price_per_1M' => 0.15,
+            ],
+        ],
+        // Mistral 5 Flash and Nano, Public Preview since 2026-12-17. Pinned ids;
+        // `mistral-5-0-flash` and `mistral-5-0-nano` are aliases of the same
+        // models. Standard tier, read 2026-12-18:
+        // https://docs.mistral.ai/inference/pricing
+        // https://docs.mistral.ai/models/mistral-5-flash
+        // https://docs.mistral.ai/models/mistral-5-nano
+        // Context and capabilities are the live /v1/models entry
+        // (max_context_length 1048576, vision, function calling, reasoning).
+        // Both always think: `reasoning_effort` takes low|high|max only
+        // (MistralReasoning), `none` and `medium` return HTTP 400.
+        [
+            'id' => 475,
+            'service' => 'Mistral',
+            'name' => 'Mistral 5 Flash',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'mistral-5-flash',
+            'priceIn' => 0.21,
+            'inUnit' => 'per1M',
+            'priceOut' => 0.60,
+            'outUnit' => 'per1M',
+            'quality' => 9,
+            'rating' => 3,
+            'json' => [
+                'description' => 'Mistral 5 Flash (Public Preview) - open-weight 422B MoE (24B active) for agentic and coding work. Reasoning, tools and images. 1M context. OpenAI-compatible chat endpoint.',
+                'max_tokens' => 262144,
+                'params' => ['model' => 'mistral-5-flash'],
+                'cache_read_price_per_1M' => 0.025,
+                'meta' => ['family' => 'mistral', 'jurisdiction' => 'EU', 'context_window' => '1048576', 'max_output' => '262144'],
+                'features' => ['vision', 'reasoning', 'tool_use'],
+            ],
+        ],
+        [
+            'id' => 476,
+            'service' => 'Mistral',
+            'name' => 'Mistral 5 Flash (Vision)',
+            'tag' => 'pic2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'mistral-5-flash',
+            'priceIn' => 0.21,
+            'inUnit' => 'per1M',
+            'priceOut' => 0.60,
+            'outUnit' => 'per1M',
+            'quality' => 9,
+            'rating' => 2,
+            'json' => [
+                'description' => 'Mistral 5 Flash vision - describe images and extract text via the chat endpoint. Same model as the chat row.',
+                'prompt' => 'Describe the image in detail. Extract any text you see.',
+                // The model always thinks, also at the lowest level the
+                // vision call sends. MistralProvider gives an image call
+                // without its own limit the same 8192-token budget.
+                'max_tokens' => 8192,
+                'params' => ['model' => 'mistral-5-flash'],
+                'cache_read_price_per_1M' => 0.025,
+                'features' => ['vision', 'ocr', 'multilingual'],
+                'meta' => ['supports_images' => true],
+            ],
+        ],
+        [
+            'id' => 477,
+            'service' => 'Mistral',
+            'name' => 'Mistral 5 Nano',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'mistral-5-nano',
+            'priceIn' => 0.105,
+            'inUnit' => 'per1M',
+            'priceOut' => 0.30,
+            'outUnit' => 'per1M',
+            'quality' => 8,
+            'rating' => 3,
+            'json' => [
+                'description' => 'Mistral 5 Nano (Public Preview) - open-weight 95B MoE (6.7B active) for fast, low-cost work. Reasoning, tools and images. 1M context. OpenAI-compatible chat endpoint.',
+                'max_tokens' => 262144,
+                'params' => ['model' => 'mistral-5-nano'],
+                'cache_read_price_per_1M' => 0.0125,
+                'meta' => ['family' => 'mistral', 'jurisdiction' => 'EU', 'context_window' => '1048576', 'max_output' => '262144'],
+                'features' => ['vision', 'reasoning', 'tool_use'],
+            ],
+        ],
+        [
+            'id' => 478,
+            'service' => 'Mistral',
+            'name' => 'Mistral 5 Nano (Vision)',
+            'tag' => 'pic2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'mistral-5-nano',
+            'priceIn' => 0.105,
+            'inUnit' => 'per1M',
+            'priceOut' => 0.30,
+            'outUnit' => 'per1M',
+            'quality' => 8,
+            'rating' => 2,
+            'json' => [
+                'description' => 'Mistral 5 Nano vision - describe images and extract text via the chat endpoint. Same model as the chat row.',
+                'prompt' => 'Describe the image in detail. Extract any text you see.',
+                // The model always thinks, also at the lowest level the
+                // vision call sends. MistralProvider gives an image call
+                // without its own limit the same 8192-token budget.
+                'max_tokens' => 8192,
+                'params' => ['model' => 'mistral-5-nano'],
+                'cache_read_price_per_1M' => 0.0125,
+                'features' => ['vision', 'ocr', 'multilingual'],
+                'meta' => ['supports_images' => true],
             ],
         ],
         // ==================== TRUSTEDTOKENS (TNG, Germany) ====================
@@ -6082,8 +6311,7 @@ class ModelCatalog
                 'max_tokens' => 32768,
                 'params' => ['model' => 'grok-4.6'],
                 'features' => ['vision', 'reasoning', 'tool_use', 'code', 'multilingual'],
-                // Official docs price: $0.50/1M — unlike grok-4.5, this matches
-                // what LiteLLM reports, so no sync-drift caveat applies here.
+                // Official docs price: $0.50/1M, and LiteLLM reports the same.
                 'cache_read_price_per_1M' => 0.50,
                 // No reasoning_effort_default: xAI accepts that parameter for
                 // grok-4.3 only, so XaiProvider never sends it for this model.

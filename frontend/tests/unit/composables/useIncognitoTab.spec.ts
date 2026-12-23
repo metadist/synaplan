@@ -39,6 +39,7 @@ function runView(): object {
     startedAt: 1_800_000_000,
     finishedAt: null,
     continuable: false,
+    stopping: false,
     questions: null,
     answer: null,
     files: [],

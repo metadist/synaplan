@@ -1,6 +1,6 @@
 name: synaplan
 
-x-app-image: &app-image ghcr.io/metadist/synaplan:6.3.0
+x-app-image: &app-image ghcr.io/metadist/synaplan:6.4.1
 
 x-app-command: &app-command
   - |
@@ -19,7 +19,7 @@ x-app-environment: &app-environment
   FRANKENPHP_MAX_THREADS: ${FRANKENPHP_MAX_THREADS:-}
   FRANKENPHP_MAX_WAIT_TIME: ${FRANKENPHP_MAX_WAIT_TIME:-15s}
   SYNAPLAN_PLATFORM: selfhost
-  APP_VERSION: "6.3.0"
+  APP_VERSION: "6.4.1"
   APP_URL: ${SYNAPLAN_URL:-http://localhost:8300}
   FRONTEND_URL: ${SYNAPLAN_URL:-http://localhost:8300}
   REALTIME_ALLOWED_ORIGINS: ${SYNAPLAN_URL:-http://localhost:8300}
@@ -58,7 +58,7 @@ x-app-environment: &app-environment
 
 services:
   secrets-init:
-    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     container_name: synaplan_secrets_init
     restart: "no"
     networks:
@@ -478,7 +478,7 @@ services:
     restart: unless-stopped
 
   centrifugo:
-    image: centrifugo/centrifugo:v6.10.5@sha256:686da307a34345209a751c78824ac0c1efe61024161f356677e6387398be1d5e
+    image: centrifugo/centrifugo:v6.10.6@sha256:dd6be8f36884d40c4e71196881b53afd0c10022133facb0d81acff585c4bc0fc
     container_name: synaplan_centrifugo
     entrypoint: ["/bin/sh", "-ec"]
     command:
@@ -632,7 +632,7 @@ x-casaos:
   architectures:
     - amd64
     - arm64
-  version: "6.3.0"
+  version: "6.4.1"
   update_at: "2026-10-18"
   release_notes:
     en_US: "Synaplan 5.5.0"

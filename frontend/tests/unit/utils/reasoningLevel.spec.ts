@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   initialReasoningLevel,
   modelReasoningLevels,
+  reasoningLevelFill,
   reasoningSendFlags,
 } from '@/utils/reasoningLevel'
 
@@ -40,5 +41,14 @@ describe('reasoning level', () => {
     expect(reasoningSendFlags(['low', 'high'], 'xhigh', false)).toEqual({
       includeReasoning: false,
     })
+  })
+
+  it('maps every level the server sends to a fill and nothing else', () => {
+    expect(reasoningLevelFill('none')).toBe(0)
+    expect(reasoningLevelFill('medium')).toBeCloseTo(1 / 3)
+    expect(reasoningLevelFill('high')).toBeCloseTo(2 / 3)
+    expect(reasoningLevelFill('max')).toBe(1)
+    expect(reasoningLevelFill('constructor')).toBeNull()
+    expect(reasoningLevelFill('')).toBeNull()
   })
 })

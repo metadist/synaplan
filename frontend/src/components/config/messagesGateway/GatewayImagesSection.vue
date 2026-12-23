@@ -70,6 +70,7 @@ const maxImagesHint = computed(() =>
   >
     <div class="divide-y divide-light-border/20 dark:divide-dark-border/10">
       <GatewaySettingRow
+        setting="vision_mode"
         :label="$t('messagesGateway.visionLabel')"
         :description="$t('messagesGateway.visionHint')"
         :note="visionNote"
@@ -83,6 +84,7 @@ const maxImagesHint = computed(() =>
       </GatewaySettingRow>
 
       <GatewaySettingRow
+        setting="vision_image_detail"
         :label="$t('messagesGateway.settings.imageDetail.label')"
         :description="$t('messagesGateway.settings.imageDetail.description')"
       >
@@ -95,6 +97,7 @@ const maxImagesHint = computed(() =>
       </GatewaySettingRow>
 
       <GatewaySettingRow
+        setting="vision_max_images"
         :label="$t('messagesGateway.settings.maxImages.label')"
         :description="$t('messagesGateway.settings.maxImages.description')"
       >

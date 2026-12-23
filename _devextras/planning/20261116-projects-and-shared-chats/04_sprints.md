@@ -326,6 +326,15 @@ start while B is still open. Before PJ32 the mockup gets a second project,
   not built. Personal memory is not touched at all (PJ48). The corpus has
   56 turns if §0 #158 is ticked. Also G23. From R3 on the same call runs
   for a message that gets no answer (§0 #141).
+- **2026-12-18 (owner):** four parts, one pull request each. (1) The
+  corpus of 56 turns (§0 #158 is ticked) and the extraction with the
+  stage rule. (2) `POST /projects/{uuid}/undo`, the `project.item` event
+  and the line "Added: … · Undo" under the answer; this part has
+  frontend, so PJ31 is no longer backend-only. (3) The open items in the
+  context of every project chat (`tools:project_board`, G23, G20).
+  (4) The live measurement of G14–G17 with the numbers in `STATUS.md`.
+  `project_plan` moves to PJ33. The transport is `async_ai_high`, as for
+  the project brief: `async_ai_low` does not exist.
 
 ### PJ32 — project page with chat and board side by side
 
@@ -357,7 +366,10 @@ start while B is still open. Before PJ32 the mockup gets a second project,
   title. The tabs are always there and a new project opens on Files. On a
   phone the chat is the first tab. Needs PJ54 (the mockup, walked). Gates
   G34 and G37. Tasks get the pills All · Open · Done; the calendar is a
-  list.
+  list. **Changed 2026-12-22 (owner):** the Overview reads the list of
+  `GET …/items` in the browser; `GET /projects/{uuid}/board` and G37
+  move to PJ33. A project opens on Overview once it has a task, date,
+  cost or decision, and on Files before that.
 
 ### PJ33 — a written status and a first plan
 
@@ -375,6 +387,15 @@ start while B is still open. Before PJ32 the mockup gets a second project,
   model (§0 #95, #109); `project_plan`; the link and date markup and its
   rendering; the status on top of Overview with "As of today".
 - **Exit:** the five bullets.
+- **Changed by the owner, 2026-12-22:** three pull requests. Part 1
+  (built, branch `feat/pj33-status`): the status after a change, the
+  markers and their rendering, `GET /projects/{uuid}/board` with G37,
+  the status on top of Overview. Part 2: the status is written anew
+  when a project is opened and its status is of an earlier day; this
+  replaces the morning refresh, so a project nobody opens costs no
+  call. Part 3: `project_plan` and the questions. The unit runs on
+  `async_ai_high`: `async_ai_low` does not exist. The model is the
+  person's chat model, as for the other project side calls.
 
 ### PJ21 — project memory (API)
 

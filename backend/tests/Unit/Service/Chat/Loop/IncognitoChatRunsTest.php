@@ -9,13 +9,16 @@ use App\Repository\ChatFileRepository;
 use App\Service\Chat\Incognito\IncognitoSecret;
 use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatRunAsking;
+use App\Service\Chat\Loop\ChatRunCodeStop;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
+use App\Service\Chat\Loop\ChatRunMediaWait;
 use App\Service\Chat\Loop\ChatRunNotContinuable;
 use App\Service\Chat\Loop\ChatRunReapPolicy;
 use App\Service\Chat\Loop\ChatRunRequest;
 use App\Service\Chat\Loop\ChatRunStarter;
 use App\Service\Chat\Loop\ChatRunState;
+use App\Service\Chat\Loop\ChatRunStop;
 use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\Loop\IncognitoChatRuns;
 use App\Service\Run\RunIds;
@@ -23,6 +26,7 @@ use App\Service\Run\RunNotFound;
 use App\Service\Run\RunStart;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -44,6 +48,7 @@ final class IncognitoChatRunsTest extends TestCase
     private ChatRunStarter&MockObject $starter;
     private ChatRunAsking&MockObject $asking;
     private ChatFileRepository&MockObject $files;
+    private ChatRunMediaWait&MockObject $media;
     private IncognitoChatRuns $runs;
     private string $session;
 
@@ -56,12 +61,13 @@ final class IncognitoChatRunsTest extends TestCase
         $this->starter = $this->createMock(ChatRunStarter::class);
         $this->asking = $this->createMock(ChatRunAsking::class);
         $this->files = $this->createMock(ChatFileRepository::class);
+        $this->media = $this->createMock(ChatRunMediaWait::class);
         $this->runs = new IncognitoChatRuns(
             $this->store,
             $this->sessions,
             new ChatRunEvents($this->keys),
             $this->starter,
-            $this->createStub(ChatRunReapPolicy::class),
+            new ChatRunStop($this->starter, $this->store, $this->createStub(ChatRunReapPolicy::class), $this->createStub(ChatRunCodeStop::class), $this->media),
             $this->asking,
             $this->files,
         );
@@ -128,17 +134,23 @@ final class IncognitoChatRunsTest extends TestCase
         $this->assertNotFound(fn () => $this->runs->show($state->runId, self::USER, $this->session), 'a dropped session');
     }
 
-    public function testOnlyTheLatestStoppedRunMayKeepGoing(): void
+    /** The run that goes on keeps "Use saved memories and knowledge" as the chat had it. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testOnlyTheLatestStoppedRunMayKeepGoing(bool $savedContext): void
     {
         $first = $this->incognitoRun();
         $first->finish(ChatRunEnd::StoppedByUser);
         $this->store->runs()->open($first);
         $this->clock->sleep(1);
-        $second = $this->incognitoRun();
+        $second = $this->incognitoRun(static function (ChatRunState $run) use ($savedContext): void {
+            $run->savedContext = $savedContext;
+        });
         $second->finish(ChatRunEnd::StoppedByUser);
         $this->store->runs()->open($second);
         $this->starter->expects(self::once())->method('start')
-            ->with(self::callback(fn (ChatRunRequest $request): bool => 0 === $request->chatId && $this->session === $request->prompt->incognito && $request->continues?->runId === $second->runId))
+            ->with(self::callback(fn (ChatRunRequest $request): bool => 0 === $request->chatId && $this->session === $request->prompt->incognito?->session
+                && $savedContext === $request->prompt->incognito->savedContext && $request->continues?->runId === $second->runId))
             ->willReturn(new RunStart('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', true));
 
         self::assertFalse($this->runs->show($first->runId, self::USER, $this->session)['continuable']);
@@ -177,14 +189,33 @@ final class IncognitoChatRunsTest extends TestCase
     {
         $state = $this->incognitoRun();
         $this->starter->expects(self::once())->method('stop')->with($state->runId);
+        $this->media->expects(self::once())->method('cancelOpen')->with(self::callback(static fn (ChatRunState $stopped): bool => $stopped->runId === $state->runId));
 
         self::assertSame(['status' => 'running', 'stopping' => true], $this->runs->stop($state->runId, self::USER, $this->session));
     }
 
-    private function incognitoRun(): ChatRunState
+    public function testARunAskedToStopShowsAsStoppingUntilItEnds(): void
+    {
+        $this->files->method('findIncognito')->willReturn(null);
+        $state = $this->incognitoRun();
+        self::assertFalse($this->runs->show($state->runId, self::USER, $this->session)['stopping']);
+
+        $this->store->runs()->requestCancel($state->runId);
+        self::assertTrue($this->runs->show($state->runId, self::USER, $this->session)['stopping'], 'A page loaded while the run stops shows it stopping.');
+
+        $ended = $this->incognitoRun(static fn (ChatRunState $run) => $run->finish(ChatRunEnd::StoppedByUser, ''));
+        $this->store->runs()->requestCancel($ended->runId);
+        self::assertFalse($this->runs->show($ended->runId, self::USER, $this->session)['stopping'], 'A run that ended is not stopping any more.');
+    }
+
+    /** @param (\Closure(ChatRunState): mixed)|null $before what happens to the run before it is stored */
+    private function incognitoRun(?\Closure $before = null): ChatRunState
     {
         $state = new ChatRunState(RunIds::newId($this->clock), self::USER, 0, null, 'test', 'test-model', 'de', 'prompt', [['role' => 'user', 'content' => 'hi']], $this->clock->now()->getTimestamp());
         $state->incognito = $this->session;
+        if (null !== $before) {
+            $before($state);
+        }
         $this->store->runs()->open($state);
         $this->sessions->addRun($this->session, $state->runId);
 

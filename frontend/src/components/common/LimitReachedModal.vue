@@ -231,7 +231,7 @@ import LimitReachedCopy from '@/components/common/LimitReachedCopy.vue'
 import LimitReachedReload from '@/components/common/LimitReachedReload.vue'
 import { subscriptionApi } from '@/services/api/subscriptionApi'
 import { isNativeApp } from '@/services/api/nativeRuntime'
-import { isPurchaseAllowed } from '@/services/api/nativeServer'
+import { canBuyPlan } from '@/composables/usePartnerPlan'
 import { useConfigStore } from '@/stores/config'
 
 const { t } = useI18n()
@@ -280,7 +280,7 @@ const showTopup = computed(() => canPayHere.value && reloadOffered.value === fal
 // On a custom server in the native app there is no purchase path at all, and on
 // self-hosted/open-source installs billing is disabled — in both cases the modal
 // only informs about the limit, without upgrade steering.
-const purchaseAllowed = computed(() => isPurchaseAllowed() && config.billing.enabled)
+const purchaseAllowed = computed(() => canBuyPlan() && config.billing.enabled)
 
 const handleTopup = async () => {
   if (topupLoading.value) return

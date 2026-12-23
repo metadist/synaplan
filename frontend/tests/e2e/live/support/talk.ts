@@ -72,8 +72,3 @@ export async function download(
   ])
   return { name: file.suggestedFilename(), content: fs.readFileSync(await file.path()) }
 }
-
-/** Digits as written, without the separators a model likes to add to a number. */
-export function plainDigits(text: string): string {
-  return text.replace(/(?<=\d)[.,'\s](?=\d)/g, '')
-}

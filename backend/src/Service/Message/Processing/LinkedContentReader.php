@@ -11,6 +11,7 @@ use App\Service\Mcp\JiraLinkedIssueRead;
 use App\Service\Mcp\JiraLinkedIssueReader;
 use App\Service\Mcp\NotionLinkedPageRead;
 use App\Service\Mcp\NotionLinkedPageReader;
+use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Research\UrlContentService;
 use App\Service\Research\WebResearchService;
 use Psr\Log\LoggerInterface;
@@ -22,6 +23,9 @@ use Psr\Log\LoggerInterface;
  * Confluence, Jira and Notion links are behind a login: they are read through
  * the user's connection and kept away from the public reader, so the answer
  * is the page — or an honest connection error — never the sign-in screen.
+ * A widget turn never does that: its message carries the widget owner's
+ * account, but the person writing is a visitor, so the visitor's links go
+ * to the public reader like any other link.
  * With {@see WebResearchService} (production wiring) every other
  * link is read by default (`URL_READ.ENABLED`): redirects and shortlinks are
  * followed, login walls reported, large pages condensed to the question.
@@ -33,6 +37,7 @@ final readonly class LinkedContentReader
     public function __construct(
         private UrlContentService $urlContentService,
         private LoggerInterface $logger,
+        private MultitaskRoutingConfig $routing,
         private ?WebResearchService $webResearch = null,
         private ?ConfluenceLinkedPageReader $confluencePages = null,
         private ?JiraLinkedIssueReader $jiraIssues = null,
@@ -46,14 +51,16 @@ final readonly class LinkedContentReader
      *
      * @return array<string, mixed>
      */
-    public function read(Message $message, array $promptMetadata, array $classification, TurnStatus $status): array
+    public function read(Message $message, array $promptMetadata, array $classification, TurnStatus $status, bool $widgetTurn): array
     {
         $urls = $this->urlContentService->extractUrls((string) $message->getText());
         if ([] === $urls) {
             return $classification;
         }
 
-        $classification = $this->readThroughConnections($message, $urls, $classification, $status, $promptMetadata);
+        if (!$widgetTurn) {
+            $classification = $this->readThroughConnections($message, $urls, $classification, $status, $promptMetadata);
+        }
         $handled = array_merge(
             is_array($classification['confluence_mcp_urls'] ?? null) ? $classification['confluence_mcp_urls'] : [],
             is_array($classification['jira_mcp_urls'] ?? null) ? $classification['jira_mcp_urls'] : [],
@@ -113,9 +120,11 @@ final readonly class LinkedContentReader
     }
 
     /**
-     * The same gates as mcp_fetch apply first: the topic (or the pinned
-     * assistant) must have `tool_mcp` on, and an `mcp_servers` allow-list
-     * limits which connection may be called. No outbound call otherwise.
+     * The same gates as mcp_fetch apply first: "Read from connected tools"
+     * (`MULTITASK.MCP_FETCH_ENABLED`) must be on for the person writing, the
+     * topic (or the pinned assistant) must have `tool_mcp` on, and an
+     * `mcp_servers` allow-list limits which connection may be called. No
+     * outbound call otherwise.
      *
      * @param list<string>         $urls
      * @param array<string, mixed> $classification
@@ -125,8 +134,9 @@ final readonly class LinkedContentReader
      */
     private function readThroughConnections(Message $message, array $urls, array $classification, TurnStatus $status, array $promptMetadata): array
     {
-        $topicAllows = true === ($promptMetadata['tool_mcp'] ?? null);
-        $allowlist = $topicAllows ? $this->mcpServerAllowlist($promptMetadata) : [];
+        $mayRead = true === ($promptMetadata['tool_mcp'] ?? null)
+            && $this->routing->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_FETCH_ENABLED, $message->getUserId(), false);
+        $allowlist = $mayRead ? $this->mcpServerAllowlist($promptMetadata) : [];
 
         // Notion links are claimed even when this chat cannot call MCP, so a
         // pasted page never falls through to the public sign-in screen.
@@ -134,14 +144,14 @@ final readonly class LinkedContentReader
             $read = $this->notionPages->read(
                 $urls,
                 $message->getUserId(),
-                $topicAllows ? $allowlist : [],
-                $topicAllows ? static fn () => $status->report('fetching_urls', 'Reading the Notion page from your connection...') : null,
-                $topicAllows,
+                $mayRead ? $allowlist : [],
+                $mayRead ? static fn () => $status->report('fetching_urls', 'Reading the Notion page from your connection...') : null,
+                $mayRead,
             );
             $classification = $this->applyLinkedRead($classification, $read, $urls, 'notion');
         }
 
-        if (!$topicAllows) {
+        if (!$mayRead) {
             return $classification;
         }
 

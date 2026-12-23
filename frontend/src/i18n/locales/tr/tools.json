@@ -83,7 +83,9 @@
     "working": "Dosyanızla çalışılıyor…",
     "done": "Sonuç dosyaları",
     "failed": "Tamamlanamadı",
-    "quota": "Bu haftaki dosya çalışması sınırını kullandınız. Daha sonra tekrar deneyin veya bir yöneticiden yardım isteyin. Yeni bir şey kaydedilmedi.",
+    "quota": "Dosya çalışması sınırınıza ulaştınız. Daha fazlası için bir yöneticiye başvurun. Yeni bir şey kaydedilmedi.",
+    "dailyTime": "Bugünkü dosya çalışması sürenizi kullandınız. Yarın tekrar deneyin veya bir yöneticiden yardım isteyin. Yeni bir şey kaydedilmedi.",
+    "busy": "Aynı anda çok fazla dosya çalışması sürüyor. Birinin bitmesini bekleyin, sonra tekrar deneyin. Yeni bir şey kaydedilmedi.",
     "rerun": "Değişikliklerle yeniden çalıştır",
     "rerunNotes": "Sonraki deneme için notlar",
     "rerunHelp": "YZ notlarınızla yeniden deneyecek",
@@ -644,6 +646,7 @@
       "title": "Ağ geçidi ayarları",
       "subtitle": "Bu ayarlar, bu örneğe bağlı her aracı aracı için geçerlidir.",
       "disabledNotice": "Ağ geçidi şu anda kapalı. Ayarlar kaydedilir ve açtığınız anda geçerli olur.",
+      "pinned": "{variable} ortam değişkeni kilitlemiş. Bu kurulumun ortamında değiştirin ve sunucuyu yeniden başlatın.",
       "sections": {
         "access": {
           "title": "Erişim",
@@ -869,7 +872,12 @@
     "useTemplateNeedsSetupItems": "Kopya oluşturuldu ve kapalı bırakıldı. Hâlâ gerekli: {items}.",
     "notionPage": "Notion sayfası",
     "notionPageHint": "Sayfanın bağlantısını yapıştır. Her çalıştırma altına yeni bir sayfa ekler.",
-    "notionTitle": "Sayfa başlığı (isteğe bağlı)"
+    "notionTitle": "Sayfa başlığı (isteğe bağlı)",
+    "notionBlocked": {
+      "off": "Bu adım çalışmayacak: Notion bu hesap için kapalı. Bir yönetici açabilir.",
+      "act_off": "Bu adım çalışmayacak: Bağlı araçlarla işlem yapma bu hesap için kapalı. Bir yönetici açabilir.",
+      "not_connected": "Bu adım çalışmayacak: Etkin bir Notion bağlantısı yok. Uygulamalar → Notion altından kur."
+    }
   },
   "tours": {
     "common": {

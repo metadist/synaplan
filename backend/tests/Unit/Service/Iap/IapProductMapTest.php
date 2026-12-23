@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Iap;
 use App\Entity\User;
 use App\Model\AccountLevel;
 use App\Repository\UserRepository;
+use App\Service\Iam\Partner\PartnerPaidPlan;
 use App\Service\Iap\AppleReceiptVerifierInterface;
 use App\Service\Iap\GooglePlayVerifierInterface;
 use App\Service\Iap\IapEntitlement;
@@ -16,6 +17,7 @@ use App\Service\Iap\IapPricingService;
 use App\Service\Iap\IapPurchaseHistory;
 use App\Service\Iap\MobilePurchaseService;
 use App\Tests\Support\MemoryLevelGrants;
+use App\Tests\Support\OidcProvidersFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -155,6 +157,7 @@ final class IapProductMapTest extends TestCase
             $this->levelGrants(),
             new LockFactory(new InMemoryStore()),
             new IapPurchaseHistory(),
+            new PartnerPaidPlan(OidcProvidersFixture::none(), $this->levelGrants(), $this->createStub(EntityManagerInterface::class)),
         );
     }
 

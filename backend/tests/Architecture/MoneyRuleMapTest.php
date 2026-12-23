@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Architecture;
 
+use App\Tests\Controller\PartnerPaidPlanRoutesTest;
 use App\Tests\Controller\ReloadControllerTest;
 use App\Tests\Integration\Billing\ApiKeySeatTest;
 use App\Tests\Integration\Billing\AutoReloadSwitchTest;
@@ -18,6 +19,7 @@ use App\Tests\Integration\Billing\ReloadRefusalsTest;
 use App\Tests\Integration\Billing\ReloadRowGuardsTest;
 use App\Tests\Integration\Billing\ReloadTaxTest;
 use App\Tests\Integration\Billing\SeatModelEnforcementTest;
+use App\Tests\Integration\Iam\PartnerPaidPlanTest;
 use App\Tests\Integration\Stripe\GetPlansMissingPriceTest;
 use App\Tests\Integration\Stripe\GetPlansPerChannelTest;
 use App\Tests\Integration\Stripe\ReloadInvoiceWebhookTest;
@@ -109,7 +111,7 @@ final class MoneyRuleMapTest extends TestCase
         'M4' => [ReloadByHandTest::class, ReloadInvoiceWebhookTest::class, StripeReloadChargeGatewayTest::class, ReloadChargeKeyTest::class],
         'M5' => [CreditLedgerTest::class, OneOpenReloadTest::class, ReloadTaxTest::class, ReloadInvoiceTest::class, ReloadInvoiceWebhookTest::class],
         'M6' => [CreditLedgerTest::class, UnlimitedBudgetTest::class],
-        'M7' => [ReloadByHandTest::class, ReloadControllerTest::class, ReloadOverviewTest::class, ReloadRefusalsTest::class, GetPlansPerChannelTest::class],
+        'M7' => [ReloadByHandTest::class, ReloadControllerTest::class, ReloadOverviewTest::class, ReloadRefusalsTest::class, GetPlansPerChannelTest::class, PartnerPaidPlanRoutesTest::class, PartnerPaidPlanTest::class],
         'M8' => [],
         'M9' => [
             UnlimitedBudgetTest::class,

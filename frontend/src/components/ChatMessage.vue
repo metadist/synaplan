@@ -14,7 +14,7 @@
     <!-- Avatar with provider logo for assistant -->
     <div
       v-if="role === 'assistant'"
-      class="hidden md:flex w-10 h-10 rounded-full items-center justify-center flex-shrink-0 surface-card"
+      class="hidden md:flex print:hidden w-10 h-10 rounded-full items-center justify-center flex-shrink-0 surface-card"
     >
       <ServiceIcon :service="displayProvider" :size="24" />
     </div>
@@ -84,7 +84,7 @@
           v-if="role === 'assistant' && (isStreaming || copyableText)"
           type="button"
           :class="[
-            'absolute top-2 right-2 z-10 p-1.5 rounded-xl txt-secondary bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 hover:txt-primary',
+            'absolute top-2 right-2 z-10 p-1.5 rounded-xl txt-secondary bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 hover:txt-primary print:hidden',
             'transition-opacity duration-200',
             isStreaming
               ? 'opacity-0 pointer-events-none'
@@ -443,28 +443,16 @@
             :recommended-model-id="selectedModel?.id ?? null"
             :failed-model-id="failedModelId"
             :model-options="errorRetryOptions"
+            :media-kind="generatedMediaKind"
             @retry="handleErrorRetry"
           />
 
-          <!-- Continue Button (truncated response). Hidden on a shared chat:
-               continuing writes into the owner's conversation. -->
-          <div
+          <!-- Hidden on a shared chat: continuing writes into the owner's conversation. -->
+          <AnswerCutOffNotice
             v-if="role === 'assistant' && truncated && !isStreaming && canRewrite !== false"
-            class="mt-3 pt-3 border-t border-light-border/30 dark:border-dark-border/20"
-          >
-            <p class="text-sm txt-muted mb-2">
-              {{ $t('message.truncated') }}
-            </p>
-            <button
-              type="button"
-              class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-xl transition-colors bg-[var(--color-accent)] text-white hover:opacity-90 dark:bg-[var(--color-accent)] dark:text-white dark:hover:opacity-90"
-              data-testid="btn-continue-response"
-              @click="emit('continue')"
-            >
-              <Icon icon="mdi:arrow-down-bold" class="w-4 h-4" />
-              {{ $t('message.continueButton') }}
-            </button>
-          </div>
+            :continuable="backendMessageId != null"
+            @continue="emit('continue')"
+          />
 
           <!-- Used Memories (AFTER content, before search results) -->
           <MessageMemories
@@ -501,14 +489,14 @@
                 <span class="text-xs txt-muted">({{ searchResults.length }})</span>
                 <Icon
                   :icon="sourcesExpanded ? 'mdi:chevron-up' : 'mdi:chevron-down'"
-                  class="w-4 h-4 transition-transform"
+                  class="w-4 h-4 transition-transform print:hidden"
                 />
               </button>
 
               <!-- Carousel Navigation (only when expanded) -->
               <div
                 v-if="sourcesExpanded && (searchResults.length > 1 || searchResults.length > 3)"
-                class="flex items-center gap-1"
+                class="flex items-center gap-1 print:hidden"
               >
                 <button
                   :disabled="carouselPage === 0"
@@ -546,10 +534,10 @@
             <!-- Carousel Container (collapsible) -->
             <div v-show="sourcesExpanded" class="py-2 px-3" data-testid="message-sources-list">
               <div
-                class="relative overflow-x-auto sm:overflow-x-hidden scroll-thin snap-x snap-mandatory sm:snap-none"
+                class="relative overflow-x-auto sm:overflow-x-hidden scroll-thin snap-x snap-mandatory sm:snap-none print:!overflow-visible"
               >
                 <div
-                  class="flex gap-2 sm:transition-transform sm:duration-300"
+                  class="flex gap-2 sm:transition-transform sm:duration-300 print:flex-col print:!transform-none"
                   :style="{
                     transform: `translateX(calc(-${carouselPage * 100}%))`,
                   }"
@@ -560,7 +548,7 @@
                     type="button"
                     :class="[
                       'group flex flex-col gap-2 p-2 sm:p-3 rounded-xl transition-all cursor-pointer flex-shrink-0 snap-start',
-                      'w-[85%] sm:w-[calc(33.333%-0.5rem)]',
+                      'w-[85%] sm:w-[calc(33.333%-0.5rem)] print:!w-full print:break-inside-avoid print:!gap-1 print:!p-1.5 print:!border-0',
                       'bg-[var(--bg-chip)] border shadow-sm text-left font-inherit',
                       highlightedSource === index
                         ? '!border-[var(--brand)] border-2 bg-[var(--brand-alpha-light)] shadow-lg'
@@ -605,7 +593,7 @@
                     <!-- Thumbnail -->
                     <div
                       v-if="result.thumbnail"
-                      class="w-full aspect-video rounded-lg overflow-hidden bg-black/5 dark:bg-white/5 hover:opacity-90 transition-opacity"
+                      class="w-full aspect-video rounded-lg overflow-hidden bg-black/5 dark:bg-white/5 hover:opacity-90 transition-opacity print:hidden"
                     >
                       <img
                         :src="result.thumbnail"
@@ -624,7 +612,7 @@
                       >
                         {{ result.title }}
                       </div>
-
+                      <p class="hidden print:block text-xs break-all">{{ result.url }}</p>
                       <div v-if="result.description" class="text-xs txt-tertiary line-clamp-2">
                         {{ result.description }}
                       </div>
@@ -674,8 +662,8 @@
                 type="button"
                 :class="
                   isMobileViewport
-                    ? 'pill'
-                    : 'inline-flex items-center justify-center w-6 h-6 rounded-full text-xs transition-colors bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 txt-tertiary hover:txt-primary'
+                    ? 'pill print:!hidden'
+                    : 'inline-flex items-center justify-center w-6 h-6 rounded-full text-xs transition-colors bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 txt-tertiary hover:txt-primary print:hidden'
                 "
                 :aria-label="t('chatMessage.messageDetails')"
                 data-testid="btn-message-info"
@@ -864,7 +852,7 @@
                  popover above. Only when the display is active and usage exists. -->
             <span
               v-if="usageBadge"
-              class="text-xs txt-secondary whitespace-nowrap tabular-nums transition-opacity duration-200 pointer-coarse:hidden pointer-fine:opacity-0 pointer-fine:group-hover/bubble:opacity-100"
+              class="text-xs txt-secondary whitespace-nowrap tabular-nums transition-opacity duration-200 pointer-coarse:hidden pointer-fine:opacity-0 pointer-fine:group-hover/bubble:opacity-100 print:hidden"
               data-testid="message-usage-badge"
             >
               {{ usageBadge.tokens }} · {{ usageBadge.cost }}
@@ -876,7 +864,7 @@
               canRewrite !== false &&
               (role === 'assistant' ? versionList.length : editList.length) > 1
             "
-            class="flex items-center gap-1"
+            class="flex items-center gap-1 print:hidden"
             data-testid="message-versions"
           >
             <button
@@ -909,7 +897,7 @@
           <button
             v-if="artifacts.length > 0"
             type="button"
-            class="btn-secondary inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium"
+            class="btn-secondary inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium print:hidden"
             data-testid="btn-artifact-preview"
             @click="openArtifact = artifacts[0]"
           >
@@ -925,7 +913,7 @@
               !isGuestMode
             "
             type="button"
-            class="btn-secondary inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium"
+            class="btn-secondary inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium print:hidden"
             data-testid="btn-message-edit"
             @click="startEdit"
           >
@@ -936,7 +924,7 @@
           <!-- Right: Actions (assistant only, hidden during streaming) -->
           <div
             v-if="role === 'assistant' && !isStreaming"
-            class="flex items-center gap-2 flex-shrink-0"
+            class="flex items-center gap-2 flex-shrink-0 print:hidden"
           >
             <ResearchReplyActions
               v-if="!isGuestMode"
@@ -1088,7 +1076,7 @@
     <!-- Avatar on right for user -->
     <div
       v-if="role === 'user'"
-      class="hidden md:flex w-10 h-10 rounded-full surface-chip items-center justify-center flex-shrink-0"
+      class="hidden md:flex print:hidden w-10 h-10 rounded-full surface-chip items-center justify-center flex-shrink-0"
     >
       <UserIcon class="w-5 h-5 txt-secondary" />
     </div>
@@ -1132,6 +1120,7 @@ import {
 import { Icon } from '@iconify/vue'
 import { useModelSelection, type ModelOption } from '@/composables/useModelSelection'
 import AgainModelMenu from '@/components/chat/AgainModelMenu.vue'
+import AnswerCutOffNotice from '@/components/chat/AnswerCutOffNotice.vue'
 import ToolBadge from '@/components/ToolBadge.vue'
 import { useAiConfigStore } from '@/stores/aiConfig'
 import type { AIModel } from '@/types/ai-models'
@@ -1183,11 +1172,11 @@ import { progressNarrationSwitches } from '@/utils/progressNarrationConfig'
 import type { StreamEventMetadata } from '@/types/chatStream'
 import type { AgainData } from '@/types/ai-models'
 import { mediaHintFromClassificationTopic } from '@/utils/mediaGenerationHint'
-import { chatBadgeIcon } from '@/utils/chatModelBadge'
+import { chatBadgeIcon, generatedMediaKind as mediaKindOf } from '@/utils/chatModelBadge'
 import { replaceCitationMarkers } from '@/utils/citationLinks'
 import { markRedundantTaskPlanProse } from '@/utils/taskPlanDisplay'
 import { shouldHidePlaceholderReply } from '@/utils/placeholderReply'
-import { isPurchaseAllowed } from '@/services/api/nativeServer'
+import { canBuyPlan } from '@/composables/usePartnerPlan'
 import { chatErrorReasonKey } from '@/utils/chatErrorDisplay'
 import { extractArtifacts, type ChatArtifact } from '@/utils/chatArtifacts'
 import { isModuleConfigured } from '@/composables/useModuleFeature'
@@ -1239,7 +1228,7 @@ const reattachPreview = () => {
 const officeSiblingIds = computed(() => siblingIdsOf(props.files ?? []))
 
 // No purchase path on a custom server in the native app (store IAP only).
-const purchaseAllowed = isPurchaseAllowed()
+const purchaseAllowed = computed(() => canBuyPlan())
 const { error: showError } = useNotification()
 const { pendingUrl, warningOpen, openExternalLink, closeWarning } = useExternalLink()
 const { formatTime } = useDateFormat()
@@ -1771,6 +1760,8 @@ const mediaHint = computed(() => {
   return null
 })
 
+const generatedMediaKind = computed(() => mediaKindOf(mediaHint.value, !!props.aiModels?.audio))
+
 // Pure-function helpers live in chatModelBadge.ts so the voice-reply
 // label rule (#583) is unit-testable in isolation. The computed
 // wrappers below just bind them to reactive component state.
@@ -2032,7 +2023,7 @@ const againDataComputed = computed(() => {
   return {
     eligible: existing?.eligible ?? [],
     predictedNext: existing?.predictedNext ?? null,
-    tag: existing?.tag ?? 'CHAT',
+    tag: existing?.tag ?? (generatedMediaKind.value ? '' : 'CHAT'),
     currentModelId: existing?.currentModelId ?? existing?.current_model_id ?? failedId,
   }
 })
@@ -2053,10 +2044,7 @@ const selectedModel = computed(() => predictedModel.value)
 const failedModelId = computed(() => currentModelId.value ?? props.aiModels?.chat?.model_id ?? null)
 
 const errorRetryOptions = computed(() =>
-  modelOptions.value.map((option) => ({
-    id: option.id,
-    label: option.label || option.model,
-  }))
+  modelOptions.value.map((option) => ({ id: option.id, label: option.label || option.model }))
 )
 
 const hasPartialAnswer = computed(() => {

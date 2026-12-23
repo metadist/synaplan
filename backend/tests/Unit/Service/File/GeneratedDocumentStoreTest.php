@@ -12,6 +12,7 @@ use App\Service\File\Office\DocumentExportService;
 use App\Service\File\Office\OfficeConverterClient;
 use App\Service\File\UserUploadPathBuilder;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -53,6 +54,33 @@ final class GeneratedDocumentStoreTest extends TestCase
         self::assertNull($bundle->export);
         self::assertSame($bundle->source, $bundle->primary());
         self::assertCount(1, $bundle->files());
+    }
+
+    public function testTwoDocumentsWithOneNameInTheSameSecondAreStoredApart(): void
+    {
+        $converter = $this->createMock(OfficeConverterClient::class);
+        $converter->method('isEnabled')->willReturn(false);
+        $store = $this->store($converter);
+        $made = 0;
+
+        // The clock has one-second steps, so a pair that straddles a tick proves
+        // nothing about the name; such a pair is made again.
+        do {
+            $second = time();
+            $first = $store->store(['filename' => 'report.docx', 'content' => 'text '.++$made, 'extension' => 'docx'], $this->message());
+            $other = $store->store(['filename' => 'report.docx', 'content' => 'text '.++$made, 'extension' => 'docx'], $this->message());
+        } while (time() !== $second);
+
+        self::assertNotNull($first);
+        self::assertNotNull($other);
+        $firstPath = $first->source->getFilePath();
+        $otherPath = $other->source->getFilePath();
+        self::assertNotSame($firstPath, $otherPath, 'the second document must not take the path of the first');
+        self::assertStringContainsString('report_'.$second.'_', $firstPath);
+        self::assertSame('report.docx', $first->source->getFileName(), 'the person still sees the name the document was given');
+        self::assertSame('report.docx', $other->source->getFileName());
+        self::assertSame('BIN-docx-text '.($made - 1), file_get_contents($this->uploadDir.'/'.$firstPath), 'the first file is still the first document');
+        self::assertSame('BIN-docx-text '.$made, file_get_contents($this->uploadDir.'/'.$otherPath));
     }
 
     public function testAttachesPdfWhenEngineOnAndExportRequested(): void
@@ -140,6 +168,79 @@ final class GeneratedDocumentStoreTest extends TestCase
         self::assertNotNull($bundle);
         self::assertNotNull($bundle->export);
         self::assertSame('agenda.pdf', $bundle->export->getFileName());
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, string, bool}>
+     */
+    public static function pdfWishes(): iterable
+    {
+        yield 'source file name' => [
+            'Erstelle eine Datei mit der Zusammenfassung von qa-live-run-bericht.pdf. Nenne die Projektnummer.',
+            'Zusammenfassung.txt',
+            'txt',
+            'Zusammenfassung.txt',
+            false,
+        ];
+        yield 'named Word file and source file name' => [
+            "Erstelle eine Word-Datei mit der Zusammenfassung von qa-live-run-bericht.pdf.\n\nThe file MUST be a .docx file (the user explicitly asked for this format).",
+            'Zusammenfassung.docx',
+            'docx',
+            'Zusammenfassung.docx',
+            false,
+        ];
+        yield 'downloaded source file name' => [
+            'Erstelle eine Datei mit der Zusammenfassung von „bericht (1).pdf“.',
+            'Zusammenfassung.txt',
+            'txt',
+            'Zusammenfassung.txt',
+            false,
+        ];
+        yield 'source file name and a PDF asked for' => [
+            'Erstelle die Zusammenfassung von qa-live-run-bericht.pdf als PDF.',
+            'Zusammenfassung.docx',
+            'docx',
+            'Zusammenfassung.pdf',
+            true,
+        ];
+        yield 'PDF asked for' => [
+            'Erstelle ein PDF mit der Agenda.',
+            'Agenda.docx',
+            'docx',
+            'Agenda.pdf',
+            true,
+        ];
+    }
+
+    /**
+     * A file name ending in .pdf names a file. It does not ask for a PDF,
+     * and the file a cloud receives is the one the answer names.
+     */
+    #[DataProvider('pdfWishes')]
+    public function testOnlyAnAskedPdfIsExportedWhenTheModelOmitsBexport(string $text, string $filename, string $extension, string $primary, bool $exported): void
+    {
+        $converter = self::createStub(OfficeConverterClient::class);
+        $converter->method('isEnabled')->willReturn(true);
+        $converter->method('convert')->willReturnCallback(function (string $source): string {
+            $pdf = dirname($source).'/tmp-export.pdf';
+            file_put_contents($pdf, '%PDF-ok');
+
+            return $pdf;
+        });
+
+        $message = self::createStub(Message::class);
+        $message->method('getUserId')->willReturn(7);
+        $message->method('getText')->willReturn($text);
+        $message->method('getChatId')->willReturn(null);
+
+        $bundle = $this->store($converter)->store(
+            ['filename' => $filename, 'content' => '# Zusammenfassung', 'extension' => $extension],
+            $message,
+        );
+
+        self::assertNotNull($bundle);
+        self::assertSame($exported, null !== $bundle->export);
+        self::assertSame($primary, $bundle->primary()->getFileName());
     }
 
     public function testRefusesEmptyContent(): void

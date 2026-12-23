@@ -32,27 +32,62 @@ export interface SocialProvider {
   custom_label?: boolean
 }
 
+/** A sign-in partner's id is `partner/<slug>` (`GET /api/v1/auth/providers`). */
+export function isPartnerProvider(id: string): boolean {
+  return id.startsWith('partner/')
+}
+
+async function fetchProviders(baseUrl: string): Promise<SocialProvider[]> {
+  try {
+    const response = await fetch(`${baseUrl}/api/v1/auth/providers`)
+    const data = await response.json()
+    return data.providers || []
+  } catch (e) {
+    console.error('Failed to load social providers:', e)
+    return []
+  }
+}
+
+/** The query of a web provider start: language, human check, admission and referral. */
+function webStartQuery(
+  language: string,
+  challenge: string,
+  admission?: { plan?: string; code?: string }
+): URLSearchParams {
+  const params = new URLSearchParams({ language })
+  if (challenge) params.set('challenge', challenge)
+  if (admission?.plan) params.set('plan', admission.plan)
+  if (admission?.code) params.set('code', admission.code)
+  const referral = referralClickId()
+  if (referral) params.set('referralClickId', referral)
+  return params
+}
+
 export function useSocialAuth() {
   const config = useConfigStore()
   const authStore = useAuthStore()
   const { locale, t } = useI18n()
-  const { getToken: getChallengeToken, isEnabled: challengeEnabled } = useSignupChallenge()
+  const {
+    getToken: getChallengeToken,
+    isEnabled: challengeEnabled,
+    prepare: prepareChallenge,
+  } = useSignupChallenge()
 
   const providers = ref<SocialProvider[]>([])
+  /** Listed sign-in partners (`partner/<slug>`), shown apart from the others. */
+  const partners = ref<SocialProvider[]>([])
   /** Provider-flow error, cleared on the next attempt. Empty = no error. */
   const error = ref('')
   /** True while a native provider round trip is in flight. */
   const busy = ref(false)
 
   async function loadProviders(): Promise<void> {
-    try {
-      const response = await fetch(`${config.appBaseUrl}/api/v1/auth/providers`)
-      const data = await response.json()
-      providers.value = data.providers || []
-    } catch (e) {
-      console.error('Failed to load social providers:', e)
-      providers.value = []
-    }
+    const all = await fetchProviders(config.appBaseUrl)
+    providers.value = all.filter((provider) => !isPartnerProvider(provider.id))
+    partners.value = all.filter((provider) => isPartnerProvider(provider.id))
+    // Solve the human check while the person picks a provider, so the
+    // provider page opens at the click instead of after the check.
+    if (all.length > 0) prepareChallenge('signup')
   }
 
   /**
@@ -119,16 +154,11 @@ export function useSocialAuth() {
 
     // The human check runs before the redirect; the server records it in the
     // signed OAuth state and refuses a NEW account on the callback without it.
-    const params = new URLSearchParams({ language: String(locale.value) })
     const challenge = await getChallengeToken('signup')
-    if (challenge) params.set('challenge', challenge)
-    if (admission?.plan) params.set('plan', admission.plan)
-    if (admission?.code) params.set('code', admission.code)
-    const referral = referralClickId()
-    if (referral) params.set('referralClickId', referral)
+    const params = webStartQuery(String(locale.value), challenge, admission)
     window.location.href = `${config.appBaseUrl}/api/v1/auth/${provider}/login?${params}`
     return false
   }
 
-  return { providers, loadProviders, signInWith, error, busy }
+  return { providers, partners, loadProviders, signInWith, error, busy }
 }

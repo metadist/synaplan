@@ -24,8 +24,10 @@ use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Prompt\PromptService;
 use App\Service\Security\EncryptionService;
 use App\Service\Security\SsrfGuard;
+use App\Tests\Support\ToolGateDoubles;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -41,6 +43,8 @@ use Symfony\Component\HttpClient\Response\MockResponse;
  */
 final class McpActionRunnerTest extends TestCase
 {
+    use ToolGateDoubles;
+
     private const USER_ID = 7;
 
     /** @var list<array<string, mixed>> */
@@ -72,6 +76,7 @@ final class McpActionRunnerTest extends TestCase
         bool $toolIsError = false,
         ?LoggerInterface $logger = null,
         int $httpStatus = 200,
+        string $locale = 'en',
     ): McpActionRunner {
         $configRepo = $this->createMock(ConfigRepository::class);
         $configRepo->method('getValue')->willReturnCallback(
@@ -119,6 +124,8 @@ final class McpActionRunnerTest extends TestCase
             $this->promptService($topicMetaRows),
             $logger ?? new NullLogger(),
             new AtlassianToolArguments($client, new NullLogger()),
+            $this->openToolGate(),
+            $this->accountsSpeaking($locale),
         );
     }
 
@@ -188,13 +195,23 @@ final class McpActionRunnerTest extends TestCase
         self::assertStringContainsString('nothing was sent to Confluence and nothing was changed', (string) $result->error);
     }
 
-    public function testBlockedToolIsRefusedBeforeAnythingIsSent(): void
+    #[DataProvider('blockedToolRefusals')]
+    public function testBlockedToolIsRefusedBeforeAnythingIsSentInTheAccountLanguage(string $locale, string $refusal): void
     {
-        $result = $this->runner(server: $this->server(toolPolicy: '{"v":1,"tools":{"create_page":"block"}}'))
+        $result = $this->runner(server: $this->server(toolPolicy: '{"v":1,"tools":{"create_page":"block"}}'), locale: $locale)
             ->run($this->node(), $this->context());
 
         self::assertFalse($result->isSuccessful());
-        self::assertStringContainsString('blocked in the permissions', (string) $result->error);
+        self::assertSame($refusal, $result->error);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function blockedToolRefusals(): iterable
+    {
+        yield 'English' => ['en', "the tool 'create_page' is blocked in the permissions of this connection. [Change permission](/apps/mcp?server=5&tab=permissions)"];
+        yield 'German' => ['de', 'Das Tool „create_page“ ist in den Berechtigungen dieser Verbindung blockiert. [Berechtigung ändern](/apps/mcp?server=5&tab=permissions)'];
     }
 
     public function testDestructiveToolIsNotRefusedByTheRunnerItself(): void

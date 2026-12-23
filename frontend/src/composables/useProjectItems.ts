@@ -1,0 +1,144 @@
+import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useNotification } from '@/composables/useNotification'
+import { projectBoardApi, type BoardItem } from '@/services/api/projectBoardApi'
+import { useProjectBoardStore } from '@/stores/projectBoard'
+
+/** How long "Removed · Undo" stays: long enough to reach it with the keyboard. */
+const UNDO_TOAST_MS = 12000
+
+export interface ProjectItems {
+  items: Ref<BoardItem[]>
+  loading: Ref<boolean>
+  failed: Ref<boolean>
+  /** Items that wait for an answer of the server */
+  busy: Ref<Set<string>>
+  openTasks: ComputedRef<number>
+  load: () => Promise<void>
+  /** Items this page just created: they join the list without another read. */
+  add: (created: BoardItem[]) => void
+  setDone: (item: BoardItem, done: boolean) => Promise<void>
+  answer: (item: BoardItem, yes: boolean) => Promise<void>
+  remove: (item: BoardItem) => Promise<void>
+}
+
+/** The list of one project's items and its state; the last read asked for wins. */
+function useItemList(projectId: Ref<string>) {
+  const items = ref<BoardItem[]>([])
+  const loading = ref(false)
+  const failed = ref(false)
+  let reads = 0
+  let reading = false
+
+  async function load(): Promise<void> {
+    const read = ++reads
+    const project = projectId.value
+    reading = true
+    loading.value = items.value.length === 0
+    try {
+      const list = await projectBoardApi.items(project)
+      // A later read, or another project, answered first.
+      if (read !== reads) return
+      items.value = list
+      failed.value = false
+    } catch {
+      if (read !== reads) return
+      failed.value = items.value.length === 0
+    } finally {
+      if (read === reads) {
+        loading.value = false
+        reading = false
+      }
+    }
+  }
+
+  function put(item: BoardItem): void {
+    const kept = items.value.filter((other) => other.id !== item.id)
+    items.value = item.state === 'dropped' ? kept : [...kept, item]
+  }
+
+  function add(created: BoardItem[]): void {
+    // A read on its way may not hold them yet, and a failed one left the list short.
+    const again = reading || failed.value
+    for (const item of created) put(item)
+    if (again) void load()
+  }
+
+  return { items, loading, failed, load, put, add }
+}
+
+/**
+ * The items of one project's board for its Tasks and Calendar tabs: read
+ * once, read again when an answer in the chat changed the board, and
+ * changed here by adding, ticking, answering a proposal and removing.
+ */
+export function useProjectItems(projectId: Ref<string>): ProjectItems {
+  const { t } = useI18n()
+  const notify = useNotification()
+  const board = useProjectBoardStore()
+
+  const { items, loading, failed, load, put, add } = useItemList(projectId)
+  const busy = ref(new Set<string>())
+
+  const openTasks = computed(
+    () => items.value.filter((item) => item.kind === 'task' && item.state === 'open').length
+  )
+
+  /** One change of one item; null when it did not happen. */
+  async function change(
+    item: BoardItem,
+    to: Parameters<typeof board.change>[2]
+  ): Promise<BoardItem | null> {
+    if (busy.value.has(item.id)) return null
+    const project = projectId.value
+    busy.value = new Set(busy.value).add(item.id)
+    try {
+      const changed = await board.change(project, item.id, to)
+      if (project === projectId.value) put(changed)
+      return changed
+    } catch {
+      notify.error(t('projects.board.failed'))
+      // The list may be behind the board: an item someone else changed or removed.
+      if (project === projectId.value) await load()
+      return null
+    } finally {
+      const rest = new Set(busy.value)
+      rest.delete(item.id)
+      busy.value = rest
+    }
+  }
+
+  async function setDone(item: BoardItem, done: boolean): Promise<void> {
+    await change(item, { state: done ? 'done' : 'open' })
+  }
+
+  /** Yes or no to an item the AI proposed, or to a change it proposed to one. */
+  async function answer(item: BoardItem, yes: boolean): Promise<void> {
+    if (item.state === 'proposed') await change(item, { state: yes ? 'open' : 'dropped' })
+    else await change(item, { proposedChange: yes ? 'accept' : 'reject' })
+  }
+
+  /** Back on the board as it was: open, and done again when it was done. */
+  async function restore(item: BoardItem): Promise<void> {
+    const back = await change({ ...item, state: 'dropped' }, { state: 'open' })
+    if (back && item.state === 'done') await change(back, { state: 'done' })
+  }
+
+  async function remove(item: BoardItem): Promise<void> {
+    if (!(await change(item, { state: 'dropped' }))) return
+    notify.push({
+      type: 'success',
+      message: t('projects.items.removed', { title: item.title }),
+      duration: UNDO_TOAST_MS,
+      action: { label: t('projects.board.undo'), onClick: () => void restore(item) },
+    })
+  }
+
+  watch([projectId, () => board.revision], ([project], [before]) => {
+    if (project !== before) items.value = []
+    void load()
+  })
+  void load()
+
+  return { items, loading, failed, busy, openTasks, load, add, setDone, answer, remove }
+}

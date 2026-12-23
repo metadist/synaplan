@@ -9,15 +9,24 @@ use App\AI\Exception\ProviderException;
 use App\AI\Health\ModelHealthRecorder;
 use App\AI\Interface\MeteredVisionProviderInterface;
 use App\AI\Interface\VisionProviderInterface;
+use App\AI\Pipeline\AiCallPipeline;
 use App\AI\Service\AiFacade;
+use App\AI\Service\AiVisionExecutor;
 use App\AI\Service\ProviderRegistry;
 use App\AI\Vision\VisionReply;
+use App\Entity\User;
+use App\Repository\UserRepository;
 use App\Service\Email\InternalEmailService;
 use App\Service\File\UserUploadPathBuilder;
 use App\Service\Infrastructure\CircuitBreaker;
 use App\Service\ModelConfigService;
 use App\Service\Notification\DiscordNotificationService;
+use App\Service\RateLimitService;
+use App\Service\Usage\AiUsageSpecBuilder;
+use App\Service\Usage\RecordedUsage;
 use App\Service\Usage\TranscriptionUsageRecorder;
+use App\Service\Usage\VisionUsageMeter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Cache\CacheItemPoolInterface;
@@ -246,6 +255,48 @@ class AiFacadeAnalyzeImageTest extends TestCase
         $this->assertSame('a cat', $result['content']);
         $this->assertSame(['prompt_tokens' => 900, 'completion_tokens' => 3, 'total_tokens' => 903], $result['usage']);
         $this->assertArrayNotHasKey('facade_charged_cost', $result, 'A facade built without a vision meter does not meter.');
+    }
+
+    /**
+     * A caller stores, searches or shows `content`, so it holds the answer
+     * without the reasoning. The usage row keeps the whole reply, because
+     * the provider bills the reasoning too.
+     */
+    #[DataProvider('repliesWithReasoning')]
+    public function testTheReasoningOfTheModelIsMeteredButNotHandedToTheCaller(string $reply, string $content, bool $cut): void
+    {
+        $this->modelConfig->method('resolveVisionDefault')->willReturn(['provider' => 'groq', 'model' => 'qwen/qwen3.6-27b', 'model_id' => 7]);
+        $this->registry->method('getAvailableProviders')->willReturn([]);
+        $groq = $this->mockVisionProvider('groq');
+        $groq->method('explainImage')->willReturn($reply);
+        $this->registry->method('getVisionProvider')->willReturn($groq);
+
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn($this->createStub(User::class));
+        $metered = null;
+        $limits = $this->createStub(RateLimitService::class);
+        $limits->method('recordUsage')->willReturnCallback(static function (User $user, string $action, array $metadata) use (&$metered): RecordedUsage {
+            $metered = $metadata['response_text'];
+
+            return new RecordedUsage('0.000000', '0.000000', 0, 0, 0);
+        });
+        $executor = new AiVisionExecutor($this->registry, $this->modelConfig, new AiCallPipeline(), new NullLogger(), new VisionUsageMeter($limits, $users, $this->createStub(AiUsageSpecBuilder::class), new NullLogger()));
+
+        $result = $executor->analyzeImage('image.jpg', 'describe', 42);
+
+        self::assertSame($content, $result['content']);
+        self::assertSame($cut, $result['answer_cut']);
+        self::assertSame($reply, $metered);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function repliesWithReasoning(): iterable
+    {
+        yield 'reasoning, then the answer' => ["<think>planning the OCR</think>\n\nGUTSCHEIN\nVON 100,- €", "GUTSCHEIN\nVON 100,- €", false];
+        yield 'cut at the token limit while reasoning' => ['<think>planning the', '', true];
+        yield 'reasoning that found nothing to say' => ['<think>an empty page</think>', '', false];
     }
 
     private function mockVisionProvider(string $name): VisionProviderInterface&MockObject

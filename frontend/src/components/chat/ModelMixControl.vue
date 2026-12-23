@@ -1,7 +1,5 @@
 <template>
-  <!-- Hidden while the expanded card is showing in the empty chat: the card
-       visually "turns into" this button when it collapses. -->
-  <div v-if="!mixStore.inlinePanelVisible" ref="rootEl" class="relative">
+  <div ref="rootEl" class="relative">
     <button
       type="button"
       class="flex items-center justify-center w-10 h-10 rounded-full shadow-lg active:scale-95 transition-transform surface-card txt-primary"

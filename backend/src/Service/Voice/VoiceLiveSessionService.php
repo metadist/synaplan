@@ -12,6 +12,7 @@ use App\Entity\User;
 use App\Entity\VoiceSession;
 use App\Exception\VoiceLiveBusyException;
 use App\Exception\VoiceLiveRejectedException;
+use App\Model\ModelReleaseMonths;
 use App\Module\Sidecar\LiveVoiceModule;
 use App\Repository\ConfigRepository;
 use App\Repository\MessageRepository;
@@ -664,7 +665,7 @@ final readonly class VoiceLiveSessionService
     }
 
     /**
-     * @return array{id: int|null, name: string, provider: string, voice: string, voices: list<string>, priceIn: float, priceOut: float, priceKnown: bool}
+     * @return array{id: int|null, name: string, provider: string, released: ?string, voice: string, voices: list<string>, priceIn: float, priceOut: float, priceKnown: bool}
      */
     private function modelCard(Model $model): array
     {
@@ -674,6 +675,7 @@ final readonly class VoiceLiveSessionService
             'id' => $model->getId(),
             'name' => $model->getName(),
             'provider' => strtolower($model->getService()),
+            'released' => ModelReleaseMonths::of($model->getService(), $model->getProviderId()),
             'voice' => $voices[0] ?? '',
             'voices' => $voices,
             // priceOut stays 0 so the shared badge averages this per-minute cost.

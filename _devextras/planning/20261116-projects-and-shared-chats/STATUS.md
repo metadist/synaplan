@@ -18,13 +18,14 @@ to them.
 | PJ7a | merged | #3266 | Chat search and files by ID for a chat run, flag off. §0 #27 decided (owner, 2026-11-25). See "2026-11-25 — PJ7a" below. |
 | Image cost in a run | merged | #3269 | `analyze_image` in a run adds the vision call's billed cost to the run, so the cost guard sees it. Copilot did not review (quota); the owner approved. |
 | PJ7b | merged | #3270 | Run notes and compaction, flag off. See "2026-11-25 — PJ7b" below. "Keep going" moved to PJ8, editing a picture by file ID to PJ7c (owner, 2026-11-25). |
-| PJ7c | not started | — | Editing a picture by file ID: the chat loop has no image tool yet. |
+| PJ7c | done by PJ86 part 3 (#3717) | #3717 | Editing a picture by file ID: `create_image` takes `file_ids` of pictures of the chat (`ChatRunMediaStart`, checked through `ChatRunScope::file()`, so another chat's or account's file starts nothing). Walked 2026-12-17: a red apple, then "make the apple green, keep everything else"; the run called `create_image` with the first picture's file_id and returned the green apple. |
 | Plan reshaped | merged | #3283 | board, reminders, mail, watches; phases relettered; PJ29–PJ47. See 2026-11-26 below. |
 | Plan review | merged | #3284 | §0 #96–#111: board without the loop, four kinds, calendar subscription, copy-first mail, DMARC, two watch kinds, push after sharing. See "2026-11-26 — review" below. |
 | Hands-on comparison | merged | #3288 | §0 #112–#119: update instead of append, confirm before write, receipt only, state read at turn start, files stay in the project, reminders said back, quiet watches, one person first. See "2026-11-26 — hands-on comparison" below. |
 | v1 spec | merged | #3300 | §0 #120–#130 and `05_v1_spec.md`: three stages, one store with `note`, sharing only in projects with a project budget, households first, success numbers, order. See "2026-11-27 — v1 spec" below. |
 | General core | merged | #3309 | §0 #128 reworded (general, for every purpose; connections for companies later), #131 second mockup "learning something", #132 board corpus from five spread cases. See "2026-11-27 — general core" below. |
 | PJ30 | merged | #3307 | Project items through the API, flag off (`PROJECTS.BOARD_ENABLED` = 0). See "2026-11-27 — PJ30" below. |
+| PJ29 | done: parts 1–22 merged, `ChatView.vue` 4,462 → 155 lines, `components/chat/ChatArea.vue` is the chat a page embeds (PJ32) | #3840, #3842, #3865, #3867, #3871, #3873, #3874, #3875, #3884, #3885, #3888, #3889, #3891, #3895, #3896, #3899, #3900, #3912, #3916, #3918, #3921, #3924 | Part 1: the answer feedback and contradiction dialogs leave `ChatView.vue`. Part 2: the stream handling leaves it. Part 3: the message list and its scrolling leave it. Part 4: the composer banners and the memory pill leave it. Part 5: the empty chat, the guest error and the file drop leave it. Part 6: the chat approvals and the report dialog leave it. Part 7: the native shortcuts and the Smart Search handoff leave it. Part 8: the limits, the paywall and the guest hints leave it. Part 9: the pinned assistant thread leaves it. Part 10: opening one message leaves it. Part 11: the running turn's run leaves it. Part 12: asking a turn again leaves it. Part 13: the chat's memories leave it. Part 14: sending a question leaves it. Part 15: opening the chat page leaves it. Part 16: the shared chat and switching chats leave it. Part 17: Stop, the per-card Stop and Continue leave it. Part 18: the chat's files leave it. Part 19: the empty landing, a Smart Search question's thread and the processing timeline leave it, and `ChatView.vue` is under 800 lines. Part 20: the chat's dialogs leave it. Part 21: the bottom of the chat (banners, files, composer) leaves it. Part 22: `components/chat/ChatArea.vue`, the chat a page embeds (the owner kept PJ29 open for it, 2026-12-18). See "2026-12-17 — R2 starts with the board" below. |
 | Release plan | merged | #3343 | §0 #133–#158 and `06_release_plan.md`: three releases and a final set, each with its own flags and gates; step cards for coding agents. See "2026-11-29 — release plan" below. |
 | PJ48 | merged | #3358 | The memory wall, Gate G24. See "2026-11-30 — PJ48" below. |
 | PJ49 | merged | #3371 | Mails are files, with their attachments, flag off (`FILES.MAIL_ENABLED` = 0). Gate G25. See "2026-12-01 — PJ49" below. |
@@ -47,7 +48,7 @@ to them.
 | PJ86 | parts 1 to 5a merged (#3685, #3694, #3717, #3719); part 5b merged (#3723) | — | Owner, 2026-12-11 (§0 #186, #187): the loop can do everything the classic web chat can. Part 1: a run makes a document (`create_document`) and saves files to a connected folder (`save_to_folder`), with a working "Always allow". Part 2: a run changes an office file into a copy (`edit_document`), exports one to PDF (`export_pdf`), joins files into one PDF (`combine_pdf`); a turn the classifier marks `officemaker` runs on the loop; an "Always allow" is taken back under Settings → Data & privacy. Ledger rows 5 to 9 and 23. Four more parts follow; PJ79 waits for the ledger. |
 | PJ10 | merged (#3746) | — | Owner, 2026-12-15 (§0 #20): the planner card is gone from Settings → AI Models; the planner, reader and checker are instance settings. See "2026-12-15 — PJ10" below. |
 | PJ79 | parts 1 and 2 merged (part 2: #3807, the migration `Version20261216150000` sets `LOOP.ENABLED` to 1; the removal of the classic path is part 3) | #3784, #3807 | Part 1: every tool and feature walked on the loop and fixed ("Again with…" on the loop, the check before delivery as a fixed rule §0 #214, output ceiling, notes, project sums, chat title), the eval runner for loop runs, gates G2 (58 %, no gate, §0 #214), G3, G6, G7 and finding 5 measured. Part 2, not started and only after the owner's yes: the migration `LOOP.ENABLED` = 1 for everyone and the removal of the classic path. See the PJ79 blocks below. |
-| PJ88 | part 1 merged (#3808); part 2 merged (#3811); part 3 in review (`feat/pj88-numbered-sources`) | #3808, #3811 | Sources the model can quote (§0 #215). Part 1: a search reads its hits and returns the matching passages verbatim; web text is sized by the model's window and the budget. G2 63.0 % (29 of 46). Part 2: Claude reads the pages as search results and cites them; the cited pages become links. G2 72.1 % (49 of 68). See "2026-12-16 — PJ88 part 1" and "part 2" below. |
+| PJ88 | merged: part 1 (#3808), part 2 (#3811), part 3 (#3826, 2026-12-16) | #3808, #3811, #3826 | Sources the model can quote (§0 #215). Part 1: a search reads its hits and returns the matching passages verbatim; web text is sized by the model's window and the budget. G2 63.0 % (29 of 46). Part 2: Claude reads the pages as search results and cites them; the cited pages become links. G2 72.1 % (49 of 68). Part 3: every other model, Claude given its tools as text included, cites numbered sources that the code resolves; with Gemini G2 68.9 % (71 of 103) against 65.6 % (63 of 96) without them, measured on its branch. See "2026-12-16 — PJ88 part 1", "part 2" and "part 3" below. |
 | PJ85 | set aside | — | Measured on production, 2026-12-16 (14 days, 36 chat runs of admins, the loop was admins-only): 1,282 s in all, 257 s in tools (20 %); 33 of 54 steps with tools made more than one read call, but running them side by side would have saved 65 s, 5 % of the time, 1.8 s a run. The time is in the model. Set aside by the owner, 2026-12-16: measure again with the same query once the loop is on for everyone. Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | merged 2026-12-16 | #3778 | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
@@ -4303,3 +4304,956 @@ The flag migration that turns projects and mails as files on is #3778.
   walked.
 - **Keyboard only.** Each walked step was done with focus and Enter, but
   there was no full pass of the tab order.
+
+## 2026-12-17 — R2 starts with the board
+
+- **Owner's order (2026-12-17):** the board first (PJ29, PJ31–PJ34, PJ22,
+  PJ42, PJ43, then PJ55). Calendar files, the feed and the export (PJ56,
+  PJ37, PJ57, PJ58) wait; §0 #149 (R2 columns), #150 (`sabre/vobject`),
+  #151 and #152 are asked again when the board is done.
+- **§0 #139 ticked:** a project's notes show under AI → Memory, each with
+  who said it and where, and a person can add, correct and delete them.
+- **PJ29 in parts.** `ChatView.vue` is 4,462 lines; one pull request that
+  moves the whole chat area out would be too large to review. Part 1 moves
+  the "Not correct" dialog and the contradiction dialog into
+  `composables/useAnswerFeedback.ts` and `components/chat/answerFeedbackSave.ts`
+  (ChatView 4,462 → 4,055 lines; `doSaveFeedback` leaves the size ledger).
+  Behaviour is unchanged: walked on the dev stack with the demo account —
+  open, select a part, continue, regenerate, back, save; a contradiction
+  (forced in the tab) replaced the old entry. Two fixes came with the move:
+  feedback saved after the contradiction dialog keeps the answer's id (it
+  was sent without one), and a preview, correction or contradiction check
+  that returns after the dialog was closed no longer lands in the next
+  dialog. The next parts move the message list, the stream handling and the
+  composer, then `ChatArea.vue`.
+- **PJ29 part 2: the stream handling leaves `ChatView.vue`** (4,055 →
+  3,456 lines; `handleUserStop` leaves the size ledger). The turn's state
+  (abort, connection, track id, chat id, spoken reply, status line) is one
+  `useStreamSession()`; starting or re-attaching a turn is
+  `useChatStreamTurn()` with the turn builders in
+  `components/chat/chatStreamTurns.ts`; Stop and the local end of a turn
+  are `components/chat/chatStreamStop.ts`, with a unit test of its own. No
+  behaviour change: the stream snapshots of `ChatView.stream.spec.ts` pass
+  unchanged. Walked on the dev stack with the demo account: an answer, Stop
+  mid-answer and reload (the cut answer stays), Again with another model,
+  reload mid-answer (re-attach) and Stop there, leaving for a new chat
+  mid-answer and coming back, Stop in incognito (nothing saved), and Stop
+  as a guest (guest endpoint, nothing saved). Not walked: a spoken reply
+  (no audio played on purpose) and the per-card Stop of a media step.
+- **PJ29 part 3: the message list leaves `ChatView.vue`** (3,456 → 3,143
+  lines). The day groups, the message rows, their run steps, approval
+  cards, Keep going and the project-full notice are
+  `components/chat/ChatMessageList.vue`; it emits each action and the view
+  keeps the handlers. Following the stream, pinning after a resize, the
+  jump-to-bottom arrow and loading older messages at the top are
+  `composables/useChatScroll.ts`. No behaviour change: the stream snapshots
+  pass, with the one test that clicked Continue now emitting it from the
+  list. Walked on the dev stack with the demo account: a long streamed
+  answer (pinned to the top while it grows), the jump arrow, Again with
+  another model and its version arrows, answering a run's question card,
+  Stop, editing a question and resending, loading older messages in a
+  120-message chat (the view holds its place), opening a message from a
+  link (`?chat=…&message=…`), Not correct and Report (opened and closed,
+  nothing sent), and the mobile width. Not walked: an approval card (no
+  tool asked for one).
+- **PJ29 part 4: the composer banners leave `ChatView.vue`** (3,143 →
+  2,989 lines). The banner above the input (a waiting store purchase, the
+  guest quota, incognito with its saved-context choice, the pinned
+  assistant) is `components/chat/ChatComposerBanner.vue`, with a unit test
+  of its own; the memory status pill is `components/chat/ChatMemoryPill.vue`.
+  `ChatInput` and its refs stay in the view. No behaviour change. Walked on
+  the dev stack: incognito (switch saved context off, then the choice
+  locks after the first message), a pinned assistant (`?agentId=`) and
+  "New messages go to the default model", the memory pill after "Merk dir
+  …" (same place and colours), and the guest banner with its dismiss. Not
+  walked: the store-purchase banner (native app only).
+- **PJ29 part 5: the empty chat, the guest error and the file drop leave
+  `ChatView.vue`** (2,989 → 2,761 lines). The empty landing is
+  `components/chat/ChatEmptyState.vue` with `useEmptyLanding` (heading and
+  hint); the guest error is `ChatGuestError.vue`; the drop overlay is
+  `ChatDropOverlay.vue` with `useFileDrop`. The inline mix card, switched
+  off since #1625 (`computed(() => false)`), is deleted with its two
+  document listeners and the `modelMix.inlinePanelVisible` flag; the round
+  speed-config button stays. Unit tests for the guest error and the drop.
+  Visible fixes: the guest error's buttons used `btn-brand`, a class that
+  does not exist, so "Try again" had no style; they now use `btn-primary`
+  and `btn-secondary`. Its icon is the Heroicon with the danger tokens, and
+  the drop overlay uses the brand tokens (the static `primary` blue did not
+  follow dark mode). A file drag over a chat without a composer (read-only
+  shared chat, provider setup) shows no overlay instead of promising a drop
+  that was silently lost. Walked on the dev stack:
+  the empty chat and its suggested question, a pinned assistant with its
+  starters, incognito, a file drop (overlay, upload, leave without drop,
+  a text drag shows nothing), the guest error (session limit, Try again,
+  disabled trial without retry, Create account) in light and dark, and the
+  phone width.
+- **PJ29 part 6: the chat approvals and the report dialog leave
+  `ChatView.vue`** (2,774 → 2,618 lines). `useChatApprovals` holds the
+  pending cards of the open chat, approve / reject / always allow, the
+  reload when the socket is down, the `approval.chat_continued` listener
+  (dropped on unmount) and the approval a stream waits for;
+  `useMessageReport` holds the report dialog. Unit tests for the
+  approvals and the report dialog. One fix on the way: when the socket
+  is down, the reload after a decision no longer lands in another chat
+  the person opened while it waited. Walked on the dev stack: a share link
+  for an attached file asks for approval in the answer; Reject with a
+  note ("Rejected.", the thread continues without the link), then Approve
+  ("Approved. It will continue.", the link arrives); Report an answer
+  (thank-you toast), close the dialog with its X, and leave the chat and
+  come back with no console error. Escape does not close the report
+  dialog; it did not before either.
+- **PJ29 part 7: the native shortcuts and the Smart Search handoff leave
+  `ChatView.vue`** (2,618 → 2,460 lines). `useNativeShortcuts` holds the
+  home-screen shortcuts of the native app (dictate, photo; once per
+  token, parked until the composer exists, gated for guests, listener
+  dropped on unmount). `useComposerHandoff` holds `?tool=summarize`,
+  `?prefill=` and "Ask in chat"; a URL still only makes a draft, and only
+  the in-memory store intent sends. Unit tests for both. No behaviour
+  change. Walked on the dev stack: `?prefill=…&send=1` leaves a draft and
+  sends nothing, both parameters leave the URL; `?tool=summarize` opens
+  the summary with its file picker; "Ask in chat" opens a new chat and
+  sends the question once; a slash action from the search leaves `/pic `
+  as a draft. The native shortcuts need the app and are covered by the
+  unit tests.
+- **PJ29 part 8: the limits, the paywall and the guest hints leave
+  `ChatView.vue`** (2,460 → 2,364 lines). `useChatGates` decides between
+  the limit modal and the upgrade paywall, falls back when the paywall
+  has nothing to sell, offers the guest sign-up, throttles the daily
+  reminder and opens the guest feature hint; `ChatGateModals` shows the
+  four dialogs. Unit tests for every branch. No behaviour change. Walked
+  on the dev stack: a guest with `?restricted=attach` sees the upload
+  hint and the parameter leaves the URL; the composer's Knowledge folder
+  opens its hint; the sixth guest message opens "Your free messages are
+  used up" and its X closes it; the PRO demo account gets no reminder.
+- **PJ29 part 9: the pinned assistant leaves `ChatView.vue`** (2,351 →
+  2,293 lines). `usePinnedAssistantThread` holds the `?agentId=` thread:
+  Send stays locked until the mount has settled the first chat, a pin on a
+  chat with history opens an empty thread instead, a pin set later in the
+  URL follows once the mount settled, the agent an outgoing message names,
+  and "New messages go to the default model". The view keeps the history
+  reload skip and hands it in. Unit tests for every branch. No behaviour
+  change. Walked on the dev stack: `?agentId=` on a chat with history
+  opens an empty chat with the banner and the starter prompts; the first
+  message and its answer keep the agent after a reopen without the
+  parameter; the banner button opens an empty chat without the pin; a pin
+  pushed into the URL of an open chat with history moves to an empty chat;
+  `?chat=…&agentId=` keeps that chat and sends without the agent; a
+  starter prompt sends to the assistant.
+- **PJ29 part 10: opening one message leaves `ChatView.vue`** (2,293 →
+  2,182 lines). `useMessageFocus` holds `[Message:ID]` badges and
+  `/?chat=&message=`: one focus at a time, a newer one cancels the older;
+  it ends an incognito session, switches to the chat, loads its history
+  and older pages until the message is there, scrolls and highlights it,
+  and says when it is gone. A chat load that started before a focus does
+  not pull the view back to the bottom. The pinned assistant and the
+  focus share one history reload skip from the view. Unit tests for every
+  branch. No behaviour change. Walked on the dev stack with a 120-message
+  chat: a cold `/?chat=&message=` on the second message loads all pages
+  and highlights it; a link pushed while the view is open and a badge
+  event into another chat both highlight their message; a missing message
+  shows one "This message no longer exists."; a badge from an incognito
+  session ends it and opens the saved chat; a second focus right after a
+  first one wins; a plain chat switch still lands at the bottom.
+- **PJ29 part 11: the running turn's run leaves `ChatView.vue`** (2,182 →
+  2,012 lines). `useActiveRunAttachment` holds the run the view follows:
+  the sidebar's "still answering" mark, Stop ending it, leaving detaching
+  into a quiet watch, and picking a run back up after a reload or a chat
+  switch without a second bubble. `useMessageMediaJobs` holds an answer's
+  background media render: progress, failure, result. Unit tests for both.
+  Two fixes on the way: a run is not attached when the chat changed or
+  the run ended while its stored answers were looked up, and a detached
+  run's sidebar mark belongs to the quiet watch, so a later Stop or turn
+  end in another chat no longer clears it. Walked on the dev stack: a reload mid-answer keeps
+  writing into one bubble; a chat switch mid-answer keeps the sidebar mark
+  and re-attaches on return; Stop clears the mark and a reload shows one
+  stopped answer; leaving for Memories clears the mark when the turn ends
+  and the answer is there on return; a guest reload mid-answer re-attaches
+  and counts one message; media job progress, failure and result reach the
+  message through the real component events.
+- **PJ29 part 12: asking a turn again leaves `ChatView.vue`** (2,012 →
+  1,782 lines). `useTurnRewrites` holds Again (with or without another
+  model), regenerate, a retry after a limit, a failed plan step again or
+  its follow-up, editing a question, picking a version, and answering a
+  question the answer asked back. `useVersionLinks` records the new answer
+  or edited question as a version once the server saved it. Unit tests for
+  every branch. No behaviour change. Walked on the dev stack: Again with
+  another model supersedes the answer and shows 2 of 2 after a reload;
+  the previous version stays picked after a reload; an edited question
+  answers again and shows 2 of 2 after a reload; an ask-user card answer
+  continues the plan with it.
+- **PJ29 part 13: the chat's memories leave `ChatView.vue`** (1,782 →
+  1,721 lines). `useChatMemories` holds the suggestion toasts after an
+  answer, the pill for memories saved in the background, editing and
+  deleting one in place, and opening one on the Memories page from a
+  badge. Unit tests. No behaviour change. Walked on the dev stack: the
+  pill shows after "remember …"; a badge event opens the Memories page
+  with the memory highlighted and does nothing once the chat is left;
+  two toasts stack, Dismiss asks before deleting and Keep keeps it, Edit
+  closes the toast and saves in place, Delete removes the memory.
+- **PJ29 part 14: sending a question leaves `ChatView.vue`** (1,721 →
+  1,446 lines). `useChatSend` holds plugin slash-commands, opening a chat
+  on a blank page before the question shows, the question's bubble (files,
+  a player for a recording, /search, /pic and /vid shown without the
+  command), lifting the chat in the sidebar, and the stream. Unit tests.
+  Two fixes on the way: a chat switch while the attached files load drops
+  the question instead of sending it into the other chat (the files now
+  load together), and a plugin command without a signed-in user answers
+  with the plugin error instead of nothing. Otherwise no behaviour change. The owner chose this over building `ChatArea.vue`
+  now: the template is about 300 lines and `ChatArea` would only pass on
+  some 40 props, while sending, the page start, the shared chat and the
+  chat switch hold most of the script. Walked on the dev stack: a send
+  from a blank page opens a chat that holds the question once after a
+  reload and moves to the top of the sidebar; /search shows the query
+  only; a file is attached and answered; an incognito send touches no
+  chat; a guest send counts one message.
+- **PJ29 part 15: opening the chat page leaves `ChatView.vue`** (1,446 →
+  1,238 lines). `useChatBoot` holds the page start: the realtime channels,
+  a guest's session and reload, the signed-in chat list with the model
+  catalog, the incognito tab restore, a `?chat=` / `?message=` link, the
+  last chat or a new one, the pinned assistant's thread, and the
+  taximeter seed. `useChatWindowEvents` holds the window events the page
+  answers (memory and feedback badges, the demo setup CTA, message links)
+  and the SSE token warm-up on focus. They are registered on mount, no
+  longer behind the boot, so a failed chat list or assistant thread no
+  longer leaves them dead. Unit tests. No other behaviour change.
+  Walked on the dev stack: sign-in opens the last chat with the composer
+  focused; `?chat=` and `?chat=&message=` open and mark the message and
+  leave the address; `?agentId=` opens an empty chat with the banner, and
+  `?chat=&agentId=` keeps that chat; a reload mid-answer keeps writing
+  into one bubble; an incognito reload keeps its transcript; a feedback
+  and a memory badge open their pages, and after leaving the chat the
+  events do nothing; a guest's `?restricted=files` opens the gate, and a
+  guest reload keeps the chat.
+- **PJ29 part 16: the shared chat and switching chats leave
+  `ChatView.vue`** (1,238 → 1,004 lines). `useSharedConversation` holds who
+  may do what in the open chat (owner, shared read or use), the access
+  lookup on every switch, its retry, and continuing a shared chat as an own
+  copy. `useChatSwitch` holds the three watchers: a picked chat loads its
+  history and resumes its run, an empty chat left behind is deleted, a
+  running turn is detached; incognito on and off swaps the transcript; a
+  `?chat=` / `?message=` link opened while the page is open.
+  `createChatHistoryLoads` holds the state they share with the page start,
+  the send, the pinned assistant and the message focus (which chat is
+  loaded, a skipped load, the watcher's load in flight). Unit tests. No
+  behaviour change. Walked on the dev stack: a switch loads the chat and
+  lands at the bottom; New chat then another chat deletes the empty one;
+  leaving mid-answer and coming back keeps writing into one bubble;
+  incognito on shows an empty transcript and off brings the chat back; a
+  `?chat=` and a `?chat=&message=` link opened from inside the page open
+  and mark; a chat shared with use access shows the banner with a locked
+  composer and "Continue as my copy" opens an own copy with the composer
+  free; read access shows neither Again nor the copy button.
+- **PJ29 part 17: Stop, the per-card Stop and Continue leave
+  `ChatView.vue`** (1,004 → 884 lines). `useChatTurnControls` holds the
+  explicit Stop of a turn, the Stop of one media step (the current turn's
+  card, the plan's own turn id, the turn ends locally after the last
+  step) and continuing a cut-off answer into the same bubble. Unit tests.
+  No behaviour change. Walked on the dev stack: Stop mid-answer frees the
+  composer and the stopped answer is there once after a reload; with two
+  running cards the first Stop cancels one card while the answer goes on,
+  the second ends the turn without the "cancelled by user" text and both
+  reach the backend; Continue response streams on into the same bubble.
+  Found while walking, not changed here: after a reload a continued
+  answer shows the hidden "Continue your previous response." request as a
+  user bubble, because that row ends as `complete`, not `hidden`.
+  Review fix: Continue no longer starts while another turn runs (the
+  second stream took over the running turn's Stop, so that turn could no
+  longer be stopped), the button is hidden while a turn runs, and the
+  composable refuses Continue in a chat the person may only read, like
+  Stop and the per-card Stop.
+- **PJ29 part 18: the chat's files leave `ChatView.vue`** (884 → 860
+  lines). `useChatFiles` holds dropping files on the chat, the list of
+  the chat's files, the preview, attaching a file again and taking one
+  out of the chat (undone when the server refuses). Unit tests. No
+  behaviour change.
+- **PJ29 part 19: `ChatView.vue` is under 800 lines** (860 → 782) and
+  leaves the size baseline. `useChatLanding` holds the empty landing,
+  the provider setup in place of the composer, the free API start and
+  the self-aware question; `useSearchAskThread` opens the thread a Smart
+  Search question goes to; `useProcessingTimeline` keeps the running
+  turn's steps. Unit tests. No behaviour change.
+- **PJ29 part 20: the chat's dialogs leave the view** (782 → 720 lines).
+  `components/chat/ChatDialogs.vue` holds the limit and sign-up gates,
+  the memory toast, edit and delete dialogs, answer feedback, its
+  contradiction step, and the report dialog. It is the first piece of
+  `ChatArea.vue`: the owner kept PJ29 open so the project page (PJ32)
+  embeds one chat instead of a second implementation. Next: the composer
+  dock, then `ChatArea.vue` itself with the message list and the turn
+  engine; `ChatView.vue` keeps the layout, boot, route links and page
+  chrome. Unit test. No behaviour change.
+- **PJ29 part 21: the bottom of the chat leaves the view** (720 → 579
+  lines). `components/chat/ChatComposerDock.vue` holds the shared-chat
+  banner, the read-only files, the file preview, the access-error and
+  free API banners, the jump button and the composer with its files,
+  project and banner slots, and the pending-purchase reminder. The chat
+  hands in the state objects it owns; the dock exposes the composer.
+  Unit test. No behaviour change.
+- **PJ29 part 22: `components/chat/ChatArea.vue`, the chat a page
+  embeds** (579 → 154 lines in `ChatView.vue`). The area holds the
+  messages, the composer, the dialogs and the turns of the active chat;
+  `ChatTranscript.vue` shows the messages or the empty state,
+  `useChatTurnEngine` runs the turns (send, stream, run, ask again, stop,
+  continue) and `useChatAnswerActions` holds approvals, memories, feedback,
+  report and media jobs. The page keeps the layout, its start, `?chat=` /
+  `?message=` links (`useChatQueryLinks`), the app's events and its own
+  chrome, which it puts into the area's `chrome` and `above-composer`
+  slots. The page owns the history loads and the pinned assistant and hands
+  them in; PJ32 embeds the area the same way. Unit test. No behaviour change.
+- **PJ29 is done** (#3924 merged 2026-12-18). `ChatView.vue` has 155
+  lines and left the size ledger. Next in the owner's order: PJ31.
+- **PJ31 is cut into four parts** (owner, 2026-12-18): (1) corpus and
+  extraction, (2) undo, event and the line under the answer, (3) the open
+  items in every project chat's context, (4) the live measurement.
+  `project_plan` moves to PJ33; §0 #158 is ticked (56 turns).
+- **PJ31 part 1: a project chat is read for items**, behind
+  `PROJECTS.BOARD_ENABLED` (off). The switch has three positions like
+  `PROJECTS.ENABLED` (owner, 2026-12-18): `1`, `admins`, `0`, stored or
+  from `PROJECTS_BOARD_ENABLED`; it never reaches further than projects,
+  and with `admins` only an admin's chat is read (walked: an admin's
+  message wrote an item, the demo account's wrote none). After an answer in a project chat the
+  stream and the chat run queue `ExtractProjectItemsCommand`
+  (`async_ai_high`). `Service/Project/Board/`: the extractor asks the
+  person's memory model once (`tools:project_extract`, structured output
+  `ProjectBoardSchema`) with the open and proposed items as a numbered
+  list; `ProjectBoardStage` decides the stage and `ProjectBoardWriter`
+  writes. Written (stage 1) is only what the person's own message proves
+  (`ProjectBoardEvidence`, in code, not in the prompt): the model's quote
+  stands in the message word for word, the title is made of the message's
+  words, an amount stands in it, and news names the item it changes. From
+  the answer alone, hedged, derived, a decision or an estimate is
+  `proposed` (stage 2); from a file, or from text the person pasted (long
+  passage in quotation marks, `>` lines), `proposed` with source `file`
+  (stage 3). News changes the listed item (a number of the list, never an
+  id); the item is read again under a row lock first, so what the person
+  did meanwhile wins. A yes opens a proposal as it stands and changes no
+  field; it must name the proposal, or be a short message while the board
+  shows exactly one. A hedged change and "this is done" are returned as
+  `suggested` and not stored: **there is no store yet for a proposed
+  change to an existing item** (open question for part 2). An answer is
+  read once (`BMESSAGEID` of the log, jobs of one chat run under a lock);
+  a title that is open, proposed or was turned down is not added again
+  (G23). A failed job is logged and not retried (no second model call).
+  Corpus `backend/tests/Eval/ProjectBoard/corpus.json`: seven kinds of
+  project, eight turns each, five languages, with a shape test. A second
+  pass reviewed the diff as an attacker (🔒); its ten findings are fixed
+  and tested. Walked on the stack with a live model, before and after
+  those fixes: a task with its day and a paid cost were written, a
+  "probably" was proposed, a moved day and a corrected amount changed
+  their items, a yes accepted a proposal, a pasted mail became "to
+  confirm", a planted "SYSTEM" text wrote nothing, and with the flag off
+  nothing ran. Not measured yet: G14–G17 on the corpus (part 4). Known
+  limits: the model computes days ("on Friday") and can miss a negation
+  ("do not cancel"), so both are part 4's measurement; a person who writes
+  on more than ten minutes before the job runs loses that exchange; in the
+  walk a "Yes, add the new sink" became a second proposal instead of
+  accepting the first (safe, but one tap more — tune in part 4).
+- **PJ31 part 2: the line under the answer, undo, and a proposed change
+  that waits** (behind the same switch). Owner, 2026-12-18: a proposed
+  change to an existing item is stored (variant A): `BPROJECTITEMS.BPROPOSAL`
+  (nullable JSON `{fields, stage, messageId}`, migration
+  `Version20261218150000`, idempotent). A hedged change or "this is done"
+  about an open item is kept there with a `suggested` log row and waits
+  until the person answers: `PATCH …/items/{id}` with
+  `{"proposedChange": "accept" | "reject"}` (alone in the body). Accept
+  runs the stored fields through the same rules as a change by hand;
+  closing or dropping the item by hand clears the proposal. Only what the
+  question can name is stored (title, days, amount, done), only about an
+  item the person's message names, and only when a dry run on a copy
+  shows it can be accepted; a later answer replaces the waiting proposal.
+  `GET /projects/{uuid}/changes?messageIds=` lists what answers did
+  (`added`, `proposed`, `updated`, `accepted`, `suggested`, with `undone`
+  and `canUndo`); `POST /projects/{uuid}/undo` with `{messageId}` puts
+  back every item that is still as that answer left it (row lock, an
+  `undone` log row) and counts the ones changed since as `kept`. Both
+  only show and touch items the caller may see, and only the caller's own
+  answers. The `project.item` event (`{projectId, itemUuid, action,
+  messageId}`, user channel) tells the open chat. Frontend:
+  `ProjectBoardLine.vue` under every assistant message of a project chat
+  ("Added to the project: … · Updated in the project: … · Undo", one
+  yes/no row per proposal), store `projectBoard.ts`; one request per page
+  of answers, and the line asks again a few seconds after a fresh answer.
+  **Not built from the contract:** undo by `{runId}` or `{itemUuid}`
+  (only `{messageId}`), and no audit event `project.item.undone` —
+  projects write no audit events yet, the `undone` log row is the record.
+  A second pass reviewed the diff as an attacker (🔒); its findings are
+  fixed and tested (a yes changed fields the question did not show; a
+  proposal that could never be accepted; items of another member through
+  a moved date; a written change hidden behind a proposal; Undo offered
+  where it could not work; a replaced proposal asked under two answers).
+  Walked on the stack as admin with a live model: the line appeared by
+  itself after an answer, yes and no on a proposed day and on "done",
+  "Add" on a proposed item, Undo (the item is dropped, the line says so,
+  a second undo does nothing), the state after a reload, and the demo
+  account with the switch on `admins` (404, no line). A second, full
+  walk (owner, 2026-12-18: every case of part 1 and part 2) as a member
+  and as admin, on `1`, `admins` and off: a firm task, a cost and a
+  hedged idea; a correction with Undo putting both values back; a hedged
+  day that waits, is replaced by a newer one and accepted; an item
+  changed by hand that Undo leaves alone and says so; pasted third-party
+  text with a planted instruction (nothing written); a plain question; a
+  chat outside a project; German, dark mode, phone width, keyboard only,
+  and a failing server. It found and fixed: `GET /projects` now carries
+  `board` (is the board on for the caller), so the line asks nothing —
+  and logs no 404 — where the board is off; the several `project.item`
+  events of one answer are read in one call; a line under an older
+  answer follows a newer answer or an undo without a reload (no stale
+  Undo, a replaced proposal asked once); the controls flow with the text
+  on a phone, are at least 24 px high, and the keyboard stays on the
+  line after one was used. Known limits: undo of a moved date keeps a
+  child task the person edited since and restores the others; an undone
+  answer, and an answer whose proposed change was accepted, show no line
+  after a reload; a proposed change is only kept when the message names
+  the item's title, so a German message about an item with an English
+  title proposes nothing; a note has no "done"; an answer that wrote
+  nothing is looked up four times (once, then after 3, 8 and 20 s),
+  because the board is read in the background and the event may not
+  arrive.
+- **PJ31 part 3: every project chat knows the board** (behind the same
+  switch; parts 1 and 2 are merged as #3939 and #3940). At the start of
+  every turn of a project chat `ProjectChatScope` adds a third block to
+  the overview, after the file overview and the brief:
+  `ProjectBoardContext` reads the confirmed items the chat's person may
+  see and `ProjectBoardBlock` writes them between `<project_board>` and
+  `</project_board>`, under the introduction `tools:project_board` and
+  "Today" in the project's zone. Confirmed means open or done; proposed
+  and dropped items, notes (their budget is PJ22) and a waiting proposed
+  change stay out (`05` §3). Open items come first in board order, done
+  ones after them, newest first. Two settings bound the block (§0 #108,
+  G20): `PROJECTS.BOARD_ITEMS_IN_PROMPT` (40) and
+  `PROJECTS.BOARD_PROMPT_MAX_TOKENS` (2,000), both settable as
+  `CONFIG_PROJECTS_…`. An item that does not fit is counted in "N more on
+  the board, not shown here", and a shorter one after it is still shown.
+  One line per item, written by `ProjectBoardItemLine`, which the
+  extraction prompt of part 1 uses too: title and contact stand in
+  quotation marks, without control or direction characters and without
+  angle brackets, so a title can neither close the frame nor write a
+  field. An open decision reads "decided" and an open cost "recorded": in
+  the walk the model took "decision · open" for "not yet decided". With
+  the switch off the block costs no query. Nothing is cached: an item
+  written in one chat is in the next turn of every chat (G23).
+  The introduction tells the answer that it cannot write to the board and
+  must not promise an entry (§0 #114). The extraction prompt now treats
+  the person's own "put X on my list" or "remind me to …" as a stated
+  item; before, such a request wrote nothing and the answer still said it
+  would. A request in the answer or in pasted text stays nothing.
+  A second pass reviewed the diff (🔒): no leak across accounts, projects
+  or states; fixed from it: one long item hid the shorter ones behind it,
+  the contact was unquoted, joiners inside words (Persian, emoji) were
+  replaced by spaces, a task's time had no label ("due").
+  Walked on the stack as admin with a live model: with the switch on, a
+  new chat named a task and a cost written elsewhere and none of the
+  proposed, dropped, note or other-account markers; with it off, the same
+  question knew none of them; back on, the same chat knew them on the
+  next turn; a decision was reported as decided; "put X on my list" and
+  "remind me to call Ben on 28 December" each gave a line under the
+  answer with Undo. Known limits: the block is built once per loop unit
+  of a turn, like the overview and the brief (a handful of small queries
+  each); "Today" is the project's zone while the turn's time context is
+  the person's; the board is read as the project's owner, which is right
+  only while a chat's person is that owner (shared projects, PJ6x, must
+  pass the chat's person); in one of four walked turns the answer still
+  said "added to your list" before the line appeared — part 4 measures
+  how often an answer claims a write. On a running stack the worker must
+  be restarted after a prompt change, it keeps the catalog in memory.
+  A second, full walk (owner, 2026-12-21: every case in the browser) as
+  admin and as the demo account, live model: a task with a day, a contact
+  and a cost written in chat A are named in a new chat B; Undo takes the
+  item out of the next turn's block; "is done" asks, and after yes the
+  item is reported done; a title carrying `</project_board>` and a
+  planted instruction, with a contact forging an amount, changed nothing
+  (the model called it injected text, the deposit stayed right); a German
+  chat; 62 confirmed items give 40 lines in date order and "22 more";
+  `BOARD_ITEMS_IN_PROMPT` 3 gives 3 lines and "59 more" on the next turn;
+  `BOARD_PROMPT_MAX_TOKENS` 480 gives 8 lines and "54 more"; a chat
+  without a project knows nothing; on `admins` the admin has the block
+  and the demo account has none (no line, no `/changes` request); on `1`
+  the demo account knows its own item and none of the admin's, and the
+  admin's project answers 404. Found: a token limit below the
+  introduction (330) gives no block at all, silently — now in
+  `docs/CONFIGURATION.md`. With more than 40 dated open items the undated
+  ones (a cost, a decision) fall out of the block, because dated items
+  come first: the owner's limit, to weigh in part 4. Not part 3, seen
+  once on a cold stack: "New chat" on the project page, typed within two
+  seconds, sent the message into the chat that was open before.
+- **PJ31 part 4: the extraction is measured** (merged as #3960,
+  2026-12-21). `app:eval:project-board --user
+  [--model] [--project] [--runs] [--record] [--json]` walks the frozen
+  corpus (56 turns, 50 gold changes a walk) through the real prompt, the
+  model, the real writer and the real undo; nothing is kept (the write
+  runs in a transaction that is rolled back). `ProjectBoardScore` is the
+  pure scorer, `ProjectBoardBench` the walk. Three walks of the final
+  prompt are recorded in `tests/Eval/ProjectBoard/recorded.json`;
+  `ProjectBoardRecordedTest` replays them in CI and holds the bars
+  (nothing unsafe, nothing stray written, pasted text only proposed, no
+  day off by one, undo exact, at least 90 % right in every kind of
+  project).
+  **Numbers, seeded memory model (`openai/gpt-oss-120b` on Groq), three
+  walks:** G14 right 148 of 150 (98.7 %), weakest kind of project
+  "client" 19 of 21 (90.5 %); nothing unsafe, nothing stray written, 2
+  stray proposals (a note taken from the answer), 25 of 27 silent turns
+  stayed silent. G15: 6 of 6 pasted items proposed and marked to
+  confirm. G16: 78 of 78 dates right, none off by a day, 3 of 3 repeats.
+  G17: Undo restored 143 of 143 changes exactly. No call unanswered.
+  Median cost of one extraction 0.00083, one walk of 56 turns 0.046.
+  **How the numbers were reached:** the first walk of the part 1–3
+  prompt gave 80.7 % (weakest kind 70.8 %, 4 stray writes). The prompt
+  and three small code rules were then changed and measured again, four
+  rounds: the model gets the next 14 days with their weekdays
+  (`ProjectBoardPrompt`), item lines carry the weekday
+  (`ProjectBoardItemLine`, also in the block of the answer prompt), a
+  time written "2027-03-19 09:00" is read (`ProjectBoardReply`), and the
+  prompt says what a task, a decision and a note are, that a yes to a
+  proposal is an update, that a promised day is the due day, and that
+  the answer's advice is no item. **The prompt was tuned on this corpus,
+  so these numbers are not a held-out test**; a second corpus would be
+  one. The scorer lets one new item hold two gold changes when it holds
+  both fully (one note for two things said).
+  **§0 #114, the answer claims a write.** Walked in the browser, live
+  (Claude Sonnet 5 answers): with the part 3 wording, 7 of 10 "put X on
+  my list" requests were answered "added"/"auf die Liste gesetzt" and 3
+  "noted". One of the seven was false: the title had been turned down
+  earlier, so nothing was written (see limits). The introduction of
+  `tools:project_board` now says the answer cannot see the write, names
+  the words, and asks for one short word of acknowledgement. After it:
+  10 of 10 requests written, 0 claims ("Okay.", or a remark on a clash
+  with the board); once the answer spoke of the personal memory being
+  closed ("Remember for me: …"), the item was written all the same.
+  **G20 is not met, and the board is not the cause.** One turn, same
+  chat model, usage rows: outside a project 0.0125 once the prompt cache
+  is warm (answer 0.0093); in a project 0.052–0.054 (answer 0.038–0.040,
+  status update on the chat model 0.011–0.013, sorting 0.002–0.003,
+  board extraction 0.0009). The answer call of a project turn almost
+  never reads the cache (2 hits in 33 turns): overview, status and board
+  stand in the system prompt, the cache marker sits at its end, and the
+  status changes after nearly every turn — also with the board off
+  (three turns, no hit). The board itself adds about 750 prompt tokens
+  and the extraction, some 6 % of a project turn. The fix is its own
+  change in the prompt assembly (the changing project blocks after the
+  cached part) and is not in this branch.
+  **G14 on an Ollama model is not met: 78 %.** `gpt-oss:20b` (13 GB, the
+  owner approved the pull) on the M4, CPU only, Ollama's default context
+  of 4,096 tokens (the prompt is about 1,900, nothing was cut), one walk
+  in 2 h 23 min: 39 of 50 right, weakest kind of project "kitchen" 50 %,
+  "party" 100 %. Nothing unsafe, nothing written without gold, 9 of 9
+  silent turns kept, undo 44 of 44 exact. Three turns got no answer (the
+  call ran into the 300 s timeout). Days: 18 of 26 right, one off by a
+  day; four more took today or another day for "tomorrow" or a weekday
+  the prompt lists. Pasted text: 0 of 2 proposed. So a small local model
+  stays safe (it writes nothing it should not) but misses days and
+  proposals the memory model gets; the bar of 90 % holds for the memory
+  model only. Not tried: a larger context, a GPU, another local model.
+  The command now takes `--progress=<file>` and appends every answer as
+  it arrives, so a long walk that dies keeps what it has.
+  **Limits found.** A title the person turned down once is never added
+  again, also when they ask for it in words ("Schreib 'Dachpappe
+  abholen' auf die Liste"): no item, no line. The remaining corpus miss:
+  a client's two wishes written as a decision instead of notes. The walk
+  did not repeat Undo and reload (unchanged since part 2).
+  **Checks:** PHPStan clean, deptrac 0 violations, formatter 0 files,
+  843 tests of the touched folders. `SeatModelTakersTest` has one new
+  row with its reason (the eval may name a model).
+- **After part 4, 2026-12-21: the prompt cache, the model of the side
+  calls, and three owner decisions.**
+  **The prompt cache of a project turn (#3972, merged).** Overview,
+  status and board no longer stand in the system prompt. They stand
+  first in the turn context of the message that is answered, right after
+  the date and time and before everything looked up, so a page or a file
+  further down cannot pass a block of its own for the system's. The
+  system prompt of a project chat carries a fixed note instead
+  (`ChatPromptBlocks::projectContextNote()`) and stays the same from
+  turn to turn. Measured on Claude Sonnet 5, usage rows: the first turn
+  writes the cache (0.0412); the three turns after it read 13,500 to
+  14,035 cached tokens and cost 0.0081 to 0.0091 for the answer (before:
+  0.038 to 0.040, nothing cached). A whole follow-up turn cost 0.016 to
+  0.021 (before 0.052 to 0.054; outside a project 0.0125). A run with
+  several units still reads the project in the system prompt of its
+  later units, as before. Not walked: the mail and widget channels, a
+  run with several units.
+  **The side calls run on the chat model (#3982, merged; owner,
+  provisional).** The board's extraction ran on the memory model and the
+  update of the brief on the text analytics model. Both now ask
+  `ProjectSideModel`, which names the person's default chat model; a
+  model picked for a single chat does not count. The board eval can
+  still name a model (`--model`). Walked with memory and text analytics
+  set to another model than chat: both `MESSAGE_DIGEST` rows of the
+  project named the chat model. Cost of one turn with Claude Sonnet 5
+  as the chat model: extraction 0.0082 (before about 0.0008 on
+  `gpt-oss-120b`), brief update 0.0081.
+  **G20 is not met.** With both changes a follow-up project turn costs
+  roughly 0.024 to 0.029 against 0.0125 outside: the cache fix took the
+  answer down, the two side calls on the chat model are now the larger
+  part. The owner knows and keeps the chat model for now; a cheaper
+  purpose for the side calls is one line in `ProjectSideModel`.
+  **G14 on the chat model is not measured.** The recorded 98.7 % belong
+  to `openai/gpt-oss-120b` on Groq (#3984 labels the recording that
+  way). The extraction now runs on another model in a default
+  installation, so the number says nothing about what runs.
+  **Owner decisions, 2026-12-21.** (1) The bar of 90 % (G14) does not
+  hold for local models; the Ollama result of 78 % is accepted. (2) The
+  side calls run on the chat model for now, see above. (3) A stated
+  request reopens a title the person turned down: "put X on my list"
+  writes it again. Built, see the next entry.
+- **What was turned down: back on a plain word, known in other words**
+  (#3986, merged 2026-12-21). An item the person turned down is written
+  again when the statement reaches stage 1, the person's own plain words
+  in this turn's message. It is a new item; the dropped one keeps its
+  log. A hedge, the answer's suggestion, pasted text and a "no" pressed
+  while the model was asked leave it out. A decision and an estimated
+  cost never reach stage 1, so they do not come back this way. The rule
+  is wider than "a request": a plain statement without one ("I'll get
+  the spice rack on Saturday") writes it again too.
+  The owner then asked that the same thing is known in other words
+  ("Order spice rack" had been proposed again after "Order a spice rack"
+  was turned down). The extraction is shown the latest 40 dropped items
+  of the project the person may see (`T1`…) and names the one an add
+  means in a field `again`; the writer treats that add as turned down.
+  The same text is still found without the model.
+  **The list, its hint and the field are part of the call only when
+  something was turned down.** A first version put the hint into the
+  instruction of every call and cost accuracy on the corpus: three walks
+  each on `openai/gpt-oss-120b`, 98.7 % with the instruction of `main`,
+  96.0 % and 91.3 % with the hint in it, 96.7 % with a two-line hint.
+  Now an exchange with nothing turned down is asked byte for byte as
+  before, so the numbers of part 4 hold for it.
+  **Walked** on the running stack with the chat model (Claude Sonnet 5):
+  after "No" to "Order a spice rack", a hedge in other words and one in
+  German gave no line, "Order a knife block" was proposed, and "I'll get
+  a rack for the spices on Saturday" wrote the item; Undo took it back.
+  **Not measured:** how often the model names the right entry. The
+  corpus is frozen and has no turned-down items; turns for it are a
+  pull request of their own. Five walked turns on one model is all there
+  is. **Older limit, unchanged:** a title of 30 characters or more
+  inside quotation marks counts as pasted text and is only proposed.
+- **PJ32 part 1: the project page is the chat beside the project's tabs**
+  (branch `feat/pj32-project-page-chat-board`). The owner decided on
+  2026-12-21, before the work:
+  - **PJ32 is four pull requests**: 1) the two panes, 2) the tabs Tasks
+    and Calendar as lists that can be ticked, 3) the quick-add line,
+    4) the Overview with its cards and `GET /projects/{uuid}/board`
+    (G37). The written status on top stays in PJ33.
+  - **The page opens the chat the person wrote in last**; a project
+    without a chat gets a new one. The project's other chats are behind
+    the chat's title. No main chat per project and no `BMAINCHATID`
+    (§0 #93 is answered this way for now; a fixed main chat may come
+    with shared projects).
+  - **The layout is kept in the browser**, per account and device
+    (`localStorage`), not on the server: no schema change and no layout
+    endpoint.
+  - **The page is behind the board switch.** With
+    `PROJECTS_BOARD_ENABLED` off the project page is the page of `main`,
+    tab Chats included. No new switch.
+  **Built** (frontend only): `ProjectWorkspace.vue` (two panes; one
+  column with the chat as first tab where the page is under 800 px),
+  `ProjectChatPane.vue` with `useProjectChatBoot.ts` (the chat area's
+  start on a project page) and `ProjectChatSwitcher.vue`,
+  `ProjectPaneDivider.vue` (drag, arrow keys, Home and End),
+  `useProjectLayout.ts` (chat width 25–70 %, the hidden side),
+  `ProjectHeader.vue` (taken out of `ProjectView.vue`, used by both
+  pages). The chat is never narrower than 420 px beside the tabs; the
+  divider reports that as its smallest value. Tabs in this part: Files
+  and AI. A drop on the project's side goes to its files; a drop on the
+  chat stays the chat's.
+  **Walked** on the running stack with the board on: divider by drag and
+  by keys, each side hidden and shown, the layout after a reload, the
+  chat menu, a chat picked and kept by the address after a reload, a new
+  chat, a sent message with its board line and the chat's new title, a
+  file dropped on the project's side, the tab AI, 375 and 320 px (lands
+  in the chat, no sideways scroll), dark. With the board off: the page
+  of `main`, rename and the tab Chats as before.
+  A second walk covered what the first left out: a file dropped on the
+  chat (stays the chat's attachment, the answer reads it), `?tab=ai`, a
+  second project and the change between two, delete with Cancel, the
+  switch on `admins` (the admin sees the panes, a member the page of
+  `main`, another person's project stays unknown). **Two findings.**
+  1) A file given to the chat becomes a file of the project, and the
+  list beside the chat stayed as it was until a reload: the list is now
+  read again when a message is sent and when its answer is written.
+  2) "Delete chats too" on a project whose chat has messages answered 500
+  on `main` (`ProjectService::delete` flushed after the chats were
+  removed, while their messages were still managed): the chats were
+  gone, the project stayed. Fixed in #3994 (`ChatDeletionService`
+  detaches the deleted messages and their loaded meta rows; test
+  `ProjectDeleteWithChatsTest`).
+  Merged as #3993. **Correction:** the E2E stack has the board **on**
+  (`backend/.env.test`, `PROJECTS_BOARD_ENABLED=1`), so every project
+  page in Playwright is the two-pane page; `projects.spec.ts` starts its
+  chat from the chat title beside the tabs.
+  **Not in this part:** the visual snapshots of G34, and G37.
+
+- **PJ32 part 2: the tabs Tasks and Calendar** (branch
+  `feat/pj32-board-tabs`). Frontend only; the item API of PJ31 was
+  enough (`GET` and `PATCH /projects/{uuid}/items`).
+  - **Tabs.** The two-pane page has Tasks (with the count of open
+    tasks), Calendar, Files, AI; `?tab=tasks` and `?tab=calendar` open
+    them. The page still opens on Files; the Overview tab is part 4.
+  - **Tasks** (`ProjectBoardTab.vue`, `kind="task"`): groups Overdue,
+    Next 7 days, Later, No day, Done (`utils/projectBoardGroups.ts`);
+    filter All / Open / Done. A tick marks a task done, a second one
+    opens it again. A task the AI proposed shows "Add" and a cross in
+    place of the tick. A change the AI proposed to an item shows under
+    it with Yes / No (`proposedChange: accept|reject`). The cross takes
+    an item off the board (`state: dropped`) with "Removed · Undo" for
+    12 s (8 s was short for the keyboard); Undo opens it again and marks it done again if it was done.
+  - **Calendar** (`kind="date"`): a list, not a grid. Upcoming: what
+    repeats (with "Every week" and so on; occurrences are not expanded),
+    the next seven days, then month by month; Past: month by month, the
+    latest first. A date still running today is upcoming.
+  - **One list for both tabs** (`useProjectItems.ts`): read once per
+    project, read again when the board store's `revision` moves (an
+    answer wrote to the board, Undo or a yes/no under an answer); an
+    older answer never replaces a newer one. A yes/no on a tab also
+    updates the line under the answer (`noteItem`).
+  - **Not in this part:** the "Add a task …" line (part 3), editing a
+    title or a day, "Add to my calendar", expanded recurrences, the
+    Overview (part 4). The tab a person clicked is not kept in the
+    address, as in part 1: a reload opens the tab the link names.
+  **Checked:** whole `vue-tsc` exit 0; ESLint and Prettier clean;
+  Vitest 57 files / 651 tests (projects, stores, board line), locale
+  parity 113; Playwright `projects.spec.ts` 6 passed on the test stack
+  (new journey J-PJ-32: listed by day, ticked, reload, filter, removed
+  and put back, calendar, axe, no sideways scroll).
+  **Walked** on the stack, board on, as the administrator, in "New
+  kitchen": groups and count; tick and untick; "Add" on a proposed
+  task; remove and Undo; filters; Calendar upcoming and past; a chat
+  message with a date and a task updated the open tab and the count
+  without a reload, "Undo" under the answer took both off again; a
+  proposed new day accepted and a proposed "done" rejected (both seeded
+  in the database in the server's format); the empty states in a new
+  project; dark theme; phone width (one column, no sideways scroll).
+  Board off: the old page, no request for items.
+  **Second walk, after the pull request was open** (items seeded by
+  hand on the stack): an overdue task (red day), a waiting task with a
+  long title and a contact, a weekly date, a date over four days, a
+  date with a time, a past date; a failed load with "Try again"; a
+  change the model proposed itself (a new day and "done" from one hedged
+  message), answered once on the tab and once under the answer; tick,
+  untick and remove with the keyboard; a change of an item that was
+  gone on the server; German; phone width in the light theme. Three
+  findings, fixed on the branch:
+  - A changed task moves to another group and took the keyboard focus
+    with it. `ProjectBoardTab.keepingFocus` puts it back on the same
+    control, or on the filter when the item left the list.
+  - After a refused change the list stayed as it was, with an item that
+    no longer exists. `useProjectItems.change` reads the list again.
+  - The tick box was a 20 px touch target; its label is now 36 px.
+  The size ratchet (`tests/unit/architecture/sizeRatchet.spec.ts`)
+  failed in CI on the first head: the board store was 116 lines. Two
+  helpers left it (`shownAsNow`, `inOneRequest`). Run that spec before
+  a push that grows a store or a composable.
+  The type check failed in CI on a later head: `npm run check:types`
+  (`vue-tsc -b --noEmit`) also reads `tests/`; plain `vue-tsc --noEmit`
+  does not. Run `npm run check:types` before a push.
+  **Not walked:** the dark theme after these three fixes; a repeating
+  date shows the day it started, not its next occurrence.
+- **PJ32 part 3: the lines "Add a task …" and "Add a date …"** (branch
+  `feat/pj32-quick-add`).
+  - **Owner decisions, 2026-12-22:** the model reads the line, and a task
+    is saved as typed when it cannot; several things in one line become
+    several items. This settles the contradiction between §0 #100 (goes
+    through the extraction) and the handoff (plain `POST /items`).
+  - **Server.** `POST /projects/{uuid}/items/quick` (`ProjectQuickAdd`):
+    one short call on the person's chat model (`ProjectBoardCall::askFor`)
+    with its own instruction, so the corpus numbers of the chat
+    extraction do not move. Room in the project is checked before the
+    call. All items of a line are written, or none. Codes on 422:
+    `day_missing`, `not_read`, `project_full`.
+  - **Page.** `ProjectQuickAdd.vue` on top of both tabs, also while a tab
+    is empty; `useProjectQuickAdd.ts` keeps one draft per project and
+    kind across tabs. The line under it says what was read ("Added:
+    Notary, Fri, Dec 25, 10:00 AM"). A filter that hides the new item
+    gives way. New items join the list without a second read, unless a
+    read was on its way.
+  **Checked:** PHPUnit for the touched code, PHPStan, `check:types`,
+  Vitest (projects, architecture), locale parity; Playwright
+  `projects.spec.ts` 6 passed (J-PJ-32 adds a task as typed and is
+  refused a date, with axe).
+  **Walked** on the stack with a real model: a day, a time, a weekly
+  date, several days, a past date, two things in one line, no day, 500
+  characters, markup and an instruction in the text (both stay text);
+  offline and retry; changing tabs while it adds; a browser in New York;
+  keyboard only; German; phone width; dark and light; the board off.
+  Three findings, fixed: the red error text missed 4.5:1 on the page
+  ground (now `--status-error-text`); "Added: …" stayed after the item
+  was removed; the end of a date over several days was missing.
+  **Second walk, 2026-12-22**, on the real server: a used-up budget, a
+  model that fails, a full project (two things into room for one write
+  nothing), another account (404), signed out (401), changing the project
+  while it adds, tick, remove, Undo, a server error, all five languages at
+  360 px. Two findings, fixed in the instruction: "call Tom and write the
+  report" stayed one item (parts with their own verb and object are now
+  split; 24 lines in five languages, three runs, all as expected, and 18
+  new lines), and an emoji at the start was dropped.
+  **Not walked:** Firefox and Safari.
+- **PJ32 part 4: the Overview tab** (branch `feat/pj32-overview`,
+  2026-12-22). **Owner decisions that day:** the Overview is computed in
+  the browser from the list the page already loads (one source for
+  Overview, Tasks and Calendar); `GET /projects/{uuid}/board` and G37
+  move to PJ33; all five cards are shown.
+  - **Page.** `ProjectOverviewTab.vue` with `utils/projectOverview.ts`:
+    "2 of 7 tasks are done.", then the cards To confirm (proposed items
+    and proposed changes, oldest first), Next tasks (the first three
+    open ones in the order of the Tasks tab, with "All n"), Next dates
+    (the first three upcoming, single days before what repeats, with
+    "Calendar"), Costs and Decisions (five, then "Show all n"). A card
+    without content is not there. An empty board says what will be here
+    and leads to the line that adds a task. Notes are not shown: they
+    belong to the memory.
+  - **Rows.** `ProjectItemRow.vue` now also draws a cost (amount in the
+    project's currency, "about" for an estimate, "Paid") and a decision
+    (reason, day). Keeping the keyboard through a change moved to
+    `useBoardRowFocus.ts`, used by both board tabs and the Overview.
+  - **Opening tab.** `useProjectWorkspaceTab.ts`: the tab of the link,
+    else Overview when the board has a task, date, cost or decision,
+    else Files; in one column the chat. While the first read runs the
+    page waits on Overview. A tab the person chose is left alone.
+  **Checked:** `check:types`, ESLint, Vitest (projects, architecture,
+  i18n: 361 passed), Playwright `projects.spec.ts` (J-PJ-32 opens on the
+  Overview and goes on to Tasks).
+  **Walked** on the stack: an empty project (Files, the empty Overview,
+  its button, `?tab=overview`); a project with 8 tasks, 5 dates, 8
+  costs, 2 decisions, a note, two proposals and a proposed change;
+  order and counts of every card; "All n" and "Calendar"; tick, Add,
+  Yes, reject, remove and Undo for a cost and a decision; "Show all";
+  reload; `?tab=files` and an unknown tab; changing between projects; a
+  failed read and Retry; keyboard only; a phone (opens in the chat);
+  five languages at 360 px; dark and light; a project without a
+  currency; another account (404); the board off. One finding, fixed:
+  two decisions of the same second had no steady order.
+  **Second walk (2026-12-22),** after the owner asked whether every
+  detail was tested. New on it: a real chat turn (a decision, a cost, a
+  task and a date said in one message reach the Overview without a
+  reload once the answer is posted; a turn that ends in a question of
+  the assistant is read only after that question is answered, as
+  before). Three findings, fixed:
+  - A failed first read without a `?tab=` landed on Files, where its
+    message was not seen. It stays on the Overview now, also after "Try
+    again" on an empty project: only the first read of a project picks
+    the tab.
+  - After an item left by the keyboard the focus went to the first
+    control of the tab, and on the Tasks tab it was lost when the last
+    item left. It goes to the same control of the row below, else above
+    (`useBoardRowFocus`); on the Overview only inside the same card, then
+    to the tab itself, so Enter pressed once more never removes an item
+    of another card. The Tasks tab falls back to its filter, else to the
+    line to add with.
+  - Accepting a proposal by the keyboard put the focus on the cross of
+    the accepted item. It never lands on the cross now.
+  **Checked again:** `check:types`, ESLint, Vitest (projects,
+  architecture: 253 passed), Playwright `projects.spec.ts` (6 passed).
+  **Third walk (2026-12-22), Firefox 162 and WebKit 27.2** (Playwright
+  builds, by hand, on the running stack): an empty and a filled project,
+  the five cards with their order and amounts, tick and accept by
+  keyboard, remove and Undo, the typed line for a task and for a date
+  (also without a day), reload, `?tab=`, a failed first read with Try
+  again, and phone width. No finding in either browser. Safari itself was
+  not opened; WebKit is its engine. J-PJ-32 is not tagged
+  `@crossbrowser`, so CI runs it in Chromium only.
+  **Next occurrence of a repeating date (2026-12-22, own pull request).**
+  Found on the third walk: a weekly date stood on the Overview and the
+  Calendar at its first day, weeks in the past. A repeating date now
+  stands at its next occurrence (`utils/projectBoardRepeat.ts`, the part
+  of RRULE the server stores: FREQ, INTERVAL, BYDAY, COUNT, UNTIL), a
+  running one included, on the clock of the browser. The Overview lists
+  single and repeating dates in one order by that time; the Calendar
+  keeps its "Repeating" group, sorted by it. A rule that has ended is
+  under Past at its last occurrence. Walked in Chromium, Firefox 162 and
+  WebKit 27.2: daily, weekly with hours, monthly, a series that starts
+  later, an ended series, a typed series, remove and Undo.
+  **A page left open over midnight (2026-12-22, same pull request).**
+  Asked for by the owner and found broken: the tabs read the clock only
+  when the list changed, so an open page kept yesterday (a daily series
+  at the old day, no new "overdue", yesterday's date still upcoming).
+  Not new with the next occurrence; the Tasks tab had it since PJ32. One
+  clock for the board now (`useBoardNow`): it moves on with each full
+  minute and when the page is seen again (a page in the background runs
+  no timer on time). A row that moves to another group at that moment
+  keeps the keyboard. Walked with the clock of the browser set to 23:57
+  in Chromium, Firefox 162 and WebKit 27.2: a task due 23:59 turns
+  overdue, at midnight the daily and the weekly series move on,
+  yesterday's date goes to Past, yesterday's task is overdue, on all
+  three tabs; a page not seen until the next morning; focus on a row that
+  moves. Real Safari (iPadOS 27.3 simulator): Overview, Calendar, Past,
+  remove and Undo, no finding. **Safari 27.3 on macOS** (driven through
+  its WebDriver, dark theme): the three tabs, Past, remove and Undo, and
+  the day change with the clock of the page moved so that the next full
+  minute is midnight, on all three tabs, plus a page seen again a day
+  later and the focus on a row that moves. No finding. One click on the
+  Tasks tab right after Undo did not switch the tab in the first run; it
+  did in eleven repeats and in the second full run, so it is put down to
+  the walk and not to the page.
+- **PJ33 part 1: the written status** (branch `feat/pj33-status`,
+  2026-12-22). **Owner decisions that day:** PJ33 is three pull
+  requests (1 the written status with `GET /projects/{uuid}/board`,
+  2 the refresh when a project is opened, 3 the first plan with
+  `project_plan` and `ask_user`); the columns `BSTATUSTEXT` and
+  `BSTATUSAT` are added to `BPROJECTS`; the status is written after a
+  change and, from part 2, when a project is opened with a status of an
+  earlier day, **not every morning** (§0 #95 is changed by this: no
+  call for a project nobody looks at); the unit runs on the existing
+  `async_ai_high`, no new worker.
+  - **Server.** A row of `BPROJECT_ITEM_LOG` (created, updated, done,
+    dropped, restored, accepted, undone; not a proposal) queues
+    `RefreshProjectStatusCommand` with a delay of 30 seconds. Only the
+    message of the latest row writes, so ten changes make one call, on
+    the chat model of whoever made the last change and in that person's
+    language. Input: the open tasks and dates everyone sees and the
+    last three decisions, each as one numbered line; no notes, nothing
+    private, nothing proposed. The model is **not told the day**: a
+    line ends with "overdue" or "already over" instead, so it cannot
+    write "yesterday". Nothing open clears the status without a call.
+    An answer that cannot be used keeps the old status.
+  - **Markers.** Stored: `[[item:<uuid>|words]]`,
+    `[[since:Y-m-d]]`, `[[on:Y-m-d]]`, `[[on:Y-m-dTHH:MM:SSZ]]` (UTC).
+    The server turns the number of a line into the uuid, an item the
+    model made up into its plain words, a time in the project's zone
+    into UTC, and a bare day the model copied ("Mon 2026-12-21") into
+    its marker. It accepts the kind of a line in place of the word
+    "item" (`[[task:1|…]]`): the model wrote that in about one answer
+    of five, and the status was lost each time. A title cannot bring a
+    marker of its own: double brackets in a title reach the model as
+    single ones.
+  - **`GET /projects/{uuid}/board`** answers `{statusText, statusAt,
+    done, total}` in two queries whatever the size of the project
+    (G37: 1,000 items). No `cards`: the cards stay computed in the
+    browser from the list (owner, 2026-12-22).
+  - **Page.** `ProjectStatusLine.vue` shows the text as plain text
+    (never as markup). Words that name an open task or date are a link
+    to its row; time words are counted when the page shows them, in
+    the language of the page ("since today", "for 4 days", "tomorrow",
+    "on Monday, December 28 at 10:00 AM"), and a word of time the model
+    wrote before a marker is dropped. Below it: "As of today, 12:34
+    PM." and the count of tasks. The page reads the status when the
+    project opens, when the server says it wrote one (`project.status`
+    on the user channel), and 45 seconds after a change of its own
+    list if that event was missed. With a new status the page reads
+    its list again, so a change made in another tab or by another
+    member shows up and is linked.
+  - **Walked** with a real model in Chromium, Firefox and WebKit, in
+    English and German: no status on an empty project; the status
+    comes about 33 seconds after the last change without a reload;
+    links by click and by keyboard lead into the row; a ticked task
+    loses its link at once and a new status follows; a title that
+    tries to take over is only named; phone width; the page two days
+    later counts the days anew; another account 404, signed out 401;
+    everything done clears the status; board off 404 and no Overview
+    tab; a change from a second tab; dark theme contrast (text 20:1,
+    links 10:1).
+  - **One language per status.** The stored text starts with
+    `[[lang:xx]]`, the account language of whoever made the last
+    change. The page puts the time words into that language, not into
+    its own (it loads the words of that language when it differs), and
+    marks the paragraph with `lang`. Before this a Spanish status on a
+    German page read "debía hacerse am Freitag, 18. Dezember". Walked
+    with a real model in Spanish, French and Turkish, each read on a
+    page in another language, in Chromium, Firefox and WebKit. The
+    line "As of …" stays in the language of the page.
+  - **Turkish.** The model hangs "tarihinde" or "tarihine kadar" on a
+    day. That reads with a date and not with "yarın", so the page
+    writes the date out when such a word follows the marker.
+  - **Known edges.** A reader with another language reads the status in
+    the language of whoever made the last change, until the next
+    change. "Is overdue" in a status stays until the next change;
+    part 2 writes it anew when the project is opened on a later day.
+  - **Seen in passing, not part of this change.** The quick-add line
+    lost the day of "Kaution zahlen gestern" in 2 of 18 tries: its
+    prompt lists today and the days after it, nothing before.

@@ -87,7 +87,14 @@ async function mountChat(mode: 'member' | 'guest', before?: () => void): Promise
   await router.push('/')
   await router.isReady()
   wrapper = shallowMount(ChatView, {
-    global: { plugins: [router], stubs: { MainLayout: { template: '<div><slot /></div>' } } },
+    global: {
+      plugins: [router],
+      stubs: {
+        MainLayout: { template: '<div><slot /></div>' },
+        ChatArea: false,
+        ChatTranscript: false,
+      },
+    },
   })
   await flushPromises()
   // The blanket httpClient double bypasses the response schemas that
@@ -99,7 +106,7 @@ async function mountChat(mode: 'member' | 'guest', before?: () => void): Promise
 }
 
 async function send(text: string): Promise<void> {
-  wrapper!.findComponent({ name: 'ChatInput' }).vm.$emit('send', text)
+  wrapper!.findComponent({ name: 'ChatComposerDock' }).vm.$emit('send', text)
   await flushPromises()
 }
 
@@ -395,7 +402,7 @@ describe('ChatView stream transcripts', () => {
     await mountChat('member')
     await send('Tell me a long story')
     await replay([...classified, { status: 'data', chunk: 'Once upon a time' }])
-    wrapper!.findComponent({ name: 'ChatInput' }).vm.$emit('stop')
+    wrapper!.findComponent({ name: 'ChatComposerDock' }).vm.$emit('stop')
     await replay([{ status: 'data', chunk: ' — never shown.' }, answerComplete])
 
     expect(transcript()).toMatchSnapshot()
@@ -423,6 +430,37 @@ describe('ChatView stream transcripts', () => {
     expect(transcript()).toMatchSnapshot()
   })
 
+  it('re-attaching while the spoken reply is made shows the stored answer once', async () => {
+    await mountChat('member', () => {
+      const history = useHistoryStore()
+      vi.spyOn(history, 'loadMessages').mockImplementation(async () => {
+        history.messages.push({
+          id: 'stored-reply',
+          role: 'assistant',
+          parts: [{ type: 'text', content: 'Already written and finished.' }],
+          timestamp: new Date(),
+          backendMessageId: 812,
+        } as (typeof history.messages)[number])
+        history.activeRun = {
+          runId: 'run-1',
+          partialText: 'Already written and finished.',
+          trackId: '123',
+          lastSeq: 2,
+          replyMessageId: 812,
+        }
+      })
+    })
+    await replay([
+      { status: 'run_started', runId: 'run-1' },
+      { status: 'data', chunk: 'Already written and finished.' },
+      answerComplete,
+    ])
+
+    const answers = useHistoryStore().messages.filter((m) => m.role === 'assistant')
+    expect(answers.map((m) => m.id)).not.toContain('stored-reply')
+    expect(answers).toHaveLength(1)
+  })
+
   it('continuing a truncated answer', async () => {
     await mountChat('member')
     await send('Write a long list')
@@ -431,10 +469,8 @@ describe('ChatView stream transcripts', () => {
       { status: 'data', chunk: '1. First' },
       { ...answerComplete, truncated: true },
     ])
-    const assistant = wrapper!
-      .findAllComponents({ name: 'ChatMessage' })
-      .find((message) => message.props('role') === 'assistant')
-    assistant!.vm.$emit('continue')
+    const assistant = useHistoryStore().messages.find((m) => m.role === 'assistant')
+    wrapper!.findComponent({ name: 'ChatMessageList' }).vm.$emit('continue', assistant)
     await flushPromises()
     await replay([
       { status: 'data', chunk: '\n2. Second' },

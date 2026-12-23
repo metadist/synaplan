@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\Project;
 use App\Repository\ProjectBriefRepository;
 use App\Repository\ProjectRepository;
+use App\Service\Project\Board\ProjectBoardContext;
 use App\Service\Project\Brief\ProjectBriefText;
 
 /**
@@ -24,10 +25,14 @@ final readonly class ProjectChatScope
         private ProjectsAccess $access,
         private ProjectOverview $overview,
         private ProjectBriefRepository $briefs,
+        private ProjectBoardContext $board,
     ) {
     }
 
-    public function forChat(?Chat $chat): ?ProjectTurnContext
+    /**
+     * @param string|null $screen the IANA zone of the screen the turn came from, when it named one
+     */
+    public function forChat(?Chat $chat, ?string $screen = null): ?ProjectTurnContext
     {
         $project = $this->projectOf($chat);
         if (!$project instanceof Project) {
@@ -38,7 +43,10 @@ final readonly class ProjectChatScope
             $project->getGroupKey(),
             $project->getName(),
             $this->cut($project->getInstructions()),
-            $this->overview->block($project, $chat).ProjectBriefText::block($this->briefs->current((int) $project->getId())['text'] ?? null),
+            $this->overview->block($project, $chat)
+                .ProjectBriefText::block($this->briefs->current((int) $project->getId())['text'] ?? null)
+                // The chat's person is the project's owner ({@see projectOf()}): the board is read as that person sees it.
+                .$this->board->block($project, $project->getUserId(), $screen),
         );
     }
 

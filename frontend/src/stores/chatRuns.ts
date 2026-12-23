@@ -142,7 +142,8 @@ function createRunBook() {
     card.waitReason = card.status === 'waiting_for_you' ? waitReasonFrom(view.waitReason) : null
     card.questions = view.questions ?? null
     card.continuable = view.continuable
-    if (!isLive(card.status)) card.stopping = false
+    // A page loaded while the run stops shows it stopping; a run that ended stops no more.
+    card.stopping = isLive(card.status) && (card.stopping || view.stopping === true)
     return card
   }
 
@@ -208,13 +209,19 @@ async function refreshOpenChat(chatId: number | null): Promise<void> {
     await refreshGuestChat(chatId)
     return
   }
-  const [{ useChatsStore }, { useHistoryStore }] = await Promise.all([
+  const [{ useChatsStore }, { useHistoryStore }, { useUsageTaximeterStore }] = await Promise.all([
     import('@/stores/chats'),
     import('@/stores/history'),
+    import('@/stores/usageTaximeter'),
   ])
   const history = useHistoryStore()
   if (useChatsStore().activeChatId !== chatId || history.hasLiveStream()) return
   await history.loadMessages(chatId, 0, Math.max(50, history.messages.length), true)
+  // The run was billed after its stream had closed: no `complete` event brings its cost.
+  const taximeter = useUsageTaximeterStore()
+  if (!taximeter.active) return
+  taximeter.seedFromHistory(history.messages)
+  void taximeter.loadSummary()
 }
 
 /** The guest's one chat, read again through the guest's session. */
@@ -418,7 +425,8 @@ function createMarksWatch(book: RunBook) {
 function createRunActions(book: RunBook) {
   async function stop(id: string): Promise<void> {
     const card = book.cards.value[id]
-    if (card === undefined || !isLive(card.status)) return
+    // A second click while the first one is on its way asks nothing new.
+    if (card === undefined || !isLive(card.status) || card.stopping) return
     card.stopping = true
     try {
       await runSource(book.incognito.ids.has(id)).stop(id)

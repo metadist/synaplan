@@ -47,7 +47,12 @@ export interface SubscriptionStatus {
    * settings). Null for Stripe — call `createPortalSession()` instead.
    */
   manageUrl?: string | null
-  /** True when the subscription is set to cancel at the end of the period. */
+  /**
+   * True when the subscription ends with its current period: an app-store
+   * subscription with auto-renew off, or a Stripe subscription in classic
+   * billing mode. A Stripe subscription cancelled in the customer portal
+   * under flexible billing mode keeps this false and has `cancelAt` instead.
+   */
   cancelAtPeriodEnd?: boolean
   status?: string
   /**
@@ -62,6 +67,10 @@ export interface SubscriptionStatus {
    * `SubscriptionController::getSubscriptionStatus`.
    */
   nextBilling?: number | null
+  /**
+   * Unix timestamp (seconds) at which Stripe ends the subscription, or `null`
+   * when Stripe has no end scheduled. App-store subscriptions never have it.
+   */
   cancelAt?: number | null
   stripeSubscriptionId?: string | null
   /**

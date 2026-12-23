@@ -7,8 +7,10 @@ namespace App\Tests\Unit\Service\Widget\Turn;
 use App\Entity\User;
 use App\Entity\Widget;
 use App\Entity\WidgetSession;
+use App\Service\Http\LimitWindow;
 use App\Service\Widget\Turn\WidgetTurn;
 use App\Service\Widget\Turn\WidgetTurnGate;
+use App\Service\Widget\WidgetConnectionLimit;
 use App\Service\Widget\WidgetDomainGuard;
 use App\Service\Widget\WidgetRequestRefused;
 use App\Service\Widget\WidgetService;
@@ -22,6 +24,8 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 final class WidgetTurnGateTest extends TestCase
 {
@@ -30,6 +34,11 @@ final class WidgetTurnGateTest extends TestCase
     /** @var list<int> the message limits the session was checked against */
     private array $limitsChecked = [];
     private int $flushes = 0;
+    /** Messages one connection may send in a minute; 0 is no limit. */
+    private int $connectionLimit = 0;
+    private ?LimitWindow $connectionWindow = null;
+    /** @var list<string> the session ids that were looked up or made */
+    private array $sessionsResolved = [];
 
     protected function setUp(): void
     {
@@ -83,6 +92,59 @@ final class WidgetTurnGateTest extends TestCase
             $this->refusal($gate, 'wdg_1', $this->body()),
         );
         self::assertSame([3], $this->limitsChecked);
+    }
+
+    public function testAConnectionThatTakesAFreshSessionForEveryMessageIsStopped(): void
+    {
+        $this->connectionLimit = 3;
+        $gate = $this->gate();
+        $from = ['REMOTE_ADDR' => '203.0.113.9'];
+
+        foreach (['sess-1', 'sess-2', 'sess-3'] as $sessionId) {
+            $gate->admit('wdg_1', $this->request($this->body(['sessionId' => $sessionId]), [], $from));
+        }
+        $refused = $this->refusal($gate, 'wdg_1', $this->body(['sessionId' => 'sess-4']), $from);
+
+        self::assertSame(429, $refused[0]);
+        self::assertSame('Rate limit exceeded', $refused[1]['error']);
+        self::assertSame('connection_limit_exceeded', $refused[1]['reason']);
+        self::assertSame(0, $refused[1]['remaining']);
+        self::assertGreaterThanOrEqual(1, $refused[1]['retryAfter']);
+        self::assertSame(['sess-1', 'sess-2', 'sess-3'], $this->sessionsResolved, 'The refused message makes no session');
+    }
+
+    public function testAnotherConnectionIsNotHeldUp(): void
+    {
+        $this->connectionLimit = 1;
+        $gate = $this->gate();
+        $gate->admit('wdg_1', $this->request($this->body(), [], ['REMOTE_ADDR' => '203.0.113.9']));
+
+        $gate->admit('wdg_1', $this->request($this->body(), [], ['REMOTE_ADDR' => '203.0.113.10']));
+
+        self::assertCount(2, $this->sessionsResolved);
+    }
+
+    public function testAnIpv6ConnectionIsItsNetwork(): void
+    {
+        $this->connectionLimit = 1;
+        $gate = $this->gate();
+        $gate->admit('wdg_1', $this->request($this->body(), [], ['REMOTE_ADDR' => '2001:db8:12:34::1']));
+
+        $refused = $this->refusal($gate, 'wdg_1', $this->body(), ['REMOTE_ADDR' => '2001:db8:12:34:ffff::2']);
+
+        self::assertSame(429, $refused[0], 'A new address inside the same /64 is the same connection');
+    }
+
+    public function testWithTheSettingAtZeroNoConnectionIsCounted(): void
+    {
+        $this->connectionLimit = 0;
+        $gate = $this->gate();
+
+        for ($i = 0; $i < 200; ++$i) {
+            $gate->admit('wdg_1', $this->request($this->body(), [], ['REMOTE_ADDR' => '203.0.113.9']));
+        }
+
+        self::assertCount(200, $this->sessionsResolved);
     }
 
     public function testWithoutAConfiguredLimitTheDefaultApplies(): void
@@ -190,7 +252,11 @@ final class WidgetTurnGateTest extends TestCase
         $widgets->method('isWidgetActive')->willReturn($setup['active'] ?? true);
 
         $resolver = $this->createStub(WidgetSessionResolver::class);
-        $resolver->method('resolve')->willReturn($this->session);
+        $resolver->method('resolve')->willReturnCallback(function (Request $request, Widget $widget, string $sessionId): WidgetSession {
+            $this->sessionsResolved[] = $sessionId;
+
+            return $this->session;
+        });
 
         $sessions = $this->createStub(WidgetSessionService::class);
         $sessions->method('checkSessionLimit')->willReturnCallback(function (WidgetSession $session, ?int $maxMessages) use ($setup): array {
@@ -207,7 +273,13 @@ final class WidgetTurnGateTest extends TestCase
             ++$this->flushes;
         });
 
-        return new WidgetTurnGate($widgets, new WidgetDomainGuard($this->createStub(Security::class), new NullLogger(), new \App\Service\Widget\WidgetOriginValidator()), $resolver, $sessions, $em, $this->identity());
+        // One window for every gate of a test: the count belongs to the connection, not to the gate.
+        $this->connectionWindow ??= new LimitWindow(
+            new RateLimiterFactory(['id' => 'widget_message_ip', 'policy' => 'sliding_window', 'limit' => max(1, $this->connectionLimit), 'interval' => '1 minute'], new InMemoryStorage()),
+            $this->connectionLimit,
+        );
+
+        return new WidgetTurnGate($widgets, new WidgetDomainGuard($this->createStub(Security::class), new NullLogger(), new \App\Service\Widget\WidgetOriginValidator()), $resolver, $sessions, $em, $this->identity(), new WidgetConnectionLimit($this->connectionWindow, new NullLogger()));
     }
 
     /**
@@ -223,26 +295,32 @@ final class WidgetTurnGateTest extends TestCase
         return new WidgetVisitorIdentity('test-app-secret', $this->createStub(EntityManagerInterface::class), new NullLogger());
     }
 
-    private function body(): string
+    /**
+     * @param array<string, string> $fields replaces fields of the usual body
+     */
+    private function body(array $fields = []): string
     {
-        return '{"sessionId": "sess", "text": "Hi"}';
+        return json_encode($fields + ['sessionId' => 'sess', 'text' => 'Hi'], JSON_THROW_ON_ERROR);
     }
 
     /**
      * @param array<string, string> $headers
+     * @param array<string, string> $server  server values, such as the caller's REMOTE_ADDR
      */
-    private function request(string $body, array $headers = []): Request
+    private function request(string $body, array $headers = [], array $server = []): Request
     {
-        return Request::create('/api/v1/widget/wdg_1/message', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'] + $headers, $body);
+        return Request::create('/api/v1/widget/wdg_1/message', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'] + $headers + $server, $body);
     }
 
     /**
+     * @param array<string, string> $server
+     *
      * @return array{0: int, 1: array<string, mixed>}
      */
-    private function refusal(WidgetTurnGate $gate, string $widgetId, string $body): array
+    private function refusal(WidgetTurnGate $gate, string $widgetId, string $body, array $server = []): array
     {
         try {
-            $gate->admit($widgetId, $this->request($body));
+            $gate->admit($widgetId, $this->request($body, [], $server));
         } catch (WidgetRequestRefused $refused) {
             return [$refused->httpStatus, $refused->payload];
         }

@@ -62,7 +62,8 @@ People who already have an account sign in with OIDC or use an API key an admini
 SETUP_WIZARD_ENABLED=false
 REGISTRATION_ENABLED=false
 GUEST_CHAT_ENABLED=false
-OIDC_DISCOVERY_URL=https://idp.example.com/realms/main/.well-known/openid-configuration
+# The issuer's address; the full .well-known/openid-configuration address works too.
+OIDC_DISCOVERY_URL=https://idp.example.com/realms/main
 OIDC_CLIENT_ID=synaplan
 OIDC_CLIENT_SECRET=<client secret>
 OIDC_AUTO_REDIRECT=true
@@ -107,6 +108,39 @@ Every new account comes through exactly one kind of door.
 | Channel identity | Guest trial, inbound email, WhatsApp, Telegram | That channel's own flag and limit | Registration switches, admission |
 
 Guest trials and channel identities stay `ANONYMOUS`. They are not a level grant and they are not a self-sign-up.
+
+---
+
+## Where an account came from
+
+Every account stores how it was created: `BUSER.BORIGIN` (what kind of door)
+and `BUSER.BORIGINREF` (which door). The door writes both when it creates the
+account. Nothing changes them afterwards. People → Users shows the origin on
+every row and filters by it.
+
+| Origin | Doors | Reference |
+| --- | --- | --- |
+| `signup` | Email form, invitation code, Google, GitHub, Apple, pay-first checkout | `email`, `code`, `google`, `github`, `apple`, `checkout` |
+| `admin` | People → Users, "Add user" | The administrator's id |
+| `setup` | First-run wizard, `BOOTSTRAP_ADMIN_*` | `wizard`, `bootstrap` |
+| `oidc` | First sign-in through the install's OIDC provider | The issuer |
+| `partner` | First sign-in through a partner's identity provider | The partner's slug |
+| `provisioned` | `POST /api/v1/admin/users` (Nextcloud, ownCloud and other integrations) | The external source, such as `nextcloud` |
+| `channel` | Guest chat, inbound email, WhatsApp | `guest`, `email`, `whatsapp` |
+| `system` | Demo fixtures | `fixture` |
+| `unknown` | Accounts the update could not place | — |
+
+The origin is not the sign-in provider (`BPROVIDERID`). `local` covers self
+sign-up, admin-made, setup and pay-first accounts alike.
+
+Accounts that existed before the update were placed by what they left
+behind: the provider, an OIDC identity, `external_source`, an audit row
+`user.create`, a `bootstrap` level grant, a used invitation code. A local
+account with none of those reads `signup` with the reference `backfill`, and
+the list marks it as estimated. A `bootstrap` grant reads `setup` with
+`backfill`, because the wizard and `BOOTSTRAP_ADMIN_*` leave the same trace.
+An account an older node of a rolling update creates during the update reads
+`unknown`.
 
 ---
 
@@ -169,6 +203,7 @@ Accounts that existed before grants were introduced have no rows yet. `php bin/c
 | You rotated `TOKEN_SECRET` and sessions did not change | Session cookies are signed with `APP_SECRET`. `TOKEN_SECRET` is not read. Realtime tokens use `REALTIME_TOKEN_SECRET`. |
 | You set `CORS_ALLOW_ORIGIN` and other sites can still call the API | That variable is not read. The API allows any browser origin. The session cookie is HttpOnly; do not treat the unused variable as a lock. |
 | Both Turnstile and reCAPTCHA are set | Turnstile runs and reCAPTCHA is ignored. With Turnstile keys set, an unreachable Cloudflare refuses the attempt. |
+| Under one of its names the installation refuses every sign-in and sign-up with "Verification failed" | A Turnstile check counts only when it was solved on the host of `FRONTEND_URL` or `APP_URL`. Add the other name to `TURNSTILE_HOSTNAMES` (comma separated; `*` switches the comparison off). The log line `Turnstile: token was solved on a host name that is not this installation` names the host Cloudflare reported. |
 | You removed the OIDC admin role and the account is still Pro | The directory grant is gone. A Stripe grant that is still in place keeps Pro. The level is the highest grant that remains, not `NEW`. |
 | The only administrator is gone | The wizard does not come back. `php bin/console app:admin:reset-password --promote` creates or promotes a local administrator. |
 

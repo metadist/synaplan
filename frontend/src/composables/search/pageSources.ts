@@ -14,6 +14,7 @@ import { useNavItems } from '@/composables/useNavItems'
 import { useSettingsSections, type SettingsSectionLink } from '@/composables/useSettingsSections'
 import { useConfigStore } from '@/stores/config'
 import { isIamGroupsEnabled, isIamSharingEnabled } from '@/composables/useIamFeature'
+import { partnerRoleLinks } from '@/composables/usePartnerNav'
 import { settingsDestinations } from './settingsDestinations'
 import { appDestinations, usePaletteApps } from './appDestinations'
 import type { LocalSearchDoc, SearchResult } from './types'
@@ -101,6 +102,9 @@ function accountDestinations(
       breadcrumb: account,
       icon: UserGroupIcon,
     })
+  }
+  for (const link of partnerRoleLinks((key) => String(t(key)))) {
+    list.push({ path: link.path, label: link.label, breadcrumb: account, icon: link.icon })
   }
   return list
 }

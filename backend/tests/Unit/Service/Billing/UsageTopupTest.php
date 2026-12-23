@@ -117,6 +117,21 @@ final class UsageTopupTest extends TestCase
         $this->topup($gateway)->confirmForUser($this->user(7), 'cs_other');
     }
 
+    public function testTextThatIsNoSessionIdIsRejectedWithoutAskingStripe(): void
+    {
+        $gateway = new RecordingGateway();
+
+        foreach (['.', '..', 'cs_', 'sub_1Abc', 'cs_'.str_repeat('a', 253)] as $text) {
+            try {
+                $this->topup($gateway)->confirmForUser($this->user(7), $text);
+                self::fail('confirmed '.json_encode($text));
+            } catch (UsageTopupRejected $rejected) {
+                self::assertSame('TOPUP_NOT_FOUND', $rejected->errorCode);
+            }
+        }
+        self::assertSame([], $gateway->lookups);
+    }
+
     public function testAWebhookForAMissingUserIsAcknowledged(): void
     {
         $users = $this->createStub(UserRepository::class);

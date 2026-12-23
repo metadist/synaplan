@@ -10,6 +10,7 @@ use App\Message\ExtractMemoriesCommand;
 use App\Service\Memory\MemoryExtractionService;
 use App\Service\Memory\UserMemoryService;
 use App\Service\Project\ProjectMemoryWall;
+use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -31,6 +32,9 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 #[AsMessageHandler]
 final readonly class ExtractMemoriesCommandHandler
 {
+    /** MariaDB: a new row's foreign key names a row that does not exist. */
+    private const PARENT_ROW_MISSING = 1452;
+
     public function __construct(
         private EntityManagerInterface $em,
         private MemoryExtractionService $memoryExtractionService,
@@ -383,6 +387,15 @@ final readonly class ExtractMemoriesCommandHandler
 
             $this->em->flush();
         } catch (\Throwable $e) {
+            if ($e instanceof ForeignKeyConstraintViolationException && self::PARENT_ROW_MISSING === $e->getCode()) {
+                // The chat was deleted while the extraction ran: the write
+                // waited for the deletion and its messages are gone.
+                $this->logger->info('ExtractMemoriesCommand: the message went with its deleted chat, outcome not stored', [
+                    'message_id' => $message->getId(),
+                ]);
+
+                return;
+            }
             $this->logger->warning('ExtractMemoriesCommand: failed to persist outcome meta', [
                 'message_id' => $message->getId(),
                 'error' => $e->getMessage(),
@@ -669,7 +682,9 @@ final readonly class ExtractMemoriesCommandHandler
     {
         $message = $this->em->getRepository(Message::class)->find($messageId);
         if (!$message instanceof Message) {
-            $this->logger->warning('ExtractMemoriesCommand: source message not found, skipping', [
+            // A message is only deleted with its chat, so its chat was
+            // deleted before this job ran: expected, not a fault.
+            $this->logger->info('ExtractMemoriesCommand: source message is gone, skipping', [
                 'message_id' => $messageId,
             ]);
 

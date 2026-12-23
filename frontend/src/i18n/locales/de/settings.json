@@ -41,6 +41,13 @@
   "profile": {
     "title": "Profil-Einstellungen",
     "subtitle": "Verwalte deine persönlichen Daten und Kontoeinstellungen",
+    "partnerPlan": {
+      "title": "Dein Tarif kommt von {partner}",
+      "body": "{partner} legt deinen Tarif fest und bezahlt ihn. Hier lässt er sich nicht ändern.",
+      "link": "Dein Konto bei {partner} öffnen",
+      "ownPlan": "Du hast noch einen Tarif, den du selbst gekauft hast. Er läuft weiter, bis du ihn beendest.",
+      "ownPlanLink": "Eigenen Tarif verwalten"
+    },
     "personalInfo": {
       "title": "Persönliche Informationen",
       "firstName": "Vorname",
@@ -901,6 +908,7 @@
           "mediaReap": "Aufräumen von Bild- und Videoaufträgen",
           "chatReap": "Aufräumen hängender Chats",
           "desktopReap": "Aufräumen von Desktop-Aufträgen",
+          "computeReap": "Aufräumen von Dateiarbeits-Läufen",
           "mailHandlers": "Verarbeitung eingehender E-Mails",
           "processEmails": "Intelligentes Postfach",
           "cloudCopies": "Aufräumen unbestätigter Kopien",
@@ -913,6 +921,7 @@
           "digest": "Nachrichtenübersicht",
           "syncDocs": "Dokumentation abgleichen",
           "approvalsDigest": "E-Mail mit Freigabeübersicht",
+          "computeWorkspaceExpiry": "Ablauf ungenutzter Arbeitsbereiche",
           "syncPrices": "Modellpreise abgleichen",
           "modelHealth": "Prüfung der Modellgesundheit"
         }

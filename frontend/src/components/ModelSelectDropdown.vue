@@ -45,7 +45,7 @@
           <span class="txt-secondary italic">{{ defaultOption }}</span>
         </button>
 
-        <template v-for="group in groups" :key="group.capability">
+        <template v-for="group in sortedGroups" :key="group.capability">
           <div
             v-if="groups.length > 1"
             class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest txt-secondary bg-gray-50 dark:bg-gray-800 sticky top-0 z-10"
@@ -65,7 +65,9 @@
                 <span class="font-medium truncate">{{ model.name }}</span>
                 <ModelCostBadge :model="model" :peers="allModels" />
               </div>
-              <div class="text-xs txt-secondary truncate">{{ model.service }}</div>
+              <div class="text-xs txt-secondary truncate">
+                {{ withReleaseMonth(model.service, model.released, locale) }}
+              </div>
             </div>
           </button>
         </template>
@@ -87,6 +89,9 @@ import ServiceIcon from '@/components/icons/ServiceIcon.vue'
 import ModelCostBadge from '@/components/ModelCostBadge.vue'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 import type { AIModel, Capability } from '@/types/ai-models'
+import { sortByProvider } from '@/utils/modelOrder'
+import { withReleaseMonth } from '@/utils/modelRelease'
+import { useI18n } from 'vue-i18n'
 
 export interface ModelGroup {
   label: string
@@ -140,7 +145,14 @@ const updatePanelPosition = () => {
   }
 }
 
+const { locale } = useI18n()
+
 const allModels = computed(() => props.groups.flatMap((g) => g.models))
+
+/** Each group in provider order, so one provider's models sit together. */
+const sortedGroups = computed(() =>
+  props.groups.map((group) => ({ ...group, models: sortByProvider(group.models) }))
+)
 
 const formatValue = (model: AIModel): string | number => {
   return props.valueFormat === 'id' ? model.id : `${model.name} (${model.service})`

@@ -967,7 +967,7 @@ final readonly class FileProcessor
             $result = $this->aiFacade->analyzeImage($relativePath, $prompt, $userId);
 
             $text = $result['content'] ?? '';
-            $text = $this->textCleaner->clean(VisionReplyText::clean((string) $text));
+            $text = $this->textCleaner->clean((string) $text);
 
             // OCR-only mode: vision models routinely ignore the "return empty
             // string" instruction for text-less images and reply with prose

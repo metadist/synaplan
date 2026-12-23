@@ -1311,6 +1311,93 @@
         "defaults": "Default models",
         "topics": "Topics"
       }
+    },
+    "skills": {
+      "title": "Skills",
+      "subtitle": "What Synaplan can do for you, and which skills may send or save without asking you first.",
+      "loading": "Loading your skills…",
+      "loadFailed": "Your skills could not be loaded.",
+      "retry": "Try again",
+      "saved": "{skill}: {choice}",
+      "saveFailed": "That did not work. Nothing changed.",
+      "approvalsOff": "Asking first is switched off on this instance. A skill either runs or is off.",
+      "choiceFor": "Setting for {skill}",
+      "choice": {
+        "ask": "Ask first",
+        "always": "Always allow",
+        "off": "Off"
+      },
+      "choiceHint": {
+        "ask": "Asks you before it sends or saves. It runs without asking in a task you set to run on its own and in a chat that answers with a task plan.",
+        "always": "Runs without asking, in chats and in tasks.",
+        "off": "Never runs. Synaplan tells you so when you ask for it."
+      },
+      "alwaysInChats": "Runs without asking in chats, because you chose “Always allow” on an approval earlier. Tasks still follow “Ask first”. Pick “Ask first” to make chats ask again.",
+      "lockedBy": {
+        "administrator": "{choice}. An administrator decided this.",
+        "environment": "{choice}. This is set for everyone on this instance."
+      },
+      "deciding": {
+        "title": "Skills that send or save",
+        "description": "These skills change something outside the chat. Decide for each one whether it asks you first."
+      },
+      "others": {
+        "title": "Skills that read or answer",
+        "description": "These skills only read, or put their result into the chat. They run without asking."
+      },
+      "desktop": {
+        "title": "Skills on your own computer",
+        "description": "Synaplan Desktop runs skills on your machine, with the files that stay there. It is open source. Build it from the repository on GitHub.",
+        "link": "Synaplan Desktop on GitHub"
+      },
+      "name": {
+        "summarize": "Summarize",
+        "translate": "Translate",
+        "rag_query": "Search your knowledge",
+        "web_search": "Search the web",
+        "url_fetch": "Read a web page",
+        "mcp_fetch": "Read from connected apps",
+        "mcp_action": "Change data in connected apps",
+        "email_search": "Search your mail",
+        "file_analysis": "Read a file",
+        "image_generation": "Create an image",
+        "video_generation": "Create a video",
+        "text2sound": "Read aloud",
+        "document_generation": "Write a document",
+        "document_export": "Export as PDF",
+        "document_combine": "Combine into one PDF",
+        "calendar_event": "Calendar entry",
+        "email_me": "Send mail",
+        "save_to_folder": "Save to a folder",
+        "save_to_notion": "Save to Notion",
+        "code_run": "Work on files with code",
+        "folder_fetch": "Read files from a folder",
+        "research": "Research"
+      },
+      "description": {
+        "summarize": "Shortens a text or a file to what matters.",
+        "translate": "Translates a text into another language.",
+        "rag_query": "Answers from the files in your library.",
+        "web_search": "Looks up current information on the internet.",
+        "url_fetch": "Reads the page behind a link you name.",
+        "mcp_fetch": "Reads data from an app you connected.",
+        "mcp_action": "Creates or changes data in an app you connected. You decide per app, on the page of its connection.",
+        "email_search": "Searches the mailboxes you connected.",
+        "file_analysis": "Reads pictures, scans and documents you attach.",
+        "image_generation": "Makes or changes a picture.",
+        "video_generation": "Makes a short video.",
+        "text2sound": "Turns text into speech.",
+        "document_generation": "Writes a Word, Excel or PowerPoint file.",
+        "document_export": "Turns an office file of the chat into a PDF.",
+        "document_combine": "Joins several files of the chat into one PDF.",
+        "calendar_event": "Adds an entry to your connected calendar, or gives you an invite file. When this is off, a chat can still give you an invite file.",
+        "email_me": "Mails a result. A task mails only your own address, and that never asks. A task set to “Email to me” may still mail you its result when this is off. Change that on the task.",
+        "save_to_folder": "Puts files into a folder you connected.",
+        "save_to_notion": "Puts text and files on a new Notion page. In a chat, the permission on your Notion connection decides whether it asks first.",
+        "code_run": "Runs a short script on your files in a sealed environment.",
+        "folder_fetch": "Brings files from a connected folder into the chat.",
+        "research": "Reads many sources and writes a report."
+      }
     }
   }
 }

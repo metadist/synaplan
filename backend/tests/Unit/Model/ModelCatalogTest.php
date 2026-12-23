@@ -804,6 +804,43 @@ class ModelCatalogTest extends TestCase
         $this->assertSame('524288', $chat['json']['meta']['context_window'] ?? null);
         $this->assertContains('reasoning', $chat['json']['features'] ?? []);
         $this->assertContains('vision', $chat['json']['features'] ?? []);
+        // Mistral runs `high` when no level is sent; the chat must not start lower.
+        $this->assertSame('high', $chat['json']['meta']['reasoning_effort_default'] ?? null);
+    }
+
+    /**
+     * Mistral 5 Flash and Nano (Public Preview): pinned ids, Standard-tier
+     * prices, 1M context, chat and vision rows on the same model.
+     *
+     * @return iterable<string, array{string, float, float, float}>
+     */
+    public static function mistral5Provider(): iterable
+    {
+        yield 'flash' => ['mistral-5-flash', 0.21, 0.60, 0.025];
+        yield 'nano' => ['mistral-5-nano', 0.105, 0.30, 0.0125];
+    }
+
+    #[DataProvider('mistral5Provider')]
+    public function testMistral5ModelsArePinnedWithPublishedPrices(string $id, float $in, float $out, float $cached): void
+    {
+        $rows = ModelCatalog::find('mistral:'.$id);
+
+        $this->assertCount(2, $rows, "Expected {$id} chat + vision variants");
+        $this->assertSame(['chat', 'pic2text'], array_column($rows, 'tag'));
+
+        foreach ($rows as $row) {
+            $this->assertSame('Mistral', $row['service']);
+            $this->assertSame($id, $row['providerId']);
+            $this->assertSame($id, $row['json']['params']['model'] ?? null);
+            $this->assertEqualsWithDelta($in, (float) $row['priceIn'], 1e-9);
+            $this->assertEqualsWithDelta($out, (float) $row['priceOut'], 1e-9);
+            $this->assertEqualsWithDelta($cached, (float) ($row['json']['cache_read_price_per_1M'] ?? 0.0), 1e-9);
+        }
+
+        $chat = ModelCatalog::find('mistral:'.$id.':chat')[0];
+        $this->assertSame('1048576', $chat['json']['meta']['context_window'] ?? null);
+        $this->assertSame(['vision', 'reasoning', 'tool_use'], $chat['json']['features'] ?? null);
+        $this->assertSame(['mistral', 'EU'], [$chat['json']['meta']['family'] ?? null, $chat['json']['meta']['jurisdiction'] ?? null]);
     }
 
     /**
@@ -964,9 +1001,11 @@ class ModelCatalogTest extends TestCase
             'mistral-medium-3.5' => ['mistral:mistral-medium-latest', 0.15],
             'mistral-large-3' => ['mistral:mistral-large-2512', 0.05],
             'mistral-large-4' => ['mistral:mistral-large-4', 0.07],
+            'mistral-5-flash' => ['mistral:mistral-5-flash', 0.025],
+            'mistral-5-nano' => ['mistral:mistral-5-nano', 0.0125],
             'gemini-3.8-flash' => ['google:gemini-3.8-flash', 0.075],
             'gemini-4-argon' => ['google:gemini-4-argon', 0.20],
-            'gemini-4-carbon' => ['google:gemini-4-carbon', 0.10],
+            'gemini-4-carbon' => ['google:gemini-4-carbon', 0.20],
             'gemini-4-hydrogen' => ['google:gemini-4-hydrogen', 0.075],
             'gemini-4-neon' => ['google:gemini-4-neon', 0.15],
             'gemini-3.7-flash' => ['google:gemini-3.7-flash', 0.075],
@@ -1199,6 +1238,48 @@ class ModelCatalogTest extends TestCase
         $chat = ModelCatalog::find('anthropic:claude-sonnet-5-5:chat')[0];
         $this->assertSame('high', $chat['json']['meta']['reasoning_effort_default'] ?? null);
         $this->assertSame(128000, $chat['json']['max_tokens'] ?? null);
+    }
+
+    /**
+     * Claude Opus 5.6 and Sonnet 5.6 — released 2026-12-21 at the 5.5 prices.
+     * Cache reads are 0.05x base input, not the Anthropic-wide 0.1x, so every
+     * row carries the override. The API default effort is medium on both.
+     */
+    #[DataProvider('claude56Rows')]
+    public function testClaude56ModelsAreAvailableWithExpectedApiIds(string $providerId, int $chatBid, int $visionBid, float $priceIn, float $priceOut, float $cacheRead, bool $keepsPrompts): void
+    {
+        $rows = ModelCatalog::find('anthropic:'.$providerId);
+
+        $this->assertSame(['chat', 'pic2text'], array_column($rows, 'tag'));
+        $this->assertSame($chatBid, ModelCatalog::findBidByKey('anthropic:'.$providerId.':chat'));
+        $this->assertSame($visionBid, ModelCatalog::findBidByKey('anthropic:'.$providerId.':pic2text'));
+
+        foreach ($rows as $row) {
+            $this->assertSame('Anthropic', $row['service']);
+            $this->assertSame($providerId, $row['json']['params']['model'] ?? null);
+            $this->assertSame(1, $row['selectable']);
+            $this->assertSame(1, $row['active']);
+            $this->assertEqualsWithDelta($priceIn, (float) $row['priceIn'], 1e-9);
+            $this->assertEqualsWithDelta($priceOut, (float) $row['priceOut'], 1e-9);
+            $this->assertSame(['per1M', 'per1M'], [$row['inUnit'], $row['outUnit']]);
+            $this->assertEqualsWithDelta($cacheRead, (float) ($row['json']['cache_read_price_per_1M'] ?? 0.0), 1e-9);
+            $this->assertArrayNotHasKey('cache_write_multiplier', $row['json']);
+            $this->assertSame($keepsPrompts, str_contains((string) $row['json']['description'], 'keeps prompts for 30 days'));
+        }
+
+        $this->assertSame('medium', $rows[0]['json']['meta']['reasoning_effort_default'] ?? null);
+        $this->assertSame('1000000', $rows[0]['json']['meta']['context_window'] ?? null);
+        $this->assertSame(128000, $rows[0]['json']['max_tokens'] ?? null);
+        $this->assertNull(ModelCatalog::contextPricing($providerId));
+    }
+
+    /**
+     * @return iterable<string, array{string, int, int, float, float, float, bool}>
+     */
+    public static function claude56Rows(): iterable
+    {
+        yield 'opus 5.6' => ['claude-opus-5-6', 479, 480, 4.0, 20.0, 0.20, true];
+        yield 'sonnet 5.6' => ['claude-sonnet-5-6', 481, 482, 2.0, 10.0, 0.10, false];
     }
 
     /**
@@ -1672,6 +1753,7 @@ class ModelCatalogTest extends TestCase
             $this->assertSame('moonshotai/Kimi-K3:deepinfra', $variant['json']['params']['model'] ?? null);
             $this->assertEqualsWithDelta(2.85, (float) $variant['priceIn'], 1e-9);
             $this->assertEqualsWithDelta(14.25, (float) $variant['priceOut'], 1e-9);
+            $this->assertEqualsWithDelta(0.285, (float) ($variant['json']['cache_read_price_per_1M'] ?? 0.0), 1e-9);
             $this->assertTrue($variant['json']['meta']['forced_thinking'] ?? false, 'K3 always thinks — the provider relies on this flag');
         }
     }
@@ -2158,11 +2240,11 @@ class ModelCatalogTest extends TestCase
     }
 
     /**
-     * Gemini 4 Carbon intro price through 2026-11-30 matches Argon: $2 / $10
-     * per 1M, cached input $0.10. One rate for the whole 1M window. The
-     * public id is the only catalogued variant.
+     * Gemini 4 Carbon since 2026-12-01: $4 / $20 per 1M, cached input $0.20.
+     * One rate for the whole 1M window. The public id is the only catalogued
+     * variant.
      */
-    public function testGemini4CarbonIsCataloguedAtTheIntroPrice(): void
+    public function testGemini4CarbonIsCataloguedAtTheStandardPrice(): void
     {
         $chat = ModelCatalog::find('google:gemini-4-carbon:chat');
         $vision = ModelCatalog::find('google:gemini-4-carbon:pic2text');
@@ -2177,9 +2259,9 @@ class ModelCatalogTest extends TestCase
             $this->assertSame('gemini-4-carbon', $row['providerId']);
             $this->assertSame('per1M', $row['inUnit']);
             $this->assertSame('per1M', $row['outUnit']);
-            $this->assertEqualsWithDelta(2.0, (float) $row['priceIn'], 1e-9);
-            $this->assertEqualsWithDelta(10.0, (float) $row['priceOut'], 1e-9);
-            $this->assertEqualsWithDelta(0.10, (float) ($row['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+            $this->assertEqualsWithDelta(4.0, (float) $row['priceIn'], 1e-9);
+            $this->assertEqualsWithDelta(20.0, (float) $row['priceOut'], 1e-9);
+            $this->assertEqualsWithDelta(0.20, (float) ($row['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
             $this->assertSame(1, $row['selectable']);
             $this->assertSame(1, $row['active']);
         }

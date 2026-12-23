@@ -179,6 +179,12 @@ final readonly class PendingMemoryExtraction
             return ['Memory extraction skipped: the message was never stored', []];
         }
 
+        if ($message->isContinuationRequest()) {
+            // The request for the rest of a cut-off answer is an internal
+            // sentence: the person said nothing new in it.
+            return ['Memory extraction skipped: the turn continues a cut-off answer', []];
+        }
+
         if ($disabledByRequest) {
             return ['ChatHandler: Memory extraction disabled by request, skipping', $requestDisableContext];
         }

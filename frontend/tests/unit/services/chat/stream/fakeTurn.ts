@@ -72,6 +72,7 @@ export function fakeTurn(message: Message = assistantMessage()): StreamTurn & In
       applyComplete: vi.fn(),
       loadSummary: vi.fn(async () => undefined),
       refreshAfterSettlement: vi.fn(),
+      seedFromHistory: vi.fn(),
     },
     message: () => messages.find((candidate) => candidate.id === message.id),
     isAborted: () => false,
@@ -138,9 +139,12 @@ export function fakeContinueTurn(message: Message): ContinueTurn {
       applyComplete: vi.fn(),
       loadSummary: vi.fn(async () => undefined),
       refreshAfterSettlement: vi.fn(),
+      seedFromHistory: vi.fn(),
     },
     renderContent: vi.fn(),
     showError: vi.fn(),
+    showLimit: vi.fn(),
+    userLevel: () => 'PRO',
     t: (key) => key,
   }
 }

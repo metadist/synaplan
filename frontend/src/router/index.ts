@@ -11,6 +11,7 @@ import { authReady } from '@/stores/auth'
 import { useGlobalErrorStore } from '@/stores/globalError'
 import { useGuestStore, GUEST_STORAGE_KEY } from '@/stores/guest'
 import { isNativeApp } from '@/services/api/nativeRuntime'
+import { canOpenSubscription } from '@/composables/usePartnerPlan'
 import { isPurchaseAllowed } from '@/services/api/nativeServer'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 import { shouldShowOnboarding } from '@/composables/useOnboarding'
@@ -51,6 +52,7 @@ import {
 import { appRouteGuard } from '@/router/appGuards'
 import { groupsRouteGuard } from '@/router/iamGuards'
 import { adminUsageRoute, peopleRoute } from '@/router/adminUserRoutes'
+import { partnerRoutes } from '@/router/partnerRoutes'
 import { payFirstRoutes } from '@/router/payFirstRoutes'
 import {
   adminDashboardRedirect,
@@ -69,7 +71,23 @@ const guardSubscription = (
   const configStore = useConfigStore()
   // A custom server in the native app has no store purchase channel, so the
   // subscription pages (prices, checkout) must be unreachable there.
-  if (!configStore.billing.enabled || !isPurchaseAllowed()) {
+  if (!configStore.billing.enabled || !canOpenSubscription()) {
+    next(resolveDefaultRoute())
+  } else {
+    next()
+  }
+}
+
+/**
+ * The pages a payment returns to. They sell nothing, and a top-up returns
+ * here too, so an account whose partner pays for its plan gets through.
+ */
+const guardPaymentReturn = (
+  _to: RouteLocationNormalized,
+  _from: RouteLocationNormalized,
+  next: NavigationGuardNext
+) => {
+  if (!useConfigStore().billing.enabled || !isPurchaseAllowed()) {
     next(resolveDefaultRoute())
   } else {
     next()
@@ -294,7 +312,7 @@ const router = createRouter({
     // (_devextras/planning/20261009-ux-overhaul):
     //   /apps/*                          — everything the user connects
     //   /channels/widgets/*              — chat widgets (own editor)
-    //   /ai/*, /prompts, /tasks, /approvals — assistants and how they work
+    //   /ai/*, /prompts, /tasks, /approvals, /skills — assistants and how they work
     //   /files/*                         — library
     // Older URLs redirect below (see redirects.spec.ts).
     {
@@ -386,6 +404,12 @@ const router = createRouter({
       component: () => import('@/views/ConfigView.vue'),
       meta: { requiresAuth: true, titleKey: 'pageTitles.approvals', i18n: ['chat', 'config'] },
       beforeEnter: approvalsRouteGuard,
+    },
+    {
+      path: '/skills',
+      name: 'skills',
+      component: () => import('@/views/ConfigView.vue'),
+      meta: { requiresAuth: true, titleKey: 'pageTitles.skills', i18n: ['config'] },
     },
     {
       path: '/ai/models',
@@ -727,6 +751,7 @@ const router = createRouter({
     },
     peopleRoute,
     adminUsageRoute,
+    ...partnerRoutes,
     {
       path: '/subscription',
       name: 'subscription',
@@ -747,7 +772,7 @@ const router = createRouter({
         titleKey: 'pageTitles.subscriptionSuccess',
         i18n: ['settings', 'config', 'tools'],
       },
-      beforeEnter: guardSubscription,
+      beforeEnter: guardPaymentReturn,
     },
     {
       path: '/subscription/cancel',
@@ -758,7 +783,7 @@ const router = createRouter({
         titleKey: 'pageTitles.subscriptionCancel',
         i18n: ['settings', 'config', 'tools'],
       },
-      beforeEnter: guardSubscription,
+      beforeEnter: guardPaymentReturn,
     },
     // 404 - Must be last
     {

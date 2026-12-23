@@ -45,9 +45,15 @@ Provider keys are the common case and belong in the UI — see [AI Providers](#a
 | `SIGNUP_PAUSED` | *unset* | Temporarily closes every self-sign-up door. The answer is `SIGNUP_PAUSED` (503) |
 | `OIDC_ALLOW_USER_PROVISIONING` | `true` | The only switch that stops a first OIDC sign-in from creating an account. Independent of `REGISTRATION_*` |
 | `SYMFONY_TRUSTED_PROXIES` | *unset* | The proxy that actually connects to Synaplan, so sign-up limits see the visitor and not the ingress. Trust only that hop |
+| `LOGIN_IP_LIMIT`, `LOGIN_ADDRESS_LIMIT` | `20`, `10` | Wrong passwords on the sign-in form per 15 minutes: per connection (an IPv6 /64 counts as one), and per account address from any connection. A full window answers `LOGIN_RATE_LIMITED` (429) before the password is checked ([details](ADMIN.md#wrong-passwords-on-the-sign-in-form)) |
 | `CONTENT_REPORT_USER_LIMIT`, `CONTENT_REPORT_IP_LIMIT` | `30`, `10` | Content reports per signed-in account per hour, and per client IP per hour from the public page of a shared chat. Each report emails the operator inbox ([details](ADMIN.md#content-reports)) |
-| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | *unset* | Human check in front of sign-up and the social doors. When set, reCAPTCHA is ignored |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | *unset* | Human check in front of sign-up, sign-in, "forgot password" and the social doors. When set, reCAPTCHA is ignored. A solved check counts only for the form it was solved for, and only when it was solved on a host of `FRONTEND_URL` or `APP_URL` |
+| `TURNSTILE_HOSTNAMES` | *unset* | More host names a Turnstile check may be solved on, comma separated (`app.example.com,chat.example.org`). Needed only when people reach the installation under a name that is neither the host of `FRONTEND_URL` nor of `APP_URL`; without it their check is refused with `SIGNUP_CHALLENGE_FAILED`. A lone `*` stands for every name and switches the host name comparison off ([details](ADMIN.md#account-creation-limits-human-check-kill-switch)) |
 | `GUEST_CHAT_ENABLED` | *unset* | Pins the anonymous guest trial. A channel door, not a self-sign-up door ([details](IDENTITY.md)) |
+| `GUEST_MAX_SESSIONS_PER_IP` | `5` | Guest trial sessions open at once per connection |
+| `GUEST_IP_MESSAGE_LIMIT`, `GUEST_MESSAGE_GLOBAL_LIMIT` | `5`, `1000` | Guest trial messages: per connection in 24 hours over all of its sessions (an IPv6 /64 counts as one), and for the whole installation per hour. A guest at either limit sees the end of the trial and the way to an account. `0` switches one off ([details](ADMIN.md#public-chats-guest-trial-and-widgets)) |
+| `WIDGET_MESSAGE_IP_LIMIT` | `120` | Visitor messages to embedded chat widgets per connection per minute, over all widgets and sessions. A full window answers 429 with `connection_limit_exceeded`. `0` switches it off ([details](ADMIN.md#public-chats-guest-trial-and-widgets)) |
+| `VERIFICATION_RESEND_IP_LIMIT` | `20` | "Send the verification email again" per connection per hour, on top of the cool-down each address has. `0` switches it off |
 | `FEATURE_<GROUP>_<SETTING>` | *unset* | Pins one wave feature flag (`FEATURE_IAM_SHARING_ENABLED=false`, `FEATURE_DESKTOP_AGENT_ENABLED=false`, …); **overrides** the toggle on Admin → System Configuration → Features. All flags default **on**. Full list: [FEATURE_FLAGS.md](FEATURE_FLAGS.md) |
 | `WEB_SPEECH_ENABLED` | `true` | Fallback for chat dictation when the server cannot transcribe: the browser's Web Speech API (cloud-backed, interface language only). Whenever the server can transcribe, the microphone records for the server, which detects the spoken language. Set `false` on air-gapped instances so the browser engine is never used; without a server path the microphone is then hidden |
 
@@ -137,11 +143,16 @@ SETUP_WIZARD_ENABLED=false
 REGISTRATION_ENABLED=false
 GUEST_CHAT_ENABLED=false
 
-OIDC_DISCOVERY_URL=https://idp.example.com/realms/main/.well-known/openid-configuration
+OIDC_DISCOVERY_URL=https://idp.example.com/realms/main
 OIDC_CLIENT_ID=synaplan
 OIDC_CLIENT_SECRET=…
 OIDC_AUTO_REDIRECT=true
 ```
+
+`OIDC_DISCOVERY_URL` is the issuer's address. Synaplan reads the discovery
+document at `<issuer>/.well-known/openid-configuration`. The full discovery
+address works as well: Synaplan removes the `/.well-known/openid-configuration`
+part instead of adding it a second time.
 
 The database then stays empty until the first person signs in, and that is a
 normal steady state rather than a pending setup: the API serves requests as
@@ -171,6 +182,42 @@ Two properties of that mapping are worth knowing before you rely on it:
   is treated as "no information", so a misconfigured claim path cannot silently
   demote every administrator. Verify the path once against a real token rather
   than assuming the default fits your provider.
+
+**Sign-in partners.** Next to the main provider, an install can sign people in
+through more OpenID Connect providers, each with its own client and fixed
+identity rules: the issuer and the subject are the account, an email that
+another account has refuses the sign-in, and a partner's roles never make an
+administrator. Without `OIDC_PARTNER_ISSUERS` nothing changes. The fields, the
+addresses to register and the troubleshooting are in
+[Sign-in partners](OIDC_PARTNERS.md).
+
+| Variable | Default | Notes |
+|----------|---------|-------|
+| `OIDC_PARTNER_ISSUERS` | empty (no partners) | A JSON list of objects, one per partner: `slug`, `name`, `issuer` and `clientId` are required. `payer`, `level`, `accountUrl`, `levelClaim` and `accountUrlClaim` say that the partner pays for its people and which level they get ([Who pays](OIDC_PARTNERS.md#who-pays-for-a-partners-people)). A refused entry is skipped and logged as `OIDC partner entry refused`; the main provider and the other partners keep working. Read once per process, so a change needs a restart of the backend and the worker |
+| `OIDC_PARTNER_<SLUG>_CLIENT_SECRET` | *unset* | The client secret of one partner, the slug in capitals with `-` as `_` (`acme` reads `OIDC_PARTNER_ACME_CLIENT_SECRET`). No other variable can hold it, and an entry without its secret is refused |
+
+```dotenv
+OIDC_PARTNER_ISSUERS='[{"slug":"acme","name":"ACME Cloud","issuer":"https://login.acme.example/realms/main","clientId":"synaplan","listed":true}]'
+OIDC_PARTNER_ACME_CLIENT_SECRET=change-me
+```
+
+The partner registers the redirect URI
+`{APP_URL}/api/v1/auth/partner/<slug>/callback`, and links its people to
+`{APP_URL}/api/v1/auth/partner/<slug>/login`.
+
+**Sales partners.** The partner registry records which partner brought an
+account, under which distributor, and who manages a partner. Every sign-in
+partner is a partner in it. Guide: [Sales partners](PARTNERS.md).
+
+| Variable | Default | Notes |
+|----------|---------|-------|
+| `PARTNERS` | empty | A JSON list of objects, one per partner: `slug` and `name` are required; `distributor` (an account's email), `status` (`active` or `paused`), `affiliateRef` and `managers` (a list of emails) are optional. It wins over the stored row of the same slug. A refused entry is skipped and logged as `Partner entry refused`; the other entries and every sign-in keep working. Read once per process |
+| `FEATURE_IAM_PARTNERS_ENABLED` | off | The switch for the pages that show the registry (`IAM.PARTNERS_ENABLED`). The registry is written either way |
+| `CONFIG_IAM_PARTNERS_ACTIVE_DAYS` | `30` | For how many days after its last activity a customer counts as active, 1 to 365 (`IAM.PARTNERS_ACTIVE_DAYS`) |
+
+```dotenv
+PARTNERS='[{"slug":"acme","name":"ACME Cloud","distributor":"sales@reseller.example","managers":["it@acme.example"]}]'
+```
 
 **No AI provider step either.** The wizard's provider page is a convenience, not
 the only way in: a key in the environment (for example `GROQ_API_KEY`,
@@ -668,8 +715,8 @@ group in the `BCONFIG` table.
 | `MULTITASK / NODE_TIMEOUT` | `120` | Per-node subprocess timeout (seconds) |
 | `MULTITASK / EMAIL_SEARCH_ENABLED` | `true` (seeded)² | `email_search` DAG node and a chat run's `search_mail` tool: live read-only search over the user's IMAP accounts and Microsoft 365 connections. Off: neither is offered |
 | `MULTITASK / URL_FETCH_ENABLED` | `true` | `url_fetch` DAG node, Watched pages, and a chat run's `web_fetch` tool (read a page by its address). Off: none of them; web search still works |
-| `MULTITASK / MCP_FETCH_ENABLED` | `true` (seeded)² | Reading from MCP connections: the `mcp_fetch` DAG node and the tools of a connection that change nothing, in a chat run, a Saved Task step "Use a tool", the Hub, the Messages API and the OpenAI-compatible API. Off: none of them offers or calls such a tool |
-| `MULTITASK / MCP_ACTION_ENABLED` | `true` (seeded)² | Acting through MCP connections: the `mcp_action` DAG node, every other tool of a connection on the same paths, and a chat run's `save_to_notion`. Off: none of them is offered or called; an approved call that has not run yet does not run |
+| `MULTITASK / MCP_FETCH_ENABLED` | `true` (seeded)² | Reading from MCP connections: the `mcp_fetch` DAG node and the tools of a connection that change nothing, in a chat run, a Saved Task step "Use a tool", the Hub, the Messages API and the OpenAI-compatible API, and a pasted Confluence, Jira or Notion link read through a connection (the person's own, or the organisation's shared Notion). Off: none of them offers or calls such a tool; a pasted Confluence or Jira link is left to the public page reader, and a `notion.so` link gets a note that it could not be read |
+| `MULTITASK / MCP_ACTION_ENABLED` | `true` (seeded)² | Acting through MCP connections: the `mcp_action` DAG node, every other tool of a connection on the same paths, and `save_to_notion` in a chat run, a plan or a Saved Task's own steps. Off: none of them is offered or called; an approved call that has not run yet does not run, and a Saved Task step fails without asking for approval |
 | `CLASSIFIER / FAST_PATH_ENABLED` | `false` | Skip the AI sorter for trivial chat messages (heuristic) |
 
 ¹ Existing installations are grandfathered to `0` by migration so behavior
@@ -681,6 +728,12 @@ The built-in code default stays `false` when no row exists. Mail search is
 only offered when the user has a connected mail source. Each of these keys can
 also be set per group (group policy) and from the environment
 (`FEATURE_MULTITASK_<KEY>`).
+
+`MCP_FETCH_ENABLED` and `MCP_ACTION_ENABLED` decide what the assistant reads
+or does in a connection on its own. They do not cover what a person does with
+their own clicks in the Notion app (connect, share the connection, add a file
+to a page, watch a page); that follows `MCP.CLIENT_ENABLED` and
+`MCP.OAUTH_CONNECTORS_ENABLED`.
 
 ## Saved Tasks (BCONFIG)
 
@@ -735,6 +788,8 @@ follows the stored row. See `docs/PROJECTS.md`.
 | `PROJECTS / INSTRUCTIONS_MAX_CHARS` | `4000` | Longest project instructions. |
 | `PROJECTS / MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. |
 | `PROJECTS / MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. |
+| `PROJECTS / BOARD_ITEMS_IN_PROMPT` | `40` | Most board items an answer in a project chat is told of: the open ones first, then the done ones. |
+| `PROJECTS / BOARD_PROMPT_MAX_TOKENS` | `2000` | Most tokens those items take in the prompt of an answer, with their introduction (about 350 tokens). An item that no longer fits is counted, not shown. Below about 400 no item fits and the answer is told nothing of the board. |
 | `FILES / MAIL_ENABLED` | `1` | `1` accepts `.eml` and `.msg` files and reads them. Off, a mail is refused like any unknown file type. |
 
 ---
@@ -1037,6 +1092,8 @@ with its `FEATURE_*` environment variable (see
 | `IAM.DIRECTORY_GROUP_NAMES` | `{}` | JSON map of claim value → display name |
 | `IAM.ADMIN_IMPERSONATION` | `audited` | `audited` writes an audit row; `disabled` blocks “View as user” |
 | `IAM.AUDIT_RETENTION_DAYS` | `365` | Days to keep Users audit rows; `0` keeps them forever |
+| `IAM.PARTNERS_ENABLED` | `0` | The pages that show the partner registry (`FEATURE_IAM_PARTNERS_ENABLED`); see [Sales partners](PARTNERS.md) |
+| `IAM.PARTNERS_ACTIVE_DAYS` | `30` | For how many days after its last activity a customer counts as active in a partner's numbers, 1 to 365 (`CONFIG_IAM_PARTNERS_ACTIVE_DAYS`) |
 
 Group policy rows live in `BGROUPCONFIG`. Only this allow-list is read from
 the group layer (`IAM.GROUP_POLICIES_ENABLED` must be on):
@@ -1103,15 +1160,88 @@ per IP per hour. See [Linked platforms](ADMIN.md#linked-platforms).
 
 ## Messages gateway (`MESSAGES_GATEWAY`)
 
-Coding-client settings. The full table and what each mode does is in
+Coding-client settings. What each mode does is in
 [ANTHROPIC_COMPATIBLE_API.md](./ANTHROPIC_COMPATIBLE_API.md#feature-flags-bconfig-group-messages_gateway).
 Admins edit them under **Manage → Developer & devices → Coding clients**.
 
-| Setting | Default | Meaning |
-| ------- | ------- | ------- |
-| `WEB_SEARCH_MAX_ROUNDS` | `4` | Web searches in one message before the AI must answer from the results and cite its sources. Range 1–6. A missing row uses the same default. Rows that still held the old seed of `2` were raised to `4` by `Version20261028130000`; a value an administrator chose (anything else) stays. The system prompt tells the model to scale its searches to the question, so the ceiling is rarely reached on a one-fact question. |
-| `WEB_FETCH_MAX_PER_TURN` | `3` | Pages Synaplan may open in one message on a non-Anthropic route. Range 0–10. `0` opens none. Anthropic routes keep Anthropic’s own limit. A missing row uses 3. |
-| `KNOWLEDGE_TOOLS` | `desktop` | Who can search a pinned knowledge folder from a coding client. `desktop` (paired desktop keys), `all`, or `off`. A missing row uses `desktop`. The folder still has to be pinned on the message. |
+Every setting can be set from the environment, so an installation by Helm
+chart offers coding clients without a click on that page. A switch is pinned
+with `FEATURE_MESSAGES_GATEWAY_<SETTING>` (`true` or `false`), every other
+setting with `CONFIG_MESSAGES_GATEWAY_<SETTING>`. One setting has one
+variable. The variable wins over the stored value and over a person's own
+row. The page shows a pinned setting as locked and names the variable, and
+the settings API refuses a write to it (`pinned` in
+`GET /api/v1/messages-gateway` lists what is pinned). Unset or empty, the
+stored value decides.
+
+| Setting | Variable | Default | Meaning |
+| ------- | -------- | ------- | ------- |
+| `ENABLED` | `FEATURE_MESSAGES_GATEWAY_ENABLED` | `0` | Master switch. Off, `POST /v1/messages` and its token count answer 403 |
+| `ALLOW_OPERATOR_KEY` | `FEATURE_MESSAGES_GATEWAY_ALLOW_OPERATOR_KEY` | `0` | A person without a provider key of their own runs on the installation's key, and their budget is charged |
+| `MCP_TOOLS_ENABLED` | `FEATURE_MESSAGES_GATEWAY_MCP_TOOLS_ENABLED` | `0` | Offer the person's connected MCP tools and run them on the server. Also needs the MCP client (`MCP.CLIENT_ENABLED`) |
+| `MCP_TOOLS_WITH_CLIENT_TOOLS` | `FEATURE_MESSAGES_GATEWAY_MCP_TOOLS_WITH_CLIENT_TOOLS` | `0` | Offer them also when the client sent tools of its own |
+| `CONTEXT_INJECTION_ENABLED` | `FEATURE_MESSAGES_GATEWAY_CONTEXT_INJECTION_ENABLED` | `0` | Add the person's knowledge and memories as a system block |
+| `BUDGET_NOTICE_ENABLED` | `FEATURE_MESSAGES_GATEWAY_BUDGET_NOTICE_ENABLED` | `1` | Tell the person once in the answer when 90% of the budget is used |
+| `SESSION_SUMMARY_ENABLED` | `FEATURE_MESSAGES_GATEWAY_SESSION_SUMMARY_ENABLED` | `1` | Keep one chat per coding session, with its turns and a summary |
+| `UPSTREAM_URL` | `CONFIG_MESSAGES_GATEWAY_UPSTREAM_URL` | `https://api.anthropic.com` | Where Anthropic-format requests are forwarded |
+| `MODEL_ALIASES` | `CONFIG_MESSAGES_GATEWAY_MODEL_ALIASES` | `{}` | JSON object: the model name a client sends, and the model that answers |
+| `MCP_MAX_ITERATIONS` | `CONFIG_MESSAGES_GATEWAY_MCP_MAX_ITERATIONS` | `8` | Rounds of tool calls on the server in one request. Range 1–32 |
+| `WEB_SEARCH_MODE` | `CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MODE` | `auto` | Who answers a client's web search: `auto`, `synaplan`, `passthrough` or `off` |
+| `WEB_SEARCH_MAX_ROUNDS` | `CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MAX_ROUNDS` | `4` | Web searches in one message before the AI must answer from the results and cite its sources. Range 1–6. A missing row uses the same default. Rows that still held the old seed of `2` were raised to `4` by `Version20261028130000`; a value an administrator chose (anything else) stays. The system prompt tells the model to scale its searches to the question, so the ceiling is rarely reached on a one-fact question. |
+| `WEB_FETCH_MODE` | `CONFIG_MESSAGES_GATEWAY_WEB_FETCH_MODE` | `auto` | Who reads a page: `auto`, `passthrough` or `off` |
+| `WEB_FETCH_MAX_PER_TURN` | `CONFIG_MESSAGES_GATEWAY_WEB_FETCH_MAX_PER_TURN` | `3` | Pages Synaplan may open in one message on a non-Anthropic route. Range 0–10. `0` opens none. Anthropic routes keep Anthropic’s own limit. A missing row uses 3. |
+| `KNOWLEDGE_TOOLS` | `CONFIG_MESSAGES_GATEWAY_KNOWLEDGE_TOOLS` | `desktop` | Who can search a pinned knowledge folder from a coding client. `desktop` (paired desktop keys), `all`, or `off`. A missing row uses `desktop`. The folder still has to be pinned on the message. |
+| `VISION_MODE` | `CONFIG_MESSAGES_GATEWAY_VISION_MODE` | `auto` | Which model reads an image: `auto`, `synaplan`, `passthrough` or `off` |
+| `VISION_IMAGE_DETAIL` | `CONFIG_MESSAGES_GATEWAY_VISION_IMAGE_DETAIL` | `auto` | Resolution hint for upstreams that take one: `auto`, `low` or `high` |
+| `VISION_MAX_IMAGES` | `CONFIG_MESSAGES_GATEWAY_VISION_MAX_IMAGES` | `0` | Images forwarded per request, newest kept. Range 0–100. `0` forwards all |
+
+A value the gateway cannot use never breaks a working installation:
+
+- A switch variable that is neither a true nor a false spelling is ignored.
+- A mode that is not on its list reads as the default. A number outside its
+  range is brought into it. The same holds for a stored value.
+- `CONFIG_MESSAGES_GATEWAY_MODEL_ALIASES` that is not a JSON object is
+  ignored. The stored map applies and the backend logs a warning.
+- `CONFIG_MESSAGES_GATEWAY_UPSTREAM_URL` is an absolute `http` or `https`
+  address without a user name or password. It may name a private host, such
+  as a service inside the cluster: the rule of the admin form against
+  private hosts applies to an address typed into the page, not to one the
+  operator sets. An address that cannot be used is ignored, the stored one
+  applies, and the backend logs a warning.
+
+`MESSAGES_GATEWAY_UPSTREAM_URL` (without a prefix) is older and stays: it
+applies only while neither the variable above nor a stored address exists.
+
+Example for a Kubernetes values file that offers coding clients on the
+installation's key, without web search:
+
+```yaml
+env:
+  FEATURE_MESSAGES_GATEWAY_ENABLED: "true"
+  FEATURE_MESSAGES_GATEWAY_ALLOW_OPERATOR_KEY: "true"
+  CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MODE: "off"
+```
+
+The self-hosted stack (`deploy/compose.yaml`) forwards all 18 variables to
+the backend, the worker and the scheduler with an empty default, so a line
+in `deploy/.env` is enough:
+
+```dotenv
+FEATURE_MESSAGES_GATEWAY_ENABLED=true
+FEATURE_MESSAGES_GATEWAY_ALLOW_OPERATOR_KEY=true
+CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MODE=off
+CONFIG_MESSAGES_GATEWAY_MODEL_ALIASES={"claude-sonnet-4-6":"claude-sonnet-4-5-20250929"}
+```
+
+Write the JSON of `CONFIG_MESSAGES_GATEWAY_MODEL_ALIASES` on one line and do
+not wrap it in double quotes: Docker Compose refuses to read an env file in
+which a double-quoted value holds double quotes of its own.
+
+The install templates with a compose file of their own (`deploy/quickstart/`,
+Coolify, Umbrel, CasaOS) do not forward these variables. There the settings
+are managed on the Coding clients page, or a deployment adds the variables
+it needs to that compose file. The local dev stack reads them from
+`backend/.env`.
 
 ## AI plugs (`PLUGS`)
 
@@ -1267,8 +1397,11 @@ The default of `PLAN_MODELS` is what each seat reached when plans replaced
 the price classes in December 2026: EDU the models that were basic
 (`openai:gpt-6-luna`, `anthropic:claude-haiku-5-5`, `google:gemini-3.8-flash`,
 and `google:gemini-2.5-flash-lite`, which a person can no longer pick),
-CORE the ones that were regular, PRO the rest. The full list is
-`BillingSetting::STARTING_PLAN_MODELS` in the backend.
+CORE the ones that were regular, PRO the rest. A later version at the same
+price joins the plan of the version before it (Claude Sonnet 5.6 is CORE
+like Sonnet 5.5). The full list is `BillingSetting::STARTING_PLAN_MODELS` in
+the backend. An instance that sets its own `PLAN_MODELS` names a new model
+there itself; until then it is for PRO only.
 
 Image, video, speech, embedding, memory and reranking models have no plan:
 the usage budget limits them, not this rule. A model without a plan is
@@ -1308,7 +1441,18 @@ too: an account whose seat does not reach one of them gets the best model
 of its seat for that step. The plans answer
 (`GET /api/v1/subscription/plans`) names the frontier models of each plan
 as `frontierModels`, most capable first, and the plan cards show them;
-while the rule does not act it names none and the cards show none.
+while the rule does not act it names none and the cards show none. The
+chat picker shows the chat models a plan on sale would add below the
+models the account can pick, each locked with a plan that includes it
+(`lockedChat` in `GET /api/v1/config/models`). They cannot be picked. A row
+names the lowest plan that the plans page of the caller sells to the
+account and opens that page: the web sells the plans with a Stripe price,
+the app the plans with a store product, and the app sells nothing to an
+account Stripe or a partner bills. When that page sells no plan that
+includes the model, the row names the lowest plan on sale that does,
+without a link (`purchasable` is false). A model the group's
+allowed-models list leaves out, and a model that neither a plan of that
+page nor a plan on sale includes, is not shown.
 
 An installation can hold no usable chat model in the plan of a seat: an EDU
 seat where no model of an open service and no model assigned to EDU has a
@@ -1525,6 +1669,69 @@ installation. The outbound host `api.dub.co` is on the built-in egress list.
 
 ---
 
+## Skills that send or save (`TOOLS.SKILL_POLICY`)
+
+Each person decides on the **Skills** page (`/skills`, under Agents →
+Automations) what a skill may do when it sends or saves something outside
+the chat: a calendar entry, a mail, a file in a connected folder, a Notion
+page. The choice is kept on their own `BCONFIG` row `TOOLS.SKILL_POLICY`
+as a JSON map.
+
+| Choice on the page | Stored value | What it does |
+|---|---|---|
+| Ask first | `approve` | The skill waits for approval in a chat and in a task. It runs without asking in a task set to run on its own, and in a chat that answers with a task plan, because a plan step cannot ask yet. |
+| Always allow | `auto` | The skill runs without asking, in chats and in tasks. A task step set to "ask before" still asks, and so does a Notion connection set to ask. |
+| Off | `block` | The skill never runs: not in a chat, not in a chat that answers with a task plan, not in a task, and not for a step approved before the switch. The answer says that the skill is off. |
+
+| Variable | Example | Description |
+|---|---|---|
+| `CONFIG_TOOLS_SKILL_POLICY` | `{"calendar_event":"auto","save_to_folder":"block"}` | Decides for every account. Keys are `calendar_event`, `email_me`, `save_to_folder`, `save_to_notion`. The page shows the choices as locked. A skill the map leaves out follows `TOOLS.POLICY.write`. |
+| `CONFIG_TOOLS_POLICY_WRITE` | `approve` | The default for a skill nobody decided on: `auto`, `approve`, or `block`. `block` wins over every person's own choice. |
+
+"Ask first" needs approvals (`TOOLS.APPROVALS_ENABLED`). While they are
+off, the page offers only "Always allow" and "Off".
+
+**Who can switch a skill off.** Three settings do, and each holds on every
+path, also while approvals are off: the person's own "Off", a `block` in
+`CONFIG_TOOLS_SKILL_POLICY`, and an administrator's block (`TOOLS.POLICY.write`
+set to `block`, or a group policy that blocks writes). The page shows the
+last two as locked. Under an administrator's block a task's own mail step is
+refused too.
+
+**What "Always allow" on an approval does.** On the approval of one of these
+four skills, the button reads "Always allow in chats and tasks" and sets the
+skill to "Always allow" on the Skills page. The card offers it only while the
+skill is on "Ask first" and the choice is the person's to make, so it never
+switches a skill back on that is off.
+
+**"Always allow" given before the Skills page existed.** Such a choice is
+kept in the person's "Always allowed" list (`TOOLS.USER_OVERRIDES`) and still
+lets the skill run unasked in their chats, not in tasks. The Skills page then
+marks no choice as active and says so. Picking "Ask first" or "Off" removes
+the entry. While `CONFIG_TOOLS_SKILL_POLICY` is set, these entries do not
+count for any of the four skills, and Settings does not list them. They count
+again when the variable is removed.
+
+What each key covers:
+
+- `email_me` is the mail a person asks for in a chat and the mail step of a
+  plan or a task. `block` refuses that step. It does not stop the mail the
+  task runner sends itself when the task stores `delivery: email`, and it
+  does not stop system mails such as the pause notice. The task card shows
+  both kinds of task as "Email to me".
+- `calendar_event` is the entry in a connected calendar. With `block`, a chat
+  can still hand over an invite file (`.ics`), which stays in the chat. A
+  chat that answers with a task plan refuses the file as well.
+- `save_to_folder` is the upload to a connected folder. That includes a
+  generated picture or video the message asks to put into a folder: `block`
+  stops that upload, and under "Ask first" it happens without asking.
+- `save_to_notion` is a new Notion page. `block` holds everywhere. In a chat,
+  whether the save asks first follows the permission of the tool on the
+  Notion connection (see [CONNECTIONS.md](CONNECTIONS.md)), not this map. In
+  a task both apply, and the stricter one wins.
+
+---
+
 ## Feature flags (`FEATURE_*`)
 
 Every feature from the September 2026 waves — people & sharing, agents,
@@ -1557,20 +1764,36 @@ follow the stored value.
 | `CONFIG_PROJECTS_MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. A higher value stays at `25` |
 | `CONFIG_PROJECTS_MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. A higher value stays at `2` |
 | `CONFIG_PROJECTS_MAX_ITEMS` | `1000` | Most board items one project holds |
+| `CONFIG_PROJECTS_BOARD_ITEMS_IN_PROMPT` | `40` | Most board items an answer in a project chat is told of |
+| `CONFIG_PROJECTS_BOARD_PROMPT_MAX_TOKENS` | `2000` | Most tokens those items take in the prompt of an answer, with their introduction; below about 400 nothing is told |
 
 A limit is a whole number of at least 1. A variable that holds anything else
 (a word, `0`, `2.5`) is passed over and the stored value applies, so a typo
 never replaces a limit that is stored.
 
-The projects switches keep their own names: `PROJECTS_ENABLED` (`1`,
-`admins` or `0`) and `PROJECTS_BOARD_ENABLED`. `CONFIG_PROJECTS_ENABLED`,
+The projects switches keep their own names: `PROJECTS_ENABLED` and
+`PROJECTS_BOARD_ENABLED`, each `1`, `admins` or `0`. `admins` turns the
+feature on for accounts with the admin level only. The board never reaches
+further than projects: with `PROJECTS_ENABLED=admins` the board is for
+admins at most. `CONFIG_PROJECTS_ENABLED`,
 `CONFIG_PROJECTS_BOARD_ENABLED` and `CONFIG_FILES_MAIL_ENABLED` do nothing.
 
 ---
 
 ## All Environment Variables
 
-See `backend/.env.example` for the complete list with descriptions.
+See `backend/.env.example` for the variables of an env file, with
+descriptions.
+
+[docs/environment-variables.md](https://github.com/metadist/synaplan-charts/blob/main/docs/environment-variables.md)
+in synaplan-charts lists every variable the application reads: those of the
+env file, the ones the image's start scripts read, every `FEATURE_*` switch
+and every `CONFIG_*` setting. Each has a line on what it does, and the value
+of the Helm chart that sets it. That list is generated from this repository:
+the env template, the settings page schema, the tables in `docs/`, and the
+names the code reads.
+The comment above a variable in `backend/.env.example` is the line that list
+shows, so write it for an operator.
 
 ---
 

@@ -1056,6 +1056,93 @@
         "defaults": "Modelos predeterminados",
         "topics": "Temas"
       }
+    },
+    "skills": {
+      "title": "Habilidades",
+      "subtitle": "Lo que Synaplan puede hacer por ti y qué habilidades pueden enviar o guardar sin preguntarte antes.",
+      "loading": "Cargando tus habilidades…",
+      "loadFailed": "No se pudieron cargar tus habilidades.",
+      "retry": "Reintentar",
+      "saved": "{skill}: {choice}",
+      "saveFailed": "No ha funcionado. No se ha cambiado nada.",
+      "approvalsOff": "Preguntar antes está desactivado en esta instancia. Una habilidad se ejecuta o está desactivada.",
+      "choiceFor": "Ajuste de {skill}",
+      "choice": {
+        "ask": "Preguntar antes",
+        "always": "Permitir siempre",
+        "off": "Desactivada"
+      },
+      "choiceHint": {
+        "ask": "Te pregunta antes de enviar o guardar. Se ejecuta sin preguntar en una tarea que dejas ejecutarse sola y en un chat que responde con un plan de tareas.",
+        "always": "Se ejecuta sin preguntar, en los chats y en las tareas.",
+        "off": "No se ejecuta nunca. Synaplan te lo dice cuando la pides."
+      },
+      "alwaysInChats": "Se ejecuta sin preguntar en los chats, porque antes elegiste «Permitir siempre» en una aprobación. En las tareas sigue valiendo «Preguntar antes». Elige «Preguntar antes» para que los chats vuelvan a preguntar.",
+      "lockedBy": {
+        "administrator": "{choice}. Lo ha decidido un administrador.",
+        "environment": "{choice}. Está fijado para todos en esta instancia."
+      },
+      "deciding": {
+        "title": "Habilidades que envían o guardan",
+        "description": "Estas habilidades cambian algo fuera del chat. Decide para cada una si te pregunta antes."
+      },
+      "others": {
+        "title": "Habilidades que leen o responden",
+        "description": "Estas habilidades solo leen o dejan su resultado en el chat. Se ejecutan sin preguntar."
+      },
+      "desktop": {
+        "title": "Habilidades en tu propio ordenador",
+        "description": "Synaplan Desktop ejecuta habilidades en tu equipo, con los archivos que se quedan en él. Es de código abierto. Compílalo desde el repositorio de GitHub.",
+        "link": "Synaplan Desktop en GitHub"
+      },
+      "name": {
+        "summarize": "Resumir",
+        "translate": "Traducir",
+        "rag_query": "Buscar en tu conocimiento",
+        "web_search": "Buscar en la web",
+        "url_fetch": "Leer una página web",
+        "mcp_fetch": "Leer de apps conectadas",
+        "mcp_action": "Cambiar datos en apps conectadas",
+        "email_search": "Buscar en tu correo",
+        "file_analysis": "Leer un archivo",
+        "image_generation": "Crear una imagen",
+        "video_generation": "Crear un vídeo",
+        "text2sound": "Leer en voz alta",
+        "document_generation": "Escribir un documento",
+        "document_export": "Exportar como PDF",
+        "document_combine": "Unir en un PDF",
+        "calendar_event": "Entrada de calendario",
+        "email_me": "Enviar correo",
+        "save_to_folder": "Guardar en una carpeta",
+        "save_to_notion": "Guardar en Notion",
+        "code_run": "Trabajar con archivos mediante código",
+        "folder_fetch": "Leer archivos de una carpeta",
+        "research": "Investigación"
+      },
+      "description": {
+        "summarize": "Reduce un texto o un archivo a lo esencial.",
+        "translate": "Traduce un texto a otro idioma.",
+        "rag_query": "Responde con los archivos de tu biblioteca.",
+        "web_search": "Busca información actual en internet.",
+        "url_fetch": "Lee la página del enlace que indicas.",
+        "mcp_fetch": "Lee datos de una app que has conectado.",
+        "mcp_action": "Crea o cambia datos en una app que has conectado. Lo decides por app, en la página de su conexión.",
+        "email_search": "Busca en los buzones que has conectado.",
+        "file_analysis": "Lee imágenes, escaneos y documentos que adjuntas.",
+        "image_generation": "Crea o cambia una imagen.",
+        "video_generation": "Crea un vídeo corto.",
+        "text2sound": "Convierte texto en voz.",
+        "document_generation": "Escribe un archivo de Word, Excel o PowerPoint.",
+        "document_export": "Convierte un archivo de oficina del chat en PDF.",
+        "document_combine": "Une varios archivos del chat en un PDF.",
+        "calendar_event": "Añade una entrada a tu calendario conectado o te da un archivo de invitación. Aunque esto esté desactivado, un chat puede darte un archivo de invitación.",
+        "email_me": "Envía un resultado por correo. Una tarea escribe solo a tu propia dirección, y eso nunca pregunta. Una tarea con «Correo para mí» puede seguir enviándote su resultado aunque esto esté desactivado. Cámbialo en la tarea.",
+        "save_to_folder": "Deja archivos en una carpeta que has conectado.",
+        "save_to_notion": "Deja texto y archivos en una página nueva de Notion. En un chat, el permiso de tu conexión de Notion decide si pregunta antes.",
+        "code_run": "Ejecuta un script corto con tus archivos en un entorno aislado.",
+        "folder_fetch": "Trae archivos de una carpeta conectada al chat.",
+        "research": "Lee muchas fuentes y escribe un informe."
+      }
     }
   }
 }

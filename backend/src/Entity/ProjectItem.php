@@ -111,6 +111,10 @@ class ProjectItem
     #[ORM\Column(name: 'BCREATEDBY', type: 'bigint')]
     private int $createdBy;
 
+    /** @var array{fields: array<string, mixed>, stage: int, messageId: int}|null */
+    #[ORM\Column(name: 'BPROPOSAL', type: 'json', nullable: true)]
+    private ?array $proposedChange = null;
+
     #[ORM\Column(name: 'BCREATED', type: 'datetime_immutable')]
     private \DateTimeImmutable $created;
 
@@ -318,6 +322,32 @@ class ProjectItem
     public function getSourceId(): ?int
     {
         return null === $this->sourceId ? null : (int) $this->sourceId;
+    }
+
+    /** The message, file or watch the item comes from. */
+    public function setSourceId(?int $sourceId): void
+    {
+        $this->sourceId = $sourceId;
+    }
+
+    /**
+     * A change to this item that waits for the person's yes or no: the
+     * fields as the API takes them, the stage, and the answer it came from.
+     *
+     * @return array{fields: array<string, mixed>, stage: int, messageId: int}|null
+     */
+    public function getProposedChange(): ?array
+    {
+        return $this->proposedChange;
+    }
+
+    /**
+     * @param array{fields: array<string, mixed>, stage: int, messageId: int}|null $change
+     */
+    public function setProposedChange(?array $change): void
+    {
+        $this->proposedChange = $change;
+        $this->touch();
     }
 
     public function getCreatedBy(): int

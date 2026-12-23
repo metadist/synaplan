@@ -15,11 +15,22 @@ enum ChatFailureReason: string
     case SchemaMismatch = 'schema_mismatch';
     case ContextLengthExceeded = 'context_length_exceeded';
     case RequestTooLarge = 'request_too_large';
+    /**
+     * The output limit ran out before the model wrote a readable answer,
+     * usually spent on thinking. The request itself was not too long.
+     */
+    case OutputLimitReached = 'output_limit_reached';
     case RateLimited = 'rate_limited';
     case QuotaExceeded = 'quota_exceeded';
     case AuthFailed = 'auth_failed';
     case ModelUnavailable = 'model_unavailable';
     case ContentFiltered = 'content_filtered';
+    /**
+     * An image, video or audio model finished without the media and, as a
+     * rule, replied in text. Comes from the exception class and its
+     * text_response context, never from reading the reply.
+     */
+    case NoMedia = 'no_media';
     case Timeout = 'timeout';
     case UpstreamUnavailable = 'upstream_unavailable';
     case Unknown = 'unknown';

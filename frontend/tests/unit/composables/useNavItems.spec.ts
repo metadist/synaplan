@@ -38,6 +38,7 @@ vi.mock('@/services/api/messagesGatewayApi', () => ({
 const runtimeFeatures: Record<string, boolean> = {
   savedTasks: true,
   iamGroups: false,
+  iamPartners: false,
   agentsEnabled: false,
   platformLinksEnabled: false,
   toolsApprovalsEnabled: false,
@@ -89,6 +90,7 @@ const navMessages = {
     prompts: 'Shortcuts',
     savedTasks: 'Tasks',
     approvals: 'Approvals',
+    skills: 'Skills',
     assistants: 'Agents',
     configAiModels: 'AI settings',
     plugins: 'Plugins',
@@ -100,6 +102,7 @@ const navMessages = {
     adminMeetingNotes: 'Meeting notes',
     adminPeople: 'Users',
     adminPartners: 'Partners',
+    adminSalesPartners: 'Sales partners',
   },
   pageTitles: {
     configApiDocs: 'API docs',
@@ -179,6 +182,7 @@ describe('useNavItems rail', () => {
     pluginList.length = 0
     runtimeFeatures.savedTasks = true
     runtimeFeatures.iamGroups = false
+    runtimeFeatures.iamPartners = false
     runtimeFeatures.agentsEnabled = false
     runtimeFeatures.platformLinksEnabled = false
     runtimeFeatures.toolsApprovalsEnabled = false
@@ -216,6 +220,7 @@ describe('useNavItems rail', () => {
     expect(children.map((child) => child.key)).toEqual([
       'saved-prompts',
       'saved-tasks',
+      'skills',
       'ai-models',
       'apps',
       'chat-widget',
@@ -240,9 +245,10 @@ describe('useNavItems rail', () => {
     const childKeys = (manage?.children ?? []).map((child: { key: string }) => child.key)
     expect(childKeys).toContain('apps')
     expect(childKeys).not.toContain('saved-tasks')
+    expect(childKeys).toContain('skills')
     expect(
       new Set((manage?.children ?? []).map((child: { groupKey?: string }) => child.groupKey))
-    ).toEqual(new Set(['assistants', 'settings', 'apps']))
+    ).toEqual(new Set(['assistants', 'automations', 'settings', 'apps']))
   })
 
   it('shows Approvals under Automations at /approvals when the flag is on', () => {
@@ -327,6 +333,39 @@ describe('useNavItems rail', () => {
     expect(children.find((child) => child.key === 'admin-meeting-notes')?.path).toBe(
       '/admin/plugins/synascriber'
     )
+  })
+
+  it('lists Sales partners after the people pages while the registry is on', () => {
+    const children = () => {
+      const wrapper = mountNav({ email: 'admin@test.com', level: 'ADMIN', isAdmin: true })
+      const operate = wrapper.vm.navItems.find((item: { key: string }) => item.key === 'admin')
+      return (operate?.children ?? []) as Array<{ key: string; label: string; path: string }>
+    }
+    expect(children().map((child) => child.key)).not.toContain('admin-sales-partners')
+
+    runtimeFeatures.iamPartners = true
+    const keys = children().map((child) => child.key)
+    expect(keys.slice(keys.indexOf('admin-usage'), keys.indexOf('admin-usage') + 2)).toEqual([
+      'admin-usage',
+      'admin-sales-partners',
+    ])
+    expect(children().find((child) => child.key === 'admin-sales-partners')).toMatchObject({
+      label: 'Sales partners',
+      path: '/admin/sales-partners',
+    })
+  })
+
+  it('keeps Sales partners away from an account that is not an administrator', () => {
+    runtimeFeatures.iamPartners = true
+    const wrapper = mountNav({ email: 'demo@test.com', level: 'PRO' })
+
+    const paths = wrapper.vm.navItems.flatMap(
+      (item: { path?: string; children?: { path: string }[] }) => [
+        item.path,
+        ...(item.children ?? []).map((child) => child.path),
+      ]
+    )
+    expect(paths).not.toContain('/admin/sales-partners')
   })
 
   it('lists Partners only once the server is publicly reachable', async () => {

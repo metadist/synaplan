@@ -1056,6 +1056,93 @@
         "defaults": "Varsayılan modeller",
         "topics": "Konular"
       }
+    },
+    "skills": {
+      "title": "Beceriler",
+      "subtitle": "Synaplan’ın sizin için neler yapabildiği ve hangi becerilerin size sormadan gönderebildiği veya kaydedebildiği.",
+      "loading": "Becerileriniz yükleniyor…",
+      "loadFailed": "Becerileriniz yüklenemedi.",
+      "retry": "Yeniden dene",
+      "saved": "{skill}: {choice}",
+      "saveFailed": "Bu işe yaramadı. Hiçbir şey değişmedi.",
+      "approvalsOff": "Önce sorma bu kurulumda kapalı. Bir beceri ya çalışır ya da kapalıdır.",
+      "choiceFor": "{skill} ayarı",
+      "choice": {
+        "ask": "Önce sor",
+        "always": "Her zaman izin ver",
+        "off": "Kapalı"
+      },
+      "choiceHint": {
+        "ask": "Göndermeden veya kaydetmeden önce size sorar. Kendi başına çalışmasına izin verdiğiniz bir görevde ve görev planıyla yanıt veren bir sohbette sormadan çalışır.",
+        "always": "Sohbetlerde ve görevlerde sormadan çalışır.",
+        "off": "Hiç çalışmaz. İstediğinizde Synaplan bunu size söyler."
+      },
+      "alwaysInChats": "Sohbetlerde sormadan çalışır, çünkü daha önce bir onayda “Her zaman izin ver” seçtiniz. Görevlerde “Önce sor” geçerli olmaya devam eder. Sohbetlerin yeniden sorması için “Önce sor” seçin.",
+      "lockedBy": {
+        "administrator": "{choice}. Buna bir yönetici karar verdi.",
+        "environment": "{choice}. Bu kurulumda herkes için böyle ayarlandı."
+      },
+      "deciding": {
+        "title": "Gönderen veya kaydeden beceriler",
+        "description": "Bu beceriler sohbetin dışında bir şeyi değiştirir. Her biri için önce size sorup sormayacağına karar verin."
+      },
+      "others": {
+        "title": "Okuyan veya yanıtlayan beceriler",
+        "description": "Bu beceriler yalnızca okur veya sonucunu sohbete koyar. Sormadan çalışırlar."
+      },
+      "desktop": {
+        "title": "Kendi bilgisayarınızda beceriler",
+        "description": "Synaplan Desktop, becerileri kendi makinenizde, orada kalan dosyalarla çalıştırır. Uygulama açık kaynaklıdır. GitHub’daki depodan derleyin.",
+        "link": "GitHub’da Synaplan Desktop"
+      },
+      "name": {
+        "summarize": "Özetle",
+        "translate": "Çevir",
+        "rag_query": "Bilginizde ara",
+        "web_search": "Web’de ara",
+        "url_fetch": "Web sayfası oku",
+        "mcp_fetch": "Bağlı uygulamalardan oku",
+        "mcp_action": "Bağlı uygulamalarda veri değiştir",
+        "email_search": "E-postalarınızda ara",
+        "file_analysis": "Dosya oku",
+        "image_generation": "Görsel oluştur",
+        "video_generation": "Video oluştur",
+        "text2sound": "Sesli oku",
+        "document_generation": "Belge yaz",
+        "document_export": "PDF olarak dışa aktar",
+        "document_combine": "Tek PDF’te birleştir",
+        "calendar_event": "Takvim kaydı",
+        "email_me": "E-posta gönder",
+        "save_to_folder": "Bir klasöre kaydet",
+        "save_to_notion": "Notion’a kaydet",
+        "code_run": "Dosyaları kodla işle",
+        "folder_fetch": "Bir klasörden dosya oku",
+        "research": "Araştırma"
+      },
+      "description": {
+        "summarize": "Bir metni veya dosyayı özüne indirir.",
+        "translate": "Bir metni başka bir dile çevirir.",
+        "rag_query": "Kitaplığınızdaki dosyalardan yanıt verir.",
+        "web_search": "İnternette güncel bilgi arar.",
+        "url_fetch": "Verdiğiniz bağlantının sayfasını okur.",
+        "mcp_fetch": "Bağladığınız bir uygulamadan veri okur.",
+        "mcp_action": "Bağladığınız bir uygulamada veri oluşturur veya değiştirir. Kararı uygulama başına, bağlantının sayfasında verirsiniz.",
+        "email_search": "Bağladığınız posta kutularında arar.",
+        "file_analysis": "Eklediğiniz görselleri, taramaları ve belgeleri okur.",
+        "image_generation": "Bir görsel oluşturur veya değiştirir.",
+        "video_generation": "Kısa bir video oluşturur.",
+        "text2sound": "Metni sese çevirir.",
+        "document_generation": "Bir Word, Excel veya PowerPoint dosyası yazar.",
+        "document_export": "Sohbetteki bir ofis dosyasını PDF’e çevirir.",
+        "document_combine": "Sohbetteki birkaç dosyayı tek PDF’te birleştirir.",
+        "calendar_event": "Bağlı takviminize bir kayıt ekler veya size bir davet dosyası verir. Bu kapalıyken de bir sohbet size davet dosyası verebilir.",
+        "email_me": "Bir sonucu e-postayla gönderir. Bir görev yalnızca kendi adresinize yazar ve bu hiç sormaz. “Bana e-posta” seçili bir görev, bu kapalıyken de sonucunu size gönderebilir. Bunu görevde değiştirin.",
+        "save_to_folder": "Dosyaları bağladığınız bir klasöre koyar.",
+        "save_to_notion": "Metni ve dosyaları yeni bir Notion sayfasına koyar. Sohbette önce sorulup sorulmayacağına Notion bağlantınızdaki izin karar verir.",
+        "code_run": "Dosyalarınız üzerinde kapalı bir ortamda kısa bir betik çalıştırır.",
+        "folder_fetch": "Bağlı bir klasördeki dosyaları sohbete getirir.",
+        "research": "Birçok kaynağı okur ve bir rapor yazar."
+      }
     }
   }
 }

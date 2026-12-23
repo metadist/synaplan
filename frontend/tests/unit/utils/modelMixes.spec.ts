@@ -240,6 +240,29 @@ describe('resolveModelMix', () => {
     expect(resolved.defaults.CHAT).toBe(338)
   })
 
+  it('prefers Claude Sonnet 5.6 over Sonnet 5.5 when no Fable model is served', () => {
+    const models: Partial<Record<Capability, AIModel[]>> = {
+      CHAT: [
+        model({
+          id: 379,
+          service: 'Anthropic',
+          providerId: 'claude-sonnet-5-5',
+          name: 'Claude Sonnet 5.5',
+        }),
+        model({
+          id: 481,
+          service: 'Anthropic',
+          providerId: 'claude-sonnet-5-6',
+          name: 'Claude Sonnet 5.6',
+        }),
+      ],
+    }
+
+    const resolved = resolveModelMix(mixDefinition('anthropic'), models)
+
+    expect(resolved.defaults.CHAT).toBe(481)
+  })
+
   it('marks a mix without a resolvable chat model as unavailable', () => {
     const resolved = resolveModelMix(mixDefinition('europe'), {
       CHAT: [model({ id: 439, service: 'OpenAI', providerId: 'gpt-6.2-sol', name: 'GPT-6.2 Sol' })],

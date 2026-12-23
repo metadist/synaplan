@@ -252,6 +252,20 @@ class ConversationSummaryServiceTest extends TestCase
         self::assertStringContainsString('gradient', strtolower($system));
     }
 
+    public function testContinuationRequestsDoNotPushTheirAnswerIntoTheSummary(): void
+    {
+        $answer = $this->makeChat(2)[1];
+        $answer->setDirection('OUT')->setText(str_repeat('A', 9000));
+        $requests = array_map(
+            static fn (Message $m): Message => $m->setDirection('IN')->setTopic(Message::CONTINUE_TOPIC),
+            array_slice($this->makeChat(4), 2),
+        );
+        $this->messageRepository->method('findAllByChatId')->willReturn([$answer, ...$requests]);
+        $this->aiFacade->expects($this->never())->method('chat');
+
+        self::assertFalse($this->makeService()->refresh(100, 7));
+    }
+
     public function testRefreshIncrementalFoldsOnlyNewMessages(): void
     {
         $chat = $this->makeChat(40);

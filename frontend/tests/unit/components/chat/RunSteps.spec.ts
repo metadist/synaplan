@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import RunSteps from '@/components/chat/run/RunSteps.vue'
@@ -71,6 +71,7 @@ function mountSteps(over: Partial<RunCardState> = {}, streaming = false) {
     props: { messageId: 'local-1', storedMessageId: 42, chatId: null, streaming },
     global: {
       plugins: [pinia, createI18n({ legacy: false, locale: 'en', messages: { en: chat } })],
+      stubs: { RouterLink: RouterLinkStub },
     },
   })
   return { wrapper, runs, follow, unfollow }
@@ -192,6 +193,21 @@ describe('RunSteps', () => {
     )
   })
 
+  it('shows the link of a refusal as a link, not as brackets and a path', async () => {
+    const result =
+      'I cannot do that. The tool "notion-fetch" is blocked in the permissions of this connection. [Change permission](/apps/notion?tab=permissions)'
+    const { wrapper } = mountSteps(done({ trail: [{ ...app, result }] }))
+    await wrapper.get('[data-testid="btn-run-steps"]').trigger('click')
+    await wrapper.get('[data-testid="btn-run-tool"]').trigger('click')
+
+    expect(wrapper.get('[data-testid="run-tool-result"]').text()).toBe(
+      'I cannot do that. The tool "notion-fetch" is blocked in the permissions of this connection.'
+    )
+    const link = wrapper.getComponent(RouterLinkStub)
+    expect(link.text()).toBe('Change permission')
+    expect(link.props('to')).toBe('/apps/notion?tab=permissions')
+  })
+
   it('is open and says Working while the run works, without a Stop of its own', async () => {
     const { wrapper } = mountSteps({ trail: [search] }, true)
 
@@ -212,6 +228,69 @@ describe('RunSteps', () => {
     )
   })
 
+  it('shows the bird at work below the steps, acting out the tool and filling with the plan', () => {
+    const { wrapper } = mountSteps(
+      {
+        trail: [search],
+        calling: ['web_fetch'],
+        plan: [
+          { text: 'Find the page', state: 'done' },
+          { text: 'Read it', state: 'in_progress' },
+          { text: 'Answer', state: 'pending' },
+        ],
+      },
+      true
+    )
+
+    const strip = wrapper.get('[data-testid="run-working"]')
+    expect(strip.attributes('data-scene')).toBe('read')
+    const progress = strip.get('[data-testid="run-working-progress"]')
+    expect(progress.attributes('role')).toBe('progressbar')
+    expect(progress.attributes('aria-valuenow')).toBe('1')
+    expect(progress.attributes('aria-valuemax')).toBe('3')
+    expect(progress.attributes('aria-valuetext')).toBe('1 of 3 done')
+    expect(progress.get('.rw-fill').attributes('style')).toContain('width: 50%')
+  })
+
+  it('lets the bird glide while the run keeps no plan, and think while it calls nothing', () => {
+    const { wrapper } = mountSteps({}, true)
+    const strip = wrapper.get('[data-testid="run-working"]')
+    expect(strip.attributes('data-scene')).toBe('think')
+    expect(strip.find('[data-testid="run-working-progress"]').exists()).toBe(false)
+    expect(strip.find('.rw-glide').exists()).toBe(true)
+  })
+
+  it('counts the time the run has worked', async () => {
+    vi.useFakeTimers({ now: STARTED + 42_000 })
+    try {
+      const { wrapper } = mountSteps({}, true)
+      expect(wrapper.get('[data-testid="text-run-clock"]').text()).toBe('0:42')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(wrapper.get('[data-testid="text-run-clock"]').text()).toBe('0:43')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('has no bird at work while the run waits for its person or once it ended', () => {
+    expect(
+      mountSteps({ status: 'waiting_for_you', waitReason: 'question' })
+        .wrapper.find('[data-testid="run-working"]')
+        .exists()
+    ).toBe(false)
+    expect(
+      mountSteps({ status: 'waiting_for_you', waitReason: 'media' })
+        .wrapper.get('[data-testid="run-working"]')
+        .attributes('data-scene')
+    ).toBe('media')
+    expect(mountSteps(done()).wrapper.find('[data-testid="run-working"]').exists()).toBe(false)
+  })
+
+  it('holds the bird still once Stop was asked for', () => {
+    const { wrapper } = mountSteps({ calling: ['web_search'], stopping: true }, true)
+    expect(wrapper.get('[data-testid="run-working"]').attributes('data-stopping')).toBe('')
+  })
+
   it('says it waits for the person', () => {
     const { wrapper } = mountSteps({ status: 'waiting_for_you' })
     expect(wrapper.get('[data-testid="text-run-summary"]').text()).toBe('Waiting for you')
@@ -222,6 +301,18 @@ describe('RunSteps', () => {
     expect(wrapper.get('[data-testid="text-run-summary"]').text()).toBe(
       'Making pictures, films or speech'
     )
+  })
+
+  it('says it stops from the Stop until the run ended, whatever it was doing', () => {
+    const making = mountSteps({ status: 'waiting_for_you', waitReason: 'media', stopping: true })
+    expect(making.wrapper.get('[data-testid="text-run-summary"]').text()).toBe('Stopping…')
+    const calling = mountSteps({ calling: ['create_image'], stopping: true }, true)
+    expect(calling.wrapper.get('[data-testid="text-run-summary"]').text()).toBe('Stopping…')
+
+    const ended = mountSteps(
+      done({ status: 'stopped', finishedAt: STARTED + 3000, stopping: true })
+    )
+    expect(ended.wrapper.get('[data-testid="btn-run-steps"]').text()).toContain('Stopped after 3 s')
   })
 
   it('is a plain line when the run has no steps to show', () => {

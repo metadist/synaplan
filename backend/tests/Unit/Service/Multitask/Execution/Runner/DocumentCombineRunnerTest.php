@@ -63,7 +63,7 @@ final class DocumentCombineRunnerTest extends TestCase
         $combine = $this->createMock(DocumentCombineService::class);
         $combine->expects(self::once())
             ->method('combineToPdf')
-            ->with($user, [101, 102], null)
+            ->with($user, [101, 102], null, false)
             ->willReturn($combined);
 
         $result = $this->runner($combine, $this->repository($xlsx, $pdf), $users)
@@ -81,6 +81,27 @@ final class DocumentCombineRunnerTest extends TestCase
         ]], $result->files);
         self::assertSame([101, 102], $result->metadata['document_combine']['source_file_ids']);
         self::assertSame(104, $result->metadata['document_combine']['pdf_file_id']);
+    }
+
+    public function testTheMergedPdfOfAnIncognitoChatStaysEphemeral(): void
+    {
+        $xlsx = $this->file(101, 'Finanzmodell.xlsx');
+        $pdf = $this->file(102, 'Finanzmodell.pdf');
+        $message = (new Message())->setUserId(7)->setDirection('IN')
+            ->setText('führe beide dateien in eine pdf zusammen')
+            ->addFile($xlsx)
+            ->addFile($pdf);
+
+        $combine = $this->createMock(DocumentCombineService::class);
+        $combine->expects(self::once())
+            ->method('combineToPdf')
+            ->with(self::anything(), [101, 102], null, true)
+            ->willReturn($this->file(104, 'Finanzmodell_combined.pdf'));
+
+        $result = $this->runner($combine, $this->repository($xlsx, $pdf), $this->users())
+            ->run(new TaskNode('n1', Capability::DocumentCombine), new NodeContext($message, [], 7, ['language' => 'de'], ['incognito' => true]));
+
+        self::assertTrue($result->isSuccessful());
     }
 
     public function testFailsHonestlyWithFewerThanTwoCombinableFiles(): void

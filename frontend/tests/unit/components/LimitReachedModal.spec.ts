@@ -30,7 +30,14 @@ vi.mock('@/services/api/nativeServer', () => ({
 }))
 
 // The reload offer reads the error class of the HTTP client; the client itself is not needed here.
-vi.mock('@/services/api/httpClient', () => ({ ApiError: class ApiError extends Error {} }))
+const runtime = vi.hoisted((): { managedBy?: unknown } => ({}))
+
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isAuthenticated: true }) }))
+
+vi.mock('@/services/api/httpClient', () => ({
+  ApiError: class ApiError extends Error {},
+  getConfigSync: () => runtime,
+}))
 
 const reload = vi.hoisted(() => ({ getReload: vi.fn() }))
 
@@ -53,6 +60,7 @@ function mountModal(props: Record<string, unknown>) {
 describe('LimitReachedModal', () => {
   beforeEach(() => {
     billing.enabled = false
+    delete runtime.managedBy
   })
 
   it('says the plan includes none when the server gives the Free plan no usage', () => {
@@ -133,6 +141,18 @@ describe('LimitReachedModal', () => {
 
     expect(wrapper.get('[data-testid="btn-topup"]').text()).toBe('Add €100')
     expect(wrapper.find('[data-testid="btn-reload"]').exists()).toBe(false)
+  })
+
+  it('sells more usage but no plan to an account whose partner pays', async () => {
+    billing.enabled = true
+    runtime.managedBy = { name: 'Alpha Schools', accountUrl: null }
+    reload.getReload.mockResolvedValue(reloadSettings(false))
+
+    const wrapper = mountModal({ limitType: 'monthly', userLevel: 'TEAM', topupAvailable: true })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="btn-topup"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="btn-upgrade"]').exists()).toBe(false)
   })
 
   it('offers neither before the server has said which one applies', () => {

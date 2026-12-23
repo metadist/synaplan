@@ -447,18 +447,13 @@
               >
                 <Icon icon="mdi:waveform" class="w-5 h-5" />
               </button>
-              <button
+              <ComposerSendButton
                 v-if="liveCall ? liveDraft : !showLiveInSendSlot"
-                type="button"
-                :disabled="(!composerStopping && !canSend) || (researchRunning && researchStopping)"
-                class="h-[44px] min-w-[44px] flex items-center justify-center btn-primary !rounded-xl flex-shrink-0 transition-all"
-                :aria-label="composerStopping ? $t('research.stop') : $t('chatInput.send')"
-                data-testid="btn-chat-send"
+                :stop="composerStopping"
+                :stopping="(researchRunning && researchStopping) || (isStreaming && stopping)"
+                :disabled="!composerStopping && !canSend"
                 @click="onSendSlot(sendMessage, () => emit('stop'))"
-              >
-                <div v-if="composerStopping" class="w-4 h-4 bg-current rounded-sm"></div>
-                <ArrowUpIcon v-else class="w-5 h-5" />
-              </button>
+              />
             </div>
           </div>
         </div>
@@ -522,7 +517,7 @@ import {
   type Ref,
 } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ArrowUpIcon, SparklesIcon, MicrophoneIcon, PlusIcon } from '@heroicons/vue/24/outline'
+import { SparklesIcon, MicrophoneIcon, PlusIcon } from '@heroicons/vue/24/outline'
 import { Icon } from '@iconify/vue'
 import Textarea from './Textarea.vue'
 import CommandPalette from './CommandPalette.vue'
@@ -562,6 +557,7 @@ import { liveCostBudget, type LiveVoiceCostBudget } from '@/services/api/liveVoi
 import type { LimitCheckResult } from '@/composables/useLimitCheck'
 import LiveVoicePanel from '@/components/chat/LiveVoicePanel.vue'
 import LiveEndButton from '@/components/chat/LiveEndButton.vue'
+import ComposerSendButton from '@/components/chat/ComposerSendButton.vue'
 import LiveMuteIcon from '@/components/chat/LiveMuteIcon.vue'
 import type { LiveVoiceStageState } from '@/services/liveVoice/orb'
 import { liveShownPhase, liveStatusKeys } from '@/services/liveVoice/status'
@@ -609,6 +605,8 @@ import {
 
 interface Props {
   isStreaming?: boolean
+  /** Stop was pressed and the answer has not ended yet. */
+  stopping?: boolean
   isGuestMode?: boolean
   quote?: QuotedReference | null
   /**
@@ -632,6 +630,7 @@ interface Props {
 const props = defineProps<Props>()
 
 const isStreaming = computed(() => props.isStreaming ?? false)
+const stopping = computed(() => props.stopping ?? false)
 const isGuestMode = computed(() => props.isGuestMode ?? false)
 
 // Drop the home-indicator safe-area padding while the soft keyboard is open —
@@ -1312,7 +1311,7 @@ const sendMessage = async () => {
   // Reconstruct the "/command query" string from the active tool badge so the
   // ChatView/backend contract stays identical to the old slash-command flow.
   // The textarea only holds the query; ChatView strips the prefix for display
-  // and uses the webSearch flag for /search (see handleSendMessage).
+  // and uses the webSearch flag for /search (see useChatSend).
   const query = wrapPastedBlocks(message.value, pastedBlocks.value)
   let messageToSend = query
   if (activeTool.value === 'pic' || activeTool.value === 'vid') {

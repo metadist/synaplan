@@ -1,7 +1,7 @@
 import { ref, computed } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useChatsStore } from '@/stores/chats'
-import { isPurchaseAllowed } from '@/services/api/nativeServer'
+import { canBuyPlan } from '@/composables/usePartnerPlan'
 import { showWidgetPromo } from '@/composables/useChatWelcome'
 
 export interface PromoTip {
@@ -126,7 +126,7 @@ export function usePromoTips() {
         case 'upgrade-pro':
           // Never steer to a purchase when the native app runs against a
           // custom server (no store purchase channel there).
-          return !authStore.isPro && !authStore.isAdmin && isPurchaseAllowed()
+          return !authStore.isPro && !authStore.isAdmin && canBuyPlan()
         case 'files-upload':
           return true
         case 'file-mention':

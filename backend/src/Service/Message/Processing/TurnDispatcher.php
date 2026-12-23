@@ -71,7 +71,8 @@ final readonly class TurnDispatcher
      */
     public function dispatchStreamed(Message $message, array $history, array $classification, callable $streamCallback, ?callable $statusCallback, array $options): array
     {
-        return $this->isMultitaskRoutingEnabled($message) && true !== $this->loop?->forTurn($message, $options, $classification)
+        // The rest of a cut-off answer is one chat reply: it is never planned.
+        return empty($options[TurnHistoryLoader::IS_CONTINUATION]) && $this->isMultitaskRoutingEnabled($message) && true !== $this->loop?->forTurn($message, $options, $classification)
             ? $this->taskPlanExecutor->executeStream($message, $history, $classification, $streamCallback, $statusCallback, $options)
             : $this->router->routeStream($message, $history, $classification, $streamCallback, $statusCallback, $options);
     }

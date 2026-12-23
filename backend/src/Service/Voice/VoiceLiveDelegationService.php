@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Service\Voice;
 
-use App\DTO\CostResult;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Entity\VoiceSession;
+use App\Model\ProviderReportedCost;
 use App\Repository\UserRepository;
 use App\Service\Message\Chat\ChatReplyGenerator;
 use App\Service\Message\MessageProcessor;
@@ -103,12 +103,8 @@ final readonly class VoiceLiveDelegationService
 
         $response = is_array($result['response'] ?? null) ? $result['response'] : [];
         $text = trim((string) ($response['content'] ?? ''));
-        $cost = $this->charge($session, $user, $response);
-        $pending = $incognito ? [] : $this->replies->fromProcess(
-            $result,
-            $this->usage->chargedAmount($session, $cost->totalCost),
-            false !== ($cost->priceSnapshot['price_known'] ?? true),
-        );
+        [$charged, $priceKnown] = $this->charge($session, $user, $response);
+        $pending = $incognito ? [] : $this->replies->fromProcess($result, $charged, $priceKnown);
 
         $made = $this->artifacts?->capture($session, $message, $result, $pending, $incognito);
         if (null !== $made) {
@@ -136,31 +132,43 @@ final readonly class VoiceLiveDelegationService
     }
 
     /**
+     * Adds a spoken answer to the live-voice row, at the price the typed chat
+     * pays for the same token counts. An answer the facade already billed is
+     * only counted.
+     *
      * @param array<string, mixed> $response
+     *
+     * @return array{0: string, 1: bool} the charged amount the reply shows, and whether the model had a price
      */
-    private function charge(VoiceSession $session, User $user, array $response): CostResult
+    private function charge(VoiceSession $session, User $user, array $response): array
     {
-        $usage = is_array($response['usage'] ?? null) ? $response['usage'] : [];
-        $prompt = $this->tokens($usage, 'prompt_tokens', 'input_tokens');
-        $completion = $this->tokens($usage, 'completion_tokens', 'output_tokens');
+        $answer = VoiceAnswerUsage::fromResponse($response);
+        if ($answer->alreadyBilled) {
+            $this->usage->addAnswer($session, '0.000000', 0, 0);
+
+            return [$answer->chargedCost ?? '0.000000', $answer->priceKnown];
+        }
+
+        $prompt = VoiceAnswerUsage::promptTokens($answer->billable);
+        $completion = VoiceAnswerUsage::completionTokens($answer->billable);
         $metadata = is_array($response['metadata'] ?? null) ? $response['metadata'] : [];
         $modelId = is_numeric($metadata['model_id'] ?? null)
             ? (int) $metadata['model_id']
             : $this->modelConfig->getDefaultModel('CHAT', (int) $user->getId());
-        $cost = $this->costs->calculateCost($prompt, $completion, 0, 0, $modelId);
+        $cost = ProviderReportedCost::settle($this->costs->calculateCost(
+            $prompt,
+            $completion,
+            $answer->billable('cached_tokens'),
+            $answer->billable('cache_creation_tokens'),
+            $modelId,
+            cacheCreation1hTokens: $answer->billable('cache_creation_1h_tokens'),
+        ), $answer->billable);
         $this->usage->addAnswer($session, $cost->totalCost, $prompt, $completion);
 
-        return $cost;
-    }
-
-    /**
-     * @param array<string, mixed> $usage
-     */
-    private function tokens(array $usage, string $primary, string $fallback): int
-    {
-        $value = $usage[$primary] ?? $usage[$fallback] ?? 0;
-
-        return is_numeric($value) ? (int) $value : 0;
+        return [
+            $this->usage->chargedAmount($session, $cost->totalCost),
+            false !== ($cost->priceSnapshot['price_known'] ?? true),
+        ];
     }
 
     /**

@@ -133,6 +133,13 @@ framework:
             # an answer in one of its chats, rebuilt when one of them is deleted.
             'App\Message\UpdateProjectBriefCommand': async_ai_high
             'App\Message\RebuildProjectBriefCommand': async_ai_high
+            # The project board: after an answer in a project chat, one small
+            # model call reads the exchange for tasks, dates, costs and notes.
+            'App\Message\ExtractProjectItemsCommand': async_ai_high
+            # The written status of a project's board: one small model call,
+            # sent with a delay after an item changed. It shares the workers of
+            # the other project side calls (owner, 2026-12-22).
+            'App\Message\RefreshProjectStatusCommand': async_ai_high
             # API-session summary — folds gateway request excerpts into a
             # rolling per-session summary chat, off the SSE hot path.
             'App\Message\SummarizeApiSessionCommand': async_ai_high

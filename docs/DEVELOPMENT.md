@@ -231,6 +231,52 @@ self-signed certificate once, and let `host.docker.internal` resolve to
 _devextras/testing/cloud-apps/env-check.sh --cloud nextcloud,opencloud --oidc
 ```
 
+**Sign-in partners.** The same script adds three partner realms for
+[sign-in partners](OIDC_PARTNERS.md): `alpha`, `beta` and `gamma`, each with
+a confidential client `synaplan` (secret `test-partner-<realm>-secret`). The
+users, all with the password `testpass123`, are `alice`, `arno` and `amy`
+with the realm role `synaplan-partner-admin` (alpha), `bob` with the realm
+role `administrator` and `carol` with the email of the seeded
+`demo@synaplan.com` (beta), and `gina` (gamma). The partner realms are added
+on a Keycloak that already has the realm `synaplan` too:
+`docker compose --profile oidc up -d --force-recreate keycloak_setup`. Their
+issuers are on Keycloak's HTTP port (`KC_PARTNER_FRONTEND_URL`), because a
+partner's issuer must be the address the backend reads. Synaplan signs in
+through alpha (a button on `/login`) and beta (only its link) with:
+
+```bash
+OIDC_PARTNER_ISSUERS='[{"slug":"alpha","name":"Alpha","issuer":"http://host.docker.internal:8080/realms/alpha","clientId":"synaplan","listed":true},{"slug":"beta","name":"Beta","issuer":"http://host.docker.internal:8080/realms/beta","clientId":"synaplan"}]'
+OIDC_PARTNER_ALPHA_CLIENT_SECRET=test-partner-alpha-secret
+OIDC_PARTNER_BETA_CLIENT_SECRET=test-partner-beta-secret
+```
+
+The journeys run with
+`cd frontend && npm run test:e2e:oidc -- oidc-partners.spec.ts`.
+
+**The partner hierarchy.** To try the [sales partner](PARTNERS.md) roles
+locally, give alpha a manager role, put both partners under a distributor,
+and switch the registry on. Add `"managerRole":"synaplan-partner-admin"` to
+the alpha entry above, and:
+
+```bash
+PARTNERS='[{"slug":"alpha","name":"Alpha Schools","distributor":"demo@synaplan.com"},{"slug":"beta","name":"Beta Works","distributor":"demo@synaplan.com","managers":["bob@beta.example"]}]'
+FEATURE_IAM_PARTNERS_ENABLED=true
+```
+
+Recreate the backend, the worker and the scheduler
+(`docker compose up -d backend worker scheduler`). Then:
+
+| Sign in as                                  | Role                         | Sees                                                 |
+| ------------------------------------------- | ---------------------------- | ---------------------------------------------------- |
+| `admin@synaplan.com` (password)             | Operator                     | Every partner, its people, its numbers               |
+| `demo@synaplan.com` (password)              | Distributor of alpha and beta | Both partners with customer numbers, no account      |
+| `amy` through Alpha                         | Manager by the role at alpha | Alpha's customers, read only                         |
+| `bob` through `…/auth/partner/beta/login`   | Manager by email             | Beta's customers, read only                          |
+| `alice` or `arno` through Alpha             | Customer                     | Nothing of the registry                              |
+
+Take the role from `amy` in Keycloak (`http://localhost:8080`, realm alpha)
+and the page is gone with her next token.
+
 ### OpenCloud and its MCP server (optional)
 
 For `PLATFORM_LINKS_OIDC_CLOUD_MCP_URL`: a person signed in to Synaplan

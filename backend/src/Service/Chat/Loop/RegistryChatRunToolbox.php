@@ -34,7 +34,8 @@ use App\Service\Tool\ToolSource;
  * HTTP request, document tools and server-side code are not offered: a run
  * has no request. Knowledge is searched by the loop itself: in a project
  * chat the folder resolved for this unit, in any other chat of a person
- * their own library without their project folders.
+ * their own library without their project folders (in an incognito chat only
+ * while "Use saved memories and knowledge" is on).
  * Earlier messages and the chat's files are looked up by the loop as well
  * ({@see ChatRunLookups}), and it makes and delivers files itself
  * ({@see ChatRunActions}). What it reads from and keeps in the person's
@@ -184,11 +185,12 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
     /**
      * A project chat searches its project's folder. Any other chat of a
      * person searches their own library, as the chat does by itself when
-     * asked about it; incognito and guests have no library to search.
+     * asked about it; an incognito chat too while "Use saved memories and
+     * knowledge" is on. A guest has no library to search.
      */
     private function searchesKnowledge(ChatRunScope $scope): bool
     {
-        return null !== $scope->project || !$scope->isAccountFree();
+        return null !== $scope->project || $scope->readsSaved();
     }
 
     private function find(ChatRunScope $scope, string $name): ?ToolDescriptor

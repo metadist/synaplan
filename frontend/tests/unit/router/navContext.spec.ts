@@ -26,6 +26,8 @@ describe('inferNavContext', () => {
     expect(inferNavContext('/profile')).toBe('personal')
     expect(inferNavContext('/statistics')).toBe('personal')
     expect(inferNavContext('/groups')).toBe('personal')
+    expect(inferNavContext('/distributor')).toBe('personal')
+    expect(inferNavContext('/partner/customers')).toBe('personal')
   })
 
   it('marks chat and files as work', () => {

@@ -7,6 +7,7 @@ namespace App\Service\Billing\PayFirst;
 use App\Entity\User;
 use App\Entity\VerificationToken;
 use App\Model\AccountLevel;
+use App\Model\AccountOrigin;
 use App\Repository\UserRepository;
 use App\Repository\VerificationTokenRepository;
 use App\Service\Billing\StripeEntitlement;
@@ -128,7 +129,12 @@ final readonly class PaidAccountCreator
         // The account, its purchase and its set-password token land together
         // or not at all; a half-made account would read as an old one on retry.
         [$user, $token] = $this->em->wrapInTransaction(function () use ($checkout, $purchase): array {
-            $user = $this->lifecycle->createUser($checkout->email, bin2hex(random_bytes(32)));
+            $user = $this->lifecycle->createUser(
+                $checkout->email,
+                bin2hex(random_bytes(32)),
+                origin: AccountOrigin::Signup,
+                originRef: 'checkout',
+            );
             $purchase($user, true);
 
             $grant = (new VerificationToken())

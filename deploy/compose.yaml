@@ -92,6 +92,16 @@ x-app-environment: &app-environment
   # Empty keeps the application default / the value set in the admin UI.
   REGISTRATION_MODE: "${REGISTRATION_MODE:-}"
   GUEST_CHAT_ENABLED: "${GUEST_CHAT_ENABLED:-}"
+  # The public chats (docs/CONFIGURATION.md): guest sessions open at once per
+  # connection, guest trial messages per connection in 24 hours and for the
+  # whole installation per hour, visitor messages to chat widgets per
+  # connection per minute, and "send the verification email again" per
+  # connection per hour. 0 switches a message limit off.
+  GUEST_MAX_SESSIONS_PER_IP: "${GUEST_MAX_SESSIONS_PER_IP:-5}"
+  GUEST_IP_MESSAGE_LIMIT: "${GUEST_IP_MESSAGE_LIMIT:-5}"
+  GUEST_MESSAGE_GLOBAL_LIMIT: "${GUEST_MESSAGE_GLOBAL_LIMIT:-1000}"
+  WIDGET_MESSAGE_IP_LIMIT: "${WIDGET_MESSAGE_IP_LIMIT:-120}"
+  VERIFICATION_RESEND_IP_LIMIT: "${VERIFICATION_RESEND_IP_LIMIT:-20}"
   # Feature-flag pins (docs/FEATURE_FLAGS.md). Every flag is ON by default and
   # managed under Admin → System configuration → Features; an empty value here
   # keeps it that way. "false" pins the feature off for this deployment and
@@ -117,6 +127,33 @@ x-app-environment: &app-environment
   FEATURE_PLATFORM_LINKS_ENABLED: "${FEATURE_PLATFORM_LINKS_ENABLED:-}"
   FEATURE_FREEAPI_ENABLED: "${FEATURE_FREEAPI_ENABLED:-}"
   FREEAPI_BASE_URL: "${FREEAPI_BASE_URL:-https://web.synaplan.com}"
+  # Coding clients: POST /v1/messages for Claude Code and other clients that
+  # speak the Anthropic protocol (docs/CONFIGURATION.md, "Messages gateway").
+  # The gateway is off by default. Its settings are managed under Manage →
+  # Developer & devices → Coding clients, and an empty value here leaves a
+  # setting to that page. A value pins the setting for this deployment and
+  # locks it there. The seven switches take "true" or "false".
+  FEATURE_MESSAGES_GATEWAY_ENABLED: "${FEATURE_MESSAGES_GATEWAY_ENABLED:-}"
+  FEATURE_MESSAGES_GATEWAY_ALLOW_OPERATOR_KEY: "${FEATURE_MESSAGES_GATEWAY_ALLOW_OPERATOR_KEY:-}"
+  FEATURE_MESSAGES_GATEWAY_MCP_TOOLS_ENABLED: "${FEATURE_MESSAGES_GATEWAY_MCP_TOOLS_ENABLED:-}"
+  FEATURE_MESSAGES_GATEWAY_MCP_TOOLS_WITH_CLIENT_TOOLS: "${FEATURE_MESSAGES_GATEWAY_MCP_TOOLS_WITH_CLIENT_TOOLS:-}"
+  FEATURE_MESSAGES_GATEWAY_CONTEXT_INJECTION_ENABLED: "${FEATURE_MESSAGES_GATEWAY_CONTEXT_INJECTION_ENABLED:-}"
+  FEATURE_MESSAGES_GATEWAY_BUDGET_NOTICE_ENABLED: "${FEATURE_MESSAGES_GATEWAY_BUDGET_NOTICE_ENABLED:-}"
+  FEATURE_MESSAGES_GATEWAY_SESSION_SUMMARY_ENABLED: "${FEATURE_MESSAGES_GATEWAY_SESSION_SUMMARY_ENABLED:-}"
+  # The eleven other settings of the same page. MODEL_ALIASES is a JSON object
+  # on one line. In an env file it is not wrapped in double quotes: Compose
+  # refuses a double-quoted value that holds double quotes of its own.
+  CONFIG_MESSAGES_GATEWAY_UPSTREAM_URL: "${CONFIG_MESSAGES_GATEWAY_UPSTREAM_URL:-}"
+  CONFIG_MESSAGES_GATEWAY_MODEL_ALIASES: "${CONFIG_MESSAGES_GATEWAY_MODEL_ALIASES:-}"
+  CONFIG_MESSAGES_GATEWAY_MCP_MAX_ITERATIONS: "${CONFIG_MESSAGES_GATEWAY_MCP_MAX_ITERATIONS:-}"
+  CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MODE: "${CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MODE:-}"
+  CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MAX_ROUNDS: "${CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MAX_ROUNDS:-}"
+  CONFIG_MESSAGES_GATEWAY_WEB_FETCH_MODE: "${CONFIG_MESSAGES_GATEWAY_WEB_FETCH_MODE:-}"
+  CONFIG_MESSAGES_GATEWAY_WEB_FETCH_MAX_PER_TURN: "${CONFIG_MESSAGES_GATEWAY_WEB_FETCH_MAX_PER_TURN:-}"
+  CONFIG_MESSAGES_GATEWAY_KNOWLEDGE_TOOLS: "${CONFIG_MESSAGES_GATEWAY_KNOWLEDGE_TOOLS:-}"
+  CONFIG_MESSAGES_GATEWAY_VISION_MODE: "${CONFIG_MESSAGES_GATEWAY_VISION_MODE:-}"
+  CONFIG_MESSAGES_GATEWAY_VISION_IMAGE_DETAIL: "${CONFIG_MESSAGES_GATEWAY_VISION_IMAGE_DETAIL:-}"
+  CONFIG_MESSAGES_GATEWAY_VISION_MAX_IMAGES: "${CONFIG_MESSAGES_GATEWAY_VISION_MAX_IMAGES:-}"
   # First-run setup wizard. Empty keeps it enabled, which is what a deployment
   # without BOOTSTRAP_ADMIN_* needs: the API stays closed with 503 SETUP_REQUIRED
   # until someone creates the first administrator at /setup. It never appears once
@@ -193,11 +230,14 @@ x-app-environment: &app-environment
   # the account-creation limits (always on; empty keeps the shipped defaults).
   TURNSTILE_SITE_KEY: "${TURNSTILE_SITE_KEY:-}"
   TURNSTILE_SECRET_KEY: "${TURNSTILE_SECRET_KEY:-}"
+  TURNSTILE_HOSTNAMES: "${TURNSTILE_HOSTNAMES:-}"
   SIGNUP_IP_LIMIT: "${SIGNUP_IP_LIMIT:-5}"
   SIGNUP_GLOBAL_LIMIT: "${SIGNUP_GLOBAL_LIMIT:-20}"
   CHECKOUT_IP_LIMIT: "${CHECKOUT_IP_LIMIT:-10}"
   PASSWORD_RESET_IP_LIMIT: "${PASSWORD_RESET_IP_LIMIT:-10}"
   PASSWORD_RESET_ADDRESS_LIMIT: "${PASSWORD_RESET_ADDRESS_LIMIT:-3}"
+  LOGIN_IP_LIMIT: "${LOGIN_IP_LIMIT:-20}"
+  LOGIN_ADDRESS_LIMIT: "${LOGIN_ADDRESS_LIMIT:-10}"
   PAID_SIGNUP_ALERT_LIMIT: "${PAID_SIGNUP_ALERT_LIMIT:-10}"
   # Empty default on purpose: a set value would pin the switch and the admin
   # toggle (BCONFIG SIGNUP.PAUSED) would no longer take effect.
@@ -224,7 +264,7 @@ x-app-volumes: &app-volumes
 
 services:
   secrets-init:
-    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     restart: "no"
     environment:
       APP_SECRET: "${APP_SECRET:-}"
@@ -627,7 +667,7 @@ services:
     networks: [internal]
 
   centrifugo:
-    image: centrifugo/centrifugo:v6.10.5@sha256:686da307a34345209a751c78824ac0c1efe61024161f356677e6387398be1d5e
+    image: centrifugo/centrifugo:v6.10.6@sha256:dd6be8f36884d40c4e71196881b53afd0c10022133facb0d81acff585c4bc0fc
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
@@ -702,7 +742,7 @@ services:
   # official 8 GB self-host floor stays valid. Enable with COMPOSE_PROFILES=office
   # (or `--profile office`). No published port.
   collabora:
-    image: collabora/code:26.04.6.2.1@sha256:a2f5d4e88addd46033d8440f7a13b82f7e6fe444bf8c6b5a3eadc789f0b5342b
+    image: collabora/code:26.04.7.1.1@sha256:4bd55e0ce1d019bd491c661136c69eac51d8e2d0b273ce3d3da33f54f2fc798d
     profiles: [office]
     environment:
       extra_params: --o:ssl.enable=false --o:ssl.termination=false --o:num_prespawn_children=2
@@ -721,7 +761,7 @@ services:
     networks: [internal]
 
   ollama:
-    image: ollama/ollama:latest@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+    image: ollama/ollama:latest@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
     profiles: [local-ai]
     environment:
       OLLAMA_HOST: 0.0.0.0
@@ -737,7 +777,7 @@ services:
     networks: [internal]
 
   whisper-models:
-    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     profiles: [local-ai]
     # The model name is passed as an environment variable and expanded by the
     # container's shell inside quotes, instead of being interpolated by Compose

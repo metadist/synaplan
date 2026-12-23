@@ -1,7 +1,7 @@
 <template>
   <MainLayout data-testid="page-subscription">
     <div class="min-h-screen bg-chat px-3 py-4 sm:p-4 md:p-8 overflow-y-auto scroll-thin">
-      <div class="max-w-[100rem] mx-auto space-y-8">
+      <div class="@container max-w-[100rem] mx-auto space-y-8">
         <!-- Loading State -->
         <div v-if="loading" class="text-center py-12">
           <Icon icon="mdi:loading" class="w-8 h-8 animate-spin mx-auto txt-secondary" />
@@ -149,47 +149,46 @@
             </div>
           </div>
 
+          <!-- An account whose partner pays manages the plan it still holds, and is sold no other. -->
+          <PartnerPlanNote class="max-w-2xl mx-auto mb-8" />
+
           <!-- Plans Grid (native always shows them — purchase routes to IAP) -->
-          <div v-if="stripeConfigured || isNative" class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div
+            v-if="(stripeConfigured || isNative) && planSaleOpen"
+            class="grid grid-cols-1 @3xl:grid-cols-3 gap-6"
+            data-testid="section-plans"
+          >
             <div
               v-for="plan in plans"
               :key="plan.id"
-              class="surface-card rounded-xl p-8 flex flex-col transition-shadow"
-              :class="[
-                plan.id === RECOMMENDED_LEVEL && !isCurrentPlan(plan.id)
-                  ? 'border-2 border-[var(--brand)] relative hover:shadow-xl'
-                  : '',
-                isCurrentPlan(plan.id) ? 'ring-2 ring-green-500 relative' : 'hover:shadow-xl',
-                isLowerPlan(plan.id) ? 'opacity-60' : '',
-                plan.id === preselectedPlan && !isCurrentPlan(plan.id)
-                  ? 'ring-2 ring-[var(--brand)] relative'
-                  : '',
-              ]"
+              class="surface-card rounded-xl p-6 @5xl:p-8 flex flex-col"
+              :class="[cardOutline(plan.id), isLowerPlan(plan.id) ? 'opacity-60' : '']"
               :data-plan-id="plan.id"
               data-testid="card-plan"
             >
-              <!-- Current Plan Badge -->
-              <div
-                v-if="isCurrentPlan(plan.id)"
-                class="absolute -top-4 left-1/2 transform -translate-x-1/2 bg-green-500 text-white px-4 py-1 rounded-full text-sm font-semibold shadow-lg"
-              >
-                {{ $t('subscription.currentPlan') }}
-              </div>
-              <!-- Recommended Badge (only if not current and not lower) -->
-              <div
-                v-else-if="plan.id === RECOMMENDED_LEVEL && !isLowerPlan(plan.id)"
-                class="absolute -top-4 left-1/2 transform -translate-x-1/2 bg-gradient-to-r from-blue-600 to-purple-600 text-white px-4 py-1 rounded-full text-sm font-semibold shadow-lg"
-              >
-                {{ $t('subscription.recommended') }}
-              </div>
-
-              <!-- Plan Header -->
+              <!-- Plan Header. The badge sits in the card's own flow, so it never
+                   leaves the card or covers its border, whatever the width. -->
               <div class="mb-6">
-                <h3 class="text-2xl font-bold txt-primary mb-2">
-                  {{ planName(plan) }}
-                </h3>
-                <div class="flex items-baseline gap-1">
-                  <span class="text-4xl font-bold txt-primary">{{ displayPrice(plan) }}</span>
+                <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-2">
+                  <h3 class="text-2xl font-bold txt-primary">
+                    {{ planName(plan) }}
+                  </h3>
+                  <span v-if="isCurrentPlan(plan.id)" class="status-pill status-pill--success">
+                    {{ $t('subscription.currentPlan') }}
+                  </span>
+                  <!-- Recommended only if not current and not lower -->
+                  <span
+                    v-else-if="plan.id === RECOMMENDED_LEVEL && !isLowerPlan(plan.id)"
+                    class="status-pill status-pill--info"
+                  >
+                    {{ $t('subscription.recommended') }}
+                  </span>
+                </div>
+                <!-- Wraps the interval under the price when the card is narrow. -->
+                <div class="flex flex-wrap items-baseline gap-x-1">
+                  <span class="text-3xl @5xl:text-4xl font-bold txt-primary">{{
+                    displayPrice(plan)
+                  }}</span>
                   <span class="txt-secondary"
                     >/{{ $t(`subscription.per${capitalize(plan.interval)}`) }}</span
                   >
@@ -320,14 +319,17 @@ import { subscriptionApi, type SubscriptionStatus } from '@/services/api/subscri
 import { useConfigStore } from '@/stores/config'
 import { useAuth } from '@/composables/useAuth'
 import { useDialog } from '@/composables/useDialog'
-import { isPurchaseAllowed } from '@/services/api/nativeServer'
+import { canBuyPlan, canOpenSubscription } from '@/composables/usePartnerPlan'
 import { getNativePlatform } from '@/services/api/nativeRuntime'
 import { useSubscriptionPurchase } from '@/composables/useSubscriptionPurchase'
 import { hasHighestPlanForSale, RECOMMENDED_LEVEL } from '@/utils/accountLevels'
 import LevelBadge from '@/components/LevelBadge.vue'
 import MainLayout from '@/components/MainLayout.vue'
+import PartnerPlanNote from '@/components/settings/PartnerPlanNote.vue'
 
 const { t, te } = useI18n()
+/** False for an account whose partner pays: it keeps its own plan and is sold no other. */
+const planSaleOpen = computed(() => canBuyPlan())
 const { formatDateTime } = useDateFormat()
 const route = useRoute()
 const router = useRouter()
@@ -487,6 +489,20 @@ function getStatusText(status: string): string {
   return te(i18nKey) ? t(i18nKey) : status
 }
 
+/**
+ * One outline per card: the current plan, then the tier picked on the paywall
+ * (`?plan=`), then the recommended one. An outline, not a ring or border, because
+ * the design-v2 `.surface-card` rule sets its own box-shadow and border.
+ */
+function cardOutline(planId: string): string {
+  if (isCurrentPlan(planId)) return 'outline outline-2 outline-[var(--status-success-text)]'
+  if (planId === preselectedPlan.value) return 'outline outline-2 outline-[var(--brand)]'
+  if (planId === RECOMMENDED_LEVEL && !isLowerPlan(planId)) {
+    return 'outline outline-1 outline-[var(--brand)]'
+  }
+  return ''
+}
+
 function capitalize(str: string): string {
   return str.charAt(0).toUpperCase() + str.slice(1)
 }
@@ -503,7 +519,7 @@ function formatDate(timestamp: string | number): string {
 onMounted(async () => {
   // Defense in depth next to the router guard: no billing, or a custom server
   // in the native app (no store purchase channel) → no subscription page.
-  if (!config.billing.enabled || !isPurchaseAllowed()) {
+  if (!config.billing.enabled || !canOpenSubscription()) {
     router.push('/')
     return
   }

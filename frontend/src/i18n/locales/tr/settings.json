@@ -41,6 +41,13 @@
   "profile": {
     "title": "Profil Ayarları",
     "subtitle": "Kişisel bilgilerinizi ve hesap ayarlarınızı yönetin",
+    "partnerPlan": {
+      "title": "Planınız {partner} tarafından sağlanıyor",
+      "body": "Planınızı {partner} belirler ve öder. Buradan değiştirilemez.",
+      "link": "{partner} hesabınızı açın",
+      "ownPlan": "Kendi satın aldığınız bir planınız hâlâ var. Siz sonlandırana kadar devam eder.",
+      "ownPlanLink": "Kendi planınızı yönetin"
+    },
     "personalInfo": {
       "title": "Kişisel Bilgiler",
       "firstName": "Ad",
@@ -897,6 +904,7 @@
           "mediaReap": "görüntü ve video işi temizliği",
           "chatReap": "takılı sohbet temizliği",
           "desktopReap": "masaüstü işi temizliği",
+          "computeReap": "dosya çalışması temizliği",
           "mailHandlers": "gelen e-posta işleyicileri",
           "processEmails": "akıllı posta kutusu",
           "cloudCopies": "onaylanmamış kopya temizliği",
@@ -909,6 +917,7 @@
           "digest": "mesaj özeti",
           "syncDocs": "belge senkronizasyonu",
           "approvalsDigest": "onay özeti e-postası",
+          "computeWorkspaceExpiry": "kullanılmayan çalışma alanlarının süresinin dolması",
           "syncPrices": "model fiyat senkronizasyonu",
           "modelHealth": "model sağlık kontrolü"
         }

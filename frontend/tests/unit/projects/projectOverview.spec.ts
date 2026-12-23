@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest'
+import { overviewOf } from '@/utils/projectOverview'
+import { boardAmountText } from '@/utils/projectBoardText'
+import { boardItem } from './fixtures'
+
+const NOW = new Date(2026, 11, 21, 14, 0)
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const titles = (items: Array<{ title: string }>) => items.map((item) => item.title)
+
+describe('what the Overview shows of a board', () => {
+  it('is empty without a task, date, cost or decision', () => {
+    expect(overviewOf([], NOW).empty).toBe(true)
+    const noteOnly = [boardItem({ kind: 'note', title: 'The gate code is 4711' })]
+    expect(overviewOf(noteOnly, NOW).empty).toBe(true)
+    const dropped = [boardItem({ state: 'dropped' })]
+    expect(overviewOf(dropped, NOW).empty).toBe(true)
+  })
+
+  it('is not empty when everything is done', () => {
+    const view = overviewOf([boardItem({ state: 'done' })], NOW)
+    expect(view.empty).toBe(false)
+    expect(view.nextTasks).toEqual([])
+    expect([view.doneTasks, view.openTasks]).toEqual([1, 0])
+  })
+
+  it('names the three open tasks the Tasks tab lists first, the overdue one marked', () => {
+    const view = overviewOf(
+      [
+        boardItem({ id: id(1), title: 'No day' }),
+        boardItem({ id: id(2), title: 'Later', dueAt: '2027-02-01', allDay: true }),
+        boardItem({ id: id(3), title: 'This week', dueAt: '2026-12-23', allDay: true }),
+        boardItem({ id: id(4), title: 'Late', dueAt: '2026-12-18', allDay: true }),
+        boardItem({ id: id(5), title: 'Done', state: 'done' }),
+      ],
+      NOW
+    )
+    expect(titles(view.nextTasks)).toEqual(['Late', 'This week', 'Later'])
+    expect([...view.overdue]).toEqual([id(4)])
+    expect([view.openTasks, view.doneTasks]).toEqual([4, 1])
+  })
+
+  it('names the dates that take place next, a repeating one by its next time, and no past one', () => {
+    const date = (n: number, title: string, startAt: string, rrule: string | null = null) =>
+      boardItem({ id: id(n), kind: 'date', title, startAt, rrule })
+    const view = overviewOf(
+      [
+        date(1, 'Yoga', '2026-12-01', 'FREQ=WEEKLY'),
+        date(2, 'Notary', '2026-12-23'),
+        date(3, 'Gone', '2026-12-01'),
+        date(4, 'Course', '2026-11-05', 'FREQ=WEEKLY;COUNT=3'),
+        date(5, 'Rent', '2026-01-30', 'FREQ=MONTHLY'),
+        date(6, 'Handover', '2026-12-28'),
+      ],
+      NOW
+    )
+    // Yoga comes on Tuesday the 22nd, before the notary; the rent on the 30th is the fourth.
+    expect(titles(view.nextDates)).toEqual(['Yoga', 'Notary', 'Handover'])
+  })
+
+  it('keeps what waits for an answer under "to confirm" only, the oldest first', () => {
+    const view = overviewOf(
+      [
+        boardItem({
+          id: id(1),
+          title: 'Proposed task',
+          state: 'proposed',
+          createdAt: '2026-12-03T09:00:00+00:00',
+        }),
+        boardItem({
+          id: id(2),
+          title: 'Changed task',
+          proposedChange: { dueAt: '2026-12-24' } as never,
+          createdAt: '2026-12-02T09:00:00+00:00',
+        }),
+        boardItem({
+          id: id(3),
+          kind: 'cost',
+          title: 'Proposed cost',
+          state: 'proposed',
+          amount: '10.00' as never,
+        }),
+        boardItem({ id: id(4), kind: 'note', title: 'Proposed note', state: 'proposed' }),
+        boardItem({ id: id(5), title: 'Plain task' }),
+      ],
+      NOW
+    )
+    expect(titles(view.toConfirm)).toEqual(['Proposed cost', 'Changed task', 'Proposed task'])
+    expect(titles(view.nextTasks)).toEqual(['Plain task'])
+    expect(view.costs).toEqual([])
+    expect(view.openTasks).toBe(2)
+  })
+
+  it('lists costs in the order they came and decisions the latest first', () => {
+    const view = overviewOf(
+      [
+        boardItem({
+          id: id(1),
+          kind: 'cost',
+          title: 'Deposit',
+          state: 'done',
+          createdAt: '2026-12-01T09:00:00+00:00',
+        }),
+        boardItem({
+          id: id(2),
+          kind: 'cost',
+          title: 'Tiles',
+          createdAt: '2026-12-02T09:00:00+00:00',
+        }),
+        boardItem({
+          id: id(3),
+          kind: 'decision',
+          title: 'Oak',
+          state: 'done',
+          createdAt: '2026-12-01T09:00:00+00:00',
+        }),
+        boardItem({
+          id: id(4),
+          kind: 'decision',
+          title: 'Steinwerk',
+          state: 'done',
+          createdAt: '2026-12-05T09:00:00+00:00',
+        }),
+      ],
+      NOW
+    )
+    expect(titles(view.costs)).toEqual(['Deposit', 'Tiles'])
+    expect(titles(view.decisions)).toEqual(['Steinwerk', 'Oak'])
+  })
+
+  it('puts the decision that came later in the list first when two share a second', () => {
+    const view = overviewOf(
+      [
+        boardItem({ id: id(1), kind: 'decision', title: 'First', state: 'done' }),
+        boardItem({ id: id(2), kind: 'decision', title: 'Second', state: 'done' }),
+      ],
+      NOW
+    )
+    expect(titles(view.decisions)).toEqual(['Second', 'First'])
+  })
+})
+
+describe('the amount of a cost', () => {
+  it('is written in the currency of the project', () => {
+    expect(boardAmountText('1200.50', 'EUR', 'en')).toBe('€1,200.50')
+    expect(boardAmountText('1200.5', 'EUR', 'de').replace(/\s/g, ' ')).toBe('1.200,50 €')
+  })
+
+  it('is the plain number without a currency, or with one the browser does not know', () => {
+    expect(boardAmountText('80', null, 'en')).toBe('80.00')
+    expect(boardAmountText('80', 'not a code', 'en')).toBe('80.00')
+  })
+
+  it('is nothing without an amount', () => {
+    expect(boardAmountText(null, 'EUR', 'en')).toBe('')
+    expect(boardAmountText('abc', 'EUR', 'en')).toBe('')
+  })
+})

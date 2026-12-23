@@ -27,7 +27,7 @@ final readonly class IncognitoChatRuns
         private IncognitoSessions $sessions,
         private ChatRunEvents $events,
         private ChatRunStarter $starter,
-        private ChatRunReapPolicy $policy,
+        private ChatRunStop $stopper,
         private ChatRunAsking $asking,
         private ChatFileRepository $files,
     ) {
@@ -66,9 +66,7 @@ final readonly class IncognitoChatRuns
         if ($state->isTerminal()) {
             return ['status' => $state->status->value, 'stopping' => false];
         }
-        $this->starter->stop($runId);
-        // A run that waits has no unit to see the stop: end it here.
-        $this->policy->stopWaiting($state);
+        $this->stopper->stop($runId);
 
         return ['status' => $state->status->value, 'stopping' => true];
     }
@@ -106,7 +104,7 @@ final readonly class IncognitoChatRuns
             $callerId,
             0,
             null,
-            new ChatRunPrompt($old->provider, $old->model, $old->locale, $old->basePrompt, ChatRunContinuation::transcript($old), $old->rates, $old->window, false, $session, $old->maxOutput),
+            new ChatRunPrompt($old->provider, $old->model, $old->locale, $old->basePrompt, ChatRunContinuation::transcript($old), $old->rates, $old->window, false, new ChatRunIncognito($session, $old->savedContext), $old->maxOutput),
             '',
             ChatRunContinuation::KEY.$runId,
             null,
@@ -168,6 +166,7 @@ final readonly class IncognitoChatRuns
             'finishedAt' => $terminal ? $state->updatedAt() : null,
             'questions' => ChatRunAsking::open($state),
             'continuable' => $this->continuable($state, $session),
+            'stopping' => $this->stopper->requested($state->runId, $terminal),
             'answer' => $terminal ? ChatRunDelivery::text($state) : null,
             'files' => $this->shown($state, $callerId, $session),
         ];

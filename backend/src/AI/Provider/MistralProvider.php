@@ -11,6 +11,7 @@ use App\AI\Interface\SpeechToTextProviderInterface;
 use App\AI\Interface\TextToSpeechProviderInterface;
 use App\AI\Interface\ToolCallingChatProviderInterface;
 use App\AI\Provider\Concerns\ChatCompletionsToolSupport;
+use App\AI\Provider\Mistral\MistralReasoning;
 use App\AI\Stream\OpenAiChatCompletionsDecoder;
 use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\AI\StructuredOutput\StructuredOutputSchema;
@@ -58,22 +59,14 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
     private const DEFAULT_TTS_VOICE = 'fr_marie_neutral';
     private const DEFAULT_VISION_MODEL = 'mistral-medium-latest';
     private const VISION_MAX_TOKENS = 2048;
+    /**
+     * A model that always thinks spends part of the budget on its trace, also
+     * at its lowest level. Most image callers set no limit, so this default
+     * keeps a long page from ending in the middle of the reasoning.
+     */
+    private const VISION_THINKING_MAX_TOKENS = 8192;
     public const CHAT_ENDPOINT = 'https://api.mistral.ai/v1/chat/completions';
     private const CHAT_TIMEOUT_SECONDS = 180;
-
-    /**
-     * Models that accept `reasoning_effort`. Large 3's pinned id
-     * (`mistral-large-2512`) rejects the parameter with HTTP 400, so it must
-     * not be sent there. `mistral-large-latest` is Large 4 as of 2026-11-19
-     * and accepts it, the same as the pinned Large 4 ids.
-     *
-     * @var list<string>
-     */
-    private const REASONING_EFFORT_MODELS = [
-        'mistral-large-4',
-        'mistral-large-4-0',
-        'mistral-large-latest',
-    ];
 
     private const TIMEOUT_AUDIO_SECONDS = 120;
 
@@ -123,7 +116,7 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
 
     public function getDescription(): string
     {
-        return 'Mistral AI — chat (Mistral Medium/Large, including Large 4), transcription (Voxtral Mini Transcribe) and text-to-speech (Voxtral TTS).';
+        return 'Mistral AI — chat (Mistral Medium/Large, Large 4 and Mistral 5 Flash/Nano), transcription (Voxtral Mini Transcribe) and text-to-speech (Voxtral TTS).';
     }
 
     public function getCapabilities(): array
@@ -273,10 +266,11 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
                         ['type' => 'image_url', 'image_url' => ['url' => $this->imageToDataUrl($imageUrl)]],
                     ],
                 ]],
-                'max_tokens' => $options['max_tokens'] ?? self::VISION_MAX_TOKENS,
+                'max_tokens' => $options['max_tokens'] ?? self::visionMaxTokens($model),
             ];
-            if ($this->acceptsReasoningEffort($model)) {
-                $body['reasoning_effort'] = 'none';
+            $lowest = MistralReasoning::lowest($model);
+            if (null !== $lowest) {
+                $body['reasoning_effort'] = $lowest;
             }
             $responseArray = $this->postChatCompletion($body);
             $choice = is_array($responseArray['choices'][0] ?? null) ? $responseArray['choices'][0] : [];
@@ -695,16 +689,20 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
             'max_tokens' => $options['max_tokens'] ?? ChatProviderInterface::DEFAULT_MAX_COMPLETION_TOKENS,
         ];
 
-        if (isset($options['temperature'])) {
-            $requestOptions['temperature'] = $options['temperature'];
-        }
-        $requestOptions += ChatSamplingFields::mistral($options);
-
-        // Thinking off. Only models that accept the parameter get it —
-        // mistral-large-2512 returns 400 "reasoning_effort is not enabled".
         $model = is_string($options['model'] ?? null) ? $options['model'] : '';
-        if ($this->acceptsReasoningEffort($model) && array_key_exists('reasoning', $options) && !$options['reasoning']) {
-            $requestOptions['reasoning_effort'] = 'none';
+        $sampling = ChatSamplingFields::mistral($options);
+        if (isset($options['temperature'])) {
+            $sampling = ['temperature' => $options['temperature']] + $sampling;
+        }
+        $requestOptions += MistralReasoning::sampling($model, $sampling);
+
+        // Mistral 5 and Large 4 take a level from their own list
+        // (MistralReasoning); neither accepts `none`. mistral-large-2512
+        // returns 400 "reasoning_effort is not enabled", so it never gets
+        // the parameter.
+        $effort = MistralReasoning::effortFor($model, $options);
+        if (null !== $effort) {
+            $requestOptions['reasoning_effort'] = $effort;
         }
 
         if ($stream) {
@@ -890,9 +888,9 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
         }
     }
 
-    private function acceptsReasoningEffort(string $model): bool
+    private static function visionMaxTokens(string $model): int
     {
-        return in_array(strtolower($model), self::REASONING_EFFORT_MODELS, true);
+        return null === MistralReasoning::levels($model) ? self::VISION_MAX_TOKENS : self::VISION_THINKING_MAX_TOKENS;
     }
 
     /**

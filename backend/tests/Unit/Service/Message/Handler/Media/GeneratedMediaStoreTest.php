@@ -16,6 +16,7 @@ use App\Service\Message\Handler\Media\MediaModel;
 use App\Service\Message\Handler\Media\MediaReferences;
 use App\Service\Message\Handler\Media\MediaTurnRequest;
 use App\Service\Message\Handler\Media\MediaUploadStore;
+use App\Service\Tool\ToolExecutionGate;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -85,17 +86,41 @@ final class GeneratedMediaStoreTest extends TestCase
         file_put_contents($this->uploadDir.'/fox.png', 'bytes');
 
         self::assertSame(
-            [null, null, 'Saved to Nextcloud'],
+            [null, null, null, 'Saved to Nextcloud'],
             [
                 $this->store(asked: true)->deliverToFolder($this->message(), 'fox.png', ['skip_folder_delivery' => true]),
                 $this->store(asked: false)->deliverToFolder($this->message(), 'fox.png', []),
+                // An incognito chat puts nothing in the person's folders, asked or not.
+                $this->store(asked: true)->deliverToFolder($this->message(), 'fox.png', ['incognito' => true]),
                 $this->store(asked: true)->deliverToFolder($this->message(), 'fox.png', []),
             ],
         );
         self::assertSame([['folder', 7, [['path' => $this->uploadDir.'/fox.png', 'name' => 'fox.png']], 'nextcloud']], $this->log);
     }
 
-    private function store(bool $downloadFails = false, bool $poster = false, bool $asked = false): GeneratedMediaStore
+    /**
+     * "Save to a folder" switched off holds for this upload as well: the file
+     * stays in the chat and the reply says why.
+     */
+    public function testAFileStaysInTheChatWhileSaveToAFolderIsOff(): void
+    {
+        file_put_contents($this->uploadDir.'/fox.png', 'bytes');
+        $refusal = 'I cannot do that. You switched this skill off. [Open Skills](/skills)';
+        $off = $this->createMock(ToolExecutionGate::class);
+        $off->expects(self::once())->method('switchedOffRefusal')->with(7, 'skill:save_to_folder', self::anything())->willReturn($refusal);
+        $on = $this->createStub(ToolExecutionGate::class);
+        $on->method('switchedOffRefusal')->willReturn(null);
+
+        self::assertSame($refusal, $this->store(asked: true, executionGate: $off)->deliverToFolder($this->message(), 'fox.png', []));
+        self::assertSame([], $this->log, 'nothing was uploaded');
+        self::assertSame('Saved to Nextcloud', $this->store(asked: true, executionGate: $on)->deliverToFolder($this->message(), 'fox.png', []));
+        // Nobody asked for a folder: the switch is not even read.
+        $unasked = $this->createMock(ToolExecutionGate::class);
+        $unasked->expects(self::never())->method('switchedOffRefusal');
+        self::assertNull($this->store(asked: false, executionGate: $unasked)->deliverToFolder($this->message(), 'fox.png', []));
+    }
+
+    private function store(bool $downloadFails = false, bool $poster = false, bool $asked = false, ?ToolExecutionGate $executionGate = null): GeneratedMediaStore
     {
         $downloader = $this->createStub(MediaDownloader::class);
         if ($downloadFails) {
@@ -142,6 +167,8 @@ final class GeneratedMediaStoreTest extends TestCase
             new NullLogger(),
             $this->uploadDir,
             $folders,
+            null,
+            $executionGate,
         );
     }
 

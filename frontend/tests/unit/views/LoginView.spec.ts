@@ -27,7 +27,12 @@ vi.mock('@/services/api/nativeServer', () => ({
 vi.mock('@/services/api/nativeOAuth', () => ({ startNativeOAuth: vi.fn() }))
 vi.mock('@/services/api/nativeAppleAuth', () => ({ startNativeAppleSignIn: vi.fn() }))
 vi.mock('@/composables/useSignupChallenge', () => ({
-  useSignupChallenge: () => ({ getToken: vi.fn(async () => ''), isEnabled: false, provider: null }),
+  useSignupChallenge: () => ({
+    getToken: vi.fn(async () => ''),
+    isEnabled: false,
+    provider: null,
+    prepare: vi.fn(),
+  }),
 }))
 const authState = vi.hoisted(() => ({
   error: { value: '' },
@@ -293,5 +298,78 @@ describe('LoginView social sign-in', () => {
 
     expect(keptDestination()).toBe('/files')
     expect(takeDesktopConnectResume()).toBe(CONNECT)
+  })
+})
+
+describe('LoginView sign-in partners', () => {
+  const MAIN_AUTO = { id: 'keycloak', name: 'SSO', enabled: true, icon: 'key', auto_redirect: true }
+  const ALPHA = {
+    id: 'partner/alpha',
+    name: 'Alpha School',
+    enabled: true,
+    icon: 'key',
+    custom_label: true,
+  }
+
+  function serve(providers: unknown[]) {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => ({ providers }) }))
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.stubGlobal('location', { ...window.location, href: 'http://localhost/login' })
+    localStorage.clear()
+    sessionStorage.clear()
+    authState.error.value = ''
+    authState.errorCode.value = null
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('lists a partner below the password form, apart from the other providers', async () => {
+    serve([{ id: 'google', name: 'Google' }, ALPHA])
+
+    const wrapper = await mountView()
+    await flushPromises()
+
+    const html = wrapper.html()
+    expect(
+      wrapper
+        .find('[data-testid="section-social"] [data-testid="btn-social-partner/alpha"]')
+        .exists()
+    ).toBe(false)
+    expect(html.indexOf('data-testid="btn-login"')).toBeLessThan(
+      html.indexOf('btn-social-partner/alpha')
+    )
+  })
+
+  it('still sends an auto-redirect install to its own sign-in, with or without listed partners', async () => {
+    for (const providers of [[MAIN_AUTO], [MAIN_AUTO, ALPHA]]) {
+      vi.stubGlobal('location', { ...window.location, href: 'http://localhost/login' })
+      serve(providers)
+
+      await mountView()
+      await flushPromises()
+
+      expect(window.location.href).toContain('/api/v1/auth/keycloak/login')
+    }
+  })
+
+  it('offers the listed partners where the auto-redirect is held back after an expired session', async () => {
+    serve([MAIN_AUTO, ALPHA])
+    // A redirect just happened, so this visit shows the manual page.
+    sessionStorage.setItem('synaplan_expired_autoredirect_at', String(Date.now()))
+
+    const wrapper = await mountView('/login?reason=session_expired')
+    await flushPromises()
+
+    expect(window.location.href).toBe('http://localhost/login')
+    const fallback = wrapper.get('[data-testid="section-oidc-session-expired"]')
+    expect(fallback.find('[data-testid="btn-social-keycloak"]').exists()).toBe(true)
+    await fallback.get('[data-testid="btn-social-partner/alpha"]').trigger('click')
+    await flushPromises()
+    expect(window.location.href).toContain('/api/v1/auth/partner/alpha/login')
   })
 })

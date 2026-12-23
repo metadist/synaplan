@@ -6,7 +6,9 @@ namespace App\Tests\Unit\Service\Tool\Custom;
 
 use App\Entity\CustomTool;
 use App\Service\Credential\CredentialVaultInterface;
+use App\Service\Iam\SharedResourceIds;
 use App\Service\Security\SsrfGuard;
+use App\Service\Tool\Custom\CustomToolAccess;
 use App\Service\Tool\Custom\HttpToolExecutor;
 use App\Service\Tool\Custom\InvalidToolTemplateException;
 use App\Service\Tool\Custom\TemplateRenderer;
@@ -80,6 +82,7 @@ final class HttpToolExecutorSsrfTest extends TestCase
             $config,
             $vault ?? $this->createMock(CredentialVaultInterface::class),
             new NullLogger(),
+            new CustomToolAccess($this->createStub(SharedResourceIds::class)),
         );
     }
 }

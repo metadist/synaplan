@@ -29,6 +29,9 @@ class ProjectItemLog
     public const ACTION_REJECTED = 'rejected';
     public const ACTION_UNDONE = 'undone';
 
+    /** A change to an item was proposed and waits on it; nothing else changed. */
+    public const ACTION_SUGGESTED = 'suggested';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]
@@ -118,6 +121,12 @@ class ProjectItemLog
     public function getMessageId(): ?int
     {
         return null === $this->messageId ? null : (int) $this->messageId;
+    }
+
+    /** The answer whose extraction made the change, so one "Undo" finds everything that answer wrote. */
+    public function setMessageId(?int $messageId): void
+    {
+        $this->messageId = $messageId;
     }
 
     public function getRunId(): ?int

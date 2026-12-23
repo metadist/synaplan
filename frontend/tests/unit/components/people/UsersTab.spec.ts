@@ -67,6 +67,8 @@ function account(id: number, lastActive: number | null, lastActiveVia: string | 
     grants: [],
     lastActive,
     lastActiveVia,
+    origin: 'signup',
+    originRef: 'email',
   }
 }
 
@@ -124,7 +126,7 @@ describe('UsersTab — when an account was last active', () => {
   it('loads the first page again in the order the administrator picks', async () => {
     const wrapper = mountTab()
     await flushPromises()
-    expect(getUsers).toHaveBeenLastCalledWith(1, 50, '', 'newest')
+    expect(getUsers).toHaveBeenLastCalledWith(1, 50, '', 'newest', '')
 
     const select = wrapper.get('[data-testid="select-user-sort"]')
     expect(select.findAll('option').map((option) => option.attributes('value'))).toEqual([
@@ -141,6 +143,88 @@ describe('UsersTab — when an account was last active', () => {
     await select.setValue('inactive')
     await flushPromises()
 
-    expect(getUsers).toHaveBeenLastCalledWith(1, 50, '', 'inactive')
+    expect(getUsers).toHaveBeenLastCalledWith(1, 50, '', 'inactive', '')
+  })
+})
+
+describe('UsersTab — where an account came from', () => {
+  it('shows the origin instead of the sign-in provider', async () => {
+    getUsers.mockResolvedValue({
+      users: [{ ...account(4, null, null), origin: 'admin', originRef: '1' }],
+      total: 1,
+      page: 1,
+      limit: 50,
+    })
+
+    const wrapper = mountTab()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Origin')
+    expect(wrapper.text()).not.toContain('Provider')
+    const pill = wrapper.get('[data-testid="user-origin"]')
+    expect(pill.attributes('data-origin')).toBe('admin')
+    expect(pill.get('[data-testid="user-origin-door"]').text()).toBe('Added by admin #1')
+    expect(pill.get('[data-testid="user-origin-sign-in"]').text()).toBe('Sign-in: local')
+  })
+
+  it('loads the first page again for the origin the administrator picks', async () => {
+    const wrapper = mountTab()
+    await flushPromises()
+
+    const select = wrapper.get('[data-testid="select-user-origin"]')
+    expect(select.findAll('option').map((option) => option.attributes('value'))).toEqual([
+      '',
+      'signup',
+      'admin',
+      'setup',
+      'oidc',
+      'partner',
+      'provisioned',
+      'channel',
+      'system',
+      'unknown',
+    ])
+
+    await select.setValue('oidc')
+    await flushPromises()
+
+    expect(getUsers).toHaveBeenLastCalledWith(1, 50, '', 'newest', 'oidc')
+  })
+})
+
+/**
+ * Deleting an account its sign-in manages warns first, and the box to tick
+ * names that warning, so a screen reader reads it with the box.
+ */
+describe('UsersTab — deleting an account the sign-in manages', () => {
+  async function openDelete(managed: boolean) {
+    getUsers.mockResolvedValue({
+      users: [{ ...account(5, null, null), providerId: 'keycloak', managed }],
+      total: 1,
+      page: 1,
+      limit: 50,
+    })
+    const wrapper = mountTab()
+    await flushPromises()
+    await wrapper.get('[data-testid="btn-delete-user-5"]').trigger('click')
+    return wrapper
+  }
+
+  it('names the single sign-on notice from the box to tick', async () => {
+    const wrapper = await openDelete(true)
+
+    const notice = wrapper.get('[data-testid="delete-user-managed-notice"]')
+    const box = wrapper.get('[data-testid="checkbox-delete-confirm"]')
+    expect(notice.attributes('id')).toBeTruthy()
+    expect(box.attributes('aria-describedby')).toBe(notice.attributes('id'))
+  })
+
+  it('shows no notice and names none for an account without single sign-on', async () => {
+    const wrapper = await openDelete(false)
+
+    expect(wrapper.find('[data-testid="delete-user-managed-notice"]').exists()).toBe(false)
+    expect(
+      wrapper.get('[data-testid="checkbox-delete-confirm"]').attributes('aria-describedby')
+    ).toBeUndefined()
   })
 })

@@ -305,6 +305,7 @@ final class ProjectBriefTest extends KernelTestCase
             $access,
             $container->get(ProjectOverview::class),
             $this->briefs,
+            $container->get(\App\Service\Project\Board\ProjectBoardContext::class),
         );
     }
 

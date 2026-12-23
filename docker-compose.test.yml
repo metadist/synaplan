@@ -65,6 +65,13 @@ services:
       OIDC_DISCOVERY_URL: http://host.docker.internal:${KEYCLOAK_TEST_PORT:-8081}/realms/synaplan
       OIDC_AUTO_REDIRECT: ${OIDC_AUTO_REDIRECT:-false}
       OIDC_ADMIN_ROLES: administrator
+      # Sign-in partners: the realms alpha (a button on /login) and beta (only
+      # its link) of the same Keycloak; gamma stays out. Each issuer is exactly
+      # what its realm advertises: keycloak_setup gives the partner realms a
+      # frontend URL on the HTTP port that OIDC_DISCOVERY_URL uses.
+      OIDC_PARTNER_ISSUERS: '[{"slug":"alpha","name":"Alpha","issuer":"http://host.docker.internal:${KEYCLOAK_TEST_PORT:-8081}/realms/alpha","clientId":"synaplan","listed":true},{"slug":"beta","name":"Beta","issuer":"http://host.docker.internal:${KEYCLOAK_TEST_PORT:-8081}/realms/beta","clientId":"synaplan","listed":false}]'
+      OIDC_PARTNER_ALPHA_CLIENT_SECRET: test-partner-alpha-secret
+      OIDC_PARTNER_BETA_CLIENT_SECRET: test-partner-beta-secret
       LOCK_DSN: flock
       # FIXME: these shouldnt be required
       GOOGLE_GEMINI_API_KEY: "test-key"
@@ -146,7 +153,7 @@ services:
 
   # Ollama Test (Optional - Integration Profile)
   ollama_test:
-    image: ollama/ollama:latest@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+    image: ollama/ollama:latest@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
     container_name: synaplan-ollama-test
     ports:
       - "${SYNAPLAN_BIND:-127.0.0.1}:11436:11434"
@@ -176,7 +183,7 @@ services:
   # Ollama API stub (deterministic responses for OllamaProvider integration tests).
   # Same pattern as whatsapp-stub: pinned node:22-alpine + bind mount so CI `docker compose pull` retries cover it.
   ollama-stub:
-    image: node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3
+    image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
     container_name: synaplan-ollama-stub
     user: node
     working_dir: /app
@@ -196,7 +203,7 @@ services:
   # Uses node:22-alpine directly instead of a Dockerfile build so that
   # `docker compose pull` (with retry) covers this image too.
   whatsapp-stub:
-    image: node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3
+    image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
     container_name: synaplan-whatsapp-stub
     user: node
     working_dir: /app
@@ -214,7 +221,7 @@ services:
       - synaplan-test-network
 
   telegram-stub:
-    image: node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3
+    image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
     container_name: synaplan-telegram-stub-test
     user: node
     working_dir: /app
@@ -245,7 +252,7 @@ services:
 
   # Generates a self-signed TLS certificate for Keycloak HTTPS (runs once)
   keycloak_certs:
-    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     container_name: synaplan-keycloak-certs-test
     command: sh -c 'if [ -f /certs/cert.pem ]; then echo "Keycloak TLS cert exists"; exit 0; fi && apk add --no-cache openssl && openssl req -x509 -newkey rsa:2048 -keyout /certs/key.pem -out /certs/cert.pem -days 3650 -nodes -subj "/CN=host.docker.internal" -addext "subjectAltName=DNS:host.docker.internal,DNS:keycloak_test,DNS:localhost" && chmod 644 /certs/*.pem && echo "Keycloak TLS cert generated"'
     volumes:
@@ -257,7 +264,7 @@ services:
 
   # Keycloak OIDC Identity Provider (optional - activated with --profile oidc)
   keycloak_test:
-    image: quay.io/keycloak/keycloak:26.8@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+    image: quay.io/keycloak/keycloak:26.8@sha256:787cf57bff6f1b363a17e15bb87e08b9807159c67c22dc643cf794b740157504
     container_name: synaplan-keycloak-test
     depends_on:
       keycloak_certs:
@@ -292,7 +299,7 @@ services:
       - synaplan-test-network
 
   keycloak_setup:
-    image: quay.io/keycloak/keycloak:26.8@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+    image: quay.io/keycloak/keycloak:26.8@sha256:787cf57bff6f1b363a17e15bb87e08b9807159c67c22dc643cf794b740157504
     container_name: synaplan-keycloak-setup-test
     depends_on:
       keycloak_test:
@@ -304,6 +311,8 @@ services:
       KC_ORIGIN: http://localhost:8001
       KC_CLIENT_ID: synaplan-app
       KC_CLIENT_SECRET: test-oidc-secret
+      # The partner realms' issuers (OIDC_PARTNER_ISSUERS of app_test).
+      KC_PARTNER_FRONTEND_URL: http://host.docker.internal:${KEYCLOAK_TEST_PORT:-8081}
     volumes:
       - ./_docker/keycloak/setup.sh:/setup/setup.sh:ro
     profiles: [oidc]

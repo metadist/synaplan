@@ -2,6 +2,7 @@ reason:
   schema_mismatch: 'Das KI-Modell konnte diese Anfrage nicht im erwarteten Format abschließen. Bitte versuche es mit einem anderen Modell erneut.'
   context_length_exceeded: 'Diese Anfrage ist für das gewählte Modell zu lang. Bitte kürze sie oder wähle ein Modell mit einem größeren Kontextfenster.'
   request_too_large: 'Diese Anfrage ist für das gewählte Modell zu groß. Bitte kürze sie oder wähle ein anderes Modell.'
+  output_limit_reached: 'Das Modell hat sein Ausgabelimit erreicht, bevor die Antwort fertig war. Bitte versuche es mit einer niedrigeren Denkstufe oder einem anderen Modell.'
   rate_limited: 'Das gewählte Modell ist gerade ausgelastet. Bitte warte einen Moment oder versuche ein anderes Modell.'
   quota_exceeded: 'Für den gewählten KI-Dienst ist gerade kein Guthaben mehr vorhanden. Bitte versuche es später erneut oder wende dich an den Support.'
   auth_failed: 'Der gewählte KI-Dienst ist derzeit nicht korrekt eingerichtet. Bitte versuche es später erneut oder wende dich an den Support.'

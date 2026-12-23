@@ -92,6 +92,12 @@ final class ModuleOwnershipTest extends TestCase
             // First-run setup is core: the token a deployment supplies for the wizard.
             'SETUP_TOKEN',
             'GUEST_MAX_SESSIONS_PER_IP',
+            // The public chats: the trial budget per connection, the ceiling
+            // for the installation, and the windows per connection.
+            'GUEST_IP_MESSAGE_LIMIT',
+            'GUEST_MESSAGE_GLOBAL_LIMIT',
+            'WIDGET_MESSAGE_IP_LIMIT',
+            'VERIFICATION_RESEND_IP_LIMIT',
             'DEFAULT_USER_PLUGINS',
             'MCP_ALLOWED_HOSTS',
             // Operator inbox and sender for incident mail (SignupAnomalyAlert);
@@ -154,6 +160,9 @@ final class ModuleOwnershipTest extends TestCase
             'OIDC_CLIENT_SECRET',
             'OIDC_DISCOVERY_URL',
             'OIDC_BEARER_AUDIENCE',
+            'OIDC_PARTNER_ISSUERS',
+            // Who sells the install and who may see a partner's customers.
+            'PARTNERS',
             'PLATFORM_LINKS_OIDC_CLOUD_TYPE',
             'PLATFORM_LINKS_OIDC_CLOUD_URL',
             'PLATFORM_LINKS_OIDC_CLOUD_CLIENT_ID',
@@ -181,6 +190,7 @@ final class ModuleOwnershipTest extends TestCase
             // working, the limits are always on.
             'TURNSTILE_SITE_KEY',
             'TURNSTILE_SECRET_KEY',
+            'TURNSTILE_HOSTNAMES',
             'SIGNUP_IP_LIMIT',
             'SIGNUP_GLOBAL_LIMIT',
             'CHECKOUT_IP_LIMIT',
@@ -190,6 +200,8 @@ final class ModuleOwnershipTest extends TestCase
             'EMAIL_LINK_IP_LIMIT',
             'EMAIL_LINK_ADDRESS_LIMIT',
             'PASSWORD_RESET_IP_LIMIT',
+            'LOGIN_IP_LIMIT',
+            'LOGIN_ADDRESS_LIMIT',
             'PASSWORD_RESET_ADDRESS_LIMIT',
             'CODE_SIGNUP_IP_LIMIT',
             'CODE_SIGNUP_ADDRESS_LIMIT',

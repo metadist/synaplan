@@ -278,6 +278,13 @@
   "profile": {
     "title": "Profile settings",
     "subtitle": "Manage your personal information and account settings",
+    "partnerPlan": {
+      "title": "Your plan comes from {partner}",
+      "body": "{partner} sets your plan and pays for it. It cannot be changed here.",
+      "link": "Open your {partner} account",
+      "ownPlan": "You still have a plan you bought yourself. It keeps running until you end it.",
+      "ownPlanLink": "Manage your own plan"
+    },
     "personalInfo": {
       "title": "Personal information",
       "firstName": "First name",
@@ -901,6 +908,7 @@
           "mediaReap": "image/video job clean-up",
           "chatReap": "stuck chat clean-up",
           "desktopReap": "desktop job clean-up",
+          "computeReap": "file-work run clean-up",
           "mailHandlers": "inbound mail handlers",
           "processEmails": "smart mailbox",
           "cloudCopies": "unconfirmed copy clean-up",
@@ -913,6 +921,7 @@
           "digest": "message digest",
           "syncDocs": "documentation sync",
           "approvalsDigest": "approval digest email",
+          "computeWorkspaceExpiry": "idle workspace expiry",
           "syncPrices": "model price sync",
           "modelHealth": "model health check"
         }

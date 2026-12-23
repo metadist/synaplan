@@ -2,6 +2,7 @@ reason:
   schema_mismatch: 'The AI model could not complete this request in the expected format. Please try again with a different model.'
   context_length_exceeded: 'This request is too long for the selected model. Please shorten it or try a model with a larger context window.'
   request_too_large: 'This request is too large for the selected model. Please shorten it or try a different model.'
+  output_limit_reached: 'The model reached its output limit before it finished an answer. Please try again with a lower thinking level or a different model.'
   rate_limited: 'The selected model is busy right now. Please wait a moment or try a different model.'
   quota_exceeded: 'The selected AI service has no remaining credits. Please try again later or contact support.'
   auth_failed: 'The selected AI service is not set up correctly at the moment. Please try again later or contact support.'

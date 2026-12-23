@@ -384,6 +384,40 @@ class StripeWebhookControllerTest extends WebTestCase
     }
 
     /**
+     * "Cancel plan" in the customer portal, as Stripe reports it for a
+     * subscription in flexible billing mode: `cancel_at` carries the end
+     * and `cancel_at_period_end` stays false. SubscriptionView shows the
+     * end instead of the next billing date only when the record has it.
+     */
+    public function testACancellationInThePortalRecordsWhenTheSubscriptionEnds(): void
+    {
+        $subscriptionId = 'sub_portal_cancel_'.bin2hex(random_bytes(4));
+        $this->seedActiveSubscription($subscriptionId);
+        $cancelAt = time() + 30 * 86400;
+
+        $payload = $this->buildEventPayload('customer.subscription.updated', $this->subscriptionObject([
+            'id' => $subscriptionId,
+            'status' => 'active',
+            'cancel_at_period_end' => false,
+            'cancel_at' => $cancelAt,
+        ]));
+        $this->postWebhook($payload, StripeSignatureHelper::header($payload, self::WEBHOOK_SECRET));
+        $this->assertResponseIsSuccessful();
+
+        $this->assertSame($cancelAt, $this->storedPaymentDetails()['subscription']['cancel_at']);
+
+        // "Renew plan" in the portal takes the cancellation back.
+        $payload = $this->buildEventPayload('customer.subscription.updated', $this->subscriptionObject([
+            'id' => $subscriptionId,
+            'status' => 'active',
+        ]));
+        $this->postWebhook($payload, StripeSignatureHelper::header($payload, self::WEBHOOK_SECRET));
+        $this->assertResponseIsSuccessful();
+
+        $this->assertArrayNotHasKey('cancel_at', $this->storedPaymentDetails()['subscription']);
+    }
+
+    /**
      * The person switches the automatic reload off while a webhook runs
      * that loaded the account before. The webhook writes the key
      * `subscription` only, so the switch and the withdrawn consent stay as
@@ -468,6 +502,49 @@ class StripeWebhookControllerTest extends WebTestCase
         // alone must not promote the user. This protects the upgrade flow:
         // a stray checkout-completed without a paid subscription must not unlock features.
         $this->assertSame('NEW', $this->user->getUserLevel());
+    }
+
+    public function testASismassCheckoutLeavesTheAccountWithTheSameAddressAlone(): void
+    {
+        // SISmass sells its Abo on the shared Stripe account and sends no
+        // client_reference_id. Its buyer's address may match a Synaplan
+        // account; the e-mail fallback must not link that account.
+        $before = $this->user->getStripeCustomerId();
+        $payload = $this->buildEventPayload('checkout.session.completed', [
+            'id' => 'cs_test_'.bin2hex(random_bytes(8)),
+            'object' => 'checkout.session',
+            'customer' => 'cus_sismass_'.bin2hex(random_bytes(6)),
+            'customer_email' => $this->user->getMail(),
+            'mode' => 'subscription',
+            'metadata' => ['source' => 'sismass', 'plan' => 'business', 'sismass_tenant' => '9'],
+        ]);
+        $this->postWebhook($payload, StripeSignatureHelper::header($payload, self::WEBHOOK_SECRET));
+        $this->assertResponseIsSuccessful();
+
+        $this->em->refresh($this->user);
+        $this->assertSame($before, $this->user->getStripeCustomerId());
+        $this->assertArrayNotHasKey('stripe_session_id', $this->user->getPaymentDetails());
+    }
+
+    public function testASismassSubscriptionEventDoesNotMoveTheAccount(): void
+    {
+        $subscriptionId = 'sub_keep_'.bin2hex(random_bytes(4));
+        $this->seedActiveSubscription($subscriptionId);
+
+        $payload = $this->buildEventPayload(
+            'customer.subscription.deleted',
+            $this->subscriptionObject([
+                'id' => $subscriptionId,
+                'status' => 'canceled',
+                'metadata' => ['source' => 'sismass', 'sismass_tenant' => '9'],
+            ]),
+        );
+        $this->postWebhook($payload, StripeSignatureHelper::header($payload, self::WEBHOOK_SECRET));
+        $this->assertResponseIsSuccessful();
+
+        $this->em->refresh($this->user);
+        $this->assertSame('PRO', $this->user->getUserLevel());
+        $this->assertSame('active', $this->user->getPaymentDetails()['subscription']['status']);
     }
 
     public function testAPaidPayFirstCheckoutPutsThePlanOnTheAccountThatHoldsTheAddress(): void
