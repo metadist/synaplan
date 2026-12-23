@@ -235,7 +235,9 @@ final class ProjectBoardContextTest extends KernelTestCase
         self::assertGreaterThan(10, $small->shown);
         self::assertStringContainsString('Notiz 400', $small->block(), 'the newest note is always there');
         self::assertStringNotContainsString('Notiz 001', $small->block());
-        self::assertStringContainsString('('.(400 - $small->shown).' older notes, not shown here: numbers '.($small->shown + 1).' to 400 of the tool project_notes', $small->block());
+        self::assertStringContainsString('('.(400 - $small->shown).' older notes, not shown here: numbers '.($small->shown + 1).' to 400)', $small->block());
+        self::assertStringContainsString(ProjectNotes::CLOSE."\n".(400 - $small->shown).' notes are missing above.', $small->block(), 'the rule stands behind the data, not in it');
+        self::assertStringEndsWith(ProjectNotes::CLOSE."\n", $all->block(), 'nothing is missing, so there is no rule');
 
         $own = $this->notes(settings: ['NOTES_PROMPT_MAX_TOKENS' => '200'])->notes($project, (int) $owner->getId())?->within(1_000_000);
         self::assertNotNull($own);

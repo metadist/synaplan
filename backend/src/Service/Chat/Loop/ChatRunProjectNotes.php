@@ -68,6 +68,11 @@ final readonly class ChatRunProjectNotes
                 return ChatToolResult::text(self::NOTHING);
             }
             $head .= ' '.\count($found).' contain '.($words === \count($terms) ? 'all of the words.' : $words.' of the '.\count($terms).' words; none contains more.');
+            $missing = array_values(array_filter($terms, static fn (string $term): bool => !array_any($notes->lines, static fn (string $line): bool => self::contains(SearchFold::fold($line), $term))));
+            if ([] !== $missing) {
+                // Without this a model reads on through every half match, looking for a word that is nowhere.
+                $head .= ' No note at all contains: '.implode(', ', $missing).'. Reading on will not find it.';
+            }
         }
 
         return self::section($head, $found, $from ?? 1);

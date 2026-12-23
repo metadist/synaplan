@@ -66,6 +66,8 @@ final class ChatRunProjectNotesTest extends TestCase
         $some = $this->tool->run($scope, ['query' => 'variety 21 tulip'])->text;
         self::assertStringContainsString('1 contain 2 of the 3 words', $some);
         self::assertStringContainsString('"Bed 3 has variety 21"', $some);
+        self::assertStringContainsString('No note at all contains: tulip.', $some, 'or a model reads on through every half match');
+        self::assertStringNotContainsString('No note at all', $this->tool->run($scope, ['query' => 'bed 3 variety 28'])->text, 'each word is in some note');
 
         self::assertSame(ChatRunProjectNotes::NOTHING, $this->tool->run($scope, ['query' => 'tulip'])->text);
     }

@@ -5464,6 +5464,18 @@ The flag migration that turns projects and mails as files on is #3778.
     one answer about a missing bed came without a lookup and said so
     ("the notes I can see"). Loop off: it says that older notes are not
     shown to it. Board off: no tool.
+  - **Fourth walk, smaller models.** 521 notes, 400 of them long, with
+    figures that follow no pattern; `gpt-oss-20b` and `qwen3.6-27b`,
+    both with a real window of 131,072 tokens. `gpt-oss-20b` made a
+    figure up for 2 of 3 notes it was not shown, without a lookup. The
+    rule now stands behind the notes and also forbids working a fact out
+    from similar notes: after that both models looked up and answered 3
+    of 3. `gpt-oss-20b` then paged through half matches for a shelf that
+    does not exist; the tool now names the words no note contains. With
+    its catalog window set to 32,768 it found 2 of 2; at 8,192 it called
+    no tool and said it does not have the information. Claude Sonnet 5
+    again with the new wording: right in 5 of 5. The step label read in
+    German, Spanish, French and Turkish at 390 px.
   - **Known edges.** What was said stays in the history of its own
     chat, so that chat may still name a removed fact. A note cannot be
     removed from the chat; the answer points to AI → Memory.

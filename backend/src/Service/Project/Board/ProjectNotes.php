@@ -27,6 +27,9 @@ final readonly class ProjectNotes
     /** The run's lookup tool for the notes that are not shown. */
     public const TOOL = 'project_notes';
 
+    /** Stands behind the notes, where a small model still minds it. */
+    private const HIDDEN_RULE = '%d notes are missing above. When the answer is not word for word in the notes above, call the tool %s first, when it is listed. Never work a fact out from similar notes, and never make one up: without a note that says it, say that you do not have it.';
+
     /** The window of a model the catalog has no size for: careful, as the compaction of a run is. */
     public const FALLBACK_WINDOW = 32_000;
 
@@ -95,10 +98,11 @@ final readonly class ProjectNotes
         }
         $hidden = $this->hidden();
         if ($hidden > 0) {
-            $text .= \sprintf("(%d older notes, not shown here: numbers %d to %d of the tool %s, when it is listed)\n", $hidden, $this->shown + 1, \count($this->lines), self::TOOL);
+            $text .= \sprintf("(%d older notes, not shown here: numbers %d to %d)\n", $hidden, $this->shown + 1, \count($this->lines));
         }
+        $text .= self::CLOSE."\n";
 
-        return $text.self::CLOSE."\n";
+        return 0 === $hidden ? $text : $text.\sprintf(self::HIDDEN_RULE, $hidden, self::TOOL)."\n";
     }
 
     private static function room(int $window): int
