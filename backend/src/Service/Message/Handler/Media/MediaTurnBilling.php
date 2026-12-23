@@ -5,6 +5,7 @@ namespace App\Service\Message\Handler\Media;
 use App\Entity\User;
 use App\Model\ImageFrame;
 use App\Model\ImageTokenUsage;
+use App\Model\ProviderReportedCost;
 use App\Service\Media\RenderedImageSize;
 use App\Service\RateLimitService;
 use App\Service\Usage\RecordedUsage;
@@ -64,6 +65,9 @@ final readonly class MediaTurnBilling
             $videoResolution = $this->extractVideoResolution($result);
             if (null !== $videoResolution) {
                 $mediaUsage['resolution'] = $videoResolution;
+            }
+            if (isset($media[0]['provider_cost'])) {
+                $mediaUsage[ProviderReportedCost::USAGE_KEY] = $media[0]['provider_cost'];
             }
         }
 

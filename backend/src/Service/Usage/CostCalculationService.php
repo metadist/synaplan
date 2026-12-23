@@ -9,6 +9,7 @@ use App\Entity\Model;
 use App\Model\FeeOnProviderCost;
 use App\Model\ImageTokenUsage;
 use App\Model\ModelCatalog;
+use App\Model\ProviderReportedCost;
 use App\Model\ScheduledPriceSteps;
 use App\Model\SpeechTokenUsage;
 use App\Repository\ModelPriceHistoryRepository;
@@ -341,6 +342,9 @@ final readonly class CostCalculationService
      * (`media_usage.tokens`) is billed at the model's token rates; the
      * quality × size price is the fallback for an answer without usage.
      *
+     * An amount the provider reported (`media_usage.provider_cost`) is billed
+     * as it is ({@see ProviderReportedCost}).
+     *
      * @param array<mixed> $mediaUsage
      */
     public function calculateMediaUsageCost(?int $modelId, string $pricingMode, array $mediaUsage, ?int $timestamp = null): CostResult
@@ -367,7 +371,10 @@ final readonly class CostCalculationService
         };
         $text = static fn (string $key): ?string => \is_string($mediaUsage[$key] ?? null) ? $mediaUsage[$key] : null;
 
-        return $this->calculateMediaCost($modelId, $inputQty, $outputQty, $timestamp, $text('resolution'), $text('quality'), $text('size'));
+        return ProviderReportedCost::settle(
+            $this->calculateMediaCost($modelId, $inputQty, $outputQty, $timestamp, $text('resolution'), $text('quality'), $text('size')),
+            $mediaUsage,
+        );
     }
 
     /**

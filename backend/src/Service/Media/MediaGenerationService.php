@@ -338,7 +338,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
             'startedAt' => time(),
             'modelId' => $resolvedModelId,
         ]);
-        $item->expiresAfter(self::VIDEO_JOB_TTL_SECONDS);
+        $item->expiresAfter(max(self::VIDEO_JOB_TTL_SECONDS, ($operationData['deadline_at'] ?? 0) - time()));
         $this->cache->save($item);
 
         return [

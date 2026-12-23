@@ -6,8 +6,10 @@ namespace App\MessageHandler;
 
 use App\AI\Exception\ChatFailureReason;
 use App\AI\Exception\ProviderException;
+use App\AI\Interface\SupportsAsyncVideo;
 use App\AI\Service\AiFacade;
 use App\Message\AdvanceMediaJobCommand;
+use App\Model\ProviderReportedCost;
 use App\Service\File\FileHelper;
 use App\Service\File\UserUploadPathBuilder;
 use App\Service\Media\MediaJob;
@@ -50,7 +52,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  *     exception that Messenger would pointlessly retry.
  *
  * Scope note (Sprint A): wired for the async-video providers (Higgsfield + Veo)
- * via {@see AiFacade}'s {@see \App\AI\Interface\SupportsAsyncVideo} surface.
+ * via {@see AiFacade}'s {@see SupportsAsyncVideo} surface.
  * Nothing creates jobs yet (the chat path is detached in Sprint B behind
  * {@see MediaJobConfig::isAsyncJobsEnabled()}), so this handler is inert in
  * production until then.
@@ -212,6 +214,7 @@ final readonly class AdvanceMediaJobCommandHandler
         $this->jobService->markSubmitting($job);
 
         $options = $job->getOptions();
+        $options[SupportsAsyncVideo::OPT_JOB_KEY] = $job->getJobKey();
         $options['provider'] = $job->getProvider();
         if (null !== $job->getModel()) {
             $options['model'] = $job->getModel();
@@ -236,8 +239,9 @@ final readonly class AdvanceMediaJobCommandHandler
             return;
         }
 
+        $this->jobService->extendDeadline($job, $operation['deadline_at'] ?? null);
         $this->jobService->markRunning($job, $operationName);
-        if (!$this->dispatcher->dispatch($job, $this->config->pollIntervalSeconds())) {
+        if (!$this->dispatcher->dispatch($job, $this->pollDelay($operation['poll_after_seconds'] ?? null))) {
             $this->fail($job, new \RuntimeException('Queue dispatch rejected — cannot schedule next poll'));
         }
     }
@@ -278,6 +282,7 @@ final readonly class AdvanceMediaJobCommandHandler
 
         $percent = isset($result['percent']) ? (int) $result['percent'] : null;
         $status = $result['status'] ?? null;
+        $this->jobService->extendDeadline($job, $result['deadline_at'] ?? null);
         $this->jobService->updateProgress($job, $percent, $status);
 
         $error = $result['error'];
@@ -296,7 +301,7 @@ final readonly class AdvanceMediaJobCommandHandler
 
         if (true !== $result['done']) {
             // Still rendering — poll again after the interval.
-            if (!$this->dispatcher->dispatch($job, $this->config->pollIntervalSeconds())) {
+            if (!$this->dispatcher->dispatch($job, $this->pollDelay($result['poll_after_seconds'] ?? null))) {
                 $this->fail($job, new \RuntimeException('Queue dispatch rejected — cannot schedule next poll'));
             }
 
@@ -315,6 +320,12 @@ final readonly class AdvanceMediaJobCommandHandler
         // artefact; the job record is ephemeral.
         $options = $job->getOptions();
         $options['_outputUri'] = $videoUri;
+        if (isset($result['provider_cost'])) {
+            // What the provider charged replaces the catalog price of the
+            // seconds that were requested.
+            $mediaUsage = is_array($options['media_usage'] ?? null) ? $options['media_usage'] : [];
+            $options['media_usage'] = [...$mediaUsage, ProviderReportedCost::USAGE_KEY => $result['provider_cost']];
+        }
         $job->setOptions($options);
         $this->jobService->markFinalizing($job);
 
@@ -450,6 +461,12 @@ final readonly class AdvanceMediaJobCommandHandler
         unset($options[self::OPT_TRANSIENT_FAILURES]);
         $job->setOptions($options);
         $this->jobService->save($job);
+    }
+
+    /** The platform's interval, or the longer pause the provider asks for. */
+    private function pollDelay(?int $providerSeconds): int
+    {
+        return max($this->config->pollIntervalSeconds(), $providerSeconds ?? 0);
     }
 
     private function backoffSeconds(int $failures): int

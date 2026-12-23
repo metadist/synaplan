@@ -242,6 +242,25 @@ class MediaJobServiceTest extends TestCase
         self::assertFalse($job->isPastDeadline());
     }
 
+    public function testAProvidersDeadlineOnlyMovesTheJobsOwnLater(): void
+    {
+        $job = $this->service->create(['userId' => 1, 'type' => MediaJob::TYPE_VIDEO, 'provider' => 'loopling']);
+        $own = (int) $job->getDeadlineAt();
+
+        $this->service->extendDeadline($job, null);
+        $this->service->extendDeadline($job, $own - 60);
+        self::assertSame($own, $job->getDeadlineAt());
+
+        $this->service->extendDeadline($job, $own + 3600);
+        self::assertSame($own + 3600, $job->getDeadlineAt());
+        // The job card names the same wait.
+        self::assertSame($own + 3600 - $job->getCreated(), $this->service->toStatusArray($job)['max_wait_seconds']);
+
+        // A job still ends: no answer moves it past the rail.
+        $this->service->extendDeadline($job, $own + 30 * 86400);
+        self::assertSame($job->getCreated() + 6 * 3600, $job->getDeadlineAt());
+    }
+
     public function testVideoDeadlineIsLongerThanImage(): void
     {
         self::assertGreaterThan(
