@@ -88,6 +88,7 @@ final readonly class TimeContextBuilder
         $lines[] = sprintf('- The days after today: %s.', self::daysAhead($local));
         $lines[] = 'Use this as "now" when resolving relative dates and times (e.g. "today", "tomorrow", "in 2 hours", "next Monday"). '
             .'Read the date of a weekday ("on Friday", "next Tuesday", "am Freitag") off the line of the days after today, never count it out yourself: it is the first such day on that line. '
+            .'A date falls on another weekday every year, so the weekday you remember for a date is wrong here: whenever you write a weekday next to a date, in a question to the person too, both come from that line. '
             .'Do not restate this block unless the user asks about the current date or time.';
 
         return implode("\n", $lines);
@@ -102,7 +103,8 @@ final readonly class TimeContextBuilder
     {
         $days = [];
         for ($ahead = 1; $ahead <= self::DAYS_AHEAD; ++$ahead) {
-            $days[] = $local->modify('+'.$ahead.' days')->format('l Y-m-d');
+            $day = $local->modify('+'.$ahead.' days');
+            $days[] = $day->format('l').' = '.$day->format('Y-m-d').(1 === $ahead ? ' (tomorrow)' : '');
         }
 
         return implode(', ', $days);
