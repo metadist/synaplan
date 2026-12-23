@@ -74,6 +74,25 @@ describe('ProjectBoardLine', () => {
     expect(line.findAll('[data-testid="btn-project-board-undo"]')).toHaveLength(1)
   })
 
+  it('names the first three steps of a plan and counts the rest, with one Undo', async () => {
+    const steps = ['Measure', 'Get offers', 'Order', 'Fit', 'Sign off'].map((title, at) =>
+      change('added', { id: `s${at}`, title })
+    )
+    const line = await mountLine([...steps, change('updated', { id: 'u1', title: 'Deposit' })])
+
+    const text = line.get('[data-testid="project-board-written"]').text()
+    expect(text).toContain('Added to the project: Measure, Get offers, Order and 2 more')
+    expect(text).not.toContain('Fit')
+    expect(text).toContain('Updated in the project: Deposit')
+    expect(line.findAll('[data-testid="btn-project-board-undo"]')).toHaveLength(1)
+
+    const three = await mountLine(steps.slice(0, 3))
+    expect(three.get('[data-testid="project-board-written"]').text()).toContain(
+      'Added to the project: Measure, Get offers, Order'
+    )
+    expect(three.text()).not.toContain('more')
+  })
+
   it('shows nothing when the answer wrote nothing, and asks nothing outside a project', async () => {
     expect((await mountLine([])).find('[data-testid="project-board-line"]').exists()).toBe(false)
 

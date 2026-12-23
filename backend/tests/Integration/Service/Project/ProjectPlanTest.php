@@ -1,0 +1,199 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Service\Project;
+
+use App\Entity\Project;
+use App\Entity\ProjectItem;
+use App\Entity\ProjectItemLog;
+use App\Entity\User;
+use App\Repository\ConfigRepository;
+use App\Repository\ProjectItemLogRepository;
+use App\Repository\ProjectItemRepository;
+use App\Service\Project\Board\ProjectBoardChanges;
+use App\Service\Project\Board\ProjectBoardUndo;
+use App\Service\Project\Board\ProjectBoardWriter;
+use App\Service\Project\Board\ProjectPlanWriter;
+use App\Service\Project\Item\ProjectItemChanger;
+use App\Service\Project\Item\ProjectItemInput;
+use App\Service\Project\ProjectsConfig;
+use App\Tests\Trait\ProjectFixturesTrait;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+/**
+ * A plan a chat run writes, against the real database: every step is on
+ * the board at once, the answer names all of them, and one "Undo" takes
+ * the plan back.
+ */
+final class ProjectPlanTest extends KernelTestCase
+{
+    use ProjectFixturesTrait;
+
+    private const QUESTION = 9001;
+    private const ANSWER = 9002;
+    private const RUN = 77;
+
+    private EntityManagerInterface $em;
+    private ProjectItemRepository $items;
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        $this->em = static::getContainer()->get(EntityManagerInterface::class);
+        $this->items = static::getContainer()->get(ProjectItemRepository::class);
+    }
+
+    protected function entityManager(): EntityManagerInterface
+    {
+        return $this->em;
+    }
+
+    public function testEveryStepIsOnTheBoardAtOnceInTheOrderOfThePlan(): void
+    {
+        [$owner, $project] = $this->kitchen();
+
+        $written = $this->write($owner, $project, [
+            ['kind' => 'task', 'title' => 'Measure the room'],
+            ['kind' => 'task', 'title' => 'Get three offers', 'day' => '2027-01-15', 'detail' => 'Worktop and fronts.'],
+            ['kind' => 'date', 'title' => 'Fitter comes', 'day' => '2027-02-01', 'time' => '09:30'],
+            ['kind' => 'decision', 'title' => 'Done within three months'],
+            ['kind' => 'cost', 'title' => 'Budget', 'amount' => 12000],
+        ]);
+
+        self::assertSame([], $written['skipped']);
+        self::assertSame(['task', 'task', 'date', 'decision', 'cost'], array_column($written['changes'], 'kind'));
+        self::assertSame([ProjectBoardWriter::ADDED], array_values(array_unique(array_column($written['changes'], 'action'))));
+
+        $stored = $this->stored($project);
+        self::assertSame(['open'], array_values(array_unique(array_map(static fn (ProjectItem $item): string => $item->getState(), $stored))));
+        self::assertSame(['message'], array_values(array_unique(array_map(static fn (ProjectItem $item): string => $item->getSourceKind(), $stored))));
+        self::assertSame([1, 2, 3, null, null], array_map(static fn (ProjectItem $item): ?int => $item->getSort(), $stored));
+
+        $offers = $stored[1];
+        self::assertSame(['2027-01-15', true, 'Worktop and fronts.'], [$offers->getEndAt()?->format('Y-m-d'), $offers->isAllDay(), $offers->getDetail()]);
+        $fitter = $stored[2];
+        // 09:30 in Berlin, stored in UTC.
+        self::assertSame(['2027-02-01 08:30', false], [$fitter->getStartAt()?->format('Y-m-d H:i'), $fitter->isAllDay()]);
+        self::assertSame(['12000.00', true], [$stored[4]->getAmount(), $stored[4]->isEstimated()]);
+
+        $logs = static::getContainer()->get(ProjectItemLogRepository::class)->findBy(['projectId' => (int) $project->getId()]);
+        self::assertCount(5, $logs);
+        foreach ($logs as $log) {
+            self::assertSame([ProjectItemLog::ACTION_CREATED, 1, self::ANSWER, self::RUN, $owner->getId()], [$log->getAction(), $log->getStage(), $log->getMessageId(), $log->getRunId(), $log->getByUserId()]);
+        }
+    }
+
+    public function testTheAnswerNamesThePlanAndOneUndoTakesAllOfItBack(): void
+    {
+        [$owner, $project] = $this->kitchen();
+        $userId = (int) $owner->getId();
+        $this->write($owner, $project, [
+            ['kind' => 'task', 'title' => 'Measure the room'],
+            ['kind' => 'date', 'title' => 'Fitter comes', 'day' => '2027-02-01'],
+        ]);
+
+        $answers = static::getContainer()->get(ProjectBoardChanges::class)->ofAnswers($project, $userId, [self::ANSWER]);
+        self::assertCount(1, $answers);
+        self::assertSame([['added', true], ['added', true]], array_map(static fn (array $change): array => [$change['action'], $change['canUndo']], $answers[0]['changes']));
+
+        self::assertSame(['restored' => 2, 'kept' => 0], static::getContainer()->get(ProjectBoardUndo::class)->ofAnswer($project, $userId, self::ANSWER));
+        self::assertSame(['dropped', 'dropped'], array_map(static fn (ProjectItem $item): string => $item->getState(), $this->stored($project)));
+    }
+
+    public function testAStepThatDoesNotFitIsLeftOutAndNamedAndTheOthersAreWritten(): void
+    {
+        [$owner, $project] = $this->kitchen();
+
+        $written = $this->write($owner, $project, [
+            ['kind' => 'task', 'title' => 'Measure the room'],
+            ['kind' => 'date', 'title' => 'Fitter comes'],
+            ['kind' => 'task', 'title' => 'Order the tiles', 'day' => 'next Friday'],
+            ['kind' => 'note', 'title' => 'A note'],
+            ['kind' => 'task', 'title' => '  '],
+            'not a step',
+            ['kind' => 'cost', 'title' => 'Budget'],
+            ['kind' => 'task', 'title' => 'Pay', 'parentId' => 5, 'state' => 'done', 'waiting' => true],
+        ]);
+
+        self::assertSame(['Measure the room', 'Pay'], array_map(static fn (ProjectItem $item): string => $item->getTitle(), $this->stored($project)));
+        self::assertCount(6, $written['skipped']);
+        self::assertStringContainsString('"Fitter comes": startAt is required', $written['skipped'][0]);
+        self::assertStringContainsString('"Order the tiles": day must be YYYY-MM-DD', $written['skipped'][1]);
+        self::assertStringContainsString('"A note": kind must be one of task, date, decision, cost', $written['skipped'][2]);
+        $pay = $this->stored($project)[1];
+        self::assertSame(['open', null, null], [$pay->getState(), $pay->getParentId(), $pay->getWaitingSince()], 'a step takes only what a plan has');
+    }
+
+    public function testWhatIsOnTheBoardOrWasTurnedDownIsNotWrittenAgain(): void
+    {
+        [$owner, $project] = $this->kitchen();
+        $this->write($owner, $project, [['kind' => 'task', 'title' => 'Measure the room'], ['kind' => 'task', 'title' => 'Order the tiles']]);
+        $tiles = $this->stored($project)[1];
+        $tiles->setState(ProjectItem::STATE_DROPPED);
+        $this->em->flush();
+
+        $written = $this->write($owner, $project, [
+            ['kind' => 'task', 'title' => 'measure  the ROOM'],
+            ['kind' => 'task', 'title' => 'Order the tiles'],
+            ['kind' => 'task', 'title' => 'Measure the room'],
+            ['kind' => 'task', 'title' => 'Pick the fronts'],
+            ['kind' => 'task', 'title' => 'Pick the fronts'],
+        ]);
+
+        self::assertSame(['Pick the fronts'], array_map(fn (array $change): string => (string) $this->items->findOneBy(['uuid' => $change['item']])?->getTitle(), $written['changes']));
+        self::assertStringContainsString(ProjectPlanWriter::ON_BOARD, $written['skipped'][0]);
+        self::assertStringContainsString(ProjectPlanWriter::TURNED_DOWN, $written['skipped'][1]);
+        self::assertCount(4, $written['skipped']);
+    }
+
+    public function testAFullBoardTakesNoMore(): void
+    {
+        [$owner, $project] = $this->kitchen();
+
+        $written = $this->write($owner, $project, [
+            ['kind' => 'task', 'title' => 'One'],
+            ['kind' => 'task', 'title' => 'Two'],
+            ['kind' => 'task', 'title' => 'Three'],
+        ], maxItems: 2);
+
+        self::assertCount(2, $written['changes']);
+        self::assertSame(['"Three": '.ProjectPlanWriter::FULL], $written['skipped']);
+        self::assertCount(2, $this->stored($project));
+    }
+
+    /**
+     * @param list<mixed> $steps
+     *
+     * @return array{changes: list<array{action: string, stage: int, item: string, kind: string}>, skipped: list<string>}
+     */
+    private function write(User $owner, Project $project, array $steps, int $maxItems = 1000): array
+    {
+        $rows = $this->createStub(ConfigRepository::class);
+        $rows->method('getValue')->willReturnCallback(static fn (int $ownerId, string $group, string $setting): ?string => 'MAX_ITEMS' === $setting ? (string) $maxItems : null);
+        $writer = new ProjectPlanWriter($this->items, new ProjectItemInput(), new ProjectItemChanger($this->items), new ProjectsConfig($rows), $this->em);
+
+        return $writer->write($project, (int) $owner->getId(), self::QUESTION, self::ANSWER, self::RUN, $steps, new \DateTimeZone('Europe/Berlin'));
+    }
+
+    /**
+     * @return array{User, Project}
+     */
+    private function kitchen(): array
+    {
+        $owner = $this->newUser('plan');
+        $project = $this->newProject($owner, 'Kitchen');
+        $this->em->flush();
+
+        return [$owner, $project];
+    }
+
+    /**
+     * @return list<ProjectItem> oldest first
+     */
+    private function stored(Project $project): array
+    {
+        return $this->items->findBy(['projectId' => (int) $project->getId()], ['id' => 'ASC']);
+    }
+}

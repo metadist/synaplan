@@ -134,6 +134,12 @@ class ProjectItemLog
         return null === $this->runId ? null : (int) $this->runId;
     }
 
+    /** The run that made the change, when a run's own tool wrote it. */
+    public function setRunId(?int $runId): void
+    {
+        $this->runId = $runId;
+    }
+
     public function getCreated(): \DateTimeImmutable
     {
         return $this->created;

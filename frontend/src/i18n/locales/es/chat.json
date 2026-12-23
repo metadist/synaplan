@@ -156,6 +156,7 @@
         "code_execution": "Ejecutó código",
         "analyze_image": "Miró la imagen",
         "add_to_knowledge": "Añadió a tu conocimiento",
+        "project_plan": "Escribió un plan para el proyecto",
         "add_to_calendar": "Creó una entrada de calendario",
         "share_link": "Creó un enlace público",
         "send_mail": "Envió un correo",
@@ -1612,6 +1613,7 @@
     "board": {
       "added": "Añadido al proyecto: {items}",
       "updated": "Cambiado en el proyecto: {items}",
+      "andMore": "{items} y {count} más",
       "undo": "Deshacer",
       "undone": "Deshecho. El proyecto está como antes.",
       "undoKept": "{count} elemento se cambió después y se queda como está. | {count} elementos se cambiaron después y se quedan como están.",

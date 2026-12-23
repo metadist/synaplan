@@ -139,6 +139,7 @@ describe('run step rows', () => {
       'run_code',
       'share_link',
       'add_to_knowledge',
+      'project_plan',
       'connected_tools',
     ]) {
       expect(toolVerbKey(name)).toBe(name)

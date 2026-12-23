@@ -152,12 +152,18 @@ const open = computed(() =>
 /** Undo is offered while an item is still as this answer left it. */
 const canUndo = computed(() => written.value.some((change) => change.canUndo))
 
+/** A plan adds many things at once: the line names the first ones and counts the rest. */
+const NAMED = 3
+
 const writtenText = computed(() => {
-  const titles = (actions: string[]): string =>
-    written.value
+  const titles = (actions: string[]): string => {
+    const all = written.value
       .filter((change) => actions.includes(change.action))
       .map((change) => change.item.title)
-      .join(', ')
+    const named = all.slice(0, NAMED).join(', ')
+    const more = all.length - NAMED
+    return more > 0 ? t('projects.board.andMore', { items: named, count: more }) : named
+  }
   const added = titles(['added', 'accepted', 'proposed'])
   const updated = titles(['updated', 'suggested'])
   return [
