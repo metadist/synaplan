@@ -12,6 +12,7 @@ use App\Repository\ConfigRepository;
 use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\Board\ProjectBoardChanges;
+use App\Service\Project\Board\ProjectBoardStage;
 use App\Service\Project\Board\ProjectBoardUndo;
 use App\Service\Project\Board\ProjectBoardWriter;
 use App\Service\Project\Board\ProjectPlanWriter;
@@ -21,6 +22,7 @@ use App\Service\Project\ProjectsConfig;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * A plan a chat run writes, against the real database: every step is on
@@ -163,6 +165,63 @@ final class ProjectPlanTest extends KernelTestCase
         self::assertCount(2, $this->stored($project));
     }
 
+    public function testTasksAndDatesAreWrittenBeforeWhatWasDecidedAndWhatItCosts(): void
+    {
+        [$owner, $project] = $this->kitchen();
+
+        $written = $this->write($owner, $project, [
+            ['kind' => 'decision', 'title' => 'Done within three months'],
+            ['kind' => 'cost', 'title' => 'Budget', 'amount' => 12000],
+            ['kind' => 'task', 'title' => 'Measure the room'],
+            ['kind' => 'date', 'title' => 'Fitter comes', 'day' => '2027-02-01'],
+            ['kind' => 'task', 'title' => 'Get three offers'],
+        ], 3);
+
+        self::assertSame(['Measure the room', 'Fitter comes', 'Get three offers'], array_map(static fn (ProjectItem $item): string => $item->getTitle(), $this->stored($project)), 'a full board keeps the steps');
+        self::assertSame(['task', 'date', 'task'], array_column($written['changes'], 'kind'));
+        self::assertCount(2, $written['skipped']);
+    }
+
+    public function testASuggestionTheBoardMadeFromTheSameMessageMakesWayForThePlan(): void
+    {
+        [$owner, $project] = $this->kitchen();
+        $waiting = $this->suggest($owner, $project, 'cost', 'Kitchen budget', self::ANSWER);
+        $answered = $this->suggest($owner, $project, 'task', 'Ask the landlord', self::ANSWER);
+        $answered->setState(ProjectItem::STATE_OPEN);
+        $this->em->persist(new ProjectItemLog((int) $project->getId(), (int) $answered->getId(), ProjectItemLog::ACTION_ACCEPTED, null, (int) $owner->getId()));
+        $this->suggest($owner, $project, 'decision', 'Gas hob', self::ANSWER - 1);
+        $this->em->flush();
+        $waitingId = (int) $waiting->getId();
+
+        $written = $this->write($owner, $project, [
+            ['kind' => 'cost', 'title' => 'Kitchen budget', 'amount' => 10000],
+            ['kind' => 'task', 'title' => 'Get three offers'],
+        ]);
+
+        self::assertSame([], $written['skipped'], 'the suggestion does not stand in the way of the same step');
+        $this->em->clear();
+        $stored = [];
+        foreach ($this->stored($project) as $item) {
+            $stored[$item->getTitle()] = $item->getState();
+        }
+        self::assertSame(['Ask the landlord' => 'open', 'Gas hob' => 'proposed', 'Get three offers' => 'open', 'Kitchen budget' => 'open'], $stored, 'what the person answered and what an earlier answer suggested stay');
+        self::assertNull($this->items->find($waitingId));
+        self::assertSame([], static::getContainer()->get(ProjectItemLogRepository::class)->forItem($waitingId));
+    }
+
+    private function suggest(User $owner, Project $project, string $kind, string $title, int $messageId): ProjectItem
+    {
+        $item = new ProjectItem(Uuid::v4()->toRfc4122(), (int) $project->getId(), $kind, ProjectItem::STATE_PROPOSED, $title, ProjectItem::SOURCE_MESSAGE, (int) $owner->getId());
+        $this->em->persist($item);
+        $this->em->flush();
+        $row = new ProjectItemLog((int) $project->getId(), (int) $item->getId(), ProjectItemLog::ACTION_CREATED, null, (int) $owner->getId(), ProjectBoardStage::PROPOSED);
+        $row->setMessageId($messageId);
+        $this->em->persist($row);
+        $this->em->flush();
+
+        return $item;
+    }
+
     /**
      * @param list<mixed> $steps
      *
@@ -172,7 +231,7 @@ final class ProjectPlanTest extends KernelTestCase
     {
         $rows = $this->createStub(ConfigRepository::class);
         $rows->method('getValue')->willReturnCallback(static fn (int $ownerId, string $group, string $setting): ?string => 'MAX_ITEMS' === $setting ? (string) $maxItems : null);
-        $writer = new ProjectPlanWriter($this->items, new ProjectItemInput(), new ProjectItemChanger($this->items), new ProjectsConfig($rows), $this->em);
+        $writer = new ProjectPlanWriter($this->items, new ProjectItemInput(), new ProjectItemChanger($this->items), new ProjectsConfig($rows), $this->em, static::getContainer()->get(ProjectItemLogRepository::class));
 
         return $writer->write($project, (int) $owner->getId(), self::QUESTION, self::ANSWER, self::RUN, $steps, new \DateTimeZone('Europe/Berlin'));
     }

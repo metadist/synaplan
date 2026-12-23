@@ -7,6 +7,7 @@ namespace App\Service\Project\Board;
 use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
+use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
@@ -25,6 +26,7 @@ use Symfony\Component\Uid\Uuid;
  * step that does not fit its kind is left out and named to the run, the
  * others are written. What stands on the board already, or was turned
  * down, is not written a second time. The board's limit of items holds.
+ * What the board only suggested from the same message makes way for it.
  */
 final readonly class ProjectPlanWriter
 {
@@ -43,6 +45,7 @@ final readonly class ProjectPlanWriter
         private ProjectItemChanger $changer,
         private ProjectsConfig $config,
         private EntityManagerInterface $em,
+        private ProjectItemLogRepository $logs,
     ) {
     }
 
@@ -55,13 +58,16 @@ final readonly class ProjectPlanWriter
     public function write(Project $project, int $userId, int $questionId, int $answerId, ?int $runId, array $steps, \DateTimeZone $zone): array
     {
         $projectId = (int) $project->getId();
-        $room = $this->config->maxItems() - $this->items->countInProject($projectId);
-        $sort = $this->items->countInProject($projectId);
         $titles = [];
         $changes = [];
         $skipped = [];
 
-        $this->em->wrapInTransaction(function () use ($steps, $projectId, $userId, $questionId, $answerId, $runId, $zone, &$room, &$sort, &$titles, &$changes, &$skipped): void {
+        $this->em->wrapInTransaction(function () use ($steps, $projectId, $userId, $questionId, $answerId, $runId, $zone, &$titles, &$changes, &$skipped): void {
+            $this->withdrawSuggestions($projectId, $answerId);
+            $sort = $this->items->countInProject($projectId);
+            $room = $this->config->maxItems() - $sort;
+            // The plan is its tasks and dates: they come first, in their order, on the board, in the line under the answer and when the board runs full.
+            usort($steps, static fn (mixed $a, mixed $b): int => self::after($a) <=> self::after($b));
             foreach ($steps as $step) {
                 $title = \is_array($step) && \is_string($step['title'] ?? null) ? trim($step['title']) : '';
                 $kind = \is_array($step) && \is_string($step['kind'] ?? null) ? $step['kind'] : ProjectItem::KIND_TASK;
@@ -147,6 +153,31 @@ final readonly class ProjectPlanWriter
         }
 
         return $body;
+    }
+
+    /**
+     * While the run asked the person back, the board read their message
+     * and may have suggested something from it. The plan is written from
+     * the same message and its replies, so a suggestion still waiting for
+     * a yes would ask about the same thing in other words: it goes, as if
+     * never made. One the person answered, or changed, stays.
+     */
+    private function withdrawSuggestions(int $projectId, int $answerId): void
+    {
+        foreach ($this->logs->addedUnder($projectId, $answerId, ProjectBoardStage::PROPOSED) as $row) {
+            $item = $this->items->findInProjectById($projectId, $row->getItemId());
+            if (!$item instanceof ProjectItem || ProjectItem::STATE_PROPOSED !== $item->getState() || $this->logs->latestOfItem($row->getItemId())?->getId() !== $row->getId()) {
+                continue;
+            }
+            $this->em->remove($row);
+            $this->em->remove($item);
+        }
+        $this->em->flush();
+    }
+
+    private static function after(mixed $step): int
+    {
+        return \is_array($step) && \in_array($step['kind'] ?? null, [ProjectItem::KIND_DECISION, ProjectItem::KIND_COST], true) ? 1 : 0;
     }
 
     /**

@@ -60,7 +60,7 @@ final readonly class ChatRunProjectPlan
             'Write a plan onto the board of this chat\'s project: the tasks in the order to do them, and the dates that are already fixed. '
             .'Use it when the person asks you to plan something ("make a plan for ..."), and at the start of a project: there is no <project_board> block above yet and the person says what they want to get done. '
             .'Do not use it for a single task or date the person mentions: the board picks those up from the conversation by itself. '
-            .'When they said enough to plan, write the plan at once and ask nothing. Otherwise ask first with ask_user, once: one to three questions, never a fourth, and only what you cannot plan without and the person has not said, usually by when and with which budget. '
+            .'When they said enough to plan, write the plan at once and ask nothing. Otherwise ask first with ask_user, once: as few questions as the plan needs, four at most, and only what you cannot plan without and the person has not said, usually by when and with which budget. '
             .'What the person leaves to you on that card, decide yourself and add it as a decision. '
             .'Write every title in the language of the person. Give a day only where the person named one or it follows from what they said; never invent a time of day.',
             [

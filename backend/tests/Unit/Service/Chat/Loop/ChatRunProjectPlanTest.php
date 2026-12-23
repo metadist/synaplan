@@ -59,7 +59,7 @@ final class ChatRunProjectPlanTest extends TestCase
         self::assertSame(['steps'], array_keys($tool['function']['parameters']['properties']));
         self::assertSame(['kind', 'title', 'day', 'time', 'detail', 'amount'], array_keys($tool['function']['parameters']['properties']['steps']['items']['properties']));
         self::assertSame(ProjectPlanWriter::KINDS, $tool['function']['parameters']['properties']['steps']['items']['properties']['kind']['enum']);
-        self::assertStringContainsString('one to three questions, never a fourth', $tool['function']['description']);
+        self::assertStringContainsString('as few questions as the plan needs, four at most', $tool['function']['description']);
     }
 
     public function testThePlanIsWrittenUnderTheRunsOwnAnswerAndTheRunIsTold(): void
