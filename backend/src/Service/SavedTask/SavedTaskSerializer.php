@@ -85,7 +85,8 @@ final readonly class SavedTaskSerializer
 
     /**
      * Never expose HMAC secrets. The webhook URL is reconstructed by the client
-     * from the public token.
+     * from the public token. Clients read an object or null, so a row that still
+     * holds the empty JSON list `[]` goes out as null.
      *
      * @return array<string, mixed>|null
      */
@@ -101,7 +102,7 @@ final readonly class SavedTaskSerializer
             $config['hmacConfigured'] = $hasSecret;
         }
 
-        return $config;
+        return [] === $config ? null : $config;
     }
 
     /**

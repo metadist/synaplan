@@ -89,6 +89,26 @@ final class SavedTaskDeliveryTest extends TestCase
         self::assertFalse($this->delivery->runnerMailsTheReply($task));
     }
 
+    public function testAManualTaskSetBackToChatHasNoConfigLeft(): void
+    {
+        $task = new SavedTask(9, 5, 'Briefing');
+        $this->delivery->apply($task, SavedTaskDelivery::EMAIL);
+        self::assertSame(['delivery' => 'email'], $task->getTriggerConfig());
+
+        $this->delivery->apply($task, SavedTaskDelivery::CHAT);
+
+        self::assertNull($task->getTriggerConfig());
+    }
+
+    public function testSettingAScheduledTaskBackToChatKeepsItsSchedule(): void
+    {
+        $task = $this->task(config: ['kind' => 'daily', 'at' => '07:00']);
+        $this->delivery->apply($task, SavedTaskDelivery::EMAIL);
+        $this->delivery->apply($task, SavedTaskDelivery::CHAT);
+
+        self::assertSame(['kind' => 'daily', 'at' => '07:00'], $task->getTriggerConfig());
+    }
+
     public function testAuthoredSaveStepsWinOverTheChatDefault(): void
     {
         self::assertSame('folder', $this->delivery->summaryCode($this->task($this->graphWith('chat', 'save_to_folder'))));

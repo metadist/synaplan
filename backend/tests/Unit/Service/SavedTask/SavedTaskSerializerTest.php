@@ -81,6 +81,15 @@ final class SavedTaskSerializerTest extends TestCase
         self::assertArrayNotHasKey('webhookSecret', $this->serializer->task($task));
     }
 
+    public function testAnEmptyTriggerConfigStoredEarlierGoesOutAsNull(): void
+    {
+        $this->prompts->method('find')->willReturn(null);
+        $task = new SavedTask(1, 12, 'Briefing');
+        (new \ReflectionProperty(SavedTask::class, 'triggerConfig'))->setValue($task, []);
+
+        self::assertNull($this->serializer->task($task)['triggerConfig']);
+    }
+
     public function testOutboundStepSecretsNeverLeaveTheServer(): void
     {
         $this->prompts->method('find')->willReturn(null);

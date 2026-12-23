@@ -42,6 +42,18 @@ final class SavedTaskServiceBuilderTest extends TestCase
         $this->service()->update($task, ['triggerType' => SavedTask::TRIGGER_WEBHOOK, 'triggerConfig' => []]);
     }
 
+    public function testAWebhookTaskSetBackToManualHasNoConfigLeft(): void
+    {
+        $task = new SavedTask(9, 5, 'From n8n');
+        $service = $this->service();
+        $service->update($task, ['triggerType' => SavedTask::TRIGGER_WEBHOOK, 'triggerConfig' => []]);
+        self::assertSame(['token'], array_keys($task->getTriggerConfig() ?? []));
+
+        $service->update($task, ['triggerType' => SavedTask::TRIGGER_MANUAL, 'triggerConfig' => null]);
+
+        self::assertNull($task->getTriggerConfig());
+    }
+
     public function testASavedOutboundSecretSurvivesAnEditThatOmitsIt(): void
     {
         $task = $this->manualTaskWithSecret('keep-me');
