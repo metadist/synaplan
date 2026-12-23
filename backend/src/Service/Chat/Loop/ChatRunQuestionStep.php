@@ -35,8 +35,9 @@ final readonly class ChatRunQuestionStep
             $state->pending[0]['questions'] = $questions;
             $this->events->append($state->runId, ChatRunEvents::WAITING, ['reason' => ChatRunState::WAIT_QUESTION, 'questions' => $questions]);
             if (null === $state->incognito) {
-                // The answer may wait for days: the board reads what the person said now.
-                $this->projectBoard?->whileAsking($state->chatId, $state->userId, $state->runId, implode("\n", array_column($questions, 'text')));
+                // The answer may wait for days: the board reads what the person said now,
+                // and what they answered on the cards before this one.
+                $this->projectBoard?->whileAsking($state->chatId, $state->userId, $state->runId, implode("\n", array_column($questions, 'text')), ChatRunQuestions::answeredIn($state->messages));
             }
         }
         $state->waitForQuestion();

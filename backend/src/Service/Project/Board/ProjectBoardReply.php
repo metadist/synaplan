@@ -82,8 +82,23 @@ final class ProjectBoardReply
             return null;
         }
         $data = json_decode(substr($answer, $start, $end - $start + 1), true, 16);
+        $items = \is_array($data) ? ($data['items'] ?? null) : null;
+        // Now and then a model writes the list as a text that holds the whole answer again.
+        if (\is_string($items) && $items !== $answer && str_contains($items, '[')) {
+            return self::entries($items) ?? self::listed($items);
+        }
 
-        return \is_array($data) && \is_array($data['items'] ?? null) ? $data['items'] : null;
+        return \is_array($items) ? $items : null;
+    }
+
+    /**
+     * @return list<mixed>|null
+     */
+    private static function listed(string $items): ?array
+    {
+        $data = json_decode($items, true, 16);
+
+        return \is_array($data) && array_is_list($data) ? $data : null;
     }
 
     /**

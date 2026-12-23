@@ -88,7 +88,7 @@ final readonly class ProjectBoardExtractor
         // The questions on the cards are the assistant's words: the model reads them, the proof does not.
         $own = implode("\n", [...(null === $before ? [$question->getText()] : [$before->getText()]), ...$replies]);
 
-        return $this->read($project, $user, $question, $said, (int) $answer->getId(), $answer->getText(), $own, $replies);
+        return $this->read($project, $user, $question, $said, (int) $answer->getId(), $answer->getText(), $own, [...$replies, ...ChatRunQuestions::namedRepliesIn($answered)]);
     }
 
     /**
@@ -96,11 +96,15 @@ final readonly class ProjectBoardExtractor
      * stored until they reply, which may be days later. What they said is
      * read now, against the question asked, and logged under the row the
      * answer will stand in: its line in the chat names what was written, and
-     * Undo takes it back. Read once per message.
+     * Undo takes it back. Read once per message, and once more for each
+     * card the person has answered when the assistant asks again: what they
+     * replied is theirs to keep whether or not they answer the next card.
+     *
+     * @param string $answered what the person answered on the cards before this one, or ''
      *
      * @return list<array{action: string, stage: int, item: string, kind: string}> what was written or suggested
      */
-    public function whileAsking(int $chatId, int $userId, string $runId, string $asked): array
+    public function whileAsking(int $chatId, int $userId, string $runId, string $asked, string $answered = ''): array
     {
         if (!$this->access->allowsBoardOwner($userId)) {
             return [];
@@ -112,18 +116,20 @@ final readonly class ProjectBoardExtractor
         }
         $question = $exchange['question'];
         $logId = (int) ($exchange['reply'] ?? $question)->getId();
-        if ($this->logs->hasForMessage((int) $project->getId(), $logId)) {
+        $replies = ChatRunQuestions::repliesIn($answered);
+        if ([] === $replies && $this->logs->hasForMessage((int) $project->getId(), $logId)) {
             return [];
         }
+        $said = $question->getText().([] === $replies ? '' : self::ANSWERED.$answered);
 
-        return $this->read($project, $exchange['user'], $question, $question->getText(), $logId, self::ASKED_BACK.$asked, $question->getText());
+        return $this->read($project, $exchange['user'], $question, $said, $logId, self::ASKED_BACK.$asked, implode("\n", [$question->getText(), ...$replies]), [...$replies, ...ChatRunQuestions::namedRepliesIn($answered)]);
     }
 
     /**
      * @param string       $said    what the model reads: the person's message, and the questions asked back with their replies
      * @param int          $logId   the message the changes are logged under
      * @param string       $own     the person's own words of it, which a statement is checked against
-     * @param list<string> $replies what the person replied when asked back
+     * @param list<string> $replies what the person replied when asked back, each also with the id of its question in front
      *
      * @return list<array{action: string, stage: int, item: string, kind: string}>
      */

@@ -112,6 +112,29 @@ final class ChatRunAskTest extends ChatLoopCase
         self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
     }
 
+    public function testARunThatAsksASecondTimeTellsTheBoardWhatWasAnswered(): void
+    {
+        $this->projectBoard = $this->createMock(ProjectBoardDispatcher::class);
+        $told = [];
+        $this->projectBoard->expects(self::exactly(2))->method('whileAsking')->willReturnCallback(static function (int $chatId, int $userId, string $runId, string $asked, string $answered = '') use (&$told): void {
+            $told[] = [$asked, $answered];
+        });
+        $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls(ChatRunQuestions::NAME, self::TWO),
+            ScriptedChatRunModel::calls(ChatRunQuestions::NAME, self::TWO),
+            ScriptedChatRunModel::says('Here are three hobs.'),
+        ));
+        $state = $this->open('Find me a hob.');
+        $this->drain();
+        $this->asking()->answer($state->runId, self::USER_ID, [['id' => 'budget', 'option' => 1], ['id' => 'width', 'text' => '78 cm']]);
+        $this->forward();
+        $this->drain();
+
+        self::assertCount(2, $told);
+        self::assertSame('', $told[0][1]);
+        self::assertStringContainsString('(How wide is the cut-out?): 78 cm', $told[1][1], 'the second card may wait for days: what was answered is read now');
+    }
+
     public function testAnIncognitoRunThatAsksTellsTheBoardNothing(): void
     {
         $this->projectBoard = $this->createMock(ProjectBoardDispatcher::class);
@@ -147,6 +170,8 @@ final class ChatRunAskTest extends ChatLoopCase
         self::assertSame(['9', 'yes'], ChatRunQuestions::repliesIn($answered), 'what stands after the last mark of a line; never a word of the question');
         self::assertSame([], ChatRunQuestions::repliesIn(''));
         self::assertSame([], ChatRunQuestions::repliesIn('At 3 pm.'));
+        self::assertSame(['time: 9', 'place: yes'], ChatRunQuestions::namedRepliesIn($answered), 'the way a reader of the lines may name a reply');
+        self::assertSame([], ChatRunQuestions::namedRepliesIn('At 3 pm.'));
     }
 
     public function testTheAnswersResumeTheRunAndTheModelReadsThem(): void

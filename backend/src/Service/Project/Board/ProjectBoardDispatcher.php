@@ -50,9 +50,10 @@ final readonly class ProjectBoardDispatcher
     }
 
     /**
-     * @param string $asked what the assistant asked the person, as one text
+     * @param string $asked    what the assistant asked the person, as one text
+     * @param string $answered what the person answered on the cards before this one, or ''
      */
-    public function whileAsking(int $chatId, int $userId, string $runId, string $asked): void
+    public function whileAsking(int $chatId, int $userId, string $runId, string $asked, string $answered = ''): void
     {
         // Whether the chat is in a project is the worker's to read: the run knows only its ids.
         if ($chatId < 1 || !$this->access->allowsBoardOwner($userId)) {
@@ -60,7 +61,7 @@ final readonly class ProjectBoardDispatcher
         }
 
         try {
-            $this->bus->dispatch(new ExtractProjectItemsWhileAskingCommand($chatId, $userId, $runId, $asked));
+            $this->bus->dispatch(new ExtractProjectItemsWhileAskingCommand($chatId, $userId, $runId, $asked, mb_substr($answered, 0, self::ANSWERED_CHARS)));
         } catch (\Throwable $e) {
             $this->logger->warning('ProjectBoardDispatcher: dispatch failed', ['chat_id' => $chatId, 'error' => $e->getMessage()]);
         }

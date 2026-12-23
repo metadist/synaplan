@@ -51,6 +51,15 @@ final class ProjectBoardDispatcherTest extends TestCase
         self::assertEquals([new ExtractProjectItemsWhileAskingCommand(11, 3, 'run-1', 'What time on Friday?')], $this->queued);
     }
 
+    public function testARunThatAsksAgainQueuesWhatWasAnsweredBefore(): void
+    {
+        $this->dispatcher('1')->whileAsking(11, 3, 'run-1', 'Keep it?', '- time (What time?): 10:00');
+        $this->dispatcher('1')->whileAsking(11, 3, 'run-1', 'Keep it?', str_repeat('a', 5000));
+
+        self::assertEquals(new ExtractProjectItemsWhileAskingCommand(11, 3, 'run-1', 'Keep it?', '- time (What time?): 10:00'), $this->queued[0]);
+        self::assertSame(2000, mb_strlen($this->queued[1]->answered));
+    }
+
     public function testARunThatAsksBackQueuesNothingWithTheBoardOffForAnotherLevelOrWithoutAChat(): void
     {
         $this->dispatcher('0')->whileAsking(11, 3, 'run-1', 'What time on Friday?');

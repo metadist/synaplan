@@ -41,7 +41,7 @@ final readonly class ExtractProjectItemsCommandHandler
     #[AsMessageHandler]
     public function whileAsking(ExtractProjectItemsWhileAskingCommand $command): void
     {
-        $this->locked($command->chatId, fn (): array => $this->extractor->whileAsking($command->chatId, $command->userId, $command->runId, $command->asked));
+        $this->locked($command->chatId, fn (): array => $this->extractor->whileAsking($command->chatId, $command->userId, $command->runId, $command->asked, $command->answered));
     }
 
     /**

@@ -760,12 +760,49 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         ])->afterAnswer((int) $chat->getId(), (int) $owner->getId(), "- notary_time (What time for the notary?): 9\n- bank_time (What time for the bank?): 15");
 
         self::assertSame(['updated', 'updated'], array_column($changes, 'action'), 'a reply of one word is the person\'s word, no question back');
+        $named = $this->extractor([
+            self::entry(['op' => 'update', 'ref' => 2, 'title' => null, 'due' => '2026-12-25T11:00', 'quote' => 'notary_time: 11']),
+            self::entry(['op' => 'update', 'ref' => 1, 'title' => null, 'due' => '2026-12-25T16:00', 'quote' => 'What time for the bank? 16']),
+        ])->afterAnswer((int) $chat->getId(), (int) $owner->getId(), "- notary_time (What time for the notary?): 11\n- bank_time (What time for the bank?): 16");
+        self::assertSame(['updated', 'suggested'], array_column($named, 'action'), 'a reply named by the id of its question is that reply; one glued to the assistant\'s question is not');
+        $this->em->clear();
+        self::assertSame('2026-12-25 10:00', $this->byTitle($project, $owner)['Call the notary']->getEndAt()?->format('Y-m-d H:i'));
+        $this->extractor([
+            self::entry(['op' => 'update', 'ref' => 2, 'title' => null, 'due' => '2026-12-25T09:00', 'quote' => '9']),
+            self::entry(['op' => 'update', 'ref' => 1, 'title' => null, 'due' => '2026-12-25T15:00', 'quote' => '15']),
+        ])->afterAnswer((int) $chat->getId(), (int) $owner->getId(), "- notary_time (What time for the notary?): 9\n- bank_time (What time for the bank?): 15");
         $this->em->clear();
         $all = $this->byTitle($project, $owner);
         self::assertCount(2, $all);
         self::assertSame('2026-12-25 08:00', $all['Call the notary']->getEndAt()?->format('Y-m-d H:i'), '9:00 in Berlin');
         self::assertSame('2026-12-25 14:00', $all['Call the bank']->getEndAt()?->format('Y-m-d H:i'), '15:00 in Berlin');
         self::assertNull($all['Call the notary']->getProposedChange());
+    }
+
+    public function testWhatWasAnsweredIsWrittenWhenTheAssistantAsksASecondTime(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->say($chat, 'IN', 'Remind me: call the notary on Friday.');
+        $reply = $this->say($chat, 'OUT', '', run: 'run-1');
+        $this->extractor([self::entry(['title' => 'Call the notary', 'due' => '2026-12-25', 'quote' => 'call the notary on Friday'])])
+            ->whileAsking((int) $chat->getId(), (int) $owner->getId(), 'run-1', 'What time on Friday?');
+
+        $changes = $this->extractor([
+            self::entry(['op' => 'update', 'ref' => 1, 'title' => null, 'due' => '2026-12-25T10:00', 'quote' => '10:00']),
+        ])->whileAsking((int) $chat->getId(), (int) $owner->getId(), 'run-1', 'Friday is a holiday. Keep it?', '- time (What time on Friday?): 10:00');
+
+        self::assertSame(['updated'], array_column($changes, 'action'), 'the second card may wait for days: the time they chose does not');
+        $this->em->clear();
+        $all = $this->byTitle($project, $owner);
+        self::assertCount(1, $all);
+        self::assertSame('2026-12-25 09:00', $all['Call the notary']->getEndAt()?->format('Y-m-d H:i'), '10:00 in Berlin');
+        self::assertNull($all['Call the notary']->getProposedChange());
+        self::assertSame([$reply->getId(), $reply->getId()], array_map(static fn (ProjectItemLog $log): ?int => $log->getMessageId(), $this->logs($project)), 'one Undo takes both back');
+        $prompt = $this->prompts[array_key_last($this->prompts)];
+        self::assertStringContainsString("The assistant asked back and the person answered:\n- time (What time on Friday?): 10:00\n</message>", $prompt);
+        self::assertStringContainsString("waits for their reply.)\nFriday is a holiday. Keep it?\n</answer>", $prompt);
+
+        self::assertSame([], $this->extractor([], asked: false)->whileAsking((int) $chat->getId(), (int) $owner->getId(), 'run-1', 'Friday is a holiday. Keep it?'), 'a second card with nothing answered reads nothing again');
     }
 
     public function testTheQuestionOnACardIsTheAssistantsTextAndProvesNothing(): void

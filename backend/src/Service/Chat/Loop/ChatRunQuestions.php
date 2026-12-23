@@ -282,6 +282,26 @@ final class ChatRunQuestions
     }
 
     /**
+     * Each reply with the id of its question in front, the way a reader of
+     * the lines may name it: "notary_time: 10:00".
+     *
+     * @return list<string>
+     */
+    public static function namedRepliesIn(string $answered): array
+    {
+        $named = [];
+        foreach (explode("\n", $answered) as $line) {
+            $at = strrpos($line, self::REPLY_MARK);
+            $reply = false === $at ? '' : trim(substr($line, $at + \strlen(self::REPLY_MARK)));
+            if ('' !== $reply && 1 === preg_match('/^- (\S+) \(/', $line, $match)) {
+                $named[] = $match[1].': '.$reply;
+            }
+        }
+
+        return $named;
+    }
+
+    /**
      * The replies alone, without the questions: the words that are the
      * person's own in the lines of {@see answeredIn()}. A question is the
      * assistant's text, so a reader that checks what the person said must

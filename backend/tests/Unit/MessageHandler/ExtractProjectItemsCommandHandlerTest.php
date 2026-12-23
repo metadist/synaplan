@@ -45,7 +45,7 @@ final class ExtractProjectItemsCommandHandlerTest extends TestCase
     {
         $locks = new LockFactory(new InMemoryStore());
         $extractor = $this->createMock(ProjectBoardExtractor::class);
-        $extractor->expects(self::once())->method('whileAsking')->with(7, 3, 'run-1', 'What time?')->willReturnCallback(static function () use ($locks): array {
+        $extractor->expects(self::once())->method('whileAsking')->with(7, 3, 'run-1', 'What time?', '- day (Which day?): Friday')->willReturnCallback(static function () use ($locks): array {
             self::assertFalse($locks->createLock('project-board-chat-7')->acquire(), 'the reading after the answer waits for this one');
 
             return [];
@@ -53,7 +53,7 @@ final class ExtractProjectItemsCommandHandlerTest extends TestCase
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::never())->method('error');
 
-        (new ExtractProjectItemsCommandHandler($extractor, $locks, $logger))->whileAsking(new ExtractProjectItemsWhileAskingCommand(7, 3, 'run-1', 'What time?'));
+        (new ExtractProjectItemsCommandHandler($extractor, $locks, $logger))->whileAsking(new ExtractProjectItemsWhileAskingCommand(7, 3, 'run-1', 'What time?', '- day (Which day?): Friday'));
 
         self::assertTrue($locks->createLock('project-board-chat-7')->acquire());
     }
