@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Multitask\Execution\Runner;
 
+use App\Entity\CustomTool;
 use App\Entity\McpServerConfig;
 use App\Entity\Message;
 use App\Repository\CustomToolRepository;
@@ -22,6 +23,7 @@ use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
 use App\Tests\Support\ToolGateDoubles;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -144,6 +146,45 @@ final class ToolCallRunnerTest extends TestCase
 
         self::assertSame('Dieses Konto kann keine gespeicherten Aufgaben ausführen', $refusal(['language' => 'de']));
         self::assertSame('This account cannot run Saved Tasks', $refusal([]));
+    }
+
+    #[DataProvider('toolTitles')]
+    public function testAnErrorAnswerFailsTheStepInTheAccountLanguageOfItsOwner(string $title, string $shown): void
+    {
+        $registry = $this->createStub(ToolRegistry::class);
+        $registry->method('get')->willReturn(new ToolDescriptor('custom:ticket', $title, '', [], SideEffect::Read, ToolSource::Custom, 4, meta: ['toolId' => 9]));
+        $tools = $this->createStub(CustomToolRepository::class);
+        $tools->method('find')->willReturn(new CustomTool(4, 'ticket', $title));
+        $http = $this->createStub(HttpToolExecutor::class);
+        $http->method('execute')->willReturn(['status' => 404, 'summary' => 'Request finished', 'fields' => [], 'truncated' => false, 'body' => '']);
+        $runner = new ToolCallRunner(
+            $registry,
+            new StepInputResolver(),
+            $http,
+            $tools,
+            $this->createStub(McpClient::class),
+            $this->createStub(McpServerConfigRepository::class),
+            $this->accountsSpeaking('de', 4),
+            new NullLogger(),
+            $this->openToolGate(),
+        );
+        $result = $runner->run(
+            new TaskNode('t1', Capability::ToolCall, [], [], ['tool' => 'custom:ticket']),
+            new NodeContext((new Message())->setUserId(4), [], 4, ['language' => 'en']),
+        );
+
+        self::assertTrue($result->isExplainedFailure());
+        self::assertSame(sprintf('Das andere System hat die Anfrage von „%s“ nicht angenommen.', $shown), $result->error);
+        self::assertNull($result->text);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function toolTitles(): iterable
+    {
+        yield 'title' => ['Create a ticket', 'Create a ticket'];
+        yield 'no title' => ['', 'custom:ticket'];
     }
 
     public function testAnMcpStepKeepsTextLongerThanTheModelClamp(): void

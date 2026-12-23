@@ -4,6 +4,7 @@ approval:
     executed_with_result: 'C''est fait : %preview%. Résultat : %result%'
     failed: 'Impossible d''exécuter %preview% : %reason%. Rien n''a été envoyé.'
     failed_generic: 'Impossible d''exécuter %preview%. Rien n''a été envoyé.'
+    not_accepted: 'L''autre système n''a pas accepté la demande : %preview%.'
     rejected: 'Compris, je ne l''ai pas exécuté. Rien n''a été envoyé.'
     unsupported: 'Impossible d''exécuter %preview% après votre approbation pour le moment. Rien n''a été envoyé.'
   task_run:
@@ -20,6 +21,7 @@ approval:
     approval_mismatch: 'Cette approbation ne correspond plus à l''étape.'
     failed_after_approval: 'Une étape a échoué après l''approbation'
     no_account: 'Ce compte ne peut pas exécuter de tâches enregistrées'
+    request_not_accepted: 'L''autre système n''a pas accepté la demande de « %tool% ».'
     step_tool_blocked: 'L''outil « %tool% » est bloqué dans les autorisations de cette connexion.'
     notion_create_blocked: 'La création de pages Notion est bloquée dans vos autorisations Notion. Rien n''a été enregistré dans Notion.'
     notion_client_off: 'Les outils connectés sont désactivés pour ce compte. Rien n''a été enregistré dans Notion'

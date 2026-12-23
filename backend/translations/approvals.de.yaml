@@ -4,6 +4,7 @@ approval:
     executed_with_result: 'Erledigt: %preview%. Ergebnis: %result%'
     failed: '%preview% konnte nicht ausgeführt werden: %reason%. Es wurde nichts gesendet.'
     failed_generic: '%preview% konnte nicht ausgeführt werden. Es wurde nichts gesendet.'
+    not_accepted: 'Das andere System hat die Anfrage nicht angenommen: %preview%.'
     rejected: 'OK — ich habe es nicht ausgeführt. Es wurde nichts gesendet.'
     unsupported: '%preview% konnte nach Ihrer Freigabe noch nicht ausgeführt werden. Es wurde nichts gesendet.'
   task_run:
@@ -20,6 +21,7 @@ approval:
     approval_mismatch: 'Diese Freigabe passt nicht mehr zu dem Schritt.'
     failed_after_approval: 'Ein Schritt ist nach der Freigabe fehlgeschlagen'
     no_account: 'Dieses Konto kann keine gespeicherten Aufgaben ausführen'
+    request_not_accepted: 'Das andere System hat die Anfrage von „%tool%“ nicht angenommen.'
     step_tool_blocked: 'Das Tool „%tool%“ ist in den Berechtigungen dieser Verbindung blockiert.'
     notion_create_blocked: 'Das Anlegen von Notion-Seiten ist in deinen Notion-Berechtigungen blockiert. In Notion wurde nichts gespeichert.'
     notion_client_off: 'Verbundene Werkzeuge sind für dieses Konto ausgeschaltet. In Notion wurde nichts gespeichert'
