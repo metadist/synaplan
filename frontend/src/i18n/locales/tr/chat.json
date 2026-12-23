@@ -1748,7 +1748,7 @@
       "label": "Proje menüsü: {name}"
     },
     "notes": {
-      "intro": "Burada yazanlar bu projedeki her yanıta eşlik eder. Yapay zekâ sohbette söylediklerinizi ekler; istediğinizi ekleyebilir, düzeltebilir veya kaldırabilirsiniz.",
+      "intro": "Burada yazanlar bu projedeki her yanıta eşlik eder. Çok not varsa yalnızca en yenileri kullanılır. Yapay zekâ sohbette söylediklerinizi ekler; istediğinizi ekleyebilir, düzeltebilir veya kaldırabilirsiniz.",
       "placeholder": "Not ekle …",
       "label": "Not ekle",
       "empty": "Henüz not yok",
@@ -1760,6 +1760,7 @@
       "edit": "“{title}” notunu düzelt",
       "text": "Not",
       "detail": "Ayrıntılar",
+      "characters": "En fazla {max} karakter; burada {count} var.",
       "group": {
         "proposed": "Onay bekliyor",
         "kept": "Notlar"

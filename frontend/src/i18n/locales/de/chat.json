@@ -1805,7 +1805,7 @@
       "label": "Projektmenü: {name}"
     },
     "notes": {
-      "intro": "Was hier steht, geht bei jeder Antwort in diesem Projekt mit. Die KI ergänzt, was du im Chat sagst; du kannst alles hinzufügen, korrigieren oder entfernen.",
+      "intro": "Was hier steht, geht bei jeder Antwort in diesem Projekt mit. Werden es viele, gehen nur die neuesten mit. Die KI ergänzt, was du im Chat sagst; du kannst alles hinzufügen, korrigieren oder entfernen.",
       "placeholder": "Notiz hinzufügen …",
       "label": "Notiz hinzufügen",
       "empty": "Noch nichts notiert",
@@ -1817,6 +1817,7 @@
       "edit": "„{title}“ korrigieren",
       "text": "Notiz",
       "detail": "Details",
+      "characters": "Höchstens {max} Zeichen, das hier sind {count}.",
       "group": {
         "proposed": "Zu bestätigen",
         "kept": "Notizen"

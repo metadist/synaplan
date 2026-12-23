@@ -18,23 +18,43 @@
           v-model="draft.title"
           type="text"
           autocomplete="off"
-          :maxlength="NOTE_TITLE_MAX"
           :class="FIELD"
           :readonly="busy"
+          :aria-invalid="tooLong.title !== ''"
+          :aria-describedby="tooLong.title ? `${hintId}-title` : undefined"
           data-testid="input-project-note-title"
         />
       </label>
+      <p
+        v-if="tooLong.title"
+        :id="`${hintId}-title`"
+        class="text-sm text-[var(--status-error-text)]"
+        role="alert"
+        data-testid="text-project-note-title-problem"
+      >
+        {{ tooLong.title }}
+      </p>
       <label class="block space-y-1">
         <span class="text-xs font-medium txt-secondary">{{ $t('projects.notes.detail') }}</span>
         <textarea
           v-model="draft.detail"
           rows="2"
-          :maxlength="NOTE_DETAIL_MAX"
           :class="FIELD"
           :readonly="busy"
+          :aria-invalid="tooLong.detail !== ''"
+          :aria-describedby="tooLong.detail ? `${hintId}-detail` : undefined"
           data-testid="input-project-note-detail"
         ></textarea>
       </label>
+      <p
+        v-if="tooLong.detail"
+        :id="`${hintId}-detail`"
+        class="text-sm text-[var(--status-error-text)]"
+        role="alert"
+        data-testid="text-project-note-detail-problem"
+      >
+        {{ tooLong.detail }}
+      </p>
       <div class="flex justify-end gap-2">
         <button
           type="button"
@@ -48,7 +68,7 @@
         <button
           type="submit"
           class="btn-primary px-4 py-2.5 text-sm font-medium disabled:opacity-50"
-          :disabled="busy || draft.title.trim() === ''"
+          :disabled="busy || !valid"
           data-testid="btn-project-note-save"
         >
           {{ $t('common.save') }}
@@ -147,7 +167,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PencilIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { useBoardNow } from '@/composables/useBoardNow'
@@ -188,6 +208,22 @@ const { t, locale } = useI18n()
 const now = useBoardNow()
 const row = ref<HTMLElement | null>(null)
 const draft = ref<{ title: string; detail: string } | null>(null)
+const hintId = useId()
+
+/** Says how long a text is that does not fit. It is not cut: a pasted text would lose its end unseen. */
+function tooLongText(text: string, max: number): string {
+  // Counted as the server counts, by character: an emoji is one.
+  const count = [...text.trim()].length
+  return count > max ? t('projects.notes.characters', { max, count }) : ''
+}
+
+const tooLong = computed(() => ({
+  title: tooLongText(draft.value?.title ?? '', NOTE_TITLE_MAX),
+  detail: tooLongText(draft.value?.detail ?? '', NOTE_DETAIL_MAX),
+}))
+const valid = computed(
+  () => draft.value?.title.trim() !== '' && !tooLong.value.title && !tooLong.value.detail
+)
 
 const proposed = computed(() => props.item.state === 'proposed')
 const chatTitle = computed(() => props.item.sourceChat?.title || t('chat.newChat'))
@@ -236,10 +272,9 @@ function close(): void {
 }
 
 async function submit(): Promise<void> {
-  if (!draft.value || props.busy) return
+  if (!draft.value || props.busy || !valid.value) return
   const title = draft.value.title.trim()
   const detail = draft.value.detail.trim()
-  if (title === '') return
   const same = title === props.item.title && detail === (props.item.detail ?? '')
   // What was not stored stays in the form.
   if (!same && !(await props.save({ title, detail: detail === '' ? null : detail }))) return

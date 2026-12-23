@@ -1807,7 +1807,7 @@
       "label": "Project menu: {name}"
     },
     "notes": {
-      "intro": "What stands here goes along with every answer in this project. The AI adds what you say in the chat; you can add, correct or remove anything.",
+      "intro": "What stands here goes along with every answer in this project. When there are many, only the newest go along. The AI adds what you say in the chat; you can add, correct or remove anything.",
       "placeholder": "Add a note …",
       "label": "Add a note",
       "empty": "Nothing noted yet",
@@ -1819,6 +1819,7 @@
       "edit": "Correct “{title}”",
       "text": "Note",
       "detail": "Details",
+      "characters": "At most {max} characters, this is {count}.",
       "group": {
         "proposed": "To confirm",
         "kept": "Notes"

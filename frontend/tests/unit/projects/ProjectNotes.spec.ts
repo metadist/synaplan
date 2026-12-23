@@ -127,6 +127,32 @@ describe('the notes of a project', () => {
     expect(focused()).toBe('input-project-note')
   })
 
+  it('does not cut a correction that is too long, and says how long it is', async () => {
+    const board = boardOf([note()])
+    const w = mountNotes(board)
+    await w.get(id('btn-project-note-edit')).trigger('click')
+    const detail = w.get(id('input-project-note-detail'))
+
+    await detail.setValue('😀'.repeat(1000))
+    expect(w.find(id('text-project-note-detail-problem')).exists()).toBe(false)
+
+    await detail.setValue('x'.repeat(1001))
+    expect((detail.element as HTMLTextAreaElement).value).toHaveLength(1001)
+    expect(w.get(id('text-project-note-detail-problem')).text()).toBe(
+      'At most 1000 characters, this is 1001.'
+    )
+    expect(w.get(id('btn-project-note-save')).attributes('disabled')).toBeDefined()
+    await w.get(id('form-project-note-edit')).trigger('submit')
+    expect(board.edit).not.toHaveBeenCalled()
+
+    await detail.setValue('Kitchen only')
+    await w.get(id('input-project-note-title')).setValue('x'.repeat(201))
+    expect(w.get(id('text-project-note-title-problem')).text()).toContain('201')
+    await w.get(id('input-project-note-title')).setValue('The budget')
+    await w.get(id('form-project-note-edit')).trigger('submit')
+    expect(board.edit).toHaveBeenCalledOnce()
+  })
+
   it('keeps what was typed when it could not be added, and says why', async () => {
     addNote.mockRejectedValueOnce(new ApiError(422, 'full', 'project_full'))
     const w = mountNotes(boardOf([]))

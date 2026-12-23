@@ -5444,8 +5444,17 @@ The flag migration that turns projects and mails as files on is #3778.
     without a false claim, one of them in a project without notes; the
     board switched off (the old page). Phone 375 px light and dark,
     desktop light and dark, English and German.
-  - **Not walked.** Firefox, WebKit, Spanish, French and Turkish. A
-    project with more than 100 notes is covered by tests only.
+  - **Second walk.** WebKit and Firefox, desktop and 390 px: add,
+    correct, Escape, remove, Undo, reload, instructions, and on the
+    desktop a new chat that names the corrected budget. Spanish, French
+    and Turkish at 375 px. A proposed note declined; a failed add, save
+    and remove (the text stays, a second try works). A project with 121
+    notes: a new chat knew the newest and said that older ones are not
+    shown to it. The board off: a new chat did not know a note.
+  - **Found in the second walk.** Details over 1,000 characters were cut
+    without a word when pasted; the field now keeps them, says how long
+    they are and holds Save back. The intro said that every note goes
+    along; it now says that only the newest do when there are many.
   - **Known edges.** What was said stays in the history of its own
     chat, so that chat may still name a removed fact. A note cannot be
     removed from the chat; the answer points to AI → Memory.

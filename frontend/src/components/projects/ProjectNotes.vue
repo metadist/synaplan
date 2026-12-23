@@ -2,11 +2,7 @@
   <div ref="root" class="space-y-4" data-testid="section-project-notes">
     <p class="text-sm txt-secondary">{{ $t('projects.notes.intro') }}</p>
 
-    <form
-      v-if="!board.failed.value"
-      data-testid="form-project-note"
-      @submit.prevent="submit"
-    >
+    <form v-if="!board.failed.value" data-testid="form-project-note" @submit.prevent="submit">
       <div class="flex gap-2">
         <input
           ref="field"
@@ -136,9 +132,7 @@ const groups = computed(() => [
 
 const status = computed(() => {
   if (line.value.adding) return t('projects.items.quick.adding')
-  return line.value.added === ''
-    ? ''
-    : t('projects.items.quick.added', { items: line.value.added })
+  return line.value.added === '' ? '' : t('projects.items.quick.added', { items: line.value.added })
 })
 
 async function submit(): Promise<void> {

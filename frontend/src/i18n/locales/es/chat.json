@@ -1748,7 +1748,7 @@
       "label": "Menú del proyecto: {name}"
     },
     "notes": {
-      "intro": "Lo que está aquí acompaña cada respuesta de este proyecto. La IA añade lo que dices en el chat; puedes añadir, corregir o quitar lo que quieras.",
+      "intro": "Lo que está aquí acompaña cada respuesta de este proyecto. Si hay muchas notas, solo van las más recientes. La IA añade lo que dices en el chat; puedes añadir, corregir o quitar lo que quieras.",
       "placeholder": "Añadir una nota …",
       "label": "Añadir una nota",
       "empty": "Aún no hay notas",
@@ -1760,6 +1760,7 @@
       "edit": "Corregir «{title}»",
       "text": "Nota",
       "detail": "Detalles",
+      "characters": "Como máximo {max} caracteres; aquí hay {count}.",
       "group": {
         "proposed": "Por confirmar",
         "kept": "Notas"

@@ -8,9 +8,9 @@
   >
     <!-- One chat pane per project: another project starts its own chat. -->
     <ProjectChatPane
-      ref="chatPane"
       v-show="chatShown"
       :key="project.id"
+      ref="chatPane"
       :project-id="project.id"
       :class="wide ? (tabsShown ? 'flex-none' : 'flex-1') : 'order-2 flex-1'"
       :style="wide && tabsShown ? { width: `${chatPercent}%` } : {}"
