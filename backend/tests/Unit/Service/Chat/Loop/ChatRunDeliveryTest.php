@@ -14,6 +14,7 @@ use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunMemory;
 use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Chat\Loop\ChatRunState;
+use App\Service\Chat\Loop\ChatRunTitle;
 use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Project\Brief\ProjectBriefDispatcher;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
@@ -32,6 +33,8 @@ final class ChatRunDeliveryTest extends TestCase
     private array $persisted = [];
 
     private int $briefQueued = 0;
+
+    private int $titled = 0;
 
     /** @var list<string> the text each memory step was handed */
     private array $memorySteps = [];
@@ -113,6 +116,7 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertFalse($delivery->deliver($this->finished()));
         self::assertCount(1, $this->persisted);
         self::assertSame(1, $this->briefQueued, 'the posted answer queues the project brief once');
+        self::assertSame(1, $this->titled, 'the posted answer names the chat once');
         self::assertSame(['The answer.'], $this->memorySteps, 'and the memory step once, with what was posted');
     }
 
@@ -187,6 +191,11 @@ final class ChatRunDeliveryTest extends TestCase
             $this->memorySteps[] = $answer;
         });
 
-        return new ChatRunDelivery(new MemoryRunKeys($clock), $chats, $messages, $this->createStub(MessageMetaRepository::class), $em, $clock, $brief, $memory, $board ?? $this->createStub(ProjectBoardDispatcher::class));
+        $title = $this->createStub(ChatRunTitle::class);
+        $title->method('afterAnswer')->willReturnCallback(function (): void {
+            ++$this->titled;
+        });
+
+        return new ChatRunDelivery(new MemoryRunKeys($clock), $chats, $messages, $this->createStub(MessageMetaRepository::class), $em, $clock, $brief, $memory, $board ?? $this->createStub(ProjectBoardDispatcher::class), $title);
     }
 }

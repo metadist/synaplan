@@ -25,6 +25,9 @@ const history = vi.hoisted(() => ({
 vi.mock('@/stores/history', () => ({ useHistoryStore: () => history }))
 vi.mock('@/stores/chats', () => ({ useChatsStore: () => ({ activeChatId: 7 }) }))
 
+const titleRead = vi.hoisted(() => vi.fn(async () => undefined))
+vi.mock('@/services/chat/titleAfterRun', () => ({ readTitleAfterRun: titleRead }))
+
 const taximeter = vi.hoisted(() => ({
   active: false,
   seedFromHistory: vi.fn(),
@@ -180,6 +183,8 @@ describe('chat runs store', () => {
     expect(runs.cards[RUN].trailComplete).toBe(true)
     expect(runs.working.has(7)).toBe(false)
     expect(history.loadMessages).toHaveBeenCalledWith(7, 0, 50, true)
+    await vi.dynamicImportSettled()
+    expect(titleRead).toHaveBeenCalledWith(7)
 
     await vi.advanceTimersByTimeAsync(10_000)
     expect(api.fetchChatRunEvents).toHaveBeenCalledTimes(2)

@@ -23,7 +23,8 @@ use Psr\Clock\ClockInterface;
  * not said as it came; a run that ended without one gets the one true
  * sentence for why it ended, except a run its person stopped: that one keeps
  * what it said and adds nothing.
- * Once posted, the run queues the project brief and the memory step.
+ * Once posted, the run queues the project brief and the memory step and
+ * names a chat that has no title yet.
  */
 final readonly class ChatRunDelivery
 {
@@ -41,6 +42,7 @@ final readonly class ChatRunDelivery
         private ProjectBriefDispatcher $projectBrief,
         private ChatRunMemory $memory,
         private ProjectBoardDispatcher $projectBoard,
+        private ChatRunTitle $title,
     ) {
         $this->once = new RunDelivery($keys, RunKeyspace::runs());
     }
@@ -62,6 +64,7 @@ final readonly class ChatRunDelivery
             $this->projectBrief->afterAnswer($chat);
             $this->projectBoard->afterAnswer($chat, ChatRunQuestions::answeredIn($state->messages));
             $this->memory->afterAnswer($state, self::text($state));
+            $this->title->afterAnswer($state, $chat);
         });
     }
 

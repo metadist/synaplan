@@ -52,6 +52,7 @@ import { useFirstRunSetup } from '@/composables/useFirstRunSetup'
 import { useNotification } from '@/composables/useNotification'
 import { usePinnedAssistantThread } from '@/composables/usePinnedAssistantThread'
 import { useProjectChatBoot } from '@/composables/useProjectChatBoot'
+import { titlesReadAfterRun } from '@/services/chat/titleAfterRun'
 import { useChatsStore } from '@/stores/chats'
 import { useHistoryStore } from '@/stores/history'
 import { useProjectChatsStore } from '@/stores/projectChats'
@@ -126,6 +127,11 @@ function readChats(): void {
 const answering = computed(() => history.messages.some((message) => message.isStreaming === true))
 watch(answering, (now, before) => {
   if (before && !now) readChats()
+})
+
+/** A run that asked on a card first names the chat when it posts its answer. */
+watch(titlesReadAfterRun, () => {
+  void projectChats.refresh(props.projectId).catch(() => undefined)
 })
 
 onMounted(async () => {
