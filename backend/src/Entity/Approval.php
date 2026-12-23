@@ -20,7 +20,7 @@ class Approval
     public const STATUS_EXECUTED = 'executed';
     public const STATUS_FAILED = 'failed';
 
-    private const RESULT_REF_LENGTH = 191;
+    public const RESULT_REF_LENGTH = 191;
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -198,5 +198,11 @@ class Approval
     public function isPending(): bool
     {
         return self::STATUS_PENDING === $this->status;
+    }
+
+    /** Nobody answered yet, or the approved call has not run yet. */
+    public function isOpen(): bool
+    {
+        return in_array($this->status, [self::STATUS_PENDING, self::STATUS_APPROVED], true);
     }
 }

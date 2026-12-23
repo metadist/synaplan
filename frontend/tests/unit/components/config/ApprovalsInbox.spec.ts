@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import ApprovalsInbox from '@/components/config/ApprovalsInbox.vue'
 import { useApprovalsStore } from '@/stores/approvals'
+import { ApiError } from '@/services/api/httpClient'
 
 const { mockList, mockGetOne, mockApprove, mockReject, mockGetNotify, mockSetNotify } = vi.hoisted(
   () => ({
@@ -706,5 +707,70 @@ describe('ApprovalsInbox', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="approval-row-4"]').text()).toContain('Still waiting')
     expect(wrapper.find('[data-testid="approvals-empty"]').exists()).toBe(false)
+  })
+
+  describe('requests of one task run', () => {
+    const request = (id: number) => ({
+      id,
+      tool: 'custom:note',
+      preview: `Request ${id}`,
+      status: 'pending',
+      expiresAt: 1,
+      created: 1,
+      requestedBy: { kind: 'task_run' as const, runId: 3, taskId: 2 },
+      sideEffect: 'write' as const,
+      canAlwaysAllow: false,
+    })
+
+    async function openInbox() {
+      mockList.mockResolvedValue({ pendingCount: 2, approvals: [request(1), request(2)] })
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: '/approvals', component: { template: '<div />' } }],
+      })
+      await router.push('/approvals')
+      const wrapper = mount(ApprovalsInbox, {
+        global: { plugins: [router], stubs: { Icon: true } },
+      })
+      await flushPromises()
+      return wrapper
+    }
+
+    it('drops a request that ended with the answer to another one', async () => {
+      const wrapper = await openInbox()
+      mockApprove.mockResolvedValue(request(1))
+      mockList.mockResolvedValue({ pendingCount: 0, approvals: [] })
+
+      await wrapper.get('[data-testid="approval-approve"]').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="approval-row-2"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="approvals-empty"]').exists()).toBe(true)
+    })
+
+    it('drops a request that is no longer open when it is answered', async () => {
+      const wrapper = await openInbox()
+      mockApprove.mockRejectedValue(new ApiError(404, 'Not found'))
+      mockList.mockResolvedValue({ pendingCount: 1, approvals: [request(2)] })
+
+      await wrapper.get('[data-testid="approval-approve"]').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="approval-row-1"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="approval-row-2"]').exists()).toBe(true)
+    })
+
+    it('names nobody when a request ended without an answer', async () => {
+      const wrapper = await openInbox()
+      mockList.mockResolvedValue({
+        pendingCount: 0,
+        approvals: [{ ...request(2), status: 'expired', decidedAt: 1_790_000_000 }],
+      })
+
+      await wrapper.get('[data-testid="approvals-tab-decided"]').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.get('[data-testid="approval-decided-line"]').text()).toMatch(/^Expired · \S/)
+    })
   })
 })

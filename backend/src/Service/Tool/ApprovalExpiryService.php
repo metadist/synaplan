@@ -7,20 +7,26 @@ namespace App\Service\Tool;
 use App\Entity\Approval;
 use App\Entity\User;
 use App\Repository\ApprovalRepository;
+use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
 use App\Service\Hub\HubApprovals;
+use App\Service\SavedTask\SavedTaskPausedRun;
+use App\Service\SavedTask\SavedTaskRunOutcome;
 use Psr\Log\LoggerInterface;
 
 final readonly class ApprovalExpiryService
 {
-    /** Longer than any run works before it pauses; older rejections are history. */
-    private const REJECTED_LOOKBACK_SECONDS = 86400;
+    /** Longer than any run works before it pauses; older answers are history. */
+    private const ANSWER_LOOKBACK_SECONDS = 86400;
 
     public function __construct(
         private ApprovalRepository $approvalRepository,
         private UnapprovedTaskRun $unapprovedRun,
         private UserRepository $userRepository,
         private LoggerInterface $logger,
+        private SavedTaskRunRepository $runs,
+        private SavedTaskPausedRun $pausedRun,
+        private SavedTaskRunOutcome $outcome,
     ) {
     }
 
@@ -38,10 +44,13 @@ final readonly class ApprovalExpiryService
             ++$count;
         }
         $this->approvalRepository->flush();
-        // Rejected while the run was still working on its other steps: the
-        // request found no waiting run to end.
-        foreach ($this->approvalRepository->findRejectedWithWaitingRun($now->getTimestamp() - self::REJECTED_LOOKBACK_SECONDS) as $approval) {
-            $this->unapprovedRun->rejected($approval);
+        // Answered while the run was still working on its other steps: nobody
+        // took the answer up then.
+        foreach ($this->runs->findWaitingWithAnswer($now->getTimestamp() - self::ANSWER_LOOKBACK_SECONDS) as $runId) {
+            $this->pausedRun->takeUpAnswer($runId);
+        }
+        foreach ($this->approvalRepository->findPendingOfEndedRuns() as $approval) {
+            $this->outcome->close($approval);
         }
         // An approved hub call runs when its client asks again; one nobody
         // asked for again within the approval's lifetime must not stay approved.

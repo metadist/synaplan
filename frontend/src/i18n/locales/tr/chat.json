@@ -921,6 +921,7 @@
       "url_fetch": "Web sayfası okunuyor",
       "mcp_fetch": "Bağlı veriler alınıyor",
       "mcp_action": "Bağlı veriler değiştiriliyor",
+      "tool_call": "Araç",
       "email_search": "E-postalarınızda aranıyor",
       "file_analysis": "Dosya analizi",
       "image_generation": "Görsel",

@@ -14,6 +14,7 @@ use App\Service\ModelConfigService;
 use App\Service\Multitask\Execution\CardTrace;
 use App\Service\Multitask\Execution\DagExecutor;
 use App\Service\Multitask\Execution\NodeContext;
+use App\Service\Multitask\Execution\StepOutput;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\PlanEligibility;
 use App\Service\Multitask\Plan\TaskPlan;
@@ -699,7 +700,7 @@ final readonly class TaskPlanExecutor
                     $assembled['node_statuses'],
                     'pending',
                     $assembled['node_job_keys'],
-                    $this->cardResultsFromAssembled($assembled),
+                    StepOutput::addTo($this->cardResultsFromAssembled($assembled), $plan->plan, $context),
                 );
             } catch (\Throwable $e) {
                 $this->logger->warning('TaskPlanExecutor: failed to persist DAG plan (ignored)', [

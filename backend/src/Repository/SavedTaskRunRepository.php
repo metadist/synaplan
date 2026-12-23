@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\Approval;
 use App\Entity\SavedTaskRun;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -44,6 +45,15 @@ class SavedTaskRunRepository extends ServiceEntityRepository
             ->setParameter('taskId', $savedTaskId)
             ->getQuery()
             ->getSingleScalarResult();
+    }
+
+    /** Reads the run again, for a caller that may hold an older state of it. */
+    public function reload(int $id): void
+    {
+        $run = $this->find($id);
+        if ($run instanceof SavedTaskRun) {
+            $this->getEntityManager()->refresh($run);
+        }
     }
 
     /**
@@ -102,21 +112,28 @@ class SavedTaskRunRepository extends ServiceEntityRepository
     }
 
     /**
-     * Compare-and-set: a second click, or a sweep next to the request, finds
-     * the waiting run already ended, so it is ended (and counted) once.
+     * Runs that still wait although an approval of theirs was decided or ran
+     * out since $since: the answer came while the run was busy with its other
+     * steps, or the worker that took it up was stopped.
+     *
+     * @return list<int>
      */
-    public function failIfWaiting(int $id): bool
+    public function findWaitingWithAnswer(int $since, int $limit = 100): array
     {
-        $affected = $this->getEntityManager()->getConnection()->executeStatement(
-            'UPDATE BSAVEDTASK_RUNS SET BSTATUS = :failed WHERE BID = :id AND BSTATUS = :waiting',
-            [
-                'failed' => SavedTaskRun::STATUS_FAILED,
-                'id' => $id,
-                'waiting' => SavedTaskRun::STATUS_WAITING_APPROVAL,
-            ]
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            "SELECT DISTINCT r.BID FROM BAPPROVALS a
+             JOIN BSAVEDTASK_RUNS r ON r.BID = CAST(SUBSTRING_INDEX(SUBSTRING(a.BREQUESTEDBY, 10), ':', 1) AS UNSIGNED)
+             WHERE a.BSTATUS IN (:approved, :rejected, :expired) AND a.BDECIDEDAT >= :since
+               AND a.BREQUESTEDBY LIKE 'task_run:%' AND r.BSTATUS = :waiting
+             ORDER BY r.BID ASC LIMIT ".$limit,
         );
+        $statement->bindValue('approved', Approval::STATUS_APPROVED);
+        $statement->bindValue('rejected', Approval::STATUS_REJECTED);
+        $statement->bindValue('expired', Approval::STATUS_EXPIRED);
+        $statement->bindValue('since', $since);
+        $statement->bindValue('waiting', SavedTaskRun::STATUS_WAITING_APPROVAL);
 
-        return $affected > 0;
+        return array_map(intval(...), $statement->executeQuery()->fetchFirstColumn());
     }
 
     public function deleteForTask(int $savedTaskId): void
@@ -154,6 +171,22 @@ class SavedTaskRunRepository extends ServiceEntityRepository
             ->setParameter('oldest', $oldestKept)
             ->getQuery()
             ->execute();
+    }
+
+    /**
+     * What the change writes is stored together, or not at all when it throws.
+     * Then the entity manager is closed: its entities hold values that were
+     * never stored, so a caller that goes on would lose them silently.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $change
+     *
+     * @return T
+     */
+    public function atOnce(\Closure $change): mixed
+    {
+        return $this->getEntityManager()->wrapInTransaction($change);
     }
 
     public function save(SavedTaskRun $run, bool $flush = true): void

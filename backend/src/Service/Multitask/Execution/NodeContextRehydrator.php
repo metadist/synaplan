@@ -79,7 +79,8 @@ final readonly class NodeContextRehydrator
                         'type' => is_string($row['type'] ?? null) && '' !== $row['type'] ? $row['type'] : 'file',
                     ];
                 }
-                $context->setResult($nodeId, NodeResult::ok($text, $files, $this->doneMetadata($row['capability'], (string) $text, $message)));
+                $result = StepOutput::restore(NodeResult::ok($text, $files), $row['output'] ?? []);
+                $context->setResult($nodeId, NodeResult::ok($result->text, $result->files, $result->metadata + $this->doneMetadata($row['capability'], (string) $result->text, $message)));
                 continue;
             }
             if ('running' === $status) {
@@ -92,7 +93,7 @@ final readonly class NodeContextRehydrator
                 continue;
             }
             if ('failed' === $status) {
-                $context->setResult($nodeId, NodeResult::failed($error ?? 'This step failed'));
+                $context->setResult($nodeId, StepOutput::restore(NodeResult::failed($error ?? 'This step failed'), $row['output'] ?? []));
                 continue;
             }
             if ('skipped' === $status) {

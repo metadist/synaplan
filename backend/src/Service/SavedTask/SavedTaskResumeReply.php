@@ -12,6 +12,7 @@ use App\Entity\User;
 use App\Repository\ChatRepository;
 use App\Repository\MessageRepository;
 use App\Service\Message\GeneratedMediaTextRenderer;
+use App\Service\Multitask\Execution\HostOnlyAddresses;
 use App\Service\Multitask\Execution\NodeStatus;
 use App\Service\Tool\ToolExecutionGate;
 use Doctrine\ORM\EntityManagerInterface;
@@ -27,11 +28,6 @@ final readonly class SavedTaskResumeReply
 {
     /** A step's own error can be a whole answer of the other system. */
     private const MAX_REASON_LENGTH = 500;
-
-    /** An address with its host as the first group. Punctuation that ends the sentence around it is not part of it. */
-    private const ADDRESS = <<<'REGEX'
-        ~\bhttps?:(?:\\?/){2}(?:[^\s/?#"<>\\]*@)?(\[[^\s\]]*\]|[^\s/?#"'<>()\[\],;\\]*)[^\s"<>]*?(?=[)\].,;:!?'’”]*(?:[\s"<>]|$))~iu
-        REGEX;
 
     /** The kind of file each media token stands for. */
     private const TOKEN_FILE = [
@@ -60,15 +56,18 @@ final readonly class SavedTaskResumeReply
         return $this->executionGate->refusal($key, $owner->getLocale());
     }
 
+    public function missingTool(User $owner, string $tool): string
+    {
+        return $this->executionGate->refusal('tool_missing', $owner->getLocale(), ['%tool%' => $tool]);
+    }
+
     /**
      * That the approved step was not completed and why, in the owner's account
-     * language. The reason is the step's own error. An address in it can carry
-     * a key of the connection, so everything after its host is left out, up to
-     * the next space, quote or angle bracket.
+     * language. The reason is the step's own error.
      */
     public function failedStep(User $owner, ?string $reason): string
     {
-        $reason = preg_replace(self::ADDRESS, '$1', trim((string) $reason)) ?? '';
+        $reason = HostOnlyAddresses::in(trim((string) $reason));
         if ('' === $reason) {
             return $this->refusal($owner, 'failed_after_approval');
         }
@@ -93,9 +92,9 @@ final readonly class SavedTaskResumeReply
     }
 
     /**
-     * Posts that the approved step failed, and nothing else: an answer built
-     * on the failed step could read as if it had worked. What the other steps
-     * wrote stays in the run.
+     * Posts why the run ended without the step that waited, and nothing else:
+     * an answer built on that step could read as if it had worked. What the
+     * other steps wrote stays on their cards.
      */
     public function postFailedStep(SavedTask $task, SavedTaskRun $run, string $sentence): void
     {

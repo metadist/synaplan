@@ -14,6 +14,7 @@ use App\Service\SavedTask\SavedTaskDisabledException;
 use App\Service\SavedTask\SavedTaskNotFoundException;
 use App\Service\SavedTask\SavedTaskNotWaitingException;
 use App\Service\SavedTask\SavedTaskResumeService;
+use App\Service\SavedTask\SavedTaskRunBusyException;
 use App\Service\SavedTask\SavedTaskRunner;
 use App\Service\SavedTask\SavedTaskSerializer;
 use App\Service\SavedTask\SavedTaskService;
@@ -657,7 +658,7 @@ final class SavedTaskController extends AbstractController
         }
         try {
             $resumed = $this->resumeService->resume($runId, $nodeId, $approvalId);
-        } catch (SavedTaskNotWaitingException) {
+        } catch (SavedTaskNotWaitingException|SavedTaskRunBusyException) {
             return $this->json(['error' => 'This run is not waiting for approval'], Response::HTTP_CONFLICT);
         } catch (ToolNotRegisteredException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_CONFLICT);
