@@ -983,7 +983,7 @@ final class ProjectBoardExtractionTest extends KernelTestCase
 
         return new ProjectBoardExtractor(
             $access,
-            new ProjectChatScope($config, $container->get(ProjectRepository::class), $access, $container->get(ProjectOverview::class), $container->get(\App\Repository\ProjectBriefRepository::class), $container->get(\App\Service\Project\Board\ProjectBoardContext::class)),
+            new ProjectChatScope($config, $container->get(ProjectRepository::class), $access, $container->get(ProjectOverview::class), $container->get(\App\Repository\ProjectBriefRepository::class), $container->get(\App\Service\Project\Board\ProjectBoardContext::class), $container->get(\App\Service\Project\Board\ProjectNotesContext::class)),
             new ProjectBoardExchange($container->get(ChatRepository::class), $container->get(MessageRepository::class), $container->get(UserRepository::class), $container->get(\App\Repository\RunRepository::class), new MockClock($this->now)),
             $this->items,
             $container->get(ProjectItemLogRepository::class),

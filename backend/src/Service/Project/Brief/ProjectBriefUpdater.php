@@ -20,8 +20,10 @@ use Psr\Clock\ClockInterface;
 
 /**
  * Keeps a project's brief: after an answer in one of its chats the brief
- * is brought up to date, and when a chat of the project is deleted it is
- * written again from the chats that are left.
+ * is brought up to date, when a chat of the project is deleted it is
+ * written again from the chats that are left, and when a note is deleted
+ * or corrected the brief drops what the note said. The chats still hold
+ * such a sentence, so every writing is told what no longer holds.
  *
  * Nothing here reaches the answer. No model, no budget, a failed call or
  * an answer that is not a brief: the brief stays as it is. Two updates
@@ -31,6 +33,7 @@ use Psr\Clock\ClockInterface;
 final readonly class ProjectBriefUpdater
 {
     public const TOPIC = 'tools:project_brief';
+    public const STALE_TOPIC = 'tools:project_brief_stale';
 
     private const ATTEMPTS = 2;
     private const MESSAGES = 12;
@@ -47,6 +50,7 @@ final readonly class ProjectBriefUpdater
         private UserRepository $users,
         private ProjectBriefRepository $briefs,
         private ProjectBriefCall $call,
+        private ProjectStaleNotes $stale,
         private ClockInterface $clock,
     ) {
     }
@@ -109,6 +113,38 @@ final readonly class ProjectBriefUpdater
         $this->briefs->replaceAll($projectId, $text ?? '', $this->clock->now()->getTimestamp());
     }
 
+    /**
+     * Takes what deleted and corrected notes said out of the brief, and
+     * drops the earlier versions that still hold it. Only the message of
+     * the newest such change acts; it covers the ones before it. A note
+     * that was put back meanwhile asks for nothing.
+     */
+    public function forgetNotes(int $projectId, int $userId, int $logId): void
+    {
+        $project = $this->projects->findById($projectId);
+        $user = $this->users->find($userId);
+        if (!$project instanceof Project || !$user instanceof User || $project->getUserId() !== $userId) {
+            return;
+        }
+        $stale = $this->stale->of($projectId, $userId);
+        if ([] === $stale['lines'] || $stale['latest'] !== $logId) {
+            return;
+        }
+        for ($attempt = 0; $attempt < self::ATTEMPTS; ++$attempt) {
+            $current = $this->briefs->current($projectId);
+            if (null === $current || '' === $current['text']) {
+                return;
+            }
+            $text = $this->ask($user, $project, $current['text'], '(nothing new was said)');
+            if (null === $text || $text === $current['text']) {
+                return;
+            }
+            if ($this->briefs->replaceFrom($projectId, $current['version'], $text, $this->clock->now()->getTimestamp())) {
+                return;
+            }
+        }
+    }
+
     /** What a person and the assistant said in a chat, oldest first; null when the person said nothing. */
     private function exchange(int $userId, int $chatId, int $messages, int $chars): ?string
     {
@@ -129,22 +165,24 @@ final readonly class ProjectBriefUpdater
 
     private function ask(User $user, Project $project, string $brief, string $exchange): ?string
     {
+        $stale = $this->stale->of((int) $project->getId(), (int) $user->getId())['lines'];
         $prompt = 'Project: "'.ProjectOverviewBlock::name($project->getName())."\"\n\n"
             ."Brief so far:\n".ProjectBriefText::OPEN."\n".('' === $brief ? '(none yet)' : ProjectBriefText::clean($brief))."\n".ProjectBriefText::CLOSE."\n\n"
-            ."What was said:\n<exchange>\n".$exchange."\n</exchange>";
-        $answer = $this->call->ask($user, self::instruction(), $prompt);
+            ."What was said:\n<exchange>\n".$exchange."\n</exchange>"
+            .([] === $stale ? '' : "\n\nNo longer holds:\n<removed_notes>\n".implode("\n", $stale)."\n</removed_notes>");
+        $answer = $this->call->ask($user, self::instruction(self::TOPIC).([] === $stale ? '' : "\n\n".self::instruction(self::STALE_TOPIC)), $prompt);
 
         return null === $answer ? null : ProjectBriefText::fromModel($answer);
     }
 
-    private static function instruction(): string
+    private static function instruction(string $topic): string
     {
         foreach (PromptCatalog::all() as $entry) {
-            if (self::TOPIC === $entry['topic']) {
+            if ($topic === $entry['topic']) {
                 return strtr($entry['prompt'], ['[TARGET_WORDS]' => (string) ProjectBriefText::TARGET_WORDS, '[UNCHANGED]' => ProjectBriefText::UNCHANGED]);
             }
         }
 
-        throw new \LogicException('The prompt catalog has no '.self::TOPIC.' entry.');
+        throw new \LogicException('The prompt catalog has no '.$topic.' entry.');
     }
 }

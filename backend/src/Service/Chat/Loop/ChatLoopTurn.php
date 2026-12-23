@@ -64,7 +64,7 @@ final readonly class ChatLoopTurn
             || 'system' !== ($system['role'] ?? null) || !\is_string($system['content'] ?? null)) {
             return null;
         }
-        $scope = $this->scopes->forTurn($turn->message, $turn->personal->user, $options);
+        $scope = $this->scopes->forTurn($turn->message, $turn->personal->user, $options, $model->model?->getContextWindowTokens());
         if (null === $scope) {
             return null;
         }

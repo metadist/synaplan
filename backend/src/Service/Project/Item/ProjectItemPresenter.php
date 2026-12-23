@@ -14,37 +14,43 @@ use App\Repository\ProjectItemRepository;
  */
 final readonly class ProjectItemPresenter
 {
-    public function __construct(private ProjectItemRepository $items)
-    {
+    public function __construct(
+        private ProjectItemRepository $items,
+        private ProjectItemSources $sources,
+    ) {
     }
 
     /**
      * @param list<ProjectItem> $items
+     * @param int               $viewerId who reads them: a chat an item came from is named to its owner only
      *
      * @return list<array<string, mixed>>
      */
-    public function items(int $projectId, array $items): array
+    public function items(int $projectId, array $items, int $viewerId): array
     {
         $parentIds = array_values(array_unique(array_filter(array_map(static fn (ProjectItem $i): ?int => $i->getParentId(), $items))));
         $parents = $this->items->uuidsByIds($projectId, $parentIds);
 
-        return array_map(fn (ProjectItem $item): array => $this->shape($item, $parents), $items);
+        $chats = $this->sources->chatsOf($projectId, $viewerId, $items);
+
+        return array_map(fn (ProjectItem $item): array => $this->shape($item, $parents, $chats[$item->getSourceId() ?? 0] ?? null), $items);
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function item(ProjectItem $item): array
+    public function item(ProjectItem $item, int $viewerId): array
     {
-        return $this->items($item->getProjectId(), [$item])[0];
+        return $this->items($item->getProjectId(), [$item], $viewerId)[0];
     }
 
     /**
-     * @param array<int, string> $parents
+     * @param array<int, string>                      $parents
+     * @param array{id: int, title: string|null}|null $chat
      *
      * @return array<string, mixed>
      */
-    private function shape(ProjectItem $item, array $parents): array
+    private function shape(ProjectItem $item, array $parents, ?array $chat): array
     {
         $isTask = ProjectItem::KIND_TASK === $item->getKind();
         $parentId = $item->getParentId();
@@ -68,6 +74,7 @@ final readonly class ProjectItemPresenter
             'amount' => $item->getAmount(),
             'estimated' => $item->isEstimated(),
             'sourceKind' => $item->getSourceKind(),
+            'sourceChat' => $chat,
             'proposedChange' => $item->getProposedChange()['fields'] ?? null,
             'createdAt' => $item->getCreated()->format(\DateTimeInterface::ATOM),
             'updatedAt' => $item->getUpdated()->format(\DateTimeInterface::ATOM),

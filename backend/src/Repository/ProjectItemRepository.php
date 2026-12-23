@@ -98,6 +98,24 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->getSingleScalarResult();
     }
 
+    /**
+     * The confirmed notes an answer in a project chat is told of, the
+     * newest first. `PROJECTS.MAX_ITEMS` bounds how many a project has.
+     *
+     * @return list<ProjectItem>
+     */
+    public function notesForAnswer(int $projectId, int $viewerId): array
+    {
+        /** @var list<ProjectItem> $rows */
+        $rows = $this->notes($projectId, $viewerId)
+            ->orderBy('i.updated', 'DESC')
+            ->addOrderBy('i.id', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
+    }
+
     public function findInProjectById(int $projectId, int $id): ?ProjectItem
     {
         $item = $this->findOneBy(['projectId' => $projectId, 'id' => $id]);
@@ -296,6 +314,15 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->andWhere('i.kind <> :note')
             ->setParameter('states', $states)
             ->setParameter('note', ProjectItem::KIND_NOTE);
+    }
+
+    private function notes(int $projectId, int $viewerId): QueryBuilder
+    {
+        return $this->visible($projectId, $viewerId)
+            ->andWhere('i.kind = :note')
+            ->andWhere('i.state = :open')
+            ->setParameter('note', ProjectItem::KIND_NOTE)
+            ->setParameter('open', ProjectItem::STATE_OPEN);
     }
 
     /** The plan order first, then by time, then the oldest first. */

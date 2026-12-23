@@ -69,6 +69,7 @@ final readonly class ChatSystemPromptAssembler
      */
     public function forBufferedTurn(ChatTurn $turn, ChatModelChoice $model, array $options, ?callable $progressCallback): ChatSystemPrompt
     {
+        $options = ProjectTurnContext::fitted($options, $model->model?->getContextWindowTokens());
         ['prompt' => $prompt, 'docs' => $docs] = $this->opening($turn, $model, $options, $progressCallback);
         $languageDirective = self::languageDirective($turn->language());
         $prompt .= $languageDirective.$this->situation($turn, $options);
@@ -97,6 +98,7 @@ final readonly class ChatSystemPromptAssembler
      */
     public function forStreamedTurn(ChatTurn $turn, ChatModelChoice $model, array $options, ?callable $progressCallback): ChatSystemPrompt
     {
+        $options = ProjectTurnContext::fitted($options, $model->model?->getContextWindowTokens());
         ['prompt' => $prompt, 'docs' => $docs] = $this->opening($turn, $model, $options, $progressCallback);
         $languageDirective = self::languageDirective($turn->language());
         $prompt .= $languageDirective;

@@ -9,6 +9,7 @@ use App\Entity\Project;
 use App\Repository\ProjectBriefRepository;
 use App\Repository\ProjectRepository;
 use App\Service\Project\Board\ProjectBoardContext;
+use App\Service\Project\Board\ProjectNotesContext;
 use App\Service\Project\Brief\ProjectBriefText;
 
 /**
@@ -26,6 +27,7 @@ final readonly class ProjectChatScope
         private ProjectOverview $overview,
         private ProjectBriefRepository $briefs,
         private ProjectBoardContext $board,
+        private ProjectNotesContext $notes,
     ) {
     }
 
@@ -44,9 +46,10 @@ final readonly class ProjectChatScope
             $project->getName(),
             $this->cut($project->getInstructions()),
             $this->overview->block($project, $chat)
-                .ProjectBriefText::block($this->briefs->current((int) $project->getId())['text'] ?? null)
-                // The chat's person is the project's owner ({@see projectOf()}): the board is read as that person sees it.
-                .$this->board->block($project, $project->getUserId(), $screen),
+                .ProjectBriefText::block($this->briefs->current((int) $project->getId())['text'] ?? null),
+            // The chat's person is the project's owner ({@see projectOf()}): notes and board are read as that person sees them.
+            $this->notes->notes($project, $project->getUserId()),
+            $this->board->block($project, $project->getUserId(), $screen),
         );
     }
 

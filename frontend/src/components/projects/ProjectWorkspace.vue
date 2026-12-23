@@ -10,6 +10,7 @@
     <ProjectChatPane
       v-show="chatShown"
       :key="project.id"
+      ref="chatPane"
       :project-id="project.id"
       :class="wide ? (tabsShown ? 'flex-none' : 'flex-1') : 'order-2 flex-1'"
       :style="wide && tabsShown ? { width: `${chatPercent}%` } : {}"
@@ -102,7 +103,12 @@
           />
           <ProjectFilesTab v-if="tab === 'files'" :project="project" :files="files" />
           <!-- Stays mounted so an unsaved draft survives a tab switch. -->
-          <ProjectInstructionsTab v-show="tab === 'ai'" :project="project" />
+          <ProjectAiTab
+            v-show="tab === 'ai'"
+            :project="project"
+            :board="board"
+            @open-chat="showChat"
+          />
         </div>
       </div>
     </section>
@@ -114,12 +120,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDoubleLeftIcon, ChevronDoubleRightIcon } from '@heroicons/vue/24/outline'
 import TabNav, { type TabNavItem } from '@/components/TabNav.vue'
+import ProjectAiTab from './ProjectAiTab.vue'
 import ProjectBoardTab from './ProjectBoardTab.vue'
 import ProjectChatPane from './ProjectChatPane.vue'
 import ProjectDropOverlay from './ProjectDropOverlay.vue'
 import ProjectFilesTab from './ProjectFilesTab.vue'
 import ProjectHeader from './ProjectHeader.vue'
-import ProjectInstructionsTab from './ProjectInstructionsTab.vue'
 import ProjectOverviewTab from './ProjectOverviewTab.vue'
 import ProjectPaneDivider from './ProjectPaneDivider.vue'
 import { usePageDrop, type PageDrop } from '@/composables/usePageDrop'
@@ -161,6 +167,7 @@ const status = useProjectStatus(projectId, board)
 const quick = useProjectQuickAdd(projectId, board.add)
 
 const root = ref<HTMLElement | null>(null)
+const chatPane = ref<InstanceType<typeof ProjectChatPane> | null>(null)
 const wide = ref(true)
 const pageWidth = ref(0)
 const { tab, pick, fitted } = useProjectWorkspaceTab(projectId, board, wide)
@@ -234,6 +241,13 @@ async function openFrom(
   const target =
     focus === 'line' ? '[data-testid="input-project-quick"]' : `[data-testid="tab-project-${id}"]`
   ;(inRow ?? first(target))?.focus()
+}
+
+/** The chat a note was said in: on screen, also where the chat side was hidden. */
+function showChat(chatId: number): void {
+  if (!wide.value) pick('chat')
+  else if (!chatShown.value) layout.toggle('chat')
+  chatPane.value?.open(chatId)
 }
 
 /** One arrow key: a step from where the divider stands, never under the narrowest chat. */

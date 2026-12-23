@@ -920,6 +920,7 @@ existing installs ships as a migration `UPDATE`.
 | `PROJECTS` | `MEMORIES_PER_TURN` / `MAX_MEMORIES` | 8 / 300 | |
 | `PROJECTS` | `BOARD_ENABLED` | 0 | items, board, status, the extraction, `project_plan` |
 | `PROJECTS` | `BOARD_ITEMS_IN_PROMPT` / `BOARD_PROMPT_MAX_TOKENS` | 40 / 2000 | the open items an answer sees (§0 #108) |
+| `PROJECTS` | `NOTES_PROMPT_MAX_TOKENS` | not set | an operator's own limit for the notes an answer sees; not set, only the model's window limits them (§0 #216) |
 | `PROJECTS` | `CALENDAR_FEED_ENABLED` | 0 | the calendar subscription, and calendar files in and out (§16, §21), after G22 and G35 |
 | `PROJECTS` | `EXPORT_ENABLED` | 0 | the export of a project as one ZIP (§22), after G36 |
 | `PROJECTS` | `MAX_ITEMS` | 1000 | per project |

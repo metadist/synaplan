@@ -98,7 +98,7 @@ nelmio_api_doc:
                 ProjectBoardItem:
                     type: object
                     description: "One item of a project's board. An all-day time is a calendar day (2026-11-30), any other time ISO 8601 in UTC."
-                    required: [id, kind, state, parentId, sort, visibility, waitingSince, title, detail, startAt, endAt, dueAt, allDay, rrule, contact, amount, estimated, sourceKind, proposedChange, createdAt, updatedAt]
+                    required: [id, kind, state, parentId, sort, visibility, waitingSince, title, detail, startAt, endAt, dueAt, allDay, rrule, contact, amount, estimated, sourceKind, sourceChat, proposedChange, createdAt, updatedAt]
                     properties:
                         id: {type: string, format: uuid}
                         kind: {type: string, enum: [task, date, decision, cost, note]}
@@ -118,6 +118,14 @@ nelmio_api_doc:
                         amount: {type: string, nullable: true, example: "8400.00", description: "A cost's amount in the project's currency"}
                         estimated: {type: boolean, description: "The amount is an estimate"}
                         sourceKind: {type: string, enum: [message, file, manual]}
+                        sourceChat:
+                            type: object
+                            nullable: true
+                            description: "The chat of this project the item was said in. Null for an item added by hand, and when that chat is gone, left the project or belongs to someone else"
+                            required: [id, title]
+                            properties:
+                                id: {type: integer, example: 812}
+                                title: {type: string, nullable: true, example: "Offers for the kitchen"}
                         proposedChange: {type: object, nullable: true, additionalProperties: true, example: {dueAt: "2026-12-22"}, description: "A change the AI proposes to this item; the fields as ProjectBoardItemChange takes them. It waits until the person accepts or rejects it"}
                         createdAt: {type: string, format: date-time}
                         updatedAt: {type: string, format: date-time}

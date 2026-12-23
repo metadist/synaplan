@@ -19,6 +19,7 @@ function boardOf(items: BoardItem[], state: { loading?: boolean; failed?: boolea
     setDone: vi.fn<ProjectItems['setDone']>(async () => undefined),
     answer: vi.fn<ProjectItems['answer']>(async () => undefined),
     remove: vi.fn<ProjectItems['remove']>(async () => undefined),
+    edit: vi.fn(async () => true),
   } satisfies ProjectItems
 }
 

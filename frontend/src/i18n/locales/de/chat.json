@@ -137,6 +137,7 @@
         "list_files": "Deine Dateien durchgesehen",
         "query_table": "Tabelle berechnet",
         "conversation_search": "Diesen Chat durchsucht",
+        "project_notes": "Notizen des Projekts durchsucht",
         "tool_search": "Nach Werkzeugen gesucht",
         "search_mail": "Deine Mails durchsucht",
         "create_image": "Bild erstellt",
@@ -1648,7 +1649,12 @@
       }
     },
     "ai": {
-      "memoryRule": "Dieses Projekt nutzt nur, was in ihm liegt. Deine persönlichen Erinnerungen bleiben draußen."
+      "memoryRule": "Dieses Projekt nutzt nur, was in ihm liegt. Deine persönlichen Erinnerungen bleiben draußen.",
+      "partsLabel": "Was dieser Reiter zeigt",
+      "parts": {
+        "memory": "Gedächtnis",
+        "instructions": "Anweisungen"
+      }
     },
     "chats": {
       "intro": "Chats in diesem Projekt antworten aus seinen Dateien und folgen seinen Anweisungen.",
@@ -1798,6 +1804,30 @@
     },
     "menu": {
       "label": "Projektmenü: {name}"
+    },
+    "notes": {
+      "intro": "Was hier steht, geht bei jeder Antwort in diesem Projekt mit. Werden es irgendwann zu viele für das KI-Modell, gehen die neuesten mit und die KI kann die übrigen nachschlagen. Die KI ergänzt, was du im Chat sagst; du kannst alles hinzufügen, korrigieren oder entfernen.",
+      "placeholder": "Notiz hinzufügen …",
+      "label": "Notiz hinzufügen",
+      "empty": "Noch nichts notiert",
+      "emptyHint": "Sag es im Chat oder füge hier eine Notiz hinzu.",
+      "byYou": "Du · {day}",
+      "fromText": "Aus einem eingefügten Text oder einer Datei · {day}",
+      "chat": "„{title}“",
+      "openChat": "Chat „{title}“ öffnen",
+      "edit": "„{title}“ korrigieren",
+      "text": "Notiz",
+      "detail": "Details",
+      "characters": "Höchstens {max} Zeichen, das hier sind {count}.",
+      "group": {
+        "proposed": "Zu bestätigen",
+        "kept": "Notizen"
+      },
+      "problem": {
+        "tooLong": "Eine Notiz hat höchstens {max} Zeichen. Kürze sie; mehr passt in die Details, wenn du sie korrigierst.",
+        "projectFull": "Dieses Projekt ist voll. Entferne zuerst etwas.",
+        "failed": "Das konnte nicht hinzugefügt werden. Bitte versuche es noch einmal."
+      }
     }
   }
 }

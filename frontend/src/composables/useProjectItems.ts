@@ -1,7 +1,7 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNotification } from '@/composables/useNotification'
-import { projectBoardApi, type BoardItem } from '@/services/api/projectBoardApi'
+import { projectBoardApi, type BoardItem, type NoteFields } from '@/services/api/projectBoardApi'
 import { useProjectBoardStore } from '@/stores/projectBoard'
 
 /** How long "Removed · Undo" stays: long enough to reach it with the keyboard. */
@@ -20,6 +20,8 @@ export interface ProjectItems {
   setDone: (item: BoardItem, done: boolean) => Promise<void>
   answer: (item: BoardItem, yes: boolean) => Promise<void>
   remove: (item: BoardItem) => Promise<void>
+  /** Correct what a note says; false when it was not stored. */
+  edit: (item: BoardItem, fields: NoteFields) => Promise<boolean>
 }
 
 /** The list of one project's items and its state; the last read asked for wins. */
@@ -134,11 +136,15 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
     })
   }
 
+  async function edit(item: BoardItem, fields: NoteFields): Promise<boolean> {
+    return (await change(item, fields)) !== null
+  }
+
   watch([projectId, () => board.revision], ([project], [before]) => {
     if (project !== before) items.value = []
     void load()
   })
   void load()
 
-  return { items, loading, failed, busy, openTasks, load, add, setDone, answer, remove }
+  return { items, loading, failed, busy, openTasks, load, add, setDone, answer, remove, edit }
 }

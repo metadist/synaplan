@@ -790,6 +790,7 @@ follows the stored row. See `docs/PROJECTS.md`.
 | `PROJECTS / MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. |
 | `PROJECTS / BOARD_ITEMS_IN_PROMPT` | `40` | Most board items an answer in a project chat is told of: the open ones first, then the done ones. |
 | `PROJECTS / BOARD_PROMPT_MAX_TOKENS` | `2000` | Most tokens those items take in the prompt of an answer, with their introduction (about 350 tokens). An item that no longer fits is counted, not shown. Below about 400 no item fits and the answer is told nothing of the board. |
+| `PROJECTS / NOTES_PROMPT_MAX_TOKENS` | not set | A limit of your own, in tokens, for the project notes in the prompt of an answer, for example for the cost. Not set: every note goes along as long as they fit into what the model holds (at most half of its context window). Above a limit the newest go along, and the AI looks the others up with a tool. |
 | `FILES / MAIL_ENABLED` | `1` | `1` accepts `.eml` and `.msg` files and reads them. Off, a mail is refused like any unknown file type. |
 
 ---
@@ -1766,6 +1767,7 @@ follow the stored value.
 | `CONFIG_PROJECTS_MAX_ITEMS` | `1000` | Most board items one project holds |
 | `CONFIG_PROJECTS_BOARD_ITEMS_IN_PROMPT` | `40` | Most board items an answer in a project chat is told of |
 | `CONFIG_PROJECTS_BOARD_PROMPT_MAX_TOKENS` | `2000` | Most tokens those items take in the prompt of an answer, with their introduction; below about 400 nothing is told |
+| `CONFIG_PROJECTS_NOTES_PROMPT_MAX_TOKENS` | not set | A limit of your own, in tokens, for the project notes in the prompt of an answer; not set, only the model's context window limits them |
 
 A limit is a whole number of at least 1. A variable that holds anything else
 (a word, `0`, `2.5`) is passed over and the stored value applies, so a typo

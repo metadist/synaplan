@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -107,6 +108,33 @@ final class ProjectItemLogRepository extends ServiceEntityRepository
     public function latestOf(int $projectId, array $actions): ?ProjectItemLog
     {
         return $this->findOneBy(['projectId' => $projectId, 'action' => $actions], ['id' => 'DESC']);
+    }
+
+    /**
+     * The rows of a project's items of one kind that are one of these actions.
+     *
+     * @param list<string> $actions
+     *
+     * @return list<ProjectItemLog> newest first
+     */
+    public function ofKind(int $projectId, string $kind, array $actions, int $limit): array
+    {
+        /** @var list<ProjectItemLog> $rows */
+        $rows = $this->createQueryBuilder('l')
+            ->innerJoin(ProjectItem::class, 'i', 'WITH', 'i.id = l.itemId')
+            ->where('l.projectId = :project')
+            ->andWhere('i.projectId = :project')
+            ->andWhere('i.kind = :kind')
+            ->andWhere('l.action IN (:actions)')
+            ->setParameter('project', $projectId)
+            ->setParameter('kind', $kind)
+            ->setParameter('actions', $actions)
+            ->orderBy('l.id', 'DESC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
     }
 
     public function latestOfItem(int $itemId): ?ProjectItemLog

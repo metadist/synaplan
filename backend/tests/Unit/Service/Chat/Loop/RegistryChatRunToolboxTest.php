@@ -29,6 +29,7 @@ use App\Service\Chat\Loop\ChatRunKnowledge;
 use App\Service\Chat\Loop\ChatRunLookups;
 use App\Service\Chat\Loop\ChatRunLoopLimits;
 use App\Service\Chat\Loop\ChatRunMailSearch;
+use App\Service\Chat\Loop\ChatRunProjectNotes;
 use App\Service\Chat\Loop\ChatRunRates;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
@@ -463,6 +464,7 @@ final class RegistryChatRunToolboxTest extends TestCase
             new ChatRunLookups(
                 new ChatRunConversationSearch($this->createStub(ChatMessageSearchRepository::class)),
                 new ChatRunFileTools($this->createStub(ChatFileRepository::class), $this->createStub(ConversationFileCatalog::class), $this->createStub(AnalyzeImageTool::class), null, new TableFileCounts(new TableTextReader(), new TableCounter()), new TableQuery()),
+                new ChatRunProjectNotes(),
             ),
             $actions ?? $this->createStub(ChatRunActions::class),
             $account ?? $this->createStub(ChatRunAccount::class),

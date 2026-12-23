@@ -51,6 +51,7 @@ export function boardItem(overrides: Partial<BoardItem> = {}): BoardItem {
     amount: null,
     estimated: false,
     sourceKind: 'message',
+    sourceChat: null,
     proposedChange: null,
     createdAt: '2026-12-01T09:00:00+00:00',
     updatedAt: '2026-12-01T09:00:00+00:00',

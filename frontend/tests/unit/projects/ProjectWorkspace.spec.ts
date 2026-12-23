@@ -63,9 +63,12 @@ function pageWidth(width: number): void {
 
 const loadFiles = vi.fn(async () => undefined)
 
+const openChat = vi.fn()
+
 const ChatPaneStub = defineComponent({
   props: { projectId: { type: String, default: '' } },
   emits: ['turn'],
+  setup: (_props, { expose }) => expose({ open: openChat }),
   template:
     '<section data-testid="section-project-chat" :data-project="projectId"><slot name="actions" /></section>',
 })
@@ -90,7 +93,10 @@ function mountWorkspace(options: { attachTo?: HTMLElement } = {}) {
             "<div data-testid=\"stub-overview\"><button data-testid=\"stub-overview-add\" @click=\"$emit('open', 'tasks', 'line')\" /><button data-testid=\"stub-overview-item\" @click=\"$emit('open', 'calendar', 'item', 'i1')\" /><button data-testid=\"stub-overview-gone\" @click=\"$emit('open', 'tasks', 'item', 'i2')\" /></div>",
         },
         ProjectFilesTab: { template: '<div data-testid="stub-files" />' },
-        ProjectInstructionsTab: { template: '<div data-testid="stub-ai" />' },
+        ProjectAiTab: {
+          emits: ['open-chat'],
+          template: '<button data-testid="stub-ai" @click="$emit(\'open-chat\', 12)" />',
+        },
         ProjectDropOverlay: true,
       },
     },
@@ -113,6 +119,7 @@ describe('ProjectWorkspace', () => {
     board.loading.value = false
     board.failed.value = false
     loadFiles.mockClear()
+    openChat.mockClear()
     resize = null
     pageWidth(1200)
   })
@@ -359,6 +366,24 @@ describe('ProjectWorkspace', () => {
 
     await w.get('[data-testid="tab-project-calendar"]').trigger('click')
     expect(w.get('[data-testid="stub-board"]').attributes('data-kind')).toBe('date')
+  })
+
+  it('brings the chat a note names on screen, also where the chat was hidden', async () => {
+    const w = mountWorkspace()
+    await flushPromises()
+    await w.get('[data-testid="btn-project-toggle-chat"]').trigger('click')
+    await w.get('[data-testid="stub-ai"]').trigger('click')
+    expect(shown(chat(w))).toBe(true)
+    expect(openChat).toHaveBeenCalledExactlyOnceWith(12)
+    w.unmount()
+
+    pageWidth(390)
+    query = { tab: 'ai' }
+    const narrow = mountWorkspace()
+    await flushPromises()
+    expect(shown(chat(narrow))).toBe(false)
+    await narrow.get('[data-testid="stub-ai"]').trigger('click')
+    expect(shown(chat(narrow))).toBe(true)
   })
 
   it('reads the files again after a turn of the chat', async () => {

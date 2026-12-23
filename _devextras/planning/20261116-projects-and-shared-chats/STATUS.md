@@ -5411,3 +5411,71 @@ The flag migration that turns projects and mails as files on is #3778.
     a reload (`services/chat/titleAfterRun.ts`). Walked with a real
     model, Chromium: a plain chat and a project chat with a card, 3 of
     3 each; a guest's chat with a card keeps "Guest Chat", 2 of 2.
+
+- **PJ22: the notes list under AI → Memory** (`feat/pj22-project-notes`,
+  built). A project shows what its chats keep in mind, and the person
+  can add, correct and remove it.
+  - **Owner, 2026-12-23.** Correcting or removing a note also adjusts
+    the hidden project brief, in the background, at one small model
+    call each; the chat history stays as it is. No fixed limit for the
+    notes: all go along as far as the model holds them, at most half of
+    its window; above that the newest do, and a tool of the loop reads
+    the others in the original (§0 #216, #217).
+  - **What the chat is told.** `ProjectNotesContext` puts the confirmed
+    notes into the prompt as data, and says so when there are more. A
+    proposed or removed note is not in it.
+  - **The brief.** `ForgetProjectNotesCommand` rewrites the brief
+    without the old value and replaces the older versions, so none of
+    them still holds it.
+  - **Wording found in the walk.** The model told the person that a
+    fact would not carry over to other chats although the note was
+    written right after. The prompt now says that a separate step
+    keeps lasting facts, and that the model claims neither that
+    something was saved nor that it was not.
+  - **Walked** with a real model, Chromium: add by Enter twice in a
+    row; both known in the first answer of a new chat; facts said in
+    chat appear with their chat; correct and remove, after which a new
+    chat gave the new budget and no longer knew the removed allergy;
+    Undo; a proposed note added; a proposed change accepted and
+    declined; Escape, focus and tab order; empty title, a note that is
+    too long, a full project, a failed load and its retry; a note that
+    carries markup and an instruction (shown as text, not obeyed); the
+    link to the chat, also on a phone; a stated fact in 4 of 4 answers
+    without a false claim, one of them in a project without notes; the
+    board switched off (the old page). Phone 375 px light and dark,
+    desktop light and dark, English and German.
+  - **Second walk.** WebKit and Firefox, desktop and 390 px: add,
+    correct, Escape, remove, Undo, reload, instructions, and on the
+    desktop a new chat that names the corrected budget. Spanish, French
+    and Turkish at 375 px. A proposed note declined; a failed add, save
+    and remove (the text stays, a second try works). A project with 121
+    notes: a new chat knew the newest and said that older ones are not
+    shown to it. The board off: a new chat did not know a note.
+  - **Found in the second walk.** Details over 1,000 characters were cut
+    without a word when pasted; the field now keeps them, says how long
+    they are and holds Save back. The intro said that every note goes
+    along, whatever their number.
+  - **Third walk, without the fixed limits.** Claude Sonnet 5, the
+    project with 121 notes. Without a limit a chat named the oldest
+    beds. With an own limit of 400 tokens (21 notes shown), in empty
+    chats: an old note found by the tool in 2 of 2, in English and
+    German; a bed and a gate no note names, looked up and denied, 2 of 2;
+    an old note that was removed, not named as a fact. In a longer chat
+    one answer about a missing bed came without a lookup and said so
+    ("the notes I can see"). Loop off: it says that older notes are not
+    shown to it. Board off: no tool.
+  - **Fourth walk, smaller models.** 521 notes, 400 of them long, with
+    figures that follow no pattern; `gpt-oss-20b` and `qwen3.6-27b`,
+    both with a real window of 131,072 tokens. `gpt-oss-20b` made a
+    figure up for 2 of 3 notes it was not shown, without a lookup. The
+    rule now stands behind the notes and also forbids working a fact out
+    from similar notes: after that both models looked up and answered 3
+    of 3. `gpt-oss-20b` then paged through half matches for a shelf that
+    does not exist; the tool now names the words no note contains. With
+    its catalog window set to 32,768 it found 2 of 2; at 8,192 it called
+    no tool and said it does not have the information. Claude Sonnet 5
+    again with the new wording: right in 5 of 5. The step label read in
+    German, Spanish, French and Turkish at 390 px.
+  - **Known edges.** What was said stays in the history of its own
+    chat, so that chat may still name a removed fact. A note cannot be
+    removed from the chat; the answer points to AI → Memory.

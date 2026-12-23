@@ -80,7 +80,7 @@ final class ProjectItemController extends AbstractController
             $project = $this->owned($uuid, $user);
             $items = $this->items->list($project, (int) $user->getId(), \is_string($kind) ? $kind : null, \is_string($state) ? $state : null, $waiting);
 
-            return $this->json(['success' => true, 'items' => $this->presenter->items((int) $project->getId(), $items)]);
+            return $this->json(['success' => true, 'items' => $this->presenter->items((int) $project->getId(), $items, (int) $user->getId())]);
         });
     }
 
@@ -101,7 +101,7 @@ final class ProjectItemController extends AbstractController
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'No such project, or the board is off (feature_not_configured)'),
-            new OA\Response(response: 422, description: 'A field is missing, not allowed for the kind or invalid, or the project holds PROJECTS.MAX_ITEMS items'),
+            new OA\Response(response: 422, description: 'A field is missing, not allowed for the kind or invalid, or the project holds PROJECTS.MAX_ITEMS items (code `project_full`)'),
         ]
     )]
     public function create(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
@@ -114,7 +114,7 @@ final class ProjectItemController extends AbstractController
 
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
-            'item' => $this->presenter->item($this->items->create($this->owned($uuid, $user), (int) $user->getId(), $body)),
+            'item' => $this->presenter->item($this->items->create($this->owned($uuid, $user), (int) $user->getId(), $body), (int) $user->getId()),
         ], Response::HTTP_CREATED));
     }
 
@@ -170,7 +170,7 @@ final class ProjectItemController extends AbstractController
 
             return $this->json([
                 'success' => true,
-                'items' => $this->presenter->items((int) $project->getId(), $added->items),
+                'items' => $this->presenter->items((int) $project->getId(), $added->items, (int) $user->getId()),
                 'asTyped' => $added->asTyped,
             ], Response::HTTP_CREATED);
         });
@@ -206,7 +206,7 @@ final class ProjectItemController extends AbstractController
 
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
-            'item' => $this->presenter->item($this->items->get($this->owned($uuid, $user), $itemId, (int) $user->getId())),
+            'item' => $this->presenter->item($this->items->get($this->owned($uuid, $user), $itemId, (int) $user->getId()), (int) $user->getId()),
         ]));
     }
 
@@ -244,7 +244,7 @@ final class ProjectItemController extends AbstractController
 
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
-            'item' => $this->presenter->item($this->items->update($this->owned($uuid, $user), $itemId, (int) $user->getId(), $body)),
+            'item' => $this->presenter->item($this->items->update($this->owned($uuid, $user), $itemId, (int) $user->getId(), $body), (int) $user->getId()),
         ]));
     }
 
@@ -271,7 +271,7 @@ final class ProjectItemController extends AbstractController
         try {
             return $action();
         } catch (ProjectException $e) {
-            return $this->json(['error' => $e->getMessage()], $e->getCode());
+            return $this->json(array_filter(['error' => $e->getMessage(), 'code' => $e->reason], \is_string(...)), $e->getCode());
         }
     }
 

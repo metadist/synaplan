@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Project\Board;
 
 use App\Entity\ProjectItem;
+use App\Service\Project\ProjectException;
 
 /**
  * What became of a typed line: the items it is now, or why nothing was
@@ -17,7 +18,7 @@ final readonly class ProjectQuickAddResult
     /** No answer of a model that could be used, and the line needs one. */
     public const NOT_READ = 'not_read';
     /** The project holds the most items it can. */
-    public const PROJECT_FULL = 'project_full';
+    public const PROJECT_FULL = ProjectException::PROJECT_FULL;
 
     /**
      * @param list<ProjectItem> $items

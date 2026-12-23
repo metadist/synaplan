@@ -28,6 +28,7 @@ final readonly class ProjectsConfig
     public const MAX_ITEMS = 'MAX_ITEMS';
     public const BOARD_ITEMS_IN_PROMPT = 'BOARD_ITEMS_IN_PROMPT';
     public const BOARD_PROMPT_MAX_TOKENS = 'BOARD_PROMPT_MAX_TOKENS';
+    public const NOTES_PROMPT_MAX_TOKENS = 'NOTES_PROMPT_MAX_TOKENS';
 
     public const DEFAULT_MAX_SOURCES = 500;
     public const DEFAULT_INSTRUCTIONS_MAX_CHARS = 4000;
@@ -117,6 +118,17 @@ final readonly class ProjectsConfig
     public function boardPromptMaxTokens(): int
     {
         return $this->positiveInt(self::BOARD_PROMPT_MAX_TOKENS, self::DEFAULT_BOARD_PROMPT_MAX_TOKENS);
+    }
+
+    /**
+     * The most tokens the notes take in the prompt of an answer, when the
+     * operator sets a limit, for example for the cost. Null, the default:
+     * only the answering model's context window limits them
+     * ({@see Board\ProjectNotes}).
+     */
+    public function notesPromptMaxTokens(): ?int
+    {
+        return PositiveIntSetting::read($this->configRepository, self::GROUP, self::NOTES_PROMPT_MAX_TOKENS);
     }
 
     /**

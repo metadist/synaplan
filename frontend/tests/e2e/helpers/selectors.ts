@@ -682,6 +682,16 @@ export const selectors = {
     quickAdd: '[data-testid="btn-project-quick-add"]',
     quickStatus: '[data-testid="text-project-quick-status"]',
     quickProblem: '[data-testid="text-project-quick-problem"]',
+    /** AI tab (board on): the notes the AI keeps in mind, and the instructions */
+    aiPart: (key: 'memory' | 'instructions') => `[data-testid="btn-project-ai-${key}"]`,
+    instructionsInput: '[data-testid="input-project-instructions"]',
+    noteInput: '[data-testid="input-project-note"]',
+    noteStatus: '[data-testid="text-project-note-status"]',
+    noteSource: '[data-testid="text-project-note-source"]',
+    noteEdit: '[data-testid="btn-project-note-edit"]',
+    noteTitle: '[data-testid="input-project-note-title"]',
+    noteSave: '[data-testid="btn-project-note-save"]',
+    notesEmpty: '[data-testid="text-project-notes-empty"]',
     delete: '[data-testid="btn-project-delete"]',
     /** Composer: the project picker, its options and the link to the project page */
     chatPicker: '[data-testid="btn-chat-project"]',

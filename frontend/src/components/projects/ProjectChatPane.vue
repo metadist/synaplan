@@ -134,6 +134,8 @@ watch(titlesReadAfterRun, () => {
   void projectChats.refresh(props.projectId).catch(() => undefined)
 })
 
+defineExpose({ open })
+
 onMounted(async () => {
   windowEvents.listen(true)
   await boot.start()

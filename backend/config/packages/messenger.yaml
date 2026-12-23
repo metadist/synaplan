@@ -133,6 +133,8 @@ framework:
             # an answer in one of its chats, rebuilt when one of them is deleted.
             'App\Message\UpdateProjectBriefCommand': async_ai_high
             'App\Message\RebuildProjectBriefCommand': async_ai_high
+            # ... and adjusted when a note of the project is deleted or corrected.
+            'App\Message\ForgetProjectNotesCommand': async_ai_high
             # The project board: after an answer in a project chat, one small
             # model call reads the exchange for tasks, dates, costs and notes.
             'App\Message\ExtractProjectItemsCommand': async_ai_high
