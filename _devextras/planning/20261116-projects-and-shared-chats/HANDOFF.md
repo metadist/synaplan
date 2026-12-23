@@ -1,6 +1,6 @@
 # HANDOFF — Projects and shared chats
 
-**Last updated 2026-12-22. Section 0 is the current state and wins over
+**Last updated 2026-12-23. Section 0 is the current state and wins over
 everything below it; inside it, "Update 2026-12-21" wins, then "Update
 2026-12-18", then the older updates in the order of their dates. Start
 with "Update 2026-12-21": it says what is merged, what is next and what
@@ -9,8 +9,9 @@ to 3 are merged (#3993, #3996, #4008), part 4 (the Overview tab) is
 built. PJ33 is three pull requests (owner, 2026-12-22): part 1, the
 written status with `GET /projects/{uuid}/board` and G37, is built on
 `feat/pj33-status` (merged, #4025); part 2, the refresh when a project
-is opened, is built on `feat/pj33-status-on-open`; part 3 is the first
-plan (`STATUS.md`, last entry).**
+is opened, is merged (#4045); part 3, the first plan, is next. Four
+fixes found while walking are merged too (#4049, #4057, #4067, #4070;
+`STATUS.md`, last entry).**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -108,8 +109,8 @@ page and the board; the dev and walk stacks have it off until a
    call of its own.
 3. **PJ33** in three parts. Part 1 (built, `feat/pj33-status`): the
    written status after a change, its markers, `GET
-   /projects/{uuid}/board` with G37. Part 2 (built,
-   `feat/pj33-status-on-open`): the status is written anew when a
+   /projects/{uuid}/board` with G37. Part 2 (merged,
+   #4045): the status is written anew when a
    project is opened and its status is of an earlier day, through
    `POST /projects/{uuid}/board/refresh` (no morning refresh: owner,
    2026-12-22). **Next: part 3**, the first plan with `project_plan`

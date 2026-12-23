@@ -5263,8 +5263,8 @@ The flag migration that turns projects and mails as files on is #3778.
   "Kaution zahlen gestern" keeps its day. The read from the chat is
   unchanged.
 
-- **PJ33 part 2: the status when a project is opened** (branch
-  `feat/pj33-status-on-open`, 2026-12-22). A status is written after a
+- **PJ33 part 2: the status when a project is opened** (#4045, merged
+  2026-12-23). A status is written after a
   change, so a project nobody changed kept "is overdue" or "is next"
   from the day it was last touched.
   - **What happens.** The page reads the status. When it is of an
@@ -5308,3 +5308,53 @@ The flag migration that turns projects and mails as files on is #3778.
     written again by a page that stays open over midnight; the next
     opening does it. A reader with another language still reads the
     status in the writer's language until a change or a later day.
+
+- **Fixes after PJ33 part 2** (all merged 2026-12-23). Each was found
+  while walking the parts above with a real model.
+  - **Typed line: "next Tuesday" on a Tuesday** (#4049). The typed line
+    put it two weeks on. Its instruction now says that "next
+    Tuesday", "nächsten Dienstag" and "kommenden Dienstag" are the
+    first Tuesday after today, and that "next week" with no weekday is
+    seven days on. The read from the chat was right already.
+  - **Chat: the date of a weekday** (#4057). The chat counted "on
+    Friday" out itself and named the 26th for Friday the 25th in 3 of
+    4 runs; the board then stored that day. The chat's time block now
+    lists the next 14 days with their weekdays, as the project side
+    calls do. The two chat prompt snapshots were re-recorded.
+  - **Board: what was said while the chat asks back** (#4067). A chat
+    that asks on a question card stores its answer only after the
+    reply, and the board was read only after a stored answer. Now:
+    - When a run asks, the board reads the person's message at once
+      (`ExtractProjectItemsWhileAskingCommand`, same queue and
+      per-chat lock). It is logged under the row the answer will stand
+      in, so the line "Added to the project … Undo" shows while the
+      card is open and one Undo takes back every reading of the turn.
+    - What the person answered on the card travels with the reading
+      after the answer, and with the reading of a second card when the
+      chat asks again. A reply is the person's word however short
+      ("9"): a quote that is one whole reply counts, also with the id
+      of its question in front ("notary_time: 10:00"). The question on
+      a card is the assistant's text: the model reads it, the proof
+      does not count it.
+    - The prompt says whose word a reply is whenever the message holds
+      one. Without that line the model filed a reply under the
+      assistant's answer in about 1 call of 10 and the time came back
+      as a yes/no question.
+    - A chat message that answers the card ("At 3 pm.") is read
+      together with the message it answers.
+    - A list the model wrote as a text that holds the whole answer
+      again is read.
+    - **Walked** with a real model, Chromium: a card of two questions
+      wrote both times at once in 12 of 12 runs, 3 of them with a
+      second card left open; one question, a reply by chat message,
+      Skip and Undo once each; German and WebKit on an earlier head
+      only.
+  - **Status test bound to its day** (#4070). `ProjectStatusTest`
+    compared "waiting since" with the day it was written on, while
+    `ProjectItemChanger` stamps a wait with the real clock. The test
+    sets the day now. The backend job was red on every pull request
+    from 2026-12-23 until this was merged.
+  - **Known edges.** The reading after the answer runs once more after
+    a card was answered, so such a turn costs two or three board
+    calls. `ProjectItemChanger` still reads the real clock for
+    "waiting since", not the injected one.
