@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\MessageHandler;
 
 use App\Message\ExtractProjectItemsCommand;
+use App\Message\ExtractProjectItemsWhileAskingCommand;
 use App\Service\Project\Board\ProjectBoardExtractor;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Lock\LockFactory;
@@ -33,12 +34,27 @@ final readonly class ExtractProjectItemsCommandHandler
 
     public function __invoke(ExtractProjectItemsCommand $command): void
     {
-        $lock = $this->locks->createLock(self::LOCK_PREFIX.$command->chatId, self::LOCK_SECONDS);
+        $this->locked($command->chatId, fn (): array => $this->extractor->afterAnswer($command->chatId, $command->userId, $command->answered));
+    }
+
+    /** The answer waits for the person: what they said is read now. */
+    #[AsMessageHandler]
+    public function whileAsking(ExtractProjectItemsWhileAskingCommand $command): void
+    {
+        $this->locked($command->chatId, fn (): array => $this->extractor->whileAsking($command->chatId, $command->userId, $command->runId, $command->asked, $command->answered));
+    }
+
+    /**
+     * @param \Closure(): array<mixed> $read
+     */
+    private function locked(int $chatId, \Closure $read): void
+    {
+        $lock = $this->locks->createLock(self::LOCK_PREFIX.$chatId, self::LOCK_SECONDS);
         try {
             $lock->acquire(true);
-            $this->extractor->afterAnswer($command->chatId, $command->userId);
+            $read();
         } catch (\Throwable $e) {
-            $this->logger->error('ExtractProjectItemsCommandHandler: extraction failed', ['chat_id' => $command->chatId, 'error' => $e->getMessage()]);
+            $this->logger->error('ExtractProjectItemsCommandHandler: extraction failed', ['chat_id' => $chatId, 'error' => $e->getMessage()]);
         } finally {
             $lock->release();
         }

@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\Service\Project\Board\ProjectBoardDispatcher;
+
 /**
  * What a unit does with an `ask_user` call at the head of the pending
  * calls: ask and wait, or hand the answers to the model once they are in.
  */
 final readonly class ChatRunQuestionStep
 {
-    public function __construct(private ChatRunEvents $events)
-    {
+    public function __construct(
+        private ChatRunEvents $events,
+        private ?ProjectBoardDispatcher $projectBoard = null,
+    ) {
     }
 
     /**
@@ -30,6 +34,11 @@ final readonly class ChatRunQuestionStep
         if (!isset($call['questions'])) {
             $state->pending[0]['questions'] = $questions;
             $this->events->append($state->runId, ChatRunEvents::WAITING, ['reason' => ChatRunState::WAIT_QUESTION, 'questions' => $questions]);
+            if (null === $state->incognito) {
+                // The answer may wait for days: the board reads what the person said now,
+                // and what they answered on the cards before this one.
+                $this->projectBoard?->whileAsking($state->chatId, $state->userId, $state->runId, implode("\n", array_column($questions, 'text')), ChatRunQuestions::answeredIn($state->messages));
+            }
         }
         $state->waitForQuestion();
 

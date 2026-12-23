@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
+use App\Entity\Run;
 use App\Entity\User;
 use App\Realtime\Notifier\ProjectItemNotifier;
 use App\Realtime\Publisher\NullPublisher;
@@ -19,6 +20,7 @@ use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use App\Repository\ProjectRepository;
 use App\Repository\UserRepository;
+use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Project\Board\ProjectBoardCall;
 use App\Service\Project\Board\ProjectBoardChanges;
 use App\Service\Project\Board\ProjectBoardExchange;
@@ -689,6 +691,218 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         self::assertSame([], $this->extractor([], asked: false)->afterAnswer((int) $chat->getId(), (int) $owner->getId()));
     }
 
+    public function testWhatThePersonSaidIsOnTheBoardWhileTheAssistantAsksBack(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->say($chat, 'IN', 'Earlier: I need to book the moving van.');
+        $this->say($chat, 'OUT', 'Ok.');
+        $question = $this->say($chat, 'IN', 'Remind me: call the notary on Friday.');
+        $reply = $this->say($chat, 'OUT', 'Let me ask one thing.', run: 'run-1');
+        $entry = [self::entry(['title' => 'Call the notary', 'due' => '2026-12-25', 'quote' => 'call the notary on Friday'])];
+
+        $changes = $this->extractor($entry)->whileAsking((int) $chat->getId(), (int) $owner->getId(), 'run-1', 'What time on Friday?');
+
+        self::assertSame(['added'], array_column($changes, 'action'), 'the answer may wait for days: the task does not');
+        $item = $this->byTitle($project, $owner)['Call the notary'];
+        self::assertSame(ProjectItem::STATE_OPEN, $item->getState());
+        self::assertSame($question->getId(), $item->getSourceId());
+        self::assertSame([$reply->getId()], array_map(static fn (ProjectItemLog $log): ?int => $log->getMessageId(), $this->logs($project)), 'the line under the answer names it and Undo finds it');
+        self::assertStringContainsString("<message>\nRemind me: call the notary on Friday.\n</message>", $this->prompts[0]);
+        self::assertStringContainsString("<answer>\n(No answer yet. The assistant asked the person back and waits for their reply.)\nWhat time on Friday?\n</answer>", $this->prompts[0]);
+        self::assertStringNotContainsString('Let me ask one thing.', $this->prompts[0]);
+
+        self::assertSame([], $this->extractor($entry, asked: false)->whileAsking((int) $chat->getId(), (int) $owner->getId(), 'run-1', 'What time on Friday?'), 'read once');
+        self::assertCount(1, $this->byTitle($project, $owner));
+    }
+
+    public function testWhatThePersonAnswersOnTheCardReachesTheItemAndLeavesOne(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->say($chat, 'IN', 'Remind me: call the notary on Friday.');
+        $reply = $this->say($chat, 'OUT', '', run: 'run-1');
+        $this->extractor([self::entry(['title' => 'Call the notary', 'due' => '2026-12-25', 'quote' => 'call the notary on Friday'])])
+            ->whileAsking((int) $chat->getId(), (int) $owner->getId(), 'run-1', 'What time on Friday?');
+        $reply->setText('Done: Friday at 10:00.');
+        $this->em->flush();
+
+        $changes = $this->extractor([
+            self::entry(['op' => 'update', 'ref' => 1, 'title' => null, 'due' => '2026-12-25T10:00', 'quote' => '10:00']),
+            self::entry(['title' => 'call the notary', 'due' => '2026-12-25T10:00', 'quote' => 'call the notary on Friday']),
+        ])->afterAnswer((int) $chat->getId(), (int) $owner->getId(), '- time (What time on Friday?): 10:00');
+
+        self::assertSame(['updated'], array_column($changes, 'action'), 'what they chose on the card is their own word');
+        $this->em->clear();
+        $all = $this->byTitle($project, $owner);
+        self::assertCount(1, $all, 'the task is not there twice');
+        self::assertSame('2026-12-25 09:00', $all['Call the notary']->getEndAt()?->format('Y-m-d H:i'), '10:00 in Berlin');
+        self::assertFalse($all['Call the notary']->isAllDay());
+        self::assertStringContainsString("Remind me: call the notary on Friday.\n\nThe assistant asked back and the person answered:\n- time (What time on Friday?): 10:00\n</message>", $this->prompts[0]);
+        self::assertStringContainsString('#1 · task · open · "Call the notary"', $this->prompts[0]);
+        self::assertStringContainsString("each reply is the person's own word", $this->prompts[0], 'the model is told whose word a reply is');
+        self::assertSame([$reply->getId(), $reply->getId()], array_map(static fn (ProjectItemLog $log): ?int => $log->getMessageId(), $this->logs($project)), 'one Undo takes back both');
+    }
+
+    public function testEveryReplyOfACardWithTwoQuestionsIsWrittenHoweverShort(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->say($chat, 'IN', 'Remind me: call the notary on Friday and call the bank on Friday.');
+        $reply = $this->say($chat, 'OUT', '', run: 'run-1');
+        $this->extractor([
+            self::entry(['title' => 'Call the notary', 'due' => '2026-12-25', 'quote' => 'call the notary on Friday']),
+            self::entry(['title' => 'Call the bank', 'due' => '2026-12-25', 'quote' => 'call the bank on Friday']),
+        ])->whileAsking((int) $chat->getId(), (int) $owner->getId(), 'run-1', 'What time for the notary?');
+        $reply->setText('Both are set for Friday.');
+        $this->em->flush();
+
+        $changes = $this->extractor([
+            self::entry(['op' => 'update', 'ref' => 2, 'title' => null, 'due' => '2026-12-25T09:00', 'quote' => '9']),
+            self::entry(['op' => 'update', 'ref' => 1, 'title' => null, 'due' => '2026-12-25T15:00', 'quote' => '15']),
+        ])->afterAnswer((int) $chat->getId(), (int) $owner->getId(), "- notary_time (What time for the notary?): 9\n- bank_time (What time for the bank?): 15");
+
+        self::assertSame(['updated', 'updated'], array_column($changes, 'action'), 'a reply of one word is the person\'s word, no question back');
+        $named = $this->extractor([
+            self::entry(['op' => 'update', 'ref' => 2, 'title' => null, 'due' => '2026-12-25T11:00', 'quote' => 'notary_time: 11']),
+            self::entry(['op' => 'update', 'ref' => 1, 'title' => null, 'due' => '2026-12-25T16:00', 'quote' => 'What time for the bank? 16']),
+        ])->afterAnswer((int) $chat->getId(), (int) $owner->getId(), "- notary_time (What time for the notary?): 11\n- bank_time (What time for the bank?): 16");
+        self::assertSame(['updated', 'suggested'], array_column($named, 'action'), 'a reply named by the id of its question is that reply; one glued to the assistant\'s question is not');
+        $this->em->clear();
+        self::assertSame('2026-12-25 10:00', $this->byTitle($project, $owner)['Call the notary']->getEndAt()?->format('Y-m-d H:i'));
+        $this->extractor([
+            self::entry(['op' => 'update', 'ref' => 2, 'title' => null, 'due' => '2026-12-25T09:00', 'quote' => '9']),
+            self::entry(['op' => 'update', 'ref' => 1, 'title' => null, 'due' => '2026-12-25T15:00', 'quote' => '15']),
+        ])->afterAnswer((int) $chat->getId(), (int) $owner->getId(), "- notary_time (What time for the notary?): 9\n- bank_time (What time for the bank?): 15");
+        $this->em->clear();
+        $all = $this->byTitle($project, $owner);
+        self::assertCount(2, $all);
+        self::assertSame('2026-12-25 08:00', $all['Call the notary']->getEndAt()?->format('Y-m-d H:i'), '9:00 in Berlin');
+        self::assertSame('2026-12-25 14:00', $all['Call the bank']->getEndAt()?->format('Y-m-d H:i'), '15:00 in Berlin');
+        self::assertNull($all['Call the notary']->getProposedChange());
+    }
+
+    public function testWhatWasAnsweredIsWrittenWhenTheAssistantAsksASecondTime(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->say($chat, 'IN', 'Remind me: call the notary on Friday.');
+        $reply = $this->say($chat, 'OUT', '', run: 'run-1');
+        $this->extractor([self::entry(['title' => 'Call the notary', 'due' => '2026-12-25', 'quote' => 'call the notary on Friday'])])
+            ->whileAsking((int) $chat->getId(), (int) $owner->getId(), 'run-1', 'What time on Friday?');
+
+        $changes = $this->extractor([
+            self::entry(['op' => 'update', 'ref' => 1, 'title' => null, 'due' => '2026-12-25T10:00', 'quote' => '10:00']),
+        ])->whileAsking((int) $chat->getId(), (int) $owner->getId(), 'run-1', 'Friday is a holiday. Keep it?', '- time (What time on Friday?): 10:00');
+
+        self::assertSame(['updated'], array_column($changes, 'action'), 'the second card may wait for days: the time they chose does not');
+        $this->em->clear();
+        $all = $this->byTitle($project, $owner);
+        self::assertCount(1, $all);
+        self::assertSame('2026-12-25 09:00', $all['Call the notary']->getEndAt()?->format('Y-m-d H:i'), '10:00 in Berlin');
+        self::assertNull($all['Call the notary']->getProposedChange());
+        self::assertSame([$reply->getId(), $reply->getId()], array_map(static fn (ProjectItemLog $log): ?int => $log->getMessageId(), $this->logs($project)), 'one Undo takes both back');
+        $prompt = $this->prompts[array_key_last($this->prompts)];
+        self::assertStringContainsString("The assistant asked back and the person answered:\n- time (What time on Friday?): 10:00\n</message>", $prompt);
+        self::assertStringContainsString("waits for their reply.)\nFriday is a holiday. Keep it?\n</answer>", $prompt);
+
+        self::assertSame([], $this->extractor([], asked: false)->whileAsking((int) $chat->getId(), (int) $owner->getId(), 'run-1', 'Friday is a holiday. Keep it?'), 'a second card with nothing answered reads nothing again');
+    }
+
+    public function testTheQuestionOnACardIsTheAssistantsTextAndProvesNothing(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->say($chat, 'IN', 'Remind me: call the notary on Friday.');
+        $this->say($chat, 'OUT', 'Noted.');
+
+        $changes = $this->extractor([
+            self::entry(['title' => 'Order the certificate', 'due' => '2026-12-28', 'quote' => 'order the certificate by Monday']),
+        ])->afterAnswer((int) $chat->getId(), (int) $owner->getId(), '- more (Shall I also add: order the certificate by Monday?): No');
+
+        self::assertSame(['proposed'], array_column($changes, 'action'), 'the words stand only in the question the assistant wrote');
+        $this->em->clear();
+        self::assertSame(ProjectItem::STATE_PROPOSED, $this->byTitle($project, $owner)['Order the certificate']->getState());
+    }
+
+    public function testAChatMessageThatAnswersTheCardIsReadWithWhatItAnswers(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->say($chat, 'IN', 'Remind me: call the notary on Friday.');
+        $this->say($chat, 'OUT', '', run: $this->chatRun($owner, $chat, 'answered_in_chat'));
+        $this->extractor([self::entry(['title' => 'Call the notary', 'due' => '2026-12-25', 'quote' => 'call the notary on Friday'])])
+            ->whileAsking((int) $chat->getId(), (int) $owner->getId(), '01JBOARDRUN000000000000001', 'What time on Friday?');
+        $this->say($chat, 'IN', 'At 3 pm.');
+        $this->say($chat, 'OUT', 'Friday at 3 pm it is.');
+
+        $changes = $this->extractor([self::entry(['op' => 'update', 'ref' => 1, 'title' => null, 'due' => '2026-12-25T15:00', 'quote' => 'At 3 pm.'])])
+            ->afterAnswer((int) $chat->getId(), (int) $owner->getId());
+
+        self::assertSame(['updated'], array_column($changes, 'action'), 'the time alone names no task, the message it answers does');
+        $this->em->clear();
+        $all = $this->byTitle($project, $owner);
+        self::assertCount(1, $all);
+        self::assertSame('2026-12-25 14:00', $all['Call the notary']->getEndAt()?->format('Y-m-d H:i'), '15:00 in Berlin');
+        self::assertStringContainsString("Remind me: call the notary on Friday.\n\nThe assistant asked back and the person answered:\nAt 3 pm.\n</message>", $this->prompts[0]);
+        self::assertStringContainsString("each reply is the person's own word", $this->prompts[0]);
+    }
+
+    public function testAMessageAfterAnOrdinaryAnswerIsReadAlone(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->say($chat, 'IN', 'Remind me: call the notary on Friday.');
+        $this->say($chat, 'OUT', 'Noted for Friday.', run: $this->chatRun($owner, $chat, 'answered'));
+        $this->say($chat, 'IN', 'At 3 pm.');
+        $this->say($chat, 'OUT', 'What is at 3 pm?');
+
+        $this->extractor([])->afterAnswer((int) $chat->getId(), (int) $owner->getId());
+
+        self::assertStringContainsString("<message>\nAt 3 pm.\n</message>", $this->prompts[0]);
+        self::assertStringNotContainsString('asked back', $this->prompts[0]);
+    }
+
+    public function testACardOfAnotherAccountsRunOrOfAnotherChatLendsNoMessage(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        [$other, , $elsewhere] = $this->projectChat();
+        $this->say($chat, 'IN', 'Remind me: call the notary on Friday.');
+        $this->say($chat, 'OUT', '', run: $this->chatRun($other, $chat, 'answered_in_chat', '01JBOARDRUN000000000000002'));
+        $this->say($chat, 'OUT', '', run: $this->chatRun($owner, $elsewhere, 'answered_in_chat', '01JBOARDRUN000000000000003'));
+        $this->say($chat, 'IN', 'At 3 pm.');
+        $this->say($chat, 'OUT', 'What is at 3 pm?');
+
+        $this->extractor([])->afterAnswer((int) $chat->getId(), (int) $owner->getId());
+
+        self::assertStringNotContainsString('asked back', $this->prompts[0]);
+    }
+
+    public function testAnAnswerWhoseCardWasLeftToTheRunIsNotReadAgain(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->say($chat, 'IN', 'Remind me: call the notary on Friday.');
+        $reply = $this->say($chat, 'OUT', '', run: 'run-1');
+        $entry = [self::entry(['title' => 'Call the notary', 'due' => '2026-12-25', 'quote' => 'call the notary on Friday'])];
+        $this->extractor($entry)->whileAsking((int) $chat->getId(), (int) $owner->getId(), 'run-1', 'What time on Friday?');
+        $reply->setText('I left it without a time.');
+        $this->em->flush();
+
+        self::assertSame([], $this->extractor($entry, asked: false)->afterAnswer((int) $chat->getId(), (int) $owner->getId()));
+        self::assertCount(1, $this->byTitle($project, $owner));
+    }
+
+    public function testWhileAskingNothingIsReadAfterAnotherAnswerOutsideAProjectOrWithTheBoardOff(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $this->say($chat, 'IN', 'Remind me: call the notary on Friday.');
+        $this->say($chat, 'OUT', 'Done.', run: 'run-0');
+        $entry = [self::entry(['title' => 'Call the notary', 'quote' => 'call the notary on Friday'])];
+        $plain = $this->newChat($owner);
+        $this->say($plain, 'IN', 'Remind me: call the notary on Friday.');
+        $this->say($plain, 'OUT', '', run: 'run-1');
+        $stranger = $this->newUser('board-asking-stranger');
+
+        self::assertSame([], $this->extractor($entry, asked: false)->whileAsking((int) $chat->getId(), (int) $owner->getId(), 'run-1', 'What time?'), 'the answer of another run stands after the message');
+        self::assertSame([], $this->extractor($entry, asked: false)->whileAsking((int) $plain->getId(), (int) $owner->getId(), 'run-1', 'What time?'));
+        self::assertSame([], $this->extractor($entry, asked: false)->whileAsking((int) $chat->getId(), (int) $stranger->getId(), 'run-0', 'What time?'));
+        self::assertSame([], $this->extractor($entry, boardOn: false, asked: false)->whileAsking((int) $chat->getId(), (int) $owner->getId(), 'run-0', 'What time?'));
+        self::assertSame([], $this->byTitle($project, $owner));
+    }
+
     public function testAFullProjectTakesNoMoreItems(): void
     {
         [$owner, $project, $chat] = $this->projectChat();
@@ -752,7 +966,7 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         return new ProjectBoardExtractor(
             $access,
             new ProjectChatScope($config, $container->get(ProjectRepository::class), $access, $container->get(ProjectOverview::class), $container->get(\App\Repository\ProjectBriefRepository::class), $container->get(\App\Service\Project\Board\ProjectBoardContext::class)),
-            new ProjectBoardExchange($container->get(ChatRepository::class), $container->get(MessageRepository::class), $container->get(UserRepository::class), new MockClock($this->now)),
+            new ProjectBoardExchange($container->get(ChatRepository::class), $container->get(MessageRepository::class), $container->get(UserRepository::class), $container->get(\App\Repository\RunRepository::class), new MockClock($this->now)),
             $this->items,
             $container->get(ProjectItemLogRepository::class),
             $zone,
@@ -797,7 +1011,19 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         return [$owner, $project, $this->newChat($owner, $project)];
     }
 
-    private function say(Chat $chat, string $direction, string $text, ?string $screenZone = null): Message
+    /** A chat run of the account in the chat, ended the given way. */
+    private function chatRun(User $owner, Chat $chat, string $outcome, string $uuid = '01JBOARDRUN000000000000001'): string
+    {
+        $run = new Run($uuid, Run::KIND_CHAT, (int) $owner->getId(), 'chat', 'x', 1_797_595_200);
+        $run->setChatId((int) $chat->getId());
+        $run->progress(Run::STATUS_COMPLETED, null, 1, 0, $outcome, 1_797_595_200);
+        $this->em->persist($run);
+        $this->em->flush();
+
+        return $uuid;
+    }
+
+    private function say(Chat $chat, string $direction, string $text, ?string $screenZone = null, ?string $run = null): Message
     {
         // From 2026-12-18 12:00:00 UTC on, a second apart.
         static $at = 1_797_595_200;
@@ -815,6 +1041,11 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         $this->em->flush();
         if (null !== $screenZone) {
             $message->setMeta(ProjectZone::TURN_META, $screenZone);
+            $this->em->flush();
+        }
+        if (null !== $run) {
+            // The row a chat run writes its answer into names the run from the start.
+            $message->setMeta(ChatRunDelivery::META, $run);
             $this->em->flush();
         }
 

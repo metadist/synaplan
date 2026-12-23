@@ -23,6 +23,8 @@ final readonly class ProjectBoardTurn
         public array $turnedDown = [],
         /** How many entries the list "Turned down" held that the model was given. */
         public int $turnedDownShown = 0,
+        /** @var list<string> what the person replied when the assistant asked them back */
+        public array $replies = [],
     ) {
     }
 }

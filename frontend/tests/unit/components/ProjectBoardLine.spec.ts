@@ -153,6 +153,16 @@ describe('ProjectBoardLine', () => {
     )
   })
 
+  it('names the time of a proposed day, so a new hour does not read like the same day', async () => {
+    const line = await mountLine([
+      change('suggested', { proposedChange: { dueAt: '2026-12-25T10:00:00' } }),
+    ])
+
+    expect(line.get('[data-testid="project-board-proposal"]').text()).toContain(
+      'Change “Order tiles” to Dec 25, 2026, 10:00 AM?'
+    )
+  })
+
   it('speaks the language of the person', async () => {
     const line = await mountLine([change('added')], 'de')
 
