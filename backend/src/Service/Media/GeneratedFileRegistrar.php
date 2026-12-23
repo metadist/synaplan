@@ -62,7 +62,7 @@ final readonly class GeneratedFileRegistrar
         // persist the public "/api/v1/files/uploads/<rel>" serve URL instead of
         // the raw relative path; storing that verbatim would break the file
         // list/serve/thumb routes which resolve uploadDir + relative path.
-        $relativePath = $this->normalizeRelativePath($relativePath);
+        $relativePath = self::relativePath($relativePath);
 
         // A generated artefact whose "path" is actually an inlined data: URI
         // (legacy rows stored the full base64 image in the path column) cannot
@@ -168,7 +168,7 @@ final readonly class GeneratedFileRegistrar
      * `/api/v1/files/uploads/<rel>` display path and returns `<rel>`. A path
      * that is already relative is returned unchanged (minus any leading slash).
      */
-    private function normalizeRelativePath(string $path): string
+    public static function relativePath(string $path): string
     {
         // Absolute public URL → keep only the path component.
         if (1 === preg_match('#^https?://[^/]+(/.*)$#i', $path, $m)) {
