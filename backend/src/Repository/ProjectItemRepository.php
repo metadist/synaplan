@@ -98,6 +98,34 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->getSingleScalarResult();
     }
 
+    /**
+     * The confirmed notes an answer in a project chat is told of: the
+     * newest first, cut in the database.
+     *
+     * @return list<ProjectItem>
+     */
+    public function notesForAnswer(int $projectId, int $viewerId, int $limit): array
+    {
+        /** @var list<ProjectItem> $rows */
+        $rows = $this->notes($projectId, $viewerId)
+            ->orderBy('i.updated', 'DESC')
+            ->addOrderBy('i.id', 'DESC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
+    }
+
+    /** How many notes {@see notesForAnswer()} would return without its limit. */
+    public function countNotesForAnswer(int $projectId, int $viewerId): int
+    {
+        return (int) $this->notes($projectId, $viewerId)
+            ->select('COUNT(i.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
     public function findInProjectById(int $projectId, int $id): ?ProjectItem
     {
         $item = $this->findOneBy(['projectId' => $projectId, 'id' => $id]);
@@ -296,6 +324,15 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->andWhere('i.kind <> :note')
             ->setParameter('states', $states)
             ->setParameter('note', ProjectItem::KIND_NOTE);
+    }
+
+    private function notes(int $projectId, int $viewerId): QueryBuilder
+    {
+        return $this->visible($projectId, $viewerId)
+            ->andWhere('i.kind = :note')
+            ->andWhere('i.state = :open')
+            ->setParameter('note', ProjectItem::KIND_NOTE)
+            ->setParameter('open', ProjectItem::STATE_OPEN);
     }
 
     /** The plan order first, then by time, then the oldest first. */

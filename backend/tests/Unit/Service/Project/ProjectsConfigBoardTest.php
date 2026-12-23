@@ -64,6 +64,14 @@ final class ProjectsConfigBoardTest extends TestCase
         self::assertSame(2000, $this->config(['BOARD_PROMPT_MAX_TOKENS' => 'many'])->boardPromptMaxTokens());
     }
 
+    public function testTheNotesOfAnAnswerHaveLimitsOfTheirOwn(): void
+    {
+        self::assertSame(100, $this->config([])->notesInPrompt());
+        self::assertSame(3000, $this->config([])->notesPromptMaxTokens());
+        self::assertSame(12, $this->config(['NOTES_IN_PROMPT' => '12'])->notesInPrompt());
+        self::assertSame(3000, $this->config(['NOTES_PROMPT_MAX_TOKENS' => '0'])->notesPromptMaxTokens());
+    }
+
     /**
      * @param array<string, string> $stored
      */

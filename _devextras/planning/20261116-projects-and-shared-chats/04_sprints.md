@@ -429,6 +429,10 @@ start while B is still open. Before PJ32 the mockup gets a second project,
   entry, no lock. Tests: a note added by hand is in the context of the
   next answer of a new chat (G23); a deleted note is not. The conflict
   journey with two accounts moves to R3 (G12).
+- **2026-12-23:** also in this step, decided by the owner: the newest 100
+  notes and 3,000 tokens go along with an answer, without a search
+  (§0 #216), and the project brief forgets a removed or corrected note
+  (§0 #217).
 
 ### PJ34 — search all chats of a project
 

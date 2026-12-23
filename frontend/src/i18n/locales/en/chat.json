@@ -1650,7 +1650,12 @@
       }
     },
     "ai": {
-      "memoryRule": "This project uses only what is in it. Your personal memories stay out."
+      "memoryRule": "This project uses only what is in it. Your personal memories stay out.",
+      "partsLabel": "What to show on this tab",
+      "parts": {
+        "memory": "Memory",
+        "instructions": "Instructions"
+      }
     },
     "chats": {
       "intro": "Chats in this project answer from its files and follow its instructions.",
@@ -1800,6 +1805,29 @@
     },
     "menu": {
       "label": "Project menu: {name}"
+    },
+    "notes": {
+      "intro": "What stands here goes along with every answer in this project. The AI adds what you say in the chat; you can add, correct or remove anything.",
+      "placeholder": "Add a note …",
+      "label": "Add a note",
+      "empty": "Nothing noted yet",
+      "emptyHint": "Say it in the chat, or add a note here.",
+      "byYou": "You · {day}",
+      "fromText": "From a pasted text or a file · {day}",
+      "chat": "“{title}”",
+      "openChat": "Open the chat “{title}”",
+      "edit": "Correct “{title}”",
+      "text": "Note",
+      "detail": "Details",
+      "group": {
+        "proposed": "To confirm",
+        "kept": "Notes"
+      },
+      "problem": {
+        "tooLong": "A note has at most {max} characters. Shorten it; more fits into its details when you correct it.",
+        "projectFull": "This project is full. Remove something first.",
+        "failed": "Could not add. Please try again."
+      }
     }
   }
 }

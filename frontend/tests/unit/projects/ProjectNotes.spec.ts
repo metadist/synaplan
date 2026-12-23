@@ -1,0 +1,254 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { computed, ref } from 'vue'
+import ProjectNotes from '@/components/projects/ProjectNotes.vue'
+import type { ProjectItems } from '@/composables/useProjectItems'
+import { ApiError } from '@/services/api/httpClient'
+import type { BoardItem } from '@/services/api/projectBoardApi'
+import { boardItem, englishI18n } from './fixtures'
+
+const addNote = vi.hoisted(() => vi.fn())
+vi.mock('@/services/api/projectBoardApi', async (original) => ({
+  ...(await original<typeof import('@/services/api/projectBoardApi')>()),
+  projectBoardApi: { addNote },
+}))
+
+const KITCHEN = '11111111-1111-1111-1111-111111111111'
+const GARDEN = '22222222-2222-2222-2222-222222222222'
+
+function note(overrides: Partial<BoardItem> = {}): BoardItem {
+  return boardItem({ id: 'budget', kind: 'note', title: 'The budget is 420,000 €', ...overrides })
+}
+
+function boardOf(items: BoardItem[], state: { loading?: boolean; failed?: boolean } = {}) {
+  const list = ref(items)
+  return {
+    items: list,
+    loading: ref(state.loading ?? false),
+    failed: ref(state.failed ?? false),
+    busy: ref(new Set<string>()),
+    openTasks: computed(() => 0),
+    load: vi.fn(async () => undefined),
+    add: vi.fn((created: BoardItem[]) => {
+      list.value = [...list.value, ...created]
+    }),
+    setDone: vi.fn<ProjectItems['setDone']>(async () => undefined),
+    answer: vi.fn<ProjectItems['answer']>(async () => undefined),
+    remove: vi.fn<ProjectItems['remove']>(async (item) => {
+      list.value = list.value.filter((other) => other.id !== item.id)
+    }),
+    edit: vi.fn<ProjectItems['edit']>(async (item, fields) => {
+      list.value = list.value.map((other) =>
+        other.id === item.id ? { ...other, ...fields } : other
+      )
+      return true
+    }),
+  } satisfies ProjectItems
+}
+
+function mountNotes(board: ProjectItems) {
+  return mount(ProjectNotes, {
+    attachTo: document.body,
+    props: { projectId: KITCHEN, board },
+    global: { plugins: [englishI18n()] },
+  })
+}
+
+const id = (name: string) => `[data-testid="${name}"]`
+const row = (name: string) => id(`item-project-board-${name}`)
+const focused = () => document.activeElement?.getAttribute('data-testid')
+
+describe('the notes of a project', () => {
+  beforeEach(() => {
+    document.body.innerHTML = ''
+    addNote.mockReset()
+  })
+
+  it('lists the notes only, the newest first', () => {
+    const w = mountNotes(
+      boardOf([
+        note({ id: 'old', createdAt: '2026-12-01T09:00:00+00:00' }),
+        note({ id: 'new', title: 'No gas', createdAt: '2026-12-03T09:00:00+00:00' }),
+        boardItem({ id: 'task' }),
+        note({ id: 'gone', state: 'dropped' }),
+      ])
+    )
+
+    const rows = w.findAll('[data-testid^="item-project-board-"]')
+    expect(rows.map((el) => el.attributes('data-testid'))).toEqual([
+      'item-project-board-new',
+      'item-project-board-old',
+    ])
+  })
+
+  it('names who said it, when and in which chat, and opens that chat', async () => {
+    const w = mountNotes(boardOf([note({ sourceChat: { id: 12, title: 'Offers' } })]))
+
+    expect(w.get(id('text-project-note-source')).text()).toMatch(/^You · .*1.*“Offers”$/s)
+    await w.get(id('btn-project-note-chat')).trigger('click')
+    expect(w.emitted('openChat')).toEqual([[12]])
+  })
+
+  it('does not call a line of a pasted text the words of the person', () => {
+    const w = mountNotes(boardOf([note({ sourceKind: 'file' })]))
+
+    expect(w.get(id('text-project-note-source')).text()).toContain('From a pasted text or a file')
+    expect(w.find(id('btn-project-note-chat')).exists()).toBe(false)
+  })
+
+  it('says so when nothing is noted, while loading and when the list failed', async () => {
+    expect(mountNotes(boardOf([])).get(id('text-project-notes-empty')).text()).toContain(
+      'Nothing noted yet'
+    )
+    const loading = mountNotes(boardOf([], { loading: true }))
+    expect(loading.text()).toContain('Loading')
+    expect(loading.find(id('text-project-notes-empty')).exists()).toBe(false)
+
+    const board = boardOf([], { failed: true })
+    const failed = mountNotes(board)
+    expect(failed.find(id('input-project-note')).exists()).toBe(false)
+    await failed.get(id('btn-project-notes-retry')).trigger('click')
+    expect(board.load).toHaveBeenCalledOnce()
+  })
+
+  it('adds a note as typed, empties the line and keeps the keyboard in it', async () => {
+    addNote.mockResolvedValue(note({ id: 'new', title: 'No gas' }))
+    const board = boardOf([])
+    const w = mountNotes(board)
+
+    await w.get(id('input-project-note')).setValue('  No gas ')
+    await w.get(id('form-project-note')).trigger('submit')
+    await flushPromises()
+
+    expect(addNote).toHaveBeenCalledExactlyOnceWith(KITCHEN, 'No gas')
+    expect(w.find(row('new')).exists()).toBe(true)
+    expect((w.get(id('input-project-note')).element as HTMLInputElement).value).toBe('')
+    expect(w.get(id('text-project-note-status')).text()).toBe('Added: No gas')
+    expect(focused()).toBe('input-project-note')
+  })
+
+  it('keeps what was typed when it could not be added, and says why', async () => {
+    addNote.mockRejectedValueOnce(new ApiError(422, 'full', 'project_full'))
+    const w = mountNotes(boardOf([]))
+    const field = w.get(id('input-project-note'))
+    const submit = async () => {
+      await w.get(id('form-project-note')).trigger('submit')
+      await flushPromises()
+    }
+
+    await field.setValue('No gas')
+    await submit()
+    expect(w.get(id('text-project-note-problem')).text()).toContain('This project is full')
+    expect((field.element as HTMLInputElement).value).toBe('No gas')
+
+    addNote.mockRejectedValueOnce(new Error('offline'))
+    await submit()
+    expect(w.get(id('text-project-note-problem')).text()).toContain('Could not add')
+
+    addNote.mockClear()
+    await field.setValue('x'.repeat(201))
+    await submit()
+    expect(w.get(id('text-project-note-problem')).text()).toContain('at most 200 characters')
+    expect(addNote).not.toHaveBeenCalled()
+  })
+
+  it('keeps the line of each project to itself', async () => {
+    const w = mountNotes(boardOf([]))
+    await w.get(id('input-project-note')).setValue('Kitchen words')
+
+    await w.setProps({ projectId: GARDEN })
+    expect((w.get(id('input-project-note')).element as HTMLInputElement).value).toBe('')
+    await w.setProps({ projectId: KITCHEN })
+    expect((w.get(id('input-project-note')).element as HTMLInputElement).value).toBe(
+      'Kitchen words'
+    )
+  })
+
+  it('corrects a note in place and gives the keyboard back', async () => {
+    const board = boardOf([note()])
+    const w = mountNotes(board)
+
+    await w.get(id('btn-project-note-edit')).trigger('click')
+    await flushPromises()
+    expect(focused()).toBe('input-project-note-title')
+    await w.get(id('input-project-note-title')).setValue('The budget is 380,000 €')
+    await w.get(id('input-project-note-detail')).setValue(' with the notary ')
+    await w.get(id('form-project-note-edit')).trigger('submit')
+    await flushPromises()
+
+    expect(board.edit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'budget' }), {
+      title: 'The budget is 380,000 €',
+      detail: 'with the notary',
+    })
+    expect(w.get(row('budget')).text()).toContain('380,000 €')
+    expect(focused()).toBe('btn-project-note-edit')
+  })
+
+  it('asks the server for nothing when a correction changes nothing or is cancelled', async () => {
+    const board = boardOf([note()])
+    const w = mountNotes(board)
+
+    await w.get(id('btn-project-note-edit')).trigger('click')
+    await w.get(id('form-project-note-edit')).trigger('submit')
+    await flushPromises()
+    await w.get(id('btn-project-note-edit')).trigger('click')
+    await w.get(id('input-project-note-title')).setValue('Other')
+    await w.get(id('form-project-note-edit')).trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+
+    expect(board.edit).not.toHaveBeenCalled()
+    expect(w.get(row('budget')).text()).toContain('420,000 €')
+  })
+
+  it('keeps the correction in the form when it was not stored', async () => {
+    const board = boardOf([note()])
+    board.edit.mockResolvedValue(false)
+    const w = mountNotes(board)
+
+    await w.get(id('btn-project-note-edit')).trigger('click')
+    await w.get(id('input-project-note-title')).setValue('Other')
+    await w.get(id('form-project-note-edit')).trigger('submit')
+    await flushPromises()
+
+    expect((w.get(id('input-project-note-title')).element as HTMLInputElement).value).toBe('Other')
+  })
+
+  it('removes a note and moves the keyboard to the next one, at last to the line', async () => {
+    const w = mountNotes(boardOf([note({ id: 'a' }), note({ id: 'b' })]))
+    const cross = (name: string) => w.get(`${row(name)} ${id('btn-project-item-remove')}`)
+
+    ;(cross('a').element as HTMLElement).focus()
+    await cross('a').trigger('click')
+    await flushPromises()
+    expect(w.get(row('b')).element.contains(document.activeElement)).toBe(true)
+
+    ;(cross('b').element as HTMLElement).focus()
+    await cross('b').trigger('click')
+    await flushPromises()
+    expect(focused()).toBe('input-project-note')
+  })
+
+  it('asks about a note the AI proposed and about a change it proposed', async () => {
+    const board = boardOf([
+      note({ id: 'maybe', title: 'Maybe no gas', state: 'proposed' }),
+      note({ proposedChange: { title: 'The budget is 400,000 €' } }),
+    ])
+    const w = mountNotes(board)
+
+    expect(w.get(id('group-project-notes-proposed')).text()).toContain('To confirm · 1')
+    expect(w.find(`${row('maybe')} ${id('btn-project-note-edit')}`).exists()).toBe(false)
+    await w.get(`${row('maybe')} ${id('btn-project-item-add')}`).trigger('click')
+    await w.get(`${row('maybe')} ${id('btn-project-item-remove')}`).trigger('click')
+    expect(w.get(`${row('budget')} ${id('text-project-item-proposal')}`).text()).toContain(
+      'Proposed change: The budget is 400,000 €.'
+    )
+    await w.get(`${row('budget')} ${id('btn-project-item-no')}`).trigger('click')
+    await flushPromises()
+
+    expect(board.answer.mock.calls.map(([item, yes]) => [item.id, yes])).toEqual([
+      ['maybe', true],
+      ['maybe', false],
+      ['budget', false],
+    ])
+  })
+})

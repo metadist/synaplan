@@ -5,8 +5,9 @@ wins over everything below it; inside it, "Update 2026-12-23" wins, then
 "Update 2026-12-21", then "Update 2026-12-18", then the older updates in
 the order of their dates. Start with "Update 2026-12-23": it says what
 is merged, what is next and what to watch. PJ29, PJ31, PJ32 (four parts)
-and PJ33 (three parts) are merged; no pull request of this track is
-open. Next is PJ22, then PJ42, PJ43, PJ34, and PJ55 turns the board on.**
+and PJ33 (three parts) are merged. PJ22 is built on
+`feat/pj22-project-notes`; check whether its pull request is merged.
+Next is PJ42, then PJ43, PJ34, and PJ55 turns the board on.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -64,8 +65,9 @@ walking them.
 | A chat title stays in the language the person writes in | #4084 |
 | A chat whose first answer starts with a question card gets its title | #4085 |
 
-No pull request of this track is open. Everything is still behind
-`PROJECTS_BOARD_ENABLED`; in production the board is off.
+PJ22 (`feat/pj22-project-notes`) is the only open pull request of this
+track. Everything is still behind `PROJECTS_BOARD_ENABLED`; in
+production the board is off.
 
 **What a project does now** (board on), on top of "What the project
 page is now" in the update of 2026-12-21
@@ -88,6 +90,13 @@ page is now" in the update of 2026-12-21
 - **Days and times.** The chat prompt and the project side calls list
   the coming 14 days with their weekdays; the model does not compute a
   weekday. The time zone order is project, screen, account, UTC.
+- **Notes** (PJ22). AI → Memory lists the notes of the project, newest
+  first, with who said them and in which chat; add, correct, remove
+  with Undo. They go along with every answer of the project
+  (`ProjectNotesContext`, at most 100 notes and 3,000 tokens, both
+  configurable). Correcting or removing one also rewrites the hidden
+  brief (`ForgetProjectNotesCommand`), so the old value does not come
+  back from there.
 - **Chat titles.** A run that posts its answer after its stream has
   closed names the chat itself (`ChatRunTitle`, called from
   `ChatRunDelivery`), and the open page reads that title
@@ -97,18 +106,12 @@ page is now" in the update of 2026-12-21
 **Next, in this order** (one step, one pull request; ask the owner
 before the first one when its brief leaves a question open)
 
-1. **PJ22: the notes list under AI → Memory.** The reduced brief of
-   2026-11-29 holds (`04_sprints.md`, PJ22): add, correct and delete a
-   note, with who said it and where (§0 #139, `05` §4). No memory
-   choice in the composer, no lock. Test: a note added by hand is in
-   the context of the next answer of a new chat (G23); a deleted note
-   is not.
-2. **PJ42: files of a project are read for items** (backend only).
-3. **PJ43: "To confirm"** — add, doesn't work, ignore.
-4. **PJ34: search all chats of a project** (`GET
+1. **PJ42: files of a project are read for items** (backend only).
+2. **PJ43: "To confirm"** — add, doesn't work, ignore.
+3. **PJ34: search all chats of a project** (`GET
    /projects/{uuid}/search`; a hit in a member's private chat is never
    shown to another member).
-5. **PJ55: the board is on.** It needs the gates of the steps before
+4. **PJ55: the board is on.** It needs the gates of the steps before
    it; read the open gates below first.
 
 **Open, none of it blocks the next step** (do not ask the owner again
@@ -151,6 +154,9 @@ the update below)
   most four questions; fewer is the model's call.
 - Firefox, WebKit and the other languages need no walk on every part.
 - No fixed caps per run; only the quota limits.
+- PJ22: a corrected or removed note is taken out of the hidden brief
+  too, at one small model call each; the chat history stays. When a
+  project has more notes than fit, the newest go along; no search.
 
 **What to watch** (new since 2026-12-21; the list in the update below
 still holds)
@@ -162,6 +168,10 @@ still holds)
 - **Check that a formatter's fix reached the working tree** before the
   commit (`git diff`, or a dry run). A fix made inside the container
   did not land once.
+- **The chat model does not know that notes are written after its
+  answer.** Without the wording in `projectNotesPrompt()` it told the
+  person that a fact "won't carry over to other chats" while the note
+  was being written. Walk a stated fact again after touching that text.
 - **`frontend/src/stores/chats.ts` sits exactly on its size baseline**
   (1,513 lines). New chat code goes into a file of its own.
 - **A run that asks before it says anything ends its stream with no

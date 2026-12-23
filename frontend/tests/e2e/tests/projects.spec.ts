@@ -329,6 +329,73 @@ test.describe('@ci Projects', () => {
     })
   })
 
+  test('J-PJ-33: a note is added, corrected, removed and put back under AI', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    await withProject(page, request, credentials, async (projectId) => {
+      const headers = await getAuthHeaders(request, credentials)
+      const items = `${getApiUrl()}/api/v1/projects/${projectId}/items`
+      test.skip(!(await request.get(items, { headers })).ok(), 'the board is off on this stack')
+      const note = (title: string) => page.locator(PROJECTS.boardItem).filter({ hasText: title })
+      const openAi = () => page.locator(PROJECTS.tabAi).filter({ visible: true }).first().click()
+
+      await test.step('Assert: the AI tab opens on the empty notes', async () => {
+        await openAi()
+        await expect(page.locator(PROJECTS.notesEmpty)).toBeVisible()
+        await expect(page.locator(PROJECTS.memoryRule)).toBeVisible()
+        await expect(page.locator(PROJECTS.instructionsInput)).toBeHidden()
+      })
+
+      await test.step('Act: add a note with the keyboard', async () => {
+        await page.locator(PROJECTS.noteInput).fill('The budget is 420,000 €')
+        await page.keyboard.press('Enter')
+      })
+
+      await test.step('Assert: it is on the list as typed, and after a reload', async () => {
+        await expect(note('420,000 €')).toHaveAttribute('data-state', 'open', {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await expect(page.locator(PROJECTS.noteStatus)).toContainText('420,000 €')
+        await page.reload()
+        await openAi()
+        await expect(note('420,000 €').locator(PROJECTS.noteSource)).toBeVisible({
+          timeout: TIMEOUTS.STANDARD,
+        })
+      })
+
+      await test.step('Act: correct it', async () => {
+        await note('420,000 €').locator(PROJECTS.noteEdit).click()
+        await page.locator(PROJECTS.noteTitle).fill('The budget is 380,000 €')
+        await page.locator(PROJECTS.noteSave).click()
+      })
+
+      await test.step('Assert: only the corrected note is left', async () => {
+        await expect(note('380,000 €')).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+        await expect(note('420,000 €')).toHaveCount(0)
+      })
+
+      await test.step('Act: remove it, then undo', async () => {
+        await note('380,000 €').locator(PROJECTS.boardItemRemove).click()
+        await expect(note('380,000 €')).toHaveCount(0)
+        await page.locator(selectors.notification.action).click()
+      })
+
+      await test.step('Assert: it is back, and the tab is accessible', async () => {
+        await expect(note('380,000 €')).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+        await axeIn(page, PROJECTS.page, 'project-notes')
+        await expectNoHorizontalOverflow(page, 'project-notes')
+      })
+
+      await test.step('Assert: Instructions shows the instructions in place of the notes', async () => {
+        await page.locator(PROJECTS.aiPart('instructions')).click()
+        await expect(page.locator(PROJECTS.instructionsInput)).toBeVisible()
+        await expect(page.locator(PROJECTS.noteInput)).toBeHidden()
+      })
+    })
+  })
+
   const textFile = (name: string, text: string) => ({
     name,
     mimeType: 'text/plain',

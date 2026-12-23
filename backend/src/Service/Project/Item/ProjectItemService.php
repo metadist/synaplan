@@ -125,7 +125,7 @@ final readonly class ProjectItemService
     public function assertRoom(Project $project, int $more): void
     {
         if (!$this->hasRoom($project, $more)) {
-            throw ProjectException::invalid('This project holds the most items it can ('.$this->config->maxItems().')');
+            throw ProjectException::projectFull($this->config->maxItems());
         }
     }
 

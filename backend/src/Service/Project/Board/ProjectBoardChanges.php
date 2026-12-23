@@ -62,7 +62,7 @@ final readonly class ProjectBoardChanges
             $items[(int) $item->getId()] = $item;
         }
         $shapes = [];
-        foreach ($this->presenter->items($projectId, array_values($items)) as $index => $shape) {
+        foreach ($this->presenter->items($projectId, array_values($items), $userId) as $index => $shape) {
             $shapes[array_keys($items)[$index]] = $shape;
         }
         $latest = $this->logs->latestOfItems(array_keys($items));

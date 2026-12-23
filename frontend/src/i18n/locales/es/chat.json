@@ -1591,7 +1591,12 @@
       }
     },
     "ai": {
-      "memoryRule": "Este proyecto solo usa lo que hay en él. Tus recuerdos personales se quedan fuera."
+      "memoryRule": "Este proyecto solo usa lo que hay en él. Tus recuerdos personales se quedan fuera.",
+      "partsLabel": "Qué mostrar en esta pestaña",
+      "parts": {
+        "memory": "Memoria",
+        "instructions": "Instrucciones"
+      }
     },
     "chats": {
       "intro": "Los chats de este proyecto responden a partir de sus archivos y siguen sus instrucciones.",
@@ -1741,6 +1746,29 @@
     },
     "menu": {
       "label": "Menú del proyecto: {name}"
+    },
+    "notes": {
+      "intro": "Lo que está aquí acompaña cada respuesta de este proyecto. La IA añade lo que dices en el chat; puedes añadir, corregir o quitar lo que quieras.",
+      "placeholder": "Añadir una nota …",
+      "label": "Añadir una nota",
+      "empty": "Aún no hay notas",
+      "emptyHint": "Dilo en el chat o añade una nota aquí.",
+      "byYou": "Tú · {day}",
+      "fromText": "De un texto pegado o un archivo · {day}",
+      "chat": "«{title}»",
+      "openChat": "Abrir el chat «{title}»",
+      "edit": "Corregir «{title}»",
+      "text": "Nota",
+      "detail": "Detalles",
+      "group": {
+        "proposed": "Por confirmar",
+        "kept": "Notas"
+      },
+      "problem": {
+        "tooLong": "Una nota tiene como máximo {max} caracteres. Acórtala; en los detalles cabe más cuando la corriges.",
+        "projectFull": "Este proyecto está lleno. Quita algo primero.",
+        "failed": "No se pudo añadir. Inténtalo de nuevo."
+      }
     }
   },
   "promoTips": {

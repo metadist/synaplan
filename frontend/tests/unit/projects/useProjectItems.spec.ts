@@ -225,6 +225,21 @@ describe('the items of a project board', () => {
     expect(items.items.value).toHaveLength(2)
   })
 
+  it('stores a correction of a note, and says when it was not stored', async () => {
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+    const fields = { title: 'Other', detail: null }
+
+    api.decide.mockResolvedValueOnce(boardItem({ id: 'a', title: 'Other' }))
+    expect(await items.edit(items.items.value[0], fields)).toBe(true)
+    expect(api.decide).toHaveBeenCalledWith(KITCHEN, 'a', fields)
+    expect(items.items.value.find((item) => item.id === 'a')?.title).toBe('Other')
+
+    api.decide.mockRejectedValueOnce(new Error('no'))
+    expect(await items.edit(items.items.value[0], fields)).toBe(false)
+    expect(toast.error).toHaveBeenCalledOnce()
+  })
+
   it('takes in what was just created without another read', async () => {
     const items = mountItems(ref(KITCHEN))
     await flushPromises()

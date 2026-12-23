@@ -83,6 +83,8 @@ final class ProjectSettingsFromEnvTest extends TestCase
             'CONFIG_PROJECTS_MAX_ITEMS' => '300',
             'CONFIG_PROJECTS_BOARD_ITEMS_IN_PROMPT' => '25',
             'CONFIG_PROJECTS_BOARD_PROMPT_MAX_TOKENS' => '1200',
+            'CONFIG_PROJECTS_NOTES_IN_PROMPT' => '30',
+            'CONFIG_PROJECTS_NOTES_PROMPT_MAX_TOKENS' => '900',
         ]));
 
         self::assertSame(200, $config->maxSources());
@@ -90,6 +92,8 @@ final class ProjectSettingsFromEnvTest extends TestCase
         self::assertSame(300, $config->maxItems());
         self::assertSame(25, $config->boardItemsInPrompt());
         self::assertSame(1200, $config->boardPromptMaxTokens());
+        self::assertSame(30, $config->notesInPrompt());
+        self::assertSame(900, $config->notesPromptMaxTokens());
     }
 
     public function testThePinCannotRaiseTheFilesOfAProjectAboveTheCap(): void

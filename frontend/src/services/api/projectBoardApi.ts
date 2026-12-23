@@ -7,6 +7,7 @@ import {
   PatchApiProjectsItemsUpdateResponseSchema,
   PostApiProjectsBoardRefreshResponseSchema,
   PostApiProjectsBoardUndoResponseSchema,
+  PostApiProjectsItemsCreateResponseSchema,
   PostApiProjectsItemsQuickResponseSchema,
   ProjectBoardAnswerChanges,
   ProjectBoardItem,
@@ -23,9 +24,18 @@ export interface BoardUndoResult {
   answers: BoardAnswerChanges[]
 }
 
-/** What a person does with an item: answer a proposal, finish it, open it again, remove it. */
+/** The most characters the server takes for a note and for its details. */
+export const NOTE_TITLE_MAX = 200
+export const NOTE_DETAIL_MAX = 1000
+
+export interface NoteFields {
+  title: string
+  detail: string | null
+}
+
+/** What a person does with an item: answer a proposal, finish it, open it again, remove it, correct it. */
 export type BoardItemChange =
-  { state: 'open' | 'done' | 'dropped' } | { proposedChange: 'accept' | 'reject' }
+  { state: 'open' | 'done' | 'dropped' } | { proposedChange: 'accept' | 'reject' } | NoteFields
 
 /** What a typed line became: its items, and whether it had to be taken as typed. */
 export interface QuickAddResult {
@@ -94,6 +104,16 @@ export const projectBoardApi = {
       body: JSON.stringify({ kind, text, timezone }),
       schema: PostApiProjectsItemsQuickResponseSchema,
     })
+  },
+
+  /** Add a note as it was typed; no model reads it. */
+  async addNote(projectId: string, title: string): Promise<BoardItem> {
+    const data = await httpClient(path(projectId, '/items'), {
+      method: 'POST',
+      body: JSON.stringify({ kind: 'note', title }),
+      schema: PostApiProjectsItemsCreateResponseSchema,
+    })
+    return data.item
   },
 
   async decide(projectId: string, itemId: string, decision: BoardItemChange): Promise<BoardItem> {

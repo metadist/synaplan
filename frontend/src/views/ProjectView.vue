@@ -45,7 +45,10 @@
             <ProjectChatsTab v-if="tab === 'chats'" :project-id="project.id" />
             <ProjectFilesTab v-else-if="tab === 'files'" :project="project" :files="files" />
             <!-- Stays mounted so an unsaved draft survives a tab switch. -->
-            <ProjectInstructionsTab v-show="tab === 'ai'" :project="project" />
+            <div v-show="tab === 'ai'" class="space-y-4">
+              <ProjectMemoryRule />
+              <ProjectInstructionsTab :project="project" />
+            </div>
           </div>
         </template>
 
@@ -67,6 +70,7 @@ import ProjectDropOverlay from '@/components/projects/ProjectDropOverlay.vue'
 import ProjectFilesTab from '@/components/projects/ProjectFilesTab.vue'
 import ProjectHeader from '@/components/projects/ProjectHeader.vue'
 import ProjectInstructionsTab from '@/components/projects/ProjectInstructionsTab.vue'
+import ProjectMemoryRule from '@/components/projects/ProjectMemoryRule.vue'
 import ProjectWorkspace from '@/components/projects/ProjectWorkspace.vue'
 import { useProjectsStore } from '@/stores/projects'
 import { useProjectBoardSwitch } from '@/stores/projectBoard'

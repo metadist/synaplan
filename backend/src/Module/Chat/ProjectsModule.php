@@ -13,6 +13,7 @@ use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
 use App\Service\Project\Item\ProjectItemPresenter;
 use App\Service\Project\Item\ProjectItemService;
+use App\Service\Project\Item\ProjectItemSources;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatMembership;
 use App\Service\Project\ProjectChatScope;
@@ -69,6 +70,8 @@ final class ProjectsModule implements FeatureModuleInterface
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::MAX_ITEMS,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_ITEMS_IN_PROMPT,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_PROMPT_MAX_TOKENS,
+                ProjectsConfig::GROUP.'.'.ProjectsConfig::NOTES_IN_PROMPT,
+                ProjectsConfig::GROUP.'.'.ProjectsConfig::NOTES_PROMPT_MAX_TOKENS,
             ],
         );
     }
@@ -131,6 +134,7 @@ final class ProjectsModule implements FeatureModuleInterface
             ProjectItemInput::class,
             ProjectItemChanger::class,
             ProjectItemPresenter::class,
+            ProjectItemSources::class,
             ProjectZone::class,
         ];
     }

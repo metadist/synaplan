@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Entity\Chat;
+use App\Entity\Message;
 use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
@@ -107,6 +109,28 @@ final class ProjectItemControllerTest extends WebTestCase
 
         self::assertSame('2026-11-30T09:00:00+00:00', $winter['startAt']);
         self::assertSame('2027-07-01T08:00:00+00:00', $summer['startAt']);
+    }
+
+    public function testAnItemNamesTheChatItWasSaidInOnlyWhileThatChatIsTheReadersAndInTheProject(): void
+    {
+        $user = $this->signIn();
+        $project = $this->project($user);
+        $chat = $this->chat($user, $project, 'Offers');
+        $note = $this->stored($project, $user, 'note', 'open');
+        $note->setSourceId($this->message($chat));
+        $foreign = $this->stored($project, $user, 'note', 'open');
+        $foreign->setSourceId($this->message($this->chat($this->user(), $project, 'Chat of another account')));
+        $this->em->flush();
+
+        self::assertSame(['id' => $chat->getId(), 'title' => 'Offers'], $this->fetch($project, $note->getUuid())['sourceChat']);
+        self::assertNull($this->fetch($project, $foreign->getUuid())['sourceChat'], 'the chat of another account is never named');
+        self::assertNull($this->create($project, ['kind' => 'note', 'title' => 'By hand'])['sourceChat']);
+
+        $chat = $this->em->find(Chat::class, $chat->getId());
+        self::assertInstanceOf(Chat::class, $chat);
+        $chat->setProjectId(null);
+        $this->em->flush();
+        self::assertNull($this->fetch($project, $note->getUuid())['sourceChat'], 'a chat that left the project is not named');
     }
 
     public function testAKindRefusesFieldsOfAnotherKindAndMissingRequiredOnes(): void
@@ -312,6 +336,7 @@ final class ProjectItemControllerTest extends WebTestCase
         $this->send('POST', $project, '', ['kind' => 'task', 'title' => 'Three']);
 
         self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus());
+        self::assertSame('project_full', $this->json()['code']);
         self::assertSame(2, $this->items()->countInProject((int) $project->getId()));
     }
 
@@ -491,6 +516,36 @@ final class ProjectItemControllerTest extends WebTestCase
         $this->em->flush();
 
         return $project;
+    }
+
+    private function chat(User $owner, Project $project, string $title): Chat
+    {
+        $chat = new Chat();
+        $chat->setUserId((int) $owner->getId());
+        $chat->setTitle($title);
+        $chat->setProjectId((int) $project->getId());
+        $this->em->persist($chat);
+        $this->em->flush();
+
+        return $chat;
+    }
+
+    private function message(Chat $chat): int
+    {
+        $message = (new Message())
+            ->setUserId($chat->getUserId())
+            ->setChat($chat)
+            ->setText('The niche is 560 mm')
+            ->setDirection('IN')
+            ->setTrackingId(1)
+            ->setProviderIndex('WEB')
+            ->setTopic('CHAT')
+            ->setDateTime('20261223100000')
+            ->setUnixTimestamp(1_700_000_000);
+        $this->em->persist($message);
+        $this->em->flush();
+
+        return (int) $message->getId();
     }
 
     private function stored(Project $project, User $author, string $kind, string $state): ProjectItem

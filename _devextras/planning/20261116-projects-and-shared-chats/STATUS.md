@@ -5411,3 +5411,41 @@ The flag migration that turns projects and mails as files on is #3778.
     a reload (`services/chat/titleAfterRun.ts`). Walked with a real
     model, Chromium: a plain chat and a project chat with a card, 3 of
     3 each; a guest's chat with a card keeps "Guest Chat", 2 of 2.
+
+- **PJ22: the notes list under AI → Memory** (`feat/pj22-project-notes`,
+  built). A project shows what its chats keep in mind, and the person
+  can add, correct and remove it.
+  - **Owner, 2026-12-23.** Correcting or removing a note also adjusts
+    the hidden project brief, in the background, at one small model
+    call each; the chat history stays as it is. When there are more
+    notes than fit, the newest go along; no search index. The limit of
+    1,000 tokens was too small: the defaults are 100 notes and 3,000
+    tokens, both configurable (§0 #216, #217).
+  - **What the chat is told.** `ProjectNotesContext` puts the confirmed
+    notes into the prompt as data, and says so when there are more. A
+    proposed or removed note is not in it.
+  - **The brief.** `ForgetProjectNotesCommand` rewrites the brief
+    without the old value and replaces the older versions, so none of
+    them still holds it.
+  - **Wording found in the walk.** The model told the person that a
+    fact would not carry over to other chats although the note was
+    written right after. The prompt now says that a separate step
+    keeps lasting facts, and that the model claims neither that
+    something was saved nor that it was not.
+  - **Walked** with a real model, Chromium: add by Enter twice in a
+    row; both known in the first answer of a new chat; facts said in
+    chat appear with their chat; correct and remove, after which a new
+    chat gave the new budget and no longer knew the removed allergy;
+    Undo; a proposed note added; a proposed change accepted and
+    declined; Escape, focus and tab order; empty title, a note that is
+    too long, a full project, a failed load and its retry; a note that
+    carries markup and an instruction (shown as text, not obeyed); the
+    link to the chat, also on a phone; a stated fact in 4 of 4 answers
+    without a false claim, one of them in a project without notes; the
+    board switched off (the old page). Phone 375 px light and dark,
+    desktop light and dark, English and German.
+  - **Not walked.** Firefox, WebKit, Spanish, French and Turkish. A
+    project with more than 100 notes is covered by tests only.
+  - **Known edges.** What was said stays in the history of its own
+    chat, so that chat may still name a removed fact. A note cannot be
+    removed from the chat; the answer points to AI → Memory.

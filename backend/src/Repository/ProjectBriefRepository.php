@@ -81,17 +81,28 @@ class ProjectBriefRepository extends ServiceEntityRepository
     public function replaceAll(int $projectId, string $text, int $at): void
     {
         for ($attempt = 0; $attempt < 3; ++$attempt) {
-            $base = $this->current($projectId)['version'] ?? 0;
-            if (!$this->writeNext($projectId, $base, $text, null, $at)) {
-                continue;
+            if ($this->replaceFrom($projectId, $this->current($projectId)['version'] ?? 0, $text, $at)) {
+                return;
             }
-            $statement = $this->getEntityManager()->getConnection()->prepare('DELETE FROM BPROJECTBRIEFS WHERE BPROJECTID = :project AND BVERSION <= :base');
-            $statement->bindValue('project', $projectId, ParameterType::INTEGER);
-            $statement->bindValue('base', $base, ParameterType::INTEGER);
-            $statement->executeStatement();
-
-            return;
         }
+    }
+
+    /**
+     * Writes the version after $baseVersion and drops every earlier one, so
+     * nothing keeps what $text leaves out. False when another update wrote
+     * that version first; then nothing is dropped.
+     */
+    public function replaceFrom(int $projectId, int $baseVersion, string $text, int $at): bool
+    {
+        if (!$this->writeNext($projectId, $baseVersion, $text, null, $at)) {
+            return false;
+        }
+        $statement = $this->getEntityManager()->getConnection()->prepare('DELETE FROM BPROJECTBRIEFS WHERE BPROJECTID = :project AND BVERSION <= :base');
+        $statement->bindValue('project', $projectId, ParameterType::INTEGER);
+        $statement->bindValue('base', $baseVersion, ParameterType::INTEGER);
+        $statement->executeStatement();
+
+        return true;
     }
 
     public function deleteByProject(int $projectId): void

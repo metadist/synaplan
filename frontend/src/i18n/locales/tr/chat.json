@@ -1591,7 +1591,12 @@
       }
     },
     "ai": {
-      "memoryRule": "Bu proje yalnızca içindekileri kullanır. Kişisel anıların dışarıda kalır."
+      "memoryRule": "Bu proje yalnızca içindekileri kullanır. Kişisel anıların dışarıda kalır.",
+      "partsLabel": "Bu sekmede ne gösterilsin",
+      "parts": {
+        "memory": "Hafıza",
+        "instructions": "Talimatlar"
+      }
     },
     "chats": {
       "intro": "Bu projedeki sohbetler dosyalarından yanıt verir ve talimatlarını izler.",
@@ -1741,6 +1746,29 @@
     },
     "menu": {
       "label": "Proje menüsü: {name}"
+    },
+    "notes": {
+      "intro": "Burada yazanlar bu projedeki her yanıta eşlik eder. Yapay zekâ sohbette söylediklerinizi ekler; istediğinizi ekleyebilir, düzeltebilir veya kaldırabilirsiniz.",
+      "placeholder": "Not ekle …",
+      "label": "Not ekle",
+      "empty": "Henüz not yok",
+      "emptyHint": "Sohbette söyleyin ya da buraya bir not ekleyin.",
+      "byYou": "Siz · {day}",
+      "fromText": "Yapıştırılan bir metinden veya dosyadan · {day}",
+      "chat": "“{title}”",
+      "openChat": "“{title}” sohbetini aç",
+      "edit": "“{title}” notunu düzelt",
+      "text": "Not",
+      "detail": "Ayrıntılar",
+      "group": {
+        "proposed": "Onay bekliyor",
+        "kept": "Notlar"
+      },
+      "problem": {
+        "tooLong": "Bir not en fazla {max} karakterdir. Kısaltın; notu düzeltirken ayrıntılara daha fazlası sığar.",
+        "projectFull": "Bu proje dolu. Önce bir şey kaldırın.",
+        "failed": "Eklenemedi. Lütfen tekrar deneyin."
+      }
     }
   },
   "promoTips": {
