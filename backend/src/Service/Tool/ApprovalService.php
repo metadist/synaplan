@@ -236,7 +236,7 @@ final readonly class ApprovalService
     /**
      * @param array<string, mixed>|null $request
      *
-     * @return array{method: string, url: string, headers: array<string, string>, body: string|null}|null
+     * @return array{method: string, url: string, headers: array<string, string>|\stdClass, body: string|null}|null
      */
     private function maskResolvedRequest(?array $request): ?array
     {
@@ -266,13 +266,14 @@ final readonly class ApprovalService
         return [
             'method' => $method,
             'url' => $url,
-            'headers' => $headers,
+            // A map, also when empty: an empty PHP array would become a JSON list.
+            'headers' => [] === $headers ? new \stdClass() : $headers,
             'body' => $body,
         ];
     }
 
     /**
-     * @return array{method: string, url: string, headers: array<string, string>, body: string|null}|null
+     * @return array{method: string, url: string, headers: array<string, string>|\stdClass, body: string|null}|null
      */
     private function resolvedRequest(Approval $approval): ?array
     {

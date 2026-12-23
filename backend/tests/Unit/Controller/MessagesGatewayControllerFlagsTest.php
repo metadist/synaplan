@@ -319,6 +319,52 @@ final class MessagesGatewayControllerFlagsTest extends TestCase
         $this->assertSame([], $this->auditEntries);
     }
 
+    public function testASettingTheEnvironmentPinsIsRefusedAndNothingIsWritten(): void
+    {
+        $this->config->method('pinnedSettings')->willReturn(['enabled' => 'FEATURE_MESSAGES_GATEWAY_ENABLED']);
+        $this->configRepository->expects($this->never())->method('setValue');
+
+        $response = $this->controller->putFlags(
+            $this->request(['mcp_max_iterations' => 4, 'enabled' => false]),
+            $this->makeUser(),
+        );
+
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
+        $this->assertSame(
+            'enabled is set by the environment variable FEATURE_MESSAGES_GATEWAY_ENABLED, so this change was not saved. Change or remove that variable in your deployment to manage the setting here.',
+            $this->decode($response)['error'],
+        );
+        $this->assertSame([], $this->auditEntries);
+    }
+
+    public function testASettingNextToAPinnedOneIsStillWritten(): void
+    {
+        $this->config->method('pinnedSettings')->willReturn(['enabled' => 'FEATURE_MESSAGES_GATEWAY_ENABLED']);
+        $this->configRepository->expects($this->once())->method('setValue')
+            ->with(0, MessagesGatewayConfig::CONFIG_GROUP, 'MCP_MAX_ITERATIONS', '4')
+            ->willReturn(new Config());
+
+        $response = $this->controller->putFlags($this->request(['mcp_max_iterations' => 4]), $this->makeUser());
+
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+    }
+
+    public function testAPinnedAliasMapIsRefusedAndNothingIsWritten(): void
+    {
+        $refusal = 'model_aliases is set by the environment variable CONFIG_MESSAGES_GATEWAY_MODEL_ALIASES, so this change was not saved.';
+        $this->config->expects($this->once())->method('pinnedRefusal')->with(MessagesGatewayConfig::KEY_MODEL_ALIASES)->willReturn($refusal);
+        $this->configRepository->expects($this->never())->method('setValue');
+
+        $response = $this->controller->putAliases(
+            $this->request(['model_aliases' => ['claude-3' => 'new-model']]),
+            $this->makeUser(),
+        );
+
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
+        $this->assertSame($refusal, $this->decode($response)['error']);
+        $this->assertSame([], $this->auditEntries);
+    }
+
     private function grantAdmin(bool $granted): void
     {
         $checker = $this->createStub(AuthorizationCheckerInterface::class);

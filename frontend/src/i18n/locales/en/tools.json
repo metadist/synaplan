@@ -718,6 +718,7 @@
       "title": "Gateway settings",
       "subtitle": "These settings apply to every agent tool connected to this instance.",
       "disabledNotice": "The gateway is off right now. Settings are saved and take effect as soon as you turn it on.",
+      "pinned": "Locked by the environment variable {variable}. Change it in your deployment's environment, then restart the backend.",
       "sections": {
         "access": {
           "title": "Access",

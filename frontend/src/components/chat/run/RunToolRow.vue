@@ -41,14 +41,12 @@
           tabindex="0"
           >{{ result.text }}</pre>
         <p v-else class="text-xs">{{ t('chat.run.noResult') }}</p>
-        <RouterLink
+        <RefusalLink
           v-if="result.link"
-          :to="result.link.to"
-          class="self-start rounded text-xs font-medium txt-brand hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+          :link="result.link"
+          class="self-start"
           data-testid="link-run-tool-result"
-        >
-          {{ result.link.label }}
-        </RouterLink>
+        />
         <p v-if="step.truncated" class="text-xs" data-testid="run-tool-truncated">
           {{ t('chat.run.truncated') }}
         </p>
@@ -60,7 +58,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
 import { ChevronDownIcon } from '@heroicons/vue/24/outline'
 import {
   toolResultText,
@@ -68,6 +65,7 @@ import {
   toolVerbKey,
   type RunToolStep,
 } from '@/services/chat/run/runSteps'
+import RefusalLink from './RefusalLink.vue'
 import { CHEVRON, TOGGLE } from './runStepText'
 
 /**

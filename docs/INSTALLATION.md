@@ -53,6 +53,9 @@ The Helm charts are free under Apache-2.0 in
 published Synaplan image on a cluster you run: the app, optional
 speech-to-text, Jitsi meeting notes, and the Nextcloud and OpenCloud apps.
 Values, neighbours, and the model backend are documented in that repository.
+A partner sets the whole instance from the values file: every environment
+variable, with the chart value that sets it, is in its
+[docs/environment-variables.md](https://github.com/metadist/synaplan-charts/blob/main/docs/environment-variables.md).
 ownCloud.online is installed into the ownCloud.online server; it has no chart
 of its own.
 

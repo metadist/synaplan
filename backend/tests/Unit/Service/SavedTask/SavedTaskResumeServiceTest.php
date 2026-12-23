@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\SavedTask;
 
 use App\Entity\Approval;
+use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
 use App\Entity\User;
 use App\Repository\ApprovalRepository;
 use App\Repository\ChatRepository;
+use App\Repository\MessageRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
@@ -133,8 +135,7 @@ final class SavedTaskResumeServiceTest extends TestCase
     {
         [$run, $task, $approval] = self::waitingRun();
         (new SavedTaskDelivery())->apply($task, $delivery);
-        $owner = (new User())->setMail('ada@example.org');
-        $owner->setEmailVerified(true);
+        $owner = $this->verifiedOwner();
         $mail = $this->createMock(InternalEmailService::class);
         $mail->method('withAutomaticAgentNotice')->willReturnArgument(0);
         $sent = $mail->expects(self::exactly($mails))
@@ -149,12 +150,150 @@ final class SavedTaskResumeServiceTest extends TestCase
             new NullLogger(),
             new SavedTaskResultMail($mail, new NullLogger()),
             $this->openToolGate(),
+            $this->createStub(MessageRepository::class),
         );
 
         $this->resumeService($run, $task, $approval, $reply, $owner)->resume(8, 'n2', 1);
 
         self::assertSame($status, $run->getStatus());
         self::assertSame($error, $run->getError());
+    }
+
+    /**
+     * @return iterable<string, array{string, ?\Throwable, string, string}>
+     */
+    public static function endingsAfterAnApproval(): iterable
+    {
+        yield 'completed' => [SavedTaskDelivery::CHAT, null, 'done', SavedTaskRun::STATUS_COMPLETED];
+        yield 'every step failed' => [SavedTaskDelivery::CHAT, null, 'failed', SavedTaskRun::STATUS_FAILED];
+        yield 'the mail fails and says the result is in the chat' => [SavedTaskDelivery::EMAIL, new \RuntimeException('Mail server down'), 'done', SavedTaskRun::STATUS_FAILED];
+    }
+
+    /**
+     * The chat asked for the approval, so it also shows what came of it.
+     */
+    #[DataProvider('endingsAfterAnApproval')]
+    public function testAResumedRunPostsItsTextToTheChatOfTheTaskOnce(string $delivery, ?\Throwable $mailError, string $step, string $status): void
+    {
+        [$run, $task, $approval] = self::waitingRun();
+        (new SavedTaskDelivery())->apply($task, $delivery);
+        $task->setChatId(31);
+        $chat = (new Chat())->setUserId(9);
+        $posted = [];
+        $order = [];
+        $onSave = static function () use (&$order): void {
+            $order[] = 'approval saved';
+        };
+        $onPost = static function () use (&$order): void {
+            $order[] = 'posted';
+        };
+
+        $this->resumeService($run, $task, $approval, $this->chatReply($chat, $posted, $mailError, $onPost), $this->verifiedOwner(), step: $step, onSave: $onSave)->resume(8, 'n2', 1);
+
+        self::assertSame($status, $run->getStatus());
+        // A flush that fails closes the entity manager: nothing may be left to save after it.
+        self::assertSame(['approval saved', 'posted'], $order);
+        self::assertCount(1, $posted);
+        self::assertSame(self::RESULT, $posted[0]->getText());
+        self::assertSame('OUT', $posted[0]->getDirection());
+        self::assertSame($chat, $posted[0]->getChat());
+    }
+
+    public function testAChatThatCannotBeWrittenLeavesTheRunCompleted(): void
+    {
+        [$run, $task, $approval] = self::waitingRun();
+        $task->setChatId(31);
+        $posted = [];
+        $broken = static fn () => throw new \RuntimeException('The database went away');
+
+        $this->resumeService($run, $task, $approval, $this->chatReply((new Chat())->setUserId(9), $posted, onPost: $broken), $this->verifiedOwner())->resume(8, 'n2', 1);
+
+        self::assertSame(SavedTaskRun::STATUS_COMPLETED, $run->getStatus());
+        self::assertSame(Approval::STATUS_EXECUTED, $approval->getStatus());
+    }
+
+    public function testARunThatPausesAgainPostsNothingYet(): void
+    {
+        [$run, $task, $approval] = self::waitingRun();
+        $task->setChatId(31);
+        $posted = [];
+
+        $this->resumeService($run, $task, $approval, $this->chatReply((new Chat())->setUserId(9), $posted), $this->verifiedOwner(), step: 'waiting_approval')->resume(8, 'n2', 1);
+
+        self::assertSame(SavedTaskRun::STATUS_WAITING_APPROVAL, $run->getStatus());
+        self::assertSame([], $posted);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, int}>
+     */
+    public static function repliesOfThePause(): iterable
+    {
+        yield 'the waiting sentence' => ['Waiting for your approval. Nothing has been sent yet.', self::RESULT, 1];
+        yield 'the draft the approved step sent' => [self::RESULT, self::RESULT, 0];
+        yield 'a media token without its file' => ['Waiting for your approval. Nothing has been sent yet.', '__IMAGE_GENERATED__', 0];
+    }
+
+    #[DataProvider('repliesOfThePause')]
+    public function testOnlyTextTheChatDoesNotShowYetIsPosted(string $shown, string $result, int $posts): void
+    {
+        [$run, $task, $approval] = self::waitingRun(messageId: 70);
+        $task->setChatId(31);
+        $chat = (new Chat())->setUserId(9);
+        $posted = [];
+        $question = (new Message())->setTrackingId(5)->setChat($chat)->setDirection('IN')->setText('Weekly report, please');
+        $reply = (new Message())->setTrackingId(5)->setChat($chat)->setDirection('OUT')->setText($shown);
+        $messages = $this->createStub(MessageRepository::class);
+        $messages->method('find')->willReturnCallback(static fn (int $id): ?Message => 70 === $id ? $question : null);
+        $messages->method('findByTrackingId')->willReturnCallback(static fn (int $id): array => 5 === $id ? [$question, $reply] : []);
+
+        $this->resumeService($run, $task, $approval, $this->chatReply($chat, $posted, messages: $messages), $this->verifiedOwner(), result: $result)->resume(8, 'n2', 1);
+
+        self::assertCount($posts, $posted);
+        self::assertSame(SavedTaskRun::STATUS_COMPLETED, $run->getStatus());
+    }
+
+    public function testATaskWithoutAChatPostsNothingAndStillCompletes(): void
+    {
+        [$run, $task, $approval] = self::waitingRun();
+        $posted = [];
+
+        $this->resumeService($run, $task, $approval, $this->chatReply(null, $posted), $this->verifiedOwner())->resume(8, 'n2', 1);
+
+        self::assertSame(SavedTaskRun::STATUS_COMPLETED, $run->getStatus());
+        self::assertSame([], $posted);
+    }
+
+    /**
+     * @param list<Message> $posted receives every message the reply stores
+     *
+     * @param-out list<Message> $posted
+     */
+    private function chatReply(?Chat $chat, array &$posted, ?\Throwable $mailError = null, ?\Closure $onPost = null, ?MessageRepository $messages = null): SavedTaskResumeReply
+    {
+        $chats = $this->createStub(ChatRepository::class);
+        $chats->method('find')->willReturnCallback(static fn (int $id): ?Chat => 31 === $id ? $chat : null);
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('persist')->willReturnCallback(static function (object $entity) use (&$posted, $onPost): void {
+            \assert($entity instanceof Message);
+            null === $onPost || $onPost();
+            $posted[] = $entity;
+        });
+        $mail = $this->createStub(InternalEmailService::class);
+        $mail->method('withAutomaticAgentNotice')->willReturnArgument(0);
+        if (null !== $mailError) {
+            $mail->method('sendTaskResultEmail')->willThrowException($mailError);
+        }
+
+        return new SavedTaskResumeReply($chats, $em, new NullLogger(), new SavedTaskResultMail($mail, new NullLogger()), $this->openToolGate(), $messages ?? $this->createStub(MessageRepository::class));
+    }
+
+    private function verifiedOwner(): User
+    {
+        $owner = (new User())->setMail('ada@example.org');
+        $owner->setEmailVerified(true);
+
+        return $owner;
     }
 
     /**
@@ -171,6 +310,7 @@ final class SavedTaskResumeServiceTest extends TestCase
         yield 'another tool' => ['custom:crm', 'tool_call', ['tool' => 'custom:erp'], PolicyOutcome::Auto, ...$mismatch];
         yield 'other arguments' => ['custom:crm', 'tool_call', ['tool' => 'custom:crm', 'inputs' => ['id' => 2]], PolicyOutcome::Auto, ...$mismatch];
         yield 'blocked since' => ['custom:crm', 'tool_call', ['tool' => 'custom:crm'], PolicyOutcome::Block, 'I cannot do that. An administrator has turned this off.', 'Das kann ich nicht tun. Ein Administrator hat das ausgeschaltet.'];
+        yield 'step set to block since' => ['custom:crm', 'tool_call', ['tool' => 'custom:crm', 'approval' => 'block'], PolicyOutcome::Block, 'I cannot do that. This step is set to never run this tool.', 'Das kann ich nicht tun. Dieser Schritt ist so eingestellt, dass er dieses Tool nie ausführt.'];
         yield 'every step failed' => ['custom:crm', 'tool_call', ['tool' => 'custom:crm'], PolicyOutcome::Auto, 'A step failed after approval', 'Ein Schritt ist nach der Freigabe fehlgeschlagen'];
     }
 
@@ -237,6 +377,7 @@ final class SavedTaskResumeServiceTest extends TestCase
                 new NullLogger(),
                 $this->createStub(SavedTaskResultMail::class),
                 $this->openToolGate(),
+                $this->createStub(MessageRepository::class),
             ),
         );
     }
@@ -247,10 +388,10 @@ final class SavedTaskResumeServiceTest extends TestCase
      *
      * @return array{SavedTaskRun, SavedTask, Approval}
      */
-    private static function waitingRun(): array
+    private static function waitingRun(?int $messageId = null): array
     {
         $run = new SavedTaskRun(5, 'webhook');
-        $run->markWaitingApproval('n2', null, [SavedTaskPlanFactory::RUN_PLAN => TaskPlan::singleChatPlan()->toArray()]);
+        $run->markWaitingApproval('n2', $messageId, [SavedTaskPlanFactory::RUN_PLAN => TaskPlan::singleChatPlan()->toArray()]);
         (new \ReflectionProperty(SavedTaskRun::class, 'id'))->setValue($run, 8);
 
         return [$run, new SavedTask(9, 12, 'Weekly report'), self::approval(ownerId: 9, requestedBy: 'task_run:8:n2', approved: true)];
@@ -258,20 +399,22 @@ final class SavedTaskResumeServiceTest extends TestCase
 
     /**
      * @param array<string, mixed>|null $capturedOptions receives the options the resumed steps run with
+     * @param string                    $step            how step n2 ends: done, failed or waiting_approval
      */
-    private function resumeService(SavedTaskRun $run, SavedTask $task, Approval $approval, SavedTaskResumeReply $reply, ?User $owner = null, ?array &$capturedOptions = null): SavedTaskResumeService
+    private function resumeService(SavedTaskRun $run, SavedTask $task, Approval $approval, SavedTaskResumeReply $reply, ?User $owner = null, ?array &$capturedOptions = null, string $step = 'done', string $result = self::RESULT, ?\Closure $onSave = null): SavedTaskResumeService
     {
         $runs = $this->createMock(SavedTaskRunRepository::class);
         $runs->method('find')->willReturn($run);
         $runs->expects(self::once())->method('save');
         $tasks = $this->createMock(SavedTaskRepository::class);
         $tasks->method('find')->willReturn($task);
-        $tasks->expects(self::once())->method('save');
+        $ended = 'waiting_approval' === $step ? self::never() : self::once();
+        $tasks->expects($ended)->method('save');
         $users = $this->createMock(UserRepository::class);
         $users->method('find')->willReturn($owner ?? $this->createMock(User::class));
         $approvals = $this->createMock(ApprovalRepository::class);
         $approvals->method('find')->willReturn($approval);
-        $approvals->expects(self::once())->method('save');
+        $approvals->expects(clone $ended)->method('save')->willReturnCallback(static fn () => null === $onSave ? null : $onSave());
 
         $rateLimits = $this->createMock(RateLimitService::class);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true]);
@@ -299,9 +442,9 @@ final class SavedTaskResumeServiceTest extends TestCase
         $executor->expects(self::once())
             ->method('resume')
             ->willReturn([
-                'content' => self::RESULT,
-                'node_statuses' => ['n2' => 'done'],
-                'all_failed' => false,
+                'content' => $result,
+                'node_statuses' => ['n2' => $step],
+                'all_failed' => 'failed' === $step,
             ]);
 
         return new SavedTaskResumeService(
