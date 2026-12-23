@@ -27,4 +27,12 @@ final class SavedTaskTriggerTest extends TestCase
         self::assertSame(SavedTask::TRIGGER_WEBHOOK, $task->getTriggerType());
         self::assertContains(SavedTask::TRIGGER_WEBHOOK, SavedTask::TRIGGER_TYPES);
     }
+
+    public function testAnEmptyConfigIsStoredAsNull(): void
+    {
+        $task = new SavedTask(1, 42, 'Meeting requests from mail');
+        $task->setTrigger(SavedTask::TRIGGER_MANUAL, []);
+
+        self::assertNull($task->getTriggerConfig());
+    }
 }

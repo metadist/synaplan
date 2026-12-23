@@ -137,6 +137,9 @@ class SavedTask
     }
 
     /**
+     * An empty config is stored as null: an empty PHP array would become the
+     * JSON list `[]`, while clients read an object or null.
+     *
      * @param array<string, mixed>|null $config
      */
     public function setTrigger(string $type, ?array $config): self
@@ -145,7 +148,7 @@ class SavedTask
             throw new \InvalidArgumentException(sprintf('Unsupported trigger type "%s"', $type));
         }
         $this->triggerType = $type;
-        $this->triggerConfig = $config;
+        $this->triggerConfig = [] === $config ? null : $config;
         $this->touch();
 
         return $this;
