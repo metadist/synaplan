@@ -641,6 +641,7 @@
       "title": "Gateway-Einstellungen",
       "subtitle": "Diese Einstellungen gelten für jedes Agenten-Tool, das mit dieser Instanz verbunden ist.",
       "disabledNotice": "Das Gateway ist derzeit aus. Die Einstellungen werden gespeichert und greifen, sobald Sie es einschalten.",
+      "pinned": "Gesperrt durch die Umgebungsvariable {variable}. Ändern Sie sie in der Umgebung dieser Installation und starten Sie das Backend neu.",
       "sections": {
         "access": {
           "title": "Zugang",
@@ -866,7 +867,12 @@
     "useTemplateNeedsSetupItems": "Kopie erstellt und ausgeschaltet. Noch nötig: {items}.",
     "notionPage": "Notion-Seite",
     "notionPageHint": "Füge den Link der Seite ein. Jeder Lauf legt darunter eine neue Seite an.",
-    "notionTitle": "Seitentitel (optional)"
+    "notionTitle": "Seitentitel (optional)",
+    "notionBlocked": {
+      "off": "Dieser Schritt läuft nicht: Notion ist für dieses Konto ausgeschaltet. Ein Administrator kann es einschalten.",
+      "act_off": "Dieser Schritt läuft nicht: Das Handeln über verbundene Werkzeuge ist für dieses Konto ausgeschaltet. Ein Administrator kann es einschalten.",
+      "not_connected": "Dieser Schritt läuft nicht: Es gibt keine aktive Notion-Verbindung. Richte sie unter Apps → Notion ein."
+    }
   },
   "tours": {
     "common": {

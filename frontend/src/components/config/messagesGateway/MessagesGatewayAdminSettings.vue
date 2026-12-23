@@ -8,7 +8,7 @@
  * The upstream URL and the model aliases are the exception (see
  * GatewayConnectionSection).
  */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import { useNotification } from '@/composables/useNotification'
@@ -20,6 +20,7 @@ import {
   type WebSearchMode,
 } from '@/services/api/messagesGatewayApi'
 import type { GatewayForm } from './types'
+import { provideGatewayPins } from './gatewayPins'
 import GatewayAccessSection from './GatewayAccessSection.vue'
 import GatewayConnectionSection from './GatewayConnectionSection.vue'
 import GatewayImagesSection from './GatewayImagesSection.vue'
@@ -38,6 +39,10 @@ const { t } = useI18n()
 const { success, error } = useNotification()
 
 const saving = ref(false)
+
+/** Settings the deployment's environment decides. Their rows are locked. */
+const pins = computed<Record<string, string>>(() => props.status.pinned ?? {})
+provideGatewayPins(pins)
 
 const form = ref<GatewayForm>({
   enabled: false,
@@ -97,10 +102,10 @@ function syncFromStatus() {
 
 async function persistUnusableModes(): Promise<void> {
   const patch: MessagesGatewaySettings = {}
-  if (form.value.web_search_mode !== props.status.web_search_mode) {
+  if (form.value.web_search_mode !== props.status.web_search_mode && !pins.value.web_search_mode) {
     patch.web_search_mode = form.value.web_search_mode
   }
-  if (form.value.vision_mode !== props.status.vision_mode) {
+  if (form.value.vision_mode !== props.status.vision_mode && !pins.value.vision_mode) {
     patch.vision_mode = form.value.vision_mode
   }
   if (0 === Object.keys(patch).length) return
@@ -118,6 +123,7 @@ async function persistUnusableModes(): Promise<void> {
  */
 async function apply(patch: MessagesGatewaySettings) {
   if (saving.value) return
+  if (Object.keys(patch).some((setting) => pins.value[setting])) return
   saving.value = true
   Object.assign(form.value, patch)
   try {

@@ -22,6 +22,7 @@ const emit = defineEmits<{
   >
     <div class="divide-y divide-light-border/20 dark:divide-dark-border/10">
       <GatewaySettingRow
+        setting="enabled"
         :label="$t('messagesGateway.settings.enabled.label')"
         :description="$t('messagesGateway.settings.enabled.description')"
       >
@@ -34,6 +35,7 @@ const emit = defineEmits<{
       </GatewaySettingRow>
 
       <GatewaySettingRow
+        setting="allow_operator_key"
         :label="$t('messagesGateway.settings.operatorKey.label')"
         :description="$t('messagesGateway.settings.operatorKey.description')"
       >

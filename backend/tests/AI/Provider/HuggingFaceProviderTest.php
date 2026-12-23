@@ -7,6 +7,7 @@ namespace App\Tests\AI\Provider;
 use App\AI\Exception\ProviderException;
 use App\AI\Provider\HuggingFaceProvider;
 use App\AI\StructuredOutput\StructuredOutputSchema;
+use App\AI\Vision\VisionReply;
 use App\Model\ModelCatalog;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -156,10 +157,6 @@ class HuggingFaceProviderTest extends TestCase
      */
     public function testExplainImageWithoutAModelUsesALiveCatalogVisionRow(): void
     {
-        $uploadDir = sys_get_temp_dir().'/hf-vision-'.bin2hex(random_bytes(4));
-        mkdir($uploadDir);
-        file_put_contents($uploadDir.'/pixel.png', "\x89PNG\r\n\x1a\n");
-
         $captured = [];
         $client = new MockHttpClient(function (string $method, string $url, array $opts) use (&$captured): MockResponse {
             $captured = json_decode($opts['body'], true);
@@ -170,13 +167,7 @@ class HuggingFaceProviderTest extends TestCase
             );
         });
 
-        try {
-            $provider = new HuggingFaceProvider($client, new NullLogger(), self::API_KEY, $uploadDir);
-            $provider->explainImage('pixel.png');
-        } finally {
-            unlink($uploadDir.'/pixel.png');
-            rmdir($uploadDir);
-        }
+        $this->withPixel($client, static fn (HuggingFaceProvider $provider): string => $provider->explainImage('pixel.png'));
 
         $liveVisionIds = [];
         foreach (ModelCatalog::all() as $row) {
@@ -187,6 +178,50 @@ class HuggingFaceProviderTest extends TestCase
 
         $this->assertContains($captured['model'] ?? null, $liveVisionIds);
         $this->assertSame('default', $captured['service_tier'] ?? null, 'Vision calls bill the standard tier like chat');
+    }
+
+    /**
+     * The picture is most of the prompt of a vision call and only the router
+     * counts it, so its token counts have to come back with the answer.
+     */
+    public function testAVisionCallHandsBackTheTokensTheRouterReported(): void
+    {
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse(json_encode([
+            'choices' => [['message' => ['content' => 'a pixel']]],
+            'usage' => [
+                'prompt_tokens' => 2711,
+                'completion_tokens' => 1000,
+                'total_tokens' => 3711,
+                'prompt_tokens_details' => ['cached_tokens' => 512],
+            ],
+        ])));
+        $reported = ['prompt_tokens' => 2711, 'completion_tokens' => 1000, 'total_tokens' => 3711, 'cached_tokens' => 512];
+
+        $reply = $this->withPixel($client, static fn (HuggingFaceProvider $provider): VisionReply => $provider->explainImageMetered('pixel.png', 'What is this?'));
+        $this->assertSame('a pixel', $reply->content);
+        $this->assertSame($reported, $reply->usage);
+
+        $comparison = $this->withPixel($client, static fn (HuggingFaceProvider $provider): array => $provider->compareImages('pixel.png', 'pixel.png'));
+        $this->assertSame('a pixel', $comparison['comparison']);
+        $this->assertSame($reported, $comparison['usage']);
+
+        $this->assertSame('a pixel', $this->withPixel($client, static fn (HuggingFaceProvider $provider): string => $provider->extractTextFromImage('pixel.png')));
+    }
+
+    /**
+     * No counts means "not reported": the usage row then falls back to its
+     * estimate instead of billing zero tokens.
+     */
+    public function testAVisionCallWithoutReportedTokensHandsBackNone(): void
+    {
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse(json_encode([
+            'choices' => [['message' => ['content' => 'a pixel']]],
+        ])));
+
+        $reply = $this->withPixel($client, static fn (HuggingFaceProvider $provider): VisionReply => $provider->explainImageMetered('pixel.png'));
+
+        $this->assertSame('a pixel', $reply->content);
+        $this->assertSame([], $reply->usage);
     }
 
     public function testCreateVariationsAlwaysThrows(): void
@@ -766,6 +801,29 @@ class HuggingFaceProviderTest extends TestCase
     }
 
     // ==================== HELPERS ====================
+
+    /**
+     * Runs $call on a provider whose upload folder holds `pixel.png`.
+     *
+     * @template T
+     *
+     * @param \Closure(HuggingFaceProvider): T $call
+     *
+     * @return T
+     */
+    private function withPixel(HttpClientInterface $httpClient, \Closure $call): mixed
+    {
+        $uploadDir = sys_get_temp_dir().'/hf-vision-'.bin2hex(random_bytes(4));
+        mkdir($uploadDir);
+        file_put_contents($uploadDir.'/pixel.png', "\x89PNG\r\n\x1a\n");
+
+        try {
+            return $call(new HuggingFaceProvider($httpClient, new NullLogger(), self::API_KEY, $uploadDir));
+        } finally {
+            unlink($uploadDir.'/pixel.png');
+            rmdir($uploadDir);
+        }
+    }
 
     private function makeProvider(
         ?HttpClientInterface $httpClient = null,

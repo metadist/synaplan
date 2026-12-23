@@ -14,8 +14,8 @@ use Symfony\Component\Clock\NativeClock;
 
 final class ScheduledPriceStepsTest extends TestCase
 {
-    private const INTRO = ['priceIn' => 2.0, 'priceOut' => 10.0, 'cacheRead' => 0.10, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
-    private const REGULAR = ['priceIn' => 4.0, 'priceOut' => 20.0, 'cacheRead' => 0.20, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
+    private const INTRO = ['priceIn' => 0.75, 'priceOut' => 3.75, 'cacheRead' => 0.075, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
+    private const REGULAR = ['priceIn' => 1.50, 'priceOut' => 7.50, 'cacheRead' => 0.15, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
 
     /** Per-character TTS rates through 2026-12-31 and from 2027-01-01. */
     private const TTS = [
@@ -33,61 +33,44 @@ final class ScheduledPriceStepsTest extends TestCase
      */
     public static function boundaryProvider(): iterable
     {
-        yield 'last second of the intro price' => ['2026-11-30 23:59:59', 2.0, 10.0, 0.10];
-        yield 'first second of the regular price' => ['2026-12-01 00:00:00', 4.0, 20.0, 0.20];
-        yield 'well after the date' => ['2027-06-01 12:00:00', 4.0, 20.0, 0.20];
+        yield 'last second of the intro price' => ['2026-12-31 23:59:59', 0.75, 3.75, 0.075];
+        yield 'first second of the regular price' => ['2027-01-01 00:00:00', 1.50, 7.50, 0.15];
+        yield 'well after the date' => ['2027-06-01 12:00:00', 1.50, 7.50, 0.15];
     }
 
     #[DataProvider('boundaryProvider')]
     public function testStoredIntroPriceFollowsTheDate(string $at, float $in, float $out, float $cache): void
     {
-        foreach (['gemini-4-carbon'] as $providerId) {
+        foreach (['gemini-3.8-flash', 'gemini-3.6-flash'] as $providerId) {
             $price = ScheduledPriceSteps::priceAt('Google', $providerId, self::INTRO, self::utc($at));
 
             self::assertNotNull($price, $providerId);
             self::assertEqualsWithDelta($in, $price['priceIn'], 1e-9);
             self::assertEqualsWithDelta($out, $price['priceOut'], 1e-9);
             self::assertEqualsWithDelta($cache, (float) $price['cacheRead'], 1e-9);
-            self::assertSame('2026-12-01', $price['effectiveFrom']);
+            self::assertSame('2027-01-01', $price['effectiveFrom']);
         }
     }
 
     public function testStoredRegularPriceIsBilledAsIntroBeforeTheDate(): void
     {
-        $price = ScheduledPriceSteps::priceAt('Google', 'gemini-4-carbon', self::REGULAR, self::utc('2026-11-30 12:00:00'));
+        $price = ScheduledPriceSteps::priceAt('Google', 'gemini-3.8-flash', self::REGULAR, self::utc('2026-12-31 12:00:00'));
 
         self::assertNotNull($price);
-        self::assertEqualsWithDelta(2.0, $price['priceIn'], 1e-9);
-        self::assertEqualsWithDelta(10.0, $price['priceOut'], 1e-9);
-        self::assertEqualsWithDelta(0.10, (float) $price['cacheRead'], 1e-9);
+        self::assertEqualsWithDelta(0.75, $price['priceIn'], 1e-9);
+        self::assertEqualsWithDelta(3.75, $price['priceOut'], 1e-9);
+        self::assertEqualsWithDelta(0.075, (float) $price['cacheRead'], 1e-9);
     }
 
     public function testTheDateIsReadInUtcWhateverZoneTheRequestTimeCarries(): void
     {
-        // 2026-11-30 20:00 in New York is 2026-12-01 01:00 UTC.
-        $at = new \DateTimeImmutable('2026-11-30 20:00:00', new \DateTimeZone('America/New_York'));
+        // 2026-12-31 20:00 in New York is 2027-01-01 01:00 UTC.
+        $at = new \DateTimeImmutable('2026-12-31 20:00:00', new \DateTimeZone('America/New_York'));
 
-        $price = ScheduledPriceSteps::priceAt('Google', 'gemini-4-carbon', self::INTRO, $at);
+        $price = ScheduledPriceSteps::priceAt('Google', 'gemini-3.8-flash', self::INTRO, $at);
 
         self::assertNotNull($price);
-        self::assertEqualsWithDelta(4.0, $price['priceIn'], 1e-9);
-    }
-
-    public function testFlashStepStartsWithTheNewYear(): void
-    {
-        $promo = ['priceIn' => 0.75, 'priceOut' => 3.75, 'cacheRead' => 0.075, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
-
-        foreach (['gemini-3.8-flash', 'gemini-3.6-flash'] as $providerId) {
-            $before = ScheduledPriceSteps::priceAt('Google', $providerId, $promo, self::utc('2026-12-31 23:59:59'));
-            $after = ScheduledPriceSteps::priceAt('Google', $providerId, $promo, self::utc('2027-01-01 00:00:00'));
-
-            self::assertNotNull($before);
-            self::assertNotNull($after);
-            self::assertEqualsWithDelta(0.75, $before['priceIn'], 1e-9);
-            self::assertEqualsWithDelta(1.50, $after['priceIn'], 1e-9);
-            self::assertEqualsWithDelta(7.50, $after['priceOut'], 1e-9);
-            self::assertEqualsWithDelta(0.15, (float) $after['cacheRead'], 1e-9);
-        }
+        self::assertEqualsWithDelta(1.50, $price['priceIn'], 1e-9);
     }
 
     public function testTtsCharacterRateDoublesWithTheNewYear(): void
@@ -132,34 +115,34 @@ final class ScheduledPriceStepsTest extends TestCase
 
     public function testAPerCharacterPriceIsNotMovedByAPerTokenStep(): void
     {
-        $perChar = ['priceIn' => 2.0, 'priceOut' => 10.0, 'cacheRead' => 0.10, 'inUnit' => 'perChar', 'outUnit' => 'perChar'];
+        $perChar = ['priceIn' => 0.75, 'priceOut' => 3.75, 'cacheRead' => 0.075, 'inUnit' => 'perChar', 'outUnit' => 'perChar'];
 
-        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-4-carbon', $perChar, self::utc('2026-12-02 00:00:00')));
+        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-3.8-flash', $perChar, self::utc('2027-01-02 00:00:00')));
     }
 
     public function testAPriceThatIsNeitherSideOfTheStepIsLeftAlone(): void
     {
-        $operator = ['priceIn' => 3.0, 'priceOut' => 10.0, 'cacheRead' => 0.10, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
+        $operator = ['priceIn' => 1.0, 'priceOut' => 3.75, 'cacheRead' => 0.075, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
 
-        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-4-carbon', $operator, self::utc('2026-12-02 00:00:00')));
+        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-3.8-flash', $operator, self::utc('2027-01-02 00:00:00')));
     }
 
     public function testAnOperatorCacheRateSurvivesTheStep(): void
     {
-        $stored = ['priceIn' => 2.0, 'priceOut' => 10.0, 'cacheRead' => 0.5, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
+        $stored = ['priceIn' => 0.75, 'priceOut' => 3.75, 'cacheRead' => 0.5, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
 
-        $price = ScheduledPriceSteps::priceAt('Google', 'gemini-4-carbon', $stored, self::utc('2026-12-02 00:00:00'));
+        $price = ScheduledPriceSteps::priceAt('Google', 'gemini-3.8-flash', $stored, self::utc('2027-01-02 00:00:00'));
 
         self::assertNotNull($price);
-        self::assertEqualsWithDelta(4.0, $price['priceIn'], 1e-9);
+        self::assertEqualsWithDelta(1.50, $price['priceIn'], 1e-9);
         self::assertEqualsWithDelta(0.5, (float) $price['cacheRead'], 1e-9);
     }
 
     public function testAMissingCacheRateStaysMissing(): void
     {
-        $stored = ['priceIn' => 2.0, 'priceOut' => 10.0, 'cacheRead' => null, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
+        $stored = ['priceIn' => 0.75, 'priceOut' => 3.75, 'cacheRead' => null, 'inUnit' => 'per1M', 'outUnit' => 'per1M'];
 
-        $price = ScheduledPriceSteps::priceAt('Google', 'gemini-4-carbon', $stored, self::utc('2026-12-02 00:00:00'));
+        $price = ScheduledPriceSteps::priceAt('Google', 'gemini-3.8-flash', $stored, self::utc('2027-01-02 00:00:00'));
 
         self::assertNotNull($price);
         self::assertNull($price['cacheRead']);
@@ -167,48 +150,29 @@ final class ScheduledPriceStepsTest extends TestCase
 
     public function testAnotherProviderSellingTheSameIdIsNotTouched(): void
     {
-        self::assertNull(ScheduledPriceSteps::priceAt('OpenRouter', 'gemini-4-carbon', self::INTRO, self::utc('2026-12-02 00:00:00')));
-        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-4-neon', self::INTRO, self::utc('2026-12-02 00:00:00')));
+        self::assertNull(ScheduledPriceSteps::priceAt('OpenRouter', 'gemini-3.8-flash', self::INTRO, self::utc('2027-01-02 00:00:00')));
+        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-4-neon', self::INTRO, self::utc('2027-01-02 00:00:00')));
     }
 
     public function testAPriceInAnotherUnitIsNotTouched(): void
     {
-        $perThousand = ['priceIn' => 2.0, 'priceOut' => 10.0, 'cacheRead' => 0.10, 'inUnit' => 'per1K', 'outUnit' => 'per1K'];
+        $perThousand = ['priceIn' => 0.75, 'priceOut' => 3.75, 'cacheRead' => 0.075, 'inUnit' => 'per1K', 'outUnit' => 'per1K'];
 
-        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-4-carbon', $perThousand, self::utc('2026-12-02 00:00:00')));
+        self::assertNull(ScheduledPriceSteps::priceAt('Google', 'gemini-3.8-flash', $perThousand, self::utc('2027-01-02 00:00:00')));
     }
 
     public function testCatalogHandsOutThePriceInForce(): void
     {
-        Clock::set(new MockClock(self::utc('2026-11-30 23:59:59')));
-        foreach (['gemini-4-carbon'] as $providerId) {
-            foreach (ModelCatalog::find('google:'.$providerId) as $row) {
-                self::assertEqualsWithDelta(2.0, (float) $row['priceIn'], 1e-9);
-                self::assertEqualsWithDelta(10.0, (float) $row['priceOut'], 1e-9);
-                self::assertEqualsWithDelta(0.10, (float) $row['json']['cache_read_price_per_1M'], 1e-9);
-            }
-        }
-
-        Clock::set(new MockClock(self::utc('2026-12-01 00:00:00')));
-        foreach (['gemini-4-carbon'] as $providerId) {
-            $rows = ModelCatalog::find('google:'.$providerId);
-            self::assertCount(2, $rows, $providerId.' chat and vision');
-            foreach ($rows as $row) {
-                self::assertEqualsWithDelta(4.0, (float) $row['priceIn'], 1e-9);
-                self::assertEqualsWithDelta(20.0, (float) $row['priceOut'], 1e-9);
-                self::assertEqualsWithDelta(0.20, (float) $row['json']['cache_read_price_per_1M'], 1e-9);
-            }
-        }
-        foreach (ModelCatalog::find('google:gemini-3.8-flash') as $row) {
-            self::assertEqualsWithDelta(0.75, (float) $row['priceIn'], 1e-9, 'the Flash step is not due yet');
-        }
-
-        Clock::set(new MockClock(self::utc('2027-01-01 00:00:00')));
-        foreach (['gemini-3.8-flash', 'gemini-3.6-flash'] as $providerId) {
-            foreach (ModelCatalog::find('google:'.$providerId) as $row) {
-                self::assertEqualsWithDelta(1.50, (float) $row['priceIn'], 1e-9);
-                self::assertEqualsWithDelta(7.50, (float) $row['priceOut'], 1e-9);
-                self::assertEqualsWithDelta(0.15, (float) $row['json']['cache_read_price_per_1M'], 1e-9);
+        foreach (['2026-12-31 23:59:59' => self::INTRO, '2027-01-01 00:00:00' => self::REGULAR] as $at => $inForce) {
+            Clock::set(new MockClock(self::utc($at)));
+            foreach (['gemini-3.8-flash', 'gemini-3.6-flash'] as $providerId) {
+                $rows = ModelCatalog::find('google:'.$providerId);
+                self::assertCount(2, $rows, $providerId.' chat and vision');
+                foreach ($rows as $row) {
+                    self::assertEqualsWithDelta($inForce['priceIn'], (float) $row['priceIn'], 1e-9, $providerId.' at '.$at);
+                    self::assertEqualsWithDelta($inForce['priceOut'], (float) $row['priceOut'], 1e-9, $providerId.' at '.$at);
+                    self::assertEqualsWithDelta($inForce['cacheRead'], (float) $row['json']['cache_read_price_per_1M'], 1e-9, $providerId.' at '.$at);
+                }
             }
         }
     }
@@ -229,21 +193,15 @@ final class ScheduledPriceStepsTest extends TestCase
 
     public function testAStepChangesTheSeedFingerprintSoTheSeederWritesIt(): void
     {
-        Clock::set(new MockClock(self::utc('2026-11-30 23:59:59')));
-        $before = ModelCatalog::fingerprint(ModelCatalog::find('google:gemini-4-carbon:chat')[0]);
+        foreach (['google:gemini-3.8-flash:chat', 'google:gemini-3.8-flash-tts:text2sound'] as $key) {
+            Clock::set(new MockClock(self::utc('2026-12-31 23:59:59')));
+            $before = ModelCatalog::fingerprint(ModelCatalog::find($key)[0]);
 
-        Clock::set(new MockClock(self::utc('2026-12-01 00:00:00')));
-        $after = ModelCatalog::fingerprint(ModelCatalog::find('google:gemini-4-carbon:chat')[0]);
+            Clock::set(new MockClock(self::utc('2027-01-01 00:00:00')));
+            $after = ModelCatalog::fingerprint(ModelCatalog::find($key)[0]);
 
-        self::assertNotSame($before, $after);
-
-        Clock::set(new MockClock(self::utc('2026-12-31 23:59:59')));
-        $before = ModelCatalog::fingerprint(ModelCatalog::find('google:gemini-3.8-flash-tts:text2sound')[0]);
-
-        Clock::set(new MockClock(self::utc('2027-01-01 00:00:00')));
-        $after = ModelCatalog::fingerprint(ModelCatalog::find('google:gemini-3.8-flash-tts:text2sound')[0]);
-
-        self::assertNotSame($before, $after);
+            self::assertNotSame($before, $after, $key);
+        }
     }
 
     /**

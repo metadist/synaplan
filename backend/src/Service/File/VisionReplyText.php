@@ -6,6 +6,8 @@ namespace App\Service\File;
 
 /**
  * Turns what a vision model answered into the text that was on the picture.
+ * {@see \App\AI\Service\AiVisionExecutor} cleans every reply, so a caller of
+ * `AiFacade::analyzeImage()` gets the text without the reasoning.
  */
 final class VisionReplyText
 {
@@ -24,10 +26,15 @@ final class VisionReplyText
     /**
      * Drop model reasoning wrappers and the test-fixture prefix so the page
      * text is stored, not the model's scratchpad.
+     *
+     * A block the token limit cut has no closing tag; nothing after it is an
+     * answer. That holds only for a block the reply starts with: a lone
+     * `<think>` further down is text of the picture.
      */
     public static function clean(string $reply): string
     {
-        $reply = preg_replace('/<think\b[^>]*>[\s\S]*?<\/think>/i', '', $reply) ?? $reply;
+        $reply = preg_replace('/<think(?=[\s>])[^>]*>[\s\S]*?<\/think>/i', '', $reply) ?? $reply;
+        $reply = preg_replace('/^\s*<think(?=[\s>]|$)[\s\S]*$/i', '', $reply) ?? $reply;
         $reply = preg_replace('/^test image description:\s*/i', '', $reply) ?? $reply;
 
         return trim($reply);

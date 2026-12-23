@@ -37,13 +37,14 @@
             :total="steps.length"
             :earlier-steps="steps.slice(0, index)"
             :tools="tools"
+            :notion="notionStep"
             @change="onChange(index, $event)"
             @move="move(index, $event)"
             @remove="remove(index)"
           />
         </div>
 
-        <StepPicker v-model="picked" :tools="tools" :notion="notionConnected" />
+        <StepPicker v-model="picked" :tools="tools" :notion="notionStep === 'ready'" />
         <button
           type="button"
           class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
@@ -79,10 +80,11 @@ import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
 import { savedTasksApi, type SavedTask } from '@/services/api/savedTasksApi'
 import { toolsApi, type RegistryTool } from '@/services/api/toolsApi'
-import { notionAppApi } from '@/services/api/notionAppApi'
 import StepPicker from './StepPicker.vue'
 import StepRow from './StepRow.vue'
+import { loadNotionStepState, type NotionStepState } from './notionStep'
 import {
+  NOTION_STEP_KIND,
   emptyStep,
   graphFromSteps,
   renumberSteps,
@@ -108,7 +110,7 @@ const dialog = useDialog()
 const { success, error: showError } = useNotification()
 const steps = ref<AuthoredStep[]>([])
 const tools = ref<RegistryTool[]>([])
-const notionConnected = ref(false)
+const notionStep = ref<NotionStepState>('unknown')
 const picked = ref('chat')
 const saving = ref(false)
 const error = ref('')
@@ -119,17 +121,18 @@ watch(
     if (!open) return
     steps.value = stepsFromGraph(props.task.graph)
     error.value = ''
+    // Asked again on every opening: until the answer is in, the step is not on offer.
+    notionStep.value = 'unknown'
+    if (picked.value === NOTION_STEP_KIND) picked.value = 'chat'
+    void loadNotionStepState().then((state) => {
+      notionStep.value = state
+    })
     try {
       tools.value = (await toolsApi.list()).filter((tool) =>
         STEP_TOOL_SOURCES.includes(tool.source)
       )
     } catch {
       tools.value = []
-    }
-    try {
-      notionConnected.value = (await notionAppApi.status()).status === 'connected'
-    } catch {
-      notionConnected.value = false
     }
   },
   { immediate: true }

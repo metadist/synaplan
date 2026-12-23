@@ -63,8 +63,11 @@ final readonly class RecoveryModelCall
                 'temperature' => 0,
                 'max_tokens' => $maxTokens,
                 'disable_thinking' => true,
+                // record() books this call as planning. Without the mark the
+                // facade books the same tokens a second time.
+                'caller_meters' => true,
             ]);
-            $this->record($userId, $modelId, $response);
+            $this->record($userId, $modelId, $response, $instructions."\n".$payload);
         } catch (StreamCancelledException $e) {
             throw $e;
         } catch (\Throwable $e) {
@@ -128,8 +131,9 @@ final readonly class RecoveryModelCall
 
     /**
      * @param array<string, mixed> $response
+     * @param string               $sent     the prompt, for the estimate when the provider reports no tokens
      */
-    private function record(?int $userId, int $modelId, array $response): void
+    private function record(?int $userId, int $modelId, array $response, string $sent): void
     {
         if (null === $userId || $userId <= 0) {
             return;
@@ -145,7 +149,7 @@ final readonly class RecoveryModelCall
                 'model_id' => $modelId,
                 'provider' => $response['provider'] ?? '',
                 'model' => $response['model'] ?? '',
-                'input_text' => '',
+                'input_text' => $sent,
                 'response_text' => is_string($response['content'] ?? null) ? $response['content'] : '',
             ]);
         } catch (\Throwable $e) {

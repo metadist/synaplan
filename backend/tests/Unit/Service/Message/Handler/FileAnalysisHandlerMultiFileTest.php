@@ -3,6 +3,8 @@
 namespace App\Tests\Unit\Service\Message\Handler;
 
 use App\AI\Exception\ChatFailureClassifier;
+use App\AI\Exception\ChatFailureReason;
+use App\AI\Exception\ProviderException;
 use App\AI\Service\AiFacade;
 use App\Entity\File;
 use App\Entity\Message;
@@ -13,6 +15,7 @@ use App\Service\ModelConfigService;
 use App\Tests\Support\FileAnalysisHandlerFactory;
 use App\Tests\Support\FixedAuthorizationChecker;
 use Doctrine\Common\Collections\ArrayCollection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -557,6 +560,37 @@ class FileAnalysisHandlerMultiFileTest extends TestCase
         $this->assertStringContainsString('### Image 2: bad.png', $result['content']);
         $this->assertStringNotContainsString('boom', $result['content']);
         $this->assertStringNotContainsString('Image analysis failed:', $result['content']);
+    }
+
+    /**
+     * A model that spends its whole budget on reasoning leaves no answer.
+     * The chat says so, as it does for an empty text answer, instead of
+     * storing a blank reply.
+     */
+    #[DataProvider('imageRepliesWithoutAnAnswer')]
+    public function testAnImageWithoutAnAnswerFailsInsteadOfABlankReply(bool $cut, ChatFailureReason $reason): void
+    {
+        $message = $this->buildMessageWithFiles([
+            $this->buildFile(id: 1, name: 'shot.png', type: 'png', path: 'present/shot.png'),
+        ], text: 'What is this?');
+        $this->stubImagePathsExist(['present/shot.png']);
+        $this->aiFacade->method('analyzeImage')->willReturn(['content' => '', 'answer_cut' => $cut, 'provider' => 'groq', 'model' => 'qwen/qwen3.6-27b']);
+
+        try {
+            $this->handler->handle($message, [], []);
+            $this->fail('A blank reply was delivered.');
+        } catch (ProviderException $e) {
+            $this->assertSame($reason, (new ChatFailureClassifier())->classify($e));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{bool, ChatFailureReason}>
+     */
+    public static function imageRepliesWithoutAnAnswer(): iterable
+    {
+        yield 'cut at the token limit while reasoning' => [true, ChatFailureReason::OutputLimitReached];
+        yield 'nothing written at all' => [false, ChatFailureReason::Unknown];
     }
 
     public function testMissingImagesOnDiskAreThrownInsteadOfSuccessfulReply(): void

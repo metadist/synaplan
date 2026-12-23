@@ -28,8 +28,8 @@ final readonly class ToolExecutionGate
     /**
      * Refusal when an authored Saved Task step pins `params.approval = block`.
      * Applies even while the approvals flag is off — a step can only tighten.
-     * English text of `approval.refusal.node_block`; inspect() returns it
-     * translated, callers that refuse before inspect() use this text as is.
+     * English text of `approval.refusal.node_block`. A caller that has a gate
+     * uses {@see refusal} instead, which writes it in the account language.
      */
     public const NODE_BLOCK_REFUSAL = 'I cannot do that. This step is set to never run this tool.';
 
@@ -146,7 +146,7 @@ final readonly class ToolExecutionGate
             $outcome = PolicyOutcome::Approve;
         }
         if (PolicyOutcome::Block === $outcome || (PolicyOutcome::Approve === $outcome && !$mayAsk)) {
-            return $this->refused($descriptor, $this->refusal(PolicyOutcome::Block === $outcome ? 'admin_off' : 'cannot_ask', $locale));
+            return $this->refused($descriptor, $this->refusal($this->refusalKey($outcome, $nodeOverride), $locale));
         }
 
         if (PolicyOutcome::Approve === $outcome) {
@@ -228,6 +228,19 @@ final readonly class ToolExecutionGate
     }
 
     /**
+     * Who refused: a Block the step carries is its owner's own setting, any
+     * other Block comes from an administrator, a group or the agent.
+     */
+    private function refusalKey(PolicyOutcome $outcome, ?PolicyOutcome $nodeOverride): string
+    {
+        return match (true) {
+            PolicyOutcome::Block !== $outcome => 'cannot_ask',
+            PolicyOutcome::Block === $nodeOverride => 'node_block',
+            default => 'admin_off',
+        };
+    }
+
+    /**
      * @param array<string, mixed> $args
      */
     private function mcpStandingRefusal(ToolDescriptor $descriptor, array $args, int $userId, bool $alreadyApproved, string $locale): ?string
@@ -260,13 +273,26 @@ final readonly class ToolExecutionGate
             return '';
         }
 
-        return sprintf(' [%s](%s)', $this->refusal('change_permission', $locale), McpPermissionsPath::for($serverId, $url));
+        return ' '.$this->permissionsLink($serverId, $url, $locale);
     }
 
     /**
+     * The markdown link a refusal ends with when the permissions of one
+     * connection are what refused.
+     */
+    public function permissionsLink(int $serverId, string $serverUrl, string $locale): string
+    {
+        return sprintf('[%s](%s)', $this->refusal('change_permission', $locale), McpPermissionsPath::for($serverId, $serverUrl));
+    }
+
+    /**
+     * A sentence under `approval.refusal` of the `approvals` catalog. Public
+     * for the steps that refuse before or outside {@see inspect}: they reach
+     * the same person and are written in the same language.
+     *
      * @param array<string, string> $parameters
      */
-    private function refusal(string $key, string $locale, array $parameters = []): string
+    public function refusal(string $key, string $locale, array $parameters = []): string
     {
         return $this->translator->trans('approval.refusal.'.$key, $parameters, 'approvals', $locale);
     }

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution\Runner;
 
+use App\Entity\McpServerConfig;
+use App\Entity\User;
+use App\Repository\UserRepository;
 use App\Service\Mcp\McpClientConfig;
 use App\Service\Mcp\McpClientException;
 use App\Service\Mcp\Notion\NotionActionException;
 use App\Service\Mcp\Notion\NotionFileUpload;
 use App\Service\Mcp\Notion\NotionGateway;
-use App\Service\Mcp\Permissions\McpPermissionsPath;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\StepApprovalGate;
@@ -20,6 +22,7 @@ use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Skill\SkillDescriptor;
 use App\Service\Tool\Policy\PolicyOutcome;
 use App\Service\Tool\Source\SkillToolSource;
+use App\Service\Tool\ToolExecutionGate;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -40,8 +43,6 @@ final readonly class SaveToNotionRunner implements TaskRunner
 {
     private const MAX_CONTENT_CHARS = 100000;
     private const CREATE_TOOL = 'create-pages';
-    public const CLIENT_OFF = 'Connected tools are turned off for this account. Nothing was saved to Notion';
-    public const NOT_ALLOWED = 'Acting through connected tools is turned off for this account. Nothing was saved to Notion';
 
     public function __construct(
         private NotionGateway $gateway,
@@ -50,6 +51,8 @@ final readonly class SaveToNotionRunner implements TaskRunner
         private LoggerInterface $logger,
         private MultitaskRoutingConfig $routing,
         private McpClientConfig $clientConfig,
+        private ToolExecutionGate $executionGate,
+        private UserRepository $users,
         private ?StepApprovalGate $approvalGate = null,
     ) {
     }
@@ -80,10 +83,10 @@ final readonly class SaveToNotionRunner implements TaskRunner
     {
         $userId = (int) ($context->userId ?? $context->message->getUserId());
         if (!$this->clientConfig->isClientEnabled($userId)) {
-            return NodeResult::failed(self::CLIENT_OFF);
+            return NodeResult::failed($this->executionGate->refusal('notion_client_off', $this->localeOf($userId)));
         }
         if (!$this->routing->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_ACTION_ENABLED, $userId, false)) {
-            return NodeResult::failed(self::NOT_ALLOWED);
+            return NodeResult::failed($this->executionGate->refusal('notion_act_off', $this->localeOf($userId)));
         }
         $page = is_string($node->params['page'] ?? null) ? trim($node->params['page']) : '';
         $parentId = NotionGateway::pageId($page);
@@ -95,12 +98,11 @@ final readonly class SaveToNotionRunner implements TaskRunner
             return NodeResult::failed('Notion is not connected — connect it under Apps → Notion. Nothing was saved to Notion');
         }
         $permission = $this->gateway->permission($server, self::CREATE_TOOL);
-        $change = sprintf('[Change permission](%s)', McpPermissionsPath::for((int) $server->getId(), $server->getUrl()));
         if (PolicyOutcome::Block === $permission) {
-            return NodeResult::failed(sprintf('Creating Notion pages is blocked in your Notion permissions. Nothing was saved to Notion. %s', $change));
+            return NodeResult::failed($this->permissionRefusal('notion_create_blocked', $userId, $server));
         }
         $askRefusal = PolicyOutcome::Approve === $permission
-            ? sprintf('Creating Notion pages is set to ask first, and a step in a chat reply cannot ask yet. Nothing was saved to Notion. %s', $change)
+            ? $this->permissionRefusal('notion_asks_first', $userId, $server)
             : null;
         if (null !== $askRefusal && null === $this->approvalGate) {
             return NodeResult::failed($askRefusal);
@@ -158,6 +160,22 @@ final readonly class SaveToNotionRunner implements TaskRunner
         $context->streamChunk($message);
 
         return NodeResult::ok($message, [], ['notion_url' => $url, 'files_saved' => count($files)]);
+    }
+
+    /** A refusal the connection's own permission caused, ending with the link to change it. */
+    private function permissionRefusal(string $key, int $userId, McpServerConfig $server): string
+    {
+        $locale = $this->localeOf($userId);
+
+        return $this->executionGate->refusal($key, $locale)
+            .' '.$this->executionGate->permissionsLink((int) $server->getId(), $server->getUrl(), $locale);
+    }
+
+    private function localeOf(int $userId): string
+    {
+        $owner = $this->users->find($userId);
+
+        return $owner instanceof User ? $owner->getLocale() : 'en';
     }
 
     /**

@@ -2,17 +2,7 @@
 
 <a href="https://www.synaplan.com"><img src="docs/images/hero.svg" alt="Synaplan. Own the flow. Your knowledge, your models, your channels." width="100%"></a>
 
-**Own the flow.**
-
-Ask your own documents, and get the answer wherever work happens: the web, WhatsApp, Telegram, email, Outlook, and your files in OpenCloud, Nextcloud, and ownCloud.online. Local models and cloud AI side by side, the cost on every answer, and a person approves before a mail or a ticket goes out. Open source, on your server or ours.
-
-<p align="center">
-  <img src="docs/images/synaplan-product.gif" alt="Synaplan in 24 seconds: a question about an uploaded contract, the answer with the file and the clause it came from, its model, tokens and cost, then ready-made agents, a model for each job, and the apps it connects" width="100%">
-</p>
-
-<p align="center"><sub>A question about a contract, the answer with its clause and its cost, ready-made agents, the model for each job, then the apps it connects.</sub></p>
-
-<p align="center"><a href="https://www.youtube.com/watch?v=WjO9mE43uec">▶ Watch the full demo on YouTube</a></p>
+**Own the flow.** Ask your own documents, and get the answer wherever work happens.
 
 [**Run it**](#quickstart) &nbsp;·&nbsp; [**Try the chat, no account**](https://www.synaplan.com/try-chat) &nbsp;·&nbsp; [**Docs**](https://docs.synaplan.com/) &nbsp;·&nbsp; [**Discord**](https://discord.com/invite/kQB3eDjWfF)
 
@@ -22,6 +12,12 @@ Ask your own documents, and get the answer wherever work happens: the web, Whats
 [![metadist/synaplan MCP server](https://glama.ai/mcp/servers/metadist/synaplan/badges/score.svg)](https://glama.ai/mcp/servers/metadist/synaplan)
 [![Synaplan MCP connector](https://glama.ai/mcp/connectors/io.github.metadist/synaplan/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.metadist/synaplan)
 
+<p align="center">
+  <img src="docs/images/readme/hero.webp" alt="A question about an uploaded team handbook. The answer names the file it came from, then a panel shows the model, the tokens and the cost." width="100%">
+</p>
+
+<p align="center"><a href="https://www.youtube.com/watch?v=WjO9mE43uec">▶ Watch the full demo on YouTube</a></p>
+
 <sub>Self-hosting is free, and the <a href="https://www.synaplan.com/try-chat">chat on our site</a> needs no account. The <a href="https://web.synaplan.com/">hosted workspace</a> opens with a paid plan or an invitation code – ask us at <a href="mailto:team@synaplan.com">team@synaplan.com</a>.</sub>
 
 </div>
@@ -30,31 +26,31 @@ Ask your own documents, and get the answer wherever work happens: the web, Whats
 
 ## Own the flow
 
-The same assistant answers on your website, in WhatsApp and Telegram, by email, in Outlook, and on the files in OpenCloud, Nextcloud, and ownCloud.online. Sensitive work can stay on Ollama. Everything else can go to OpenAI, Anthropic, Google, Mistral or a sovereign EU provider. Every answer shows its model and its price. A planner spends the expensive model only where it matters, and a mail or a ticket goes out only after a person approves it.
+<p align="center"><img src="docs/images/readme/flow.svg" alt="Your documents flow into Synaplan. It answers with a local or a cloud model, shows the source and the cost, waits for a person to approve, and replies on the website, WhatsApp, Telegram, email, Outlook and the API." width="100%"></p>
 
-It runs in production at a yoga studio ([Megaherz Yoga](https://megaherz-yoga.com)), a care service (SANI Pflegedienst), a public-sector cloud (National Secure Cloud) and an ecommerce solution for custom-made kitchen panels.
+One assistant, your documents, every channel. Sensitive work stays on Ollama. Everything else goes to the cloud model you choose, and a mail or a ticket goes out only after a person approves it.
 
-## What people do with it
+> In production at a yoga studio ([Megaherz Yoga](https://megaherz-yoga.com)), a care service (SANI Pflegedienst), a public-sector cloud (National Secure Cloud) and an ecommerce solution for custom-made kitchen panels.
 
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <a href="docs/images/readme/chat.webp"><img src="docs/images/readme/chat.webp" alt="A chat answer about an uploaded contract, with a panel that shows the model, the tokens and the cost" width="100%"></a><br>
-      <b>Ask the contract, the handbook, the price list.</b><br>
-      The answer names the file and the passage it came from. One click shows the model, the tokens, the cost, and what was sent.
-    </td>
-    <td width="33%" valign="top">
-      <a href="docs/images/readme/agents.webp"><img src="docs/images/readme/agents.webp" alt="The gallery of ready-made agents: a morning briefing, a contract summary, answers from your own documents, a handbook and an IT helpdesk" width="100%"></a><br>
-      <b>Start from a ready-made agent.</b><br>
-      A morning briefing from your mailbox, a contract summary, a helpdesk that answers from your articles. Each one says what it creates and what it needs.
-    </td>
-    <td width="33%" valign="top">
-      <a href="docs/images/readme/apps.webp"><img src="docs/images/readme/apps.webp" alt="The Apps page: chat widgets, email, Outlook, cloud folders, Nextcloud and ownCloud" width="100%"></a><br>
-      <b>Answer where the question arrives.</b><br>
-      A widget on your site, WhatsApp, Telegram, a mailbox, Outlook. The files stay in Nextcloud, OpenCloud, or Dropbox.
-    </td>
-  </tr>
-</table>
+## See it work
+
+### Start from a ready-made agent
+
+A morning briefing from your mailbox, a contract summary, a helpdesk that answers from your articles. Each one says what it creates and what it needs.
+
+<p align="center"><img src="docs/images/readme/agents.webp" alt="Scrolling through the gallery of ready-made agents: a morning briefing, a contract summary, answers from your own documents, a handbook, an IT helpdesk, meeting notes and an offer from a price list" width="100%"></p>
+
+### Pick the model for each job
+
+A cheap model can sort the question, a strong one answer it, and a local one read what must not leave the house. Every model carries a cost badge, and every answer shows its price.
+
+<p align="center"><img src="docs/images/readme/models.webp" alt="The default model for each kind of work. The chat model list opens and shows each model with a low or high cost badge." width="100%"></p>
+
+### Answer where the question arrives
+
+A widget on your site, WhatsApp, Telegram, a mailbox, Outlook. The files stay in Nextcloud, OpenCloud, or Dropbox.
+
+<p align="center"><img src="docs/images/readme/apps.webp" alt="Scrolling through the Apps page: chat widgets, email, Outlook, cloud folders, Nextcloud, ownCloud, tool servers, the hub and the desktop app" width="100%"></p>
 
 ---
 
@@ -72,10 +68,10 @@ Open **<http://localhost:5173>**, log in as `admin@synaplan.com` / `admin123` an
 
 The first start downloads everything and takes 5–15 minutes. After that, Synaplan starts in seconds.
 
-**It runs?** A [⭐ on GitHub](https://github.com/metadist/synaplan/stargazers) is how the next team finds Synaplan, and [Show and tell](https://github.com/metadist/synaplan/discussions/categories/show-and-tell) is where we read what you built.
-
 > [!IMPORTANT]
 > These logins are for trying Synaplan on your own machine. On a server, use the [installer](#install-it-your-way) – it creates its own admin password.
+
+<p align="center"><b>It runs?</b> A <a href="https://github.com/metadist/synaplan/stargazers">⭐ on GitHub</a> is how the next team finds Synaplan.<br><a href="https://github.com/metadist/synaplan/discussions/4026">Show us your setup</a> – we read every post.</p>
 
 ---
 
@@ -87,7 +83,7 @@ The first start downloads everything and takes 5–15 minutes. After that, Synap
 | **Docker GUI** | Portainer, Dockge, Synology: paste the compose file as a stack | [Docker GUI](docs/PLATFORM_REFERENCE.md#published-image-no-git-checkout) |
 | **Closed network** | No route to the internet, HTTPS on your LAN address | [Closed network](docs/PLATFORM_REFERENCE.md#closed-network) |
 | **Linux server** | The installer pins a release, generates secrets and runs a smoke test | [On a server](docs/PLATFORM_REFERENCE.md#on-a-server) |
-| **Kubernetes** | Free Helm charts, Apache-2.0 | [synaplan-charts](https://github.com/metadist/synaplan-charts) |
+| **Kubernetes** | Free Helm charts, Apache-2.0. Every setting comes from the values file | [synaplan-charts](https://github.com/metadist/synaplan-charts) · [all variables](https://github.com/metadist/synaplan-charts/blob/main/docs/environment-variables.md) |
 | **Coolify** | Paste the service file, then Deploy. Not in the Coolify catalog yet | [On Coolify](deploy/coolify/README.md) |
 | **One click** | [RepoCloud](https://repocloud.io/details/Synaplan/) · [Elestio](https://elest.io/open-source/synaplan) | – |
 | **Railway** | Optional one-click template for the published image | [Deploy on Railway](https://railway.com/deploy/synaplan) |
@@ -138,9 +134,17 @@ One snippet puts a [chat widget](https://docs.synaplan.com/widget) on a website,
 
 ## Meeting subtitles
 
+<details>
+<summary>Live subtitles for Jitsi and OpenTalk</summary>
+
 Synaplan writes live subtitles for [Jitsi](docs/OPENDESK_MEETING_NOTES.md) and [OpenTalk](docs/OPENTALK_MEETING_NOTES.md) today. You set the speech service once, under **Admin → Meeting notes**, and each meeting app gets its own small service. When the notes stop, the transcript is saved in Synaplan. Nextcloud Talk and BigBlueButton are next.
 
+</details>
+
 ## Programs run in a sidecar
+
+<details>
+<summary>How an agent runs a short Python or Node program, safely</summary>
 
 An agent, a chat, or a saved task can ask for a short program: a chart, a cleaned spreadsheet, a change to files the person already picked. PHP hands that run to the [compute sidecar](docs/COMPUTE.md). The sidecar is the process that starts one container and removes it when the run ends.
 
@@ -148,7 +152,12 @@ The container has a read-only root filesystem, no network on a default install, 
 
 An agent uses this when its tools include `code_run`.
 
+</details>
+
 ## MCP: use it, offer it, bridge it
+
+<details>
+<summary>Consume MCP servers, be one, and bridge them</summary>
 
 Synaplan consumes MCP, provides an MCP server, and bridges the servers you connect into one place you call.
 
@@ -156,9 +165,14 @@ Synaplan consumes MCP, provides an MCP server, and bridges the servers you conne
 - **Provide.** Synaplan is an MCP server at `POST /mcp`. Claude Code, Cursor, and any other client reach your knowledge, your chats, and your memories with your key. [MCP.](https://docs.synaplan.com/mcp)
 - **Bridge.** Call your own Synaplan and you reach every MCP service you connected. One key, one address: Synaplan's MCP server, or `POST /api/v1/hub/call`. Synaplan calls each service as you, with the permission you set on that tool, and writes the call to the audit log. Service credentials stay in Synaplan. [Hub.](docs/HUB.md)
 
+</details>
+
 ---
 
 ## Troubleshooting
+
+<details>
+<summary>Port conflicts, RAM, no answers, a slow first start</summary>
 
 | Problem | What to do |
 | --- | --- |
@@ -167,6 +181,8 @@ Synaplan consumes MCP, provides an MCP server, and bridges the servers you conne
 | Chat gives no answers | Use the Synaplan Demo, paste one provider key, or add the `local-ai` profile – see the [quickstart](#quickstart) |
 | First start seems stuck | The first start downloads all images and takes 5–15 minutes. `docker compose logs -f startup-notes` shows where it is |
 | Anything else | Ask in [Discord](https://discord.com/invite/kQB3eDjWfF) or open a [GitHub issue](https://github.com/metadist/synaplan/issues) |
+
+</details>
 
 ---
 

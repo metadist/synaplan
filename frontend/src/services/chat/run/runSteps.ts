@@ -311,6 +311,37 @@ export function toolSubject(step: RunToolStep, words?: TableWords): string {
   return ''
 }
 
+/**
+ * The link a refusal ends with: to the permissions of a connection or to the
+ * skills. Only these app pages count. Any other link in a result is text a
+ * tool sent, and stays text.
+ */
+const REFUSAL_LINK =
+  /\s\[([^[\]\n]+)\]\((\/skills|\/apps\/notion\?tab=permissions|\/apps\/mcp\?server=\d+&tab=permissions)\)$/
+
+export interface RefusalLinkTarget {
+  label: string
+  to: string
+}
+
+export interface ToolResultText {
+  text: string
+  link: RefusalLinkTarget | null
+}
+
+/** The text of a refused call or step, with the link our own refusals end with taken off its end. */
+export function refusalText(text: string): ToolResultText {
+  const match = REFUSAL_LINK.exec(text)
+  return match === null
+    ? { text, link: null }
+    : { text: text.slice(0, match.index), link: { label: match[1], to: match[2] } }
+}
+
+/** What a tool call gave back, with the link of a refusal taken off its end. */
+export function toolResultText(step: RunToolStep): ToolResultText {
+  return step.failed ? refusalText(step.result) : { text: step.result, link: null }
+}
+
 const SIGNS: Readonly<Record<string, string>> = { '!=': '≠', '<=': '≤', '>=': '≥' }
 const WORD_OPS: ReadonlySet<string> = new Set(['contains', 'empty', 'not_empty'])
 const MEASURES: ReadonlySet<string> = new Set([

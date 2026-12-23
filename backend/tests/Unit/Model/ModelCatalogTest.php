@@ -1005,7 +1005,7 @@ class ModelCatalogTest extends TestCase
             'mistral-5-nano' => ['mistral:mistral-5-nano', 0.0125],
             'gemini-3.8-flash' => ['google:gemini-3.8-flash', 0.075],
             'gemini-4-argon' => ['google:gemini-4-argon', 0.20],
-            'gemini-4-carbon' => ['google:gemini-4-carbon', 0.10],
+            'gemini-4-carbon' => ['google:gemini-4-carbon', 0.20],
             'gemini-4-hydrogen' => ['google:gemini-4-hydrogen', 0.075],
             'gemini-4-neon' => ['google:gemini-4-neon', 0.15],
             'gemini-3.7-flash' => ['google:gemini-3.7-flash', 0.075],
@@ -1753,6 +1753,7 @@ class ModelCatalogTest extends TestCase
             $this->assertSame('moonshotai/Kimi-K3:deepinfra', $variant['json']['params']['model'] ?? null);
             $this->assertEqualsWithDelta(2.85, (float) $variant['priceIn'], 1e-9);
             $this->assertEqualsWithDelta(14.25, (float) $variant['priceOut'], 1e-9);
+            $this->assertEqualsWithDelta(0.285, (float) ($variant['json']['cache_read_price_per_1M'] ?? 0.0), 1e-9);
             $this->assertTrue($variant['json']['meta']['forced_thinking'] ?? false, 'K3 always thinks — the provider relies on this flag');
         }
     }
@@ -2239,11 +2240,11 @@ class ModelCatalogTest extends TestCase
     }
 
     /**
-     * Gemini 4 Carbon intro price through 2026-11-30 matches Argon: $2 / $10
-     * per 1M, cached input $0.10. One rate for the whole 1M window. The
-     * public id is the only catalogued variant.
+     * Gemini 4 Carbon since 2026-12-01: $4 / $20 per 1M, cached input $0.20.
+     * One rate for the whole 1M window. The public id is the only catalogued
+     * variant.
      */
-    public function testGemini4CarbonIsCataloguedAtTheIntroPrice(): void
+    public function testGemini4CarbonIsCataloguedAtTheStandardPrice(): void
     {
         $chat = ModelCatalog::find('google:gemini-4-carbon:chat');
         $vision = ModelCatalog::find('google:gemini-4-carbon:pic2text');
@@ -2258,9 +2259,9 @@ class ModelCatalogTest extends TestCase
             $this->assertSame('gemini-4-carbon', $row['providerId']);
             $this->assertSame('per1M', $row['inUnit']);
             $this->assertSame('per1M', $row['outUnit']);
-            $this->assertEqualsWithDelta(2.0, (float) $row['priceIn'], 1e-9);
-            $this->assertEqualsWithDelta(10.0, (float) $row['priceOut'], 1e-9);
-            $this->assertEqualsWithDelta(0.10, (float) ($row['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
+            $this->assertEqualsWithDelta(4.0, (float) $row['priceIn'], 1e-9);
+            $this->assertEqualsWithDelta(20.0, (float) $row['priceOut'], 1e-9);
+            $this->assertEqualsWithDelta(0.20, (float) ($row['json']['cache_read_price_per_1M'] ?? 0), 1e-9);
             $this->assertSame(1, $row['selectable']);
             $this->assertSame(1, $row['active']);
         }

@@ -239,7 +239,13 @@ final readonly class PdfPageReader
                     $userId,
                 );
                 $failures = 0;
-                $text = VisionReplyText::clean((string) ($result['content'] ?? ''));
+                if ($result['answer_cut'] ?? false) {
+                    // Not an empty page: the model never got to its text. The
+                    // page stays unread, so the result says what is missing.
+                    $this->logger->warning('PdfPageReader: the vision answer was cut off before the page text', ['page' => $page]);
+                    continue;
+                }
+                $text = trim((string) ($result['content'] ?? ''));
                 $seen[$page] = !$describe && VisionReplyText::saysNoText($text) ? '' : $text;
             } catch (\Throwable $e) {
                 $this->logger->warning('PdfPageReader: Vision AI failed for page', [

@@ -106,6 +106,8 @@ final class ProjectStatusTest extends KernelTestCase
         [$owner, $project] = $this->kitchen();
         $notary = $this->service->create($project, (int) $owner->getId(), ['kind' => 'date', 'title' => 'Notary', 'startAt' => '2026-12-28T10:00']);
         $tiles = $this->service->create($project, (int) $owner->getId(), ['kind' => 'task', 'title' => 'Order the tiles', 'waiting' => true, 'contact' => 'Anna']);
+        // The service stamps the wait with the day the test runs on; the lines below name a fixed day.
+        $tiles->setWaitingSince(new \DateTimeImmutable('2026-12-22 08:00:00'));
         $this->service->create($project, (int) $owner->getId(), ['kind' => 'decision', 'title' => 'Oak worktop']);
         $this->service->create($project, (int) $owner->getId(), ['kind' => 'note', 'title' => 'The niche is 560 mm']);
         $done = $this->task($project, $owner, 'Already done');

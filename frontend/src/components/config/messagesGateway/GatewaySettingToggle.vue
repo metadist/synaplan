@@ -35,7 +35,7 @@ function toggle(current: boolean, disabled: boolean | undefined) {
       :disabled="disabled"
       :class="[
         'relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full bg-transparent focus:outline-none focus:ring-2 focus:ring-[var(--brand)] focus:ring-offset-2',
-        disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+        'cursor-pointer disabled:cursor-not-allowed',
       ]"
       @click="toggle(modelValue, disabled)"
     >

@@ -17,6 +17,7 @@ use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
 use App\Tests\Support\ApprovalsTranslator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ToolExecutionGateTest extends TestCase
@@ -102,6 +103,44 @@ final class ToolExecutionGateTest extends TestCase
         self::assertSame(PolicyOutcome::Block, $decision['outcome']);
     }
 
+    /**
+     * The step's own setting is the person's, so the refusal names the step
+     * and not an administrator, whether approvals are on or off.
+     */
+    #[DataProvider('ownBlockRefusals')]
+    public function testAStepSetToBlockIsRefusedForItsOwnSetting(bool $approvalsOn, string $locale, string $refusal): void
+    {
+        $approvals = $this->createMock(ApprovalService::class);
+        $approvals->expects(self::never())->method('request');
+        $actor = $this->createStub(User::class);
+        $actor->method('getLocale')->willReturn($locale);
+
+        $decision = $this->gate(PolicyOutcome::Block, $approvals, $approvalsOn)
+            ->inspect(7, 'code_run', [], $actor, PolicyContext::Unattended, 'task_run:1:n1', nodeApproval: 'block');
+
+        self::assertSame(PolicyOutcome::Block, $decision['outcome']);
+        self::assertSame($refusal, $decision['refusal']);
+    }
+
+    /**
+     * @return iterable<string, array{bool, string, string}>
+     */
+    public static function ownBlockRefusals(): iterable
+    {
+        foreach (['approvals on' => true, 'approvals off' => false] as $name => $approvalsOn) {
+            yield $name.', English' => [$approvalsOn, 'en', 'I cannot do that. This step is set to never run this tool.'];
+            yield $name.', German' => [$approvalsOn, 'de', 'Das kann ich nicht tun. Dieser Schritt ist so eingestellt, dass er dieses Tool nie ausführt.'];
+        }
+    }
+
+    public function testABlockTheStepDidNotSetNamesTheAdministrator(): void
+    {
+        $decision = $this->gate(PolicyOutcome::Block, $this->createStub(ApprovalService::class))
+            ->inspect(7, 'code_run', [], $this->createStub(User::class), PolicyContext::Unattended, 'task_run:1:n1', nodeApproval: 'approve');
+
+        self::assertSame('I cannot do that. An administrator has turned this off.', $decision['refusal']);
+    }
+
     public function testTheToolIsLookedUpWithinTheCallersRegistryContext(): void
     {
         $config = $this->createStub(ToolsConfig::class);
@@ -185,10 +224,10 @@ final class ToolExecutionGateTest extends TestCase
         self::assertFalse($gate->approvalsEnabled(7));
     }
 
-    private function gate(PolicyOutcome $policySays, ApprovalService $approvals): ToolExecutionGate
+    private function gate(PolicyOutcome $policySays, ApprovalService $approvals, bool $approvalsOn = true): ToolExecutionGate
     {
         $config = $this->createStub(ToolsConfig::class);
-        $config->method('isApprovalsEnabled')->willReturn(true);
+        $config->method('isApprovalsEnabled')->willReturn($approvalsOn);
 
         $registry = $this->createStub(ToolRegistry::class);
         $registry->method('get')->willReturn(

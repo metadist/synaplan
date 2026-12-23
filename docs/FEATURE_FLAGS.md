@@ -102,10 +102,13 @@ Two related switches keep their previous defaults on purpose:
 | Feature | What it shows | `BCONFIG` key | Environment variable | Default |
 | ------- | ------------- | ------------- | -------------------- | ------- |
 | Sales partners | The pages that show the partner registry: who brought which account, and under which distributor ([Sales partners](PARTNERS.md)). The registry itself is written either way, so switching it on later loses no history | `IAM.PARTNERS_ENABLED` | `FEATURE_IAM_PARTNERS_ENABLED` | off |
+| Coding clients | `POST /v1/messages` for coding clients such as Claude Code, and the setup steps on the Coding clients page. Six more switches of the same group and its other settings are in [CONFIGURATION.md](CONFIGURATION.md#messages-gateway-messages_gateway) | `MESSAGES_GATEWAY.ENABLED` | `FEATURE_MESSAGES_GATEWAY_ENABLED` | off |
 
-`deploy/compose.yaml` does not forward this variable: the single-machine
-stack carries no partner settings. Set it in the Helm values or in
-`backend/.env`.
+`deploy/compose.yaml` forwards the coding-client variables (all seven
+switches and the eleven `CONFIG_MESSAGES_GATEWAY_*` values), so a line in
+`deploy/.env` sets one. It does not forward the partner switch: the
+single-machine stack carries no partner settings. Set that one in the Helm
+values or in `backend/.env`.
 
 ## Where each flag lives in the admin UI
 
@@ -172,9 +175,10 @@ switch it off for a group. See [HUB.md](HUB.md).
   `DocumentToolsConfig`, `BundleConfig`, `MultitaskRoutingConfig`,
   `SavedTaskConfig`, `ModuleGateConfig`, `MailFilesConfig`) checks it before
   the BCONFIG layers.
-- The admin schema (`SystemConfigService::featureSections()`) keys every
-  Features-tab field by that same variable name; a unit test asserts the two
-  never drift.
+- The admin schema (`App\Service\Admin\SystemConfig\Tab\FeaturesTab`) keys
+  every Features-tab field by that same variable name;
+  `SystemConfigServiceTest::testFeatureTabKeysAreTheirOwnEnvironmentVariable`
+  asserts the two never drift.
 - Seeders under `backend/src/Seed/` insert the global row as `'1'` when it is
   missing and never overwrite an operator's value. A new flag therefore needs
   three things: a seeder row, a `FEATURE_*` field on the Features tab, and —
