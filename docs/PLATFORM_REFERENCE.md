@@ -204,6 +204,7 @@ A new OpenAI-compatible provider is one class. Names, icons, the key check and t
 | HuggingFace | `HUGGINGFACE_API_KEY` | Kimi K3.1 Pro / K3 / K2.6 (chat + vision) |
 | TheHive | `THEHIVE_API_KEY` | Flux Schnell, SDXL |
 | Higgsfield | `HIGGSFIELD_API_KEY` + `HIGGSFIELD_API_SECRET` | Soul, Reve, DoP, Kling 2.1 |
+| loopling | `LOOPLING_API_KEY` | HappyWan, Seedance 2.6 (+ Flash), PixVerse V7 |
 | Cloudflare Workers AI | `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` | bge-m3 embeddings (also usable as embedding fallback) |
 | Ollama 🇩🇪 self-hosted | `OLLAMA_BASE_URL` (no key) | Any local model — chat, vision, bge-m3 embeddings |
 

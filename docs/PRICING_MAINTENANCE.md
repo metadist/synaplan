@@ -95,6 +95,7 @@ Provider billing-mechanics cheat-sheet (verified 2026-07-13):
 | Mistral | per-token; Voxtral per-min (STT) / per-char (TTS) | — | n/a | no |
 | Cloudflare WAI | neurons → per-token equiv | — | n/a | no |
 | Higgsfield | **per-clip credits** (not per-second!) | resolution, clip length | **yes** (failed/NSFW/cancelled auto-refunded) | resolution + duration (see #1317) |
+| loopling | video: **per-second**, billed at the charged amount | resolution | **yes**, while queued (failed videos are not charged) | resolution + duration |
 | xAI (chat/vision) | per-token, cache-read discount | **prompt length** (2× above 200k) | n/a | `reasoning_effort` (changes output token volume, not the rate) |
 | xAI (Grok Imagine) | image: per-image · video: **per-second** | video: resolution | **no** (no cancel endpoint) | resolution + duration |
 | xAI (voice) | TTS: **per character** · STT: **per second** (authored $/hour) | — | n/a | text length · audio duration |
@@ -448,6 +449,7 @@ Retired via the registry, no migration: a stored binding follows `BSUCCESSORID`.
 - Cloudflare Workers AI: https://developers.cloudflare.com/workers-ai/platform/pricing/
 - TheHive: no public price page since 2026-12-24 (https://thehive.ai/pricing redirects to https://deploy.com/pricing, which lists no image generation model); the account's dashboard is the source
 - Higgsfield (dashboard only — no public table): https://cloud.higgsfield.ai/ · docs https://docs.higgsfield.ai/
+- loopling (JSON catalog, `pricing.usd_payg_per_second`): https://loopling.ai/v1/models
 - DeepInfra (Kimi partner we pin): https://deepinfra.com/pricing
 - Kimi direct: https://platform.kimi.ai/docs/pricing/chat
 - Jina (JSON catalog, `pricing.prompt` is USD per token — multiply by 1e6): https://api.jina.ai/v1/models · marketing page https://jina.ai/reranker/
@@ -477,6 +479,7 @@ Per-provider blocks in `ModelCatalog.php`. Status:
 | Kimi/HuggingFace | ✅ done — pinned DeepInfra (see above); K2.5 and K2.7 Code retired 2026-12-10; standard billing tier requested since 2026-12-10; K2.6 and K3 prices verified 2026-12-22 (cached-input rates added) | deepinfra.com · https://api.deepinfra.com/models/moonshotai/Kimi-K2.6 · https://api.deepinfra.com/models/moonshotai/Kimi-K3 |
 | **TheHive** | ⚠️ NOT publicly verifiable since 2026-12-24 — the values of 2026-07-13 are kept as approximate, see below | dashboard only (https://thehive.ai/pricing redirects to https://deploy.com/pricing, which lists no image generation model) |
 | Higgsfield | ⚠️ NOT publicly verifiable — see below | dashboard only |
+| **loopling** | ✅ verified 2026-12-23; a finished clip is billed at the charged amount (`usd_payg_charged`), the row is the estimate | https://loopling.ai/v1/models |
 | **Mistral** | ✅ verified 2026-12-24 (every active row; cached-input rates added 2026-09-24) | https://docs.mistral.ai/inference/pricing (https://mistral.ai/pricing/api/ redirects to it) |
 | **Cloudflare** | ✅ verified 2026-12-24 — all correct | https://developers.cloudflare.com/workers-ai/platform/pricing/ |
 | **TrustedTokens** | ✅ prices verified 2026-12-09 (EUR list converted to USD at 1.1165; GLM-5.3-Flash raised to the published rate) | https://trustedtokens.eu/api/public/models |

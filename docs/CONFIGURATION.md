@@ -600,7 +600,19 @@ HUGGINGFACE_API_KEY=hf_your_key_here
 THEHIVE_API_KEY=your_key_here          # Flux Schnell, SDXL
 HIGGSFIELD_API_KEY=your_key_here       # Soul, Reve, DoP, Kling 2.1
 HIGGSFIELD_API_SECRET=your_secret_here # both halves are required
+LOOPLING_API_KEY=your_key_here         # HappyWan, Seedance 2.6 (+ Flash), PixVerse V7
 ```
+
+loopling renders text to video and image to video at `https://loopling.ai/v1`.
+Create a key at [loopling.ai/developers/keys](https://loopling.ai/developers/keys);
+it is checked against `GET /v1/me`. An uploaded first frame is sent to loopling
+and named by its file id, so the installation needs no public address. The clip
+is billed at what loopling charged; the catalog price is the estimate. A render
+can take up to the deadline loopling names for it, and the job waits that long.
+Every request carries `metadata.client = synaplan` and nothing about the user.
+With `EGRESS.MODE = enforce`, also put the host of the finished clips on
+`EGRESS.ALLOW`.
+Docs: [loopling.ai/developers](https://loopling.ai/developers).
 
 ### Cloudflare Workers AI (embeddings)
 

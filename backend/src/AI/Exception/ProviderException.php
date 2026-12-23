@@ -14,7 +14,7 @@ class ProviderException extends \RuntimeException
     private const FILTERED_BLOCK_REASON = 'SAFETY';
 
     /** Provider names whose spelling ucfirst() gets wrong. */
-    private const DISPLAY_NAMES = ['openai' => 'OpenAI', 'xai' => 'xAI'];
+    private const DISPLAY_NAMES = ['openai' => 'OpenAI', 'xai' => 'xAI', 'loopling' => 'loopling'];
 
     /**
      * @param int $code the upstream HTTP status when the provider rejected the

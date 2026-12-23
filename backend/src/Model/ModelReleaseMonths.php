@@ -91,6 +91,10 @@ final class ModelReleaseMonths
         'llmtr:llmtr/gemma-4' => '2026-04', // https://blog.google/innovation-and-ai/technology/developers-tools/gemma-4
         'llmtr:llmtr/muse-glimmer-30b-tr' => '2026-08', // https://huggingface.co/blog/muse-glimmer
         'llmtr:llmtr/qwen3-8-27b' => '2026-08', // https://www.alibabacloud.com/blog/alibaba-unveils-qwen3-8-27b_603463
+        'loopling:happywan' => '2026-12', // https://openrouter.ai/alibaba/happywan
+        'loopling:pixverse-v7' => '2026-12', // https://pixverse.ai/en/blog/pixverse-unveils-v7
+        'loopling:seedance-2.6' => '2026-12', // https://dreamina.capcut.com/seedance/seedance-2-6
+        'loopling:seedance-2.6-flash' => '2026-12', // https://openrouter.ai/bytedance/seedance-2.6-flash
         'meta:muse-image-1.0' => '2026-07', // https://about.fb.com/news/2026/07/introducing-muse-image
         'meta:muse-spark-1.3' => '2026-09', // https://research.meta.ai/blog/introducing-muse-spark-1-3
         'meta:muse-voice-transcribe-1.0' => '2026-09', // https://9to5mac.com/2026/09/01/meta-launches-muse-voice-transcribe-for-real-time-voice-dictation-on-mac
