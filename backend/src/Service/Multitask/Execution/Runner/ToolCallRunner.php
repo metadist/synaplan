@@ -6,6 +6,7 @@ namespace App\Service\Multitask\Execution\Runner;
 
 use App\Entity\CustomTool;
 use App\Entity\User;
+use App\Model\AccountLanguage;
 use App\Repository\CustomToolRepository;
 use App\Repository\McpServerConfigRepository;
 use App\Repository\UserRepository;
@@ -109,7 +110,10 @@ final readonly class ToolCallRunner implements TaskRunner
         $approved = $context->isApproved($node->id);
         $actor = $this->users->find((int) $userId);
         if (!$approved && null !== $this->executionGate && !$actor instanceof User) {
-            return NodeResult::failed('This account cannot run Saved Tasks');
+            // Without an account there is no account language: the run's own one.
+            $locale = AccountLanguage::normalize($context->classification['language'] ?? null) ?? 'en';
+
+            return NodeResult::failed($this->executionGate->refusal('no_account', $locale));
         }
 
         $override = is_string($node->params['approval'] ?? null) ? $node->params['approval'] : null;

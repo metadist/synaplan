@@ -59,7 +59,22 @@ final class ApprovalServiceFindForViewerTest extends TestCase
         $service->findForViewer($this->user(9, 'ADMIN'), 99);
     }
 
-    private function service(): ApprovalService
+    public function testARequestWithoutHeadersKeepsThemAnObject(): void
+    {
+        $row = $this->service()->findForViewer($this->user(7, 'PRO'), 12);
+
+        self::assertStringContainsString('"headers":{}', (string) json_encode($row));
+    }
+
+    public function testASecretHeaderStaysMasked(): void
+    {
+        $row = $this->service(['Accept' => 'text/plain', 'Authorization' => 'Bearer secret-header'])->findForViewer($this->user(7, 'PRO'), 12);
+
+        self::assertStringContainsString('"headers":{"Accept":"text\/plain","Authorization":"[redacted]"}', (string) json_encode($row));
+    }
+
+    /** @param array<string, string> $headers */
+    private function service(array $headers = []): ApprovalService
     {
         $approval = new Approval(7, 'chat:15', 'create_ticket', 'write', time() + 3600);
         $approval->setArgs([
@@ -67,7 +82,7 @@ final class ApprovalServiceFindForViewerTest extends TestCase
             'resolvedRequest' => [
                 'method' => 'POST',
                 'url' => 'https://example.test/tickets',
-                'headers' => [],
+                'headers' => $headers,
                 'body' => 'secret-body',
             ],
         ]);

@@ -641,6 +641,7 @@
       "title": "Gateway-Einstellungen",
       "subtitle": "Diese Einstellungen gelten für jedes Agenten-Tool, das mit dieser Instanz verbunden ist.",
       "disabledNotice": "Das Gateway ist derzeit aus. Die Einstellungen werden gespeichert und greifen, sobald Sie es einschalten.",
+      "pinned": "Gesperrt durch die Umgebungsvariable {variable}. Ändern Sie sie in der Umgebung dieser Installation und starten Sie das Backend neu.",
       "sections": {
         "access": {
           "title": "Zugang",

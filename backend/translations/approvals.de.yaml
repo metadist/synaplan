@@ -6,6 +6,9 @@ approval:
     failed_generic: '%preview% konnte nicht ausgeführt werden. Es wurde nichts gesendet.'
     rejected: 'OK — ich habe es nicht ausgeführt. Es wurde nichts gesendet.'
     unsupported: '%preview% konnte nach Ihrer Freigabe noch nicht ausgeführt werden. Es wurde nichts gesendet.'
+  task_run:
+    rejected: 'Der Schritt wurde abgelehnt. Es wurde nichts gesendet.'
+    expired: 'Niemand hat rechtzeitig freigegeben'
   refusal:
     admin_off: 'Das kann ich nicht tun. Ein Administrator hat das ausgeschaltet.'
     skill_off: 'Das kann ich nicht tun. Du hast diesen Skill ausgeschaltet. [Skills öffnen](/skills)'
@@ -19,3 +22,6 @@ approval:
     no_account: 'Dieses Konto kann keine gespeicherten Aufgaben ausführen'
     step_tool_blocked: 'Das Tool „%tool%“ ist in den Berechtigungen dieser Verbindung blockiert.'
     notion_create_blocked: 'Das Anlegen von Notion-Seiten ist in deinen Notion-Berechtigungen blockiert. In Notion wurde nichts gespeichert.'
+    notion_client_off: 'Verbundene Werkzeuge sind für dieses Konto ausgeschaltet. In Notion wurde nichts gespeichert'
+    notion_act_off: 'Das Handeln über verbundene Werkzeuge ist für dieses Konto ausgeschaltet. In Notion wurde nichts gespeichert'
+    notion_asks_first: 'Das Anlegen von Notion-Seiten ist so eingestellt, dass zuerst gefragt wird, und ein Schritt in einer Chat-Antwort kann noch nicht fragen. In Notion wurde nichts gespeichert.'

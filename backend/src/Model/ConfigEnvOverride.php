@@ -37,6 +37,12 @@ namespace App\Model;
  * has one name. For the same reason `FILES` is not listed: its one setting
  * is the switch `FILES.MAIL_ENABLED`, which `FEATURE_FILES_MAIL_ENABLED` pins.
  *
+ * `MESSAGES_GATEWAY` is managed on the Coding clients page, not on System
+ * configuration. Its values are pinned here so a partner can set up coding
+ * clients from env files. Its seven switches are left out:
+ * `FEATURE_MESSAGES_GATEWAY_<SETTING>` pins each, and one switch has one
+ * name. The group holds no secret; a provider key is stored elsewhere.
+ *
  * The group list lives here, not on the services that own the groups, so the
  * repository that reads BCONFIG can apply the pin without depending on them.
  * A new database-backed field in a group that is missing fails
@@ -81,6 +87,7 @@ final readonly class ConfigEnvOverride
         'SYSTEM_FLAGS',
         'BILLING',
         'PROJECTS',
+        'MESSAGES_GATEWAY',
     ];
 
     private const EXCLUDED_KEYS = [
@@ -89,6 +96,13 @@ final readonly class ConfigEnvOverride
         'DIGEST.CURSOR',
         'PROJECTS.ENABLED',
         'PROJECTS.BOARD_ENABLED',
+        'MESSAGES_GATEWAY.ENABLED',
+        'MESSAGES_GATEWAY.ALLOW_OPERATOR_KEY',
+        'MESSAGES_GATEWAY.MCP_TOOLS_ENABLED',
+        'MESSAGES_GATEWAY.MCP_TOOLS_WITH_CLIENT_TOOLS',
+        'MESSAGES_GATEWAY.CONTEXT_INJECTION_ENABLED',
+        'MESSAGES_GATEWAY.BUDGET_NOTICE_ENABLED',
+        'MESSAGES_GATEWAY.SESSION_SUMMARY_ENABLED',
     ];
 
     /**

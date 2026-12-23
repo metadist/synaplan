@@ -146,7 +146,7 @@ final readonly class ToolExecutionGate
             $outcome = PolicyOutcome::Approve;
         }
         if (PolicyOutcome::Block === $outcome || (PolicyOutcome::Approve === $outcome && !$mayAsk)) {
-            return $this->refused($descriptor, $this->refusal(PolicyOutcome::Block === $outcome ? 'admin_off' : 'cannot_ask', $locale));
+            return $this->refused($descriptor, $this->refusal($this->refusalKey($outcome, $nodeOverride), $locale));
         }
 
         if (PolicyOutcome::Approve === $outcome) {
@@ -225,6 +225,19 @@ final readonly class ToolExecutionGate
             $descriptor->policyException,
             $descriptor->meta,
         );
+    }
+
+    /**
+     * Who refused: a Block the step carries is its owner's own setting, any
+     * other Block comes from an administrator, a group or the agent.
+     */
+    private function refusalKey(PolicyOutcome $outcome, ?PolicyOutcome $nodeOverride): string
+    {
+        return match (true) {
+            PolicyOutcome::Block !== $outcome => 'cannot_ask',
+            PolicyOutcome::Block === $nodeOverride => 'node_block',
+            default => 'admin_off',
+        };
     }
 
     /**

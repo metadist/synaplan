@@ -33,8 +33,7 @@ final class VoiceReplyStampTest extends TestCase
         $stamp = new VoiceReplyStamp();
         $pending = $stamp->fromProcess([
             'response' => [
-                'metadata' => ['provider' => 'Anthropic', 'model' => 'Claude Sonnet', 'model_id' => 5],
-                'usage' => ['prompt_tokens' => 11, 'completion_tokens' => 7],
+                'metadata' => ['provider' => 'Anthropic', 'model' => 'Claude Sonnet', 'model_id' => 5, 'usage' => ['prompt_tokens' => 11, 'completion_tokens' => 7]],
             ],
             'classification' => [
                 'topic' => 'mediamaker',
@@ -60,6 +59,7 @@ final class VoiceReplyStampTest extends TestCase
         self::assertSame('Claude Sonnet', $message->getMeta('ai_chat_model'));
         self::assertSame('Claude Sorter', $message->getMeta('ai_sorting_model'));
         self::assertSame('0.030000', $message->getMeta('ai_chat_cost'));
+        self::assertSame('{"prompt_tokens":11,"completion_tokens":7,"total_tokens":18}', $message->getMeta('ai_chat_usage'));
         $extra = json_decode((string) $message->getMeta('ai_usage_extra'), true);
         self::assertIsArray($extra);
         self::assertSame('LIVE', $extra[0]['kind']);

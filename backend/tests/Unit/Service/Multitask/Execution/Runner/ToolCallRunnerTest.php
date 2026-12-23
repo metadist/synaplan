@@ -21,11 +21,14 @@ use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
+use App\Tests\Support\ToolGateDoubles;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 final class ToolCallRunnerTest extends TestCase
 {
+    use ToolGateDoubles;
+
     public function testUnregisteredToolFailsClearly(): void
     {
         $registry = $this->createMock(ToolRegistry::class);
@@ -114,6 +117,33 @@ final class ToolCallRunnerTest extends TestCase
 
         self::assertFalse($result->isSuccessful());
         self::assertSame('Custom tools are turned off', $result->error);
+    }
+
+    /** No account means no account language: the run's own one is the closest. */
+    public function testAStepWithoutAnAccountIsRefusedInTheRunsLanguage(): void
+    {
+        $registry = $this->createStub(ToolRegistry::class);
+        $registry->method('get')->willReturn(new ToolDescriptor('mcp:3:lookup', 'lookup', '', [], SideEffect::Read, ToolSource::Mcp, 4));
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn(null);
+        $runner = new ToolCallRunner(
+            $registry,
+            new StepInputResolver(),
+            $this->createStub(HttpToolExecutor::class),
+            $this->createStub(CustomToolRepository::class),
+            $this->createStub(McpClient::class),
+            $this->createStub(McpServerConfigRepository::class),
+            $users,
+            new NullLogger(),
+            $this->openToolGate(),
+        );
+        $refusal = static fn (array $classification): ?string => $runner->run(
+            new TaskNode('t1', Capability::ToolCall, [], [], ['tool' => 'mcp:3:lookup']),
+            new NodeContext((new Message())->setUserId(4), [], 4, $classification),
+        )->error;
+
+        self::assertSame('Dieses Konto kann keine gespeicherten Aufgaben ausführen', $refusal(['language' => 'de']));
+        self::assertSame('This account cannot run Saved Tasks', $refusal([]));
     }
 
     public function testAnMcpStepKeepsTextLongerThanTheModelClamp(): void

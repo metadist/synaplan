@@ -8,10 +8,12 @@ import { useNotification } from '@/composables/useNotification'
 import type { AIModel, Capability } from '@/types/ai-models'
 import AdminErrorDetails from '@/components/AdminErrorDetails.vue'
 import AskUserCard from '@/components/chat/AskUserCard.vue'
+import RefusalLink from '@/components/chat/run/RefusalLink.vue'
 import MessageText from '@/components/MessageText.vue'
 import TaskCardMedia from '@/components/multitask/TaskCardMedia.vue'
 import ComputeRunCard from '@/components/multitask/ComputeRunCard.vue'
 import FolderFetchCard from '@/components/multitask/FolderFetchCard.vue'
+import { refusalText } from '@/services/chat/run/runSteps'
 
 const props = defineProps<{
   card: TaskCard
@@ -252,7 +254,16 @@ const durationLabel = computed(() => {
   const seconds = Math.max(1, Math.round(props.card.durationMs / 1000))
   return t('taskPlan.duration', { seconds }, seconds)
 })
-const outputText = computed(() => props.card.stepOutput ?? '')
+// A step that did not run repeats its refusal as the output, link included.
+// The output of any other step is text the step produced, and stays as it is.
+const refusal = computed(() => refusalText(props.card.error ?? ''))
+const output = computed(() => {
+  const text = props.card.stepOutput ?? ''
+  return props.card.state === 'failed' || props.card.state === 'skipped'
+    ? refusalText(text)
+    : { text, link: null }
+})
+const outputText = computed(() => output.value.text)
 const outputShown = computed(() =>
   showFullOutput.value || outputText.value.length <= 800
     ? outputText.value
@@ -406,8 +417,14 @@ const outputShown = computed(() =>
     <div v-else-if="card.state === 'failed'" class="space-y-2">
       <!-- Specific backend error when available, generic copy otherwise -->
       <p class="text-sm txt-muted break-words whitespace-pre-wrap" data-testid="task-card-error">
-        {{ card.error || $t('taskPlan.failedBody') }}
+        {{ refusal.text || $t('taskPlan.failedBody') }}
       </p>
+      <RefusalLink
+        v-if="refusal.link"
+        :link="refusal.link"
+        class="inline-block"
+        data-testid="link-task-card-refusal"
+      />
       <AdminErrorDetails
         :debug="card.errorDebug"
         details-test-id="btn-task-card-error-details"
@@ -428,8 +445,16 @@ const outputShown = computed(() =>
     </div>
 
     <!-- Skipped: show the dependency reason when the backend provided one -->
-    <div v-else-if="card.state === 'skipped' && card.error" class="text-sm txt-muted break-words">
-      {{ card.error }}
+    <div v-else-if="card.state === 'skipped' && card.error" class="space-y-2">
+      <p class="text-sm txt-muted break-words" data-testid="task-card-skipped">
+        {{ refusal.text }}
+      </p>
+      <RefusalLink
+        v-if="refusal.link"
+        :link="refusal.link"
+        class="inline-block"
+        data-testid="link-task-card-refusal"
+      />
     </div>
 
     <p v-else-if="researchRunning" class="text-sm txt-secondary" data-testid="task-card-research">
@@ -522,6 +547,12 @@ const outputShown = computed(() =>
         <pre
           class="text-xs txt-primary whitespace-pre-wrap break-words surface-chip p-2 rounded-xl"
           >{{ outputShown }}</pre>
+        <RefusalLink
+          v-if="output.link"
+          :link="output.link"
+          class="inline-block mt-1"
+          data-testid="link-task-card-output"
+        />
         <button
           v-if="outputText.length > 800"
           type="button"

@@ -25,9 +25,9 @@ final readonly class VoiceReplyStamp
         $response = is_array($result['response'] ?? null) ? $result['response'] : [];
         $metadata = is_array($response['metadata'] ?? null) ? $response['metadata'] : [];
         $classification = is_array($result['classification'] ?? null) ? $result['classification'] : [];
-        $usage = is_array($response['usage'] ?? null) ? $response['usage'] : [];
-        $prompt = $this->tokens($usage, 'prompt_tokens', 'input_tokens');
-        $completion = $this->tokens($usage, 'completion_tokens', 'output_tokens');
+        $usage = VoiceAnswerUsage::fromResponse($response)->displayed;
+        $prompt = VoiceAnswerUsage::promptTokens($usage);
+        $completion = VoiceAnswerUsage::completionTokens($usage);
         $sortingProvider = $this->text($classification['sorting_provider'] ?? '');
         $sortingModel = $this->text($classification['sorting_model_name'] ?? '');
 
@@ -163,16 +163,6 @@ final readonly class VoiceReplyStamp
             $rows[] = $entry;
         }
         $message->setMeta('ai_usage_extra', json_encode($rows, \JSON_THROW_ON_ERROR));
-    }
-
-    /**
-     * @param array<string, mixed> $usage
-     */
-    private function tokens(array $usage, string $primary, string $fallback): int
-    {
-        $value = $usage[$primary] ?? $usage[$fallback] ?? 0;
-
-        return is_numeric($value) ? (int) $value : 0;
     }
 
     private function text(mixed $value): string

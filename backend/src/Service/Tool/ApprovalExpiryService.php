@@ -5,22 +5,20 @@ declare(strict_types=1);
 namespace App\Service\Tool;
 
 use App\Entity\Approval;
-use App\Entity\SavedTask;
-use App\Entity\SavedTaskRun;
 use App\Entity\User;
 use App\Repository\ApprovalRepository;
-use App\Repository\SavedTaskRepository;
-use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
 use App\Service\Hub\HubApprovals;
 use Psr\Log\LoggerInterface;
 
 final readonly class ApprovalExpiryService
 {
+    /** Longer than any run works before it pauses; older rejections are history. */
+    private const REJECTED_LOOKBACK_SECONDS = 86400;
+
     public function __construct(
         private ApprovalRepository $approvalRepository,
-        private SavedTaskRunRepository $savedTaskRunRepository,
-        private SavedTaskRepository $savedTaskRepository,
+        private UnapprovedTaskRun $unapprovedRun,
         private UserRepository $userRepository,
         private LoggerInterface $logger,
     ) {
@@ -36,10 +34,15 @@ final readonly class ApprovalExpiryService
                 continue;
             }
             $approval->markExpired();
-            $this->failLinkedRun($approval);
+            $this->unapprovedRun->expired($approval);
             ++$count;
         }
         $this->approvalRepository->flush();
+        // Rejected while the run was still working on its other steps: the
+        // request found no waiting run to end.
+        foreach ($this->approvalRepository->findRejectedWithWaitingRun($now->getTimestamp() - self::REJECTED_LOOKBACK_SECONDS) as $approval) {
+            $this->unapprovedRun->rejected($approval);
+        }
         // An approved hub call runs when its client asks again; one nobody
         // asked for again within the approval's lifetime must not stay approved.
         $count += $this->approvalRepository->expireApproved(HubApprovals::REQUESTER_PREFIX, $now->getTimestamp());
@@ -72,26 +75,5 @@ final readonly class ApprovalExpiryService
         }
 
         return $out;
-    }
-
-    private function failLinkedRun(Approval $approval): void
-    {
-        $reference = ApprovalReference::parse($approval->getRequestedBy());
-        if (ApprovalReference::KIND_TASK_RUN !== $reference->kind || null === $reference->runId) {
-            return;
-        }
-        $run = $this->savedTaskRunRepository->find($reference->runId);
-        if (!$run instanceof SavedTaskRun || SavedTaskRun::STATUS_WAITING_APPROVAL !== $run->getStatus()) {
-            return;
-        }
-        $run->markFailed('Nobody approved in time');
-        $run->clearWaitingNode();
-        $this->savedTaskRunRepository->save($run);
-
-        $task = $this->savedTaskRepository->find($run->getSavedTaskId());
-        if ($task instanceof SavedTask) {
-            $task->recordFailure();
-            $this->savedTaskRepository->save($task);
-        }
     }
 }

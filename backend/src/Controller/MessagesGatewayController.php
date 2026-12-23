@@ -159,6 +159,13 @@ final class MessagesGatewayController extends AbstractController
                 ),
                 new OA\Property(property: 'is_admin', type: 'boolean', example: false),
                 new OA\Property(
+                    property: 'pinned',
+                    description: 'Settings the deployment\'s environment decides: the setting in lower case and the variable that pins it. A write to a pinned setting is refused. Empty for a caller who is not an administrator.',
+                    type: 'object',
+                    additionalProperties: new OA\AdditionalProperties(type: 'string'),
+                    example: ['enabled' => 'FEATURE_MESSAGES_GATEWAY_ENABLED', 'web_search_mode' => 'CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MODE'],
+                ),
+                new OA\Property(
                     property: 'app_chat_credential',
                     description: 'Whether the signed-in user\'s default chat model can pay for app chat. ready: a local model (Ollama or a custom endpoint) or a resolved provider key. missing: that model needs a key and none is available. unset: no default chat model is selected.',
                     type: 'string',
@@ -224,6 +231,7 @@ final class MessagesGatewayController extends AbstractController
                 'allowed' => $budget['allowed'],
             ],
             'is_admin' => $isAdmin,
+            'pinned' => (object) ($isAdmin ? $this->config->pinnedSettings() : []),
             'app_chat_credential' => $this->appChatCredential->forUser($user),
             'setup' => [
                 'base_url_hint' => $this->publicApiOrigin(),
@@ -479,6 +487,11 @@ final class MessagesGatewayController extends AbstractController
             return $this->json(['error' => 'model_aliases must be an object'], Response::HTTP_BAD_REQUEST);
         }
 
+        $refusal = $this->config->pinnedRefusal(MessagesGatewayConfig::KEY_MODEL_ALIASES);
+        if (null !== $refusal) {
+            return $this->json(['error' => $refusal], Response::HTTP_BAD_REQUEST);
+        }
+
         $previous = $this->config->modelAliases();
         $clean = [];
         foreach ($aliases as $from => $to) {
@@ -600,7 +613,7 @@ final class MessagesGatewayController extends AbstractController
     )]
     #[OA\Response(
         response: 400,
-        description: 'A setting carried an invalid value',
+        description: 'A setting carried an invalid value, or the environment pins a submitted setting (see `pinned` in the status answer)',
         content: new OA\JsonContent(
             required: ['error'],
             properties: [
@@ -627,7 +640,7 @@ final class MessagesGatewayController extends AbstractController
         }
 
         try {
-            $updated = MessagesGatewayFlagUpdates::collect($decoded, $this->webSearchTool->isAvailable(), $this->analyzeImageTool->isAvailable((int) $user->getId()));
+            $updated = MessagesGatewayFlagUpdates::collect($decoded, $this->webSearchTool->isAvailable(), $this->analyzeImageTool->isAvailable((int) $user->getId()), $this->config->pinnedSettings());
         } catch (\InvalidArgumentException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         }

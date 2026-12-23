@@ -6,6 +6,9 @@ approval:
     failed_generic: 'Impossible d''exécuter %preview%. Rien n''a été envoyé.'
     rejected: 'Compris, je ne l''ai pas exécuté. Rien n''a été envoyé.'
     unsupported: 'Impossible d''exécuter %preview% après votre approbation pour le moment. Rien n''a été envoyé.'
+  task_run:
+    rejected: 'L''étape a été refusée. Rien n''a été envoyé.'
+    expired: 'Personne n''a approuvé à temps'
   refusal:
     admin_off: 'Je ne peux pas faire cela. Un administrateur l''a désactivé.'
     skill_off: 'Je ne peux pas faire cela. Cette compétence est désactivée dans vos réglages. [Ouvrir Compétences](/skills)'
@@ -19,3 +22,6 @@ approval:
     no_account: 'Ce compte ne peut pas exécuter de tâches enregistrées'
     step_tool_blocked: 'L''outil « %tool% » est bloqué dans les autorisations de cette connexion.'
     notion_create_blocked: 'La création de pages Notion est bloquée dans vos autorisations Notion. Rien n''a été enregistré dans Notion.'
+    notion_client_off: 'Les outils connectés sont désactivés pour ce compte. Rien n''a été enregistré dans Notion'
+    notion_act_off: 'Agir via les outils connectés est désactivé pour ce compte. Rien n''a été enregistré dans Notion'
+    notion_asks_first: 'La création de pages Notion est réglée pour demander d''abord, et une étape d''une réponse du chat ne peut pas encore demander. Rien n''a été enregistré dans Notion.'
