@@ -79,7 +79,6 @@ x-app-environment: &app-environment
   ENABLE_LOCAL_GPT_OSS: "false"
   WHISPER_ENABLED: "false"
   FFMPEG_BINARY: /usr/bin/ffmpeg
-  AI_DEFAULT_PROVIDER: groq
 
   MAILER_DSN: "null://null"
   APP_SENDER_NAME: Synaplan

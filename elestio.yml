@@ -67,8 +67,6 @@ environments:
     value: "[EMAIL]"
   - key: "BOOTSTRAP_ADMIN_PASSWORD"
     value: "random_password"
-  - key: "AI_DEFAULT_PROVIDER"
-    value: "groq"
   - key: "COMPOSE_PROFILES"
     value: ""
   - key: "ENABLE_LOCAL_GPT_OSS"

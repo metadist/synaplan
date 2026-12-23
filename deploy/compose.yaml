@@ -192,7 +192,6 @@ x-app-environment: &app-environment
   OLLAMA_BASE_URL: ""
   AUTO_DOWNLOAD_MODELS: "false"
   ENABLE_LOCAL_GPT_OSS: "${ENABLE_LOCAL_GPT_OSS:-false}"
-  AI_DEFAULT_PROVIDER: "${AI_DEFAULT_PROVIDER:-groq}"
   WHISPER_BINARY: /usr/local/bin/whisper
   WHISPER_MODELS_PATH: /var/www/backend/var/whisper
   WHISPER_DEFAULT_MODEL: "${WHISPER_DEFAULT_MODEL:-tiny}"
@@ -222,6 +221,8 @@ x-app-environment: &app-environment
   STRIPE_PRICE_LPRO: "${STRIPE_PRICE_LPRO:-}"
   STRIPE_PRICE_TEAM: "${STRIPE_PRICE_TEAM:-}"
   STRIPE_PRICE_BUSINESS: "${STRIPE_PRICE_BUSINESS:-}"
+  # Empty names no payment method to Stripe: Checkout then offers what the
+  # Stripe account has switched on. A comma-separated list narrows it.
   STRIPE_PAYMENT_METHODS: "${STRIPE_PAYMENT_METHODS:-}"
   STRIPE_AUTOMATIC_TAX: "${STRIPE_AUTOMATIC_TAX:-false}"
   # Partner referrals: reported to Dub only when this key is set (docs/CONFIGURATION.md).
@@ -243,6 +244,39 @@ x-app-environment: &app-environment
   # toggle (BCONFIG SIGNUP.PAUSED) would no longer take effect.
   SIGNUP_PAUSED: "${SIGNUP_PAUSED:-}"
   APP_ADMIN_EMAIL: "${APP_ADMIN_EMAIL:-}"
+  # The lines below have no value on purpose. Compose passes such a name on
+  # only when deploy/.env (or the shell) holds it, and leaves it unset
+  # otherwise. Several of them have a default of their own in the application
+  # (the scopes, the role claims, the administrator roles). A line with an
+  # empty fallback, as the ones above have, would replace that default with an
+  # empty value.
+  #
+  # Behind a reverse proxy, and with the local-tls profile, every visitor
+  # arrives from the proxy's address, so the limits above count all of them
+  # together until the proxy is named here (docs/CONFIGURATION_SELFHOST.md,
+  # "Behind a reverse proxy").
+  SYMFONY_TRUSTED_PROXIES:
+  SYMFONY_TRUSTED_HEADERS:
+  # Single sign-on through an OpenID Connect provider (docs/CONFIGURATION.md,
+  # "SSO-Only Instances"). The first three switch it on. The client secret of
+  # a sign-in partner has a name of its own per partner
+  # (OIDC_PARTNER_<SLUG>_CLIENT_SECRET) and goes into a compose override.
+  OIDC_DISCOVERY_URL:
+  OIDC_CLIENT_ID:
+  OIDC_CLIENT_SECRET:
+  OIDC_AUTO_REDIRECT:
+  OIDC_PROVIDER_LABEL:
+  OIDC_SCOPES:
+  OIDC_BEARER_AUDIENCE:
+  OIDC_ROLE_CLAIMS:
+  OIDC_ADMIN_ROLES:
+  OIDC_ALLOW_USER_PROVISIONING:
+  OIDC_REQUIRED_ROLE:
+  OIDC_REQUIRED_PERMISSIONS:
+  OIDC_PERMISSIONS_CLAIM:
+  OIDC_ORG_CODE:
+  OIDC_ORG_CLAIM:
+  OIDC_PARTNER_ISSUERS:
   # Per-plan spending ceiling for AI usage. Only ever enforced together with
   # Stripe, because the budget is denominated in the plan a user pays for.
   COST_BUDGET_GATE_ENABLED: "${COST_BUDGET_GATE_ENABLED:-false}"

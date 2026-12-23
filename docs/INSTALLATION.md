@@ -104,13 +104,14 @@ downloads are disabled, and an AI provider key can be added after login under
 
 ### Configure the Stack
 
-Everything else is a line in `deploy/.env` as well: who can sign up, the
-limits, feature switches, coding clients, billing. The stack passes on a fixed
-list of variables, and a name that is not on it is ignored without a message.
+Everything else is a line in `deploy/.env` as well: who can sign up, single
+sign-on, the limits, feature switches, coding clients, billing. The stack
+passes on a fixed list of variables, and a name that is not on it is ignored
+without a message.
 [Settings of a Self-Hosted Install](CONFIGURATION_SELFHOST.md) has the whole
-list with what each variable does, the way to set a variable that is not on it
-(single sign-on, a trusted reverse proxy), and the steps to switch coding
-clients on.
+list with what each variable does, the two lines an install behind a reverse
+proxy needs, the way to set a variable that is not on the list, and the steps
+to switch coding clients on.
 
 ### Create the First Administrator
 

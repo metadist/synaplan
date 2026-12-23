@@ -8,6 +8,7 @@
 **On this page:**
 - [How a setting reaches Synaplan](#how-a-setting-reaches-synaplan)
 - [Variables the stack reads](#variables-the-stack-reads)
+- [Behind a reverse proxy](#behind-a-reverse-proxy)
 - [A variable the stack does not read](#a-variable-the-stack-does-not-read)
 - [Switch coding clients on](#switch-coding-clients-on)
 - [The other ways to install](#the-other-ways-to-install)
@@ -39,6 +40,8 @@ Compose reads the file with its own rules. A value keeps its exact spelling when
 ## Variables the stack reads
 
 The default is what applies when the line is missing or empty. "App" in that column means the application decides, from the admin pages or its own default.
+
+The variables for [single sign-on](#single-sign-on) and for a [reverse proxy](#behind-a-reverse-proxy) differ in one way: the stack passes them on only when the file holds the line. There, an empty line is an empty value and not the default. Leave the line out to keep the default.
 
 ### Release and address
 
@@ -83,9 +86,29 @@ Leave the eight secrets unset: the first start generates them into `deploy/data/
 | `SIGNUP_PAUSED` | App: off | `true`: sign-up is closed on every path until you remove it. For a flood of fake sign-ups. In `admission` mode an invitation code still opens an account |
 | `WEB_SPEECH_ENABLED` | App: on | `false`: dictation never uses the browser's own speech recognition, which sends audio to the browser vendor. For closed networks |
 
+### Single sign-on
+
+Sign-in through an OpenID Connect provider such as Keycloak, Entra ID, Kinde or Auth0. The first three variables switch it on. At the provider, register `<APP_URL>/api/v1/auth/keycloak/callback` as the redirect address, whichever provider it is. The defaults fit Keycloak. [Configuration, single sign-on](CONFIGURATION.md#sso-only-instances-no-local-accounts)
+
+| Variable | Default | What it does |
+| -------- | ------- | ------------ |
+| `OIDC_DISCOVERY_URL` | empty | The provider's issuer address, such as `https://idp.example.com/realms/main` |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | empty | The client you registered for Synaplan at the provider, and its secret |
+| `OIDC_AUTO_REDIRECT` | empty | `true`: the sign-in page sends people straight to the provider |
+| `OIDC_PROVIDER_LABEL` | empty | Text of the sign-in button. Empty: "Enterprise SSO" in the visitor's language |
+| `OIDC_SCOPES` | `openid email profile offline_access` | What Synaplan asks the provider for at sign-in, separated by spaces. Keep `offline_access`, so the provider issues a refresh token |
+| `OIDC_BEARER_AUDIENCE` | empty | The audience an access token must carry. Empty: the client ID. Kinde and Auth0 put an audience into the token only when this is set |
+| `OIDC_ROLE_CLAIMS` | `realm_access.roles,resource_access.{client_id}.roles,groups` | Where in the token a person's roles are, comma separated. Entra ID and Kinde: `roles` |
+| `OIDC_ADMIN_ROLES` | `admin,realm-admin,synaplan-admin,administrator` | The roles that make a person an administrator |
+| `OIDC_ALLOW_USER_PROVISIONING` | `true` | `false`: a first sign-in no longer creates an account |
+| `OIDC_REQUIRED_ROLE` | empty | Only people with at least one of these roles may use the install, comma separated |
+| `OIDC_REQUIRED_PERMISSIONS`, `OIDC_PERMISSIONS_CLAIM` | empty, `permissions` | Only people with all of these permissions may use the install, and the token claim they are read from |
+| `OIDC_ORG_CODE`, `OIDC_ORG_CLAIM` | empty, `org_code` | Only people of this organization may use the install, and the token claim that names the organization |
+| `OIDC_PARTNER_ISSUERS` | empty | More providers next to the main one, as a JSON list on one line. The secret of each has a name the stack cannot know, so it needs [one more file](#a-variable-the-stack-does-not-read). [Sign-in partners](OIDC_PARTNERS.md) |
+
 ### Limits and the human check
 
-"Per connection" means per visitor address. Behind a reverse proxy every visitor arrives from the proxy's address until Synaplan is told to trust it: see `SYMFONY_TRUSTED_PROXIES` [below](#a-variable-the-stack-does-not-read).
+"Per connection" means per visitor address. Behind a reverse proxy every visitor arrives from the proxy's address until Synaplan is told to trust it: [Behind a reverse proxy](#behind-a-reverse-proxy).
 
 | Variable | Default | What it does |
 | -------- | ------- | ------------ |
@@ -101,6 +124,7 @@ Leave the eight secrets unset: the first start generates them into `deploy/data/
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | empty | Cloudflare Turnstile in front of sign-up, sign-in and "forgot password". Set both |
 | `TURNSTILE_HOSTNAMES` | empty | More host names a check may be solved on, comma separated. Needed only when people reach the install under a name that is in neither `APP_URL` nor `FRONTEND_URL` |
 | `APP_ADMIN_EMAIL` | empty | The operator's inbox for alerts and content reports. Empty: they go to `APP_SENDER_EMAIL`. Set one of the two on every install |
+| `SYMFONY_TRUSTED_PROXIES`, `SYMFONY_TRUSTED_HEADERS` | empty | The proxy whose word about a visitor's address Synaplan accepts, and the header it reads that address from. [Behind a reverse proxy](#behind-a-reverse-proxy) |
 
 ### AI providers
 
@@ -109,9 +133,10 @@ Provider keys are easier to manage in the app, under Admin → AI infrastructure
 | Variable | Default | What it does |
 | -------- | ------- | ------------ |
 | `GROQ_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_GEMINI_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `META_API_KEY` | empty | The install's key for that provider |
-| `AI_DEFAULT_PROVIDER` | `groq` | Not read by the application. The default models are chosen in the app |
 | `FEATURE_FREEAPI_ENABLED` | App: off | `true`: while no provider is set up, the welcome page offers the Synaplan Demo, a shared key for 14 days and 40 messages a day |
 | `FREEAPI_BASE_URL` | `https://web.synaplan.com` | Where that demo key comes from |
+
+Which model answers is chosen in the app, under Admin → AI infrastructure. Older copies of the template held `AI_DEFAULT_PROVIDER`. Synaplan never read it, and the stack no longer passes it on: remove the line.
 
 ### Optional services
 
@@ -203,31 +228,50 @@ Empty Stripe keys mean open-source mode: no plans, no quotas, every feature open
 | -------- | ------- | ------------ |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | empty | Your Stripe account's secret key and the signing secret of its webhook. Setting them switches billing on |
 | `STRIPE_PRICE_EDU`, `STRIPE_PRICE_CORE`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_LPRO`, `STRIPE_PRICE_TEAM`, `STRIPE_PRICE_BUSINESS` | empty | The Stripe price of each plan you sell |
-| `STRIPE_PAYMENT_METHODS` | empty | Payment methods offered at checkout, comma separated, such as `card,link,klarna`. Empty: Synaplan names none to Stripe |
+| `STRIPE_PAYMENT_METHODS` | empty | Payment methods offered at checkout, comma separated, such as `card,link,klarna`. Empty: checkout offers every method your Stripe account has switched on. A plan is unlocked only once its invoice is paid, also for a method that settles days later |
 | `STRIPE_AUTOMATIC_TAX` | `false` | `true`: Stripe Tax calculates VAT at checkout. Activate Stripe Tax in your Stripe dashboard first |
 | `COST_BUDGET_GATE_ENABLED` | `false` | `true`: once a person has used the monthly AI budget of their plan, their next message is refused. Only together with Stripe |
 | `DUB_API_KEY` | empty | Partner referrals through Dub. Empty: off |
 
+## Behind a reverse proxy
+
+Synaplan limits sign-ups, wrong passwords and guest messages per visitor address. With a proxy in front, every request arrives from the proxy, so all visitors share one address and one limit. Name the proxy in `deploy/.env`, and Synaplan takes the visitor's address from the header the proxy writes:
+
+```dotenv
+SYMFONY_TRUSTED_PROXIES=PRIVATE_SUBNETS
+SYMFONY_TRUSTED_HEADERS=x-forwarded-for
+```
+
+| In front of Synaplan | `SYMFONY_TRUSTED_PROXIES` |
+| -------------------- | ------------------------- |
+| nginx, Caddy or Traefik on the same host, with `SYNAPLAN_HTTP_BIND=127.0.0.1` | `PRIVATE_SUBNETS` |
+| The `local-tls` profile ([Local network](../deploy/README.md#local-network)) | `PRIVATE_SUBNETS` |
+| A proxy or load balancer on another machine | Its address, such as `10.0.0.8` |
+| Cloudflare in front of one of these | That value, then a comma and Cloudflare's published address ranges. [Identity](IDENTITY.md) |
+| Nothing: people open the published port directly | Leave both lines out |
+
+`PRIVATE_SUBNETS` stands for the private address ranges, which Docker networks use. It fits while `SYNAPLAN_HTTP_BIND` is `127.0.0.1`: only this host and the stack's own containers can then connect to Synaplan. With the port open to a network, write the proxy's address instead. Otherwise a visitor on that network can send the header themselves and pick the address that is limited.
+
+The proxy has to write `X-Forwarded-For` itself and not pass on what a visitor sent. Caddy and Traefik do that. In nginx it is `proxy_set_header X-Forwarded-For $remote_addr;`.
+
 ## A variable the stack does not read
 
-Synaplan has more variables than this stack passes on. Among the ones a self-hosted install asks for most often:
+Synaplan has more variables than this stack passes on. Among them:
 
-- **Single sign-on:** `OIDC_DISCOVERY_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and the other `OIDC_*` variables. [Configuration, single sign-on](CONFIGURATION.md#sso-only-instances-no-local-accounts)
-- **A reverse proxy in front:** `SYMFONY_TRUSTED_PROXIES`, so the limits above count the visitor and not the proxy. [Identity](IDENTITY.md)
 - **Any other admin setting:** `CONFIG_<GROUP>_<SETTING>`. [Configuration](CONFIGURATION.md)
 - **Any other switch:** `FEATURE_<GROUP>_<SETTING>`, and `FEATURE_MODULES_GATE_<ID>` for a module. [Feature Flags](FEATURE_FLAGS.md)
+- **The secret of a sign-in partner:** `OIDC_PARTNER_<SLUG>_CLIENT_SECRET`, whose name holds the partner's own. [Sign-in partners](OIDC_PARTNERS.md)
 
 Most variables of the application are in [`backend/.env.example`](../backend/.env.example), each with a comment. The Helm chart's [list of environment variables](https://github.com/metadist/synaplan-charts/blob/main/docs/environment-variables.md) names all of them, sorted by topic. A variable name is the same on every install; the chart values named there are for Kubernetes only.
 
-Pass such a variable on with a second Compose file. `compose.yaml` stays as it is, so an update never overwrites your change.
+Pass such a variable on with a second Compose file. `compose.yaml` stays as it is, so an update never overwrites your change. The example caps a project at 200 files and 500 board items.
 
 1. Create `deploy/compose.settings.yaml`. List only the variables you set: an empty value is still passed on.
 
    ```yaml
    x-settings: &settings
-     OIDC_DISCOVERY_URL: "${OIDC_DISCOVERY_URL}"
-     OIDC_CLIENT_ID: "${OIDC_CLIENT_ID}"
-     OIDC_CLIENT_SECRET: "${OIDC_CLIENT_SECRET}"
+     CONFIG_PROJECTS_MAX_SOURCES: "${CONFIG_PROJECTS_MAX_SOURCES}"
+     CONFIG_PROJECTS_MAX_ITEMS: "${CONFIG_PROJECTS_MAX_ITEMS}"
 
    services:
      backend:
@@ -241,9 +285,8 @@ Pass such a variable on with a second Compose file. `compose.yaml` stays as it i
 2. Put the values into `deploy/.env`, next to the others. A secret stays out of the new file that way.
 
    ```dotenv
-   OIDC_DISCOVERY_URL=https://idp.example.com/realms/main
-   OIDC_CLIENT_ID=synaplan
-   OIDC_CLIENT_SECRET=replace-with-the-client-secret
+   CONFIG_PROJECTS_MAX_SOURCES=200
+   CONFIG_PROJECTS_MAX_ITEMS=500
    ```
 
 3. Name both files on every `docker compose` command, the second one last:
@@ -260,7 +303,7 @@ Pass such a variable on with a second Compose file. `compose.yaml` stays as it i
    deploy/scripts/validate-release.sh
    ```
 
-A command that leaves the second file out starts the containers without these variables. Single sign-on would be gone until the next start with both files.
+A command that leaves the second file out starts the containers without these variables. The two limits would be back at their defaults until the next start with both files.
 
 ## Switch coding clients on
 

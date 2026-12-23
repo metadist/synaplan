@@ -101,7 +101,7 @@ curl -fsSL https://raw.githubusercontent.com/metadist/synaplan/main/install.sh |
   bash -s -- --mode server --domain https://ai.example.com
 ```
 
-**Configure it from one file.** A server install keeps its settings in `deploy/.env`: who can sign up, the limits, provider keys, feature switches, and Claude Code and other coding clients on your own backend. [Every variable and what it does.](docs/CONFIGURATION_SELFHOST.md)
+**Configure it from one file.** A server install keeps its settings in `deploy/.env`: who can sign up, single sign-on, the limits, provider keys, feature switches, and Claude Code and other coding clients on your own backend. [Every variable and what it does.](docs/CONFIGURATION_SELFHOST.md)
 
 **Own the stack.** On-prem, EU cloud, Kubernetes, or fully air-gapped. No training on your data, no forced telemetry, no feature paywall: self-hosted Synaplan is the same software as our cloud, under Apache-2.0. The Helm charts in [synaplan-charts](https://github.com/metadist/synaplan-charts) are free under that same license. They deploy this image, the Nextcloud and OpenCloud apps, optional speech-to-text, and Jitsi meeting notes.
 
