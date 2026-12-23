@@ -20,6 +20,7 @@ approval:
     change_permission: 'Change permission'
     approval_mismatch: 'This approval no longer matches the step.'
     failed_after_approval: 'A step failed after approval'
+    approved_step_failed: 'The approved step was not completed: %reason%'
     no_account: 'This account cannot run Saved Tasks'
     request_not_accepted: 'The other system did not accept the request from "%tool%".'
     step_tool_blocked: 'the tool ''%tool%'' is blocked in the permissions of this connection.'

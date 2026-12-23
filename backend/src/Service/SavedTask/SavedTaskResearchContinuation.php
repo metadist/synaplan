@@ -11,10 +11,8 @@ use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
 use App\Service\Multitask\Execution\DagExecutor;
-use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeContextRehydrator;
 use App\Service\Multitask\Plan\Capability;
-use App\Service\Multitask\Plan\TaskPlan;
 use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
 use App\Service\SavedTask\Graph\SavedTaskPlanFactory;
@@ -84,7 +82,9 @@ final readonly class SavedTaskResearchContinuation
         }
 
         try {
-            $assembled = $this->dagExecutor->resume($plan, $this->context($run, $task), $nodeId, $args);
+            $context = $this->rehydrator->fromRun($run, SavedTaskContinuationOptions::of($run, $task));
+            $before = $context->allResults();
+            $assembled = $this->dagExecutor->resume($plan, $context, $nodeId, $args);
         } catch (\Throwable $e) {
             $this->logger->warning('Saved task did not continue after research', [
                 'run_id' => $runId,
@@ -97,7 +97,11 @@ final readonly class SavedTaskResearchContinuation
 
         // The next steps already ran. A retry from here would run them (and send mail) twice.
         try {
-            return $this->settle($run, $task, $user, $plan, $nodeId, $args, $assembled);
+            if (null !== $run->getMessageId()) {
+                $this->planStore->storeResumed($run->getMessageId(), $plan, $context, $before);
+            }
+
+            return $this->settle($run, $task, $user, $nodeId, $args, $assembled);
         } catch (\Throwable $e) {
             $this->logger->error('Saved task ran after research, but the run was not recorded', [
                 'run_id' => $runId,
@@ -136,7 +140,7 @@ final readonly class SavedTaskResearchContinuation
      * @param array<string, mixed> $args
      * @param array<string, mixed> $assembled
      */
-    private function settle(SavedTaskRun $run, SavedTask $task, User $user, TaskPlan $plan, string $nodeId, array $args, array $assembled): SavedTaskRun
+    private function settle(SavedTaskRun $run, SavedTask $task, User $user, string $nodeId, array $args, array $assembled): SavedTaskRun
     {
         $messageId = $run->getMessageId();
         $statuses = [];
@@ -148,9 +152,6 @@ final readonly class SavedTaskResearchContinuation
                 }
             }
         }
-        if (null !== $messageId) {
-            $this->planStore->persistWithStatuses($messageId, $plan, null, $statuses);
-        }
         if ('failed' === ($statuses[$nodeId] ?? '')) {
             $sentence = $args['research_failed'] ?? null;
 
@@ -161,7 +162,7 @@ final readonly class SavedTaskResearchContinuation
             );
         }
         $report = is_string($args['research_report'] ?? null) ? $args['research_report'] : '';
-        $this->reply->post($task, $assembled, $report);
+        $this->reply->post($task, $run, $assembled, [$report]);
         $waiting = $this->waitingNode($statuses);
         if (null !== $waiting) {
             $run->markWaitingApproval($waiting, $messageId, $run->getPlanSnapshot());
@@ -201,25 +202,6 @@ final readonly class SavedTaskResearchContinuation
         }
 
         return null;
-    }
-
-    private function context(SavedTaskRun $run, SavedTask $task): NodeContext
-    {
-        // Nobody is watching when research ends, so later steps run under the unattended policy.
-        $options = [
-            'saved_task' => true,
-            'saved_task_id' => (int) $task->getId(),
-            'saved_task_run_id' => (int) $run->getId(),
-            'allow_unattended' => $task->allowsUnattended(),
-            'saved_task_name' => $task->getName(),
-        ];
-        $snapshot = $run->getPlanSnapshot();
-        $triggerPayload = is_array($snapshot) ? ($snapshot['trigger_payload'] ?? null) : null;
-        if (is_array($triggerPayload) && [] !== $triggerPayload) {
-            $options['trigger_payload'] = $triggerPayload;
-        }
-
-        return $this->rehydrator->fromRun($run, $options);
     }
 
     private function stop(SavedTaskRun $run, string $error, ?SavedTask $task = null): SavedTaskRun

@@ -20,6 +20,7 @@ approval:
     change_permission: 'İzni değiştir'
     approval_mismatch: 'Bu onay artık adımla eşleşmiyor.'
     failed_after_approval: 'Onaydan sonra bir adım başarısız oldu'
+    approved_step_failed: 'Onaylanan adım tamamlanamadı: %reason%'
     no_account: 'Bu hesap kayıtlı görevleri çalıştıramaz'
     request_not_accepted: 'Diğer sistem "%tool%" aracının isteğini kabul etmedi.'
     step_tool_blocked: '"%tool%" aracı bu bağlantının izinlerinde engellendi.'

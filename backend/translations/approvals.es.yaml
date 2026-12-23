@@ -20,6 +20,7 @@ approval:
     change_permission: 'Cambiar permiso'
     approval_mismatch: 'Esta aprobación ya no corresponde al paso.'
     failed_after_approval: 'Un paso falló después de la aprobación'
+    approved_step_failed: 'El paso aprobado no se completó: %reason%'
     no_account: 'Esta cuenta no puede ejecutar tareas guardadas'
     request_not_accepted: 'El otro sistema no aceptó la solicitud de «%tool%».'
     step_tool_blocked: 'La herramienta "%tool%" está bloqueada en los permisos de esta conexión.'

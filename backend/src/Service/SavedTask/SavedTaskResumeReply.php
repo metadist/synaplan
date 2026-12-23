@@ -24,6 +24,14 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class SavedTaskResumeReply
 {
+    /** A step's own error can be a whole answer of the other system. */
+    private const MAX_REASON_LENGTH = 500;
+
+    /** An address with its host as the first group. Punctuation that ends the sentence around it is not part of it. */
+    private const ADDRESS = <<<'REGEX'
+        ~\bhttps?:(?:\\?/){2}(?:[^\s/?#"<>\\]*@)?(\[[^\s\]]*\]|[^\s/?#"'<>()\[\],;\\]*)[^\s"<>]*?(?=[)\].,;:!?'’”]*(?:[\s"<>]|$))~iu
+        REGEX;
+
     public function __construct(
         private ChatRepository $chats,
         private EntityManagerInterface $em,
@@ -44,6 +52,24 @@ final readonly class SavedTaskResumeReply
     }
 
     /**
+     * That the approved step was not completed and why, in the owner's account
+     * language. The reason is the step's own error. An address in it can carry
+     * a key of the connection, so everything after its host is left out, up to
+     * the next space, quote or angle bracket.
+     */
+    public function failedStep(User $owner, ?string $reason): string
+    {
+        $reason = preg_replace(self::ADDRESS, '$1', trim((string) $reason)) ?? '';
+        if ('' === $reason) {
+            return $this->refusal($owner, 'failed_after_approval');
+        }
+
+        return $this->executionGate->refusal('approved_step_failed', $owner->getLocale(), [
+            '%reason%' => self::sentence(mb_strimwidth($reason, 0, self::MAX_REASON_LENGTH, '…')),
+        ]);
+    }
+
+    /**
      * Mails the result when the task chose email. Returns why it should have
      * gone out and did not.
      *
@@ -58,28 +84,32 @@ final readonly class SavedTaskResumeReply
     }
 
     /**
-     * Posts what the steps after an approval produced. The reply stored at the
-     * pause may already be the whole answer, for example a draft the approved
-     * step only passed on.
-     *
-     * @param array<string, mixed> $assembled the resumed plan's result
+     * Posts that the approved step failed, and nothing else: an answer built
+     * on the failed step could read as if it had worked. What the other steps
+     * wrote stays in the run.
      */
-    public function postAfterApproval(SavedTask $task, SavedTaskRun $run, array $assembled): void
+    public function postFailedStep(SavedTask $task, SavedTaskRun $run, string $sentence): void
     {
-        $this->post($task, $assembled, $this->shownAtThePause($run));
+        $this->post($task, $run, ['content' => self::sentence($sentence)]);
     }
 
     /**
-     * Text only. A bare media token without its file says nothing in a chat,
-     * so it is left out.
+     * Posts what the steps after a pause produced, unless the chat shows it
+     * already: the reply stored at the pause may be the whole answer, for
+     * example a draft the approved step only passed on. Text only. A bare
+     * media token without its file says nothing in a chat, so it is left out.
      *
-     * @param array<string, mixed> $assembled     the resumed plan's result
-     * @param string               $alreadyPosted text the chat already shows (the research report)
+     * @param array<string, mixed> $assembled the resumed plan's result
+     * @param list<string>         $reports   reports of the run's research steps, which the chat shows on their own
      */
-    public function post(SavedTask $task, array $assembled, string $alreadyPosted): void
+    public function post(SavedTask $task, SavedTaskRun $run, array $assembled, array $reports = []): void
     {
         $content = is_string($assembled['content'] ?? null) ? trim($assembled['content']) : '';
-        if ('' === $content || $content === trim($alreadyPosted) || GeneratedMediaTextRenderer::isBareMediaToken($content)) {
+        if ('' === $content || GeneratedMediaTextRenderer::isBareMediaToken($content)) {
+            return;
+        }
+        $question = $this->question($run);
+        if (in_array($content, array_map(trim(...), [...$reports, ...$this->repliesTo($question)]), true)) {
             return;
         }
         $chatId = $task->getChatId();
@@ -93,7 +123,7 @@ final readonly class SavedTaskResumeReply
             $message = (new Message())
                 ->setUserId($task->getOwnerId())
                 ->setChat($chat)
-                ->setTrackingId($now)
+                ->setTrackingId($question?->getTrackingId() ?? $now)
                 ->setProviderIndex('WEB')
                 ->setUnixTimestamp($now)
                 ->setDateTime(date('YmdHis', $now))
@@ -115,19 +145,33 @@ final readonly class SavedTaskResumeReply
         }
     }
 
-    private function shownAtThePause(SavedTaskRun $run): string
+    private static function sentence(string $text): string
+    {
+        return 1 === preg_match('/[.!?…)]$/u', $text) ? $text : $text.'.';
+    }
+
+    private function question(SavedTaskRun $run): ?Message
     {
         $messageId = $run->getMessageId();
-        $question = null !== $messageId ? $this->messages->find($messageId) : null;
-        if (!$question instanceof Message) {
-            return '';
-        }
-        foreach ($this->messages->findByTrackingId($question->getTrackingId()) as $message) {
+
+        return null !== $messageId ? $this->messages->find($messageId) : null;
+    }
+
+    /**
+     * What the run has posted so far. All its replies carry the tracking id of
+     * its question.
+     *
+     * @return list<string>
+     */
+    private function repliesTo(?Message $question): array
+    {
+        $texts = [];
+        foreach (null !== $question ? $this->messages->findByTrackingId($question->getTrackingId()) : [] as $message) {
             if ('OUT' === $message->getDirection() && $message->getChatId() === $question->getChatId()) {
-                return $message->getText();
+                $texts[] = $message->getText();
             }
         }
 
-        return '';
+        return $texts;
     }
 }

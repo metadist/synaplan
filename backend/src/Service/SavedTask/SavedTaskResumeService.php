@@ -15,6 +15,7 @@ use App\Repository\UserRepository;
 use App\Service\Multitask\Execution\DagExecutor;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeContextRehydrator;
+use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Plan\TaskPlan;
@@ -102,16 +103,7 @@ final readonly class SavedTaskResumeService
 
         $plan = $this->planFactory->forRun($task, $run->getPlanSnapshot());
         $node = $plan->nodeById($nodeId);
-        $options = [
-            'saved_task_run_id' => $runId,
-            'allow_unattended' => $task->allowsUnattended(),
-            'saved_task_name' => $task->getName(),
-        ];
-        $triggerPayload = $run->getPlanSnapshot()['trigger_payload'] ?? null;
-        if (is_array($triggerPayload) && [] !== $triggerPayload) {
-            $options['trigger_payload'] = $triggerPayload;
-        }
-        $context = $this->rehydrator->fromRun($run, $options);
+        $context = $this->rehydrator->fromRun($run, SavedTaskContinuationOptions::of($run, $task));
 
         if (null !== $node && Capability::ToolCall === $node->capability) {
             $bound = $this->recheckToolCall($node, $context, $approval, $task, $user);
@@ -125,13 +117,20 @@ final readonly class SavedTaskResumeService
         }
 
         $context->grantApproval($nodeId, $approvalId);
+        $before = $context->allResults();
         $assembled = $this->dagExecutor->resume($plan, $context, $nodeId, $approval->getArgs() ?? []);
 
-        $this->settle($run, $task, $user, $approval, $plan, $assembled, $runId, $nodeId);
+        if (null !== $run->getMessageId()) {
+            $this->planStore->storeResumed($run->getMessageId(), $plan, $context, $before);
+        }
+
+        $this->settle($run, $task, $user, $approval, $assembled, $runId, $nodeId, $context->getResult($nodeId)?->error);
         // Last, when everything is saved: a chat that cannot be written must
         // not leave the run waiting. A run that paused again has not ended.
-        if (SavedTaskRun::STATUS_WAITING_APPROVAL !== $run->getStatus()) {
-            $this->reply->postAfterApproval($task, $run, $assembled);
+        if (Approval::STATUS_FAILED === $approval->getStatus()) {
+            $this->reply->postFailedStep($task, $run, (string) $run->getError());
+        } elseif (SavedTaskRun::STATUS_WAITING_APPROVAL !== $run->getStatus()) {
+            $this->reply->post($task, $run, $assembled, self::reports($plan, $before));
         }
 
         return $run;
@@ -145,34 +144,24 @@ final readonly class SavedTaskResumeService
         SavedTask $task,
         User $user,
         Approval $approval,
-        TaskPlan $plan,
         array $assembled,
         int $runId,
         string $nodeId,
+        ?string $reason,
     ): void {
-        $messageId = $run->getMessageId();
         $statuses = $assembled['node_statuses'];
-        if (null !== $messageId) {
-            $this->planStore->persistWithStatuses($messageId, $plan, null, $statuses);
+        // The step the owner approved decides: whatever another step delivered
+        // or still waits for, an approved action that failed is not done.
+        if ('failed' === ($statuses[$nodeId] ?? '') || !empty($assembled['all_failed'])) {
+            $this->failResume($run, $task, $approval, $this->reply->failedStep($user, $reason));
+
+            return;
         }
 
         $waiting = $this->waitingNode($statuses);
         if (null !== $waiting) {
             $run->markWaitingApproval($waiting, $run->getMessageId(), $run->getPlanSnapshot());
             $this->runs->save($run);
-
-            return;
-        }
-
-        if (!empty($assembled['all_failed'])) {
-            $failed = $this->reply->refusal($user, 'failed_after_approval');
-            $run->markFailed($failed, $run->getMessageId(), $run->getPlanSnapshot());
-            $run->clearWaitingNode();
-            $task->recordFailure();
-            $this->runs->save($run);
-            $this->tasks->save($task);
-            $approval->markFailed($failed);
-            $this->approvals->save($approval);
 
             return;
         }
@@ -196,6 +185,23 @@ final readonly class SavedTaskResumeService
             'node_id' => $nodeId,
             'approval_id' => $approval->getId(),
         ]);
+    }
+
+    /**
+     * @param array<string, NodeResult> $results
+     *
+     * @return list<string>
+     */
+    private static function reports(TaskPlan $plan, array $results): array
+    {
+        $reports = [];
+        foreach ($plan->nodes as $node) {
+            if (Capability::Research === $node->capability) {
+                $reports[] = $results[$node->id]->text ?? '';
+            }
+        }
+
+        return $reports;
     }
 
     /**

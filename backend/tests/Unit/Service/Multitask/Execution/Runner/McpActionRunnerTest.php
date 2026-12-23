@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Multitask\Execution\Runner;
 
+use App\Entity\Approval;
 use App\Entity\McpServerConfig;
 use App\Entity\Message;
 use App\Entity\Prompt;
 use App\Entity\PromptMeta;
+use App\Entity\SavedTask;
+use App\Entity\SavedTaskRun;
 use App\Repository\ConfigRepository;
 use App\Repository\McpServerConfigRepository;
 use App\Repository\PromptMetaRepository;
@@ -22,8 +25,20 @@ use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Prompt\PromptService;
+use App\Service\SavedTask\SavedTaskContinuationOptions;
 use App\Service\Security\EncryptionService;
 use App\Service\Security\SsrfGuard;
+use App\Service\Tool\ApprovalService;
+use App\Service\Tool\Policy\ApprovalPolicy;
+use App\Service\Tool\Policy\PolicyContext;
+use App\Service\Tool\Policy\PolicyOutcome;
+use App\Service\Tool\SideEffect;
+use App\Service\Tool\ToolDescriptor;
+use App\Service\Tool\ToolExecutionGate;
+use App\Service\Tool\ToolRegistry;
+use App\Service\Tool\ToolsConfig;
+use App\Service\Tool\ToolSource;
+use App\Tests\Support\ApprovalsTranslator;
 use App\Tests\Support\ToolGateDoubles;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -77,6 +92,7 @@ final class McpActionRunnerTest extends TestCase
         ?LoggerInterface $logger = null,
         int $httpStatus = 200,
         string $locale = 'en',
+        ?ToolExecutionGate $gate = null,
     ): McpActionRunner {
         $configRepo = $this->createMock(ConfigRepository::class);
         $configRepo->method('getValue')->willReturnCallback(
@@ -124,7 +140,7 @@ final class McpActionRunnerTest extends TestCase
             $this->promptService($topicMetaRows),
             $logger ?? new NullLogger(),
             new AtlassianToolArguments($client, new NullLogger()),
-            $this->openToolGate(),
+            $gate ?? $this->openToolGate(),
             $this->accountsSpeaking($locale),
         );
     }
@@ -152,7 +168,10 @@ final class McpActionRunnerTest extends TestCase
         return new PromptService($prompts, $metaRepo, $this->createMock(EntityManagerInterface::class), new NullLogger());
     }
 
-    private function context(): NodeContext
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function context(array $options = []): NodeContext
     {
         $message = $this->createMock(Message::class);
         $message->method('getText')->willReturn('Create a Confluence page about the launch plan');
@@ -160,7 +179,7 @@ final class McpActionRunnerTest extends TestCase
         $message->method('getFiles')->willReturn(new ArrayCollection([]));
         $message->method('getFileText')->willReturn('');
 
-        return new NodeContext($message, [], self::USER_ID, ['topic' => 'general']);
+        return new NodeContext($message, [], self::USER_ID, ['topic' => 'general'], $options);
     }
 
     private function node(string $tool = 'create_page', int $serverId = 5): TaskNode
@@ -179,6 +198,30 @@ final class McpActionRunnerTest extends TestCase
         self::assertStringContainsString('Created page "Launch plan"', (string) $result->text);
         self::assertSame('Confluence · create_page', $result->metadata['query']);
         self::assertTrue($result->metadata['mcp']['write']);
+    }
+
+    /** A step after a pause is decided like one before it: nobody is watching. */
+    public function testAStepAfterAPauseIsDecidedAsUnattended(): void
+    {
+        $config = $this->createStub(ToolsConfig::class);
+        $config->method('isApprovalsEnabled')->willReturn(true);
+        $registry = $this->createStub(ToolRegistry::class);
+        $registry->method('get')->willReturn(new ToolDescriptor('mcp:5:create_page', 'create_page', '', [], SideEffect::Write, ToolSource::Mcp, self::USER_ID));
+        $policy = $this->createStub(ApprovalPolicy::class);
+        $policy->method('decide')->willReturnCallback(
+            static fn (ToolDescriptor $tool, int $actorId, PolicyContext $context): PolicyOutcome => PolicyContext::Unattended === $context ? PolicyOutcome::Approve : PolicyOutcome::Auto,
+        );
+        $approvals = $this->createStub(ApprovalService::class);
+        $approvals->method('request')->willReturnCallback(
+            static fn (ToolDescriptor $tool, array $args, string $requestedBy): Approval => new Approval(self::USER_ID, $requestedBy, $tool->name, 'write', time() + 60),
+        );
+        $gate = new ToolExecutionGate($config, $registry, $policy, $approvals, ApprovalsTranslator::create());
+        $run = new SavedTaskRun(5, 'manual');
+        (new \ReflectionProperty($run, 'id'))->setValue($run, 8);
+
+        $options = SavedTaskContinuationOptions::of($run, new SavedTask(self::USER_ID, 12, 'Weekly report'));
+
+        self::assertTrue($this->runner(gate: $gate)->run($this->node(), $this->context($options))->isWaitingApproval());
     }
 
     public function testUnresolvedPlaceholderIsNeverSent(): void

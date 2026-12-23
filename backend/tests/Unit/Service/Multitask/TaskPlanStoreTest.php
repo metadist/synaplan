@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Multitask;
 
+use App\Entity\Message;
+use App\Service\Multitask\Execution\NodeContext;
+use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Plan\TaskPlan;
 use App\Service\Multitask\TaskPlanStore;
 use Doctrine\DBAL\Connection;
@@ -297,6 +300,59 @@ final class TaskPlanStoreTest extends TestCase
         $this->connection->expects(self::never())->method('update');
 
         $this->store->updateNodeStatus(42, '', 'done');
+    }
+
+    /** A run can pause twice; a later step still needs what the first one wrote. */
+    public function testAResumedRunWritesOnlyTheStepsThatRanSinceThePause(): void
+    {
+        $report = NodeResult::ok('The weekly report.');
+        $before = ['n1' => $report, 'n2' => NodeResult::waitingApproval(41)];
+        $context = new NodeContext($this->createStub(Message::class), [], 7, []);
+        $context->setResult('n1', $report);
+        $context->setResult('n2', NodeResult::ok('Page created', [['path' => 'a/b.pdf', 'type' => 'pdf']], ['query' => 'Wiki · create_page']));
+        $context->setResult('n3', NodeResult::failed('The mailbox is full'));
+        $context->setResult('n4', NodeResult::ok('Mail sent'));
+        $plan = TaskPlan::fromArray(['version' => 1, 'language' => 'en', 'reply_node' => 'n3', 'tasks' => [
+            ['id' => 'n1', 'capability' => 'chat'],
+            ['id' => 'n2', 'capability' => 'mcp_action', 'depends_on' => ['n1']],
+            ['id' => 'n3', 'capability' => 'email_me', 'depends_on' => ['n1']],
+            ['id' => 'n4', 'capability' => 'email_me', 'depends_on' => ['n2']],
+        ]]);
+        $written = $added = [];
+        $this->connection->method('fetchAllAssociative')->willReturn(array_map(
+            static fn (string $id): array => ['BNODEID' => $id, 'BSTATUS' => 'done'],
+            ['n1', 'n2', 'n3'],
+        ));
+        $this->connection->expects(self::never())->method('delete');
+        $this->connection->method('insert')->willReturnCallback(static function (string $table, array $data) use (&$added): int {
+            $added[] = $data;
+
+            return 1;
+        });
+        $this->connection->method('update')->willReturnCallback(function (string $table, array $data, array $criteria) use (&$written): int {
+            $written[$criteria['BNODEID']] = $data;
+
+            return 1;
+        });
+
+        $this->store->storeResumed(70, $plan, $context, $before);
+
+        self::assertSame(['n2', 'n3'], array_keys($written));
+        self::assertSame(['done', null], [$written['n2']['BSTATUS'], $written['n2']['BERROR']]);
+        self::assertSame(
+            ['text' => 'Page created', 'url' => 'a/b.pdf', 'query' => 'Wiki · create_page', 'type' => 'pdf'],
+            json_decode((string) $written['n2']['BRESULTREF'], true),
+        );
+        self::assertSame(['failed', 'The mailbox is full'], [$written['n3']['BSTATUS'], $written['n3']['BERROR']]);
+        self::assertSame([[
+            'BMESSAGEID' => 70,
+            'BNODEID' => 'n4',
+            'BCAPABILITY' => 'email_me',
+            'BDEPENDSON' => '["n2"]',
+            'BSTATUS' => 'done',
+            'BMODELID' => null,
+            'BRESULTREF' => '{"text":"Mail sent"}',
+        ]], $added, 'A step added to the task during the pause must not run again after the next one.');
     }
 
     public function testUpdateNodeStatusSwallowsFailures(): void
