@@ -20,6 +20,8 @@ class Approval
     public const STATUS_EXECUTED = 'executed';
     public const STATUS_FAILED = 'failed';
 
+    private const RESULT_REF_LENGTH = 191;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]
@@ -56,7 +58,7 @@ class Approval
     #[ORM\Column(name: 'BDECIDEDAT', type: 'bigint', nullable: true)]
     private ?int $decidedAt = null;
 
-    #[ORM\Column(name: 'BRESULTREF', length: 191, nullable: true)]
+    #[ORM\Column(name: 'BRESULTREF', length: self::RESULT_REF_LENGTH, nullable: true)]
     private ?string $resultRef = null;
 
     #[ORM\Column(name: 'BCREATED', type: 'bigint')]
@@ -184,10 +186,13 @@ class Approval
         $this->resultRef = $resultRef;
     }
 
+    /**
+     * @param string|null $resultRef a code or the sentence for the person; the column keeps its start
+     */
     public function markFailed(?string $resultRef): void
     {
         $this->status = self::STATUS_FAILED;
-        $this->resultRef = $resultRef;
+        $this->resultRef = null === $resultRef ? null : mb_strimwidth($resultRef, 0, self::RESULT_REF_LENGTH, '…');
     }
 
     public function isPending(): bool

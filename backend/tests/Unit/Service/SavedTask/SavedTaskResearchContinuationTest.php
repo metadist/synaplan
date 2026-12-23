@@ -33,6 +33,8 @@ final class SavedTaskResearchContinuationTest extends TestCase
 
     private SavedTaskResumeReply&MockObject $reply;
 
+    private TaskPlanStore&MockObject $store;
+
     /** @var array<string, mixed> */
     private array $options = [];
 
@@ -42,6 +44,7 @@ final class SavedTaskResearchContinuationTest extends TestCase
         $this->run->markWaitingApproval('n1', 40, ['cards' => []]);
         $this->dag = $this->createMock(DagExecutor::class);
         $this->reply = $this->createMock(SavedTaskResumeReply::class);
+        $this->store = $this->createMock(TaskPlanStore::class);
     }
 
     public function testTheReportContinuesTheTaskAndTheResultIsPostedToTheChat(): void
@@ -51,9 +54,11 @@ final class SavedTaskResearchContinuationTest extends TestCase
             ->willReturn(['content' => 'Mail sent.', 'node_statuses' => ['n1' => 'done', 'n2' => 'done'], 'all_failed' => false]);
         $this->reply->expects(self::once())->method('post')->with(
             self::isInstanceOf(SavedTask::class),
+            $this->run,
             self::callback(static fn (array $assembled): bool => 'Mail sent.' === $assembled['content']),
-            'Ferries run hourly.',
+            ['Ferries run hourly.'],
         );
+        $this->store->expects(self::once())->method('storeResumed')->with(40, self::isInstanceOf(TaskPlan::class), self::isInstanceOf(NodeContext::class), []);
 
         $this->continuation()->complete(9, 'n1', self::OWNER, ['research_report' => 'Ferries run hourly.']);
 
@@ -136,7 +141,7 @@ final class SavedTaskResearchContinuationTest extends TestCase
             $plans,
             $rehydrator,
             $this->dag,
-            $this->createStub(TaskPlanStore::class),
+            $this->store,
             $limits,
             $this->reply,
             new NullLogger(),

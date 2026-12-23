@@ -20,6 +20,7 @@ approval:
     change_permission: 'Modifier l''autorisation'
     approval_mismatch: 'Cette approbation ne correspond plus à l''étape.'
     failed_after_approval: 'Une étape a échoué après l''approbation'
+    approved_step_failed: 'L''étape approuvée n''a pas été terminée : %reason%'
     no_account: 'Ce compte ne peut pas exécuter de tâches enregistrées'
     request_not_accepted: 'L''autre système n''a pas accepté la demande de « %tool% ».'
     step_tool_blocked: 'L''outil « %tool% » est bloqué dans les autorisations de cette connexion.'

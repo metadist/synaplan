@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace App\Service\Multitask;
 
 use App\Entity\Message;
+use App\Service\Multitask\Execution\CardTrace;
+use App\Service\Multitask\Execution\NodeContext;
+use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Plan\Capability;
+use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Plan\TaskPlan;
 use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
@@ -71,25 +75,7 @@ final readonly class TaskPlanStore
 
                 $written = 0;
                 foreach ($plan->nodes as $node) {
-                    $row = [
-                        'BMESSAGEID' => $messageId,
-                        'BNODEID' => $node->id,
-                        'BCAPABILITY' => $node->capability->value,
-                        'BDEPENDSON' => json_encode($node->dependsOn, \JSON_UNESCAPED_SLASHES) ?: '[]',
-                        'BSTATUS' => $statuses[$node->id] ?? $default,
-                        'BMODELID' => $modelId,
-                    ];
-                    if (isset($jobKeys[$node->id]) && '' !== $jobKeys[$node->id]) {
-                        $row['BJOBKEY'] = $jobKeys[$node->id];
-                    }
-                    $payload = $this->encodeResultPayload($results[$node->id] ?? []);
-                    if (null !== $payload['BRESULTREF']) {
-                        $row['BRESULTREF'] = $payload['BRESULTREF'];
-                    }
-                    if (null !== $payload['BERROR']) {
-                        $row['BERROR'] = $payload['BERROR'];
-                    }
-                    $connection->insert('BMESSAGE_TASKS', $row);
+                    $connection->insert('BMESSAGE_TASKS', $this->row($messageId, $node, $statuses[$node->id] ?? $default, $modelId, $jobKeys[$node->id] ?? '', $results[$node->id] ?? []));
                     ++$written;
                 }
 
@@ -146,6 +132,47 @@ final readonly class TaskPlanStore
                 'status' => $status,
                 'error' => $e->getMessage(),
             ]);
+        }
+    }
+
+    /**
+     * Record how the steps stand after a paused run went on. Only the steps
+     * that ran since then are written: the rows of the earlier ones hold what
+     * those steps delivered, and the run can pause again and need it. A step
+     * added to the task during the pause has no row yet and gets one.
+     *
+     * @param array<string, NodeResult> $before the results the run went on with
+     */
+    public function storeResumed(int $messageId, TaskPlan $plan, NodeContext $context, array $before): void
+    {
+        $stored = array_column($this->loadRows($messageId), 'nodeId');
+        foreach ($context->allResults() as $nodeId => $result) {
+            if (($before[$nodeId] ?? null) === $result) {
+                continue;
+            }
+            $file = $result->firstFile();
+            $card = [
+                ...CardTrace::fromResult($result),
+                'text' => $result->text,
+                'url' => is_string($file['path'] ?? null) ? $file['path'] : null,
+                'type' => is_string($file['type'] ?? null) ? $file['type'] : null,
+                'query' => is_string($result->metadata['query'] ?? null) ? $result->metadata['query'] : null,
+                'error' => $result->error,
+            ];
+            $node = $plan->nodeById((string) $nodeId);
+            if (null === $node || in_array($node->id, $stored, true)) {
+                $this->updateNodeStatus($messageId, (string) $nodeId, $result->status->value, $card);
+                continue;
+            }
+            try {
+                $this->connection->insert('BMESSAGE_TASKS', $this->row($messageId, $node, $result->status->value, null, '', $card));
+            } catch (\Throwable $e) {
+                $this->logger->warning('TaskPlanStore: failed to add the row of a new step', [
+                    'message_id' => $messageId,
+                    'node_id' => $nodeId,
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
     }
 
@@ -369,6 +396,28 @@ final readonly class TaskPlanStore
         }
 
         return $out;
+    }
+
+    /**
+     * @param array{text?: ?string, url?: ?string, error?: ?string, query?: ?string, resultsCount?: ?int, type?: ?string, step_input?: ?string, step_output?: ?string, step_output_truncated?: ?bool, duration_ms?: ?int, ask_user?: ?array<string, mixed>, folder_read?: ?array<string, mixed>, recovery?: ?array<mixed>, connection?: ?array<mixed>} $result
+     *
+     * @return array<string, int|string|null>
+     */
+    private function row(int $messageId, TaskNode $node, string $status, ?int $modelId, string $jobKey, array $result): array
+    {
+        $row = [
+            'BMESSAGEID' => $messageId,
+            'BNODEID' => $node->id,
+            'BCAPABILITY' => $node->capability->value,
+            'BDEPENDSON' => json_encode($node->dependsOn, \JSON_UNESCAPED_SLASHES) ?: '[]',
+            'BSTATUS' => $status,
+            'BMODELID' => $modelId,
+        ];
+        if ('' !== $jobKey) {
+            $row['BJOBKEY'] = $jobKey;
+        }
+
+        return $row + array_filter($this->encodeResultPayload($result), static fn (?string $value): bool => null !== $value);
     }
 
     /**
