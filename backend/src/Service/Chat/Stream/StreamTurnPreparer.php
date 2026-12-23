@@ -503,6 +503,7 @@ final readonly class StreamTurnPreparer
         $processingOptions['project_name'] = $project->name;
         $processingOptions['project_overview'] = $project->overview;
         $processingOptions[ProjectTurnContext::TURN_OPTION] = true;
+        $processingOptions[ProjectTurnContext::CONTEXT_OPTION] = $project;
 
         return $processingOptions;
     }

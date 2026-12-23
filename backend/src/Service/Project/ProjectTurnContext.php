@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Project;
 
+use App\Service\Project\Board\ProjectNotes;
+
 /**
  * What a chat in a project adds to a turn: the knowledge folder, pinned on
  * the server, the instructions block of the system prompt, and the block
@@ -14,11 +16,43 @@ final readonly class ProjectTurnContext
     /** The processing option that marks a turn of a chat in a project. */
     public const TURN_OPTION = 'project_chat';
 
+    /** The processing option that carries this object to where the answering model is known. */
+    public const CONTEXT_OPTION = 'project_context';
+
+    /** What the project is, holds and remembers, its notes and its board, in this order. */
+    public string $overview;
+
     public function __construct(
         public string $groupKey,
         public string $name,
         public ?string $instructions,
-        public string $overview = '',
+        private string $project = '',
+        public ?ProjectNotes $notes = null,
+        private string $board = '',
     ) {
+        $this->overview = $project.($notes?->block() ?? '').$board;
+    }
+
+    /** The same context with as many notes as go along with a model of this context window in tokens. */
+    public function within(?int $window): self
+    {
+        return null === $this->notes ? $this : new self($this->groupKey, $this->name, $this->instructions, $this->project, $this->notes->within($window), $this->board);
+    }
+
+    /**
+     * A turn's options with the overview fitted to the model that answers.
+     *
+     * @param array<string, mixed> $options
+     *
+     * @return array<string, mixed>
+     */
+    public static function fitted(array $options, ?int $window): array
+    {
+        $project = $options[self::CONTEXT_OPTION] ?? null;
+        if ($project instanceof self) {
+            $options['project_overview'] = $project->within($window)->overview;
+        }
+
+        return $options;
     }
 }

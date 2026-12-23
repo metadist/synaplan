@@ -142,6 +142,7 @@
         "list_files": "Dosyalarına bakıldı",
         "query_table": "Tablo hesaplandı",
         "conversation_search": "Bu sohbet arandı:",
+        "project_notes": "Projenin notları arandı:",
         "tool_search": "Araç arandı:",
         "search_mail": "E-postaların arandı",
         "create_image": "Görsel oluşturuldu",
@@ -1748,7 +1749,7 @@
       "label": "Proje menüsü: {name}"
     },
     "notes": {
-      "intro": "Burada yazanlar bu projedeki her yanıta eşlik eder. Çok not varsa yalnızca en yenileri kullanılır. Yapay zekâ sohbette söylediklerinizi ekler; istediğinizi ekleyebilir, düzeltebilir veya kaldırabilirsiniz.",
+      "intro": "Burada yazanlar bu projedeki her yanıta eşlik eder. Notlar bir gün yapay zekâ modeline sığmayacak kadar çoğalırsa en yenileri kullanılır, yapay zekâ kalanlara bakabilir. Yapay zekâ sohbette söylediklerinizi ekler; istediğinizi ekleyebilir, düzeltebilir veya kaldırabilirsiniz.",
       "placeholder": "Not ekle …",
       "label": "Not ekle",
       "empty": "Henüz not yok",

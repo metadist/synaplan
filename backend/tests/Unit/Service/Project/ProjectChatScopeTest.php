@@ -6,9 +6,11 @@ namespace App\Tests\Unit\Service\Project;
 
 use App\Entity\Chat;
 use App\Entity\Project;
+use App\Entity\ProjectItem;
 use App\Repository\ProjectBriefRepository;
 use App\Repository\ProjectRepository;
 use App\Service\Project\Board\ProjectBoardContext;
+use App\Service\Project\Board\ProjectNotes;
 use App\Service\Project\Board\ProjectNotesContext;
 use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectOverview;
@@ -62,11 +64,13 @@ final class ProjectChatScopeTest extends TestCase
         $project = new Project(7, 'Kitchen', 'uuid-1', 'PROJECT:uuid-1');
         $chat = $this->chat(7, 5);
 
-        $overview = $this->scope(true, $project, overviewFor: $chat, brief: ['version' => 1, 'text' => 'Where it stands'], notes: '[notes]', board: '[board]')->forChat($chat)?->overview;
+        $notes = ProjectNotes::of('Intro', [new ProjectItem('n-1', 5, ProjectItem::KIND_NOTE, ProjectItem::STATE_OPEN, 'The niche is 560 mm', 'manual', 7)]);
+        self::assertNotNull($notes);
+        $overview = $this->scope(true, $project, overviewFor: $chat, brief: ['version' => 1, 'text' => 'Where it stands'], notes: $notes, board: '[board]')->forChat($chat)?->overview;
 
         self::assertIsString($overview);
         self::assertStringStartsWith('[overview of Kitchen]', $overview);
-        self::assertStringEndsWith("</project_brief>\n[notes][board]", $overview, 'the board changes most often, so it stands last');
+        self::assertStringEndsWith("</project_brief>\n".$notes->block().'[board]', $overview, 'the board changes most often, so it stands last');
     }
 
     public function testAProjectWithoutABriefGetsTheOverviewOnly(): void
@@ -115,7 +119,7 @@ final class ProjectChatScopeTest extends TestCase
     /**
      * @param array{version: int, text: string}|null $brief
      */
-    private function scope(bool $enabled, ?Project $project, bool $allowed = true, ?Chat $overviewFor = null, ?array $brief = null, string $notes = '', string $board = ''): ProjectChatScope
+    private function scope(bool $enabled, ?Project $project, bool $allowed = true, ?Chat $overviewFor = null, ?array $brief = null, ?ProjectNotes $notes = null, string $board = ''): ProjectChatScope
     {
         $config = $this->createStub(ProjectsConfig::class);
         $config->method('isEnabled')->willReturn($enabled);
@@ -140,7 +144,7 @@ final class ProjectChatScopeTest extends TestCase
         $boards->method('block')->with($project, 7)->willReturn($board);
 
         $noteBlocks = $this->createMock(ProjectNotesContext::class);
-        $noteBlocks->method('block')->with($project, 7)->willReturn($notes);
+        $noteBlocks->method('notes')->with($project, 7)->willReturn($notes);
 
         return new ProjectChatScope($config, $repo, $access, $overview, $briefs, $boards, $noteBlocks);
     }

@@ -142,6 +142,7 @@
         "list_files": "Looked through your files",
         "query_table": "Computed a table",
         "conversation_search": "Searched this chat",
+        "project_notes": "Searched the project's notes",
         "tool_search": "Looked for tools",
         "search_mail": "Searched your mail",
         "create_image": "Made an image",
@@ -1807,7 +1808,7 @@
       "label": "Project menu: {name}"
     },
     "notes": {
-      "intro": "What stands here goes along with every answer in this project. When there are many, only the newest go along. The AI adds what you say in the chat; you can add, correct or remove anything.",
+      "intro": "What stands here goes along with every answer in this project. If there are ever too many for the AI model, the newest go along and the AI can look up the rest. The AI adds what you say in the chat; you can add, correct or remove anything.",
       "placeholder": "Add a note …",
       "label": "Add a note",
       "empty": "Nothing noted yet",

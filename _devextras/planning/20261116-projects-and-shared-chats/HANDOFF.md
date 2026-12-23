@@ -93,8 +93,9 @@ page is now" in the update of 2026-12-21
 - **Notes** (PJ22). AI → Memory lists the notes of the project, newest
   first, with who said them and in which chat; add, correct, remove
   with Undo. They go along with every answer of the project
-  (`ProjectNotesContext`, at most 100 notes and 3,000 tokens, both
-  configurable). Correcting or removing one also rewrites the hidden
+  (`ProjectNotes`), word for word and without a fixed number: at most
+  half of the model's window. Above that the newest go along and the
+  loop's tool `project_notes` finds and reads the others. Correcting or removing one also rewrites the hidden
   brief (`ForgetProjectNotesCommand`), so the old value does not come
   back from there.
 - **Chat titles.** A run that posts its answer after its stream has

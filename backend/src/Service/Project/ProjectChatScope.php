@@ -46,10 +46,10 @@ final readonly class ProjectChatScope
             $project->getName(),
             $this->cut($project->getInstructions()),
             $this->overview->block($project, $chat)
-                .ProjectBriefText::block($this->briefs->current((int) $project->getId())['text'] ?? null)
-                // The chat's person is the project's owner ({@see projectOf()}): notes and board are read as that person sees them.
-                .$this->notes->block($project, $project->getUserId())
-                .$this->board->block($project, $project->getUserId(), $screen),
+                .ProjectBriefText::block($this->briefs->current((int) $project->getId())['text'] ?? null),
+            // The chat's person is the project's owner ({@see projectOf()}): notes and board are read as that person sees them.
+            $this->notes->notes($project, $project->getUserId()),
+            $this->board->block($project, $project->getUserId(), $screen),
         );
     }
 

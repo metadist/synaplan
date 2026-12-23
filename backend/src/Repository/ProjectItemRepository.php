@@ -99,31 +99,21 @@ final class ProjectItemRepository extends ServiceEntityRepository
     }
 
     /**
-     * The confirmed notes an answer in a project chat is told of: the
-     * newest first, cut in the database.
+     * The confirmed notes an answer in a project chat is told of, the
+     * newest first. `PROJECTS.MAX_ITEMS` bounds how many a project has.
      *
      * @return list<ProjectItem>
      */
-    public function notesForAnswer(int $projectId, int $viewerId, int $limit): array
+    public function notesForAnswer(int $projectId, int $viewerId): array
     {
         /** @var list<ProjectItem> $rows */
         $rows = $this->notes($projectId, $viewerId)
             ->orderBy('i.updated', 'DESC')
             ->addOrderBy('i.id', 'DESC')
-            ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
 
         return $rows;
-    }
-
-    /** How many notes {@see notesForAnswer()} would return without its limit. */
-    public function countNotesForAnswer(int $projectId, int $viewerId): int
-    {
-        return (int) $this->notes($projectId, $viewerId)
-            ->select('COUNT(i.id)')
-            ->getQuery()
-            ->getSingleScalarResult();
     }
 
     public function findInProjectById(int $projectId, int $id): ?ProjectItem

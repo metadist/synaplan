@@ -51,7 +51,7 @@ final readonly class ResolvingChatRunWorld implements ChatRunWorld
             return ChatRunEnd::ChatGone;
         }
 
-        return new ChatRunScope($user, $chat, $this->projects->forChat($chat, $this->screenZone($state)));
+        return new ChatRunScope($user, $chat, $this->projects->forChat($chat, $this->screenZone($state))?->within($state->window));
     }
 
     /**

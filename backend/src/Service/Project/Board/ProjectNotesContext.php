@@ -7,7 +7,6 @@ namespace App\Service\Project\Board;
 use App\Entity\Project;
 use App\Prompt\PromptCatalog;
 use App\Repository\ProjectItemRepository;
-use App\Service\Context\TokenEstimator;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
 
@@ -17,8 +16,8 @@ use App\Service\Project\ProjectsConfig;
  * written a moment ago and no longer knows one that was deleted (G23).
  *
  * Only confirmed notes are shown, never a proposal, and a note of a
- * private chat is shown to its author only. They have a budget of their
- * own, apart from the other items ({@see ProjectBoardContext}).
+ * private chat is shown to its author only. How many go along depends on
+ * the answering model ({@see ProjectNotes}).
  */
 final readonly class ProjectNotesContext
 {
@@ -28,25 +27,17 @@ final readonly class ProjectNotesContext
         private ProjectsAccess $access,
         private ProjectsConfig $config,
         private ProjectItemRepository $items,
-        private TokenEstimator $estimator,
     ) {
     }
 
-    /** The block for a turn of `$viewerId`; empty when the board is off for that person or there is no note. */
-    public function block(Project $project, int $viewerId): string
+    /** The notes for a turn of `$viewerId`; null when the board is off for that person or there is no note. */
+    public function notes(Project $project, int $viewerId): ?ProjectNotes
     {
         if (!$this->access->allowsBoardOwner($viewerId)) {
-            return '';
+            return null;
         }
-        $projectId = (int) $project->getId();
-        $limit = $this->config->notesInPrompt();
-        $notes = $this->items->notesForAnswer($projectId, $viewerId, $limit);
-        if ([] === $notes) {
-            return '';
-        }
-        $total = \count($notes) < $limit ? \count($notes) : $this->items->countNotesForAnswer($projectId, $viewerId);
 
-        return ProjectNotesBlock::render(self::intro(), $notes, $total, $this->config->notesPromptMaxTokens(), $this->estimator);
+        return ProjectNotes::of(self::intro(), $this->items->notesForAnswer((int) $project->getId(), $viewerId), $this->config->notesPromptMaxTokens());
     }
 
     public static function intro(): string

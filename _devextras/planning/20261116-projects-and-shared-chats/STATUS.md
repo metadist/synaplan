@@ -5417,10 +5417,10 @@ The flag migration that turns projects and mails as files on is #3778.
   can add, correct and remove it.
   - **Owner, 2026-12-23.** Correcting or removing a note also adjusts
     the hidden project brief, in the background, at one small model
-    call each; the chat history stays as it is. When there are more
-    notes than fit, the newest go along; no search index. The limit of
-    1,000 tokens was too small: the defaults are 100 notes and 3,000
-    tokens, both configurable (§0 #216, #217).
+    call each; the chat history stays as it is. No fixed limit for the
+    notes: all go along as far as the model holds them, at most half of
+    its window; above that the newest do, and a tool of the loop reads
+    the others in the original (§0 #216, #217).
   - **What the chat is told.** `ProjectNotesContext` puts the confirmed
     notes into the prompt as data, and says so when there are more. A
     proposed or removed note is not in it.
@@ -5454,7 +5454,16 @@ The flag migration that turns projects and mails as files on is #3778.
   - **Found in the second walk.** Details over 1,000 characters were cut
     without a word when pasted; the field now keeps them, says how long
     they are and holds Save back. The intro said that every note goes
-    along; it now says that only the newest do when there are many.
+    along, whatever their number.
+  - **Third walk, without the fixed limits.** Claude Sonnet 5, the
+    project with 121 notes. Without a limit a chat named the oldest
+    beds. With an own limit of 400 tokens (21 notes shown), in empty
+    chats: an old note found by the tool in 2 of 2, in English and
+    German; a bed and a gate no note names, looked up and denied, 2 of 2;
+    an old note that was removed, not named as a fact. In a longer chat
+    one answer about a missing bed came without a lookup and said so
+    ("the notes I can see"). Loop off: it says that older notes are not
+    shown to it. Board off: no tool.
   - **Known edges.** What was said stays in the history of its own
     chat, so that chat may still name a removed fact. A note cannot be
     removed from the chat; the answer points to AI → Memory.

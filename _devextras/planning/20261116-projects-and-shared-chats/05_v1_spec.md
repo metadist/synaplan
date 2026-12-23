@@ -114,8 +114,10 @@ table.
 - **In a turn:** notes get their own budget next to the open items block.
   Up to a threshold (start: 60 notes or 1,000 tokens) all go in; above it
   the most relevant are searched, as personal memory does today.
-  **Changed 2026-12-23 (§0 #216):** the newest 100 notes, at most 3,000
-  tokens; the answer is told how many are not shown. There is no search.
+  **Changed 2026-12-23 (§0 #216):** no fixed number. All notes go along
+  word for word while they fit into at most half of the model's window.
+  Above that the newest go along, and a run searches and reads the
+  others with the tool `project_notes`. Notes are never summarized.
 - **Removed or corrected** (§0 #217): the project brief is rewritten in
   the background, so it does not keep the old text.
 - **Conflicts** (§0 #52) need no store of their own: "Ben does not like

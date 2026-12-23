@@ -28,8 +28,9 @@ final readonly class ChatLoopScopes
 
     /**
      * @param array<string, mixed> $options
+     * @param int|null             $window  the answering model's context window in tokens; null when the catalog has none
      */
-    public function forTurn(Message $message, ?User $user, array $options): ?ChatRunScope
+    public function forTurn(Message $message, ?User $user, array $options, ?int $window = null): ?ChatRunScope
     {
         $user ??= $this->users->find($message->getUserId());
         if (!$user instanceof User || !$user->isActive()) {
@@ -55,6 +56,6 @@ final readonly class ChatLoopScopes
             return null;
         }
 
-        return new ChatRunScope($user, $chat, $this->projects->forChat($chat, $message->getMeta(ProjectZone::TURN_META)));
+        return new ChatRunScope($user, $chat, $this->projects->forChat($chat, $message->getMeta(ProjectZone::TURN_META))?->within($window));
     }
 }

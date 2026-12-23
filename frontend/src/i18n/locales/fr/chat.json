@@ -142,6 +142,7 @@
         "list_files": "A parcouru vos fichiers",
         "query_table": "A calculé un tableau",
         "conversation_search": "A cherché dans ce chat",
+        "project_notes": "A cherché dans les notes du projet",
         "tool_search": "A cherché des outils",
         "search_mail": "A cherché dans vos e-mails",
         "create_image": "A créé une image",
@@ -1807,7 +1808,7 @@
       "label": "Menu du projet : {name}"
     },
     "notes": {
-      "intro": "Ce qui figure ici accompagne chaque réponse dans ce projet. S’il y en a beaucoup, seules les plus récentes sont prises en compte. L’IA ajoute ce que vous dites dans le chat ; vous pouvez tout ajouter, corriger ou retirer.",
+      "intro": "Ce qui figure ici accompagne chaque réponse dans ce projet. S’il y en a un jour trop pour le modèle d’IA, les plus récentes sont prises en compte et l’IA peut consulter les autres. L’IA ajoute ce que vous dites dans le chat ; vous pouvez tout ajouter, corriger ou retirer.",
       "placeholder": "Ajouter une note …",
       "label": "Ajouter une note",
       "empty": "Rien de noté pour l’instant",

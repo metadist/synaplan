@@ -137,6 +137,7 @@
         "list_files": "Deine Dateien durchgesehen",
         "query_table": "Tabelle berechnet",
         "conversation_search": "Diesen Chat durchsucht",
+        "project_notes": "Notizen des Projekts durchsucht",
         "tool_search": "Nach Werkzeugen gesucht",
         "search_mail": "Deine Mails durchsucht",
         "create_image": "Bild erstellt",
@@ -1805,7 +1806,7 @@
       "label": "Projektmenü: {name}"
     },
     "notes": {
-      "intro": "Was hier steht, geht bei jeder Antwort in diesem Projekt mit. Werden es viele, gehen nur die neuesten mit. Die KI ergänzt, was du im Chat sagst; du kannst alles hinzufügen, korrigieren oder entfernen.",
+      "intro": "Was hier steht, geht bei jeder Antwort in diesem Projekt mit. Werden es irgendwann zu viele für das KI-Modell, gehen die neuesten mit und die KI kann die übrigen nachschlagen. Die KI ergänzt, was du im Chat sagst; du kannst alles hinzufügen, korrigieren oder entfernen.",
       "placeholder": "Notiz hinzufügen …",
       "label": "Notiz hinzufügen",
       "empty": "Noch nichts notiert",
