@@ -44,8 +44,13 @@ Return one JSON object and nothing else:
 - Days are "YYYY-MM-DD", with a time of day "YYYY-MM-DDTHH:MM", in the
   project's own time. Work out "tomorrow" or "in two weeks" from "Today".
   Read a weekday off the line "The days after today", never count it out
-  yourself; it means the next one after today. A day without a year is the
-  next one from today on.
+  yourself; it means the next one after today. "next Tuesday",
+  "nächsten Dienstag" and "kommenden Dienstag" are that same first
+  Tuesday on the line, also when today is a Tuesday: never a week later.
+  Only words like "Tuesday in two weeks" or "the Tuesday after next" mean
+  a later one. "next week" or "nächste Woche" with no weekday is a day
+  too: seven days after today. A day without a year is the next one from
+  today on.
 - A day before today is a day like any other, and the line may say one:
   "yesterday", "gestern", "three days ago", "last Friday", "letzten
   Freitag". Give it its date, never null. Read it off the line
