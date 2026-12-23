@@ -28,6 +28,7 @@ use App\Service\Project\Board\ProjectBoardExtractor;
 use App\Service\Project\Board\ProjectBoardStage;
 use App\Service\Project\Board\ProjectBoardUndo;
 use App\Service\Project\Board\ProjectBoardWriter;
+use App\Service\Project\Board\ProjectPlanWriter;
 use App\Service\Project\Board\ProjectQuickAdd;
 use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\Item\ProjectZone;
@@ -883,6 +884,23 @@ final class ProjectBoardExtractionTest extends KernelTestCase
 
         self::assertSame([], $this->extractor($entry, asked: false)->afterAnswer((int) $chat->getId(), (int) $owner->getId()));
         self::assertCount(1, $this->byTitle($project, $owner));
+    }
+
+    public function testAnAnswerWhoseRunWroteAPlanIsNotReadAgainEvenWithRepliesOnItsCard(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $question = $this->say($chat, 'IN', 'I want a new kitchen fitted.');
+        $reply = $this->say($chat, 'OUT', 'The plan stands.', run: 'run-1');
+        static::getContainer()->get(ProjectPlanWriter::class)->write($project, (int) $owner->getId(), (int) $question->getId(), (int) $reply->getId(), 77, [
+            ['kind' => 'task', 'title' => 'Get three offers'],
+            ['kind' => 'cost', 'title' => 'Budget', 'amount' => 10000],
+        ], new \DateTimeZone('Europe/Berlin'));
+
+        $changes = $this->extractor([self::entry(['kind' => 'cost', 'title' => 'Kitchen budget', 'amount' => 10000, 'quote' => '10,000'])], asked: false)
+            ->afterAnswer((int) $chat->getId(), (int) $owner->getId(), '- budget (Which budget?): 10,000 euros');
+
+        self::assertSame([], $changes, 'the plan already holds what the card said');
+        self::assertSame(['Budget', 'Get three offers'], array_keys($this->byTitle($project, $owner)));
     }
 
     public function testWhileAskingNothingIsReadAfterAnotherAnswerOutsideAProjectOrWithTheBoardOff(): void

@@ -156,6 +156,7 @@
         "code_execution": "Kod çalıştırıldı",
         "analyze_image": "Görsele bakıldı",
         "add_to_knowledge": "Bilgine eklendi",
+        "project_plan": "Proje için plan yazıldı",
         "add_to_calendar": "Takvim kaydı oluşturuldu",
         "share_link": "Herkese açık bağlantı oluşturuldu",
         "send_mail": "E-posta gönderildi",
@@ -1612,6 +1613,7 @@
     "board": {
       "added": "Projeye eklendi: {items}",
       "updated": "Projede değiştirildi: {items}",
+      "andMore": "{items} ve {count} tane daha",
       "undo": "Geri al",
       "undone": "Geri alındı. Proje eskisi gibi.",
       "undoKept": "{count} öğe sonradan değiştirildi ve olduğu gibi kalıyor. | {count} öğe sonradan değiştirildi ve olduğu gibi kalıyor.",

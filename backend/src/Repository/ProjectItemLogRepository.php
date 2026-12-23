@@ -36,6 +36,33 @@ final class ProjectItemLogRepository extends ServiceEntityRepository
     }
 
     /**
+     * The rows that added an item under this answer at this stage.
+     *
+     * @return list<ProjectItemLog>
+     */
+    public function addedUnder(int $projectId, int $messageId, int $stage): array
+    {
+        /** @var list<ProjectItemLog> $rows */
+        $rows = $this->findBy(['projectId' => $projectId, 'messageId' => $messageId, 'action' => ProjectItemLog::ACTION_CREATED, 'stage' => $stage], ['id' => 'ASC']);
+
+        return $rows;
+    }
+
+    /** Whether the run of this answer wrote a plan under it: the plan is then what the exchange put on the board. */
+    public function hasPlanForMessage(int $projectId, int $messageId): bool
+    {
+        return (int) $this->createQueryBuilder('l')
+            ->select('COUNT(l.id)')
+            ->where('l.projectId = :project')
+            ->andWhere('l.messageId = :message')
+            ->andWhere('l.runId IS NOT NULL')
+            ->setParameter('project', $projectId)
+            ->setParameter('message', $messageId)
+            ->getQuery()
+            ->getSingleScalarResult() > 0;
+    }
+
+    /**
      * What one person's answers wrote, with the undos of it.
      *
      * @param list<int> $messageIds

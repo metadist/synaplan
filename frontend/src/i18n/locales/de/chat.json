@@ -151,6 +151,7 @@
         "code_execution": "Code ausgeführt",
         "analyze_image": "Bild angesehen",
         "add_to_knowledge": "Zu deinem Wissen hinzugefügt",
+        "project_plan": "Plan für das Projekt geschrieben",
         "add_to_calendar": "Kalendereintrag erstellt",
         "share_link": "Öffentlichen Link erstellt",
         "send_mail": "Mail gesendet",
@@ -1669,6 +1670,7 @@
     "board": {
       "added": "Zum Projekt hinzugefügt: {items}",
       "updated": "Im Projekt geändert: {items}",
+      "andMore": "{items} und {count} weitere",
       "undo": "Rückgängig",
       "undone": "Zurückgenommen. Das Projekt ist wieder wie vorher.",
       "undoKept": "{count} Eintrag wurde seitdem geändert und bleibt, wie er ist. | {count} Einträge wurden seitdem geändert und bleiben, wie sie sind.",

@@ -78,6 +78,10 @@ final readonly class ProjectBoardExtractor
         if (!$asked && $this->logs->hasForMessage((int) $project->getId(), (int) $answer->getId())) {
             return [];
         }
+        // The run wrote a plan from this exchange, the replies on its card included: a second reading would propose the same things in other words.
+        if ($this->logs->hasPlanForMessage((int) $project->getId(), (int) $answer->getId())) {
+            return [];
+        }
         // A message that answers a card is read with what it answers, or "at 3" names nothing.
         $said = null === $before ? $question->getText() : $before->getText().self::ANSWERED.$question->getText();
         $replies = null === $before ? [] : [$question->getText()];

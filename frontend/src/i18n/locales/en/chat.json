@@ -156,6 +156,7 @@
         "code_execution": "Ran code",
         "analyze_image": "Looked at the image",
         "add_to_knowledge": "Added to your knowledge",
+        "project_plan": "Wrote a plan for the project",
         "add_to_calendar": "Made a calendar entry",
         "share_link": "Made a public link",
         "send_mail": "Sent a mail",
@@ -1671,6 +1672,7 @@
     "board": {
       "added": "Added to the project: {items}",
       "updated": "Updated in the project: {items}",
+      "andMore": "{items} and {count} more",
       "undo": "Undo",
       "undone": "Taken back. The project is as it was before.",
       "undoKept": "{count} item was changed since and stays as it is. | {count} items were changed since and stay as they are.",
