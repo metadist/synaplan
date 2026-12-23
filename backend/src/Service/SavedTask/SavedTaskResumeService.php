@@ -12,52 +12,52 @@ use App\Repository\ApprovalRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
-use App\Service\Multitask\Execution\DagExecutor;
-use App\Service\Multitask\Execution\NodeContext;
-use App\Service\Multitask\Execution\NodeContextRehydrator;
 use App\Service\Multitask\Execution\NodeResult;
+use App\Service\Multitask\Execution\NodeStatus;
 use App\Service\Multitask\Plan\Capability;
-use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Plan\TaskPlan;
-use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
 use App\Service\SavedTask\Graph\SavedTaskPlanFactory;
-use App\Service\SavedTask\Graph\StepInputResolver;
-use App\Service\Tool\ApprovalArgsRedactor;
 use App\Service\Tool\ApprovalReference;
 use App\Service\Tool\Exception\ToolNotRegisteredException;
-use App\Service\Tool\Policy\ApprovalPolicy;
-use App\Service\Tool\Policy\PolicyContext;
-use App\Service\Tool\Policy\PolicyOutcome;
-use App\Service\Tool\Source\SkillToolSource;
-use App\Service\Tool\ToolRegistry;
 use Psr\Log\LoggerInterface;
 
+/**
+ * Continues a paused run with a step its owner approved. Of several steps that
+ * wait, each runs once, in the order they are approved.
+ */
 final readonly class SavedTaskResumeService
 {
-    private ApprovalArgsRedactor $redactor;
-
     public function __construct(
         private SavedTaskRunRepository $runs,
         private SavedTaskRepository $tasks,
         private UserRepository $users,
         private ApprovalRepository $approvals,
         private SavedTaskPlanFactory $planFactory,
-        private NodeContextRehydrator $rehydrator,
-        private DagExecutor $dagExecutor,
-        private TaskPlanStore $planStore,
+        private SavedTaskContinuation $steps,
         private RateLimitService $rateLimits,
-        private ToolRegistry $registry,
         private LoggerInterface $logger,
-        private ApprovalPolicy $approvalPolicy,
-        private StepInputResolver $inputs,
+        private ApprovedStepCheck $check,
         private SavedTaskResumeReply $reply,
+        private SavedTaskPausedRun $pausedRun,
+        private SavedTaskRunOutcome $outcome,
+        private SavedTaskStepCards $cards,
     ) {
-        // A stateless helper, built here so the frozen constructor size does not grow.
-        $this->redactor = new ApprovalArgsRedactor();
     }
 
+    /**
+     * @throws SavedTaskRunBusyException    while another worker takes the run further
+     * @throws SavedTaskNotWaitingException when the run does not wait for this step and this approval
+     * @throws SavedTaskNotFoundException
+     * @throws SavedTaskDisabledException
+     * @throws ToolNotRegisteredException   after the run ended for that reason
+     */
     public function resume(int $runId, string $nodeId, int $approvalId): SavedTaskRun
+    {
+        return $this->pausedRun->take($runId, fn (): SavedTaskRun => $this->continue($runId, $nodeId, $approvalId));
+    }
+
+    private function continue(int $runId, string $nodeId, int $approvalId): SavedTaskRun
     {
         $run = $this->runs->find($runId);
         if (!$run instanceof SavedTaskRun) {
@@ -78,113 +78,119 @@ final readonly class SavedTaskResumeService
         if (!$approval instanceof Approval) {
             throw new SavedTaskNotFoundException();
         }
-        // The approval must be the one this run paused for: same owner, decided,
+        // The approval must be one this run paused for: same owner, decided,
         // and requested by exactly this run and step. Anything else is not a match.
         if ($approval->getOwnerId() !== $task->getOwnerId()
             || Approval::STATUS_APPROVED !== $approval->getStatus()
             || $approval->getRequestedBy() !== ApprovalReference::taskRun($runId, $nodeId)->raw
-            || $run->getWaitingNode() !== $nodeId) {
+            || !$this->pausedRun->waitsFor($run, $nodeId)) {
             throw new SavedTaskNotWaitingException();
+        }
+        $lost = $this->pausedRun->lostStep($run);
+        if (null !== $lost) {
+            // This step or another one may have run: neither it nor a further one starts now.
+            return $this->fail($run, $task, null, $lost, $this->reply->refusal($user, 'result_not_saved'));
         }
 
         $limit = $this->rateLimits->checkLimit($user, 'MESSAGES');
         if (empty($limit['allowed'])) {
-            $run->markFailed('Your usage limit was reached, so this run was skipped.');
-            $run->clearWaitingNode();
-            $this->runs->save($run);
+            return $this->fail($run, $task, $approval, $nodeId, $this->reply->refusal($user, 'usage_limit'));
+        }
+        if (!$this->check->knowsTool($approval)) {
+            $this->fail($run, $task, $approval, $nodeId, $this->reply->missingTool($user, $approval->getTool()));
 
-            return $run;
+            throw new ToolNotRegisteredException($approval->getTool());
         }
 
-        $descriptor = $this->registry->get($task->getOwnerId(), $approval->getTool());
-        if (null === $descriptor) {
-            return $this->failResume($run, $task, $approval, (new ToolNotRegisteredException($approval->getTool()))->getMessage(), true);
-        }
-
-        $plan = $this->planFactory->forRun($task, $run->getPlanSnapshot());
-        $node = $plan->nodeById($nodeId);
-        $context = $this->rehydrator->fromRun($run, SavedTaskContinuationOptions::of($run, $task));
-
-        if (null !== $node && Capability::ToolCall === $node->capability) {
-            $bound = $this->recheckToolCall($node, $context, $approval, $task, $user);
-            if (null !== $bound) {
-                return $this->failResume($run, $task, $approval, $bound);
+        try {
+            $plan = $this->planFactory->forRun($task, $run->getPlanSnapshot());
+            $context = $this->steps->context($run, $task);
+            $earlier = $context->getResult($nodeId);
+            if (null !== $earlier && !$earlier->isWaitingApproval()) {
+                // An earlier try stopped before the run was recorded. The step may have run, so it never runs again.
+                return $this->fail($run, $task, $approval, $nodeId, NodeStatus::Skipped === $earlier->status && null !== $earlier->error ? $earlier->error : $this->reply->refusal($user, 'result_not_saved'));
             }
-        } elseif (null !== $node && str_starts_with($approval->getTool(), 'skill:')) {
-            if (SkillToolSource::nameFor($node->capability) !== $approval->getTool()) {
-                return $this->failResume($run, $task, $approval, $this->reply->refusal($user, 'approval_mismatch'));
+            $refusal = $this->check->refusal($plan->nodeById($nodeId), $context, $approval, $user);
+            if (null !== $refusal) {
+                return $this->fail($run, $task, $approval, $nodeId, $refusal);
             }
+            $context->grantApproval($nodeId, $approvalId);
+            $before = $context->allResults();
+            $assembled = $this->steps->run($run, $plan, $context, $nodeId, $approval->getArgs() ?? []);
+        } catch (SavedTaskRunBusyException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            // A second try could run the approved step twice.
+            $this->logger->error('Saved task did not continue after an approval', [
+                'run_id' => $runId,
+                'node_id' => $nodeId,
+                'approval_id' => $approvalId,
+                'exception' => $e,
+            ]);
+
+            return $this->fail($run, $task, $approval, $nodeId, $this->reply->failedStep($user, null));
         }
 
-        $context->grantApproval($nodeId, $approvalId);
-        $before = $context->allResults();
-        $assembled = $this->dagExecutor->resume($plan, $context, $nodeId, $approval->getArgs() ?? []);
-
-        if (null !== $run->getMessageId()) {
-            $this->planStore->storeResumed($run->getMessageId(), $plan, $context, $before);
-        }
-
-        $this->settle($run, $task, $user, $approval, $assembled, $runId, $nodeId, $context->getResult($nodeId)?->error);
-        // Last, when everything is saved: a chat that cannot be written must
-        // not leave the run waiting. A run that paused again has not ended.
-        if (Approval::STATUS_FAILED === $approval->getStatus()) {
-            $this->reply->postFailedStep($task, $run, (string) $run->getError());
-        } elseif (SavedTaskRun::STATUS_WAITING_APPROVAL !== $run->getStatus()) {
-            $this->reply->post($task, $run, $assembled, self::reports($plan, $before));
-        }
-
-        return $run;
-    }
-
-    /**
-     * @param array{content: string, node_statuses: array<string, string>, all_failed: bool} $assembled
-     */
-    private function settle(
-        SavedTaskRun $run,
-        SavedTask $task,
-        User $user,
-        Approval $approval,
-        array $assembled,
-        int $runId,
-        string $nodeId,
-        ?string $reason,
-    ): void {
-        $statuses = $assembled['node_statuses'];
         // The step the owner approved decides: whatever another step delivered
         // or still waits for, an approved action that failed is not done.
-        if ('failed' === ($statuses[$nodeId] ?? '') || !empty($assembled['all_failed'])) {
-            $this->failResume($run, $task, $approval, $this->reply->failedStep($user, $reason));
-
-            return;
+        if ('failed' === ($assembled['node_statuses'][$nodeId] ?? '') || !empty($assembled['all_failed'])) {
+            return $this->fail($run, $task, $approval, $nodeId, $this->reply->failedStep($user, $context->getResult($nodeId)?->error));
         }
 
-        $waiting = $this->waitingNode($statuses);
-        if (null !== $waiting) {
-            $run->markWaitingApproval($waiting, $run->getMessageId(), $run->getPlanSnapshot());
-            $this->runs->save($run);
-
-            return;
-        }
-
-        $mailError = $this->reply->mail($task, $user, $assembled);
-        if (null !== $mailError) {
-            $run->markFailed($mailError, $run->getMessageId(), $run->getPlanSnapshot());
-            $task->recordFailure();
-        } else {
-            $run->markCompleted($run->getMessageId(), $run->getPlanSnapshot());
-            $task->recordSuccess();
-        }
-        $run->clearWaitingNode();
-        $this->runs->save($run);
-        $this->tasks->save($task);
+        // Stored together with the run: the step ran, whatever comes after it.
         $approval->markExecuted('task_run:'.$runId);
-        $this->approvals->save($approval);
-
+        $this->approvals->save($approval, false);
+        $this->settle($run, $task, $user, $assembled);
+        // Last, when everything is saved: a chat that cannot be written must
+        // not leave the run waiting. A run that paused again has not ended.
+        if (SavedTaskRun::STATUS_WAITING_APPROVAL !== $run->getStatus()) {
+            $this->reply->post($task, $run, $assembled, self::reports($plan, $before));
+            // Its text is in the chat now, so its card folds it.
+            $this->cards->show($run);
+        }
         $this->logger->info('Saved task resumed after approval', [
             'run_id' => $runId,
             'node_id' => $nodeId,
             'approval_id' => $approval->getId(),
         ]);
+
+        return $run;
+    }
+
+    /**
+     * @param array<string, mixed>&array{node_statuses: array<string, string>} $assembled
+     */
+    private function settle(SavedTaskRun $run, SavedTask $task, User $user, array $assembled): void
+    {
+        $waiting = array_search('waiting_approval', $assembled['node_statuses'], true);
+        if (false !== $waiting) {
+            $this->outcome->waitsAgain($run, (string) $waiting);
+
+            return;
+        }
+        $mailError = $this->reply->mail($task, $user, $assembled);
+        if (null !== $mailError) {
+            $this->outcome->failed($run, $task, $mailError);
+        } else {
+            $this->outcome->completed($run, $task);
+        }
+    }
+
+    /**
+     * Ends the run without its approved step, and says so in the chat.
+     *
+     * @param Approval|null $approval null leaves every open request to the end of the run
+     */
+    private function fail(SavedTaskRun $run, SavedTask $task, ?Approval $approval, string $nodeId, string $sentence): SavedTaskRun
+    {
+        if (null !== $approval) {
+            $approval->markFailed($sentence);
+            $this->approvals->save($approval, false);
+        }
+        $this->outcome->failed($run, $task, $sentence, $nodeId);
+        $this->reply->postFailedStep($task, $run, $sentence);
+
+        return $run;
     }
 
     /**
@@ -202,117 +208,5 @@ final readonly class SavedTaskResumeService
         }
 
         return $reports;
-    }
-
-    /**
-     * Re-check the bound tool and arguments, and re-run policy without loosening.
-     */
-    private function recheckToolCall(TaskNode $node, NodeContext $context, Approval $approval, SavedTask $task, User $user): ?string
-    {
-        $toolName = is_string($node->params['tool'] ?? null) ? trim($node->params['tool']) : '';
-        if ($toolName !== $approval->getTool()) {
-            return $this->reply->refusal($user, 'approval_mismatch');
-        }
-        $rawInputs = is_array($node->params['inputs'] ?? null) ? $node->params['inputs'] : $node->inputs;
-        $args = $this->inputs->resolveAll($rawInputs, $context);
-        // Stored approval arguments are redacted; compare like with like.
-        if ($this->argsDiffer($this->redactor->redact($args), \App\Service\Tool\ApprovalService::executionArgs($approval))) {
-            return $this->reply->refusal($user, 'approval_mismatch');
-        }
-        $descriptor = $this->registry->get($task->getOwnerId(), $toolName);
-        if (null === $descriptor) {
-            return (new ToolNotRegisteredException($toolName))->getMessage();
-        }
-        $override = PolicyOutcome::tryFrom((string) ($node->params['approval'] ?? ''));
-        $outcome = $this->approvalPolicy->decide(
-            $descriptor,
-            $task->getOwnerId(),
-            PolicyContext::Unattended,
-            null,
-            false,
-            null,
-            $override,
-        );
-        if (PolicyOutcome::Block === $outcome) {
-            return $this->reply->refusal($user, PolicyOutcome::Block === $override ? 'node_block' : 'admin_off');
-        }
-
-        return null;
-    }
-
-    /**
-     * @param array<string, mixed> $left
-     * @param array<string, mixed> $right
-     */
-    private function argsDiffer(array $left, array $right): bool
-    {
-        return json_encode($this->normalizeArgs($left)) !== json_encode($this->normalizeArgs($right));
-    }
-
-    /**
-     * @param array<string, mixed> $args
-     *
-     * @return array<string, mixed>
-     */
-    private function normalizeArgs(array $args): array
-    {
-        foreach ($args as $key => $value) {
-            if (is_array($value)) {
-                $args[$key] = $this->normalizeArgs($this->stringKeyed($value));
-            }
-        }
-        ksort($args);
-
-        return $args;
-    }
-
-    /**
-     * @param array<mixed> $value
-     *
-     * @return array<string, mixed>
-     */
-    private function stringKeyed(array $value): array
-    {
-        $out = [];
-        foreach ($value as $key => $item) {
-            $out[(string) $key] = $item;
-        }
-
-        return $out;
-    }
-
-    private function failResume(
-        SavedTaskRun $run,
-        SavedTask $task,
-        Approval $approval,
-        string $error,
-        bool $throwNotRegistered = false,
-    ): SavedTaskRun {
-        $run->markFailed($error, $run->getMessageId(), $run->getPlanSnapshot());
-        $run->clearWaitingNode();
-        $task->recordFailure();
-        $this->runs->save($run);
-        $this->tasks->save($task);
-        $approval->markFailed($error);
-        $this->approvals->save($approval);
-        if ($throwNotRegistered) {
-            throw new ToolNotRegisteredException($approval->getTool());
-        }
-
-        return $run;
-    }
-
-    /**
-     * @param array<string, string> $statuses
-     */
-    private function waitingNode(array $statuses): ?string
-    {
-        foreach ($statuses as $nodeId => $status) {
-            if ('waiting_approval' === $status) {
-                return $nodeId;
-            }
-        }
-
-        return null;
     }
 }

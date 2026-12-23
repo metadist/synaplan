@@ -26,8 +26,10 @@ use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Plan\TaskPlan;
 use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
+use App\Service\SavedTask\ApprovedStepCheck;
 use App\Service\SavedTask\Graph\SavedTaskPlanFactory;
 use App\Service\SavedTask\Graph\StepInputResolver;
+use App\Service\SavedTask\SavedTaskContinuation;
 use App\Service\SavedTask\SavedTaskDelivery;
 use App\Service\SavedTask\SavedTaskNotWaitingException;
 use App\Service\SavedTask\SavedTaskReplyFiles;
@@ -38,6 +40,7 @@ use App\Service\Tool\Policy\ApprovalPolicy;
 use App\Service\Tool\Policy\PolicyOutcome;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
+use App\Tests\Support\PausedRunDoubles;
 use App\Tests\Support\ToolGateDoubles;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -49,6 +52,7 @@ use Psr\Log\NullLogger;
  */
 final class SavedTaskResumeServiceTest extends TestCase
 {
+    use PausedRunDoubles;
     use ToolGateDoubles;
 
     private const RESULT = 'The weekly report.';
@@ -93,15 +97,14 @@ final class SavedTaskResumeServiceTest extends TestCase
             $users,
             $approvals,
             $this->createStub(SavedTaskPlanFactory::class),
-            $this->createStub(NodeContextRehydrator::class),
-            $executor,
-            $this->createStub(TaskPlanStore::class),
+            new SavedTaskContinuation($this->createStub(NodeContextRehydrator::class), $executor, $store = $this->createStub(TaskPlanStore::class)),
             $this->createStub(RateLimitService::class),
-            $registry,
             new NullLogger(),
-            $this->createStub(ApprovalPolicy::class),
-            new StepInputResolver(),
-            $this->createStub(SavedTaskResumeReply::class),
+            new ApprovedStepCheck($registry, $this->createStub(ApprovalPolicy::class), new StepInputResolver(), $reply = $this->createStub(SavedTaskResumeReply::class)),
+            $reply,
+            $this->pausedRunOn($runs, $approvals, $store),
+            $this->runOutcomeOn($runs, $tasks, $users, $approvals, $store),
+            $this->stepCardsOn($store),
         );
 
         $this->expectException(SavedTaskNotWaitingException::class);
@@ -341,6 +344,7 @@ final class SavedTaskResumeServiceTest extends TestCase
 
         self::assertSame(SavedTaskRun::STATUS_WAITING_APPROVAL, $run->getStatus());
         self::assertSame([], $posted);
+        self::assertSame(Approval::STATUS_EXECUTED, $approval->getStatus(), 'the approved step ran');
     }
 
     /**
@@ -446,7 +450,7 @@ final class SavedTaskResumeServiceTest extends TestCase
      */
     public static function refusedResumes(): iterable
     {
-        $mismatch = ['This approval no longer matches the step.', 'Diese Freigabe passt nicht mehr zu dem Schritt.'];
+        $mismatch = ['This approval no longer matches the step, so the step did not run.', 'Diese Freigabe passt nicht mehr zu dem Schritt, deshalb wurde er nicht ausgeführt.'];
 
         yield 'another skill' => ['skill:email_me', 'save_to_folder', [], PolicyOutcome::Auto, ...$mismatch];
         yield 'another tool' => ['custom:crm', 'tool_call', ['tool' => 'custom:erp'], PolicyOutcome::Auto, ...$mismatch];
@@ -478,7 +482,44 @@ final class SavedTaskResumeServiceTest extends TestCase
         }
     }
 
-    private function refusingService(SavedTaskRun $run, SavedTask $task, Approval $approval, TaskPlan $plan, PolicyOutcome $policy, string $locale): SavedTaskResumeService
+    public function testAUsageLimitKeepsTheHistoryOfTheRun(): void
+    {
+        [$run, $task, $approval] = self::waitingRun(messageId: 70);
+        $snapshot = $run->getPlanSnapshot();
+
+        $this->refusingService($run, $task, $approval, TaskPlan::singleChatPlan(), PolicyOutcome::Auto, 'de', withinLimit: false)->resume(8, 'n2', 1);
+
+        $sentence = 'Das Nutzungslimit ist erreicht, deshalb wurde dieser Schritt nicht ausgeführt.';
+        self::assertSame([SavedTaskRun::STATUS_FAILED, $sentence, 70, $snapshot], [$run->getStatus(), $run->getError(), $run->getMessageId(), $run->getPlanSnapshot()]);
+        self::assertSame(Approval::STATUS_FAILED, $approval->getStatus());
+    }
+
+    /**
+     * @return iterable<string, array{NodeResult, string}>
+     */
+    public static function whatAStoppedWorkerLeft(): iterable
+    {
+        $unknown = 'The step was started, but its result was not saved. Check it before you start the task again.';
+
+        yield 'the step was started' => [NodeResult::running(), $unknown];
+        yield 'the step ran' => [NodeResult::ok('Mail sent'), $unknown];
+        yield 'the step was not to run' => [NodeResult::skipped('The usage limit was reached, so this step did not run.'), 'The usage limit was reached, so this step did not run.'];
+    }
+
+    /** A worker was stopped before the run was recorded: another try ends the run and never runs the step again. */
+    #[DataProvider('whatAStoppedWorkerLeft')]
+    public function testAStepIsNeverStartedTwice(NodeResult $left, string $sentence): void
+    {
+        [$run, $task, $approval] = self::waitingRun(messageId: 70);
+        $plan = TaskPlan::fromArray(['version' => 1, 'language' => 'en', 'reply_node' => 'n2', 'tasks' => [['id' => 'n2', 'capability' => 'email_me']]]);
+
+        $this->refusingService($run, $task, $approval, $plan, PolicyOutcome::Auto, 'en', $left)->resume(8, 'n2', 1);
+
+        self::assertSame([SavedTaskRun::STATUS_FAILED, $sentence], [$run->getStatus(), $run->getError()]);
+        self::assertSame([Approval::STATUS_FAILED, $sentence], [$approval->getStatus(), $approval->getResultRef()]);
+    }
+
+    private function refusingService(SavedTaskRun $run, SavedTask $task, Approval $approval, TaskPlan $plan, PolicyOutcome $policy, string $locale, ?NodeResult $ranBefore = null, bool $withinLimit = true): SavedTaskResumeService
     {
         $runs = $this->createStub(SavedTaskRunRepository::class);
         $runs->method('find')->willReturn($run);
@@ -489,39 +530,46 @@ final class SavedTaskResumeServiceTest extends TestCase
         $planFactory = $this->createStub(SavedTaskPlanFactory::class);
         $planFactory->method('forRun')->willReturn($plan);
         $rehydrator = $this->createStub(NodeContextRehydrator::class);
-        $rehydrator->method('fromRun')->willReturn(new NodeContext($this->createStub(Message::class), [], 9, [], []));
-        $executor = $this->createStub(DagExecutor::class);
-        $executor->method('resume')->willReturn(['content' => '', 'node_statuses' => ['n2' => 'failed'], 'all_failed' => true]);
+        $context = new NodeContext($this->createStub(Message::class), [], 9, [], []);
+        if (null !== $ranBefore) {
+            $context->setResult('n2', $ranBefore);
+        }
+        $rehydrator->method('fromRun')->willReturn($context);
+        $executor = $this->createMock(DagExecutor::class);
+        $executor->expects(null === $ranBefore && $withinLimit ? self::atMost(1) : self::never())->method('resume')->willReturn(['content' => '', 'node_statuses' => ['n2' => 'failed'], 'all_failed' => true]);
         $rateLimits = $this->createStub(RateLimitService::class);
-        $rateLimits->method('checkLimit')->willReturn(['allowed' => true]);
+        $rateLimits->method('checkLimit')->willReturn(['allowed' => $withinLimit]);
         $registry = $this->createStub(ToolRegistry::class);
         $registry->method('get')->willReturn($this->createStub(ToolDescriptor::class));
         $approvalPolicy = $this->createStub(ApprovalPolicy::class);
         $approvalPolicy->method('decide')->willReturn($policy);
+        $reply = new SavedTaskResumeReply(
+            $this->createStub(ChatRepository::class),
+            $this->createStub(EntityManagerInterface::class),
+            new NullLogger(),
+            $this->createStub(SavedTaskResultMail::class),
+            $this->openToolGate(),
+            $this->createStub(MessageRepository::class),
+            $this->createStub(SavedTaskReplyFiles::class),
+        );
+
+        $users = $this->accountsSpeaking($locale, 9);
+        $store = $this->createStub(TaskPlanStore::class);
 
         return new SavedTaskResumeService(
             $runs,
             $tasks,
-            $this->accountsSpeaking($locale, 9),
+            $users,
             $approvals,
             $planFactory,
-            $rehydrator,
-            $executor,
-            $this->createStub(TaskPlanStore::class),
+            new SavedTaskContinuation($rehydrator, $executor, $store),
             $rateLimits,
-            $registry,
             new NullLogger(),
-            $approvalPolicy,
-            new StepInputResolver(),
-            new SavedTaskResumeReply(
-                $this->createStub(ChatRepository::class),
-                $this->createStub(EntityManagerInterface::class),
-                new NullLogger(),
-                $this->createStub(SavedTaskResultMail::class),
-                $this->openToolGate(),
-                $this->createStub(MessageRepository::class),
-                $this->createStub(SavedTaskReplyFiles::class),
-            ),
+            new ApprovedStepCheck($registry, $approvalPolicy, new StepInputResolver(), $reply),
+            $reply,
+            $this->pausedRunOn($runs, $approvals, $store),
+            $this->runOutcomeOn($runs, $tasks, $users, $approvals, $store),
+            $this->stepCardsOn($store),
         );
     }
 
@@ -549,8 +597,8 @@ final class SavedTaskResumeServiceTest extends TestCase
      */
     private function resumeService(SavedTaskRun $run, SavedTask $task, Approval $approval, SavedTaskResumeReply $reply, ?User $owner = null, ?array &$capturedOptions = null, string $step = 'done', string $result = self::RESULT, ?\Closure $onSave = null, array $otherSteps = [], ?string $stepError = null, ?string $report = null, array $files = []): SavedTaskResumeService
     {
-        $plan = null === $report ? TaskPlan::singleChatPlan() : TaskPlan::fromArray(['version' => 1, 'language' => 'en', 'reply_node' => 'n2', 'tasks' => [
-            ['id' => 'n1', 'capability' => 'research'],
+        $plan = TaskPlan::fromArray(['version' => 1, 'language' => 'en', 'reply_node' => 'n2', 'tasks' => [
+            ['id' => 'n1', 'capability' => null === $report ? 'chat' : 'research'],
             ['id' => 'n2', 'capability' => 'email_me', 'depends_on' => ['n1']],
         ]]);
         $store = $this->createMock(TaskPlanStore::class);
@@ -566,7 +614,7 @@ final class SavedTaskResumeServiceTest extends TestCase
         $users->method('find')->willReturn($owner ?? $this->createMock(User::class));
         $approvals = $this->createMock(ApprovalRepository::class);
         $approvals->method('find')->willReturn($approval);
-        $approvals->expects(clone $ended)->method('save')->willReturnCallback(static fn () => null === $onSave ? null : $onSave());
+        $approvals->expects(self::once())->method('save')->willReturnCallback(static fn () => null === $onSave ? null : $onSave());
 
         $rateLimits = $this->createMock(RateLimitService::class);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true]);
@@ -584,13 +632,10 @@ final class SavedTaskResumeServiceTest extends TestCase
         $rehydrator = $this->createMock(NodeContextRehydrator::class);
         $rehydrator->expects(self::once())
             ->method('fromRun')
-            ->willReturnCallback(function (SavedTaskRun $resumed, array $options) use (&$capturedOptions, $stepError, $report): NodeContext {
+            ->willReturnCallback(function (SavedTaskRun $resumed, array $options) use (&$capturedOptions, $report): NodeContext {
                 $capturedOptions = $options;
 
                 $context = new NodeContext($this->createStub(Message::class), [], 9, [], $options);
-                if (null !== $stepError) {
-                    $context->setResult('n2', NodeResult::failed($stepError));
-                }
                 if (null !== $report) {
                     $context->setResult('n1', NodeResult::ok($report));
                 }
@@ -601,12 +646,18 @@ final class SavedTaskResumeServiceTest extends TestCase
         $executor = $this->createMock(DagExecutor::class);
         $executor->expects(self::once())
             ->method('resume')
-            ->willReturn([
-                'content' => $result,
-                'files' => $files,
-                'node_statuses' => [...$otherSteps, 'n2' => $step],
-                'all_failed' => 'failed' === $step && [] === $otherSteps,
-            ]);
+            ->willReturnCallback(static function (TaskPlan $plan, NodeContext $context) use ($step, $stepError, $otherSteps, $result, $files): array {
+                if (null !== $stepError) {
+                    $context->setResult('n2', NodeResult::failed($stepError));
+                }
+
+                return [
+                    'content' => $result,
+                    'files' => $files,
+                    'node_statuses' => [...$otherSteps, 'n2' => $step],
+                    'all_failed' => 'failed' === $step && [] === $otherSteps,
+                ];
+            });
 
         return new SavedTaskResumeService(
             $runs,
@@ -614,15 +665,14 @@ final class SavedTaskResumeServiceTest extends TestCase
             $users,
             $approvals,
             $planFactory,
-            $rehydrator,
-            $executor,
-            $store,
+            new SavedTaskContinuation($rehydrator, $executor, $store),
             $rateLimits,
-            $registry,
             new NullLogger(),
-            $this->createStub(ApprovalPolicy::class),
-            new StepInputResolver(),
+            new ApprovedStepCheck($registry, $this->createStub(ApprovalPolicy::class), new StepInputResolver(), $reply),
             $reply,
+            $this->pausedRunOn($runs, $approvals, $store),
+            $this->runOutcomeOn($runs, $tasks, $users, $approvals, $store),
+            $this->stepCardsOn($store),
         );
     }
 

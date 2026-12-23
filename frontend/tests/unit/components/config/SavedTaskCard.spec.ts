@@ -157,10 +157,10 @@ describe('SavedTaskCard', () => {
     expect(pill.text()).toContain('2')
   })
 
-  it('says plainly that nothing is sent while a run waits for approval', () => {
+  it('says that the waiting steps run only after the approval', () => {
     const wrapper = mountCard(task({ waitingApprovalCount: 1 }))
     expect(wrapper.get('[data-testid="saved-task-waiting-notice"]').text()).toContain(
-      'Nothing that sends or saves has run yet'
+      'The waiting steps run only after you approve them'
     )
   })
 

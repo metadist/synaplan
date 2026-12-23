@@ -310,7 +310,7 @@ final class TaskPlanStoreTest extends TestCase
         $context = new NodeContext($this->createStub(Message::class), [], 7, []);
         $context->setResult('n1', $report);
         $context->setResult('n2', NodeResult::ok('Page created', [['path' => 'a/b.pdf', 'type' => 'pdf']], ['query' => 'Wiki · create_page']));
-        $context->setResult('n3', NodeResult::failed('The mailbox is full'));
+        $context->setResult('n3', NodeResult::failed('No answer from https://mail.example.org/send?key=abc'));
         $context->setResult('n4', NodeResult::ok('Mail sent'));
         $plan = TaskPlan::fromArray(['version' => 1, 'language' => 'en', 'reply_node' => 'n3', 'tasks' => [
             ['id' => 'n1', 'capability' => 'chat'],
@@ -339,11 +339,12 @@ final class TaskPlanStoreTest extends TestCase
 
         self::assertSame(['n2', 'n3'], array_keys($written));
         self::assertSame(['done', null], [$written['n2']['BSTATUS'], $written['n2']['BERROR']]);
+        // The card of a tool shows its call; the answer is kept for the steps after a next pause.
         self::assertSame(
-            ['text' => 'Page created', 'url' => 'a/b.pdf', 'query' => 'Wiki · create_page', 'type' => 'pdf'],
+            ['url' => 'a/b.pdf', 'query' => 'Wiki · create_page', 'type' => 'pdf', 'output' => ['text' => 'Page created', 'files' => [['path' => 'a/b.pdf', 'type' => 'pdf']]]],
             json_decode((string) $written['n2']['BRESULTREF'], true),
         );
-        self::assertSame(['failed', 'The mailbox is full'], [$written['n3']['BSTATUS'], $written['n3']['BERROR']]);
+        self::assertSame(['failed', 'No answer from mail.example.org'], [$written['n3']['BSTATUS'], $written['n3']['BERROR']]);
         self::assertSame([[
             'BMESSAGEID' => 70,
             'BNODEID' => 'n4',

@@ -610,7 +610,7 @@
         "emailHint": "Chaque exécution vous envoie le résultat par e-mail. Aucune approbation nécessaire — il n'y a que vous.",
         "changeFailed": "Impossible de changer la destination du résultat."
       },
-      "waitingNotice": "Rien qui envoie ou enregistre n'a encore tourné — cette exécution attend votre approbation. Tant que vous ne l'approuvez pas sous Approbations, rien n'est envoyé.",
+      "waitingNotice": "Cette exécution attend votre approbation. Les étapes en attente ne s'exécutent qu'une fois approuvées sous Approbations.",
       "approvalExpired": "Approbation expirée",
       "rejectedBy": "Refusé par {name}",
       "tabs": {

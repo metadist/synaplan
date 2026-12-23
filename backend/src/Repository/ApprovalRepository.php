@@ -89,23 +89,84 @@ class ApprovalRepository extends ServiceEntityRepository
     }
 
     /**
-     * Approvals rejected since $since whose Saved Task run still waits: the
-     * owner answered while the run was working on its other steps, before it
-     * was saved as waiting.
+     * The approvals of a Saved Task run that its owner decided or that ran out,
+     * and whose step has not been taken further yet.
      *
      * @return list<Approval>
      */
-    public function findRejectedWithWaitingRun(int $since, int $limit = 100): array
+    public function findAnsweredOfRun(int $runId): array
+    {
+        return $this->findOfRun($runId, [Approval::STATUS_APPROVED, Approval::STATUS_REJECTED, Approval::STATUS_EXPIRED]);
+    }
+
+    /**
+     * The approvals of a Saved Task run whose step can still run.
+     *
+     * @return list<Approval>
+     */
+    public function findOpenOfRun(int $runId): array
+    {
+        return $this->findOfRun($runId, [Approval::STATUS_PENDING, Approval::STATUS_APPROVED]);
+    }
+
+    /**
+     * Requests nobody answered yet although their Saved Task run has ended,
+     * for example because the server restarted while it worked.
+     *
+     * @return list<Approval>
+     */
+    public function findPendingOfEndedRuns(int $limit = 100): array
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            "SELECT a.BID FROM BAPPROVALS a
+             JOIN BSAVEDTASK_RUNS r ON r.BID = CAST(SUBSTRING_INDEX(SUBSTRING(a.BREQUESTEDBY, 10), ':', 1) AS UNSIGNED)
+             WHERE a.BSTATUS = :pending AND a.BREQUESTEDBY LIKE 'task_run:%' AND r.BSTATUS IN (:completed, :failed)
+             ORDER BY a.BID ASC LIMIT ".$limit,
+        );
+        $statement->bindValue('pending', Approval::STATUS_PENDING);
+        $statement->bindValue('completed', SavedTaskRun::STATUS_COMPLETED);
+        $statement->bindValue('failed', SavedTaskRun::STATUS_FAILED);
+
+        return $this->findBy(['id' => $statement->executeQuery()->fetchFirstColumn()], ['id' => 'ASC']);
+    }
+
+    /**
+     * Compare-and-set: closes a request whose run has ended. One nobody
+     * answered expires, one that was approved failed.
+     */
+    public function closeIfOpen(Approval $approval, string $reason): bool
+    {
+        $status = $approval->getStatus();
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'UPDATE BAPPROVALS SET BSTATUS = :closed, BRESULTREF = :reason, BDECIDEDAT = COALESCE(BDECIDEDAT, :now) WHERE BID = :id AND BSTATUS = :open',
+        );
+        $statement->bindValue('closed', Approval::STATUS_PENDING === $status ? Approval::STATUS_EXPIRED : Approval::STATUS_FAILED);
+        $statement->bindValue('reason', mb_strimwidth($reason, 0, Approval::RESULT_REF_LENGTH, '…'));
+        $statement->bindValue('now', time());
+        $statement->bindValue('id', $approval->getId());
+        $statement->bindValue('open', $status);
+        if (!$approval->isOpen() || 0 === $statement->executeStatement()) {
+            return false;
+        }
+        $this->getEntityManager()->refresh($approval);
+
+        return true;
+    }
+
+    /**
+     * @param list<string> $statuses
+     *
+     * @return list<Approval>
+     */
+    private function findOfRun(int $runId, array $statuses): array
     {
         /** @var list<Approval> $rows */
         $rows = $this->createQueryBuilder('a')
-            ->where('a.status = :rejected')
-            ->andWhere('a.decidedAt >= :since')
-            ->andWhere('EXISTS (SELECT r.id FROM '.SavedTaskRun::class." r WHERE r.status = :waiting AND a.requestedBy LIKE CONCAT('task_run:', r.id, ':%'))")
-            ->setParameter('rejected', Approval::STATUS_REJECTED)
-            ->setParameter('since', $since)
-            ->setParameter('waiting', SavedTaskRun::STATUS_WAITING_APPROVAL)
-            ->setMaxResults($limit)
+            ->where('a.requestedBy LIKE :run')
+            ->andWhere('a.status IN (:statuses)')
+            ->setParameter('run', sprintf('task_run:%d:%%', $runId))
+            ->setParameter('statuses', $statuses)
+            ->orderBy('a.id', 'ASC')
             ->getQuery()
             ->getResult();
 

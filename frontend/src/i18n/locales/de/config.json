@@ -611,7 +611,7 @@
         "emailHint": "Jede Ausführung mailt dir das Ergebnis. Keine Freigabe nötig — es geht nur an dich.",
         "changeFailed": "Das Ziel für das Ergebnis konnte nicht geändert werden."
       },
-      "waitingNotice": "Es wurde noch nichts versendet oder gespeichert — diese Ausführung wartet auf deine Freigabe. Erst wenn du unter Freigaben zustimmst, wird etwas gesendet.",
+      "waitingNotice": "Diese Ausführung wartet auf deine Freigabe. Die wartenden Schritte laufen erst, wenn du unter Freigaben zustimmst.",
       "approvalExpired": "Freigabe abgelaufen",
       "rejectedBy": "Abgelehnt von {name}",
       "tabs": {

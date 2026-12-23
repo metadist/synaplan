@@ -75,12 +75,15 @@ const onApprove = async (id: number, alwaysAllow = false) => {
   try {
     await store.approve(id, alwaysAllow)
     if (focusedApproval.value?.id === id) focusedApproval.value = null
+    // One answer can close or open other requests of the same run.
+    void store.load('pending')
     success(
       row?.tool === 'agent.publish'
         ? t('approvals.sharedWithEveryone')
         : t('approvals.approvedToast')
     )
   } catch (err) {
+    if (err instanceof ApiError && err.status === 404) void store.load('pending')
     showError(
       err instanceof ApiError && err.status === 409
         ? t('approvals.sharingOff')
@@ -96,10 +99,13 @@ const onReject = async (id: number, reason?: string) => {
   try {
     await store.reject(id, reason)
     if (focusedApproval.value?.id === id) focusedApproval.value = null
+    // One answer can close or open other requests of the same run.
+    void store.load('pending')
     success(
       row?.tool === 'agent.publish' ? t('approvals.sentBackToast') : t('approvals.rejectedToast')
     )
   } catch (err) {
+    if (err instanceof ApiError && err.status === 404) void store.load('pending')
     showError(
       err instanceof ApiError && err.status === 403
         ? t('approvals.waitingForAnotherAdmin')
@@ -119,10 +125,10 @@ const onNotifyChange = async () => {
 
 const decidedLine = (row: Approval): string => {
   const when = row.decidedAt ? formatDateTime(new Date(row.decidedAt * 1000)) : ''
-  if (!row.decidedByName && !when) return ''
+  if (!row.decidedByName) return when ? `${statusLabel(row.status)} · ${when}` : ''
   return t('approvals.decidedLine', {
     status: statusLabel(row.status),
-    name: row.decidedByName ?? '',
+    name: row.decidedByName,
     time: when,
   })
 }

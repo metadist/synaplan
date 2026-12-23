@@ -7,24 +7,30 @@ namespace App\Tests\Unit\Service\SavedTask;
 use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
 use App\Entity\User;
+use App\Repository\ApprovalRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
 use App\Service\Multitask\Execution\DagExecutor;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeContextRehydrator;
+use App\Service\Multitask\Execution\NodeStatus;
 use App\Service\Multitask\Plan\TaskPlan;
 use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
 use App\Service\SavedTask\Graph\SavedTaskPlanFactory;
+use App\Service\SavedTask\SavedTaskContinuation;
 use App\Service\SavedTask\SavedTaskResearchContinuation;
 use App\Service\SavedTask\SavedTaskResumeReply;
+use App\Tests\Support\PausedRunDoubles;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 final class SavedTaskResearchContinuationTest extends TestCase
 {
+    use PausedRunDoubles;
+
     private const OWNER = 7;
 
     private SavedTaskRun $run;
@@ -107,6 +113,19 @@ final class SavedTaskResearchContinuationTest extends TestCase
         self::assertStringContainsString('Check the chat', (string) $this->run->getError());
     }
 
+    /** The worker of an earlier try stopped after it started the steps: they may have run, so none starts again. */
+    public function testStepsAreNotStartedAgainAfterAWorkerDied(): void
+    {
+        $this->store->method('unfinishedSteps')->willReturn(['n1' => NodeStatus::Running, 'n2' => NodeStatus::Pending]);
+        $this->dag->expects($this->never())->method('resume');
+        $this->reply->method('refusal')->willReturn('Its result was not saved.');
+        $this->reply->expects($this->once())->method('postFailedStep')->with($this->anything(), $this->run, 'Its result was not saved.');
+
+        $this->continuation()->complete(9, 'n1', self::OWNER, ['research_report' => 'Report']);
+
+        self::assertSame([SavedTaskRun::STATUS_FAILED, 'Its result was not saved.'], [$this->run->getStatus(), $this->run->getError()]);
+    }
+
     private function continuation(): SavedTaskResearchContinuation
     {
         $runs = $this->createStub(SavedTaskRunRepository::class);
@@ -135,17 +154,19 @@ final class SavedTaskResearchContinuationTest extends TestCase
         $limits = $this->createStub(RateLimitService::class);
         $limits->method('checkLimit')->willReturn(['allowed' => true]);
 
+        $approvals = $this->createStub(ApprovalRepository::class);
+
         return new SavedTaskResearchContinuation(
             $runs,
             $tasks,
             $users,
             $plans,
-            $rehydrator,
-            $this->dag,
-            $this->store,
+            new SavedTaskContinuation($rehydrator, $this->dag, $this->store),
             $limits,
             $this->reply,
             new NullLogger(),
+            $this->pausedRunOn($runs, $approvals, $this->store),
+            $this->runOutcomeOn($runs, $tasks, $users, $approvals, $this->store),
         );
     }
 }

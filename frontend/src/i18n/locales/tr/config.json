@@ -146,7 +146,7 @@
         "emailHint": "Her çalışma sonucu sana e-postayla gönderir. Onay gerekmez — yalnızca sana gider.",
         "changeFailed": "Sonucun hedefi değiştirilemedi."
       },
-      "waitingNotice": "Henüz gönderen veya kaydeden hiçbir şey çalışmadı — bu çalışma onayını bekliyor. Onaylar altında onaylamadan hiçbir şey gönderilmez.",
+      "waitingNotice": "Bu çalışma onayını bekliyor. Bekleyen adımlar ancak Onaylar altında onayladığında çalışır.",
       "approvalExpired": "Onayın süresi doldu",
       "rejectedBy": "{name} tarafından reddedildi",
       "tabs": {

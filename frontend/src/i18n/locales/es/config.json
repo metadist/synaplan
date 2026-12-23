@@ -146,7 +146,7 @@
         "emailHint": "Cada ejecución te envía el resultado por correo. No hace falta aprobación: solo va para ti.",
         "changeFailed": "No se pudo cambiar el destino del resultado."
       },
-      "waitingNotice": "Todavía no se ha enviado ni guardado nada: esta ejecución espera tu aprobación. Hasta que la apruebes en Aprobaciones, no se envía nada.",
+      "waitingNotice": "Esta ejecución espera tu aprobación. Los pasos en espera solo se ejecutan cuando los apruebas en Aprobaciones.",
       "approvalExpired": "La aprobación caducó",
       "rejectedBy": "Rechazado por {name}",
       "tabs": {
