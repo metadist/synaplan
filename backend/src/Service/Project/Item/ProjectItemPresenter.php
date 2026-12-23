@@ -45,7 +45,7 @@ final readonly class ProjectItemPresenter
     }
 
     /**
-     * @param array<int, string>                   $parents
+     * @param array<int, string>                      $parents
      * @param array{id: int, title: string|null}|null $chat
      *
      * @return array<string, mixed>
