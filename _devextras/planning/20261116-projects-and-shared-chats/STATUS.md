@@ -5402,6 +5402,12 @@ The flag migration that turns projects and mails as files on is #3778.
     (owner: not needed here). That an unrelated suggestion stays is
     covered by `ProjectPlanTest` only.
   - **Known edges.** The model may ask a second, short card before it
-    plans. The Undo link on a phone is 28 px high. A chat whose first
-    answer starts with a card gets no title from this change; that is
-    a fix of its own on the chat side.
+    plans. The Undo link on a phone is 28 px high.
+  - **Chat titles** (#4084, #4085). A title stays in the language the
+    person writes in. A chat whose first answer starts with a card got
+    no title, because the title was written only when a stream ended
+    with an answer; the run now names the chat when it posts its
+    answer (`ChatRunTitle`), and the open page reads the title without
+    a reload (`services/chat/titleAfterRun.ts`). Walked with a real
+    model, Chromium: a plain chat and a project chat with a card, 3 of
+    3 each; a guest's chat with a card keeps "Guest Chat", 2 of 2.

@@ -1,18 +1,12 @@
 # HANDOFF — Projects and shared chats
 
-**Last updated 2026-12-23. Section 0 is the current state and wins over
-everything below it; inside it, "Update 2026-12-21" wins, then "Update
-2026-12-18", then the older updates in the order of their dates. Start
-with "Update 2026-12-21": it says what is merged, what is next and what
-to watch. PJ31 is done (four parts). PJ32 is four pull requests; parts 1
-to 3 are merged (#3993, #3996, #4008), part 4 (the Overview tab) is
-built. PJ33 is three pull requests (owner, 2026-12-22): part 1, the
-written status with `GET /projects/{uuid}/board` and G37, is built on
-`feat/pj33-status` (merged, #4025); part 2, the refresh when a project
-is opened, is merged (#4045); part 3, the first plan, is built
-(#4072, written at once with Undo: owner, 2026-12-23). Four
-fixes found while walking are merged too (#4049, #4057, #4067, #4070;
-`STATUS.md`, last entry).**
+**Last updated 2026-12-23 (evening). Section 0 is the current state and
+wins over everything below it; inside it, "Update 2026-12-23" wins, then
+"Update 2026-12-21", then "Update 2026-12-18", then the older updates in
+the order of their dates. Start with "Update 2026-12-23": it says what
+is merged, what is next and what to watch. PJ29, PJ31, PJ32 (four parts)
+and PJ33 (three parts) are merged; no pull request of this track is
+open. Next is PJ22, then PJ42, PJ43, PJ34, and PJ55 turns the board on.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -44,7 +38,157 @@ This section is newer than everything below and wins where they differ. It
 is in English because text that leaves the chat is English from now on
 (owner's rule); the older sections stay as they are.
 
-### Update 2026-12-21 — where the track stands, read this first
+### Update 2026-12-23 — where the track stands, read this first
+
+Written for an agent without the chat. It wins over everything else in
+this file where they differ. `STATUS.md` has the detail of every step;
+its last entries are PJ33 parts 1 to 3 and the fixes found while
+walking them.
+
+**Done and merged since the update of 2026-12-21**
+
+| What | Pull request |
+| --- | --- |
+| PJ32 part 4: the Overview tab with its five cards | #4013 |
+| A time said in a project chat is read on the person's clock | #4015 |
+| A repeating date shows at its next occurrence | #4020 |
+| PJ33 part 1: the written status on top of the Overview, `GET /projects/{uuid}/board` | #4025 |
+| The typed line reads a day before today | #4027 |
+| PJ33 part 2: the status is written anew when a project is opened | #4045 |
+| The typed line reads "next Tuesday" on a Tuesday as the coming one | #4049 |
+| The chat gets the coming 14 days with their weekdays | #4057 |
+| What was said goes on the board while the chat asks back on a card | #4067 |
+| `ProjectStatusTest` is bound to its day | #4070 |
+| PJ33 part 3: a chat writes the first plan of a project (`project_plan`) | #4072 |
+| A weekday written next to a date comes from the list of coming days | #4083 |
+| A chat title stays in the language the person writes in | #4084 |
+| A chat whose first answer starts with a question card gets its title | #4085 |
+
+No pull request of this track is open. Everything is still behind
+`PROJECTS_BOARD_ENABLED`; in production the board is off.
+
+**What a project does now** (board on), on top of "What the project
+page is now" in the update of 2026-12-21
+
+- **Overview** has a written status on top (`BPROJECTS.BSTATUSTEXT`,
+  `BSTATUSAT`). It is written after a change to the board (collected
+  for 30 seconds) and when a project is opened and its status is of an
+  earlier day (`POST /projects/{uuid}/board/refresh`, at most once in
+  five minutes per project). There is no morning refresh. The time
+  words ("for four days") are computed by the page, not written by the
+  model. A status stays in the language of whoever changed last.
+- **The first plan.** In a project chat whose board holds nothing
+  confirmed, the run has the tool `project_plan`. It writes the steps
+  at once; one line under the answer names them and one Undo takes all
+  of them back. When something important is missing the chat asks
+  first, on one `ask_user` card of at most four questions.
+- **While a card is open** the board already reads the person's
+  message (`ExtractProjectItemsWhileAskingCommand`), and the replies
+  on the card count as the person's word.
+- **Days and times.** The chat prompt and the project side calls list
+  the coming 14 days with their weekdays; the model does not compute a
+  weekday. The time zone order is project, screen, account, UTC.
+- **Chat titles.** A run that posts its answer after its stream has
+  closed names the chat itself (`ChatRunTitle`, called from
+  `ChatRunDelivery`), and the open page reads that title
+  (`services/chat/titleAfterRun.ts`). A guest's chat keeps "Guest
+  Chat".
+
+**Next, in this order** (one step, one pull request; ask the owner
+before the first one when its brief leaves a question open)
+
+1. **PJ22: the notes list under AI → Memory.** The reduced brief of
+   2026-11-29 holds (`04_sprints.md`, PJ22): add, correct and delete a
+   note, with who said it and where (§0 #139, `05` §4). No memory
+   choice in the composer, no lock. Test: a note added by hand is in
+   the context of the next answer of a new chat (G23); a deleted note
+   is not.
+2. **PJ42: files of a project are read for items** (backend only).
+3. **PJ43: "To confirm"** — add, doesn't work, ignore.
+4. **PJ34: search all chats of a project** (`GET
+   /projects/{uuid}/search`; a hit in a member's private chat is never
+   shown to another member).
+5. **PJ55: the board is on.** It needs the gates of the steps before
+   it; read the open gates below first.
+
+**Open, none of it blocks the next step** (do not ask the owner again
+unless it comes up)
+
+- **G20 (cost) is not met.** A follow-up project turn costs roughly
+  twice a turn outside a project. A turn that asks on a card costs two
+  or three board calls. The owner keeps that for now.
+- **G14 is not measured on the chat model.** The recorded 98.7 % belong
+  to `openai/gpt-oss-120b` on Groq; one walk of `app:eval:project-board
+  --model=<id>` is about 0.50 $.
+- **G34 (visual snapshots) is not built.**
+- **`ProjectItemChanger` reads the real clock** for "waiting since",
+  not the injected one. A test that compares it must set its day
+  (#4070).
+- **Not walked anywhere in PJ33:** Firefox, WebKit and Spanish, French
+  and Turkish with a real model on part 3 (owner: not needed there).
+  That an unrelated suggestion stays next to a plan is covered by
+  `ProjectPlanTest` only.
+- **Small edges:** the model may ask a second, short card before it
+  plans; the Undo link on a phone is 28 px high; a title or a day of
+  an item cannot be edited (not in the plan: ask the owner first); the
+  toast does not pause on hover or focus.
+- **Two drafts of the owner are not part of this track** (#3675,
+  #3349). Leave them alone.
+
+**Owner decisions since 2026-12-21** (in force, on top of the list in
+the update below)
+
+- The Overview reads the list the page already loads; it shows all
+  five cards.
+- A typed line is read by the model, split when it names several
+  things, and saved as typed when it cannot be read.
+- Time zone order: project, screen, account, UTC.
+- PJ33 in three pull requests. The status columns were approved. The
+  status is written on a change and on opening, never by a morning
+  job, and runs on the existing queue `async_ai_high`.
+- The first plan is written at once with Undo (overrules `05` §3). The
+  chat asks back only when something important is missing, with at
+  most four questions; fewer is the model's call.
+- Firefox, WebKit and the other languages need no walk on every part.
+- No fixed caps per run; only the quota limits.
+
+**What to watch** (new since 2026-12-21; the list in the update below
+still holds)
+
+- **A CI run where every job says "cancelled" hides one real
+  failure.** The workflow cancels the other jobs when one fails. Find
+  the job whose step failed and fix that; do not just run it again.
+  PHP formatting failed that way on #4072.
+- **Check that a formatter's fix reached the working tree** before the
+  commit (`git diff`, or a dry run). A fix made inside the container
+  did not land once.
+- **`frontend/src/stores/chats.ts` sits exactly on its size baseline**
+  (1,513 lines). New chat code goes into a file of its own.
+- **A run that asks before it says anything ends its stream with no
+  answer on record.** Whatever happens "when the stream completes"
+  (title, cost, board reading) does not happen for that turn; the
+  place for it is `ChatRunDelivery::deliver()`, and the page learns it
+  when the followed run ends (`refreshOpenChat` in
+  `stores/chatRuns.ts`).
+- **A guest's run belongs to the account every guest shares.** Do not
+  write to that account from a run (`ChatRunScope::isGuest()`,
+  `GuestSessionService::isSystemProcessor()`).
+- **A change to a prompt is walked several times with a real model**,
+  not once. The first wording of the plan tool asked in text in 2 of 6
+  runs; the final one showed the card in 12 of 12. Say the count in
+  the pull request.
+- **A weekday or a date in a prompt is given, never computed by the
+  model.** Three fixes of this stretch were wrong weekdays.
+- **Walk before the pull request, and say what was not walked.** The
+  owner asks for every change to be used by hand on the running stack,
+  including the failure cases, and for an honest list of what was left
+  out.
+- **Merges.** The owner's word covers the pull requests it names. In
+  this stretch the owner had them merged without the Copilot review
+  once CI was green; that is a word per pull request, not a standing
+  rule.
+
+### Update 2026-12-21 — where the track stood
 
 Written for an agent without the chat. It wins over everything else in
 this file where they differ. `STATUS.md` has the detail of every step;
