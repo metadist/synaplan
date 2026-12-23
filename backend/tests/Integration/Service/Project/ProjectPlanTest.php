@@ -13,6 +13,7 @@ use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\Board\ProjectBoardChanges;
 use App\Service\Project\Board\ProjectBoardStage;
+use App\Service\Project\Board\ProjectPlanSuggestions;
 use App\Service\Project\Board\ProjectBoardUndo;
 use App\Service\Project\Board\ProjectBoardWriter;
 use App\Service\Project\Board\ProjectPlanWriter;
@@ -182,36 +183,70 @@ final class ProjectPlanTest extends KernelTestCase
         self::assertCount(2, $written['skipped']);
     }
 
-    public function testASuggestionTheBoardMadeFromTheSameMessageMakesWayForThePlan(): void
+    public function testASuggestionTheBoardMadeFromTheSameMessageMakesWayForTheStepThatSaysItAgain(): void
     {
         [$owner, $project] = $this->kitchen();
-        $waiting = $this->suggest($owner, $project, 'cost', 'Kitchen budget', self::ANSWER);
+        $sameTitle = $this->suggest($owner, $project, 'task', 'Get three offers', self::ANSWER);
+        $sameAmount = $this->suggest($owner, $project, 'cost', 'Kitchen budget', self::ANSWER, '10000.00');
+        $otherWords = $this->suggest($owner, $project, 'decision', 'Fitter booked', self::ANSWER);
+        $this->suggest($owner, $project, 'task', 'Call Anna about the dog', self::ANSWER);
+        $this->suggest($owner, $project, 'cost', 'Deposit', self::ANSWER, '500.00');
         $answered = $this->suggest($owner, $project, 'task', 'Ask the landlord', self::ANSWER);
         $answered->setState(ProjectItem::STATE_OPEN);
         $this->em->persist(new ProjectItemLog((int) $project->getId(), (int) $answered->getId(), ProjectItemLog::ACTION_ACCEPTED, null, (int) $owner->getId()));
-        $this->suggest($owner, $project, 'decision', 'Gas hob', self::ANSWER - 1);
+        $this->suggest($owner, $project, 'decision', 'Gas hob stays', self::ANSWER - 1);
         $this->em->flush();
-        $waitingId = (int) $waiting->getId();
+        $gone = [(int) $sameTitle->getId(), (int) $sameAmount->getId(), (int) $otherWords->getId()];
 
         $written = $this->write($owner, $project, [
-            ['kind' => 'cost', 'title' => 'Kitchen budget', 'amount' => 10000],
             ['kind' => 'task', 'title' => 'Get three offers'],
+            ['kind' => 'task', 'title' => 'Ask the landlord about the gas hob'],
+            ['kind' => 'cost', 'title' => 'Total budget', 'amount' => 10000],
+            ['kind' => 'decision', 'title' => 'Kitchen fitter is already booked'],
         ]);
 
-        self::assertSame([], $written['skipped'], 'the suggestion does not stand in the way of the same step');
+        self::assertSame([], $written['skipped'], 'a suggestion does not stand in the way of the step that says it again');
         $this->em->clear();
         $stored = [];
         foreach ($this->stored($project) as $item) {
             $stored[$item->getTitle()] = $item->getState();
         }
-        self::assertSame(['Ask the landlord' => 'open', 'Gas hob' => 'proposed', 'Get three offers' => 'open', 'Kitchen budget' => 'open'], $stored, 'what the person answered and what an earlier answer suggested stay');
-        self::assertNull($this->items->find($waitingId));
-        self::assertSame([], static::getContainer()->get(ProjectItemLogRepository::class)->forItem($waitingId));
+        ksort($stored);
+        self::assertSame([
+            'Ask the landlord' => 'open',
+            'Ask the landlord about the gas hob' => 'open',
+            'Call Anna about the dog' => 'proposed',
+            'Deposit' => 'proposed',
+            'Gas hob stays' => 'proposed',
+            'Get three offers' => 'open',
+            'Kitchen fitter is already booked' => 'open',
+            'Total budget' => 'open',
+        ], $stored, 'what the plan does not say again, what the person answered and what an earlier answer suggested stay');
+        $logs = static::getContainer()->get(ProjectItemLogRepository::class);
+        foreach ($gone as $id) {
+            self::assertNull($this->items->find($id));
+            self::assertSame([], $logs->forItem($id));
+        }
     }
 
-    private function suggest(User $owner, Project $project, string $kind, string $title, int $messageId): ProjectItem
+    public function testOnAFullBoardAStepTakesThePlaceOfTheSuggestionItSaysAgain(): void
+    {
+        [$owner, $project] = $this->kitchen();
+        $this->suggest($owner, $project, 'cost', 'Kitchen budget', self::ANSWER, '10000.00');
+
+        $written = $this->write($owner, $project, [
+            ['kind' => 'cost', 'title' => 'Total budget', 'amount' => 10000],
+            ['kind' => 'task', 'title' => 'Get three offers'],
+        ], 1);
+
+        self::assertSame(['Total budget'], array_map(static fn (ProjectItem $item): string => $item->getTitle(), $this->stored($project)), 'the place of the suggestion goes to the step that says it again');
+        self::assertSame(['"Get three offers": '.ProjectPlanWriter::FULL], $written['skipped']);
+    }
+
+    private function suggest(User $owner, Project $project, string $kind, string $title, int $messageId, ?string $amount = null): ProjectItem
     {
         $item = new ProjectItem(Uuid::v4()->toRfc4122(), (int) $project->getId(), $kind, ProjectItem::STATE_PROPOSED, $title, ProjectItem::SOURCE_MESSAGE, (int) $owner->getId());
+        $item->setAmount($amount);
         $this->em->persist($item);
         $this->em->flush();
         $row = new ProjectItemLog((int) $project->getId(), (int) $item->getId(), ProjectItemLog::ACTION_CREATED, null, (int) $owner->getId(), ProjectBoardStage::PROPOSED);
@@ -231,7 +266,7 @@ final class ProjectPlanTest extends KernelTestCase
     {
         $rows = $this->createStub(ConfigRepository::class);
         $rows->method('getValue')->willReturnCallback(static fn (int $ownerId, string $group, string $setting): ?string => 'MAX_ITEMS' === $setting ? (string) $maxItems : null);
-        $writer = new ProjectPlanWriter($this->items, new ProjectItemInput(), new ProjectItemChanger($this->items), new ProjectsConfig($rows), $this->em, static::getContainer()->get(ProjectItemLogRepository::class));
+        $writer = new ProjectPlanWriter($this->items, new ProjectItemInput(), new ProjectItemChanger($this->items), new ProjectsConfig($rows), $this->em, new ProjectPlanSuggestions(static::getContainer()->get(ProjectItemLogRepository::class), $this->items, $this->em));
 
         return $writer->write($project, (int) $owner->getId(), self::QUESTION, self::ANSWER, self::RUN, $steps, new \DateTimeZone('Europe/Berlin'));
     }

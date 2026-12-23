@@ -5358,3 +5358,50 @@ The flag migration that turns projects and mails as files on is #3778.
     a card was answered, so such a turn costs two or three board
     calls. `ProjectItemChanger` still reads the real clock for
     "waiting since", not the injected one.
+
+- **PJ33 part 3: the first plan** (#4072, `feat/pj33-first-plan`,
+  built). A chat of a project writes the first plan onto the board
+  with the tool `project_plan`.
+  - **Owner, 2026-12-23.** The plan is written at once and one Undo
+    takes it back; this overrules `05` §3 ("the first plan is one
+    proposal"). The chat asks back only when something important is
+    missing, on one card of at most four questions; fewer is the
+    model's call.
+  - **When the tool is offered.** The board is on for the person, the
+    chat belongs to a project, the board holds nothing confirmed and
+    the turn is not incognito. A project chat is never incognito (the
+    project page has no such switch); the check is a second lock.
+  - **What is written.** Tasks and dates first, then decisions and
+    costs, so a full board keeps what there is to do. A date is only
+    what the person named as fixed, an appointment or a deadline; what
+    the model schedules itself is a task with the day to do it by, and
+    it never invents a time of day. A title already on the board is
+    skipped, and so is a step when the board is full; the answer says
+    what did not fit.
+  - **Next to the board's own reading.** An answer whose run wrote a
+    plan is not read again by the board. A suggestion the board made
+    from the same message while the card was open makes way only for
+    the step that says it again (same kind, and the same amount or
+    most of the same words; `ProjectPlanSuggestions`). Any other
+    suggestion stays and waits for its yes or no.
+  - **Under the answer.** One line "Added to the project: … and N
+    more · Undo"; it follows the board when an item is ticked, removed
+    or added by hand, and after Undo it names what the person touched.
+  - **Walked** with a real model, Chromium, English. A message that
+    names goal, dates and budget: plan at once. A message that names
+    only what lies ahead ("We are moving to Hamburg in spring.", "I am
+    organising my sister's wedding."): a card and then the plan in 12
+    of 12 runs, 11 cards of four questions and one of three; in 3 runs
+    a second card of one or two questions followed. No suggestion was
+    left next to a plan in any of them. Tasks and Calendar operated
+    (tick, remove with its undo, typed line, filters, month groups),
+    the four Overview cards, Undo of the plan after changes by hand, a
+    full board (limit 3), a phone of 390 px light and dark with Undo
+    by tap, the board switched off (no tool, no line).
+  - **Not walked.** Firefox, WebKit and the other four languages
+    (owner: not needed here). That an unrelated suggestion stays is
+    covered by `ProjectPlanTest` only.
+  - **Known edges.** The model may ask a second, short card before it
+    plans. The Undo link on a phone is 28 px high. A chat whose first
+    answer starts with a card gets no title from this change; that is
+    a fix of its own on the chat side.

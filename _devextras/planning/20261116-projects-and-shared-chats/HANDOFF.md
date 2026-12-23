@@ -9,7 +9,8 @@ to 3 are merged (#3993, #3996, #4008), part 4 (the Overview tab) is
 built. PJ33 is three pull requests (owner, 2026-12-22): part 1, the
 written status with `GET /projects/{uuid}/board` and G37, is built on
 `feat/pj33-status` (merged, #4025); part 2, the refresh when a project
-is opened, is merged (#4045); part 3, the first plan, is next. Four
+is opened, is merged (#4045); part 3, the first plan, is built
+(#4072, written at once with Undo: owner, 2026-12-23). Four
 fixes found while walking are merged too (#4049, #4057, #4067, #4070;
 `STATUS.md`, last entry).**
 
@@ -113,8 +114,9 @@ page and the board; the dev and walk stacks have it off until a
    #4045): the status is written anew when a
    project is opened and its status is of an earlier day, through
    `POST /projects/{uuid}/board/refresh` (no morning refresh: owner,
-   2026-12-22). **Next: part 3**, the first plan with `project_plan`
-   and `ask_user`. The unit runs on
+   2026-12-22). Part 3 (built, #4072): the first plan with `project_plan`
+   and `ask_user`, written at once with one Undo (owner, 2026-12-23;
+   overrules `05` §3). The unit runs on
    `async_ai_high`. Then PJ22, PJ42, PJ43, PJ34. **PJ55** turns the
    board on.
 

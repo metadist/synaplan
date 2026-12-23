@@ -7,7 +7,6 @@ namespace App\Service\Project\Board;
 use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
-use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
@@ -26,7 +25,8 @@ use Symfony\Component\Uid\Uuid;
  * step that does not fit its kind is left out and named to the run, the
  * others are written. What stands on the board already, or was turned
  * down, is not written a second time. The board's limit of items holds.
- * What the board only suggested from the same message makes way for it.
+ * A suggestion the board made from the same message makes way for the
+ * step that says it again ({@see ProjectPlanSuggestions}).
  */
 final readonly class ProjectPlanWriter
 {
@@ -45,7 +45,7 @@ final readonly class ProjectPlanWriter
         private ProjectItemChanger $changer,
         private ProjectsConfig $config,
         private EntityManagerInterface $em,
-        private ProjectItemLogRepository $logs,
+        private ProjectPlanSuggestions $suggestions,
     ) {
     }
 
@@ -63,7 +63,7 @@ final readonly class ProjectPlanWriter
         $skipped = [];
 
         $this->em->wrapInTransaction(function () use ($steps, $projectId, $userId, $questionId, $answerId, $runId, $zone, &$titles, &$changes, &$skipped): void {
-            $this->withdrawSuggestions($projectId, $answerId);
+            $waiting = $this->suggestions->waiting($projectId, $answerId);
             $sort = $this->items->countInProject($projectId);
             $room = $this->config->maxItems() - $sort;
             // The plan is its tasks and dates: they come first, in their order, on the board, in the line under the answer and when the board runs full.
@@ -82,21 +82,10 @@ final readonly class ProjectPlanWriter
                     $skipped[] = $name.': '.$e->getMessage();
                     continue;
                 }
-                $titles[$kind] ??= $this->taken($projectId, $kind);
-                $key = self::plain((string) $fields['title']);
-                if (isset($titles[$kind][$key])) {
-                    $skipped[] = $name.': '.($titles[$kind][$key] ? self::ON_BOARD : self::TURNED_DOWN);
-                    continue;
-                }
-                if ($room < 1) {
-                    $skipped[] = $name.': '.self::FULL;
-                    continue;
-                }
-
                 $item = new ProjectItem(Uuid::v4()->toRfc4122(), $projectId, $kind, ProjectItem::STATE_OPEN, (string) $fields['title'], ProjectItem::SOURCE_MESSAGE, $userId);
                 $item->setSourceId($questionId);
                 if (\in_array($kind, [ProjectItem::KIND_TASK, ProjectItem::KIND_DATE], true)) {
-                    $fields['sort'] = ++$sort;
+                    $fields['sort'] = $sort + 1;
                 }
                 try {
                     $this->changer->apply($item, $fields);
@@ -105,6 +94,24 @@ final readonly class ProjectPlanWriter
                     $skipped[] = $name.': '.$e->getMessage();
                     continue;
                 }
+                $titles[$kind] ??= $this->taken($projectId, $kind);
+                $key = self::plain($item->getTitle());
+                $covered = $this->suggestions->covered($waiting, $item);
+                $own = [] !== array_filter($covered, static fn (ProjectItem $suggestion): bool => self::plain($suggestion->getTitle()) === $key);
+                if (isset($titles[$kind][$key]) && !$own) {
+                    $skipped[] = $name.': '.($titles[$kind][$key] ? self::ON_BOARD : self::TURNED_DOWN);
+                    continue;
+                }
+                if ($room + \count($covered) < 1) {
+                    $skipped[] = $name.': '.self::FULL;
+                    continue;
+                }
+                foreach ($covered as $at => $suggestion) {
+                    unset($waiting[$at], $titles[$kind][self::plain($suggestion->getTitle())]);
+                    $this->suggestions->withdraw($suggestion);
+                    ++$room;
+                }
+                $sort = $item->getSort() ?? $sort;
                 $this->em->persist($item);
                 $this->em->flush();
                 $row = new ProjectItemLog($projectId, (int) $item->getId(), ProjectItemLog::ACTION_CREATED, null, $userId, ProjectBoardStage::WRITTEN);
@@ -153,26 +160,6 @@ final readonly class ProjectPlanWriter
         }
 
         return $body;
-    }
-
-    /**
-     * While the run asked the person back, the board read their message
-     * and may have suggested something from it. The plan is written from
-     * the same message and its replies, so a suggestion still waiting for
-     * a yes would ask about the same thing in other words: it goes, as if
-     * never made. One the person answered, or changed, stays.
-     */
-    private function withdrawSuggestions(int $projectId, int $answerId): void
-    {
-        foreach ($this->logs->addedUnder($projectId, $answerId, ProjectBoardStage::PROPOSED) as $row) {
-            $item = $this->items->findInProjectById($projectId, $row->getItemId());
-            if (!$item instanceof ProjectItem || ProjectItem::STATE_PROPOSED !== $item->getState() || $this->logs->latestOfItem($row->getItemId())?->getId() !== $row->getId()) {
-                continue;
-            }
-            $this->em->remove($row);
-            $this->em->remove($item);
-        }
-        $this->em->flush();
     }
 
     private static function after(mixed $step): int

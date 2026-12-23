@@ -58,11 +58,11 @@ final readonly class ChatRunProjectPlan
         return ChatLoopTools::fn(
             self::NAME,
             'Write a plan onto the board of this chat\'s project: the tasks in the order to do them, and the dates that are already fixed. '
-            .'Use it when the person asks you to plan something ("make a plan for ..."), and at the start of a project: there is no <project_board> block above yet and the person says what they want to get done. '
+            .'Use it when the person asks you to plan something ("make a plan for ..."), and at the start of a project: there is no <project_board> block above yet and the person says what they want to get done or what lies ahead of them ("We are renovating the bathroom"), even when they ask for nothing. Then the plan is your answer: do not offer one in words, and put no question into your text. '
             .'Do not use it for a single task or date the person mentions: the board picks those up from the conversation by itself. '
             .'When they said enough to plan, write the plan at once and ask nothing. Otherwise ask first with ask_user, once: as few questions as the plan needs, four at most, and only what you cannot plan without and the person has not said, usually by when and with which budget. '
             .'What the person leaves to you on that card, decide yourself and add it as a decision. '
-            .'Write every title in the language of the person. Give a day only where the person named one or it follows from what they said; never invent a time of day.',
+            .'Write every title in the language the person writes in, also where a place or a name in it comes from another language. A date is only what the person named as fixed, an appointment or a deadline: what you schedule yourself is a task, with the day to do it by. Give a day only where the person named one or it follows from what they said; never invent a time of day.',
             [
                 'steps' => [
                     'type' => 'array',
@@ -70,7 +70,7 @@ final readonly class ChatRunProjectPlan
                     'items' => [
                         'type' => 'object',
                         'properties' => [
-                            'kind' => ['type' => 'string', 'enum' => ProjectPlanWriter::KINDS, 'description' => 'task: something to do. date: an appointment or a deadline on a fixed day. decision: something that is settled, such as a choice the person made on the card or an assumption the plan rests on. cost: the budget or a price the person named.'],
+                            'kind' => ['type' => 'string', 'enum' => ProjectPlanWriter::KINDS, 'description' => 'task: something to do. date: an appointment or a deadline the person named, on its day, once. decision: something that is settled, such as a choice the person made on the card or an assumption the plan rests on. cost: the budget or a price the person named.'],
                             'title' => ['type' => 'string', 'description' => 'A few words that say what it is, e.g. "Get three offers for the worktop".'],
                             'day' => ['type' => 'string', 'description' => 'YYYY-MM-DD: when a task is due or a date takes place. Required for a date; leave it out for a task without a day.'],
                             'time' => ['type' => 'string', 'description' => 'HH:MM in 24 hours, only when the person named a time of day.'],
