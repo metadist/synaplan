@@ -62,7 +62,31 @@ final readonly class ProjectStatusWriter
         if ($this->logs->latestIdOf($projectId, ProjectStatusTrigger::ACTIONS) !== $logId) {
             return;
         }
+        $this->write($project, $user);
+    }
 
+    /**
+     * Someone opened the project and its status is of an earlier day: the
+     * same text would say "is due tomorrow" of a day that has come. Two
+     * people who open it at the same moment pay for one call.
+     */
+    public function whenOpened(int $projectId, int $userId): void
+    {
+        $project = $this->projects->findById($projectId);
+        $user = $this->users->find($userId);
+        if (null === $project || !$user instanceof User || !$this->access->allowsBoardOwner($project->getUserId())) {
+            return;
+        }
+        $at = $project->getStatusAt();
+        if (null !== $at && $at->getTimestamp() > $this->clock->now()->getTimestamp() - ProjectStatusRefresh::FRESH_SECONDS) {
+            return;
+        }
+        $this->write($project, $user);
+    }
+
+    private function write(Project $project, User $user): void
+    {
+        $projectId = (int) $project->getId();
         $open = $this->items->openForStatus($projectId, self::MAX_OPEN);
         $decisions = $this->items->latestDecisions($projectId, self::DECISIONS);
         if ([] === $open) {

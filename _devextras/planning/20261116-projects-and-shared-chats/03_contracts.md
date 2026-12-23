@@ -871,6 +871,7 @@ regenerated in the same PR.
 | `POST /push/devices` · `DELETE /push/devices/{id}` | PJ24 | `{relayDeviceId, platform, appId, keyId}` |
 
 | `GET /projects/{uuid}/board` | PJ33 | `{statusText, statusAt, done, total}`: the written status and the count of tasks the caller sees, in two queries (G37). Built in PJ33 part 1. No `cards`: the Overview computes them from `GET …/items`, which the page loads anyway (owner, 2026-12-22) |
+| `POST /projects/{uuid}/board/refresh` | PJ33 | `{queued}`: asks for the status to be written anew when the page finds it of an earlier day; queues nothing while the status is younger than five minutes, a change of the last minute waits for its own status, nothing is open, or it was asked for in the last five minutes. Built in PJ33 part 2 |
 | `GET` · `POST /projects/{uuid}/items` | PJ30 | filter `kind`, `state`, `from`, `to` · `{kind, title, …}` |
 | `PATCH` · `DELETE /projects/{uuid}/items/{itemUuid}` | PJ30 | |
 | `POST /projects/{uuid}/items/{itemUuid}/accept` · `…/ignore` | PJ43 | a proposal becomes `open` · `dropped` |
@@ -1050,6 +1051,12 @@ owner.
   `[[lang:xx]]`, the language it is written in; the page puts the time
   words into that language. The computed line reads "As
   of today, {time}. {done} of {total} tasks are done."
+- **As built, 2026-12-22 (PJ33 part 2).** The page asks with `POST
+  /projects/{uuid}/board/refresh` when the status it read is of an
+  earlier day on its screen or missing, once per project and day. The
+  server decides (`ProjectStatusRefresh`) and queues the same unit with
+  `opened`, without the 30 seconds of wait. The call is counted to the
+  person who opened the project, and the status is in their language.
 - **No time words from the model.** The model returns dates as
   `[[since:2026-11-22]]` and `[[on:2026-11-30T10:00]]`; the client renders
   "for four days" and "on Monday at 10" at the moment it shows the text, so

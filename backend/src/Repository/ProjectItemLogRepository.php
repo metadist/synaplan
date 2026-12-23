@@ -72,6 +72,16 @@ final class ProjectItemLogRepository extends ServiceEntityRepository
         return null === $id ? null : (int) $id;
     }
 
+    /**
+     * The newest row of a project that is one of these actions.
+     *
+     * @param list<string> $actions
+     */
+    public function latestOf(int $projectId, array $actions): ?ProjectItemLog
+    {
+        return $this->findOneBy(['projectId' => $projectId, 'action' => $actions], ['id' => 'DESC']);
+    }
+
     public function latestOfItem(int $itemId): ?ProjectItemLog
     {
         return $this->findOneBy(['itemId' => $itemId], ['id' => 'DESC']);

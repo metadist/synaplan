@@ -14,7 +14,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * Writes the status of one project's board. The jobs of one project run
  * one after the other, so two of them never write over each other. A
  * failure is logged and the job ends: a retry would pay for the model call
- * again, and the next change writes the status anyway.
+ * again, and the next change or the next day's opening writes the status
+ * anyway.
  */
 #[AsMessageHandler]
 final readonly class RefreshProjectStatusCommandHandler
@@ -36,7 +37,11 @@ final readonly class RefreshProjectStatusCommandHandler
         $lock = $this->locks->createLock(self::LOCK_PREFIX.$command->projectId, self::LOCK_SECONDS);
         try {
             $lock->acquire(true);
-            $this->writer->afterChange($command->projectId, $command->userId, $command->logId);
+            if ($command->opened) {
+                $this->writer->whenOpened($command->projectId, $command->userId);
+            } else {
+                $this->writer->afterChange($command->projectId, $command->userId, $command->logId);
+            }
         } catch (\Throwable $e) {
             $this->logger->error('RefreshProjectStatusCommandHandler: the status was not written', ['project_id' => $command->projectId, 'error' => $e->getMessage()]);
         } finally {
