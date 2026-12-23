@@ -15,6 +15,7 @@ use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
 use App\Service\Tool\ChatApprovalAnswer;
 use App\Service\Tool\ChatApprovalContinuationService;
+use App\Tests\Support\ApprovalsTranslator;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -248,6 +249,34 @@ final class ChatApprovalContinuationServiceTest extends TestCase
             '  '
         );
         self::assertIsCallable($announce);
+    }
+
+    public function testANotAcceptedCallNamesTheActionAndDoesNotSayNothingWasSent(): void
+    {
+        [$service, $messages, , $chats, $users] = $this->service();
+        $messages->method('find')->willReturn($this->trigger(userId: 7, chatId: 5));
+        $this->wiresChatAndOwner($chats, $users);
+
+        $messages->expects(self::once())->method('save')->with(
+            self::callback(static function (Message $message): bool {
+                self::assertStringStartsWith('approval.chat_followup.not_accepted|', $message->getText());
+                self::assertStringContainsString('Call ACME', $message->getText());
+
+                return true;
+            }),
+            false
+        );
+
+        self::assertIsCallable($service->continueChat(
+            $this->approval('chat:11', ownerId: 7),
+            ChatApprovalContinuationService::OUTCOME_NOT_ACCEPTED,
+            null
+        ));
+        foreach (['en' => 'sent', 'de' => 'gesendet', 'es' => 'envió', 'fr' => 'envoyé', 'tr' => 'gönderilmedi'] as $locale => $sent) {
+            $sentence = ApprovalsTranslator::create()->trans('approval.chat_followup.not_accepted', ['%preview%' => 'Call ACME'], 'approvals', $locale);
+            self::assertStringContainsString('Call ACME', $sentence);
+            self::assertStringNotContainsString($sent, $sentence);
+        }
     }
 
     public function testRejectedIgnoresDetail(): void

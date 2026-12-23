@@ -129,9 +129,9 @@ final readonly class ResumeApprovalCommandHandler
         }
 
         try {
-            [$resultRef, $summary, $full] = ToolSource::Custom === $descriptor->source
-                ? $this->executeCustom($approval, $descriptor)
-                : $this->executeMcp($approval, $descriptor);
+            $outcome = $this->invoke($approval, $descriptor);
+            $accepted = true !== ($outcome->details[CustomHttpToolExecutor::DETAIL_NOT_ACCEPTED] ?? false);
+            [$resultRef, $summary, $full] = $accepted ? $this->finish($outcome) : ['', null, null];
         } catch (\Throwable $e) {
             $this->logger->warning('ResumeApproval: execution failed', [
                 'approval_id' => $approval->getId(),
@@ -139,6 +139,12 @@ final readonly class ResumeApprovalCommandHandler
                 'error' => $e->getMessage(),
             ]);
             $this->fail($approval, 'execution_failed', $e->getMessage());
+
+            return;
+        }
+
+        if (!$accepted) {
+            $this->notAccepted($approval, $outcome);
 
             return;
         }
@@ -178,19 +184,18 @@ final readonly class ResumeApprovalCommandHandler
     }
 
     /**
-     * @return array{0: string, 1: string|null, 2: string|null}
+     * The call went out and the other system answered with an error status.
+     * "Nothing was sent" would be wrong here, so the thread gets its own sentence.
      */
-    private function executeCustom(Approval $approval, ToolDescriptor $descriptor): array
+    private function notAccepted(Approval $approval, ToolOutcome $outcome): void
     {
-        return $this->finish($this->invoke($approval, $descriptor));
-    }
-
-    /**
-     * @return array{0: string, 1: string|null, 2: string|null}
-     */
-    private function executeMcp(Approval $approval, ToolDescriptor $descriptor): array
-    {
-        return $this->finish($this->invoke($approval, $descriptor));
+        $announce = $this->continuation->continueChat($approval, ChatApprovalContinuationService::OUTCOME_NOT_ACCEPTED, null);
+        $approval->markFailed('not_accepted');
+        $this->approvals->save($approval);
+        $this->realtime->executed($approval, $outcome->resultText);
+        if (null !== $announce) {
+            $announce();
+        }
     }
 
     private function invoke(Approval $approval, ToolDescriptor $descriptor): ToolOutcome

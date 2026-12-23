@@ -72,8 +72,9 @@ final readonly class HubApprovals
     }
 
     /**
-     * Records how the claimed run ended. A tool that answered with an error
-     * still ran.
+     * Records how the claimed run ended. An MCP tool that answered with an
+     * error still ran; a custom tool whose service did not accept the request
+     * failed.
      */
     public function settle(Approval $approval, ToolOutcome $outcome): void
     {

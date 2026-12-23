@@ -4,6 +4,7 @@ approval:
     executed_with_result: 'Listo: %preview%. Resultado: %result%'
     failed: 'No se pudo ejecutar %preview%: %reason%. No se envió nada.'
     failed_generic: 'No se pudo ejecutar %preview%. No se envió nada.'
+    not_accepted: 'El otro sistema no aceptó la solicitud: %preview%.'
     rejected: 'De acuerdo, no lo ejecuté. No se envió nada.'
     unsupported: '%preview% aún no se puede ejecutar tras la aprobación. No se envió nada.'
   task_run:
@@ -20,6 +21,7 @@ approval:
     approval_mismatch: 'Esta aprobación ya no corresponde al paso.'
     failed_after_approval: 'Un paso falló después de la aprobación'
     no_account: 'Esta cuenta no puede ejecutar tareas guardadas'
+    request_not_accepted: 'El otro sistema no aceptó la solicitud de «%tool%».'
     step_tool_blocked: 'La herramienta "%tool%" está bloqueada en los permisos de esta conexión.'
     notion_create_blocked: 'La creación de páginas de Notion está bloqueada en tus permisos de Notion. No se guardó nada en Notion.'
     notion_client_off: 'Las herramientas conectadas están desactivadas para esta cuenta. No se guardó nada en Notion'

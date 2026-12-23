@@ -20,6 +20,11 @@ use Symfony\Contracts\HttpClient\Exception\TimeoutExceptionInterface;
  */
 final readonly class CustomHttpToolExecutor implements ToolExecutorInterface
 {
+    /** Detail flag: the service answered, and the answer was an error status. */
+    public const DETAIL_NOT_ACCEPTED = 'notAccepted';
+
+    private const NOT_ACCEPTED = 'The other system did not accept the request';
+
     public function __construct(
         private LoggerInterface $logger,
         private ?CustomToolRepository $tools = null,
@@ -64,6 +69,14 @@ final readonly class CustomHttpToolExecutor implements ToolExecutorInterface
             return new ToolExecution($e->getMessage(), true, 'custom', 'write', details: self::failure($e));
         }
 
+        if (self::isErrorStatus($result['status'])) {
+            return new ToolExecution($this->notAcceptedText($row, $result['summary'], $invocation->caller->channel), true, 'custom', 'write', details: [
+                self::DETAIL_NOT_ACCEPTED => true,
+                'fields' => $result['fields'],
+                'status' => $result['status'],
+            ]);
+        }
+
         return new ToolExecution((string) $result['summary'], false, 'custom', 'write', details: [
             'fields' => $result['fields'],
             'summary' => $result['summary'],
@@ -96,13 +109,35 @@ final readonly class CustomHttpToolExecutor implements ToolExecutorInterface
         }
 
         $text = '' !== $result['summary'] ? $result['summary'] : 'The tool finished';
-        $failed = $result['status'] < 200 || $result['status'] >= 300;
 
-        return new ToolExecution($text, $failed, 'custom', 'write', details: [
+        return new ToolExecution($text, self::isErrorStatus($result['status']), 'custom', 'write', details: [
             'fields' => $result['fields'],
             'summary' => $result['summary'],
             'status' => $result['status'],
         ]);
+    }
+
+    /**
+     * The mapped summary is written for a success ("Ticket created"), so a
+     * person never reads it for an error answer. A model or a client does get
+     * it when it quotes the answer: it says what to correct in the next call.
+     */
+    private function notAcceptedText(CustomTool $tool, string $summary, string $channel): string
+    {
+        $mapping = $tool->getSpec()['response'] ?? null;
+        $template = is_array($mapping) && is_string($mapping['summary'] ?? null) ? $mapping['summary'] : '';
+        if (in_array($channel, [ToolChannel::SAVED_TASK, ToolChannel::RESUME], true)
+            || !str_contains($template, '{{')
+            || '' === trim($summary)) {
+            return self::NOT_ACCEPTED;
+        }
+
+        return self::NOT_ACCEPTED.'. Its answer: '.$summary;
+    }
+
+    private static function isErrorStatus(int $status): bool
+    {
+        return $status < 200 || $status >= 300;
     }
 
     /**

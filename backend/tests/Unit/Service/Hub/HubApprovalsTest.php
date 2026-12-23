@@ -55,7 +55,7 @@ final class HubApprovalsTest extends TestCase
     {
         $repository = $this->createMock(ApprovalRepository::class);
         $repository->expects(self::once())->method('claimApproved')->with(41, 5)->willReturn(true);
-        $repository->expects(self::exactly(2))->method('save');
+        $repository->expects(self::exactly(3))->method('save');
         $approvals = new HubApprovals($repository, self::SECRET);
         $pending = $this->approval();
 
@@ -69,6 +69,10 @@ final class HubApprovalsTest extends TestCase
         $answered = $this->approval();
         $approvals->settle($answered, new ToolOutcome(ToolOutcomeKind::Failed, 'no such page', details: ['toolError' => true]));
         self::assertSame([Approval::STATUS_EXECUTED, 'hub'], [$answered->getStatus(), $answered->getResultRef()], 'the tool answered: it ran');
+
+        $notAccepted = $this->approval();
+        $approvals->settle($notAccepted, new ToolOutcome(ToolOutcomeKind::Failed, 'not accepted', details: ['notAccepted' => true, 'status' => 422]));
+        self::assertSame(Approval::STATUS_FAILED, $notAccepted->getStatus(), 'the service of a custom tool did not accept the request');
     }
 
     public function testAPersonSeesOnlyTheirOwnHubApprovals(): void

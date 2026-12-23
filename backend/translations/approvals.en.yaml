@@ -4,6 +4,7 @@ approval:
     executed_with_result: 'Done: %preview%. Result: %result%'
     failed: 'I couldn''t run %preview%: %reason%. Nothing was sent.'
     failed_generic: 'I couldn''t run %preview%. Nothing was sent.'
+    not_accepted: 'The other system did not accept the request: %preview%.'
     rejected: 'OK — I didn''t run it. Nothing was sent.'
     unsupported: 'I couldn''t run %preview% after your approval yet. Nothing was sent.'
   task_run:
@@ -20,6 +21,7 @@ approval:
     approval_mismatch: 'This approval no longer matches the step.'
     failed_after_approval: 'A step failed after approval'
     no_account: 'This account cannot run Saved Tasks'
+    request_not_accepted: 'The other system did not accept the request from "%tool%".'
     step_tool_blocked: 'the tool ''%tool%'' is blocked in the permissions of this connection.'
     notion_create_blocked: 'Creating Notion pages is blocked in your Notion permissions. Nothing was saved to Notion.'
     notion_client_off: 'Connected tools are turned off for this account. Nothing was saved to Notion'

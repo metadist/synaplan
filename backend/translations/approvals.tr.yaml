@@ -4,6 +4,7 @@ approval:
     executed_with_result: 'Tamam: %preview%. Sonuç: %result%'
     failed: '%preview% çalıştırılamadı: %reason%. Hiçbir şey gönderilmedi.'
     failed_generic: '%preview% çalıştırılamadı. Hiçbir şey gönderilmedi.'
+    not_accepted: 'Diğer sistem isteği kabul etmedi: %preview%.'
     rejected: 'Tamam, çalıştırmadım. Hiçbir şey gönderilmedi.'
     unsupported: '%preview% onayınızdan sonra henüz çalıştırılamıyor. Hiçbir şey gönderilmedi.'
   task_run:
@@ -20,6 +21,7 @@ approval:
     approval_mismatch: 'Bu onay artık adımla eşleşmiyor.'
     failed_after_approval: 'Onaydan sonra bir adım başarısız oldu'
     no_account: 'Bu hesap kayıtlı görevleri çalıştıramaz'
+    request_not_accepted: 'Diğer sistem "%tool%" aracının isteğini kabul etmedi.'
     step_tool_blocked: '"%tool%" aracı bu bağlantının izinlerinde engellendi.'
     notion_create_blocked: 'Notion sayfası oluşturma, Notion izinlerinde engellendi. Notion''a hiçbir şey kaydedilmedi.'
     notion_client_off: 'Bağlı araçlar bu hesap için kapalı. Notion''a hiçbir şey kaydedilmedi'
