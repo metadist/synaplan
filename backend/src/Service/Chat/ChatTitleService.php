@@ -218,7 +218,7 @@ final readonly class ChatTitleService
 
         return <<<PROMPT
             Read this conversation and write a short title (3-5 words) describing what it is about.
-            Write the title in the language the conversation is in.
+            Write the title in the language the user writes in. A place, a name or a single word from another language does not change that language.
             Only output the title, nothing else. No quotes, no punctuation at the end.
 
             Conversation:
