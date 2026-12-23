@@ -10,6 +10,7 @@ use App\Entity\Prompt;
 use App\Entity\SavedTask;
 use App\Entity\User;
 use App\Repository\ChatRepository;
+use App\Repository\FileRepository;
 use App\Repository\PromptRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
@@ -20,6 +21,7 @@ use App\Service\Message\MessageProcessor;
 use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
 use App\Service\SavedTask\SavedTaskConfig;
+use App\Service\SavedTask\SavedTaskReplyFiles;
 use App\Service\SavedTask\SavedTaskResultMail;
 use App\Service\SavedTask\SavedTaskRunner;
 use Doctrine\ORM\EntityManagerInterface;
@@ -90,7 +92,7 @@ final class SavedTaskRunnerTest extends TestCase
             $processor,
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
-            $this->createStub(GeneratedFileRegistrar::class),
+            $this->createStub(SavedTaskReplyFiles::class),
             new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
             $this->createStub(LoggerInterface::class),
         );
@@ -154,6 +156,12 @@ final class SavedTaskRunnerTest extends TestCase
                         'provider' => 'google',
                         'model' => 'imagen',
                         'file' => ['path' => '/api/v1/files/uploads/01/cat.png', 'type' => 'image'],
+                        // A file a code run stored itself and a linked one get no second row.
+                        'files' => [
+                            ['path' => '/api/v1/files/uploads/01/cat.png', 'type' => 'image'],
+                            ['path' => '/api/v1/files/44/download', 'type' => 'text/csv'],
+                            ['path' => 'https://example.org/dog.png', 'type' => 'image'],
+                        ],
                         'multitask' => true,
                         'task_plan_render' => [
                             'reply_node' => 'n2',
@@ -216,7 +224,7 @@ final class SavedTaskRunnerTest extends TestCase
             $processor,
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
-            $registrar,
+            new SavedTaskReplyFiles($registrar, $this->createStub(FileRepository::class)),
             new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
             $this->createStub(LoggerInterface::class),
         );
@@ -350,7 +358,7 @@ final class SavedTaskRunnerTest extends TestCase
             $processor,
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
-            $this->createStub(GeneratedFileRegistrar::class),
+            $this->createStub(SavedTaskReplyFiles::class),
             new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
             $this->createStub(LoggerInterface::class),
         );
@@ -426,7 +434,7 @@ final class SavedTaskRunnerTest extends TestCase
             $processor,
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
-            $this->createStub(GeneratedFileRegistrar::class),
+            $this->createStub(SavedTaskReplyFiles::class),
             new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
             $this->createStub(LoggerInterface::class),
         );
@@ -493,7 +501,7 @@ final class SavedTaskRunnerTest extends TestCase
             $processor,
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
-            $this->createStub(GeneratedFileRegistrar::class),
+            $this->createStub(SavedTaskReplyFiles::class),
             new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
             $this->createStub(LoggerInterface::class),
         );

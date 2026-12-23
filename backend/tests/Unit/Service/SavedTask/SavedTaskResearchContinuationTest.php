@@ -49,13 +49,14 @@ final class SavedTaskResearchContinuationTest extends TestCase
 
     public function testTheReportContinuesTheTaskAndTheResultIsPostedToTheChat(): void
     {
+        $files = [['path' => '/api/v1/files/uploads/09/ferries.pdf', 'type' => 'pdf']];
         $this->dag->expects(self::once())->method('resume')
             ->with(self::isInstanceOf(TaskPlan::class), self::isInstanceOf(NodeContext::class), 'n1', ['research_report' => 'Ferries run hourly.'])
-            ->willReturn(['content' => 'Mail sent.', 'node_statuses' => ['n1' => 'done', 'n2' => 'done'], 'all_failed' => false]);
+            ->willReturn(['content' => 'Mail sent.', 'files' => $files, 'node_statuses' => ['n1' => 'done', 'n2' => 'done'], 'all_failed' => false]);
         $this->reply->expects(self::once())->method('post')->with(
             self::isInstanceOf(SavedTask::class),
             $this->run,
-            self::callback(static fn (array $assembled): bool => 'Mail sent.' === $assembled['content']),
+            self::callback(static fn (array $assembled): bool => ['Mail sent.', $files] === [$assembled['content'], $assembled['files']]),
             ['Ferries run hourly.'],
         );
         $this->store->expects(self::once())->method('storeResumed')->with(40, self::isInstanceOf(TaskPlan::class), self::isInstanceOf(NodeContext::class), []);

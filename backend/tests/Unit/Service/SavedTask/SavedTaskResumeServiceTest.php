@@ -12,11 +12,13 @@ use App\Entity\SavedTaskRun;
 use App\Entity\User;
 use App\Repository\ApprovalRepository;
 use App\Repository\ChatRepository;
+use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
 use App\Service\Email\InternalEmailService;
+use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Multitask\Execution\DagExecutor;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeContextRehydrator;
@@ -28,6 +30,7 @@ use App\Service\SavedTask\Graph\SavedTaskPlanFactory;
 use App\Service\SavedTask\Graph\StepInputResolver;
 use App\Service\SavedTask\SavedTaskDelivery;
 use App\Service\SavedTask\SavedTaskNotWaitingException;
+use App\Service\SavedTask\SavedTaskReplyFiles;
 use App\Service\SavedTask\SavedTaskResultMail;
 use App\Service\SavedTask\SavedTaskResumeReply;
 use App\Service\SavedTask\SavedTaskResumeService;
@@ -165,6 +168,7 @@ final class SavedTaskResumeServiceTest extends TestCase
             new SavedTaskResultMail($mail, new NullLogger()),
             $this->openToolGate(),
             $this->createStub(MessageRepository::class),
+            $this->createStub(SavedTaskReplyFiles::class),
         );
 
         $this->resumeService($run, $task, $approval, $reply, $owner)->resume(8, 'n2', 1);
@@ -302,6 +306,18 @@ final class SavedTaskResumeServiceTest extends TestCase
         self::assertLessThan(600, mb_strlen((string) $run->getError()));
     }
 
+    public function testTheChatGetsTheFileTheStepsAfterAnApprovalMade(): void
+    {
+        [$run, $task, $approval] = self::waitingRun();
+        $task->setChatId(31);
+        $posted = [];
+        $picture = ['path' => '/api/v1/files/uploads/09/cat.png', 'type' => 'image', 'local_path' => '09/cat.png'];
+
+        $this->resumeService($run, $task, $approval, $this->chatReply((new Chat())->setUserId(9), $posted), $this->verifiedOwner(), files: [$picture])->resume(8, 'n2', 1);
+
+        self::assertSame([[self::RESULT, $picture['path']]], array_map(static fn (Message $message): array => [$message->getText(), $message->getFilePath()], $posted));
+    }
+
     public function testAChatThatCannotBeWrittenLeavesTheRunCompleted(): void
     {
         [$run, $task, $approval] = self::waitingRun();
@@ -399,7 +415,7 @@ final class SavedTaskResumeServiceTest extends TestCase
             $mail->method('sendTaskResultEmail')->willThrowException($mailError);
         }
 
-        return new SavedTaskResumeReply($chats, $em, new NullLogger(), new SavedTaskResultMail($mail, new NullLogger()), $this->openToolGate(), $messages ?? $this->createStub(MessageRepository::class));
+        return new SavedTaskResumeReply($chats, $em, new NullLogger(), new SavedTaskResultMail($mail, new NullLogger()), $this->openToolGate(), $messages ?? $this->createStub(MessageRepository::class), new SavedTaskReplyFiles($this->createStub(GeneratedFileRegistrar::class), $this->createStub(FileRepository::class)));
     }
 
     /** Message 70 asked for the report, and the reply at the pause shows this text. */
@@ -504,6 +520,7 @@ final class SavedTaskResumeServiceTest extends TestCase
                 $this->createStub(SavedTaskResultMail::class),
                 $this->openToolGate(),
                 $this->createStub(MessageRepository::class),
+                $this->createStub(SavedTaskReplyFiles::class),
             ),
         );
     }
@@ -524,12 +541,13 @@ final class SavedTaskResumeServiceTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed>|null $capturedOptions receives the options the resumed steps run with
-     * @param string                    $step            how step n2 ends: done, failed or waiting_approval
-     * @param array<string, string>     $otherSteps      how the other steps stand
-     * @param string|null               $report          what a research step before the pause delivered
+     * @param array<string, mixed>|null  $capturedOptions receives the options the resumed steps run with
+     * @param string                     $step            how step n2 ends: done, failed or waiting_approval
+     * @param array<string, string>      $otherSteps      how the other steps stand
+     * @param string|null                $report          what a research step before the pause delivered
+     * @param list<array<string, mixed>> $files           what the steps after the pause made
      */
-    private function resumeService(SavedTaskRun $run, SavedTask $task, Approval $approval, SavedTaskResumeReply $reply, ?User $owner = null, ?array &$capturedOptions = null, string $step = 'done', string $result = self::RESULT, ?\Closure $onSave = null, array $otherSteps = [], ?string $stepError = null, ?string $report = null): SavedTaskResumeService
+    private function resumeService(SavedTaskRun $run, SavedTask $task, Approval $approval, SavedTaskResumeReply $reply, ?User $owner = null, ?array &$capturedOptions = null, string $step = 'done', string $result = self::RESULT, ?\Closure $onSave = null, array $otherSteps = [], ?string $stepError = null, ?string $report = null, array $files = []): SavedTaskResumeService
     {
         $plan = null === $report ? TaskPlan::singleChatPlan() : TaskPlan::fromArray(['version' => 1, 'language' => 'en', 'reply_node' => 'n2', 'tasks' => [
             ['id' => 'n1', 'capability' => 'research'],
@@ -585,6 +603,7 @@ final class SavedTaskResumeServiceTest extends TestCase
             ->method('resume')
             ->willReturn([
                 'content' => $result,
+                'files' => $files,
                 'node_statuses' => [...$otherSteps, 'n2' => $step],
                 'all_failed' => 'failed' === $step && [] === $otherSteps,
             ]);
