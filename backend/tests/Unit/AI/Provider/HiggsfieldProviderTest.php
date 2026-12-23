@@ -250,6 +250,43 @@ class HiggsfieldProviderTest extends TestCase
         self::assertSame('https://platform.higgsfield.ai/requests/v/cancel', $captured[1]['url']);
     }
 
+    public function testAsyncPollAdvancesThePercentWithTheAgeOfTheRender(): void
+    {
+        $provider = $this->makeProvider([
+            ['status' => 202, 'data' => ['status' => 'queued', 'request_id' => 'v', 'status_url' => 'https://platform.higgsfield.ai/requests/v/status']],
+            ['status' => 200, 'data' => ['status' => 'in_progress', 'request_id' => 'v']],
+        ]);
+
+        $operation = $provider->startVideoOperation('a wave', ['model' => 'higgsfield-ai/dop/standard']);
+        self::assertSame(1, $provider->pollVideoOperationOnce($operation['operationName'])['percent']);
+
+        // The same render, submitted 45 of the estimated 90 seconds ago.
+        $handle = json_decode($operation['operationName'], true, 512, JSON_THROW_ON_ERROR);
+        $startedAt = $handle['started_at'] ?? null;
+        $handle['started_at'] = time() - 45;
+        $percent = $provider->pollVideoOperationOnce(json_encode($handle, JSON_THROW_ON_ERROR))['percent'];
+
+        self::assertGreaterThanOrEqual(50, $percent);
+        self::assertLessThan(60, $percent);
+        self::assertEqualsWithDelta(time(), $startedAt, 5, 'The handle carries the time of the submit.');
+    }
+
+    public function testAsyncPollReadsAHandleWithoutAStartTime(): void
+    {
+        $provider = $this->makeProvider([
+            ['status' => 200, 'data' => ['status' => 'in_progress', 'request_id' => 'v']],
+        ]);
+
+        // A job submitted before the update is still in the queue.
+        $result = $provider->pollVideoOperationOnce(json_encode([
+            'request_id' => 'v',
+            'status_url' => 'https://platform.higgsfield.ai/requests/v/status',
+        ], JSON_THROW_ON_ERROR));
+
+        self::assertFalse($result['done']);
+        self::assertSame(1, $result['percent']);
+    }
+
     public function testFailedStatusThrows(): void
     {
         $provider = $this->makeProvider([

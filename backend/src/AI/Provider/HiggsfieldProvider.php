@@ -323,7 +323,7 @@ final class HiggsfieldProvider implements ImageGenerationProviderInterface, Vide
      *
      * The handle is a JSON blob carrying everything a later stateless
      * {@see pollVideoOperationOnce()} / {@see cancelVideoOperation()} needs
-     * (queue URLs, request id, the request body for final-payload parsing).
+     * (queue URLs, request id, submit time, the request body for final-payload parsing).
      * Credentials are NOT baked into the handle — they are re-injected by the
      * worker on each call so a rotated/per-user key is always honoured.
      *
@@ -352,6 +352,7 @@ final class HiggsfieldProvider implements ImageGenerationProviderInterface, Vide
             'cancel_url' => $submission['cancel_url'],
             'model' => $model,
             'body' => $body,
+            'started_at' => time(),
         ]);
 
         return [
@@ -442,7 +443,7 @@ final class HiggsfieldProvider implements ImageGenerationProviderInterface, Vide
             'videoUri' => null,
             'error' => null,
             'status' => $status,
-            'percent' => $this->estimatePercent($status, 0),
+            'percent' => $this->estimatePercent($status, time() - $handle['started_at']),
         ];
     }
 
@@ -483,7 +484,7 @@ final class HiggsfieldProvider implements ImageGenerationProviderInterface, Vide
     /**
      * Decode the opaque handle produced by {@see startVideoOperation()}.
      *
-     * @return array{request_id: string, status_url: string, cancel_url: ?string, model: string, body: array<string, mixed>}
+     * @return array{request_id: string, status_url: string, cancel_url: ?string, model: string, body: array<string, mixed>, started_at: int}
      */
     private function decodeOperation(string $operationName): array
     {
@@ -498,6 +499,7 @@ final class HiggsfieldProvider implements ImageGenerationProviderInterface, Vide
             'cancel_url' => isset($decoded['cancel_url']) && is_string($decoded['cancel_url']) ? $decoded['cancel_url'] : null,
             'model' => isset($decoded['model']) && is_string($decoded['model']) ? $decoded['model'] : '',
             'body' => isset($decoded['body']) && is_array($decoded['body']) ? $decoded['body'] : [],
+            'started_at' => isset($decoded['started_at']) && is_numeric($decoded['started_at']) ? (int) $decoded['started_at'] : time(),
         ];
     }
 
