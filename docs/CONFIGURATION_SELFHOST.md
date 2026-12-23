@@ -35,7 +35,7 @@ To see what a container would receive, without starting anything:
 docker compose --env-file deploy/.env -f deploy/compose.yaml config | grep REGISTRATION_ENABLED
 ```
 
-Compose reads the file with its own rules. A value keeps its exact spelling when it has no `$`, no quotes around it, no ` #` and no space at either end. The lifecycle scripts refuse a secret that breaks one of these rules.
+Compose reads the file with its own rules. A value keeps its exact spelling when it has no `$`, no quotes around it, no ` #` and no space at either end. For the first administrator, the generated secrets, `MAILER_DSN` and the provider keys, the lifecycle scripts refuse a value that breaks one of these rules. Any other value is yours to check, the client secret of single sign-on included.
 
 ## Variables the stack reads
 
@@ -136,7 +136,7 @@ Provider keys are easier to manage in the app, under Admin → AI infrastructure
 | `FEATURE_FREEAPI_ENABLED` | App: off | `true`: while no provider is set up, the welcome page offers the Synaplan Demo, a shared key for 14 days and 40 messages a day |
 | `FREEAPI_BASE_URL` | `https://web.synaplan.com` | Where that demo key comes from |
 
-Which model answers is chosen in the app, under Admin → AI infrastructure. Older copies of the template held `AI_DEFAULT_PROVIDER`. Synaplan never read it, and the stack no longer passes it on: remove the line.
+Which model answers is chosen in the app, under Admin → AI infrastructure. Older copies of the template held `AI_DEFAULT_PROVIDER`. Synaplan does not read it, and the stack no longer passes it on: remove the line.
 
 ### Optional services
 
