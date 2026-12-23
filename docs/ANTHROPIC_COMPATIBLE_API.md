@@ -93,6 +93,13 @@ outcome.
 
 Env fallback for local smoke tests: `MESSAGES_GATEWAY_UPSTREAM_URL` (DB value wins in production).
 
+A deployment can set every one of these from the environment instead:
+`FEATURE_MESSAGES_GATEWAY_<SETTING>` for a switch,
+`CONFIG_MESSAGES_GATEWAY_<SETTING>` for every other setting. The variable
+wins over the stored value, and the page shows the setting as locked. The
+table of variables is in
+[CONFIGURATION.md](./CONFIGURATION.md#messages-gateway-messages_gateway).
+
 Per-request overrides:
 
 - `X-Synaplan-Context: off` — skip context injection for one request. `on` is accepted but changes nothing: a client can narrow what the operator switched on, never widen it.

@@ -5,15 +5,23 @@
  * `note` is for the state that makes a setting inert right now (no search
  * provider, no MCP server, a parent switch turned off) — the operator sees why
  * before they change something that cannot take effect.
+ *
+ * `setting` is the setting's name in the status answer. When the deployment's
+ * environment pins it, the control is locked and the row names the variable.
  */
 import { Icon } from '@iconify/vue'
+import GatewayPinnedNote from './GatewayPinnedNote.vue'
+import { useGatewayPin } from './gatewayPins'
 
-defineProps<{
+const props = defineProps<{
   label: string
   description: string
   note?: string
   disabled?: boolean
+  setting?: string
 }>()
+
+const pinnedBy = useGatewayPin(() => props.setting)
 </script>
 
 <template>
@@ -31,9 +39,13 @@ defineProps<{
         <Icon icon="heroicons:information-circle" class="w-4 h-4 flex-shrink-0" />
         <span>{{ note }}</span>
       </p>
+      <GatewayPinnedNote v-if="setting && pinnedBy" :setting="setting" :variable="pinnedBy" />
     </div>
     <div class="flex-shrink-0 sm:min-w-[13rem] sm:text-right">
-      <slot />
+      <!-- A disabled fieldset locks whichever control the row holds. -->
+      <fieldset :disabled="Boolean(pinnedBy)" :class="['min-w-0', pinnedBy && 'opacity-60']">
+        <slot />
+      </fieldset>
     </div>
   </div>
 </template>

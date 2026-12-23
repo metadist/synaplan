@@ -6,12 +6,14 @@ namespace App\Tests\Unit\Service\Multitask\Execution\Recovery;
 
 use App\AI\Service\AiFacade;
 use App\Entity\Prompt;
+use App\Entity\User;
 use App\Repository\PromptRepository;
 use App\Repository\UserRepository;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\ModelConfigService;
 use App\Service\Multitask\Execution\Recovery\RecoveryModelCall;
 use App\Service\RateLimitService;
+use App\Service\Usage\RecordedUsage;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -29,7 +31,7 @@ final class RecoveryModelCallTest extends TestCase
         $ai->expects(self::once())->method('chat')->willReturnCallback(static function (array $messages, ?int $userId, array $options): array {
             self::assertStringContainsString('You correct the arguments', $messages[0]['content']);
             self::assertSame('{"x":1}', $messages[1]['content']);
-            self::assertSame(['provider' => 'groq', 'model' => 'openai/gpt-oss-120b', 'temperature' => 0, 'max_tokens' => 300, 'disable_thinking' => true], $options);
+            self::assertSame(['provider' => 'groq', 'model' => 'openai/gpt-oss-120b', 'temperature' => 0, 'max_tokens' => 300, 'disable_thinking' => true, 'caller_meters' => true], $options);
 
             return ['content' => "```json\n{\"arguments\":{\"query\":\"x\"}}\n```"];
         });
@@ -37,6 +39,32 @@ final class RecoveryModelCallTest extends TestCase
         $answer = $this->call($ai, $models)->json('tools:mcp_argument_repair', ['TOOLS', 'PLAN', 'SORT'], '{"x":1}', 7, 300);
 
         self::assertSame(['arguments' => ['query' => 'x']], $answer);
+    }
+
+    /**
+     * The row this class writes is the only one of the call. A provider that
+     * reports no tokens is billed by estimate, so the row needs both texts.
+     */
+    public function testThePlanningRowCarriesThePromptAndTheAnswerForTheEstimate(): void
+    {
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('chat')->willReturn(['content' => '{"give_up": true}', 'provider' => 'anthropic', 'model' => 'claude-sonnet-5']);
+        $user = new User();
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn($user);
+        $limits = $this->createMock(RateLimitService::class);
+        $limits->expects(self::once())->method('recordUsage')->with(
+            $user,
+            'PLANNING',
+            self::callback(static fn (array $row): bool => 249 === $row['model_id']
+                && str_contains($row['input_text'], 'You correct the arguments')
+                && str_ends_with($row['input_text'], '{"tool":"search"}')
+                && '{"give_up": true}' === $row['response_text']),
+        )->willReturn(new RecordedUsage('0.000000', '0.000000', 0, 0, 0));
+
+        $call = new RecoveryModelCall($ai, $this->createStub(PromptRepository::class), $this->models(), $users, $limits, new NullLogger());
+
+        self::assertSame(['give_up' => true], $call->json('tools:mcp_argument_repair', ['TOOLS'], '{"tool":"search"}', 7, 100));
     }
 
     public function testAnUnusableBindingIsPassedOverAndTheEmergencyPickComesLast(): void

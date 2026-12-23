@@ -19,6 +19,7 @@ use App\Service\Tool\ApprovalNotFoundException;
 use App\Service\Tool\ApprovalService;
 use App\Service\Tool\Policy\SkillSettings;
 use App\Service\Tool\ToolsConfig;
+use App\Service\Tool\UnapprovedTaskRun;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -47,6 +48,7 @@ final class ApprovalController extends AbstractController
         private McpApprovalConnection $connections,
         private ChatRunRejectNote $rejectNote,
         private SkillSettings $skillSettings,
+        private UnapprovedTaskRun $unapprovedRun,
     ) {
     }
 
@@ -201,6 +203,7 @@ final class ApprovalController extends AbstractController
         } catch (ApprovalNotFoundException) {
             return $this->json(['success' => false, 'error' => 'Not found'], Response::HTTP_NOT_FOUND);
         }
+        $this->unapprovedRun->rejected($approval);
         if (null !== ChatRunApprovals::runOf($approval->getRequestedBy())) {
             $this->bus->dispatch(new ResumeChatRunCommand((int) $approval->getId()));
         }

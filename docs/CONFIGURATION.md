@@ -1160,15 +1160,88 @@ per IP per hour. See [Linked platforms](ADMIN.md#linked-platforms).
 
 ## Messages gateway (`MESSAGES_GATEWAY`)
 
-Coding-client settings. The full table and what each mode does is in
+Coding-client settings. What each mode does is in
 [ANTHROPIC_COMPATIBLE_API.md](./ANTHROPIC_COMPATIBLE_API.md#feature-flags-bconfig-group-messages_gateway).
 Admins edit them under **Manage → Developer & devices → Coding clients**.
 
-| Setting | Default | Meaning |
-| ------- | ------- | ------- |
-| `WEB_SEARCH_MAX_ROUNDS` | `4` | Web searches in one message before the AI must answer from the results and cite its sources. Range 1–6. A missing row uses the same default. Rows that still held the old seed of `2` were raised to `4` by `Version20261028130000`; a value an administrator chose (anything else) stays. The system prompt tells the model to scale its searches to the question, so the ceiling is rarely reached on a one-fact question. |
-| `WEB_FETCH_MAX_PER_TURN` | `3` | Pages Synaplan may open in one message on a non-Anthropic route. Range 0–10. `0` opens none. Anthropic routes keep Anthropic’s own limit. A missing row uses 3. |
-| `KNOWLEDGE_TOOLS` | `desktop` | Who can search a pinned knowledge folder from a coding client. `desktop` (paired desktop keys), `all`, or `off`. A missing row uses `desktop`. The folder still has to be pinned on the message. |
+Every setting can be set from the environment, so an installation by Helm
+chart offers coding clients without a click on that page. A switch is pinned
+with `FEATURE_MESSAGES_GATEWAY_<SETTING>` (`true` or `false`), every other
+setting with `CONFIG_MESSAGES_GATEWAY_<SETTING>`. One setting has one
+variable. The variable wins over the stored value and over a person's own
+row. The page shows a pinned setting as locked and names the variable, and
+the settings API refuses a write to it (`pinned` in
+`GET /api/v1/messages-gateway` lists what is pinned). Unset or empty, the
+stored value decides.
+
+| Setting | Variable | Default | Meaning |
+| ------- | -------- | ------- | ------- |
+| `ENABLED` | `FEATURE_MESSAGES_GATEWAY_ENABLED` | `0` | Master switch. Off, `POST /v1/messages` and its token count answer 403 |
+| `ALLOW_OPERATOR_KEY` | `FEATURE_MESSAGES_GATEWAY_ALLOW_OPERATOR_KEY` | `0` | A person without a provider key of their own runs on the installation's key, and their budget is charged |
+| `MCP_TOOLS_ENABLED` | `FEATURE_MESSAGES_GATEWAY_MCP_TOOLS_ENABLED` | `0` | Offer the person's connected MCP tools and run them on the server. Also needs the MCP client (`MCP.CLIENT_ENABLED`) |
+| `MCP_TOOLS_WITH_CLIENT_TOOLS` | `FEATURE_MESSAGES_GATEWAY_MCP_TOOLS_WITH_CLIENT_TOOLS` | `0` | Offer them also when the client sent tools of its own |
+| `CONTEXT_INJECTION_ENABLED` | `FEATURE_MESSAGES_GATEWAY_CONTEXT_INJECTION_ENABLED` | `0` | Add the person's knowledge and memories as a system block |
+| `BUDGET_NOTICE_ENABLED` | `FEATURE_MESSAGES_GATEWAY_BUDGET_NOTICE_ENABLED` | `1` | Tell the person once in the answer when 90% of the budget is used |
+| `SESSION_SUMMARY_ENABLED` | `FEATURE_MESSAGES_GATEWAY_SESSION_SUMMARY_ENABLED` | `1` | Keep one chat per coding session, with its turns and a summary |
+| `UPSTREAM_URL` | `CONFIG_MESSAGES_GATEWAY_UPSTREAM_URL` | `https://api.anthropic.com` | Where Anthropic-format requests are forwarded |
+| `MODEL_ALIASES` | `CONFIG_MESSAGES_GATEWAY_MODEL_ALIASES` | `{}` | JSON object: the model name a client sends, and the model that answers |
+| `MCP_MAX_ITERATIONS` | `CONFIG_MESSAGES_GATEWAY_MCP_MAX_ITERATIONS` | `8` | Rounds of tool calls on the server in one request. Range 1–32 |
+| `WEB_SEARCH_MODE` | `CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MODE` | `auto` | Who answers a client's web search: `auto`, `synaplan`, `passthrough` or `off` |
+| `WEB_SEARCH_MAX_ROUNDS` | `CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MAX_ROUNDS` | `4` | Web searches in one message before the AI must answer from the results and cite its sources. Range 1–6. A missing row uses the same default. Rows that still held the old seed of `2` were raised to `4` by `Version20261028130000`; a value an administrator chose (anything else) stays. The system prompt tells the model to scale its searches to the question, so the ceiling is rarely reached on a one-fact question. |
+| `WEB_FETCH_MODE` | `CONFIG_MESSAGES_GATEWAY_WEB_FETCH_MODE` | `auto` | Who reads a page: `auto`, `passthrough` or `off` |
+| `WEB_FETCH_MAX_PER_TURN` | `CONFIG_MESSAGES_GATEWAY_WEB_FETCH_MAX_PER_TURN` | `3` | Pages Synaplan may open in one message on a non-Anthropic route. Range 0–10. `0` opens none. Anthropic routes keep Anthropic’s own limit. A missing row uses 3. |
+| `KNOWLEDGE_TOOLS` | `CONFIG_MESSAGES_GATEWAY_KNOWLEDGE_TOOLS` | `desktop` | Who can search a pinned knowledge folder from a coding client. `desktop` (paired desktop keys), `all`, or `off`. A missing row uses `desktop`. The folder still has to be pinned on the message. |
+| `VISION_MODE` | `CONFIG_MESSAGES_GATEWAY_VISION_MODE` | `auto` | Which model reads an image: `auto`, `synaplan`, `passthrough` or `off` |
+| `VISION_IMAGE_DETAIL` | `CONFIG_MESSAGES_GATEWAY_VISION_IMAGE_DETAIL` | `auto` | Resolution hint for upstreams that take one: `auto`, `low` or `high` |
+| `VISION_MAX_IMAGES` | `CONFIG_MESSAGES_GATEWAY_VISION_MAX_IMAGES` | `0` | Images forwarded per request, newest kept. Range 0–100. `0` forwards all |
+
+A value the gateway cannot use never breaks a working installation:
+
+- A switch variable that is neither a true nor a false spelling is ignored.
+- A mode that is not on its list reads as the default. A number outside its
+  range is brought into it. The same holds for a stored value.
+- `CONFIG_MESSAGES_GATEWAY_MODEL_ALIASES` that is not a JSON object is
+  ignored. The stored map applies and the backend logs a warning.
+- `CONFIG_MESSAGES_GATEWAY_UPSTREAM_URL` is an absolute `http` or `https`
+  address without a user name or password. It may name a private host, such
+  as a service inside the cluster: the rule of the admin form against
+  private hosts applies to an address typed into the page, not to one the
+  operator sets. An address that cannot be used is ignored, the stored one
+  applies, and the backend logs a warning.
+
+`MESSAGES_GATEWAY_UPSTREAM_URL` (without a prefix) is older and stays: it
+applies only while neither the variable above nor a stored address exists.
+
+Example for a Kubernetes values file that offers coding clients on the
+installation's key, without web search:
+
+```yaml
+env:
+  FEATURE_MESSAGES_GATEWAY_ENABLED: "true"
+  FEATURE_MESSAGES_GATEWAY_ALLOW_OPERATOR_KEY: "true"
+  CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MODE: "off"
+```
+
+The self-hosted stack (`deploy/compose.yaml`) forwards all 18 variables to
+the backend, the worker and the scheduler with an empty default, so a line
+in `deploy/.env` is enough:
+
+```dotenv
+FEATURE_MESSAGES_GATEWAY_ENABLED=true
+FEATURE_MESSAGES_GATEWAY_ALLOW_OPERATOR_KEY=true
+CONFIG_MESSAGES_GATEWAY_WEB_SEARCH_MODE=off
+CONFIG_MESSAGES_GATEWAY_MODEL_ALIASES={"claude-sonnet-4-6":"claude-sonnet-4-5-20250929"}
+```
+
+Write the JSON of `CONFIG_MESSAGES_GATEWAY_MODEL_ALIASES` on one line and do
+not wrap it in double quotes: Docker Compose refuses to read an env file in
+which a double-quoted value holds double quotes of its own.
+
+The install templates with a compose file of their own (`deploy/quickstart/`,
+Coolify, Umbrel, CasaOS) do not forward these variables. There the settings
+are managed on the Coding clients page, or a deployment adds the variables
+it needs to that compose file. The local dev stack reads them from
+`backend/.env`.
 
 ## AI plugs (`PLUGS`)
 
@@ -1709,7 +1782,18 @@ admins at most. `CONFIG_PROJECTS_ENABLED`,
 
 ## All Environment Variables
 
-See `backend/.env.example` for the complete list with descriptions.
+See `backend/.env.example` for the variables of an env file, with
+descriptions.
+
+[docs/environment-variables.md](https://github.com/metadist/synaplan-charts/blob/main/docs/environment-variables.md)
+in synaplan-charts lists every variable the application reads: those of the
+env file, the ones the image's start scripts read, every `FEATURE_*` switch
+and every `CONFIG_*` setting. Each has a line on what it does, and the value
+of the Helm chart that sets it. That list is generated from this repository:
+the env template, the settings page schema, the tables in `docs/`, and the
+names the code reads.
+The comment above a variable in `backend/.env.example` is the line that list
+shows, so write it for an operator.
 
 ---
 

@@ -6,6 +6,9 @@ approval:
     failed_generic: 'Impossible d''exécuter %preview%. Rien n''a été envoyé.'
     rejected: 'Compris, je ne l''ai pas exécuté. Rien n''a été envoyé.'
     unsupported: 'Impossible d''exécuter %preview% après votre approbation pour le moment. Rien n''a été envoyé.'
+  task_run:
+    rejected: 'L''étape a été refusée. Rien n''a été envoyé.'
+    expired: 'Personne n''a approuvé à temps'
   refusal:
     admin_off: 'Je ne peux pas faire cela. Un administrateur l''a désactivé.'
     skill_off: 'Je ne peux pas faire cela. Cette compétence est désactivée dans vos réglages. [Ouvrir Compétences](/skills)'
