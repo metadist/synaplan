@@ -85,7 +85,8 @@ final class ProviderModelInventoryTest extends TestCase
     /**
      * HuggingFace validates keys against `whoami-v2`, which lists no models.
      * What it serves is the router's public list: one id per model and live
-     * partner. The token is not sent there.
+     * partner. The token goes to the token check, which comes first, and is
+     * not sent to the router.
      */
     public function testHuggingFaceListsThePinsOfTheRouter(): void
     {
@@ -100,8 +101,38 @@ final class ProviderModelInventoryTest extends TestCase
         $this->assertTrue($listing->serves('moonshotai/Kimi-K2.6:deepinfra'));
         $this->assertTrue($listing->serves('moonshotai/Kimi-K2.6:parasail'), 'A live partner without a price still serves the pin.');
         $this->assertFalse($listing->serves('moonshotai/Kimi-K2.5:deepinfra'), 'A partner that is not live does not serve the pin.');
-        $this->assertSame([HuggingFaceRouterPins::MODELS_URL], $router->urls());
-        $this->assertNull($router->requests[0]['authorization'], 'The public list is read without the token.');
+        $this->assertSame([HuggingFaceRouterStub::WHOAMI_URL, HuggingFaceRouterPins::MODELS_URL], $router->urls());
+        $this->assertSame('Bearer '.HuggingFaceRouterStub::FAKE_TOKEN, $router->requests[0]['authorization']);
+        $this->assertNull($router->requests[1]['authorization'], 'The public list is read without the token.');
+    }
+
+    /**
+     * The availability check reads the inventory without the health probe
+     * before it. A token HuggingFace rejects must not end as "checked": the
+     * public list would answer all the same.
+     */
+    #[DataProvider('refusedTokens')]
+    public function testARejectedHuggingFaceTokenLeavesTheProviderUnchecked(int $status): void
+    {
+        $router = new HuggingFaceRouterStub(['moonshotai/Kimi-K2.6' => [HuggingFaceRouterStub::partner('deepinfra')]]);
+        $router->whoamiStatus = $status;
+
+        $listing = $router->inventory($this->createStub(ConfigRepository::class))->fetch('huggingface');
+
+        $this->assertFalse($listing->isConclusive());
+        $this->assertSame(ProviderModelListing::STATUS_UNREACHABLE, $listing->status);
+        $this->assertSame(sprintf('The provider API returned HTTP %d.', $status), $listing->detail);
+        $this->assertSame([HuggingFaceRouterStub::WHOAMI_URL], $router->urls(), 'The router is not asked.');
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function refusedTokens(): iterable
+    {
+        yield 'revoked' => [401];
+        yield 'not allowed' => [403];
+        yield 'the token check is down' => [503];
     }
 
     /**

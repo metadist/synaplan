@@ -77,13 +77,13 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
             return ProviderModelListing::notConfigured();
         }
 
-        if ($routed) {
-            return $this->fetchRouterPins();
-        }
-
         $headers = [];
         foreach ($listing['headers'] as $name => $value) {
             $headers[$name] = str_replace('{key}', $key, $value);
+        }
+
+        if ($routed) {
+            return $this->keyRefused($listing['method'], $listing['url'], $headers) ?? $this->fetchRouterPins();
         }
 
         try {
@@ -220,6 +220,38 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
             404 === $status, 400 === $status => ModelProbeResult::Gone,
             default => ModelProbeResult::Inconclusive,
         };
+    }
+
+    /**
+     * The router's list is public, so reading it proves nothing about the
+     * key. A provider that lists its models behind the key is unreachable
+     * when the key is rejected, and so is this one: the key endpoint is asked
+     * first, and without its yes the router is not asked at all. The health
+     * probe has checked the key by then; the availability check has not.
+     *
+     * @param array<string, string> $headers the headers of the key check, with the key filled in
+     *
+     * @return ProviderModelListing|null null when the provider accepted the key
+     */
+    private function keyRefused(string $method, string $url, array $headers): ?ProviderModelListing
+    {
+        try {
+            $status = $this->httpClient->request($method, $url, [
+                'headers' => $headers,
+                'timeout' => self::TIMEOUT_SECONDS,
+            ])->getStatusCode();
+        } catch (\Throwable $e) {
+            $this->logger->warning('Model availability key check failed', [
+                'provider' => HuggingFaceRouterPins::PROVIDER,
+                'error' => $e->getMessage(),
+            ]);
+
+            return ProviderModelListing::unreachable('Could not check the provider key: '.$e->getMessage());
+        }
+
+        return $status >= 200 && $status < 300
+            ? null
+            : ProviderModelListing::unreachable(sprintf('The provider API returned HTTP %d.', $status));
     }
 
     /**
