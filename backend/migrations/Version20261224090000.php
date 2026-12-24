@@ -314,7 +314,8 @@ final class Version20261224090000 extends AbstractMigration
      * column of the row that was read, because addSql runs after up() returns
      * and an edit in between must not be stamped as the catalog's. The text
      * columns are compared byte for byte: their collation ignores case, and
-     * the fingerprint does not.
+     * the fingerprint does not. The numbers are compared as the fingerprint
+     * reads them, rounded to six decimals.
      *
      * @param array<string, mixed> $read raw BMODELS row
      */
@@ -330,10 +331,10 @@ final class Version20261224090000 extends AbstractMigration
                AND BINARY BPROVID = :providerId
                AND BINARY BINUNIT = :inUnit
                AND BINARY BOUTUNIT = :outUnit
-               AND ABS(BPRICEIN - :priceIn) < 0.000001
-               AND ABS(BPRICEOUT - :priceOut) < 0.000001
-               AND ABS(BQUALITY - :quality) < 0.000001
-               AND ABS(BRATING - :rating) < 0.000001
+               AND ROUND(BPRICEIN, 6) = ROUND(:priceIn, 6)
+               AND ROUND(BPRICEOUT, 6) = ROUND(:priceOut, 6)
+               AND ROUND(BQUALITY, 6) = ROUND(:quality, 6)
+               AND ROUND(BRATING, 6) = ROUND(:rating, 6)
                AND BJSON = :prevJson
             SQL, [
             'json' => $json,
