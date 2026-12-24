@@ -64,6 +64,74 @@ describe('ApprovalsInbox', () => {
     )
   })
 
+  it('shows an error with a retry, not the empty state, when the list fails to load', async () => {
+    mockList.mockRejectedValueOnce(new Error('down'))
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/approvals', component: { template: '<div />' } }],
+    })
+    await router.push('/approvals')
+    const wrapper = mount(ApprovalsInbox, {
+      global: { plugins: [router], stubs: { Icon: true } },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="approvals-load-error"]').text()).toContain(
+      'The waiting approvals could not be loaded'
+    )
+    expect(wrapper.find('[data-testid="approvals-empty"]').exists()).toBe(false)
+
+    const waiting = {
+      id: 31,
+      tool: 'mcp:1:create',
+      preview: 'Create ticket in Helpdesk',
+      status: 'pending',
+      expiresAt: 1,
+      created: 1,
+      requestedBy: { kind: 'chat' as const },
+      sideEffect: 'write' as const,
+      canAlwaysAllow: false,
+      canDecide: true,
+    }
+    mockList.mockResolvedValue({ pendingCount: 1, approvals: [waiting] })
+    await wrapper.get('[data-testid="btn-approvals-retry"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="approvals-load-error"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="approval-row-31"]').text()).toContain(
+      'Create ticket in Helpdesk'
+    )
+  })
+
+  it('shows the error on the decided tab and keeps the waiting tab as it loaded', async () => {
+    mockList.mockImplementation(async (status: string) => {
+      if (status === 'decided') throw new Error('down')
+      return { pendingCount: 0, approvals: [] }
+    })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/approvals', component: { template: '<div />' } }],
+    })
+    await router.push('/approvals')
+    const wrapper = mount(ApprovalsInbox, {
+      global: { plugins: [router], stubs: { Icon: true } },
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="approvals-empty"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="approvals-tab-decided"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="approvals-load-error"]').text()).toContain(
+      'The earlier decisions could not be loaded'
+    )
+    expect(wrapper.text()).not.toContain('No earlier decisions yet')
+
+    await wrapper.get('[data-testid="approvals-tab-pending"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="approvals-load-error"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="approvals-empty"]').exists()).toBe(true)
+  })
+
   it('opens the decided list when the audit link names an approval', async () => {
     const decided = {
       id: 812,

@@ -40,18 +40,34 @@ export function parseChatContinuation(data: unknown): ChatContinuation | null {
 /** Bumps when a list reload fails, so a mounted inbox can drop the previous card. */
 export const approvalListEpoch = ref(0)
 
-async function loadApprovalList(
-  status: 'pending' | 'decided',
-  loads: { pending: number; decided: number },
-  pending: { value: Approval[] },
-  decided: { value: Approval[] },
-  pendingCount: { value: number },
+type ApprovalListStatus = 'pending' | 'decided'
+
+interface ApprovalListState {
+  pending: { value: Approval[] }
+  decided: { value: Approval[] }
+  pendingCount: { value: number }
   loading: { value: boolean }
+  /** True per list while its last load failed: an empty list then says nothing. */
+  loadFailed: { value: Record<ApprovalListStatus, boolean> }
+  loads: Record<ApprovalListStatus, number>
+}
+
+function markLoad(state: ApprovalListState, status: ApprovalListStatus, failed: boolean): void {
+  if (state.loadFailed.value[status] !== failed) {
+    state.loadFailed.value = { ...state.loadFailed.value, [status]: failed }
+  }
+}
+
+async function loadApprovalList(
+  status: ApprovalListStatus,
+  state: ApprovalListState
 ): Promise<void> {
+  const { pending, decided, pendingCount, loading, loads } = state
   if (!isApprovalsEnabled()) {
     pending.value = []
     decided.value = []
     pendingCount.value = 0
+    state.loadFailed.value = { pending: false, decided: false }
     return
   }
   loading.value = true
@@ -62,18 +78,57 @@ async function loadApprovalList(
     pendingCount.value = data.pendingCount
     if (status === 'pending') pending.value = data.approvals
     else decided.value = data.approvals
+    markLoad(state, status, false)
   } catch {
     if (loads[status] !== request) return
     approvalListEpoch.value += 1
-    if (status === 'pending') {
-      pending.value = []
-      pendingCount.value = 0
-    } else {
-      decided.value = []
-    }
+    // The rows are dropped, because nobody can say they are still current.
+    // The count stays: a failed load does not say that nothing is waiting.
+    if (status === 'pending') pending.value = []
+    else decided.value = []
+    markLoad(state, status, true)
   } finally {
     if (loads[status] === request) loading.value = false
   }
+}
+
+/**
+ * Non-realtime fallback: poll the decided list until the approval reaches
+ * a terminal state. Resolves null on timeout — callers reload anyway
+ * (cheap, idempotent, covers slow-worker races).
+ */
+function waitForOutcome(
+  id: number,
+  opts?: { timeoutMs?: number; intervalMs?: number }
+): Promise<Approval | null> {
+  const timeoutMs = opts?.timeoutMs ?? APPROVAL_OUTCOME_TIMEOUT_MS
+  const intervalMs = opts?.intervalMs ?? APPROVAL_OUTCOME_POLL_INTERVAL_MS
+  return new Promise<Approval | null>((resolve) => {
+    let settled = false
+    const done = (value: Approval | null): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearInterval(timer)
+      clearTimeout(killer)
+      resolve(value)
+    }
+    const check = async (): Promise<void> => {
+      try {
+        const data = await approvalsApi.list('decided')
+        const found = data.approvals.find((row) => row.id === id)
+        if (found && TERMINAL_APPROVAL_STATUSES.has(found.status)) {
+          done(found)
+        }
+      } catch {
+        // Transient — the next tick retries; the timeout still bounds the wait.
+      }
+    }
+    const timer = setInterval(() => void check(), intervalMs)
+    const killer = setTimeout(() => done(null), timeoutMs)
+    void check()
+  })
 }
 
 export const useApprovalsStore = defineStore('approvals', () => {
@@ -81,6 +136,7 @@ export const useApprovalsStore = defineStore('approvals', () => {
   const decided = ref<Approval[]>([])
   const pendingCount = ref(0)
   const loading = ref(false)
+  const loadFailed = ref<Record<ApprovalListStatus, boolean>>({ pending: false, decided: false })
   let handle: { unsubscribe: () => void } | null = null
   const subscribedUserId = ref<number | null>(null)
   const continuationListeners = new Set<(continuation: ChatContinuation) => void>()
@@ -88,8 +144,8 @@ export const useApprovalsStore = defineStore('approvals', () => {
 
   const hasPending = computed(() => pendingCount.value > 0)
 
-  async function load(status: 'pending' | 'decided' = 'pending'): Promise<void> {
-    await loadApprovalList(status, loads, pending, decided, pendingCount, loading)
+  async function load(status: ApprovalListStatus = 'pending'): Promise<void> {
+    await loadApprovalList(status, { pending, decided, pendingCount, loading, loadFailed, loads })
   }
 
   function addFromStream(approval: Approval): void {
@@ -125,45 +181,6 @@ export const useApprovalsStore = defineStore('approvals', () => {
       return
     }
     continuationListeners.forEach((listener) => listener(continuation))
-  }
-
-  /**
-   * Non-realtime fallback: poll the decided list until the approval reaches
-   * a terminal state. Resolves null on timeout — callers reload anyway
-   * (cheap, idempotent, covers slow-worker races).
-   */
-  function waitForOutcome(
-    id: number,
-    opts?: { timeoutMs?: number; intervalMs?: number }
-  ): Promise<Approval | null> {
-    const timeoutMs = opts?.timeoutMs ?? APPROVAL_OUTCOME_TIMEOUT_MS
-    const intervalMs = opts?.intervalMs ?? APPROVAL_OUTCOME_POLL_INTERVAL_MS
-    return new Promise<Approval | null>((resolve) => {
-      let settled = false
-      const done = (value: Approval | null): void => {
-        if (settled) {
-          return
-        }
-        settled = true
-        clearInterval(timer)
-        clearTimeout(killer)
-        resolve(value)
-      }
-      const check = async (): Promise<void> => {
-        try {
-          const data = await approvalsApi.list('decided')
-          const found = data.approvals.find((row) => row.id === id)
-          if (found && TERMINAL_APPROVAL_STATUSES.has(found.status)) {
-            done(found)
-          }
-        } catch {
-          // Transient — the next tick retries; the timeout still bounds the wait.
-        }
-      }
-      const timer = setInterval(() => void check(), intervalMs)
-      const killer = setTimeout(() => done(null), timeoutMs)
-      void check()
-    })
   }
 
   async function subscribe(userId: number | null | undefined): Promise<void> {
@@ -205,6 +222,7 @@ export const useApprovalsStore = defineStore('approvals', () => {
     decided,
     pendingCount,
     loading,
+    loadFailed,
     hasPending,
     load,
     addFromStream,

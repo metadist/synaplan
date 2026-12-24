@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
@@ -42,6 +42,9 @@ const switchTab = async (next: 'pending' | 'decided') => {
   tab.value = next
   await store.load(next)
 }
+
+/** A list that failed to load says so; an empty list after it would read as "nothing waits". */
+const loadFailed = computed(() => store.loadFailed[tab.value])
 
 const statusLabel = (status: string): string => {
   const key = `approvals.status.${status}`
@@ -184,8 +187,27 @@ const decidedLine = (row: Approval): string => {
       </button>
     </div>
 
+    <div
+      v-if="loadFailed"
+      class="surface-card rounded-2xl p-8 text-center space-y-4"
+      role="alert"
+      data-testid="approvals-load-error"
+    >
+      <p class="txt-primary font-medium">
+        {{ $t(tab === 'pending' ? 'approvals.loadFailedPending' : 'approvals.loadFailedDecided') }}
+      </p>
+      <button
+        type="button"
+        class="btn-primary px-4 py-2.5 text-sm font-medium"
+        :disabled="store.loading"
+        data-testid="btn-approvals-retry"
+        @click="store.load(tab)"
+      >
+        {{ $t('approvals.loadRetry') }}
+      </button>
+    </div>
     <EmptyState
-      v-if="tab === 'pending' && rows.length === 0 && !store.loading"
+      v-else-if="tab === 'pending' && rows.length === 0 && !store.loading"
       :title="$t('approvals.emptyPending')"
       :action-label="isSavedTasksEnabled() ? $t('approvals.openTasks') : undefined"
       to="/tasks"

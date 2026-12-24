@@ -106,6 +106,65 @@ describe('approvals store', () => {
     expect(store.decided).toEqual([])
   })
 
+  it('keeps an error after a rejected load and clears it after a successful one', async () => {
+    const store = useApprovalsStore()
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.loadFailed).toEqual({ pending: true, decided: false })
+    expect(store.pending).toEqual([])
+    expect(store.loading).toBe(false)
+
+    await store.load('pending')
+    expect(store.loadFailed).toEqual({ pending: false, decided: false })
+    expect(store.pending).toHaveLength(1)
+  })
+
+  it('keeps the error of one list when the other one loads', async () => {
+    const store = useApprovalsStore()
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('decided')
+    await store.load('pending')
+    expect(store.loadFailed).toEqual({ pending: false, decided: true })
+  })
+
+  it('keeps the last known count when a reload fails', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+    expect(store.pendingCount).toBe(1)
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.pending).toEqual([])
+    expect(store.pendingCount).toBe(1)
+    expect(store.hasPending).toBe(true)
+  })
+
+  it('ignores the failure of an older load that a newer one overtook', async () => {
+    let failOlder: (reason: Error) => void = () => undefined
+    mockList.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          failOlder = reject
+        })
+    )
+    const store = useApprovalsStore()
+    const older = store.load('pending')
+    await store.load('pending')
+    failOlder(new Error('down'))
+    await older
+    expect(store.loadFailed.pending).toBe(false)
+    expect(store.pending).toHaveLength(1)
+  })
+
+  it('forgets the errors when the flag is off', async () => {
+    const store = useApprovalsStore()
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    enabled.value = false
+    await store.load('pending')
+    expect(store.loadFailed).toEqual({ pending: false, decided: false })
+    expect(store.pendingCount).toBe(0)
+  })
+
   it('ignores a duplicate stream card', () => {
     const store = useApprovalsStore()
     store.addFromStream(row)
