@@ -153,10 +153,8 @@ final class ResultAssembler
 
         $partialFailure = $failureCount > 0 || (null !== $replyResult && !$replyResult->isSuccessful());
 
-        $metadata['multitask'] = [
-            'node_statuses' => $statuses,
-            'partial_failure' => $partialFailure,
-        ];
+        // `no_step_succeeded` rides along for a caller that gets the handler result only (a Saved Task run).
+        $metadata['multitask'] = ['node_statuses' => $statuses, 'partial_failure' => $partialFailure, 'no_step_succeeded' => $this->noStepSucceeded($plan, $statuses, $allFailed)];
 
         // Issue #1197: the reply node is frequently `compose_reply`, whose
         // runner carries NO provider/model metadata, so the inference provider
@@ -315,6 +313,32 @@ final class ResultAssembler
             'partial_failure' => $partialFailure,
             'all_failed' => $allFailed,
         ];
+    }
+
+    /**
+     * True when no step a person sees finished and none is still running.
+     * The hidden reply step does not count: it also runs to explain a step
+     * whose remote system answered with an error, and a run that only
+     * explains its own failure has not done what was asked. A plan without
+     * a visible step is judged by all its nodes.
+     *
+     * @param array<string, string> $statuses node id => status value
+     */
+    private function noStepSucceeded(TaskPlan $plan, array $statuses, bool $allFailed): bool
+    {
+        $steps = 0;
+        foreach ($plan->nodes as $node) {
+            if ('hidden' === $node->capability->uiKind()) {
+                continue;
+            }
+            ++$steps;
+            $status = NodeStatus::tryFrom($statuses[$node->id] ?? '');
+            if (NodeStatus::Failed !== $status && NodeStatus::Skipped !== $status) {
+                return false;
+            }
+        }
+
+        return $steps > 0 || $allFailed;
     }
 
     /**

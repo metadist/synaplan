@@ -14,6 +14,7 @@ import TaskCardMedia from '@/components/multitask/TaskCardMedia.vue'
 import ComputeRunCard from '@/components/multitask/ComputeRunCard.vue'
 import FolderFetchCard from '@/components/multitask/FolderFetchCard.vue'
 import { refusalText } from '@/services/chat/run/runSteps'
+import { withoutMediaTokens } from '@/utils/placeholderReply'
 
 const props = defineProps<{
   card: TaskCard
@@ -143,6 +144,9 @@ const isProseKind = computed(() => ['text', 'extract'].includes(props.card.kind)
 // The full results are available via the Sources dropdown on the message body.
 const isSearchKind = computed(() => props.card.kind === 'search')
 
+/** What the card prints. A media step's text is an internal token (#2281). */
+const bodyText = computed(() => withoutMediaTokens(props.card.text ?? ''))
+
 // Done prose that is already in the chat answer stays in Details only.
 // Unique card content, media and streaming cards still show their body.
 const hideDuplicateBody = computed(
@@ -182,7 +186,7 @@ const stateLabel = computed(() =>
 const { success: notifySuccess, error: notifyError } = useNotification()
 const copyContent = computed(() => {
   if (props.card.state !== 'done') return ''
-  if (isProseKind.value) return props.card.text?.trim() ?? ''
+  if (isProseKind.value) return bodyText.value.trim()
   if (!isSearchKind.value) return ''
 
   const content: string[] = []
@@ -258,12 +262,14 @@ const durationLabel = computed(() => {
 // The output of any other step is text the step produced, and stays as it is.
 const refusal = computed(() => refusalText(props.card.error ?? ''))
 const output = computed(() => {
-  const text = props.card.stepOutput ?? ''
+  const text = withoutMediaTokens(props.card.stepOutput ?? '')
   return props.card.state === 'failed' || props.card.state === 'skipped'
     ? refusalText(text)
     : { text, link: null }
 })
 const outputText = computed(() => output.value.text)
+// A step after a media step gets that step's token as its input.
+const inputText = computed(() => withoutMediaTokens(props.card.stepInput ?? ''))
 const outputShown = computed(() =>
   showFullOutput.value || outputText.value.length <= 800
     ? outputText.value
@@ -496,16 +502,16 @@ const outputShown = computed(() =>
 
       <!-- Streaming / unique text. Duplicate answer text lives under Details. -->
       <div
-        v-if="!isSearchKind && card.text && !hideDuplicateBody"
+        v-if="!isSearchKind && bodyText && !hideDuplicateBody"
         class="task-card__body text-sm txt-primary break-words"
       >
         <MessageText
           v-if="isProseKind"
-          :content="card.text"
+          :content="bodyText"
           :is-streaming="card.state === 'running'"
           :readonly="isReadonly"
         />
-        <p v-else class="whitespace-pre-wrap">{{ card.text }}</p>
+        <p v-else class="whitespace-pre-wrap">{{ bodyText }}</p>
         <span v-if="card.state === 'running'" class="task-card__cursor" aria-hidden="true">▍</span>
       </div>
 
@@ -533,14 +539,14 @@ const outputShown = computed(() =>
         {{ $t(`taskPlan.state.${card.state}`) }}
         <span v-if="durationLabel"> · {{ durationLabel }}</span>
       </p>
-      <p v-if="!card.stepInput && !outputText" class="text-sm txt-secondary">
+      <p v-if="!inputText && !outputText" class="text-sm txt-secondary">
         {{ $t('taskPlan.noDetails') }}
       </p>
-      <div v-if="card.stepInput">
+      <div v-if="inputText">
         <p class="text-xs font-medium txt-secondary mb-1">{{ $t('taskPlan.input') }}</p>
         <pre
           class="text-xs txt-primary whitespace-pre-wrap break-words surface-chip p-2 rounded-xl"
-          >{{ card.stepInput }}</pre>
+          >{{ inputText }}</pre>
       </div>
       <div v-if="outputText">
         <p class="text-xs font-medium txt-secondary mb-1">{{ $t('taskPlan.output') }}</p>

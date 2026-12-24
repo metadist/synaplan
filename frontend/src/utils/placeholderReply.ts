@@ -28,6 +28,30 @@ export const MEDIA_GENERATED_TOKENS = [
   '__AUDIO_GENERATED__',
 ] as const
 
+const MEDIA_TOKENS: readonly string[] = [...MEDIA_GENERATING_TOKENS, ...MEDIA_GENERATED_TOKENS]
+
+/**
+ * A step's text without the media tokens. A media step stores its token as
+ * its text for the steps after it; the card shows the picture, the player or
+ * the skeleton instead, never the token itself.
+ *
+ * Text without a token comes back as it is: the indentation of a code block
+ * is part of it. Text that is only a token, or only white space, is empty.
+ */
+export function withoutMediaTokens(text: string): string {
+  const hadToken = MEDIA_TOKENS.some((token) => text.includes(token))
+  const rest = hadToken
+    ? MEDIA_TOKENS.reduce((left, token) => left.split(token).join(''), text)
+    : text
+  if ('' === rest.trim()) {
+    return ''
+  }
+
+  // A token on a line of its own takes its empty line with it. The
+  // indentation of the first line that has text stays.
+  return hadToken ? rest.replace(/^(?:[ \t]*\r?\n)+/, '').trimEnd() : rest
+}
+
 const MEDIA_CARD_KINDS = new Set(['image', 'video', 'audio'])
 
 function isMediaCard(card: TaskCard): boolean {

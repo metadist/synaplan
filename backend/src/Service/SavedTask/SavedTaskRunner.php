@@ -517,7 +517,8 @@ final readonly class SavedTaskRunner
     /**
      * Counts the run, delivers the reply when the task chose email, and
      * closes the books. A result that should have been mailed but could not
-     * be is a failed run, never a silent success.
+     * be is a failed run, never a silent success, and so is a run in which
+     * no step succeeded.
      *
      * @param array<string, mixed>                            $result
      * @param list<array<string, mixed>>|array<string, mixed> $snapshot
@@ -526,7 +527,16 @@ final readonly class SavedTaskRunner
      */
     private function completeRun(SavedTask $task, SavedTaskRun $run, User $user, array $result, Chat $chat, string $text, ?int $messageId, array $snapshot): array
     {
+        // The run was served, whatever its steps did: it counts against the
+        // message allowance like every other run.
         $this->recordRun($user, $result, $chat, $text);
+
+        // The reply in the chat already says what went wrong. The run itself
+        // must not read as a success: it counts toward the auto-pause.
+        $nothingSucceeded = $this->outcomeNarrator->nothingSucceeded($result, $snapshot);
+        if (null !== $nothingSucceeded) {
+            return $this->fail($task, $run, $nothingSucceeded, $messageId, $snapshot);
+        }
 
         $content = $result['response']['content'] ?? null;
         $mailError = $this->resultMail->deliver($task, $user, is_string($content) ? $content : '');
