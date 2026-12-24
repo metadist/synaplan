@@ -141,7 +141,7 @@
         "read_document": "Dosya okundu:",
         "list_files": "Dosyalarına bakıldı",
         "query_table": "Tablo hesaplandı",
-        "conversation_search": "Bu sohbet arandı:",
+        "conversation_search": "Önceki mesajlar arandı:",
         "project_notes": "Projenin notları arandı:",
         "tool_search": "Araç arandı:",
         "search_mail": "E-postaların arandı",
@@ -1792,6 +1792,34 @@
         "tooLong": "Bir not en fazla {max} karakterdir. Kısaltın; notu düzeltirken ayrıntılara daha fazlası sığar.",
         "projectFull": "Bu proje dolu. Önce bir şey kaldırın.",
         "failed": "Eklenemedi. Lütfen tekrar deneyin."
+      }
+    },
+    "search": {
+      "label": "Projede ara",
+      "loading": "Aranıyor …",
+      "nothing": "Hiçbir şey bulunamadı. Başka bir kelime dene.",
+      "failed": "Arama yapılamadı. Lütfen tekrar dene.",
+      "limited": "Çok fazla arama yapıldı. Bir dakika sonra tekrar dene.",
+      "gone": "Bu kayıt artık projede değil.",
+      "count": "Bir sonuç | {n} sonuç",
+      "more": "Daha fazla mesaj göster",
+      "group": {
+        "chats": "Sohbetler",
+        "items": "Görevler, tarihler ve notlar",
+        "files": "Dosyalar",
+        "messages": "Sohbetlerde"
+      },
+      "kind": {
+        "task": "Görev",
+        "date": "Tarih",
+        "decision": "Karar",
+        "cost": "Maliyet",
+        "note": "Not"
+      },
+      "from": {
+        "me": "Sen",
+        "member": "Üye",
+        "assistant": "Yapay zekâ"
       }
     }
   },

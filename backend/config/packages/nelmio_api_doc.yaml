@@ -193,6 +193,48 @@ nelmio_api_doc:
                         waiting: {type: boolean}
                         amount: {oneOf: [{type: string}, {type: number}], example: "8400.00"}
                         estimated: {type: boolean}
+                ProjectSearchPart:
+                    type: object
+                    description: "A piece of a found text; match marks a word that was searched for"
+                    required: [text, match]
+                    properties:
+                        text: {type: string, example: tiles}
+                        match: {type: boolean}
+                ProjectSearchChat:
+                    type: object
+                    description: "A chat of a project whose title matches a search"
+                    required: [id, title]
+                    properties:
+                        id: {type: integer, example: 12}
+                        title: {type: array, items: {$ref: '#/components/schemas/ProjectSearchPart'}}
+                ProjectSearchMessage:
+                    type: object
+                    description: "A message that matches a search, with the passage around the words"
+                    required: [id, chatId, chatTitle, from, at, passage]
+                    properties:
+                        id: {type: integer, example: 812}
+                        chatId: {type: integer, example: 12}
+                        chatTitle: {type: string, nullable: true, example: "Tiles and grout"}
+                        from: {type: string, enum: [me, member, assistant], description: "me is the person who searches, member another person of the project"}
+                        at: {type: string, format: date-time, nullable: true}
+                        passage: {type: array, items: {$ref: '#/components/schemas/ProjectSearchPart'}}
+                ProjectSearchItem:
+                    type: object
+                    description: "An item of the board that matches a search"
+                    required: [id, kind, state, title, detail]
+                    properties:
+                        id: {type: string, format: uuid}
+                        kind: {type: string, enum: [task, date, decision, cost, note]}
+                        state: {type: string, enum: [proposed, open, done, dropped]}
+                        title: {type: array, items: {$ref: '#/components/schemas/ProjectSearchPart'}}
+                        detail: {type: array, nullable: true, items: {$ref: '#/components/schemas/ProjectSearchPart'}, description: "The passage of the detail or the contact, when a word is in it"}
+                ProjectSearchFile:
+                    type: object
+                    description: "A file of a project whose name matches a search"
+                    required: [id, name]
+                    properties:
+                        id: {type: integer, example: 42}
+                        name: {type: array, items: {$ref: '#/components/schemas/ProjectSearchPart'}}
                 ProjectChat:
                     type: object
                     required: [id, title, updatedAt]

@@ -14,7 +14,8 @@ use App\Repository\ChatMessageSearchRepository;
  *
  * `query` finds messages that contain every word and returns a snippet of
  * each; `around` reads the messages next to one of them. Only this chat of
- * this person is searched.
+ * this person is searched; in a project, every chat of the project the
+ * person may see ({@see ChatRunProjectChats}).
  */
 final readonly class ChatRunConversationSearch
 {
@@ -33,12 +34,17 @@ final readonly class ChatRunConversationSearch
 
     public function __construct(
         private ChatMessageSearchRepository $messages,
+        private ChatRunProjectChats $projectChats,
     ) {
     }
 
     /** @return array<string, mixed> */
-    public function declaration(): array
+    public function declaration(ChatRunScope $scope): array
     {
+        if (ChatRunProjectChats::covers($scope)) {
+            return $this->projectChats->declaration();
+        }
+
         return ChatLoopTools::fn(self::NAME, 'Search every earlier message of this chat word for word. Returns snippets with message id, who wrote it and when. Pass around with a message id to read the messages next to it.', [
             'query' => ['type' => 'string', 'description' => 'Words that must all appear in the message.'],
             'around' => ['type' => 'integer', 'description' => 'A message id from an earlier result: read it with the messages before and after it.'],
@@ -51,6 +57,10 @@ final readonly class ChatRunConversationSearch
      */
     public function run(ChatRunScope $scope, array $args, array $except = []): ChatToolResult
     {
+        if (ChatRunProjectChats::covers($scope)) {
+            return $this->projectChats->run($scope, $args, $except);
+        }
+
         $userId = (int) $scope->user->getId();
         $chatId = $scope->chatId();
         $around = $args['around'] ?? null;

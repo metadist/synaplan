@@ -83,6 +83,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ProjectItemRow from './ProjectItemRow.vue'
+import { useBoardSpot } from '@/composables/useBoardSpot'
 import type { BoardItem } from '@/services/api/projectBoardApi'
 import { proposalSources, type ProposalSource } from '@/utils/projectOverview'
 
@@ -135,6 +136,11 @@ function toggle(key: string): void {
   if (!next.delete(key)) next.add(key)
   whole.value = next
 }
+
+useBoardSpot((item) => {
+  const source = sources.value.find((one) => one.items.some((other) => other.id === item.id))
+  if (source) whole.value = new Set(whole.value).add(source.key)
+})
 
 function listed(source: ProposalSource): BoardItem[] {
   return whole.value.has(source.key) ? source.items : source.items.slice(0, LIST_SHORT)

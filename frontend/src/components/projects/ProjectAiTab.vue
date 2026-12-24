@@ -31,6 +31,7 @@ import { ref } from 'vue'
 import ProjectInstructionsTab from './ProjectInstructionsTab.vue'
 import ProjectMemoryRule from './ProjectMemoryRule.vue'
 import ProjectNotes from './ProjectNotes.vue'
+import { useBoardSpot } from '@/composables/useBoardSpot'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { ProjectItem } from '@/services/api/projectsApi'
 
@@ -43,4 +44,8 @@ const emit = defineEmits<{ openChat: [chatId: number]; openFile: [fileId: number
 
 const PARTS = ['memory', 'instructions'] as const
 const part = ref<(typeof PARTS)[number]>('memory')
+
+useBoardSpot((item) => {
+  if (item.kind === 'note') part.value = 'memory'
+})
 </script>

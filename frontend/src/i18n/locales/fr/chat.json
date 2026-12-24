@@ -141,7 +141,7 @@
         "read_document": "A lu le fichier",
         "list_files": "A parcouru vos fichiers",
         "query_table": "A calculé un tableau",
-        "conversation_search": "A cherché dans ce chat",
+        "conversation_search": "A cherché dans les messages précédents",
         "project_notes": "A cherché dans les notes du projet",
         "tool_search": "A cherché des outils",
         "search_mail": "A cherché dans vos e-mails",
@@ -1851,6 +1851,34 @@
         "tooLong": "Une note compte au plus {max} caractères. Raccourcissez-la ; les détails en acceptent davantage lorsque vous la corrigez.",
         "projectFull": "Ce projet est plein. Retirez d’abord quelque chose.",
         "failed": "L’ajout a échoué. Réessayez."
+      }
+    },
+    "search": {
+      "label": "Rechercher dans le projet",
+      "loading": "Recherche …",
+      "nothing": "Aucun résultat. Essayez un autre mot.",
+      "failed": "La recherche n’a pas fonctionné. Veuillez réessayer.",
+      "limited": "Trop de recherches. Réessayez dans une minute.",
+      "gone": "Cette entrée n’est plus dans le projet.",
+      "count": "Un résultat | {n} résultats",
+      "more": "Afficher plus de messages",
+      "group": {
+        "chats": "Conversations",
+        "items": "Tâches, dates et notes",
+        "files": "Fichiers",
+        "messages": "Dans les conversations"
+      },
+      "kind": {
+        "task": "Tâche",
+        "date": "Date",
+        "decision": "Décision",
+        "cost": "Coût",
+        "note": "Note"
+      },
+      "from": {
+        "me": "Vous",
+        "member": "Membre",
+        "assistant": "IA"
       }
     }
   }

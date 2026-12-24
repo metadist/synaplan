@@ -50,6 +50,7 @@ final readonly class ProjectChatScope
             // The chat's person is the project's owner ({@see projectOf()}): notes and board are read as that person sees them.
             $this->notes->notes($project, $project->getUserId()),
             $this->board->block($project, $project->getUserId(), $screen),
+            (int) $project->getId(),
         );
     }
 

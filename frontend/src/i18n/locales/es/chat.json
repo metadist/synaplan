@@ -141,7 +141,7 @@
         "read_document": "Leyó el archivo",
         "list_files": "Revisó tus archivos",
         "query_table": "Calculó una tabla",
-        "conversation_search": "Buscó en este chat",
+        "conversation_search": "Buscó en mensajes anteriores",
         "project_notes": "Buscó en las notas del proyecto",
         "tool_search": "Buscó herramientas",
         "search_mail": "Buscó en tu correo",
@@ -1792,6 +1792,34 @@
         "tooLong": "Una nota tiene como máximo {max} caracteres. Acórtala; en los detalles cabe más cuando la corriges.",
         "projectFull": "Este proyecto está lleno. Quita algo primero.",
         "failed": "No se pudo añadir. Inténtalo de nuevo."
+      }
+    },
+    "search": {
+      "label": "Buscar en el proyecto",
+      "loading": "Buscando …",
+      "nothing": "No se ha encontrado nada. Prueba con otra palabra.",
+      "failed": "La búsqueda no ha funcionado. Inténtalo de nuevo.",
+      "limited": "Demasiadas búsquedas. Inténtalo de nuevo en un minuto.",
+      "gone": "Esta entrada ya no está en el proyecto.",
+      "count": "Un resultado | {n} resultados",
+      "more": "Mostrar más mensajes",
+      "group": {
+        "chats": "Chats",
+        "items": "Tareas, fechas y notas",
+        "files": "Archivos",
+        "messages": "En los chats"
+      },
+      "kind": {
+        "task": "Tarea",
+        "date": "Fecha",
+        "decision": "Decisión",
+        "cost": "Coste",
+        "note": "Nota"
+      },
+      "from": {
+        "me": "Tú",
+        "member": "Miembro",
+        "assistant": "IA"
       }
     }
   },

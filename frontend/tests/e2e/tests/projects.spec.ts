@@ -329,6 +329,58 @@ test.describe('@ci Projects', () => {
     })
   })
 
+  test('J-PJ-34: the search of a project finds what was said and what is on its board', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    await withProject(page, request, credentials, async (projectId) => {
+      const headers = await getAuthHeaders(request, credentials)
+      const items = `${getApiUrl()}/api/v1/projects/${projectId}/items`
+      const added = await request.post(items, {
+        headers,
+        data: { kind: 'task', title: 'Order the zorblax tiles' },
+      })
+      test.skip(!added.ok(), 'the board is off on this stack')
+      const field = page.locator(PROJECTS.searchField)
+      const said = page.locator(PROJECTS.searchHit('message')).filter({ hasText: 'quimbel' })
+
+      await test.step('Arrange: say something in a chat of the project', async () => {
+        const chat = new ChatHelper(page)
+        await chat.waitForAnswer(await chat.sendMessage('The quimbel tap costs 240 euros'))
+      })
+
+      await test.step('Act and assert: a question finds the message, and opens it', async () => {
+        await field.fill('What did we say about the quimbel?')
+        await expect(said.first()).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+        await axeIn(page, PROJECTS.page, 'project-search')
+        await expectNoHorizontalOverflow(page, 'project-search')
+        await said.first().click()
+        await expect(page.locator(PROJECTS.searchPanel)).toBeHidden()
+        await expect(page.locator(selectors.chat.userMessageBubble)).toContainText('quimbel')
+      })
+
+      await test.step('Act and assert: a task opens on its tab, with the keyboard alone', async () => {
+        await field.fill('zorblax')
+        await expect(page.locator(PROJECTS.searchHit('item'))).toHaveCount(1, {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await page.keyboard.press('ArrowDown')
+        await page.keyboard.press('Enter')
+        const row = page.locator(PROJECTS.boardItem).filter({ hasText: 'zorblax' })
+        await expect(row).toBeVisible()
+        await expect(row).toBeFocused()
+      })
+
+      await test.step('Act and assert: a word nobody said finds nothing', async () => {
+        await field.fill('kwarblex')
+        await expect(page.locator(PROJECTS.searchNothing)).toBeVisible({
+          timeout: TIMEOUTS.STANDARD,
+        })
+      })
+    })
+  })
+
   test('J-PJ-33: a note is added, corrected, removed and put back under AI', async ({
     page,
     request,

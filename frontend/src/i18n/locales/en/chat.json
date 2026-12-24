@@ -141,7 +141,7 @@
         "read_document": "Read file",
         "list_files": "Looked through your files",
         "query_table": "Computed a table",
-        "conversation_search": "Searched this chat",
+        "conversation_search": "Searched earlier messages",
         "project_notes": "Searched the project's notes",
         "tool_search": "Looked for tools",
         "search_mail": "Searched your mail",
@@ -1851,6 +1851,34 @@
         "tooLong": "A note has at most {max} characters. Shorten it; more fits into its details when you correct it.",
         "projectFull": "This project is full. Remove something first.",
         "failed": "Could not add. Please try again."
+      }
+    },
+    "search": {
+      "label": "Search this project",
+      "loading": "Searching …",
+      "nothing": "Nothing found. Try another word.",
+      "failed": "The search did not work. Please try again.",
+      "limited": "Too many searches. Try again in a minute.",
+      "gone": "This entry is no longer in the project.",
+      "count": "One result | {n} results",
+      "more": "Show more messages",
+      "group": {
+        "chats": "Chats",
+        "items": "Tasks, dates and notes",
+        "files": "Files",
+        "messages": "In the chats"
+      },
+      "kind": {
+        "task": "Task",
+        "date": "Date",
+        "decision": "Decision",
+        "cost": "Cost",
+        "note": "Note"
+      },
+      "from": {
+        "me": "You",
+        "member": "Member",
+        "assistant": "AI"
       }
     }
   }

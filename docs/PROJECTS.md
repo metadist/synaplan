@@ -31,6 +31,20 @@ The project's own menu `⋯` holds **Rename project**, **Pin project** and **Del
 
 ---
 
+## Search a project
+
+The field **Search this project** stands under the project's name. It finds
+
+- what was said in the project's chats, by you or by the AI,
+- chats and files by their name,
+- tasks, dates, decisions, costs and notes, where the board is on.
+
+Type a word or a whole question ("Where did we talk about the tiles?"). A message opens its chat at that place, a file opens as a preview, anything else opens on its tab. The text inside files is not searched here; ask the AI in a chat for that. On a phone the magnifier next to the project's name opens the field while a chat is on screen.
+
+Private chats of other people never show up. A chat of the project can look up the project's other chats as well: ask it what was said about something.
+
+---
+
 ## Files
 
 **What a project takes in**

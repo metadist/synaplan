@@ -223,7 +223,7 @@ final readonly class ChatRunNotes
         ));
         self::section($lines, 'Asked and answered', array_map(static fn (array $q): string => $q['q'].' → '.$q['a'], $this->asked));
         if ([] !== $this->messages) {
-            $lines[] = 'Messages of this chat already read (open them again with conversation_search around): '.implode(', ', $this->messages);
+            $lines[] = 'Messages already read (open them again with conversation_search around): '.implode(', ', $this->messages);
         }
 
         return implode("\n", $lines);

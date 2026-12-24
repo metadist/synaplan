@@ -91,6 +91,7 @@ import ProjectItemRow from './ProjectItemRow.vue'
 import ProjectQuickAdd from './ProjectQuickAdd.vue'
 import { readBoardNow, useBoardNow } from '@/composables/useBoardNow'
 import { useBoardRowFocus } from '@/composables/useBoardRowFocus'
+import { useBoardSpot } from '@/composables/useBoardSpot'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { ProjectQuickAdd as QuickAdd } from '@/composables/useProjectQuickAdd'
 import type { BoardItem } from '@/services/api/projectBoardApi'
@@ -137,6 +138,10 @@ function reveal(added: BoardItem[]): void {
   const shows = (by: TaskFilter | DateFilter) => grouped(added, by).length > 0
   if (!shows(filter.value)) filter.value = filters.value.find(shows) ?? filter.value
 }
+
+useBoardSpot((item) => {
+  if (item.kind === props.kind) reveal([item])
+})
 
 const section = ref<HTMLElement | null>(null)
 

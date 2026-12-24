@@ -24,7 +24,7 @@ final readonly class ChatRunLookups
     /** @return list<array<string, mixed>> */
     public function declarations(ChatRunScope $scope): array
     {
-        return [$this->conversation->declaration(), ...$this->notes->declarations($scope), ...$this->files->declarations($scope)];
+        return [$this->conversation->declaration($scope), ...$this->notes->declarations($scope), ...$this->files->declarations($scope)];
     }
 
     public function handles(string $name): bool
