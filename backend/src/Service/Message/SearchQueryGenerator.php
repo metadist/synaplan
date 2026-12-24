@@ -33,6 +33,13 @@ final readonly class SearchQueryGenerator
      */
     private const MAX_TOKENS = 1024;
 
+    /**
+     * How the query is asked for: a low temperature for consistent results,
+     * and no thinking, which selects the cheapest level of a model that
+     * always reasons.
+     */
+    private const ANSWER_OPTIONS = ['temperature' => 0.3, 'reasoning' => false, 'max_tokens' => self::MAX_TOKENS];
+
     public function __construct(
         private AiFacade $aiFacade,
         private PromptRepository $promptRepository,
@@ -161,10 +168,7 @@ final readonly class SearchQueryGenerator
             $response = $this->aiFacade->chat($messages, $userId, [
                 'provider' => $provider,
                 'model' => $modelName, 'caller_meters' => true,
-                'temperature' => 0.3, // Low temperature for consistent results
-                'reasoning' => false, // A search query needs no thinking: the cheapest level
-                'max_tokens' => self::MAX_TOKENS,
-            ]);
+            ] + self::ANSWER_OPTIONS);
 
             $searchQuery = trim($response['content']);
 
