@@ -332,15 +332,11 @@ final readonly class ModelHealthEvaluator
         }
 
         // Missing from the listing, and the provider would not say either way.
-        // Fall through to the traffic counters and, failing those, report
-        // honestly that we do not know rather than guessing in either direction.
-        if (ModelProbeResult::Inconclusive === $presence && $probe->listingComplete && !$probe->offers($providerId) && $counters->isEmpty()) {
-            return $make(
-                ModelHealthState::Unknown,
-                null,
-                sprintf('%s does not list this model and did not confirm whether it still exists.', $this->displayNames->forService($service)),
-                ModelHealth::SOURCE_PROBE,
-            );
+        if (ModelProbeResult::Inconclusive === $presence && $probe->listingComplete && !$probe->offers($providerId)) {
+            $unconfirmed = $this->judgeUnconfirmedAbsence($service, $existing, $counters, $make);
+            if (null !== $unconfirmed) {
+                return $unconfirmed;
+            }
         }
 
         $minSamples = $this->config->minSampleSize();
@@ -367,6 +363,43 @@ final readonly class ModelHealthEvaluator
             null,
             '',
             $counters->total() >= $minSamples ? ModelHealth::SOURCE_TRAFFIC : ModelHealth::SOURCE_PROBE,
+        );
+    }
+
+    /**
+     * Missing from a complete listing, and the provider would not confirm
+     * either way (a rate limit, an outage). A retirement the provider itself
+     * confirmed on an earlier run stands until something speaks for the model
+     * again: the listing, the confirmation, or enough calls that went through.
+     * A rate limit is no recovery, and Unknown would send traffic to a model
+     * that is gone. Without such a verdict and without any call, the honest
+     * answer is that we do not know. Null lets the traffic counters decide.
+     *
+     * @param \Closure(ModelHealthState, ?FailureKind, string, string, bool=): ModelHealthVerdict $make
+     */
+    private function judgeUnconfirmedAbsence(string $service, ?ModelHealth $existing, ModelHealthCounters $counters, \Closure $make): ?ModelHealthVerdict
+    {
+        $confirmedGone = null !== $existing
+            && ModelHealthState::Offline === $existing->getState()
+            && FailureKind::Permanent->value === $existing->getKind()
+            && ModelHealth::SOURCE_PROBE === $existing->getSource();
+        if ($confirmedGone && $counters->total() < $this->config->minSampleSize()) {
+            return $make(
+                ModelHealthState::Offline,
+                FailureKind::Permanent,
+                $existing->getMessage() ?? sprintf('%s no longer serves this model.', $this->displayNames->forService($service)),
+                ModelHealth::SOURCE_PROBE,
+            );
+        }
+        if (!$counters->isEmpty()) {
+            return null;
+        }
+
+        return $make(
+            ModelHealthState::Unknown,
+            null,
+            sprintf('%s does not list this model and did not confirm whether it still exists.', $this->displayNames->forService($service)),
+            ModelHealth::SOURCE_PROBE,
         );
     }
 
