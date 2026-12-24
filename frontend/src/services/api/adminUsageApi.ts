@@ -3,6 +3,7 @@ import {
   AdminUsageKindTotal,
   AdminUsageRequest,
   AdminUsageUser,
+  GetAdminProjectBoardUsageResponseSchema,
   ListAdminUsageUserRequestsResponseSchema,
   ListAdminUsageUsersResponseSchema,
 } from '@/generated/api-schemas'
@@ -16,10 +17,18 @@ export type UsageSort = 'cost' | 'requests' | 'tokens'
 
 export type UsageUsersPage = z.infer<typeof ListAdminUsageUsersResponseSchema>
 export type UsageRequestsPage = z.infer<typeof ListAdminUsageUserRequestsResponseSchema>
+export type ProjectBoardUsage = z.infer<typeof GetAdminProjectBoardUsageResponseSchema>
 
 const BASE = '/api/v1/admin/usage'
 
 export const adminUsageApi = {
+  /** How the project board is used: counts over the whole install. */
+  projectBoard(period: UsagePeriod): Promise<ProjectBoardUsage> {
+    return httpClient(`${BASE}/project-board?period=${period}`, {
+      schema: GetAdminProjectBoardUsageResponseSchema,
+    })
+  },
+
   users(params: {
     period: UsagePeriod
     sort: UsageSort

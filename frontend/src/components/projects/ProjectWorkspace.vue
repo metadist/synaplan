@@ -138,6 +138,7 @@ import ProjectWorkspaceHead from './ProjectWorkspaceHead.vue'
 import { usePageDrop, type PageDrop } from '@/composables/usePageDrop'
 import type { ProjectFiles } from '@/composables/useProjectFiles'
 import { useProjectBoardFiles } from '@/composables/useProjectBoardFiles'
+import { useProjectBoardOpened } from '@/composables/useProjectBoardOpened'
 import { useProjectItems } from '@/composables/useProjectItems'
 import { useProjectOpening } from '@/composables/useProjectOpening'
 import { useProjectQuickAdd } from '@/composables/useProjectQuickAdd'
@@ -201,6 +202,13 @@ const chatPercent = computed(() => Math.max(layout.chatWidth.value, minPercent.v
 const chatTab = computed(() => !wide.value && tab.value === 'chat')
 const chatShown = computed(() => (wide.value ? layout.hidden.value !== 'chat' : chatTab.value))
 const tabsShown = computed(() => !wide.value || layout.hidden.value !== 'tabs')
+// Before the page is measured and the board is read, it may still move to the chat or to Files.
+const settled = computed(() => pageWidth.value > 0 && !board.loading.value)
+const boardTab = computed(() => ['overview', 'tasks', 'calendar'].includes(tab.value))
+useProjectBoardOpened(
+  projectId,
+  computed(() => settled.value && tabsShown.value && boardTab.value)
+)
 const tabsClass = computed(() => {
   if (wide.value) return 'flex-1 overflow-y-auto'
   return chatTab.value ? 'order-1 flex-none' : 'order-1 flex-1 overflow-y-auto'

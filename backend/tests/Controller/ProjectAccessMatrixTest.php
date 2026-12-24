@@ -75,6 +75,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         'api_projects_items_update' => ['PATCH', '/{uuid}/items/{itemId}', ['title' => 'Measure twice'], 200, 404],
         'api_projects_search' => ['GET', '/{uuid}/search?q=tiles', null, 200, 404],
         'api_projects_board_board' => ['GET', '/{uuid}/board', null, 200, 404],
+        'api_projects_board_opened' => ['POST', '/{uuid}/board/opened', null, 200, 404],
         'api_projects_board_refresh' => ['POST', '/{uuid}/board/refresh', null, 200, 404],
         'api_projects_board_files' => ['POST', '/{uuid}/board/files', null, 200, 404],
         'api_projects_board_changes' => ['GET', '/{uuid}/changes?messageIds=1', null, 200, 404],

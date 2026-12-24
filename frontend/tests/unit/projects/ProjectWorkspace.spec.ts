@@ -3,6 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, ref } from 'vue'
 import ProjectWorkspace from '@/components/projects/ProjectWorkspace.vue'
+import { projectBoardApi } from '@/services/api/projectBoardApi'
 import { boardItem, englishI18n } from './fixtures'
 
 let query: Record<string, unknown> = {}
@@ -47,6 +48,8 @@ vi.mock('@/composables/useProjectItems', async () => {
     }),
   }
 })
+
+const boardOpened = vi.spyOn(projectBoardApi, 'opened')
 
 const PROJECT = { id: '11111111-1111-1111-1111-111111111111', name: 'New kitchen' }
 
@@ -178,6 +181,7 @@ describe('ProjectWorkspace', () => {
     board.items.value = []
     board.loading.value = false
     board.failed.value = false
+    boardOpened.mockReset().mockResolvedValue(undefined)
     loadFiles.mockClear()
     openChat.mockClear()
     resize = null
@@ -210,6 +214,31 @@ describe('ProjectWorkspace', () => {
     expect(wrapper.find('[data-testid="stub-files"]').exists()).toBe(false)
     const strip = wrapper.findAll('[role="tab"]').map((tab) => tab.attributes('data-testid'))
     expect(strip[0]).toBe('tab-project-overview')
+  })
+
+  it('counts the board as opened once it is on screen, not while the page still looks for its tab', async () => {
+    board.loading.value = true
+    const wrapper = mountWorkspace()
+    await flushPromises()
+    board.loading.value = false
+    await flushPromises()
+    // No plan: the page went to Files, the board was never shown.
+    expect(boardOpened).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-testid="tab-project-tasks"]').trigger('click')
+    await wrapper.get('[data-testid="tab-project-calendar"]').trigger('click')
+    expect(boardOpened).toHaveBeenCalledExactlyOnceWith(PROJECT.id)
+  })
+
+  it('does not count a board behind the chat of a narrow page', async () => {
+    board.items.value = [boardItem()]
+    pageWidth(390)
+    const wrapper = mountWorkspace()
+    await flushPromises()
+    expect(boardOpened).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-testid="tab-project-overview"]').trigger('click')
+    expect(boardOpened).toHaveBeenCalledOnce()
   })
 
   it('waits on the Overview for the board, and shows the files when it is empty', async () => {

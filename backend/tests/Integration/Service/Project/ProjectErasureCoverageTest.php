@@ -9,6 +9,7 @@ use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
 use App\Entity\User;
+use App\Repository\ProjectBoardOpensRepository;
 use App\Service\File\FileStorageService;
 use App\Service\File\Mail\MailFileIntake;
 use App\Service\Iam\Erasure\ProjectEraser;
@@ -108,6 +109,7 @@ final class ProjectErasureCoverageTest extends KernelTestCase
         $this->em->flush();
         $this->em->persist(new ProjectItemLog((int) $project->getId(), (int) $item->getId(), ProjectItemLog::ACTION_CREATED, null, (int) $user->getId()));
         $this->em->flush();
+        static::getContainer()->get(ProjectBoardOpensRepository::class)->record((int) $project->getId(), new \DateTimeImmutable());
 
         return $project;
     }
@@ -155,7 +157,7 @@ final class ProjectErasureCoverageTest extends KernelTestCase
      */
     private function assertNothingLeft(int $projectId, int $userId, string $folder, array $paths, array $fileIds): void
     {
-        foreach (['BPROJECTFILES', 'BPROJECTITEMS', 'BPROJECTITEMLOG', 'BPROJECTBRIEFS'] as $table) {
+        foreach (['BPROJECTFILES', 'BPROJECTITEMS', 'BPROJECTITEMLOG', 'BPROJECTBRIEFS', 'BPROJECTBOARDOPENS'] as $table) {
             self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM '.$table.' WHERE BPROJECTID = ?', [$projectId]), $table);
         }
         self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM BPROJECTS WHERE BID = ?', [$projectId]));

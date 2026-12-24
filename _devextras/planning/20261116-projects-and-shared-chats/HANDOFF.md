@@ -121,9 +121,9 @@ before the first one when its brief leaves a question open)
 
 1. **PJ55: the board is on.** Measured on 2026-12-24 (`STATUS.md`),
    nothing is switched on. The side calls run on the memory model since
-   then. Still open: the size of the item list (G37), the snapshots
-   (G34), the counter "board opened" and a way to read the numbers of
-   §0 #129.
+   then. The counter "board opened" and the numbers of §0 #129 are built
+   (Admin → Usage). Still open: the size of the item list
+   (G37) and the snapshots (G34).
 
 `ProjectChatSearchRepository::VISIBLE` (PJ34) is the only rule for whose
 messages are found. Reading a shared chat of another member comes with
