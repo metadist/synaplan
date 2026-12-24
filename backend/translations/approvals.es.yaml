@@ -24,6 +24,8 @@ approval:
     approved_step_failed: 'El paso aprobado no se completó: %reason%'
     result_not_saved: 'El paso se inició, pero su resultado no se guardó. Compruébalo antes de volver a iniciar la tarea.'
     usage_limit: 'Se alcanzó el límite de uso, por eso este paso no se ejecutó.'
+    agent_paused: 'El agente de esta tarea está en pausa, por eso los pasos restantes no se ejecutaron.'
+    agent_unavailable: 'El agente de esta tarea ya no se puede usar, por eso los pasos restantes no se ejecutaron.'
     tool_missing: 'La herramienta "%tool%" ya no existe, por eso este paso no se ejecutó.'
     no_account: 'Esta cuenta no puede ejecutar tareas guardadas'
     request_not_accepted: 'El otro sistema no aceptó la solicitud de «%tool%».'

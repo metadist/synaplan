@@ -64,13 +64,24 @@ final readonly class TurnClassificationResolver
         if (empty($options['agentId'])) {
             return $options;
         }
-        $fixedTopic = $options['fixed_task_prompt'] ?? null;
-        $assistantPrompt = is_string($fixedTopic) && str_starts_with($fixedTopic, Agent::TOPIC_PREFIX);
-        if ((!$assistantPrompt && self::hasFixedPrompt($options)) || !$this->agentConfig->isEnabled($message->getUserId())) {
+        if (self::fixedPromptOwnsTheTurn($options) || !$this->agentConfig->isEnabled($message->getUserId())) {
             unset($options['agentId'], $options['agentDraft']);
         }
 
         return $options;
+    }
+
+    /**
+     * A fixed prompt that is not an assistant's own owns the turn, and an
+     * agent pin next to it does not apply.
+     *
+     * @param array<string, mixed> $options
+     */
+    public static function fixedPromptOwnsTheTurn(array $options): bool
+    {
+        $fixedTopic = $options['fixed_task_prompt'] ?? null;
+
+        return self::hasFixedPrompt($options) && !(is_string($fixedTopic) && str_starts_with($fixedTopic, Agent::TOPIC_PREFIX));
     }
 
     /**

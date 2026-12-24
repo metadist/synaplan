@@ -119,6 +119,8 @@ final readonly class SavedTaskResumeService
             $assembled = $this->steps->run($run, $plan, $context, $nodeId, $approval->getArgs() ?? []);
         } catch (SavedTaskRunBusyException $e) {
             throw $e;
+        } catch (SavedTaskAgentUnavailableException $e) {
+            return $this->fail($run, $task, $approval, $nodeId, $this->reply->refusal($user, $e->reasonKey));
         } catch (\Throwable $e) {
             // A second try could run the approved step twice.
             $this->logger->error('Saved task did not continue after an approval', [

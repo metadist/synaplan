@@ -25,23 +25,29 @@ final readonly class NodeContextRehydrator
 
     /**
      * @param array<string, mixed> $options
+     * @param array<string, mixed> $classification what the caller knows of the run's classification besides its topic
      */
-    public function fromRun(SavedTaskRun $run, array $options = []): NodeContext
+    public function fromRun(SavedTaskRun $run, array $options = [], array $classification = []): NodeContext
     {
-        $messageId = $run->getMessageId();
-        if (null === $messageId) {
-            throw new \RuntimeException('This run has no saved step results to resume from.');
-        }
-        $message = $this->messages->find($messageId);
-        if (!$message instanceof Message) {
-            throw new \RuntimeException('This run has no saved step results to resume from.');
-        }
+        $message = $this->messageOf($run);
 
         // The steps check the topic the run was sorted into (an MCP step may
         // run only under a topic that allows MCP); the run's message keeps it.
         $topic = $message->getTopic();
 
-        return $this->fromMessage($message, $options, '' !== $topic ? ['topic' => $topic] : []);
+        return $this->fromMessage($message, $options, $classification + ('' !== $topic ? ['topic' => $topic] : []));
+    }
+
+    /** The message a run's steps were stored under. */
+    public function messageOf(SavedTaskRun $run): Message
+    {
+        $messageId = $run->getMessageId();
+        $message = null !== $messageId ? $this->messages->find($messageId) : null;
+        if (!$message instanceof Message) {
+            throw new \RuntimeException('This run has no saved step results to resume from.');
+        }
+
+        return $message;
     }
 
     /**

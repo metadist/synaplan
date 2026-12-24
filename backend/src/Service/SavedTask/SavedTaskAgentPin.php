@@ -1,0 +1,119 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\SavedTask;
+
+use App\Entity\Agent;
+use App\Entity\Message;
+use App\Entity\Prompt;
+use App\Entity\SavedTask;
+use App\Repository\AgentRepository;
+use App\Repository\PromptRepository;
+use App\Service\Agent\AgentPinResolver;
+use App\Service\Agent\Exception\AgentArchivedException;
+use App\Service\Agent\Exception\AgentDefinitionException;
+use App\Service\Agent\Exception\AgentNotAccessibleException;
+use App\Service\Agent\Exception\AgentNotPublishedException;
+use App\Service\Agent\Exception\AgentPausedException;
+use App\Service\Message\Classification\AgentPinRoute;
+use App\Service\Message\Processing\TurnClassificationResolver;
+use App\Service\Runtime\RuntimeProfile;
+
+/**
+ * The agent a Saved Task runs with.
+ *
+ * A run that starts hands `agentId` to the classifier, which pins the turn to
+ * the agent ({@see AgentPinRoute::pin()}). The steps after a pause never pass
+ * the classifier. They get the same pin from here: the agent is resolved
+ * again, and its profile and fields go into the options and the
+ * classification of the continued run (#4095).
+ *
+ * The profile is resolved again and not stored with the run. The API returns
+ * a run's plan snapshot as it is, and an agent that was paused or withdrawn
+ * while the run waited must not act.
+ */
+final readonly class SavedTaskAgentPin
+{
+    public function __construct(
+        private AgentPinResolver $resolver,
+        private PromptRepository $prompts,
+        private AgentRepository $agents,
+    ) {
+    }
+
+    /**
+     * What a run tells the classifier about its prompt and its agent.
+     *
+     * A task built on a Task Prompt keeps that prompt as the fixed topic; a
+     * chat instruction saved by "Schedule this" (`saved-*`) is sorted like the
+     * turn the person typed. The agent comes from the trigger the agent made.
+     *
+     * @return array{fixed_task_prompt?: string, agentId?: int}
+     */
+    public static function startOptions(SavedTask $task, Prompt $prompt): array
+    {
+        $options = [];
+        if (!str_starts_with($prompt->getTopic(), SavedTaskRunner::CHAT_INSTRUCTION_TOPIC_PREFIX)) {
+            $options['fixed_task_prompt'] = $prompt->getTopic();
+        }
+        $agentId = (int) ($task->getTriggerConfig()['agentId'] ?? 0);
+        if ($agentId > 0) {
+            $options['agentId'] = $agentId;
+        }
+
+        return $options;
+    }
+
+    /**
+     * The pin of the steps after a pause, as the classifier set it for the
+     * steps before it. Both lists are empty for a task without an agent, for
+     * one whose own Task Prompt owns the turn, and while agents are turned
+     * off for the account.
+     *
+     * @param Message $message the message the run's steps are stored under
+     *
+     * @return array{options: array{agentId?: int, runtime_profile?: RuntimeProfile}, classification: array<string, mixed>}
+     *
+     * @throws SavedTaskAgentUnavailableException when the agent is paused or can no longer be used
+     */
+    public function forContinuation(SavedTask $task, Message $message): array
+    {
+        $this->refuseAPausedAgent($task);
+
+        $prompt = $this->prompts->find($task->getPromptId());
+        $pin = $prompt instanceof Prompt ? self::startOptions($task, $prompt) : ['agentId' => (int) ($task->getTriggerConfig()['agentId'] ?? 0)];
+        $agentId = $pin['agentId'] ?? 0;
+        if ($agentId < 1 || TurnClassificationResolver::fixedPromptOwnsTheTurn($pin)) {
+            return ['options' => [], 'classification' => []];
+        }
+
+        try {
+            $profile = $this->resolver->resolve($message, ['agentId' => $agentId]);
+        } catch (AgentPausedException $e) {
+            throw SavedTaskAgentUnavailableException::paused($e);
+        } catch (AgentNotAccessibleException|AgentArchivedException|AgentNotPublishedException|AgentDefinitionException $e) {
+            throw SavedTaskAgentUnavailableException::gone($e);
+        }
+        if (null === $profile) {
+            return ['options' => [], 'classification' => []];
+        }
+
+        return [
+            'options' => ['agentId' => $agentId, 'runtime_profile' => $profile],
+            'classification' => AgentPinRoute::profileFields($profile),
+        ];
+    }
+
+    /**
+     * A run does not start while the agent that owns the task's prompt is
+     * paused ({@see SavedTaskRunner}), whether or not the task names it.
+     */
+    private function refuseAPausedAgent(SavedTask $task): void
+    {
+        $agent = $this->agents->findOneBy(['promptId' => $task->getPromptId(), 'ownerId' => $task->getOwnerId()]);
+        if ($agent instanceof Agent && $agent->isPaused()) {
+            throw SavedTaskAgentUnavailableException::paused();
+        }
+    }
+}

@@ -1,0 +1,253 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Service\SavedTask;
+
+use App\Entity\Agent;
+use App\Entity\Message;
+use App\Entity\Prompt;
+use App\Entity\SavedTask;
+use App\Entity\SavedTaskRun;
+use App\Repository\AgentRepository;
+use App\Repository\MessageRepository;
+use App\Repository\PromptRepository;
+use App\Service\Agent\AgentPinResolver;
+use App\Service\Agent\Exception\AgentArchivedException;
+use App\Service\Agent\Exception\AgentNotAccessibleException;
+use App\Service\Agent\Exception\AgentNotPublishedException;
+use App\Service\Agent\Exception\AgentPausedException;
+use App\Service\Message\Classification\AgentPinRoute;
+use App\Service\Message\Classification\SorterInput;
+use App\Service\Message\MessageSorter;
+use App\Service\Multitask\Execution\DagExecutor;
+use App\Service\Multitask\Execution\NodeContextRehydrator;
+use App\Service\Multitask\TaskPlanStore;
+use App\Service\Runtime\RuntimeProfile;
+use App\Service\SavedTask\SavedTaskAgentPin;
+use App\Service\SavedTask\SavedTaskAgentUnavailableException;
+use App\Service\SavedTask\SavedTaskContinuation;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+
+/**
+ * The steps of a Saved Task that continue after a pause run with the agent
+ * the steps before it ran with (#4095).
+ */
+final class SavedTaskAgentPinTest extends TestCase
+{
+    private const OWNER_ID = 9;
+    private const PROMPT_ID = 12;
+    private const AGENT_ID = 4;
+
+    /** @var array<string, mixed>|null the options the agent was resolved with */
+    private ?array $resolvedWith = null;
+
+    public function testAContinuedRunCarriesWhatTheClassifierPinnedWhenItStarted(): void
+    {
+        $profile = self::profile();
+        $task = self::agentTask();
+        $message = self::message();
+
+        // The first part of the run: the classifier pins the turn.
+        $started = (new AgentPinRoute($this->resolver($profile), $this->createStub(MessageSorter::class), $this->createStub(SorterInput::class), new NullLogger()))
+            ->pin($message, SavedTaskAgentPin::startOptions($task, self::prompt('agent:reporter')));
+        self::assertNotNull($started);
+
+        $pin = $this->pin($profile, self::prompt('agent:reporter'))->forContinuation($task, $message);
+
+        self::assertSame(['agentId' => self::AGENT_ID, 'runtime_profile' => $profile], $pin['options']);
+        foreach (['runtime_profile', 'model_id', 'prompt_id', 'agent_id', 'agent_version_id'] as $field) {
+            self::assertSame($started[$field], $pin['classification'][$field], $field);
+        }
+        self::assertSame(['agentId' => self::AGENT_ID], $this->resolvedWith);
+    }
+
+    public function testTheContextOfAContinuedRunHoldsTheAgent(): void
+    {
+        $profile = self::profile();
+        $run = self::waitingRun();
+        $task = self::agentTask();
+        (new \ReflectionProperty(SavedTask::class, 'id'))->setValue($task, 5);
+
+        $context = $this->continuation($this->pin($profile, self::prompt('agent:reporter')))->context($run, $task);
+
+        self::assertSame(self::AGENT_ID, $context->options['agentId']);
+        self::assertSame($profile, $context->options['runtime_profile']);
+        // The options of an unattended run stay as they were.
+        self::assertTrue($context->options['saved_task']);
+        self::assertSame(5, $context->options['saved_task_id']);
+        self::assertSame($profile, $context->classification['runtime_profile']);
+        self::assertSame(31, $context->classification['model_id']);
+        self::assertSame(self::PROMPT_ID, $context->classification['prompt_id']);
+        self::assertSame(self::AGENT_ID, $context->classification['agent_id']);
+        self::assertSame(8, $context->classification['agent_version_id']);
+        // The topic the run was sorted into still comes from its message.
+        self::assertSame('agent:reporter', $context->classification['topic']);
+    }
+
+    public function testATaskWithoutAnAgentCarriesNoneOfIt(): void
+    {
+        $task = new SavedTask(self::OWNER_ID, self::PROMPT_ID, 'Weekly report');
+
+        $context = $this->continuation($this->pin(self::profile(), self::prompt('saved-1')))->context(self::waitingRun(), $task);
+
+        self::assertNull($this->resolvedWith, 'No agent is resolved for a task that names none.');
+        foreach (['agentId', 'runtime_profile'] as $key) {
+            self::assertArrayNotHasKey($key, $context->options);
+        }
+        self::assertSame(['topic' => 'agent:reporter'], $context->classification);
+    }
+
+    public function testATaskPromptOfItsOwnOwnsTheTurnAsItDoesWhenTheRunStarts(): void
+    {
+        $pin = $this->pin(self::profile(), self::prompt('meetings'))->forContinuation(self::agentTask(), self::message());
+
+        self::assertSame(['options' => [], 'classification' => []], $pin);
+        self::assertNull($this->resolvedWith);
+    }
+
+    public function testAChatInstructionSavedWithAnAgentKeepsThePin(): void
+    {
+        $pin = $this->pin(self::profile(), self::prompt('saved-7'))->forContinuation(self::agentTask(), self::message());
+
+        self::assertSame(self::AGENT_ID, $pin['options']['agentId'] ?? null);
+    }
+
+    public function testNoPinWhileAgentsAreTurnedOffForTheAccount(): void
+    {
+        $pin = $this->pin(null, self::prompt('agent:reporter'))->forContinuation(self::agentTask(), self::message());
+
+        self::assertSame(['options' => [], 'classification' => []], $pin);
+        self::assertSame(['agentId' => self::AGENT_ID], $this->resolvedWith);
+    }
+
+    /**
+     * @return iterable<string, array{\Throwable, string}>
+     */
+    public static function refusals(): iterable
+    {
+        yield 'paused' => [AgentPausedException::forId(self::AGENT_ID), SavedTaskAgentUnavailableException::PAUSED];
+        yield 'no longer accessible' => [AgentNotAccessibleException::forId(self::AGENT_ID), SavedTaskAgentUnavailableException::GONE];
+        yield 'archived' => [AgentArchivedException::forId(self::AGENT_ID), SavedTaskAgentUnavailableException::GONE];
+        yield 'its published version is gone' => [AgentNotPublishedException::forId(self::AGENT_ID), SavedTaskAgentUnavailableException::GONE];
+    }
+
+    #[DataProvider('refusals')]
+    public function testAnAgentThatCannotActIsNamedWithItsReason(\Throwable $refusal, string $reasonKey): void
+    {
+        $resolver = $this->createStub(AgentPinResolver::class);
+        $resolver->method('resolve')->willThrowException($refusal);
+        $prompts = $this->createStub(PromptRepository::class);
+        $prompts->method('find')->willReturn(self::prompt('agent:reporter'));
+        $pin = new SavedTaskAgentPin($resolver, $prompts, $this->createStub(AgentRepository::class));
+
+        try {
+            $pin->forContinuation(self::agentTask(), self::message());
+            self::fail('The run must not go on without its agent.');
+        } catch (SavedTaskAgentUnavailableException $e) {
+            self::assertSame($reasonKey, $e->reasonKey);
+            self::assertSame($refusal, $e->getPrevious());
+        }
+    }
+
+    /** A run does not start while the agent that owns the task's prompt is paused; neither does it go on. */
+    public function testAPausedOwnerOfThePromptEndsARunThatNamesNoAgent(): void
+    {
+        $agent = $this->createStub(Agent::class);
+        $agent->method('isPaused')->willReturn(true);
+        $agents = $this->createMock(AgentRepository::class);
+        $agents->expects(self::once())->method('findOneBy')
+            ->with(['promptId' => self::PROMPT_ID, 'ownerId' => self::OWNER_ID])
+            ->willReturn($agent);
+        $pin = new SavedTaskAgentPin($this->createStub(AgentPinResolver::class), $this->createStub(PromptRepository::class), $agents);
+
+        $this->expectException(SavedTaskAgentUnavailableException::class);
+
+        $pin->forContinuation(new SavedTask(self::OWNER_ID, self::PROMPT_ID, 'Weekly report'), self::message());
+    }
+
+    private function pin(?RuntimeProfile $profile, Prompt $prompt): SavedTaskAgentPin
+    {
+        $prompts = $this->createStub(PromptRepository::class);
+        $prompts->method('find')->willReturn($prompt);
+
+        return new SavedTaskAgentPin($this->resolver($profile), $prompts, $this->createStub(AgentRepository::class));
+    }
+
+    private function resolver(?RuntimeProfile $profile): AgentPinResolver
+    {
+        $resolver = $this->createStub(AgentPinResolver::class);
+        $resolver->method('resolve')->willReturnCallback(function (Message $message, array $options) use ($profile): ?RuntimeProfile {
+            $this->resolvedWith = $options;
+
+            return $profile;
+        });
+
+        return $resolver;
+    }
+
+    private function continuation(SavedTaskAgentPin $pin): SavedTaskContinuation
+    {
+        $messages = $this->createStub(MessageRepository::class);
+        $messages->method('find')->willReturn(self::message());
+        $store = $this->createStub(TaskPlanStore::class);
+        $store->method('loadRows')->willReturn([]);
+
+        return new SavedTaskContinuation(new NodeContextRehydrator($store, $messages), $this->createStub(DagExecutor::class), $store, $pin);
+    }
+
+    private static function agentTask(): SavedTask
+    {
+        $task = new SavedTask(self::OWNER_ID, self::PROMPT_ID, 'Morning report');
+        $task->setTrigger(SavedTask::TRIGGER_SCHEDULE, ['kind' => 'cron', 'expression' => '0 7 * * *', 'tz' => 'UTC', 'agentId' => self::AGENT_ID]);
+
+        return $task;
+    }
+
+    private static function waitingRun(): SavedTaskRun
+    {
+        $run = new SavedTaskRun(5, SavedTask::TRIGGER_SCHEDULE);
+        $run->markWaitingApproval('n2', 70);
+        (new \ReflectionProperty(SavedTaskRun::class, 'id'))->setValue($run, 8);
+
+        return $run;
+    }
+
+    private static function message(): Message
+    {
+        $message = new Message();
+        (new \ReflectionProperty(Message::class, 'id'))->setValue($message, 70);
+        $message->setUserId(self::OWNER_ID);
+        $message->setTopic('agent:reporter');
+        $message->setText('Send the morning report');
+
+        return $message;
+    }
+
+    private static function prompt(string $topic): Prompt
+    {
+        $prompt = new Prompt();
+        $prompt->setTopic($topic);
+
+        return $prompt;
+    }
+
+    private static function profile(): RuntimeProfile
+    {
+        return new RuntimeProfile(
+            promptId: self::PROMPT_ID,
+            promptTopic: 'agent:reporter',
+            systemPrompt: 'Start every answer with the word REPORT.',
+            modelIds: ['chat' => 31],
+            ragScopes: [],
+            toolFlags: ['tool_internet' => false],
+            skillAllow: null,
+            skillDeny: null,
+            parameters: [],
+            agentId: self::AGENT_ID,
+            agentVersionId: 8,
+        );
+    }
+}

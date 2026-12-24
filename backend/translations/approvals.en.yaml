@@ -24,6 +24,8 @@ approval:
     approved_step_failed: 'The approved step was not completed: %reason%'
     result_not_saved: 'The step was started, but its result was not saved. Check it before you start the task again.'
     usage_limit: 'The usage limit was reached, so this step did not run.'
+    agent_paused: 'The agent of this task is paused, so the remaining steps did not run.'
+    agent_unavailable: 'The agent of this task can no longer be used, so the remaining steps did not run.'
     tool_missing: 'The tool "%tool%" no longer exists, so this step did not run.'
     no_account: 'This account cannot run Saved Tasks'
     request_not_accepted: 'The other system did not accept the request from "%tool%".'

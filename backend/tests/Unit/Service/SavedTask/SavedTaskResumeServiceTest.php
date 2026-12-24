@@ -17,6 +17,9 @@ use App\Repository\MessageRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
+use App\Service\Agent\AgentPinResolver;
+use App\Service\Agent\Exception\AgentNotAccessibleException;
+use App\Service\Agent\Exception\AgentPausedException;
 use App\Service\Email\InternalEmailService;
 use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Multitask\Execution\DagExecutor;
@@ -97,7 +100,7 @@ final class SavedTaskResumeServiceTest extends TestCase
             $users,
             $approvals,
             $this->createStub(SavedTaskPlanFactory::class),
-            new SavedTaskContinuation($this->createStub(NodeContextRehydrator::class), $executor, $store = $this->createStub(TaskPlanStore::class)),
+            new SavedTaskContinuation($this->createStub(NodeContextRehydrator::class), $executor, $store = $this->createStub(TaskPlanStore::class), $this->agentPinOn()),
             $this->createStub(RateLimitService::class),
             new NullLogger(),
             new ApprovedStepCheck($registry, $this->createStub(ApprovalPolicy::class), new StepInputResolver(), $reply = $this->createStub(SavedTaskResumeReply::class)),
@@ -519,7 +522,34 @@ final class SavedTaskResumeServiceTest extends TestCase
         self::assertSame([Approval::STATUS_FAILED, $sentence], [$approval->getStatus(), $approval->getResultRef()]);
     }
 
-    private function refusingService(SavedTaskRun $run, SavedTask $task, Approval $approval, TaskPlan $plan, PolicyOutcome $policy, string $locale, ?NodeResult $ranBefore = null, bool $withinLimit = true): SavedTaskResumeService
+    /**
+     * @return iterable<string, array{\Throwable, string, string}>
+     */
+    public static function agentsThatCannotAct(): iterable
+    {
+        yield 'paused, German account' => [AgentPausedException::forId(4), 'de', 'Der Agent dieser Aufgabe ist pausiert, deshalb wurden die übrigen Schritte nicht ausgeführt.'];
+        yield 'paused' => [AgentPausedException::forId(4), 'en', 'The agent of this task is paused, so the remaining steps did not run.'];
+        yield 'no longer shared with the owner' => [AgentNotAccessibleException::forId(4), 'en', 'The agent of this task can no longer be used, so the remaining steps did not run.'];
+    }
+
+    /** The agent was paused or withdrawn while the run waited: the approved step does not run without it (#4095). */
+    #[DataProvider('agentsThatCannotAct')]
+    public function testAnAgentThatCannotActAnyMoreEndsTheRunWithItsReason(\Throwable $refusal, string $locale, string $sentence): void
+    {
+        [$run, $task, $approval] = self::waitingRun(messageId: 70);
+        $task->setTrigger(SavedTask::TRIGGER_SCHEDULE, ['kind' => 'cron', 'expression' => '0 7 * * *', 'tz' => 'UTC', 'agentId' => 4]);
+        $plan = TaskPlan::fromArray(['version' => 1, 'language' => 'en', 'reply_node' => 'n2', 'tasks' => [['id' => 'n2', 'capability' => 'email_me']]]);
+        $agent = $this->createStub(AgentPinResolver::class);
+        $agent->method('resolve')->willThrowException($refusal);
+
+        $this->refusingService($run, $task, $approval, $plan, PolicyOutcome::Auto, $locale, withinLimit: true, agent: $agent, runsTheStep: false)->resume(8, 'n2', 1);
+
+        self::assertSame([SavedTaskRun::STATUS_FAILED, $sentence], [$run->getStatus(), $run->getError()]);
+        self::assertSame([Approval::STATUS_FAILED, $sentence], [$approval->getStatus(), $approval->getResultRef()]);
+        self::assertSame(1, $task->getConsecutiveFailures());
+    }
+
+    private function refusingService(SavedTaskRun $run, SavedTask $task, Approval $approval, TaskPlan $plan, PolicyOutcome $policy, string $locale, ?NodeResult $ranBefore = null, bool $withinLimit = true, ?AgentPinResolver $agent = null, bool $runsTheStep = true): SavedTaskResumeService
     {
         $runs = $this->createStub(SavedTaskRunRepository::class);
         $runs->method('find')->willReturn($run);
@@ -536,7 +566,7 @@ final class SavedTaskResumeServiceTest extends TestCase
         }
         $rehydrator->method('fromRun')->willReturn($context);
         $executor = $this->createMock(DagExecutor::class);
-        $executor->expects(null === $ranBefore && $withinLimit ? self::atMost(1) : self::never())->method('resume')->willReturn(['content' => '', 'node_statuses' => ['n2' => 'failed'], 'all_failed' => true]);
+        $executor->expects(null === $ranBefore && $withinLimit && $runsTheStep ? self::atMost(1) : self::never())->method('resume')->willReturn(['content' => '', 'node_statuses' => ['n2' => 'failed'], 'all_failed' => true]);
         $rateLimits = $this->createStub(RateLimitService::class);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => $withinLimit]);
         $registry = $this->createStub(ToolRegistry::class);
@@ -562,7 +592,7 @@ final class SavedTaskResumeServiceTest extends TestCase
             $users,
             $approvals,
             $planFactory,
-            new SavedTaskContinuation($rehydrator, $executor, $store),
+            new SavedTaskContinuation($rehydrator, $executor, $store, $this->agentPinOn($agent)),
             $rateLimits,
             new NullLogger(),
             new ApprovedStepCheck($registry, $approvalPolicy, new StepInputResolver(), $reply),
@@ -665,7 +695,7 @@ final class SavedTaskResumeServiceTest extends TestCase
             $users,
             $approvals,
             $planFactory,
-            new SavedTaskContinuation($rehydrator, $executor, $store),
+            new SavedTaskContinuation($rehydrator, $executor, $store, $this->agentPinOn()),
             $rateLimits,
             new NullLogger(),
             new ApprovedStepCheck($registry, $this->createStub(ApprovalPolicy::class), new StepInputResolver(), $reply),

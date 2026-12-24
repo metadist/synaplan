@@ -230,13 +230,8 @@ final readonly class SavedTaskRunner
         if ([] !== $triggerPayload) {
             $options['trigger_payload'] = $triggerPayload;
         }
-        if (!str_starts_with($prompt->getTopic(), self::CHAT_INSTRUCTION_TOPIC_PREFIX)) {
-            $options['fixed_task_prompt'] = $prompt->getTopic();
-        }
-        $agentId = (int) ($task->getTriggerConfig()['agentId'] ?? 0);
-        if ($agentId > 0) {
-            $options['agentId'] = $agentId;
-        }
+        $options += SavedTaskAgentPin::startOptions($task, $prompt);
+        $agentId = (int) ($options['agentId'] ?? 0);
         // A schedule is an order, not a chat turn the sorter may shrug off.
         // Internet still off on the assistant blocks the search later; media
         // topics never search. A chat "schedule this" has no assistant id
