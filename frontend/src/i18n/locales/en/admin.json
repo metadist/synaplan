@@ -309,6 +309,7 @@
       "levelConfirmAdmin": "{email} becomes an administrator with full access to every admin function. This applies immediately.",
       "levelConfirmAction": "Change level",
       "grantNone": "No grant recorded.",
+      "grantLine": "{level} through {source}",
       "grantRemove": "Remove admin grant",
       "grantRemoveConfirm": "The admin grant of {removed} is removed. The account then keeps the highest grant that remains.",
       "levelKept": "This account also has {level} through {source}; the level shown is the highest.",

@@ -309,6 +309,7 @@
       "levelConfirmAdmin": "{email} wird Administrator mit vollem Zugriff auf alle Admin-Funktionen. Dies gilt sofort.",
       "levelConfirmAction": "Level ändern",
       "grantNone": "Keine Zuweisung gespeichert.",
+      "grantLine": "{level} über {source}",
       "grantRemove": "Admin-Zuweisung entfernen",
       "grantRemoveConfirm": "Die Admin-Zuweisung von {removed} wird entfernt. Das Konto behält danach die höchste verbleibende Zuweisung.",
       "levelKept": "Dieses Konto hat {level} auch über {source}; angezeigt wird die höchste Stufe.",

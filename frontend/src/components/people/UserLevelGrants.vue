@@ -159,7 +159,12 @@ async function removeGrant(grant: LevelGrant): Promise<void> {
         :key="grant.source"
         class="flex flex-wrap items-center gap-2 text-xs txt-secondary"
       >
-        <span>{{ levelWord(grant.level) }} · {{ sourceWord(grant.source) }}</span>
+        <span :data-testid="`text-level-grant-${grant.source}-${user.id}`">{{
+          t('admin.users.grantLine', {
+            level: levelWord(grant.level),
+            source: sourceWord(grant.source),
+          })
+        }}</span>
         <span v-if="grant.reference" class="break-all">{{ grant.reference }}</span>
         <button
           v-if="grant.source === 'admin' && user.id !== currentUserId"
