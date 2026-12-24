@@ -749,6 +749,46 @@ describe('ApprovalsInbox', () => {
     expect(wrapper.find('[data-testid="approval-open-context"]').exists()).toBe(false)
   })
 
+  it.each(['pending', 'executed'])(
+    'shows a linked %s approval although its list does not load, also after a retry',
+    async (status) => {
+      const linked = {
+        id: 812,
+        tool: 'create_issue',
+        preview: 'Create the issue',
+        status,
+        expiresAt: 1,
+        created: 1,
+        requestedBy: { kind: 'chat' as const },
+        sideEffect: 'write' as const,
+        canAlwaysAllow: false,
+        canDecide: true,
+      }
+      mockGetOne.mockResolvedValue(linked)
+      mockList.mockRejectedValue(new Error('down'))
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: '/approvals', component: { template: '<div />' } }],
+      })
+      await router.push('/approvals?approval=812')
+      const wrapper = mount(ApprovalsInbox, {
+        global: { plugins: [router], stubs: { Icon: true } },
+      })
+      await flushPromises()
+
+      // The list failed, and says so. The approval of the address was read on
+      // its own: it can still be read, and decided while it waits.
+      expect(wrapper.find('[data-testid="approvals-load-error"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="approval-row-812"]').text()).toContain('Create the issue')
+
+      await wrapper.get('[data-testid="btn-approvals-retry"]').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="approvals-load-error"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="approval-row-812"]').text()).toContain('Create the issue')
+    }
+  )
+
   it('opens the linked approval again on retry, also when the list does not hold it', async () => {
     const decided = {
       id: 812,
