@@ -192,7 +192,7 @@ services:
       start_period: 60s
 
   qdrant:
-    image: qdrant/qdrant:v1.20.4
+    image: qdrant/qdrant:v1.21.0
     volumes:
       - synaplan-qdrant:/qdrant/storage
     healthcheck:
