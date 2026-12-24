@@ -1904,6 +1904,78 @@ final class GatewayToolLoopTest extends TestCase
         self::assertSame('message_stop', end($types), 'The stream must close cleanly.');
     }
 
+    /**
+     * An OpenAI or Gemini upstream is translated into Messages events. It
+     * learns its prompt tokens when its own stream ends, so `message_start`
+     * went out with none and the events carry the output only; the call
+     * returns the whole count. A run of two rounds was metered with no input
+     * at all: billed for its output alone.
+     */
+    public function testAStreamedRunOnATranslatedUpstreamIsMeteredWithItsPromptTokens(): void
+    {
+        $user = $this->createMock(User::class);
+        $user->method('getId')->willReturn(5);
+
+        $fetch = $this->createMock(WebFetchTool::class);
+        $fetch->expects($this->once())->method('execute')->willReturn([
+            'text' => "Title: Node.js\nURL: https://nodejs.org/en\n\nNode.js 24 is the current LTS.",
+            'isError' => false,
+            'url' => 'https://nodejs.org/en',
+        ]);
+
+        $loop = $this->webSearchLoop($this->createMock(WebSearchTool::class), webFetch: $fetch);
+        $calls = 0;
+        $translator = $this->createMock(MessagesTranslatorInterface::class);
+        $translator->method('stream')->willReturnCallback(
+            function (array $body, array $context, callable $emit) use (&$calls): MessagesUsage {
+                ++$calls;
+                if (1 === $calls) {
+                    $this->emitStreamToolTurn($emit, [
+                        ['id' => 'toolu_fetch', 'name' => 'web_fetch', 'input' => ['url' => 'https://nodejs.org/en']],
+                    ], inputTokens: 0);
+
+                    // 1,000 prompt tokens, 800 of them read from the cache.
+                    return MessagesUsage::fromInclusivePrompt(1_000, 4, 800, 'tool_use');
+                }
+
+                $emit(['event' => 'message_start', 'data' => ['type' => 'message_start', 'message' => [
+                    'id' => 'msg_answer', 'type' => 'message', 'role' => 'assistant', 'usage' => ['input_tokens' => 0, 'output_tokens' => 0],
+                ]]]);
+                $emit(['event' => 'content_block_start', 'data' => ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']]]);
+                $emit(['event' => 'content_block_delta', 'data' => ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => 'Node.js 24 is the current LTS (https://nodejs.org/en).']]]);
+                $emit(['event' => 'content_block_stop', 'data' => ['type' => 'content_block_stop', 'index' => 0]]);
+                $emit(['event' => 'message_delta', 'data' => ['type' => 'message_delta', 'delta' => ['stop_reason' => 'end_turn'], 'usage' => ['output_tokens' => 9]]]);
+                $emit(['event' => 'message_stop', 'data' => ['type' => 'message_stop']]);
+
+                // 1,400 prompt tokens, 1,000 of them read from the cache.
+                return MessagesUsage::fromInclusivePrompt(1_400, 9, 1_000, 'end_turn');
+            }
+        );
+
+        $usage = $loop->runStream(
+            [
+                'model' => 'groq:openai/gpt-oss-120b:chat',
+                'max_tokens' => 256,
+                'messages' => [['role' => 'user', 'content' => 'What is the current Node LTS?']],
+                'stream' => true,
+            ],
+            ['api_key' => 'k', 'upstream_url' => 'http://example.test'],
+            $translator,
+            $user,
+            $this->webFetchSnapshot(),
+            static function (string|array $chunk): void {
+            },
+        );
+
+        self::assertSame(2, $calls);
+        self::assertSame(
+            ['input' => 600, 'cache_read' => 1_800, 'output' => 13],
+            ['input' => $usage->inputTokens, 'cache_read' => $usage->cacheReadTokens, 'output' => $usage->outputTokens],
+        );
+        self::assertSame(2_400, $usage->toRateLimitUsage()['prompt_tokens'], 'Both rounds are billed for their whole prompt.');
+        self::assertSame('end_turn', $usage->stopReason);
+    }
+
     public function testStreamPageLimitHoldsAcrossToolRounds(): void
     {
         $user = $this->createMock(User::class);
@@ -2133,7 +2205,7 @@ final class GatewayToolLoopTest extends TestCase
      * @param callable(string|array{event: string, data: array<string, mixed>}): void $emit
      * @param list<array{id: string, name: string, input: array<string, mixed>}>      $tools
      */
-    private function emitStreamToolTurn(callable $emit, array $tools): void
+    private function emitStreamToolTurn(callable $emit, array $tools, int $inputTokens = 8): void
     {
         $emit([
             'event' => 'message_start',
@@ -2143,7 +2215,7 @@ final class GatewayToolLoopTest extends TestCase
                     'id' => 'msg_stream',
                     'type' => 'message',
                     'role' => 'assistant',
-                    'usage' => ['input_tokens' => 8, 'output_tokens' => 0],
+                    'usage' => ['input_tokens' => $inputTokens, 'output_tokens' => 0],
                 ],
             ],
         ]);
