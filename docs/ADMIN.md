@@ -261,14 +261,16 @@ so a change made on the tasks page lasts until the next publish.
 
 Unarchiving the agent does not turn its tasks on again. The owner does that on
 the tasks page; a publish of a changed draft does it too. The agent's page
-lists a schedule by the agent's setting, not by the switch of its task, so it
-can show a schedule as on while the task is off.
+shows a schedule as on unless the agent's own setting is off or the task was
+paused after failed runs. A task that an archive or its owner turned off still
+shows as on there.
 
 A task that a watched cloud folder starts keeps its agent, but it is no longer
 the agent's schedule: the next publish leaves it alone and writes a new task
-for the schedule. A copy of an agent's task is a task of its own. It runs with
-the agent where the person who copied it may use that agent. A publish does not
-change it, and archiving the agent does not turn it off.
+for the schedule. Archiving the agent turns it off like the others. A copy of
+an agent's task is a task of its own and runs with the agent; only a person
+who may use the agent can copy it. A publish does not change a copy. Archiving
+the agent turns off the copies its owner made, not those of other people.
 
 Check that jobs run:
 
