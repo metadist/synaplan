@@ -45,7 +45,7 @@ final readonly class ProjectBoardFileWriter
     public function propose(Project $project, int $userId, int $fileId, array $ops, int $turnedDownShown, \DateTimeZone $zone): array
     {
         $projectId = (int) $project->getId();
-        $room = $this->config->maxItems() - $this->items->countInProject($projectId);
+        $room = $this->room($projectId);
         $changes = [];
         $this->em->wrapInTransaction(function () use ($ops, $projectId, $userId, $fileId, $turnedDownShown, $zone, $room, &$changes): void {
             foreach ($ops as $op) {
@@ -72,6 +72,16 @@ final readonly class ProjectBoardFileWriter
         });
 
         return $changes;
+    }
+
+    /**
+     * How many more items the project may hold.
+     *
+     * @phpstan-impure
+     */
+    public function room(int $projectId): int
+    {
+        return $this->config->maxItems() - $this->items->countInProject($projectId);
     }
 
     private function item(ProjectBoardOp $op, int $projectId, int $userId, int $fileId, \DateTimeZone $zone): ProjectItem

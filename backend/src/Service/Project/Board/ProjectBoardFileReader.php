@@ -46,10 +46,8 @@ final readonly class ProjectBoardFileReader
 
     /**
      * @param \Closure(): void $alive called after every part, for the lock of the caller
-     *
-     * @throws \RuntimeException when the model gave no answer: the reading goes on from there when it is tried again
      */
-    public function read(int $projectId, int $fileId, \Closure $alive): void
+    public function read(int $projectId, int $fileId, \Closure $alive): ProjectBoardFileReading
     {
         $project = $this->projects->find($projectId);
         $file = $this->files->find($fileId);
@@ -60,51 +58,60 @@ final readonly class ProjectBoardFileReader
             || File::VECTOR_STATE_VECTORIZED !== $file->getVectorState()
             || !$this->access->allowsBoardOwner($row->getAddedBy())
         ) {
-            return;
+            return ProjectBoardFileReading::Done;
         }
         $user = $this->users->find($row->getAddedBy());
         $text = trim($file->getFileText());
         if (!$user instanceof User || '' === $text) {
-            return;
+            return ProjectBoardFileReading::Done;
         }
         // The one before may have read the same file while this one waited.
         $this->em->refresh($row);
         if (!ProjectBoardFileDispatcher::isDue($row)) {
-            return;
+            return ProjectBoardFileReading::Done;
         }
         $hash = hash('sha256', $text);
-        if (!$this->wasRead($projectId, $hash) && !$this->readParts($project, $user, $file, $row, $text, $alive)) {
-            return;
+        if (!$this->wasRead($projectId, $hash)) {
+            $reading = $this->readParts($project, $user, $file, $row, $text, $alive);
+            if (null !== $reading) {
+                return $reading;
+            }
         }
         $row->finishBoardRead($hash);
         $this->em->flush();
+
+        return ProjectBoardFileReading::Done;
     }
 
     /**
      * @param \Closure(): void $alive
      *
-     * @return bool false when the person's budget ended before the file did, or the file left the project meanwhile
+     * @return ProjectBoardFileReading|null null when every part was read, else why it stopped before the end
      */
-    private function readParts(Project $project, User $user, File $file, ProjectFile $row, string $text, \Closure $alive): bool
+    private function readParts(Project $project, User $user, File $file, ProjectFile $row, string $text, \Closure $alive): ?ProjectBoardFileReading
     {
         $parts = $this->sections->of((int) $user->getId(), $text);
         $count = \count($parts);
         for ($read = $row->getBoardParts($count); $read < $count; ++$read) {
-            if (!$this->rates->checkCostBudget($user)['allowed']) {
-                return false;
+            if (!$this->rates->checkCostBudget($user)['allowed'] || !$this->part->hasRoom($project)) {
+                return ProjectBoardFileReading::Waits;
             }
             if (!$this->part->read($project, $user, $file, $parts[$read], $read + 1, $count)) {
-                throw new \RuntimeException('The model gave no answer about a project file for the board.');
+                return ProjectBoardFileReading::Failed;
+            }
+            if (!$this->part->hasRoom($project)) {
+                // The board filled up in the middle of this part: it is read again when there is room.
+                return ProjectBoardFileReading::Waits;
             }
             $row->setBoardParts($read + 1, $count);
             $this->em->flush();
             $alive();
             if (!$this->rows->findInProject($row->getProjectId(), $row->getFileId()) instanceof ProjectFile) {
-                return false;
+                return ProjectBoardFileReading::Done;
             }
         }
 
-        return true;
+        return null;
     }
 
     private function wasRead(int $projectId, string $hash): bool

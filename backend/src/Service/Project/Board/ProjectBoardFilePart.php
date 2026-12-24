@@ -71,6 +71,16 @@ final readonly class ProjectBoardFilePart
         return true;
     }
 
+    /**
+     * Whether the board can take another item.
+     *
+     * @phpstan-impure
+     */
+    public function hasRoom(Project $project): bool
+    {
+        return $this->writer->room((int) $project->getId()) > 0;
+    }
+
     private function readInHalves(Project $project, User $user, File $file, string $text, int $part, int $parts): bool
     {
         $halves = mb_strlen($text) > self::SPLIT_CHARS ? $this->sections->halves($text) : [];

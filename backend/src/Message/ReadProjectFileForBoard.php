@@ -15,6 +15,8 @@ final readonly class ReadProjectFileForBoard
     public function __construct(
         public int $projectId,
         public int $fileId,
+        /** How often the reading stopped because the model gave no answer. */
+        public int $failures = 0,
     ) {
     }
 }

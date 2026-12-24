@@ -26,6 +26,7 @@ use App\Service\Context\TokenEstimator;
 use App\Service\Project\Board\ProjectBoardCall;
 use App\Service\Project\Board\ProjectBoardFilePart;
 use App\Service\Project\Board\ProjectBoardFileReader;
+use App\Service\Project\Board\ProjectBoardFileReading;
 use App\Service\Project\Board\ProjectBoardFileSections;
 use App\Service\Project\Board\ProjectBoardFileWriter;
 use App\Service\Project\Board\ProjectBoardStage;
@@ -183,11 +184,7 @@ final class ProjectBoardFileReaderTest extends KernelTestCase
         }
         $file = $this->newProjectFile($project, 'long.txt', text: $text.'THE VERY END');
 
-        try {
-            $this->read($project, $file, [[self::entry('note', 'From part one')], null]);
-            self::fail('the queue has to try again');
-        } catch (\RuntimeException) {
-        }
+        self::assertSame(ProjectBoardFileReading::Failed, $this->read($project, $file, [[self::entry('note', 'From part one')], null]));
         self::assertNull($this->row($project, $file)->getBoardRead());
         $first = $this->prompts[0];
         $stopped = $this->prompts[1];
@@ -241,8 +238,9 @@ final class ProjectBoardFileReaderTest extends KernelTestCase
             $this->em->refresh($file);
         }
 
-        $this->read('project' === $case ? $this->newProject($owner, 'Garden') : $project, $file, [], boardOn: 'board' !== $case, budget: 'budget' !== $case);
+        $reading = $this->read('project' === $case ? $this->newProject($owner, 'Garden') : $project, $file, [], boardOn: 'board' !== $case, budget: 'budget' !== $case);
 
+        self::assertSame('budget' === $case ? ProjectBoardFileReading::Waits : ProjectBoardFileReading::Done, $reading);
         self::assertSame([], $this->byTitle($project));
         self::assertSame([], $this->events);
     }
@@ -259,21 +257,26 @@ final class ProjectBoardFileReaderTest extends KernelTestCase
         self::assertSame(1, substr_count($this->prompts[0], '<items>'));
     }
 
-    public function testAFullProjectTakesNoMore(): void
+    public function testAFullProjectTakesTheRestOfAFileWhenThereIsRoomAgain(): void
     {
         [, $project] = $this->board();
         $file = $this->newProjectFile($project, 'plan.txt', text: 'Three notes');
 
-        $this->read($project, $file, [[self::entry('note', 'A'), self::entry('note', 'B'), self::entry('note', 'C')]], maxItems: 2);
+        $entries = [self::entry('note', 'A'), self::entry('note', 'B'), self::entry('note', 'C')];
 
+        self::assertSame(ProjectBoardFileReading::Waits, $this->read($project, $file, [$entries], maxItems: 2));
         self::assertSame(['A', 'B'], array_keys($this->byTitle($project)));
+        self::assertSame(ProjectBoardFileReading::Waits, $this->read($project, $file, [], maxItems: 2), 'a full board costs no call');
+
+        self::assertSame(ProjectBoardFileReading::Done, $this->read($project, $file, [$entries]));
+        self::assertSame(['A', 'B', 'C'], array_keys($this->byTitle($project)));
     }
 
     /**
      * @param list<list<array<string, mixed>>|string|null> $replies one per call: the entries, the raw answer, or null for a failed call
      * @param bool                                         $exact   every reply has to be asked for
      */
-    private function read(Project $project, File $file, array $replies, bool $boardOn = true, bool $budget = true, int $maxItems = 1000, bool $exact = true): void
+    private function read(Project $project, File $file, array $replies, bool $boardOn = true, bool $budget = true, int $maxItems = 1000, bool $exact = true): ProjectBoardFileReading
     {
         $this->prompts = [];
         $this->events = [];
@@ -310,7 +313,7 @@ final class ProjectBoardFileReaderTest extends KernelTestCase
             new NullLogger(),
         );
 
-        (new ProjectBoardFileReader(
+        return (new ProjectBoardFileReader(
             $container->get(ProjectRepository::class),
             $container->get(FileRepository::class),
             $container->get(ProjectFileRepository::class),

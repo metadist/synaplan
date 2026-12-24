@@ -103,7 +103,9 @@ page is now" in the update of 2026-12-21
   `ProjectBoardFileReader` reads the whole text in parts, one side call
   each, and writes proposals only. Read files are marked with the hash of
   their text in `BPROJECTFILES.BMETA` (`boardRead`); a long file resumes
-  where it stopped (`boardParts`). An item says which file it is from
+  where it stopped (`boardParts`), and comes back by itself when the budget
+  was used up, the board was full or the model gave no answer
+  (`ReadProjectFileForBoardHandler`). An item says which file it is from
   (`sourceFile` in the API) and opens it.
 - **Chat titles.** A run that posts its answer after its stream has
   closed names the chat itself (`ChatRunTitle`, called from

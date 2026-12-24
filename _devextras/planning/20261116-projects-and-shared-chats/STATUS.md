@@ -5419,7 +5419,13 @@ The flag migration that turns projects and mails as files on is #3778.
     `ReadProjectFileForBoardHandler` with one lock per project, then
     `ProjectBoardFileReader`. The whole text is read in parts of about
     12,000 tokens, less for a small model; an answer that was cut off is
-    asked again in halves. No fixed length limit; the budget stops it.
+    asked again in halves. No fixed length limit.
+  - **Nothing is lost on the way.** The reader says how far it came
+    (`ProjectBoardFileReading`). A used-up budget or a full board: the
+    job comes back every six hours and goes on where it stopped. No
+    answer from the model: again after 30 seconds, then longer and longer
+    pauses, 20 times (about three days). Before this, the rest of such a
+    file was never read, and a full board dropped proposals silently.
   - **Only proposals.** `ProjectBoardFileWriter` forces the state, the
     source and the file, and only adds. No schema change: the mark is the
     hash of the text in `BPROJECTFILES.BMETA`.
@@ -5443,6 +5449,12 @@ The flag migration that turns projects and mails as files on is #3778.
     missed in the first run; with a prompt that names such days and asks
     to read to the last line it was found, there and in 3 of 3 shorter
     texts.
+  - **Walked on the running stack** (2026-12-24, Claude Sonnet 5): a
+    scanned PDF without a text layer; the offer in Firefox; a used-up
+    budget and a full board, each finished after there was room, without
+    doubles (the waiting job was moved forward in Redis instead of waiting
+    six hours); an outage of the providers, read by itself after the first
+    pause.
   - **Source link** in five languages at 390 px and English at 1,400 px
     (WebKit); the PDF itself on screen in Chromium.
   - **Known edges.** Reading files that were in a project before the board
