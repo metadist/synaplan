@@ -364,7 +364,8 @@ final class GeminiMessagesTranslatorTest extends TestCase
             ],
         ], ['model' => 'gemini-4-argon']);
 
-        $this->assertSame(1000, $anthropic['usage']['input_tokens']);
+        // Google counts the 200 cached tokens inside the 1000; `input_tokens` leaves them out.
+        $this->assertSame(800, $anthropic['usage']['input_tokens']);
         $this->assertSame(100, $anthropic['usage']['output_tokens']);
         $this->assertSame(200, $anthropic['usage']['cache_read_input_tokens']);
     }

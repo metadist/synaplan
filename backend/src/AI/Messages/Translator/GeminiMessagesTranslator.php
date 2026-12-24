@@ -280,12 +280,7 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
             'content' => $content,
             'stop_reason' => $stopReason,
             'stop_sequence' => null,
-            'usage' => [
-                'input_tokens' => $usage['prompt_tokens'],
-                'output_tokens' => $usage['completion_tokens'],
-                'cache_creation_input_tokens' => 0,
-                'cache_read_input_tokens' => $usage['cached_tokens'],
-            ],
+            'usage' => MessagesUsage::fromInclusivePrompt($usage['prompt_tokens'], $usage['completion_tokens'], $usage['cached_tokens'])->toAnthropicUsage(),
         ];
     }
 
@@ -678,12 +673,6 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
             'data' => ['type' => 'message_stop'],
         ]);
 
-        return new MessagesUsage(
-            inputTokens: $inputTokens,
-            outputTokens: $outputTokens,
-            cacheCreationTokens: 0,
-            cacheReadTokens: $cacheRead,
-            stopReason: $stopReason,
-        );
+        return MessagesUsage::fromInclusivePrompt($inputTokens, $outputTokens, $cacheRead, $stopReason);
     }
 }
