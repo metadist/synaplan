@@ -91,6 +91,19 @@ final class GoogleVisionTest extends TestCase
         self::assertSame(['prompt_tokens' => 270, 'completion_tokens' => 34, 'total_tokens' => 304, 'cached_tokens' => 0, 'cache_creation_tokens' => 0], $reply->usage);
     }
 
+    public function testAGemini4PictureCallCountsTheTokensItWroteToTheCache(): void
+    {
+        $vision = new GoogleVision($this->api([self::json([
+            'candidates' => [['content' => ['parts' => [['text' => 'A chart.']]], 'finishReason' => 'STOP']],
+            'usageMetadata' => ['promptTokenCount' => 6000, 'candidatesTokenCount' => 4, 'totalTokenCount' => 6004],
+        ])]), new NullLogger(), $this->uploadDir);
+
+        $reply = $vision->analyzeImageMetered('photo.png', 'Read it.', ['model' => 'gemini-4-carbon']);
+
+        self::assertSame(6000, $reply->usage['prompt_tokens']);
+        self::assertSame(6000, $reply->usage['cache_creation_tokens']);
+    }
+
     public function testHydrogenVisionUsesGemini4OutputBudgetAndTimeout(): void
     {
         $vision = new GoogleVision($this->api([self::json([

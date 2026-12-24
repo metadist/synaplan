@@ -83,7 +83,7 @@ final class GoogleChat
 
             $this->api->checkFinishReason($data);
 
-            $usage = GoogleUsage::fromMetadata(\is_array($data['usageMetadata'] ?? null) ? $data['usageMetadata'] : []);
+            $usage = GoogleUsage::fromMetadata(\is_array($data['usageMetadata'] ?? null) ? $data['usageMetadata'] : [], (string) $model);
 
             $textContent = '';
             $toolCalls = [];
@@ -163,7 +163,7 @@ final class GoogleChat
             // method's return value, so the deltas are folded here as well
             // as forwarded.
             $toolCalls = new ToolCallAccumulator();
-            $result = ['usage' => $this->readStream($response, $toolCalls->foldAndForward($callback))];
+            $result = ['usage' => $this->readStream($response, $toolCalls->foldAndForward($callback), (string) $model)];
 
             return $toolCalls->isEmpty() ? $result : $result + ['tool_calls' => $toolCalls->complete()];
         } catch (ProviderException $e) {
@@ -199,7 +199,7 @@ final class GoogleChat
      *
      * @return array<string, int>
      */
-    private function readStream(ResponseInterface $response, callable $callback): array
+    private function readStream(ResponseInterface $response, callable $callback, string $model): array
     {
         $usage = [
             'prompt_tokens' => 0,
@@ -228,7 +228,7 @@ final class GoogleChat
                 $this->api->checkFinishReason($data);
 
                 if (isset($data['usageMetadata']) && \is_array($data['usageMetadata'])) {
-                    $usage = GoogleUsage::fromMetadata($data['usageMetadata']);
+                    $usage = GoogleUsage::fromMetadata($data['usageMetadata'], $model);
                 }
 
                 $candidate = \is_array($data['candidates'][0] ?? null) ? $data['candidates'][0] : [];

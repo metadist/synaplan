@@ -112,7 +112,7 @@ final readonly class CostCalculationService
         // same effective figures billing charges.
         $provider = ModelCatalog::normalizeProvider($model->getService());
         $cacheReadDiscount = $this->cachePriceResolver->cacheReadDiscount($provider);
-        $cacheWriteMultiplier = $this->cachePriceResolver->cacheWriteMultiplier($provider, $model);
+        $cacheWriteMultiplier = $this->cachePriceResolver->cacheWriteMultiplier($provider, $model, $timestamp ? (new \DateTimeImmutable())->setTimestamp($timestamp) : null);
         $cacheWriteMultiplier1h = $this->cachePriceResolver->cacheWriteMultiplier1h($provider);
 
         // Override with explicit cache price if available

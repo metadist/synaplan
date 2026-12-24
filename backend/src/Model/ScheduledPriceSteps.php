@@ -38,6 +38,12 @@ namespace App\Model;
  * later price the row's price), delete the entry, and ship a migration that
  * moves the earlier price where it is still stored: see "Dated price steps" in
  * docs/PRICING_MAINTENANCE.md.
+ *
+ * A provider can also date what it charges for writing to its prompt cache
+ * and leave every price as it is. {@see CACHE_WRITE_STEPS} holds those: the
+ * multiple of the input rate before and from the date. They are apart from
+ * the price steps so that a later price change of the row cannot switch the
+ * cache-write step off.
  */
 final class ScheduledPriceSteps
 {
@@ -59,6 +65,37 @@ final class ScheduledPriceSteps
     ];
 
     private const GOOGLE_PRICING_URL = 'https://aistudio.google.com/docs/pricing';
+
+    private const GOOGLE_CACHING_URL = 'https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes';
+
+    /** The key of a catalog row's JSON that holds its cache-write multiple. */
+    private const CACHE_WRITE_KEY = 'cache_write_multiplier';
+
+    /**
+     * "Starting January 12, 2027, cache writes on all Gemini 4 models cost
+     * 1.25x your service tier's base input rate." Until then a write has no
+     * surcharge. Cached reads and every price stay as they are.
+     */
+    private const GEMINI_4_CACHE_WRITE = [
+        'effectiveFrom' => '2027-01-12',
+        'before' => 1.0,
+        'after' => 1.25,
+        'source' => self::GOOGLE_CACHING_URL,
+        'verifiedOn' => '2026-12-24',
+    ];
+
+    /**
+     * What a token written to the prompt cache costs, as a multiple of the
+     * input rate, keyed like {@see STEPS}.
+     *
+     * @var array<string, array{effectiveFrom: string, before: float, after: float, source: string, verifiedOn: string}>
+     */
+    private const CACHE_WRITE_STEPS = [
+        'google:gemini-4-argon' => self::GEMINI_4_CACHE_WRITE,
+        'google:gemini-4-carbon' => self::GEMINI_4_CACHE_WRITE,
+        'google:gemini-4-hydrogen' => self::GEMINI_4_CACHE_WRITE,
+        'google:gemini-4-neon' => self::GEMINI_4_CACHE_WRITE,
+    ];
 
     /** @var array<string, \DateTimeImmutable> 00:00 UTC of each `effectiveFrom` */
     private static array $startsAt = [];
@@ -129,6 +166,38 @@ final class ScheduledPriceSteps
     }
 
     /**
+     * Every recorded cache-write step, keyed by {@see ModelCatalog::litellmDeviationKey()}.
+     *
+     * @return array<string, array{effectiveFrom: string, before: float, after: float, source: string, verifiedOn: string}>
+     */
+    public static function cacheWriteSteps(): array
+    {
+        return self::CACHE_WRITE_STEPS;
+    }
+
+    /**
+     * The cache-write multiple in force at $at for a model.
+     *
+     * Null means "bill what the row says": the model has no such step, or
+     * the row holds a multiple that is neither side of it (an operator's
+     * own). A row without a multiple, and a row that holds either side, is
+     * billed at the side in force: the stored one only follows on the next
+     * seed run.
+     */
+    public static function cacheWriteMultiplierAt(string $service, string $providerId, ?float $stored, \DateTimeInterface $at): ?float
+    {
+        $step = self::CACHE_WRITE_STEPS[ModelCatalog::litellmDeviationKey($service, $providerId)] ?? null;
+        if (null === $step) {
+            return null;
+        }
+        if (null !== $stored && !self::same($stored, $step['before']) && !self::same($stored, $step['after'])) {
+            return null;
+        }
+
+        return $step[self::isInForce($step['effectiveFrom'], $at) ? 'after' : 'before'];
+    }
+
+    /**
      * The price in force at $at for a stored price.
      *
      * Null means "leave the stored price as it is": the model has no step, the
@@ -178,6 +247,7 @@ final class ScheduledPriceSteps
     public static function applyToCatalogRows(array $rows, \DateTimeInterface $at): array
     {
         foreach ($rows as $index => $row) {
+            $row = $rows[$index] = self::withCacheWriteInForce($row, $at);
             $json = is_array($row['json'] ?? null) ? $row['json'] : [];
             $cacheRead = $json['cache_read_price_per_1M'] ?? null;
 
@@ -216,6 +286,36 @@ final class ScheduledPriceSteps
     }
 
     /**
+     * A catalog row with the cache-write multiple in force at $at.
+     *
+     * Before the date a row that authors none stays without one: no multiple
+     * already means no surcharge, and the row's fingerprint does not move
+     * until the date does.
+     *
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, mixed>
+     */
+    private static function withCacheWriteInForce(array $row, \DateTimeInterface $at): array
+    {
+        $step = self::CACHE_WRITE_STEPS[ModelCatalog::litellmDeviationKey((string) ($row['service'] ?? ''), (string) ($row['providerId'] ?? ''))] ?? null;
+        if (null === $step) {
+            return $row;
+        }
+        $json = is_array($row['json'] ?? null) ? $row['json'] : [];
+        $authored = $json[self::CACHE_WRITE_KEY] ?? null;
+        $stored = is_numeric($authored) ? (float) $authored : null;
+        $inForce = self::cacheWriteMultiplierAt((string) $row['service'], (string) $row['providerId'], $stored, $at);
+        if (null === $inForce || (null === $stored && self::same($inForce, $step['before']))) {
+            return $row;
+        }
+        $json[self::CACHE_WRITE_KEY] = $inForce;
+        $row['json'] = $json;
+
+        return $row;
+    }
+
+    /**
      * Identifies the set of steps in force at $at. Two instants with the same
      * signature yield the same catalog rows, so it is safe as a memo key.
      */
@@ -225,6 +325,11 @@ final class ScheduledPriceSteps
         foreach (self::STEPS as $key => $step) {
             if (self::isInForce($step['effectiveFrom'], $at)) {
                 $inForce[] = $key;
+            }
+        }
+        foreach (self::CACHE_WRITE_STEPS as $key => $step) {
+            if (self::isInForce($step['effectiveFrom'], $at)) {
+                $inForce[] = 'cache-write:'.$key;
             }
         }
 

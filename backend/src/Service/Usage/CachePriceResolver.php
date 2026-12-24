@@ -6,6 +6,8 @@ namespace App\Service\Usage;
 
 use App\Entity\Model;
 use App\Model\ModelCatalog;
+use App\Model\ScheduledPriceSteps;
+use Symfony\Component\Clock\Clock;
 
 /**
  * Resolves the effective cache-read and cache-write rates billing actually charges.
@@ -47,13 +49,23 @@ final readonly class CachePriceResolver
      * charge (multiplier 1.0 = billed at the input rate). The catalog value wins;
      * Anthropic's provider-wide 1.25x is the fallback for rows that don't author one.
      *
-     * @param string $provider canonical provider key (see ModelCatalog::normalizeProvider)
+     * A multiple the provider announced for a fixed date applies by the time of
+     * the request ({@see ScheduledPriceSteps::cacheWriteMultiplierAt()}): the
+     * stored row only follows on the next seed run.
+     *
+     * @param string                  $provider canonical provider key (see ModelCatalog::normalizeProvider)
+     * @param \DateTimeInterface|null $at       the time of the request; null is now
      */
-    public function cacheWriteMultiplier(string $provider, Model $model): float
+    public function cacheWriteMultiplier(string $provider, Model $model, ?\DateTimeInterface $at = null): float
     {
         $authored = $model->getJson()['cache_write_multiplier'] ?? null;
-        if (is_numeric($authored)) {
-            return (float) $authored;
+        $stored = is_numeric($authored) ? (float) $authored : null;
+        $dated = ScheduledPriceSteps::cacheWriteMultiplierAt($model->getService(), $model->getProviderId(), $stored, $at ?? Clock::get()->now());
+        if (null !== $dated) {
+            return $dated;
+        }
+        if (null !== $stored) {
+            return $stored;
         }
 
         return 'anthropic' === $provider

@@ -49,6 +49,24 @@ final class GoogleChatTest extends TestCase
         self::assertSame(['thinkingBudget' => 512], $this->requests()[0]['body']['generationConfig']['thinkingConfig']);
     }
 
+    public function testAGemini4AnswerCountsTheTokensItWroteToTheCache(): void
+    {
+        $answer = [
+            'candidates' => [['content' => ['parts' => [['text' => 'Ok.']]], 'finishReason' => 'STOP']],
+            'usageMetadata' => ['promptTokenCount' => 9000, 'candidatesTokenCount' => 2, 'cachedContentTokenCount' => 5000],
+        ];
+        $chat = $this->chat([self::json($answer), new MockResponse(['data: '.json_encode($answer)."\r\n\r\n"]), self::json($answer)]);
+
+        $buffered = $chat->chat([['role' => 'user', 'content' => 'Hi']], ['model' => 'gemini-4-neon']);
+        $streamed = $chat->chatStream([['role' => 'user', 'content' => 'Hi']], static function (mixed $event): void {
+        }, ['model' => 'gemini-4-neon']);
+        $older = $chat->chat([['role' => 'user', 'content' => 'Hi']], ['model' => 'gemini-3.8-flash']);
+
+        self::assertSame([9000, 5000, 4000], [$buffered['usage']['prompt_tokens'], $buffered['usage']['cached_tokens'], $buffered['usage']['cache_creation_tokens']]);
+        self::assertSame([9000, 5000, 4000], [$streamed['usage']['prompt_tokens'], $streamed['usage']['cached_tokens'], $streamed['usage']['cache_creation_tokens']]);
+        self::assertSame(0, $older['usage']['cache_creation_tokens'], 'Google does not charge the writes of Gemini 3.');
+    }
+
     public function testStopAndSeedReachTheGenerationConfigButPenaltiesDoNot(): void
     {
         $chat = $this->chat([self::json(['candidates' => [['content' => ['parts' => [['text' => 'Ok.']]], 'finishReason' => 'STOP']]])]);

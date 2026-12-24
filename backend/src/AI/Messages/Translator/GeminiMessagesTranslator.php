@@ -270,7 +270,7 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
             default => 'end_turn',
         };
 
-        $usage = GoogleUsage::fromMetadata(\is_array($gemini['usageMetadata'] ?? null) ? $gemini['usageMetadata'] : []);
+        $usage = GoogleUsage::fromMetadata(\is_array($gemini['usageMetadata'] ?? null) ? $gemini['usageMetadata'] : [], $this->modelName($originalRequest) ?? '');
 
         return [
             'id' => 'msg_'.bin2hex(random_bytes(8)),
@@ -280,7 +280,7 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
             'content' => $content,
             'stop_reason' => $stopReason,
             'stop_sequence' => null,
-            'usage' => MessagesUsage::fromInclusivePrompt($usage['prompt_tokens'], $usage['completion_tokens'], $usage['cached_tokens'])->toAnthropicUsage(),
+            'usage' => MessagesUsage::fromInclusivePrompt($usage['prompt_tokens'], $usage['completion_tokens'], $usage['cached_tokens'], null, $usage['cache_creation_tokens'])->toAnthropicUsage(),
         ];
     }
 
@@ -673,6 +673,8 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
             'data' => ['type' => 'message_stop'],
         ]);
 
-        return MessagesUsage::fromInclusivePrompt($inputTokens, $outputTokens, $cacheRead, $stopReason);
+        $written = GoogleUsage::writtenTokens($this->modelName($requestBody) ?? '', $inputTokens, $cacheRead);
+
+        return MessagesUsage::fromInclusivePrompt($inputTokens, $outputTokens, $cacheRead, $stopReason, $written);
     }
 }
