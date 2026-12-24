@@ -283,6 +283,44 @@ final class SavedTaskAgentPinTest extends TestCase
         $pin->forContinuation(new SavedTask(self::OWNER_ID, self::PROMPT_ID, 'Weekly report'), self::waitingRun(), self::message());
     }
 
+    /**
+     * A run on an agent's own Task Prompt ran that agent's instructions. Its
+     * trigger can be edited to name another agent of the owner; the steps
+     * after the pause do not switch to it.
+     */
+    public function testARunOnAnAgentsOwnPromptGoesOnWithThatAgentWhateverTheTriggerNamed(): void
+    {
+        $profile = self::profile();
+        $owner = $this->createStub(Agent::class);
+        $owner->method('getId')->willReturn(77);
+        $agents = $this->createStub(AgentRepository::class);
+        $agents->method('findOneBy')->willReturn($owner);
+        $agents->method('find')->willReturn($owner);
+        $prompts = $this->createStub(PromptRepository::class);
+        $prompts->method('find')->willReturn(self::prompt('agent:reporter'));
+        $pin = new SavedTaskAgentPin($this->resolver($profile), $prompts, $agents);
+
+        $continued = $pin->forContinuation(self::agentTask(), self::waitingRun(self::AGENT_ID), self::message());
+
+        self::assertNotSame(77, self::AGENT_ID);
+        self::assertSame(['agentId' => 77], $this->resolvedWith);
+        self::assertSame(['agentId' => 77, 'runtime_profile' => $profile], $continued['options']);
+    }
+
+    /** A run that started without an agent stays without one on an agent's prompt too. */
+    public function testARunWithoutAnAgentOnAnAgentsOwnPromptStaysWithoutOne(): void
+    {
+        $owner = $this->createStub(Agent::class);
+        $owner->method('getId')->willReturn(77);
+        $agents = $this->createStub(AgentRepository::class);
+        $agents->method('findOneBy')->willReturn($owner);
+        $pin = new SavedTaskAgentPin($this->createStub(AgentPinResolver::class), $this->createStub(PromptRepository::class), $agents);
+
+        $continued = $pin->forContinuation(self::agentTask(), self::waitingRunWithoutAnAgent(), self::message());
+
+        self::assertSame(['options' => [], 'classification' => []], $continued);
+    }
+
     private function pin(?RuntimeProfile $profile, Prompt $prompt): SavedTaskAgentPin
     {
         $prompts = $this->createStub(PromptRepository::class);
