@@ -520,6 +520,16 @@ class CostCalculationServiceTest extends TestCase
         $this->assertSame([], $this->service->speechUsage(['media_usage' => ['characters' => 150]]));
     }
 
+    /** The chat row of a "read this aloud" turn names the speech model and holds no speech. */
+    public function testARowOfASpeechModelWithoutSpeechSaysSo(): void
+    {
+        $this->givenAGeminiSpeechRow('gemini-3.8-flash-tts', 9.00);
+        $withoutSpeech = ['prompt_tokens' => 0, 'completion_tokens' => 0, 'total_tokens' => 0, 'without_speech' => true];
+
+        $this->assertSame($withoutSpeech, $this->service->speechUsage(['model_id' => 451, 'input_text' => 'Read this aloud.']));
+        $this->assertSame($withoutSpeech, $this->service->speechUsage(['model_id' => 451, 'media_usage' => []]));
+    }
+
     private function givenAGeminiSpeechRow(string $providerId, float $audioOut): void
     {
         $model = $this->createModelMock('Google', 0.50, $audioOut, 'per1M', 'per1M', ['audio_tokens_per_second' => 25], $providerId);
