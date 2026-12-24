@@ -5429,7 +5429,11 @@ The flag migration that turns projects and mails as files on is #3778.
     the page says so. Undo takes back only this person's answer, and only
     while nothing happened to the item since. The lock is the first read of
     the transaction: MariaDB answers 1020 when a row it has to lock changed
-    after the first read, so two tabs at once got a 500.
+    after the first read, so two tabs at once got a 500. The same hit the
+    assistant's own writing (PJ31), its Undo and a plan: a click in that
+    moment threw away everything the answer had to write. All of them lock
+    their items first now (`ProjectItemRepository::lockInProject`,
+    `ProjectBoardConcurrencyTest`).
   - **More than the brief.** A single ✕ on a proposal has an Undo too: a
     turned-down item is never proposed again, so a slip was final.
   - **Walked** (WebKit and Firefox, Claude Sonnet 5 read two offers; notes, chat

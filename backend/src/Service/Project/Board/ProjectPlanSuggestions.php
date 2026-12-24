@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Project\Board;
 
 use App\Entity\ProjectItem;
+use App\Entity\ProjectItemLog;
 use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -35,14 +36,27 @@ final readonly class ProjectPlanSuggestions
     }
 
     /**
-     * @return array<int, ProjectItem> the suggestions made under this answer that still wait for a yes
+     * @return list<ProjectItemLog> what was suggested under this answer; read it before the transaction that calls {@see self::waiting()}
      */
-    public function waiting(int $projectId, int $answerId): array
+    public function made(int $projectId, int $answerId): array
     {
+        return $this->logs->addedUnder($projectId, $answerId, ProjectBoardStage::PROPOSED);
+    }
+
+    /**
+     * Locks the suggestions, so it comes first in its transaction.
+     *
+     * @param list<ProjectItemLog> $made
+     *
+     * @return array<int, ProjectItem> the suggestions that still wait for a yes
+     */
+    public function waiting(int $projectId, array $made): array
+    {
+        $items = $this->items->lockInProject($projectId, array_map(static fn (ProjectItemLog $row): int => $row->getItemId(), $made));
         $waiting = [];
-        foreach ($this->logs->addedUnder($projectId, $answerId, ProjectBoardStage::PROPOSED) as $row) {
-            $item = $this->items->findInProjectById($projectId, $row->getItemId());
-            if ($item instanceof ProjectItem && ProjectItem::STATE_PROPOSED === $item->getState() && $this->logs->latestOfItem($row->getItemId())?->getId() === $row->getId()) {
+        foreach ($made as $row) {
+            $item = $items[$row->getItemId()] ?? null;
+            if (null !== $item && ProjectItem::STATE_PROPOSED === $item->getState() && $this->logs->latestOfItem($row->getItemId())?->getId() === $row->getId()) {
                 $waiting[] = $item;
             }
         }

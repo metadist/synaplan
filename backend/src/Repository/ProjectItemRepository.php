@@ -118,20 +118,59 @@ final class ProjectItemRepository extends ServiceEntityRepository
         return $rows;
     }
 
-    public function findInProjectById(int $projectId, int $id): ?ProjectItem
+    /**
+     * Reads the items under a lock, as they are now. A transaction that
+     * changes items locks them all before it reads anything else: MariaDB
+     * refuses to lock or change a row that changed after the transaction
+     * first read something, and the whole transaction is lost.
+     *
+     * @param list<int> $ids
+     *
+     * @return array<int, ProjectItem> by id; one that is gone or in another project is missing
+     */
+    public function lockInProject(int $projectId, array $ids): array
     {
-        $item = $this->findOneBy(['projectId' => $projectId, 'id' => $id]);
+        $byId = [];
+        foreach ($this->lock($projectId, 'i.id', $ids) as $item) {
+            $byId[(int) $item->getId()] = $item;
+        }
 
-        return $item instanceof ProjectItem ? $item : null;
+        return $byId;
     }
 
     /**
+     * The items under these, locked like {@see self::lockInProject()}.
+     *
+     * @param list<int> $parentIds
+     *
      * @return list<ProjectItem>
      */
-    public function findChildren(int $projectId, int $parentId): array
+    public function lockChildren(int $projectId, array $parentIds): array
     {
+        return $this->lock($projectId, 'i.parentId', $parentIds);
+    }
+
+    /**
+     * @param list<int> $ids
+     *
+     * @return list<ProjectItem> the oldest first
+     */
+    private function lock(int $projectId, string $field, array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
         /** @var list<ProjectItem> $rows */
-        $rows = $this->findBy(['projectId' => $projectId, 'parentId' => $parentId]);
+        $rows = $this->createQueryBuilder('i')
+            ->where('i.projectId = :project')
+            ->andWhere($field.' IN (:ids)')
+            ->setParameter('project', $projectId)
+            ->setParameter('ids', $ids)
+            ->orderBy('i.id', 'ASC')
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
 
         return $rows;
     }
@@ -248,9 +287,7 @@ final class ProjectItemRepository extends ServiceEntityRepository
     }
 
     /**
-     * Reads the rows under a lock, as they are now. It has to be the first
-     * read of its transaction: MariaDB refuses to lock a row that changed
-     * after the transaction first read something.
+     * Locked like {@see self::lockInProject()}.
      *
      * @param list<string> $uuids
      *

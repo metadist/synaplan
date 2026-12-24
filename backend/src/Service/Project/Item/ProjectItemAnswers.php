@@ -56,7 +56,9 @@ final readonly class ProjectItemAnswers
         $changed = [];
         $this->em->wrapInTransaction(function () use ($project, $userId, $answer, $uuids, &$changed): void {
             // Under a lock: two clicks answer a proposal once.
-            foreach ($this->items->lockVisibleByUuids((int) $project->getId(), $userId, $uuids) as $item) {
+            $items = $this->items->lockVisibleByUuids((int) $project->getId(), $userId, $uuids);
+            $this->items->lockChildren((int) $project->getId(), array_map(static fn (ProjectItem $item): int => (int) $item->getId(), $items));
+            foreach ($items as $item) {
                 $done = self::UNDO === $answer
                     ? $this->takeBack($project, $item, $userId)
                     : $this->decide($project, $item, $userId, self::ACCEPT === $answer);

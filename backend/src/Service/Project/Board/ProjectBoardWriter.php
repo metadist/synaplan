@@ -14,7 +14,6 @@ use App\Service\Project\Item\ProjectItemSnapshot;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsConfig;
-use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -96,11 +95,12 @@ final readonly class ProjectBoardWriter
         $titles = [];
         $changes = [];
         $this->em->wrapInTransaction(function () use ($ops, $listed, $turn, &$room, &$titles, &$changes): void {
+            $locked = $this->lock($ops, $listed, $turn->projectId);
             foreach ($ops as $op) {
                 try {
                     $change = ProjectBoardOp::ADD === $op->op
                         ? $this->add($op, $turn, $room, $titles)
-                        : $this->change($op, $listed[($op->ref ?? 0) - 1] ?? null, $turn);
+                        : $this->change($op, $locked[self::idOf($op, $listed)] ?? null, $turn);
                 } catch (ProjectException) {
                     continue;
                 }
@@ -160,6 +160,35 @@ final readonly class ProjectBoardWriter
     }
 
     /**
+     * The items the entries change, and what hangs under them, as stored
+     * now and held until the transaction ends: the list the model saw may
+     * be seconds old.
+     *
+     * @param list<ProjectBoardOp> $ops
+     * @param list<ProjectItem>    $listed
+     *
+     * @return array<int, ProjectItem> by id
+     */
+    private function lock(array $ops, array $listed, int $projectId): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(static fn (ProjectBoardOp $op): int => self::idOf($op, $listed), $ops))));
+        $items = $this->items->lockInProject($projectId, $ids);
+        $this->items->lockChildren($projectId, $ids);
+
+        return $items;
+    }
+
+    /**
+     * @param list<ProjectItem> $listed
+     *
+     * @return int the id behind the number the model gave, 0 when there is none
+     */
+    private static function idOf(ProjectBoardOp $op, array $listed): int
+    {
+        return ProjectBoardOp::ADD === $op->op ? 0 : (int) ($listed[($op->ref ?? 0) - 1] ?? null)?->getId();
+    }
+
+    /**
      * News about an item the model was shown. The item is the one behind
      * the number in that list; an id the model made up finds nothing.
      *
@@ -167,12 +196,7 @@ final readonly class ProjectBoardWriter
      */
     private function change(ProjectBoardOp $op, ?ProjectItem $item, ProjectBoardTurn $turn): ?array
     {
-        if (null === $item || $item->getProjectId() !== $turn->projectId) {
-            return null;
-        }
-        // As stored now, and held until the transaction ends: the list the model saw may be seconds old.
-        $this->em->refresh($item, LockMode::PESSIMISTIC_WRITE);
-        if (!\in_array($item->getState(), [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED], true)) {
+        if (null === $item || !\in_array($item->getState(), [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED], true)) {
             return null;
         }
 
