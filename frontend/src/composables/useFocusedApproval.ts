@@ -2,7 +2,7 @@ import { computed, ref, watch, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { approvalsApi, type Approval } from '@/services/api/approvalsApi'
 import { ApiError } from '@/services/api/httpClient'
-import { approvalListEpoch, useApprovalsStore } from '@/stores/approvals'
+import { approvalListEpoch, approvalListsCleared, useApprovalsStore } from '@/stores/approvals'
 import { useAuthStore } from '@/stores/auth'
 
 /**
@@ -36,10 +36,14 @@ export function useFocusedApproval(tab: Ref<'pending' | 'decided'>) {
       void rereadIfStillUnsettled(focus.book())
     }
   )
-  watch(approvalListEpoch, () => focus.drop())
+  // A list that failed to load takes the card it may have listed. An arrival
+  // that is on its way goes on: it read the approval of the address on its own
+  // and shows it next to the load error.
+  watch(approvalListEpoch, () => focus.forget())
+  watch(approvalListsCleared, () => focus.drop())
   // Another account under a mounted inbox: its lists were cleared just now, and
-  // nothing says yet what waits for it. Declared after the watcher above, which
-  // runs first and would otherwise take this arrival for one to drop.
+  // nothing says yet what waits for it. Declared after the watchers above, which
+  // run first and would otherwise take this arrival for one to drop.
   watch(
     () => auth.user?.id,
     (id) => {
@@ -137,11 +141,20 @@ function createFocus(
     }
   }
 
-  /** A list failed to load, or the lists were cleared: the card and every read on its way go. */
-  function drop(): void {
-    focusRequest += 1
+  /**
+   * A list failed to load: the card goes, and so does a reread of its status.
+   * An arrival or a retry that is on its way keeps its number and puts the
+   * approval it read back, so a link stays readable while the list is down.
+   */
+  function forget(): void {
     statusRequest += 1
     focused.value = null
+  }
+
+  /** The lists were cleared for another account: the card and every read on its way go. */
+  function drop(): void {
+    focusRequest += 1
+    forget()
     opening.value = false
   }
 
@@ -149,7 +162,7 @@ function createFocus(
     focused.value = adoptListed(focused.value, store.pending, store.decided)
   }
 
-  return { focused, opening, linkedReadFailed, open, retry, drop, book, adoptFresher }
+  return { focused, opening, linkedReadFailed, open, retry, forget, drop, book, adoptFresher }
 }
 
 interface Arrival {
@@ -202,7 +215,8 @@ function isGone(error: unknown): boolean {
  *
  * A failed load also dropped the card of the approval the address names, and
  * the list alone may not hold it, so that approval is read again. Its card
- * shows on the tab it belongs to. The tab stays where the person put it: only
+ * shows on the tab it belongs to, also when the list fails once more. The tab
+ * stays where the person put it: only
  * an arrival that never got as far as opening the approval's own tab
  * (`arrivedAt`) is done again as a whole.
  *

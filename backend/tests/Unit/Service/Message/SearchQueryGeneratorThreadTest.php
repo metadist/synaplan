@@ -67,6 +67,23 @@ final class SearchQueryGeneratorThreadTest extends TestCase
         $this->assertSame('The Narrative AI Advantage field experiment full text', $query);
     }
 
+    /**
+     * The SORT model can be one that always reasons (Mistral Large 4). It
+     * returned nothing within 100 tokens, so the call asks for the cheapest
+     * level and leaves room for the trace.
+     */
+    public function testAsksForNoThinkingAndLeavesRoomForAModelThatAlwaysReasons(): void
+    {
+        $this->ai->expects($this->once())
+            ->method('chat')
+            ->with($this->anything(), $this->anything(), $this->callback(static fn (array $options): bool => false === ($options['reasoning'] ?? null) && ($options['max_tokens'] ?? 0) >= 1024))
+            ->willReturn(['content' => 'narrative AI advantage field experiment', 'provider' => 'mistral', 'model' => 'test-model']);
+
+        $query = $this->generator->generate('Ich erwarte, dass du dir den Text selber suchst', null, null, "User: Fasse mir das Paper The Narrative AI Advantage zusammen\nAssistant: I would need the full text.");
+
+        $this->assertSame('narrative AI advantage field experiment', $query);
+    }
+
     public function testTheSameInstructionIsSearchedLiterallyWhenNothingCameBeforeIt(): void
     {
         $question = 'Ich erwarte, dass du dir den Text selber suchst';
