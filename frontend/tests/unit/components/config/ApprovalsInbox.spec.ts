@@ -840,6 +840,63 @@ describe('ApprovalsInbox', () => {
     expect(wrapper.get('[data-testid="approval-row-31"]').text()).toContain('Create ticket')
   })
 
+  it('does not put a waiting card back on retry when another session decided it meanwhile', async () => {
+    const linked = {
+      id: 31,
+      tool: 'mcp:1:create',
+      preview: 'Create ticket in Helpdesk',
+      status: 'pending',
+      expiresAt: 1,
+      created: 1,
+      requestedBy: { kind: 'chat' as const },
+      sideEffect: 'write' as const,
+      canAlwaysAllow: false,
+      canDecide: true,
+    }
+    const finished = { ...linked, status: 'executed', preview: 'Created the ticket' }
+    let waiting = true
+    mockGetOne.mockResolvedValue(linked)
+    mockList.mockImplementation(async (status: string) => {
+      if (status === 'pending') {
+        return waiting
+          ? { pendingCount: 1, approvals: [linked] }
+          : { pendingCount: 0, approvals: [] }
+      }
+      return { pendingCount: 0, approvals: waiting ? [] : [finished] }
+    })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/approvals', component: { template: '<div />' } }],
+    })
+    await router.push('/approvals?approval=31')
+    const wrapper = mount(ApprovalsInbox, {
+      global: { plugins: [router], stubs: { Icon: true } },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="approval-row-31"]').text()).toContain('Create ticket')
+
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await useApprovalsStore().load('pending')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="approvals-load-error"]').exists()).toBe(true)
+
+    // The retry reads the approval while it still waits. Another session
+    // decides it before the list answers, so the list no longer holds it.
+    waiting = false
+    mockGetOne.mockResolvedValueOnce(linked).mockResolvedValue(finished)
+    await wrapper.get('[data-testid="btn-approvals-retry"]').trigger('click')
+    await flushPromises()
+
+    // No card to approve or reject, and the person stays on the tab they retried.
+    expect(wrapper.get('[data-testid="approvals-tab-pending"]').classes()).toContain('btn-primary')
+    expect(wrapper.find('[data-testid="approval-row-31"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="approvals-load-error"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="approvals-tab-decided"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="approval-row-31"]').text()).toContain('Created the ticket')
+  })
+
   it('drops the linked card, and a read on its way, when the lists are cleared for another account', async () => {
     const linked = {
       id: 812,

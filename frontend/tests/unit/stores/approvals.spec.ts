@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 const enabled = { value: true }
@@ -284,20 +283,24 @@ describe('approvals store', () => {
     expect(store.pendingCount).toBe(0)
   })
 
-  it('asks for the count when the waiting list is longer than the page it loaded', async () => {
+  it('leaves an uncertain count to the reload when the waiting list is longer than its page', async () => {
     // 101 wait, the page holds one of them: the streamed approval may be one of the other hundred.
     mockList.mockResolvedValue({ pendingCount: 101, approvals: [row] })
     const store = useApprovalsStore()
     await store.load('pending')
 
     store.addFromStream({ ...row, id: 500 })
-    await flushPromises()
 
-    expect(mockList).toHaveBeenCalledTimes(2)
+    // Neither added nor asked for: the reload of whoever added it says.
     expect(store.pendingCount).toBe(101)
+    expect(mockList).toHaveBeenCalledTimes(1)
+
+    mockList.mockResolvedValueOnce({ pendingCount: 102, approvals: [{ ...row, id: 500 }, row] })
+    await store.load('pending')
+    expect(store.pendingCount).toBe(102)
   })
 
-  it('asks for the count after a load of the other list changed it', async () => {
+  it('does not count a streamed approval again after a load of the other list brought its count', async () => {
     const store = useApprovalsStore()
     await store.load('pending')
     // Approval 9 was asked for elsewhere: the decided list brings its count, not its row.
@@ -305,27 +308,77 @@ describe('approvals store', () => {
     await store.load('decided')
     expect(store.pendingCount).toBe(2)
 
-    mockList.mockResolvedValueOnce({ pendingCount: 2, approvals: [{ ...row, id: 9 }, row] })
     store.addFromStream({ ...row, id: 9 })
-    await flushPromises()
+    expect(store.pendingCount).toBe(2)
+
+    mockList.mockResolvedValueOnce({ pendingCount: 2, approvals: [{ ...row, id: 9 }, row] })
+    await store.load('pending')
 
     expect(store.pendingCount).toBe(2)
     expect(store.pending.map((item) => item.id)).toEqual([9, 8])
   })
 
-  it('adds a streamed approval to an uncertain count when the server cannot say', async () => {
+  it('adds a streamed approval to an uncertain count when the reload fails, once', async () => {
     mockList.mockResolvedValueOnce({ pendingCount: 101, approvals: [row] })
     const store = useApprovalsStore()
     await store.load('pending')
 
-    mockList.mockRejectedValueOnce(new Error('down'))
     store.addFromStream({ ...row, id: 500 })
-    await flushPromises()
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
 
-    // One too many is the smaller mistake; the rows and the tab's state stay.
+    // Nobody could say. One too many is the smaller mistake.
     expect(store.pendingCount).toBe(102)
-    expect(store.pending.map((item) => item.id)).toEqual([500, 8])
-    expect(store.loadFailed.pending).toBe(false)
+    expect(store.loadFailed.pending).toBe(true)
+    expect(store.loading).toBe(false)
+
+    // A second failure and the stream naming it again add nothing.
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    store.addFromStream({ ...row, id: 500 })
+    expect(store.pendingCount).toBe(102)
+
+    mockList.mockResolvedValueOnce({ pendingCount: 101, approvals: [row] })
+    await store.load('pending')
+    expect(store.pendingCount).toBe(101)
+  })
+
+  it('adds it when the reload that overtook an older one fails', async () => {
+    mockList.mockResolvedValueOnce({ pendingCount: 101, approvals: [row] })
+    const store = useApprovalsStore()
+    await store.load('pending')
+
+    let failOlder: (reason: Error) => void = () => {}
+    mockList.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          failOlder = reject
+        })
+    )
+    const older = store.load('pending')
+    store.addFromStream({ ...row, id: 500 })
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    failOlder(new Error('down'))
+    await older
+
+    expect(store.pendingCount).toBe(102)
+    expect(store.loading).toBe(false)
+  })
+
+  it('leaves an uncertain count alone when the unconfirmed approval is answered', async () => {
+    mockList.mockResolvedValueOnce({ pendingCount: 101, approvals: [row] })
+    const store = useApprovalsStore()
+    await store.load('pending')
+    store.addFromStream({ ...row, id: 500 })
+
+    await store.approve(500)
+
+    // The count may never have included it. The failed reload has nothing left to add.
+    expect(store.pendingCount).toBe(101)
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.pendingCount).toBe(101)
   })
 
   it('tells a mounted inbox when the lists are cleared', () => {
