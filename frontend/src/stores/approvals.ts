@@ -67,6 +67,11 @@ interface ApprovalListState {
    * other list brought a different count without the rows it counts.
    */
   countedAll: boolean
+  /**
+   * Streamed approvals that arrived while `countedAll` was false: the count
+   * may include them already, or not. The next load of the waiting list says.
+   */
+  unsure: Set<number>
 }
 
 /** Nothing is known any more, and an answer still on its way is ignored. */
@@ -78,6 +83,7 @@ function clearApprovalLists(state: ApprovalListState): void {
   state.pendingCount.value = 0
   state.counted.clear()
   state.countedAll = true
+  state.unsure.clear()
   state.loading.value = false
   state.loadFailed.value = { pending: false, decided: false }
   approvalListEpoch.value += 1
@@ -93,12 +99,16 @@ function applyPendingList(
   state.counted.clear()
   data.approvals.forEach((row) => state.counted.add(row.id))
   state.countedAll = data.approvals.length >= data.pendingCount
+  state.unsure.clear()
 }
 
 /**
- * A waiting approval from a chat stream: shown once and counted once. While
- * the count includes approvals nobody can name here, this one may be among
- * them, so the server is asked for the count instead of adding to it.
+ * A waiting approval from a chat stream: shown once and counted once.
+ *
+ * While the count includes approvals nobody can name here, this one may be
+ * among them. It is then neither added nor asked for: whoever adds it reloads
+ * the waiting list right after (`useChatApprovals.ingestRequired`), and that
+ * one load says. Should it fail, `countUnsure` adds the approval.
  */
 function addStreamedApproval(state: ApprovalListState, approval: Approval): void {
   if (!state.pending.value.some((row) => row.id === approval.id)) {
@@ -106,35 +116,27 @@ function addStreamedApproval(state: ApprovalListState, approval: Approval): void
   }
   if (state.counted.has(approval.id)) return
   state.counted.add(approval.id)
-  if (state.countedAll) {
-    state.pendingCount.value += 1
-    return
-  }
-  void recountForStreamedApproval(state, approval)
+  if (state.countedAll) state.pendingCount.value += 1
+  else state.unsure.add(approval.id)
 }
 
-async function recountForStreamedApproval(
-  state: ApprovalListState,
-  approval: Approval
-): Promise<void> {
-  const request = ++state.loads.pending
-  try {
-    const data = await approvalsApi.list('pending')
-    if (state.loads.pending !== request) return
-    applyPendingList(state, data)
-    markLoad(state, 'pending', false)
-  } catch {
-    if (state.loads.pending !== request) return
-    // Nobody could say. One too many on the badge is the smaller mistake:
-    // a waiting approval that is not counted would not be looked for.
-    if (state.counted.has(approval.id)) state.pendingCount.value += 1
-  }
+/**
+ * The load that would have said failed. One too many on the badge is the
+ * smaller mistake: a waiting approval that is not counted is not looked for.
+ */
+function countUnsure(state: ApprovalListState): void {
+  state.pendingCount.value += state.unsure.size
+  state.unsure.clear()
 }
 
-/** An answered approval leaves the waiting list and the count. */
+/**
+ * An answered approval leaves the waiting list and the count. One the count
+ * was never known to include leaves the count as it is.
+ */
 function dropAnsweredApproval(state: ApprovalListState, id: number): void {
   state.pending.value = state.pending.value.filter((row) => row.id !== id)
   state.counted.delete(id)
+  if (state.unsure.delete(id)) return
   state.pendingCount.value = Math.max(0, state.pendingCount.value - 1)
 }
 
@@ -172,8 +174,12 @@ async function loadApprovalList(
     approvalListEpoch.value += 1
     // The rows are dropped, because nobody can say they are still current.
     // The count stays: a failed load does not say that nothing is waiting.
-    if (status === 'pending') pending.value = []
-    else decided.value = []
+    if (status === 'pending') {
+      pending.value = []
+      countUnsure(state)
+    } else {
+      decided.value = []
+    }
     markLoad(state, status, true)
   } finally {
     if (loads[status] === request) loading.value = false
@@ -259,6 +265,7 @@ export const useApprovalsStore = defineStore('approvals', () => {
     loads: { pending: 0, decided: 0 },
     counted: new Set<number>(),
     countedAll: true,
+    unsure: new Set<number>(),
   }
 
   const hasPending = computed(() => pendingCount.value > 0)
