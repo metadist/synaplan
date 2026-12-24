@@ -6,8 +6,8 @@ wins over everything below it; inside it, "Update 2026-12-23" wins, then
 the order of their dates. Start with "Update 2026-12-23": it says what
 is merged, what is next and what to watch. PJ29, PJ31, PJ32 (four parts)
 and PJ33 (three parts) are merged. PJ22 (#4092) and PJ42 (#4097) are merged.
-PJ43 is built on `feat/pj43-to-confirm-card`; check whether its pull
-request is merged. Next is PJ34, and PJ55 turns the board on.**
+PJ43 (#4100) and PJ34 (#4109) are merged. Next is PJ55, which turns the
+board on; its first numbers are in `STATUS.md`.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -119,22 +119,24 @@ page is now" in the update of 2026-12-21
 **Next, in this order** (one step, one pull request; ask the owner
 before the first one when its brief leaves a question open)
 
-1. **PJ34: search all chats of a project** — built,
-   `feat/pj34-project-chat-search`. `ProjectChatSearchRepository::VISIBLE`
-   is the only rule for whose messages are found. Reading a shared chat of
-   another member comes with phase E; until then no chat can be shared.
-2. **PJ55: the board is on.** It needs the gates of the steps before
-   it; read the open gates below first.
+1. **PJ55: the board is on.** Measured on 2026-12-24 (`STATUS.md`),
+   nothing is switched on. The side calls run on the memory model since
+   then. Still open: the size of the item list (G37), the snapshots
+   (G34), the counter "board opened" and a way to read the numbers of
+   §0 #129.
+
+`ProjectChatSearchRepository::VISIBLE` (PJ34) is the only rule for whose
+messages are found. Reading a shared chat of another member comes with
+phase E; until then no chat can be shared.
 
 **Open, none of it blocks the next step** (do not ask the owner again
 unless it comes up)
 
-- **G20 (cost) is not met.** A follow-up project turn costs roughly
-  twice a turn outside a project. A turn that asks on a card costs two
-  or three board calls. The owner keeps that for now.
-- **G14 is not measured on the chat model.** The recorded 98.7 % belong
-  to `openai/gpt-oss-120b` on Groq; one walk of `app:eval:project-board
-  --model=<id>` is about 0.50 $.
+- **G20 (cost) is met** on the memory model: 5.7 % dearer than a turn
+  outside a project at the same answer length. On a chat model as the
+  memory model it is not.
+- **G14** holds for `openai/gpt-oss-120b` on Groq (98 to 99 %). An
+  operator with another memory model walks `app:eval:project-board` once.
 - **G34 (visual snapshots) is not built.**
 - **`ProjectItemChanger` reads the real clock** for "waiting since",
   not the injected one. A test that compares it must set its day

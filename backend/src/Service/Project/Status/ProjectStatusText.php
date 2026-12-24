@@ -34,6 +34,18 @@ final class ProjectStatusText
     /** A day the model copied from a line as it stands there, instead of writing a marker: "Mon 2026-12-21 10:00". */
     private const BARE_DAY = '/(?<![\d-])(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+)?(\d{4}-\d{2}-\d{2})(?:(?:T| | at )(\d{2}:\d{2})(?!\d))?(?![\d-])/';
 
+    /**
+     * Words that stand twice when the model writes one before a day: the
+     * page's own words for a day bring them along ("am Freitag", "on
+     * Friday"). "avant" and "para" stay, they go in front of "le" and "el".
+     */
+    private const BEFORE_A_DAY = [
+        'en' => 'on|at|by|for|by on|for on',
+        'de' => 'am|um|für|zum|bis|bis am|bis zum',
+        'fr' => 'le|à|au',
+        'es' => 'el|al|a|antes del',
+    ];
+
     private function __construct()
     {
     }
@@ -45,6 +57,11 @@ final class ProjectStatusText
      */
     public static function inLanguage(string $text, string $locale): string
     {
+        $words = self::BEFORE_A_DAY[$locale] ?? null;
+        if (null !== $words) {
+            $text = (string) preg_replace('/(?<![\p{L}\p{N}])(?:'.$words.')\s+(?=\[\[on:)/iu', '', $text);
+        }
+
         return 1 === preg_match('/^[a-z]{2}$/', $locale) ? '[[lang:'.$locale.']]'.$text : $text;
     }
 

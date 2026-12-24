@@ -188,7 +188,6 @@ final class SeatModelTakersTest extends TestCase
         'Service/Multitask/TaskPlanner.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/Project/Board/ProjectBoardCall.php#provider' => [1, 'Runs on the model ProjectSideModel names for the side calls of a project; another model only when the board eval, a console command an operator runs, names one.'],
         'Service/Project/File/ProjectSortCall.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
-        'Service/Project/ProjectSideModel.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/Research/Eval/B0Adapter.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/Research/Run/ConfigResearchModelLookup.php#row' => [1, 'GroupPolicyService::isModelAllowed'],
         'Service/Research/Run/ResearchDirectAnswer.php#provider' => [1, 'ModelConfigService::getDefaultModel'],

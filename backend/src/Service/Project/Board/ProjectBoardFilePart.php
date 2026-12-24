@@ -57,7 +57,7 @@ final readonly class ProjectBoardFilePart
         $zone = $this->zone->of($project);
 
         $prompt = ProjectBoardFilePrompt::build($project->getName(), $this->clock->now(), $zone, $listed, $turnedDown, $file->getFileName(), $text, $part, $parts);
-        $reply = $this->call->ask($user, self::instruction(), $prompt, [] !== $turnedDown, $this->sections->answerTokens($userId));
+        $reply = $this->call->ask($user, self::instruction(), $prompt, [] !== $turnedDown);
         if (null === $reply) {
             return false;
         }

@@ -403,6 +403,7 @@ final class ProjectStatusTest extends KernelTestCase
         $this->em->flush();
         $this->writer('{"status": "Messen ist dran."}', calls: 1)->whenOpened((int) $project->getId(), $id, 'de');
         self::assertStringContainsString('language with the code "de"', $this->instruction);
+        self::assertStringContainsString('"status": "[[item:1|Die Anzahlung]] ist', $this->instruction, 'the example is in that language');
         $this->writer(null, calls: 0)->whenOpened((int) $project->getId(), $id, 'de');
 
         // A change is not made by a page that names its language: the status keeps the one it has.

@@ -45,7 +45,7 @@ final class ProjectBoardItemLine
         if (null !== $item->getAmount()) {
             $parts[] = $item->getAmount().($item->isEstimated() ? ' (estimate)' : '');
         }
-        if (null !== $item->getContact()) {
+        if (null !== $item->getContact() && !self::names($item->getTitle(), $item->getContact())) {
             $parts[] = 'with "'.self::value($item->getContact()).'"';
         }
 
@@ -56,6 +56,12 @@ final class ProjectBoardItemLine
     public static function text(string $text): string
     {
         return self::value($text);
+    }
+
+    /** Whether the title says the name already: the line would tell it twice ("call Anna with Anna"). */
+    private static function names(string $title, string $contact): bool
+    {
+        return 1 === preg_match('/(?<![\p{L}\p{N}])'.preg_quote(mb_scrub($contact, 'UTF-8'), '/').'(?![\p{L}\p{N}])/iu', mb_scrub($title, 'UTF-8'));
     }
 
     private static function value(string $text): string
