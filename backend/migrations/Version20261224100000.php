@@ -33,9 +33,15 @@ use Doctrine\Migrations\AbstractMigration;
  *     The seeder leaves such a row alone as soon as the catalog moves, so only
  *     this migration reaches it.
  *
- * Any other difference is an operator's edit and keeps the whole row. So does
- * an open price-history interval an administrator wrote. Operator-owned
- * switches (BSELECTABLE, BACTIVE, BISDEFAULT, BSHOWWHENFREE) are not written.
+ * Any other difference is an operator's edit and keeps the whole row.
+ * Operator-owned switches (BSELECTABLE, BACTIVE, BISDEFAULT, BSHOWWHENFREE)
+ * are not written.
+ *
+ * An open price-history interval an administrator wrote keeps a row without a
+ * fingerprint: nothing but this migration would write that row. A row whose
+ * fingerprint matches is the catalog's by ModelSeeder's rule, and the seed
+ * that follows the migrations writes the catalog row whatever the history
+ * says, so the migration does not pretend to keep it.
  *
  * Price history needs no repair. The price sync compares a per-image row and
  * never writes it, so no interval of the sync exists for this row, and billing
@@ -76,7 +82,10 @@ final class Version20261224100000 extends AbstractMigration
         );
         foreach ($rows as $row) {
             $json = json_decode((string) $row['BJSON'], true);
-            if (!is_array($json) || !$this->mayWrite($model, $row, $json) || $this->anAdministratorSetThePrice((int) $row['BID'])) {
+            if (!is_array($json) || !$this->mayWrite($model, $row, $json)) {
+                continue;
+            }
+            if (!is_string($json[self::FINGERPRINT_KEY] ?? null) && $this->anAdministratorSetThePrice((int) $row['BID'])) {
                 continue;
             }
             $written = $model['json'];
@@ -130,7 +139,8 @@ final class Version20261224100000 extends AbstractMigration
 
     /**
      * An administrator who set a price for the row has an open interval of
-     * their own in the price history. The row and the interval stay theirs.
+     * their own in the price history. Asked for a row without a fingerprint
+     * only (see the class comment): that row and the interval stay theirs.
      */
     private function anAdministratorSetThePrice(int $id): bool
     {
@@ -143,7 +153,9 @@ final class Version20261224100000 extends AbstractMigration
     /**
      * The UPDATE matches every catalog-owned column of the row that was read.
      * addSql runs after up() returns, so a price-only WHERE would still
-     * overwrite a rename or a JSON edit that landed in between.
+     * overwrite a rename or a JSON edit that landed in between. The text
+     * columns are compared byte for byte: their collation ignores case, and
+     * a rename that changes only the case is still a rename.
      *
      * @param array<string, mixed> $model corrected catalog row
      * @param array<string, mixed> $read  raw BMODELS row
@@ -161,12 +173,12 @@ final class Version20261224100000 extends AbstractMigration
                    BRATING = :rating,
                    BJSON = :json
              WHERE BID = :id
-               AND BSERVICE = :service
-               AND BTAG = :tag
-               AND BPROVID = :providerId
-               AND BNAME = :prevName
-               AND BINUNIT = :prevInUnit
-               AND BOUTUNIT = :prevOutUnit
+               AND BINARY BSERVICE = :service
+               AND BINARY BTAG = :tag
+               AND BINARY BPROVID = :providerId
+               AND BINARY BNAME = :prevName
+               AND BINARY BINUNIT = :prevInUnit
+               AND BINARY BOUTUNIT = :prevOutUnit
                AND ABS(BPRICEIN - :prevPriceIn) < 0.000001
                AND ABS(BPRICEOUT - :prevPriceOut) < 0.000001
                AND ABS(BQUALITY - :prevQuality) < 0.000001
