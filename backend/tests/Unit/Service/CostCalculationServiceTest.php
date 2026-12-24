@@ -1102,25 +1102,25 @@ class CostCalculationServiceTest extends TestCase
     {
         $json = [
             'pricing_mode' => 'per_image',
-            'mode_prices' => ['output_cost_per_image' => 0.05],
+            'mode_prices' => ['output_cost_per_image' => 0.04],
             'allowed_resolutions' => ['1k', '2k'],
             'default_resolution' => '1k',
-            'resolution_prices' => ['1k' => 0.05, '2k' => 0.07],
+            'resolution_prices' => ['1k' => 0.04, '2k' => 0.06],
         ];
 
         // @phpstan-ignore-next-line
         $this->modelRepository->method('find')->willReturn(
-            $this->createModelMock('xAI', 0.0, 0.05, '-', 'perpic', $json, 'grok-imagine-image-quality'),
+            $this->createModelMock('xAI', 0.0, 0.04, '-', 'perpic', $json, 'grok-imagine-image-quality'),
         );
         // @phpstan-ignore-next-line
         $this->priceHistoryRepository->method('findPriceAtTimestamp')->willReturn(null);
 
         $default = $this->service->calculateMediaCost(318, 0, 1);
-        $this->assertSame('0.050000', $default->totalCost);
+        $this->assertSame('0.040000', $default->totalCost);
         $this->assertSame('1k', $default->priceSnapshot['resolution']);
 
         // An operator switching the row to 2k bills the 2k rate.
-        $this->assertSame('0.070000', $this->service->calculateMediaCost(318, 0, 1, null, '2k')->totalCost);
+        $this->assertSame('0.060000', $this->service->calculateMediaCost(318, 0, 1, null, '2k')->totalCost);
     }
 
     public function testGrokImagineVideo15BillsTheHigherResolutionTiers(): void
