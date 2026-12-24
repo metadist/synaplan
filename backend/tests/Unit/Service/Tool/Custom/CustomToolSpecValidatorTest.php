@@ -59,6 +59,46 @@ final class CustomToolSpecValidatorTest extends TestCase
         $this->validator()->validate(['method' => 'GET', 'url' => 'https://example.com/', 'query' => 'a=b'], 'read', 'lookup');
     }
 
+    /**
+     * @return iterable<string, array{string, mixed}>
+     */
+    public static function lists(): iterable
+    {
+        yield 'headers as lines' => ['headers', ['X-Tenant: acme']];
+        yield 'headers as a list of pairs' => ['headers', [['X-Tenant', 'acme']]];
+        yield 'query as lines' => ['query', ['q=1']];
+    }
+
+    #[DataProvider('lists')]
+    public function testRejectsAListWhereNamesAreExpected(string $field, mixed $value): void
+    {
+        $this->expectException(InvalidToolTemplateException::class);
+        $this->expectExceptionMessage(sprintf('"%s" must be a map of names to values', $field));
+
+        $this->validator()->validate(['method' => 'GET', 'url' => 'https://example.com/', $field => $value], 'read', 'lookup');
+    }
+
+    public function testAcceptsNoHeadersAndNoQuery(): void
+    {
+        $spec = $this->validator()->validate(['method' => 'GET', 'url' => 'https://example.com/', 'headers' => [], 'query' => []], 'read', 'lookup');
+
+        self::assertSame([], $spec['headers']);
+        self::assertSame([], $spec['query']);
+    }
+
+    /** A tool saved before the rule is still renamed or switched off; the list is refused when it is sent again. */
+    public function testASavedSpecWithLinesIsKeptByAnUpdateThatBringsNone(): void
+    {
+        $saved = ['method' => 'GET', 'url' => 'https://example.com/', 'headers' => ['X-Tenant: acme'], 'query' => ['q=1']];
+
+        $spec = $this->validator()->validate($saved, 'read', 'lookup', stored: true);
+
+        self::assertSame(['X-Tenant: acme'], $spec['headers']);
+        // Everything else is still checked.
+        $this->expectException(InvalidToolTemplateException::class);
+        $this->validator()->validate(['url' => 'https://{{input.host}}/'] + $saved, 'read', 'lookup', stored: true);
+    }
+
     private function validator(): CustomToolSpecValidator
     {
         return new CustomToolSpecValidator(new TemplateRenderer());

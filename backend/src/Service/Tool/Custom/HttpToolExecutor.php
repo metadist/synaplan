@@ -140,9 +140,8 @@ final readonly class HttpToolExecutor
         }
 
         $headers = [];
-        $rawHeaders = is_array($spec['headers'] ?? null) ? $spec['headers'] : [];
-        foreach ($rawHeaders as $name => $value) {
-            $headers[(string) $name] = $this->templates->render((string) $value, $input, [], $secretForTemplates);
+        foreach (HeaderMap::of($spec['headers'] ?? null) as $name => $value) {
+            $headers[$name] = $this->templates->render($value, $input, [], $secretForTemplates);
         }
         if (null !== $headerName && null !== $credentialHeader) {
             $headers[$headerName] = $includeSecret ? $credentialHeader : self::REDACTED;

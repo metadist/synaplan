@@ -73,7 +73,23 @@ final class ApprovalServiceFindForViewerTest extends TestCase
         self::assertStringContainsString('"headers":{"Accept":"text\/plain","Authorization":"[redacted]"}', (string) json_encode($row));
     }
 
-    /** @param array<string, string> $headers */
+    /** A tool saved over the API with header lines left such a request on its approvals. */
+    public function testHeadersStoredAsAListComeBackAsAnObjectWithTheSecretMasked(): void
+    {
+        $row = $this->service(['Accept: text/plain', 'X-Api-Key: secret-header'])->findForViewer($this->user(7, 'PRO'), 12);
+
+        self::assertStringContainsString('"headers":{"Accept":"text\/plain","X-Api-Key":"[redacted]"}', (string) json_encode($row));
+        self::assertStringNotContainsString('secret-header', (string) json_encode($row));
+    }
+
+    public function testAListThatNamesNoHeaderIsAnEmptyObject(): void
+    {
+        $row = $this->service(['acme'])->findForViewer($this->user(7, 'PRO'), 12);
+
+        self::assertStringContainsString('"headers":{}', (string) json_encode($row));
+    }
+
+    /** @param array<array-key, string> $headers */
     private function service(array $headers = []): ApprovalService
     {
         $approval = new Approval(7, 'chat:15', 'create_ticket', 'write', time() + 3600);

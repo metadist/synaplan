@@ -11,6 +11,7 @@ use App\Repository\UserRepository;
 use App\Service\Email\InternalEmailService;
 use App\Service\Email\MailerConfig;
 use App\Service\Iam\AuditLogWriter;
+use App\Service\Tool\Custom\HeaderMap;
 use App\Service\Tool\Policy\SkillChoices;
 use App\Service\Tool\Source\ChatRunSendToolSource;
 
@@ -236,7 +237,7 @@ final readonly class ApprovalService
     /**
      * @param array<string, mixed>|null $request
      *
-     * @return array{method: string, url: string, headers: array<string, string>|\stdClass, body: string|null}|null
+     * @return array{method: string, url: string, headers: \stdClass, body: string|null}|null
      */
     private function maskResolvedRequest(?array $request): ?array
     {
@@ -249,11 +250,11 @@ final readonly class ApprovalService
             return null;
         }
         $headers = [];
-        $rawHeaders = is_array($request['headers'] ?? null) ? $request['headers'] : [];
-        foreach ($rawHeaders as $name => $value) {
-            $header = (string) $name;
-            $text = is_scalar($value) ? (string) $value : '';
-            if (1 === preg_match('/authorization|token|secret|password|api[_-]?key|credential/i', $header)) {
+        // Read as names and values also where the request was stored with
+        // lines (`["Authorization: Bearer …"]`), so a secret is masked by its
+        // header name and the card never gets a JSON list.
+        foreach (HeaderMap::of($request['headers'] ?? null) as $header => $text) {
+            if (1 === preg_match('/authorization|token|secret|password|api[_-]?key|credential/i', (string) $header)) {
                 $text = '[redacted]';
             }
             $headers[$header] = $text;
@@ -266,14 +267,14 @@ final readonly class ApprovalService
         return [
             'method' => $method,
             'url' => $url,
-            // A map, also when empty: an empty PHP array would become a JSON list.
-            'headers' => [] === $headers ? new \stdClass() : $headers,
+            // An object, also when empty: an empty PHP array would become a JSON list.
+            'headers' => (object) $headers,
             'body' => $body,
         ];
     }
 
     /**
-     * @return array{method: string, url: string, headers: array<string, string>|\stdClass, body: string|null}|null
+     * @return array{method: string, url: string, headers: \stdClass, body: string|null}|null
      */
     private function resolvedRequest(Approval $approval): ?array
     {
