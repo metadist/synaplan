@@ -57,8 +57,9 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
      * @param list<string>                    $listed        model ids the bulk listing returns
      * @param array<int, ModelHealth>         $healthByModel stored health rows, by model id
      * @param ArrayAdapter|null               $calls         where the calls of the current window are counted
+     * @param ProbeResult|null                $listing       what the listing answers instead of $listed, for a list that could not be read
      */
-    private function evaluatorFor(Model|array $catalog, array $listed, array $confirmations, bool $authoritative = false, array $healthByModel = [], ?ArrayAdapter $calls = null): ModelHealthEvaluator
+    private function evaluatorFor(Model|array $catalog, array $listed, array $confirmations, bool $authoritative = false, array $healthByModel = [], ?ArrayAdapter $calls = null, ?ProbeResult $listing = null): ModelHealthEvaluator
     {
         $rows = $catalog instanceof Model ? [$catalog] : $catalog;
         $indexed = [];
@@ -74,6 +75,8 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
             public array $confirmedIds = [];
 
             public ?ModelProbeResult $override = null;
+
+            public ?ProbeResult $listing = null;
 
             /**
              * @param list<string>                    $listed
@@ -93,7 +96,7 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
 
             public function probe(string $service): ProbeResult
             {
-                return ProbeResult::ok($this->listed, listingAuthoritative: $this->authoritative);
+                return $this->listing ?? ProbeResult::ok($this->listed, listingAuthoritative: $this->authoritative);
             }
 
             public function confirm(string $service, string $providerModelId): ModelProbeResult
@@ -105,6 +108,7 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
             }
         };
 
+        $probe->listing = $listing;
         $this->lastProbe = $probe;
 
         $configRepository = $this->createStub(ConfigRepository::class);
@@ -491,6 +495,76 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
 
         self::assertSame(ModelHealthState::Offline, $run->verdicts[0]->state);
         self::assertSame(FailureKind::Permanent, $run->verdicts[0]->kind);
+    }
+
+    /**
+     * A list that could not be read, or came back empty, says nothing about
+     * any model, and the provider is not asked on such a run. Calls to the
+     * retired model fail meanwhile: enough of them must not turn the
+     * retirement into a passing fault, which routing does not avoid.
+     */
+    public function testCallsThatFailedDoNotEndAKeptRetirementWhenTheListCouldNotBeRead(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            [],
+            [],
+            healthByModel: [9 => self::confirmedGone(9)],
+            calls: $this->callsOf(9, succeeded: 0, failed: 6),
+            listing: ProbeResult::reachable('Credentials accepted; the list of served models could not be read: HTTP 503'),
+        )->run(dryRun: true);
+
+        $verdict = $run->verdicts[0];
+        self::assertSame(ModelHealthState::Offline, $verdict->state);
+        self::assertSame(FailureKind::Permanent, $verdict->kind);
+        self::assertSame(ModelHealth::SOURCE_PROBE, $verdict->source);
+        self::assertSame('Groq no longer serves this model.', $verdict->message);
+        self::assertSame(0, $this->lastProbe->confirmCalls, 'without a listing the provider is not asked about single models');
+    }
+
+    /** Without a list, calls that went through are still the word that the model is served again. */
+    public function testCallsThatWentThroughEndAKeptRetirementWhenTheListCouldNotBeRead(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            [],
+            [],
+            healthByModel: [9 => self::confirmedGone(9)],
+            calls: $this->callsOf(9, succeeded: 5, failed: 1),
+            listing: ProbeResult::reachable('Credentials accepted; the list of served models could not be read: HTTP 503'),
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Online, $run->verdicts[0]->state);
+        self::assertSame(ModelHealth::SOURCE_TRAFFIC, $run->verdicts[0]->source);
+    }
+
+    /** No retirement on record: failed calls are counted as for every other model, list or no list. */
+    public function testFailedCallsAreAFaultWhenTheListCouldNotBeReadAndNothingWasRetired(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            [],
+            [],
+            calls: $this->callsOf(9, succeeded: 0, failed: 6),
+            listing: ProbeResult::reachable('Credentials accepted; the list of served models could not be read: HTTP 503'),
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Degraded, $run->verdicts[0]->state);
+        self::assertSame(ModelHealth::SOURCE_TRAFFIC, $run->verdicts[0]->source);
+    }
+
+    /** Without a list and without calls nothing is known, and nothing was retired: the run says so. */
+    public function testAnUnreadableListWithoutCallsLeavesAnUnretiredModelUnknown(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            [],
+            [],
+            listing: ProbeResult::reachable('Credentials accepted; the list of served models could not be read: HTTP 503'),
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Unknown, $run->verdicts[0]->state);
+        self::assertSame('Credentials accepted; the list of served models could not be read: HTTP 503', $run->verdicts[0]->message);
     }
 
     /**
