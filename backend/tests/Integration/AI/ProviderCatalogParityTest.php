@@ -472,7 +472,11 @@ final class ProviderCatalogParityTest extends KernelTestCase
         }
         $credentialsOnly = self::names(array_filter($this->catalog->all(), static fn (ProviderDescriptor $d): bool => ModelListing::CredentialsOnly === $d->modelListing()));
         self::assertSame(['huggingface', 'openrouter'], $credentialsOnly);
-        self::assertSame(ModelProbeResult::Inconclusive, $probe->confirm('huggingface', 'moonshotai/Kimi-K3'), 'whoami names no model');
+        // OpenRouter's key endpoint names no model and nothing else is read
+        // for it. HuggingFace's whoami names none either, but its router does:
+        // HuggingFaceRouterPresenceTest covers that against a stub, and this
+        // test asks no network.
+        self::assertSame(ModelProbeResult::Inconclusive, $probe->confirm('openrouter', 'moonshotai/kimi-k2.6'), 'a key endpoint names no model');
         self::assertFalse($probe->supports('higgsfield'));
         self::assertFalse($probe->supports('thehive'));
         self::assertFalse($probe->supports('ollama'));

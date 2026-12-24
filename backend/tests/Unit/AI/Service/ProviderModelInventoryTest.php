@@ -7,11 +7,14 @@ namespace App\Tests\Unit\AI\Service;
 use App\AI\Catalog\ProviderCatalog;
 use App\AI\Credential\ProviderKeyCatalog;
 use App\AI\Credential\ProviderKeyStore;
+use App\AI\Service\HuggingFaceRouterPins;
 use App\AI\Service\ModelProbeResult;
 use App\AI\Service\ProviderModelInventory;
 use App\AI\Service\ProviderModelListing;
 use App\Repository\ConfigRepository;
 use App\Service\Security\EncryptionService;
+use App\Tests\Support\HuggingFaceRouterStub;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -80,14 +83,151 @@ final class ProviderModelInventoryTest extends TestCase
     }
 
     /**
-     * HuggingFace validates keys against `whoami-v2`, which lists no models, so
-     * it can never contribute an availability verdict.
+     * HuggingFace validates keys against `whoami-v2`, which lists no models.
+     * What it serves is the router's public list: one id per model and live
+     * partner. The token is not sent there.
      */
-    public function testHuggingFaceHasNoListingEndpoint(): void
+    public function testHuggingFaceListsThePinsOfTheRouter(): void
     {
-        $listing = $this->inventory(new MockResponse('{}'), 'huggingface')->fetch('huggingface');
+        $router = new HuggingFaceRouterStub([
+            'moonshotai/Kimi-K2.6' => [HuggingFaceRouterStub::partner('deepinfra'), HuggingFaceRouterStub::partner('parasail', priced: false)],
+            'moonshotai/Kimi-K2.5' => [HuggingFaceRouterStub::partner('azure'), HuggingFaceRouterStub::partner('deepinfra', status: 'staging')],
+        ]);
 
-        $this->assertSame(ProviderModelListing::STATUS_NO_LISTING_ENDPOINT, $listing->status);
+        $listing = $router->inventory($this->createStub(ConfigRepository::class))->fetch('HuggingFace');
+
+        $this->assertTrue($listing->isConclusive());
+        $this->assertTrue($listing->serves('moonshotai/Kimi-K2.6:deepinfra'));
+        $this->assertTrue($listing->serves('moonshotai/Kimi-K2.6:parasail'), 'A live partner without a price still serves the pin.');
+        $this->assertFalse($listing->serves('moonshotai/Kimi-K2.5:deepinfra'), 'A partner that is not live does not serve the pin.');
+        $this->assertSame([HuggingFaceRouterPins::MODELS_URL], $router->urls());
+        $this->assertNull($router->requests[0]['authorization'], 'The public list is read without the token.');
+    }
+
+    /**
+     * A list that cannot be read, is empty, or names no live partner must
+     * never become a conclusive empty catalog: every pin would look gone.
+     */
+    #[DataProvider('unreadableRouterLists')]
+    public function testAnUnreadableHuggingFaceListIsInconclusive(int $status, ?string $body): void
+    {
+        $router = new HuggingFaceRouterStub();
+        $router->listStatus = $status;
+        $router->listBody = $body;
+
+        $listing = $router->inventory($this->createStub(ConfigRepository::class))->fetch('huggingface');
+
+        $this->assertFalse($listing->isConclusive());
+        $this->assertSame(ProviderModelListing::STATUS_UNREACHABLE, $listing->status);
+        $this->assertSame([], $listing->modelIds);
+    }
+
+    /**
+     * @return iterable<string, array{int, string|null}>
+     */
+    public static function unreadableRouterLists(): iterable
+    {
+        yield 'server error' => [503, '{"error":"unavailable"}'];
+        yield 'a redirect' => [302, ''];
+        yield 'rate limited' => [429, '{}'];
+        yield 'an empty list' => [200, '{"object":"list","data":[]}'];
+        yield 'no list at all' => [200, '{"error":"maintenance"}'];
+        yield 'not json' => [200, '<html>Bad gateway</html>'];
+        yield 'models without a live partner' => [200, '{"data":[{"id":"moonshotai/Kimi-K2.6","providers":[{"provider":"deepinfra","status":"staging"}]}]}'];
+    }
+
+    public function testHuggingFaceWithoutATokenIsNotConfiguredAndNotAsked(): void
+    {
+        $router = new HuggingFaceRouterStub(['moonshotai/Kimi-K2.6' => [HuggingFaceRouterStub::partner('deepinfra')]]);
+        $inventory = $router->inventory($this->createStub(ConfigRepository::class), token: null);
+
+        $this->assertSame(ProviderModelListing::STATUS_NOT_CONFIGURED, $inventory->fetch('huggingface')->status);
+        $this->assertSame(ModelProbeResult::Inconclusive, $inventory->probe('huggingface', 'moonshotai/Kimi-K2.6:deepinfra'));
+        $this->assertSame([], $router->requests);
+    }
+
+    /**
+     * The verdict about one pin comes from the router's answer about its
+     * model. The Kimi K2.5 case of 2026-12-10: the model is still routed,
+     * DeepInfra no longer serves it, and every call to the pin answers
+     * HTTP 400 `model_not_supported`.
+     */
+    public function testAHuggingFacePinIsJudgedByThePartnersOfItsModel(): void
+    {
+        $router = new HuggingFaceRouterStub([
+            'moonshotai/Kimi-K2.5' => [HuggingFaceRouterStub::partner('amazon-bedrock'), HuggingFaceRouterStub::partner('azure')],
+            'moonshotai/Kimi-K2.6' => [HuggingFaceRouterStub::partner('deepinfra', priced: false)],
+        ]);
+        $inventory = $router->inventory($this->createStub(ConfigRepository::class));
+
+        $this->assertSame(ModelProbeResult::Gone, $inventory->probe('HuggingFace', 'moonshotai/Kimi-K2.5:deepinfra'));
+        $this->assertSame(ModelProbeResult::Alive, $inventory->probe('HuggingFace', 'moonshotai/Kimi-K2.5:azure'));
+        $this->assertSame(ModelProbeResult::Alive, $inventory->probe('HuggingFace', 'moonshotai/Kimi-K2.6:deepinfra'), 'A live partner without a price serves the pin.');
+        $this->assertSame(ModelProbeResult::Gone, $inventory->probe('HuggingFace', 'moonshotai/Kimi-K2:deepinfra'), 'The router does not know the model of the pin.');
+        $this->assertSame(ModelProbeResult::Inconclusive, $inventory->probe('HuggingFace', 'BAAI/bge-m3'), 'An id without a partner may be served by another route.');
+
+        $this->assertSame(HuggingFaceRouterPins::MODELS_URL.'/moonshotai/Kimi-K2.5', $router->urls()[0]);
+        foreach ($router->requests as $request) {
+            $this->assertSame('GET', $request['method']);
+            $this->assertNull($request['authorization'], 'The router answers about a model without the token.');
+        }
+    }
+
+    #[DataProvider('routerAnswersThatSayNothing')]
+    public function testARouterAnswerThatSaysNothingLeavesAHuggingFacePinOpen(int $status): void
+    {
+        $router = new HuggingFaceRouterStub(['moonshotai/Kimi-K2.5' => [HuggingFaceRouterStub::partner('azure')]]);
+        $router->modelStatus = $status;
+
+        $verdict = $router->inventory($this->createStub(ConfigRepository::class))->probe('huggingface', 'moonshotai/Kimi-K2.5:deepinfra');
+
+        $this->assertSame(ModelProbeResult::Inconclusive, $verdict);
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function routerAnswersThatSayNothing(): iterable
+    {
+        yield 'rate limited' => [429];
+        yield 'server error' => [500];
+        yield 'unavailable' => [503];
+        yield 'a redirect' => [302];
+        yield 'forbidden' => [403];
+    }
+
+    public function testATransportFailureLeavesAHuggingFacePinOpen(): void
+    {
+        $client = new MockHttpClient(static function (): MockResponse {
+            throw new \RuntimeException('DNS failure');
+        });
+
+        $inventory = $this->inventoryWithClient($client, 'huggingface');
+
+        $this->assertSame(ModelProbeResult::Inconclusive, $inventory->probe('huggingface', 'moonshotai/Kimi-K2.5:deepinfra'));
+        $this->assertSame(ProviderModelListing::STATUS_UNREACHABLE, $inventory->fetch('huggingface')->status);
+    }
+
+    public function testAHuggingFaceIdThatIsNoModelIdIsNotAsked(): void
+    {
+        $router = new HuggingFaceRouterStub();
+        $inventory = $router->inventory($this->createStub(ConfigRepository::class));
+
+        $this->assertSame(ModelProbeResult::Inconclusive, $inventory->probe('huggingface', '../api/whoami-v2:deepinfra'));
+        $this->assertSame(ModelProbeResult::Inconclusive, $inventory->probe('huggingface', 'moonshotai/Kimi-K2.5:'));
+        $this->assertSame([], $router->requests);
+    }
+
+    /**
+     * OpenRouter's key endpoint names no model either, and nothing else is
+     * read for it: it stays without a listing and without a verdict.
+     */
+    public function testAnotherCredentialsOnlyProviderStaysWithoutAListing(): void
+    {
+        $inventory = $this->inventory(new MockResponse('{}'), 'openrouter');
+
+        $this->assertSame(ProviderModelListing::STATUS_NO_LISTING_ENDPOINT, $inventory->fetch('openrouter')->status);
+        $this->assertSame(ModelProbeResult::Inconclusive, $inventory->probe('openrouter', 'moonshotai/kimi-k2.6'));
     }
 
     public function testSelfHostedProviderHasNoListingEndpoint(): void

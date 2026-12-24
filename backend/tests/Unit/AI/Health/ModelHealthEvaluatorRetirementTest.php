@@ -62,11 +62,15 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
         $rows = $catalog instanceof Model ? [$catalog] : $catalog;
         $indexed = [];
         foreach ($rows as $model) {
-            $indexed[$model->getProviderId()][] = $model;
+            // Lowercased, as ModelRepository::findByServiceIndexedByProviderId() keys it.
+            $indexed[mb_strtolower($model->getProviderId())][] = $model;
         }
 
         $probe = new class($listed, $confirmations, $authoritative) implements ModelListProbeInterface {
             public int $confirmCalls = 0;
+
+            /** @var list<string> */
+            public array $confirmedIds = [];
 
             public ?ModelProbeResult $override = null;
 
@@ -94,6 +98,7 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
             public function confirm(string $service, string $providerModelId): ModelProbeResult
             {
                 ++$this->confirmCalls;
+                $this->confirmedIds[] = $providerModelId;
 
                 return $this->override ?? $this->confirmations[$providerModelId] ?? ModelProbeResult::Inconclusive;
             }
@@ -198,6 +203,43 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
         self::assertSame(FailureKind::Permanent, $verdict->kind);
         self::assertTrue($verdict->safeToDisable);
         self::assertCount(1, $run->alertsRaised);
+    }
+
+    /**
+     * The repository indexes the rows by the lowercased id. The provider is
+     * asked about the id as the row stores it: the HuggingFace router answers
+     * `moonshotai/kimi-k2.5` with "model not found" and `moonshotai/Kimi-K2.5`
+     * with its partners, and only the second answer says anything about the pin.
+     */
+    public function testTheProviderIsAskedAboutTheIdAsTheRowStoresIt(): void
+    {
+        $chat = self::model(106, 'HuggingFace', 'moonshotai/Kimi-K2.5:deepinfra', 'chat');
+        $vision = self::model(107, 'HuggingFace', 'moonshotai/Kimi-K2.5:deepinfra', 'pic2text');
+
+        $evaluator = $this->evaluatorFor(
+            [$chat, $vision],
+            ['moonshotai/kimi-k2.6:deepinfra'],
+            ['moonshotai/Kimi-K2.5:deepinfra' => ModelProbeResult::Gone],
+        );
+        $run = $evaluator->run(dryRun: true);
+        $evaluator->run(dryRun: true);
+
+        self::assertSame(['moonshotai/Kimi-K2.5:deepinfra'], $this->lastProbe->confirmedIds, 'one question for both rows, and the answer is remembered');
+        self::assertCount(2, $run->verdicts);
+        foreach ($run->verdicts as $verdict) {
+            self::assertSame(ModelHealthState::Offline, $verdict->state);
+            self::assertSame(FailureKind::Permanent, $verdict->kind);
+        }
+    }
+
+    public function testAListedIdIsMatchedWhateverItsCase(): void
+    {
+        $model = self::model(108, 'HuggingFace', 'moonshotai/Kimi-K2.6:deepinfra', 'chat');
+
+        $run = $this->evaluatorFor($model, ['moonshotai/kimi-k2.6:deepinfra'], [])->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Online, $run->verdicts[0]->state);
+        self::assertSame(0, $this->lastProbe->confirmCalls);
     }
 
     /**

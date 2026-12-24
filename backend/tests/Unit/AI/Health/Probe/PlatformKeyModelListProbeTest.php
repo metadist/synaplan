@@ -10,9 +10,14 @@ use App\AI\Credential\ProviderKeyStore;
 use App\AI\Health\FailureKind;
 use App\AI\Health\Probe\PlatformKeyModelListProbe;
 use App\AI\Health\Probe\ProbeResult;
+use App\AI\Service\HuggingFaceRouterPins;
+use App\AI\Service\ModelProbeResult;
+use App\AI\Service\ProviderModelInventory;
 use App\AI\Service\ProviderModelInventoryInterface;
 use App\Repository\ConfigRepository;
 use App\Service\Security\EncryptionService;
+use App\Tests\Support\HuggingFaceRouterStub;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -20,7 +25,8 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * HuggingFace's whoami-v2 is not a model list but still a credential check.
+ * HuggingFace's whoami-v2 is not a model list but still a credential check;
+ * the pins it serves come from the router's public list.
  * Media/speech providers stay out — they have no cheap authenticated probe.
  */
 final class PlatformKeyModelListProbeTest extends TestCase
@@ -216,6 +222,143 @@ final class PlatformKeyModelListProbeTest extends TestCase
         self::assertFalse($result->isFailed());
         self::assertFalse($result->listingComplete);
         self::assertSame(2, $attempts);
+    }
+
+    /**
+     * The token check passes and the router's list names the live pins: the
+     * listing is complete, so a pin it does not name is asked about, and it
+     * is not authoritative, so the list alone retires nothing.
+     */
+    public function testHuggingFaceListsThePinsTheRouterServes(): void
+    {
+        $router = new HuggingFaceRouterStub([
+            'moonshotai/Kimi-K2.6' => [HuggingFaceRouterStub::partner('deepinfra')],
+            'moonshotai/Kimi-K2.5' => [HuggingFaceRouterStub::partner('azure')],
+        ]);
+
+        $result = $this->huggingFaceProbe($router)->probe('HuggingFace');
+
+        self::assertTrue($result->isOk());
+        self::assertTrue($result->listingComplete);
+        self::assertFalse($result->listingAuthoritative);
+        self::assertTrue($result->offers('moonshotai/Kimi-K2.6:deepinfra'));
+        self::assertFalse($result->offers('moonshotai/Kimi-K2.5:deepinfra'));
+        self::assertSame([HuggingFaceRouterStub::WHOAMI_URL, HuggingFaceRouterPins::MODELS_URL], $router->urls());
+        self::assertSame('Bearer '.HuggingFaceRouterStub::FAKE_TOKEN, $router->requests[0]['authorization']);
+        self::assertNull($router->requests[1]['authorization'], 'the token goes to the token check only');
+    }
+
+    public function testAHuggingFacePinTheListDoesNotNameIsConfirmedAtTheRouter(): void
+    {
+        $router = new HuggingFaceRouterStub([
+            'moonshotai/Kimi-K2.5' => [HuggingFaceRouterStub::partner('azure')],
+            'moonshotai/Kimi-K2.6' => [HuggingFaceRouterStub::partner('deepinfra', priced: false)],
+        ]);
+        $probe = $this->huggingFaceProbe($router);
+
+        self::assertSame(ModelProbeResult::Gone, $probe->confirm('HuggingFace', 'moonshotai/Kimi-K2.5:deepinfra'));
+        self::assertSame(ModelProbeResult::Alive, $probe->confirm('HuggingFace', 'moonshotai/Kimi-K2.6:deepinfra'));
+        self::assertSame(ModelProbeResult::Inconclusive, $probe->confirm('HuggingFace', ' '));
+    }
+
+    /**
+     * A rejected token is a credential problem of the whole provider. The
+     * router is not asked: its list is public and would look healthy.
+     */
+    public function testARejectedHuggingFaceTokenIsACredentialFailure(): void
+    {
+        $router = new HuggingFaceRouterStub(['moonshotai/Kimi-K2.6' => [HuggingFaceRouterStub::partner('deepinfra')]]);
+        $router->whoamiStatus = 401;
+
+        $result = $this->huggingFaceProbe($router)->probe('HuggingFace');
+
+        self::assertTrue($result->isFailed());
+        self::assertSame(FailureKind::Credential, $result->kind);
+        self::assertSame([HuggingFaceRouterStub::WHOAMI_URL, HuggingFaceRouterStub::WHOAMI_URL], $router->urls(), 'one retry, and no request to the router');
+    }
+
+    /**
+     * The token works and the list cannot be read or is empty: that says
+     * nothing about any pin. The result is the bare reachability check, and
+     * the evaluator asks about no model.
+     */
+    #[DataProvider('unreadableRouterLists')]
+    public function testAnUnreadableHuggingFaceListSaysNothingAboutAnyPin(int $status, ?string $body): void
+    {
+        $router = new HuggingFaceRouterStub(['moonshotai/Kimi-K2.6' => [HuggingFaceRouterStub::partner('deepinfra')]]);
+        $router->listStatus = $status;
+        $router->listBody = $body;
+
+        $result = $this->huggingFaceProbe($router)->probe('HuggingFace');
+
+        self::assertTrue($result->isOk(), 'the provider is up and the token works');
+        self::assertFalse($result->listingComplete);
+        self::assertSame([], $result->modelIds);
+        self::assertStringContainsString('could not be read', $result->message);
+    }
+
+    /**
+     * @return iterable<string, array{int, string|null}>
+     */
+    public static function unreadableRouterLists(): iterable
+    {
+        yield 'the router is down' => [503, '{"error":"unavailable"}'];
+        yield 'an empty list' => [200, '{"object":"list","data":[]}'];
+        yield 'not json' => [200, '<html>Bad gateway</html>'];
+    }
+
+    public function testHuggingFaceWithoutATokenIsSkipped(): void
+    {
+        $router = new HuggingFaceRouterStub(['moonshotai/Kimi-K2.6' => [HuggingFaceRouterStub::partner('deepinfra')]]);
+
+        $result = $this->huggingFaceProbe($router, token: null)->probe('HuggingFace');
+
+        self::assertTrue($result->isSkipped());
+        self::assertSame([], $router->requests);
+    }
+
+    /**
+     * OpenRouter's key endpoint proves the key too, and nothing reads what
+     * it serves: it keeps the bare reachability check.
+     */
+    public function testAnotherCredentialsOnlyProviderKeepsTheBareReachabilityCheck(): void
+    {
+        $keyCatalog = new ProviderKeyCatalog(ProviderCatalog::builtIn());
+        $keyStore = new ProviderKeyStore(
+            $this->createStub(ConfigRepository::class),
+            new EncryptionService('unit-test-secret', new NullLogger()),
+            new NullLogger(),
+            $keyCatalog,
+            ['openrouter' => 'unit-test-provider-key-0123456789'],
+        );
+        $client = new MockHttpClient(new MockResponse('{"data":{"label":"unit-test"}}'));
+
+        $probe = new PlatformKeyModelListProbe(
+            $client,
+            $keyStore,
+            new ProviderModelInventory($client, $keyStore, new NullLogger(), $keyCatalog),
+            new NullLogger(),
+            $keyCatalog,
+        );
+        $result = $probe->probe('OpenRouter');
+
+        self::assertTrue($result->isOk());
+        self::assertFalse($result->listingComplete);
+        self::assertSame('Credentials accepted; this provider does not publish a model list.', $result->message);
+        self::assertSame(ModelProbeResult::Inconclusive, $probe->confirm('OpenRouter', 'moonshotai/kimi-k2.6'));
+    }
+
+    private function huggingFaceProbe(HuggingFaceRouterStub $router, ?string $token = HuggingFaceRouterStub::FAKE_TOKEN): PlatformKeyModelListProbe
+    {
+        $config = $this->createStub(ConfigRepository::class);
+
+        return new PlatformKeyModelListProbe(
+            $router->client(),
+            $router->keyStore($config, $token),
+            $router->inventory($config, $token),
+            new NullLogger(),
+            new ProviderKeyCatalog(ProviderCatalog::builtIn()),
+        );
     }
 
     private function probe(HttpClientInterface $client): ProbeResult

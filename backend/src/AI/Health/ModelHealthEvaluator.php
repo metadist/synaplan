@@ -126,7 +126,7 @@ final readonly class ModelHealthEvaluator
                 }
 
                 // One confirmation per provider model id, not per BMODELS row.
-                $presence = $this->presence($service, $probe, $result, (string) $providerId, $budget, $freshConfirmations);
+                $presence = $this->presence($service, $probe, $result, $liveRows[0]->getProviderId(), $budget, $freshConfirmations);
 
                 foreach ($liveRows as $model) {
                     $existing = $healthByModel[(int) $model->getId()] ?? null;
@@ -194,7 +194,11 @@ final readonly class ModelHealthEvaluator
      * our catalog is grouped, not what the provider serves, so it is gone and
      * the provider itself is asked instead.
      *
-     * @param array<string, int> $budget per-service confirmation counter, by reference
+     * @param string             $providerId the id as the row stores it, not the lowercased index
+     *                                       key: a provider's single-model address is not always
+     *                                       case-insensitive (the HuggingFace router's is not), and
+     *                                       a lowercased id would be answered "unknown model"
+     * @param array<string, int> $budget     per-service confirmation counter, by reference
      */
     private function presence(
         string $service,
@@ -224,7 +228,7 @@ final readonly class ModelHealthEvaluator
         // would mean hundreds of pointless requests a day per retired model, so
         // a conclusive answer is remembered for a while. Recovery is still
         // noticed, just one cache period later instead of one run later.
-        $cacheKey = 'model_health.presence.'.mb_strtolower($service).'.'.md5($providerId);
+        $cacheKey = 'model_health.presence.'.mb_strtolower($service).'.'.md5(mb_strtolower($providerId));
         $item = $this->cache->getItem($cacheKey);
         // A scheduled run reuses the last answer. A person who just pressed
         // "check again" needs the provider's current answer, not the one

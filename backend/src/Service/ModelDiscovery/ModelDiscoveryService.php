@@ -98,7 +98,7 @@ final readonly class ModelDiscoveryService
         $okListedByProvider = [];
 
         foreach ($this->keyCatalog->providerNames() as $provider) {
-            $listing = $this->inventory->fetch($provider);
+            $listing = $this->listingToBaseline($provider);
 
             $providers[] = [
                 'provider' => $provider,
@@ -337,6 +337,20 @@ final readonly class ModelDiscoveryService
         if ($report->isMondayReminder) {
             $this->stateStore->saveReminderSentOn($today);
         }
+    }
+
+    /**
+     * Discovery reads the list a provider's own key endpoint publishes, and
+     * no other. The inventory also knows the HuggingFace router's pins, one
+     * per model and partner: they change by the day, people add them through
+     * the model library, and a baseline of them would report every new
+     * partner as a new model.
+     */
+    private function listingToBaseline(string $provider): ProviderModelListing
+    {
+        return $this->keyCatalog->listsModels($provider)
+            ? $this->inventory->fetch($provider)
+            : ProviderModelListing::noListingEndpoint('Provider exposes no model-listing endpoint.');
     }
 
     /**

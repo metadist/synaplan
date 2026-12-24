@@ -13,7 +13,8 @@ namespace App\AI\Service;
 interface ProviderModelInventoryInterface
 {
     /**
-     * The provider's full model list, or why it could not be obtained.
+     * The provider's full model list, or why it could not be obtained. For
+     * HuggingFace it is the router's list: one id per model and live partner.
      */
     public function fetch(string $provider): ProviderModelListing;
 

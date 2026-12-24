@@ -11,6 +11,7 @@ use App\AI\Health\FailureKind;
 use App\AI\Service\ModelListPageCursor;
 use App\AI\Service\ModelProbeResult;
 use App\AI\Service\ProviderModelInventoryInterface;
+use App\AI\Service\ProviderModelListing;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -44,7 +45,8 @@ final readonly class PlatformKeyModelListProbe implements ModelListProbeInterfac
     /**
      * Only providers whose catalog endpoint really lists models, plus the ones
      * whose endpoint proves the credentials (HuggingFace's whoami-v2 tells a
-     * bad key from an outage without naming a model). Media and speech
+     * bad key from an outage without naming a model; what the router serves
+     * comes from {@see servedElsewhere()}). Media and speech
      * providers (Higgsfield, TheHive, ElevenLabs) sit in the same key catalog
      * but their descriptor says `ModelListing::None` — they stay covered by
      * the passive traffic counters, as {@see ModelListProbeRegistry} documents.
@@ -111,7 +113,7 @@ final readonly class PlatformKeyModelListProbe implements ModelListProbeInterfac
             }
 
             if ($this->credentialsOnly($provider)) {
-                return ProbeResult::reachable('Credentials accepted; this provider does not publish a model list.');
+                return $this->servedElsewhere($provider);
             }
 
             $modelIds = array_merge($modelIds, self::extractModelIds($body));
@@ -147,12 +149,31 @@ final readonly class PlatformKeyModelListProbe implements ModelListProbeInterfac
      */
     public function confirm(string $service, string $providerModelId): ModelProbeResult
     {
-        $provider = mb_strtolower($service);
-        if ('' === trim($providerModelId) || $this->credentialsOnly($provider)) {
+        if ('' === trim($providerModelId)) {
             return ModelProbeResult::Inconclusive;
         }
 
-        return $this->inventory->probe($provider, $providerModelId);
+        return $this->inventory->probe(mb_strtolower($service), $providerModelId);
+    }
+
+    /**
+     * The key endpoint proved the credentials and named no model. Where the
+     * inventory reads what the provider serves from another free endpoint
+     * (the HuggingFace router's public list), that list is the hint and
+     * {@see confirm()} decides about an id it does not name. A list that
+     * could not be read says nothing about any model: the result is the
+     * bare reachability check, as for a provider without such a list.
+     */
+    private function servedElsewhere(string $provider): ProbeResult
+    {
+        $listing = $this->inventory->fetch($provider);
+        if ($listing->isConclusive()) {
+            return ProbeResult::ok($listing->modelIds, listingAuthoritative: false);
+        }
+
+        return ProviderModelListing::STATUS_UNREACHABLE === $listing->status
+            ? ProbeResult::reachable('Credentials accepted; the list of served models could not be read: '.($listing->detail ?? 'no answer'))
+            : ProbeResult::reachable('Credentials accepted; this provider does not publish a model list.');
     }
 
     /**
