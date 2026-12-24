@@ -15,6 +15,7 @@ export function useFocusedApproval(tab: Ref<'pending' | 'decided'>) {
   const focusedApproval = ref<Approval | null>(null)
   let focusRequest = 0
   let statusRequest = 0
+  let arrivedAt: number | null = null
 
   const focusedApprovalId = computed(() => positiveQueryId(route.query.approval))
   const taskFilter = computed(() => numericQueryId(route.query.task))
@@ -50,6 +51,7 @@ export function useFocusedApproval(tab: Ref<'pending' | 'decided'>) {
       const approval = await approvalsApi.get(id)
       if (request !== focusRequest) return
       tab.value = approval.status === 'pending' ? 'pending' : 'decided'
+      arrivedAt = id
       await store.load(tab.value)
       if (request !== focusRequest) return
       const source = tab.value === 'pending' ? store.pending : store.decided
@@ -65,18 +67,17 @@ export function useFocusedApproval(tab: Ref<'pending' | 'decided'>) {
     }
   }
 
-  /**
-   * Try again after a failed load. A failed load dropped the card of the
-   * approval the address names, and the list alone may not hold it, so that
-   * approval is opened again as on arrival. Without one, the open list is
-   * loaded again.
-   */
   async function reloadAfterFailure(): Promise<void> {
-    if (focusedApprovalId.value === null) {
+    const id = focusedApprovalId.value
+    if (id === null) {
       await store.load(tab.value)
-      return
+    } else if (arrivedAt !== id) {
+      await openFocusedApproval()
+    } else {
+      const request = ++focusRequest
+      statusRequest += 1
+      await reloadOnTheOpenTab(id, tab, store, focusedApproval, () => request === focusRequest)
     }
-    await openFocusedApproval()
   }
 
   watch(focusedApprovalId, () => {
@@ -97,6 +98,8 @@ export function useFocusedApproval(tab: Ref<'pending' | 'decided'>) {
     }
   )
   watch(approvalListEpoch, () => {
+    focusRequest += 1
+    statusRequest += 1
     focusedApproval.value = null
   })
 
@@ -105,6 +108,34 @@ export function useFocusedApproval(tab: Ref<'pending' | 'decided'>) {
   )
 
   return { focusedApproval, openFocusedApproval, reloadAfterFailure, rows }
+}
+
+/**
+ * Try again after a failed load: the list of the open tab is loaded again.
+ *
+ * A failed load also dropped the card of the approval the address names, and
+ * the list alone may not hold it, so that approval is read again. Its card
+ * shows on the tab it belongs to. The tab stays where the person put it: only
+ * an arrival that never got as far as opening the approval's own tab
+ * (`arrivedAt`) is done again as a whole.
+ */
+async function reloadOnTheOpenTab(
+  id: number,
+  tab: Ref<'pending' | 'decided'>,
+  store: ReturnType<typeof useApprovalsStore>,
+  focused: Ref<Approval | null>,
+  isCurrent: () => boolean
+): Promise<void> {
+  const [approval] = await Promise.all([
+    approvalsApi.get(id).catch(() => null),
+    store.load(tab.value),
+  ])
+  if (!isCurrent() || approval === null) return
+  const source = approval.status === 'pending' ? store.pending : store.decided
+  focused.value = preferFresh(
+    source.find((row) => row.id === approval.id),
+    approval
+  )
 }
 
 interface FocusState {
