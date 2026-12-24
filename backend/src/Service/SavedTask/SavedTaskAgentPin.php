@@ -19,6 +19,7 @@ use App\Service\Agent\Exception\AgentNotPublishedException;
 use App\Service\Agent\Exception\AgentPausedException;
 use App\Service\Message\Classification\AgentPinRoute;
 use App\Service\Message\Processing\TurnClassificationResolver;
+use App\Service\Message\Processing\TurnDispatcher;
 use App\Service\Runtime\RuntimeProfile;
 
 /**
@@ -33,13 +34,18 @@ use App\Service\Runtime\RuntimeProfile;
  * The profile is resolved again and not stored with the run. The API returns
  * a run's plan snapshot as it is, and an agent that was paused or withdrawn
  * while the run waited must not act. What the run does keep is the id of the
- * agent its first steps ran with ({@see RUN_AGENT}): the task may be edited
- * while the run waits, and the steps after the pause belong to the agent of
- * the steps before it.
+ * agent its first steps ran with, or that they ran with none
+ * ({@see RUN_AGENT}): the task may be edited and Agents may be turned on or
+ * off while the run waits, and the steps after the pause belong to the agent
+ * of the steps before it.
  */
 final readonly class SavedTaskAgentPin
 {
-    /** Key of a waiting run's plan snapshot: the id of the agent the run started with. */
+    /**
+     * Key of a waiting run's plan snapshot: the id of the agent the run
+     * started with, or null for a run that started without one. A snapshot
+     * without the key was written before the run kept it.
+     */
     public const RUN_AGENT = 'agent_id';
 
     public function __construct(
@@ -74,17 +80,26 @@ final readonly class SavedTaskAgentPin
 
     /**
      * What a run that pauses keeps about its agent: the id the classifier
-     * pinned the turn to, or nothing for a turn without an agent.
+     * pinned the turn to, or the id the turn on the agent's own Task Prompt
+     * ran for ({@see TurnDispatcher::tagSavedTaskRun()}), or null for a turn
+     * without an agent. The null is kept too: it tells the steps after the
+     * pause that the steps before it had no agent, whatever the task and the
+     * account say by then.
      *
      * @param array<string, mixed> $classification the classification of the turn that paused
      *
-     * @return array{agent_id?: int}
+     * @return array{agent_id: ?int}
      */
     public static function runAgent(array $classification): array
     {
-        $agentId = $classification['agent_id'] ?? null;
+        foreach (['agent_id', TurnDispatcher::SAVED_TASK_AGENT] as $key) {
+            $agentId = $classification[$key] ?? null;
+            if (is_int($agentId) && $agentId > 0) {
+                return [self::RUN_AGENT => $agentId];
+            }
+        }
 
-        return is_int($agentId) && $agentId > 0 ? [self::RUN_AGENT => $agentId] : [];
+        return [self::RUN_AGENT => null];
     }
 
     /**
@@ -94,11 +109,13 @@ final readonly class SavedTaskAgentPin
      * A run that kept its agent ({@see runAgent()}) goes on with that agent
      * or not at all: an agent that is archived, withdrawn, or turned off for
      * the account ends the run, so that no step runs without the agent's
-     * instructions and tool settings. A run that kept none (it started
-     * before the id was kept, or without an agent) is pinned as a start of
-     * the task would be today: both lists are empty for a task without an
-     * agent, for one whose own Task Prompt owns the turn, and while agents
-     * are turned off for the account.
+     * instructions and tool settings. A run that kept that it had no agent
+     * goes on without one: both lists are empty, also when the task got an
+     * agent or Agents was turned on while the run waited. Only a run that
+     * started before any of this was kept is pinned as a start of the task
+     * would be today: both lists are empty for a task without an agent, for
+     * one whose own Task Prompt owns the turn, and while agents are turned
+     * off for the account.
      *
      * @param Message $message the message the run's steps are stored under
      *
@@ -110,9 +127,10 @@ final readonly class SavedTaskAgentPin
     {
         $this->refuseAPausedAgent($task);
 
-        $kept = $run->getPlanSnapshot()[self::RUN_AGENT] ?? null;
+        $snapshot = $run->getPlanSnapshot() ?? [];
+        $kept = $snapshot[self::RUN_AGENT] ?? null;
         $startedWith = is_int($kept) && $kept > 0 ? $kept : 0;
-        $agentId = $startedWith > 0 ? $startedWith : $this->agentOfTheTask($task);
+        $agentId = array_key_exists(self::RUN_AGENT, $snapshot) ? $startedWith : $this->agentOfTheTask($task);
         if ($agentId < 1) {
             return ['options' => [], 'classification' => []];
         }
