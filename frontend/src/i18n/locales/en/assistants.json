@@ -69,6 +69,29 @@
     "statusPublished": "Published",
     "statusPaused": "Paused",
     "statusArchived": "Archived",
+    "cardSummary": {
+      "draft": "Not active yet.",
+      "sentence": "Runs {when}. Reads {reads} and delivers {saves}.",
+      "when": {
+        "chat": "when you start a chat",
+        "channel": "when a message arrives on a connected channel",
+        "inboundEmail": "when new mail arrives",
+        "interval": "every {minutes} minutes",
+        "daily": "every day at {at} ({tz})",
+        "weekly": "every weekday at {at} ({tz})",
+        "schedule": "on a schedule",
+        "several": "in more than one way"
+      },
+      "reads": {
+        "instruction": "its instructions",
+        "knowledge": "its knowledge",
+        "mailbox": "the connected mailbox"
+      },
+      "saves": {
+        "email": "an email to you",
+        "reply": "a reply in the chat"
+      }
+    },
     "createFailed": "Could not create the agent",
     "saveFailed": "Could not save the agent",
     "loadFailed": "Could not load agents",

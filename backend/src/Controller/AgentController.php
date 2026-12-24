@@ -233,7 +233,21 @@ final class AgentController extends AbstractController
                                 ]),
                                 new OA\Property(property: 'canEdit', type: 'boolean', example: true),
                                 new OA\Property(property: 'canStartChat', type: 'boolean', example: true),
-                                new OA\Property(property: 'canClone', type: 'boolean', example: true), new OA\Property(property: 'templateId', type: 'string', nullable: true, example: 'offer-writer'),
+                                new OA\Property(property: 'canClone', type: 'boolean', example: true),
+                                new OA\Property(property: 'templateId', type: 'string', nullable: true, example: 'offer-writer'),
+                                new OA\Property(
+                                    property: 'summary',
+                                    type: 'object',
+                                    description: 'Language-neutral card sentence. Drafts use assistants.cardSummary.draft; every other status uses assistants.cardSummary.sentence with when, reads and saves codes.',
+                                    properties: [
+                                        new OA\Property(property: 'key', type: 'string', example: 'assistants.cardSummary.sentence'),
+                                        new OA\Property(
+                                            property: 'params',
+                                            type: 'object',
+                                            example: ['when' => 'chat', 'reads' => 'knowledge', 'saves' => 'reply'],
+                                        ),
+                                    ],
+                                ),
                             ]
                         )),
                     ]
@@ -251,7 +265,9 @@ final class AgentController extends AbstractController
         }
         \assert($user instanceof User);
 
-        return $this->json(['success' => true, 'cards' => $this->service->galleryCards($user)]);
+        // JsonResponse, not $this->json(): the Symfony serializer turns an empty
+        // params object into [], which the gallery schema rejects.
+        return new JsonResponse(['success' => true, 'cards' => $this->service->galleryCards($user)]);
     }
 
     #[Route('/{id}/clone', name: 'clone', methods: ['POST'], requirements: ['id' => '\d+'])]

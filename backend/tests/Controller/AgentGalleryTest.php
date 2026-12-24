@@ -60,6 +60,8 @@ final class AgentGalleryTest extends WebTestCase
         self::assertSame('agent-gallery@synaplan.internal', $card['ownerName']);
         self::assertNull($card['version']);
         self::assertSame(['Review this NDA', 'List the risks', 'Rewrite clause 4'], $card['starterPrompts']);
+        self::assertSame('assistants.cardSummary.draft', $card['summary']['key']);
+        self::assertSame([], (array) $card['summary']['params']);
         self::assertArrayNotHasKey('draft', $card);
         self::assertArrayNotHasKey('promptId', $card);
     }
