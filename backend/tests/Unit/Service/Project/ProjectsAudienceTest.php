@@ -10,8 +10,8 @@ use App\Service\Project\ProjectsConfig;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The projects switch has three positions: off, on for admins only, on for
- * everyone. Anything it cannot read is off.
+ * The projects switch has four positions: off, on for admins only, on for
+ * paid plans, on for everyone. Anything it cannot read is off.
  */
 final class ProjectsAudienceTest extends TestCase
 {
@@ -26,6 +26,25 @@ final class ProjectsAudienceTest extends TestCase
         self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => 'admins'])->audience());
         self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => ' Admins '])->audience());
         self::assertTrue($this->config(['ENABLED' => 'admins'])->isEnabled(), 'the feature exists, so its routes are not gated away');
+    }
+
+    public function testTheStoredRowNamesPaidPlans(): void
+    {
+        self::assertSame(ProjectsAudience::Paid, $this->config(['ENABLED' => 'paid'])->audience());
+        self::assertSame(ProjectsAudience::Paid, $this->config(['ENABLED' => ' Paid '])->audience());
+        self::assertTrue($this->config(['ENABLED' => 'paid'])->isEnabled(), 'the feature exists, so its routes are not gated away');
+        self::assertTrue($this->config(['ENABLED' => '0'], 'paid')->envOverride());
+    }
+
+    public function testEachPositionHoldsTheOneBeforeIt(): void
+    {
+        $order = [ProjectsAudience::Off, ProjectsAudience::Admins, ProjectsAudience::Paid, ProjectsAudience::Everyone];
+        foreach ($order as $i => $narrow) {
+            foreach (\array_slice($order, $i) as $wide) {
+                self::assertSame($narrow, $narrow->narrowerOf($wide));
+                self::assertSame($narrow, $wide->narrowerOf($narrow));
+            }
+        }
     }
 
     public function testOnStaysOnForEveryone(): void
@@ -45,6 +64,8 @@ final class ProjectsAudienceTest extends TestCase
         self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => '1'], 'admins')->audience());
         self::assertSame(ProjectsAudience::Off, $this->config(['ENABLED' => 'admins'], '0')->audience());
         self::assertSame(ProjectsAudience::Everyone, $this->config(['ENABLED' => 'admins'], '1')->audience());
+        self::assertSame(ProjectsAudience::Paid, $this->config(['ENABLED' => '1'], 'paid')->audience());
+        self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => 'paid'], 'admins')->audience());
         self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => 'admins'], 'staff')->audience(), 'an unreadable variable pins nothing');
     }
 

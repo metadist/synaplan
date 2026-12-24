@@ -10,6 +10,9 @@ use App\Message\ExtractProjectItemsCommand;
 use App\Message\ExtractProjectItemsWhileAskingCommand;
 use App\Repository\ConfigRepository;
 use App\Repository\UserRepository;
+use App\Service\Billing\BillingService;
+use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
@@ -96,6 +99,16 @@ final class ProjectBoardDispatcherTest extends TestCase
         self::assertEquals([new ExtractProjectItemsCommand(11, 3)], $this->queued);
     }
 
+    public function testWithTheBoardForPaidPlansAFreeAccountsChatIsNotQueued(): void
+    {
+        $dispatcher = $this->dispatcher('paid');
+        $dispatcher->afterAnswer($this->chat(7, 5));
+        self::assertSame([], $this->queued, 'a free account: nothing is queued and no model is paid');
+
+        $dispatcher->afterAnswer($this->chat(7, 4));
+        self::assertEquals([new ExtractProjectItemsCommand(11, 4)], $this->queued);
+    }
+
     public function testOutsideAProjectNothingIsQueued(): void
     {
         $dispatcher = $this->dispatcher('1');
@@ -127,16 +140,20 @@ final class ProjectBoardDispatcherTest extends TestCase
         return new ProjectBoardDispatcher($this->access($board), $bus, new NullLogger());
     }
 
-    /** The chat's owner (3) is an admin, the other account (4) is not. */
+    /** The chat's owner (3) is an admin, account 4 is on a paid plan, account 5 pays nothing. Stripe billing is set up. */
     private function access(string $board): ProjectsAccess
     {
         $stored = ['ENABLED' => '1', 'BOARD_ENABLED' => $board];
         $repository = $this->createStub(ConfigRepository::class);
         $repository->method('getValue')->willReturnCallback(static fn (int $owner, string $group, string $setting): ?string => $stored[$setting] ?? null);
         $users = $this->createStub(UserRepository::class);
-        $users->method('find')->willReturnCallback(static fn (int $id): User => (new User())->setUserLevel(3 === $id ? 'ADMIN' : 'PRO'));
+        $users->method('find')->willReturnCallback(static fn (int $id): User => (new User())->setUserLevel(match ($id) {
+            3 => 'ADMIN',
+            5 => 'NEW',
+            default => 'PRO',
+        }));
 
-        return new ProjectsAccess(new ProjectsConfig($repository), $users);
+        return new ProjectsAccess(new ProjectsConfig($repository), $users, new PremiumFeatureGate(new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro']))));
     }
 
     private function chat(?int $projectId, int $ownerId = 3): Chat

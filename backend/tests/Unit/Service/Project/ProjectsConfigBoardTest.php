@@ -47,6 +47,23 @@ final class ProjectsConfigBoardTest extends TestCase
         self::assertSame(ProjectsAudience::Off, $this->config(['ENABLED' => 'admins'])->boardAudience());
     }
 
+    public function testTheBoardCanBeOnForPaidPlans(): void
+    {
+        self::assertSame(ProjectsAudience::Paid, $this->config(['ENABLED' => '1', 'BOARD_ENABLED' => 'paid'])->boardAudience());
+        self::assertSame(ProjectsAudience::Paid, $this->config(['ENABLED' => '1', 'BOARD_ENABLED' => 'admins'], '', 'paid')->boardAudience(), 'the variable wins over the stored row');
+        self::assertTrue($this->config(['ENABLED' => '1', 'BOARD_ENABLED' => 'paid'])->isBoardEnabled());
+    }
+
+    public function testTheBoardIsForPaidPlansAtMostWhileProjectsAre(): void
+    {
+        self::assertSame(ProjectsAudience::Paid, $this->config(['ENABLED' => 'paid', 'BOARD_ENABLED' => '1'])->boardAudience());
+        self::assertSame(ProjectsAudience::Paid, $this->config(['ENABLED' => 'paid', 'BOARD_ENABLED' => 'paid'])->boardAudience());
+        self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => 'paid', 'BOARD_ENABLED' => 'admins'])->boardAudience());
+        self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => 'admins', 'BOARD_ENABLED' => 'paid'])->boardAudience());
+        self::assertSame(ProjectsAudience::Off, $this->config(['ENABLED' => 'paid'])->boardAudience());
+        self::assertSame(ProjectsAudience::Off, $this->config(['ENABLED' => '0', 'BOARD_ENABLED' => 'paid'])->boardAudience());
+    }
+
     public function testMaxItemsFallsBackToTheDefault(): void
     {
         self::assertSame(ProjectsConfig::DEFAULT_MAX_ITEMS, $this->config([])->maxItems());

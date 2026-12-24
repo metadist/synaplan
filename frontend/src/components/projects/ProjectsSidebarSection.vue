@@ -1,5 +1,9 @@
 <template>
-  <div v-if="signedIn && store.available" class="mt-5" data-testid="section-sidebar-projects">
+  <div
+    v-if="signedIn && store.loaded && store.available"
+    class="mt-5"
+    data-testid="section-sidebar-projects"
+  >
     <div class="group/section relative">
       <button
         type="button"
@@ -11,6 +15,13 @@
       >
         <FolderIcon class="h-4 w-4 flex-shrink-0 txt-secondary" aria-hidden="true" />
         {{ $t('projects.title') }}
+        <span
+          class="status-pill status-pill--info"
+          :title="$t('projects.betaHint')"
+          data-testid="badge-sidebar-projects-beta"
+        >
+          {{ $t('projects.beta') }}
+        </span>
         <ChevronDownIcon :class="chevronClass" aria-hidden="true" />
       </button>
       <button
@@ -129,10 +140,12 @@ async function createProject(): Promise<void> {
   }
 }
 
+// Also after the store was emptied for another account, which leaves
+// `loaded` false while the person stays signed in.
 watch(
-  signedIn,
-  (yes) => {
-    if (yes) void store.loadOnce()
+  [signedIn, () => store.loaded],
+  ([yes, loaded]) => {
+    if (yes && !loaded) void store.loadOnce()
   },
   { immediate: true }
 )

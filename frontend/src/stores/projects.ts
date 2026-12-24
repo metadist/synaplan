@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import {
   projectsApi,
   type DeleteChatsMode,
@@ -7,6 +7,7 @@ import {
   type ProjectPatch,
 } from '@/services/api/projectsApi'
 import { featureNotConfigured } from '@/services/api/featureNotConfigured'
+import { useAuthStore } from '@/stores/auth'
 import { useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
 
@@ -17,17 +18,36 @@ const newestFirst = (list: ProjectItem[]): ProjectItem[] =>
       Number(b.pinned) - Number(a.pinned) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
   )
 
-/** The list as the server has it; it also says whether the board is on for this person. */
-async function readList(): Promise<ProjectItem[]> {
-  const answer = await projectsApi.list()
-  useProjectBoardSwitch().on = answer.board
-  return newestFirst(answer.projects)
+/**
+ * Asks for the list again when the signed-in account changes its level. A
+ * purchase or a restore in the app keeps the account and changes its level,
+ * and with it whether the account has projects and the board: what the list
+ * answered for the level before no longer holds, and neither does a call
+ * that failed. A store nobody asked stays unasked. Another account is not
+ * this watcher's business: signing in or out resets the store.
+ */
+function onPlanChange(askedBefore: () => boolean, load: () => Promise<void>): void {
+  const auth = useAuthStore()
+  watch([() => auth.user?.id ?? null, () => auth.user?.level ?? null], ([id], [idBefore]) => {
+    if (id !== null && id === idBefore && askedBefore()) void load()
+  })
 }
+
+/** The list with this project put in, or put in again as it is now. */
+const withProject = (list: ProjectItem[], project: ProjectItem): ProjectItem[] =>
+  newestFirst([project, ...list.filter((p) => p.id !== project.id)])
 
 /**
  * Projects of the signed-in person. `available` is false when the module is
- * off: the project routes answer 404 `feature_not_configured`, and the UI
- * treats that as "no projects here", not as an error.
+ * off, or off for this account: the project routes answer 404
+ * `feature_not_configured`, and the UI treats that as "no projects here",
+ * not as an error.
+ *
+ * `loaded` says that the list call has answered: with the list, or with
+ * that 404. A call that failed has not answered, so nothing that waits for
+ * `loaded` shows projects to an account that may have none, and
+ * `loadOnce()` asks again. A refresh that fails keeps the answer the list
+ * gave before.
  */
 export const useProjectsStore = defineStore('projects', () => {
   const chats = useProjectChatsStore()
@@ -47,20 +67,18 @@ export const useProjectsStore = defineStore('projects', () => {
     return projectId ? projectById(projectId) : undefined
   }
 
-  function upsert(project: ProjectItem): void {
-    projects.value = newestFirst([project, ...projects.value.filter((p) => p.id !== project.id)])
-  }
-
   async function load(): Promise<void> {
     const seq = ++loadSeq
     loading.value = true
     loadFailed.value = false
     try {
-      const list = await readList()
-      const byProject = await chats.loadAll(list.map((p) => p.id))
+      const answer = await projectsApi.list()
+      const byProject = await chats.loadAll(answer.projects.map((p) => p.id))
       if (seq !== loadSeq) return
-      projects.value = list
+      projects.value = newestFirst(answer.projects)
       chats.replaceAll(byProject)
+      // Only the newest call says whether the board is on for this person.
+      useProjectBoardSwitch().on = answer.board
       available.value = true
     } catch (error) {
       if (seq !== loadSeq) return
@@ -74,7 +92,7 @@ export const useProjectsStore = defineStore('projects', () => {
     } finally {
       if (seq === loadSeq) {
         loading.value = false
-        loaded.value = true
+        loaded.value = loaded.value || !loadFailed.value
       }
     }
   }
@@ -85,14 +103,14 @@ export const useProjectsStore = defineStore('projects', () => {
 
   async function create(name: string, description?: string): Promise<ProjectItem> {
     const project = await projectsApi.create(name, description)
-    upsert(project)
+    projects.value = withProject(projects.value, project)
     chats.set(project.id, [])
     return project
   }
 
   async function update(projectId: string, patch: ProjectPatch): Promise<ProjectItem> {
     const project = await projectsApi.update(projectId, patch)
-    upsert(project)
+    projects.value = withProject(projects.value, project)
     return project
   }
 
@@ -101,6 +119,8 @@ export const useProjectsStore = defineStore('projects', () => {
     projects.value = projects.value.filter((p) => p.id !== projectId)
     chats.forget(projectId)
   }
+
+  onPlanChange(() => loaded.value || loading.value || loadFailed.value, load)
 
   function reset(): void {
     loadSeq++
