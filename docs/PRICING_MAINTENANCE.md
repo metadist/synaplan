@@ -576,7 +576,7 @@ The Context column is `providers[].max_total_tokens` of the same JSON, input and
 
 OpenAI-compatible gateway at `https://a2agent.me/v1`. Catalog stores the **public group** USD per 1M rate from https://a2agent.me/models. Final billing follows the API key's group — compare the first invoices against `GET /v1/usage`. Model ids are case-sensitive; MiniMax is the mixed-case exception (`MiniMax-M3`). Not in LiteLLM → `unmatched` bucket; re-verify via the `/models` page (`GET /v1/models` needs an API key and answers `401` without one).
 
-**The page prints two figures per model, and the catalog holds the second.** "Struck-through is the vendor's official price; bold is what your key pays" (read in the rendered page on 2026-12-24). The bold figure is the public group rate. Until 2026-12-24 the six rows held the struck-through one, 10 to 50 percent above what the key pays, so every request was billed that much above the provider's price before the margin. The stack's own key confirms the page: `GET /v1/usage` reports `actual_cost / cost` of 0.9 for `qwen3.8-max` and `qwen3.8-flash`, 0.6 for `deepseek-v4-pro` and 0.5 for `MiniMax-M3` (read 2026-12-24; `deepseek-v4-flash` had no traffic, its figure is the page's).
+**The page prints two figures per model, and the catalog holds the second.** "Struck-through is the vendor's official price; bold is what your key pays" (read in the rendered page on 2026-12-24). The bold figure is the public group rate, 10 to 50 percent below the struck-through one. Until 2026-12-24 the six rows held the struck-through one. Seen from what the key pays, that is 11 percent more for the two Qwen models (2.00 against 1.80), 67 percent more for `deepseek-v4-pro` (0.435 against 0.261) and 100 percent more for `deepseek-v4-flash` and `MiniMax-M3` (0.14 against 0.07, 0.30 against 0.15), so every request was billed that much above the provider's price before the margin. The stack's own key confirms the page: `GET /v1/usage` reports `actual_cost / cost` of 0.9 for `qwen3.8-max` and `qwen3.8-flash`, 0.6 for `deepseek-v4-pro` and 0.5 for `MiniMax-M3` (read 2026-12-24; `deepseek-v4-flash` had no traffic, its figure is the page's).
 
 The gateway resells each model under **its upstream vendor's own id**, so `deepseek-v4-pro` / `deepseek-v4-flash` collide with LiteLLM's top-level DeepSeek keys — a different product at a different price. The sync only accepts a bare id when LiteLLM attributes it to our own vendor (`SyncModelPricesCommand::BARE_MATCH_PROVIDERS`), which is what keeps these rows in `unmatched`. Adding A2Agent to that map, or giving a row LiteLLM's number, would price the gateway at its upstream's rate.
 
@@ -619,10 +619,10 @@ Read 2026-12-24 on the models overview, both model pages and the prompt-caching 
 
 ### TheHive (not publicly verifiable since 2026-12-24 — values of 2026-07-13 kept as approximate)
 
-Billed **$/1000 images** at default inference steps (SDXL/SDXL-Enh 20, Flux variants 4). Cost scales linearly with steps: `price × max(1, steps/default)`. We send default steps → base rate applies. On 2026-07-13 the catalog was 2.5–12.5× too high (overcharging) and was corrected to the published table:
+TheHive published its prices **per 1,000 images** at default inference steps (SDXL/SDXL-Enh 20, Flux variants 4). The catalog holds **USD per image** (`perpic`): $3.00 per 1,000 images is $0.003. Cost scales linearly with steps: `price × max(1, steps/default)`. We send default steps → base rate applies. On 2026-07-13 the catalog was 2.5–12.5× too high (overcharging) and was corrected to the published table:
 
-| BID | Model | Before 2026-07-13 | Catalog (=$/1000 images) |
-| --- | ----- | ----------------- | ------------------------ |
+| BID | Model | Before 2026-07-13 (USD/image) | Catalog (USD/image) |
+| --- | ----- | ----------------------------- | ------------------- |
 | 130 | Flux Schnell | $0.01 | $0.003 |
 | 131 | Flux Schnell Enhanced | $0.02 | $0.004 |
 | 132 | SDXL | $0.02 | $0.003 |

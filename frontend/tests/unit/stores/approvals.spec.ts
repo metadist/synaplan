@@ -381,6 +381,79 @@ describe('approvals store', () => {
     expect(store.pendingCount).toBe(101)
   })
 
+  it('does not add a streamed approval again once a load of the other list counted it', async () => {
+    mockList.mockResolvedValueOnce({ pendingCount: 101, approvals: [row] })
+    const store = useApprovalsStore()
+    await store.load('pending')
+    store.addFromStream({ ...row, id: 500 })
+
+    // Asked for after the stream named it: this count includes approval 500.
+    mockList.mockResolvedValueOnce({ pendingCount: 102, approvals: [] })
+    await store.load('decided')
+    expect(store.pendingCount).toBe(102)
+
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.pendingCount).toBe(102)
+
+    // Counted now, so its answer takes it off the count.
+    await store.approve(500)
+    expect(store.pendingCount).toBe(101)
+  })
+
+  it('still adds an approval that was streamed while the other list was loading', async () => {
+    mockList.mockResolvedValueOnce({ pendingCount: 101, approvals: [row] })
+    const store = useApprovalsStore()
+    await store.load('pending')
+
+    let answer: (data: { pendingCount: number; approvals: never[] }) => void = () => undefined
+    mockList.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        })
+    )
+    const decided = store.load('decided')
+    // The request left before the stream named it: its count may not include it.
+    store.addFromStream({ ...row, id: 500 })
+    answer({ pendingCount: 101, approvals: [] })
+    await decided
+
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.pendingCount).toBe(102)
+  })
+
+  it.each(['approve', 'reject'] as const)(
+    'leaves the next account its count when the %s of the account before comes back',
+    async (answer) => {
+      const store = useApprovalsStore()
+      await store.load('pending')
+      let finish: () => void = () => undefined
+      const send = answer === 'approve' ? mockApprove : mockReject
+      send.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve(row)
+          })
+      )
+      const sent = store[answer](8)
+
+      auth.store.user = { id: 2 }
+      const theirs = [
+        { ...row, id: 20 },
+        { ...row, id: 21 },
+      ]
+      mockList.mockResolvedValueOnce({ pendingCount: 2, approvals: theirs })
+      await store.load('pending')
+      finish()
+      await sent
+
+      expect(store.pendingCount).toBe(2)
+      expect(store.pending.map((item) => item.id)).toEqual([20, 21])
+    }
+  )
+
   it('tells a mounted inbox when the lists are cleared', () => {
     const store = useApprovalsStore()
     const before = approvalListEpoch.value

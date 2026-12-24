@@ -38,6 +38,19 @@ use Doctrine\Migrations\AbstractMigration;
  * A health record of such a row is deleted. It can only say what the 404
  * said, and it would keep the row offline after it is back.
  *
+ * An install that upgrades in one step from a release before 2026-08-20 has
+ * no such date. {@see Version20260820120000} switches rows 320 and 321 off,
+ * {@see Version20260820150000} adds BRETIREDON empty and leaves the dates to
+ * the retirement seeder, and the seeders run after all migrations, with a
+ * catalog that no longer records the retirement. Both rows would stay off
+ * for good. So the two rows are also switched on where they are as the
+ * August migration left them (its ids, off, not selectable, no default, no
+ * date) on a database the retirement seeder has never written to. That is
+ * read from the other rows: after its first run dozens of them carry a date,
+ * and before it only the two rows {@see Version20260923190000} dates itself.
+ * On every other database a row without a date that is off was switched off
+ * by an administrator, and stays off.
+ *
  * Idempotent and Galera-safe: raw addSql, no Schema API access (see AGENTS.md —
  * the DBAL comparator throws on that cluster).
  *
@@ -60,6 +73,35 @@ final class Version20261224110000 extends AbstractMigration
         'text2sound' => 'grok-tts',
         'sound2text' => 'grok-stt',
     ];
+
+    /**
+     * Provider id => the id Version20260820120000 switched off.
+     *
+     * @var array<string, int>
+     */
+    private const SWITCHED_OFF_IN_AUGUST = [
+        'grok-tts' => 320,
+        'grok-stt' => 321,
+    ];
+
+    /**
+     * True on a database with a retirement date the retirement seeder wrote.
+     * Version20260923190000 writes this one date on these two rows itself,
+     * so they say nothing. The inner LIMIT keeps the list a table of its
+     * own: the statement around it writes to BMODELS.
+     */
+    private const SEEDER_HAS_RUN = <<<'SQL'
+        EXISTS (
+            SELECT 1
+              FROM (
+                    SELECT BID
+                      FROM BMODELS
+                     WHERE BRETIREDON IS NOT NULL
+                       AND NOT (BID IN (190, 228) AND BRETIREDON = '2026-06-25')
+                     LIMIT 1
+                   ) AS dated_by_the_seeder
+        )
+        SQL;
 
     public function getDescription(): string
     {
@@ -97,7 +139,46 @@ final class Version20261224110000 extends AbstractMigration
                    AND BINARY BPROVID = :providerId
                    AND BRETIREDON = :retiredOn
                 SQL, $row);
+
+            $this->restoreWithoutADate($tag, $providerId);
         }
+    }
+
+    /**
+     * The upgrade in one step from before 2026-08-20: the row as
+     * Version20260820120000 left it, on a database the retirement seeder
+     * has never written to. Queued after the statements above, which leave
+     * a row they restored switched on, so it is not matched here.
+     */
+    private function restoreWithoutADate(string $tag, string $providerId): void
+    {
+        $row = [
+            'id' => self::SWITCHED_OFF_IN_AUGUST[$providerId],
+            'service' => self::SERVICE,
+            'tag' => $tag,
+            'providerId' => $providerId,
+        ];
+        $asAugustLeftIt = <<<'SQL'
+            m.BID = :id
+               AND m.BSERVICE = :service
+               AND m.BTAG = :tag
+               AND BINARY m.BPROVID = :providerId
+               AND m.BRETIREDON IS NULL
+               AND m.BACTIVE = 0
+               AND m.BSELECTABLE = 0
+               AND m.BISDEFAULT = 0
+            SQL;
+
+        $this->addSql(
+            'DELETE h FROM BMODELHEALTH h INNER JOIN BMODELS m ON m.BID = h.BMODELID WHERE '
+            .$asAugustLeftIt.' AND NOT '.self::SEEDER_HAS_RUN,
+            $row,
+        );
+        $this->addSql(
+            'UPDATE BMODELS m SET m.BACTIVE = 1, m.BSELECTABLE = 1 WHERE '
+            .$asAugustLeftIt.' AND NOT '.self::SEEDER_HAS_RUN,
+            $row,
+        );
     }
 
     public function down(Schema $schema): void

@@ -9,6 +9,7 @@ use App\Seed\ModelRetirementSeeder;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
+use DoctrineMigrations\Version20260820120000;
 use DoctrineMigrations\Version20261224110000;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
@@ -23,6 +24,10 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * The migration must reach the retired rows wherever they sit and nothing
  * else: switching on a row that holds another model, or one that was retired
  * for another reason, would offer a model the install cannot serve.
+ *
+ * The last cases are the upgrade in one step from a release before
+ * 2026-08-20: the August migration is replayed on a database the retirement
+ * seeder has never written to, without a seed in between.
  */
 final class Version20261224110000Test extends KernelTestCase
 {
@@ -219,6 +224,109 @@ final class Version20261224110000Test extends KernelTestCase
     }
 
     /**
+     * Upgraded in one step from before 2026-08-20: the August migration
+     * switches the row off, no seed stamps a date, and this release's catalog
+     * no longer records the retirement. Without its own rule the row would
+     * stay off for good.
+     */
+    #[DataProvider('retiredSpeechRows')]
+    public function testARowTheAugustMigrationSwitchedOffIsBackWhenNoSeedRanInBetween(int $bid, string $tag, string $providerId): void
+    {
+        $this->givenADatabaseTheRetirementSeederNeverWroteTo();
+        $this->givenRowFromBeforeAugust($bid, $tag, $providerId);
+        $this->givenOfflineHealthRecord($bid);
+
+        $this->replayTheAugustMigration();
+        self::assertSame(
+            ['BACTIVE' => 0, 'BSELECTABLE' => 0, 'BISDEFAULT' => 0, 'BRETIREDON' => null],
+            $this->readRow($bid),
+        );
+        $this->runMigration();
+        new ModelRetirementSeeder($this->connection, new NullLogger())->seed();
+
+        self::assertSame(
+            ['BACTIVE' => 1, 'BSELECTABLE' => 1, 'BISDEFAULT' => 0, 'BRETIREDON' => null],
+            $this->readRow($bid),
+        );
+        self::assertFalse($this->hasHealthRecord($bid));
+    }
+
+    /** The two dates Version20260923190000 writes itself are on such a database too. */
+    public function testTheDatesTheSeptemberMigrationWritesDoNotCountAsASeed(): void
+    {
+        $this->givenADatabaseTheRetirementSeederNeverWroteTo();
+        $this->connection->executeStatement("UPDATE BMODELS SET BRETIREDON = '2026-06-25' WHERE BID IN (190, 228)");
+        $this->givenRowFromBeforeAugust(self::TTS_BID, 'text2sound', 'grok-tts');
+
+        $this->replayTheAugustMigration();
+        $this->runMigration();
+
+        self::assertSame(1, $this->readRow(self::TTS_BID)['BACTIVE']);
+        self::assertSame(1, $this->readRow(self::TTS_BID)['BSELECTABLE']);
+    }
+
+    /**
+     * On a database the seeder has written to, a row without a date that is
+     * off was switched off by an administrator: the seeder would have dated
+     * a retired one.
+     */
+    public function testARowAnAdministratorSwitchedOffStaysOffWhereTheSeederHasRun(): void
+    {
+        self::assertNotFalse(
+            $this->connection->fetchOne('SELECT 1 FROM BMODELS WHERE BRETIREDON IS NOT NULL AND BID NOT IN (190, 228, 320, 321) LIMIT 1'),
+            'the test database is seeded: its retired rows carry their dates',
+        );
+        $this->givenRowFromBeforeAugust(self::TTS_BID, 'text2sound', 'grok-tts');
+        $this->connection->executeStatement('UPDATE BMODELS SET BACTIVE = 0, BSELECTABLE = 0 WHERE BID = :id', ['id' => self::TTS_BID]);
+        $this->givenOfflineHealthRecord(self::TTS_BID);
+
+        $this->runMigration();
+
+        self::assertSame(
+            ['BACTIVE' => 0, 'BSELECTABLE' => 0, 'BISDEFAULT' => 0, 'BRETIREDON' => null],
+            $this->readRow(self::TTS_BID),
+        );
+        self::assertTrue($this->hasHealthRecord(self::TTS_BID));
+    }
+
+    /**
+     * What the August migration did not write is not taken back, also on a
+     * database without a seed: a row that is only hidden or only switched
+     * off, a row an administrator added for the same endpoint, and a row
+     * whose id holds another model.
+     *
+     * @param array{BACTIVE: int, BSELECTABLE: int} $flags
+     */
+    #[DataProvider('rowsTheAugustMigrationDidNotWrite')]
+    public function testARowTheAugustMigrationDidNotWriteIsNotTouched(int $bid, string $providerId, array $flags): void
+    {
+        $this->givenADatabaseTheRetirementSeederNeverWroteTo();
+        if (self::OTHER_BID === $bid) {
+            $this->connection->executeStatement('DELETE FROM BMODELS WHERE BID = :id', ['id' => $bid]);
+        }
+        $this->givenRowFromBeforeAugust($bid, 'text2sound', $providerId);
+        $this->connection->executeStatement(
+            'UPDATE BMODELS SET BACTIVE = :active, BSELECTABLE = :selectable WHERE BID = :id',
+            ['active' => $flags['BACTIVE'], 'selectable' => $flags['BSELECTABLE'], 'id' => $bid],
+        );
+
+        $this->runMigration();
+
+        self::assertSame($flags + ['BISDEFAULT' => 0, 'BRETIREDON' => null], $this->readRow($bid));
+    }
+
+    /**
+     * @return iterable<string, array{0: int, 1: string, 2: array{BACTIVE: int, BSELECTABLE: int}}>
+     */
+    public static function rowsTheAugustMigrationDidNotWrite(): iterable
+    {
+        yield 'hidden from the pickers, still active' => [self::TTS_BID, 'grok-tts', ['BACTIVE' => 1, 'BSELECTABLE' => 0]];
+        yield 'switched off, still selectable' => [self::TTS_BID, 'grok-tts', ['BACTIVE' => 0, 'BSELECTABLE' => 1]];
+        yield 'a row an administrator added for the same endpoint' => [self::OTHER_BID, 'grok-tts', ['BACTIVE' => 0, 'BSELECTABLE' => 0]];
+        yield 'the id holds another model' => [self::TTS_BID, 'some-other-upstream-model', ['BACTIVE' => 0, 'BSELECTABLE' => 0]];
+    }
+
+    /**
      * The row as ModelRetirementSeeder left it: off, not selectable, no
      * default, the retirement date stamped.
      */
@@ -233,6 +341,36 @@ final class Version20261224110000Test extends KernelTestCase
                 SQL,
             ['id' => $bid, 'tag' => $tag, 'providerId' => $providerId, 'retiredOn' => $retiredOn],
         );
+    }
+
+    /** The row as a seed before 2026-08-20 wrote it: on, selectable, and without a retirement date. */
+    private function givenRowFromBeforeAugust(int $bid, string $tag, string $providerId): void
+    {
+        $this->givenRow($bid, $tag, $providerId, self::RETIRED_ON);
+        $this->connection->executeStatement(
+            'UPDATE BMODELS SET BACTIVE = 1, BSELECTABLE = 1, BRETIREDON = NULL WHERE BID = :id',
+            ['id' => $bid],
+        );
+    }
+
+    /**
+     * Version20260820150000 adds BRETIREDON empty, and only the retirement
+     * seeder fills it. Before its first run no row carries a date.
+     */
+    private function givenADatabaseTheRetirementSeederNeverWroteTo(): void
+    {
+        $this->connection->executeStatement('UPDATE BMODELS SET BRETIREDON = NULL WHERE BRETIREDON IS NOT NULL');
+    }
+
+    private function replayTheAugustMigration(): void
+    {
+        require_once dirname(__DIR__, 2).'/migrations/Version20260820120000.php';
+        $august = new Version20260820120000($this->connection, new NullLogger());
+        $august->up(new Schema());
+
+        foreach ($august->getSql() as $query) {
+            $this->connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
+        }
     }
 
     private function givenOfflineHealthRecord(int $bid): void

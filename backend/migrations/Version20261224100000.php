@@ -154,8 +154,9 @@ final class Version20261224100000 extends AbstractMigration
      * The UPDATE matches every catalog-owned column of the row that was read.
      * addSql runs after up() returns, so a price-only WHERE would still
      * overwrite a rename or a JSON edit that landed in between. The text
-     * columns are compared byte for byte: their collation ignores case, and
-     * a rename that changes only the case is still a rename. The numbers are
+     * columns and BJSON are compared byte for byte: a collation can ignore
+     * case, and a rename that changes only the case is still a rename. The
+     * guard does not depend on how an install created BJSON. The numbers are
      * compared as the fingerprint reads them, rounded to six decimals: a
      * price that became another one for the fingerprint is an edit, also when
      * it moved by less than 0.000001.
@@ -186,7 +187,7 @@ final class Version20261224100000 extends AbstractMigration
                AND ROUND(BPRICEOUT, 6) = ROUND(:prevPriceOut, 6)
                AND ROUND(BQUALITY, 6) = ROUND(:prevQuality, 6)
                AND ROUND(BRATING, 6) = ROUND(:prevRating, 6)
-               AND BJSON = :prevJson
+               AND BINARY BJSON = :prevJson
             SQL, [
             'name' => $model['name'],
             'priceIn' => $model['priceIn'],
