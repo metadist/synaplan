@@ -252,7 +252,8 @@ itself failed. Point an external monitor at it.
 
 Optional jobs, off by default. Set them, and `SYNAPLAN_SCHEDULER_DAILY_AT`, in
 the scheduler service's `environment` (the self-host `deploy/compose.yaml` does
-not pass them through from `deploy/.env`):
+not pass them through from `deploy/.env`; a second Compose file adds them, see
+[the recipe](CONFIGURATION_SELFHOST.md#a-variable-the-stack-does-not-read)):
 
 | Variable | Adds |
 |----------|------|

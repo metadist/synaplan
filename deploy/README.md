@@ -169,6 +169,39 @@ contracts. `prepare.sh` rejects placeholders and mutable tags;
 pin an actually published compatible version, never `latest` or an anticipated
 future tag.
 
+## Settings
+
+This stack is configured with lines in `deploy/.env`. After a change, run
+`docker compose --env-file deploy/.env -f deploy/compose.yaml up -d` again.
+
+`compose.yaml` passes a fixed list of variables on to the backend, the worker
+and the scheduler: the names under `x-app-environment`. A line in `deploy/.env`
+with any other name is ignored, and nothing tells you so. `selfhost.env.example`
+shows the lines most installs touch. The whole list, with what each variable
+does, is in
+[Settings of a Self-Hosted Install](../docs/CONFIGURATION_SELFHOST.md).
+
+A switch or setting that also has a field in the admin pages follows one rule:
+a value in `deploy/.env` wins and the field is shown as locked, and an empty
+line leaves the setting to the app.
+
+What people look for here:
+
+- **Coding clients** (Claude Code and others on `POST /v1/messages`) are off
+  by default. `FEATURE_MESSAGES_GATEWAY_ENABLED=true` switches them on:
+  [the steps](../docs/CONFIGURATION_SELFHOST.md#switch-coding-clients-on).
+- **Single sign-on** takes three lines: `OIDC_DISCOVERY_URL`, `OIDC_CLIENT_ID`
+  and `OIDC_CLIENT_SECRET`.
+  [The variables](../docs/CONFIGURATION_SELFHOST.md#single-sign-on).
+- **A reverse proxy in front**, or the `local-tls` profile, needs two lines.
+  Without them every visitor arrives from the proxy's address and shares one
+  sign-up limit:
+  [Behind a reverse proxy](../docs/CONFIGURATION_SELFHOST.md#behind-a-reverse-proxy).
+- **A variable this stack does not pass on** goes through a second Compose
+  file, so `compose.yaml` stays untouched and an update does not undo the
+  change:
+  [the recipe](../docs/CONFIGURATION_SELFHOST.md#a-variable-the-stack-does-not-read).
+
 ## Local AI profile
 
 Cloud AI is the default. To add Ollama, the embedding model, and Whisper:
@@ -251,6 +284,8 @@ docker compose --env-file deploy/.env -f deploy/compose.yaml up -d
 ```
 
 The command writes `deploy/data/tls/` (`key.pem` mode `0600`), adds `local-tls` to `COMPOSE_PROFILES`, and sets `APP_URL`, `FRONTEND_URL` and `REALTIME_ALLOWED_ORIGINS` to `https://10.0.0.15`. Colleagues open that URL. The browser warns once. Ports 80 and 443 must be free. `SYNAPLAN_HTTP_BIND` stays `127.0.0.1`.
+
+Synaplan then sees every colleague at the proxy's address. Add `SYMFONY_TRUSTED_PROXIES=PRIVATE_SUBNETS` and `SYMFONY_TRUSTED_HEADERS=x-forwarded-for` to `deploy/.env`, so that the limits per connection count each colleague: [Behind a reverse proxy](../docs/CONFIGURATION_SELFHOST.md#behind-a-reverse-proxy).
 
 A further address on another interface is another argument (`deploy/scripts/local-tls.sh 10.0.0.15 192.168.1.20`). Back up `data/tls` with the rest of `deploy/data`. Creating the certificate again makes every browser warn again.
 

@@ -27,6 +27,8 @@ Synaplan reads configuration from three places, and it matters which one you rea
 
 Provider keys are the common case and belong in the UI — see [AI Providers](#ai-providers) below. Environment variables remain supported for scripted and orchestrated deploys.
 
+Which variables arrive depends on the install. The Compose stack in `deploy/` passes on a fixed list and ignores every other name in `deploy/.env`: the list, and the way to add to it, are in [Settings of a Self-Hosted Install](CONFIGURATION_SELFHOST.md). On Kubernetes the chart's values file decides ([its list](https://github.com/metadist/synaplan-charts/blob/main/docs/environment-variables.md)). The development stack loads all of `backend/.env`.
+
 ![Admin → AI Providers: every provider listed with a connection badge, a free-tier hint and a single field to paste the key into](images/tour/provider-setup.webp)
 
 ## Quick Reference
@@ -1225,7 +1227,8 @@ env:
 
 The self-hosted stack (`deploy/compose.yaml`) forwards all 18 variables to
 the backend, the worker and the scheduler with an empty default, so a line
-in `deploy/.env` is enough:
+in `deploy/.env` is enough
+([the steps](CONFIGURATION_SELFHOST.md#switch-coding-clients-on)):
 
 ```dotenv
 FEATURE_MESSAGES_GATEWAY_ENABLED=true
@@ -1339,7 +1342,7 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 | `STRIPE_PRICE_LPRO` | *empty* | The Stripe price id the Pro plan was sold at before the seats. A payment on it gives Legacy Pro, which no Stripe checkout offers again. Empty on an install that never sold Pro. While it is empty and an account still pays for that plan through Stripe, PRO is not sold |
 | `STRIPE_PRICE_TEAM` | *empty* | The Stripe price id of Team. Empty: Team is not sold |
 | `STRIPE_PRICE_BUSINESS` | *empty* | The Stripe price id of Business. Empty: Business is not sold |
-| `STRIPE_PAYMENT_METHODS` | see `backend/.env.example` | Payment methods offered in Checkout, comma-separated |
+| `STRIPE_PAYMENT_METHODS` | *empty* | Payment methods offered in Checkout, comma-separated. Empty: no list is sent, and Checkout offers every method the Stripe account has switched on. `backend/.env.example` sets `card,link,klarna` |
 | `STRIPE_AUTOMATIC_TAX` | `false` | Stripe Tax calculates VAT in Checkout |
 | `CONFIG_SYSTEM_FLAGS_COST_BUDGET_GATE_ENABLED` | *unset* | With billing on: a new chat turn is refused once the plan's usage budget is used up. Stored as `SYSTEM_FLAGS.COST_BUDGET_GATE_ENABLED` (Admin → Configuration → Authentication); `app:seed` stores it as on where no value is stored yet. This variable wins over the stored value, so set it to `false` to keep the gate off from an env file |
 | `COST_BUDGET_GATE_ENABLED` | `false` | The older name of the same switch. It decides only while no value is stored: a stored value replaces it, and the variable above wins over both |

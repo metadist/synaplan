@@ -182,7 +182,7 @@ compose_environment_value() {
 #     the provider rather than the configuration file.
 #
 # Deliberately not covered: APP_URL, FRONTEND_URL, REALTIME_ALLOWED_ORIGINS,
-# MARIADB_DATABASE, MARIADB_USER, APP_SENDER_*, AI_DEFAULT_PROVIDER, LOG_FORMAT,
+# MARIADB_DATABASE, MARIADB_USER, APP_SENDER_*, LOG_FORMAT,
 # PHP_MAX_FILE_UPLOADS, ENABLE_LOCAL_GPT_OSS and WHISPER_DEFAULT_MODEL. None is a
 # secret, an altered value is visible in the running configuration, and it fails
 # where it is used instead of silently succeeding. SYNAPLAN_VERSION and
