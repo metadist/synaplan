@@ -12,18 +12,26 @@ use App\Entity\SavedTaskRun;
 use App\Repository\AgentRepository;
 use App\Repository\MessageRepository;
 use App\Repository\PromptRepository;
+use App\Service\Agent\AgentConfig;
 use App\Service\Agent\AgentPinResolver;
 use App\Service\Agent\Exception\AgentArchivedException;
 use App\Service\Agent\Exception\AgentNotAccessibleException;
 use App\Service\Agent\Exception\AgentNotPublishedException;
 use App\Service\Agent\Exception\AgentPausedException;
+use App\Service\Message\Capability\SystemCapabilityRegistry;
+use App\Service\Message\Capability\TopicIntentRule;
 use App\Service\Message\Classification\AgentPinRoute;
 use App\Service\Message\Classification\SorterInput;
+use App\Service\Message\MessageClassifier;
 use App\Service\Message\MessageSorter;
+use App\Service\Message\Processing\TurnClassificationResolver;
 use App\Service\Message\Processing\TurnDispatcher;
+use App\Service\Message\Processing\TurnStatus;
+use App\Service\ModelConfigService;
 use App\Service\Multitask\Execution\DagExecutor;
 use App\Service\Multitask\Execution\NodeContextRehydrator;
 use App\Service\Multitask\TaskPlanStore;
+use App\Service\Prompt\PromptService;
 use App\Service\Runtime\RuntimeProfile;
 use App\Service\SavedTask\SavedTaskAgentPin;
 use App\Service\SavedTask\SavedTaskAgentUnavailableException;
@@ -45,18 +53,48 @@ final class SavedTaskAgentPinTest extends TestCase
     /** @var array<string, mixed>|null the options the agent was resolved with */
     private ?array $resolvedWith = null;
 
-    public function testAContinuedRunCarriesWhatTheClassifierPinnedWhenItStarted(): void
+    public function testARunOnTheAgentsOwnPromptStartsWithWhatItGoesOnWith(): void
     {
         $profile = self::profile();
         $task = self::agentTask();
         $message = self::message();
+        $prompt = self::prompt('agent:reporter');
 
-        // The first part of the run: the classifier pins the turn.
+        // The first part of the run: the agent's own Task Prompt is the fixed
+        // prompt of the turn, so the classifier is never asked.
+        $turns = $this->turns($profile);
+        $options = $turns->pinAgent($message, ['saved_task' => true] + SavedTaskAgentPin::startOptions($task, $prompt));
+        $started = $turns->fixedPromptForBufferedTurn($message, $options, new TurnStatus(null, new NullLogger()));
+
+        $pin = $this->pin($profile, $prompt)->forContinuation($task, self::waitingRun(), $message);
+
+        // A step reads the profile from the options first, then from the classification.
+        self::assertSame($pin['options']['agentId'], $options['agentId']);
+        self::assertSame($pin['options']['runtime_profile'], $options['runtime_profile']);
+        foreach (['runtime_profile', 'model_id', 'prompt_id', 'agent_id', 'agent_version_id'] as $field) {
+            self::assertSame($pin['classification'][$field], $started[$field], $field);
+        }
+        self::assertSame('agent:reporter', $started['topic']);
+        self::assertSame('saved_task', $started['source']);
+        // What the run keeps when it pauses is the agent of its first steps.
+        self::assertSame([SavedTaskAgentPin::RUN_AGENT => self::AGENT_ID], SavedTaskAgentPin::runAgent($started));
+    }
+
+    public function testAContinuedChatInstructionCarriesWhatTheClassifierPinnedWhenItStarted(): void
+    {
+        $profile = self::profile();
+        $task = self::agentTask();
+        $message = self::message();
+        $prompt = self::prompt('saved-morning-report');
+
+        // The first part of the run: no fixed prompt, the classifier pins the turn.
+        $startOptions = SavedTaskAgentPin::startOptions($task, $prompt);
+        self::assertArrayNotHasKey('fixed_task_prompt', $startOptions);
         $started = (new AgentPinRoute($this->resolver($profile), $this->createStub(MessageSorter::class), $this->createStub(SorterInput::class), new NullLogger()))
-            ->pin($message, SavedTaskAgentPin::startOptions($task, self::prompt('agent:reporter')));
+            ->pin($message, $startOptions);
         self::assertNotNull($started);
 
-        $pin = $this->pin($profile, self::prompt('agent:reporter'))->forContinuation($task, self::waitingRun(), $message);
+        $pin = $this->pin($profile, $prompt)->forContinuation($task, self::waitingRun(), $message);
 
         self::assertSame(['agentId' => self::AGENT_ID, 'runtime_profile' => $profile], $pin['options']);
         foreach (['runtime_profile', 'model_id', 'prompt_id', 'agent_id', 'agent_version_id'] as $field) {
@@ -327,6 +365,26 @@ final class SavedTaskAgentPinTest extends TestCase
         $prompts->method('find')->willReturn($prompt);
 
         return new SavedTaskAgentPin($this->resolver($profile), $prompts, $this->createStub(AgentRepository::class));
+    }
+
+    /**
+     * The part of the message processor that decides the pin and the fixed
+     * prompt of a turn, with agents turned on for the account.
+     */
+    private function turns(?RuntimeProfile $profile): TurnClassificationResolver
+    {
+        $agents = $this->createStub(AgentConfig::class);
+        $agents->method('isEnabled')->willReturn(true);
+
+        return new TurnClassificationResolver(
+            $this->createStub(MessageClassifier::class),
+            $this->createStub(ModelConfigService::class),
+            $agents,
+            $this->createStub(PromptService::class),
+            new TopicIntentRule(new SystemCapabilityRegistry()),
+            new NullLogger(),
+            $this->resolver($profile),
+        );
     }
 
     private function resolver(?RuntimeProfile $profile): AgentPinResolver
