@@ -265,6 +265,46 @@ final class SavedTaskAgentLinkTest extends TestCase
         self::assertSame(['agentId' => self::AGENT], $task->getTriggerConfig());
     }
 
+    public function testReleasingAWatchDoesNotMakeItsTaskTheScheduleOfTheAgentAgain(): void
+    {
+        $service = $this->service();
+        $task = $this->publishedTask($service);
+        (new \ReflectionProperty(SavedTask::class, 'id'))->setValue($task, 31);
+        // A task that a watch holds and that still carries the key of the schedule.
+        $task->setTrigger(SavedTask::TRIGGER_FILE_EVENT, ['watch_id' => 55, 'agentId' => self::AGENT, 'agentTrigger' => self::KEY]);
+        $watchTasks = new WatchTasks($this->repository());
+
+        $watchTasks->release($this->watch(55, 31));
+
+        self::assertSame(SavedTask::TRIGGER_MANUAL, $task->getTriggerType());
+        self::assertSame(['agentId' => self::AGENT], $task->getTriggerConfig());
+    }
+
+    public function testArchivingTheAgentTurnsOffTheTaskAWatchTookOver(): void
+    {
+        $service = $this->service();
+        $materializer = $this->materializer($service);
+        $materializer->sync($this->agent(cron: '0 7 * * *'));
+        $task = $this->stored[0];
+        (new \ReflectionProperty(SavedTask::class, 'id'))->setValue($task, 31);
+        $service->update($task, ['triggerType' => 'manual', 'triggerConfig' => []]);
+        (new WatchTasks($this->repository()))->bind($task, 55);
+        self::assertTrue($task->isEnabled());
+        // On the same prompt: a task of the owner that names no agent, and one that names another.
+        $own = new SavedTask(self::OWNER, self::PROMPT, 'My own');
+        $own->setEnabled(true);
+        $other = new SavedTask(self::OWNER, self::PROMPT, 'Of another agent');
+        $other->setEnabled(true);
+        $other->setTrigger(SavedTask::TRIGGER_MANUAL, ['agentId' => self::AGENT + 1]);
+        array_push($this->stored, $own, $other);
+
+        $materializer->disable($this->agent(cron: '0 7 * * *'));
+
+        self::assertFalse($task->isEnabled(), 'A watched folder still starts a task of an archived agent.');
+        self::assertTrue($own->isEnabled());
+        self::assertTrue($other->isEnabled());
+    }
+
     public function testAPublishLeavesTheTaskOfAWatchAloneAndWritesTheScheduleAnew(): void
     {
         $service = $this->service();

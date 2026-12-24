@@ -113,9 +113,14 @@ final readonly class AgentTriggerMaterializer
         $this->guarded($agent, 'department', fn () => $this->syncDepartments($agent, $events));
     }
 
+    /**
+     * Turns off what runs for an archived agent with nobody watching: its
+     * schedules and mail rules, and a task of its owner that still names it
+     * after a watched folder took it over.
+     */
     public function disable(Agent $agent): void
     {
-        foreach ($this->savedTasks->listAgentTriggers($agent->getOwnerId(), $agent->getPromptId()) as $task) {
+        foreach ($this->savedTasks->listOfAgent($agent->getOwnerId(), $agent->getPromptId(), (int) $agent->getId()) as $task) {
             $this->savedTasks->turnOff($task);
         }
     }
