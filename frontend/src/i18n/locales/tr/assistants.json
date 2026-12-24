@@ -69,6 +69,29 @@
     "statusPublished": "Yayınlandı",
     "statusPaused": "Duraklatıldı",
     "statusArchived": "Arşivlendi",
+    "cardSummary": {
+      "draft": "Henüz etkin değil.",
+      "sentence": "{when} çalışır. {reads} okur ve {saves} iletir.",
+      "when": {
+        "chat": "Bir sohbet başlattığınızda",
+        "channel": "Bağlı bir kanala ileti geldiğinde",
+        "inboundEmail": "Yeni posta geldiğinde",
+        "interval": "Her {minutes} dakikada bir",
+        "daily": "Her gün saat {at} ({tz})",
+        "weekly": "Her iş günü saat {at} ({tz})",
+        "schedule": "Bir zamanlamaya göre",
+        "several": "Birden fazla yolla"
+      },
+      "reads": {
+        "instruction": "yönergelerini",
+        "knowledge": "bilgisini",
+        "mailbox": "bağlı posta kutusunu"
+      },
+      "saves": {
+        "email": "size bir e-posta",
+        "reply": "sohbette bir yanıt"
+      }
+    },
     "createFailed": "Ajan oluşturulamadı",
     "saveFailed": "Ajan kaydedilemedi",
     "loadFailed": "Ajanlar yüklenemedi",

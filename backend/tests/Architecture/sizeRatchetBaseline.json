@@ -25,7 +25,7 @@
         "src/AI/Service/AiFacade.php": 1054,
         "src/Command/SyncModelPricesCommand.php": 1382,
         "src/Controller/AdminController.php": 1000,
-        "src/Controller/AgentController.php": 921,
+        "src/Controller/AgentController.php": 867,
         "src/Controller/AuthController.php": 1246,
         "src/Controller/ChatController.php": 1174,
         "src/Controller/FeedbackController.php": 837,

@@ -12,6 +12,13 @@
         <p v-if="card.description" class="txt-secondary text-sm mt-0.5 line-clamp-2">
           {{ card.description }}
         </p>
+        <p
+          v-if="summaryText"
+          class="txt-secondary text-sm mt-1"
+          data-testid="text-assistant-card-summary"
+        >
+          {{ summaryText }}
+        </p>
         <p class="txt-secondary text-xs mt-1">
           {{ $t('assistants.owner') }}: {{ card.ownerName }}
           <span v-if="card.version != null">
@@ -82,12 +89,15 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import type { GalleryCard } from '@/services/api/agentsApi'
 
 const props = defineProps<{
   card: GalleryCard
 }>()
+
+const { t, te } = useI18n()
 
 const emit = defineEmits<{
   'start-chat': [id: number]
@@ -127,5 +137,40 @@ function emitDelete(): void {
 const iconName = computed(() => {
   const icon = props.card.icon
   return typeof icon === 'string' && icon.startsWith('mdi:') ? icon : 'mdi:robot-outline'
+})
+
+const summaryParam = (params: Record<string, unknown> | undefined, name: string): string => {
+  const value = params?.[name]
+  return typeof value === 'string' ? value : ''
+}
+
+const summaryPart = (
+  group: string,
+  code: string,
+  fallback: string,
+  params: Record<string, unknown> | undefined
+): string => {
+  const key = `assistants.cardSummary.${group}.${code || fallback}`
+  return t(te(key) ? key : `assistants.cardSummary.${group}.${fallback}`, {
+    at: summaryParam(params, 'at'),
+    tz: summaryParam(params, 'tz'),
+    minutes: summaryParam(params, 'minutes'),
+  })
+}
+
+const summaryText = computed(() => {
+  const summary = props.card.summary
+  if (!summary?.key) {
+    return ''
+  }
+  if (summary.key === 'assistants.cardSummary.draft') {
+    return t('assistants.cardSummary.draft')
+  }
+  const params = summary.params
+  return t('assistants.cardSummary.sentence', {
+    when: summaryPart('when', summaryParam(params, 'when'), 'chat', params),
+    reads: summaryPart('reads', summaryParam(params, 'reads'), 'knowledge', params),
+    saves: summaryPart('saves', summaryParam(params, 'saves'), 'reply', params),
+  })
 })
 </script>

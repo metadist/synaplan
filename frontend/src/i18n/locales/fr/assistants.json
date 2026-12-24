@@ -69,6 +69,29 @@
     "statusPublished": "Publié",
     "statusPaused": "En pause",
     "statusArchived": "Archivé",
+    "cardSummary": {
+      "draft": "Pas encore actif.",
+      "sentence": "S’exécute {when}. Lit {reads} et livre {saves}.",
+      "when": {
+        "chat": "quand vous démarrez une conversation",
+        "channel": "quand un message arrive sur un canal connecté",
+        "inboundEmail": "quand un nouveau message arrive",
+        "interval": "toutes les {minutes} minutes",
+        "daily": "chaque jour à {at} ({tz})",
+        "weekly": "chaque jour de semaine à {at} ({tz})",
+        "schedule": "selon un horaire",
+        "several": "de plusieurs façons"
+      },
+      "reads": {
+        "instruction": "ses instructions",
+        "knowledge": "ses connaissances",
+        "mailbox": "la boîte mail connectée"
+      },
+      "saves": {
+        "email": "un e-mail pour vous",
+        "reply": "une réponse dans la conversation"
+      }
+    },
     "createFailed": "Impossible de créer l’agent",
     "saveFailed": "Impossible d’enregistrer l’agent",
     "loadFailed": "Impossible de charger les agents",
