@@ -127,7 +127,7 @@ final readonly class DagExecutor
 
             $failedDep = $this->failedDependency($context, $node);
             if (null !== $failedDep) {
-                $result = NodeResult::afterDependency($context->getResult($failedDep), $context->classification['language'] ?? null);
+                $result = NodeResult::afterDependency($context->getResult($failedDep), ReplyLanguage::of($context));
                 $context->setResult($node->id, $result);
                 $this->emitState($progressCallback, $node, 'skipped', $this->failureMetadata($node, $result, $context));
                 continue;
@@ -172,7 +172,7 @@ final readonly class DagExecutor
                     }
                     $blocked = $this->settledFailedDependency($context, $node);
                     if (null !== $blocked) {
-                        $result = NodeResult::afterDependency($context->getResult($blocked), $context->classification['language'] ?? null);
+                        $result = NodeResult::afterDependency($context->getResult($blocked), ReplyLanguage::of($context));
                         $context->setResult($node->id, $result);
                         $this->emitState($progressCallback, $node, 'skipped', $this->failureMetadata($node, $result, $context));
                         $progressed = true;
