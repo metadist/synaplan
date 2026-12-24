@@ -245,8 +245,12 @@ a row, starts only by **Run now**. That run executes the steps of the task and
 counts like any other: a failed one keeps the task paused, a successful one
 clears the failure count, and the task stays off until its owner turns it on.
 Nothing else starts a task that is turned off: not a schedule, a webhook or a
-mailbox, and not a watched Notion page or cloud folder. The watch then says
-that its task did not start.
+mailbox, and not a watched Notion page or cloud folder. A watched Notion page
+then says that its task did not start, and starts it at the first check after
+the task is turned on. A watched cloud folder lists the file as failed, like a
+file whose run broke, and does not run it later: turn the task on before the
+files arrive. A watch can be set on a task that is turned off, and a copied or
+imported task starts turned off.
 
 Check that jobs run:
 
