@@ -65,6 +65,20 @@ export function useFocusedApproval(tab: Ref<'pending' | 'decided'>) {
     }
   }
 
+  /**
+   * Try again after a failed load. A failed load dropped the card of the
+   * approval the address names, and the list alone may not hold it, so that
+   * approval is opened again as on arrival. Without one, the open list is
+   * loaded again.
+   */
+  async function reloadAfterFailure(): Promise<void> {
+    if (focusedApprovalId.value === null) {
+      await store.load(tab.value)
+      return
+    }
+    await openFocusedApproval()
+  }
+
   watch(focusedApprovalId, () => {
     void openFocusedApproval()
   })
@@ -90,7 +104,7 @@ export function useFocusedApproval(tab: Ref<'pending' | 'decided'>) {
     inboxRows(tab.value, store.pending, store.decided, focusedApproval.value, taskFilter.value)
   )
 
-  return { focusedApproval, openFocusedApproval, rows }
+  return { focusedApproval, openFocusedApproval, reloadAfterFailure, rows }
 }
 
 interface FocusState {

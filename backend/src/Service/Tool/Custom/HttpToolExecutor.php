@@ -139,10 +139,10 @@ final readonly class HttpToolExecutor
             $url .= (str_contains($url, '?') ? '&' : '?').http_build_query($query, '', '&', \PHP_QUERY_RFC3986);
         }
 
-        $headers = [];
-        foreach (HeaderMap::of($spec['headers'] ?? null) as $name => $value) {
-            $headers[$name] = $this->templates->render($value, $input, [], $secretForTemplates);
-        }
+        $headers = HeaderMap::of(
+            $spec['headers'] ?? null,
+            fn (string $text): string => $this->templates->render($text, $input, [], $secretForTemplates),
+        );
         if (null !== $headerName && null !== $credentialHeader) {
             $headers[$headerName] = $includeSecret ? $credentialHeader : self::REDACTED;
         }
