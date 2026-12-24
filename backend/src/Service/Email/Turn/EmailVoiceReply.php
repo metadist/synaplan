@@ -7,6 +7,7 @@ namespace App\Service\Email\Turn;
 use App\AI\Exception\NoSpeakableTextException;
 use App\AI\Service\AiFacade;
 use App\Entity\Message;
+use App\Model\SpeechTokenUsage;
 use App\Service\Message\GeneratedMediaTextRenderer;
 use App\Service\ModelConfigService;
 use App\Service\Notification\DiscordNotificationService;
@@ -64,7 +65,7 @@ final readonly class EmailVoiceReply
                 'model' => $speech['model'] ?? 'unknown',
                 'model_id' => $speech['model_id'] ?? null,
                 'source' => 'EMAIL',
-                'media_usage' => ['characters' => $speech['text_length'] ?? mb_strlen($speakable)],
+                'media_usage' => ['characters' => $speech['text_length'] ?? mb_strlen($speakable)] + SpeechTokenUsage::reportedIn($speech),
             ]);
         } catch (NoSpeakableTextException) {
             $this->logger->info('Email voice reply skipped: no speakable text');

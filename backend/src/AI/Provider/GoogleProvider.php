@@ -23,6 +23,7 @@ use App\AI\Credential\ProviderKeyStore;
 use App\AI\Interface\ChatProviderInterface;
 use App\AI\Interface\ImageGenerationProviderInterface;
 use App\AI\Interface\MeteredVisionProviderInterface;
+use App\AI\Interface\ReportsSpeechUsageInterface;
 use App\AI\Interface\SpeechToTextProviderInterface;
 use App\AI\Interface\SupportsAsyncVideo;
 use App\AI\Interface\TextToSpeechProviderInterface;
@@ -40,6 +41,7 @@ use App\AI\StructuredOutput\StructuredOutputDialect;
 use App\AI\StructuredOutput\StructuredOutputTranslator;
 use App\AI\Tool\CatalogToolUse;
 use App\AI\Vision\VisionReply;
+use App\Model\SpeechTokenUsage;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -53,7 +55,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * - Gemini TTS and Gemini 3.5 Transcribe
  */
 #[AsAiProvider]
-class GoogleProvider implements ChatProviderInterface, ToolCallingChatProviderInterface, ImageGenerationProviderInterface, VideoGenerationProviderInterface, MeteredVisionProviderInterface, SpeechToTextProviderInterface, TextToSpeechProviderInterface, SupportsAsyncVideo, DescribesProviderInterface
+class GoogleProvider implements ChatProviderInterface, ToolCallingChatProviderInterface, ImageGenerationProviderInterface, VideoGenerationProviderInterface, MeteredVisionProviderInterface, SpeechToTextProviderInterface, TextToSpeechProviderInterface, ReportsSpeechUsageInterface, SupportsAsyncVideo, DescribesProviderInterface
 {
     private readonly GoogleApiClient $api;
     private readonly GoogleChat $chat;
@@ -329,6 +331,11 @@ class GoogleProvider implements ChatProviderInterface, ToolCallingChatProviderIn
     public function synthesizeStream(string $text, array $options = []): \Generator
     {
         return $this->speech->synthesizeStream($text, $options);
+    }
+
+    public function takeSpeechUsage(): ?SpeechTokenUsage
+    {
+        return $this->speech->takeSpeechUsage();
     }
 
     public function getStreamContentType(array $options = []): string

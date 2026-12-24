@@ -10,6 +10,7 @@ use App\Model\FeeOnProviderCost;
 use App\Model\ImageTokenUsage;
 use App\Model\ModelCatalog;
 use App\Model\ScheduledPriceSteps;
+use App\Model\SpeechTokenUsage;
 use App\Repository\ModelPriceHistoryRepository;
 use App\Repository\ModelRepository;
 use App\Service\Billing\ProviderFee;
@@ -624,6 +625,22 @@ final readonly class CostCalculationService
         }
 
         return $model->getJson()['pricing_mode'] ?? 'per_token';
+    }
+
+    /**
+     * The tokens a text-to-speech call on a row with per-token speech rates
+     * is billed by ({@see SpeechTokenUsage}). Empty for every other call.
+     *
+     * @param array<mixed> $metadata the metadata of a usage row
+     *
+     * @return array{prompt_tokens: int, completion_tokens: int, total_tokens: int, estimated?: true}|array{}
+     */
+    public function speechUsage(array $metadata): array
+    {
+        $mediaUsage = \is_array($metadata['media_usage'] ?? null) ? $metadata['media_usage'] : [];
+        $model = [] !== $mediaUsage && is_numeric($metadata['model_id'] ?? null) ? $this->modelRepository->find((int) $metadata['model_id']) : null;
+
+        return null !== $model ? SpeechTokenUsage::usageFor($model->getJson(), $mediaUsage) : [];
     }
 
     private function convertToPerToken(float $price, string $unit): float

@@ -9,6 +9,7 @@ use App\AI\Exception\StructuredOutputViolationException;
 use App\AI\Health\ModelHealthRecorder;
 use App\AI\Interface\ChatProviderInterface;
 use App\AI\Interface\ProviderMetadataInterface;
+use App\AI\Interface\ReportsSpeechUsageInterface;
 use App\AI\Interface\SupportsAsyncVideo;
 use App\AI\Interface\SupportsInlineReferenceImage;
 use App\AI\Pipeline\AiCall;
@@ -916,11 +917,11 @@ class AiFacade
         );
 
         try {
-            $filename = (string) $this->pipeline()->run(
+            $result = $this->pipeline()->run(
                 $call,
                 static fn (AiCall $c): string => $provider->synthesize((string) $c->payload->prompt, array_diff_key($c->options->providerOptions, ['model_id' => true])),
-                static fn (): AiUsage => new AiUsage(characterCount: mb_strlen($text)),
-            )->value;
+                static fn (): AiUsage => SpeechCallUsage::of($provider instanceof ReportsSpeechUsageInterface ? $provider : null, $text),
+            );
         } catch (ProviderException $e) {
             throw $e;
         } catch (\Exception $e) {
@@ -930,7 +931,7 @@ class AiFacade
             throw new ProviderException('TTS failed', 'unknown', null, 0, $e);
         }
 
-        $relativePath = $this->moveToUserPath($filename, $userId, $provider->getName());
+        $relativePath = $this->moveToUserPath((string) $result->value, $userId, $provider->getName());
 
         return [
             'filename' => basename($relativePath),
@@ -939,7 +940,7 @@ class AiFacade
             'model' => $reportedModel,
             'model_id' => $ttsModelId ?? null,
             'text_length' => mb_strlen($text),
-        ];
+        ] + SpeechCallUsage::resultField($result->usage);
     }
 
     /**
@@ -992,13 +993,12 @@ class AiFacade
             payload: AiCallPayload::speechText($text),
             options: AiCallOptions::fromArray($options + ['skip_model_health' => true], stream: true),
         );
-        $charCount = mb_strlen($text);
         $streamedGenerator = $this->pipeline()->streamGenerator(
             $call,
             static function (AiCall $c) use ($provider): \Generator {
                 return $provider->synthesizeStream((string) $c->payload->prompt, array_diff_key($c->options->providerOptions, ['skip_model_health' => true]));
             },
-            static fn (): AiUsage => new AiUsage(characterCount: $charCount),
+            static fn (): AiUsage => SpeechCallUsage::of($provider instanceof ReportsSpeechUsageInterface ? $provider : null, $text),
         );
 
         return [

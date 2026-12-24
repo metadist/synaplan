@@ -24,6 +24,9 @@ final class EmailVoiceReplyTest extends TestCase
     /** @var list<mixed> */
     private array $steps = [];
 
+    /** @var array<string, mixed> the `media_usage` of the recorded usage row */
+    private array $mediaUsage = [];
+
     public function testTheAnswerIsSpokenInTheTurnsLanguageWithTheOwnersSpeechModel(): void
     {
         $path = $this->voice()->attachment($this->email(), $this->message('en'), 'Guten Tag.', ['classification' => ['language' => 'de']]);
@@ -56,16 +59,37 @@ final class EmailVoiceReplyTest extends TestCase
         self::assertSame('/uploads/4/voice.mp3', $this->voice(usageFails: true)->attachment($this->email(), $this->message('en'), 'Hello.', []));
     }
 
-    private function voice(?\Exception $speechFails = null, bool $usageFails = false): EmailVoiceReply
+    /** Gemini TTS is billed by token (#4034): what Google reported goes into the usage row. */
+    public function testTheTokensTheProviderReportedAreRecordedWithTheCharacters(): void
+    {
+        $reported = ['speech_tokens' => ['text_in' => 3, 'audio_out' => 25], 'audio_seconds' => 1.0];
+
+        $this->voice(reported: $reported)->attachment($this->email(), $this->message('en'), 'Hello.', []);
+
+        self::assertSame(['characters' => 10] + $reported, $this->mediaUsage);
+    }
+
+    public function testAProviderThatReportsNoTokensIsRecordedByItsCharacters(): void
+    {
+        $this->voice()->attachment($this->email(), $this->message('en'), 'Hello.', []);
+
+        self::assertSame(['characters' => 10], $this->mediaUsage);
+    }
+
+    /**
+     * @param array<string, mixed> $reported
+     */
+    private function voice(?\Exception $speechFails = null, bool $usageFails = false, array $reported = []): EmailVoiceReply
     {
         $ai = $this->createStub(AiFacade::class);
-        $ai->method('synthesize')->willReturnCallback(function (string $text, string $language, ?int $userId, array $options) use ($speechFails): array {
+        $ai->method('synthesize')->willReturnCallback(function (string $text, string $language, ?int $userId, array $options) use ($speechFails, $reported): array {
             if (null !== $speechFails) {
                 throw $speechFails;
             }
             $this->steps[] = ['speak', $text, $language, $options['format'], $options['provider']];
 
-            return ['relativePath' => '4/voice.mp3', 'provider' => 'piper', 'model' => 'voice', 'model_id' => 7, 'text_length' => 10];
+            return ['relativePath' => '4/voice.mp3', 'provider' => 'piper', 'model' => 'voice', 'model_id' => 7, 'text_length' => 10]
+                + ([] !== $reported ? ['speech_usage' => $reported] : []);
         });
         $models = $this->createStub(ModelConfigService::class);
         $models->method('getDefaultModel')->willReturn(7);
@@ -76,6 +100,7 @@ final class EmailVoiceReplyTest extends TestCase
                 throw new \RuntimeException('Usage store is down');
             }
             $this->steps[] = ['usage', $action, $metadata['media_usage']['characters']];
+            $this->mediaUsage = $metadata['media_usage'];
 
             return new RecordedUsage('0', '0', 0, 0, 0);
         });

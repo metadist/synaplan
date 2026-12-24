@@ -27,9 +27,10 @@ namespace App\Model;
  * Entries are keyed by canonical provider plus upstream model id, the same key
  * as {@see ModelCatalog::litellmDeviationKey()}, so a reseller offering the
  * same model id under its own price list is never touched. Prices are USD in
- * the entry's `unit`: `per1M` for a per-token row (per 1M tokens), `perChar`
- * for a text-to-speech row billed by the characters it speaks. A stored price
- * in any other unit is left alone. The step starts at 00:00 UTC of
+ * the entry's `unit`, `per1M` (per 1M tokens): input and output tokens of a
+ * chat row, text input and audio output tokens of a Gemini text-to-speech
+ * row. A stored price in any other unit is left alone, so a row an install
+ * still bills per character keeps its price. The step starts at 00:00 UTC of
  * `effectiveFrom`: providers do not publish the hour, and UTC is the earliest
  * reading, so a request is never billed below the rate the provider charges
  * for it.
@@ -52,16 +53,6 @@ final class ScheduledPriceSteps
     /** The stored unit spellings, lowercased, that each step unit accepts. */
     private const UNIT_SPELLINGS = [
         'per1M' => ['per1m', 'per1mtokens'],
-        'perChar' => ['perchar'],
-    ];
-
-    /**
-     * The `json.mode_prices` key a row of that unit repeats its input price
-     * under (the drift check reads it there). It follows the step together
-     * with `priceIn`.
-     */
-    private const MODE_PRICE_OF_PRICE_IN = [
-        'perChar' => 'input_cost_per_character',
     ];
 
     private const GOOGLE_PRICING_URL = 'https://aistudio.google.com/docs/pricing';
@@ -103,7 +94,7 @@ final class ScheduledPriceSteps
     /**
      * @var array<string, array{
      *     effectiveFrom: string,
-     *     unit: 'per1M'|'perChar',
+     *     unit: 'per1M',
      *     before: array{priceIn: float, priceOut: float, cacheRead: ?float},
      *     after: array{priceIn: float, priceOut: float, cacheRead: ?float},
      *     source: string,
@@ -127,24 +118,25 @@ final class ScheduledPriceSteps
             'source' => self::GOOGLE_PRICING_URL,
             'verifiedOn' => '2026-11-30',
         ],
-        // Google bills TTS per 1M audio-output tokens ($9 -> $18 for Flash,
-        // $6 -> $12 for Flash-Lite) and per 1M text-input tokens ($0.50 ->
-        // $1.00); both double, so the per-character rate doubles as well.
+        // Google bills TTS by token: `priceIn` is the text it reads ($0.50 ->
+        // $1.00 per 1M text input tokens), `priceOut` the audio it returns
+        // ($9 -> $18 for Flash, $6 -> $12 for Flash-Lite per 1M audio output
+        // tokens, 25 tokens for each second of speech).
         'google:gemini-3.8-flash-tts' => [
             'effectiveFrom' => '2027-01-01',
-            'unit' => 'perChar',
-            'before' => ['priceIn' => 0.000015, 'priceOut' => 0.0, 'cacheRead' => null],
-            'after' => ['priceIn' => 0.00003, 'priceOut' => 0.0, 'cacheRead' => null],
+            'unit' => 'per1M',
+            'before' => ['priceIn' => 0.50, 'priceOut' => 9.00, 'cacheRead' => null],
+            'after' => ['priceIn' => 1.00, 'priceOut' => 18.00, 'cacheRead' => null],
             'source' => self::GOOGLE_PRICING_URL,
-            'verifiedOn' => '2026-12-10',
+            'verifiedOn' => '2026-12-24',
         ],
         'google:gemini-3.8-flash-lite-tts' => [
             'effectiveFrom' => '2027-01-01',
-            'unit' => 'perChar',
-            'before' => ['priceIn' => 0.00001, 'priceOut' => 0.0, 'cacheRead' => null],
-            'after' => ['priceIn' => 0.00002, 'priceOut' => 0.0, 'cacheRead' => null],
+            'unit' => 'per1M',
+            'before' => ['priceIn' => 0.50, 'priceOut' => 6.00, 'cacheRead' => null],
+            'after' => ['priceIn' => 1.00, 'priceOut' => 12.00, 'cacheRead' => null],
             'source' => self::GOOGLE_PRICING_URL,
-            'verifiedOn' => '2026-12-10',
+            'verifiedOn' => '2026-12-24',
         ],
     ];
 
@@ -153,7 +145,7 @@ final class ScheduledPriceSteps
      *
      * @return array<string, array{
      *     effectiveFrom: string,
-     *     unit: 'per1M'|'perChar',
+     *     unit: 'per1M',
      *     before: array{priceIn: float, priceOut: float, cacheRead: ?float},
      *     after: array{priceIn: float, priceOut: float, cacheRead: ?float},
      *     source: string,
@@ -265,14 +257,6 @@ final class ScheduledPriceSteps
             );
             if (null === $inForce) {
                 continue;
-            }
-
-            // The repeated input price follows only while it is the row's own.
-            $modePriceKey = self::MODE_PRICE_OF_PRICE_IN[$inForce['unit']] ?? null;
-            $modePrices = is_array($json['mode_prices'] ?? null) ? $json['mode_prices'] : [];
-            $modePrice = null !== $modePriceKey ? ($modePrices[$modePriceKey] ?? null) : null;
-            if (null !== $modePriceKey && is_numeric($modePrice) && self::same((float) $modePrice, (float) ($row['priceIn'] ?? 0.0))) {
-                $rows[$index]['json']['mode_prices'][$modePriceKey] = $inForce['priceIn'];
             }
 
             $rows[$index]['priceIn'] = $inForce['priceIn'];

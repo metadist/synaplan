@@ -5,6 +5,7 @@ namespace App\Service;
 use App\DTO\CostResult;
 use App\Entity\User;
 use App\Model\ProviderReportedCost;
+use App\Model\SpeechTokenUsage;
 use App\Model\UnpricedCall;
 use App\Repository\ConfigRepository;
 use App\Service\Billing\CostBudgetCalculator;
@@ -320,7 +321,7 @@ final class RateLimitService implements ResetInterface
     public function recordUsage(User $user, string $action, array $metadata = []): RecordedUsage
     {
         $metadata = Usage\DemoCallContext::apply($metadata);
-        $usage = $metadata['usage'] ?? [];
+        $usage = ($metadata['usage'] ?? []) ?: $this->costCalculationService->speechUsage($metadata);
         $promptTokens = $usage['prompt_tokens'] ?? 0;
         $completionTokens = $usage['completion_tokens'] ?? 0;
         $cachedTokens = $usage['cached_tokens'] ?? 0;
@@ -333,7 +334,7 @@ final class RateLimitService implements ResetInterface
 
         // Legacy support: if 'tokens' was passed directly (old API)
         $legacyTokens = $metadata['tokens'] ?? 0;
-        $estimated = false;
+        $estimated = true === ($usage[SpeechTokenUsage::ESTIMATED_KEY] ?? false);
 
         if (0 === $totalTokens && $legacyTokens > 0) {
             $totalTokens = $legacyTokens;

@@ -4224,24 +4224,26 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'gemini-3.8-flash-tts',
-            'priceIn' => 0.000015,
-            'inUnit' => 'perChar',
-            'priceOut' => 0,
-            'outUnit' => 'perChar',
+            'priceIn' => 0.50,
+            'inUnit' => 'per1M',
+            'priceOut' => 9.00,
+            'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
             'json' => [
-                // Google bills TTS by audio-output tokens ($9/1M audio tokens
-                // through 2026-12-31, $18/1M from 2027-01-01; 25 tokens/sec).
-                // The TTS path meters INPUT characters, so the rate is converted
-                // per character: ~25 audio tok/sec ÷ ~15 chars/sec of speech ×
-                // $9/1M = $0.000015/char. ScheduledPriceSteps doubles it to
-                // $0.00003/char on 2027-01-01 (text input doubles too).
+                // Google bills TTS by token: $0.50/1M text input tokens and
+                // $9/1M audio output tokens through 2026-12-31, $1.00 and $18
+                // from 2027-01-01 (ScheduledPriceSteps). Audio counts 25 tokens
+                // for each second of speech (https://aistudio.google.com/docs/pricing,
+                // read 2026-12-24). Each call is billed from the tokens Google
+                // reports in `usageMetadata` (SpeechTokenUsage). An answer
+                // without usage is billed from the length of its audio at
+                // `audio_tokens_per_second`, a call without an answer from an
+                // estimate of its text: never at zero, never by the character.
                 'description' => 'Google Gemini 3.8 Flash TTS - flagship speech generation in 130 languages with 30 prebuilt voices, expressive audio tags and natural prosody.',
-                'pricing_mode' => 'per_character',
-                'mode_prices' => ['input_cost_per_character' => 0.000015],
                 'params' => ['model' => 'gemini-3.8-flash-tts', 'voice' => 'Kore'],
                 'features' => ['tts', 'audio'],
+                'audio_tokens_per_second' => 25,
             ],
         ],
         [
@@ -4252,24 +4254,23 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'gemini-3.8-flash-lite-tts',
-            'priceIn' => 0.00001,
-            'inUnit' => 'perChar',
-            'priceOut' => 0,
-            'outUnit' => 'perChar',
+            'priceIn' => 0.50,
+            'inUnit' => 'per1M',
+            'priceOut' => 6.00,
+            'outUnit' => 'per1M',
             'quality' => 9,
             'rating' => 1,
             'json' => [
-                // Google bills TTS by audio-output tokens ($6/1M audio tokens
-                // through 2026-12-31, $12/1M from 2027-01-01; 25 tokens/sec).
-                // The TTS path meters INPUT characters, so the rate is converted
-                // per character: ~25 audio tok/sec ÷ ~15 chars/sec of speech ×
-                // $6/1M = $0.00001/char. ScheduledPriceSteps doubles it to
-                // $0.00002/char on 2027-01-01 (text input doubles too).
+                // Google bills TTS by token: $0.50/1M text input tokens and
+                // $6/1M audio output tokens through 2026-12-31, $1.00 and $12
+                // from 2027-01-01 (ScheduledPriceSteps), 25 audio tokens for
+                // each second of speech (https://aistudio.google.com/docs/pricing,
+                // read 2026-12-24). Billed like 3.8 Flash TTS above: from the
+                // tokens of each answer (SpeechTokenUsage).
                 'description' => 'Google Gemini 3.8 Flash-Lite TTS - cost-efficient speech generation in 101 languages with the same voices and API as 3.8 Flash TTS.',
-                'pricing_mode' => 'per_character',
-                'mode_prices' => ['input_cost_per_character' => 0.00001],
                 'params' => ['model' => 'gemini-3.8-flash-lite-tts', 'voice' => 'Kore'],
                 'features' => ['tts', 'audio'],
+                'audio_tokens_per_second' => 25,
             ],
         ],
         [

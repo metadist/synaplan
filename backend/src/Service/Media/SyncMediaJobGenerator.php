@@ -6,6 +6,7 @@ namespace App\Service\Media;
 
 use App\AI\Service\AiFacade;
 use App\Model\ImageTokenUsage;
+use App\Model\SpeechTokenUsage;
 use App\Service\File\FileHelper;
 use App\Service\File\UserUploadPathBuilder;
 use Psr\Log\LoggerInterface;
@@ -82,6 +83,7 @@ final readonly class SyncMediaJobGenerator
         if (!is_string($relativePath) || '' === $relativePath) {
             throw new \RuntimeException('Audio synthesis returned no output file');
         }
+        $this->billSpoken($job, $result);
 
         return [
             'file' => [
@@ -92,6 +94,26 @@ final readonly class SyncMediaJobGenerator
             'provider' => is_string($result['provider'] ?? null) ? $result['provider'] : $job->getProvider(),
             'model' => is_string($result['model'] ?? null) ? $result['model'] : $job->getModel(),
         ];
+    }
+
+    /**
+     * The usage payload was stashed when the job was detached, with the
+     * characters of the text only. A provider that bills the speech by token
+     * (Gemini TTS) reports the tokens with the answer: bill those. The job is
+     * saved with its result when it is marked completed.
+     *
+     * @param array<mixed> $result the answer of AiFacade::synthesize()
+     */
+    private function billSpoken(MediaJob $job, array $result): void
+    {
+        $options = $job->getOptions();
+        $reported = SpeechTokenUsage::reportedIn($result);
+        if ([] === $reported || !is_array($options['media_usage'] ?? null)) {
+            return;
+        }
+
+        $options['media_usage'] = $reported + $options['media_usage'];
+        $job->setOptions($options);
     }
 
     /**
