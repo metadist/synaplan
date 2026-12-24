@@ -424,22 +424,23 @@ final readonly class SavedTaskRunner
      * @param list<array<string, mixed>> $snapshot
      * @param array<string, mixed>       $triggerPayload
      *
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>
      */
-    private function waitingSnapshot(SavedTask $task, array $result, array $snapshot, array $triggerPayload): ?array
+    private function waitingSnapshot(SavedTask $task, array $result, array $snapshot, array $triggerPayload): array
     {
         $waiting = [] !== $snapshot ? ['cards' => $snapshot] : [];
         if ([] !== $triggerPayload) {
             $waiting['trigger_payload'] = $triggerPayload;
         }
-        // The steps after the pause run with the agent of the steps before it.
+        // The steps after the pause run with the agent of the steps before
+        // it, and without one when those had none.
         $waiting += SavedTaskAgentPin::runAgent(is_array($result['classification'] ?? null) ? $result['classification'] : []);
         $definition = $result['response']['metadata'][TaskPlanExecutor::PLAN_DEFINITION_KEY] ?? null;
         if (null === $task->getGraph() && is_array($definition) && [] !== ($definition['tasks'] ?? [])) {
             $waiting[SavedTaskPlanFactory::RUN_PLAN] = $definition;
         }
 
-        return [] !== $waiting ? $waiting : null;
+        return $waiting;
     }
 
     /**

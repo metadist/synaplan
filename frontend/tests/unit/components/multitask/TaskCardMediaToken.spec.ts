@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import TaskCard from '@/components/multitask/TaskCard.vue'
@@ -44,6 +44,30 @@ describe('TaskCard media token', () => {
     const wrapper = mountCard({ text: '__IMAGE_GENERATED__\nA cat on a sofa', url: '/pic.png' })
 
     expect(wrapper.get('.task-card__body').text()).toBe('A cat on a sofa')
+  })
+
+  it('copies the words of a step without its token', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const wrapper = mountCard({
+      capability: 'summarize',
+      kind: 'text',
+      text: '__IMAGE_GENERATED__\nA cat on a sofa\n',
+    })
+
+    await wrapper.get('[data-testid="task-card-copy"]').trigger('click')
+
+    expect(writeText).toHaveBeenCalledWith('A cat on a sofa')
+  })
+
+  it('offers no copy for a step whose text is only a token', () => {
+    const wrapper = mountCard({
+      capability: 'summarize',
+      kind: 'text',
+      text: '__IMAGE_GENERATED__',
+    })
+
+    expect(wrapper.find('[data-testid="task-card-copy"]').exists()).toBe(false)
   })
 
   it('keeps the token out of the details of the step', async () => {
@@ -138,5 +162,11 @@ describe('withoutMediaTokens', () => {
     expect(withoutMediaTokens('__IMAGE_GENERATED__\nA cat on a sofa')).toBe('A cat on a sofa')
     expect(withoutMediaTokens('__IMAGE_GENERATED__\n\n    print("a")\n')).toBe('    print("a")')
     expect(withoutMediaTokens('See __VIDEO_GENERATED__ above')).toBe('See  above')
+  })
+
+  it('takes a long run of white space off the end in one pass', () => {
+    const text = `__IMAGE_GENERATED__\nA cat${' '.repeat(50_000)}on a sofa${' '.repeat(50_000)}`
+
+    expect(withoutMediaTokens(text)).toBe(`A cat${' '.repeat(50_000)}on a sofa`)
   })
 })
