@@ -160,15 +160,18 @@ final readonly class PlatformKeyModelListProbe implements ModelListProbeInterfac
      * The key endpoint proved the credentials and named no model. Where the
      * inventory reads what the provider serves from another free endpoint
      * (the HuggingFace router's public list), that list is the hint and
-     * {@see confirm()} decides about an id it does not name. A list that
-     * could not be read says nothing about any model: the result is the
-     * bare reachability check, as for a provider without such a list.
+     * {@see confirm()} decides about an id it does not name. The pins are
+     * matched exactly, as the availability check matches them: a listed
+     * `org/model:partner` does not speak for a row `model:partner`, which
+     * the router is then asked about. A list that could not be read says
+     * nothing about any model: the result is the bare reachability check,
+     * as for a provider without such a list.
      */
     private function servedElsewhere(string $provider): ProbeResult
     {
         $listing = $this->inventory->fetch($provider);
         if ($listing->isConclusive()) {
-            return ProbeResult::ok($listing->modelIds, listingAuthoritative: false);
+            return ProbeResult::ok($listing->modelIds, listingAuthoritative: false, exactIds: true);
         }
 
         return ProviderModelListing::STATUS_UNREACHABLE === $listing->status

@@ -249,6 +249,27 @@ final class PlatformKeyModelListProbeTest extends TestCase
         self::assertNull($router->requests[2]['authorization'], 'the token goes to the token check only');
     }
 
+    /**
+     * A pin is matched as the availability check matches it: exactly. The
+     * generic listing match also accepts a listed id that ends on `/` and the
+     * wanted one (Google's `models/…` prefix), which would make a listed
+     * `org/model:partner` speak for a row `model:partner`, and the router
+     * would never be asked about that row.
+     */
+    public function testAHuggingFacePinIsMatchedExactlyNotByItsEnding(): void
+    {
+        $router = new HuggingFaceRouterStub([
+            'moonshotai/Kimi-K2.6' => [HuggingFaceRouterStub::partner('deepinfra')],
+        ]);
+
+        $result = $this->huggingFaceProbe($router)->probe('HuggingFace');
+
+        self::assertTrue($result->offers('moonshotai/Kimi-K2.6:deepinfra'));
+        self::assertTrue($result->offers('MoonshotAI/kimi-k2.6:DeepInfra'), 'the list is matched whatever the case');
+        self::assertFalse($result->offers('Kimi-K2.6:deepinfra'), 'another model than the listed one');
+        self::assertFalse($result->offers('Kimi-K2.6'), 'and so is the model without its namespace');
+    }
+
     public function testAHuggingFacePinTheListDoesNotNameIsConfirmedAtTheRouter(): void
     {
         $router = new HuggingFaceRouterStub([

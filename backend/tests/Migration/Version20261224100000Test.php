@@ -176,6 +176,29 @@ final class Version20261224100000Test extends KernelTestCase
     }
 
     /**
+     * MariaDB creates a JSON column as `utf8mb4_bin`; an older install may hold
+     * BJSON as text in the table's own collation, which ignores case. The guard
+     * compares bytes whatever the column says.
+     */
+    public function testACaseOnlyEditOfTheJsonAfterTheReadIsNotOverwritten(): void
+    {
+        $this->givenPreviousCatalogRow();
+        $migration = $this->loadMigration();
+        $migration->up(new Schema());
+        $queued = $migration->getSql();
+        self::assertNotSame([], $queued);
+        foreach ($queued as $query) {
+            self::assertStringContainsString('BINARY BJSON = :prevJson', $query->getStatement());
+        }
+        $this->edit("BJSON = JSON_SET(BJSON, '$.description', UPPER(JSON_VALUE(BJSON, '$.description')))");
+        $edited = $this->fetchRow();
+
+        $this->executeQueued($migration);
+
+        self::assertSame($edited, $this->fetchRow());
+    }
+
+    /**
      * A price that moved by less than 0.000001 is still another price for
      * the fingerprint once its sixth decimal changes.
      *

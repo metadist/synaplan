@@ -336,9 +336,9 @@ final readonly class ModelHealthEvaluator
             );
         }
 
-        // Missing from the listing, and the provider would not say either way.
-        if (ModelProbeResult::Inconclusive === $presence && $probe->listingComplete && !$probe->offers($providerId)) {
-            $unconfirmed = $this->judgeUnconfirmedAbsence($service, $existing, $counters, $make);
+        // Missing from the listing, or no listing to look in, and the provider would not say either way.
+        if (ModelProbeResult::Inconclusive === $presence && (!$probe->listingComplete || !$probe->offers($providerId))) {
+            $unconfirmed = $this->judgeUnconfirmedAbsence($service, $existing, $counters, $make, $probe->listingComplete);
             if (null !== $unconfirmed) {
                 return $unconfirmed;
             }
@@ -372,20 +372,22 @@ final readonly class ModelHealthEvaluator
     }
 
     /**
-     * Missing from a complete listing, and the provider would not confirm
-     * either way (a rate limit, an outage). A retirement the provider itself
-     * confirmed on an earlier run stands until something speaks for the model
-     * again: the listing, the confirmation, or enough calls of which enough
-     * went through. A rate limit is no recovery, and neither are calls that
+     * Missing from a complete listing, or no listing that could be read (an
+     * empty or unreadable router list, a rate limit), and the provider would
+     * not confirm either way. A retirement the provider itself confirmed on
+     * an earlier run stands until something speaks for the model again: the
+     * listing, the confirmation, or enough calls of which enough went
+     * through. A rate limit is no recovery, and neither are calls that
      * failed, however many: they would turn the retirement into a passing
      * fault, and routing avoids only the retirement. Unknown would send
-     * traffic to a model that is gone. Without such a verdict and without any
-     * call, the honest answer is that we do not know. Null lets the traffic
-     * counters decide.
+     * traffic to a model that is gone. A listing that was read, no such
+     * verdict and no call: the honest answer is that we do not know. Null
+     * lets the traffic counters decide, and without a listing the rule for a
+     * run without one ({@see self::judgeInconclusiveCatalog()}).
      *
      * @param \Closure(ModelHealthState, ?FailureKind, string, string, bool=): ModelHealthVerdict $make
      */
-    private function judgeUnconfirmedAbsence(string $service, ?ModelHealth $existing, ModelHealthCounters $counters, \Closure $make): ?ModelHealthVerdict
+    private function judgeUnconfirmedAbsence(string $service, ?ModelHealth $existing, ModelHealthCounters $counters, \Closure $make, bool $listingRead): ?ModelHealthVerdict
     {
         $confirmedGone = null !== $existing
             && ModelHealthState::Offline === $existing->getState()
@@ -401,7 +403,7 @@ final readonly class ModelHealthEvaluator
                 ModelHealth::SOURCE_PROBE,
             );
         }
-        if (!$counters->isEmpty()) {
+        if (!$listingRead || !$counters->isEmpty()) {
             return null;
         }
 
