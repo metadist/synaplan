@@ -40,10 +40,18 @@ export function parseChatContinuation(data: unknown): ChatContinuation | null {
 
 /**
  * Bumps when a list reload fails and when the lists are cleared for another
- * account. A mounted inbox then drops the card it still holds, and ignores a
- * read that is still on its way: it belongs to the state before.
+ * account. A mounted inbox then drops the card it still holds: nobody can say
+ * that it is still current.
  */
 export const approvalListEpoch = ref(0)
+
+/**
+ * Bumps only when the lists are cleared for another account. A mounted inbox
+ * then also ignores every read that is still on its way: it belongs to the
+ * account before. A failed reload does not bump it. The approval an address
+ * names is read on its own, and it is shown also when its list did not load.
+ */
+export const approvalListsCleared = ref(0)
 
 type ApprovalListStatus = 'pending' | 'decided'
 
@@ -90,6 +98,7 @@ function clearApprovalLists(state: ApprovalListState): void {
   state.loadFailed.value = { pending: false, decided: false }
   state.clears += 1
   approvalListEpoch.value += 1
+  approvalListsCleared.value += 1
 }
 
 /** What a load of the waiting list says: its rows, and which approvals the count includes. */
