@@ -9,6 +9,7 @@ use App\Entity\CloudWatch;
 use App\Entity\Prompt;
 use App\Entity\SavedTask;
 use App\Entity\User;
+use App\Repository\AgentRepository;
 use App\Repository\AgentVersionRepository;
 use App\Repository\ConfigRepository;
 use App\Repository\InboundEmailHandlerRepository;
@@ -207,9 +208,11 @@ final class SavedTaskAgentLinkTest extends TestCase
         self::assertSame('other:evening', $config['agentTrigger'] ?? null);
     }
 
-    public function testACopyOfTheTaskStillHasNeitherKey(): void
+    public function testACopyOfTheTaskIsNotTheScheduleOfTheAgent(): void
     {
-        $service = $this->service();
+        $agents = $this->createStub(AgentRepository::class);
+        $agents->method('findByPromptIdAndOwner')->willReturn($this->agent(cron: '0 7 * * *'));
+        $service = $this->service($agents);
         $task = $this->publishedTask($service);
         (new \ReflectionProperty(SavedTask::class, 'id'))->setValue($task, 31);
         $service->update($task, ['triggerType' => 'schedule', 'triggerConfig' => ['kind' => 'daily', 'at' => '08:00', 'tz' => 'UTC'], 'allowUnattended' => true]);
@@ -218,11 +221,26 @@ final class SavedTaskAgentLinkTest extends TestCase
 
         $copy = $service->copyForOwner($task, $taker)->task;
 
-        $config = $copy->getTriggerConfig() ?? [];
+        // The copy runs with the agent its taker may use, as before. It is a
+        // task of its own: a publish does not find it, an archive leaves it.
         self::assertNotSame($task, $copy);
+        self::assertSame(['kind' => 'daily', 'at' => '08:00', 'tz' => 'UTC', 'agentId' => self::AGENT], $copy->getTriggerConfig());
+        self::assertFalse($copy->isEnabled());
+        self::assertSame([$task], $service->listAgentTriggers(self::OWNER, self::PROMPT));
+    }
+
+    public function testACopyWithoutAnAgentBehindItsPromptHasNeitherKey(): void
+    {
+        $service = $this->service();
+        $task = $this->publishedTask($service);
+        (new \ReflectionProperty(SavedTask::class, 'id'))->setValue($task, 31);
+        $taker = $this->createStub(User::class);
+        $taker->method('getId')->willReturn(self::OWNER);
+
+        $config = $service->copyForOwner($task, $taker)->task->getTriggerConfig() ?? [];
+
         self::assertArrayNotHasKey('agentId', $config);
         self::assertArrayNotHasKey('agentTrigger', $config);
-        self::assertSame('daily', $config['kind'] ?? null);
     }
 
     public function testBindingAndReleasingAWatchKeepsTheAgentOfTheTask(): void
@@ -236,17 +254,103 @@ final class SavedTaskAgentLinkTest extends TestCase
 
         $watchTasks->bind($task, 55);
 
+        // The runs still belong to the agent. The task is no longer the agent's schedule.
         self::assertSame(SavedTask::TRIGGER_FILE_EVENT, $task->getTriggerType());
-        self::assertSame(['watch_id' => 55, 'agentId' => self::AGENT, 'agentTrigger' => self::KEY], $task->getTriggerConfig());
+        self::assertSame(['watch_id' => 55, 'agentId' => self::AGENT], $task->getTriggerConfig());
+        self::assertSame(self::AGENT, SavedTaskAgentPin::startOptions($task, $this->prompt())['agentId'] ?? null);
 
-        $watch = $this->createStub(CloudWatch::class);
-        $watch->method('getTaskId')->willReturn(31);
-        $watch->method('getOwnerId')->willReturn(self::OWNER);
-        $watch->method('getPreset')->willReturn(CloudWatch::PRESET_TASK);
-        $watchTasks->release($watch);
+        $watchTasks->release($this->watch(55, 31));
 
         self::assertSame(SavedTask::TRIGGER_MANUAL, $task->getTriggerType());
-        self::assertSame(['agentId' => self::AGENT, 'agentTrigger' => self::KEY], $task->getTriggerConfig());
+        self::assertSame(['agentId' => self::AGENT], $task->getTriggerConfig());
+    }
+
+    public function testAPublishLeavesTheTaskOfAWatchAloneAndWritesTheScheduleAnew(): void
+    {
+        $service = $this->service();
+        $materializer = $this->materializer($service);
+        $materializer->sync($this->agent(cron: '0 7 * * *'));
+        $task = $this->stored[0];
+        (new \ReflectionProperty(SavedTask::class, 'id'))->setValue($task, 31);
+        $service->update($task, ['triggerType' => 'manual', 'triggerConfig' => []]);
+        $watchTasks = new WatchTasks($this->repository());
+        $watchTasks->bind($task, 55);
+
+        $materializer->sync($this->agent(cron: '30 6 * * *'));
+
+        // The watch still has its task: a publish that took it back would stop the watch.
+        self::assertSame(SavedTask::TRIGGER_FILE_EVENT, $task->getTriggerType());
+        self::assertSame(['watch_id' => 55, 'agentId' => self::AGENT], $task->getTriggerConfig());
+        self::assertNull($watchTasks->lostReason($this->watch(55, 31)));
+        // The schedule of the agent got a task of its own.
+        self::assertCount(2, $this->stored);
+        $schedule = $this->stored[1];
+        self::assertSame(SavedTask::TRIGGER_SCHEDULE, $schedule->getTriggerType());
+        self::assertSame('30 6 * * *', $schedule->getTriggerConfig()['expression'] ?? null);
+        self::assertSame(self::KEY, $schedule->getTriggerConfig()['agentTrigger'] ?? null);
+        self::assertTrue($schedule->isEnabled());
+    }
+
+    /**
+     * Two states in which SavedTaskService::update() refuses every change.
+     *
+     * @return iterable<string, array{\Closure(SavedTask): void}>
+     */
+    public static function tasksThatCanNoLongerBeSaved(): iterable
+    {
+        yield 'a step that sends, and "runs on its own" no longer confirmed' => [static function (SavedTask $task): void {
+            $task->setAllowUnattended(false);
+            $task->setGraph(['trigger' => ['type' => SavedTask::TRIGGER_SCHEDULE], 'nodes' => [['id' => 'n1', 'capability' => 'outbound_webhook', 'params' => []]]]);
+        }];
+        yield 'a schedule that cannot be read' => [static function (SavedTask $task): void {
+            $task->setTrigger(SavedTask::TRIGGER_SCHEDULE, ['kind' => 'cron', 'expression' => 'not a schedule', 'tz' => 'UTC'] + ($task->getTriggerConfig() ?? []));
+        }];
+    }
+
+    /**
+     * @param \Closure(SavedTask): void $break
+     */
+    #[DataProvider('tasksThatCanNoLongerBeSaved')]
+    public function testArchivingTurnsOffEveryTaskAlsoOneThatCanNoLongerBeSaved(\Closure $break): void
+    {
+        $service = $this->service();
+        $materializer = $this->materializer($service);
+        $materializer->sync($this->agent(cron: '0 7 * * *'));
+        $broken = $this->stored[0];
+        $break($broken);
+        $later = $service->upsertAgentTrigger(self::OWNER, self::PROMPT, 'Evening', 'daily-briefing:evening', [
+            'enabled' => true,
+            'allowUnattended' => true,
+            'triggerType' => SavedTask::TRIGGER_SCHEDULE,
+            'triggerConfig' => ['kind' => 'cron', 'expression' => '0 19 * * *', 'tz' => 'UTC', 'agentId' => self::AGENT],
+        ]);
+        try {
+            $service->update($broken, ['enabled' => true]);
+            self::fail('The task is not in a state that update() refuses.');
+        } catch (\InvalidArgumentException) {
+        }
+
+        $materializer->disable($this->agent(cron: '0 7 * * *'));
+
+        self::assertFalse($broken->isEnabled(), 'A task of an archived agent stayed on.');
+        self::assertFalse($later->isEnabled(), 'The task after it stayed on.');
+    }
+
+    /**
+     * @param \Closure(SavedTask): void $break
+     */
+    #[DataProvider('tasksThatCanNoLongerBeSaved')]
+    public function testAScheduleTheAgentNoLongerHasTurnsOffATaskThatCanNoLongerBeSaved(\Closure $break): void
+    {
+        $service = $this->service();
+        $materializer = $this->materializer($service);
+        $materializer->sync($this->agent(cron: '0 7 * * *'));
+        $broken = $this->stored[0];
+        $break($broken);
+
+        $materializer->sync($this->agent(cron: null));
+
+        self::assertFalse($broken->isEnabled());
     }
 
     public function testKeepLinkLeavesAConfigWithoutALinkAlone(): void
@@ -296,9 +400,21 @@ final class SavedTaskAgentLinkTest extends TestCase
         return $agent;
     }
 
+    private function watch(int $id, int $taskId): CloudWatch
+    {
+        $watch = $this->createStub(CloudWatch::class);
+        $watch->method('getId')->willReturn($id);
+        $watch->method('getTaskId')->willReturn($taskId);
+        $watch->method('getOwnerId')->willReturn(self::OWNER);
+        $watch->method('getPreset')->willReturn(CloudWatch::PRESET_TASK);
+
+        return $watch;
+    }
+
     private function prompt(): Prompt
     {
         $prompt = new Prompt();
+        (new \ReflectionProperty(Prompt::class, 'id'))->setValue($prompt, self::PROMPT);
         $prompt->setOwnerId(self::OWNER);
         $prompt->setTopic('agent:daily-briefing');
         $prompt->setShortDescription('Daily briefing');
@@ -332,7 +448,7 @@ final class SavedTaskAgentLinkTest extends TestCase
         return $tasks;
     }
 
-    private function service(): SavedTaskService
+    private function service(?AgentRepository $agents = null): SavedTaskService
     {
         $prompts = $this->createStub(PromptRepository::class);
         $prompts->method('find')->willReturn($this->prompt());
@@ -350,6 +466,7 @@ final class SavedTaskAgentLinkTest extends TestCase
             $gate,
             $this->createStub(SavedTaskGraphCapture::class),
             workflowsConfig: new WorkflowsConfig($on),
+            agents: $agents,
         );
     }
 

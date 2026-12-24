@@ -83,12 +83,12 @@ final readonly class AuthoredSavedTaskPlans
     /**
      * A Saved Task run names its task via `saved_task_id`, and gets that
      * task whatever its switch says: "Run now" tries a task that is turned
-     * off, and a run that waited for an approval goes on with its own steps.
-     * Without the task the instruction would be planned anew, and the run
-     * would end as a success of steps the task does not have (#4118). Other
-     * turns resolve through the prompt topic, and only to an enabled task: a
-     * saved-task source replays the graph, a chat turn only pins a
-     * chat-trigger task.
+     * off. Without the task the instruction would be planned anew, and the
+     * run would end as a success of steps the task does not have (#4118).
+     * The steps after an approval do not come through here: they are built
+     * from the run's stored plan. Other turns resolve through the prompt
+     * topic, and only to an enabled task: a saved-task source replays the
+     * graph, a chat turn only pins a chat-trigger task.
      *
      * @param array<string, mixed> $classification
      */

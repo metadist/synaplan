@@ -104,7 +104,7 @@ final readonly class AgentTriggerMaterializer
         foreach ($this->savedTasks->listAgentTriggers($agent->getOwnerId(), $agent->getPromptId()) as $task) {
             $key = (string) ($task->getTriggerConfig()['agentTrigger'] ?? '');
             if ('' !== $key && !isset($wanted[$key]) && $task->isEnabled()) {
-                $this->savedTasks->update($task, ['enabled' => false]);
+                $this->savedTasks->turnOff($task);
             }
         }
 
@@ -116,7 +116,7 @@ final readonly class AgentTriggerMaterializer
     public function disable(Agent $agent): void
     {
         foreach ($this->savedTasks->listAgentTriggers($agent->getOwnerId(), $agent->getPromptId()) as $task) {
-            $this->savedTasks->update($task, ['enabled' => false]);
+            $this->savedTasks->turnOff($task);
         }
     }
 
@@ -365,7 +365,7 @@ final readonly class AgentTriggerMaterializer
     {
         $task = $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $key);
         if ($task instanceof SavedTask) {
-            $this->savedTasks->update($task, ['enabled' => false]);
+            $this->savedTasks->turnOff($task);
         }
     }
 

@@ -245,16 +245,30 @@ a row, starts only by **Run now**. That run executes the steps of the task and
 counts like any other: a failed one keeps the task paused, a successful one
 clears the failure count, and the task stays off until its owner turns it on.
 Nothing else starts a task that is turned off: not a schedule, a webhook or a
-mailbox, and not a watched Notion page or cloud folder. The watch then says
-that its task did not start.
+mailbox, and not a watched Notion page or cloud folder. A watched Notion page
+then says that its task did not start, and starts it at the first check after
+the task is turned on. A watched cloud folder lists the file as failed, like a
+file whose run broke, and does not run it later: turn the task on before the
+files arrive. A watch can be set on a task that is turned off, and a copied or
+imported task starts turned off.
 
 A schedule or a mail rule of a published agent is a Saved Task of the agent's
 owner. It stays the agent's task when its owner changes on the tasks page when
 it runs: its runs still count for the agent, the next publish updates the same
-task and adds no second one, and archiving the agent turns the task off.
-Unarchiving the agent does not turn it on again. Its owner does that on the
-tasks page, or publishes the agent again. A copy of such a task belongs to no
-agent.
+task and adds no second one, and archiving the agent turns the task off. A
+publish writes the agent's own schedule into the task again and turns it on,
+so a change made on the tasks page lasts until the next publish.
+
+Unarchiving the agent does not turn its tasks on again. The owner does that on
+the tasks page; a publish of a changed draft does it too. The agent's page
+lists a schedule by the agent's setting, not by the switch of its task, so it
+can show a schedule as on while the task is off.
+
+A task that a watched cloud folder starts keeps its agent, but it is no longer
+the agent's schedule: the next publish leaves it alone and writes a new task
+for the schedule. A copy of an agent's task is a task of its own. It runs with
+the agent where the person who copied it may use that agent. A publish does not
+change it, and archiving the agent does not turn it off.
 
 Check that jobs run:
 
