@@ -113,19 +113,53 @@ final class Version20261224100000Test extends KernelTestCase
         self::assertSame($edited, $this->fetchRow());
     }
 
-    public function testARowWithAnAdministratorsOpenPriceIsKept(): void
+    /**
+     * Nothing but the migration writes a row without a fingerprint, so an
+     * administrator's open price keeps it, through the seed that follows too.
+     */
+    public function testARowWithoutAFingerprintAndAnAdministratorsOpenPriceIsKept(): void
     {
         $this->givenPreviousCatalogRow();
-        $this->connection->executeStatement(
-            'INSERT INTO BMODEL_PRICE_HISTORY (BMODEL_ID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BCACHEPRICEIN, BSOURCE, BVALID_FROM, BVALID_TO, BCREATED_AT) '
-            ."VALUES (:id, 0, '-', 0.05, 'perpic', NULL, 'admin', '2026-12-01 00:00:00', NULL, '2026-12-01 00:00:00')",
-            ['id' => self::BID],
-        );
+        $this->edit("BJSON = JSON_REMOVE(BJSON, '$.__catalog_fingerprint')");
+        $this->givenAnAdministratorsOpenPrice();
         $before = $this->fetchRow();
 
         $this->runMigration();
+        self::getContainer()->get(ModelSeeder::class)->seed();
 
         self::assertSame($before, $this->fetchRow());
+    }
+
+    /**
+     * A row whose fingerprint matches is the catalog's by the seeder's rule:
+     * the seed writes the catalog row whatever the price history says. The
+     * migration writes the same row and does not pretend to keep it.
+     */
+    public function testAManagedRowFollowsTheCatalogAlsoWithAnAdministratorsOpenPrice(): void
+    {
+        $this->givenPreviousCatalogRow();
+        $this->givenAnAdministratorsOpenPrice();
+
+        $this->runMigration();
+
+        $this->assertCorrected();
+        $corrected = $this->fetchRow();
+        self::getContainer()->get(ModelSeeder::class)->seed();
+        self::assertSame($corrected, $this->fetchRow());
+    }
+
+    /** The name's collation ignores case; a rename that changes only the case stays the operator's. */
+    public function testACaseOnlyRenameAfterTheReadIsNotOverwritten(): void
+    {
+        $this->givenPreviousCatalogRow();
+        $migration = $this->loadMigration();
+        $migration->up(new Schema());
+        $this->edit('BNAME = UPPER(BNAME)');
+        $renamed = $this->fetchRow();
+
+        $this->executeQueued($migration);
+
+        self::assertSame($renamed, $this->fetchRow());
     }
 
     public function testAnEditAfterTheReadIsNotOverwritten(): void
@@ -187,6 +221,15 @@ final class Version20261224100000Test extends KernelTestCase
         $migration->up(new Schema());
 
         self::assertSame([], $migration->getSql());
+    }
+
+    private function givenAnAdministratorsOpenPrice(): void
+    {
+        $this->connection->executeStatement(
+            'INSERT INTO BMODEL_PRICE_HISTORY (BMODEL_ID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BCACHEPRICEIN, BSOURCE, BVALID_FROM, BVALID_TO, BCREATED_AT) '
+            ."VALUES (:id, 0, '-', 0.05, 'perpic', NULL, 'admin', '2026-12-01 00:00:00', NULL, '2026-12-01 00:00:00')",
+            ['id' => self::BID],
+        );
     }
 
     private function givenPreviousCatalogRow(): void

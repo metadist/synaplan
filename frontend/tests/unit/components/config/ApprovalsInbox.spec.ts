@@ -747,6 +747,47 @@ describe('ApprovalsInbox', () => {
     expect(wrapper.find('[data-testid="approval-open-context"]').exists()).toBe(false)
   })
 
+  it('opens the linked approval again on retry, also when the list does not hold it', async () => {
+    const decided = {
+      id: 812,
+      tool: 'create_issue',
+      preview: 'Create the issue',
+      status: 'executed',
+      expiresAt: 1,
+      created: 1,
+      requestedBy: { kind: 'chat' as const },
+      sideEffect: 'write' as const,
+      canAlwaysAllow: false,
+      canDecide: true,
+    }
+    mockGetOne.mockResolvedValue(decided)
+    // Older than the page of the decided list: only the address names it.
+    mockList.mockResolvedValue({ pendingCount: 0, approvals: [] })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/approvals', component: { template: '<div />' } }],
+    })
+    await router.push('/approvals?approval=812')
+    const wrapper = mount(ApprovalsInbox, {
+      global: { plugins: [router], stubs: { Icon: true } },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="approval-row-812"]').text()).toContain('Create the issue')
+
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await useApprovalsStore().load('decided')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="approval-row-812"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="approvals-load-error"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="btn-approvals-retry"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="approvals-load-error"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="approval-row-812"]').text()).toContain('Create the issue')
+    expect(mockGetOne).toHaveBeenCalledTimes(2)
+  })
+
   it('still lists pending approvals when the linked approval cannot be loaded', async () => {
     const pending = {
       id: 4,

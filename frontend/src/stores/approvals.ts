@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { approvalsApi, type Approval } from '@/services/api/approvalsApi'
 import { isApprovalsEnabled } from '@/composables/useApprovalsFeature'
+import { useAuthStore } from '@/stores/auth'
 import { useRealtimeStore } from '@/stores/realtime'
 import { getConfigSync } from '@/services/api/httpClient'
 import type { RealtimeRuntimeConfig } from '@/services/realtime/types'
@@ -50,6 +51,42 @@ interface ApprovalListState {
   /** True per list while its last load failed: an empty list then says nothing. */
   loadFailed: { value: Record<ApprovalListStatus, boolean> }
   loads: Record<ApprovalListStatus, number>
+  /**
+   * The waiting approvals the count already includes. Kept apart from the
+   * rows: a failed load drops the rows and keeps the count, and the same
+   * approval must not be counted again when a chat stream names it once more.
+   */
+  counted: Set<number>
+}
+
+/** Nothing is known any more, and an answer still on its way is ignored. */
+function clearApprovalLists(state: ApprovalListState): void {
+  state.loads.pending += 1
+  state.loads.decided += 1
+  state.pending.value = []
+  state.decided.value = []
+  state.pendingCount.value = 0
+  state.counted.clear()
+  state.loading.value = false
+  state.loadFailed.value = { pending: false, decided: false }
+}
+
+/** A waiting approval from a chat stream: shown once and counted once. */
+function addStreamedApproval(state: ApprovalListState, approval: Approval): void {
+  if (!state.pending.value.some((row) => row.id === approval.id)) {
+    state.pending.value = [approval, ...state.pending.value]
+  }
+  if (!state.counted.has(approval.id)) {
+    state.counted.add(approval.id)
+    state.pendingCount.value += 1
+  }
+}
+
+/** An answered approval leaves the waiting list and the count. */
+function dropAnsweredApproval(state: ApprovalListState, id: number): void {
+  state.pending.value = state.pending.value.filter((row) => row.id !== id)
+  state.counted.delete(id)
+  state.pendingCount.value = Math.max(0, state.pendingCount.value - 1)
 }
 
 function markLoad(state: ApprovalListState, status: ApprovalListStatus, failed: boolean): void {
@@ -64,10 +101,7 @@ async function loadApprovalList(
 ): Promise<void> {
   const { pending, decided, pendingCount, loading, loads } = state
   if (!isApprovalsEnabled()) {
-    pending.value = []
-    decided.value = []
-    pendingCount.value = 0
-    state.loadFailed.value = { pending: false, decided: false }
+    clearApprovalLists(state)
     return
   }
   loading.value = true
@@ -76,8 +110,13 @@ async function loadApprovalList(
     const data = await approvalsApi.list(status)
     if (loads[status] !== request) return
     pendingCount.value = data.pendingCount
-    if (status === 'pending') pending.value = data.approvals
-    else decided.value = data.approvals
+    if (status === 'pending') {
+      pending.value = data.approvals
+      state.counted.clear()
+      data.approvals.forEach((row) => state.counted.add(row.id))
+    } else {
+      decided.value = data.approvals
+    }
     markLoad(state, status, false)
   } catch {
     if (loads[status] !== request) return
@@ -131,47 +170,14 @@ function waitForOutcome(
   })
 }
 
-export const useApprovalsStore = defineStore('approvals', () => {
-  const pending = ref<Approval[]>([])
-  const decided = ref<Approval[]>([])
-  const pendingCount = ref(0)
-  const loading = ref(false)
-  const loadFailed = ref<Record<ApprovalListStatus, boolean>>({ pending: false, decided: false })
-  let handle: { unsubscribe: () => void } | null = null
-  const subscribedUserId = ref<number | null>(null)
-  const continuationListeners = new Set<(continuation: ChatContinuation) => void>()
-  const loads = { pending: 0, decided: 0 }
-
-  const hasPending = computed(() => pendingCount.value > 0)
-
-  async function load(status: ApprovalListStatus = 'pending'): Promise<void> {
-    await loadApprovalList(status, { pending, decided, pendingCount, loading, loadFailed, loads })
-  }
-
-  function addFromStream(approval: Approval): void {
-    if (pending.value.some((row) => row.id === approval.id)) {
-      return
-    }
-    pending.value = [approval, ...pending.value]
-    pendingCount.value += 1
-  }
-
-  async function approve(id: number, alwaysAllow = false, assistantKey?: string): Promise<void> {
-    await approvalsApi.approve(id, alwaysAllow, assistantKey)
-    pending.value = pending.value.filter((row) => row.id !== id)
-    pendingCount.value = Math.max(0, pendingCount.value - 1)
-  }
-
-  async function reject(id: number, reason?: string): Promise<void> {
-    await approvalsApi.reject(id, reason)
-    pending.value = pending.value.filter((row) => row.id !== id)
-    pendingCount.value = Math.max(0, pendingCount.value - 1)
-  }
+/** Who wants to hear that a chat went on after an approval, and the event that tells them. */
+function createContinuationListeners() {
+  const listeners = new Set<(continuation: ChatContinuation) => void>()
 
   function onChatContinued(listener: (continuation: ChatContinuation) => void): () => void {
-    continuationListeners.add(listener)
+    listeners.add(listener)
     return () => {
-      continuationListeners.delete(listener)
+      listeners.delete(listener)
     }
   }
 
@@ -180,7 +186,54 @@ export const useApprovalsStore = defineStore('approvals', () => {
     if (!continuation) {
       return
     }
-    continuationListeners.forEach((listener) => listener(continuation))
+    listeners.forEach((listener) => listener(continuation))
+  }
+
+  return { onChatContinued, ingestContinuationEvent }
+}
+
+export const useApprovalsStore = defineStore('approvals', () => {
+  const pending = ref<Approval[]>([])
+  const decided = ref<Approval[]>([])
+  const pendingCount = ref(0)
+  const loading = ref(false)
+  const loadFailed = ref<Record<ApprovalListStatus, boolean>>({ pending: false, decided: false })
+  let handle: { unsubscribe: () => void } | null = null
+  const subscribedUserId = ref<number | null>(null)
+  const { onChatContinued, ingestContinuationEvent } = createContinuationListeners()
+  const lists: ApprovalListState = {
+    pending,
+    decided,
+    pendingCount,
+    loading,
+    loadFailed,
+    loads: { pending: 0, decided: 0 },
+    counted: new Set<number>(),
+  }
+
+  const hasPending = computed(() => pendingCount.value > 0)
+
+  async function load(status: ApprovalListStatus = 'pending'): Promise<void> {
+    await loadApprovalList(status, lists)
+  }
+
+  const reset = (): void => clearApprovalLists(lists)
+
+  // Another account must not start from the lists, the count or the errors of
+  // the one before it: the badge keeps its last count when a load fails. At
+  // once, so that the first load of the new account is not taken for an old one.
+  watch(() => useAuthStore().user?.id, reset, { flush: 'sync' })
+
+  const addFromStream = (approval: Approval): void => addStreamedApproval(lists, approval)
+
+  async function approve(id: number, alwaysAllow = false, assistantKey?: string): Promise<void> {
+    await approvalsApi.approve(id, alwaysAllow, assistantKey)
+    dropAnsweredApproval(lists, id)
+  }
+
+  async function reject(id: number, reason?: string): Promise<void> {
+    await approvalsApi.reject(id, reason)
+    dropAnsweredApproval(lists, id)
   }
 
   async function subscribe(userId: number | null | undefined): Promise<void> {
@@ -225,6 +278,7 @@ export const useApprovalsStore = defineStore('approvals', () => {
     loadFailed,
     hasPending,
     load,
+    reset,
     addFromStream,
     approve,
     reject,
