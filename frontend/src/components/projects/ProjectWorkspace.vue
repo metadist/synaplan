@@ -57,26 +57,16 @@
         class="mx-auto w-full max-w-4xl px-3 sm:px-4 md:px-6"
         :class="[wide ? 'pt-4' : 'pt-2', { 'pb-4': !chatTab }]"
       >
-        <!-- One column leaves the room to the chat: the head is tighter there. -->
-        <ProjectHeader :project="project" :class="{ '!mb-2': !wide }">
-          <template v-if="wide" #actions>
-            <button
-              type="button"
-              class="icon-ghost inline-flex h-9 w-9 items-center justify-center rounded-lg"
-              :aria-label="chatLabel"
-              :title="chatLabel"
-              :aria-pressed="!chatShown"
-              data-testid="btn-project-toggle-chat"
-              @click="layout.toggle('chat')"
-            >
-              <component
-                :is="chatShown ? ChevronDoubleLeftIcon : ChevronDoubleRightIcon"
-                class="h-5 w-5"
-                aria-hidden="true"
-              />
-            </button>
-          </template>
-        </ProjectHeader>
+        <ProjectWorkspaceHead
+          :project="project"
+          :wide="wide"
+          :chat-tab="chatTab"
+          :chat-shown="chatShown"
+          @toggle-chat="layout.toggle('chat')"
+          @open-chat="showChat"
+          @open-item="openItem"
+          @open-file="showFile"
+        />
 
         <TabNav
           :model-value="tab"
@@ -142,13 +132,14 @@ import ProjectChatPane from './ProjectChatPane.vue'
 import ProjectDropOverlay from './ProjectDropOverlay.vue'
 import ProjectFilePreview from './ProjectFilePreview.vue'
 import ProjectFilesTab from './ProjectFilesTab.vue'
-import ProjectHeader from './ProjectHeader.vue'
 import ProjectOverviewTab from './ProjectOverviewTab.vue'
 import ProjectPaneDivider from './ProjectPaneDivider.vue'
+import ProjectWorkspaceHead from './ProjectWorkspaceHead.vue'
 import { usePageDrop, type PageDrop } from '@/composables/usePageDrop'
 import type { ProjectFiles } from '@/composables/useProjectFiles'
 import { useProjectBoardFiles } from '@/composables/useProjectBoardFiles'
 import { useProjectItems } from '@/composables/useProjectItems'
+import { useProjectOpening } from '@/composables/useProjectOpening'
 import { useProjectQuickAdd } from '@/composables/useProjectQuickAdd'
 import { useProjectSourceFile } from '@/composables/useProjectSourceFile'
 import { useProjectStatus } from '@/composables/useProjectStatus'
@@ -196,6 +187,7 @@ const chatPane = ref<InstanceType<typeof ProjectChatPane> | null>(null)
 const wide = ref(true)
 const pageWidth = ref(0)
 const { tab, pick, fitted } = useProjectWorkspaceTab(projectId, board, wide)
+const { openFrom, openItem } = useProjectOpening(root, board, pick)
 
 /** The narrowest chat, as a share of this page: its smallest share, or its smallest width. */
 const minPercent = computed(() => {
@@ -215,9 +207,6 @@ const tabsClass = computed(() => {
 })
 const tabsLabel = computed(() =>
   t(tabsShown.value ? 'projects.panes.hideTabs' : 'projects.panes.showTabs')
-)
-const chatLabel = computed(() =>
-  t(chatShown.value ? 'projects.panes.hideChat' : 'projects.panes.showChat')
 )
 
 const tabs = computed<TabNavItem[]>(() => [
@@ -247,32 +236,17 @@ const drop = usePageDrop((dropped) => {
   emit('dropped', dropped)
 })
 
-/** From the Overview to a tab: the keyboard goes along, to the tab, to its line or to one item. */
-async function openFrom(
-  id: 'tasks' | 'calendar',
-  focus: 'tab' | 'line' | 'item',
-  itemId?: string
-): Promise<void> {
-  pick(id)
-  await nextTick()
-  const first = (target: string): HTMLElement | undefined => {
-    const found = [...(root.value?.querySelectorAll<HTMLElement>(target) ?? [])]
-    return found.find((el) => el.offsetParent !== null) ?? found[0]
-  }
-  // An item that is not in the tab's list leaves the keyboard on the tab.
-  const row = focus === 'item' ? `[data-testid="item-project-board-${itemId}"]` : null
-  const inRow = row ? first(`${row} input, ${row} button`) : undefined
-  inRow?.scrollIntoView?.({ block: 'nearest' })
-  const target =
-    focus === 'line' ? '[data-testid="input-project-quick"]' : `[data-testid="tab-project-${id}"]`
-  ;(inRow ?? first(target))?.focus()
-}
-
-/** The chat a note was said in: on screen, also where the chat side was hidden. */
-function showChat(chatId: number): void {
+/** A chat, or one message of it: on screen, also where the chat side was hidden. */
+async function showChat(chatId: number, messageId?: number): Promise<void> {
   if (!wide.value) pick('chat')
   else if (!chatShown.value) layout.toggle('chat')
-  chatPane.value?.open(chatId)
+  if (messageId === undefined) {
+    chatPane.value?.open(chatId)
+    return
+  }
+  // Only a chat on screen can be scrolled.
+  await nextTick()
+  await chatPane.value?.openMessage(chatId, messageId)
 }
 
 /** One arrow key: a step from where the divider stands, never under the narrowest chat. */

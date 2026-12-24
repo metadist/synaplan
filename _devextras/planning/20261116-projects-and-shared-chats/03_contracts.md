@@ -885,7 +885,7 @@ regenerated in the same PR.
 | `GET /projects/{uuid}/calendar-feed` · `POST …/renew` | PJ37 | the caller's subscription address · a new one, the old answers 404 |
 | `GET /projects/feed/{token}.ics` | PJ37 | no session; the token is the only key; `text/calendar`, the open and done dates the token's member may see, `Cache-Control: private, max-age=900` |
 | `GET` · `POST /me/sender-addresses` · `DELETE …/{id}` | PJ40 | further own addresses for forwarding; `POST` mails a confirmation link |
-| `GET /projects/{uuid}/search?q=` | PJ34 | hits in all chats of the project the caller can see |
+| `GET /projects/{uuid}/search?q=&offset=` | PJ34 | messages (paged by `next`) and names of the chats the caller can see, plus board items and files by name with the first page |
 | `GET` · `POST /projects/{uuid}/watches` · `PATCH` · `DELETE …/{watchUuid}` | PJ44 | |
 | `GET /projects/{uuid}/since` | PJ47 | changes since the caller's last visit |
 | `GET /projects/{uuid}/sources` (exists) | PJ50 | gains `group`, `summary`, `origin`, `parentId`, `attachments`, `mail`, `takenAt`, `thumbUrl` per row and the state `unread` (§20.5) |

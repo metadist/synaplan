@@ -1,7 +1,9 @@
 <template>
   <section
-    class="flex min-h-0 min-w-0 flex-col bg-chat"
+    ref="pane"
+    class="flex min-h-0 min-w-0 flex-col bg-chat focus:outline-none"
     :aria-label="$t('projects.panes.chat')"
+    tabindex="-1"
     data-testid="section-project-chat"
   >
     <header
@@ -78,7 +80,10 @@ const projectChats = useProjectChatsStore()
 const { goToProviderSetup } = useFirstRunSetup()
 const { error: showError } = useNotification()
 
+const pane = ref<HTMLElement | null>(null)
 const chatArea = ref<InstanceType<typeof ChatArea> | null>(null)
+/** Asked for before the chat was ready. */
+let asked: { chatId: number; messageId: number } | null = null
 const loads = createChatHistoryLoads()
 const pinned = usePinnedAssistantThread(loads.skip)
 
@@ -109,6 +114,17 @@ function open(chatId: number): void {
   nameInAddress(chatId)
 }
 
+/** One message of a chat: its older pages are read until it is there. */
+async function openMessage(chatId: number, messageId: number): Promise<void> {
+  if (!chatArea.value) {
+    asked = { chatId, messageId }
+    return
+  }
+  nameInAddress(chatId)
+  pane.value?.focus({ preventScroll: true })
+  await chatArea.value.focusMessage({ chatId, messageId })
+}
+
 async function startNew(): Promise<void> {
   try {
     open((await projectChats.create(props.projectId)).id)
@@ -134,7 +150,7 @@ watch(titlesReadAfterRun, () => {
   void projectChats.refresh(props.projectId).catch(() => undefined)
 })
 
-defineExpose({ open })
+defineExpose({ open, openMessage })
 
 onMounted(async () => {
   windowEvents.listen(true)
@@ -142,7 +158,8 @@ onMounted(async () => {
   if (unmounted || !boot.ready.value) return
   await nextTick()
   chatArea.value?.resumeRun()
-  chatArea.value?.scrollToBottom(true)
+  if (asked) void openMessage(asked.chatId, asked.messageId)
+  else chatArea.value?.scrollToBottom(true)
 })
 
 onBeforeUnmount(() => {

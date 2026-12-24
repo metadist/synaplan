@@ -119,12 +119,11 @@ page is now" in the update of 2026-12-21
 **Next, in this order** (one step, one pull request; ask the owner
 before the first one when its brief leaves a question open)
 
-1. **PJ43: "To confirm"** — built, `feat/pj43-to-confirm-card`; "Doesn't
-   work" comes with PJ38.
-2. **PJ34: search all chats of a project** (`GET
-   /projects/{uuid}/search`; a hit in a member's private chat is never
-   shown to another member).
-3. **PJ55: the board is on.** It needs the gates of the steps before
+1. **PJ34: search all chats of a project** — built,
+   `feat/pj34-project-chat-search`. `ProjectChatSearchRepository::VISIBLE`
+   is the only rule for whose messages are found. Reading a shared chat of
+   another member comes with phase E; until then no chat can be shared.
+2. **PJ55: the board is on.** It needs the gates of the steps before
    it; read the open gates below first.
 
 **Open, none of it blocks the next step** (do not ask the owner again

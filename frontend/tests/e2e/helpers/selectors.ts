@@ -607,6 +607,13 @@ export const selectors = {
   },
 
   projects: {
+    /** The search of one project: its field, the list under it, its rows by kind */
+    searchField: '[data-testid="input-project-search"]',
+    searchOpen: '[data-testid="btn-project-search"]',
+    searchPanel: '[data-testid="panel-project-search"]',
+    searchNothing: '[data-testid="text-project-search-nothing"]',
+    searchHit: (kind: 'message' | 'item' | 'file' | 'chat') =>
+      `[data-testid^="btn-project-search-${kind}-"]`,
     sidebarSection: '[data-testid="section-sidebar-projects"]',
     sidebarToggle: '[data-testid="btn-sidebar-projects-toggle"]',
     sidebarNew: '[data-testid="btn-sidebar-project-new"]',

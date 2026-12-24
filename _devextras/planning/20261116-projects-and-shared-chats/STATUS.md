@@ -5416,7 +5416,7 @@ The flag migration that turns projects and mails as files on is #3778.
     model, Chromium: a plain chat and a project chat with a card, 3 of
     3 each; a guest's chat with a card keeps "Guest Chat", 2 of 2.
 
-- **PJ43: "To confirm"** (`feat/pj43-to-confirm-card`, #4100, open). What waits
+- **PJ43: "To confirm"** (`feat/pj43-to-confirm-card`, #4100, merged 2026-12-24). What waits
   for an answer stands on top of the Overview by the file it came from,
   one group for the chats, one for a text or a file inside a chat (not the
   person's own words) and one for files that left the project
@@ -5576,3 +5576,19 @@ The flag migration that turns projects and mails as files on is #3778.
   - **Known edges.** What was said stays in the history of its own
     chat, so that chat may still name a removed fact. A note cannot be
     removed from the chat; the answer points to AI → Memory.
+- **PJ34: search a project** (`feat/pj34-project-chat-search`). One field
+  under the project's name finds messages, chats, board items and files by
+  name (owner, 2026-12-24: the whole project, not the chats alone; on for
+  everybody with projects, board items only where the board is on).
+  - **Rules.** A word few messages contain counts more; what reaches less
+    than half of the best hit is left out. No cap: messages come in pages
+    of 20. Searches share the limiter of the global search, per person.
+  - **For the AI.** In a project chat `conversation_search` looks through
+    the project's chats the person may read; a shared chat looks through
+    shared chats only.
+  - **Walked** with Claude Sonnet 5, WebKit and Firefox, two panes and
+    390 px, five languages, dark, board on and off: a fact from another
+    chat was found and named with its chat; a word that stands only in
+    another member's private chat was found neither by the field nor by
+    the AI.
+  - **Known edge.** File contents are not searched by the field.

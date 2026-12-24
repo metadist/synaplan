@@ -136,7 +136,7 @@
         "read_document": "Datei gelesen",
         "list_files": "Deine Dateien durchgesehen",
         "query_table": "Tabelle berechnet",
-        "conversation_search": "Diesen Chat durchsucht",
+        "conversation_search": "Frühere Nachrichten durchsucht",
         "project_notes": "Notizen des Projekts durchsucht",
         "tool_search": "Nach Werkzeugen gesucht",
         "search_mail": "Deine Mails durchsucht",
@@ -1849,6 +1849,34 @@
         "tooLong": "Eine Notiz hat höchstens {max} Zeichen. Kürze sie; mehr passt in die Details, wenn du sie korrigierst.",
         "projectFull": "Dieses Projekt ist voll. Entferne zuerst etwas.",
         "failed": "Das konnte nicht hinzugefügt werden. Bitte versuche es noch einmal."
+      }
+    },
+    "search": {
+      "label": "Projekt durchsuchen",
+      "loading": "Suche läuft …",
+      "nothing": "Nichts gefunden. Versuch es mit einem anderen Wort.",
+      "failed": "Die Suche hat nicht geklappt. Bitte versuch es noch einmal.",
+      "limited": "Zu viele Suchen. Versuch es in einer Minute noch einmal.",
+      "gone": "Dieser Eintrag ist nicht mehr im Projekt.",
+      "count": "Ein Treffer | {n} Treffer",
+      "more": "Weitere Nachrichten anzeigen",
+      "group": {
+        "chats": "Chats",
+        "items": "Aufgaben, Termine und Notizen",
+        "files": "Dateien",
+        "messages": "In den Chats"
+      },
+      "kind": {
+        "task": "Aufgabe",
+        "date": "Termin",
+        "decision": "Entscheidung",
+        "cost": "Kosten",
+        "note": "Notiz"
+      },
+      "from": {
+        "me": "Du",
+        "member": "Mitglied",
+        "assistant": "KI"
       }
     }
   }

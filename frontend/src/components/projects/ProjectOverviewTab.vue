@@ -127,6 +127,7 @@ import ProjectStatusLine from './ProjectStatusLine.vue'
 import ProjectToConfirm from './ProjectToConfirm.vue'
 import { readBoardNow, useBoardNow } from '@/composables/useBoardNow'
 import { useBoardRowFocus } from '@/composables/useBoardRowFocus'
+import { useBoardSpot } from '@/composables/useBoardSpot'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { ProjectStatus } from '@/composables/useProjectStatus'
 import type { BoardFiles, BoardItem } from '@/services/api/projectBoardApi'
@@ -230,6 +231,11 @@ function toggle(key: CardKey): void {
   if (!next.delete(key)) next.add(key)
   whole.value = next
 }
+
+useBoardSpot((item) => {
+  const card = cards.value.find((one) => one.items.some((other) => other.id === item.id))
+  if (card) whole.value = new Set(whole.value).add(card.key)
+})
 
 function listed(card: Card): BoardItem[] {
   return whole.value.has(card.key) ? card.items : card.items.slice(0, LIST_SHORT)

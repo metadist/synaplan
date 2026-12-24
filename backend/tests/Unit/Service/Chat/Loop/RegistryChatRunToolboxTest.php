@@ -14,6 +14,7 @@ use App\Repository\ApprovalRepository;
 use App\Repository\ChatFileRepository;
 use App\Repository\ChatMessageSearchRepository;
 use App\Repository\ConfigRepository;
+use App\Repository\ProjectChatSearchRepository;
 use App\Service\Chat\GuestSessionService;
 use App\Service\Chat\Loop\ChatRunAccount;
 use App\Service\Chat\Loop\ChatRunActions;
@@ -29,6 +30,7 @@ use App\Service\Chat\Loop\ChatRunKnowledge;
 use App\Service\Chat\Loop\ChatRunLookups;
 use App\Service\Chat\Loop\ChatRunLoopLimits;
 use App\Service\Chat\Loop\ChatRunMailSearch;
+use App\Service\Chat\Loop\ChatRunProjectChats;
 use App\Service\Chat\Loop\ChatRunProjectNotes;
 use App\Service\Chat\Loop\ChatRunRates;
 use App\Service\Chat\Loop\ChatRunScope;
@@ -42,6 +44,7 @@ use App\Service\File\ConversationFileCatalog;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Project\ProjectTurnContext;
+use App\Service\Project\Search\ProjectChatFinder;
 use App\Service\Project\Table\TableCounter;
 use App\Service\Project\Table\TableFileCounts;
 use App\Service\Project\Table\TableQuery;
@@ -462,7 +465,10 @@ final class RegistryChatRunToolboxTest extends TestCase
             new ChatRunWebPages($gateway, $budget ?? new SwitchedChatRunBudget(), new ChatRunLoopLimits()),
             new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-11-20 09:00:00')),
             new ChatRunLookups(
-                new ChatRunConversationSearch($this->createStub(ChatMessageSearchRepository::class)),
+                new ChatRunConversationSearch(
+                    $this->createStub(ChatMessageSearchRepository::class),
+                    new ChatRunProjectChats(new ProjectChatFinder($this->createStub(ProjectChatSearchRepository::class)), $this->createStub(ProjectChatSearchRepository::class), $this->createStub(ChatMessageSearchRepository::class)),
+                ),
                 new ChatRunFileTools($this->createStub(ChatFileRepository::class), $this->createStub(ConversationFileCatalog::class), $this->createStub(AnalyzeImageTool::class), null, new TableFileCounts(new TableTextReader(), new TableCounter()), new TableQuery()),
                 new ChatRunProjectNotes(),
             ),

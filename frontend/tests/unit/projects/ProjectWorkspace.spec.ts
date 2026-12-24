@@ -71,11 +71,13 @@ const loadFiles = vi.fn(async () => undefined)
 const listed = ref<{ id: number; name: string; parentId: number | null }[]>([])
 
 const openChat = vi.fn()
+const focusSearch = vi.fn()
+const openMessage = vi.fn(async () => undefined)
 
 const ChatPaneStub = defineComponent({
   props: { projectId: { type: String, default: '' } },
   emits: ['turn'],
-  setup: (_props, { expose }) => expose({ open: openChat }),
+  setup: (_props, { expose }) => expose({ open: openChat, openMessage }),
   template:
     '<section data-testid="section-project-chat" :data-project="projectId"><slot name="actions" /></section>',
 })
@@ -104,6 +106,13 @@ function mountWorkspace(options: { attachTo?: HTMLElement } = {}) {
           emits: ['open', 'open-file'],
           template:
             "<div data-testid=\"stub-overview\"><button data-testid=\"stub-overview-file\" @click=\"$emit('open-file', 7)\" /><button data-testid=\"stub-overview-add\" @click=\"$emit('open', 'tasks', 'line')\" /><button data-testid=\"stub-overview-item\" @click=\"$emit('open', 'calendar', 'item', 'i1')\" /><button data-testid=\"stub-overview-gone\" @click=\"$emit('open', 'tasks', 'item', 'i2')\" /></div>",
+        },
+        ProjectSearch: {
+          emits: ['open-chat', 'open-file'],
+          setup: (_: unknown, { expose }: { expose: (o: object) => void }) =>
+            expose({ focus: focusSearch }),
+          template:
+            '<div data-testid="stub-search"><button data-testid="stub-search-message" @click="$emit(\'open-chat\', 12, 81)" /></div>',
         },
         ProjectFilesTab: { template: '<div data-testid="stub-files" />' },
         ProjectAiTab: {
@@ -435,6 +444,34 @@ describe('ProjectWorkspace', () => {
     expect(shown(chat(narrow))).toBe(false)
     await narrow.get('[data-testid="stub-ai"]').trigger('click')
     expect(shown(chat(narrow))).toBe(true)
+  })
+
+  it('opens a message the search found, and in one column gives the room back to the chat', async () => {
+    const w = mountWorkspace()
+    await flushPromises()
+    expect(shown(w.get('[data-testid="stub-search"]'))).toBe(true)
+    expect(w.find('[data-testid="btn-project-search"]').exists()).toBe(false)
+    await w.get('[data-testid="btn-project-toggle-chat"]').trigger('click')
+    await w.get('[data-testid="stub-search-message"]').trigger('click')
+    await flushPromises()
+    expect(shown(chat(w))).toBe(true)
+    expect(openMessage).toHaveBeenLastCalledWith(12, 81)
+    w.unmount()
+
+    pageWidth(390)
+    const narrow = mountWorkspace()
+    await flushPromises()
+    const field = () => shown(narrow.get('[data-testid="stub-search"]'))
+    expect(field()).toBe(false)
+    await narrow.get('[data-testid="btn-project-search"]').trigger('click')
+    await flushPromises()
+    expect(field()).toBe(true)
+    expect(focusSearch).toHaveBeenCalledOnce()
+    await narrow.get('[data-testid="stub-search-message"]').trigger('click')
+    await flushPromises()
+    expect(field()).toBe(false)
+    expect(shown(chat(narrow))).toBe(true)
+    narrow.unmount()
   })
 
   it('reads the files again after a turn of the chat', async () => {

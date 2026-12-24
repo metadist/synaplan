@@ -37,7 +37,12 @@
         </p>
 
         <template v-else-if="project">
-          <ProjectHeader :project="project" />
+          <ProjectHeader :project="project" class="!mb-2" />
+          <ProjectSearch
+            :project-id="project.id"
+            @open-chat="openChat"
+            @open-file="sourceFile.open"
+          />
 
           <TabNav v-model="tab" :tabs="tabs" :aria-label="project.name" testid="tabs-project" />
 
@@ -54,6 +59,12 @@
 
         <p v-else class="text-sm txt-secondary" role="status">{{ $t('common.loading') }}</p>
       </div>
+      <ProjectFilePreview
+        :file="sourceFile.file.value"
+        :attachments="sourceFile.attachments.value"
+        @close="sourceFile.close"
+        @open="sourceFile.open"
+      />
     </div>
   </MainLayout>
 </template>
@@ -61,16 +72,18 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { openingProjectTab, type ProjectTabId } from '@/utils/projectLinks'
 import MainLayout from '@/components/MainLayout.vue'
 import TabNav, { type TabNavItem } from '@/components/TabNav.vue'
 import ProjectChatsTab from '@/components/projects/ProjectChatsTab.vue'
 import ProjectDropOverlay from '@/components/projects/ProjectDropOverlay.vue'
+import ProjectFilePreview from '@/components/projects/ProjectFilePreview.vue'
 import ProjectFilesTab from '@/components/projects/ProjectFilesTab.vue'
 import ProjectHeader from '@/components/projects/ProjectHeader.vue'
 import ProjectInstructionsTab from '@/components/projects/ProjectInstructionsTab.vue'
 import ProjectMemoryRule from '@/components/projects/ProjectMemoryRule.vue'
+import ProjectSearch from '@/components/projects/ProjectSearch.vue'
 import ProjectWorkspace from '@/components/projects/ProjectWorkspace.vue'
 import { useProjectsStore } from '@/stores/projects'
 import { useProjectBoardSwitch } from '@/stores/projectBoard'
@@ -81,11 +94,14 @@ import { featureNotConfigured } from '@/services/api/featureNotConfigured'
 import { useNotification } from '@/composables/useNotification'
 import { usePageDrop, type PageDrop } from '@/composables/usePageDrop'
 import { useProjectFiles } from '@/composables/useProjectFiles'
+import { useProjectSourceFile } from '@/composables/useProjectSourceFile'
+import { openMessageLocation } from '@/composables/useScrollToMessage'
 
 type TabId = ProjectTabId
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const store = useProjectsStore()
 const chats = useProjectChatsStore()
 /** With the board on, the page is the chat beside the project's tabs. */
@@ -99,6 +115,17 @@ const loadFailed = ref(false)
 const projectId = computed(() => String(route.params.id ?? ''))
 const project = computed(() => store.projectById(projectId.value))
 const files = useProjectFiles(projectId)
+/** A file the search found, shown over the tab the person is on. */
+const sourceFile = useProjectSourceFile(projectId, files, () => undefined)
+
+/** Without the board a project's chats open on the chat page. */
+function openChat(chatId: number, messageId?: number): void {
+  void router.push(
+    messageId === undefined
+      ? { path: '/', query: { chat: String(chatId) } }
+      : openMessageLocation(chatId, messageId)
+  )
+}
 
 const tabs = computed<TabNavItem[]>(() => [
   {
