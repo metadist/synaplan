@@ -125,7 +125,7 @@ final readonly class SavedTaskAgentPin
      */
     public function forContinuation(SavedTask $task, SavedTaskRun $run, Message $message): array
     {
-        $this->refuseAPausedAgent($task);
+        $owner = $this->ownerOfThePrompt($task);
 
         $snapshot = $run->getPlanSnapshot() ?? [];
         $kept = $snapshot[self::RUN_AGENT] ?? null;
@@ -133,6 +133,12 @@ final readonly class SavedTaskAgentPin
         $agentId = array_key_exists(self::RUN_AGENT, $snapshot) ? $startedWith : $this->agentOfTheTask($task);
         if ($agentId < 1) {
             return ['options' => [], 'classification' => []];
+        }
+        // A run on an agent's own Task Prompt ran that agent's instructions.
+        // The id it kept comes from the trigger, which can be edited to name
+        // another agent: the steps after the pause stay with the prompt's.
+        if (null !== $owner && null !== $owner->getId()) {
+            $agentId = $owner->getId();
         }
 
         // An archived agent may finish a chat it already answered in. A run
@@ -177,14 +183,22 @@ final readonly class SavedTaskAgentPin
     }
 
     /**
-     * A run does not start while the agent that owns the task's prompt is
-     * paused ({@see SavedTaskRunner}), whether or not the task names it.
+     * The agent that owns the task's prompt, if one does. A run does not
+     * start while that agent is paused ({@see SavedTaskRunner}), whether or
+     * not the task names it, and it does not go on either.
+     *
+     * @throws SavedTaskAgentUnavailableException
      */
-    private function refuseAPausedAgent(SavedTask $task): void
+    private function ownerOfThePrompt(SavedTask $task): ?Agent
     {
         $agent = $this->agents->findOneBy(['promptId' => $task->getPromptId(), 'ownerId' => $task->getOwnerId()]);
-        if ($agent instanceof Agent && $agent->isPaused()) {
+        if (!$agent instanceof Agent) {
+            return null;
+        }
+        if ($agent->isPaused()) {
             throw SavedTaskAgentUnavailableException::paused();
         }
+
+        return $agent;
     }
 }
