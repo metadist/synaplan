@@ -1,13 +1,10 @@
 # HANDOFF — Projects and shared chats
 
-**Last updated 2026-12-24. Section 0 is the current state and
-wins over everything below it; inside it, "Update 2026-12-23" wins, then
-"Update 2026-12-21", then "Update 2026-12-18", then the older updates in
-the order of their dates. Start with "Update 2026-12-23": it says what
-is merged, what is next and what to watch. PJ29, PJ31, PJ32 (four parts)
-and PJ33 (three parts) are merged. PJ22 (#4092) and PJ42 (#4097) are merged.
-PJ43 (#4100) and PJ34 (#4109) are merged. Next is PJ55, which turns the
-board on; its first numbers are in `STATUS.md`.**
+**Last updated 2026-12-24, after #4114. Start with "Update 2026-12-24" in
+section 0: what is done, what is next and what to watch. It wins over
+everything below it; after it the newer update wins over the older one.
+All steps before PJ55 are merged. PJ55, which turns the board on, is under
+way: the next task is to measure the item list of a large project (G37).**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -39,12 +36,135 @@ This section is newer than everything below and wins where they differ. It
 is in English because text that leaves the chat is English from now on
 (owner's rule); the older sections stay as they are.
 
-### Update 2026-12-23 — where the track stands, read this first
+### Update 2026-12-24 — where the track stands, read this first
 
 Written for an agent without the chat. It wins over everything else in
-this file where they differ. `STATUS.md` has the detail of every step;
-its last entries are PJ33 parts 1 to 3 and the fixes found while
-walking them.
+this file where they differ. `STATUS.md` has the detail of every step; its
+last entries are PJ22, PJ34, PJ42, PJ43 and PJ55.
+
+**Done and merged since the update of 2026-12-23**
+
+| What | Pull request |
+| --- | --- |
+| PJ22: the notes of a project under AI → Memory | #4092 |
+| PJ42: files of a project are read for items | #4097 |
+| PJ43: the card "To confirm" by source, "Add all" and "Reject all"; a click while the AI writes no longer loses the AI's changes | #4100 |
+| PJ34: the search field of a project, and the same search for the AI in a project chat | #4109 |
+| PJ55, first piece: the board's side calls run on the memory model | #4111 |
+| PJ55, second piece: the counter "board opened" and Admin → Usage → Project board | #4114 |
+
+No pull request of this track is open. The board is off by default
+(`PROJECTS_BOARD_ENABLED`); nothing was switched on. The project search
+does not depend on the board: whoever has projects has it
+(`PROJECTS_ENABLED`), and items appear in it only where the board is on.
+
+**What is new in a project**
+
+- **To confirm** (board on). Proposals are grouped by where they came
+  from. Notes wait there too, and under AI → Memory.
+- **Row locks.** The board writer locks the items it is about to change
+  before it writes. Keep that order in new code that writes to the board;
+  a test with two real connections covers the collisions.
+- **Search.** `ProjectChatSearchRepository::VISIBLE` is the only rule for
+  whose messages are found. Other members' private chats are never found.
+  The field does not search the text inside files; the AI does.
+- **Side calls** (extraction, files, the typed line, brief, status) run on
+  the memory model through `ProjectSideModel`, by default `gpt-oss-120b`.
+  The answer in the chat, and a plan it writes, stay on the chat model.
+- **The numbers of §0 #129.** `BPROJECTBOARDOPENS` holds project, day and
+  count, never who. `useProjectBoardOpened` counts one opening per visit
+  and day, only while a board tab is really on screen. `ProjectBoardUsage`
+  and `ProjectBoardRates` compute the panel. Below 20 cases it gives no
+  verdict.
+
+**PJ55: what is measured**
+
+| Gate | State |
+| --- | --- |
+| G14 (right items) | met on `gpt-oss-120b`: 98.0 and 98.7 %, weakest kind 91.7 %. Another memory model needs a walk of `app:eval:project-board` |
+| G20 (cost) | met: 5.7 % dearer than a turn outside a project at the same answer length, bar 15 % |
+| G37 (large project) | **open**: 1,000 items are 512 KB of JSON uncompressed, bar 150 KB |
+| G34 (snapshots) | **open**: not built |
+
+**Next, in this order** (one topic, one pull request; the owner says when
+each one starts)
+
+1. **Measure the item list of a large project (G37). This has to be done
+   now.** The 512 KB are uncompressed. Compressed it was 9 KB, but the
+   seeded titles were nearly alike, so that number says little.
+   - Seed one project with 1,000 items of every kind with realistic,
+     different titles, details and sources, and 500 files.
+   - Measure `GET /projects/{uuid}/items` and `GET /projects/{uuid}/board`:
+     size before compression, bytes really transferred, database queries
+     (bar: at most 8), server time.
+   - `_docker/backend/Caddyfile` compresses answers that are not streamed.
+     Check that this answer really arrives compressed, also behind a proxy.
+   - Open the page in a browser, on a phone width and on a slow
+     connection as well, and note when the list can be used.
+   - Write the numbers into `STATUS.md` and show them to the owner. The
+     gate does not say whether 150 KB means before or after compression:
+     that is the owner's call. If the transferred size is fine, nothing
+     has to be rebuilt.
+   - If it is not, propose a way before building it. Do not solve it with
+     a limit on how many items a project may have or show.
+   - Delete the seeded data afterwards.
+2. **Visual snapshots of the project page (G34)**: new, filled, and on the
+   phone. In the same step, fix the E2E test "a project takes a note as a
+   file, hosts a chat and can be deleted" (`projects.spec.ts`). After "New
+   chat" it does not wait for the new chat, so it can take the old one out
+   of the project and fail. Seen once locally, then green six times in a
+   row and in CI. Wait for the new chat; do not raise a timeout.
+3. **The board on for administrators** (`PROJECTS_BOARD_ENABLED=admins`),
+   only after the owner's yes. Suggested to the owner: two to four weeks
+   of real use, then paid accounts, because administrators alone are too
+   few for the comparison of §0 #129.
+4. **The board on for everyone**: a migration sets `PROJECTS.BOARD_ENABLED`
+   to 1, only after the owner has read the numbers and said so. Stop and
+   ask when undo is at 10 % or more, or accept at 60 % or less.
+5. **After PJ55:** PJ56 (calendar files), PJ37 (calendar subscription),
+   PJ57 (export as ZIP), PJ58 (turns them on), then R3 with shared
+   projects. `06` §5 has the order; their Ask rows in `00` §0 come first.
+
+**Owner decisions of 2026-12-24** (in force)
+
+- "Add all" and "Reject all" per source, both with Undo. Notes stand in
+  the card as well.
+- The search finds chats, tasks, dates, notes, decisions, costs and file
+  names, and is there for everyone who has projects.
+- Side calls run on the memory model. This replaces the earlier decision
+  for the person's chat model.
+- A table of its own for "board opened", and the numbers in the admin
+  area.
+
+**What to watch** (new; the lists in the updates below still hold)
+
+- **No limits for the person.** The owner does not want fixed caps, on
+  notes, items, files or calls. Only the quota limits hold. If something
+  does not fit, split it, continue it later, or let the AI look it up.
+- **Test before the pull request, by hand and completely**: every change
+  in the browser, failure cases, five languages, light and dark, phone
+  width. Then say plainly what was not tested. On this stretch neither a
+  real phone nor Safari on macOS was tested, only WebKit, Firefox and the
+  iPhone simulator.
+- **The third-week comparison shows a link, not a cause.** Whoever opens
+  the board is more active anyway. Deleted projects are in none of the
+  numbers.
+- **The smaller memory model needs exact instructions.** An example in the
+  language asked for helps; weekdays and repeats are given or checked in
+  code. The status reads plainer than on Claude Sonnet 5, and a title now
+  and then stays in its own language. Walk a changed prompt several times.
+- **`ProjectWorkspace.vue` has 296 lines, the limit is 300.** New code for
+  the project page goes into a file of its own.
+- **Merging needs the owner's word for each pull request**, also when CI
+  is green. A "merge without review" covered only the one it was said for.
+- **Ask first, short and simple**, when the plan leaves something open or
+  makes no sense. Reply to the owner in German; everything else is
+  English.
+
+### Update 2026-12-23 — where the track stood
+
+Older than the update above, which has what is next. The rest still
+holds.
 
 **Done and merged since the update of 2026-12-21**
 
@@ -64,11 +184,6 @@ walking them.
 | A weekday written next to a date comes from the list of coming days | #4083 |
 | A chat title stays in the language the person writes in | #4084 |
 | A chat whose first answer starts with a question card gets its title | #4085 |
-
-PJ22 (#4092, 2026-12-23) and PJ42 (#4097, 2026-12-24) are merged. PJ43
-(`feat/pj43-to-confirm-card`) is the only open pull request of this track.
-Everything is still behind `PROJECTS_BOARD_ENABLED`; in production the
-board is off.
 
 **What a project does now** (board on), on top of "What the project
 page is now" in the update of 2026-12-21
@@ -116,28 +231,9 @@ page is now" in the update of 2026-12-21
   (`services/chat/titleAfterRun.ts`). A guest's chat keeps "Guest
   Chat".
 
-**Next, in this order** (one step, one pull request; ask the owner
-before the first one when its brief leaves a question open)
-
-1. **PJ55: the board is on.** Measured on 2026-12-24 (`STATUS.md`),
-   nothing is switched on. The side calls run on the memory model since
-   then. The counter "board opened" and the numbers of §0 #129 are built
-   (Admin → Usage). Still open: the size of the item list
-   (G37) and the snapshots (G34).
-
-`ProjectChatSearchRepository::VISIBLE` (PJ34) is the only rule for whose
-messages are found. Reading a shared chat of another member comes with
-phase E; until then no chat can be shared.
-
 **Open, none of it blocks the next step** (do not ask the owner again
 unless it comes up)
 
-- **G20 (cost) is met** on the memory model: 5.7 % dearer than a turn
-  outside a project at the same answer length. On a chat model as the
-  memory model it is not.
-- **G14** holds for `openai/gpt-oss-120b` on Groq (98 to 99 %). An
-  operator with another memory model walks `app:eval:project-board` once.
-- **G34 (visual snapshots) is not built.**
 - **`ProjectItemChanger` reads the real clock** for "waiting since",
   not the injected one. A test that compares it must set its day
   (#4070).
