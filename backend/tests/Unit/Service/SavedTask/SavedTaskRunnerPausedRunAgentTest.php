@@ -18,6 +18,7 @@ use App\Repository\UserRepository;
 use App\Service\Email\InternalEmailService;
 use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Message\MessageProcessor;
+use App\Service\Message\Processing\TurnDispatcher;
 use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
 use App\Service\SavedTask\SavedTaskAgentPin;
@@ -49,6 +50,16 @@ final class SavedTaskRunnerPausedRunAgentTest extends TestCase
         self::assertSame(self::AGENT_ID, $result['run']->getPlanSnapshot()[SavedTaskAgentPin::RUN_AGENT] ?? null);
     }
 
+    /** A schedule an agent made runs on the agent's own Task Prompt, past the classifier. */
+    public function testAPausedRunOnTheAgentsOwnPromptKeepsTheAgentItRanFor(): void
+    {
+        $runner = $this->runner(['language' => 'en', 'topic' => 'agent:reporter', 'source' => 'saved_task', TurnDispatcher::SAVED_TASK_AGENT => self::AGENT_ID]);
+
+        $result = $runner->run(self::OWNER_ID, self::TASK_ID, '', 'manual');
+
+        self::assertSame(self::AGENT_ID, $result['run']->getPlanSnapshot()[SavedTaskAgentPin::RUN_AGENT] ?? null);
+    }
+
     public function testAPausedRunWithoutAnAgentKeepsNone(): void
     {
         $runner = $this->runner(['language' => 'en', 'topic' => 'general']);
@@ -56,7 +67,10 @@ final class SavedTaskRunnerPausedRunAgentTest extends TestCase
         $result = $runner->run(self::OWNER_ID, self::TASK_ID, '', 'manual');
 
         self::assertSame('waiting_approval', $result['run']->getStatus());
-        self::assertArrayNotHasKey(SavedTaskAgentPin::RUN_AGENT, $result['run']->getPlanSnapshot() ?? []);
+        // The run keeps that it had none: a snapshot without the key is one from before the agent was kept.
+        $snapshot = $result['run']->getPlanSnapshot() ?? [];
+        self::assertArrayHasKey(SavedTaskAgentPin::RUN_AGENT, $snapshot);
+        self::assertNull($snapshot[SavedTaskAgentPin::RUN_AGENT]);
     }
 
     /**
