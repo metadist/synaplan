@@ -24,6 +24,9 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class TurnDispatcher
 {
+    /** Classification key of a Saved Task run: the id of the agent its turn ran for. */
+    public const SAVED_TASK_AGENT = 'saved_task_agent_id';
+
     public function __construct(
         private InferenceRouter $router,
         private TaskPlanExecutor $taskPlanExecutor,
@@ -156,6 +159,11 @@ final readonly class TurnDispatcher
      * Mark a Saved Task run whichever branch classified it: the task id lets
      * the executor replay the task's pinned steps instead of re-planning.
      *
+     * The agent of the run rides along ({@see SAVED_TASK_AGENT}). The options
+     * name it only while it applies ({@see TurnClassificationResolver::pinAgent()}),
+     * and a turn on the agent's own Task Prompt skips the classifier, so its
+     * classification names no agent anywhere else.
+     *
      * @param array<string, mixed> $classification
      * @param array<string, mixed> $options
      *
@@ -166,6 +174,10 @@ final readonly class TurnDispatcher
         $taskId = $options['saved_task_id'] ?? null;
         if (is_int($taskId) && $taskId > 0) {
             $classification['saved_task_id'] = $taskId;
+            $agentId = $options['agentId'] ?? null;
+            if (is_numeric($agentId) && (int) $agentId > 0) {
+                $classification[self::SAVED_TASK_AGENT] = (int) $agentId;
+            }
         }
 
         return $classification;

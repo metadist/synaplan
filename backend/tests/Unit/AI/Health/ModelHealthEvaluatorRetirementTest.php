@@ -265,6 +265,74 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
     }
 
     /**
+     * The provider confirmed on an earlier run that the model is gone. Now the
+     * remembered answer has run out and the confirmation is rate limited. That
+     * is no recovery: Unknown would send traffic to a dead model until the
+     * provider answers again.
+     */
+    public function testAnInconclusiveConfirmationKeepsARetirementTheProviderConfirmedBefore(): void
+    {
+        $model = self::model(320, 'xAI', 'grok-tts', 'text2sound');
+        $confirmedGone = (new ModelHealth())->setModelId(320)
+            ->setState(ModelHealthState::Offline)
+            ->setKind(FailureKind::Permanent->value)
+            ->setSource(ModelHealth::SOURCE_PROBE)
+            ->setMessage('xAI no longer serves this model.');
+
+        $run = $this->evaluatorFor(
+            $model,
+            ['grok-4.5'],
+            ['grok-tts' => ModelProbeResult::Inconclusive],
+            healthByModel: [320 => $confirmedGone],
+        )->run(dryRun: true);
+
+        $verdict = $run->verdicts[0];
+        self::assertSame(ModelHealthState::Offline, $verdict->state);
+        self::assertSame(FailureKind::Permanent, $verdict->kind);
+        self::assertSame('xAI no longer serves this model.', $verdict->message);
+        // Not confirmed on this run: nothing new to switch off.
+        self::assertFalse($verdict->safeToDisable);
+    }
+
+    /** What the provider says counts again as soon as it says something. */
+    public function testAConfirmationThatAnswersAgainEndsAKeptRetirement(): void
+    {
+        $model = self::model(320, 'xAI', 'grok-tts', 'text2sound');
+        $confirmedGone = (new ModelHealth())->setModelId(320)
+            ->setState(ModelHealthState::Offline)
+            ->setKind(FailureKind::Permanent->value)
+            ->setSource(ModelHealth::SOURCE_PROBE);
+
+        $run = $this->evaluatorFor(
+            $model,
+            ['grok-4.5'],
+            ['grok-tts' => ModelProbeResult::Alive],
+            healthByModel: [320 => $confirmedGone],
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Online, $run->verdicts[0]->state);
+    }
+
+    /** An Offline verdict that came from failing calls is no confirmed retirement: it is not kept this way. */
+    public function testAnInconclusiveConfirmationKeepsNoVerdictThatCameFromTraffic(): void
+    {
+        $model = self::model(320, 'xAI', 'grok-tts', 'text2sound');
+        $fromTraffic = (new ModelHealth())->setModelId(320)
+            ->setState(ModelHealthState::Offline)
+            ->setKind(FailureKind::Permanent->value)
+            ->setSource(ModelHealth::SOURCE_TRAFFIC);
+
+        $run = $this->evaluatorFor(
+            $model,
+            ['grok-4.5'],
+            ['grok-tts' => ModelProbeResult::Inconclusive],
+            healthByModel: [320 => $fromTraffic],
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Unknown, $run->verdicts[0]->state);
+    }
+
+    /**
      * The check runs every few minutes; a model that the provider already
      * rejected must not be re-asked on every single run. Without this, six
      * retired models cost several hundred pointless requests a day.
