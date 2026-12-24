@@ -1,7 +1,12 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNotification } from '@/composables/useNotification'
-import { projectBoardApi, type BoardItem, type NoteFields } from '@/services/api/projectBoardApi'
+import {
+  projectBoardApi,
+  type BoardAnswer,
+  type BoardItem,
+  type NoteFields,
+} from '@/services/api/projectBoardApi'
 import { useProjectBoardStore } from '@/stores/projectBoard'
 
 /** How long "Removed · Undo" stays: long enough to reach it with the keyboard. */
@@ -19,6 +24,8 @@ export interface ProjectItems {
   add: (created: BoardItem[]) => void
   setDone: (item: BoardItem, done: boolean) => Promise<void>
   answer: (item: BoardItem, yes: boolean) => Promise<void>
+  /** One yes or no to several proposals, with one Undo for all of them. */
+  answerAll: (items: BoardItem[], yes: boolean) => Promise<void>
   remove: (item: BoardItem) => Promise<void>
   /** Correct what a note says; false when it was not stored. */
   edit: (item: BoardItem, fields: NoteFields) => Promise<boolean>
@@ -69,6 +76,64 @@ function useItemList(projectId: Ref<string>) {
   return { items, loading, failed, load, put, add }
 }
 
+type ItemList = ReturnType<typeof useItemList>
+
+/** One answer to several proposals of a project, and the Undo of a yes or no. */
+function useProposalAnswers(projectId: Ref<string>, busy: Ref<Set<string>>, list: ItemList) {
+  const { t } = useI18n()
+  const notify = useNotification()
+  const board = useProjectBoardStore()
+
+  /** The items the server changed; null when the call failed. */
+  async function send(
+    project: string,
+    ids: string[],
+    answer: BoardAnswer
+  ): Promise<BoardItem[] | null> {
+    busy.value = new Set([...busy.value, ...ids])
+    try {
+      const { items, kept } = await board.answerAll(project, ids, answer)
+      if (project === projectId.value) {
+        for (const item of items) list.put(item)
+        // The list is behind the board where something was left alone, and
+        // what an undo brings back belongs where it stood.
+        if (kept > 0 || answer === 'undo') await list.load()
+      }
+      if (kept > 0) notify.warning(t('projects.items.answerKept', { count: kept }, kept))
+      return items
+    } catch {
+      notify.error(t('projects.board.failed'))
+      if (project === projectId.value) await list.load()
+      return null
+    } finally {
+      busy.value = new Set([...busy.value].filter((id) => !ids.includes(id)))
+    }
+  }
+
+  function offerUndo(project: string, items: BoardItem[], message: string): void {
+    const ids = items.map((item) => item.id)
+    notify.push({
+      type: 'success',
+      message,
+      duration: UNDO_TOAST_MS,
+      action: { label: t('projects.board.undo'), onClick: () => void send(project, ids, 'undo') },
+    })
+  }
+
+  async function answerAll(items: BoardItem[], yes: boolean): Promise<void> {
+    const ids = items.map((item) => item.id).filter((id) => !busy.value.has(id))
+    if (ids.length === 0) return
+    const project = projectId.value
+    const answered = await send(project, ids, yes ? 'accept' : 'reject')
+    if (!answered || answered.length === 0) return
+    const count = answered.length
+    const key = yes ? 'projects.items.addedAll' : 'projects.items.rejectedAll'
+    offerUndo(project, answered, t(key, { count }, count))
+  }
+
+  return { answerAll, offerUndo }
+}
+
 /**
  * The items of one project's board for its Tasks and Calendar tabs: read
  * once, read again when an answer in the chat changed the board, and
@@ -79,8 +144,10 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
   const notify = useNotification()
   const board = useProjectBoardStore()
 
-  const { items, loading, failed, load, put, add } = useItemList(projectId)
+  const list = useItemList(projectId)
+  const { items, loading, failed, load, put, add } = list
   const busy = ref(new Set<string>())
+  const { answerAll, offerUndo } = useProposalAnswers(projectId, busy, list)
 
   const openTasks = computed(
     () => items.value.filter((item) => item.kind === 'task' && item.state === 'open').length
@@ -116,8 +183,15 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
 
   /** Yes or no to an item the AI proposed, or to a change it proposed to one. */
   async function answer(item: BoardItem, yes: boolean): Promise<void> {
-    if (item.state === 'proposed') await change(item, { state: yes ? 'open' : 'dropped' })
-    else await change(item, { proposedChange: yes ? 'accept' : 'reject' })
+    const project = projectId.value
+    const answered =
+      item.state === 'proposed'
+        ? await change(item, { state: yes ? 'open' : 'dropped' })
+        : await change(item, { proposedChange: yes ? 'accept' : 'reject' })
+    // A no leaves nothing on the page to correct it with.
+    if (answered && !yes) {
+      offerUndo(project, [answered], t('projects.items.rejected', { title: item.title }))
+    }
   }
 
   /** Back on the board as it was: open, and done again when it was done. */
@@ -146,5 +220,18 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
   })
   void load()
 
-  return { items, loading, failed, busy, openTasks, load, add, setDone, answer, remove, edit }
+  return {
+    items,
+    loading,
+    failed,
+    busy,
+    openTasks,
+    load,
+    add,
+    setDone,
+    answer,
+    answerAll,
+    remove,
+    edit,
+  }
 }

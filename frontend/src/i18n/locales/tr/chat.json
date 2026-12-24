@@ -1683,6 +1683,15 @@
       "proposedPlain": "Bir değişiklik önerildi.",
       "fromFile": "Kaynak: “{name}”",
       "fileGone": "Bu dosya artık projede değil.",
+      "note": "Yapay zekâ için not",
+      "fromChat": "Sohbetten",
+      "fromGoneFile": "Artık projede olmayan bir dosyadan",
+      "addAll": "Tümünü ekle ({count})",
+      "rejectAll": "Tümünü reddet ({count})",
+      "addedAll": "{count} öneri eklendi. | {count} öneri eklendi.",
+      "rejectedAll": "{count} öneri reddedildi. | {count} öneri reddedildi.",
+      "rejected": "“{title}” reddedildi.",
+      "answerKept": "{count} kayıt bu arada değişti ve olduğu gibi kalıyor. | {count} kayıt bu arada değişti ve olduğu gibi kalıyor.",
       "quick": {
         "placeholder": {
           "task": "Görev ekle …",

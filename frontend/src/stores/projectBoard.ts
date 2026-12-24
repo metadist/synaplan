@@ -3,6 +3,8 @@ import { ref } from 'vue'
 import { ApiError } from '@/services/api/httpClient'
 import {
   projectBoardApi,
+  type BoardAnswer,
+  type BoardAnswerResult,
   type BoardChange,
   type BoardItem,
   type BoardItemChange,
@@ -186,11 +188,22 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
     return item
   }
 
+  /** The board's own page answered several proposals at once, or took that back. */
+  async function answerAll(
+    projectId: string,
+    itemIds: string[],
+    answer: BoardAnswer
+  ): Promise<BoardAnswerResult> {
+    const result = await projectBoardApi.answer(projectId, itemIds, answer)
+    byAnswer.value = result.items.reduce(shownAsNow, byAnswer.value)
+    return result
+  }
+
   /** The person answered a proposal under an answer: the item is theirs now. */
   async function decide(projectId: string, itemId: string, to: BoardItemChange): Promise<void> {
     await change(projectId, itemId, to)
     revision.value++
   }
 
-  return { byAnswer, off, revision, changesOf, load, changed, undo, decide, change }
+  return { byAnswer, off, revision, changesOf, load, changed, undo, decide, change, answerAll }
 })

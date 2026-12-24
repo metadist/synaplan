@@ -1683,6 +1683,15 @@
       "proposedPlain": "Hay un cambio propuesto.",
       "fromFile": "De «{name}»",
       "fileGone": "Este archivo ya no está en el proyecto.",
+      "note": "Nota para la IA",
+      "fromChat": "Del chat",
+      "fromGoneFile": "De un archivo que ya no está en el proyecto",
+      "addAll": "Añadir los {count}",
+      "rejectAll": "Rechazar los {count}",
+      "addedAll": "{count} sugerencia añadida. | {count} sugerencias añadidas.",
+      "rejectedAll": "{count} sugerencia rechazada. | {count} sugerencias rechazadas.",
+      "rejected": "«{title}» rechazado.",
+      "answerKept": "{count} entrada ha cambiado entretanto y se queda como está. | {count} entradas han cambiado entretanto y se quedan como están.",
       "quick": {
         "placeholder": {
           "task": "Añadir una tarea …",

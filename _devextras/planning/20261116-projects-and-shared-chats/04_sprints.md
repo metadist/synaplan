@@ -785,6 +785,9 @@ release, and nothing before it does.
 - **2026-11-29:** release 2, reduced: "Add", ✕ and "Reject all" per
   source. "Doesn't work" with its mail comes with PJ38. The journey is
   J-PJ-25, with files and a dropped mail instead of a forwarded one.
+- **2026-12-24** (owner): each source has "Add all" next to "Reject all",
+  both with Undo, and proposed notes stand in the card too, not only
+  under AI → Memory.
 
 ---
 

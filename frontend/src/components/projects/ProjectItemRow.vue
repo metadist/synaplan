@@ -19,7 +19,7 @@
         aria-hidden="true"
       />
       <component
-        :is="isCost ? BanknotesIcon : CheckBadgeIcon"
+        :is="isCost ? BanknotesIcon : isNote ? DocumentTextIcon : CheckBadgeIcon"
         v-else-if="!isTask"
         class="mt-0.5 h-5 w-5 flex-shrink-0 txt-secondary"
         aria-hidden="true"
@@ -59,7 +59,7 @@
             <span v-if="index > 0 || dueText" aria-hidden="true"> · </span>{{ fact }}
           </template>
         </p>
-        <p v-if="item.sourceFile" class="text-xs txt-secondary">
+        <p v-if="item.sourceFile && !underSource" class="text-xs txt-secondary">
           <button
             type="button"
             class="max-w-full rounded text-left [overflow-wrap:anywhere] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
@@ -138,6 +138,7 @@ import { useI18n } from 'vue-i18n'
 import {
   BanknotesIcon,
   CheckBadgeIcon,
+  DocumentTextIcon,
   QuestionMarkCircleIcon,
   XMarkIcon,
 } from '@heroicons/vue/24/outline'
@@ -149,7 +150,8 @@ import { boardAmountText, proposedChangeText } from '@/utils/projectBoardText'
 
 /**
  * One item of a project's board. A task is ticked; a date shows its day; a
- * cost shows its amount; a decision the day it was made. An item the AI
+ * cost shows its amount; a decision the day it was made; a note
+ * says that it is one. An item the AI
  * proposed waits here for "Add", and a change it proposed to an item for a
  * yes or no.
  */
@@ -161,6 +163,10 @@ const props = defineProps<{
   late?: boolean
   /** The ISO 4217 code of the project's costs. */
   currency?: string | null
+  /** The heading above the row already names the file it came from. */
+  underSource?: boolean
+  /** The heading above the row already says that it waits for an answer. */
+  toConfirm?: boolean
 }>()
 const emit = defineEmits<{
   done: [done: boolean]
@@ -178,6 +184,7 @@ const { t, locale } = useI18n()
 const isDate = computed(() => props.item.kind === 'date')
 const isTask = computed(() => props.item.kind === 'task')
 const isCost = computed(() => props.item.kind === 'cost')
+const isNote = computed(() => props.item.kind === 'note')
 const proposed = computed(() => props.item.state === 'proposed')
 const done = computed(() => props.item.state === 'done')
 
@@ -230,7 +237,8 @@ const facts = computed(() => {
     rhythm ? t(`projects.items.rhythm.${rhythm}`) : '',
     item.waitingSince ? t('projects.items.waiting') : '',
     item.contact ?? '',
-    isDate.value && proposed.value ? t('projects.items.toConfirm') : '',
+    isDate.value && proposed.value && !props.toConfirm ? t('projects.items.toConfirm') : '',
+    isNote.value ? t('projects.items.note') : '',
     isCost.value && done.value ? t('projects.items.paid') : '',
     props.item.kind === 'decision' ? day(new Date(props.item.createdAt)) : '',
   ].filter((fact) => fact !== '')

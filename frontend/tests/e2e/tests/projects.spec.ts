@@ -396,6 +396,80 @@ test.describe('@ci Projects', () => {
     })
   })
 
+  test('J-PJ-25: what a file proposed is added or rejected in one go, and waits again after Undo', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    await withProject(page, request, credentials, async (projectId) => {
+      const headers = await getAuthHeaders(request, credentials)
+      const items = `${getApiUrl()}/api/v1/projects/${projectId}/items`
+      test.skip(!(await request.get(items, { headers })).ok(), 'the board is off on this stack')
+      for (const title of ['Pay the deposit', 'Send the offer back']) {
+        const data = { kind: 'task', title }
+        expect((await request.post(items, { headers, data })).ok()).toBeTruthy()
+      }
+      // Only a model proposes, and this stack has none: the page gets the two
+      // tasks as proposals of a file, and the answers are kept here.
+      type Item = { id: string; state: string }
+      const answered = new Map<string, string>()
+      const asProposals = (list: Item[]) =>
+        list.map((item) => ({
+          ...item,
+          state: answered.get(item.id) ?? 'proposed',
+          sourceKind: 'file',
+          sourceFile: { id: 1, name: 'Offer.pdf' },
+        }))
+      const stored = async () =>
+        ((await (await request.get(items, { headers })).json()) as { items: Item[] }).items
+      await page.route(/\/projects\/[^/]+\/items(\?.*)?$/, async (route) => {
+        const shown = asProposals(await stored()).filter((item) => item.state !== 'dropped')
+        await route.fulfill({ json: { success: true, items: shown } })
+      })
+      await page.route(/\/projects\/[^/]+\/items\/answer$/, async (route) => {
+        const sent = route.request().postDataJSON() as { items: string[]; answer: string }
+        const state = { accept: 'open', reject: 'dropped', undo: 'proposed' }[sent.answer]
+        for (const id of sent.items) answered.set(id, state ?? 'proposed')
+        const changed = asProposals(await stored()).filter((item) => sent.items.includes(item.id))
+        await route.fulfill({ json: { success: true, items: changed, kept: 0 } })
+      })
+
+      const source = page.locator(PROJECTS.confirmSource).filter({ hasText: 'Offer.pdf' })
+      const undo = () => page.locator(selectors.notification.action).click()
+
+      await test.step('Assert: the Overview opens on what the file proposed', async () => {
+        await page.reload()
+        await expect(source.locator(PROJECTS.boardItem)).toHaveCount(2, {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await axeIn(page, PROJECTS.page, 'project-to-confirm')
+        await expectNoHorizontalOverflow(page, 'project-to-confirm')
+      })
+
+      await test.step('Act: reject all with the keyboard, then undo', async () => {
+        await source.locator(PROJECTS.confirmRejectAll).focus()
+        await page.keyboard.press('Enter')
+        await expect(source).toHaveCount(0)
+        await undo()
+      })
+
+      await test.step('Assert: both wait again', async () => {
+        await expect(source.locator(PROJECTS.boardItem)).toHaveCount(2)
+      })
+
+      await test.step('Act: add all', async () => {
+        await source.locator(PROJECTS.confirmAddAll).click()
+      })
+
+      await test.step('Assert: both are tasks of the project', async () => {
+        await expect(source).toHaveCount(0)
+        const tasks = page.locator(PROJECTS.overviewCard('tasks'))
+        await expect(tasks).toContainText('Pay the deposit')
+        await expect(tasks).toContainText('Send the offer back')
+      })
+    })
+  })
+
   const textFile = (name: string, text: string) => ({
     name,
     mimeType: 'text/plain',

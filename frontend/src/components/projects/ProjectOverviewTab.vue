@@ -51,6 +51,18 @@
         {{ progress }}
       </p>
 
+      <ProjectToConfirm
+        v-if="view.toConfirm.length > 0"
+        :items="view.toConfirm"
+        :busy="board.busy.value"
+        :currency="currency"
+        @done="(item, done) => keepingFocus(item, () => board.setDone(item, done))"
+        @answer="(item, yes) => keepingFocus(item, () => board.answer(item, yes))"
+        @answer-all="answerAll"
+        @remove="(item) => keepingFocus(item, () => board.remove(item))"
+        @open-file="(fileId) => emit('openFile', fileId)"
+      />
+
       <div
         v-for="card in cards"
         :key="card.key"
@@ -105,13 +117,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PlusIcon, Squares2X2Icon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ProjectBoardFilesLine from './ProjectBoardFilesLine.vue'
 import ProjectItemRow from './ProjectItemRow.vue'
 import ProjectStatusLine from './ProjectStatusLine.vue'
+import ProjectToConfirm from './ProjectToConfirm.vue'
 import { readBoardNow, useBoardNow } from '@/composables/useBoardNow'
 import { useBoardRowFocus } from '@/composables/useBoardRowFocus'
 import type { ProjectItems } from '@/composables/useProjectItems'
@@ -141,7 +154,7 @@ const emit = defineEmits<{
   openFile: [fileId: number]
 }>()
 
-type CardKey = 'confirm' | 'tasks' | 'dates' | 'costs' | 'decisions'
+type CardKey = 'tasks' | 'dates' | 'costs' | 'decisions'
 
 interface Card {
   key: CardKey
@@ -181,12 +194,6 @@ const progress = computed(() => {
 
 const cards = computed<Card[]>(() => {
   const all: Card[] = [
-    {
-      key: 'confirm',
-      title: t('projects.items.toConfirm'),
-      items: view.value.toConfirm,
-      counted: true,
-    },
     {
       key: 'tasks',
       title: t('projects.overview.nextTasks'),
@@ -230,13 +237,24 @@ function listed(card: Card): BoardItem[] {
 
 const section = ref<HTMLElement | null>(null)
 /**
- * An item that left hands the keyboard to its neighbour in the same card.
+ * An item that left hands the keyboard to its neighbour in the same card, or
+ * of the same source.
  * The last one of a card hands it to the tab itself, where no key acts on
  * another item.
  */
 const keepingFocus = useBoardRowFocus(
   section,
   (root) => root,
-  (row) => row.closest<HTMLElement>('[data-testid^="card-project-overview-"]')
+  (row) =>
+    row.closest<HTMLElement>(
+      '[data-testid^="group-project-confirm-"], [data-testid^="card-project-overview-"]'
+    )
 )
+
+/** The button leaves with its group, or was disabled meanwhile: the keyboard stays on the tab. */
+async function answerAll(items: BoardItem[], yes: boolean): Promise<void> {
+  await props.board.answerAll(items, yes)
+  await nextTick()
+  if (!document.activeElement || document.activeElement === document.body) section.value?.focus()
+}
 </script>

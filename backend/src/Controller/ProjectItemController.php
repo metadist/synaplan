@@ -8,6 +8,7 @@ use App\Entity\Project;
 use App\Entity\User;
 use App\Module\Chat\ProjectsModule;
 use App\Service\Project\Board\ProjectQuickAdd;
+use App\Service\Project\Item\ProjectItemAnswers;
 use App\Service\Project\Item\ProjectItemPresenter;
 use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\ProjectException;
@@ -37,6 +38,7 @@ final class ProjectItemController extends AbstractController
         private readonly ProjectService $projects,
         private readonly ProjectItemService $items,
         private readonly ProjectQuickAdd $quickAdd,
+        private readonly ProjectItemAnswers $answers,
         private readonly ProjectItemPresenter $presenter,
         private readonly ProjectsAccess $access,
     ) {
@@ -173,6 +175,54 @@ final class ProjectItemController extends AbstractController
                 'items' => $this->presenter->items((int) $project->getId(), $added->items, (int) $user->getId()),
                 'asTyped' => $added->asTyped,
             ], Response::HTTP_CREATED);
+        });
+    }
+
+    #[Route('/answer', name: 'answer', methods: ['POST'])]
+    #[OA\Post(
+        path: '/api/v1/projects/{uuid}/items/answer',
+        summary: 'Answer several proposals of a project\'s board at once, or take such an answer back',
+        description: 'A proposal is an item in state proposed, or a change that waits on an item. `accept` adds the item or applies the change, `reject` drops the item or takes the change away, `undo` makes both wait again as before. An item that does not wait any more, changed since the answer, or is not in this project is left as it is and counted in `kept`.',
+        tags: ['Projects'],
+        parameters: [new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(
+            required: ['items', 'answer'],
+            properties: [
+                new OA\Property(property: 'items', type: 'array', minItems: 1, items: new OA\Items(type: 'string', format: 'uuid')),
+                new OA\Property(property: 'answer', type: 'string', enum: ['accept', 'reject', 'undo'], example: 'reject'),
+            ]
+        )),
+        responses: [
+            new OA\Response(response: 200, description: 'The items as they are now', content: new OA\JsonContent(
+                required: ['success', 'items', 'kept'],
+                properties: [
+                    new OA\Property(property: 'success', type: 'boolean', example: true),
+                    new OA\Property(property: 'items', type: 'array', description: 'The items the answer changed', items: new OA\Items(ref: '#/components/schemas/ProjectBoardItem')),
+                    new OA\Property(property: 'kept', type: 'integer', example: 0, description: 'How many of the items sent were left as they are'),
+                ]
+            )),
+            new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 404, description: 'No such project, or the board is off (feature_not_configured)'),
+            new OA\Response(response: 422, description: 'No items, or an unknown answer'),
+        ]
+    )]
+    public function answer(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (null !== $denied = $this->deny($user)) {
+            return $denied;
+        }
+        \assert($user instanceof User);
+        $body = $this->body($request);
+
+        return $this->respond(function () use ($uuid, $user, $body): JsonResponse {
+            $project = $this->owned($uuid, $user);
+            $answered = $this->answers->answer($project, (int) $user->getId(), $body);
+
+            return $this->json([
+                'success' => true,
+                'items' => $this->presenter->items((int) $project->getId(), $answered['items'], (int) $user->getId()),
+                'kept' => $answered['kept'],
+            ]);
         });
     }
 

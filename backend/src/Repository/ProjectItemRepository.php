@@ -246,6 +246,27 @@ final class ProjectItemRepository extends ServiceEntityRepository
     }
 
     /**
+     * @param list<string> $uuids
+     *
+     * @return list<ProjectItem> those of the items the viewer may see, the oldest first
+     */
+    public function visibleByUuids(int $projectId, int $viewerId, array $uuids): array
+    {
+        if ([] === $uuids) {
+            return [];
+        }
+        /** @var list<ProjectItem> $rows */
+        $rows = $this->visible($projectId, $viewerId)
+            ->andWhere('i.uuid IN (:uuids)')
+            ->setParameter('uuids', $uuids)
+            ->orderBy('i.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
+    }
+
+    /**
      * What the written status is about: the open tasks and dates everyone
      * in the project sees, in board order, cut in the database. An item
      * only its author sees is never part of a text all members read.

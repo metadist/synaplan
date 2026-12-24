@@ -1742,6 +1742,15 @@
       "proposedPlain": "A change is proposed.",
       "fromFile": "From “{name}”",
       "fileGone": "This file is no longer in the project.",
+      "note": "Note for the AI",
+      "fromChat": "From the chat",
+      "fromGoneFile": "From a file that is no longer in the project",
+      "addAll": "Add all {count}",
+      "rejectAll": "Reject all {count}",
+      "addedAll": "{count} suggestion added. | {count} suggestions added.",
+      "rejectedAll": "{count} suggestion rejected. | {count} suggestions rejected.",
+      "rejected": "“{title}” rejected.",
+      "answerKept": "{count} entry had changed meanwhile and stays as it is. | {count} entries had changed meanwhile and stay as they are.",
       "quick": {
         "placeholder": {
           "task": "Add a task …",

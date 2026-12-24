@@ -874,7 +874,7 @@ regenerated in the same PR.
 | `POST /projects/{uuid}/board/refresh` | PJ33 | `{queued}`: asks for the status to be written anew when the page finds it of an earlier day; queues nothing while the status is younger than five minutes, a change of the last minute waits for its own status, nothing is open, or it was asked for in the last five minutes. Built in PJ33 part 2 |
 | `GET` · `POST /projects/{uuid}/items` | PJ30 | filter `kind`, `state`, `from`, `to` · `{kind, title, …}` |
 | `PATCH` · `DELETE /projects/{uuid}/items/{itemUuid}` | PJ30 | |
-| `POST /projects/{uuid}/items/{itemUuid}/accept` · `…/ignore` | PJ43 | a proposal becomes `open` · `dropped` |
+| `POST /projects/{uuid}/items/answer` | PJ43 | `{items: [uuid, …], answer: "accept" \| "reject" \| "undo"}` → `{items[], kept}`: one answer to several proposals (new items and changes that wait on an item), in one transaction; `kept` counts what no longer waits, changed since or is not in the project. One proposal alone goes through `PATCH …/items/{itemUuid}` (`state`, `proposedChange`), so there is no `accept` or `ignore` route |
 | `POST /projects/{uuid}/undo` | PJ31 | `{messageId}`, `{runId}` or `{itemUuid}`; restores from `BPROJECTITEMLOG` |
 | `POST /projects/{uuid}/items/quick` | PJ32 | `{kind: "task" \| "date", text, timezone?}` → `{items[], asTyped}`; the person's model reads the line (day, time, repetition, person), several things become several items, all `open`, source `manual`, or none. 422 with `code` `day_missing`, `not_read` or `project_full` |
 | `POST /projects/{uuid}/items/{itemUuid}/share` | PJ20 | a private item becomes `project` (§0 #99) |
