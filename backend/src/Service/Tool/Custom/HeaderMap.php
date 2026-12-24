@@ -14,9 +14,14 @@ namespace App\Service\Tool\Custom;
  * "Try" result and on an approval names the header that is sent, its value is
  * masked by its real name, and the JSON is an object and never a list.
  *
- * Two lines may name the same header. The HTTP client sent both, and a map
- * has one entry per name, so their values are joined with a comma: one such
- * field line means the same as the two (RFC 9110, section 5.3).
+ * The map holds what the HTTP client sent for the same entries, one entry
+ * per header, whatever the case of its name. The client's rule
+ * (`HttpClientTrait::normalizeHeaders()`): a line adds a value to the lines
+ * of the same header before it, and anything else replaces what the header
+ * had. So of a line and a named entry for one header, the later one is sent
+ * alone. Lines that add up are joined into one value, which means the same
+ * as the two field lines: with a comma (RFC 9110, section 5.3), and the
+ * pairs of `Cookie` with a semicolon (RFC 9113, section 8.2.3).
  */
 final class HeaderMap
 {
@@ -38,35 +43,37 @@ final class HeaderMap
             return [];
         }
         $map = [];
-        // The name each line header was first written with, by its lower-case form.
-        $fromLines = [];
+        // By lower-case name: the name a header has in the map, and whether its last entry was a line.
+        $known = [];
         foreach ($headers as $name => $value) {
-            if (!is_int($name)) {
-                $name = trim($name);
-                if ('' !== $name) {
-                    $text = is_scalar($value) ? (string) $value : '';
-                    $map[$name] = null === $render ? $text : $render($text);
+            $isLine = is_int($name);
+            if ($isLine) {
+                // A line: "Name: value". Without a colon it names no header and cannot be sent.
+                $line = is_string($value) ? (null === $render ? $value : $render($value)) : '';
+                if (!str_contains($line, ':')) {
+                    continue;
                 }
-                continue;
+                [$name, $text] = explode(':', $line, 2);
+                $text = ltrim($text);
+            } else {
+                $text = is_scalar($value) ? (string) $value : '';
+                $text = null === $render ? $text : $render($text);
             }
-            // A line: "Name: value". Without a colon it names no header and cannot be sent.
-            $line = is_string($value) ? (null === $render ? $value : $render($value)) : '';
-            if (!str_contains($line, ':')) {
-                continue;
-            }
-            [$name, $text] = explode(':', $line, 2);
             $name = trim($name);
             if ('' === $name) {
                 continue;
             }
-            $text = ltrim($text);
-            $first = $fromLines[strtolower($name)] ?? null;
-            if (null !== $first && isset($map[$first])) {
-                $map[$first] .= ', '.$text;
+            $lower = strtolower($name);
+            [$written, $wasLine] = $known[$lower] ?? [null, false];
+            if ($isLine && $wasLine && null !== $written) {
+                $map[$written] .= ('cookie' === $lower ? '; ' : ', ').$text;
                 continue;
             }
-            $fromLines[strtolower($name)] = $name;
+            if (null !== $written) {
+                unset($map[$written]);
+            }
             $map[$name] = $text;
+            $known[$lower] = [$name, $isLine];
         }
 
         return $map;

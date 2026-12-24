@@ -155,7 +155,10 @@ final class Version20261224100000 extends AbstractMigration
      * addSql runs after up() returns, so a price-only WHERE would still
      * overwrite a rename or a JSON edit that landed in between. The text
      * columns are compared byte for byte: their collation ignores case, and
-     * a rename that changes only the case is still a rename.
+     * a rename that changes only the case is still a rename. The numbers are
+     * compared as the fingerprint reads them, rounded to six decimals: a
+     * price that became another one for the fingerprint is an edit, also when
+     * it moved by less than 0.000001.
      *
      * @param array<string, mixed> $model corrected catalog row
      * @param array<string, mixed> $read  raw BMODELS row
@@ -179,10 +182,10 @@ final class Version20261224100000 extends AbstractMigration
                AND BINARY BNAME = :prevName
                AND BINARY BINUNIT = :prevInUnit
                AND BINARY BOUTUNIT = :prevOutUnit
-               AND ABS(BPRICEIN - :prevPriceIn) < 0.000001
-               AND ABS(BPRICEOUT - :prevPriceOut) < 0.000001
-               AND ABS(BQUALITY - :prevQuality) < 0.000001
-               AND ABS(BRATING - :prevRating) < 0.000001
+               AND ROUND(BPRICEIN, 6) = ROUND(:prevPriceIn, 6)
+               AND ROUND(BPRICEOUT, 6) = ROUND(:prevPriceOut, 6)
+               AND ROUND(BQUALITY, 6) = ROUND(:prevQuality, 6)
+               AND ROUND(BRATING, 6) = ROUND(:prevRating, 6)
                AND BJSON = :prevJson
             SQL, [
             'name' => $model['name'],

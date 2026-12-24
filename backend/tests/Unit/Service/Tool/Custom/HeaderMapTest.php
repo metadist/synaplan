@@ -7,6 +7,8 @@ namespace App\Tests\Unit\Service\Tool\Custom;
 use App\Service\Tool\Custom\HeaderMap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 final class HeaderMapTest extends TestCase
 {
@@ -28,6 +30,59 @@ final class HeaderMapTest extends TestCase
         yield 'an empty object' => [new \stdClass(), []];
         yield 'two lines of one header keep both values' => [['Accept: application/json', 'Accept: text/plain'], ['Accept' => 'application/json, text/plain']];
         yield 'the case of a header name does not make it another header' => [['Accept: application/json', 'accept: text/plain', 'X-Tenant: acme'], ['Accept' => 'application/json, text/plain', 'X-Tenant' => 'acme']];
+        yield 'the pairs of two cookie lines are joined as cookies are' => [['Cookie: session=abc', 'cookie: tenant=acme'], ['Cookie' => 'session=abc; tenant=acme']];
+        yield 'a named entry replaces the lines before it' => [['Accept: application/json', 'accept' => 'text/plain'], ['accept' => 'text/plain']];
+        yield 'a line replaces the named entry before it' => [['Accept' => 'application/json', 'ACCEPT: text/plain'], ['ACCEPT' => 'text/plain']];
+        yield 'a line after a named entry starts the header again' => [['X: a', 'X' => 'b', 'X: c', 'X: d'], ['X' => 'c, d']];
+        yield 'of two names for one header the later one is sent' => [['accept' => 'application/json', 'Accept' => 'text/plain'], ['Accept' => 'text/plain']];
+    }
+
+    /**
+     * @return iterable<string, array{array<array-key, mixed>}>
+     */
+    public static function storedHeaders(): iterable
+    {
+        yield 'a map' => [['Accept' => 'text/plain', 'X-Tenant' => 'acme']];
+        yield 'lines' => [['X-Tenant: acme', 'Authorization:Bearer abc']];
+        yield 'two lines of one header' => [['Accept: application/json', 'accept: text/plain']];
+        yield 'two cookie lines' => [['Cookie: session=abc', 'Cookie: tenant=acme']];
+        yield 'a line, then its name' => [['Accept: application/json', 'Accept' => 'text/plain']];
+        yield 'a name, then its line' => [['Accept' => 'application/json', 'Accept: text/plain']];
+        yield 'a name between lines' => [['X: a', 'X' => 'b', 'X: c', 'X: d', 'Y: e']];
+        yield 'two names that differ in case' => [['accept' => 'application/json', 'Accept' => 'text/plain']];
+    }
+
+    /**
+     * The request went out with the stored entries as they were before the
+     * map was read from them. The map must put the same on the wire.
+     *
+     * @param array<array-key, mixed> $headers
+     */
+    #[DataProvider('storedHeaders')]
+    public function testTheMapSendsWhatTheHttpClientSentForTheStoredEntries(array $headers): void
+    {
+        self::assertSame(self::sent($headers), self::sent(HeaderMap::of($headers)));
+    }
+
+    /**
+     * @param array<array-key, mixed> $headers
+     *
+     * @return array<string, string> what the HTTP client sends: per header in lower case, its values as one
+     */
+    private static function sent(array $headers): array
+    {
+        $sent = [];
+        $client = new MockHttpClient(static function (string $method, string $url, array $options) use (&$sent): MockResponse {
+            foreach ($options['normalized_headers'] as $name => $lines) {
+                $values = array_map(static fn (string $line): string => ltrim(substr($line, strlen($name) + 1)), $lines);
+                $sent[$name] = implode('cookie' === $name ? '; ' : ', ', $values);
+            }
+
+            return new MockResponse('');
+        });
+        $client->request('GET', 'https://tools.example.org/', ['headers' => $headers]);
+
+        return $sent;
     }
 
     /**

@@ -82,6 +82,28 @@ final class SavedTaskOutcomeNarratorTest extends TestCase
         self::assertSame('The connected action did not complete: This tool is turned off.', $message);
     }
 
+    /** The run's error is plain text: the link our own refusals end with would show as raw Markdown. */
+    public function testARefusalGoesWithoutItsLink(): void
+    {
+        $message = (new SavedTaskOutcomeNarrator())->nothingSucceeded(
+            self::resultOf(['n1' => 'skipped'], allFailed: true),
+            [['capability' => 'tool_call', 'nodeId' => 'n1', 'state' => 'skipped', 'error' => 'I cannot do that. You switched this skill off. [Open Skills](/skills)']],
+        );
+
+        self::assertSame('The connected action did not complete: I cannot do that. You switched this skill off.', $message);
+    }
+
+    /** Only the link of a refusal goes: the text of another system stays as it came. */
+    public function testALinkOfTheOtherSystemStays(): void
+    {
+        $message = (new SavedTaskOutcomeNarrator())->nothingSucceeded(
+            self::resultOf(['n1' => 'failed'], allFailed: true),
+            [['capability' => 'tool_call', 'nodeId' => 'n1', 'state' => 'failed', 'error' => 'See [the status page](status) for details']],
+        );
+
+        self::assertSame('The connected action did not complete: See [the status page](status) for details.', $message);
+    }
+
     public function testALongReasonIsCut(): void
     {
         $message = (new SavedTaskOutcomeNarrator())->nothingSucceeded(
