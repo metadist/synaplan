@@ -6263,8 +6263,11 @@ class ModelCatalog
             ],
         ],
         // ==================== A2AGENT (Omnimodel, Chinese frontier models) ====================
-        // Snapshot 2026-09-11 from https://a2agent.me/models (USD per 1M, public
+        // Snapshot 2026-12-24 from https://a2agent.me/models (USD per 1M, public
         // group rate; final billing follows the key's group — see PRICING_MAINTENANCE.md).
+        // The page prints two figures per model: struck through the vendor's own
+        // price, bold "what your key pays". The rows hold the bold figure. Until
+        // 2026-12-24 they held the vendor's price, 10 to 50 percent above it (#4078).
         // OpenAI-compatible API at https://a2agent.me/v1; model ids are
         // case-sensitive (MiniMax is `MiniMax-M3`, not `minimax-m3`). Not covered
         // by LiteLLM sync — verify manually against
@@ -6279,9 +6282,9 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'qwen3.8-max',
-            'priceIn' => 2.00,
+            'priceIn' => 1.80,
             'inUnit' => 'per1M',
-            'priceOut' => 6.00,
+            'priceOut' => 5.40,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
@@ -6307,9 +6310,9 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'deepseek-v4-pro',
-            'priceIn' => 0.435,
+            'priceIn' => 0.261,
             'inUnit' => 'per1M',
-            'priceOut' => 0.87,
+            'priceOut' => 0.522,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
@@ -6335,9 +6338,9 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'deepseek-v4-flash',
-            'priceIn' => 0.14,
+            'priceIn' => 0.07,
             'inUnit' => 'per1M',
-            'priceOut' => 0.28,
+            'priceOut' => 0.14,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
@@ -6363,9 +6366,9 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'MiniMax-M3',
-            'priceIn' => 0.30,
+            'priceIn' => 0.15,
             'inUnit' => 'per1M',
-            'priceOut' => 1.20,
+            'priceOut' => 0.60,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
@@ -6391,9 +6394,9 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'qwen3.8-flash',
-            'priceIn' => 0.15,
+            'priceIn' => 0.135,
             'inUnit' => 'per1M',
-            'priceOut' => 0.47,
+            'priceOut' => 0.423,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
@@ -6419,9 +6422,9 @@ class ModelCatalog
             'selectable' => 1,
             'active' => 1,
             'providerId' => 'qwen3.8-flash',
-            'priceIn' => 0.15,
+            'priceIn' => 0.135,
             'inUnit' => 'per1M',
-            'priceOut' => 0.47,
+            'priceOut' => 0.423,
             'outUnit' => 'per1M',
             'quality' => 10,
             'rating' => 1,
