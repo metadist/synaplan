@@ -176,6 +176,44 @@ final class HuggingFaceRouterPresenceTest extends KernelTestCase
     }
 
     /**
+     * An outage of the key check says nothing about a model. A row the router
+     * dropped stays retired through it, so routing keeps avoiding the pin, and
+     * a healthy row is only degraded for the time being.
+     */
+    public function testAnOutageOfTheKeyCheckKeepsAConfirmedRetirement(): void
+    {
+        $this->router->models[self::MODEL] = [HuggingFaceRouterStub::partner('itest-other')];
+        $this->runHealthCheck();
+        self::assertSame(ModelHealthState::Offline, $this->healthOf($this->chat)->getState());
+        self::assertSame(FailureKind::Permanent->value, $this->healthOf($this->chat)->getKind());
+
+        $this->router->whoamiStatus = 503;
+        $this->runHealthCheck();
+
+        $health = $this->healthOf($this->chat);
+        self::assertSame(ModelHealthState::Offline, $health->getState(), 'an outage is no recovery');
+        self::assertSame(FailureKind::Permanent->value, $health->getKind());
+
+        // The router serves the pin again: the first readable run clears it.
+        $this->router->whoamiStatus = 200;
+        $this->router->models[self::MODEL] = [HuggingFaceRouterStub::partner(self::PARTNER)];
+        $this->runHealthCheck();
+        self::assertSame(ModelHealthState::Online, $this->healthOf($this->chat)->getState());
+    }
+
+    public function testAnOutageOfTheKeyCheckOnlyDegradesAHealthyRow(): void
+    {
+        $this->router->models[self::MODEL] = [HuggingFaceRouterStub::partner(self::PARTNER)];
+        $this->router->whoamiStatus = 503;
+
+        $this->runHealthCheck();
+
+        $health = $this->healthOf($this->chat);
+        self::assertSame(ModelHealthState::Degraded, $health->getState());
+        self::assertNotSame(FailureKind::Permanent->value, $health->getKind());
+    }
+
+    /**
      * A rejected token stays a credential problem of the provider. It is not
      * mistaken for a retired model, and the router is not asked.
      */
