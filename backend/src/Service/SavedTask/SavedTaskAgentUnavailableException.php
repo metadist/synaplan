@@ -30,7 +30,7 @@ final class SavedTaskAgentUnavailableException extends \RuntimeException
         return new self(self::PAUSED, 'The agent of this task is paused', $previous);
     }
 
-    public static function gone(\Throwable $previous): self
+    public static function gone(?\Throwable $previous = null): self
     {
         return new self(self::GONE, 'The agent of this task can no longer be used', $previous);
     }

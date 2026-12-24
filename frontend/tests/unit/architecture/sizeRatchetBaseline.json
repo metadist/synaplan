@@ -8,7 +8,7 @@
   },
   "counts": {
     "fileLines": 25,
-    "functionLines": 72
+    "functionLines": 71
   },
   "fileLines": {
     "src/components/ChatBrowser.vue": 999,
@@ -85,7 +85,6 @@
     "src/services/liveVoice/webrtc.ts::openDirectVoice": 140,
     "src/services/realtime/RealtimeClient.ts::subscribe": 112,
     "src/stores/agents.ts::useAgentsStore": 199,
-    "src/stores/approvals.ts::useApprovalsStore": 104,
     "src/stores/auth.ts::useAuthStore": 638,
     "src/stores/chats.ts::useChatsStore": 1401,
     "src/stores/guest.ts::useGuestStore": 252,

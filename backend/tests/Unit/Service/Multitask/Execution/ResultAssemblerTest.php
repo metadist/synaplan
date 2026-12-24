@@ -335,7 +335,73 @@ final class ResultAssemblerTest extends TestCase
 
         $this->assertTrue($result['all_failed']);
         // The handler result keeps the metadata only, and a Saved Task run reads the flag there.
-        $this->assertTrue($result['metadata']['multitask']['all_failed']);
+        $this->assertTrue($result['metadata']['multitask']['no_step_succeeded']);
+    }
+
+    /**
+     * The hidden reply step also runs to explain a step whose remote system
+     * answered with an error. It finished, so the plan is not `all_failed`
+     * and keeps its own answer. No step a person sees finished, though, and
+     * a Saved Task run reads that: it must not count as a success.
+     */
+    public function testAReplyThatExplainsAFailedStepIsNoStepThatSucceeded(): void
+    {
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'tool_call', 'params' => ['tool' => 'crm_lookup']],
+                ['id' => 'n2', 'capability' => 'compose_reply', 'depends_on' => ['n1'], 'inputs' => ['text' => '$n1.text']],
+            ],
+        ]);
+        $ctx = $this->context();
+        $ctx->setResult('n1', NodeResult::reportableFailure('The tool answered HTTP 404'));
+        $ctx->setResult('n2', NodeResult::ok('The lookup did not work: the tool answered HTTP 404.'));
+
+        $result = $this->assembler->assemble($plan, $ctx);
+
+        $this->assertFalse($result['all_failed']);
+        $this->assertSame('The lookup did not work: the tool answered HTTP 404.', $result['content']);
+        $this->assertTrue($result['metadata']['multitask']['no_step_succeeded']);
+    }
+
+    /**
+     * A step that is still running, or a condition that stopped the plan on
+     * purpose, is no failure of the run.
+     */
+    public function testARunningOrStoppedStepIsNotNoStepSucceeded(): void
+    {
+        $plan = $this->plan();
+
+        $running = $this->context();
+        $running->setResult('n1', NodeResult::failed('boom'));
+        $running->setResult('n2', NodeResult::running());
+        $this->assertFalse($this->assembler->assemble($plan, $running)['metadata']['multitask']['no_step_succeeded']);
+
+        $stopped = $this->context();
+        $stopped->setResult('n1', NodeResult::stopped('Nothing to report today.'));
+        $stopped->setResult('n2', NodeResult::skipped('dependency stopped'));
+        $stopped->setResult('n3', NodeResult::skipped('dependency stopped'));
+        $this->assertFalse($this->assembler->assemble($plan, $stopped)['metadata']['multitask']['no_step_succeeded']);
+    }
+
+    /**
+     * A plan that is only the reply step has no step to judge. It is judged
+     * by that one node, as before.
+     */
+    public function testAPlanOfOnlyTheReplyStepIsJudgedByThatStep(): void
+    {
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n1',
+            'tasks' => [['id' => 'n1', 'capability' => 'compose_reply', 'inputs' => ['text' => 'This skill is switched off.']]],
+        ]);
+
+        $answered = $this->context();
+        $answered->setResult('n1', NodeResult::ok('This skill is switched off.'));
+        $this->assertFalse($this->assembler->assemble($plan, $answered)['metadata']['multitask']['no_step_succeeded']);
+
+        $failed = $this->context();
+        $failed->setResult('n1', NodeResult::failed('boom'));
+        $this->assertTrue($this->assembler->assemble($plan, $failed)['metadata']['multitask']['no_step_succeeded']);
     }
 
     /**
@@ -354,7 +420,7 @@ final class ResultAssemblerTest extends TestCase
         $result = $this->assembler->assemble($plan, $ctx);
 
         $this->assertFalse($result['all_failed']);
-        $this->assertFalse($result['metadata']['multitask']['all_failed']);
+        $this->assertFalse($result['metadata']['multitask']['no_step_succeeded']);
     }
 
     /**
