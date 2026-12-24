@@ -49,7 +49,7 @@ export function withoutMediaTokens(text: string): string {
 
   // A token on a line of its own takes its empty line with it. The
   // indentation of the first line that has text stays.
-  return hadToken ? rest.replace(/^(?:[ \t]*\r?\n)+/, '').replace(/\s+$/, '') : rest
+  return hadToken ? rest.replace(/^(?:[ \t]*\r?\n)+/, '').trimEnd() : rest
 }
 
 const MEDIA_CARD_KINDS = new Set(['image', 'video', 'audio'])
