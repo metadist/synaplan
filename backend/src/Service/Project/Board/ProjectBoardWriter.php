@@ -288,7 +288,8 @@ final readonly class ProjectBoardWriter
         return [...$dropped, ...$onBoard];
     }
 
-    private static function plain(string $title): string
+    /** A title as it is compared: case and spaces do not count. */
+    public static function plain(string $title): string
     {
         return trim((string) preg_replace('/\s+/u', ' ', mb_strtolower($title)));
     }

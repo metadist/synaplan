@@ -1,0 +1,120 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Project\Board;
+
+use App\Entity\File;
+use App\Entity\Project;
+use App\Entity\ProjectFile;
+use App\Entity\User;
+use App\Repository\FileRepository;
+use App\Repository\ProjectFileRepository;
+use App\Repository\ProjectRepository;
+use App\Repository\UserRepository;
+use App\Service\Project\ProjectsAccess;
+use App\Service\RateLimitService;
+use Doctrine\ORM\EntityManagerInterface;
+
+/**
+ * Reads a file of a project for the board, once, after its text is in the
+ * index (`03` §17): an offer proposes its cost and its dates. It runs on the
+ * budget of the person who added the file.
+ *
+ * A long file is read whole, part by part. Its row keeps how far the
+ * reading came, so a failed call is tried again from there and no part is
+ * paid for twice. The same text added again, under any name, is not read
+ * again as long as the first file is in the project.
+ *
+ * The file is looked up by owner and folder of the project, so a stale or
+ * forged message reaches nothing else.
+ */
+final readonly class ProjectBoardFileReader
+{
+    public function __construct(
+        private ProjectRepository $projects,
+        private FileRepository $files,
+        private ProjectFileRepository $rows,
+        private UserRepository $users,
+        private ProjectsAccess $access,
+        private RateLimitService $rates,
+        private ProjectBoardFileSections $sections,
+        private ProjectBoardFilePart $part,
+        private EntityManagerInterface $em,
+    ) {
+    }
+
+    /**
+     * @param \Closure(): void $alive called after every part, for the lock of the caller
+     *
+     * @throws \RuntimeException when the model gave no answer: the reading goes on from there when it is tried again
+     */
+    public function read(int $projectId, int $fileId, \Closure $alive): void
+    {
+        $project = $this->projects->find($projectId);
+        $file = $this->files->find($fileId);
+        $row = $this->rows->findInProject($projectId, $fileId);
+        if (!$project instanceof Project || !$file instanceof File || !$row instanceof ProjectFile
+            || $file->getUserId() !== $project->getUserId()
+            || $file->getGroupKey() !== $project->getGroupKey()
+            || File::VECTOR_STATE_VECTORIZED !== $file->getVectorState()
+            || !$this->access->allowsBoardOwner($row->getAddedBy())
+        ) {
+            return;
+        }
+        $user = $this->users->find($row->getAddedBy());
+        $text = trim($file->getFileText());
+        if (!$user instanceof User || '' === $text) {
+            return;
+        }
+        // The one before may have read the same file while this one waited.
+        $this->em->refresh($row);
+        if (!ProjectBoardFileDispatcher::isDue($row)) {
+            return;
+        }
+        $hash = hash('sha256', $text);
+        if (!$this->wasRead($projectId, $hash) && !$this->readParts($project, $user, $file, $row, $text, $alive)) {
+            return;
+        }
+        $row->finishBoardRead($hash);
+        $this->em->flush();
+    }
+
+    /**
+     * @param \Closure(): void $alive
+     *
+     * @return bool false when the person's budget ended before the file did, or the file left the project meanwhile
+     */
+    private function readParts(Project $project, User $user, File $file, ProjectFile $row, string $text, \Closure $alive): bool
+    {
+        $parts = $this->sections->of((int) $user->getId(), $text);
+        $count = \count($parts);
+        for ($read = $row->getBoardParts($count); $read < $count; ++$read) {
+            if (!$this->rates->checkCostBudget($user)['allowed']) {
+                return false;
+            }
+            if (!$this->part->read($project, $user, $file, $parts[$read], $read + 1, $count)) {
+                throw new \RuntimeException('The model gave no answer about a project file for the board.');
+            }
+            $row->setBoardParts($read + 1, $count);
+            $this->em->flush();
+            $alive();
+            if (!$this->rows->findInProject($row->getProjectId(), $row->getFileId()) instanceof ProjectFile) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function wasRead(int $projectId, string $hash): bool
+    {
+        foreach ($this->rows->byFileInProject($projectId) as $row) {
+            if ($row->getBoardRead() === $hash) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

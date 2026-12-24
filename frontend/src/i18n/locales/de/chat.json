@@ -1736,6 +1736,8 @@
       "proposedDone": "Vorschlag: als erledigt markieren.",
       "proposedChange": "Vorgeschlagene Änderung: {to}.",
       "proposedPlain": "Eine Änderung ist vorgeschlagen.",
+      "fromFile": "Aus „{name}“",
+      "fileGone": "Diese Datei ist nicht mehr im Projekt.",
       "quick": {
         "placeholder": {
           "task": "Aufgabe hinzufügen …",
@@ -1813,6 +1815,8 @@
       "emptyHint": "Sag es im Chat oder füge hier eine Notiz hinzu.",
       "byYou": "Du · {day}",
       "fromText": "Aus einem eingefügten Text oder einer Datei · {day}",
+      "fromFile": "Aus einer Datei · {day}",
+      "openFile": "Datei „{name}“ öffnen",
       "chat": "„{title}“",
       "openChat": "Chat „{title}“ öffnen",
       "edit": "„{title}“ korrigieren",

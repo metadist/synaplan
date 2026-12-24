@@ -5,6 +5,7 @@ import { defineComponent, h, ref, type Ref } from 'vue'
 import { useProjectItems, type ProjectItems } from '@/composables/useProjectItems'
 import type { BoardItem } from '@/services/api/projectBoardApi'
 import { useProjectBoardStore } from '@/stores/projectBoard'
+import { noteUserChannelEvent } from '@/stores/userChannelEvents'
 import { boardItem, englishI18n } from './fixtures'
 
 const api = vi.hoisted(() => ({ items: vi.fn(), decide: vi.fn(), changes: vi.fn(), undo: vi.fn() }))
@@ -54,6 +55,27 @@ describe('the items of a project board', () => {
     expect(items.loading.value).toBe(false)
     expect(items.items.value.map((item) => item.id)).toEqual(['a', 'b'])
     expect(items.openTasks.value).toBe(1)
+  })
+
+  it('reads the list again, once, when a file of the project was read for the board', async () => {
+    vi.useFakeTimers()
+    try {
+      mountItems(ref(KITCHEN))
+      await flushPromises()
+      const event = (messageId: number | null) =>
+        noteUserChannelEvent({
+          type: 'project.item',
+          data: { projectId: KITCHEN, itemUuid: 'x', action: 'proposed', messageId },
+        } as never)
+      event(null)
+      event(null)
+      await vi.runAllTimersAsync()
+
+      expect(api.items).toHaveBeenCalledTimes(2)
+      expect(api.changes).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('says so when the list cannot be read', async () => {

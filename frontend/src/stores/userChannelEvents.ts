@@ -18,9 +18,11 @@ export function noteUserChannelEvent(envelope: RealtimeEnvelope): void {
       })
     }
   } else if ('project.item' === envelope.type) {
-    // The board changed after an answer: its line reads what was written.
-    const data = envelope.data as { projectId?: string; messageId?: number }
-    if ('string' === typeof data.projectId && 'number' === typeof data.messageId) {
+    // The board changed after an answer, whose line reads what was written,
+    // or because a file of the project was read: then there is no answer.
+    const data = envelope.data as { projectId?: string; messageId?: number | null }
+    if ('string' !== typeof data.projectId) return
+    if ('number' === typeof data.messageId || null === data.messageId) {
       useProjectBoardStore().changed(data.projectId, data.messageId)
     }
   } else if ('project.status' === envelope.type) {

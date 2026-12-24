@@ -46,6 +46,12 @@ final class ProjectBoardReply
         return $ops;
     }
 
+    /** Whether the answer is the list that was asked for; one that was cut off is not. */
+    public static function isWhole(string $answer): bool
+    {
+        return null !== self::entries($answer);
+    }
+
     /**
      * What the model read out of a line typed on the Tasks or Calendar tab:
      * the fields of each item. Null when the answer is not shaped as asked,

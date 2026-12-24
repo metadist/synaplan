@@ -47,6 +47,33 @@ final class ProjectFileRepository extends ServiceEntityRepository
     }
 
     /**
+     * @param list<int> $fileIds
+     *
+     * @return array<int, string> file ID => name, only for files of this project
+     */
+    public function namesInProject(int $projectId, array $fileIds): array
+    {
+        if ([] === $fileIds) {
+            return [];
+        }
+        $rows = $this->createQueryBuilder('pf')
+            ->select('f.id AS id, f.fileName AS name')
+            ->innerJoin(File::class, 'f', 'WITH', 'f.id = pf.fileId')
+            ->where('pf.projectId = :project')
+            ->andWhere('pf.fileId IN (:files)')
+            ->setParameter('project', $projectId)
+            ->setParameter('files', $fileIds)
+            ->getQuery()
+            ->getArrayResult();
+        $names = [];
+        foreach ($rows as $row) {
+            $names[(int) $row['id']] = (string) $row['name'];
+        }
+
+        return $names;
+    }
+
+    /**
      * Moves every file of one group to another; onto an existing name the two
      * merge. The files count as placed by a person.
      */

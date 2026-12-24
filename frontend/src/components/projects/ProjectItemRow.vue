@@ -4,86 +4,99 @@
     :data-testid="`item-project-board-${item.id}`"
     :data-state="item.state"
   >
-    <p
-      v-if="isDate"
-      class="w-32 flex-shrink-0 pt-0.5 text-sm font-medium txt-primary"
-      data-testid="text-project-item-day"
-    >
-      {{ startDay }}
-    </p>
-    <QuestionMarkCircleIcon
-      v-else-if="proposed"
-      class="mt-0.5 h-5 w-5 flex-shrink-0 txt-secondary"
-      aria-hidden="true"
-    />
-    <component
-      :is="isCost ? BanknotesIcon : CheckBadgeIcon"
-      v-else-if="!isTask"
-      class="mt-0.5 h-5 w-5 flex-shrink-0 txt-secondary"
-      aria-hidden="true"
-    />
-    <!-- The label is the touch target: the box alone is 20 pixels. -->
-    <label v-else class="-m-2 flex flex-shrink-0 cursor-pointer p-2">
-      <input
-        type="checkbox"
-        class="checkbox-brand mt-0.5"
-        :checked="done"
-        :disabled="busy"
-        :aria-label="$t('projects.items.markDone', { title: item.title })"
-        data-testid="input-project-item-done"
-        @change="emit('done', !done)"
+    <!-- The day of a date moves above its title where the two do not fit side by side. -->
+    <div class="flex min-w-0 flex-1 items-start gap-x-3" :class="isDate && 'flex-wrap'">
+      <p
+        v-if="isDate"
+        class="w-32 flex-shrink-0 text-sm font-medium txt-primary"
+        data-testid="text-project-item-day"
+      >
+        {{ startDay }}
+      </p>
+      <QuestionMarkCircleIcon
+        v-else-if="proposed"
+        class="mt-0.5 h-5 w-5 flex-shrink-0 txt-secondary"
+        aria-hidden="true"
       />
-    </label>
+      <component
+        :is="isCost ? BanknotesIcon : CheckBadgeIcon"
+        v-else-if="!isTask"
+        class="mt-0.5 h-5 w-5 flex-shrink-0 txt-secondary"
+        aria-hidden="true"
+      />
+      <!-- The label is the touch target: the box alone is 20 pixels. -->
+      <label v-else class="-m-2 flex flex-shrink-0 cursor-pointer p-2">
+        <input
+          type="checkbox"
+          class="checkbox-brand mt-0.5"
+          :checked="done"
+          :disabled="busy"
+          :aria-label="$t('projects.items.markDone', { title: item.title })"
+          data-testid="input-project-item-done"
+          @change="emit('done', !done)"
+        />
+      </label>
 
-    <div class="min-w-0 flex-1">
-      <p
-        class="break-words text-sm"
-        :class="isTask && done ? 'txt-secondary line-through' : 'txt-primary'"
-        data-testid="text-project-item-title"
-      >
-        {{ item.title }}
-      </p>
-      <p v-if="item.detail" class="line-clamp-2 break-words text-xs txt-secondary">
-        {{ item.detail }}
-      </p>
-      <p v-if="facts.length > 0 || dueText" class="text-xs txt-secondary">
-        <span
-          v-if="dueText"
-          :class="late && 'font-medium text-red-600 dark:text-red-400'"
-          data-testid="text-project-item-due"
-          >{{ dueText }}</span
+      <div class="min-w-0 flex-1" :class="isDate && 'basis-44'">
+        <p
+          class="break-words text-sm"
+          :class="isTask && done ? 'txt-secondary line-through' : 'txt-primary'"
+          data-testid="text-project-item-title"
         >
-        <template v-for="(fact, index) in facts" :key="fact">
-          <span v-if="index > 0 || dueText" aria-hidden="true"> · </span>{{ fact }}
-        </template>
-      </p>
-      <p
-        v-if="proposal"
-        class="mt-1 text-sm txt-secondary"
-        data-testid="text-project-item-proposal"
-      >
-        {{ proposal }}
-        <span class="whitespace-nowrap">
+          {{ item.title }}
+        </p>
+        <p v-if="item.detail" class="line-clamp-2 break-words text-xs txt-secondary">
+          {{ item.detail }}
+        </p>
+        <p v-if="facts.length > 0 || dueText" class="text-xs txt-secondary">
+          <span
+            v-if="dueText"
+            :class="late && 'font-medium text-red-600 dark:text-red-400'"
+            data-testid="text-project-item-due"
+            >{{ dueText }}</span
+          >
+          <template v-for="(fact, index) in facts" :key="fact">
+            <span v-if="index > 0 || dueText" aria-hidden="true"> · </span>{{ fact }}
+          </template>
+        </p>
+        <p v-if="item.sourceFile" class="text-xs txt-secondary">
           <button
             type="button"
-            :class="[LINK, 'txt-brand']"
-            :disabled="busy"
-            data-testid="btn-project-item-yes"
-            @click="emit('answer', true)"
+            class="max-w-full rounded text-left [overflow-wrap:anywhere] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+            data-testid="btn-project-item-file"
+            @click="emit('openFile', item.sourceFile.id)"
           >
-            {{ $t('projects.board.yes') }}
+            {{ $t('projects.items.fromFile', { name: item.sourceFile.name }) }}
           </button>
-          <button
-            type="button"
-            :class="[LINK, 'ml-1 txt-secondary']"
-            :disabled="busy"
-            data-testid="btn-project-item-no"
-            @click="emit('answer', false)"
-          >
-            {{ $t('projects.board.no') }}
-          </button>
-        </span>
-      </p>
+        </p>
+        <p
+          v-if="proposal"
+          class="mt-1 text-sm txt-secondary"
+          data-testid="text-project-item-proposal"
+        >
+          {{ proposal }}
+          <span class="whitespace-nowrap">
+            <button
+              type="button"
+              :class="[LINK, 'txt-brand']"
+              :disabled="busy"
+              data-testid="btn-project-item-yes"
+              @click="emit('answer', true)"
+            >
+              {{ $t('projects.board.yes') }}
+            </button>
+            <button
+              type="button"
+              :class="[LINK, 'ml-1 txt-secondary']"
+              :disabled="busy"
+              data-testid="btn-project-item-no"
+              @click="emit('answer', false)"
+            >
+              {{ $t('projects.board.no') }}
+            </button>
+          </span>
+        </p>
+      </div>
     </div>
 
     <div class="flex flex-shrink-0 items-center gap-x-1">
@@ -149,7 +162,13 @@ const props = defineProps<{
   /** The ISO 4217 code of the project's costs. */
   currency?: string | null
 }>()
-const emit = defineEmits<{ done: [done: boolean]; answer: [yes: boolean]; remove: [] }>()
+const emit = defineEmits<{
+  done: [done: boolean]
+  answer: [yes: boolean]
+  remove: []
+  /** Show the file this item was read from. */
+  openFile: [fileId: number]
+}>()
 
 const LINK =
   '-my-1 rounded px-1 py-1 text-sm font-medium hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] disabled:opacity-50'

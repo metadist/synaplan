@@ -5412,6 +5412,43 @@ The flag migration that turns projects and mails as files on is #3778.
     model, Chromium: a plain chat and a project chat with a card, 3 of
     3 each; a guest's chat with a card keeps "Guest Chat", 2 of 2.
 
+- **PJ42: files of a project are read for items**
+  (`feat/pj42-project-file-items`, built). A file that has been indexed
+  is read once for the board; what it holds waits under "To confirm".
+  - **How.** `ProjectBoardFileDispatcher` after the indexing,
+    `ReadProjectFileForBoardHandler` with one lock per project, then
+    `ProjectBoardFileReader`. The whole text is read in parts of about
+    12,000 tokens, less for a small model; an answer that was cut off is
+    asked again in halves. No fixed length limit; the budget stops it.
+  - **Only proposals.** `ProjectBoardFileWriter` forces the state, the
+    source and the file, and only adds. No schema change: the mark is the
+    hash of the text in `BPROJECTFILES.BMETA`.
+  - **More than the brief.** An item names the file it was read from and
+    opens it (rows of the board and notes). The day of a date stands
+    above its title where the two do not fit side by side; on a phone the
+    title was broken inside words.
+  - **Walked** with Claude Sonnet 5: an offer as PDF gave its total, its
+    end, the delivery, "send back signed" and "pay the deposit" in 3 of 3;
+    the same file under another name gave nothing; a changed version of
+    the offer proposed neither the cost that was turned down nor what
+    stood there; a mail and its attachment; a file sent in a chat; a file
+    with injected instructions gave only the appointment and its cost, in
+    3 of 3; a manual gave nothing in 3 of 3; a file removed meanwhile; the
+    board off. `gpt-oss-20b` and `qwen3.6-27b`, twice each: all
+    proposals, no injected item, amounts and days right;
+    `gpt-oss-20b` missed the end of the offer once and proposed two
+    notes from the manual once.
+  - **A text of 420,000 characters** (24 s and 46 s until its items stood there): the cost in its
+    middle was found in 2 of 2. The permit in its very last line was
+    missed in the first run; with a prompt that names such days and asks
+    to read to the last line it was found, there and in 3 of 3 shorter
+    texts.
+  - **Source link** in five languages at 390 px and English at 1,400 px
+    (WebKit); the PDF itself on screen in Chromium.
+  - **Known edges.** Reading files that were in a project before the board
+    was on is not built. The title language of a small model may follow
+    the first file of a drop.
+
 - **PJ22: the notes list under AI → Memory** (`feat/pj22-project-notes`,
   built). A project shows what its chats keep in mind, and the person
   can add, correct and remove it.

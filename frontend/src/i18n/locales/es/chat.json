@@ -1679,6 +1679,8 @@
       "proposedDone": "Propuesta: marcar como hecha.",
       "proposedChange": "Cambio propuesto: {to}.",
       "proposedPlain": "Hay un cambio propuesto.",
+      "fromFile": "De «{name}»",
+      "fileGone": "Este archivo ya no está en el proyecto.",
       "quick": {
         "placeholder": {
           "task": "Añadir una tarea …",
@@ -1756,6 +1758,8 @@
       "emptyHint": "Dilo en el chat o añade una nota aquí.",
       "byYou": "Tú · {day}",
       "fromText": "De un texto pegado o un archivo · {day}",
+      "fromFile": "De un archivo · {day}",
+      "openFile": "Abrir el archivo «{name}»",
       "chat": "«{title}»",
       "openChat": "Abrir el chat «{title}»",
       "edit": "Corregir «{title}»",

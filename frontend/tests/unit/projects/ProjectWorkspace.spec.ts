@@ -11,14 +11,16 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ query }),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }))
+const notifyError = vi.hoisted(() => vi.fn())
 vi.mock('@/composables/useNotification', () => ({
-  useNotification: () => ({ error: vi.fn(), warning: vi.fn(), success: vi.fn() }),
+  useNotification: () => ({ error: notifyError, warning: vi.fn(), success: vi.fn() }),
 }))
 vi.mock('@/composables/useDialog', () => ({ useDialog: () => ({ confirm: vi.fn() }) }))
 const board = vi.hoisted(() => ({
   items: null as unknown as { value: unknown[] },
   loading: null as unknown as { value: boolean },
   failed: null as unknown as { value: boolean },
+  load: vi.fn(),
 }))
 vi.mock('@/composables/useProjectStatus', async () => {
   const { ref: make } = await import('vue')
@@ -36,7 +38,7 @@ vi.mock('@/composables/useProjectItems', async () => {
       failed: board.failed,
       busy: make(new Set()),
       openTasks: make(3),
-      load: vi.fn(),
+      load: board.load,
       add: vi.fn(),
     }),
   }
@@ -62,6 +64,7 @@ function pageWidth(width: number): void {
 }
 
 const loadFiles = vi.fn(async () => undefined)
+const listed = ref<{ id: number; name: string; parentId: number | null }[]>([])
 
 const openChat = vi.fn()
 
@@ -74,7 +77,13 @@ const ChatPaneStub = defineComponent({
 })
 
 function mountWorkspace(options: { attachTo?: HTMLElement } = {}) {
-  const files = { count: ref(14), dropWithoutFile: ref(false), upload: vi.fn(), load: loadFiles }
+  const files = {
+    files: listed,
+    count: ref(14),
+    dropWithoutFile: ref(false),
+    upload: vi.fn(),
+    load: loadFiles,
+  }
   return mount(ProjectWorkspace, {
     ...options,
     props: { project: PROJECT as never, files: files as never },
@@ -88,9 +97,9 @@ function mountWorkspace(options: { attachTo?: HTMLElement } = {}) {
             '<div data-testid="stub-board" :data-kind="kind"><div data-testid="item-project-board-i1"><input data-testid="stub-row-box" /></div></div>',
         },
         ProjectOverviewTab: {
-          emits: ['open'],
+          emits: ['open', 'open-file'],
           template:
-            "<div data-testid=\"stub-overview\"><button data-testid=\"stub-overview-add\" @click=\"$emit('open', 'tasks', 'line')\" /><button data-testid=\"stub-overview-item\" @click=\"$emit('open', 'calendar', 'item', 'i1')\" /><button data-testid=\"stub-overview-gone\" @click=\"$emit('open', 'tasks', 'item', 'i2')\" /></div>",
+            "<div data-testid=\"stub-overview\"><button data-testid=\"stub-overview-file\" @click=\"$emit('open-file', 7)\" /><button data-testid=\"stub-overview-add\" @click=\"$emit('open', 'tasks', 'line')\" /><button data-testid=\"stub-overview-item\" @click=\"$emit('open', 'calendar', 'item', 'i1')\" /><button data-testid=\"stub-overview-gone\" @click=\"$emit('open', 'tasks', 'item', 'i2')\" /></div>",
         },
         ProjectFilesTab: { template: '<div data-testid="stub-files" />' },
         ProjectAiTab: {
@@ -98,6 +107,12 @@ function mountWorkspace(options: { attachTo?: HTMLElement } = {}) {
           template: '<button data-testid="stub-ai" @click="$emit(\'open-chat\', 12)" />',
         },
         ProjectDropOverlay: true,
+        ProjectFilePreview: {
+          props: ['file'],
+          emits: ['close'],
+          template:
+            '<button v-if="file" data-testid="stub-preview" @click="$emit(\'close\')">{{ file.name }}</button>',
+        },
       },
     },
   })
@@ -111,6 +126,38 @@ const shown = (el: { attributes: (name: string) => string | undefined }) =>
   !(el.attributes('style') ?? '').includes('display: none')
 
 describe('ProjectWorkspace', () => {
+  it('shows the file an item was read from over the tab, also one the list did not have yet', async () => {
+    listed.value = []
+    loadFiles.mockImplementationOnce(async () => {
+      listed.value = [{ id: 7, name: 'Offer.pdf', parentId: null }]
+      return undefined
+    })
+    const w = mountWorkspace()
+    await w.get('[data-testid="tab-project-overview"]').trigger('click')
+
+    await w.get('[data-testid="stub-overview-file"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="stub-preview"]').text()).toBe('Offer.pdf')
+
+    await w.get('[data-testid="stub-preview"]').trigger('click')
+    expect(w.find('[data-testid="stub-preview"]').exists()).toBe(false)
+    expect(w.find('[data-testid="stub-overview"]').exists()).toBe(true)
+    listed.value = []
+  })
+
+  it('says so when the file of an item is gone, and reads the items again', async () => {
+    const w = mountWorkspace()
+    await w.get('[data-testid="tab-project-overview"]').trigger('click')
+    board.load.mockClear()
+
+    await w.get('[data-testid="stub-overview-file"]').trigger('click')
+    await flushPromises()
+
+    expect(w.find('[data-testid="stub-preview"]').exists()).toBe(false)
+    expect(notifyError).toHaveBeenCalledExactlyOnceWith('This file is no longer in the project.')
+    expect(board.load).toHaveBeenCalledOnce()
+  })
+
   beforeEach(() => {
     localStorage.clear()
     setActivePinia(createPinia())

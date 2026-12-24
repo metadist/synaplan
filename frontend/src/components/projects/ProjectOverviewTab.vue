@@ -80,6 +80,7 @@
             @done="(done) => keepingFocus(item, () => board.setDone(item, done))"
             @answer="(yes) => keepingFocus(item, () => board.answer(item, yes))"
             @remove="keepingFocus(item, () => board.remove(item))"
+            @open-file="(fileId) => emit('openFile', fileId)"
           />
         </ul>
         <button
@@ -132,6 +133,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** Go to a tab: to the tab itself, to its line to add something, or to one item in it. */
   open: [tab: 'tasks' | 'calendar', focus: 'tab' | 'line' | 'item', itemId?: string]
+  openFile: [fileId: number]
 }>()
 
 type CardKey = 'confirm' | 'tasks' | 'dates' | 'costs' | 'decisions'

@@ -96,6 +96,16 @@ describe('the notes of a project', () => {
     expect(w.find(id('btn-project-note-chat')).exists()).toBe(false)
   })
 
+  it('names the file a note was read from and opens it', async () => {
+    const w = mountNotes(
+      boardOf([note({ sourceKind: 'file', sourceFile: { id: 7, name: 'Offer.pdf' } })])
+    )
+
+    expect(w.get(id('text-project-note-source')).text()).toMatch(/^From a file · .*“Offer.pdf”$/s)
+    await w.get(id('btn-project-note-file')).trigger('click')
+    expect(w.emitted('openFile')).toEqual([[7]])
+  })
+
   it('says so when nothing is noted, while loading and when the list failed', async () => {
     expect(mountNotes(boardOf([])).get(id('text-project-notes-empty')).text()).toContain(
       'Nothing noted yet'

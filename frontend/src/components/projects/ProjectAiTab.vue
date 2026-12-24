@@ -20,6 +20,7 @@
       :project-id="project.id"
       :board="board"
       @open-chat="(chatId) => emit('openChat', chatId)"
+      @open-file="(fileId) => emit('openFile', fileId)"
     />
     <ProjectInstructionsTab v-show="part === 'instructions'" :project="project" />
   </section>
@@ -38,7 +39,7 @@ import type { ProjectItem } from '@/services/api/projectsApi'
  * (Memory) and how it should answer (Instructions).
  */
 defineProps<{ project: ProjectItem; board: ProjectItems }>()
-const emit = defineEmits<{ openChat: [chatId: number] }>()
+const emit = defineEmits<{ openChat: [chatId: number]; openFile: [fileId: number] }>()
 
 const PARTS = ['memory', 'instructions'] as const
 const part = ref<(typeof PARTS)[number]>('memory')

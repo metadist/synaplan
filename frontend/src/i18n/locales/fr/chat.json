@@ -1738,6 +1738,8 @@
       "proposedDone": "Proposition : marquer comme terminée.",
       "proposedChange": "Modification proposée : {to}.",
       "proposedPlain": "Une modification est proposée.",
+      "fromFile": "Tiré de « {name} »",
+      "fileGone": "Ce fichier n’est plus dans le projet.",
       "quick": {
         "placeholder": {
           "task": "Ajouter une tâche …",
@@ -1815,6 +1817,8 @@
       "emptyHint": "Dites-le dans le chat ou ajoutez une note ici.",
       "byYou": "Vous · {day}",
       "fromText": "D’un texte collé ou d’un fichier · {day}",
+      "fromFile": "D’un fichier · {day}",
+      "openFile": "Ouvrir le fichier « {name} »",
       "chat": "« {title} »",
       "openChat": "Ouvrir la conversation « {title} »",
       "edit": "Corriger « {title} »",

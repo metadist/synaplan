@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Service\Project;
 
 use App\Entity\ProjectFile;
 use App\Message\ProcessProjectFile;
+use App\Message\ReadProjectFileForBoard;
 use App\Repository\ProjectFileRepository;
 use App\Service\Project\File\ProjectFileLane;
 use Doctrine\ORM\EntityManagerInterface;
@@ -47,6 +48,11 @@ final class ProjectFileLaneRoutingTest extends KernelTestCase
     public function testAProjectFileIsRoutedToItsOwnQueueByDefault(): void
     {
         self::assertSame([ProjectFileLane::FAST], $this->routed(new Envelope(new ProcessProjectFile(1, 2))));
+    }
+
+    public function testReadingAFileForTheBoardNeverStandsInFrontOfNewFiles(): void
+    {
+        self::assertSame([ProjectFileLane::BULK], $this->routed(new Envelope(new ReadProjectFileForBoard(1, 2))));
     }
 
     public function testTheLaneCanNameEitherQueue(): void

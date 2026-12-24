@@ -210,6 +210,9 @@ framework:
             # unread, then sort it into a group. One file per unit. This is the
             # default; ProjectFileLane names the queue on every hand-over.
             'App\Message\ProcessProjectFile': async_project_files
+            # ... and then read once for the project's board. Always the bulk
+            # queue: files are read and sorted first, and no chat waits.
+            'App\Message\ReadProjectFileForBoard': async_project_files_bulk
 
 when@test:
     framework:

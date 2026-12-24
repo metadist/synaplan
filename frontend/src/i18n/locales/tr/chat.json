@@ -1679,6 +1679,8 @@
       "proposedDone": "Öneri: tamamlandı olarak işaretle.",
       "proposedChange": "Önerilen değişiklik: {to}.",
       "proposedPlain": "Bir değişiklik önerildi.",
+      "fromFile": "Kaynak: “{name}”",
+      "fileGone": "Bu dosya artık projede değil.",
       "quick": {
         "placeholder": {
           "task": "Görev ekle …",
@@ -1756,6 +1758,8 @@
       "emptyHint": "Sohbette söyleyin ya da buraya bir not ekleyin.",
       "byYou": "Siz · {day}",
       "fromText": "Yapıştırılan bir metinden veya dosyadan · {day}",
+      "fromFile": "Bir dosyadan · {day}",
+      "openFile": "“{name}” dosyasını aç",
       "chat": "“{title}”",
       "openChat": "“{title}” sohbetini aç",
       "edit": "“{title}” notunu düzelt",

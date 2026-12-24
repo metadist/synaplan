@@ -33,6 +33,8 @@ class ProjectFile
     public const VISIBILITY_PROJECT = 'project';
 
     public const META_READ_QUEUED = 'readQueuedAt';
+    private const META_BOARD_READ = 'boardRead';
+    private const META_BOARD_PARTS = 'boardParts';
 
     #[ORM\Id]
     #[ORM\Column(name: 'BFILEID', type: 'bigint')]
@@ -156,11 +158,42 @@ class ProjectFile
 
     public function setReadQueuedAt(?int $at): self
     {
+        return $this->mark(self::META_READ_QUEUED, $at);
+    }
+
+    /** The hash of the text the project's board has read from this file, or null while it has not. */
+    public function getBoardRead(): ?string
+    {
+        $hash = $this->meta[self::META_BOARD_READ] ?? null;
+
+        return \is_string($hash) ? $hash : null;
+    }
+
+    public function finishBoardRead(string $hash): self
+    {
+        return $this->mark(self::META_BOARD_PARTS, null)->mark(self::META_BOARD_READ, $hash);
+    }
+
+    /** How many of a long file's parts the board has read, when it is split into this many. */
+    public function getBoardParts(int $of): int
+    {
+        $parts = $this->meta[self::META_BOARD_PARTS] ?? null;
+
+        return \is_array($parts) && ($parts[1] ?? null) === $of && \is_int($parts[0] ?? null) ? $parts[0] : 0;
+    }
+
+    public function setBoardParts(int $read, int $of): self
+    {
+        return $this->mark(self::META_BOARD_PARTS, [$read, $of]);
+    }
+
+    private function mark(string $key, mixed $value): self
+    {
         $meta = $this->meta ?? [];
-        if (null === $at) {
-            unset($meta[self::META_READ_QUEUED]);
+        if (null === $value) {
+            unset($meta[$key]);
         } else {
-            $meta[self::META_READ_QUEUED] = $at;
+            $meta[$key] = $value;
         }
         $this->meta = [] === $meta ? null : $meta;
 

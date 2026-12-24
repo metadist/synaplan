@@ -1,13 +1,13 @@
 # HANDOFF — Projects and shared chats
 
-**Last updated 2026-12-23 (evening). Section 0 is the current state and
+**Last updated 2026-12-24. Section 0 is the current state and
 wins over everything below it; inside it, "Update 2026-12-23" wins, then
 "Update 2026-12-21", then "Update 2026-12-18", then the older updates in
 the order of their dates. Start with "Update 2026-12-23": it says what
 is merged, what is next and what to watch. PJ29, PJ31, PJ32 (four parts)
-and PJ33 (three parts) are merged. PJ22 is built on
-`feat/pj22-project-notes`; check whether its pull request is merged.
-Next is PJ42, then PJ43, PJ34, and PJ55 turns the board on.**
+and PJ33 (three parts) are merged. PJ22 is merged (#4092). PJ42 is built on
+`feat/pj42-project-file-items`; check whether its pull request is merged.
+Next is PJ43, then PJ34, and PJ55 turns the board on.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -65,8 +65,8 @@ walking them.
 | A chat title stays in the language the person writes in | #4084 |
 | A chat whose first answer starts with a question card gets its title | #4085 |
 
-PJ22 (`feat/pj22-project-notes`) is the only open pull request of this
-track. Everything is still behind `PROJECTS_BOARD_ENABLED`; in
+PJ22 is merged (#4092, 2026-12-23). PJ42 (`feat/pj42-project-file-items`)
+is the only open pull request of this track. Everything is still behind `PROJECTS_BOARD_ENABLED`; in
 production the board is off.
 
 **What a project does now** (board on), on top of "What the project
@@ -98,6 +98,13 @@ page is now" in the update of 2026-12-21
   loop's tool `project_notes` finds and reads the others. Correcting or removing one also rewrites the hidden
   brief (`ForgetProjectNotesCommand`), so the old value does not come
   back from there.
+- **Files** (PJ42). After a file is indexed, `ProjectBoardFileDispatcher`
+  sends `ReadProjectFileForBoard` to `async_project_files_bulk`;
+  `ProjectBoardFileReader` reads the whole text in parts, one side call
+  each, and writes proposals only. Read files are marked with the hash of
+  their text in `BPROJECTFILES.BMETA` (`boardRead`); a long file resumes
+  where it stopped (`boardParts`). An item says which file it is from
+  (`sourceFile` in the API) and opens it.
 - **Chat titles.** A run that posts its answer after its stream has
   closed names the chat itself (`ChatRunTitle`, called from
   `ChatRunDelivery`), and the open page reads that title
@@ -107,12 +114,11 @@ page is now" in the update of 2026-12-21
 **Next, in this order** (one step, one pull request; ask the owner
 before the first one when its brief leaves a question open)
 
-1. **PJ42: files of a project are read for items** (backend only).
-2. **PJ43: "To confirm"** — add, doesn't work, ignore.
-3. **PJ34: search all chats of a project** (`GET
+1. **PJ43: "To confirm"** — add, doesn't work, ignore.
+2. **PJ34: search all chats of a project** (`GET
    /projects/{uuid}/search`; a hit in a member's private chat is never
    shown to another member).
-4. **PJ55: the board is on.** It needs the gates of the steps before
+3. **PJ55: the board is on.** It needs the gates of the steps before
    it; read the open gates below first.
 
 **Open, none of it blocks the next step** (do not ask the owner again

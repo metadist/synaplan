@@ -1738,6 +1738,8 @@
       "proposedDone": "Proposed: mark as done.",
       "proposedChange": "Proposed change: {to}.",
       "proposedPlain": "A change is proposed.",
+      "fromFile": "From “{name}”",
+      "fileGone": "This file is no longer in the project.",
       "quick": {
         "placeholder": {
           "task": "Add a task …",
@@ -1815,6 +1817,8 @@
       "emptyHint": "Say it in the chat, or add a note here.",
       "byYou": "You · {day}",
       "fromText": "From a pasted text or a file · {day}",
+      "fromFile": "From a file · {day}",
+      "openFile": "Open the file “{name}”",
       "chat": "“{title}”",
       "openChat": "Open the chat “{title}”",
       "edit": "Correct “{title}”",

@@ -58,6 +58,21 @@ final class ProjectBoardPrompt
      */
     public static function build(string $projectName, \DateTimeImmutable $now, \DateTimeZone $zone, array $listed, string $message, string $answer, array $turnedDown = [], bool $replied = false): string
     {
+        return 'Project: "'.ProjectOverviewBlock::name($projectName)."\"\n"
+            .self::today($now, $zone)."\n\n"
+            .self::board($listed, $turnedDown, $zone)
+            .($replied ? self::WROTE_AND_REPLIED : self::WROTE)."\n<message>\n".self::cut($message, self::MESSAGE_CHARS)."\n</message>\n\n"
+            ."What the assistant answered (context only):\n<answer>\n".self::cut($answer, self::ANSWER_CHARS)."\n</answer>";
+    }
+
+    /**
+     * What the board holds and what the person turned down, each by number.
+     *
+     * @param list<ProjectItem> $listed     number 1 first
+     * @param list<ProjectItem> $turnedDown number T1 first
+     */
+    public static function board(array $listed, array $turnedDown, \DateTimeZone $zone): string
+    {
         $lines = [];
         foreach ($listed as $index => $item) {
             $lines[] = self::line($index + 1, $item, $zone);
@@ -67,12 +82,8 @@ final class ProjectBoardPrompt
             $no[] = 'T'.($index + 1).' · '.ProjectBoardItemLine::of($item, $zone, 'turned down');
         }
 
-        return 'Project: "'.ProjectOverviewBlock::name($projectName)."\"\n"
-            .self::today($now, $zone)."\n\n"
-            ."Items on the board:\n<items>\n".([] === $lines ? '(none yet)' : implode("\n", $lines))."\n</items>\n\n"
-            .([] === $no ? '' : "Turned down by the person (what they did not want on the board):\n<turned_down>\n".implode("\n", $no)."\n</turned_down>\n".self::AGAIN."\n\n")
-            .($replied ? self::WROTE_AND_REPLIED : self::WROTE)."\n<message>\n".self::cut($message, self::MESSAGE_CHARS)."\n</message>\n\n"
-            ."What the assistant answered (context only):\n<answer>\n".self::cut($answer, self::ANSWER_CHARS)."\n</answer>";
+        return "Items on the board:\n<items>\n".([] === $lines ? '(none yet)' : implode("\n", $lines))."\n</items>\n\n"
+            .([] === $no ? '' : "Turned down by the person (what they did not want on the board):\n<turned_down>\n".implode("\n", $no)."\n</turned_down>\n".self::AGAIN."\n\n");
     }
 
     /** What day it is in the project's own time, and the days after it. */
@@ -116,7 +127,7 @@ final class ProjectBoardPrompt
      * Text inside a frame. It keeps its words and cannot close the frame
      * or open another: the angle brackets become marks no frame is made of.
      */
-    private static function clean(string $text): string
+    public static function clean(string $text): string
     {
         return trim(strtr($text, ['<' => '‹', '>' => '›']));
     }
