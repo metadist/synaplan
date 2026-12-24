@@ -55,7 +55,7 @@ final class SavedTaskAgentPinTest extends TestCase
             ->pin($message, SavedTaskAgentPin::startOptions($task, self::prompt('agent:reporter')));
         self::assertNotNull($started);
 
-        $pin = $this->pin($profile, self::prompt('agent:reporter'))->forContinuation($task, $message);
+        $pin = $this->pin($profile, self::prompt('agent:reporter'))->forContinuation($task, self::waitingRun(), $message);
 
         self::assertSame(['agentId' => self::AGENT_ID, 'runtime_profile' => $profile], $pin['options']);
         foreach (['runtime_profile', 'model_id', 'prompt_id', 'agent_id', 'agent_version_id'] as $field) {
@@ -102,7 +102,7 @@ final class SavedTaskAgentPinTest extends TestCase
 
     public function testATaskPromptOfItsOwnOwnsTheTurnAsItDoesWhenTheRunStarts(): void
     {
-        $pin = $this->pin(self::profile(), self::prompt('meetings'))->forContinuation(self::agentTask(), self::message());
+        $pin = $this->pin(self::profile(), self::prompt('meetings'))->forContinuation(self::agentTask(), self::waitingRun(), self::message());
 
         self::assertSame(['options' => [], 'classification' => []], $pin);
         self::assertNull($this->resolvedWith);
@@ -110,17 +110,85 @@ final class SavedTaskAgentPinTest extends TestCase
 
     public function testAChatInstructionSavedWithAnAgentKeepsThePin(): void
     {
-        $pin = $this->pin(self::profile(), self::prompt('saved-7'))->forContinuation(self::agentTask(), self::message());
+        $pin = $this->pin(self::profile(), self::prompt('saved-7'))->forContinuation(self::agentTask(), self::waitingRun(), self::message());
 
         self::assertSame(self::AGENT_ID, $pin['options']['agentId'] ?? null);
     }
 
     public function testNoPinWhileAgentsAreTurnedOffForTheAccount(): void
     {
-        $pin = $this->pin(null, self::prompt('agent:reporter'))->forContinuation(self::agentTask(), self::message());
+        $pin = $this->pin(null, self::prompt('agent:reporter'))->forContinuation(self::agentTask(), self::waitingRun(), self::message());
 
         self::assertSame(['options' => [], 'classification' => []], $pin);
         self::assertSame(['agentId' => self::AGENT_ID], $this->resolvedWith);
+    }
+
+    /**
+     * The run keeps the agent its first steps ran with. Saving a new schedule
+     * while the run waits writes a trigger without the agent: the steps after
+     * the pause still belong to the agent of the steps before it.
+     */
+    public function testARunGoesOnWithTheAgentItStartedWithWhateverTheTaskSaysNow(): void
+    {
+        $profile = self::profile();
+        $task = new SavedTask(self::OWNER_ID, self::PROMPT_ID, 'Morning report');
+        $task->setTrigger(SavedTask::TRIGGER_SCHEDULE, ['kind' => 'cron', 'expression' => '0 9 * * *', 'tz' => 'UTC']);
+
+        $pin = $this->pin($profile, self::prompt('agent:reporter'))->forContinuation($task, self::waitingRun(self::AGENT_ID), self::message());
+
+        self::assertSame(['agentId' => self::AGENT_ID, 'runtime_profile' => $profile], $pin['options']);
+        self::assertSame(['agentId' => self::AGENT_ID], $this->resolvedWith);
+    }
+
+    /**
+     * A run that started with an agent took its tool settings with it (no
+     * internet, say). When agents are turned off for the account while it
+     * waits, the remaining steps must not run without those settings.
+     */
+    public function testARunThatStartedWithAnAgentEndsWhenAgentsAreTurnedOffMeanwhile(): void
+    {
+        $pin = $this->pin(null, self::prompt('agent:reporter'));
+
+        try {
+            $pin->forContinuation(self::agentTask(), self::waitingRun(self::AGENT_ID), self::message());
+            self::fail('The run must not go on without its agent.');
+        } catch (SavedTaskAgentUnavailableException $e) {
+            self::assertSame(SavedTaskAgentUnavailableException::GONE, $e->reasonKey);
+        }
+    }
+
+    /**
+     * An archived agent may finish a chat it already answered in, and the
+     * resolver allows that. A paused run is no such chat.
+     */
+    public function testAnArchivedAgentEndsTheRunEvenWhereAChatMayStillUseIt(): void
+    {
+        $agent = $this->createStub(Agent::class);
+        $agent->method('isArchived')->willReturn(true);
+        $agents = $this->createStub(AgentRepository::class);
+        $agents->method('find')->willReturn($agent);
+        $prompts = $this->createStub(PromptRepository::class);
+        $prompts->method('find')->willReturn(self::prompt('agent:reporter'));
+        // The resolver would let the archived agent answer in this chat.
+        $pin = new SavedTaskAgentPin($this->resolver(self::profile()), $prompts, $agents);
+
+        foreach ([self::waitingRun(), self::waitingRun(self::AGENT_ID)] as $run) {
+            try {
+                $pin->forContinuation(self::agentTask(), $run, self::message());
+                self::fail('An archived agent must not act in a run nobody watches.');
+            } catch (SavedTaskAgentUnavailableException $e) {
+                self::assertSame(SavedTaskAgentUnavailableException::GONE, $e->reasonKey);
+            }
+        }
+        self::assertNull($this->resolvedWith);
+    }
+
+    public function testAPausingRunKeepsTheAgentOfItsTurn(): void
+    {
+        self::assertSame(['agent_id' => self::AGENT_ID], SavedTaskAgentPin::runAgent(AgentPinRoute::profileFields(self::profile())));
+        self::assertSame([], SavedTaskAgentPin::runAgent(['topic' => 'general', 'agent_id' => null]));
+        self::assertSame([], SavedTaskAgentPin::runAgent([]));
+        self::assertSame([], SavedTaskAgentPin::runAgent(['agent_id' => 0]));
     }
 
     /**
@@ -144,7 +212,7 @@ final class SavedTaskAgentPinTest extends TestCase
         $pin = new SavedTaskAgentPin($resolver, $prompts, $this->createStub(AgentRepository::class));
 
         try {
-            $pin->forContinuation(self::agentTask(), self::message());
+            $pin->forContinuation(self::agentTask(), self::waitingRun(), self::message());
             self::fail('The run must not go on without its agent.');
         } catch (SavedTaskAgentUnavailableException $e) {
             self::assertSame($reasonKey, $e->reasonKey);
@@ -165,7 +233,7 @@ final class SavedTaskAgentPinTest extends TestCase
 
         $this->expectException(SavedTaskAgentUnavailableException::class);
 
-        $pin->forContinuation(new SavedTask(self::OWNER_ID, self::PROMPT_ID, 'Weekly report'), self::message());
+        $pin->forContinuation(new SavedTask(self::OWNER_ID, self::PROMPT_ID, 'Weekly report'), self::waitingRun(), self::message());
     }
 
     private function pin(?RuntimeProfile $profile, Prompt $prompt): SavedTaskAgentPin
@@ -206,10 +274,13 @@ final class SavedTaskAgentPinTest extends TestCase
         return $task;
     }
 
-    private static function waitingRun(): SavedTaskRun
+    /**
+     * @param int|null $startedWith the agent the run kept when it paused; null for a run that kept none
+     */
+    private static function waitingRun(?int $startedWith = null): SavedTaskRun
     {
         $run = new SavedTaskRun(5, SavedTask::TRIGGER_SCHEDULE);
-        $run->markWaitingApproval('n2', 70);
+        $run->markWaitingApproval('n2', 70, null === $startedWith ? null : [SavedTaskAgentPin::RUN_AGENT => $startedWith]);
         (new \ReflectionProperty(SavedTaskRun::class, 'id'))->setValue($run, 8);
 
         return $run;
