@@ -309,6 +309,7 @@
       "levelConfirmAdmin": "{email} devient administrateur avec un accès complet à toutes les fonctions d'administration. Cela s'applique immédiatement.",
       "levelConfirmAction": "Modifier le niveau",
       "grantNone": "Aucune attribution enregistrée.",
+      "grantLine": "{level} via {source}",
       "grantRemove": "Retirer l'attribution d'administrateur",
       "grantRemoveConfirm": "L'attribution d'administrateur de {removed} est retirée. Le compte conserve ensuite l'attribution la plus élevée qui reste.",
       "levelKept": "Ce compte a aussi {level} via {source} ; le niveau affiché est le plus élevé.",

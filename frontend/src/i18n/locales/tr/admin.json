@@ -308,6 +308,7 @@
       "levelConfirmAdmin": "{email} tüm yönetici işlevlerine tam erişimi olan bir yönetici oluyor. Bu hemen uygulanır.",
       "levelConfirmAction": "Seviyeyi değiştir",
       "grantNone": "Kayıtlı bir hak yok.",
+      "grantLine": "{source} üzerinden {level}",
       "grantRemove": "Yönetici hakkını kaldır",
       "grantRemoveConfirm": "{removed} yönetici hakkı kaldırılır. Hesap bundan sonra kalan en yüksek hakkı tutar.",
       "levelKept": "Bu hesabın {source} üzerinden de {level} hakkı var; gösterilen düzey en yüksek olanıdır.",
